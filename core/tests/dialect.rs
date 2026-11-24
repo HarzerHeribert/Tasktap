@@ -198,7 +198,7 @@ fn a_qwen_code_run_is_pointed_at_tasktaps_settings_and_given_its_id() {
         )]
     );
     assert!(qwen.attach(Path::new("/x"), Path::new("/y")).is_empty());
-    assert!(qwen.headless().is_none() && qwen.note().is_none());
+    assert!(qwen.note().is_none());
     let detect = qwen.detect();
     assert_eq!((detect.version_of)("0.28.0\n").as_deref(), Some("0.28.0"));
     assert!(detect.account.is_empty());

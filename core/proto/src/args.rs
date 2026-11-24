@@ -384,6 +384,9 @@ pub struct Capture {
     /// whatever is named here.
     #[serde(default, deserialize_with = "crate::within::<MAX_LINE, _, _>")]
     pub agent: Option<String>,
+    /// “Agents on a local model”: the selected server for this run. Absent on ordinary runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_server: Option<String>,
     /// The model a new run asks its agent for; without one, the agent's own default.
     #[serde(default, deserialize_with = "crate::within::<MAX_LINE, _, _>")]
     pub model: Option<String>,

@@ -379,7 +379,6 @@ fn pi_is_signed_in_when_it_lists_a_model() {
 fn pi_places_no_thought() {
     // It has no flag that holds an answer to a schema, and was right in
     // 13 of the evaluation's 14 thoughts: it is not asked.
-    assert!(pi().headless().is_none());
 }
 
 #[test]

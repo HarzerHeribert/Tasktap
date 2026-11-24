@@ -1,3 +1,5 @@
+import { localChoice } from '../model-options.ts';
+import { uuid7 } from '../client.ts';
 // A workspace on screen: panes placed from the layout tree, each a tab bar over its terminal, with the question or
 // the result its session has in a strip under the terminal; dividers that resize and balance; tabs that drag onto a
 // terminal to share its space, or onto tabs to join them. Nothing else: no per-pane toolbar, no status strip, no
@@ -7,28 +9,41 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { next, pending, running, settle, settling, Status, Told } from '../changes.tsx';
 import { Ask } from '../question.tsx';
 import { plain } from './markdown.ts';
-import { Answer, Glyph, I, Mark, Seat, ago, madeAt, when } from '../ui.tsx';
+import { Answer, Glyph, I, Seat, ago, madeAt, when } from '../ui.tsx';
 import { tip } from '../keys.ts';
 import { shownPath } from '../system.ts';
 import * as L from './layout.ts';
 import { type Item, popup } from './menu.ts';
 import {
   LOOSE, agentName, attach, call, closeTab, copy, cue, details, fail, focusTerminal, keepInBackground, label, layout, newTerminal, open, paste, questionOf,
-  endedSays, readSoon, records, redraw, resultOf, runs, sessionOf, setLayout, store, textSize, textSizeBy, thoughtOf, ui, unheard,
+  endedSays, readSoon, records, redraw, resultOf, runs, sessionOf, setLayout, show, store, textSize, textSizeBy, thoughtOf, ui, unheard,
 } from './model.ts';
 import { Preview, focusPreview, openedBy, previewMenu } from './preview.tsx';
 import { engine, engines, flushFits, queueFit } from './terminal.ts';
 
-/** An agent started as a person starts it: its name typed into a new shell of the workspace, where
- *  the core's shim of that name runs it and adopts it as a session (design §4). */
-export const startAgent = (project: string, agent: string, into?: string) =>
-  newTerminal(project, { into, title: agentName(agent), type: agent });
+/** “Agents on a local model”: a local terminal gets a provider for this run only.
+ * Ordinary terminals still start the agent through its shell command. */
+export function startAgent(project: string, agent: string, into?: string, local?: ReturnType<typeof localChoice>) {
+  if (!local) return newTerminal(project, { into, title: agentName(agent), type: agent });
+  show(project);
+  if (into) setLayout(project, L.select(layout(project), into));
+  return call('thought.capture', {
+    id: uuid7(), source: 'typed', text: '', strokes: [], project_id: project, agent, ...local,
+  }).catch(fail);
+}
 
-/** New terminal and the installed agents, as a menu's items. */
+export function agentStarts(project: string, into?: string): Item[] {
+  return [...records.agents.values()].filter(runs).flatMap(agent => {
+    const local = localChoice(agent.id);
+    const name = agentName(agent.id);
+    const choices: Item[] = [{text: `New ${name} Session`, do: () => void startAgent(project, agent.id, into)}];
+    if (local) choices.push({text: `${name} on ${local.model}`, do: () => void startAgent(project, agent.id, into, local)});
+    return choices;
+  });
+}
 const starts = (project: string, into?: string): Item[] => [
   { text: 'New Terminal', key: '⌘T', do: () => newTerminal(project, { into }) },
-  ...(project === LOOSE ? [] : [...records.agents.values()].filter(runs)
-    .map((a) => ({ text: `New ${agentName(a.id)} Session`, do: () => void startAgent(project, a.id, into) }))),
+  ...(project === LOOSE ? [] : agentStarts(project,into)),
 ];
 
 /** What a tab offers on a right-click: the pane's commands, from the menu and the keys as well. */

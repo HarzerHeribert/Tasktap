@@ -7,19 +7,19 @@
 import type { Question, Thought } from '../../../core/proto/protocol.ts';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { Capture, atComposer, cap } from '../capture.tsx';
+import { Capture, cap } from '../capture.tsx';
 import { Body, Peek, glance, unpeek, useSettle } from './card.tsx';
 import { next, pending, running, settle, Status, Told } from '../changes.tsx';
 import { Ask } from '../question.tsx';
 import { I, Mark, Seat, type State, elapsed, said, when } from '../ui.tsx';
-import { fallback, laterWhy, middle, placed } from '../way.ts';
+import { middle } from '../way.ts';
 import { Light, useLight } from './light.tsx';
 import { firstLine } from './markdown.ts';
 import { popup } from './menu.ts';
 import { Finish, showWelcome } from './welcome.tsx';
 import { older, past } from './past.ts';
 import {
-  agentName, call, details, endedSays, fail, focus, focusSession, layout, open, openQuestions, page, projectName, projects, records, redraw, resultOf, show,
+  agentName, call, details, endedSays, fail, focusSession, layout, open, openQuestions, page, projectName, projects, records, redraw, resultOf, show,
   title, ui, unheard, why, workspaces,
 } from './model.ts';
 
@@ -33,7 +33,6 @@ export function home() {
     const s = t.session_id ? records.sessions.get(t.session_id) : undefined;
     return !!s?.terminal_id && bg.has(s.terminal_id);
   };
-  // A thought that is placed and held is not running yet: it is on its way, under the Composer, with its Undo.
   const runningRows = thoughts.filter((t) => t.status === 'working')
     .sort((a, b) => Number(inBackground(a)) - Number(inBackground(b)) || b.created - a.created);
   const waiting = thoughts.filter((t) => pending(t)).sort((a, b) => b.updated - a.updated);
@@ -56,26 +55,22 @@ function Meta({ where, who, fact }: { where?: string; who?: string; fact?: Compo
 function QuestionRow({ q, open: isOpen, choose }: { q: Question; open: boolean; choose: () => void }) {
   const t = q.thought_id ? records.thoughts.get(q.thought_id) : undefined;
   const s = q.session_id ? records.sessions.get(q.session_id) : undefined;
-  // Where a thought should go is Tasktap's own question, about a thought that has no folder yet.
-  const router = q.source === 'router';
-  const agent = router ? null : (s?.agent ?? t?.agent);
-  const who = router ? '' : agentName(agent ?? undefined);
-  const where = router ? 'No place yet' : projectName(t?.project_id ?? s?.project_id);
-  const seat = <Seat agent={agent} s="asks" size={20} label={router ? 'Needs your answer' : `${who} asks`} />;
+  const agent = s?.agent ?? t?.agent;
+  const who = agentName(agent);
+  const where = projectName(t?.project_id ?? s?.project_id);
+  const seat = <Seat agent={agent} s="asks" size={20} label={who + ' asks'} />;
   const time = <time>{elapsed(t?.updated ?? Date.now())}</time>;
   if (!isOpen)
     return (
       <button type="button" class="hr ask" data-nav onClick={choose}>
         {seat}<span class="hr-t">{q.prompt}</span>{time}
-        <Meta where={where} who={router ? undefined : who} fact={t ? title(t) : undefined} />
+        <Meta where={where} who={who} fact={t ? title(t) : undefined} />
       </button>
     );
-  // Tasktap's own question has no line above it: the person's words lead it, and the question says what it asks
-  // (question.tsx `Ask`); the time stays where it is.
   return (
-    <article class={`hq open${router ? ' place' : ''}`}>
+    <article class="hq open">
       {seat}
-      {!router && <span class="hq-m"><b>{where}</b><span>{who}</span>{t && <span class="hq-t">{title(t)}</span>}</span>}
+      <span class="hq-m"><b>{where}</b><span>{who}</span>{t && <span class="hq-t">{title(t)}</span>}</span>
       {time}
       <Ask q={q} size="home" who={who} class="hq-a" terminal={q.reply_via === 'terminal' && s ? () => focusSession(s.id) : undefined} />
     </article>
@@ -157,7 +152,6 @@ function Row({ t, kind, bg, card }: { t: Thought; kind: 'run' | 'res'; bg?: bool
           {fact && <span class={`hr-x${failed ? ' fail' : ''}`}>{fact}</span>}
           {kind === 'res' && t.workdir && <span class="hr-d"><Status t={{ ...t, workdir: t.workdir }} /></span>}
           {changes && <Told t={changes} />}
-          {fallback(t) && <p class="hr-n">{placed(t, agentName)}</p>}
           {acts}
         </>
       )}
@@ -189,12 +183,10 @@ function LaterRow({ t }: { t: Thought }) {
       <Mark s="later" />
       <span class="hr-t">{title(t)}</span>
       <time>{when(t.created)}</time>
-      <Meta fact={laterWhy(t, agentName)} />
       <div class="hr-a">
         <button type="button" class="btn" onClick={send}>Send to a folder…</button>
         <button type="button" class="btn" onClick={() => void call('delete', { c: 'thoughts', id: t.id }).catch(fail)}>Drop</button>
       </div>
-      {fallback(t) && <p class="hr-n">{fallback(t)}</p>}
     </div>
   );
 }
@@ -264,14 +256,17 @@ function nav(e: KeyboardEvent) {
 }
 
 export function Home() {
+  useLayoutEffect(() => {
+    const last = localStorage.getItem('tasktap.lastProject');
+    if (last && !cap.usual) { cap.usual = last; redraw(); }
+  }, []);
   const h = home();
   const [openQ, setOpenQ] = useState('');
   const folders = projects().some((p) => p.kind === 'folder');
   // The first-run composition is for a Home with nothing on it yet: no folder open, and nothing asked, running or done.
   const first = !folders && !h.questions.length && !h.waiting.length && !h.running.length && !h.results.length;
   // A question asked at a Composer (Home's, or the New Task sheet's over it) is there and not also in Needs you (NOTES §13).
-  const here = atComposer();
-  const waits = h.questions.filter((q) => q !== here);
+  const waits = h.questions;
   const asks = h.questions.length > 0;
   const idle = !asks && !h.running.length;
   const shownQ = waits.find((q) => q.id === openQ) ?? waits[0];

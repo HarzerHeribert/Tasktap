@@ -839,6 +839,7 @@ pub fn code(outcome: Outcome) -> Code {
 
 pub fn typed(id: ThoughtId, text: &str) -> Capture {
     Capture {
+        local_server: None,
         id,
         text: text.into(),
         strokes: Vec::new(),
@@ -1253,9 +1254,43 @@ impl Scene {
         self.w.ok::<call::FixtureScript>(&script)
     }
 
-    pub fn capture(&mut self, text: &str) -> ThoughtId {
+    /// Seeds the held row an old installation could leave. Isolation tests use this
+    /// to choose collision cases for the attempt UUID passed to thought.start.
+    pub fn legacy_startable(&mut self, text: &str) -> ThoughtId {
         let id = ThoughtId::mint();
         self.w.ok::<call::ThoughtCapture>(&typed(id, text));
+        let mut row = self.w.model.thought(id).clone();
+        row.phase = tasktap_proto::Phase::Routed;
+        row.status = Status::Routed;
+        row.mode = tasktap_proto::Mode::Ask;
+        row.project_id = Some(self.project);
+        row.agent = self.agent.clone().or(row.agent);
+        let sets = serde_json::json!([{"c":"thoughts","put":[row]}]);
+        assert!(matches!(
+            self.w
+                .raw("fixture.records", serde_json::json!({"sets":sets})),
+            Outcome::Ok(_)
+        ));
+        id
+    }
+    pub fn capture(&mut self, text: &str) -> ThoughtId {
+        let id = ThoughtId::mint();
+        let mut capture = typed(id, text);
+        if let Route::Clear { to, brief, .. } = &self.route {
+            if brief != "Fix the failing build" {
+                capture.text = brief.clone();
+            }
+            match to {
+                Place::Project(p) => capture.project_id = Some(*p),
+                Place::Session(s) => capture.session_id = Some(*s),
+                _ => {}
+            }
+        }
+        if self.refuse.is_some() {
+            self.w.refused::<call::ThoughtCapture>(&capture);
+        } else {
+            self.w.ok::<call::ThoughtCapture>(&capture);
+        }
         id
     }
 
@@ -1263,8 +1298,7 @@ impl Scene {
     /// session connected, ready and in its first turn.
     pub fn launch(&mut self, text: &str) -> (ThoughtId, SessionId, Agent) {
         let t = self.capture(text);
-        assert_eq!(self.w.model.status(t), Status::Routed);
-        self.tick(HOLD_MS);
+
         assert_eq!(self.w.model.status(t), Status::Working);
         let s = self.w.model.thought(t).session_id.unwrap();
         let mut agent = self.agent(s);

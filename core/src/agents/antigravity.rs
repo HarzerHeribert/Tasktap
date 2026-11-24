@@ -30,7 +30,6 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde_json::{Value, json};
 use tasktap_proto::{Ask, Event, MAX_LINE, QuestionKind, QuestionSource, ReplyVia, SessionEvent};
@@ -38,8 +37,7 @@ use tasktap_proto::{Ask, Event, MAX_LINE, QuestionKind, QuestionSource, ReplyVia
 use super::Weights;
 use super::rules::Rules;
 use super::{
-    Agent, Caps, Detect, Headless, Heard, Payload, Prompt, Run, WORDS, fit, line, permission,
-    quota, quoted, said,
+    Agent, Caps, Detect, Heard, Payload, Prompt, Run, WORDS, fit, line, permission, quoted, said,
 };
 
 pub struct Antigravity;
@@ -58,11 +56,6 @@ pub const RULES: Rules = Rules {
     taken: &["-i", "--prompt-interactive", "--settings", "--conversation"],
 };
 
-/// The model a headless question asks, the smallest fast one it lists
-/// (`agy models`). It has no alias, so the name will age.
-const SMALL: &str = "gemini-3.8-flash-low";
-
-/// The tool with which it asks the person.
 const QUESTION: &str = "ask_question";
 
 /// `--settings`: the title script, and for a run the core starts, the
@@ -217,45 +210,6 @@ fn waits(request: String, prompt: &str, source: Option<QuestionSource>) -> Ask {
 /// Reads what `agy -p --output-format stream-json` printed: a JSON object
 /// to a line, of which the last, `result`, holds the answer that fits the
 /// schema as `structured_output`.
-fn answer(out: &str) -> Result<String, String> {
-    let whole = out.ends_with('\n').then(|| out.trim_end().lines().last());
-    let last: Value = (whole.flatten())
-        .and_then(|l| serde_json::from_str(l).ok())
-        .ok_or("it printed no result")?;
-    let result = last.get("result").ok_or("it printed no result")?;
-    let text = |key: &str| result.get(key).and_then(Value::as_str).unwrap_or_default();
-    match result.get("structured_output") {
-        Some(answer @ Value::Object(_)) if text("status") == "SUCCESS" => Ok(answer.to_string()),
-        _ => Err(match (text("error"), text("status")) {
-            ("", "") => "its result holds no answer".into(),
-            ("", status) => format!("it ended with {status}"),
-            (why, _) => line(why, 200),
-        }),
-    }
-}
-
-/// Whether its result says the person's plan has reached its usage limit:
-/// "You have exhausted your quota on this model." in the words of its
-/// program (1.5), or the words of Google's service behind it
-/// (`RESOURCE_EXHAUSTED`, a 429). It names no time there, so it is passed
-/// over for an hour unless it says "reset after …".
-fn spent(printed: &str, said: &str) -> Option<quota::Back> {
-    let last = printed.trim_end().lines().last().unwrap_or_default();
-    let result: Value = serde_json::from_str(last).unwrap_or_default();
-    let error = result.pointer("/result/error").and_then(Value::as_str);
-    let text = error.unwrap_or(said);
-    let words = [
-        "exhausted your quota",
-        "exhausted your capacity",
-        "RESOURCE_EXHAUSTED",
-        "Quota exceeded",
-    ];
-    words
-        .iter()
-        .any(|w| text.contains(w))
-        .then(|| quota::back(text))
-}
-
 impl Agent for Antigravity {
     fn id(&self) -> &'static str {
         "agy"
@@ -311,36 +265,6 @@ impl Agent for Antigravity {
 
     fn attach(&self, exe: &Path, _: &Path) -> Vec<OsString> {
         vec!["--settings".into(), settings(exe, None).into()]
-    }
-
-    /// `agy -p` (1.5) with the question as one message on standard input,
-    /// which is the only way it reads one there, and the answer held to the
-    /// schema. It has no flag that takes its tools away, leaves the
-    /// conversation unsaved or passes over the person's rules: it asks
-    /// before it changes anything, which nobody answers here, and every
-    /// question is a conversation in the person's history.
-    fn headless(&self) -> Option<Headless> {
-        Some(Headless {
-            model: SMALL,
-            limit: Duration::from_secs(15),
-            #[rustfmt::skip]
-            args: |schema| {
-                ["--model", SMALL, "--input-format", "stream-json", "--output-format",
-                 "stream-json", "--disable-slash-commands", "--json-schema", schema.text,
-                 "--print", ""]
-                .map(Into::into)
-                .into()
-            },
-            stdin: |question| {
-                let text = json!({ "type": "text", "text": question });
-                let message = json!({ "role": "user", "content": [text] });
-                format!("{}\n", json!({ "event": "user", "message": message }))
-            },
-            answer,
-            // Its result says so, and lists the models it does have.
-            gone: |printed, _| printed.contains("is not recognized as a known model"),
-            quota: spent,
-        })
     }
 
     /// The person's words after a rule, as Codex is told them.

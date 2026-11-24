@@ -1,37 +1,6 @@
-//! Placing on the person's own ChatGPT plan (design §8, "ChatGPT"): the
-//! sign-in with ChatGPT as a desktop app makes it, and the one direct call a
-//! placing makes on it, with no agent started. Written from OpenAI's pages
-//! as the trial in `trials/siwc` proved them (its README names them).
-//!
-//! The sign-in: the core listens on 127.0.0.1 at a port the system picks,
-//! `chatgpt.sign_in` answers with the address of OpenAI's authorisation
-//! page, which the host opens in the system's browser, and the browser comes
-//! back to the listener with a one-time code, exchanged with PKCE. The first
-//! time, Tasktap registers itself with OpenAI as "Tasktap"; the client id
-//! OpenAI issues and the host id Tasktap made are no secrets and are kept in
-//! `<data>/chatgpt.json` across sign-outs, so a sign-in after registers
-//! nothing anew unless OpenAI refuses the kept client id. The ID token that
-//! comes with the tokens is checked: from OpenAI's sign-in, for the client
-//! OpenAI issued, not expired, of this attempt. At most five minutes of
-//! waiting and one sign-in at a time; the listener closes after. The
-//! account's models are asked once: placing asks [`MODEL`], and an account
-//! whose list does not offer it is not signed in.
-//!
-//! The sign-in is kept in the system's credential store (`secrets.rs`), as a
-//! speech service's key is: never in the database, a record, a reply or a
-//! log. The `chatgpt` preference is all a page sees of it: waiting, signed
-//! in with a model, or why not. Signing in is the agreement for ChatGPT's
-//! row of placing and puts it first ([`agree`]); signing out takes it out.
-//!
-//! There is no timer: a placing that finds the access token (an hour) with
-//! under ten minutes left renews it first, one renewal at a time, and keeps
-//! the refresh token that replaces the old one (30 days). A renewal has a
-//! time of its own and runs to its end whatever the placing's time, since
-//! OpenAI replaces the refresh token at every use and one given up on would
-//! be lost; the placing passes the thought on when its own time is up. A
-//! renewal OpenAI refuses deletes the sign-in, and the preference says
-//! OpenAI signed Tasktap out. `chatgpt.sign_out` ends the sign-in at OpenAI
-//! too.
+//! “Settings › Models”: ChatGPT authorizes Tasktap's helper using the person's grant.
+//! OAuth tokens stay in the credential store. An expiring grant is renewed once when a job
+//! needs it. The model receives that job's filtered input via the Responses API.
 
 use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Write};
@@ -46,18 +15,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tasktap_proto::call::{self, Call, Code, Error};
-use tasktap_proto::{
-    ChatGpt as Seen, Control, Empty, Placer, PrefKey, PrefValue, RouteBy, Secret, SignIn,
-};
+use tasktap_proto::{ChatGpt as Seen, Control, Empty, PrefKey, PrefValue, Secret, SignIn};
 
 use crate::agents::checks::Failed;
 use crate::calls::Cx;
 use crate::command::Wait;
+use crate::effects;
 use crate::http::{self, Body, Request};
 use crate::secrets::{self, Vault};
 use crate::serve::Core;
 use crate::store::{self, Tx};
-use crate::{effects, route};
 
 /// ChatGPT's id where an agreement and a thought's `route` name who placed.
 pub const ID: &str = "chatgpt";
@@ -66,9 +33,6 @@ pub const ID: &str = "chatgpt";
 pub const MODEL: &str = "gpt-6.2-sol";
 /// The reasoning effort it is asked with, as Codex is.
 const EFFORT: &str = "low";
-/// Longest a placing may take, as long as the slowest agent's; what is
-/// left of [`route::BUDGET`] bounds it.
-pub const LIMIT: Duration = Duration::from_secs(15);
 /// Least time worth a call to OpenAI: with less left, a placing passes on.
 const LEAST: Duration = Duration::from_millis(500);
 /// Why a placing passed the thought on, as an agent's says it.
@@ -367,60 +331,14 @@ pub fn model(tx: &Tx) -> store::Result<Option<String>> {
     })
 }
 
-/// Signing in is the agreement for ChatGPT's row alone (design §8): it is
-/// put first and switched on, the other rows of an agreement to these terms
-/// as they are; an agreement to other terms covers nothing and goes. Setting
-/// up an own model (`own.rs`) is the same for its row, `id`.
-pub fn agree(tx: &mut Tx, id: &str, model: &str, keeps: bool) -> store::Result<()> {
-    let mut agents = match tx.pref(PrefKey::RouteBy)?.map(|p| p.value) {
-        Some(PrefValue::RouteBy(Some(by))) if by.terms == route::TERMS => by.agents,
-        _ => Vec::new(),
-    };
-    // A row that is there stays where it is, as it is switched, where `keeps`.
-    match agents.iter_mut().find(|p| p.agent == id) {
-        Some(row) if keeps => row.model = model.into(),
-        _ => {
-            agents.retain(|p| p.agent != id);
-            let row = Placer {
-                agent: id.into(),
-                model: model.into(),
-                on: true,
-            };
-            agents.insert(0, row);
-        }
-    }
-    let terms = route::TERMS;
-    tx.put_pref(&PrefValue::RouteBy(Some(RouteBy { agents, terms })))
-}
-
-/// Signing out takes ChatGPT's row (an own model's, as it is taken away) out of the agreement. Where it was the
-/// only row, there is no agreement left: placing is as it was before the
-/// sign-in, not answered.
-pub fn unagree(tx: &mut Tx, id: &str) -> store::Result<()> {
-    if let Some(PrefValue::RouteBy(Some(mut by))) = tx.pref(PrefKey::RouteBy)?.map(|p| p.value) {
-        by.agents.retain(|p| p.agent != id);
-        match by.agents.is_empty() {
-            true => drop(tx.delete_pref(PrefKey::RouteBy)?),
-            false => tx.put_pref(&PrefValue::RouteBy(Some(by)))?,
-        }
-    }
-    Ok(())
-}
-
-/// Writes the preference, and the agreement with it as `row` says.
-fn write(core: &mut Core, seen: Option<Seen>, row: impl FnOnce(&mut Tx) -> store::Result<()>) {
-    let wrote = effects::write(core, |tx| {
-        let put = tx.put_pref(&PrefValue::Chatgpt(seen));
-        put.and_then(|()| row(tx)).map_err(effects::stored)
-    });
-    if let Err(e) = wrote {
+/// The connection state drives the default in “Settings › Models”.
+fn put(core: &mut Core, seen: Option<Seen>) {
+    if let Err(e) = effects::write(core, |tx| {
+        tx.put_pref(&PrefValue::Chatgpt(seen))
+            .map_err(effects::stored)
+    }) {
         effects::stop(e.message)
     }
-}
-
-/// Writes the preference alone.
-fn put(core: &mut Core, seen: Option<Seen>) {
-    write(core, seen, |_| Ok(()))
 }
 
 fn state(state: SignIn) -> Seen {
@@ -719,11 +637,11 @@ pub fn sign_in(cx: &mut Cx, _: Empty) -> Result<String, Error> {
         match ended.unwrap_or(Ended::Failed("the sign-in ended without an answer".into())) {
             Ended::SignedIn { model, name } => {
                 let seen = Seen {
-                    model: Some(model.clone()),
+                    model: Some(model),
                     name: Some(name),
                     ..state(SignIn::SignedIn)
                 };
-                write(core, Some(seen), |tx| agree(tx, ID, &model, false));
+                put(core, Some(seen));
             }
             Ended::NoPlan => put(core, Some(state(SignIn::NoPlan))),
             Ended::NoModel => put(core, Some(state(SignIn::NoModel))),
@@ -765,7 +683,7 @@ pub fn sign_out(cx: &mut Cx, _: Empty) -> Option<Control> {
         let lost = || Err("the credential store ended without an answer".to_owned());
         let result = done.unwrap_or_else(lost);
         if result.is_ok() {
-            write(core, None, |tx| unagree(tx, ID));
+            put(core, None);
         }
         let result = result.map_err(|why| Error::new(Code::Failed, why));
         link.send(&call::ChatgptSignOut::reply(id, result));
@@ -1082,7 +1000,7 @@ impl Asking {
     pub fn ask(
         &self,
         model: &str,
-        request: &str,
+        request: &crate::helper::Prompt,
         limit: Duration,
         renewed: mpsc::Receiver<Result<String, String>>,
         wait: Wait,
@@ -1097,13 +1015,13 @@ impl Asking {
         if left < LEAST {
             return Err(Failed::Why(LATE.into()));
         }
-        let schema: Value = serde_json::from_str(route::SCHEMA).unwrap_or_default();
+
         let body = json!({
             "model": model,
-            "instructions": route::INSTRUCTIONS,
-            "input": [{ "role": "user", "content": request }],
+            "instructions": request.instruction,
+            "text":{"format":{"type":"json_schema","name":"helper","strict":true,"schema":request.schema}},
+            "input": [{ "role": "user", "content": request.responses() }],
             "reasoning": { "effort": EFFORT },
-            "text": { "format": { "type": "json_schema", "name": "placing", "schema": schema, "strict": true } },
             "store": false,
             "stream": true,
         });
@@ -1331,6 +1249,14 @@ fn b64(bytes: &[u8]) -> String {
         for i in 0..=chunk.len() {
             out.push(char::from(B64[(n >> (18 - 6 * i) & 63) as usize]));
         }
+    }
+    out
+}
+
+pub(crate) fn base64(bytes: &[u8]) -> String {
+    let mut out = b64(bytes).replace('-', "+").replace('_', "/");
+    while !out.len().is_multiple_of(4) {
+        out.push('=');
     }
     out
 }

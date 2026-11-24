@@ -130,7 +130,7 @@ fn a_run_is_the_direct_child_of_a_new_terminal_and_has_its_sessions_token() {
     let canonical = |p: &str| std::fs::canonicalize(p).unwrap();
     assert_eq!(canonical(&row.argv[2]), canonical(EXE));
     assert_eq!(row.argv.len(), 4);
-    assert!(row.argv[3].ends_with("\n\nTask\nFix the failing build"));
+    assert!(row.argv[3].ends_with("\n\nTask\nfix the build"));
     // It runs, and its hooks reach its own session with its token.
     let mut agent = screen(&s, terminal);
     agent.until("fixture-agent --hook");
@@ -554,7 +554,10 @@ fn input_the_terminal_cannot_write_is_never_reported_written() {
         );
     }
     assert!(!agent.acknowledged(wait), "nor anything after it");
-    let f = follow_up(&mut s, session, "and the tests");
+    let f = ThoughtId::mint();
+    let mut c = typed(f, "and the tests");
+    c.session_id = Some(session);
+    s.w.refused::<call::ThoughtCapture>(&c);
     s.w.until("the follow-up fails", |m| m.status(f) == Status::Failed);
     let why = &s.w.model.results_of(f)[0].summary;
     assert!(

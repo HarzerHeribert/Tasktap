@@ -16,13 +16,12 @@
 
 mod common;
 
-use Status::{Captured, Done, NeedsYou, Routed, Working};
+use Status::{Done, NeedsYou, Working};
 use common::*;
 use tasktap_proto::call;
 use tasktap_proto::{
-    Answer, AnswerQuestion, AttemptId, Candidate, Control, Empty, FixtureScript, Frame, Place,
-    QuestionState, Ref, Response, Route, SessionId, SessionState, Start, Status, TerminalKind,
-    TerminalState,
+    Answer, AnswerQuestion, Control, Empty, FixtureScript, Frame, QuestionState, Ref, Response,
+    SessionId, SessionState, Status, TerminalKind, TerminalState,
 };
 
 /// The agent of the loop: the fixture agent in the terminal the launch
@@ -128,7 +127,7 @@ fn the_loop() {
     let mut s = Scene::real("tl", "fixture");
     // A device captures a thought; the fixture router answers clear.
     let t = s.capture("the build fails on main");
-    assert_eq!(s.w.model.status(t), Routed);
+    assert_eq!(s.w.model.status(t), Working);
     // The hold passes; the real launcher starts the agent in a terminal.
     s.tick(HOLD_MS);
     let session = s.w.model.thought(t).session_id.unwrap();
@@ -161,10 +160,7 @@ fn the_loop() {
     s.w.sync();
 
     let m = &s.w.model;
-    assert_eq!(
-        s.w.statuses[&t],
-        [Captured, Routed, Working, NeedsYou, Working, Done]
-    );
+    assert_eq!(s.w.statuses[&t], [Working, NeedsYou, Working, Done]);
     let results = m.results_of(t);
     assert_eq!(results.len(), 1, "one result, tied to the thought");
     assert_eq!(
@@ -283,60 +279,6 @@ fn what_a_run_left_goes_once_it_is_older_than_the_person_keeps_it() {
 }
 
 #[test]
-fn a_restart_with_a_router_question_open_keeps_it_answerable() {
-    let mut s = Scene::real("tr", "fixture");
-    let other = s.project;
-    let route = Route::Ambiguous {
-        prompt: "Which project?".into(),
-        candidates: vec![Candidate {
-            why: String::new(),
-            label: "app".into(),
-            to: Place::Project(other),
-        }],
-    };
-    s.script(route, None);
-    let t = s.capture("tidy the readme");
-    let q = s.w.model.glance().question.expect("the router asks");
-    assert_eq!(s.w.model.status(t), NeedsYou);
-
-    let before = s.w.model.clone();
-    let mut s = restart(s);
-    assert_eq!(s.w.model.stored(), before.stored());
-    let g = s.w.model.glance();
-    assert_eq!((g.needs_you, g.question), (1, Some(q)));
-    nothing_ran_again(&mut s, &before);
-    let choice = AnswerQuestion {
-        id: q,
-        response: Response::Choice { choice: 0 },
-    };
-    s.w.ok::<call::QuestionAnswer>(&choice);
-    assert_eq!(s.w.model.status(t), Routed);
-}
-
-#[test]
-fn a_restart_during_the_hold_restores_no_timer() {
-    let mut s = Scene::real("th", "fixture");
-    let t = s.capture("bump the version");
-    assert!(s.w.model.thought(t).hold_until.is_some());
-
-    let before = s.w.model.clone();
-    let mut s = restart(s);
-    let th = s.w.model.thought(t);
-    assert_eq!((th.status, th.hold_until), (Routed, None));
-    nothing_ran_again(&mut s, &before);
-    assert_eq!(s.w.model.status(t), Routed);
-    // It waits for the person to press Start.
-    let start = Start {
-        id: t,
-        attempt: AttemptId::mint(),
-    };
-    s.w.ok::<call::ThoughtStart>(&start);
-    assert_eq!(s.w.model.status(t), Working);
-    let session = s.w.model.thought(t).session_id.unwrap();
-    InTerminal::start(&mut s, session);
-}
-
-#[test]
 fn a_restart_mid_turn_fails_the_thought_and_starts_nothing() {
     let mut s = Scene::real("tw", "fixture");
     let t = s.capture("update the changelog");
@@ -360,11 +302,9 @@ fn a_restart_mid_turn_fails_the_thought_and_starts_nothing() {
     nothing_ran_again(&mut s, &before);
     // Its terminal's stream ended with the core.
     while agent.0.pump() {}
-    // Retrying routes it again; only Start launches.
     s.w.ok::<call::ThoughtRetry>(&Ref { id: t });
-    assert_eq!(s.w.model.status(t), Routed);
-    s.tick(10 * HOLD_MS);
-    assert_eq!(s.w.model.sessions.len(), before.sessions.len());
+    assert_eq!(s.w.model.status(t), Working);
+    assert_eq!(s.w.model.sessions.len(), before.sessions.len() + 1);
 }
 
 #[test]
@@ -378,13 +318,10 @@ fn a_launch_that_cannot_be_stored_stops_the_core_and_never_runs_again() {
         agent: None,
     };
     s.w.ok::<call::FixtureScript>(&script);
-    let t = s.capture("bump the version");
-    let start = Start {
-        id: t,
-        attempt: AttemptId::mint(),
-    };
-    // The run starts and storing its launch fails: the core stops without answering.
-    s.w.send::<call::ThoughtStart>(&start);
+    let t = tasktap_proto::ThoughtId::mint();
+    let mut capture = typed(t, "bump the version");
+    capture.project_id = Some(s.project);
+    s.w.send::<call::ThoughtCapture>(&capture);
     while let Ok(frame) = s.w.c.recv() {
         assert!(
             !matches!(frame, Frame::Control(Control::Reply(_))),
@@ -401,8 +338,7 @@ fn a_launch_that_cannot_be_stored_stops_the_core_and_never_runs_again() {
         (th.status, th.reason),
         (Status::Failed, Some(tasktap_proto::Reason::Interrupted))
     );
-    let e = s.w.call::<call::ThoughtStart>(&start).unwrap_err();
-    assert_eq!(e.code, tasktap_proto::Code::Failed, "{e}");
+    s.w.ok::<call::ThoughtCapture>(&capture);
     assert!(s.log().launched.is_empty());
 }
 

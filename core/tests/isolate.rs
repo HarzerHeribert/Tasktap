@@ -1228,7 +1228,7 @@ fn a_run_that_cannot_have_its_worktree_fails_and_leaves_nothing_behind() {
         },
         None,
     );
-    let t = s.capture("write:a.txt:x");
+    let t = s.legacy_startable("write:a.txt:x");
     s.w.ok::<call::ThoughtStart>(&Start { id: t, attempt });
     s.w.until("it failed", |m| m.thoughts[&t].status == Status::Failed);
     let why = &s.w.model.results_of(t)[0];
@@ -1432,11 +1432,6 @@ fn a_run_that_changes_nothing_leaves_no_worktree_and_a_retry_works_where_it_bega
     });
     let w = workdir(&s, f);
     s.w.ok::<call::ThoughtRetry>(&Ref { id: f });
-    let start = Start {
-        id: f,
-        attempt: AttemptId::mint(),
-    };
-    s.w.ok::<call::ThoughtStart>(&start);
     s.w.until("it runs again", |m| {
         let th = &m.thoughts[&f];
         th.session_id != Some(session) && th.status == Status::Working
@@ -1462,7 +1457,7 @@ fn the_start_sweep_removes_what_a_stopped_launch_left_and_keeps_anything_else() 
     s.log();
     let names: Vec<String> = (0..2)
         .map(|_| {
-            let t = s.capture("one");
+            let t = s.legacy_startable("one");
             let attempt = AttemptId::mint();
             s.w.ok::<call::ThoughtStart>(&Start { id: t, attempt });
             let hex = attempt.uuid().simple().to_string();
@@ -1513,6 +1508,7 @@ fn the_start_sweep_removes_what_a_stopped_launch_left_and_keeps_anything_else() 
 /// written straight into the store as a damaged or forged record would be.
 fn forge(s: &mut Scene, workdir: Workdir) -> ThoughtId {
     let t = Thought {
+        local_server: None,
         card_id: None,
         id: ThoughtId::mint(),
         rev: Rev::ZERO,
@@ -1688,7 +1684,7 @@ fn review_3_two_starts_that_would_take_one_worktree_never_undo_each_other() {
         },
         None,
     );
-    let (a, b) = (s.capture("one"), s.capture("two"));
+    let (a, b) = (s.legacy_startable("one"), s.legacy_startable("two"));
     let first = AttemptId::mint();
     for (t, attempt) in [(a, first), (b, twin(first))] {
         s.w.ok::<call::ThoughtStart>(&Start { id: t, attempt });
@@ -2252,7 +2248,7 @@ fn review3_1_a_runs_branch_made_a_symbolic_ref_never_leads_to_the_branch_it_name
         },
         None,
     );
-    let v = s.capture("write:a.txt:x");
+    let v = s.legacy_startable("write:a.txt:x");
     s.w.ok::<call::ThoughtStart>(&Start { id: v, attempt });
     s.w.until("it failed", |m| m.thoughts[&v].status == Status::Failed);
     let why = &s.w.model.results_of(v)[0];

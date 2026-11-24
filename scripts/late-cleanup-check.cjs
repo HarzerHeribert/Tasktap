@@ -7,7 +7,7 @@
 //   - Settings put away (⌘W) and ⌘3 pressed: Settings stays away (its section keys went with it).
 //   - Settings put away while the microphone trial in Appearance listens: the microphone is off that moment.
 //   - Home left for a workspace and shown again while a question waits at its Composer: the question waits in Needs
-//     you and the field has the keyboard, as when the two are a while apart.
+//     you and the question has the keyboard, as when the two are a while apart.
 //   - A letter typed while the empty field's line rolls to the next (lines.ts): nothing of the roll is left, not its
 //     copies, not the field's hidden line, not its timer; and the same with a real key pressed during a roll. The same
 //     with the New Task sheet put away mid-roll and the notch folded mid-roll; a composition begun in the sheet's field
@@ -76,13 +76,9 @@ async function trial(browser, url, system) {
 }
 
 async function leftWhileAsking(browser, url, system) {
-  const at = `${system}, Home left for a workspace and shown again in one go while a question waits at its Composer`;
-  const page = await open(browser, { label: 'workspace', records: { ...scene('normal'), asks: { ms: 100 } }, url, dpr: 1, system });
-  await page.focus('#capture-input');
-  await page.keyboard.type('make the export faster');
-  await page.keyboard.press('Enter');
-  const asked = await page.waitForFunction(() => document.querySelector('.home .capture .cap-ask'), null, { timeout: 10000 }).then(() => true, () => false);
-  expect(asked, `${at}: the question is asked at the Composer`);
+  const at = `${system}, returning Home while an agent awaits an answer`;
+  const page = await open(browser, { label: 'workspace', records: scene('busy'), url, dpr: 1, system });
+  await page.locator('.home [data-question]').first().waitFor();
   await settled(page);
   await page.evaluate(new Function(`return (async () => {
     window.__ws.show([...window.__ws.records.projects.values()].find((x) => x.open && x.kind === 'folder').id);
@@ -93,9 +89,9 @@ async function leftWhileAsking(browser, url, system) {
   await settled(page, 600);
   const now = await page.evaluate(() => [
     [...document.querySelectorAll('[data-question]')].filter((q) => q.offsetParent).map((q) => (q.closest('.capture') ? 'composer' : 'needs')).join(','),
-    document.activeElement?.id || document.activeElement?.tagName,
+    document.activeElement?.closest('[data-question]') ? 'question' : document.activeElement?.id,
   ].join(' | '));
-  expect(now === 'needs | capture-input', `${at}: the question waits in Needs you and the field has the keyboard (${now})`);
+  expect(now === 'needs | question', `${at}: the question waits in Needs you and the question has the keyboard (${now})`);
   await done(page, at);
 }
 

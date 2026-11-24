@@ -241,3 +241,378 @@ mod store {
         credential::delete(&target(service, name)).map_err(|e| e.to_string())
     }
 }
+
+/// What stands in a text sent to a model where a word looked like a secret.
+pub const LEFT_OUT: &str = "[left out]";
+
+/// A text as a model is sent it: each word that looks like a secret (a
+/// key, a token, a password) replaced by [`LEFT_OUT`], the rest as it is,
+/// so a task or a session keeps the words that place it. A wrong match
+/// costs a few words, so it leans towards leaving out, but never an
+/// everyday word of a coding task ("the key handler", "the token count",
+/// "the password field"):
+///
+/// - after a password word (password, Passwort, passphrase; pass, pw and
+///   pin too) joined by "is", "to", "ist", "lautet", ":" or "=", every word
+///   to the end of the sentence or the line, six at most; right after one,
+///   a word with a digit or a sign in it ("password hunter2"); after one
+///   and "for", "of" and the like, the joiner up to five words on in the
+///   same sentence ("the password for staging is hunter2"), never a noun
+///   it names ("the password reset email is broken");
+/// - after `-u` or `--user` on a command line, a `user:password`;
+/// - after key, token or secret, only a word that looks like a secret by
+///   itself; after Bearer, also a long one; after a "/" standing alone
+///   ("admin / hunter2"), one with a digit or a sign;
+/// - a value given to a name of a secret, written in capitals or of parts
+///   (`PGPASSWORD=…`, `DB_PASS=…`, `x-api-key: …`, `token=…`, `pw: …`);
+///   a word that names a secret itself is never taken for the value
+///   ("ssh key passphrase: …");
+/// - in a web address, a user's password, and the value of a query's
+///   parameter that names a secret (key, token, secret, pass, pwd, sig,
+///   auth, code) or looks like one by its shape; `?q=invoice+export` and
+///   `?page=2` stay; a webhook's address whole;
+/// - a word with a known key's beginning (`sk-`, `ghp_`, `xoxb-`, `AKIA`,
+///   `eyJ`, …), also inside it;
+/// - a long run of letters and digits, or of letters in mixed case.
+pub fn redact(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    // What the words before said follows.
+    let mut after: Option<Want> = None;
+    let mut rest = text;
+    while !rest.is_empty() {
+        let space = rest
+            .find(|c: char| !c.is_whitespace())
+            .unwrap_or(rest.len());
+        // A line ends what a password word said, once it took a word, and
+        // the search for its joiner.
+        let ended = matches!(after, Some(Want::Rest(n)) if n < REST)
+            || matches!(after, Some(Want::Seek(_)));
+        if rest[..space].contains('\n') && ended {
+            after = None;
+        }
+        out.push_str(&rest[..space]);
+        rest = &rest[space..];
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        if end == 0 {
+            break;
+        }
+        let word = &rest[..end];
+        rest = &rest[end..];
+        let edge = |c: char| "\"'`()[]{}<>,;.!?".contains(c);
+        let bare = word.trim_matches(edge);
+        // A web address: its query's values and a user's password go, the
+        // rest stays to place the task; a webhook's goes whole.
+        if bare.contains("://") && !shaped(bare) {
+            let start = word.len() - word.trim_start_matches(edge).len();
+            out.push_str(&word[..start]);
+            out.push_str(&address(bare));
+            out.push_str(&word[start + bare.len()..]);
+            after = None;
+            continue;
+        }
+        let lower = bare.to_lowercase();
+        let (name, value, joined) = match bare.split_once(['=', ':']) {
+            Some((n, v)) => (n, v, true),
+            None => (bare, "", false),
+        };
+        // What the word says of the next. A label ("passphrase:", "key")
+        // is never taken for the value: it says the next word is.
+        let own = (value.is_empty()).then(|| wants(name, joined)).flatten();
+        let plain = [PASSWORD, PASS, MAYBE, &["bearer", "/", "-u", "--user"]]
+            .iter()
+            .any(|l| l.contains(&lower.as_str()));
+        let label = own.is_some() && (joined || plain);
+        let connects = CONNECT.contains(&lower.as_str());
+        // "pass to", "pin to": verbs too, so joined by the other words only.
+        let joins = |of: Of| connects && !(of == Of::Pass && lower == "to");
+        // A user's password given to `--user=`.
+        let user = name == "--user" && value.contains(':');
+        let secret = shaped(bare)
+            || user
+            || (!value.is_empty() && holds(name))
+            || match after {
+                _ if label => false,
+                Some(Want::Seek(_)) => false,
+                Some(Want::User) => bare.contains(':'),
+                Some(Want::Rest(_)) => true,
+                Some(Want::Next) => !connects,
+                Some(Want::Long) => !connects && (looks(bare) || bare.chars().count() >= 16),
+                Some(Want::Looks(of)) => !joins(of) && looks(bare),
+                None => false,
+            };
+        out.push_str(if secret { LEFT_OUT } else { word });
+        let ends = word
+            .trim_end_matches(['"', '\'', '`', ')', ']'])
+            .ends_with(['.', '!', '?']);
+        // A key's or a token's word does not stop the search for the joiner
+        // ("the passphrase for the gpg key is …"); a password's does.
+        let passes = matches!(
+            own,
+            None | Some(Want::Looks(Of::Key) | Want::Next | Want::Long)
+        );
+        let colon = joined && value.is_empty();
+        after = match after {
+            Some(Want::Seek(_)) if passes && (connects || colon) => Some(Want::Rest(REST)),
+            Some(Want::Seek(n)) if passes && n > 1 && !ends => Some(Want::Seek(n - 1)),
+            Some(Want::Seek(_)) if passes => None,
+            _ if label || (own.is_some() && !secret) => own,
+            // "password is", "Passwort lautet": the rest of the sentence.
+            Some(Want::Looks(of @ (Of::Password | Of::Pass))) if joins(of) => {
+                Some(Want::Rest(REST))
+            }
+            // "the password for staging is …": the joiner a few words on.
+            Some(Want::Looks(Of::Password)) if FOR.contains(&lower.as_str()) && !ends => {
+                Some(Want::Seek(SEEK))
+            }
+            Some(Want::Rest(n)) if secret && n > 1 && !ends => Some(Want::Rest(n - 1)),
+            Some(w @ (Want::Looks(Of::Key) | Want::Next | Want::Long)) if connects => Some(w),
+            _ => None,
+        };
+    }
+    out
+}
+
+/// What the words before a word said of it ([`redact`]).
+#[derive(Clone, Copy, PartialEq)]
+enum Want {
+    /// A word that looks like a secret by itself (a digit or a sign in
+    /// it), after the word [`Of`] says; after a password word a joining
+    /// word turns it into [`Want::Rest`].
+    Looks(Of),
+    /// After Bearer: also a long one.
+    Long,
+    /// After a name of a secret given its value (`API_TOKEN: …`): the next
+    /// word, whatever it is.
+    Next,
+    /// After a password word and a joining word: every word to the end of
+    /// the sentence or the line, this many at most.
+    Rest(u8),
+    /// After a password word and "for", "of" and the like: a joining word
+    /// within this many words more, in the same sentence, turns it into
+    /// [`Want::Rest`].
+    Seek(u8),
+    /// After `-u` or `--user`: a `user:password`.
+    User,
+}
+
+/// The word a [`Want::Looks`] came after.
+#[derive(Clone, Copy, PartialEq)]
+enum Of {
+    /// password, Passwort, passphrase, a password's name (`DB_PASS`).
+    Password,
+    /// pass, pw, pin, credentials: a password's words, and verbs or nouns
+    /// of every task too ("pass to", "pin to"), so "to" does not join them.
+    Pass,
+    /// key, token, secret, a "/" alone: words of every task.
+    Key,
+}
+
+/// How many words a password word and a joining word leave out at most.
+const REST: u8 = 6;
+/// How many words after "password for" a joining word is looked for: up
+/// to five after the password word.
+const SEEK: u8 = 4;
+/// Words after a password word that say which one it is, before its
+/// joiner: "the password for staging is …", "das Passwort für …".
+const FOR: &[&str] = &[
+    "for", "of", "on", "in", "at", "from", "für", "von", "vom", "zu", "zum", "bei", "auf",
+];
+
+/// Words that say a password follows them, and those that may say a key
+/// or a token does.
+const PASSWORD: &[&str] = &[
+    "password",
+    "passwords",
+    "passwort",
+    "passphrase",
+    "passwd",
+    "kennwort",
+];
+const PASS: &[&str] = &["pass", "pw", "pin", "credentials"];
+const MAYBE: &[&str] = &[
+    "secret", "secrets", "token", "tokens", "key", "keys", "apikey",
+];
+/// Words between the one that says a secret follows and the secret.
+const CONNECT: &[&str] = &["is", "to", "ist", "lautet", "=", ":"];
+
+/// What a word says of the word after it, `joined` where it ends in ":" or
+/// "=" ("Passwort:", `API_TOKEN=`): a password word, a key's word, Bearer,
+/// a "/" alone, or a name of a secret ([`named`]).
+fn wants(name: &str, joined: bool) -> Option<Want> {
+    let lower = name.to_lowercase();
+    let password = PASSWORD.contains(&lower.as_str());
+    let pass = PASS.contains(&lower.as_str());
+    match named(name) {
+        _ if (password || pass) && joined => Some(Want::Rest(REST)),
+        _ if password => Some(Want::Looks(Of::Password)),
+        _ if pass => Some(Want::Looks(Of::Pass)),
+        _ if MAYBE.contains(&lower.as_str()) || name == "/" => Some(Want::Looks(Of::Key)),
+        _ if !joined && (name == "-u" || name == "--user") => Some(Want::User),
+        _ if lower == "bearer" => Some(Want::Long),
+        Some(true) if joined => Some(Want::Rest(REST)),
+        Some(true) => Some(Want::Looks(Of::Password)),
+        Some(false) if joined => Some(Want::Next),
+        Some(false) => Some(Want::Looks(Of::Key)),
+        None => None,
+    }
+}
+
+/// Whether a name given a value right after it (`token=…`, `PGPASSWORD=…`)
+/// is one of a secret.
+fn holds(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    [PASSWORD, PASS, MAYBE]
+        .iter()
+        .any(|l| l.contains(&lower.as_str()))
+        || named(name).is_some()
+}
+
+/// Whether a name is one of a secret, written as a name is: in capitals
+/// with pass, pwd, secret, token or key anywhere in it (`PGPASSWORD`,
+/// `SMTPPASS`), or of parts one of which is one (`db_pass`, `x-api-key`,
+/// never `blue-monkey`); `true` where it is a password's (pass, pwd, pw,
+/// pin).
+fn named(name: &str) -> Option<bool> {
+    let lower = name.to_lowercase();
+    let parts: Vec<&str> = (lower.split(['_', '-', '.']))
+        .filter(|p| !p.is_empty())
+        .collect();
+    let caps =
+        name.chars().any(|c| c.is_ascii_uppercase()) && !name.chars().any(char::is_lowercase);
+    if parts.len() < 2 && !caps {
+        return None;
+    }
+    let has = |stems: &[&str]| {
+        (parts.iter()).any(|p| {
+            (stems.iter()).any(|s| match caps {
+                true => p.contains(s),
+                false => p.starts_with(s) || (*s == "key" && p.ends_with("apikey")),
+            })
+        })
+    };
+    if has(&["pass", "pwd"]) || parts.iter().any(|p| matches!(*p, "pw" | "pin")) {
+        Some(true)
+    } else if has(&["secret", "token", "key"]) || parts.contains(&"auth") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// A web address as a model is sent it: a user's password and the values
+/// of its query that name or look like a secret left out, the rest as it
+/// is.
+fn address(word: &str) -> String {
+    let Some(at) = word.find("://") else {
+        return word.to_owned();
+    };
+    let (scheme, rest) = word.split_at(at + 3);
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (host, tail) = rest.split_at(end);
+    let mut out = scheme.to_owned();
+    match host.rfind('@') {
+        Some(i) if host[..i].contains(':') => {
+            out.push_str(LEFT_OUT);
+            out.push_str(&host[i..]);
+        }
+        _ => out.push_str(host),
+    }
+    let (path, query) = match tail.split_once('?') {
+        Some((path, query)) => (path, Some(query)),
+        None => (tail, None),
+    };
+    out.push_str(path);
+    if let Some(query) = query {
+        let (query, fragment) = query.split_at(query.find('#').unwrap_or(query.len()));
+        // Only what names a secret, or looks like one by its shape: a
+        // search's words and a page's number place the task.
+        const NAMES: &[&str] = &[
+            "key", "token", "secret", "pass", "pwd", "sig", "auth", "code",
+        ];
+        let values: Vec<String> = (query.split('&'))
+            .map(|pair| match pair.split_once('=') {
+                Some((name, value))
+                    if !value.is_empty()
+                        && (NAMES.iter().any(|n| name.to_lowercase().contains(n))
+                            || shaped(value)) =>
+                {
+                    format!("{name}={LEFT_OUT}")
+                }
+                _ => pair.to_owned(),
+            })
+            .collect();
+        out.push('?');
+        out.push_str(&values.join("&"));
+        out.push_str(fragment);
+    }
+    out
+}
+
+/// Whether a word looks like a secret by itself, beside a word that says
+/// one may follow: a digit or a sign in it (an apostrophe is none:
+/// "handler's", nor a label's ":"), or the shape of one.
+fn looks(word: &str) -> bool {
+    let word = word.trim_end_matches([':', '=']);
+    word.chars()
+        .any(|c| !c.is_alphabetic() && !matches!(c, '\'' | '\u{2019}'))
+        || shaped(word)
+}
+
+/// Whether a word looks like a secret by its shape alone ([`redact`]).
+fn shaped(word: &str) -> bool {
+    // A key's beginning, at the word's start.
+    const START: &[&str] = &[
+        "sk-", "sk_", "pk_live_", "rk_live_", "whsec_", "npm_", "pypi-", "hf_", "dop_v1_",
+    ];
+    // One that is a key's wherever it stands in a word, as written.
+    const INSIDE: &[&str] = &[
+        "ghp_",
+        "gho_",
+        "ghu_",
+        "ghs_",
+        "ghr_",
+        "github_pat_",
+        "glpat-",
+        "xoxb-",
+        "xoxp-",
+        "xoxa-",
+        "xapp-",
+        "shpat_",
+        "AKIA",
+        "ASIA",
+        "AIza",
+        "eyJ",
+    ];
+    const HOOKS: &[&str] = &[
+        "hooks.slack.com/",
+        "discord.com/api/webhooks/",
+        "discordapp.com/api/webhooks/",
+        "webhook.office.com/",
+        "outlook.office.com/webhook",
+    ];
+    let lower = word.to_lowercase();
+    if HOOKS.iter().any(|h| lower.contains(h)) || lower.contains("-----begin") {
+        return true;
+    }
+    let long = |from: usize| word.len() - from >= 8;
+    let started = START.iter().any(|k| lower.starts_with(k) && long(k.len()));
+    let inside = INSIDE
+        .iter()
+        .any(|k| word.match_indices(k).any(|(at, _)| long(at + k.len())));
+    let count = word.chars().count();
+    let digits = word.chars().any(|c| c.is_ascii_digit());
+    let letters = word.chars().any(|c| c.is_ascii_alphabetic());
+    let mixed = word.chars().any(|c| c.is_ascii_uppercase())
+        && word.chars().any(|c| c.is_ascii_lowercase());
+    let plain = word
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "_-+=".contains(c));
+    let base64 = word
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "+/=".contains(c));
+    started
+        || inside
+        || (plain && digits && letters && count >= 24)
+        || (plain && mixed && count >= 32)
+        || (base64 && digits && mixed && count >= 40)
+}

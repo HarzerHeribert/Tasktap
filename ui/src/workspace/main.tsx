@@ -58,7 +58,7 @@ export function command(id: string) {
     case 'new-task':
       // A thought begun in a workspace goes to its folder unless the person, a session it follows or a model say
       // otherwise: in this sheet, until it is put away.
-      Object.assign(cap, { usual: c && c.project !== LOOSE ? c.project : undefined, back: undefined });
+      Object.assign(cap, { usual: c && c.project !== LOOSE ? c.project : ui.view === 'home' ? localStorage.getItem('tasktap.lastProject') ?? undefined : undefined });
       cap.current = c?.id ? (sessionOf(c.id)?.id ?? null) : null;
       page.focus = '#capture-input';
       return open({ kind: 'capture' });
@@ -394,6 +394,7 @@ function arrive(at: string) {
   // A task a model was torn about waits on Home's decision line: its keys are the empty field's.
   else if (at.startsWith('thought:')) (ui.sheet && dismiss(), show('home'), (page.focus = '#capture-input'), redraw());
   else if (at.startsWith('capture:')) captureKey();
+  else if (at.startsWith('project:') && records.projects.get(at.slice(8))?.open) {dismiss(); show(at.slice(8));}
   else focusSession(at);
 }
 /** What the window shows, for the host's rule of where Tasktap shows itself: Home with no sheet over it, the New Task

@@ -75,8 +75,8 @@ async function home(browser, url) {
   const sent = await until(() => captures(page), (n) => n > 0);
   await page.waitForTimeout(800);
   const capture = await page.evaluate(() => window.__fake.sent);
-  expect(sent === 1 && (await captures(page)) === 1 && capture?.text === 'fix the export in ledger-api' && capture?.mode !== 'note',
-    `Home, Start while the core has not answered: once it has, ${await captures(page)} captures went out (${JSON.stringify(capture && { text: capture.text, mode: capture.mode })}), not one, placed`);
+  expect(sent === 1 && (await captures(page)) === 1 && capture?.text === 'fix the export in ledger-api' && capture?.mode === 'note',
+    `Home, Start while the core has not answered: once it has, ${await captures(page)} captures went out (${JSON.stringify(capture && { text: capture.text, mode: capture.mode })}), expected one note in For later`);
   expect(!(await page.evaluate(() => document.querySelector('.rail-l .err')?.textContent ?? '')), 'Home, Start while the core has not answered: an error is shown');
   for (const e of page.errors) failures.push(`[${ENGINE}] Home, Start during the wait: page: ${e}`);
   await page.context().close();
@@ -96,7 +96,7 @@ async function home(browser, url) {
   await welcome(page);
   await until(() => captures(page), (n) => n > 0);
   await page.waitForTimeout(800);
-  expect((await captures(page)) === 1 && (await page.evaluate(() => window.__fake.sent?.mode)) !== 'note', `the New Task sheet, Start while the core has not answered: ${await captures(page)} captures, mode ${await page.evaluate(() => window.__fake.sent?.mode)}`);
+  expect((await captures(page)) === 1 && (await page.evaluate(() => window.__fake.sent?.mode)) === 'note', `the New Task sheet, Start while the core has not answered: ${await captures(page)} captures, mode ${await page.evaluate(() => window.__fake.sent?.mode)}`);
   for (const e of page.errors) failures.push(`[${ENGINE}] the New Task sheet during the wait: page: ${e}`);
   await page.context().close();
 
@@ -117,7 +117,7 @@ async function home(browser, url) {
   await welcome(page);
   await until(() => captures(page), (n) => n > 0);
   await page.waitForTimeout(800);
-  expect((await captures(page)) === 1 && (await page.evaluate(() => window.__fake.sent?.mode)) !== 'note', `the notch, Start while the core has not answered: ${await captures(page)} captures, mode ${await page.evaluate(() => window.__fake.sent?.mode)}`);
+  expect((await captures(page)) === 1 && (await page.evaluate(() => window.__fake.sent?.mode)) === 'note', `the notch, Start while the core has not answered: ${await captures(page)} captures, mode ${await page.evaluate(() => window.__fake.sent?.mode)}`);
   for (const e of page.errors) failures.push(`[${ENGINE}] the notch during the wait: page: ${e}`);
   await page.context().close();
 

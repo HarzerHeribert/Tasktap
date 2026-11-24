@@ -12,8 +12,8 @@ use tasktap_core::agents::plain::{self, AIDER};
 use tasktap_core::agents::{self, Run};
 use tasktap_proto::call::{self, Code};
 use tasktap_proto::{
-    AttemptId, Capture, OwnAgent, Place, PrefPatch, Put, PutTarget, Ref, Route, SessionId,
-    SessionState, Start, Status, ThoughtId,
+    Capture, OwnAgent, Place, PrefPatch, Put, PutTarget, Ref, Route, SessionId, SessionState,
+    Status, ThoughtId,
 };
 
 const RUN: &str = "01930000-0000-7000-8000-0000000000aa";
@@ -52,7 +52,7 @@ fn aider_is_started_for_one_task_and_says_only_that_it_ended() {
     assert!(!caps.events && !caps.resume);
     assert_eq!((caps.permissions, caps.questions), (None, None));
     assert!(aider.attach(Path::new("/x"), Path::new("/y")).is_empty());
-    assert!(aider.headless().is_none() && aider.prompts().is_empty());
+    assert!(aider.prompts().is_empty());
     assert!(aider.event(&[], b"{}").unwrap().is_none());
     // The message is one argument with its flag, so one that starts with
     // `-` is no option; it says yes to what it would ask in its terminal,
@@ -249,6 +249,7 @@ fn an_agent_the_person_added_is_listed_runs_its_command_and_goes_when_removed() 
         let t = ThoughtId::mint();
         let named = Capture {
             agent: Some(agent.into()),
+            project_id: Some(s.project),
             ..typed(t, "tidy up")
         };
         s.w.ok::<call::ThoughtCapture>(&named);
@@ -259,11 +260,7 @@ fn an_agent_the_person_added_is_listed_runs_its_command_and_goes_when_removed() 
         let argv = &s.w.model.terminals[&terminal].argv;
         // The brief, then the person's words, in the one argument it names.
         assert_eq!(argv.len(), 3, "{argv:?}");
-        assert!(
-            argv[1].starts_with("print:")
-                && argv[1].contains("\n\nTask\nTidy the folder.\n")
-                && argv[1].ends_with("tidy up")
-        );
+        assert!(argv[1].starts_with("print:") && argv[1].ends_with("\n\nTask\ntidy up"));
         assert_eq!(argv[2], exit);
         s.w.until("the session ends", |m| {
             m.session(session).state == SessionState::Ended
@@ -304,10 +301,7 @@ fn an_agent_the_person_added_is_listed_runs_its_command_and_goes_when_removed() 
             .unwrap_err();
     assert_eq!((e.code, e.message.as_str()), (Code::Failed, gone));
     let again = ran[1];
-    s.w.ok::<call::ThoughtRetry>(&Ref { id: again });
-    let attempt = AttemptId::mint();
-    let start = Start { id: again, attempt };
-    let e = s.w.call::<call::ThoughtStart>(&start).unwrap_err();
+    let e = s.w.refused::<call::ThoughtRetry>(&Ref { id: again });
     assert_eq!((e.code, e.message.as_str()), (Code::Failed, gone));
     // Added back, it runs as it did.
     let back = vec![tidy.clone(), fails];
@@ -391,7 +385,10 @@ fn a_follow_up_to_a_run_that_reads_nothing_typed_says_to_send_it_when_the_run_ha
         session_id: Some(session),
         ..typed(f, "and the tests")
     };
-    s.w.ok::<call::ThoughtCapture>(&follow);
+    assert_eq!(
+        s.w.refused::<call::ThoughtCapture>(&follow).code,
+        Code::Failed
+    );
     s.tick(HOLD_MS);
     s.w.until("the follow-up fails", |m| m.status(f) == Status::Failed);
     assert_eq!(

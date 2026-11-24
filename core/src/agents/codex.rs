@@ -37,10 +37,7 @@
 //! exists only in plan mode unless `default_mode_request_user_input` is on.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-
-use crate::map::{self, Within, Worked};
-use std::time::Duration;
+use std::path::Path;
 
 use serde_json::{Value, json};
 use tasktap_proto::{Answer, Ask, Event, MAX_TEXT, QuestionKind, ReplyVia, Response};
@@ -48,8 +45,8 @@ use tasktap_proto::{Answer, Ask, Event, MAX_TEXT, QuestionKind, ReplyVia, Respon
 use super::Weights;
 use super::rules::Rules;
 use super::{
-    Agent, Caps, Detect, Headless, Heard, Payload, Probe, Run, WORDS, activity, digest, fit,
-    permission, quota, quoted, said,
+    Agent, Caps, Detect, Heard, Payload, Probe, Run, WORDS, activity, digest, fit, permission,
+    quoted, said,
 };
 
 pub struct Codex;
@@ -88,47 +85,6 @@ const HOOKS: &[(&str, u32)] = &[
     ("Interrupt", 3),
 ];
 
-/// The model a headless question asks: the smallest, fastest one Codex
-/// lists (`codex debug models`), which has no alias that follows it.
-const SMALL: &str = "gpt-6-luna";
-
-/// Whether Codex said the person's plan or key has reached its usage
-/// limit, in the words of its program (0.169): "You've hit your usage
-/// limit." with what the plan allows next, "… or try again at 4:05 PM." (or
-/// "at Nov 20th, 2026 4:05 PM", or "Try again later."), "You've hit your
-/// usage limit for <model>. Switch to another model now, or try again at
-/// …", and with a key "Quota exceeded. Check your plan and billing
-/// details.". `exec` prints them after "ERROR: " on its other output.
-fn spent(text: &str) -> Option<quota::Back> {
-    let words = [
-        "hit your usage limit",
-        "Quota exceeded",
-        "usage_limit_reached",
-    ];
-    words
-        .iter()
-        .any(|w| text.contains(w))
-        .then(|| quota::back(text))
-}
-
-/// What gives a Codex model tools, each turned off for a headless question.
-const TOOLS: &[&str] = &[
-    "shell_tool",
-    "unified_exec",
-    "plugins",
-    "hooks",
-    "apps",
-    "browser_use",
-    "computer_use",
-    "in_app_browser",
-    "skill_search",
-    "tool_suggest",
-    "sleep_tool",
-    "goals",
-    "incremental_tools",
-];
-
-/// The tool with which Codex asks the person.
 const QUESTION: &str = "request_user_input";
 
 /// `text` as a TOML basic string: JSON's escapes, and DEL escaped as TOML
@@ -244,7 +200,9 @@ impl Agent for Codex {
         if let Some(handle) = run.resume {
             argv.extend(["resume".into(), handle.into()]);
         }
-        argv.extend(["--".into(), run.told(self)]);
+        if !run.prompt.is_empty() {
+            argv.extend(["--".into(), run.told(self)]);
+        }
         argv
     }
 
@@ -258,55 +216,6 @@ impl Agent for Codex {
                 ["-c".into(), hook.into()]
             })
             .collect()
-    }
-
-    /// `codex exec` (0.169) with the question on standard input: none of
-    /// the person's settings, rules or project instructions, nothing that
-    /// gives the model a tool, no web search, a read-only sandbox, no
-    /// session saved (`--ephemeral`), the least reasoning the model does,
-    /// and the answer held to the schema. It prints the answer alone on
-    /// standard output. Turning the tools off is also what makes it fast:
-    /// 4.4 s against 6.6 s with them on.
-    fn history(&self) -> Option<&'static dyn crate::map::History> {
-        Some(&History)
-    }
-
-    fn headless(&self) -> Option<Headless> {
-        Some(Headless {
-            model: SMALL,
-            limit: Duration::from_secs(15),
-            args: |schema| {
-                let mut args: Vec<String> = ["--ask-for-approval", "never", "exec"]
-                    .map(Into::into)
-                    .into();
-                args.extend(
-                    ["--ignore-user-config", "--ignore-rules", "--ephemeral"].map(Into::into),
-                );
-                args.extend(TOOLS.iter().flat_map(|t| ["--disable".into(), (*t).into()]));
-                #[rustfmt::skip]
-                args.extend([
-                    "-c", "project_doc_max_bytes=0", "-c", "web_search=\"disabled\"",
-                    "-c", "model_reasoning_effort=\"low\"", "--sandbox", "read-only",
-                    "--skip-git-repo-check", "--color", "never", "--model", SMALL,
-                    "--output-schema",
-                ].map(Into::into));
-                args.extend([schema.file.to_string_lossy().into_owned(), "-".into()]);
-                args
-            },
-            stdin: str::to_owned,
-            answer: |out| match serde_json::from_str::<Value>(out.trim()) {
-                Ok(Value::Object(_)) => Ok(out.trim().into()),
-                _ => Err("it printed no answer".into()),
-            },
-            // "ERROR: The '…' model is not supported when using Codex with
-            // a ChatGPT account."; with a key, the provider's own words.
-            gone: |_, said| {
-                let said = said.to_lowercase();
-                let unknown = ["not supported", "does not exist", "not found"];
-                said.contains("model") && unknown.iter().any(|u| said.contains(u))
-            },
-            quota: |printed, said| [said, printed].into_iter().find_map(spent),
-        })
     }
 
     /// The person's words under a rule and a plain label.
@@ -506,167 +415,4 @@ fn asked(request: String, input: Option<&Value>) -> Ask {
         detail: (all.len() > 1).then(|| fit(&all.join("\n"), 16 << 10)),
         source: None,
     }
-}
-
-/// Codex's record of where it was started (docs/projects-design.md):
-/// `<home>/sessions/<year>/<month>/<day>/*.jsonl`, whose first line is the
-/// session's `session_meta`, with the `cwd` it started in a few hundred
-/// bytes in. Only that line's first bytes are read, up to the field, and
-/// the date is the file's modified time; the dated folders are read newest
-/// first. `config.toml`, its history and its state database are not read.
-///
-/// Earlier tasks ([`map::History::tasks`]): of each folder's ten newest
-/// session files, the first typed request of each. A session is one a
-/// person works in when its `session_meta` says `source` is `cli` or
-/// `vscode` (`exec` and a sub-agent's object are machine); the request is
-/// its first `UserMessage` item of an `item_completed` event (or a
-/// `user_message` event, as older versions wrote it) with one text part,
-/// which [`map::said`] says is no wrapper, such as the environment notes
-/// Codex adds in the same shape. A message of several text parts leaves
-/// the session out.
-pub struct History;
-
-/// Most bytes of a session file's first line read for its folder.
-const FIRST: usize = 4 << 10;
-
-impl crate::map::History for History {
-    fn folder(&self, home: &Path) -> PathBuf {
-        let codex = std::env::var_os("CODEX_HOME").map(PathBuf::from);
-        codex
-            .unwrap_or_else(|| home.join(".codex"))
-            .join("sessions")
-    }
-
-    fn read(&self, home: &Path, within: &mut Within) -> Result<Vec<Worked>, String> {
-        let root = self.folder(home);
-        if !root.is_dir() {
-            return Err(format!("{} is not there", root.display()));
-        }
-        let mut worked = Vec::new();
-        for year in dated(&root) {
-            for month in dated(&year) {
-                for day in dated(&month) {
-                    let Ok(files) = std::fs::read_dir(&day) else {
-                        continue;
-                    };
-                    for file in files.filter_map(|f| f.ok()) {
-                        if !file.file_name().to_string_lossy().ends_with(".jsonl") {
-                            continue;
-                        }
-                        if !within.more() {
-                            return Ok(worked);
-                        }
-                        let Ok(meta) = file.metadata() else { continue };
-                        let first = |b: &[u8]| map::field(b.split(|c| *c == b'\n').next()?, "cwd");
-                        let cwd = map::head(&file.path(), FIRST, first);
-                        if let Some(cwd) = cwd.filter(|c| Path::new(c).is_absolute()) {
-                            let when = map::modified(&meta);
-                            let folder = PathBuf::from(cwd);
-                            worked.push(Worked { folder, when });
-                        }
-                    }
-                }
-            }
-        }
-        Ok(worked)
-    }
-
-    fn tasks(&self, home: &Path, within: &mut Within) -> Vec<map::Task> {
-        let mut tasks = Vec::new();
-        let mut seen: std::collections::BTreeMap<String, usize> = Default::default();
-        for year in dated(&self.folder(home)) {
-            for month in dated(&year) {
-                for day in dated(&month) {
-                    let Ok(files) = std::fs::read_dir(&day) else {
-                        continue;
-                    };
-                    let mut files: Vec<(u64, PathBuf)> = (files.filter_map(|f| f.ok()))
-                        .filter(|f| f.file_name().to_string_lossy().ends_with(".jsonl"))
-                        .filter_map(|f| Some((map::modified(&f.metadata().ok()?), f.path())))
-                        .collect();
-                    files.sort_by_key(|f| std::cmp::Reverse(f.0));
-                    for (when, file) in files {
-                        if !within.more() {
-                            return tasks;
-                        }
-                        let first = |b: &[u8]| map::field(b.split(|c| *c == b'\n').next()?, "cwd");
-                        let cwd = map::head(&file, FIRST, first);
-                        let Some(cwd) = cwd.filter(|c| Path::new(c).is_absolute()) else {
-                            continue;
-                        };
-                        let n = seen.entry(cwd.clone()).or_default();
-                        *n += 1;
-                        if *n > map::SEED_WINDOW {
-                            continue;
-                        }
-                        if let Some(Some(text)) = map::head(&file, map::SEED_BYTES, opening) {
-                            let folder = PathBuf::from(cwd);
-                            tasks.push(map::Task { folder, when, text });
-                        }
-                    }
-                }
-            }
-        }
-        tasks
-    }
-
-    /// The sessions folder and the newest year, month and day in it: a
-    /// session that begins today changes the day's folder alone.
-    fn watch(&self, home: &Path) -> Vec<PathBuf> {
-        let mut at = self.folder(home);
-        let mut all = vec![at.clone()];
-        for _ in 0..3 {
-            let Some(newest) = dated(&at).into_iter().next() else {
-                break;
-            };
-            all.push(newest.clone());
-            at = newest;
-        }
-        all
-    }
-}
-
-/// The first typed request of a session, from its first bytes: none yet
-/// when more must be read, `Some(None)` when it has none.
-fn opening(bytes: &[u8]) -> Option<Option<String>> {
-    let mut lines = map::json_lines(bytes);
-    let meta = lines.next()?;
-    if meta["type"] != "session_meta"
-        || !matches!(meta["payload"]["source"].as_str(), Some("cli" | "vscode"))
-    {
-        return Some(None);
-    }
-    for line in lines.filter(|l| l["type"] == "event_msg") {
-        let event = &line["payload"];
-        let text = match event["type"].as_str() {
-            Some("item_completed") if event["item"]["type"] == "UserMessage" => {
-                let parts = event["item"]["content"].as_array()?;
-                let mut texts = parts.iter().filter(|p| p["type"] == "text");
-                match (texts.next(), texts.next()) {
-                    (Some(text), None) => text["text"].as_str().unwrap_or_default().to_owned(),
-                    _ => return Some(None),
-                }
-            }
-            Some("user_message") => event["message"].as_str().unwrap_or_default().to_owned(),
-            _ => continue,
-        };
-        return match map::said(&text) {
-            map::Said::Machine => continue,
-            map::Said::Short => Some(None),
-            map::Said::Typed(text) => Some(Some(text)),
-        };
-    }
-    None
-}
-
-/// The folders of a dated folder, the greatest number first.
-fn dated(at: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(at) else {
-        return Vec::new();
-    };
-    let mut all: Vec<(u32, PathBuf)> = (entries.filter_map(|e| e.ok()))
-        .filter_map(|e| Some((e.file_name().to_str()?.parse().ok()?, e.path())))
-        .collect();
-    all.sort_by_key(|a| std::cmp::Reverse(a.0));
-    all.into_iter().map(|(_, p)| p).collect()
 }

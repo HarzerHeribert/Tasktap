@@ -427,6 +427,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         },
         seen,
     );
+    example::<call::LocalAgents>(Empty {}, vec!["codex".into()], seen);
     example::<call::SettingsProject>(
         ProjectOptions {
             project_id: project,

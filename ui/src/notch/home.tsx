@@ -3,18 +3,16 @@
 // capture shortcut opened it.
 import type { Thought } from '../../../core/proto/protocol.ts';
 import { useEffect, useState } from 'preact/hooks';
-import { Capture, cap, going } from '../capture.tsx';
+import { Capture } from '../capture.tsx';
 import { plain } from '../workspace/markdown.ts';
 import { talk } from '../speech/record.ts';
 import { lost, next, pending, running, settle, settling, Status, Told } from '../changes.tsx';
 import { Answer as Act, Seat, type State, elapsed, plural, when } from '../ui.tsx';
-import { agentName, call, endedSays, fail, openQuestions, projectName, records, redraw, resultOf, title, ui, unheard, why } from './model.ts';
+import { agentName, call, endedSays, fail, openQuestions, projectName, records, resultOf, title, ui, unheard, why } from './model.ts';
 import { fold, peek } from './panel.ts';
-import { toPlacing } from '../question.tsx';
 
 /** The notch's hooks into the shared capture line, here and under a question. */
 // The question about a task a model would have placed, with the agreement to what was sent before, leads to Settings.
-toPlacing.go = () => void call('host.show', { surface: 'workspace', at: 'settings:placing' }).then(fold, fail);
 
 export const hooks = {
   // After the folder panel the notch takes the keyboard back.
@@ -101,7 +99,7 @@ function Result({ t }: { t: Thought }) {
 }
 
 export function Home() {
-  const thoughts = [...records.thoughts.values()].filter((t) => t.mode !== 'note' && t.id !== cap.undone?.id);
+  const thoughts = [...records.thoughts.values()].filter((t) => t.mode !== 'note');
   // One placed and held is on its way, under the capture line with its Undo; the rows are what runs.
   const working = thoughts.filter((t) => t.status === 'working').sort((a, b) => b.created - a.created);
   const finished = thoughts
@@ -120,13 +118,13 @@ export function Home() {
     }, 1200);
     return () => clearTimeout(timer);
   });
-  const first = ui.capturing || !top || going().length > 0 || !!talk.id || talk.asking;
+  const first = ui.capturing || !top || !!talk.id || talk.asking;
   const rows = [...working, ...(first ? finished : rest)].slice(0, 4);
   const capture = <div class="capture-block"><Capture {...hooks} asks /></div>;
   // What an agent of the plain tier ran has ended and is no result: counted apart, in that word.
   const fresh = finished.filter((t) => !t.read), ended = fresh.filter(unheard).length;
   const words = [working.length && `${working.length} working`, fresh.length - ended && plural(fresh.length - ended, 'new result', 'new results'), ended && `${ended} ended`]
-    .filter(Boolean).join(' · ');
+    .filter(Boolean).join(', ');
   return (
     <div class="view">
       <header class="band">

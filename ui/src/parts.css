@@ -255,6 +255,9 @@ kbd .i{width:12px;height:12px}
 .way-new{font-style:normal;color:var(--fg3);white-space:nowrap}
 .qa.elsewhere{display:grid;gap:0}
 .cap-row .key{margin-left:auto}
+/* “Routing”: reserve both labels so choosing For later never moves the microphone. */
+.capture-action{display:inline-grid;text-align:center}
+.capture-action::after{content:"Save for later";height:0;overflow:hidden;visibility:hidden}
 /* The Composer's key is metal in every state (NOTES §13): Home's one key, and the notch's and the capture sheet's.
    With nothing to do it is the same key; it only does nothing. */
 .capture .cap-row .key:disabled{background:var(--lit) 0 100%/100% 1px no-repeat,var(--key);color:var(--ink);box-shadow:var(--key-edge)}

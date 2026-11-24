@@ -403,7 +403,6 @@ fn it_runs_with_a_server_of_its_own_and_its_plugin_named_by_a_variable() {
     assert!(agents::Watch::new(agent.prompts()).is_none());
     // It answers no question without a session: `opencode run` keeps one
     // in the person's store, so it places no thought.
-    assert!(agent.headless().is_none());
     assert_eq!(
         agent.told("Brief.", "my words"),
         agents::find("agy").unwrap().told("Brief.", "my words")

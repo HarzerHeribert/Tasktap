@@ -32,9 +32,7 @@ export function Answer({ questions }: { questions: Question[] }) {
     page.focus = '#capture-input';
     redraw();
   };
-  // Where a thought should go is asked by Tasktap, about a thought the card shows in full.
-  const router = q.source === 'router';
-  const about = router ? '' : t?.text.trim().split('\n')[0] || s?.name || '';
+  const about = t?.text.trim().split('\n')[0] || s?.name || '';
   const who = agentName(s?.agent ?? t?.agent);
   const keys = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).matches('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -51,12 +49,11 @@ export function Answer({ questions }: { questions: Question[] }) {
   return (
     <div class="view" data-keys onKeyDown={keys}>
       <header class="band">
-        {/* Tasktap's own question has no label: the person's words lead the card, and the question says what it asks. */}
-        <span>{!router && <><b>{projectName(t?.project_id ?? s?.project_id)}</b>{who}</>}</span>
+        <span><b>{projectName(t?.project_id ?? s?.project_id)}</b>{who}</span>
         {n > 1 ? <button type="button" class="of" title="The next question  →" onClick={() => go(1)}>{i + 1} of {n}</button> : <time>{when(t?.updated ?? Date.now())}</time>}
       </header>
       <div class="pad">
-        {about && <p class="ctx">{q.source === 'permission' ? `${who} asks permission · ${about}` : about}</p>}
+        {about && <p class="ctx">{q.source === 'permission' ? `${who} asks permission for “${about}”` : about}</p>}
         <Ask q={q} size="notch" who={who} terminal={q.reply_via === 'terminal' && s ? () => peek(s.id) : undefined} />
         {ui.capturing ? <div class="under"><Capture {...hooks} /></div> : (
           <button type="button" class="act quiet" aria-label="New task" onClick={capture}><Key k="C" cap /><span>New task</span></button>

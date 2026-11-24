@@ -1395,3 +1395,82 @@ fn the_loop_on_claude() {
     say("restarted: every record kept, nothing ran again");
     s.core.stop();
 }
+
+/// “Agents on a local model”: the same capture the Composer sends, through the
+/// real launcher, terminal and completion hook. All CLI state belongs to this test.
+#[test]
+#[ignore = "requires local Codex and Claude Code and an explicitly selected Ollama"]
+fn picker_local_agent_finishes_in_its_own_temporary_home() {
+    let agent = std::env::var("TASKTAP_TEST_AGENT").unwrap();
+    assert!(matches!(agent.as_str(), "codex" | "claude"));
+    let address = std::env::var("TASKTAP_TEST_OLLAMA").unwrap();
+    let model = std::env::var("TASKTAP_TEST_MODEL").unwrap();
+    let data = Folder::new("picker-local");
+    let project = repository(data.0.join("clock"));
+    let private = data.0.join("home");
+    std::fs::create_dir_all(&private).unwrap();
+    let cwd = project.to_string_lossy();
+    let claude = private.join(".claude");
+    std::fs::create_dir_all(&claude).unwrap();
+    let setup = serde_json::json!({"hasCompletedOnboarding":true,"numStartups":3,"theme":"dark","projects":{cwd.as_ref():{"hasTrustDialogAccepted":true,"hasCompletedProjectOnboarding":true}}});
+    std::fs::write(private.join(".claude.json"), setup.to_string()).unwrap();
+    std::fs::write(claude.join(".claude.json"), setup.to_string()).unwrap();
+    let codex = private.join(".codex");
+    std::fs::create_dir_all(&codex).unwrap();
+    let config = private.join("config");
+    let cache = private.join("cache");
+    let files = private.join("data");
+    let env = [
+        ("CODEX_HOME", codex.to_str().unwrap()),
+        ("CLAUDE_CONFIG_DIR", claude.to_str().unwrap()),
+        ("XDG_CONFIG_HOME", config.to_str().unwrap()),
+        ("XDG_CACHE_HOME", cache.to_str().unwrap()),
+        ("XDG_DATA_HOME", files.to_str().unwrap()),
+        ("DISABLE_AUTOUPDATER", "1"),
+        ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
+        ("OPENAI_API_KEY", ""),
+        ("ANTHROPIC_API_KEY", ""),
+        ("CLAUDE_CODE_OAUTH_TOKEN", ""),
+    ];
+    let core = Core::start_patient(&data.0, &[], &env, Duration::from_secs(240));
+    let mut s = Live::on(core, data, project);
+    s.w.ok::<call::OwnModelSet>(&tasktap_proto::SetOwnModel {
+        address: address.clone(),
+        model: model.clone(),
+        key: None,
+    });
+    assert!(
+        s.w.ok::<call::LocalAgents>(&tasktap_proto::Empty {})
+            .contains(&agent)
+    );
+    let mut capture = if let Ok(path) = std::env::var("TASKTAP_TEST_PICKER_SAMPLE") {
+        let samples: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        serde_json::from_value::<Capture>(samples[&agent].clone()).unwrap()
+    } else {
+        Capture {
+            agent: Some(agent.clone()),
+            local_server: Some(address.clone()),
+            model: Some(model.clone()),
+            ..typed(
+                ThoughtId::mint(),
+                "Reply with exactly the word MARIGOLD. Do not use tools.",
+            )
+        }
+    };
+    assert_eq!(capture.agent.as_ref(), Some(&agent));
+    assert_eq!(capture.local_server.as_ref(), Some(&address));
+    assert_eq!(capture.model.as_ref(), Some(&model));
+    // The browser fixture's folder is replaced by this test's real disposable repository.
+    capture.project_id = Some(s.project);
+    let id = capture.id;
+    s.w.ok::<call::ThoughtCapture>(&capture);
+    let (session, tty) = s.started(id);
+    assert_eq!(
+        s.w.model.session(session).local_server.as_ref(),
+        Some(&address)
+    );
+    assert_eq!(s.w.model.session(session).model.as_ref(), Some(&model));
+    let result = s.done(id, &tty);
+    assert!(result.to_uppercase().contains("MARIGOLD"), "{result}");
+}

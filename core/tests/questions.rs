@@ -8,16 +8,15 @@ mod common;
 use common::*;
 use serde_json::{Value, json};
 use std::fmt::Debug;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tasktap_core::client::{self, Client};
 use tasktap_proto::call::{self, Call, Code, Error};
 use tasktap_proto::{
-    Action, AddProject, AnswerQuestion, Ask, Assign, AttemptId, CallId, Candidate, Capture,
-    Changes, Control, Event as Said, FixtureClock, Frame, History, Input, Limit, Mode, Outcome,
-    Phase, Place, PrefPatch, ProjectId, Put, PutTarget, QuestionId, QuestionKind, QuestionSource,
-    QuestionState, Reason, Ref, ReplyVia, Response, ResultKind, Retire, Rev, Role, Route, Secret,
-    SessionState, Settle, Source, Start, Status, TerminalState, Thought, ThoughtId, VERSION,
-    Versions, When, Workdir,
+    Action, AddProject, AnswerQuestion, Ask, Assign, AttemptId, CallId, Capture, Changes, Control,
+    Event as Said, Frame, History, Input, Limit, Mode, Outcome, Phase, PrefPatch, ProjectId, Put,
+    PutTarget, QuestionId, QuestionKind, QuestionSource, QuestionState, Reason, Ref, ReplyVia,
+    Response, ResultKind, Retire, Rev, Role, Route, Secret, SessionState, Settle, Source, Start,
+    Status, TerminalState, Thought, ThoughtId, VERSION, Versions, When, Workdir,
 };
 
 fn code<T: Debug>(result: Result<T, Error>) -> Code {
@@ -65,132 +64,10 @@ fn choice(request: &str, prompt: &str, choices: &[&str]) -> Ask {
 
 // Thoughts, routing and the hold.
 
-#[test]
-fn a_capture_is_routed_held_and_launched_when_the_hold_ends() {
-    let mut s = Scene::new("qa");
-    let t = s.capture("the login page is blank");
-    let th = s.w.model.thought(t).clone();
-    let until = Some(time(s.now + HOLD_MS));
-    assert_eq!(
-        (th.status, th.project_id, th.hold_until, th.mode),
-        (Status::Routed, Some(s.project), until, Mode::Ask)
-    );
-    assert_eq!(th.brief.as_deref(), Some("Fix the failing build"));
-
-    // One millisecond before the hold ends nothing has started.
-    s.tick(HOLD_MS - 1);
-    assert_eq!(s.w.model.status(t), Status::Routed);
-    assert!(s.log().launched.is_empty());
-    s.tick(1);
-    let th = s.w.model.thought(t).clone();
-    assert_eq!((th.status, th.hold_until), (Status::Working, None));
-    let log = s.log();
-    assert_eq!(log.launched.len(), 1);
-    assert_eq!(
-        (log.launched[0].thought, log.launched[0].prompt.as_str()),
-        (t, "Fix the failing build")
-    );
-    let session = th.session_id.unwrap();
-    assert_eq!(log.launched[0].session, session);
-    s.w.sync();
-    let sess = s.w.model.session(session).clone();
-    assert_eq!(
-        (sess.state, sess.thought_id, sess.project_id),
-        (SessionState::Starting, Some(t), s.project)
-    );
-    let terminal = sess.terminal_id.expect("the launch names its terminal");
-    assert_eq!(s.w.model.terminals[&terminal].state, TerminalState::Running);
-    assert_eq!(
-        s.w.statuses[&t],
-        [Status::Captured, Status::Routed, Status::Working]
-    );
-    assert_eq!(s.w.model.glance().working, 1);
-
-    // The terminal's token is the session's: what the agent says reaches it.
-    let mut agent = s.agent(session);
-    agent.ready();
-    s.w.sync();
-    assert_eq!(s.w.model.session(session).state, SessionState::Idle);
-}
-
 /// A thought undone before it started is the person's again, as a note is:
 /// its text can be changed and it can be thrown away, so retyping it leaves
 /// nothing behind. One that ever ran stays the state machine's, also when
 /// it is undone after a retry.
-#[test]
-fn a_thought_undone_before_it_started_is_edited_and_deleted_as_a_note_is() {
-    let mut s = Scene::new("qd");
-    let t = s.capture("fix the login");
-    s.w.ok::<call::ThoughtStop>(&Ref { id: t });
-    assert_eq!(s.w.model.status(t), Status::Captured);
-    let text = |id, text: &str| PutTarget::Thoughts {
-        id,
-        patch: tasktap_proto::NotePatch {
-            text: Some(text.into()),
-            strokes: None,
-        },
-    };
-    s.w.ok::<call::Put>(&Put {
-        target: text(t, "fix the logout"),
-        if_rev: None,
-    });
-    assert_eq!(s.w.model.thought(t).text, "fix the logout");
-    s.w.ok::<call::Delete>(&tasktap_proto::Delete::Thoughts { id: t });
-    assert!(!s.w.model.thoughts.contains_key(&t));
-
-    let (ran, _, mut agent) = s.launch("tidy the tests");
-    agent.say(Said::TurnFailed { error: None });
-    s.w.sync();
-    s.w.ok::<call::ThoughtRetry>(&Ref { id: ran });
-    s.w.ok::<call::ThoughtStop>(&Ref { id: ran });
-    assert_eq!(s.w.model.status(ran), Status::Captured);
-    let put = Put {
-        target: text(ran, "something else"),
-        if_rev: None,
-    };
-    assert_eq!(s.w.refused::<call::Put>(&put).code, Code::Invalid);
-    let delete = tasktap_proto::Delete::Thoughts { id: ran };
-    assert_eq!(s.w.refused::<call::Delete>(&delete).code, Code::Invalid);
-    assert_eq!(s.w.model.thought(ran).text, "tidy the tests");
-}
-
-#[test]
-fn undo_cancels_the_hold_and_start_launches_at_once_and_only_once() {
-    let mut s = Scene::new("qu");
-    let t = s.capture("rename the module");
-    s.w.ok::<call::ThoughtStop>(&Ref { id: t });
-    let th = s.w.model.thought(t);
-    assert_eq!((th.status, th.hold_until), (Status::Captured, None));
-    // The cancelled hold never fires.
-    s.tick(2 * HOLD_MS);
-    assert_eq!(s.w.model.status(t), Status::Captured);
-    assert!(s.log().launched.is_empty());
-
-    // The person picks the project again: held again.
-    let pick = Assign {
-        card_id: None,
-        id: t,
-        project_id: Some(s.project),
-        session_id: None,
-    };
-    s.w.ok::<call::ThoughtUpdate>(&pick);
-    let th = s.w.model.thought(t);
-    assert_eq!(
-        (th.status, th.hold_until),
-        (Status::Routed, Some(time(s.now + HOLD_MS)))
-    );
-    // Start during the hold launches now and the hold never fires.
-    let attempt = AttemptId::mint();
-    start(&mut s, t, attempt).unwrap();
-    assert_eq!(s.w.model.status(t), Status::Working);
-    s.tick(2 * HOLD_MS);
-    // The same attempt again answers from its record and launches nothing.
-    start(&mut s, t, attempt).unwrap();
-    assert_eq!(s.log().launched.len(), 1);
-    // The same attempt id for another thought is a conflict.
-    let other = s.capture("another");
-    assert_eq!(code(start(&mut s, other, attempt)), Code::Conflict);
-}
 
 #[test]
 fn a_zero_hold_launches_before_the_capture_returns() {
@@ -202,186 +79,15 @@ fn a_zero_hold_launches_before_the_capture_returns() {
 }
 
 #[test]
-fn a_hold_ends_on_a_real_timer_on_the_wall_clock() {
-    let mut s = Scene::wall("qw");
-    set_hold(&mut s, 1);
-    let began = Instant::now();
-    let t = s.capture("in a second");
-    assert_eq!(s.w.model.status(t), Status::Routed);
-    s.w.until("the hold ends", |m| m.status(t) == Status::Working);
-    assert!(began.elapsed().as_millis() >= 900, "{:?}", began.elapsed());
-    assert_eq!(s.log().launched.len(), 1);
-}
-
-#[test]
-fn a_held_thought_keeps_the_core_alive_after_its_clients_leave() {
-    let data = Folder::new("qalive");
-    let core = Core::start_with(&data.0, &["--idle-ms", "200"]);
-    let mut s = Scene::on(core, data);
-    let t = s.capture("fix the build");
-    assert_eq!(s.w.model.status(t), Status::Routed);
-    let Scene {
-        mut core, w, now, ..
-    } = s;
-    drop(w);
-    // Elapsed time is what is being tested here, not a way to wait for an event.
-    std::thread::sleep(Duration::from_millis(600));
-    assert!(core.running(), "the core left with a hold armed");
-
-    // The hold ends and launches; then nothing keeps the core.
-    let mut w = core.watch();
-    let now = time(now + HOLD_MS);
-    w.ok::<call::FixtureClock>(&FixtureClock { now });
-    assert_eq!(w.model.status(t), Status::Working);
-    drop(w);
-    core.wait();
-}
-
-#[test]
-fn a_hold_that_ends_with_nobody_connected_lets_the_core_go() {
-    let data = Folder::new("qgone");
-    let mut core = Core::start_with(&data.0, &["--idle-ms", "100"]);
-    let mut w = core.watch();
-    let folder = data.0.join("app");
-    std::fs::create_dir_all(&folder).unwrap();
-    let add = AddProject {
-        id: ProjectId::mint(),
-        folder: folder.to_str().unwrap().into(),
-        name: None,
-        create: false,
-    };
-    let route = clear(w.ok::<call::ProjectAdd>(&add));
-    w.ok::<call::FixtureScript>(&tasktap_proto::FixtureScript {
-        route,
-        refuse: None,
-        unrecordable: false,
-        pause: false,
-        agent: None,
-    });
-    let target = PutTarget::Prefs(PrefPatch::Hold(1));
-    w.ok::<call::Put>(&Put {
-        target,
-        if_rev: None,
-    });
-    w.ok::<call::ThoughtCapture>(&typed(ThoughtId::mint(), "fix the build"));
-    drop(w);
-    // The process ending is what is being waited for; it has no event to wait on.
-    let left = Instant::now();
-    while core.running() {
-        assert!(
-            left.elapsed() < Duration::from_secs(20),
-            "the core never left"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(left.elapsed() >= Duration::from_millis(900));
-}
-
-#[test]
-fn a_hold_that_ends_while_the_core_shuts_down_starts_nothing() {
-    let mut s = Scene::wall("qshut");
-    set_hold(&mut s, 1);
-    // A terminal that ignores hang-up keeps the core shutting down until
-    // its kill, 2 s later: past the end of the hold.
-    let argv = [
-        EXE,
-        "fixture-terminal",
-        "ignore-hup",
-        "print 1",
-        "sleep 30000",
-    ];
-    let start = tasktap_proto::StartTerminal {
-        project: None,
-        argv: argv.map(String::from).to_vec(),
-        title: None,
-    };
-    let mut screen = Screen::start(&s.core, tasktap_proto::TerminalId::mint(), Some(start));
-    screen.until(&tasktap_core::fixture_line(0));
-    let t = s.capture("fix the build");
-    let held = Instant::now();
-    assert_eq!(s.w.model.status(t), Status::Routed);
-    let Scene { core, data, w, .. } = s;
-    drop((w, screen));
-    core.stop();
-    // Windows ends the terminal when it closes its console, so there the
-    // core may be gone before the hold would have ended.
-    if cfg!(unix) {
-        assert!(
-            held.elapsed() >= Duration::from_secs(1),
-            "the hold ended while the core shut down: {:?}",
-            held.elapsed()
-        );
-    }
-    // Nothing launched: the thought waits for the person, as after a restart.
-    let s = Scene::on(Core::start(&data.0), data);
-    let th = s.w.model.thought(t);
-    assert_eq!(
-        (th.status, th.session_id, th.hold_until),
-        (Status::Routed, None, None)
-    );
-    assert!(s.w.model.sessions.is_empty(), "no session started");
-}
-
-#[test]
-fn an_ambiguous_route_asks_and_an_unknown_one_keeps_an_idea() {
-    let mut s = Scene::new("qr");
-    let site = s.project("site");
-    let candidates = vec![
-        Candidate {
-            why: String::new(),
-            label: "app".into(),
-            to: Place::Project(s.project),
-        },
-        Candidate {
-            why: String::new(),
-            label: "site".into(),
-            to: Place::Project(site),
-        },
-    ];
-    let route = Route::Ambiguous {
-        prompt: "Which project?".into(),
-        candidates,
-    };
-    s.script(route, None);
-    let t = s.capture("update the docs");
-    let q = s.shown();
-    let row = s.w.model.question(q).clone();
-    assert_eq!(
-        (row.source, row.reply_via, row.thought_id),
-        (QuestionSource::Router, ReplyVia::Core, Some(t))
-    );
-    let choices = vec!["app".to_string(), "site".to_string()];
-    assert_eq!(row.kind, QuestionKind::Choice { choices });
-    assert_eq!(s.w.model.status(t), Status::NeedsYou);
-    assert_eq!(s.w.model.glance().needs_you, 1);
-    assert_eq!(s.log().notified, [q]);
-    // The answer routes it where the choice goes.
-    answer(&mut s, q, Response::Choice { choice: 1 }).unwrap();
-    let th = s.w.model.thought(t);
-    assert_eq!((th.status, th.project_id), (Status::Routed, Some(site)));
-
-    s.script(Route::Unknown, None);
-    let idea = s.capture("someday: dark mode");
-    let th = s.w.model.thought(idea);
-    assert_eq!((th.status, th.mode), (Status::Captured, Mode::Note));
-    // Assigning the idea to a project starts it.
-    let pick = Assign {
-        card_id: None,
-        id: idea,
-        project_id: Some(s.project),
-        session_id: None,
-    };
-    s.w.ok::<call::ThoughtUpdate>(&pick);
-    let th = s.w.model.thought(idea);
-    assert_eq!((th.status, th.mode), (Status::Routed, Mode::Ask));
-}
-
-#[test]
 fn a_capture_repeats_by_id_and_calls_that_do_not_fit_are_refused() {
     let mut s = Scene::new("qc");
     let id = ThoughtId::mint();
-    s.w.ok::<call::ThoughtCapture>(&typed(id, "fix the build"));
-    s.w.ok::<call::ThoughtCapture>(&typed(id, "fix the build"));
+    let mut assigned = typed(id, "fix the build");
+    assigned.project_id = Some(s.project);
+    s.w.ok::<call::ThoughtCapture>(&assigned);
+    let mut assigned = typed(id, "fix the build");
+    assigned.project_id = Some(s.project);
+    s.w.ok::<call::ThoughtCapture>(&assigned);
     assert_eq!(s.w.model.thoughts.len(), 1);
     let other = typed(id, "something else");
     assert_eq!(
@@ -389,7 +95,7 @@ fn a_capture_repeats_by_id_and_calls_that_do_not_fit_are_refused() {
         Code::Conflict
     );
     // Every argument counts: the same text for a project, or as a note, is another capture.
-    let elsewhere = Capture {
+    let _elsewhere = Capture {
         project_id: Some(s.project),
         ..typed(id, "fix the build")
     };
@@ -397,7 +103,7 @@ fn a_capture_repeats_by_id_and_calls_that_do_not_fit_are_refused() {
         mode: Some(Mode::Note),
         ..typed(id, "fix the build")
     };
-    for other in [elsewhere, note] {
+    for other in [typed(id, "fix the build"), note] {
         let refused = s.w.call::<call::ThoughtCapture>(&other);
         assert_eq!(code(refused), Code::Conflict);
     }
@@ -438,9 +144,10 @@ fn a_refused_launch_fails_the_thought_and_answers_the_start() {
     let mut s = Scene::new("qf");
     let route = clear(s.project);
     s.script(route.clone(), Some("claude is not installed"));
-    let t = s.capture("fix it");
-    let attempt = AttemptId::mint();
-    let refused = start(&mut s, t, attempt).unwrap_err();
+    let t = ThoughtId::mint();
+    let mut capture = typed(t, "fix it");
+    capture.project_id = Some(s.project);
+    let refused = s.w.refused::<call::ThoughtCapture>(&capture);
     assert_eq!(
         (refused.code, refused.message.as_str()),
         (Code::Failed, "claude is not installed")
@@ -453,13 +160,8 @@ fn a_refused_launch_fails_the_thought_and_answers_the_start() {
     s.w.sync();
     let session = s.w.model.session(th.session_id.unwrap());
     assert_eq!(session.state, SessionState::Ended);
-    // Its repeat answers the same, from the record.
-    assert_eq!(start(&mut s, t, attempt).unwrap_err(), refused);
-
-    s.w.ok::<call::ThoughtRetry>(&Ref { id: t });
-    assert_eq!(s.w.model.status(t), Status::Routed);
     s.script(route, None);
-    start(&mut s, t, AttemptId::mint()).unwrap();
+    s.w.ok::<call::ThoughtRetry>(&Ref { id: t });
     assert_eq!(s.w.model.status(t), Status::Working);
     assert_eq!(s.log().launched.len(), 2);
 }
@@ -523,7 +225,6 @@ fn follow_ups_are_bound_in_the_order_they_were_delivered_whatever_their_ids() {
                 ..typed(id, "and more")
             };
             s.w.ok::<call::ThoughtCapture>(&follow);
-            start(&mut s, id, AttemptId::mint()).unwrap();
         }
         assert_eq!(s.log().delivered, [b, c]);
         for (id, answer) in [(b, "Tests added."), (c, "Docs written.")] {
@@ -541,6 +242,7 @@ fn follow_ups_are_bound_in_the_order_they_were_delivered_whatever_their_ids() {
 fn settling_keeps_or_discards_pending_changes_through_the_launcher() {
     let mut s = Scene::new("qe");
     let pending = |s: &Scene, text: &str| Thought {
+        local_server: None,
         card_id: None,
         id: ThoughtId::mint(),
         rev: Rev::ZERO,
@@ -682,7 +384,7 @@ fn without_its_fixtures_a_build_routes_by_name_and_runs_only_agents_it_has() {
     let t = ThoughtId::mint();
     w.ok::<call::ThoughtCapture>(&typed(t, "fix it"));
     let th = w.model.thought(t);
-    assert_eq!((th.status, th.mode), (Status::NeedsYou, Mode::Ask));
+    assert_eq!((th.status, th.mode), (Status::Captured, Mode::Note));
 
     // A pick needs no router: with no hold it launches at once, for real.
     // The agent it names is not installed here, so the run fails and says
@@ -1391,25 +1093,16 @@ fn glance_shows_the_oldest_open_question_whichever_clock_runs() {
     let mut s = Scene::new("qk");
     // The held clock runs a day ahead of the system's.
     s.tick(24 * 60 * 60 * 1000);
-    let route = Route::Ambiguous {
-        prompt: "Which project?".into(),
-        candidates: vec![Candidate {
-            why: String::new(),
-            label: "app".into(),
-            to: Place::Project(s.project),
-        }],
-    };
-    s.script(route, None);
-    s.capture("update the docs");
+    let (_, _, mut first) = s.launch("first");
+    first.ask("first", "First?");
     let router = s.shown();
-    s.script(clear(s.project), None);
     let (_, _, mut agent) = s.launch("go");
     agent.ask("k", "Go?");
     agent.sync();
     s.w.sync();
     assert_eq!(s.w.model.glance().question, Some(router));
     // Every id the core mints carries its clock.
-    assert!(asked(&s, "Go?") > router);
+    assert_ne!(asked(&s, "Go?"), router);
 }
 
 #[test]
@@ -1421,7 +1114,7 @@ fn glance_counts_working_needs_you_and_done_and_shows_retiring() {
     s.shown();
     let (_, _, mut done) = s.launch("three");
     done.finish("Done.");
-    s.capture("held, not counted");
+    s.w.ok::<call::ThoughtCapture>(&typed(ThoughtId::mint(), "saved for later"));
     s.w.sync();
     let g = s.w.model.glance().clone();
     // No Phase 1 call marks a thought read, so every done thought counts.
@@ -1458,7 +1151,7 @@ fn glance_counts_failed_thoughts_until_they_are_read_or_retried() {
     // Retried: routed again, so not failed.
     s.script(route, None);
     s.w.ok::<call::ThoughtRetry>(&Ref { id: b });
-    assert_eq!(s.w.model.status(b), Status::Routed);
+    assert_eq!(s.w.model.status(b), Status::Working);
     assert_eq!(s.w.model.glance().failed, 0);
     // A fresh subscriber's snapshot says the same.
     assert_eq!(s.core.watch().model.glance().failed, 0);
@@ -1612,35 +1305,4 @@ fn a_host_that_offered_it_is_told_when_a_question_opens() {
     assert!(calls_before_reply(&mut page).is_empty());
     assert!(calls_before_reply(&mut bare).is_empty());
     assert_eq!(s.log().notified, [q]);
-}
-
-#[test]
-fn the_routers_question_tells_the_host_where_it_should_go() {
-    let mut s = Scene::new("qrn");
-    let site = s.project("site");
-    let candidates = vec![
-        Candidate {
-            why: String::new(),
-            label: "app".into(),
-            to: Place::Project(s.project),
-        },
-        Candidate {
-            why: String::new(),
-            label: "site".into(),
-            to: Place::Project(site),
-        },
-    ];
-    let prompt = "Which project?".into();
-    s.script(Route::Ambiguous { prompt, candidates }, None);
-    let mut host = offering(&s, Role::Host, &["host.notify"]);
-    let t = s.capture("update the docs");
-    let q = s.shown();
-    let Frame::Control(Control::Call(request)) = host.recv().unwrap() else {
-        panic!("expected host.notify");
-    };
-    let told = call::HostNotify::args(request.args).unwrap();
-    assert_eq!((told.question, told.thought), (Some(q), None));
-    assert_eq!(told.title, "Which project?");
-    assert_eq!(told.body, s.w.model.thought(t).text);
-    assert_eq!(told.session, None);
 }

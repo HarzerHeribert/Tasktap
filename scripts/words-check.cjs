@@ -23,7 +23,7 @@ const OLD = ['Key to put a thought in', 'Delete finished thoughts after', 'Wait 
   'Thoughts and history', "A service's key", 'Looked', 'Where your agents have worked', 'Folders Tasktap looks in', 'Workspace'];
 /** Words a person does not use (the checklist's rule): placing may stay, its row says what it is. */
 const WORDS = /\b(briefs?|briefed|sessions?|harness|router|worktrees?|isolated?|cards?|look|looks|looked|looking)\b/i;
-const SECTIONS = ['thoughts', 'agents', 'behaviour', 'placing', 'projects', 'voice', 'terminal', 'about'];const MB = 574_000_000;
+const SECTIONS = ['thoughts', 'agents', 'behaviour', 'models', 'projects', 'voice', 'terminal', 'about'];const MB = 574_000_000;
 
 /** An agent's switch as the core words it, from its own source: what the row shows. */
 function option(file, id) {
@@ -51,9 +51,12 @@ function states() {
   };
   const tab = (display) => () => ({ ...scene('busy'), tab: { display, displays: [{ name: '\\\\.\\DISPLAY1', primary: true, width: 2560, height: 1440 }, { name: '\\\\.\\DISPLAY2', primary: false, width: 1920, height: 1080 }] } });
   return [
-    ['placing off', busy, SECTIONS], ['placing agreed', agreed, ['placing', 'about', 'voice']],
-    ['placing agreed before', () => { const r = agreed(); r.prefs = r.prefs.map((p) => (p.id === 'route_by' ? { ...p, value: { ...p.value, terms: 2 } } : p)); return r; }, ['placing']],
-    ['no agent can place', () => ({ ...scene('busy'), tools: [] }), ['placing']],
+    ['models disconnected', busy, SECTIONS],
+    ['models connected', () => {
+      const r = scene('normal');
+      r.prefs.push({id:'own_model',value:{address:'http://127.0.0.1:11434/v1',model:'qwen3:4b'},rev:1});
+      return r;
+    }, ['models','about','voice']],
     ...[['none', {}], ['part', { have: MB / 4 }], ['fetching', { model: 'fetching', have: MB / 3 }], ['failed', { model: 'failed', have: MB / 3, error: 'No network: the model could not be fetched' }], ['ready', { model: 'ready', have: MB }], ['unsupported', { supported: false }]]
       .map(([name, s]) => [`speech here ${name}`, speech({ model: 'none', ...s }), ['voice', 'about']]),
     ...[['off'], ['current', '1.3.0'], ['available', '1.3.0'], ['downloading', '1.3.0'], ['installing', '1.3.0'], ['failed', '1.3.0']]
@@ -131,15 +134,16 @@ async function main() {
           await page.evaluate(() => [...document.querySelectorAll('.set-pane :is(.fold-l, .chev)')].forEach((b) => b.click()));
           await page.waitForTimeout(250);
         }
-        if (state.startsWith('a project\'s details')) {
-          const name = state.endsWith('no Git') ? 'dotfiles' : 'cuegrid';
-          await page.evaluate((n) => [...document.querySelectorAll('.set-pane .line.pj')].find((b) => b.querySelector('.t')?.textContent === n)?.click(), name);
-          await page.waitForTimeout(250);
-          if (!await page.evaluate(() => document.querySelector('.pj-c')?.textContent.includes('Where its agent works'))) failures.add(`${state}: no Where its agent works`);
+        if (state.startsWith("a project's details")) {
+          const folders = await page.evaluate(() => window.__fake.records.projects.filter(p => p.open && p.kind === 'folder'));
+          for (const p of folders) {
+            const choices = page.getByRole('radiogroup', {name:p.name + ' working folder'});
+            if ((await choices.count() > 0) !== p.git) failures.add(`${state}: ${p.name} working folder choices differ from Git status`);
+          }
         }
         const where_ = `${state}, ${at}`;
         const found = await page.evaluate(rows);
-        if (!found.length) failures.add(`${where_}: no row`);
+        if (!found.length && at !== 'behaviour') failures.add(`${where_}: no row`);
         // (The form of an agent of one's own, opened above, takes the keyboard to its first field: it is let go of.)
         await page.evaluate(() => document.activeElement?.blur());
         let rest = null;
@@ -187,7 +191,7 @@ async function main() {
         }
       }
       // The sheet Settings opens for a speech service.
-      if (state === 'placing agreed' || state === 'placing off') {
+      if (state.startsWith('models ')) {
         await page.evaluate(() => ((window.__ws.ui.sheet = { kind: 'speech' }), window.__motion.redraw()));
         await page.waitForTimeout(450);
         sheets++;

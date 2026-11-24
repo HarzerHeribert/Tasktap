@@ -694,7 +694,10 @@ impl<'s> Tx<'s> {
                     .is_some_and(|s| s.state == SessionState::Ended),
                 None => false,
             };
-            if ended || interrupted.iter().any(|t| Some(t.id) == q.thought_id) {
+            if q.source == tasktap_proto::QuestionSource::Router
+                || ended
+                || interrupted.iter().any(|t| Some(t.id) == q.thought_id)
+            {
                 self.set_question_state(q.id, QuestionState::Withdrawn)?;
             }
         }
@@ -708,21 +711,23 @@ impl<'s> Tx<'s> {
                 ..t
             })?;
         }
-        // Hold timers are not restored: a held thought waits for Start.
-        // Nor is a router asked again: its thought waits for the person.
-        let held = "WHERE data ->> 'hold_until' IS NOT NULL OR data ->> '$.route.pending'";
-        for t in self.all::<Thought>(Table::Thoughts, held, [])? {
-            let route = t.route.map(|route| match route.pending {
-                true => tasktap_proto::Routing {
-                    pending: false,
-                    fallback: Some("Tasktap stopped while it was asked".into()),
-                    ..route
-                },
-                false => route,
-            });
+        // “Cut list”: preserve the words of unsent tasks from older versions in For later.
+        // Current captures either start in this transaction or are already notes.
+        let waiting =
+            "WHERE phase = 'routed' OR (phase = 'captured' AND data ->> 'mode' <> 'note')";
+        for t in self.all::<Thought>(Table::Thoughts, waiting, [])? {
             self.update_thought(&Thought {
+                mode: tasktap_proto::Mode::Note,
+                phase: Phase::Captured,
+                status: Status::Captured,
+                placed: Some(tasktap_proto::Placed::Kept),
+                project_id: None,
+                card_id: None,
+                session_id: None,
                 hold_until: None,
-                route,
+                brief: None,
+                route: None,
+                updated: now,
                 ..t
             })?;
         }

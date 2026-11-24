@@ -206,6 +206,7 @@ fn every_call_round_trips() {
         seen,
     );
     let capture = Capture {
+        local_server: None,
         id: id(1),
         text: "Note to self".into(),
         strokes: vec![vec![[1.5, 2.25]]],
@@ -606,6 +607,7 @@ fn every_call_round_trips() {
         );
     }
     let spoken = Capture {
+        local_server: None,
         id: id(1),
         text: String::new(),
         strokes: vec![],
@@ -787,7 +789,7 @@ fn every_call_round_trips() {
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 85);
+    assert_eq!(Name::ALL.len(), 86);
 }
 
 #[test]

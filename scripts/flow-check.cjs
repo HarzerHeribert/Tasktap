@@ -151,16 +151,13 @@ async function headless(levels) {
       const tracing = has('--trace') && level === levels[0];
       if (tracing) await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'v8.execute', 'toplevel'] });
       const running = page.evaluate(FLOW, { seconds: RUN, every: KEY, send: THOUGHT });
-      // The thought as the core shows it back: routed and held; at work with its session starting; working; its
-      // agent's activity, line after line; its result.
+      // “Routing”: capture and launch arrive together; subsequent activity belongs to that session.
       const sent = await page.waitForFunction(() => window.__fake.sent, null, { timeout: 5000 }).then((h) => h.jsonValue());
       const like = records.thoughts.find((t) => t.status === 'done'), project = records.projects[0].id, sid = '01a1f000-0000-7000-8000-0000000000b2';
       const push = (sets) => page.evaluate((s) => window.__fake.push({ t: 'change', rev: Math.round(performance.now()) + 5000, sets: s }), sets);
-      const t = { ...like, id: sent.id, text: sent.text, brief: sent.text, phase: 'routed', status: 'routed', live: false, project_id: project, session_id: null, read: false, hold_until: Date.now() + 2000, created: Date.now(), updated: Date.now() };
+      const t = { ...like, id: sent.id, text: sent.text, brief: null, phase: 'working', status: 'working', live: true, project_id: project, session_id: null, read: false, hold_until: null, created: Date.now(), updated: Date.now() };
       const s = { id: sid, rev: 1, project_id: project, agent: 'claude', terminal_id: null, adopted: false, state: 'starting', thought_id: sent.id, turn: 1, resume: null, name: null, named_at: null, model: null, cwd: '', exit: null, error: null, activity: [] };
       await page.waitForTimeout(30);
-      await push([{ c: 'thoughts', put: [t] }]);
-      await page.waitForTimeout(2000);
       await push([{ c: 'thoughts', put: [{ ...t, phase: 'working', status: 'working', live: true, session_id: sid, hold_until: null }] }, { c: 'sessions', put: [s] }]);
       await page.waitForTimeout(300);
       await push([{ c: 'sessions', put: [{ ...s, state: 'working', activity: ['Starting'] }] }]);
@@ -238,7 +235,7 @@ async function main() {
     ? 'in a virtual machine, whose times are its host\'s and not held: no key is lost or refused, and the thought comes to work'
     : 'frames keep their pace (95th percentile within 1.2 of the frames given, 20 ms at 60 a second, none over 50 ms), keys show within a frame or two (95th percentile within 1.8 frames, 30 ms, none over 100 ms), and none is lost or refused';
   const band = out.full?.band ? (out.reduced ? '; the band held still, as this Mac asks for reduced motion' : '') : '';
-  console.log(failures.length ? 'FAIL  the capture flow hitches' : `PASS  typing through a capture, its placing, a session starting, an agent's output and a result: ${pace}${band}`);
+  console.log(failures.length ? 'FAIL  the capture flow hitches' : `PASS  typing through a capture, a session starting, an agent's output and a result: ${pace}${band}`);
   process.exitCode = failures.length ? 1 : 0;
 }
 if (require.main === module) main().catch((e) => (console.error(e), process.exit(1)));

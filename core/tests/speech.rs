@@ -363,10 +363,8 @@ fn a_spoken_thought_is_captured_routed_and_held_as_a_typed_one_is() {
         (thought.text.as_str(), thought.source),
         (HEARD, Source::Voice)
     );
-    assert_eq!(thought.status, Status::Routed);
-    assert_eq!(thought.project_id, Some(s.project));
-    s.w.ok::<call::ThoughtStop>(&Ref { id: t });
-    assert_eq!(s.w.model.status(t), Status::Captured);
+    assert_eq!(thought.mode, tasktap_proto::Mode::Note);
+    assert_eq!(thought.project_id, None);
 
     // What was sent, and that it was all that was sent.
     let [seen] = &service.seen()[..] else {
@@ -409,7 +407,7 @@ fn a_spoken_thought_is_captured_routed_and_held_as_a_typed_one_is() {
     assert_eq!(thought.text, HEARD);
     assert_eq!(
         (thought.project_id, thought.status),
-        (Some(other), Status::Routed)
+        (Some(other), Status::Working)
     );
     s.tick(HOLD_MS);
     assert_eq!(s.w.model.status(t), Status::Working);
@@ -548,7 +546,7 @@ fn words_for_a_field_are_only_heard_and_a_spoken_follow_up_is_a_thought() {
         s.w.model.dictations.is_empty(),
         "the start cleared the words"
     );
-    assert_eq!(s.w.model.status(t), Status::Routed);
+    assert_eq!(s.w.model.status(t), Status::Working);
     s.tick(HOLD_MS);
     let log = s.log();
     assert!(log.delivered.contains(&t), "{log:?}");
@@ -1505,4 +1503,26 @@ fn a_real_speech_service_hears_a_sentence() {
         Some(thought) => println!("heard in {took} ms, of {seconds} s: {}", thought.text),
         None => panic!("{model} at {server}: {:?}", s.w.model.dictations[&id].error),
     }
+}
+
+#[test]
+fn speaking_an_open_project_name_returns_the_switch_without_creating_a_task() {
+    let (mut s, _) = stage("spoken-project", &[]);
+    let project = s.project("harbour");
+    let (thought_id, target) = thought();
+    let mut recorder = Recorder::start(&s.core, target, true).unwrap();
+    recorder.finish().unwrap();
+    recorder.report(Some("harbour"), None).unwrap();
+    s.w.until("project name heard", |m| {
+        m.dictations
+            .get(&recorder.id)
+            .is_some_and(|d| d.phase == DictationPhase::Heard)
+    });
+    assert_eq!(s.w.model.dictations[&recorder.id].text, "harbour");
+    let route = s.w.raw("route.hint", serde_json::json!({"text":"harbour"}));
+    assert!(
+        matches!(route,tasktap_proto::Outcome::Ok(v) if v["to"]["project"] == serde_json::json!(project) && v["brief"]=="")
+    );
+    s.w.sync();
+    assert!(!s.w.model.thoughts.contains_key(&thought_id));
 }

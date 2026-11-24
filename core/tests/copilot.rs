@@ -506,7 +506,6 @@ fn it_says_its_version_and_not_whether_it_is_signed_in() {
     let printed = "GitHub Copilot CLI 1.0.114.\nRun 'copilot update' to check for updates.\n";
     assert_eq!((detect.version_of)(printed).as_deref(), Some("1.0.114"));
     assert!(detect.account.is_empty());
-    assert!(copilot().headless().is_none());
 }
 
 #[test]

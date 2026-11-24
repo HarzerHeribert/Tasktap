@@ -537,11 +537,11 @@ fn a_run_starts_through_the_persons_program_and_the_agent_gets_its_task() {
     assert!(
         argv.last()
             .unwrap()
-            .ends_with("\n\nTask\nFix the failing build")
+            .ends_with("\n\nTask\nfix the build")
     );
     let mut screen = Screen::open(&s.core, terminal);
     screen.until("fixture-agent env:TASKTAP_WRAPPED --hook");
-    screen.until("Fix the failing build");
+    screen.until("fix the build");
     screen.until("TASKTAP_WRAPPED=by env");
 }
 
@@ -592,52 +592,4 @@ fn an_agent_typed_in_a_shell_runs_as_typed_and_the_shim_reads_no_file_of_command
         "{text}"
     );
     screen.line("exit");
-}
-
-/// A question of Tasktap's own to an agent the person starts through a
-/// program of theirs that keeps the agent as its child (`sh`, after
-/// `/usr/bin/env`), which outlives its time: the program and the agent end
-/// with it, and the agent does nothing after.
-#[cfg(unix)]
-#[test]
-fn a_question_that_outlives_its_time_ends_the_persons_program_and_the_agent_it_started() {
-    use std::time::{Duration, Instant};
-    let _one = COMMANDS.lock().unwrap_or_else(|e| e.into_inner());
-    let data = Folder::new("ct");
-    let fixture = common::agents(&data.0).join("fixture-agent");
-    let wrap = data.0.join("wrap.sh");
-    std::fs::write(
-        &wrap,
-        format!("'{}' \"$@\"\necho after\n", fixture.display()),
-    )
-    .unwrap();
-    // Asked, the silent fixture agent has a second to answer; it sleeps
-    // longer, then would write a file.
-    let folder = data.0.join("asked");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("ask-silent"), "sleep:2000\nwrite:late:yes\n").unwrap();
-    let command = line(
-        "fixture-silent",
-        &format!("/usr/bin/env sh '{}'", wrap.display()),
-    );
-    agents::set_commands(&[command]);
-    let agent = agents::find("fixture-silent").unwrap();
-    let how = agent.headless().unwrap();
-    let asked = Instant::now();
-    let channel = std::sync::mpsc::channel();
-    let e = agents::checks::ask(agent, &how, "where?".into(), "{}", &folder, channel);
-    agents::set_commands(&[]);
-    let why = format!("{:?}", e.unwrap_err());
-    assert!(why.contains("did not answer within 1 s"), "{why}");
-    assert!(
-        asked.elapsed() < Duration::from_secs(2),
-        "{:?}",
-        asked.elapsed()
-    );
-    assert!(folder.join("asked-silent").exists(), "it was asked");
-    std::thread::sleep(Duration::from_millis(2500));
-    assert!(
-        !folder.join("late").exists(),
-        "the agent ran on after its question"
-    );
 }

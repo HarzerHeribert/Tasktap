@@ -295,6 +295,25 @@ fn carry(core: &mut Core, effect: Heard) {
         // The transcript is the thought's text: exactly the capture that
         // typing it would have been.
         Heard::Deliver { id, capture, text } => {
+            // A project name spoken on its own switches the window in “Routing”. Give the transcript
+            // back to its Composer, which opens that project without creating a task.
+            if capture.session_id.is_none()
+                && capture.mode != Some(tasktap_proto::Mode::Note)
+                && effects::read(core, |tx| tx.projects()).is_ok_and(|projects| {
+                    crate::route::named(&projects, &text).is_some_and(|id| {
+                        projects
+                            .iter()
+                            .any(|p| p.id == id && crate::route::alone(p, &text))
+                    })
+                })
+            {
+                if let Some(d) = core.speech.all.iter_mut().find(|d| d.row.id == id) {
+                    d.row.phase = tasktap_proto::DictationPhase::Heard;
+                }
+                carry(core, Heard::Put(id));
+                carry(core, Heard::End(id));
+                return;
+            }
             let capture = tasktap_proto::Capture { text, ..*capture };
             let refused = (crate::calls::capture(core, capture).err()).map(|e| e.message);
             let _ = apply(core, Spoken::Delivered { id, refused });

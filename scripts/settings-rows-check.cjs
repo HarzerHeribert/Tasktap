@@ -156,61 +156,18 @@ async function where(browser, url, system) {
   const records = projects('settings');
   const page = await open(browser, { label: 'workspace', records, url, dpr: 2, system });
   await section(page, 'projects');
-  const row = (name) => page.locator(`.set-pane .line.pj:has(> .t:text-is("${name}"))`).first();
-  const fact = page.locator('.pj-c .pj-k:has(> .k:text-is("Where its agent works"))');
-  const radios = fact.locator('[role=radio]');
-  const checked = () => fact.locator('[role=radio][aria-checked=true]').textContent().catch(() => '');
-  const says = () => fact.locator('.says').textContent();
-  const cuegrid = records.cards.find((c) => c.name === 'cuegrid' && !c.copy_of);
-  const at = `${system}, Where its agent works`;
-
-  // Opened below what the pane shows, its details come into view by the pane's own scrolling, its row still in view.
-  await page.evaluate(() => (document.querySelector('.set-pane').scrollTop = 0));
-  await click(page, row('cuegrid'));
-  await page.waitForTimeout(400);
-  const seen = await page.evaluate(() => {
-    const pane = document.querySelector('.set-pane').getBoundingClientRect(), open = document.querySelector('.pj-c').getBoundingClientRect();
-    const head = document.querySelector('.line.pj[aria-expanded=true]').getBoundingClientRect();
-    return open.bottom <= pane.bottom + 1 && head.top >= pane.top - 1;
-  });
-  expect(seen, `${at}: a project's details opened below the pane's view are scrolled into it, with its row`);
-  expect(await radios.count() === 3, `${at}: a Git project with a workspace offers three choices`);
-  expect(await checked() === 'On its own copy when another agent is working there', `${at}: the default is a copy while another agent works there`);
-  expect(await says() === 'While another agent works here, the next one works on a copy; when it finishes you choose Keep to bring its changes in, or Discard.', `${at}: the default says what a copy is: "${await says()}"`);
-  await fact.scrollIntoViewIfNeeded();
+  const openFolder = records.projects.find(p => p.open && p.kind === 'folder' && p.git);
+  const radios = page.getByRole('radiogroup', {name: openFolder.name + ' working folder'});
+  expect(await radios.getByRole('radio').count() === 3, `${system}: an opened repository offers three working folders`);
+  expect(await page.locator('.line.pj').count() === 0, `${system}: discovered cards are gone`);
+  for (const [label, isolate] of [['Always a copy', 'always'], ['In this folder', 'never'], ['A copy when busy', 'busy']]) {
+    const choice = radios.getByRole('radio', {name:label});
+    await click(page, choice);
+    expect(await lastPut(page) === JSON.stringify({c:'projects',id:openFolder.id,patch:{isolate}}), `${system}: ${label} updates the open project`);
+    expect(await choice.getAttribute('aria-checked') === 'true', `${system}: ${label} stays selected`);
+  }
   await picture(page, 'project-details', system);
-
-  await click(page, radios.filter({ hasText: 'Always on its own copy' }));
-  expect(await lastPut(page) === JSON.stringify({ c: 'cards', id: cuegrid.id, patch: { isolate: 'always' } }), `${at}: the pointer on Always sends put cards {isolate: always}`);
-  expect(await checked() === 'Always on its own copy', `${at}: Always is shown chosen, from the workspace's record`);
-  expect(await says() === 'Every agent works on a copy of the project; when it finishes you choose Keep to bring its changes in, or Discard.', `${at}: Always says every agent works on a copy: "${await says()}"`);
-
-  // The click gave the choice the keyboard. Then the next choice by Tab, taken by Space; back two by Shift-Tab, taken by
-  // Return.
-  expect(await focused(page) === 'Always on its own copy', `${at}: a click on a choice gives it the keyboard`);
-  await tab(page, radios.filter({ hasText: 'In the project itself' }));
-  expect(await focused(page) === 'In the project itself', `${at}: Tab reaches In the project itself`);
-  await key(page, 'Space');
-  expect(await lastPut(page) === JSON.stringify({ c: 'cards', id: cuegrid.id, patch: { isolate: 'never' } }), `${at}: Space on it sends put cards {isolate: never}`);
-  expect(/two working here at once can overwrite each other’s changes\.$/.test(await says()), `${at}: In the project itself says two agents can overwrite each other: "${await says()}"`);
-  if (ENGINE === 'webkit') await radios.first().focus();
-  else await key(page, 'Shift+Tab'), await key(page, 'Shift+Tab');
-  await key(page, 'Enter');
-  expect(await lastPut(page) === JSON.stringify({ c: 'cards', id: cuegrid.id, patch: { isolate: 'busy' } }), `${at}: Return on the first choice sends put cards {isolate: busy}`);
-
-  // A project with no workspace yet: the card keeps the choice until a thought opens it.
-  const pyrite = records.cards.find((c) => c.name === 'pyrite');
-  await click(page, row('pyrite'));
-  await click(page, radios.filter({ hasText: 'In the project itself' }));
-  expect(await lastPut(page) === JSON.stringify({ c: 'cards', id: pyrite.id, patch: { isolate: 'never' } }) && await checked() === 'In the project itself',
-    `${at}: a project with no workspace yet chooses too, kept by its card`);
-
-  // No Git: nothing to choose, and why.
-  await click(page, row('dotfiles'));
-  await fact.scrollIntoViewIfNeeded();
-  expect(await radios.count() === 0, `${at}: a folder that is no Git repository offers no choice`);
-  expect(/^In the project itself It is not a Git repository/.test((await fact.locator('.v').textContent()).replace(/\s+/g, ' ').replace('itselfIt', 'itself It')), `${at}: it says it works in the project itself, as it is no Git repository`);
-  await picture(page, 'project-details-no-git', system);
+  const at = system;
   for (const e of page.errors) failures.push(`${at}: page: ${e}`);
   await page.context().close();
 }
@@ -261,7 +218,7 @@ async function answerKeys(browser, url, system) {
   await tries(mac ? 'Meta+KeyN' : 'Control+Shift+KeyN', `Tasktap uses ${mac ? '⌘N' : 'Ctrl+Shift+N'} for New task.`, `${mac ? '⌘N' : 'Ctrl+Shift+N'}`);
   await tries(mac ? 'Meta+Comma' : 'Control+Comma', `Tasktap uses ${mac ? '⌘,' : 'Ctrl+,'} for Settings.`, `${mac ? '⌘,' : 'Ctrl+,'}`);
   await tries(mac ? 'Meta+Digit3' : 'Control+Digit3', `Tasktap uses ${mac ? '⌘3' : 'Ctrl+3'} for Behaviour in Settings.`, `${mac ? '⌘3' : 'Ctrl+3'}`);
-  await tries(mac ? 'Meta+Digit4' : 'Control+Digit4', `Tasktap uses ${mac ? '⌘4' : 'Ctrl+4'} for Placing in Settings.`, `${mac ? '⌘4' : 'Ctrl+4'}`);
+  await tries(mac ? 'Meta+Digit4' : 'Control+Digit4', `Tasktap uses ${mac ? '⌘4' : 'Ctrl+4'} for Models in Settings.`, `${mac ? '⌘4' : 'Ctrl+4'}`);
   await tries(mac ? 'Meta+KeyB' : 'Control+KeyB', mac ? 'Other apps use ⌘ with a single key: hold Control or Option as well.' : 'Other apps use Ctrl with a single key: hold Alt or Shift as well.', `${mac ? '⌘B' : 'Ctrl+B'}, which every app has`);
   await rec(3).focus();
   await key(page, 'Enter');
@@ -552,25 +509,12 @@ async function sweep(browser, url) {
   await key(page, 'Enter');
   const added = JSON.parse(await stored('own_agents')) ?? [];
   expect(added.some((a) => a.name === 'My tool' && a.command === 'mytool {prompt}'), `${at}: a click on Add your own agent, then its name, Tab, its command and Return add it (${JSON.stringify(added)})`);
-  // Settings › Projects: find by typing after a click, a project's other name, and its choice then Tab.
   await section(page, 'projects');
-  await click(page, page.locator('.set-pane .field input'));
-  const all = await page.locator('.set-pane .line.pj').count();
-  await page.keyboard.type('cuegr');
-  await page.waitForTimeout(300);
-  const found = await page.locator('.set-pane .line.pj > .t').allTextContents();
-  expect(found.includes('cuegrid') && found.length < all, `${at}: a click in Find a project, then words, finds it (${found.join(', ')} of ${all})`);
-  await click(page, page.locator('.set-pane .line.pj').first());
-  await click(page, page.locator('.pj-c button.btn:has-text("Add a name for it")'));
-  await page.keyboard.type('stage cues');
-  await key(page, 'Enter');
-  const named = await page.evaluate(() => JSON.stringify(window.__fake.puts.filter((p) => p.c === 'cards' && p.patch.names).at(-1)?.patch.names ?? null));
-  expect(/stage cues/.test(named), `${at}: a click on Add a name for it, then the name and Return, add it (${named})`);
-  const choice = page.locator('.pj-c [role=radio]');
-  await click(page, choice.filter({ hasText: 'Always on its own copy' }));
-  expect(await focused(page) === 'Always on its own copy', `${at}: a click on a choice of where its agent works gives it the keyboard, for Tab to go on from`);
-  await key(page, 'Space');
-  expect(await page.evaluate(() => JSON.stringify(window.__fake.puts.at(-1)?.patch ?? null)) === JSON.stringify({ isolate: 'always' }), `${at}: and Space on it chooses it again`);
+  const names = page.getByRole('textbox', {name:/ other names$/}).first();
+  await names.fill('stage cues');
+  await names.press('Tab');
+  const aliases = await page.evaluate(() => window.__fake.puts.filter(p => p.c === 'projects').at(-1)?.patch.aliases);
+  expect(aliases?.includes('stage cues'), `${at}: changing a project's other name saves it`);
   // Check now: a click asks once.
   await section(page, 'about');
   await page.evaluate(() => window.__fake.updates.splice(0));

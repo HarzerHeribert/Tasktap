@@ -201,11 +201,11 @@ async function launch({ exe = RELEASE, fixture = false, env = {}, display = 0, p
       return a + (m ? Number(m[1]) * { KB: 1 / 1024, MB: 1, GB: 1024 }[m[2]] : 0);
     } catch { return a; }
   }, 0) * 10) / 10;
-  /** With the fixture agent: it is the agent thoughts run with, after a hold of two seconds; the project's folder is
+  /** With the fixture agent: it is the agent thoughts run with, immediately; the project's folder is
    *  open as a workspace and holds the steps the thought THOUGHT runs; Home is shown (the first start's welcome left). */
   const prepare = async () => {
     fs.writeFileSync(path.join(project, 'flow.steps'), STEPS.join('\n') + '\n');
-    send('call put {"c":"prefs","id":"agent","patch":"fixture"}'), send('call put {"c":"prefs","id":"hold","patch":2}'), send('call agents.detect {}');
+    send('call put {"c":"prefs","id":"agent","patch":"fixture"}'), send('call agents.detect {}');
     await sleep(1200);
     await ask('workspace', `(__ws.command('open-workspace'), 1)`);
     await sleep(500);

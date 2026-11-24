@@ -112,7 +112,21 @@ fn the_handshake_picks_the_highest_shared_version() {
         assert_eq!(c.welcome.identity, Identity::Anonymous);
         // A core built with its test fixtures answers every call in the
         // table but those it makes itself.
-        let answered = Name::ALL.iter().filter(|n| n.access() != Access::Ability);
+        let answered = Name::ALL.iter().filter(|n| {
+            n.access() != Access::Ability
+                && !matches!(
+                    n.as_str(),
+                    "route.guess"
+                        | "route.preview"
+                        | "route.terms"
+                        | "placings.count"
+                        | "placings.clear"
+                        | "look.add"
+                        | "projects.offer"
+                        | "projects.look"
+                        | "projects.find"
+                )
+        });
         let every: Vec<&str> = answered.map(|n| n.as_str()).collect();
         assert_eq!(c.welcome.calls, every);
     }

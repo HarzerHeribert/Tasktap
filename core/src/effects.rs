@@ -18,27 +18,22 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::mpsc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use tasktap_proto::call::{self, Call, Code, Error};
 use tasktap_proto::{
-    AttemptId, CallId, Change, Offset, Outcome, PrefKey, PrefValue, ProjectId, QuestionId, RouteBy,
-    Routing, Secret, SessionEvent, SessionId, Settle, TerminalId, TerminalState, Thought,
-    ThoughtId, Time, Workdir,
+    AttemptId, CallId, Change, Offset, Outcome, PrefKey, PrefValue, ProjectId, QuestionId, Secret,
+    SessionEvent, Settle, TerminalId, TerminalState, Thought, ThoughtId, Time, Workdir,
 };
 use tokio::task::AbortHandle;
 
-use crate::agents::checks::{self, Asked, Failed};
 use crate::calls::{Caller, Cx};
 use crate::conn::Link;
 use crate::isolate::{Git, Owner};
-use crate::route::{Asker, accept};
+
 use crate::serve::Core;
-use crate::state::{
-    self, Deliver, Destination, Effect, Event, Launch, Launcher, Report, Route, Router, Worktree,
-};
+use crate::state::{self, Deliver, Effect, Event, Launch, Launcher, Report, Worktree};
 use crate::store::{self, AttemptOutcome, Tx};
 use crate::{agents, questions};
 
@@ -130,21 +125,9 @@ pub struct Seams {
     git: usize,
     /// The `thought.settle` calls waiting for their attempt's git work.
     settling: HashMap<AttemptId, Vec<(Rc<Link>, CallId)>>,
-    /// The thoughts a model is being asked about, each with the number of
-    /// its question and what stops its tool (design §8).
-    routes: HashMap<ThoughtId, (u64, mpsc::Sender<Asked>)>,
-    /// Questions asked so far: a later one for the same thought is another.
-    asked: u64,
-    /// The agents whose tool said it no longer offers the model it is
-    /// asked for: none is asked again while this core runs.
-    gone: Vec<&'static str>,
     /// The projects whose folder `project.add` made for a task, while this
     /// core runs: Undo of that task takes an empty one back.
     pub made: Vec<ProjectId>,
-    /// The private record of what models placed and what the person did.
-    pub record: crate::placings::Record,
-    /// What the previews of the tasks being written found (`preview.rs`).
-    pub previews: crate::preview::Previews,
 }
 
 struct Timer {
@@ -157,7 +140,6 @@ struct Timer {
 
 #[cfg(feature = "fixtures")]
 struct Fixture {
-    router: state::FixtureRouter,
     launcher: state::FixtureLauncher,
     /// Runs start for real, and new captures name this agent.
     agent: Option<String>,
@@ -169,16 +151,11 @@ impl Seams {
     /// Whether a hold timer is armed, git work runs or a model is asked
     /// about a thought, each of which would be lost with the core.
     pub fn holding(&self) -> bool {
-        !self.timers.is_empty() || self.git > 0 || !self.routes.is_empty()
+        !self.timers.is_empty() || self.git > 0
     }
 
     pub fn now(&self) -> Time {
         self.manual().unwrap_or_else(wall)
-    }
-
-    /// Whether the agent's tool was found not to offer its model any more.
-    pub fn gone(&self, agent: &str) -> bool {
-        self.gone.contains(&agent)
     }
 
     /// The agent `fixture.script` has new captures name, in a fixtures build.
@@ -198,26 +175,6 @@ impl Seams {
     #[cfg(not(feature = "fixtures"))]
     fn manual(&self) -> Option<Time> {
         None
-    }
-
-    /// The local router's answer, or the fixture router's once
-    /// `fixture.script` selected it.
-    fn route(&mut self, request: &crate::route::Request) -> state::Route {
-        #[cfg(feature = "fixtures")]
-        if let Some(f) = self.fixture.as_mut() {
-            return f.router.route(request);
-        }
-        crate::route::Local.route(request)
-    }
-
-    /// Whether the names a thought says decide where it goes, in Tasktap's
-    /// window ([`crate::route::sure`]), or the fixture router answered.
-    fn sure(&self, request: &crate::route::Request) -> bool {
-        #[cfg(feature = "fixtures")]
-        if self.fixture.is_some() {
-            return true;
-        }
-        crate::route::sure(request)
     }
 
     /// The fixture launcher, where it stands in for the real one.
@@ -355,29 +312,6 @@ fn carry(core: &mut Core, effects: Vec<Effect>) -> Option<Outcome> {
     let mut outcome = None;
     for effect in effects {
         let reply = match effect {
-            Effect::Route {
-                thought,
-                current,
-                view,
-                auto,
-                by,
-                picked,
-                taken,
-            } => {
-                route(core, thought, (current, view, auto), by, (picked, taken));
-                None
-            }
-            Effect::Unroute(thought) => {
-                unroute(core, thought);
-                None
-            }
-            Effect::Did(thought, did) => {
-                let data = core.terminals.data().to_owned();
-                core.seams
-                    .record
-                    .did(&data, &thought.uuid().to_string(), did);
-                None
-            }
             Effect::Hold { thought, until } => {
                 arm(core, thought, until);
                 None
@@ -473,607 +407,7 @@ pub(crate) fn stop(why: impl std::fmt::Display) -> ! {
     std::process::exit(1)
 }
 
-/// Asks the router about a thought (design §8). Without a model the person
-/// agreed to, the match on names answers at once, and what it finds it
-/// places: a project or session the thought names, the session it was
-/// made in, or a question when it names several. With one (`by`), a model
-/// decides every thought the person did not place themselves: the models
-/// behind their agents and ChatGPT are asked, off the core's thread and
-/// one after another in their order ([`ask_next`]); the first answer
-/// `route::accept` allows is used, and when there is none, or a model sees
-/// nothing fit, the person is asked ([`crate::route::unsure`]), never
-/// placed by the words alone. A tool that no longer offers its model is
-/// none: when every one is gone, the match on names places, as with no
-/// model. With `picked` (by the person, or the Scratchpad said as a place)
-/// only the brief is open: a model is sent the task and that place, and
-/// the fallback is the person's own words. `view`: the workspace in view,
-/// which a model is told of.
-fn route(
-    core: &mut Core,
-    id: ThoughtId,
-    (current, view, auto): (Option<SessionId>, Option<ProjectId>, bool),
-    by: Option<RouteBy>,
-    (picked, taken): (Option<Destination>, Option<u8>),
-) {
-    use crate::route::{agreed, askable, home, narrow, on_pad, only, request, short, unsure};
-    // A preview still asked for these words is not waited for any more.
-    core.seams.previews.drop_pending();
-    let found = read(core, |tx| {
-        let thought = tx.thought(id)?;
-        let asked = (thought.map(|t| request(tx, &t.text, current))).transpose()?;
-        Ok(asked.zip(Some(crate::route::Direct::read(tx)?)))
-    });
-    let Ok(Some((mut asked, direct))) = found else {
-        return;
-    };
-    (asked.picked, asked.view) = (picked, view);
-    // Said in Tasktap's window (a session or a workspace in view) where the
-    // chip says the place the names say: the session in view, the project
-    // the words name. They decide, as before a model decided every task;
-    // the chip says Auto where they are not sure, or the person chose it.
-    let window = (current.is_some() || view.is_some()) && !auto;
-    // The Scratchpad said as a place is the person's own place, as a pick
-    // is: no model is shown it. Picked, a model writes only the brief of a
-    // thought too long to go as it is.
-    let sure = match picked {
-        Some(_) => short(&asked.text),
-        None if window => {
-            let local = core.seams.route(&asked);
-            !matches!(local, Route::Unknown) && core.seams.sure(&asked)
-        }
-        None => on_pad(&asked),
-    };
-    // With no project known, a model is shown nothing to choose from (no
-    // project, and so no session): whatever it answers, the person is asked
-    // where the agent should work. None is asked then, ChatGPT included.
-    let nothing = picked.is_none() && asked.projects.is_empty();
-    // An agreement with every agent switched off is none, and says nothing.
-    let by = by.filter(|by| !sure && !nothing && by.agents.iter().any(|p| p.on));
-    let tools = by.map(|by| agreed(&by, &direct));
-    // No model can be asked (none agreed to, or each one's tool no longer
-    // offers its model): the match on names, as before there were any.
-    let lost = matches!(&tools, Some(Ok(tools)) if tools.iter().all(|t| core.seams.gone(t.id())));
-    let why = match &tools {
-        None => Some(None),
-        Some(Err(why)) => Some(Some(why.clone())),
-        Some(Ok(tools)) if lost => Some(Some(
-            tools
-                .iter()
-                .map(|t| crate::route::gone(t.name()))
-                .collect::<Vec<_>>()
-                .join("; "),
-        )),
-        Some(Ok(_)) => None,
-    };
-    if let Some(why) = why {
-        let local = by_names(core, &asked);
-        let how = Routing {
-            lost,
-            ..state::locally(why)
-        };
-        return routed(core, id, local, how, current);
-    }
-    let Some(Ok(tools)) = tools else { return };
-    // A model is there: from here on no rule of words starts a thought the
-    // person did not place. What a failure leaves is the question, or the
-    // person's own pick.
-    let otherwise = match picked {
-        Some(_) => by_names(core, &asked),
-        None => unsure(&asked),
-    };
-    if let Err(why) = askable(&asked.text) {
-        return routed(core, id, otherwise, state::locally(Some(why)), current);
-    }
-    // A thought the person placed: the model is sent the task and that
-    // place, nothing more (as the placing sheet says).
-    let home = home(&asked);
-    let asked = match picked {
-        Some(to) => only(asked, to),
-        None => {
-            let now = core.seams.now();
-            match read(core, |tx| narrow(tx, asked, now)) {
-                Ok(asked) => asked,
-                Err(e) => {
-                    return routed(
-                        core,
-                        id,
-                        otherwise,
-                        state::locally(Some(e.message)),
-                        current,
-                    );
-                }
-            }
-        }
-    };
-    // What the question carries beside a model's choices, found with every
-    // project in view, not the few a model is shown.
-    let finds = match picked {
-        Some(_) => Vec::new(),
-        None => crate::route::finds(&asked),
-    };
-    let folders: Vec<_> = (asked.projects.iter())
-        .filter(|_| picked.is_none())
-        .map(|p| (p.to, p.folder.clone()))
-        .collect();
-    let mut chain = Chain {
-        id,
-        current,
-        asked,
-        otherwise,
-        finds,
-        home,
-        alive: tools.len(),
-        picked: picked.is_some(),
-        left: tools.into(),
-        began: Instant::now(),
-        why: Vec::new(),
-        tried: false,
-        lost: false,
-        spent: Duration::ZERO,
-    };
-    // The person pressed Return on the target they saw (`taken`): the answer
-    // to a preview of exactly these words stands, with no second question,
-    // while it is still what the first placer would be asked and still finds
-    // the same places (the records may have changed since).
-    if let Some(i) = taken.filter(|_| picked.is_none())
-        && let Some(c) = core.seams.previews.confirmed(id, &chain.asked.text)
-    {
-        let first =
-            (chain.left.front()).is_some_and(|a| (a.id(), a.model()) == (c.asker, &*c.model));
-        let found = first
-            .then(|| accept(&chain.asked, &c.answer).ok())
-            .flatten();
-        if let Some(found) = found.filter(|(r, _)| crate::preview::places(r) == c.choices) {
-            let ms = Some(c.ms);
-            return answered(
-                core,
-                chain,
-                (c.asker, c.model.clone()),
-                &c.answer,
-                found,
-                (ms, Some(i)),
-            );
-        }
-    }
-    // The tops of the projects' folders, off the core's thread and in a
-    // bounded time; then the chain.
-    crate::calls::aside(
-        core,
-        move || crate::route::tops(folders, TOPS_WITHIN),
-        move |core, tops| {
-            chain.asked.top = tops.unwrap_or_default();
-            ask_next(core, chain);
-        },
-    );
-}
-
-/// How long the tops of the projects' folders are waited for: a folder
-/// that has not answered by then is sent without its names.
-pub(crate) const TOPS_WITHIN: Duration = Duration::from_millis(400);
-
-/// Where the match on names sends a thought, or the person's pick: what
-/// places it when no model does.
-fn by_names(core: &mut Core, r: &crate::route::Request) -> Route {
-    match r.picked {
-        Some(to) => Route::Clear {
-            to,
-            brief: r.text.clone(),
-            said: None,
-        },
-        None => core.seams.route(r),
-    }
-}
-
-/// The agents asked about one thought, one after another (design §8): what
-/// they are asked, what the thought gets when none answers, who is left to
-/// ask, and why each one so far gave nothing the core took.
-struct Chain {
-    id: ThoughtId,
-    current: Option<SessionId>,
-    asked: crate::route::Request,
-    /// What the thought gets when no model answers, or one sees nothing
-    /// fit: the question the names ask ([`crate::route::unsure`]), or the
-    /// place the person picked. Nothing starts by a model's silence.
-    otherwise: Route,
-    /// The places the task's own words name or describe ([`crate::route::finds`]):
-    /// what a question the model leaves carries after the model's own choices.
-    finds: Vec<crate::state::Candidate>,
-    /// Where a new project a model proposes goes ([`crate::route::home`]).
-    home: Option<std::path::PathBuf>,
-    /// How many of the agreed tools still offer their model: none left, no
-    /// placing model is there, and the match on names places.
-    alive: usize,
-    /// The person placed the thought: only its brief is asked.
-    picked: bool,
-    /// The next first.
-    left: std::collections::VecDeque<crate::route::Asker>,
-    began: Instant,
-    why: Vec<String>,
-    /// A tool was run.
-    tried: bool,
-    /// A tool was found to no longer offer its model ([`Routing::lost`]).
-    lost: bool,
-    /// How long the own model was waited for: it has a time of its own, which takes
-    /// nothing from the others' budget.
-    spent: Duration,
-}
-
-/// The least time worth asking an agent in: less than it usually takes to
-/// place a thought is not.
-const LEAST: Duration = Duration::from_secs(1);
-
-/// Asks the next agent of the chain that can be asked now, within what is
-/// left of [`crate::route::BUDGET`] and its own time limit, one at a time.
-/// Passed over: one whose tool said it no longer has its model, or that the
-/// person's plan or key has reached its limit until later, one known to be
-/// missing or signed out, and one there is no longer time for. When none is
-/// left, the match on names places the thought, or asks about it, with why.
-/// ChatGPT and the own model are asked as an agent is, with one direct call
-/// and no tool; the own model has the time of its own ([`crate::own::FIRST`],
-/// [`crate::own::LATER`]), whatever is left of the budget.
-fn ask_next(core: &mut Core, mut chain: Chain) {
-    use crate::route::{Asker, BUDGET, accept, question, typical};
-    let now = core.seams.now();
-    let next = loop {
-        let Some(asker) = chain.left.pop_front() else {
-            break None;
-        };
-        let name = asker.id();
-        let left = BUDGET.saturating_sub(chain.began.elapsed().saturating_sub(chain.spent));
-        let usual = Duration::from_millis(typical(name).map_or(0, u64::from)).max(LEAST);
-        let why = match asker {
-            _ if left < usual && name == crate::chatgpt::ID => {
-                format!("{name}: no time was left to ask it")
-            }
-            Asker::ChatGpt(model) => {
-                break Some((Asker::ChatGpt(model), crate::chatgpt::LIMIT.min(left)));
-            }
-            Asker::Own(own) if core.own.left_out(&own.address) => {
-                format!("{name}: it did not answer a moment ago and is left out for now")
-            }
-            Asker::Own(own) => {
-                let limit = core.own.limit(&own.address);
-                break Some((Asker::Own(own), limit));
-            }
-            Asker::Agent(agent, how) => {
-                let health = core.detected(name);
-                let rests = health.and_then(|h| h.limited).filter(|&until| until > now);
-                match agents::usable(agent, health) {
-                    _ if core.seams.gone(name) => {
-                        (chain.alive, chain.lost) = (chain.alive - 1, true);
-                        crate::route::gone(agent.name())
-                    }
-                    _ if rests.is_some() => format!("{name}: its usage limit is reached for now"),
-                    Err(why) => format!("{name}: {why}"),
-                    Ok(()) if left < usual => format!("{name}: no time was left to ask it"),
-                    Ok(()) => {
-                        let limit = how.limit.min(left);
-                        break Some((Asker::Agent(agent, how), limit));
-                    }
-                }
-            }
-        };
-        chain.why.push(why);
-    };
-    let Some((asker, limit)) = next else {
-        let ms = u32::try_from(chain.began.elapsed().as_millis()).unwrap_or(u32::MAX);
-        let why = (!chain.why.is_empty()).then(|| chain.why.join("; "));
-        let how = Routing {
-            ms: chain.tried.then_some(ms),
-            lost: chain.lost,
-            ..state::locally(why)
-        };
-        // Every tool lost its model for good: no placing model is there, and
-        // the match on names places this thought as it will every later one.
-        if chain.alive == 0 && !chain.picked {
-            let found = read(core, |tx| {
-                let thought = tx.thought(chain.id)?;
-                (thought.map(|t| crate::route::request(tx, &t.text, chain.current))).transpose()
-            });
-            if let Ok(Some(mut r)) = found {
-                r.view = chain.asked.view;
-                let local = by_names(core, &r);
-                return routed(core, chain.id, local, how, chain.current);
-            }
-        }
-        return routed(core, chain.id, chain.otherwise, how, chain.current);
-    };
-    let folder = core.terminals.data().join("route");
-    let (hear, heard) = mpsc::channel();
-    core.seams.asked += 1;
-    let number = core.seams.asked;
-    core.seams.routes.insert(chain.id, (number, hear.clone()));
-    chain.tried = true;
-    let started = Instant::now();
-    let ask: Box<dyn FnOnce() -> Result<String, Failed> + Send> = match &asker {
-        &Asker::Agent(agent, how) => {
-            let (how, text) = (agents::Headless { limit, ..how }, question(&chain.asked));
-            let schema = crate::route::SCHEMA;
-            Box::new(move || checks::ask(agent, &how, text, schema, &folder, (hear, heard)))
-        }
-        Asker::ChatGpt(_) | Asker::Own(_) => {
-            drop(hear);
-            let text = crate::route::asked(&chain.asked);
-            direct(core, &asker, text, limit, (Some(heard), false))
-        }
-    };
-    crate::calls::aside(core, ask, move |core, answer| {
-        let id = chain.id;
-        // Stopped, or asked anew since: nobody waits for this answer.
-        if core.seams.routes.get(&id).map(|(n, _)| *n) != Some(number) {
-            return;
-        }
-        core.seams.routes.remove(&id);
-        if matches!(asker, Asker::Own(_)) {
-            chain.spent += started.elapsed();
-        }
-        // The last question may have kept the core alive.
-        core.events.notify_one();
-        let ms = Some(u32::try_from(chain.began.elapsed().as_millis()).unwrap_or(u32::MAX));
-        let lost = || Err(Failed::Why("it ended without an answer".into()));
-        let said = answer.as_ref().and_then(|a| a.as_ref().ok()).cloned();
-        let accepted = answer
-            .unwrap_or_else(lost)
-            .and_then(|answer| Ok(accept(&chain.asked, &answer)?));
-        let name = asker.id();
-        let why = match (accepted, &asker) {
-            (Ok(found), _) => {
-                let who = (name, asker.model().into());
-                return answered(
-                    core,
-                    chain,
-                    who,
-                    &said.unwrap_or_default(),
-                    found,
-                    (ms, None),
-                );
-            }
-            (Err(Failed::Gone), &Asker::Agent(agent, _)) => {
-                core.seams.gone.push(agent.id());
-                (chain.alive, chain.lost) = (chain.alive - 1, true);
-                crate::route::gone(agent.name())
-            }
-            (Err(Failed::Limit(back, words)), &Asker::Agent(agent, _)) => {
-                let now = core.seams.now();
-                let offset = crate::sys::utc_offset(now).unwrap_or(0);
-                let until = agents::quota::until(back, now, offset);
-                if let Err(e) = core.limit_agent(agent, until) {
-                    stop(e);
-                }
-                format!("{name}: {words}")
-            }
-            (Err(Failed::Gone | Failed::Limit(..)), Asker::ChatGpt(_) | Asker::Own(_)) => {
-                format!("{name}: it gave no answer")
-            }
-            (Err(Failed::Why(why)), _) => format!("{name}: {why}"),
-        };
-        chain.why.push(why);
-        ask_next(core, chain);
-    });
-}
-
-/// What a model decided about a thought, taken as its placing: kept in the
-/// placing record where it placed, and routed. A model that sees nothing
-/// fit leaves the question to the person, with what the match on names
-/// offers: nothing starts, and nothing is kept unasked. A new project it
-/// proposes is asked about too, first among those. `taken`: the person took
-/// this choice of a preview they saw before they sent the task, so a model
-/// torn between places has decided: the place taken, the others on their keys.
-fn answered(
-    core: &mut Core,
-    chain: Chain,
-    who: (&'static str, String),
-    answer: &str,
-    (mut route, found): (Route, Routing),
-    (ms, taken): (Option<u32>, Option<u8>),
-) {
-    let id = chain.id;
-    // Where the model leaves the question to the person, its places are the
-    // model's, then what Tasktap finds itself.
-    if let Route::Torn { candidates, .. } = &mut route {
-        crate::route::fill(candidates, &chain.finds);
-    }
-    let route = match route {
-        Route::Unknown => chain.otherwise.clone(),
-        route @ Route::Create { .. } => {
-            let known = |folder: &std::path::Path| {
-                let folder = folder.to_string_lossy();
-                let known = |tx: &crate::store::Tx| {
-                    let card = tx.cards()?.iter().any(|c| c.folder == folder && !c.hidden);
-                    Ok(card || tx.project_by_folder(&folder)?.is_some())
-                };
-                read(core, known).unwrap_or(false)
-            };
-            crate::route::create(route, chain.home.as_deref(), &chain.otherwise, known)
-        }
-        route => route,
-    };
-    let offered = match &route {
-        Route::Torn { candidates, .. }
-        | Route::Ambiguous { candidates, .. }
-        | Route::Create { candidates, .. } => candidates.as_slice(),
-        _ => &[],
-    };
-    record(core, id, &chain.asked, (who.0, &who.1), answer, offered);
-    core.seams.previews.forget(id);
-    let (route, rest) = match (route, taken) {
-        (
-            Route::Torn {
-                mut candidates,
-                brief,
-            },
-            Some(i),
-        ) => {
-            let c = candidates.remove(usize::from(i).min(candidates.len() - 1));
-            let brief = brief.unwrap_or_else(|| chain.asked.text.clone());
-            let said = None;
-            (
-                Route::Clear {
-                    to: c.to,
-                    brief,
-                    said,
-                },
-                Some(candidates),
-            )
-        }
-        (route, _) => (route, None),
-    };
-    // The other vehicle beside the one it chose, on a key of the decision
-    // line: a new run for a follow-up, and back; or the places it was torn
-    // between.
-    let others: Vec<Destination> = match (&route, rest, chain.asked.picked) {
-        (_, Some(rest), _) => rest.into_iter().map(|c| c.to).collect(),
-        (Route::Clear { to, .. }, None, None) => crate::route::vehicle(&chain.asked, *to)
-            .into_iter()
-            .collect(),
-        _ => Vec::new(),
-    };
-    let how = Routing {
-        by: who.0.into(),
-        model: Some(who.1),
-        ms,
-        others: others.into_iter().map(Into::into).collect(),
-        lost: chain.lost,
-        ..found
-    };
-    routed(core, id, route, how, chain.current);
-}
-
-/// The direct call to ChatGPT or the own model with `text` (route.rs
-/// `asked`), for a placing or a preview, run off the core's thread; its
-/// answer's JSON text. With `undo`, Undo stops the call as it stops a tool.
-/// `preview`: a call for the words of a task still being written, which
-/// leaves no mark on the placer's standing (own.rs `preview`).
-pub(crate) fn direct(
-    core: &mut Core,
-    asker: &Asker,
-    text: String,
-    limit: Duration,
-    (undo, preview): (Option<mpsc::Receiver<Asked>>, bool),
-) -> Box<dyn FnOnce() -> Result<String, Failed> + Send> {
-    let undo = |then: Box<dyn FnOnce() + Send>| {
-        if let Some(heard) = undo {
-            undone(heard, then);
-        }
-    };
-    match asker {
-        Asker::ChatGpt(model) => {
-            // The sign-in first, renewed where it has to be: that runs to its
-            // end whatever this call's time.
-            let (gave, renewed) = mpsc::channel();
-            crate::chatgpt::renew(core, gave);
-            let (asking, model) = (core.chatgpt.asking(), model.clone());
-            Box::new(move || {
-                let (stop, wait) = mpsc::channel();
-                let forward = stop.clone();
-                undo(Box::new(move || {
-                    let _ = forward.send(crate::command::Signal::Stop);
-                }));
-                asking.ask(&model, &text, limit, renewed, (stop, wait))
-            })
-        }
-        Asker::Own(own) => {
-            let (asking, own) = (core.own.clone(), own.clone());
-            let stop = crate::own::Stop::default();
-            let again = stop.clone();
-            undo(Box::new(move || again.now()));
-            Box::new(move || match preview {
-                true => asking.preview(&own, &text, limit, &stop),
-                false => asking.ask(&own, &text, limit, &stop),
-            })
-        }
-        Asker::Agent(..) => unreachable!("an agent is asked by its tool"),
-    }
-}
-
-/// The placing record's entry for a task a model placed (`placings.rs`): the
-/// words, the choices and the answer as the model was sent and gave them,
-/// after the filter that leaves out what looks like a secret.
-fn record(
-    core: &mut Core,
-    id: ThoughtId,
-    asked: &crate::route::Request,
-    (placer, model): (&str, &str),
-    answer: &str,
-    offered: &[crate::state::Candidate],
-) {
-    use crate::route::{redact, shown};
-    // A task the person placed by hand was asked about only for its brief:
-    // the record says they placed it, with no model's choice in it.
-    if asked.picked.is_some() {
-        let entry = json!({
-            "at": core.seams.now().get(), "placer": "hand", "model": null,
-            "words": redact(&asked.text), "candidates": [], "answer": "", "offered": [],
-            "previews": core.seams.previews.sent(id),
-        });
-        let data = core.terminals.data().to_owned();
-        core.seams
-            .record
-            .placed(&data, &id.uuid().to_string(), entry);
-        return;
-    }
-    let candidates: Vec<_> = shown(asked)
-        .into_iter()
-        .map(|(id, name)| json!({ "id": id, "name": name }))
-        .collect();
-    // The places a question the answer led to carries, as the person sees them.
-    let offered: Vec<_> = (offered.iter())
-        .map(
-            |c| json!({ "name": redact(&crate::route::cut(&c.label, 100)), "why": redact(&c.why) }),
-        )
-        .collect();
-    let entry = json!({
-        "at": core.seams.now().get(), "placer": placer, "model": model,
-        "words": redact(&asked.text), "candidates": candidates, "answer": redact(answer),
-        "offered": offered,
-        "previews": core.seams.previews.sent(id),
-    });
-    let data = core.terminals.data().to_owned();
-    core.seams
-        .record
-        .placed(&data, &id.uuid().to_string(), entry);
-}
-
-/// `then` once Undo stops the thought's placing, off the core's thread.
-fn undone(heard: mpsc::Receiver<Asked>, then: impl FnOnce() + Send + 'static) {
-    std::thread::spawn(move || {
-        if let Ok(Asked::Stop) = heard.recv() {
-            then();
-        }
-    });
-}
-
-fn routed(
-    core: &mut Core,
-    thought: ThoughtId,
-    route: Route,
-    how: Routing,
-    current: Option<SessionId>,
-) {
-    let routed = Event::Routed {
-        thought,
-        route,
-        how,
-        current,
-    };
-    report(core, routed, |_| Ok(()));
-}
-
-/// Stops the tool that is asked about a thought; its answer is dropped.
-fn unroute(core: &mut Core, thought: ThoughtId) {
-    if let Some((_, hear)) = core.seams.routes.remove(&thought) {
-        let _ = hear.send(Asked::Stop);
-        core.events.notify_one();
-    }
-}
-
-/// Starts a run. Its program is looked up on the PATH, and the check its
-/// agent needs before it starts run (design §7, an adapter's probe), on a
-/// thread of their own, since a folder of the PATH may be on a stalled
-/// mount; the run starts once they have answered, and its outcome then
-/// reaches its thought's record and attempt, not the call that started it,
-/// which answers at once. What the fixture launcher does, and a run this
-/// build cannot prepare, answer the call.
+/// Start the agent after preparing its working copy.
 fn launch(core: &mut Core, launch: Launch) -> Option<Outcome> {
     let token = Secret::mint();
     let attempt = launch.attempt;
@@ -1153,6 +487,21 @@ fn begin(core: &mut Core, launch: Launch, token: Secret) -> Option<Outcome> {
         Ok(prepared) => prepared,
         Err(error) => return Some(failed(core, attempt, error)),
     };
+    if let Some(address) = &launch.local_server {
+        let connection = read(core, crate::own::connection)
+            .ok()
+            .flatten()
+            .filter(|c| c.address == *address);
+        let Some(mut connection) = connection else {
+            return Some(failed(
+                core,
+                attempt,
+                "The local server for this session is unavailable.".into(),
+            ));
+        };
+        connection.model = launch.model.clone().unwrap_or(connection.model);
+        prepared.local = Some((core.own.clone(), connection));
+    }
     let look = prepared.look(&launch);
     crate::calls::aside(core, look, move |core, found| {
         let lost = || "the check before the start ended without an answer".to_owned();
@@ -1726,7 +1075,7 @@ fn waits(core: &mut Core, thought: ThoughtId) -> Option<tasktap_proto::HostNotif
     Some(tasktap_proto::HostNotify {
         question: None,
         thought: Some(thought),
-        title: crate::route::WHERE.into(),
+        title: "Task waiting".into(),
         body: cut(&t.text),
         ..unsaid()
     })
@@ -1934,9 +1283,6 @@ fn arm_prune(core: &mut Core) {
 pub fn close(core: &mut Core) {
     core.seams.closing = true;
     crate::speech::close(core);
-    for (_, (_, hear)) in core.seams.routes.drain() {
-        let _ = hear.send(Asked::Stop);
-    }
     let timers = core.seams.timers.drain().map(|(_, timer)| timer);
     for timer in timers.chain(core.seams.prune.take()) {
         if let Some(task) = timer.task {
@@ -1953,17 +1299,16 @@ pub fn script(
     cx: &mut Cx,
     args: tasktap_proto::FixtureScript,
 ) -> Result<tasktap_proto::FixtureLog, Error> {
-    use state::{FixtureLauncher, FixtureRouter};
+    use state::FixtureLauncher;
     use tasktap_proto::{FixtureLaunch, FixtureLog};
-    let route = crate::route::unwire(args.route);
+
     let f = cx.core.seams.fixture.get_or_insert_with(|| Fixture {
-        router: FixtureRouter(Route::Unknown),
         launcher: FixtureLauncher::default(),
         agent: None,
         notified: Vec::new(),
         waited: Vec::new(),
     });
-    f.router = FixtureRouter(route);
+
     f.agent = args.agent;
     f.launcher.refuse = args.refuse;
     f.launcher.unrecordable = args.unrecordable;

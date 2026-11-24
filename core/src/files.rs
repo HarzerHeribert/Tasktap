@@ -184,7 +184,7 @@ pub fn resolve(target: &str, cwd: Option<&str>, roots: &[PathBuf]) -> Result<Pat
     }
     // `~` is the home folder the system names: on Windows the profile's,
     // as the host reads it.
-    let home = crate::map::home();
+    let home = std::env::home_dir();
     let Some(asked) = whole(target, cwd, home.as_deref()) else {
         let why = format!("{target} is not a whole path, and its terminal's folder is not known");
         return Err(invalid(why));

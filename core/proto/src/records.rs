@@ -88,6 +88,8 @@ pub struct Thought {
     #[serde(default)]
     pub placed: Option<Placed>,
     pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_server: Option<String>,
     pub model: Option<String>,
     /// How heavy the person said the task is, when they did: the line of
     /// the agent's ladder (`agent_weights`) its new run starts on. None is
@@ -460,6 +462,8 @@ pub struct Session {
     pub resume: Option<String>,
     pub name: Option<String>,
     pub named_at: Option<Time>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_server: Option<String>,
     pub model: Option<String>,
     /// The effort its run was started with, when one was named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -817,6 +821,7 @@ pub enum PrefValue {
     /// is in the system's credential store under the address, and `keys`
     /// lists the address. None: no own model is set up.
     OwnModel(Option<OwnModel>),
+    ModelChoices(Option<crate::ModelChoices>),
     /// While a task is written or spoken, its words so far are sent to the
     /// model that places tasks, to find the target before the task is sent
     /// (`route.preview`). False: no preview is sent; the target the core's
@@ -1243,7 +1248,7 @@ words! {
         TerminalFont, TerminalSize, TerminalLineHeight, SpeechBy, SpeechLanguages, Keys,
         ReturnSends, CaptureKey, TalkKey, KeepDays, TerminalBoldBright, TerminalContrast, TextSize,
         AgentOptions, OwnAgents, SetupHidden, UpdateChecks, QuestionKey, YesKey, NoKey,
-        AgentCommands, Chatgpt, OwnModel, AgentWeights, ShowTarget
+        AgentCommands, Chatgpt, OwnModel, AgentWeights, ShowTarget, ModelChoices
     }
 }
 
@@ -1315,6 +1320,7 @@ impl PrefKey {
             PrefKey::AgentCommands => PrefValue::AgentCommands(Vec::new()),
             PrefKey::AgentWeights => PrefValue::AgentWeights(Vec::new()),
             PrefKey::Chatgpt => PrefValue::Chatgpt(None),
+            PrefKey::ModelChoices => PrefValue::ModelChoices(None),
             PrefKey::OwnModel => PrefValue::OwnModel(None),
             PrefKey::ShowTarget => PrefValue::ShowTarget(true),
         }
@@ -1355,6 +1361,7 @@ impl PrefValue {
             PrefValue::AgentCommands(_) => PrefKey::AgentCommands,
             PrefValue::AgentWeights(_) => PrefKey::AgentWeights,
             PrefValue::Chatgpt(_) => PrefKey::Chatgpt,
+            PrefValue::ModelChoices(_) => PrefKey::ModelChoices,
             PrefValue::OwnModel(_) => PrefKey::OwnModel,
             PrefValue::ShowTarget(_) => PrefKey::ShowTarget,
         }

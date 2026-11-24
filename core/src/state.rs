@@ -13,11 +13,8 @@
 //! Every effect that spawns something (a launch, a follow-up, a settle) is
 //! preceded by its attempt, written in the same transaction with a hash of
 //! its arguments (design §3), so repeating the call never spawns twice. The
-//! launcher and the router are seams, each with a fixture here.
-//!
-//! A router is asked about a thought as it is captured and may take
-//! seconds (design §8): the thought's `route` says so while it does, and no
-//! thought launches before its router has answered or been stopped.
+//! launcher's fixture exercises the same transitions. “Routing” starts a project task
+//! in the capture transaction and keeps words without a destination in For later.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -476,16 +473,6 @@ struct Subject {
     attempt: Option<Attempt>,
 }
 
-/// Why a thought placed and held cannot start where it was placed
-/// (`Machine::unfit`).
-enum Unfit {
-    /// The person is asked again where it goes, told why.
-    Ask(String),
-    /// Its session's agent asks first: nothing is sent, and the person is
-    /// asked, told the agent's question.
-    Asking(String, Box<Question>),
-}
-
 enum Ending {
     Finished(Option<String>),
     Failed(Reason, Option<String>),
@@ -906,7 +893,18 @@ impl Machine<'_, '_> {
         } else {
             let project = match c.project_id {
                 Some(id) => Some(id),
-                None => crate::route::named(&self.tx.projects()?, &c.text).or(c.view),
+                None => {
+                    let open = self.tx.projects()?;
+                    crate::route::named(&open, &c.text).or_else(|| {
+                        c.view.filter(|id| {
+                            open.iter().any(|p| {
+                                p.id == *id
+                                    && p.open
+                                    && p.kind == tasktap_proto::ProjectKind::Folder
+                            })
+                        })
+                    })
+                }
             };
             project.map(Destination::New)
         };
@@ -1102,18 +1100,8 @@ impl Machine<'_, '_> {
     fn launch(&mut self, mut t: Thought, attempt: AttemptId, by_hand: bool) -> Result<()> {
         self.unwait(&t);
         // Checked again as it starts: what was decided may be gone by now.
-        match self.unfit(&t)? {
-            Some(Unfit::Ask(_)) => {
-                return Err(Error::Conflict(
-                    "The selected project or session is unavailable.",
-                ));
-            }
-            Some(Unfit::Asking(..)) => {
-                return Err(Error::Conflict(
-                    "Answer the session’s question before sending another task.",
-                ));
-            }
-            None => {}
+        if let Some(reason) = self.unfit(&t)? {
+            return Err(Error::Conflict(reason));
         }
         let target = match (t.mode, t.session_id) {
             (Mode::Nudge, Some(id)) => self.tx.session(id)?,
@@ -1241,54 +1229,31 @@ impl Machine<'_, '_> {
         self.save(t)
     }
 
-    /// Whether a thought placed and held can still start where it was
-    /// placed: the project is open and its folder there, the session there
-    /// and not ended for good, and its agent not asking. Placing never
-    /// answers an agent's question by itself: one asking as the follow-up
-    /// starts gets nothing, and the person is asked ([`Unfit::Asking`]).
-    fn unfit(&self, t: &Thought) -> Result<Option<Unfit>> {
-        let ask = |why: String| Ok(Some(Unfit::Ask(why)));
+    /// “Routing”: a direct start needs an open destination, and a follow-up must wait for an outstanding answer.
+    fn unfit(&self, t: &Thought) -> Result<Option<&'static str>> {
+        const GONE: &str = "The selected project or session is unavailable.";
         if let (Mode::Nudge, Some(id)) = (t.mode, t.session_id) {
-            let Some(s) = self.tx.session(id)? else {
-                return ask("The session it was to continue is gone".into());
+            let Some(session) = self.tx.session(id)? else {
+                return Ok(Some(GONE));
             };
-            let name = s
-                .name
-                .clone()
-                .unwrap_or_else(|| format!("The {} session", s.agent));
-            if s.state == S::Ended && s.resume.is_none() {
-                return ask(format!("{name} has ended"));
+            if session.state == S::Ended && session.resume.is_none() {
+                return Ok(Some(GONE));
             }
-            let open = self.tx.open_questions()?;
-            let asks = open
+            let waiting = self
+                .tx
+                .open_questions()?
                 .into_iter()
-                .find(|q| q.session_id == Some(id) && q.source != QuestionSource::Router);
-            return Ok(asks
-                .map(|q| Unfit::Asking(format!("{name} asks “{}” first", q.prompt), Box::new(q))));
+                .any(|q| q.session_id == Some(id) && q.source == QuestionSource::Agent);
+            return Ok(
+                waiting.then_some("Answer the session’s question before sending another task.")
+            );
         }
-        let gone = |name: &str| format!("The folder of {name} is gone");
-        match (t.project_id, t.card_id) {
-            (Some(id), _) => {
-                let Some(p) = self.tx.project(id)? else {
-                    return ask("Its project is gone".into());
-                };
-                if !p.open {
-                    return ask(format!("{} was closed", p.name));
-                }
-                // As far as the core knows: it reads no folder here.
-                if !p.available {
-                    return ask(gone(&p.name));
-                }
-            }
-            // One the person said is no project is refused as it opens.
-            (None, Some(id)) => match self.tx.card(id)? {
-                Some(c) if !c.available && !c.hidden => return ask(gone(&c.name)),
-                Some(_) => {}
-                None => return ask("Its project is gone".into()),
-            },
-            (None, None) => {}
-        }
-        Ok(None)
+        let available = match (t.project_id, t.card_id) {
+            (Some(id), _) => self.tx.project(id)?.is_some_and(|p| p.open && p.available),
+            (None, Some(id)) => self.tx.card(id)?.is_some_and(|p| p.available || p.hidden),
+            (None, None) => true,
+        };
+        Ok((!available).then_some(GONE))
     }
 
     /// "Answer {agent}'s question with these words", pressed on the question
@@ -2240,13 +2205,6 @@ pub fn create(
     }
 }
 
-/// `seconds` after `from`.
-fn after(from: Time, seconds: u64) -> Result<Time> {
-    Time::new(from.get() + seconds * 1000).ok_or(Error::Invalid(
-        "the hold would end beyond the clock's range",
-    ))
-}
-
 /// Who routes without a model: the match on names (`Routing::by`).
 pub const LOCAL: &str = "local";
 
@@ -2258,22 +2216,6 @@ pub fn locally(why: Option<String>) -> Routing {
         fallback: why,
         ..Routing::default()
     }
-}
-
-/// Why a thought the router found no place for is kept for later: by
-/// the match on names, or by the model that answered.
-fn unplaced(how: &Routing) -> Placed {
-    match how.by == LOCAL {
-        true => Placed::KeptName,
-        false => Placed::KeptModel,
-    }
-}
-
-/// Whether a model placed the thought and it is still where the model put it:
-/// what the person does next goes in the placing record.
-fn model_placed(t: &Thought) -> bool {
-    matches!(t.placed, Some(Placed::Model | Placed::FollowUp))
-        && t.route.as_ref().is_some_and(|r| r.by != LOCAL)
 }
 
 /// Whether the router is still asked about the thought.
@@ -2425,20 +2367,6 @@ fn digest(parts: &[&[u8]]) -> Hash {
         h.update(part);
     }
     h.finalize().into()
-}
-
-/// A router question's request key also records where each choice goes;
-/// only the core reads the key.
-fn router_key(question: QuestionId, candidates: &[Candidate]) -> String {
-    let mut key = format!("router {}", question.uuid());
-    for c in candidates {
-        match c.to {
-            Destination::New(p) => key += &format!(" n:{}", p.uuid()),
-            Destination::Session(s) => key += &format!(" s:{}", s.uuid()),
-            Destination::Card(c) => key += &format!(" c:{}", c.uuid()),
-        }
-    }
-    key
 }
 
 fn destinations(key: &str) -> Vec<Destination> {

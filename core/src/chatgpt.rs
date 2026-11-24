@@ -1,37 +1,6 @@
-//! Placing on the person's own ChatGPT plan (design §8, "ChatGPT"): the
-//! sign-in with ChatGPT as a desktop app makes it, and the one direct call a
-//! placing makes on it, with no agent started. Written from OpenAI's pages
-//! as the trial in `trials/siwc` proved them (its README names them).
-//!
-//! The sign-in: the core listens on 127.0.0.1 at a port the system picks,
-//! `chatgpt.sign_in` answers with the address of OpenAI's authorisation
-//! page, which the host opens in the system's browser, and the browser comes
-//! back to the listener with a one-time code, exchanged with PKCE. The first
-//! time, Tasktap registers itself with OpenAI as "Tasktap"; the client id
-//! OpenAI issues and the host id Tasktap made are no secrets and are kept in
-//! `<data>/chatgpt.json` across sign-outs, so a sign-in after registers
-//! nothing anew unless OpenAI refuses the kept client id. The ID token that
-//! comes with the tokens is checked: from OpenAI's sign-in, for the client
-//! OpenAI issued, not expired, of this attempt. At most five minutes of
-//! waiting and one sign-in at a time; the listener closes after. The
-//! account's models are asked once: placing asks [`MODEL`], and an account
-//! whose list does not offer it is not signed in.
-//!
-//! The sign-in is kept in the system's credential store (`secrets.rs`), as a
-//! speech service's key is: never in the database, a record, a reply or a
-//! log. The `chatgpt` preference is all a page sees of it: waiting, signed
-//! in with a model, or why not. Signing in is the agreement for ChatGPT's
-//! row of placing and puts it first ([`agree`]); signing out takes it out.
-//!
-//! There is no timer: a placing that finds the access token (an hour) with
-//! under ten minutes left renews it first, one renewal at a time, and keeps
-//! the refresh token that replaces the old one (30 days). A renewal has a
-//! time of its own and runs to its end whatever the placing's time, since
-//! OpenAI replaces the refresh token at every use and one given up on would
-//! be lost; the placing passes the thought on when its own time is up. A
-//! renewal OpenAI refuses deletes the sign-in, and the preference says
-//! OpenAI signed Tasktap out. `chatgpt.sign_out` ends the sign-in at OpenAI
-//! too.
+//! “Settings › Models”: ChatGPT authorizes Tasktap's helper using the person's grant.
+//! OAuth tokens stay in the credential store. An expiring grant is renewed once when a job
+//! needs it. The model receives that job's filtered input via the Responses API.
 
 use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Write};
@@ -64,9 +33,6 @@ pub const ID: &str = "chatgpt";
 pub const MODEL: &str = "gpt-6.2-sol";
 /// The reasoning effort it is asked with, as Codex is.
 const EFFORT: &str = "low";
-/// Longest a placing may take, as long as the slowest agent's; what is
-/// left of [`route::BUDGET`] bounds it.
-pub const LIMIT: Duration = Duration::from_secs(15);
 /// Least time worth a call to OpenAI: with less left, a placing passes on.
 const LEAST: Duration = Duration::from_millis(500);
 /// Why a placing passed the thought on, as an agent's says it.

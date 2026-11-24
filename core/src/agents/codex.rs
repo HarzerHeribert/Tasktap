@@ -218,14 +218,6 @@ impl Agent for Codex {
             .collect()
     }
 
-    /// `codex exec` (0.169) with the question on standard input: none of
-    /// the person's settings, rules or project instructions, nothing that
-    /// gives the model a tool, no web search, a read-only sandbox, no
-    /// session saved (`--ephemeral`), the least reasoning the model does,
-    /// and the answer held to the schema. It prints the answer alone on
-    /// standard output. Turning the tools off is also what makes it fast:
-    /// 4.4 s against 6.6 s with them on.
-
     /// The person's words under a rule and a plain label.
     fn told(&self, brief: &str, words: &str) -> String {
         format!("{brief}\n\n---\n{WORDS}\n\n{words}")

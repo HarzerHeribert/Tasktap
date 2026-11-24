@@ -164,10 +164,44 @@ fn recovered(table: &str, before: &Row, after: &Row) {
                 ("reason", json!("interrupted")),
             ],
         ),
-        "questions" if data["state"] == "open" && !data["session_id"].is_null() => (
-            &["rev", "state", "data.state"],
-            &[("state", json!("withdrawn"))],
-        ),
+        "thoughts"
+            if data["phase"] == "routed"
+                || data["phase"] == "captured" && data["mode"] != "note" =>
+        {
+            (
+                &[
+                    "rev",
+                    "phase",
+                    "project_id",
+                    "session_id",
+                    "data.mode",
+                    "data.phase",
+                    "data.status",
+                    "data.project_id",
+                    "data.session_id",
+                    "data.card_id",
+                    "data.brief",
+                    "data.route",
+                    "data.hold_until",
+                    "data.placed",
+                    "data.updated",
+                ],
+                &[
+                    ("mode", json!("note")),
+                    ("phase", json!("captured")),
+                    ("placed", json!("kept")),
+                ],
+            )
+        }
+        "questions"
+            if data["state"] == "open"
+                && (!data["session_id"].is_null() || data["source"] == "router") =>
+        {
+            (
+                &["rev", "state", "data.state"],
+                &[("state", json!("withdrawn"))],
+            )
+        }
         _ => (&[], &[]),
     };
     kept(table, before, after, changed);
@@ -232,8 +266,8 @@ fn a_person_who_updates_from_2_0_0_keeps_every_record_and_what_they_chose() {
         .collect();
     assert_eq!(
         statuses,
-        ["done", "failed", "done", "failed", "needs_you"].map(|s| json!(s)),
-        "done, failed, kept, interrupted, and the one the placing question waits for"
+        ["done", "failed", "done", "failed", "captured"].map(|s| json!(s)),
+        "done, failed, kept, interrupted, and the unsent words preserved in For later"
     );
 
     // A second start changes nothing but the count of starts.

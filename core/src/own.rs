@@ -1,32 +1,6 @@
-//! Connection by a model at an address the person names (design §8, "Your own
-//! model"): a server in the OpenAI chat-completions form, which Ollama, LM
-//! Studio, llama.cpp, vLLM and most hosted services offer, so that one layer
-//! serves all of them and no code is written for any one. It is asked the
-//! very question ChatGPT is asked (`route.rs` `asked`, with the instructions
-//! as the system message), and its answer goes through the same reading and
-//! the same rules; a placing that fails passes on as ChatGPT's does.
-//!
-//! What the person sets is an address (up to `/chat/completions` and
-//! `/models`, as `http://127.0.0.1:11434/v1`), a model's name and, where the
-//! server wants one, a key (`own_model.set`). The address and the name are
-//! the `own_model` preference, which only the core writes; setting up is the
-//! agreement for this row ([`chatgpt::agree`]) and `own_model.remove` takes
-//! the row out. Plain `http` goes only to this machine or to an address on a
-//! private network, any other address is `https`; no redirect is followed,
-//! so a request never leaves for another host. The key is kept as a speech
-//! service's key is (`secrets.rs`, under the address it was entered for, which
-//! `keys` lists), sent only to that address and only over `https` or to
-//! this machine, struck from every text a server sends back, and dropped with
-//! a change of address.
-//!
-//! The answer is asked for as JSON in the strictest form the server accepts:
-//! a JSON schema as `response_format`, else `json_object`, else plain text
-//! from which its JSON is read. A server that refuses one form (400 or 422)
-//! is asked again with the next, within the same time, and what worked is
-//! remembered for that server until the core ends. An answer that cannot be
-//! read is no answer. A model on this machine may need long to load, so
-//! the first answer after a start may take [`FIRST`], later ones [`LATER`],
-//! whatever [`route::BUDGET`] says of the agents.
+//! “Settings › Models”: an OpenAI-compatible server on this computer or its private network.
+//! The address and model are preferences. The credential store holds the key for that address.
+//! Helper requests carry one job and its filtered input. A redirect never forwards the key.
 
 use std::sync::Arc;
 use std::sync::mpsc::{self};
@@ -54,19 +28,14 @@ pub const FIRST: Duration = Duration::from_secs(60);
 pub const LATER: Duration = Duration::from_secs(20);
 /// Longest a look at a server's list of models takes.
 const LIST: Duration = Duration::from_secs(5);
-/// Least time worth a call: with less left, a placing passes on.
-const LEAST: Duration = Duration::from_millis(500);
 /// Most models of a server's list that are kept.
 const MODELS: usize = 200;
 /// Longest a model's name is.
 const NAME: usize = 200;
-/// Why a placing passed the thought on, as an agent's says it.
-const LATE: &str = "no time was left to ask it";
 /// Who a failed call says it could not reach.
 const WHO: &str = "the server";
 
-/// An own model as a placing asks it: where, which, and whether a key is
-/// stored for that address.
+/// The saved local connection and the presence of a key in the credential store.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Connection {
     pub address: String,
@@ -168,9 +137,7 @@ impl Own {
     }
 }
 
-/// Whether an address is one an own model may be at: `https`, or `http` on
-/// this machine or a private network. Where it leads, or why it is no
-/// address.
+/// “Settings › Models”: a local endpoint must be on this machine or its private network.
 fn reached(address: &str) -> Result<speech::Reach, String> {
     let reach = speech::server(address)?;
     match reach.here || reach.near {
@@ -229,8 +196,6 @@ pub fn save(cx: &mut Cx, args: SetOwnModel) -> Option<Control> {
         Ok(known) => known,
         Err(e) => return Some(call::OwnModelSet::reply(id, Err(e))),
     };
-    // A first set-up switches its row on; a change keeps the row as it is.
-
     // The key of the address it was for goes with that address, unless a speech service
     // is at that very address.
     let dropped = before

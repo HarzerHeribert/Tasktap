@@ -1443,17 +1443,27 @@ fn picker_local_agent_finishes_in_its_own_temporary_home() {
         s.w.ok::<call::LocalAgents>(&tasktap_proto::Empty {})
             .contains(&agent)
     );
-    let id = ThoughtId::mint();
-    let capture = Capture {
-        agent: Some(agent),
-        project_id: Some(s.project),
-        local_server: Some(address.clone()),
-        model: Some(model.clone()),
-        ..typed(
-            id,
-            "Reply with exactly the word MARIGOLD. Do not use tools.",
-        )
+    let mut capture = if let Ok(path) = std::env::var("TASKTAP_TEST_PICKER_SAMPLE") {
+        let samples: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        serde_json::from_value::<Capture>(samples[&agent].clone()).unwrap()
+    } else {
+        Capture {
+            agent: Some(agent.clone()),
+            local_server: Some(address.clone()),
+            model: Some(model.clone()),
+            ..typed(
+                ThoughtId::mint(),
+                "Reply with exactly the word MARIGOLD. Do not use tools.",
+            )
+        }
     };
+    assert_eq!(capture.agent.as_ref(), Some(&agent));
+    assert_eq!(capture.local_server.as_ref(), Some(&address));
+    assert_eq!(capture.model.as_ref(), Some(&model));
+    // The browser fixture's folder is replaced by this test's real disposable repository.
+    capture.project_id = Some(s.project);
+    let id = capture.id;
     s.w.ok::<call::ThoughtCapture>(&capture);
     let (session, tty) = s.started(id);
     assert_eq!(

@@ -14,7 +14,7 @@ import type { MotionAmbient, MotionPalette, MotionStyle, Shortcut, TextSize } fr
 import type { HostLogin } from '../client.ts';
 import { routing } from '../capture.tsx';
 import { type Answering, TALK, answerUsual, hit, keyName, recorder } from '../keys.ts';
-import { talkKey } from '../page.ts';
+import { serves, talkKey } from '../page.ts';
 import { CALM, HERE, KEPT, KEYS_KEPT, MICROPHONE, mac } from '../system.ts';
 import { setVoice } from '../motion/engine.ts';
 import { Motion, lookOf } from '../motion/motion.tsx';
@@ -30,7 +30,7 @@ import { WelcomeRow } from './welcome.tsx';
 import { ModelsPane } from './models.tsx';
 import { Speech, serviceName } from './consent.tsx';
 import { Choice, Recorder, Row, Switch, setPref, unfoot } from './form.tsx';
-import { agent, agentName, call, fail, loadTerms, openQuestions, page, placers, pref, records, redraw, sentence, ui } from './model.ts';
+import { agent, agentName, call, fail, loadTerms, openQuestions, page, pref, records, redraw, sentence, ui } from './model.ts';
 
 export const SECTIONS = [['thoughts', 'Tasks'], ['agents', 'Agents'], ['behaviour', 'Behaviour'], ['models', 'Models'], ['projects', 'Projects'], ['voice', 'Voice'], ['appearance', 'Appearance'], ['terminal', 'Terminal'], ['about', 'About']] as const;
 const sectionKey=(i:number)=>`⌘${SECTIONS.some(([id])=>String(id)==="behaviour") || i<2 ? i+1 : i+2}`;
@@ -374,7 +374,7 @@ function AboutPane() {
 }
 
 const PANES: Record<Section, () => ComponentChildren> = {
-  thoughts: () => <ThoughtsPane />, agents: () => <AgentsPane />, behaviour: () => null, models: () => <ModelsPane />, projects: () => <ProjectsPane />, voice: () => <VoicePane />,
+  thoughts: () => <ThoughtsPane />, agents: () => <AgentsPane />, behaviour: () => null, models: () => serves('settings.models') ? <ModelsPane /> : null, projects: () => <ProjectsPane />, voice: () => <VoicePane />,
   appearance: () => <AppearancePane />, terminal: () => <TerminalPane />, about: () => <AboutPane />,
 };
 

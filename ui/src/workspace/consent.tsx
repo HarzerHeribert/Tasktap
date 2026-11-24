@@ -1,9 +1,7 @@
-import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { type Local, local, model, watch } from '../speech/local.ts';
-import { Glyph, I } from '../ui.tsx';
-import { CHATGPT, OWN, agentName, call, fail, loadTerms, open, serves, placers, pref, records, redraw, terms } from './model.ts';
-import { Row, Switch, setPref } from './form.tsx';
+import { call, fail, loadTerms, open, serves, pref, redraw, terms } from './model.ts';
+import { Row } from './form.tsx';
 
 import { type Act, Frame } from './sheets.tsx';
 import { HERE, KEYS_KEPT, mac } from '../system.ts';

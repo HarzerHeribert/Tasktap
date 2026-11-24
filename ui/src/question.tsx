@@ -2,10 +2,10 @@
 // answers as key caps on 1 to 9, a reply in the person's own words on T. One only its terminal can answer offers the
 // way there instead. The keys act only while the question's own element has the keyboard, never the terminal's.
 // Tasktap's own question, where a task goes, leads with the person's words (the owner, 2026-11-21).
-import type { AnswerQuestion, Found, Question } from '../../core/proto/protocol.ts';
+import type { AnswerQuestion, Question } from '../../core/proto/protocol.ts';
 import { keyName } from './keys.ts';
 import { talkKey } from './page.ts';
-import { agentName, call, fail, focus, openQuestions, placeArgs, placers, pref, projectName, records, redraw, sessionName } from './page.ts';
+import { call, fail, focus, pref } from './page.ts';
 import { control, mine, talk } from './speech/record.ts';
 import { Answer, I, Key, Level, Mark } from './ui.tsx';
 
@@ -51,10 +51,6 @@ export function Answers({ q, terminal, who, on }: { q: Question; terminal?: () =
         {!terminal && <span class="q-detail">{who ?? 'The agent'} takes the answer in its terminal.</span>}
       </div>
     );
-  // Where a thought should go: the folders and sessions it could mean, each on its key, and the way to keep it for
-  // later. No reply in words: a place is one of these. What each choice is, the question says itself (`places`): a
-  // folder by its name; a session by its state, its name, and its agent and folder. A choice it says nothing of is
-  // shown in the core's words, with no mark.
   // Speech into the reply: its words arrive in the field, and nothing is sent before Return.
   const d = talk.field?.closest<HTMLElement>('[data-question]')?.dataset.question === q.id ? mine() : undefined;
   const hears = d?.phase === 'recording' || d?.phase === 'transcribing';

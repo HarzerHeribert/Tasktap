@@ -225,15 +225,6 @@ impl Agent for Claude {
         vec!["--settings".into(), Self::settings(exe).into()]
     }
 
-    /// `claude -p` (2.1): no tools, no MCP servers, no skills or commands,
-    /// nothing of the person's customisations or the folder's instructions
-    /// (`--safe-mode`), no session saved, a short system prompt instead of
-    /// Claude Code's own, and the answer held to the schema. `--bare` would
-    /// be less still, but it never reads the sign-in of a subscription. The
-    /// model thinks before it answers, about 500 tokens for a spoken
-    /// thought, which is most of the time it takes; neither `--effort low`,
-    /// `alwaysThinkingEnabled` nor `MAX_THINKING_TOKENS=0` turns that off.
-
     /// The person's words in a tag, which Claude reads as a quoted document.
     fn told(&self, brief: &str, words: &str) -> String {
         format!("{brief}\n\n{WORDS}\n<persons_words>\n{words}\n</persons_words>")

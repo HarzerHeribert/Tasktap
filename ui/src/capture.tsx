@@ -1,6 +1,6 @@
-import type { Capture as CaptureArgs, Card, Dictation, DictationTarget, Found, Question, Route, Thought, Weight } from '../../core/proto/protocol.ts';
-import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
+import { useSessionHint } from './session-hint.ts';
+import type { Dictation, DictationTarget, Route, Weight } from '../../core/proto/protocol.ts';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { uuid7 } from './client.ts';
 import { hit, keyName, spell } from './keys.ts';
 import { type Icon, rows } from './place.ts';
@@ -10,9 +10,9 @@ import { effectsOf } from './motion/motion.tsx';
 
 import { AGENT_KEY, AgentControl, AgentList, chosen, open as openAgents } from './rings.tsx';
 import { WEIGHT_KEY, WeightControl, WeightList, open as openWeights, shows as weighs } from './weights.tsx';
-import { cancel, control, end, follow, mine, needs, place, setAim, talk, voiced } from './speech/record.ts';
-import { Brand, Glyph, I, Key, Level, Mark, madeAt } from './ui.tsx';
-import { QUIET, serves, terms, agent, agentName, byPerson, call, core, coreIn, fail, focus, keyTimes, loadTerms, openQuestions, page, placeArgs, placers, pref, projectName, projects, records, redraw, sentence, sessionName, why } from './page.ts';
+import { cancel, control, end, follow, mine, place, setAim, talk, voiced } from './speech/record.ts';
+import { Brand, I, Key, Level, Mark, madeAt } from './ui.tsx';
+import { call, core, coreIn, fail, focus, page, placeArgs, pref, projectName, projects, records, redraw, sentence, sessionName } from './page.ts';
 import { clock } from './way.ts';
 
 /** The line in the empty field (lines.ts), one for every Composer of the page, and the one owner of its timer: the
@@ -91,14 +91,14 @@ async function send(e:Event,hooks:Hooks,session?:string){
   invite.next(rollsHere());redraw();
   try{
     if(!core.in) await coreIn;
-    const match=dest||session ? undefined : await call('route.hint',{text});
+    const match=session ? undefined : await call('route.hint',{text});
     const named=namedProject(match);
     const to=dest ?? named ?? folder(usual);
     if(!(named && match?.confidence==='clear' && !match.brief)){
       await call('thought.capture',{id,text,strokes:[],source:'typed',...(session?{session_id:session}:to && to!=='later'?{project_id:to}:{mode:'note'}),agent,weight,...local});
       cap.sent={id,to:to??'later'};
     }
-    if(named) switchProject(named);
+    if(named && (!dest || match?.confidence==='clear' && !match.brief)) switchProject(named);
     if(to && to!=='later') hooks.started?.();
   }catch(e){
     if(!cap.draft){Object.assign(cap,{draft:text,dest,agent,weight,local});}else cap.draft=text+'\n'+cap.draft;
@@ -147,7 +147,6 @@ function pick(dest: string) {
 }
 
 /** Opens the list to send a thought kept for later to a folder. */
-const sendOn = (id: string) => ((cap.moving = id), choose(true));
 
 /** The arrows move from the field through the destinations under it and back; Return in the field takes the first,
  *  the browser's Enter and Space press a row; Escape leaves everything as it was. Left and Right stay the field's. */
@@ -291,8 +290,8 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
   const chip={name:later?'For later':projectName(w),mark:(later?'later':'folder') as Icon};
   const has=!!cap.draft.trim(),busy=!has&&cap.sending>0;
   const d=mine(),service=voiced(),hearing=here()&&(talk.asking||d?.phase==='recording'||d?.phase==='transcribing'),said=hearing&&!raised&&!cap.draft;
-  const related=cap.draft.trim() && [...records.sessions.values()].find(s=>s.project_id===w && s.state!=='ended' && s.name && cap.draft.toLowerCase().includes(s.name.toLowerCase()));
-  const does=later?'Save for later':'Start';
+  const related = useSessionHint(w, cap.draft);
+  const does=core.in&&later?'Save for later':'Start';
   // The field is as high as its words, a line at a time. It is measured when they change, typed or put there, or its
   // width or the text size does (set on the page's root once the core has said it, or the person changed it), and on
   // no other render: a measure makes the page lay itself out there and then.
@@ -433,12 +432,12 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
                 sheet's list of what it sends also is, and took that list's pale colour). */}
             <button type="submit" class={`key${raised ? ' lg' : ''}`} disabled={!has} aria-busy={busy || undefined}>
               {busy ? <Mark s="working" label="" /> : <i class="key-ret">{!pref('return_sends') && spell('⌘↩').replace('↩', '')}<I n="ret" /></i>}
-              <span>{does}</span>
+              <span class="capture-action">{does}</span>
             </button>
           </div>
         )}
       </div>
-      {related && <button class="btn" type="button" onClick={e=>void send(e,hooks,related.id)}>Send to {related.name}</button>}
+      {related && <button class="btn" type="button" onClick={e=>void send(e,hooks,related.id)}>Send to {related.name ?? sessionName(related.id)}</button>}
       {cap.refused && <p role="alert">{cap.refused}</p>}
       {d?.phase==='failed' && <Failed d={d}/>}
         </form>

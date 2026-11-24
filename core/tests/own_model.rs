@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use tasktap_proto::{
     AddProject, Code, Empty, FixtureClock, ListModels, OwnModel, PrefKey, PrefValue, ProjectId,
-    RouteBy, SetOwnModel, ThoughtId, call,
+    SetOwnModel, ThoughtId, call,
 };
 
 /// What the made-up server answers a question with.
@@ -53,6 +53,7 @@ struct State {
     /// The `response_format` types it answers with 400.
     rejects: Vec<&'static str>,
     models: Vec<&'static str>,
+    image_input: bool,
     /// It answers a list of models with this status.
     list_status: Option<u16>,
 }
@@ -147,7 +148,7 @@ fn serve(mut conn: TcpStream, st: &Mutex<State>) {
                 let data: Vec<_> = s
                     .models
                     .iter()
-                    .map(|m| json!({ "id": m, "object": "model" }))
+                    .map(|m| json!({ "id": m, "object": "model","input_modalities": if s.image_input {vec!["text","image"]} else {vec!["text"]} }))
                     .collect();
                 let status = s.list_status.unwrap_or(200);
                 Reply::Status(status, json!({ "object": "list", "data": data }))
@@ -190,16 +191,6 @@ fn serve(mut conn: TcpStream, st: &Mutex<State>) {
     let _ = conn.write_all(text.as_bytes());
 }
 
-/// A model's answer, as the schema has it.
-fn answer(confidence: &str, to: &str, brief: &str) -> String {
-    json!({ "quote": "", "confidence": confidence, "to": to, "candidates": [],
-            "brief": brief, "title": "" })
-    .to_string()
-}
-
-const SPOKEN: &str = "um so the thing with the header, the one we did last week, it wraps on small screens \
-    and, well, I want it to stay on one line, just let the menu collapse earlier";
-
 /// A key as a service's are shaped, built from parts.
 const KEY: &str = concat!("sk", "-", "proj", "-", "Zq81mXp0aLd7", "TeSt", "kEy99");
 
@@ -212,7 +203,6 @@ struct Placing {
     data: Folder,
     server: Server,
     app: ProjectId,
-    folio: ProjectId,
 }
 
 impl Placing {
@@ -249,7 +239,7 @@ impl Placing {
             };
             w.ok::<call::ProjectAdd>(&add)
         };
-        let (app, folio) = (add("app"), add("folio"));
+        let app = add("app");
         std::fs::create_dir_all(data.0.join("route")).unwrap();
         w.ok::<call::FixtureClock>(&FixtureClock {
             now: time(wall_ms()),
@@ -260,7 +250,6 @@ impl Placing {
             data,
             server,
             app,
-            folio,
         }
     }
 
@@ -281,48 +270,11 @@ impl Placing {
         }
     }
 
-    fn route_by(&self) -> Option<RouteBy> {
-        match self.w.model.prefs.get(&PrefKey::RouteBy) {
-            Some(PrefValue::RouteBy(by)) => by.clone(),
-            _ => None,
-        }
-    }
-
     fn keys(&self) -> Vec<String> {
         match self.w.model.prefs.get(&PrefKey::Keys) {
             Some(PrefValue::Keys(keys)) => keys.clone(),
             _ => Vec::new(),
         }
-    }
-
-    fn capture(&mut self, text: &str) -> ThoughtId {
-        let id = ThoughtId::mint();
-        let capture = tasktap_proto::Capture {
-            agent: Some("fixture".into()),
-            ..typed(id, text)
-        };
-        self.w.ok::<call::ThoughtCapture>(&capture);
-        id
-    }
-
-    fn settled(&mut self, id: ThoughtId) -> tasktap_proto::Thought {
-        self.w.until("placed", |m| {
-            !m.thought(id).route.as_ref().is_some_and(|r| r.pending)
-        });
-        self.w.model.thought(id).clone()
-    }
-
-    /// A thought captured and placed, after the server was told to answer `reply`.
-    fn placed(&mut self, reply: Reply) -> tasktap_proto::Thought {
-        self.server.says(reply);
-        let t = self.capture(SPOKEN);
-        self.settled(t)
-    }
-
-    /// Who placed the thought, and why not the model where it did not.
-    fn by(th: &tasktap_proto::Thought) -> (String, String) {
-        let route = th.route.clone().unwrap();
-        (route.by, route.fallback.unwrap_or_default())
     }
 
     /// The key is in no file of the data folder and no record the pages got.
@@ -511,6 +463,8 @@ fn five_helper_jobs_use_local_chat_and_off_makes_no_request() {
     );
     let requests = server.asked();
     assert_eq!(requests.len(), 5);
+    assert!(requests[3].body.to_string().contains("fn tide_marker"));
+    assert!(!requests[3].body.to_string().contains("fn unrelated_marker"));
     assert!(requests.iter().all(|r| r.body["model"] == "tiny"
         && r.authorization.as_deref() == Some(&format!("Bearer {KEY}"))));
     p.key_kept_nowhere(KEY);
@@ -541,5 +495,54 @@ fn installed_ollama_answers_each_helper_job() {
         &p.data.0.join("app"),
         |_| {},
         false,
+    );
+}
+
+#[test]
+fn helper_credentials_stay_at_the_configured_address_on_a_redirect() {
+    let mut p = Placing::new("helper-redirect");
+    p.set_up(&p.server.address(), "tiny", Some(KEY));
+    let other = Server::start();
+    p.server
+        .says(Reply::After(1, Box::new(Reply::Redirect(other.address()))));
+    assert!(!matches!(
+        p.w.raw("helper.draft", json!({"id":p.app})),
+        tasktap_proto::Outcome::Ok(_)
+    ));
+    assert!(other.asked().is_empty());
+}
+
+#[test]
+fn a_raster_picture_only_reaches_a_model_that_accepts_images() {
+    let mut p = Placing::new("helper-vision");
+    p.set_up(&p.server.address(), "tiny", Some(KEY));
+    p.server.with(|s| s.models = vec!["tiny"]);
+    std::fs::write(p.data.0.join("app/clock.png"), [137, 80, 78, 71]).unwrap();
+    let args = json!({"project_id":p.app,"at":"part/clock","picture":{"file":"clock.png","sentence":"The clock is blue."}});
+    assert!(
+        matches!(p.w.raw("helper.picture",args.clone()),tasktap_proto::Outcome::Ok(v) if v.is_null())
+    );
+    assert!(
+        !p.server
+            .asked()
+            .iter()
+            .any(|r| r.path.ends_with("/chat/completions"))
+    );
+    p.server.with(|s| s.image_input = true);
+    p.server.says(Reply::Says(
+        json!({"answer":{"at":"part/clock","text":"The clock is red."}}).to_string(),
+    ));
+    assert!(
+        matches!(p.w.raw("helper.picture",args),tasktap_proto::Outcome::Ok(v) if v["text"]=="The clock is red.")
+    );
+    let asks = p.server.asked();
+    let job = asks
+        .iter()
+        .find(|r| r.path.ends_with("/chat/completions"))
+        .unwrap();
+    assert!(
+        job.body
+            .to_string()
+            .contains("data:image/png;base64,iVBORw==")
     );
 }

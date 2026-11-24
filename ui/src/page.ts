@@ -1,6 +1,6 @@
 // What every page has: its one connection to the core, the records it holds, one redraw, the
 // element to focus next, and the words the records are shown in. Each page's bundle has its own.
-import { type AgentHealth, PREF_DEFAULTS, type PlaceTool, type Question, type RouteTerms, type SpeechTerms, type Thought, type TurnResult } from '../../core/proto/protocol.ts';
+import { type AgentHealth, PREF_DEFAULTS, type Question, type SpeechTerms, type Thought, type TurnResult } from '../../core/proto/protocol.ts';
 import { tauriBridge } from './bridge.ts';
 import { CallError, Client, Records, type Name, type Where } from './client.ts';
 import { type Answering, TALK, answerUsual } from './keys.ts';
@@ -164,29 +164,17 @@ export const endedSays = (t: Pick<Thought, 'agent'>) =>
 export const runs = (a: AgentHealth | undefined) => !!a?.installed && a.supported;
 /** What a project is called: a workspace, or a project Tasktap knows that is not open (ids never meet). */
 export const projectName = (id: string | null | undefined) => (id && (records.projects.get(id)?.name)) || 'For later';
-/** How a capture or a move names a destination: a workspace by `project_id`, a project Tasktap knows by `card_id`. */
+/** Both capture and moving a saved thought take an open project ID. */
 export const placeArgs = (id: string) => ({project_id:id});
 export const title = (t: Thought | undefined) => {
   const line = t?.text.trim().split('\n')[0] ?? '';
   return line.length > 90 ? line.slice(0, 89) + '…' : line;
 };
 
-/** What the core says is sent when a model places thoughts and when a speech service hears them, for the person to
- *  read before they allow either: asked for once the page has its records, and again when Settings opens. */
-export const terms = { route: null as RouteTerms | null, speech: null as SpeechTerms | null };
+/** The speech service's terms are available before the person connects it. */
+export const terms = { speech: null as SpeechTerms | null };
 export const loadTerms = () =>
-  call('speech.terms', {}).then((t) => (terms.speech = t)).then(redraw, () => {});
-/** An agent that can place thoughts, with the version of the terms it would be asked under. */
-export type Placeable = PlaceTool & { terms: number };
-/** The agents whose model can place thoughts, in Tasktap's order: those the core would ask that are installed and
- *  signed in, ChatGPT while it is signed in, with the model its sign-in chose, and the own model once it is set up. */
-export const placers = (): Placeable[] =>
-  (terms.route?.tools ?? []).filter((t) => {
-    if (t.agent === CHATGPT) return pref('chatgpt')?.state === 'signed_in';
-    if (t.agent === OWN) return !!pref('own_model');
-    const a = records.agents.get(t.agent);
-    return runs(a) && a!.signed_in !== false;
-  }).map((t) => ({ ...t, model: (t.agent === CHATGPT && pref('chatgpt')?.model) || t.model, terms: terms.route!.terms }));
+  call('speech.terms', {}).then(t => { terms.speech = t; }).then(redraw, () => {});
 
 /** Open questions, oldest first: their ids are time ordered. */
 export const openQuestions = (): Question[] =>

@@ -25,7 +25,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tasktap_proto::{
-    AddProject, ChatGpt, Code, Empty, FixtureClock, PrefKey, PrefValue, ProjectId, SignIn, Thought,
+    AddProject, ChatGpt, Code, Empty, FixtureClock, PrefKey, PrefValue, ProjectId, SignIn,
     ThoughtId, call,
 };
 
@@ -116,10 +116,6 @@ impl StandIn {
 
     fn with<T>(&self, f: impl FnOnce(&mut State) -> T) -> T {
         f(&mut self.st.lock().unwrap())
-    }
-
-    fn seen(&self, what: &str) -> usize {
-        self.with(|s| s.seen.iter().filter(|r| *r == what).count())
     }
 
     fn answers(&self, reply: Reply) {
@@ -623,16 +619,6 @@ fn closed(port: &str, ms: u64) -> bool {
     })
 }
 
-/// A model's answer, as the schema has it.
-fn answer(confidence: &str, to: &str, brief: &str) -> String {
-    json!({ "quote": "", "confidence": confidence, "to": to, "candidates": [],
-            "brief": brief, "title": "" })
-    .to_string()
-}
-
-const SPOKEN: &str = "um so the thing with the header, the one we did last week, it wraps on small screens \
-    and, well, I want it to stay on one line, just let the menu collapse earlier";
-
 /// A core pointed at the stand-in, with two projects and the fixture
 /// agent's program, its clock standing still.
 struct Placing {
@@ -652,11 +638,6 @@ impl Placing {
     /// The same, the core started with `extra`.
     fn with(prefix: &str, extra: &[&str]) -> Placing {
         Placing::built(prefix, extra, true)
-    }
-
-    /// The same with no project known (`app` names none).
-    fn bare(prefix: &str) -> Placing {
-        Placing::built(prefix, &[], false)
     }
 
     fn built(prefix: &str, extra: &[&str], projects: bool) -> Placing {
@@ -701,15 +682,6 @@ impl Placing {
             ("TASKTAP_VAULT_REFUSES", refuses.to_str().unwrap()),
         ];
         Core::start_env(&data.0, extra, &env)
-    }
-
-    /// The credential store refuses to keep anything, or keeps again.
-    fn vault_refuses(&self, refuses: bool) {
-        let file = self.data.0.join("vault-refuses");
-        match refuses {
-            true => std::fs::write(file, "").unwrap(),
-            false => std::fs::remove_file(file).unwrap(),
-        }
     }
 
     fn chatgpt(&self) -> Option<ChatGpt> {
@@ -768,41 +740,6 @@ impl Placing {
         self.w.ok::<call::ChatgptSignOut>(&Empty {});
         self.w.sync();
         note("signed out");
-    }
-
-    fn capture(&mut self, text: &str) -> ThoughtId {
-        let id = ThoughtId::mint();
-        let capture = tasktap_proto::Capture {
-            agent: Some("fixture".into()),
-            ..typed(id, text)
-        };
-        self.w.ok::<call::ThoughtCapture>(&capture);
-        id
-    }
-
-    fn settled(&mut self, id: ThoughtId) -> Thought {
-        self.w.until("placed", |m| {
-            !m.thought(id).route.as_ref().is_some_and(|r| r.pending)
-        });
-        self.w.model.thought(id).clone()
-    }
-
-    /// Who placed a thought ChatGPT is asked about first, and why the others
-    /// did not.
-    fn placed(&mut self, reply: Option<Reply>) -> (String, Option<String>) {
-        if let Some(reply) = reply {
-            self.openai.answers(reply);
-        }
-        note("a thought captured");
-        let t = self.capture(SPOKEN);
-        let route = self.settled(t).route.unwrap();
-        note(&format!("placed by {}", route.by));
-        (route.by, route.fallback)
-    }
-
-    /// The steps the fixture agent's tool runs when it is asked next.
-    fn script(&self, steps: &[String]) {
-        std::fs::write(self.data.0.join("route").join("ask"), steps.join("\n")).unwrap();
     }
 
     /// No token the stand-in gave out is in any file of the data folder
@@ -1038,4 +975,17 @@ fn five_helper_jobs_use_the_chatgpt_grant_and_off_makes_no_request() {
     );
     assert_eq!(server.with(|s| s.bodies.len()), 5);
     p.kept_nowhere();
+}
+
+#[test]
+fn a_helper_provider_refusal_or_a_failed_stream_returns_no_proposal() {
+    let mut p = Placing::new("helper-refusal");
+    p.sign_in();
+    for reply in [Reply::Refuse(403, "forbidden"), Reply::Limit] {
+        p.openai.answers(reply);
+        assert!(!matches!(
+            p.w.raw("helper.draft", json!({"id":p.app})),
+            tasktap_proto::Outcome::Ok(_)
+        ));
+    }
 }

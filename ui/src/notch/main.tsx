@@ -137,7 +137,7 @@ function Glance() {
   const ended = Math.min(g?.done ?? 0, [...records.thoughts.values()].filter((x) => !x.read && unheard(x)).length);
   const s = q?.session_id ? records.sessions.get(q.session_id) : undefined;
   const t = q?.thought_id ? records.thoughts.get(q.thought_id) : undefined;
-  const asks = q && <span class="peek"><b>{q.source === 'router' ? 'Where to?' : `${agentName(s?.agent ?? t?.agent)} asks`}</b> {q.source === 'router' ? title(t) : q.prompt}</span>;
+  const asks = q && <span class="peek"><b>{agentName(s?.agent ?? t?.agent)} asks</b> {q.prompt}</span>;
   useLayoutEffect(() => {
     // Asked once the host has said what the tab is: its width here is the tab's own, without the wings.
     if (!ui.geometry) return;

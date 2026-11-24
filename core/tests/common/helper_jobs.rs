@@ -27,7 +27,7 @@ pub fn exercise(
 ## Tide clock
 Key: part/clock
 
-Draw the next tide.",
+Draw the next tide in `clock.rs`.",
     )
     .unwrap();
     std::fs::write(
@@ -35,6 +35,8 @@ Draw the next tide.",
         r#"<svg xmlns="http://www.w3.org/2000/svg"><text>LOW TIDE</text></svg>"#,
     )
     .unwrap();
+    std::fs::write(folder.join("clock.rs"), "fn tide_marker() {}").unwrap();
+    std::fs::write(folder.join("unrelated.rs"), "fn unrelated_marker() {}").unwrap();
     let id = ThoughtId::mint();
     let script = FixtureScript {
         route: Route::Unknown,

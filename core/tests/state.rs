@@ -23,9 +23,6 @@ use tasktap_proto::{
     TerminalId, TerminalKind, TerminalState, Thought, ThoughtId, Time, TurnResult, Weight, Workdir,
 };
 
-/// Seconds a thought is held while the preference is unset.
-const DEFAULT_HOLD: u32 = tasktap_proto::DEFAULT_HOLD;
-
 /// A fresh folder under the system's temporary folder, removed afterwards.
 struct Dir(PathBuf);
 
@@ -262,10 +259,6 @@ impl World {
         tx.commit().unwrap();
     }
 
-    fn set_hold(&mut self, seconds: u32) {
-        self.write(|tx| tx.put_pref(&PrefValue::Hold(seconds)).unwrap());
-    }
-
     /// Starts the core again on the same folder: the recovery pass runs.
     fn reopen(&mut self) {
         self.store = Store::open(&self.dir.db(), self.now()).unwrap().0;
@@ -427,6 +420,7 @@ fn shape(t: &Thought) -> (Phase, Status, Option<Reason>) {
 
 // One test per row of the table in design §5, in its order.
 
+#[test]
 fn row_follow_up_is_delivered_and_bound_at_turn_start() {
     let mut w = World::new("follow-up");
     let (t, s) = w.turn();
@@ -2048,9 +2042,9 @@ fn reopening_mid_turn_closes_everything_and_starts_nothing() {
         w.read(|tx| tx.terminal(terminal).unwrap().unwrap().state),
         TerminalState::Lost
     );
-    // routed stays routed, its timer gone.
+    // The unsent words are in For later after upgrading.
     let held = w.thought(waiting);
-    assert_eq!((held.phase, held.hold_until), (Phase::Routed, None));
+    assert_eq!((held.phase, held.hold_until), (Phase::Captured, None));
 
     // The start that launched it answers from its record: nothing launches again.
     let repeat = Event::Start {
@@ -2081,7 +2075,7 @@ fn reopening_while_held_restores_no_timer() {
     let th = w.thought(t);
     assert_eq!(
         (th.phase, th.status, th.hold_until),
-        (Phase::Routed, Status::Routed, None)
+        (Phase::Captured, Status::Captured, None)
     );
     // The old timer is gone with the old core; one that fired anyway is stale.
     w.tick(60_000);
@@ -2090,16 +2084,9 @@ fn reopening_while_held_restores_no_timer() {
         attempt: AttemptId::mint(),
     };
     assert_eq!(w.ignored(fired), Ignored::State);
-    // It waits for the person to press Start: no timer to cancel, and what
-    // they were told of it is taken back.
-    let effects = w.ok(Event::Start {
-        thought: t,
-        attempt: AttemptId::mint(),
-    });
-    assert!(
-        matches!(&effects[..], [Effect::Unwaits(_), Effect::Launch(_)]),
-        "{effects:?}"
-    );
+    assert_eq!(th.mode, Mode::Note);
+    assert_eq!(th.text, "fix the build");
+    assert!(w.launcher.launched.is_empty());
 }
 
 #[test]
@@ -2984,10 +2971,6 @@ fn every_event_in_every_reachable_state_keeps_the_rules() {
 // Routing by a model (design §8): when it is asked, what waits for it, and
 // what the agent is told.
 
-/// A thought as it is spoken: too long to go on as it is.
-const SPOKEN: &str = "so, um, the build is broken again since this morning, I think it is the linker flags we \
-    changed, anyway please get it green again and do not touch the release profile, that one is fine as it is";
-const BRIEF: &str = "Get the build green again. Do not touch the release profile.";
 // Dictations (design §8, "Speech"): the rows of its table, on the pure
 // function. What moves audio, time and the speech service around them is
 // proven through the binary in `tests/speech.rs`.

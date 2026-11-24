@@ -142,18 +142,7 @@ fn answer_schema(job: Name, input: &Value) -> Value {
     if let Some(at) = input["at"].as_str() {
         keys.push(at);
     }
-    for text in input["plan"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-    {
-        keys.extend(
-            text.lines()
-                .filter_map(|s| s.strip_prefix("Key: "))
-                .map(str::trim),
-        );
-    }
+    keys.extend(part_keys(input));
     let mark = object(json!({"at":{"type":"string","enum":keys},"text":string}));
     let answer = match job {
         Name::HelperDraft => object(
@@ -199,7 +188,8 @@ impl From<String> for Input {
         Self { text, image: None }
     }
 }
-type ReadInput = Box<dyn FnOnce(Option<&own::Connection>) -> Result<Option<Input>, String> + Send>;
+type ReadInput =
+    Box<dyn FnOnce(Option<&(own::Connection, own::Own)>) -> Result<Option<Input>, String> + Send>;
 
 fn run<C, T>(
     cx: &mut Cx,
@@ -239,10 +229,11 @@ where
         }
         Provider::Local(to) => {
             let service = cx.core.own.clone();
+            let caps = service.clone();
             let connection = to.clone();
             (
                 Box::new(move |prompt| service.ask(&connection, prompt)),
-                Some(to),
+                Some((to, caps)),
             )
         }
     };
@@ -293,6 +284,11 @@ where
             if C::NAME == Name::HelperReview
                 && let Some(marks) = value.as_array_mut()
             {
+                let keys = part_keys(&input);
+                marks.retain(|m| {
+                    m["at"] == input["at"]
+                        || m["at"].as_str().is_some_and(|key| keys.contains(&key))
+                });
                 marks.truncate(5);
             }
             serde_json::from_value::<Option<T>>(value)
@@ -414,8 +410,8 @@ pub fn picture(cx: &mut Cx, a: CheckPicture) -> Option<Control> {
                     "webp" => "image/webp",
                     _ => return Ok(None),
                 };
-                if let Some(local) = local
-                    && !crate::local_model::vision(local)
+                if let Some((to, service)) = local
+                    && !crate::local_model::vision(to, service.key(to)?.as_deref())
                 {
                     return Ok(None);
                 }
@@ -455,7 +451,57 @@ pub fn review(cx: &mut Cx, a: FreshEyes) -> Option<Control> {
                         }
                     }
                 }
-                context(json!({"at":a.at,"plan":plan,"result":result}))
+                // “Fresh eyes”: only open source files explicitly named in the plan.
+                let keys: Vec<_> = plan
+                    .iter()
+                    .flat_map(|s| s.lines())
+                    .filter_map(|s| s.strip_prefix("Key: "))
+                    .map(str::trim)
+                    .collect();
+                let mut code = serde_json::Map::new();
+                for path in plan.iter().flat_map(|s| s.split('`').skip(1).step_by(2)) {
+                    let relative = Path::new(path);
+                    if code.len() >= 8 {
+                        break;
+                    }
+                    if relative
+                        .components()
+                        .any(|c| !matches!(c, std::path::Component::Normal(_)))
+                        || path.split('/').any(|s| s.starts_with('.'))
+                        || !matches!(
+                            relative.extension().and_then(|x| x.to_str()),
+                            Some(
+                                "rs" | "ts"
+                                    | "tsx"
+                                    | "js"
+                                    | "jsx"
+                                    | "py"
+                                    | "go"
+                                    | "c"
+                                    | "cpp"
+                                    | "h"
+                                    | "swift"
+                                    | "css"
+                                    | "html"
+                                    | "java"
+                                    | "kt"
+                                    | "rb"
+                                    | "sh"
+                                    | "cs"
+                                    | "vue"
+                                    | "svelte"
+                                    | "zig"
+                                    | "toml"
+                            )
+                        )
+                    {
+                        continue;
+                    }
+                    if let Ok(source) = bytes(&root, path, 4096) {
+                        code.insert(path.to_owned(), json!(String::from_utf8_lossy(&source)));
+                    }
+                }
+                context(json!({"at":a.at,"keys":keys,"plan":plan,"code":code,"result":result}))
             }))
         },
     )

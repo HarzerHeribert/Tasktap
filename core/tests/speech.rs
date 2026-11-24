@@ -1504,3 +1504,25 @@ fn a_real_speech_service_hears_a_sentence() {
         None => panic!("{model} at {server}: {:?}", s.w.model.dictations[&id].error),
     }
 }
+
+#[test]
+fn speaking_an_open_project_name_returns_the_switch_without_creating_a_task() {
+    let (mut s, _) = stage("spoken-project", &[]);
+    let project = s.project("harbour");
+    let (thought_id, target) = thought();
+    let mut recorder = Recorder::start(&s.core, target, true).unwrap();
+    recorder.finish().unwrap();
+    recorder.report(Some("harbour"), None).unwrap();
+    s.w.until("project name heard", |m| {
+        m.dictations
+            .get(&recorder.id)
+            .is_some_and(|d| d.phase == DictationPhase::Heard)
+    });
+    assert_eq!(s.w.model.dictations[&recorder.id].text, "harbour");
+    let route = s.w.raw("route.hint", serde_json::json!({"text":"harbour"}));
+    assert!(
+        matches!(route,tasktap_proto::Outcome::Ok(v) if v["to"]["project"] == serde_json::json!(project) && v["brief"]=="")
+    );
+    s.w.sync();
+    assert!(!s.w.model.thoughts.contains_key(&thought_id));
+}

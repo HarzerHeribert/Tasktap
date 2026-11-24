@@ -23,14 +23,53 @@ fn post(url: &str, body: &str, key: Option<&str>) -> Option<(u16, Value)> {
     let r = http::send(&request, mpsc::channel()).ok()?;
     Some((r.status, serde_json::from_slice(&r.body).ok()?))
 }
-pub fn vision(to: &Connection) -> bool {
-    let url = format!("{}/api/show", to.address.trim_end_matches("/v1"));
-    post(&url, &json!({"model":to.model}).to_string(), None).is_some_and(|(s, r)| {
-        s == 200
-            && r["capabilities"]
-                .as_array()
-                .is_some_and(|a| a.contains(&json!("vision")))
-    })
+/// “The helper”: only send raster bytes when the server advertises image input for this model.
+pub fn vision(to: &Connection, key: Option<&str>) -> bool {
+    let root = to.address.trim_end_matches("/v1");
+    let ollama = format!("{root}/api/show");
+    if let Some((200, model)) = post(&ollama, &json!({"model":to.model}).to_string(), key) {
+        return model["capabilities"]
+            .as_array()
+            .is_some_and(|a| a.contains(&json!("vision")));
+    }
+    let get = |url: &str| -> Option<Value> {
+        let r = http::send(
+            &http::Request {
+                url,
+                key,
+                body: http::Body::None,
+                limit: Duration::from_secs(5),
+            },
+            mpsc::channel(),
+        )
+        .ok()?;
+        (r.status == 200)
+            .then(|| serde_json::from_slice(&r.body).ok())
+            .flatten()
+    };
+    for url in [
+        format!("{}/models", to.address),
+        format!("{root}/api/v1/models"),
+    ] {
+        let Some(list) = get(&url) else {
+            continue;
+        };
+        let models = list["data"]
+            .as_array()
+            .or_else(|| list["models"].as_array());
+        if models.into_iter().flatten().any(|m| {
+            (m["id"] == to.model || m["key"] == to.model)
+                && (m.pointer("/capabilities/vision") == Some(&Value::Bool(true))
+                    || m["input_modalities"]
+                        .as_array()
+                        .is_some_and(|a| a.contains(&json!("image"))))
+        }) {
+            return true;
+        }
+    }
+    // llama.cpp exposes capabilities for the one model loaded in this server.
+    get(&format!("{root}/props"))
+        .is_some_and(|s| s.pointer("/modalities/vision") == Some(&Value::Bool(true)))
 }
 // An empty request has no model or input to run. A validation error in the API's own form
 // distinguishes a supported endpoint from a missing route or a server's HTML fallback.

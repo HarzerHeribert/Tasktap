@@ -19,7 +19,7 @@ import { popup } from './menu.ts';
 import { Finish, showWelcome } from './welcome.tsx';
 import { older, past } from './past.ts';
 import {
-  agentName, call, details, endedSays, fail, focus, focusSession, layout, open, openQuestions, page, projectName, projects, records, redraw, resultOf, show,
+  agentName, call, details, endedSays, fail, focusSession, layout, open, openQuestions, page, projectName, projects, records, redraw, resultOf, show,
   title, ui, unheard, why, workspaces,
 } from './model.ts';
 
@@ -33,7 +33,6 @@ export function home() {
     const s = t.session_id ? records.sessions.get(t.session_id) : undefined;
     return !!s?.terminal_id && bg.has(s.terminal_id);
   };
-  // A thought that is placed and held is not running yet: it is on its way, under the Composer, with its Undo.
   const runningRows = thoughts.filter((t) => t.status === 'working')
     .sort((a, b) => Number(inBackground(a)) - Number(inBackground(b)) || b.created - a.created);
   const waiting = thoughts.filter((t) => pending(t)).sort((a, b) => b.updated - a.updated);
@@ -56,26 +55,22 @@ function Meta({ where, who, fact }: { where?: string; who?: string; fact?: Compo
 function QuestionRow({ q, open: isOpen, choose }: { q: Question; open: boolean; choose: () => void }) {
   const t = q.thought_id ? records.thoughts.get(q.thought_id) : undefined;
   const s = q.session_id ? records.sessions.get(q.session_id) : undefined;
-  // Where a thought should go is Tasktap's own question, about a thought that has no folder yet.
-  const router = q.source === 'router';
-  const agent = router ? null : (s?.agent ?? t?.agent);
-  const who = router ? '' : agentName(agent ?? undefined);
-  const where = router ? 'No place yet' : projectName(t?.project_id ?? s?.project_id);
-  const seat = <Seat agent={agent} s="asks" size={20} label={router ? 'Needs your answer' : `${who} asks`} />;
+  const agent = s?.agent ?? t?.agent;
+  const who = agentName(agent);
+  const where = projectName(t?.project_id ?? s?.project_id);
+  const seat = <Seat agent={agent} s="asks" size={20} label={who + ' asks'} />;
   const time = <time>{elapsed(t?.updated ?? Date.now())}</time>;
   if (!isOpen)
     return (
       <button type="button" class="hr ask" data-nav onClick={choose}>
         {seat}<span class="hr-t">{q.prompt}</span>{time}
-        <Meta where={where} who={router ? undefined : who} fact={t ? title(t) : undefined} />
+        <Meta where={where} who={who} fact={t ? title(t) : undefined} />
       </button>
     );
-  // Tasktap's own question has no line above it: the person's words lead it, and the question says what it asks
-  // (question.tsx `Ask`); the time stays where it is.
   return (
-    <article class={`hq open${router ? ' place' : ''}`}>
+    <article class="hq open">
       {seat}
-      {!router && <span class="hq-m"><b>{where}</b><span>{who}</span>{t && <span class="hq-t">{title(t)}</span>}</span>}
+      <span class="hq-m"><b>{where}</b><span>{who}</span>{t && <span class="hq-t">{title(t)}</span>}</span>
       {time}
       <Ask q={q} size="home" who={who} class="hq-a" terminal={q.reply_via === 'terminal' && s ? () => focusSession(s.id) : undefined} />
     </article>
@@ -261,6 +256,10 @@ function nav(e: KeyboardEvent) {
 }
 
 export function Home() {
+  useLayoutEffect(() => {
+    const last = localStorage.getItem('tasktap.lastProject');
+    if (last && !cap.usual) { cap.usual = last; redraw(); }
+  }, []);
   const h = home();
   const [openQ, setOpenQ] = useState('');
   const folders = projects().some((p) => p.kind === 'folder');

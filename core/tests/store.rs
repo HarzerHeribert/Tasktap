@@ -90,7 +90,11 @@ fn thought(project: Option<ProjectId>, phase: Phase) -> Thought {
         text: "fix the build".into(),
         strokes: vec![vec![[1.0, 2.5], [3.0, 4.0]]],
         source: Source::Typed,
-        mode: Mode::Ask,
+        mode: if phase == Phase::Captured {
+            Mode::Note
+        } else {
+            Mode::Ask
+        },
         phase,
         status: phase.into(),
         reason: None,
@@ -900,7 +904,10 @@ fn scene(store: &mut Store) -> Scene {
         ..thought(Some(p.id), Phase::Routed)
     };
     let done = finished(p.id);
-    let captured = thought(Some(p.id), Phase::Captured);
+    let captured = Thought {
+        mode: Mode::Ask,
+        ..thought(Some(p.id), Phase::Captured)
+    };
     let working = session(
         p.id,
         Some(running.id),
@@ -1022,14 +1029,24 @@ fn recovery_closes_exactly_what_an_earlier_boot_left_open() {
         assert!(t.updated == at(OPENED) || t.id == s.held.id);
         t.updated = s.interrupted.updated;
     }
-    let mut expected = vec![
-        fail(&s.interrupted),
-        fail(&s.unlaunched),
-        sent(&s.held, |t| {
+    let later = |thought: &Thought| {
+        sent(thought, |t| {
             t.rev = r;
             t.live = true;
             t.hold_until = None;
-        }),
+            t.mode = Mode::Note;
+            t.project_id = None;
+            t.phase = Phase::Captured;
+            t.status = Status::Captured;
+            t.placed = Some(tasktap_proto::Placed::Kept);
+            t.brief = None;
+        })
+    };
+    let mut expected = vec![
+        fail(&s.interrupted),
+        fail(&s.unlaunched),
+        later(&s.held),
+        later(&s.captured),
     ];
     expected.sort_by_key(|t| t.id);
     assert_eq!(thoughts, puts(expected));
@@ -1044,6 +1061,13 @@ fn recovery_closes_exactly_what_an_earlier_boot_left_open() {
         }),
     ];
     ended.sort_by_key(|x| x.id);
+    let mut withdrawn = [&s.asked, &s.router].map(|q| {
+        sent(q, |q| {
+            q.rev = r;
+            q.state = QuestionState::Withdrawn;
+        })
+    });
+    withdrawn.sort_by_key(|q| q.id);
     assert_eq!(
         change.sets[1..],
         [
@@ -1052,10 +1076,7 @@ fn recovery_closes_exactly_what_an_earlier_boot_left_open() {
                 t.rev = r;
                 t.state = TerminalState::Lost;
             })])),
-            Set::Questions(puts(vec![sent(&s.asked, |q| {
-                q.rev = r;
-                q.state = QuestionState::Withdrawn;
-            })])),
+            Set::Questions(puts(withdrawn.to_vec())),
         ]
     );
 
@@ -1066,6 +1087,8 @@ fn recovery_closes_exactly_what_an_earlier_boot_left_open() {
             s.interrupted.id.uuid(),
             s.unlaunched.id.uuid(),
             s.held.id.uuid(),
+            s.captured.id.uuid(),
+            s.router.id.uuid(),
             s.working.id.uuid(),
             s.starting.id.uuid(),
             s.running.id.uuid(),
@@ -1084,14 +1107,7 @@ fn recovery_closes_exactly_what_an_earlier_boot_left_open() {
         rows
     };
     assert_eq!(untouched(&after), untouched(&before));
-    for row in [
-        s.exited.id.uuid(),
-        s.ended.id.uuid(),
-        s.done.id.uuid(),
-        s.captured.id.uuid(),
-    ]
-    .map(|id| id.to_string())
-    {
+    for row in [s.exited.id.uuid(), s.ended.id.uuid(), s.done.id.uuid()].map(|id| id.to_string()) {
         assert!(
             untouched(&after).iter().any(|r| r.contains(&row)),
             "{row} is still there"
@@ -1100,7 +1116,7 @@ fn recovery_closes_exactly_what_an_earlier_boot_left_open() {
     let tx = store.begin().unwrap();
     assert_eq!(
         tx.question(s.router.id).unwrap().unwrap().state,
-        QuestionState::Open
+        QuestionState::Withdrawn
     );
     assert_eq!(
         tx.question(s.answered.id).unwrap().unwrap().state,
@@ -1113,7 +1129,7 @@ fn recovery_closes_exactly_what_an_earlier_boot_left_open() {
     assert_eq!(tx.attempt(s.replied.id).unwrap().unwrap(), s.replied);
     // It closes and never opens: nothing runs, works or waits on a session.
     assert!(tx.terminal_session(s.running.id).unwrap().is_none());
-    assert_eq!(tx.open_questions().unwrap().len(), 1);
+    assert_eq!(tx.open_questions().unwrap().len(), 0);
     drop(tx);
 
     // A second pass finds nothing to do.
@@ -1530,6 +1546,7 @@ fn recovery_stops_waiting_for_a_router_that_went_with_the_core() {
     let (mut store, _) = open(&dir.db());
     let p = project("/work/asked");
     let asked = |phase| Thought {
+        mode: Mode::Ask,
         route: Some(Routing {
             by: "claude".into(),
             model: Some("haiku".into()),
@@ -1541,6 +1558,7 @@ fn recovery_stops_waiting_for_a_router_that_went_with_the_core() {
     };
     let (captured, routed) = (asked(Phase::Captured), asked(Phase::Routed));
     let answered = Thought {
+        mode: Mode::Ask,
         route: Some(Routing {
             by: "claude".into(),
             quote: Some("that thing".into()),
@@ -1558,19 +1576,17 @@ fn recovery_stops_waiting_for_a_router_that_went_with_the_core() {
 
     let (mut store, _) = open(&dir.db());
     let tx = store.begin().unwrap();
-    for t in [&captured, &routed] {
+    for t in [&captured, &routed, &answered] {
         let after = tx.thought(t.id).unwrap().unwrap();
-        let route = after.route.unwrap();
         assert_eq!(
-            (after.phase, after.hold_until, route.pending),
-            (t.phase, None, false)
+            (after.phase, after.mode, after.placed),
+            (
+                Phase::Captured,
+                Mode::Note,
+                Some(tasktap_proto::Placed::Kept)
+            )
         );
-        assert_eq!(
-            (route.by.as_str(), route.fallback.as_deref()),
-            ("claude", Some("Tasktap stopped while it was asked"))
-        );
+        assert!(after.route.is_none() && after.hold_until.is_none());
+        assert_eq!(t.text, after.text);
     }
-    // One whose router had answered is as it was.
-    let after = tx.thought(answered.id).unwrap().unwrap();
-    assert_eq!(after.route, answered.route);
 }

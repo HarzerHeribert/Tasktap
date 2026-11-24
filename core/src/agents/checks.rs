@@ -22,8 +22,6 @@ pub const LIMIT: Duration = Duration::from_secs(4);
 pub const PROBE_LIMIT: Duration = Duration::from_secs(12);
 /// Most bytes read from a check's output.
 const MAX_OUTPUT: u64 = 4 << 20;
-/// Most bytes of an answer to a headless question; more is no answer.
-const MAX_ANSWER: u64 = 64 << 10;
 
 /// Why a headless question got no answer.
 #[derive(Debug, PartialEq, Eq)]

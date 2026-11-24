@@ -11,8 +11,8 @@ async function check() {
   const browser = await chromium.launch();
   try {
     const records = scene('normal');
-    const model = 'qwen3:4b';
-    const address = 'http://127.0.0.1:11434/v1';
+    const model = process.env.TASKTAP_TEST_MODEL || 'qwen3:4b';
+    const address = process.env.TASKTAP_TEST_OLLAMA || 'http://127.0.0.1:11434/v1';
     records.prefs = [...records.prefs.filter(p => p.id !== 'own_model'), {id:'own_model',value:{model,address},rev:1}];
     records.localAgents = ['codex', 'claude'];
     const page = await open(browser, { label:'workspace', records, url:server.url });
@@ -27,23 +27,30 @@ async function check() {
     await job.click();
     await page.waitForFunction(() => window.__fake.records.prefs.find(p => p.id === 'model_choices')?.value.jobs.first_draft === false);
     await page.evaluate(() => {window.__ws.dismiss(); window.__ws.show(window.__fake.records.projects.find(p=>p.kind==='folder').id); window.__ws.command('new-task');});
-    await page.locator('.cap-agent').first().click();
-    await page.locator('button[data-agent="codex"][data-model]').click();
-    const field = page.locator('#capture-input');
-    await field.fill('Describe the tide clock');
-    await field.press('Enter');
-    await page.waitForFunction(() => window.__fake.sent?.text === 'Describe the tide clock');
-    const sent = await page.evaluate(() => window.__fake.sent);
-    assert.equal(sent.agent, 'codex');
-    assert.equal(sent.model, model);
-    assert.equal(sent.local_server, address);
-    await page.evaluate(() => window.__ws.command('new-task'));
-    await page.locator('.cap-agent').first().click();
-    await page.locator('button[data-agent="codex"]:not([data-model])').first().click();
-    await field.fill('Describe the next tide');
-    await field.press('Enter');
-    await page.waitForFunction(() => window.__fake.sent?.text === 'Describe the next tide');
-    assert.equal((await page.evaluate(() => window.__fake.sent)).local_server, undefined);
+    const samples = {};
+    for (const agent of ['codex', 'claude']) {
+      for (const local of [true,false]) {
+        await page.evaluate(() => window.__ws.command('new-task'));
+        await page.locator('.cap-agent').first().click();
+        const option = 'button[data-agent="' + agent + '"]' + (local ? '[data-model]' : ':not([data-model])');
+        await page.locator(option).first().click();
+        const field = page.locator('#capture-input');
+        const text = local ? 'Reply with exactly the word MARIGOLD. Do not use tools.' : 'Describe the next tide';
+        const previous = await page.evaluate(() => window.__fake.sent?.id);
+        await field.fill(text);
+        await field.press('Enter');
+        await page.waitForFunction(id => window.__fake.sent && window.__fake.sent.id !== id, previous);
+        const sent = await page.evaluate(() => window.__fake.sent);
+        assert.equal(sent.agent, agent);
+        assert.equal(sent.local_server, local ? address : undefined);
+        assert.equal(sent.text,text);
+        if (local) { assert.equal(sent.model,model); samples[agent] = sent; }
+      }
+    }
+    // The live Rust check replays the picker captures in its own temporary project.
+    if (process.env.TASKTAP_TEST_PICKER_SAMPLE) {
+      require('node:fs').writeFileSync(process.env.TASKTAP_TEST_PICKER_SAMPLE, JSON.stringify(samples));
+    }
     assert.deepEqual(page.errors, []);
     console.log('Models rows, job switch, local picker and ordinary picker passed.');
   } finally {

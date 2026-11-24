@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { next, pending, running, settle, settling, Status, Told } from '../changes.tsx';
 import { Ask } from '../question.tsx';
 import { plain } from './markdown.ts';
-import { Answer, Glyph, I, Mark, Seat, ago, madeAt, when } from '../ui.tsx';
+import { Answer, Glyph, I, Seat, ago, madeAt, when } from '../ui.tsx';
 import { tip } from '../keys.ts';
 import { shownPath } from '../system.ts';
 import * as L from './layout.ts';

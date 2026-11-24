@@ -245,6 +245,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       const value = key => (records.prefs || []).find(p=>p.id===key)?.value;
       return reply(id,{choices:args.set || value('model_choices') || defaults, local:value('own_model') || null, chatgpt:value('chatgpt') || null});
     }
+    if (name === 'registry.read') return reply(id, {entries: records.registry || [], next: null, no_part_yet: 0});
     if (name === 'route.hint') return reply(id, (records.hints || {})[args.text] ?? null);
     // `hold`: a capture is never answered, so the field stays as it is while a thought is on its way.
     if (name === 'thought.capture') window.__fake.sent = args;
@@ -327,20 +328,9 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     }
     if (name === 'projects.find') {
       if ((records.finds || {})[args.text]) return reply(id, { found: records.finds[args.text].slice(0, args.limit || 3) });
-      // Asked of the core's own code (core/examples/find.rs), with the projects a request gives it: the open folders
-      // with their cards' names and lines, then the projects known and not open. Nothing without it.
-      if (!window.__coreFind) return reply(id, { found: [] });
-      const cards = records.cards || [], short = (f) => f.replace(/^\/Users\/[^/]+/, '~');
-      const open = (records.projects || []).filter((p) => p.open && p.kind === 'folder' && p.available !== false).map((p) => {
-        const c = cards.find((x) => x.project_id === p.id || x.folder === p.folder);
-        return { to: { project: p.id }, name: p.name, aliases: [...(p.aliases || []), ...((c && c.names) || []).filter((n) => n !== p.name)], about: (c && c.about) || '', folder: short(p.folder), used: (c && c.used) || null };
-      });
-      const known = cards.filter((c) => !c.copy_of && !c.inside && !c.hidden && c.available !== false && !open.some((o) => o.to.project === c.project_id || o.folder === short(c.folder)))
-        .map((c) => ({ to: { card: c.id }, name: c.name, aliases: c.names || [], about: c.about || '', folder: short(c.folder), used: c.used || null }));
-      return void window.__coreFind(JSON.stringify({ text: args.text, limit: args.limit, thought: !!args.thought, projects: [...open, ...known] }))
-        .then((answer) => reply(id, JSON.parse(answer)));
+      return reply(id, {found: []});
     }
-    if (name === 'put' && (args.c === 'cards' || args.c === 'looks')) {
+    if (name === 'put' && (args.c === 'projects' || args.c === 'cards' || args.c === 'looks')) {
       const row = (records[args.c] || []).find((r) => r.id === args.id);
       if (!row) return toCore({ t: 'reply', id, err: { code: 'gone', message: `no row "${args.id}"` } });
       const next = { ...row, ...Object.fromEntries(Object.entries(args.patch).filter(([, v]) => v !== null && v !== undefined)), rev: ++rev };
@@ -488,6 +478,11 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
   const hostValue = (name, a) => {
     // The page's word that it has drawn, which shows the window: when, and what its status line said then.
+    if (name === 'host.show') {
+      window.__fake.shown = a;
+      if (label === 'workspace' && a.at) window.__fake.emit({do:'focus', at:a.at});
+      return null;
+    }
     if (name === 'host.ready') return ((window.__fake.ready ??= { at: performance.now(), rail: document.querySelector('.rail-l')?.textContent ?? null }), null);
     // What the page asked of its window (host.window): kept in order; `out`, the workspaces that are out, as the records say.
     if (name === 'host.window') return ((window.__fake.windows ??= []).push(a), a.do === 'out' ? (records.out ?? []) : null);
@@ -610,11 +605,11 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
 }
 
-const CALLS = ['settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
+const CALLS = ['registry.read','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
 /** What a core of 2.0.0 does not answer, and the preferences it refuses: the core an update keeps using while its
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {
-  calls: ['route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
+  calls: ['registry.read','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
   prefs: ['show_target', 'agent_weights', 'agent_commands', 'chatgpt', 'own_model'],
 };
 /** Records as a core of 2.0.0 sends them: an agent names no program, no ladder and no failing command. */
@@ -669,13 +664,6 @@ const scaled = (px) => Math.round(px * SCALE);
 // TEXT gives every page that text size unless its records choose one; WIDTH, a workspace window that wide where the
 // caller names no size. `system: 'windows'`: the page is told it runs on Windows (ui/src/system.ts reads the browser's
 // own account of itself), so its keys and paths are Windows'.
-/** The core's own `projects.find` (core/examples/find.rs), which the pages' fake core asks. */
-const FIND = path.join(root, 'core/target/debug/examples/find');
-/** Builds it, for a check that asks the list's field to find a project: what the check sees found is the core's. */
-function findCore() {
-  require('node:child_process').execFileSync('cargo', ['build', '-q', '--example', 'find'], { cwd: path.join(root, 'core'), stdio: 'inherit' });
-  return FIND;
-}
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0';
 async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, query = '', earlier = false }) {
   if (earlier) records = asEarlier(records);
@@ -697,8 +685,6 @@ async function open(browser, { label, records = {}, viewport, dpr = 2, url, vide
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') page.errors.push(m.text()); });
-  // `projects.find`, answered by the core's own code when it is built (`findCore`).
-  if (fs.existsSync(FIND)) await page.exposeFunction('__coreFind', (asked) => require('node:child_process').execFileSync(FIND, { input: `${asked}\n` }).toString());
   const welcome = earlier ? { v: VERSION, calls: CALLS.filter((c) => !EARLIER.calls.includes(c)), earlier: EARLIER } : { v: VERSION, calls: CALLS };
   // 2.0.0's terms say nothing of what is cut, and list no ChatGPT.
   const terms = earlier ? { ...TERMS, route: (({ cuts, ...route }) => ({ ...route, tools: route.tools.filter((t) => t.agent !== 'chatgpt') }))(TERMS.route) } : TERMS;
@@ -803,7 +789,7 @@ async function main(out) {
 /** Headless Chromium on the graphics card: the motion's checks time what the page does, and a software renderer's
  *  own time (a quarter of a second to build a program, milliseconds a frame) would be measured with it. */
 const GPU = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
-module.exports = { serve, open, findCore, fixtures, GPU, TEXT, scaled, scene: (...a) => require('./instrument-fixtures.cjs').scene(...a) };
+module.exports = { serve, open, fixtures, GPU, TEXT, scaled, scene: (...a) => require('./instrument-fixtures.cjs').scene(...a) };
 if (require.main === module) {
   if (!process.argv[2]) { console.error('usage: node scripts/motion-pages.cjs <outdir>'); process.exit(2); }
   main(path.resolve(process.argv[2])).catch((e) => { console.error(e); process.exit(1); });

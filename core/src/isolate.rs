@@ -1021,6 +1021,44 @@ impl Git {
             .ok_or_else(|| "it has no commit yet".into())
     }
 
+    /// “The project's folder”: resolve an outside command in a worker
+    /// using git's worktree backlink and the project's existing run record.
+    pub fn worker_project(dir: &Path) -> Option<PathBuf> {
+        let name = dir.file_name()?.to_str()?;
+        if !named(name) || dir.parent()?.file_name()? != FOLDER {
+            return None;
+        }
+        let gitfile = std::fs::read_to_string(dir.join(".git")).ok()?;
+        let admin = dir.join(gitfile.trim().strip_prefix("gitdir: ")?);
+        let back = std::fs::read_to_string(admin.join("gitdir")).ok()?;
+        if Path::new(back.trim()).canonicalize().ok()? != dir.join(".git").canonicalize().ok()? {
+            return None;
+        }
+        if std::fs::read_to_string(admin.join("HEAD")).ok()?.trim()
+            != format!("ref: refs/heads/{PREFIX}{name}")
+        {
+            return None;
+        }
+        let data = dir.parent()?.parent()?;
+        let db = data.join("core.db");
+        if db.is_file()
+            && let Ok(Some(folder)) = crate::store::Store::worker_project(&db, dir)
+        {
+            return Some(folder);
+        }
+        // Git also identifies a copy made from a primary checkout when a
+        // local run record is unavailable (for example after moving it).
+        let common = std::fs::read_to_string(admin.join("commondir")).ok()?;
+        Some(
+            admin
+                .join(common.trim())
+                .canonicalize()
+                .ok()?
+                .parent()?
+                .to_owned(),
+        )
+    }
+
     /// The one line a command printed, when it succeeded.
     fn line(&self, dir: &Path, args: &[&str]) -> Result<String, String> {
         self.ok(dir, args, LOOK).map(|out| text(&out))

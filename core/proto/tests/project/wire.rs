@@ -34,6 +34,7 @@ where
 }
 
 pub fn calls(seen: &mut Vec<Name>) {
+    example::<call::PlanFolder>(Empty {}, "/project".into(), seen);
     let project = id(2);
     let part = "part/project-surface";
     let picture = PlanPicture {

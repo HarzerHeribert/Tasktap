@@ -1,0 +1,327 @@
+//! Device and session entry points for “The plan stays true”. A session's
+//! token chooses the main project even when its process has changed directory.
+use super::*;
+use crate::{
+    calls::{self, Caller, Cx},
+    effects, questions,
+};
+
+fn project(cx: &mut Cx, named: Option<ProjectId>) -> Result<Project, Error> {
+    let id = match cx.who {
+        Caller::Session(t) => {
+            let id = effects::read(cx.core, |tx| tx.terminal(t))?.and_then(|t| t.project_id);
+            if named.is_some() && id != named {
+                return Err(Error::new(
+                    Code::Denied,
+                    "A session can use only its own project.",
+                ));
+            }
+            id
+        }
+        _ => named,
+    }
+    .ok_or_else(|| invalid(NO_PROJECT))?;
+    effects::read(cx.core, |tx| tx.project(id))?
+        .filter(|p| p.open && p.kind == ProjectKind::Folder)
+        .ok_or_else(|| invalid(NO_PROJECT))
+}
+fn author(cx: &mut Cx) -> Result<ProposalAuthor, Error> {
+    match cx.who {
+        Caller::Session(t) => Ok(ProposalAuthor::Agent {
+            agent: effects::read(cx.core, |tx| tx.terminal_session(t))?
+                .map(|s| s.agent)
+                .unwrap_or_else(|| "terminal".into()),
+        }),
+        _ => Ok(ProposalAuthor::Person),
+    }
+}
+pub(crate) fn folder(cx: &mut Cx, _: Empty) -> Result<String, Error> {
+    Ok(project(cx, None)?.folder)
+}
+pub(crate) fn read(cx: &mut Cx, args: ReadPlan) -> Option<Control> {
+    let result = project(cx, args.project_id).and_then(|p| watch::read(cx, p, args));
+    result.err().map(|e| call::PlanRead::reply(cx.id, Err(e)))
+}
+
+fn write<C: Call, T: Send + 'static>(
+    cx: &mut Cx,
+    id: Option<ProjectId>,
+    expected: Option<Rev>,
+    op: impl FnOnce(&Plan) -> Result<T, Error> + Send + 'static,
+    reply: fn(T, Rev) -> C::Result,
+) -> Option<Control>
+where
+    C::Result: 'static,
+{
+    let p = match project(cx, id) {
+        Ok(p) => p,
+        Err(e) => return Some(C::reply(cx.id, Err(e))),
+    };
+    let root = PathBuf::from(p.folder);
+    if let Err(e) = watch::open(cx.core, p.id, &root) {
+        return Some(C::reply(cx.id, Err(e)));
+    }
+    let options = cx.core.plans.options(p.id);
+    calls::off_thread::<C, _>(
+        cx,
+        move || {
+            locked(&root, |before| {
+                before.check(expected)?;
+                let result = op(&before)?;
+                let after = Plan::load(&root)?;
+                after.sync_settings(&options.borrow())?;
+                Ok((result, before, after))
+            })
+        },
+        move |core, result| {
+            let (value, before, after) = result?;
+            watch::written(core, p.id, &before, &after);
+            Ok(reply(value, after.rev))
+        },
+    )
+}
+fn revision(_: (), rev: Rev) -> Revision {
+    Revision { rev }
+}
+pub(crate) fn change(cx: &mut Cx, args: EditPlan) -> Option<Control> {
+    write::<call::PlanChange, _>(
+        cx,
+        args.project_id,
+        args.if_rev,
+        move |p| p.apply(&args.edit).map(drop),
+        revision,
+    )
+}
+pub(crate) fn propose(cx: &mut Cx, args: EditPlan) -> Option<Control> {
+    let who = author(cx);
+    write::<call::PlanPropose, _>(
+        cx,
+        args.project_id,
+        args.if_rev,
+        move |p| p.propose(args.edit, who?),
+        |id, _| id,
+    )
+}
+pub(crate) fn agree(cx: &mut Cx, args: AgreeElement) -> Option<Control> {
+    write::<call::PlanAgree, _>(
+        cx,
+        Some(args.project_id),
+        Some(args.if_rev),
+        move |p| p.seal(&args.at),
+        revision,
+    )
+}
+pub(crate) fn take(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
+    write::<call::PlanTake, _>(
+        cx,
+        Some(args.project_id),
+        Some(args.if_rev),
+        move |p| {
+            let proposal = p
+                .proposals
+                .iter()
+                .find(|x| x.id == args.proposal)
+                .ok_or_else(|| Error::new(Code::Gone, "The proposal is gone."))?;
+            p.take(proposal)
+        },
+        revision,
+    )
+}
+pub(crate) fn leave(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
+    write::<call::PlanLeave, _>(
+        cx,
+        Some(args.project_id),
+        Some(args.if_rev),
+        move |p| {
+            fs::remove_file(p.document(&proposal_file(args.proposal))?).map_err(files::write_err)
+        },
+        revision,
+    )
+}
+pub(crate) fn settings(cx: &mut Cx, args: ProjectOptions) -> Result<ProjectSettings, Error> {
+    let p = project(cx, Some(args.project_id))?;
+    let old = effects::read(cx.core, |tx| tx.plan_settings(p.id))?;
+    let Some(set) = args.set else { return Ok(old) };
+    let root = Path::new(&p.folder);
+    watch::open(cx.core, p.id, root)?;
+    locked(root, |plan| {
+        let apply = |set: &ProjectSettings| plan.sync_settings(set);
+        let result = apply(&set).and_then(|()| {
+            effects::write(cx.core, |tx| {
+                tx.put_plan_settings(p.id, &set).map_err(effects::stored)
+            })
+        });
+        if result.is_err() {
+            apply(&old)?;
+        } else {
+            cx.core.plans.set_options(p.id, set.clone());
+        }
+        result
+    })?;
+    cx.core.plans.signal(p.id);
+    Ok(set)
+}
+pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
+    let prepared = (|| {
+        picture_fields(&args.at, &args.sentence)?;
+        let p = project(cx, args.project_id)?;
+        let (who, by) = match cx.who {
+            Caller::Session(t) => {
+                if args.terminal.is_some_and(|named| named != t) {
+                    return Err(Error::new(
+                        Code::Denied,
+                        "A session shows a picture beside its own terminal.",
+                    ));
+                }
+                args.terminal = Some(t);
+                (Some(author(cx)?), PreviewBy::Agent)
+            }
+            _ => (None, PreviewBy::Person),
+        };
+        let mut roots = vec![PathBuf::from(&p.folder)];
+        if let Some(t) = args.terminal {
+            let t = effects::read(cx.core, |tx| tx.terminal(t))?
+                .filter(|t| t.project_id == Some(p.id))
+                .ok_or_else(|| invalid("The terminal belongs to another project."))?;
+            let copy = PathBuf::from(&t.cwd);
+            if copy.starts_with(cx.core.terminals.data().join(crate::isolate::FOLDER)) {
+                roots.push(copy);
+            }
+            args.cwd.get_or_insert(t.cwd);
+        }
+        let root = PathBuf::from(p.folder);
+        watch::open(cx.core, p.id, &root)?;
+        Ok((p.id, root, roots, who, by))
+    })();
+    let (id, root, roots, who, by) = match prepared {
+        Ok(p) => p,
+        Err(e) => return Some(call::PicturePlace::reply(cx.id, Err(e))),
+    };
+    let dest = root.clone();
+    calls::off_thread::<call::PicturePlace, _>(
+        cx,
+        move || {
+            locked(&root, |p| {
+                let file = Path::new(args.cwd.as_deref().unwrap_or(&root.to_string_lossy()))
+                    .join(&args.file);
+                let source = file.canonicalize().map_err(|e| {
+                    Error::new(
+                        Code::Failed,
+                        format!("Cannot read picture {}: {e}", args.file),
+                    )
+                })?;
+                if !roots
+                    .iter()
+                    .filter_map(|p| p.canonicalize().ok())
+                    .any(|r| source.starts_with(r))
+                {
+                    return Err(Error::new(
+                        Code::Denied,
+                        "The picture is outside this project and its worker's copy.",
+                    ));
+                }
+                let placed = place(&p, &source, &args, who)?;
+                let after = Plan::load(&root)?;
+                Ok((placed, p, after))
+            })
+        },
+        move |core, result| {
+            let (placed, before, after) = result?;
+            watch::written(core, id, &before, &after);
+            if let Some(t) = placed.terminal {
+                let path = dest.join(&placed.picture.file);
+                let title = path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned();
+                calls::opened(
+                    core,
+                    t,
+                    (
+                        PreviewKind::File,
+                        path.to_string_lossy().into_owned(),
+                        title,
+                    ),
+                    by,
+                )?;
+            }
+            Ok(placed)
+        },
+    )
+}
+
+pub(crate) fn ask(cx: &mut Cx, args: AskAt) -> Option<Control> {
+    let result = (|| {
+        let p = project(cx, args.project_id)?;
+        let root = Path::new(&p.folder);
+        watch::open(cx.core, p.id, root)?;
+        let key = locked(root, |plan| {
+            pin(
+                &plan,
+                args.at.clone(),
+                args.prompt.clone(),
+                args.answers.clone(),
+            )
+        })?;
+        let session = match cx.who {
+            Caller::Session(t) => effects::read(cx.core, |tx| tx.terminal_session(t))?,
+            _ => None,
+        };
+        let q = question_row(&key, &args.prompt, &args.at, &args.answers, session)?;
+        let id = q.id;
+        let opened = questions::plan_wait(cx, p.id, q);
+        if let Err(e) = opened {
+            locked(root, |p| p.apply(&PlanEdit::Remove { at: key }))?;
+            return Err(e);
+        }
+        cx.core.plans.bind(id, p.id, root, &key);
+        cx.core.plans.signal(p.id);
+        Ok(())
+    })();
+    result.err().map(|e| call::PlanAsk::reply(cx.id, Err(e)))
+}
+
+pub(super) fn question_row(
+    key: &str,
+    prompt: &str,
+    at: &str,
+    answers: &[String],
+    session: Option<Session>,
+) -> Result<Question, Error> {
+    let kind = if answers.is_empty() {
+        QuestionKind::Text
+    } else {
+        QuestionKind::Choice {
+            choices: answers.into(),
+        }
+    };
+    let id =
+        serde_json::from_value(key.trim_start_matches("open/").into()).map_err(files::read_err)?;
+    let ask = Ask {
+        request: key.into(),
+        kind,
+        prompt: prompt.into(),
+        detail: Some(at.into()),
+        source: None,
+    };
+    let ask = call::QuestionAsk::args(serde_json::to_value(ask).unwrap())?;
+    Ok(Question {
+        id,
+        rev: Rev::ZERO,
+        thought_id: session.as_ref().and_then(|s| s.thought_id),
+        session_id: session.as_ref().map(|s| s.id),
+        turn: session.map(|s| s.turn),
+        source: QuestionSource::Agent,
+        kind: ask.kind,
+        places: None,
+        notes: None,
+        prompt: ask.prompt,
+        detail: ask.detail,
+        reply_via: ReplyVia::Core,
+        state: QuestionState::Open,
+        answer: None,
+        create: None,
+        answers: None,
+    })
+}

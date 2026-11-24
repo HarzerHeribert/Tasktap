@@ -62,7 +62,7 @@ type Frame =                                   // kind 0: one JSON object
 
 Calls without a mark are built in Phase 1; (2) and (3) name the phase that added the rest; "not built" marks those no phase has added yet. The protocol crate's test checks this table against the call names in `core/proto/src/call.rs`. The rebuild contract registers typed handlers ahead of their packages. Those handlers answer valid calls with `failed` and the message “not built yet”.
 
-| Area | Core calls (82: 55 built, 21 contract only, 6 not built) |
+| Area | Core calls (83: 65 built, 12 contract only, 6 not built) |
 | --- | --- |
 | Records | `sub`, `put`, `delete`, `history` |
 | Thoughts | `thought.capture`, `thought.update`, `thought.start`, `thought.stop`, `thought.retry`, `thought.read`, `thought.settle` (3), `thought.changes` (3) |
@@ -70,7 +70,8 @@ Calls without a mark are built in Phase 1; (2) and (3) name the phase that added
 | Sessions | `session.event`, `session.adopt` (2), `session.resume` (not built) |
 | Terminals (2) | `terminal.open`, `terminal.resize`, `terminal.stop`, `terminal.runs` (what runs in a terminal, asked when it is closed, §9) |
 | Projects | `project.add`, `project.scan`, `project.close` (2); `look.add`, `projects.offer`, `projects.look`, `projects.find` (what Tasktap knows of the person's projects, docs/projects-design.md) |
-| Rebuild contract | `plan.read`, `plan.change`, `plan.propose`, `plan.take`, `plan.leave`, `plan.agree`, `plan.ask`, `picture.place`, `session.plan_changes`, `package.build`, `package.result`, `registry.read`, `helper.draft`, `helper.part`, `helper.picture`, `helper.review`, `helper.result`, `home.numbers`, `settings.behaviour`, `settings.models`, `settings.project` |
+| Project plan | `plan.folder`, `plan.read`, `plan.change`, `plan.propose`, `plan.take`, `plan.leave`, `plan.agree`, `plan.ask`, `picture.place`, `settings.project` |
+| Rebuild contract | `session.plan_changes`, `package.build`, `package.result`, `registry.read`, `helper.draft`, `helper.part`, `helper.picture`, `helper.review`, `helper.result`, `home.numbers`, `settings.behaviour`, `settings.models` |
 | Files | `preview.open` (4: a file or a web address of this machine beside a terminal, §9 "Previews"), `file.read` (4: a file's bytes as a stream, §9 "Previews"), `result.export` (not built) |
 | Input and voice | `input` (affirm and deny now; hold in 3), `dictation.start` (3), `dictation.report` (3), `dictation.finish` (3), `dictation.cancel` (3), `speech.terms` (3: what a speech service is sent, §8) |
 | Routing and agents | `route.hint` (2), `route.guess` (3), `route.preview` (3: the live target while a task is written, §8), `route.terms` (3: what routing by a model sends and to whom, §8), `placings.count` (3), `placings.clear` (3: the placing record, §8), `key.set` (3), `key.remove` (3: a server's key, §8), `connection.login` (not built), `connection.models` (not built), `agents.detect` (2), `agents.login` (not built), `chatgpt.sign_in` (3), `chatgpt.sign_out` (3: the sign-in with ChatGPT, §8), `own_model.set` (3), `own_model.remove` (3), `own_model.list` (3: the model at an address the person names, §8) |
@@ -86,6 +87,7 @@ The types in `core/proto/src/project.rs` and the request and reply pairs in `cor
 
 | Calls | What the two sides agree on |
 | --- | --- |
+| `plan.folder` | Returns the authenticated terminal’s main project folder for the local command to read its original Markdown. Scratch has no plan. |
 | `plan.read` | A device supplies the project's ID. A session token selects its own open project for every project call and cannot select another. Read from disk on the checked-out branch. Items are ordered as in the files. Read subsequent pages with the opaque cursor alone in the same project, accumulating until next is null. Each page fits one control frame. A cursor for a superseded revision returns conflict. |
 | `plan.read` with `since` | After the last page, the visible tab waits on one read with the revision it displayed. A file change, proposal or broken agreement wakes that read. A revision already superseded answers at once. Apply a complete revision together. A new connection starts with a fresh read. A new read on the same connection supersedes its previous wait with gone. Disconnect releases the wait. |
 | `plan.change`, `plan.propose`, `plan.take`, `plan.leave`, `plan.agree` | The person's Change writes through at once. Try and agent edits create proposals. Take applies and seals a proposal. Leave drops it. Agree seals the named element. Compare the supplied revision to the current plan before mutating. A changed file breaks the seal, including a referenced picture changed in place. |

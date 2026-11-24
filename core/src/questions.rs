@@ -111,6 +111,31 @@ pub fn ask(cx: &mut Cx, args: Value) -> Option<Control> {
     Some(call::QuestionAsk::reply(id, reply))
 }
 
+/// “The project's folder”: the pin's UUID also names the live question,
+/// so the usual answer keys and disconnect withdrawal reach its asker.
+pub(crate) fn plan_wait(
+    cx: &mut Cx,
+    project: tasktap_proto::ProjectId,
+    q: Question,
+) -> Result<(), Error> {
+    let id = q.id;
+    let key = format!("plan {} open/{}", project.uuid(), id.uuid());
+    if q.session_id.is_some() {
+        effects::run(cx.core, Event::Ask { question: q, key })
+            .map_err(|r| refuse("plan.ask", r))?;
+    } else {
+        effects::write(cx.core, |tx| {
+            tx.insert_question(&q, &key).map_err(effects::stored)
+        })?;
+    }
+    cx.core.questions.waits.push(Wait {
+        question: id,
+        link: cx.link.clone(),
+        call: cx.id,
+    });
+    Ok(())
+}
+
 /// Opens the question an agent asks, or finds the one its key already
 /// names, and returns it as it stands afterwards.
 fn open(core: &mut Core, s: &Session, ask: Ask) -> Result<Question, Refusal> {
@@ -271,11 +296,14 @@ fn withdrawn() -> Error {
 /// the waiter is told, and asking again with its key returns it.
 pub fn deliver(core: &mut Core, question: QuestionId) {
     let reply = match effects::read(core, |tx| tx.question(question)) {
-        Ok(Some(Question {
-            answer: Some(answer),
-            ..
-        })) => Ok(answer),
-        Ok(_) => return,
+        Ok(Some(q)) => {
+            crate::plan::watch::settled(core, &q);
+            match q.answer {
+                Some(a) => Ok(a),
+                None => return,
+            }
+        }
+        Ok(None) => return,
         Err(e) => Err(e),
     };
     core.questions.waits.retain(|w| {
@@ -291,6 +319,11 @@ pub fn deliver(core: &mut Core, question: QuestionId) {
 /// Ends the wait of everyone waiting for a question that was withdrawn:
 /// nothing waits forever (hazard 10).
 pub fn release(core: &mut Core, withdrawn: &[QuestionId]) {
+    for &id in withdrawn {
+        if let Ok(Some(q)) = effects::read(core, |tx| tx.question(id)) {
+            crate::plan::watch::settled(core, &q);
+        }
+    }
     core.questions.waits.retain(|w| {
         let waits = !withdrawn.contains(&w.question);
         if !waits {

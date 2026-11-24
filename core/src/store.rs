@@ -47,7 +47,9 @@ use tasktap_proto::{
 pub const LIVE_FINISHED: u32 = 200;
 
 /// The schema, oldest first: entry `n` brings `user_version` from `n` to `n + 1`.
-pub const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5];
+pub const MIGRATIONS: &[&str] = &[
+    SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6,
+];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
 pub type Hash = [u8; 32];
@@ -181,6 +183,18 @@ pub struct Store {
 }
 
 impl Store {
+    /// An outside command in a worker can find the main project even when
+    /// that project is itself a linked checkout. Read the existing record
+    /// without booting the service or running its recovery or migrations.
+    pub(crate) fn worker_project(db: &Path, worker: &Path) -> Result<Option<std::path::PathBuf>> {
+        let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let real = worker.canonicalize().map_err(Error::Io)?;
+        let plain = crate::terminal::folder(real.clone());
+        let folder:Option<String>=conn.query_row("SELECT projects.folder FROM thoughts JOIN projects ON thoughts.project_id=projects.id WHERE thoughts.data ->> '$.workdir.path' IN (?1, ?2) ORDER BY thoughts.id DESC LIMIT 1",
+            [real.to_string_lossy(),plain.to_string_lossy()],|r|r.get(0)).optional()?;
+        Ok(folder.map(Into::into))
+    }
+
     /// Opens or creates the database, migrates it, starts a new boot and runs
     /// the recovery pass. Returns the change the recovery made, if any.
     /// `now` stamps the rows the recovery pass changes.
@@ -851,6 +865,40 @@ impl<'s> Tx<'s> {
     /// The project that holds a canonical folder.
     pub fn project_by_folder(&self, folder: &str) -> Result<Option<Project>> {
         self.one(Table::Projects, "WHERE folder = ?1", [folder])
+    }
+
+    /// The two local switches in “The project's folder”. Neither switch
+    /// belongs to a branch or to the projects of another machine.
+    pub fn plan_settings(&self, id: ProjectId) -> Result<tasktap_proto::ProjectSettings> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT in_git, agents_md FROM plan_options WHERE project = ?1",
+                [key(&id)?],
+                |r| {
+                    Ok(tasktap_proto::ProjectSettings {
+                        plan_in_git: r.get(0)?,
+                        agents_md: r.get(1)?,
+                    })
+                },
+            )
+            .optional()?
+            .unwrap_or(tasktap_proto::ProjectSettings {
+                plan_in_git: true,
+                agents_md: true,
+            }))
+    }
+
+    pub fn put_plan_settings(
+        &self,
+        id: ProjectId,
+        set: &tasktap_proto::ProjectSettings,
+    ) -> Result<()> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO plan_options VALUES (?1, ?2, ?3)",
+            rusqlite::params![key(&id)?, set.plan_in_git, set.agents_md],
+        )?;
+        Ok(())
     }
 
     pub fn session(&self, id: SessionId) -> Result<Option<Session>> {
@@ -1891,3 +1939,5 @@ CREATE TABLE seeds (
     PRIMARY KEY (agent, folder, text)
 ) STRICT;
 "#;
+
+const SCHEMA_V6: &str = "CREATE TABLE plan_options (project TEXT PRIMARY KEY, in_git INTEGER NOT NULL, agents_md INTEGER NOT NULL) STRICT;";

@@ -108,6 +108,7 @@ table! {
     ProjectScan "project.scan" Device (Empty) -> ();
     ProjectClose "project.close" Device (CloseProject) -> ();
     // Rebuild plan 2, “The contract”. The device alone takes a proposal or seals an element.
+    PlanFolder "plan.folder" Session (Empty) -> String;
     PlanRead "plan.read" Either (ReadPlan) -> PlanPage;
     PlanChange "plan.change" Device (EditPlan) -> Revision;
     PlanPropose "plan.propose" Either (EditPlan) -> crate::ProposalId;

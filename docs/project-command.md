@@ -10,7 +10,7 @@ tasktap project ask --at <element> <question> [--answer <choice>]...
 tasktap project show <file> --at <element> --says <sentence>
 ```
 
-Package 0 ships the help and argument parser. A recognized operation currently exits 1 with `tasktap: not built yet` on stderr. Package 1 implements the following contract.
+The service and local command use the same plan files and refusal wording.
 
 ## The folder and the words
 
@@ -36,7 +36,6 @@ A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap:
 | Exit | When | Wording after the prefix |
 | --- | --- | --- |
 | 0 | Help or success | No refusal. |
-| 1 | Package 0 stand-in | `not built yet` |
 | 1 | Show has neither a place nor a sentence | `The picture needs a place and a sentence. Use --at <element> and --says <sentence>.` |
 | 1 | Show has no place | `The picture needs a place. Use --at <element>.` |
 | 1 | Show has no sentence | `The picture needs a sentence. Use --says <sentence>.` |
@@ -80,3 +79,14 @@ The checked-in example is [Tasktap's project](../.tasktap/project/). Files use U
 | `code.json` | Package 7's portable code-to-element mappings and agreed fingerprints. Session provenance stays in the local store. |
 
 An `At: <key>` pins a question or decision to an element. Each `Answer: <choice>` gives a choice. A step or state gets its parent from its part's filename. A scoped look or decision uses At. A key's first segment names its kind, as in `part/core`, `flow/project-surface/agree` and `open/usage`. Mint a lowercase dash-separated key when creating an element and retain it when renaming the heading. Pick a numeric suffix for a collision. Metadata ends at the blank line. Missing optional folders and files represent empty lists. Project `AGENTS.md` and the per-project git option belong to package 1.
+
+
+## Storage and agreement
+
+A placed picture is copied in chunks into `.tasktap/project/scratch/<sha256>/<filename>`. Large videos and renders follow the same per-project git setting as text and small pictures. A new version keeps the filename and gets its own content directory. Within one element the filename identifies the picture being revised. An agent’s version waits in its proposal until Take. A matching repeat reuses its bytes.
+
+The revision is a content identifier for the checked-out files, proposals, seals and referenced picture bytes. A cursor belongs to that revision. Each agreement hashes the element’s Markdown block (without trailing line breaks), then the path and SHA-256 digest of each picture in order. Each field starts with its eight-byte big-endian length. A missing referenced file breaks agreement. The next Take or Agree records the fingerprint the person reviewed.
+
+A live question has an `open/<uuid>` key. Its choices are `Answer:` lines. The existing question actions deliver the chosen text and save it in the pin’s body. An outside command can wait without a running agent session. Editing the pin’s body also supplies its answer. Removing a waiting pin withdraws the question.
+
+The two project switches are local settings. Switching off the plan in git writes a marked ignore rule inside `.tasktap/.gitignore`. Git continues tracking files already in its index until the person removes them from the index. Switching off `AGENTS.md` removes Tasktap’s marked block. A file containing only that block goes away. Tasktap preserves the surrounding text and the project’s root ignore file.

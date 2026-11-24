@@ -2355,6 +2355,7 @@ export type Calls = {
   "project.add": { args: AddProject; result: ProjectId; access: "device" };
   "project.scan": { args: Empty; result: null; access: "device" };
   "project.close": { args: CloseProject; result: null; access: "device" };
+  "plan.folder": { args: Empty; result: string; access: "session" };
   "plan.read": { args: ReadPlan; result: PlanPage; access: "either" };
   "plan.change": { args: EditPlan; result: Revision; access: "device" };
   "plan.propose": { args: EditPlan; result: ProposalId; access: "either" };

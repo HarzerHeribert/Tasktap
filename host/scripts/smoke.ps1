@@ -8,7 +8,7 @@
 #     it for Home with Finish setup, a
 #     folder becoming a workspace, a terminal with the system's shell answering what is typed into it; closing a
 #     terminal: a program running in it named in the sheet that asks, an idle shell closed without a question;
-#   - a thought end to end: typed on Home and sent, placed in the open folder, the fixture agent working in a
+#   - a thought end to end: typed on Home and sent to the open folder, the fixture agent working in a
 #     terminal of the workspace, its folder-trust prompt and its question in the pane's strip and on Home, the
 #     question answered as the global shortcut answers it, its result marked; then runs in a copy of the project
 #     of their own: changes that wait, Keep bringing them in, Discard asked first and taking them away;

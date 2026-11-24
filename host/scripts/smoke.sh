@@ -753,15 +753,15 @@ until_has workspace "text .home .cap-list" 3 "project" && [ "$(js workspace "Str
   && press workspace ".home .cap-list [aria-selected=true]" Escape >/dev/null \
   && until_has workspace "eval String(!document.querySelector('.cap-list') && document.activeElement.id === 'capture-input')" 3 "true" \
   && pass "the destinations open inside the field, covering no row, and Escape returns to the thought" || fail "choosing a destination on Home"
-# "Open another folder…" in that list, pressed as WebKit presses a button (design/ui-directions/NOTES.md §13): the
+# "Open a folder…" in that list, pressed as WebKit presses a button (design/ui-directions/NOTES.md §13): the
 # press takes no keyboard, and before, the field lost it, the list closed under the pointer and the click never
 # landed. Here the press is the app's web view's own event (not a real pointer, which this check never moves): the list
 # keeps the keyboard where it is, the click reaches the row, and the folder panel's answer (TASKTAP_PICK) is chosen.
 js workspace "(document.querySelector('.home #dest-chip').click(), 1)" >/dev/null
-pressed="(b => { const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true }); b.dispatchEvent(down); if (!down.defaultPrevented) document.activeElement?.blur(); return new Promise(r => setTimeout(() => { const row = [...document.querySelectorAll('.home .cap-list button')].find(x => x.textContent.includes('Open another folder')); if (row) (row.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })), row.click()); r(String(down.defaultPrevented) + ' ' + !!row); }, 50)); })([...document.querySelectorAll('.home .cap-list button')].find(x => x.textContent.includes('Open another folder')))"
-until_has workspace "text .home .cap-list" 3 "Open another folder" && [ "$(js workspace "$pressed")" = "true true" ] \
+pressed="(b => { const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true }); b.dispatchEvent(down); if (!down.defaultPrevented) document.activeElement?.blur(); return new Promise(r => setTimeout(() => { const row = [...document.querySelectorAll('.home .cap-list button')].find(x => x.textContent.includes('Open a folder')); if (row) (row.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })), row.click()); r(String(down.defaultPrevented) + ' ' + !!row); }, 50)); })([...document.querySelectorAll('.home .cap-list button')].find(x => x.textContent.includes('Open a folder')))"
+until_has workspace "text .home .cap-list" 3 "Open a folder" && [ "$(js workspace "$pressed")" = "true true" ] \
   && until_has workspace "eval document.querySelector('.home #dest-chip b')?.textContent + ' ' + document.activeElement?.id" 5 "project capture-input" \
-  && pass "a press on Open another folder… in the chip's list keeps the keyboard, its click lands, and the folder the panel gives is where the thought goes" || fail "Open another folder… from the chip's list" "$(js workspace "document.querySelector('.home #dest-chip')?.textContent")"
+  && pass "a press on Open a folder… in the chip's list keeps the keyboard, its click lands, and the folder the panel gives is where the thought goes" || fail "Open a folder… from the chip's list" "$(js workspace "document.querySelector('.home #dest-chip')?.textContent")"
 js workspace "(__speech.cap.dest = undefined, __motion.redraw(), 1)" >/dev/null
 js workspace "(document.execCommand('selectAll'), document.execCommand('delete'), 1)" >/dev/null
 js workspace "(document.querySelector('.fold-b') || document.querySelector('.folds .fold-h').click(), 1)" >/dev/null
@@ -1157,9 +1157,10 @@ send 'call delete {"c":"prefs","id":"speech_by"}'
 until_has workspace "eval String(__ws.records.prefs.has('speech_by'))" 3 "false" || fail "no speech service is chosen"
 # Without a service the microphone brings the welcome's last step (nothing of it under the Composer), which says what on this
 # Mac needs, as Voice in Settings does; Escape leaves it for Home.
-js workspace "(__ws.show('home'), document.querySelector('.home .mic').click(), 1)" >/dev/null
+js workspace "(__ws.show('home'), 1)" >/dev/null
+until_has workspace "eval String(!!document.querySelector('.home .mic'))" 5 "true" && ask workspace "click .home .mic" >/dev/null
 until_has workspace "$stepnow" 3 "Step 3 of 3|Talk instead of typing" && until_has workspace "text .welcome" 5 "Download 574 MB" \
-  && ! ask workspace "text .home .ways" | grep -q "Voice needs" \
+  && ! ask workspace "text .home .capture [role=alert]" | grep -q "Voice needs" \
   && js workspace "(document.querySelector('.welcome .wc').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), 1)" >/dev/null \
   && until_has workspace "eval String(!document.querySelector('.welcome') && !!document.querySelector('.home .mic'))" 3 "true" \
   && js workspace "(__ws.open({ kind: 'settings', at: 'voice' }), 1)" >/dev/null \
@@ -1244,7 +1245,7 @@ js workspace "($field.focus(), 1)" >/dev/null
 mic_down
 until_has workspace "text .home .hear" 5 "Listening" && sleep 1 && mic_up
 until_has workspace "text .home .way.failed" 10 "The speech service failed (500)" && ask workspace "text .home .way.failed" | grep -q "The model is on fire" && [ "$(js workspace "String(__speech.live())")" = false ] \
-  && pass "a failed dictation shows the core's sentence as it is, with the microphone off" || fail "a failed dictation" "$(ask workspace "text .home .ways" | tr '\n' '|' | cut -c1-200)"
+  && pass "a failed dictation shows the core's sentence as it is, with the microphone off" || fail "a failed dictation" "$(ask workspace "text .home .capture [role=alert]" | tr '\n' '|' | cut -c1-200)"
 shot speech-failed workspace
 js workspace "([...document.querySelectorAll('.home .way.failed .act')].at(-1).click(), 1)" >/dev/null
 quiet && [ "$(thoughts)" = "$before" ] && pass "Dismiss removes it, and nothing was captured" || fail "dismissing a failed dictation"
@@ -1269,7 +1270,7 @@ fi
 js workspace "(__speech.cap.agent = 'nobody', __speech.cap.dest = 'later', 1)" >/dev/null
 home_says "Nobody can run this"
 until_has workspace "text .home .capture [role=alert]" 5 "Tasktap has no agent nobody." && [ "$(js workspace "$field.value + ' ' + __speech.cap.agent")" = "Nobody can run this nobody" ] \
-  && pass "a thought the core refuses for its agent says why under the field, in the core's sentence, and its words and its agent are back" || fail "a refused agent" "$(ask workspace "text .home .ways" | cut -c1-200)"
+  && pass "a thought the core refuses for its agent says why under the field, in the core's sentence, and its words and its agent are back" || fail "a refused agent" "$(ask workspace "text .home .capture [role=alert]" | cut -c1-200)"
 js workspace "(__speech.cap.agent = undefined, __speech.cap.dest = undefined, 1)" >/dev/null
 clear_field
 js workspace "(__ws.show('$project'), 1)" >/dev/null

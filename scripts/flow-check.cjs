@@ -1,5 +1,5 @@
 // The capture flow, timed: a person types into Home's Composer at a steady pace while the app's state changes
-// under them: a thought is sent, placed and held, its session starts, an agent at work prints into its terminal,
+// under them: a thought starts a session in the selected project, an agent at work prints into its terminal,
 // and a result arrives. For every display frame: the interval since the last and what the page did in it; for
 // every key: the delay from the key to the end of the frame that shows it, and whether any was lost or moved the
 // caret. First the same typing with nothing changing, for comparison; and each at every level of the effects

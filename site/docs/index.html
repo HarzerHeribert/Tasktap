@@ -96,7 +96,7 @@
       <section id="workspace" aria-labelledby="workspace-h">
         <h2 id="workspace-h">The workspace</h2>
         <p>In the rebuild, <code>tasktap project --help</code> lists the arguments for reading the project, proposing parts and steps, asking a question on an element and placing a picture. The command prints “not built yet” for these operations in the contract build.</p>
-        <p>The sidebar lists Home and every open folder as a workspace, with its sessions and the state of each. A workspace holds real terminals in panes with tabs.</p>
+        <p>Choose <b>New project</b> in the sidebar to open a folder, or choose <b>Create a folder</b>, name it and pick its parent. A new project opens on its Project tab. Click a project’s name to return to its terminal. Fold the project to see how many sessions need you. Scratch holds loose terminals.</p>
         <dl class="keys">
           <div><dt><kbd>⌘T</kbd></dt><dd>New terminal</dd></div>
           <div><dt><kbd>⌘D</kbd></dt><dd>Split right</dd></div>
@@ -105,11 +105,15 @@
           <div><dt><kbd>⌘N</kbd></dt><dd>New task</dd></div>
           <div><dt><kbd>⌘I</kbd></dt><dd>A session’s details</dd></div>
           <div><dt><kbd>⇧⌘N</kbd></dt><dd>Open the workspace in a window of its own</dd></div>
+          <div><dt><kbd>⌘U</kbd></dt><dd>Switch between Project and the last terminal (Ctrl+Shift+U on Windows)</dd></div>
           <div><dt><kbd>⌘P</kbd></dt><dd>Between a terminal and its preview</dd></div>
           <div><dt><kbd>⌘,</kbd></dt><dd>Settings</dd></div>
         </dl>
         <p>Drag a divider to resize panes. Drag a tab onto a terminal to share its space, or onto tabs to join them. A tab’s right-click menu has the rest, including Keep running in background: the session leaves the panes, stays in the sidebar, and a click brings its terminal back where it left off.</p>
-        <p>A workspace can have a window of its own: the window icon beside its row in the sidebar, Open in New Window in the row’s right-click menu, or <kbd>⇧⌘N</kbd> while the workspace shows. The new window holds that workspace alone, with no sidebar, named for the project, and the workspace’s terminals go on as they were. Home, Settings and opening a folder stay in the main window, where the workspace’s row now carries a window mark and a click brings the window forward. Closing the window puts the workspace back in the main window, and the workspaces that had windows when Tasktap quit come back in them at the next start.</p>
+        <p>Project is the first tab. Read the purpose, open a part, expand Look, or select an open question or decision. Each part has Flow, States, Looks, Decisions and Packages. Open a row to see its text, pictures and agreement.</p>
+        <p>Use Point to pin a question or mark. Change saves an edit to the project. Decide records a decision about the selected element. Try keeps a draft for discussion. A dashed proposal names its author. Take applies and agrees to it, and Leave drops it. Agree records the current text and pictures. Go back reverses your last plan edit while that revision is current.</p>
+        <p>Drag Project to an edge of a terminal to read both, or use the window button on the Project tab to put the plan on a second screen. Closing that window puts Project back with its terminals. The window button on a project’s sidebar row moves the whole project.</p>
+        <p>Under Settings › Projects, select the project to change whether Git tracks its plan and whether Tasktap maintains its block in AGENTS.md.</p>
         <p>A link in a terminal is one while <kbd>⌘</kbd> is held. <kbd>⌘</kbd>-click on an address of this Mac, a picture, a PDF, a page or Markdown shows it in a preview at the terminal’s right, and an agent can show what it made there with <code>tasktap preview</code>. A preview reaches nothing of the app and loads nothing from the network.</p>
         <p>Quitting the app does not stop a session. The core keeps running for as long as a terminal runs.</p>
       </section>

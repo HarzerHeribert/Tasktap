@@ -71,7 +71,7 @@ async function main() {
   check(calls.some((c) => c.do === 'pop' && c.project === cuegrid), '⇧⌘N asks for the workspace in view out');
 
   // It goes out: its streams close here, another view is shown, its row has the mark.
-  const terminal = await page.evaluate((p) => window.__ws.L.tabs(window.__ws.layout(p))[0], cuegrid);
+  const terminal = await page.evaluate((p) => window.__ws.L.tabs(window.__ws.layout(p)).find((tab) => tab !== 'project'), cuegrid);
   check(await page.evaluate((t) => !!window.__ws.engines.get(t)?.attached, terminal), 'in view, its terminal is attached');
   await page.evaluate((p) => window.__fake.emit({ do: 'windows', out: [p], back: null }), cuegrid);
   await page.waitForTimeout(300);

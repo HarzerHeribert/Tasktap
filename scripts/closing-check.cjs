@@ -80,7 +80,7 @@ async function dragging(browser, url, engine, failures) {
     const state = () => page.evaluate((project) => {
       const panes = [...document.querySelectorAll('.pane:not([hidden])')].map((p) => {
         const b = p.getBoundingClientRect();
-        return { tabs: [...p.querySelectorAll('.tab')].map((t) => t.dataset.id), left: b.left, top: b.top };
+        return { tabs: [...p.querySelectorAll('.tab:not([data-id="project"])')].map((t) => t.dataset.id), left: b.left, top: b.top };
       });
       const keys = [...window.__ws.engines].find(([, e]) => e.element.contains(document.activeElement))?.[0] ?? null;
       return { panes, keys, layout: JSON.stringify(window.__ws.layout(project).tree) };
@@ -297,7 +297,7 @@ async function main() {
     await page.evaluate(() => { window.__ws.menu.dry = true; });
     const runsBefore = await calls('terminal.runs');
     await page.locator(`section.ws[data-workspace="${ids.cuegrid}"] .row.w`).click({ button: 'right' });
-    await page.evaluate(() => window.__ws.choose('Close Workspace…'));
+    await page.evaluate(() => window.__ws.choose('Close Project…'));
     await page.waitForTimeout(400);
     const sheets = await page.evaluate(() => document.querySelectorAll('.sheet').length);
     const ws = await sheet();
@@ -309,7 +309,7 @@ async function main() {
     await settle();
     // One with only idle shells closes with no question, its shells stopped with it.
     await page.locator(`section.ws[data-workspace="${ids.quiet}"] .row.w`).click({ button: 'right' });
-    await page.evaluate(() => window.__ws.choose('Close Workspace…'));
+    await page.evaluate(() => window.__ws.choose('Close Project…'));
     await page.waitForTimeout(400);
     const closed = await page.evaluate(() => window.__fake.closed || []);
     expect(!(await sheet()) && closed.some((c) => c.id === ids.quiet && c.stop === true), `${at}: a workspace of idle shells asked, or was not closed with them: ${JSON.stringify(closed)}`);

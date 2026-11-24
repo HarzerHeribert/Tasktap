@@ -78,6 +78,8 @@ export const short = (text: string) => ([...text].length <= 300 ? text : `${[...
 export const routerArgs = (why: Why, current: string | null | undefined, view: string | undefined, chosen: boolean) =>
   ({ current, ...(view ? { view } : {}), ...(chosen && why === 'model' && (current || view) ? { auto: true } : {}) });
 
+export const newProjectRow = (name?: string) => ({ name: name ? `New project ${name}` : 'Create a folder…', mark: 'plus' as const });
+
 const OPEN_FOLDER = 'Open or create a folder…';
 
 /** A row of the question Tasktap asks when Auto cannot place a task: `at` is a place's index among the question's own
@@ -100,7 +102,7 @@ export function asked(o: { places: { name: string; why: string; fresh: boolean; 
   const lead: Asked[] = [
     ...(o.reply ? [{ does: 'reply' as const, name: `Answer ${o.reply}'s question with these words`, mark: 'term' as const, dim: '',
       title: `The task's words go to ${o.reply} as your answer to its question.` }] : []),
-    ...(c ? [{ does: 'create' as const, name: c.exists ? c.name : `New project ${c.name}`, mark: (c.exists ? 'folder' : 'plus') as Icon, dim: `in ${c.place}`,
+    ...(c ? [{ does: 'create' as const, name: c.exists ? c.name : newProjectRow(c.name).name, mark: (c.exists ? 'folder' : 'plus') as Icon, dim: `in ${c.place}`,
       title: c.exists ? `Sending the task opens the folder ${c.name} in ${c.place}.` : `Sending the task makes the folder ${c.name} in ${c.place} and starts the task there.` }] : []),
   ];
   if (!o.places.length) return [...lead, { does: 'folder', name: OPEN_FOLDER, mark: 'plus', dim: '' }, own[0]!, ...(o.known ? [other] : []), own[1]!];

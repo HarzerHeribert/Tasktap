@@ -13,9 +13,11 @@ import { shownPath } from '../system.ts';
 import * as L from './layout.ts';
 import { type Item, popup } from './menu.ts';
 import {
-  LOOSE, agentName, attach, call, closeTab, copy, cue, details, fail, focusTerminal, keepInBackground, label, layout, newTerminal, open, paste, questionOf,
+  LOOSE, agentName, attach, call, closeTab, copy, cue, details, fail, focusTerminal, keepInBackground, label, layout, newTerminal, popOut, open, paste, questionOf,
   endedSays, readSoon, records, redraw, resultOf, runs, sessionOf, setLayout, store, textSize, textSizeBy, thoughtOf, ui, unheard,
 } from './model.ts';
+import { planFor } from './plan-reader.ts';
+import { ProjectPage } from './project.tsx';
 import { Preview, focusPreview, openedBy, previewMenu } from './preview.tsx';
 import { engine, engines, flushFits, queueFit } from './terminal.ts';
 
@@ -35,6 +37,10 @@ const starts = (project: string, into?: string): Item[] => [
 function tabMenu(project: string, id: string): Item[] {
   const t = records.terminals.get(id), shows = records.previews.get(id);
   const several = L.panes(layout(project)).length > 1;
+  if (id === L.PROJECT) return [
+    { text: 'Open Project tab in new window', do: () => popOut(project, 'project') },
+    ...(several ? [{ text: 'Move Tab To…', do: () => open({ kind: 'move', project, id }) }] : []),
+  ];
   if (shows) return previewMenu(project, shows, several, () => open({ kind: 'move', project, id }));
   return [
     ...(sessionOf(id) ? [{ text: 'Session Details…', key: '⌘I', do: () => void details(id) }, '-' as const] : []),
@@ -58,6 +64,9 @@ function tabMenu(project: string, id: string): Item[] {
 
 export function Deck({ project }: { project: string }) {
   const l = layout(project);
+  const reader = planFor(project);
+  const hasPlan = !!L.paneOf(l, L.PROJECT);
+  useEffect(() => hasPlan ? reader.listen() : undefined, [reader, hasPlan]);
   const area = useRef<HTMLDivElement>(null);
   // Measured before a pane is drawn: a terminal is opened at the size its pane has, and a pane with no size yet
   // would be measured as no room at all (terminal.ts FLOOR).
@@ -98,7 +107,7 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
       if (owner && !pane.tabs.includes(owner)) el.remove();
     }
     for (const tab of pane.tabs) {
-      if (records.previews.has(tab)) continue;
+      if (tab === L.PROJECT || records.previews.has(tab)) continue;
       const e = engine(tab);
       if (e.element.parentElement !== surface.current) surface.current!.append(e.element);
       e.element.hidden = tab !== pane.active;
@@ -129,7 +138,8 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
           <I n="plus" />
         </button>
       </div>
-      <div class="surface" ref={surface} role="tabpanel" hidden={!!shows} />
+      <div class="surface" ref={surface} role="tabpanel" hidden={!!shows || id === L.PROJECT} />
+      {id === L.PROJECT && <ProjectPage project={project} />}
       {shows && <Preview key={shows.id} p={shows} project={project} select={select} />}
       {refused && id ? (
         // What the core would not show beside this terminal: said here, in its words, with the way it can be opened.
@@ -205,7 +215,8 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   const active = pane.active === id;
   // A preview's tab says what it shows, and by its mark who opened it: the agent's own mark when the agent did.
   const shows = records.previews.get(id);
-  const c = shows ? { s: 'shell' as const, words: [shows.kind === 'web' ? shows.target : shownPath(shows.target), openedBy(shows)].filter(Boolean).join('\n') } : cue(id);
+  const plan = id === L.PROJECT;
+  const c = plan ? { s: 'shell' as const, words: tip('Switch Project and terminal', '⌘U') } : shows ? { s: 'shell' as const, words: [shows.kind === 'web' ? shows.target : shownPath(shows.target), openedBy(shows)].filter(Boolean).join('\n') } : cue(id);
   const name = shows ? shows.title : label(id);
   return (
     <div class={`tabw${active ? ' on' : ''}${c.s === 'shell' && !shows ? ' shl' : ''}`}>
@@ -228,10 +239,11 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
           setLayout(project, L.select(layout(project), pane.id, next));
           requestAnimationFrame(() => document.querySelector<HTMLElement>(`.tab[data-id="${next}"]`)?.focus());
         }}>
-        {shows ? <i class="st by" data-by={shows.by} role="img" aria-label={openedBy(shows) || 'Preview'}>{shows.by !== 'agent' ? <I n="view" /> : sessionOf(shows.terminal_id) ? <Glyph agent={sessionOf(shows.terminal_id)!.agent} size={14} /> : <I n="term" />}</i>
-          : <Seat agent={sessionOf(id)?.agent} s={c.s} label={c.words} />}<span class="lbl">{name}</span>
+        {plan ? <i class="plan-mark" /> : shows ? <i class="st by" data-by={shows.by} role="img" aria-label={openedBy(shows) || 'Preview'}>{shows.by !== 'agent' ? <I n="view" /> : sessionOf(shows.terminal_id) ? <Glyph agent={sessionOf(shows.terminal_id)!.agent} size={14} /> : <I n="term" />}</i>
+          : <Seat agent={sessionOf(id)?.agent} s={c.s} label={c.words} />}<span class="lbl">{name}</span>{plan && !active && planFor(project).unread && <i class="plan-unread" aria-label="Plan changed" />}
       </button>
-      <button type="button" class="x" title={tip('Close tab', '⌘W')} aria-label={`Close ${name}`} onClick={() => closeTab(project, id)}><I n="x" /></button>
+      {plan ? <button type="button" class="x" title="Open Project tab in new window" aria-label="Open Project tab in new window" onMouseDown={(e) => e.preventDefault()} onClick={() => popOut(project, 'project')}><I n="window" /></button>
+        : <button type="button" class="x" title={tip('Close tab', '⌘W')} aria-label={`Close ${name}`} onClick={() => closeTab(project, id)}><I n="x" /></button>}
     </div>
   );
 }

@@ -314,3 +314,17 @@ export function ratioAt(d: { axis: 'x' | 'y'; area: Rect }, at: { x: number; y: 
   const pos = d.axis === 'x' ? at.x - d.area.x : at.y - d.area.y;
   return ((pos - gap / 2) / Math.max(1, across - gap)) * 100;
 }
+
+/** “The workspace”: project layouts each own one Project tab. Its name cannot collide
+ * with a terminal or preview UUID. Restoring it never selects a different pane. */
+export const PROJECT = 'project';
+export function withProject(l: Layout, visible: boolean): Layout {
+  const home = paneOf(l, PROJECT);
+  if (!visible) return home ? close(l, PROJECT) : l;
+  if (home?.tabs[0] === PROJECT) return l;
+  if (!l.tree) return open(l, PROJECT);
+  const next = edit(l);
+  const pane = paneOf(next, PROJECT) ?? panes(next)[0]!;
+  pane.tabs = [PROJECT, ...pane.tabs.filter((tab) => tab !== PROJECT)];
+  return next;
+}

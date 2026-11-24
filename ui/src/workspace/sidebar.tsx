@@ -7,7 +7,7 @@ import { command } from './main.tsx';
 import { type Item, popup } from './menu.ts';
 import {
   LOOSE, agentName, closeTab, closeWorkspace, cue, details, focusSession, keepInBackground, label, layout, newTerminal, open, openQuestions, popOut, questionOf,
-  records, redraw, runs, sessionOf, show, thoughtOf, ui, workspaces,
+  records, redraw, runs, sessionOf, show, showTerminals, thoughtOf, ui, workspaces,
 } from './model.ts';
 import { I, Seat, elapsed, madeAt, when } from '../ui.tsx';
 import { tip } from '../keys.ts';
@@ -51,21 +51,24 @@ function Session({ project, id, bg }: { project: string; id: string; bg: boolean
   );
 }
 
-function Workspace({ id, name, folder }: { id: string; name: string; folder?: string }) {
-  const l = layout(id);
+function Workspace({ id, name, folder, loose = false }: { id: string; name: string; folder?: string; loose?: boolean }) {
   const folded = ui.folded.has(id);
-  const rows = [...L.tabs(l).filter((t) => !records.previews.has(t)).map((t) => ({ t, bg: false })), ...l.background.map((t) => ({ t, bg: true }))]
+  const rows = (loose ? [id, LOOSE] : [id]).flatMap((project) => {
+    const l = layout(project);
+    return [...L.tabs(l).filter((t) => t !== L.PROJECT && !records.previews.has(t)).map((t) => ({ t, project, bg: false })),
+      ...l.background.map((t) => ({ t, project, bg: true }))];
+  })
     .sort((a, b) => (ORDER[cue(a.t).s] ?? 9) - (ORDER[cue(b.t).s] ?? 9) || Number(a.bg) - Number(b.bg));
   const agents = [...records.agents.values()].filter(runs);
   const out = ui.out.has(id);
   // A workspace that is out is arranged in its own window: here its row brings that window forward, or closes the workspace.
   const menu: Item[] = out ? [
     { text: 'Show Window', do: () => show(id) },
-    '-' as const, { text: 'Close Workspace…', do: () => closeWorkspace(id) },
+    '-' as const, { text: 'Close Project…', do: () => closeWorkspace(id) },
   ] : [
     { text: 'New Terminal', do: () => newTerminal(id) },
     ...(id === LOOSE ? [] : agents.map((a) => ({ text: `New ${agentName(a.id)} Session`, do: () => void startAgent(id, a.id) }))),
-    ...(id === LOOSE ? [] : [{ text: 'Open in New Window', ...(ui.view === id ? { key: '⇧⌘N' } : {}), do: () => popOut(id) }, '-' as const, { text: 'Close Workspace…', do: () => closeWorkspace(id) }]),
+    ...(id === LOOSE ? [] : [{ text: 'Open in New Window', ...(ui.view === id ? { key: '⇧⌘N' } : {}), do: () => popOut(id) }, '-' as const, { text: 'Close Project…', do: () => closeWorkspace(id) }]),
   ];
   return (
     <section class="ws" data-workspace={id}>
@@ -74,39 +77,37 @@ function Workspace({ id, name, folder }: { id: string; name: string; folder?: st
           onClick={() => (folded ? ui.folded.delete(id) : ui.folded.add(id), redraw())}>
           <I n="chev" />
         </button>
-        <button type="button" class="name" title={folder} aria-current={ui.view === id ? 'page' : undefined} onClick={() => show(id)}>
-          <span class="lbl">{name}</span><span class="cnt">{rows.length || ''}</span>{out && <span class="mark"><I n="window" /></span>}
+        <button type="button" class="name" title={folder} aria-current={ui.view === id ? 'page' : undefined} onClick={() => showTerminals(id)}>
+          <span class="lbl">{name}</span><span class="cnt">{(folded ? rows.filter(({ t }) => cue(t).s === 'asks').length : rows.length) || ''}</span>{out && <span class="mark"><I n="window" /></span>}
         </button>
         {!out && id !== LOOSE && <button type="button" class="pop" title="Open in new window" aria-label="Open in new window" onClick={() => popOut(id)}><I n="window" /></button>}
       </div>
-      {!folded && rows.map(({ t, bg }) => <Session key={t} project={id} id={t} bg={bg} />)}
+      {!folded && rows.map(({ t, bg, project }) => <Session key={t} project={project} id={t} bg={bg} />)}
     </section>
   );
 }
 
 export function Sidebar() {
   const open_ = workspaces().filter((p) => p.kind === 'folder' || L.tabs(layout(p.id)).length + layout(p.id).background.length > 0);
-  const loose = L.tabs(layout(LOOSE)).length + layout(LOOSE).background.length > 0;
-  const need = openQuestions().length;
-  const first = !open_.length && !loose;
+  const scratch = [...records.projects.values()].find((p) => p.kind === 'scratch');
+  const need = openQuestions().length + [...records.thoughts.values()].filter((t) =>
+    (t.status === 'done' || t.status === 'failed') && (!t.read || t.workdir?.changes === 'pending')).length;
   return (
     <aside class="side" id="sidebar" aria-label="Sidebar">
       <div class="side-top" data-tauri-drag-region>
         {!mac && <MenuButton run={command} />}
         <button type="button" class="ib" title={tip('Hide sidebar', '⌃⌘S')} aria-label="Hide sidebar" onClick={() => command('sidebar')}><I n="sidebar" /></button>
       </div>
-      <nav class="tree" aria-label="Home and workspaces">
+      <nav class="tree" aria-label="Home and projects">
         <button type="button" class={`row home${ui.view === 'home' || ui.view === 'earlier' ? ' sel' : ''}`} aria-current={ui.view === 'home' ? 'page' : undefined}
           onClick={() => show('home')}>
           <I n="home" /><span class="lbl">Home</span>
           {need > 0 && <span class="cnt" title={need === 1 ? '1 needs you' : `${need} need you`}>{need}</span>}
         </button>
-        <div class={`sec${first ? ' first' : ''}`}>
-          <span>Workspaces</span>
-          <button type="button" class="ib" title={tip('Open a folder', '⌘O')} aria-label="Open a folder" onClick={() => open({ kind: 'open-workspace' })}><I n="plus" /></button>
-        </div>
-        {open_.map((p) => <Workspace key={p.id} id={p.id} name={p.name} folder={p.folder} />)}
-        {loose && <Workspace id={LOOSE} name="Sign-in terminals" />}
+        <div class="sec"><span>Projects</span></div>
+        {open_.filter((p) => p.kind === 'folder').map((p) => <Workspace key={p.id} id={p.id} name={p.name} folder={p.folder} />)}
+        <button type="button" class="row home" title={tip('New project', '⌘O')} onClick={() => open({ kind: 'open-workspace' })}><I n="plus" /><span class="lbl">New project</span></button>
+        <Workspace id={scratch?.id ?? LOOSE} name="Scratch" loose={!!scratch} />
       </nav>
       <Spark />
     </aside>

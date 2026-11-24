@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { uuid7 } from '../client.ts';
 import { HERE, mac, plain, shownPath } from '../system.ts';
 import { Glyph, I, ago, plural } from '../ui.tsx';
+import { ProjectSettings } from './project-settings.tsx';
 import { Choice, Switch } from './form.tsx';
 import { agentName, call, fail, records, redraw } from './model.ts';
 
@@ -209,6 +210,7 @@ export function ProjectsPane() {
   const lastLooked = Math.max(0, ...all.filter((l) => l.on).map((l) => l.looked ?? 0));
   return (
     <>
+      <ProjectSettings />
       <h3>Find projects in your agents’ history</h3>
       <div class="list">
         {agentIds.map((id) => <AgentLook key={id} agent={id} name={nameOf(id)} look={all.find((l) => l.kind === 'agent' && l.agent === id)} />)}

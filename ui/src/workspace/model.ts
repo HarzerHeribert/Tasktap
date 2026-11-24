@@ -35,7 +35,9 @@ export type Sheet =
  *  that workspace and nothing else, with no sidebar and no Home. */
 const ONLY = new URLSearchParams(location.search).get('project');
 /** The host's name for this window. */
-export const windowLabel = ONLY ? `ws-${ONLY}` : 'workspace';
+export const planWindow = !!ONLY && new URLSearchParams(location.search).get('tab') === 'project';
+export const windowLabel = ONLY ? `ws-${planWindow ? 'plan-' : ''}${ONLY}` : 'workspace';
+const lastTerminal = new Map<string, string>();
 
 export const ui = {
   /** 'home', 'earlier', a project id, or LOOSE. */
@@ -44,6 +46,7 @@ export const ui = {
   /** The workspaces that are out, each in a window of its own: this page lets them go, and a click on their rows brings
    *  their windows forward. */
   out: new Set<string>(),
+  plansOut: new Set<string>(),
   sidebar: !ONLY,
   /** The sidebar is sliding in or out: it is shown until it has. */
   slide: '' as '' | 'in' | 'out',
@@ -116,7 +119,11 @@ const previewsOf = (project: string): L.Beside[] =>
   [...records.previews.values()].filter((p) => projectOf(p.terminal_id) === project).map((p) => ({ id: p.id, of: p.terminal_id }));
 
 export function setLayout(project: string, l: L.Layout, store = true) {
+  if (planWindow) return;
   l = L.beside(l, previewsOf(project));
+  l = L.withProject(l, records.projects.get(project)?.kind === 'folder' && !ui.plansOut.has(project));
+  const active = L.selectedPane(l)?.active;
+  if (active && active !== L.PROJECT && !records.previews.has(active)) lastTerminal.set(project, active);
   if (l === layouts.get(project)) return;
   layouts.set(project, l);
   redraw();
@@ -156,7 +163,7 @@ const running = (project: string) =>
 /** Brings every open workspace's layout in step with the core's terminals (layout.reconcile),
  *  and follows a layout another device wrote. */
 export function reconcile() {
-  if (!ui.ready) return;
+  if (!ui.ready || planWindow) return;
   for (const [id, row] of records.layouts) {
     if (seen.get(id) === row.rev) continue;
     seen.set(id, row.rev);
@@ -169,9 +176,10 @@ export function reconcile() {
     for (const id of ui.starting.keys()) known.add(id);
     const beside = previewsOf(project);
     for (const p of beside) known.add(p.id);
+    if (records.projects.get(project)?.kind === 'folder') known.add(L.PROJECT);
     const l = layout(project);
     const next = L.beside(L.reconcile(l, running(project).map((t) => t.id), known), beside);
-    if (next !== l) setLayout(project, next);
+    setLayout(project, next);
   }
   for (const [id, e] of engines) {
     if (records.terminals.has(id) || ui.starting.has(id)) continue;
@@ -221,6 +229,7 @@ export function cue(id: string): Cue {
 
 /** A tab's name: its session's thought or name, else the terminal's title. */
 export function label(id: string): string {
+  if (id === L.PROJECT) return 'Project';
   const s = sessionOf(id);
   const name = s && (s.name || title(thoughtOf(s)) || agentName(s.agent));
   return name || records.terminals.get(id)?.title || ui.starting.get(id)?.title || 'Terminal';
@@ -235,9 +244,10 @@ export const textSize = (id: string) => layout(projectOf(id)).sizes[id] ?? curre
 export function current() {
   const project = ui.view;
   if (project === 'home' || project === 'earlier') return undefined;
+  if (planWindow) return { project, projectTab: true, pane: undefined, id: undefined, preview: undefined };
   const pane = L.selectedPane(layout(project)), at = pane?.active ?? undefined;
   const preview = at !== undefined && records.previews.has(at);
-  return { project, pane: pane?.id, id: preview ? undefined : at, preview: preview ? at : undefined };
+  return { project, pane: pane?.id, projectTab: at === L.PROJECT, id: preview || at === L.PROJECT ? undefined : at, preview: preview ? at : undefined };
 }
 
 export function show(view: string) {
@@ -252,6 +262,31 @@ export function show(view: string) {
     if (pane?.active) focusTerminal(pane.active);
   }
   redraw();
+}
+
+/** A project name takes the person back to their terminal. Explicit Project actions
+ * alone move focus to the plan (“The workspace”). */
+function terminalTab(project: string) {
+  const l = layout(project);
+  const candidates = [lastTerminal.get(project), L.selectedPane(l)?.active, ...L.tabs(l)];
+  return candidates.find((id): id is string => !!id && id !== L.PROJECT && !records.previews.has(id) && !!L.paneOf(l, id));
+}
+export function showTerminals(project: string) {
+  const id = running(project).length || project === LOOSE ? terminalTab(project) : L.paneOf(layout(project), L.PROJECT) ? L.PROJECT : undefined;
+  if (!ui.out.has(project) && id) setLayout(project, L.open(layout(project), id));
+  show(project);
+}
+export function switchProject(project: string) {
+  if (records.projects.get(project)?.kind !== 'folder') return;
+  if (planWindow) return void call('host.show', { surface: 'workspace', at: terminalTab(project) ?? project }).catch(fail);
+  if (ui.plansOut.has(project)) return void call('host.window', { do: 'front', project, tab: 'project' }).catch(fail);
+  const terminal = terminalTab(project);
+  if (current()?.projectTab && terminal) {
+    setLayout(project, L.open(layout(project), terminal));
+    return focusTerminal(terminal);
+  }
+  setLayout(project, L.open(layout(project), L.PROJECT));
+  requestAnimationFrame(() => focus('.tab[data-id="project"]'));
 }
 
 /** Keyboard to a terminal once it is on screen. */
@@ -310,6 +345,7 @@ export async function attach(id: string, again = false) {
 /** Closing a tab: a terminal closes as `closeTerminal` says. A preview is closed for good: its record goes, and the
  *  keyboard is its terminal's again. */
 export function closeTab(project: string, id: string) {
+  if (id === L.PROJECT) return switchProject(project);
   const shows = records.previews.get(id);
   if (!shows) return void closeTerminal(project, id);
   void call('delete', { c: 'previews', id }).catch(fail);
@@ -437,16 +473,12 @@ export async function finishClose(project: string, stopAll: boolean) {
   if (ui.view === project) show(workspaces().find((p) => p.id !== project)?.id ?? 'home');
 }
 
-/** Opens a folder as a workspace, or a closed one again with its layout; a workspace with no
- *  tabs gets its first terminal. Nothing that ran before is started again. */
-export async function openWorkspace(folder: string) {
-  dismiss();
+/** “The workspace”: an empty folder opens on its plan. Only New terminal starts a shell. */
+export async function openWorkspace(folder: string, create = false) {
   try {
-    const id = await call('project.add', { id: uuid7(), folder });
-    ui.view = id;
-    await new Promise((ok) => setTimeout(ok, 0));
-    if (!layout(id).tree) newTerminal(id);
-    else show(id);
+    const id = await call('project.add', { id: uuid7(), folder, create });
+    dismiss();
+    showTerminals(id);
   } catch (e) {
     fail(e);
   }
@@ -489,10 +521,10 @@ export function readSoon(t: Thought | undefined) {
 
 /** A workspace goes out into a window of its own, which stands where the content area is, so that its terminals keep
  *  their size (host/src/workspace.rs `pop`). */
-export function popOut(project: string) {
-  if (ui.only || project === LOOSE) return;
+export function popOut(project: string, tab?: 'project') {
+  if (planWindow || (ui.only && !tab) || project === LOOSE) return;
   const side = document.querySelector('.side')?.getBoundingClientRect().width ?? 0;
-  void call('host.window', { do: 'pop', project, w: Math.round(innerWidth - side), h: Math.round(innerHeight) }).catch(fail);
+  void call('host.window', { do: 'pop', project, tab, w: Math.round(innerWidth - side), h: Math.round(innerHeight) }).catch(fail);
 }
 
 /** The host says which workspaces are out, and which came back (`back`). A workspace that went out is let go: its
@@ -500,8 +532,12 @@ export function popOut(project: string) {
  *  came back is shown again, and its terminals resume where they were. */
 export function applyOut(out: string[], back?: string | null) {
   const before = ui.out;
+  if (planWindow) return;
+  ui.plansOut = new Set(out.filter((id) => id.startsWith('plan-')).map((id) => id.slice(5)));
+  out = out.filter((id) => !id.startsWith('plan-'));
   ui.out = new Set(out);
-  if (ui.only) return;
+  reconcile();
+  if (ui.only) return redraw();
   for (const project of out) {
     if (before.has(project)) continue;
     for (const id of [...L.tabs(layout(project)), ...layout(project).background]) engines.get(id)?.detach();

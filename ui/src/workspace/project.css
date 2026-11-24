@@ -1,0 +1,54 @@
+/* “The project page”, boards 7 and 8. The reading column narrows with its
+   pane, so a split on a wide screen works like a narrow Project window. */
+.project-page{flex:1;min-height:0;min-width:0;overflow:auto;background:var(--bg);color:var(--fg);container-type:inline-size;font:var(--f-text)}
+.project-page article{max-width:808px;margin:auto;padding:22px var(--sp5) var(--sp6);box-sizing:border-box}
+.project-page h1{font:var(--f-thought);margin:var(--sp4) 0}
+.project-page h2,.plan-group>header{font:var(--f-section);color:var(--fg2);margin:0}
+.plan-group+.plan-group{margin-top:22px}
+.plan-group>header,.plan-by,.plan-actions,.plan-views,.plan-look{display:flex;align-items:center;gap:var(--sp2)}
+.plan-group>header{margin:0 0 var(--sp2);min-height:var(--ctl-h)}
+.plan-group>header>span,.plan-status,.project-page code{font:var(--f-num);color:var(--fg2)}
+.plan-group>header>.btn{margin-left:auto}
+.plan-parts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@container(max-width:600px){.plan-parts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container(max-width:340px){.plan-parts{grid-template-columns:1fr}.project-page article{padding:var(--sp3)}}
+.part-card,.plan-look,.plan-proposal,.plan-picture,.plan-editor{background:var(--fill);border-radius:var(--r2);border:1px solid var(--line);padding:9px var(--sp3);text-align:left;min-width:0}
+.part-card,.plan-look{box-shadow:inset 0 1px 0 var(--line2)}
+.part-card{min-height:56px}
+.part-card:hover,.plan-line:hover,.plan-look:hover{background:var(--hover)}
+.part-card span,.plan-by,.plan-picture figcaption{display:block;font:var(--f-small);color:var(--fg2);margin-top:2px}
+.project-page strong{font:var(--f-title)}
+.plan-look{width:100%;min-height:40px;color:var(--fg)}
+.plan-look>.i:last-child{margin-left:auto}
+.plan-row{padding:var(--sp1) 0;border-bottom:1px solid var(--line)}
+.plan-line{display:flex;align-items:baseline;justify-content:space-between;text-align:left;gap:var(--sp2);width:100%;min-height:var(--row-h);padding:var(--sp1);color:var(--fg)}
+.plan-line .purpose{font:var(--f-thought);letter-spacing:var(--ls-thought)}
+.plan-row p,.plan-proposal p{margin:var(--sp1) 0 var(--sp2);white-space:pre-wrap}
+.project-page :is(p,strong,figcaption,code,dd,span){overflow-wrap:anywhere}
+.plan-actions,.plan-views{flex-wrap:wrap;margin:var(--sp2) 0}
+.plan-mark{width:5px;height:14px;border-radius:var(--r1);background:var(--lit-v);transform:rotate(18deg)}
+.tabw .plan-unread{width:6px;height:6px;border-radius:50%;background:var(--asks)}
+.plan-proposal{border:1px dashed var(--fg3);background:var(--bg);margin:var(--sp2) 0}
+.plan-parts .plan-proposal{margin:0}
+.plan-by{display:flex;gap:var(--sp2);margin:0 0 var(--sp1)}
+.plan-views{border-bottom:1px solid var(--line);gap:0}
+.plan-views button{padding:var(--sp2) var(--sp3);color:var(--fg2)}
+.plan-views [aria-pressed=true]{box-shadow:inset 0 -2px var(--fg);color:var(--fg)}
+.plan-flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));align-items:start;gap:var(--sp3);margin-top:var(--sp4)}
+.plan-flow .plan-row{padding:var(--sp2);background:var(--raised);border-radius:var(--r2)}
+.plan-flow>.plan-add{justify-self:start}
+.plan-picture{display:grid;grid-template-columns:auto 1fr;gap:var(--sp1) var(--sp2);margin:var(--sp2) 0}
+.plan-picture figcaption{grid-column:1/-1}
+.plan-fields dt{font:var(--f-section);color:var(--fg2);margin:var(--sp2) 0}
+.plan-fields dd{margin:0}
+.plan-editor{margin:var(--sp4) 0}
+.plan-editor label{display:grid;gap:var(--sp1);margin-top:var(--sp2)}
+.plan-editor input,.plan-editor textarea{color:var(--fg);font:var(--f-text);background:var(--bg);border:1px solid var(--line2);padding:var(--sp2);width:100%;box-sizing:border-box}
+.plan-editor textarea{min-height:68px;resize:vertical}
+.plan-back{margin-top:var(--sp3)}
+.plan-skeleton{width:65%;height:18px}
+.plan-skeleton,.project-page .changing{background-image:linear-gradient(90deg,var(--sel) 30%,var(--line2) 50%,var(--sel) 70%);background-size:200% 100%;border-radius:var(--r1)}
+@media(prefers-reduced-motion:no-preference){
+  .plan-skeleton,.project-page .changing{animation:plan-shimmer 1.3s linear infinite}
+}
+@keyframes plan-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}

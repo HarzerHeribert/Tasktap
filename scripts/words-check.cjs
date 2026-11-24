@@ -23,7 +23,7 @@ const OLD = ['Key to put a thought in', 'Delete finished thoughts after', 'Wait 
   'Thoughts and history', "A service's key", 'Looked', 'Where your agents have worked', 'Folders Tasktap looks in', 'Workspace'];
 /** Words a person does not use (the checklist's rule): placing may stay, its row says what it is. */
 const WORDS = /\b(briefs?|briefed|sessions?|harness|router|worktrees?|isolated?|cards?|look|looks|looked|looking)\b/i;
-const SECTIONS = ['thoughts', 'agents', 'placing', 'projects', 'voice', 'terminal', 'about'];const MB = 574_000_000;
+const SECTIONS = ['thoughts', 'agents', 'behaviour', 'placing', 'projects', 'voice', 'terminal', 'about'];const MB = 574_000_000;
 
 /** An agent's switch as the core words it, from its own source: what the row shows. */
 function option(file, id) {

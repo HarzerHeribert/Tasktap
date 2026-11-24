@@ -580,6 +580,36 @@ async function sweep(browser, url) {
   await page.context().close();
 }
 
+async function behaviour(browser, url, system) {
+  const page = await open(browser, { label: 'workspace', records: scene('busy'), url, dpr: 2, system });
+  await section(page, 'behaviour');
+  const first = page.getByRole('textbox', { name: 'Start sentence 1', exact: true });
+  const enabled = page.getByRole('switch').first();
+  const words = () => page.locator('.set-pane .v').textContent();
+  const before = parseInt(await words());
+  const original = await first.inputValue();
+  await enabled.click();
+  expect(parseInt(await words()) === before - original.split(/\s+/).length, 'Behaviour counts only the enabled sentences');
+  await page.getByRole('radio', { name: 'Agents decide', exact: true }).click();
+  await page.getByRole('button', { name: 'Add a sentence' }).click();
+  const entry = page.getByRole('textbox', { name: 'New start sentence' });
+  await entry.fill('Record the frame time.');
+  await entry.press('Enter');
+  const last = page.getByRole('textbox', { name: 'Start sentence 6' });
+  await last.fill('Record frame time.');
+  await last.press('Tab');
+  await section(page, 'agents');
+  await section(page, 'behaviour');
+  expect(await last.inputValue() === 'Record frame time.' && await enabled.getAttribute('aria-checked') === 'false'
+    && await page.getByRole('radio', { name: 'Agents decide' }).getAttribute('aria-checked') === 'true',
+    'Behaviour reopens with the edited sentences, switches and sending choice');
+  await page.getByRole('button', { name: 'Remove start sentence 6' }).click();
+  expect(await page.getByRole('switch').count() === 5, 'Behaviour removes a start sentence');
+  await picture(page, 'behaviour', system);
+  for (const e of page.errors) failures.push('Behaviour: ' + e);
+  await page.context().close();
+}
+
 async function main() {
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
   // Chromium on both systems; WebKit, the Mac's engine, on the Mac.
@@ -598,6 +628,7 @@ async function main() {
       tried.push(name);
       try {
         for (const system of systems) {
+          await behaviour(browser, server.url, system);
           await login(browser, server.url, system);
           await where(browser, server.url, system);
           await answerKeys(browser, server.url, system);

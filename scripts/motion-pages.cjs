@@ -135,6 +135,10 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     // The history the scene has (`history`), as one page; then, or with none, the empty page that is its end.
     if (name === 'history') return reply(id, (!args.before && records.history) || { thoughts: [], questions: [], results: [] });
     // What a model that places thoughts and a speech service are sent, as the core says it.
+    if (name === 'settings.behaviour') {
+      if (args.set) records.behaviour = args.set;
+      return reply(id, records.behaviour ?? terms.behaviour);
+    }
     if (name === 'route.terms') {
       const mine = (records.prefs || []).find((p) => p.id === 'own_model')?.value;
       return reply(id, { ...terms.route, tools: records.tools || [...terms.route.tools, ...(mine ? [{ agent: 'own', model: mine.model, pays: 'plan', ms: null }] : [])] });
@@ -603,7 +607,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
 }
 
-const CALLS = ['sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
+const CALLS = ['settings.behaviour', 'sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
 /** What a core of 2.0.0 does not answer, and the preferences it refuses: the core an update keeps using while its
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {
@@ -621,6 +625,7 @@ const OWN_KEYS = (() => {
   return { app: table('APP_KEYS'), field: table('FIELD_KEYS') };
 })();
 const TERMS = {
+  behaviour: require('../core/proto/samples/reply-settings.behaviour.json').ok,
   route: {
     instructions: fs.readFileSync(path.join(root, 'core/src/route/instructions.md'), 'utf8'),
     // As core/src/route.rs says them (`SENDS`, `TERMS`).

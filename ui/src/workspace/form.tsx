@@ -22,7 +22,7 @@ export const footing = () => (foot.point ?? foot.focus)?.hint ?? null;
 export const unfoot = () => ((foot.focus = foot.point = null), undefined);
 /** In Settings a row's hint is not drawn in the row: the foot says it while the row has the pointer or the keyboard.
  *  Elsewhere (the sheets that ask before something leaves this Mac) it stands under the answer. */
-export function Row({ name, hint, children }: { name: string; hint?: ComponentChildren; children: ComponentChildren }) {
+export function Row({ name, hint, children }: { name: ComponentChildren; hint?: ComponentChildren; children: ComponentChildren }) {
   const settings = ui.sheet?.kind === 'settings', me = useRef({}).current;
   const say = (at: 'focus' | 'point') => hint && foot[at]?.by !== me && ((foot[at] = { by: me, hint }), redraw());
   const lose = (at: 'focus' | 'point') => foot[at]?.by === me && ((foot[at] = null), redraw());

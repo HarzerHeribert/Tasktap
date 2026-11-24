@@ -1,5 +1,7 @@
-//! Translate “How agents use the surface” at the tool boundary. Only structured writes
-//! have a known destination, including the patch command sent through a shell tool.
+//! Translate “How agents use the surface” at the tool boundary. Read write destinations
+//! from editor arguments, patch headers and literal shell operands.
+mod shell;
+
 use serde_json::{Value, json};
 use tasktap_proto::{PlanHook, PlanHookAnswer};
 
@@ -36,21 +38,11 @@ fn paths(tool: &str, input: &Value) -> Vec<String> {
             patch_paths(patch)
         }
         "bash" | "exec_command" | "shell" | "run_shell_command" => {
-            // Codex can route the patch through exec_command, which reports as Bash.
-            // A quoted example read from a file is not a patch operation.
             let command = input["command"]
                 .as_str()
                 .or_else(|| input["cmd"].as_str())
                 .unwrap_or("");
-            if command.lines().any(|line| {
-                line.trim_start()
-                    .strip_prefix("apply_patch")
-                    .is_some_and(|args| args.trim_start().starts_with("<<"))
-            }) {
-                patch_paths(command)
-            } else {
-                Vec::new()
-            }
+            shell::paths(command)
         }
         "write" | "edit" | "multiedit" | "notebookedit" | "write_file" | "create" | "replace"
         | "strreplace" | "delete" | "delete_file" | "edit_notebook" => [

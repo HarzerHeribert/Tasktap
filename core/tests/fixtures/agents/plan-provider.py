@@ -12,7 +12,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
-agent, binary, project, settings_file = sys.argv[1:]
+agent, binary, project, settings_file, prompt_file = sys.argv[1:]
 project = Path(project)
 settings = json.loads(Path(settings_file).read_text())
 target = project / ".tasktap/project/probe.md"
@@ -145,7 +145,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
         args = [binary, *options, *(settings if attached else [])]
         if agent == "codex":
             args += ["exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "workspace-write"]
-        args += ["--", "Change the plan file."]
+        args += ["--", Path(prompt_file).read_text() if attached else "Review the work"]
         child_env = env.copy()
         if not attached:
             for key in ("TASKTAP_SOCKET", "TASKTAP_TOKEN"):
@@ -153,6 +153,8 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
         run = subprocess.run(args, cwd=project, env=child_env, stdin=subprocess.DEVNULL,
                              capture_output=True, text=True, timeout=40)
         assert run.returncode == 0 and len(requests) >= 3, run.stderr[-1200:]
+        for sentence in ("Make the work visible.", "Keep each worker in its own terminal."):
+            assert (sentence in json.dumps(requests[0])) == attached, (agent, attached, "missing brief", sentence)
         assert ("Use the updated key." in json.dumps(requests[1])) == attached, (agent, attached, "missing live context")
         assert (reason in json.dumps(requests[2])) == attached, (agent, attached, run.stderr[-1600:])
         assert target.exists() != attached, (agent, attached, "plan file", target.exists())

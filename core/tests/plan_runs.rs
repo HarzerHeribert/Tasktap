@@ -133,6 +133,25 @@ fn two_agents_hear_each_edit_once_and_a_waiting_agent_only_on_its_next_prompt() 
             hook(&s.data.0, token(id), agent, bash)["hookSpecificOutput"]["permissionDecisionReason"],
             tasktap_core::plan_runs::DIRECT_WRITE
         );
+        for (command, denied) in [
+            ("printf words >> '.tasktap/project/parts.md'", true),
+            ("cd .tasktap/project && tee purpose.md < /dev/null", true),
+            ("cp fresh.md .tasktap/project/purpose.md", true),
+            ("cat < .tasktap/project/purpose.md", false),
+            ("echo 'example > .tasktap/project/purpose.md'", false),
+            (
+                "cat <<'EXAMPLE'\napply_patch <<'PATCH'\n*** Add File: .tasktap/project/x\nEXAMPLE",
+                false,
+            ),
+        ] {
+            let bash = json!({"cwd":root,"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":command}});
+            let answer = hook(&s.data.0, token(id), agent, bash);
+            assert_eq!(
+                answer["hookSpecificOutput"]["permissionDecision"] == "deny",
+                denied,
+                "{command}: {answer}"
+            );
+        }
         for path in [
             "src/new.rs",
             ".tasktap/project-old/ok.md",
@@ -265,62 +284,67 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
 }
 
 #[cfg(unix)]
+fn adapter_start_prompt(agent: &str) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let data = Folder::new("p3cli");
+    let bin = data.0.join("home/.local/bin");
+    fs::create_dir_all(&bin).unwrap();
+    let program = bin.join(agent);
+    // Replay the app-server trust probe. All regular invocations just wait for stdin.
+    let hooks = include_str!("fixtures/agents/codex/hooks-list.json").replace("/tmp/tasktap", EXE);
+    fs::write(bin.join("hooks.json"), hooks).unwrap();
+    fs::write(&program, "#!/bin/sh\ncase \" $* \" in *' app-server '*) cat \"$(dirname \"$0\")/hooks.json\";; *) read -r line;; esac\n").unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let home = data.0.join("home");
+    let own = home.join(if agent == "claude" {
+        ".claude/settings.json"
+    } else {
+        ".codex/config.toml"
+    });
+    fs::create_dir_all(own.parent().unwrap()).unwrap();
+    fs::write(&own, "Existing settings").unwrap();
+    let core = Core::start_env(&data.0, &[], &[("PATH", &common::path_with(&bin))]);
+    let mut s = Scene::on(core, data).running(agent);
+    let plan = s.data.0.join("app/.tasktap/project");
+    fs::create_dir_all(&plan).unwrap();
+    fs::write(plan.join("purpose.md"), "Make the work visible.").unwrap();
+    fs::write(plan.join("decided.md"),"## One terminal per worker\nKey: decision/terminal\n\nKeep each worker in its own terminal.").unwrap();
+    let t = s.capture("Review the work");
+    s.tick(HOLD_MS);
+    s.w.until("the native adapter starts its command", |m| {
+        m.thought(t)
+            .session_id
+            .and_then(|id| m.session(id).terminal_id)
+            .is_some()
+    });
+    let terminal =
+        s.w.model
+            .session(s.w.model.thought(t).session_id.unwrap())
+            .terminal_id
+            .unwrap();
+    let args = &s.w.model.terminals[&terminal].argv;
+    assert_eq!(Path::new(&args[0]), program);
+    let last = args.last().unwrap();
+    for expected in [
+        "Make the work visible.",
+        "Keep each worker in its own terminal.",
+        "Review the work",
+    ] {
+        assert!(last.contains(expected), "{agent}: {last}");
+    }
+    assert!(
+        args.iter()
+            .any(|arg| arg.contains(&format!("hook {agent}")))
+    );
+    assert_eq!(fs::read_to_string(&own).unwrap(), "Existing settings");
+    last.clone()
+}
+
+#[cfg(unix)]
 #[test]
 fn the_claude_and_codex_commands_receive_the_plan_only_inside_tasktap() {
-    use std::os::unix::fs::PermissionsExt;
     for agent in ["claude", "codex"] {
-        let data = Folder::new("p3cli");
-        let bin = data.0.join("home/.local/bin");
-        fs::create_dir_all(&bin).unwrap();
-        let program = bin.join(agent);
-        // Replay the app-server trust probe. All regular invocations just wait for stdin.
-        let hooks =
-            include_str!("fixtures/agents/codex/hooks-list.json").replace("/tmp/tasktap", EXE);
-        fs::write(bin.join("hooks.json"), hooks).unwrap();
-        fs::write(&program, "#!/bin/sh\ncase \" $* \" in *' app-server '*) cat \"$(dirname \"$0\")/hooks.json\";; *) read -r line;; esac\n").unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-        let home = data.0.join("home");
-        let own = home.join(if agent == "claude" {
-            ".claude/settings.json"
-        } else {
-            ".codex/config.toml"
-        });
-        fs::create_dir_all(own.parent().unwrap()).unwrap();
-        fs::write(&own, "Existing settings").unwrap();
-        let core = Core::start_env(&data.0, &[], &[("PATH", &common::path_with(&bin))]);
-        let mut s = Scene::on(core, data).running(agent);
-        let plan = s.data.0.join("app/.tasktap/project");
-        fs::create_dir_all(&plan).unwrap();
-        fs::write(plan.join("purpose.md"), "Make the work visible.").unwrap();
-        fs::write(plan.join("decided.md"),"## One terminal per worker\nKey: decision/terminal\n\nKeep each worker in its own terminal.").unwrap();
-        let t = s.capture("Review the work");
-        s.tick(HOLD_MS);
-        s.w.until("the native adapter starts its command", |m| {
-            m.thought(t)
-                .session_id
-                .and_then(|id| m.session(id).terminal_id)
-                .is_some()
-        });
-        let terminal =
-            s.w.model
-                .session(s.w.model.thought(t).session_id.unwrap())
-                .terminal_id
-                .unwrap();
-        let args = &s.w.model.terminals[&terminal].argv;
-        assert_eq!(Path::new(&args[0]), program);
-        let last = args.last().unwrap();
-        for expected in [
-            "Make the work visible.",
-            "Keep each worker in its own terminal.",
-            "Review the work",
-        ] {
-            assert!(last.contains(expected), "{agent}: {last}");
-        }
-        assert!(
-            args.iter()
-                .any(|arg| arg.contains(&format!("hook {agent}")))
-        );
-        assert_eq!(fs::read_to_string(&own).unwrap(), "Existing settings");
+        adapter_start_prompt(agent);
     }
 }
 
@@ -466,6 +490,8 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
         let home = root.join(agent);
         fs::create_dir_all(&home).unwrap();
         let settings = root.join(format!("{agent}.json"));
+        let prompt = home.join("prompt.txt");
+        fs::write(&prompt, adapter_start_prompt(agent)).unwrap();
         let flags = tasktap_core::agents::find(agent)
             .unwrap()
             .attach(Path::new(EXE), &home);
@@ -484,6 +510,7 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
             .arg(binary)
             .arg(&project)
             .arg(settings)
+            .arg(prompt)
             .env_clear()
             .env("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
             .env("HOME", &home)

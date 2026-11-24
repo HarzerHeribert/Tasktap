@@ -989,3 +989,32 @@ fn a_helper_provider_refusal_or_a_failed_stream_returns_no_proposal() {
         ));
     }
 }
+
+/// “The helper”: the same five acceptance inputs on the public service with a fresh
+/// browser grant. The fixture core keeps credentials in memory and its home is temporary.
+#[cfg(unix)]
+#[test]
+#[ignore = "requires a person to approve a disposable ChatGPT account in a browser"]
+fn signed_in_chatgpt_answers_each_helper_job() {
+    let data = Folder::new("helper-signed-in");
+    let core = Core::start_patient(&data.0, &[], &[], Duration::from_secs(600));
+    let mut s = Scene::on(core, data);
+    s.w.c
+        .stream()
+        .set_read_timeout(Some(Duration::from_secs(480)))
+        .unwrap();
+    let address = s.w.ok::<call::ChatgptSignIn>(&Empty {});
+    eprintln!("Open this sign-in address in the test account's browser: {address}");
+    s.w.until("the test account signed in", |m| {
+        matches!(m.prefs.get(&PrefKey::Chatgpt),Some(PrefValue::Chatgpt(Some(c))) if c.state == SignIn::SignedIn)
+    });
+    helper_jobs::exercise(
+        &s.core,
+        &mut s.w,
+        s.project,
+        &s.data.0.join("app"),
+        |_| {},
+        false,
+    );
+    s.w.ok::<call::ChatgptSignOut>(&Empty {});
+}

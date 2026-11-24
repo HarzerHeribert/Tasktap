@@ -51,6 +51,15 @@ async function check() {
     if (process.env.TASKTAP_TEST_PICKER_SAMPLE) {
       require('node:fs').writeFileSync(process.env.TASKTAP_TEST_PICKER_SAMPLE, JSON.stringify(samples));
     }
+    await page.evaluate(() => {window.__ws.dismiss(); window.__ws.menu.dry = true;});
+    await page.locator('.row.w').filter({hasText: records.projects.find(p => p.kind === 'folder').name}).first().click({button:'right'});
+    const localTerminal = await page.evaluate(name => {
+      const item = window.__ws.menu.items.find(i => i.text === name);
+      if (item) item.do();
+      return !!item;
+    }, 'Codex on ' + model);
+    assert.ok(localTerminal, 'the project menu offers a local Codex terminal');
+    await page.waitForFunction(() => window.__fake.sent?.text === '' && window.__fake.sent?.agent === 'codex');
     assert.deepEqual(page.errors, []);
     console.log('Models rows, job switch, local picker and ordinary picker passed.');
   } finally {

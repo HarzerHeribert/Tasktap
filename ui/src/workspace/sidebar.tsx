@@ -78,7 +78,7 @@ function Workspace({ id, name, folder, loose = false }: { id: string; name: stri
           <I n="chev" />
         </button>
         <button type="button" class="name" title={folder} aria-current={ui.view === id ? 'page' : undefined} onClick={() => showTerminals(id)}>
-          <span class="lbl">{name}</span><span class="cnt">{(folded ? rows.filter(({ t }) => cue(t).s === 'asks').length : rows.length) || ''}</span>{out && <span class="mark"><I n="window" /></span>}
+          <span class="lbl">{name}</span><span class={folded ? "cnt needs" : "cnt"}>{(folded ? rows.filter(({ t }) => cue(t).s === 'asks').length : rows.length) || ''}</span>{out && <span class="mark"><I n="window" /></span>}
         </button>
         {!out && id !== LOOSE && <button type="button" class="pop" title="Open in new window" aria-label="Open in new window" onClick={() => popOut(id)}><I n="window" /></button>}
       </div>
@@ -90,8 +90,7 @@ function Workspace({ id, name, folder, loose = false }: { id: string; name: stri
 export function Sidebar() {
   const open_ = workspaces().filter((p) => p.kind === 'folder' || L.tabs(layout(p.id)).length + layout(p.id).background.length > 0);
   const scratch = [...records.projects.values()].find((p) => p.kind === 'scratch');
-  const need = openQuestions().length + [...records.thoughts.values()].filter((t) =>
-    (t.status === 'done' || t.status === 'failed') && (!t.read || t.workdir?.changes === 'pending')).length;
+  const need = openQuestions().length;
   return (
     <aside class="side" id="sidebar" aria-label="Sidebar">
       <div class="side-top" data-tauri-drag-region>
@@ -106,7 +105,7 @@ export function Sidebar() {
         </button>
         <div class="sec"><span>Projects</span></div>
         {open_.filter((p) => p.kind === 'folder').map((p) => <Workspace key={p.id} id={p.id} name={p.name} folder={p.folder} />)}
-        <button type="button" class="row home" title={tip('New project', '⌘O')} onClick={() => open({ kind: 'open-workspace' })}><I n="plus" /><span class="lbl">New project</span></button>
+        <button type="button" class="row new-project" title={tip('New project', '⌘O')} onClick={() => open({ kind: 'open-workspace' })}><I n="plus" /><span class="lbl">New project</span></button>
         <Workspace id={scratch?.id ?? LOOSE} name="Scratch" loose={!!scratch} />
       </nav>
       <Spark />

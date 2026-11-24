@@ -52,3 +52,16 @@
   .plan-skeleton,.project-page .changing{animation:plan-shimmer 1.3s linear infinite}
 }
 @keyframes plan-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
+/* “The workspace”: on a second screen only the plan's changing rows move. */
+:root.inactive .win:has(.project-page) :not(.project-page,.project-page *),
+:root.inactive .win:has(.project-page) :not(.project-page,.project-page *)::before,
+:root.inactive .win:has(.project-page) :not(.project-page,.project-page *)::after{animation-play-state:paused}
+
+.row.new-project{font:var(--f-label);gap:10px}
+.row.w .cnt.needs{color:var(--asks);opacity:1}
+.project-settings{border:0;padding:0;margin:0}
+
+.tabw.plan-tab{flex:none;max-width:none;min-width:fit-content}
+.plan-tab-icon{width:16px;display:inline-grid;place-items:center}
+.part-card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}
+.part-card>span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}

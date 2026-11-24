@@ -237,6 +237,12 @@ export type AgreeElement = { project_id: ProjectId, at: string, if_rev: Rev, };
 export type Agreement = "unagreed" | "agreed" | "changed";
 
 /**
+ * “The project page”: reword a proposed element before Take. Its key, place,
+ * author and proposal ID survive the edit, which still needs the person's Take.
+ */
+export type AmendProposal = { project_id: ProjectId, proposal: ProposalId, if_rev: Rev, name: string, text: string, };
+
+/**
  * The receipt of an answer, stored before it is sent.
  */
 export type Answer = { device_id: DeviceId | null, created: Time,
@@ -1647,6 +1653,12 @@ export type ProposalAuthor = { "kind": "person" } | { "kind": "agent", agent: st
 export type ProposalId = string;
 
 /**
+ * “The helper”: record the whole first draft as pending Helper proposals
+ * against the empty revision the window opened. Only Take applies an edit.
+ */
+export type ProposeDraft = { project_id: ProjectId, if_rev: Rev, draft: DraftProject, };
+
+/**
  * `put`: writes plain data. Fields the state machine owns cannot be named
  * here: a patch with a field it does not have is `invalid`.
  */
@@ -2358,6 +2370,8 @@ export type Calls = {
   "plan.read": { args: ReadPlan; result: PlanPage; access: "either" };
   "plan.change": { args: EditPlan; result: Revision; access: "device" };
   "plan.propose": { args: EditPlan; result: ProposalId; access: "either" };
+  "plan.draft": { args: ProposeDraft; result: Revision; access: "device" };
+  "plan.amend": { args: AmendProposal; result: Revision; access: "device" };
   "plan.take": { args: ReviewProposal; result: Revision; access: "device" };
   "plan.leave": { args: ReviewProposal; result: Revision; access: "device" };
   "plan.agree": { args: AgreeElement; result: Revision; access: "device" };

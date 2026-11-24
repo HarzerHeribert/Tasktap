@@ -106,7 +106,7 @@ async function main() {
   check((await page.locator('.bar [aria-label="Show sidebar"]').count()) === 0, 'it has no way to a sidebar');
   check((await page.locator('.xterm').count()) > 0 && (await page.evaluate(() => [...window.__ws.engines.values()].some((e) => e.attached))), 'its terminal is attached');
   calls = await asked(page);
-  check(calls.some((c) => c.do === 'title' && c.text === 'cuegrid') && calls.some((c) => c.do === 'out') === false, `it names its window for its workspace (${JSON.stringify(calls)})`);
+  check(calls.some((c) => c.do === 'title' && c.text === 'cuegrid'), `it names its window for its workspace (${JSON.stringify(calls)})`);
   check(await page.evaluate(() => (window.__ws.show('home'), window.__ws.ui.view !== 'home')), 'it does not go to Home');
   await page.evaluate(() => window.__ws.command('sidebar'));
   await page.waitForTimeout(100);

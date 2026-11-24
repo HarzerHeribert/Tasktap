@@ -229,7 +229,7 @@ function Bar({ project }: { project: string | null }) {
       {!side && <span class="lead">{!mac && <MenuButton run={command} />}{!ui.only && <button type="button" class="ib" title={tip('Show sidebar', '⌃⌘S')} aria-label="Show sidebar" onClick={() => command('sidebar')}><I n="sidebar" /></button>}</span>}
       {project ? (
         <span class="crumb" data-tauri-drag-region>
-          <b>{p?.name ?? 'Sign-in terminals'}</b>{p && <span class="path">{shownPath(p.folder)}</span>}
+          <b>{p?.kind === 'folder' ? p.name : 'Scratch'}</b>{p && <span class="path">{shownPath(p.folder)}</span>}
         </span>
       ) : ui.view === 'earlier' ? (
         <span class="crumb">
@@ -399,6 +399,7 @@ function arrive(at: string) {
   // A task a model was torn about waits on Home's decision line: its keys are the empty field's.
   else if (at.startsWith('thought:')) (ui.sheet && dismiss(), show('home'), (page.focus = '#capture-input'), redraw());
   else if (at.startsWith('capture:')) captureKey();
+  else if (records.projects.has(at)) show(at);
   else focusSession(at);
 }
 /** What the window shows, for the host's rule of where Tasktap shows itself: Home with no sheet over it, the New Task

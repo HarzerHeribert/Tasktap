@@ -297,11 +297,12 @@ async function answerKeys(browser, url, system) {
   await talkTries(mac ? 'Control+Alt+Space' : 'Alt+Shift+Space', 'Tasktap already uses that combination to start a task.', 'the capture key');
   await talkTries('Control+Shift+KeyB', 'That key is taken by the system or another app.', 'a key another app holds');
   await talkTries(mac ? 'Meta+KeyT' : 'Control+Shift+KeyT', `Tasktap uses ${mac ? '⌘T' : 'Ctrl+Shift+T'} for New terminal.`, `${mac ? '⌘T' : 'Ctrl+Shift+T'}`);
+  await talkTries(mac ? 'Meta+KeyU' : 'Control+Shift+KeyU', `Tasktap uses ${mac ? '⌘U' : 'Ctrl+Shift+U'} for Switch Project and terminal.`, 'the Project tab key');
   await talkTries(mac ? 'Meta+KeyA' : 'Control+KeyA', `A text field uses ${mac ? '⌘A' : 'Ctrl+A'} for Select all.`, `${mac ? '⌘A' : 'Ctrl+A'}, a text field's own`);
   await talk.locator('.rec').focus();
   await key(page, 'Enter');
-  await key(page, 'Control+Shift+KeyU');
-  expect(await stored('talk_key') === JSON.stringify({ control: true, alt: false, shift: true, meta: false, code: 'KeyU' }), `${at}: a free key held to talk is stored through the host`);
+  await key(page, 'Control+Alt+Shift+KeyU');
+  expect(await stored('talk_key') === JSON.stringify({ control: true, alt: true, shift: true, meta: false, code: 'KeyU' }), `${at}: a free key held to talk is stored through the host`);
   for (const e of page.errors) failures.push(`${at}: page: ${e}`);
   await page.context().close();
 }

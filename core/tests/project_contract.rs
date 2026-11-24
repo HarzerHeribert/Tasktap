@@ -96,6 +96,8 @@ fn registered_contract_calls_check_access_and_shape_then_report_the_stand_in() {
             "plan.read",
             "plan.change",
             "plan.propose",
+            "plan.draft",
+            "plan.amend",
             "plan.take",
             "plan.leave",
             "plan.agree",
@@ -139,6 +141,8 @@ fn registered_contract_calls_check_access_and_shape_then_report_the_stand_in() {
     for name in [
         "plan.change",
         "plan.agree",
+        "plan.draft",
+        "plan.amend",
         "plan.take",
         "settings.behaviour",
         "settings.models",

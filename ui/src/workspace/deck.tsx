@@ -130,7 +130,10 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
   const full = id ? ui.full.get(id) : undefined, refused = id ? ui.refused.get(id) : undefined;
   return (
     <section class={`pane${focused ? ' focus' : ''}`} hidden={!rect} style={style} data-pane={pane.id} aria-label={`Pane ${index + 1}`}
-      onPointerDownCapture={select} onFocusIn={select}>
+      onPointerDownCapture={(e) => {
+        if ((e.target as Element).closest('.project-page, [aria-label="Open Project tab in new window"]') && document.activeElement?.closest('.xterm')) return;
+        select();
+      }} onFocusIn={select}>
       <div class="tabs" role="tablist" aria-label={`Pane ${index + 1}`}>
         {pane.tabs.map((tab) => <Tab key={tab} project={project} pane={pane} id={tab} />)}
         <button type="button" class="tab-add ib" title={tip('New terminal', '⌘T')} aria-label="New terminal"
@@ -219,7 +222,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   const c = plan ? { s: 'shell' as const, words: tip('Switch Project and terminal', '⌘U') } : shows ? { s: 'shell' as const, words: [shows.kind === 'web' ? shows.target : shownPath(shows.target), openedBy(shows)].filter(Boolean).join('\n') } : cue(id);
   const name = shows ? shows.title : label(id);
   return (
-    <div class={`tabw${active ? ' on' : ''}${c.s === 'shell' && !shows ? ' shl' : ''}`}>
+    <div class={`tabw${active ? ' on' : ''}${plan ? ' plan-tab' : c.s === 'shell' && !shows ? ' shl' : ''}`}>
       <button type="button" role="tab" class="tab" data-id={id} aria-selected={active} tabIndex={active ? 0 : -1}
         title={[name, c.words].filter(Boolean).join('\n')} aria-description="Drag onto a terminal to share its space, onto tabs to join them. Right-click for its commands"
         onPointerDown={(e) => grab(e, project, pane.id, id)}
@@ -239,7 +242,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
           setLayout(project, L.select(layout(project), pane.id, next));
           requestAnimationFrame(() => document.querySelector<HTMLElement>(`.tab[data-id="${next}"]`)?.focus());
         }}>
-        {plan ? <i class="plan-mark" /> : shows ? <i class="st by" data-by={shows.by} role="img" aria-label={openedBy(shows) || 'Preview'}>{shows.by !== 'agent' ? <I n="view" /> : sessionOf(shows.terminal_id) ? <Glyph agent={sessionOf(shows.terminal_id)!.agent} size={14} /> : <I n="term" />}</i>
+        {plan ? <i class="st plan-tab-icon" aria-hidden="true"><i class="plan-mark" /></i> : shows ? <i class="st by" data-by={shows.by} role="img" aria-label={openedBy(shows) || 'Preview'}>{shows.by !== 'agent' ? <I n="view" /> : sessionOf(shows.terminal_id) ? <Glyph agent={sessionOf(shows.terminal_id)!.agent} size={14} /> : <I n="term" />}</i>
           : <Seat agent={sessionOf(id)?.agent} s={c.s} label={c.words} />}<span class="lbl">{name}</span>{plan && !active && planFor(project).unread && <i class="plan-unread" aria-label="Plan changed" />}
       </button>
       {plan ? <button type="button" class="x" title="Open Project tab in new window" aria-label="Open Project tab in new window" onMouseDown={(e) => e.preventDefault()} onClick={() => popOut(project, 'project')}><I n="window" /></button>

@@ -149,7 +149,9 @@ fn handler(name: Name) -> Option<Handler> {
         }
         Name::PlanRead => not_built::<call::PlanRead>,
         Name::PlanChange => not_built::<call::PlanChange>,
+        Name::PlanDraft => not_built::<call::PlanDraft>,
         Name::PlanPropose => not_built::<call::PlanPropose>,
+        Name::PlanAmend => not_built::<call::PlanAmend>,
         Name::PlanTake => not_built::<call::PlanTake>,
         Name::PlanLeave => not_built::<call::PlanLeave>,
         Name::PlanAgree => not_built::<call::PlanAgree>,

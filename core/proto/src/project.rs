@@ -144,6 +144,18 @@ pub struct ReviewProposal {
     pub if_rev: Rev,
 }
 
+/// “The project page”: reword a proposed element before Take. Its key, place,
+/// author and proposal ID survive the edit, which still needs the person's Take.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AmendProposal {
+    pub project_id: ProjectId,
+    pub proposal: ProposalId,
+    pub if_rev: Rev,
+    pub name: String,
+    pub text: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct AgreeElement {
@@ -310,6 +322,16 @@ pub struct PlanMark {
 pub struct DraftProject {
     pub purpose: String,
     pub parts: Vec<DraftPart>,
+}
+
+/// “The helper”: record the whole first draft as pending Helper proposals
+/// against the empty revision the window opened. Only Take applies an edit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProposeDraft {
+    pub project_id: ProjectId,
+    pub if_rev: Rev,
+    pub draft: DraftProject,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

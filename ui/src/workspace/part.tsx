@@ -26,11 +26,22 @@ export function Part({ part, page, back, row, proposal, add }: {
   const kind = views[view];
   const elements = page.items.map((item) => item.element);
   const get = (key: string) => elements.find((e) => e.key === key);
-  const active = elements.filter((e) => e.body.kind === kind && parentOf(e) === part.key);
+  const belongs = (e: PlanElement) => {
+    const seen = new Set<string>();
+    let parent = parentOf(e);
+    while (parent && !seen.has(parent)) {
+      if (parent === part.key) return true;
+      seen.add(parent);
+      const ancestor = get(parent);
+      parent = ancestor ? parentOf(ancestor) : null;
+    }
+    return false;
+  };
+  const active = elements.filter((e) => e.body.kind === kind && belongs(e));
   const pins = (key: string) => elements.filter((e) => e.body.kind === 'question' && e.body.at === key).map(row);
   const applicable = page.proposals.filter(({ edit }) => {
     const e = edit.kind === 'write' ? edit.element : get(edit.at);
-    return e && (e.key === part.key || (parentOf(e) === part.key && (e.body.kind === kind || e.body.kind === 'question')) ||
+    return e && (e.key === part.key || (belongs(e) && e.body.kind === kind) || (parentOf(e) === part.key && e.body.kind === 'question') ||
       (e.body.kind === 'question' && active.some((a) => a.key === parentOf(e))));
   });
   const body = (): ElementBody => {
@@ -51,7 +62,7 @@ export function Part({ part, page, back, row, proposal, add }: {
     <section aria-label={view} class={kind === 'step' ? 'plan-flow' : ''}>
       {active.map((e) => <div key={e.key}>{row(e)}{pins(e.key)}</div>)}
       {applicable.map(proposal)}
-      {kind !== 'package' && add(body())}
+      {kind !== 'package' && get(part.key) && add(body())}
     </section>
     <div data-registry-part={part.key} />
   </>;

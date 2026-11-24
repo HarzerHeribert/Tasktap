@@ -6,6 +6,7 @@ import { cap } from '../capture.tsx';
 import { CallError, uuid7 } from '../client.ts';
 import { agentName, call, endedSays, fail, focus, openQuestions, page, records, redraw, sentence, title, unheard, why } from '../page.ts';
 import type { State } from '../ui.tsx';
+import { planFor } from './plan-reader.ts';
 import { snap } from './appearance.ts';
 import * as L from './layout.ts';
 import { currentLook, engine, engines } from './terminal.ts';
@@ -477,6 +478,7 @@ export async function finishClose(project: string, stopAll: boolean) {
 export async function openWorkspace(folder: string, create = false) {
   try {
     const id = await call('project.add', { id: uuid7(), folder, create });
+    planFor(id).folderOpened();
     dismiss();
     showTerminals(id);
   } catch (e) {

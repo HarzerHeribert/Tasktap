@@ -30,7 +30,11 @@ pub fn label_of(project: &str) -> String {
 // “The workspace”: a detached Project tab has its own frame and window identity.
 // Folder IDs are UUIDs, so a plan window cannot collide with a whole project.
 fn window_key(project: &str, tab: Option<&str>) -> String {
-    if tab == Some("project") { format!("plan-{project}") } else { project.to_owned() }
+    if tab == Some("project") {
+        format!("plan-{project}")
+    } else {
+        project.to_owned()
+    }
 }
 
 fn project_query(key: &str) -> String {
@@ -432,9 +436,30 @@ pub fn ready(app: &AppHandle, label: &str, by: &str) {
         return;
     }
     let passive = notch::NOTCH.lock().unwrap().passive;
-    let _ = window.show();
-    if !passive && !label.starts_with("ws-plan-") {
-        let _ = window.set_focus();
+    if label.starts_with("ws-plan-") {
+        // “The workspace”: showing the second screen preserves the terminal's keyboard.
+        // The ordinary show operation can make a window key even without a set_focus call.
+        #[cfg(target_os = "macos")]
+        if let Ok(ptr) = window.ns_window() {
+            let ptr = ptr as usize;
+            let _ = window.run_on_main_thread(move || {
+                if passive {
+                    crate::native::order_back(ptr);
+                } else {
+                    crate::native::order_front(ptr);
+                }
+            });
+        }
+        #[cfg(windows)]
+        if let Ok(hwnd) = window.hwnd() {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+            unsafe { ShowWindow(hwnd.0, SW_SHOWNOACTIVATE) };
+        }
+    } else {
+        let _ = window.show();
+        if !passive {
+            let _ = window.set_focus();
+        }
     }
     println!("{}", json!({"event": "window", "label": label, "ms": crate::since_start(), "by": by}));
     if label.starts_with(PREFIX) {

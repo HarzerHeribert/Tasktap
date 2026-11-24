@@ -11,7 +11,7 @@ import { editKey, newKey, planFor, write } from './plan-reader.ts';
 import './project.css';
 
 type Power = 'Change' | 'Point' | 'Decide' | 'Try';
-type Editor = { power: Power; original: PlanElement; fresh: boolean; rev: number; name: string; text: string };
+type Editor = { proposal?: string; power: Power; original: PlanElement; fresh: boolean; rev: number; name: string; text: string };
 type Undo = { inverse: PlanEdit; rev: number };
 const undoByProject = new Map<string, Undo>();
 const names: Record<ElementBody['kind'], string> = { purpose: 'purpose', part: 'part', question: 'question', decision: 'decision', step: 'step', state: 'state', look: 'look', package: 'package' };
@@ -62,7 +62,8 @@ export function ProjectPage({ project }: { project: string }) {
     : <div class="plan-skeleton" role="status" aria-label="Reading project plan" />}</article></div>;
   const elements = page.items.map((i) => i.element);
   const get = (key: string) => elements.find((e) => e.key === key);
-  const part = get(partKey);
+  const proposedPart = page.proposals.find((p) => p.edit.kind === 'write' && p.edit.element.key === partKey);
+  const part = get(partKey) ?? (proposedPart?.edit.kind === 'write' ? proposedPart.edit.element : undefined);
   const begin = (power: Power, original: PlanElement, fresh = false) => {
     say('');
     select(original.key);
@@ -81,15 +82,17 @@ export function ProjectPage({ project }: { project: string }) {
     let name = form.name.trim();
     const text = form.text.trim();
     if (power === 'Point' || power === 'Decide') {
-      body = power === 'Point' ? { kind: 'question', at: original.key, answers: [] } : { kind: 'decision', at: original.key };
+      body = power === 'Point' ? { kind: 'question', at: original.key, answers: [] } :
+        { kind: 'decision', at: original.body.kind === 'question' ? original.body.at : original.key };
       name = text;
     }
     if (!text || !name) throw new Error(!text ? 'The sentence is empty.' : 'The name is empty.');
-    const fresh = form.fresh || power === 'Point' || power === 'Decide';
+    const fresh = form.fresh || power === 'Point' || (power === 'Decide' && original.body.kind !== 'question');
     const key = fresh ? keyFor(page, body, name) : original.key;
     const element = { key, body, name, text, pictures: fresh ? [] : original.pictures };
     const args = { project_id: project, if_rev: form.rev, edit: write(element) };
-    if (power === 'Try') await call('plan.propose', args);
+    if (form.proposal) await call('plan.amend', { project_id: project, proposal: form.proposal, if_rev: form.rev, name, text });
+    else if (power === 'Try') await call('plan.propose', args);
     else remember(key, (await call('plan.change', args)).rev);
     edit(null);
     select(key);
@@ -102,19 +105,23 @@ export function ProjectPage({ project }: { project: string }) {
     </div>;
   }
   function row(e: PlanElement) {
+    if (e.key === partKey && !get(partKey)) return null;
     const agreement = page!.items.find((i) => i.element.key === e.key)?.agreement;
     const current = selected === e.key;
+    const partHeading = part?.key === e.key;
     const pinned = e.body.kind === 'question' && records.questions.get(e.key.replace(/^open\//, ''));
     return <div key={e.key} data-element={e.key} class={'plan-row' + (reader.changing.has(e.key) || busy === e.key ? ' changing' : '')}>
       <button type="button" class="plan-line" aria-expanded={current} onClick={() => { select(current ? '' : e.key); edit(null); }}>
-        {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : <strong>{e.name}</strong>}
+        {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : partHeading ? <span>{e.text}</span> : <strong>{e.name}</strong>}
         {agreement && agreement !== 'unagreed' && <span class="plan-status">{agreement === 'agreed' ? 'Agreed' : 'Agreement changed'}</span>}
       </button>
       {(current || !!part || look) && <>
-        {e.body.kind !== 'purpose' && e.text !== e.name && <p>{e.text}</p>}
+        {!partHeading && e.body.kind !== 'purpose' && e.text !== e.name && <p>{e.text}</p>}
         {e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
         {e.body.kind === 'package' && <PackageFields body={e.body} />}
         <Pictures pictures={e.pictures} />
+        {e.body.kind === 'question' && !pinned && <div class="plan-actions">{e.body.answers.map((answer) =>
+          <button type="button" class="btn" key={answer} onClick={() => save({ power: 'Decide', original: e, name: e.name, text: answer, fresh: false, rev: page!.rev })}>{answer}</button>)}</div>}
         {pinned && pinned.state === 'open' && <Ask q={pinned} size="pane" who={agentName(records.sessions.get(pinned.session_id ?? '')?.agent)} />}
       </>}
       {current && controls(e)}
@@ -135,7 +142,11 @@ export function ProjectPage({ project }: { project: string }) {
       <strong>{wanted.kind === 'write' ? wanted.element.name : wanted.kind === 'remove' ? 'Remove ' + (target?.name ?? key) : target?.name ?? key}</strong>
       {wanted.kind === 'write' && <><p>{wanted.element.text}</p><Pictures pictures={wanted.element.pictures} /></>}
       {wanted.kind === 'picture' && <Pictures pictures={[wanted.picture]} />}
-      <div class="plan-actions"><button class="key" disabled={!!busy} onClick={() => review(true)}>Take</button><button class="btn" disabled={!!busy} onClick={() => review(false)}>Leave</button></div>
+      {wanted.kind === 'write' && wanted.element.body.kind === 'part' && !part &&
+        <button type="button" class="btn" onClick={() => { openPart(key); edit(null); }}>Open part</button>}
+      <div class="plan-actions"><button class="key" disabled={!!busy} onClick={() => review(true)}>Take</button><button class="btn" disabled={!!busy} onClick={() => review(false)}>Leave</button>
+        {wanted.kind === 'write' && <button class="btn" onClick={() => edit({ power: 'Change', original: wanted.element, name: wanted.element.name, text: wanted.element.text,
+          rev: page.rev, fresh: false, proposal: p.id })}>Change proposal</button>}</div>
     </div>;
   };
   const of = (kind: ElementBody['kind']) => elements.filter((e) => e.body.kind === kind);
@@ -143,7 +154,11 @@ export function ProjectPage({ project }: { project: string }) {
   const looks = of('look').filter((e) => !parentOf(e));
   const undo = undoByProject.get(project);
   const back = () => { openPart(''); openLook(false); select(''); edit(null); };
-  return <div class="project-page" role="tabpanel" aria-label="Project"><article>
+  return <div class="project-page" role="tabpanel" aria-label="Project" onMouseDown={(e) => {
+    // A pointer can review the plan beside a shell without ending typing there.
+    // Tab still reaches every control, and starting an edit focuses its field.
+    if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
+  }}><article>
     {issue && <p role="alert">{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</p>}
     {part ? <Part key={part.key} part={part} page={page} back={back} row={row} proposal={proposal} add={add} /> : look ? <>
       <button type="button" class="btn" onClick={back}>‹ Project</button><h1>Look</h1>{looks.map(row)}{add({ kind: 'look', at: null, tokens: null })}
@@ -151,7 +166,7 @@ export function ProjectPage({ project }: { project: string }) {
       <Group name="Purpose">{of('purpose').map(row)}{!of('purpose').length && add({ kind: 'purpose' })}{proposals('purpose').map(proposal)}</Group>
       <Group name="Parts" count={of('part').length} action={add({ kind: 'part' })}><div class="plan-parts">
         {of('part').map((e) => <button type="button" key={e.key} data-part={e.key} class={'part-card' + (reader.changing.has(e.key) ? ' changing' : '')} onClick={() => { openPart(e.key); select(''); edit(null); }}>
-          <strong>{e.name}</strong><span>{e.text}</span></button>)}{proposals('part').map(proposal)}</div></Group>
+          <strong>{e.name}</strong>{page.items.find((i) => i.element.key === e.key)?.agreement === 'changed' && <span class="plan-status">Agreement changed</span>}<span>{e.text}</span></button>)}{proposals('part').map(proposal)}</div></Group>
       <Group name="Look"><button type="button" class="plan-look" onClick={() => openLook(true)}><I n="view" /><strong>{looks.map((e) => e.name).join(', ') || 'Project look'}</strong><I n="chev" /></button>{proposals('look').map(proposal)}</Group>
       <Group name="Open questions" count={of('question').length} action={add({ kind: 'question', at: 'purpose', answers: [] })}>{of('question').map(row)}{proposals('question').map(proposal)}</Group>
       <Group name="Decided" count={of('decision').length} action={add({ kind: 'decision', at: null })}>{of('decision').map(row)}{proposals('decision').map(proposal)}</Group>
@@ -165,7 +180,13 @@ export function ProjectPage({ project }: { project: string }) {
       {editor.rev !== page.rev && <p role="status">The plan changed. Review the current element before saving.
         <button type="button" class="btn" onClick={() => edit({ ...editor, rev: page.rev, original: get(editor.original.key) ?? editor.original })}>Use this revision</button></p>}
       <div class="plan-actions"><button class="key" disabled={!!busy || editor.rev !== page.rev}>{editor.power === 'Try' ? 'Propose draft' : editor.power === 'Point' ? 'Pin' : 'Save'}</button>
-        <button class="btn" type="button" onClick={() => edit(null)}>Cancel</button></div>
+        <button class="btn" type="button" onClick={() => edit(null)}>Cancel</button>
+        {editor.power === 'Change' && !editor.fresh && !editor.proposal && <button class="btn" type="button" disabled={!!busy || editor.rev !== page.rev}
+          onClick={() => run(editor.original.key, async () => {
+            const key = editor.original.key;
+            const result = await call('plan.change', { project_id: project, if_rev: editor.rev, edit: { kind: 'remove', at: key } });
+            remember(key, result.rev); edit(null); select('');
+          })}>Remove {names[editor.original.body.kind]}</button>}</div>
     </form>}
     {undo?.rev === page.rev && <button class="btn plan-back" type="button" onClick={() => run(editKey(undo.inverse), async () => {
       await call('plan.change', { project_id: project, if_rev: page.rev, edit: undo.inverse }); undoByProject.delete(project);

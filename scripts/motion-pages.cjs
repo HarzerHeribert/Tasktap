@@ -84,6 +84,14 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   const answer = (call) => {
     const { id, name, args } = call;
     calls.push(name);
+    if (/^plan\.|^settings\.project$|^helper\.draft$/.test(name)) {
+      if (window.__projectFixture) return void window.__projectFixture(name, args).then((v) => reply(id, v),
+        (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: String(e) } }));
+      if (name === 'plan.read' && args.since != null) return;
+      if (name === 'plan.read') return reply(id, { project_id: args.project_id, rev: 1, items: [], proposals: [], next: null });
+      if (name === 'settings.project') return reply(id, args.set || { plan_in_git: true, agents_md: true });
+      if (name === 'helper.draft') return reply(id, null);
+    }
     if (name === 'put') puts.push(args);
     // A core of 2.0.0 (`earlier`), as an update leaves it running: what it does not know it refuses, as it refuses it.
     const old = welcome.earlier;
@@ -670,12 +678,13 @@ function findCore() {
   return FIND;
 }
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0';
-async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, query = '', earlier = false }) {
+async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, projectFixture, query = '', earlier = false }) {
   if (earlier) records = asEarlier(records);
   const size = viewport || (label === 'notch' ? { width: 560, height: 520 } : { width: Number(process.env.WIDTH) || 1180, height: 760 });
   if (TEXT !== 'default' && !(records.prefs || []).some((p) => p.id === 'text_size')) records = { ...records, prefs: [...(records.prefs || []), { id: 'text_size', value: TEXT, rev: 1 }] };
   const context = await browser.newContext({ viewport: size, deviceScaleFactor: dpr, ...(video ? { recordVideo: video } : {}), ...(permissions ? { permissions } : {}), ...(system === 'windows' ? { userAgent: WINDOWS } : {}) });
   const page = await context.newPage();
+  if (projectFixture) await page.exposeFunction('__projectFixture', projectFixture);
   // CPU_THROTTLE: the page runs that many times slower, through Chromium's own protocol (a slow machine).
   if (Number(process.env.CPU_THROTTLE) > 1 && browser.browserType().name() === 'chromium')
     await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CPU_THROTTLE) });

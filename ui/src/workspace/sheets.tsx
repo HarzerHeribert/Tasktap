@@ -183,10 +183,10 @@ function Picker() {
       {error && <p role="alert">{error}</p>}
     </Frame>
   ) : (
-    <Frame title="New project" choices={[
-      { k: '1', label: 'Open a folder…', do: () => void pickFolder() },
-      { k: '2', label: newProjectRow().name, do: () => create(true) },
-    ]} acts={[cancel]} />
+    <Frame title="New project" acts={[
+      { k: '↩', label: 'Open a folder…', kind: 'primary', do: () => void pickFolder() },
+      { k: 'C', label: newProjectRow().name, do: () => create(true) }, cancel,
+    ]} />
   );
 }
 

@@ -28,10 +28,10 @@ function OptionsFor({ project }: { project: string }) {
     finally { pending.current = false; wait(false); }
   };
   return <>
-    {options && <fieldset disabled={busy}>
+    {options && <div class="project-settings" aria-busy={busy}>
       <Row name="Keep the plan in git" hint="Git can track this project’s plan files."><Switch name="Keep the plan in git" on={options.plan_in_git} set={(on) => change('plan_in_git', on)} /></Row>
       <Row name="Write AGENTS.md" hint="Tasktap updates its project block when the purpose or parts change."><Switch name="Write AGENTS.md" on={options.agents_md} set={(on) => change('agents_md', on)} /></Row>
-    </fieldset>}
+    </div>}
     {error && <p role="alert">{error} <button class="btn" onClick={() => { say(''); retry(attempt + 1); }}>Read settings again</button></p>}
   </>;
 }

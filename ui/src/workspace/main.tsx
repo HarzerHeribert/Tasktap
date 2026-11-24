@@ -36,7 +36,7 @@ import { burst, echo } from './measure.ts';
 import { choose, shown as menu } from './menu.ts';
 import {
   LOOSE, agentName, answerKey, applyOut, askGlobalKeys, call, client, closeTab, copy, core, current, details, dismiss, fail, focus, focusSession, heardWhere, layout, loadTerms, newTerminal, onRedraw,
-  open, openQuestions, page, paste, planWindow, popOut, switchProject, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, watchHeld, textSize, textSizeBy, title, ui, where,
+  open, openQuestions, page, paste, planWindow, popOut, switchProject, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, showTerminals, watchHeld, textSize, textSizeBy, title, ui, where,
 } from './model.ts';
 import type { Where } from '../client.ts';
 import { SECTIONS, shown } from './settings.tsx';
@@ -399,7 +399,7 @@ function arrive(at: string) {
   // A task a model was torn about waits on Home's decision line: its keys are the empty field's.
   else if (at.startsWith('thought:')) (ui.sheet && dismiss(), show('home'), (page.focus = '#capture-input'), redraw());
   else if (at.startsWith('capture:')) captureKey();
-  else if (records.projects.has(at)) show(at);
+  else if (records.projects.has(at)) showTerminals(at);
   else focusSession(at);
 }
 /** What the window shows, for the host's rule of where Tasktap shows itself: Home with no sheet over it, the New Task
@@ -407,9 +407,9 @@ function arrive(at: string) {
  *  to the host when it changes; the reply is where Tasktap is. */
 let told = '';
 function tellShows(project: string | null) {
-  const shows = ui.sheet ? (ui.sheet.kind === 'capture' ? 'new-task' : 'elsewhere') : ui.view === 'home' && !welcome.on ? 'home' : project ? 'terminals' : 'elsewhere';
+  const shows = ui.sheet ? (ui.sheet.kind === 'capture' ? 'new-task' : 'elsewhere') : ui.view === 'home' && !welcome.on ? 'home' : project && !planWindow ? 'terminals' : 'elsewhere';
   const terminals = shows === 'terminals' && project
-    ? L.panes(layout(project)).flatMap((p) => (!planWindow && p.active && p.active !== L.PROJECT ? [sessionOf(p.active)?.id ?? p.active] : []))
+    ? L.panes(layout(project)).flatMap((p) => (p.active && p.active !== L.PROJECT ? [sessionOf(p.active)?.id ?? p.active] : []))
     : [];
   const said = [shows, ...terminals].join(' ');
   if (said === told) return;

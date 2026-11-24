@@ -122,6 +122,15 @@ async function main() {
     };
     const button = (name, scope = page) => scope.getByRole('button', { name, exact: true });
     const pressed = async (key) => page.keyboard.press((await page.evaluate(() => /Mac/.test(navigator.userAgent)) ? 'Meta+' : 'Control+Shift+') + key);
+    const group = page.locator(`[data-workspace="${id}"]`);
+    const needs = await group.locator('.srow .row[data-s="asks"]').count();
+    assert.ok(needs > 0);
+    await group.locator('.fold').click();
+    assert.equal(await group.locator('.cnt').innerText(), String(needs));
+    assert.equal(await group.locator('.srow').count(), 0);
+    await group.locator('.fold').click();
+    assert.equal(await page.locator('.tree > :last-child .name .lbl').textContent(), 'Scratch');
+    assert.equal(await page.locator('.tree > :nth-last-child(2)').textContent(), 'New project');
     await page.locator(`[data-workspace="${id}"] .name`).click();
     const projectTab = page.getByRole('tab', { name: 'Project', exact: true });
     assert.equal(await page.locator('.tab').first().getAttribute('data-id'), 'project');
@@ -131,6 +140,16 @@ async function main() {
     await page.getByText(purpose, { exact: true }).waitFor();
     assert.equal(await page.locator('[data-part]').count(), 7);
     assert.equal(await page.locator('[data-element^="open/"]').count(), 5);
+    await pressed('u');
+    await page.waitForFunction(() => document.activeElement?.closest('.xterm'));
+    const purposeFile = path.join(folder, 'purpose.md'), originalPurpose = fs.readFileSync(purposeFile, 'utf8');
+    fs.writeFileSync(purposeFile, originalPurpose.replace(purpose, 'Purpose changed in an editor.'));
+    await page.getByLabel('Plan changed', { exact: true }).waitFor();
+    assert.ok(await page.evaluate(() => !!document.activeElement?.closest('.xterm')));
+    await pressed('u');
+    await page.getByText('Purpose changed in an editor.', { exact: true }).waitFor();
+    fs.writeFileSync(purposeFile, originalPurpose);
+    await page.getByText(purpose, { exact: true }).waitFor();
     await picture('project', resting);
     await resting.context().close();
     await page.locator('[data-part="part/core"]').click();
@@ -157,16 +176,21 @@ async function main() {
     await page.locator('[data-element="purpose"] .plan-line').click();
     await button('Change').click();
     await page.getByLabel('Sentence', { exact: true }).fill('A plan edited in the Project tab.');
+    fs.writeFileSync(purposeFile, originalPurpose.replace(purpose, 'A newer sentence from another editor.'));
+    await button('Use this revision').waitFor();
+    assert.equal(await button('Save').isDisabled(), true);
+    assert.equal(await page.getByLabel('Sentence', { exact: true }).inputValue(), 'A plan edited in the Project tab.');
+    await button('Use this revision').click();
     await button('Save').click();
     await page.locator('.purpose').getByText('A plan edited in the Project tab.', { exact: true }).waitFor();
     assert.match(fs.readFileSync(path.join(folder, 'purpose.md'), 'utf8'), /edited in the Project tab/);
     await button('Go back').click();
-    await page.getByText(purpose, { exact: true }).waitFor();
+    await page.getByText('A newer sentence from another editor.', { exact: true }).waitFor();
     await button('Try').click();
     await page.getByLabel('Sentence', { exact: true }).fill('A draft for discussion.');
     await button('Propose draft').click();
     await page.locator('.plan-proposal').getByText('A draft for discussion.').waitFor();
-    assert.ok(fs.readFileSync(path.join(folder, 'purpose.md'), 'utf8').includes(purpose));
+    assert.ok(fs.readFileSync(purposeFile, 'utf8').includes('A newer sentence from another editor.'));
     await button('Leave').click();
     for (const [power, label, action] of [['Point','Question or mark','Pin'], ['Decide','Decision','Save']]) {
       await page.locator('[data-element="purpose"] .plan-line').evaluate((el) => { if (el.getAttribute('aria-expanded') === 'false') el.click(); });
@@ -256,6 +280,13 @@ async function nativeWindows() {
     assert.equal(await app.ask(label, `new URLSearchParams(location.search).get('project')`), project);
     assert.equal(await app.ask(label, `new URLSearchParams(location.search).get('tab')`), 'project');
     assert.equal(await app.ask(label, `document.querySelectorAll('.xterm,.side').length`), 0);
+    const first = await ask('__ws.current().id');
+    await ask(`(__ws.command('new-terminal'), true)`);
+    await until(`__ws.current().id !== '${first}' && !!__ws.engines.get(__ws.current().id)?.attached`);
+    const last = await ask('__ws.current().id');
+    await app.ask(label, `(__ws.command('project-tab'), true)`);
+    const returned = await app.until('workspace', `__ws.current().id === '${last}' && document.activeElement === __ws.engines.get('${last}').term.textarea`, 'true');
+    assert.ok(returned, JSON.stringify(await ask(`({expected:'${last}', current:__ws.current(), field:document.activeElement?.className, focused:[...__ws.engines].filter(([,e])=>e.term.textarea===document.activeElement).map(([id])=>id)})`)));
     app.send('eval ' + label + ' __ws.call("host.window",{do:"close"})');
     await until(`!!document.querySelector('.tab[data-id="project"]') && !!document.activeElement.closest('.xterm')`);
     await ask(`(__ws.command('open-workspace'), true)`);
@@ -267,7 +298,7 @@ async function nativeWindows() {
     app.send('click workspace .sheet .sh-f .key');
     await until(`__ws.records.projects.get(__ws.ui.view)?.name === 'Fresh' && !!document.querySelector('.tab[data-id="project"]')`);
     assert.ok(fs.statSync(path.join(app.project, 'Fresh')).isDirectory());
-    console.log('Native host passed: opened folder, one terminal kept its keyboard, detached Project window closed and folded back, created folder opened on Project.');
+    console.log('Native host passed: opened folder, switched to the last terminal from the detached Project window, folded it back with terminal focus, created folder opened on Project.');
   } finally { await app.quit(); }
 }
 (process.argv.includes('--native') ? nativeWindows() : main()).catch((e) => { console.error(e); process.exitCode = 1; });

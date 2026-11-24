@@ -273,13 +273,21 @@ function terminalTab(project: string) {
   return candidates.find((id): id is string => !!id && id !== L.PROJECT && !records.previews.has(id) && !!L.paneOf(l, id));
 }
 export function showTerminals(project: string) {
+  if (ui.out.has(project)) return void call('host.window', { do: 'front', project, at: project }).catch(fail);
   const id = running(project).length || project === LOOSE ? terminalTab(project) : L.paneOf(layout(project), L.PROJECT) ? L.PROJECT : undefined;
-  if (!ui.out.has(project) && id) setLayout(project, L.open(layout(project), id));
+  if (id) {
+    setLayout(project, L.open(layout(project), id));
+    const pane = L.paneOf(layout(project), id);
+    // “The workspace”: restore the caret when this pane is drawn, including
+    // when its WebKit window is coming back before its next animation frame.
+    if (pane && id !== L.PROJECT) page.focus = `.pane[data-pane="${CSS.escape(pane.id)}"] .term:not([hidden]) .xterm-helper-textarea`;
+  }
   show(project);
 }
 export function switchProject(project: string) {
   if (records.projects.get(project)?.kind !== 'folder') return;
-  if (planWindow) return void call('host.show', { surface: 'workspace', at: terminalTab(project) ?? project }).catch(fail);
+  // The window with the terminals knows which one the person used last.
+  if (planWindow) return void call('host.show', { surface: 'workspace', at: project }).catch(fail);
   if (ui.plansOut.has(project)) return void call('host.window', { do: 'front', project, tab: 'project' }).catch(fail);
   const terminal = terminalTab(project);
   if (current()?.projectTab && terminal) {
@@ -537,7 +545,7 @@ export function applyOut(out: string[], back?: string | null) {
   if (planWindow) return;
   ui.plansOut = new Set(out.filter((id) => id.startsWith('plan-')).map((id) => id.slice(5)));
   out = out.filter((id) => !id.startsWith('plan-'));
-  ui.out = new Set(out);
+  ui.out = new Set(out.filter((p) => p !== ui.only));
   reconcile();
   if (ui.only) return redraw();
   for (const project of out) {

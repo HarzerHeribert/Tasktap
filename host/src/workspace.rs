@@ -165,13 +165,14 @@ pub fn show(app: &AppHandle, at: Option<&str>) -> tauri::Result<()> {
 fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
     let passive = notch::NOTCH.lock().unwrap().passive;
     if let Some(window) = app.get_webview_window(label) {
-        if let Some(at) = at {
-            app.emit_to(label, "ui", json!({"do": "focus", "at": at}))?;
-        }
         window.unminimize()?;
         window.show()?;
         if !passive {
             window.set_focus()?;
+        }
+        // “The workspace”: return the caret after the native window is in place.
+        if let Some(at) = at {
+            app.emit_to(label, "ui", json!({"do": "focus", "at": at}))?;
         }
         return Ok(());
     }

@@ -77,6 +77,9 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     let mut steps = Vec::new();
     let mut given = args.into_iter();
     while let Some(arg) = given.next() {
+        let arg = arg
+            .split_once("\n\nTask\n")
+            .map_or(arg.clone(), |(_, task)| task.to_owned());
         match arg.as_str() {
             "--hook" => hook = given.next().map(PathBuf::from),
             step if STEPS.contains(&step.split(':').next().unwrap_or_default()) => steps.push(arg),

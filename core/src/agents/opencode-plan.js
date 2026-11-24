@@ -1,0 +1,34 @@
+// OpenCode's server owns permission decisions and model requests. Install this part
+// on the run's standalone server so a shared server never gets a terminal's token.
+import { spawn } from "node:child_process";
+
+const TASKTAP = "@TASKTAP@";
+function answer(payload) {
+  return new Promise(resolve => {
+    const child = spawn(TASKTAP, ["hook", "opencode"], { stdio: ["pipe", "pipe", "ignore"] });
+    let text = "";
+    child.stdout.on("data", chunk => { text += chunk; });
+    child.on("error", () => resolve({}));
+    child.on("close", () => { try { resolve(JSON.parse(text)); } catch { resolve({}); } });
+    child.stdin.on("error", () => {});
+    child.stdin.end(JSON.stringify(payload));
+  });
+}
+
+export default {
+  id: "tasktap-plan",
+  async setup(ctx) {
+    await ctx.permission.hook("evaluate", async event => {
+      if (event.action !== "edit") return;
+      const reply = await answer({ type: "plan.write", cwd: ctx.location.directory, paths: event.resources });
+      if (reply.refuse) {
+        event.effect = "deny";
+        event.message = reply.refuse;
+      }
+    });
+    await ctx.session.hook("context", async event => {
+      const reply = await answer({ type: "plan.context" });
+      if (reply.context) event.system.push({ type: "text", text: reply.context });
+    });
+  },
+};

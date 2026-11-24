@@ -43,3 +43,371 @@ fn behaviour_round_trips_and_survives_restarting_the_core() {
         settings
     );
 }
+
+use common::{EXE, HOLD_MS, Scene};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::Write,
+    path::Path,
+    process::{Command, Stdio},
+};
+use tasktap_proto::{ChangedElement, FOLLOW_PLAN, PlanChanges, Rev, Secret, SessionState};
+
+fn hook(data: &Path, token: &Secret, agent: &str, payload: Value) -> Value {
+    let mut child = Command::new(EXE)
+        .args(["hook", agent])
+        .env_clear()
+        .env("HOME", data.join("home"))
+        .env("TASKTAP_SOCKET", data.join("core.sock"))
+        .env(
+            "TASKTAP_TOKEN",
+            serde_json::to_value(token).unwrap().as_str().unwrap(),
+        )
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(payload.to_string().as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    if out.stdout.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&out.stdout).unwrap()
+    }
+}
+
+fn batch(project_id: tasktap_proto::ProjectId, rev: u64, sentence: &str) -> PlanChanges {
+    PlanChanges {
+        project_id,
+        rev: Rev::new(rev).unwrap(),
+        changes: vec![ChangedElement {
+            at: "part/workspace".into(),
+            name: "Workspace".into(),
+            change: "Changed".into(),
+            sentence: sentence.into(),
+        }],
+    }
+}
+
+#[test]
+fn two_agents_hear_each_edit_once_and_a_waiting_agent_only_on_its_next_prompt() {
+    let mut s = Scene::new("tt-p3-hooks");
+    let (_, first, mut a) = s.launch("Change the window");
+    let (_, second, mut b) = s.launch("Change its keys");
+    let log = s.log();
+    let token = |id| &log.launched.iter().find(|l| l.session == id).unwrap().token;
+    let root = s.data.0.join("app");
+    let plan = root.join(".tasktap/project");
+    fs::create_dir_all(&plan).unwrap();
+    fs::write(plan.join("purpose.md"), "An agreed purpose.").unwrap();
+    let outside = s.project("elsewhere");
+    s.w.ok::<call::FixturePlanChanges>(&batch(outside, 1, "Other project."));
+    for (id, agent) in [(first, "claude"), (second, "codex")] {
+        let input = if agent == "claude" {
+            json!({"file_path":".tasktap/project/purpose.md"})
+        } else {
+            json!({"command":"*** Begin Patch\n*** Update File: src.txt\n*** Move to: .tasktap/project/purpose.md\n*** End Patch"})
+        };
+        let pre = json!({"cwd":root,"hook_event_name":"PreToolUse","tool_name":if agent=="claude"{"Edit"}else{"apply_patch"},"tool_input":input});
+        let denied = hook(&s.data.0, token(id), agent, pre);
+        assert_eq!(denied["hookSpecificOutput"]["permissionDecision"], "deny");
+        assert_eq!(
+            denied["hookSpecificOutput"]["permissionDecisionReason"],
+            tasktap_core::plan_runs::DIRECT_WRITE
+        );
+        for path in [
+            "src/new.rs",
+            ".tasktap/project-old/ok.md",
+            ".tasktap/project/../../ok.md",
+        ] {
+            let pre = json!({"cwd":root,"hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{"file_path":path}});
+            assert_eq!(
+                hook(&s.data.0, token(id), agent, pre),
+                Value::Null,
+                "{path}"
+            );
+        }
+        let read = json!({"cwd":root,"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":".tasktap/project/purpose.md"}});
+        assert_eq!(hook(&s.data.0, token(id), agent, read), Value::Null);
+    }
+    s.w.ok::<call::FixturePlanChanges>(&batch(s.project, 2, "The key switches tabs."));
+    s.w.ok::<call::FixturePlanChanges>(&batch(s.project, 3, "The key opens the picture."));
+    for (id, agent) in [(first, "claude"), (second, "codex")] {
+        let event = json!({"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"readme"}});
+        let told = hook(&s.data.0, token(id), agent, event.clone());
+        assert_eq!(
+            told["hookSpecificOutput"]["additionalContext"],
+            format!("Workspace: Changed The key opens the picture.\n{FOLLOW_PLAN}")
+        );
+        assert_eq!(hook(&s.data.0, token(id), agent, event), Value::Null);
+    }
+    a.finish("Done");
+    b.finish("Done");
+    s.w.sync();
+    let before = s.w.model.session(second).turn;
+    s.w.ok::<call::FixturePlanChanges>(&batch(s.project, 4, "Open the key list."));
+    assert_eq!(s.w.model.session(second).state, SessionState::Idle);
+    assert_eq!(s.w.model.session(second).turn, before);
+    let event = json!({"hook_event_name":"UserPromptSubmit","prompt":"Continue","turn_id":"new","prompt_id":"new"});
+    let told = hook(&s.data.0, token(second), "codex", event);
+    assert_eq!(
+        told["hookSpecificOutput"]["additionalContext"],
+        format!("Workspace: Changed Open the key list.\n{FOLLOW_PLAN}")
+    );
+    assert_eq!(
+        fs::read_to_string(plan.join("purpose.md")).unwrap(),
+        "An agreed purpose."
+    );
+}
+
+#[test]
+fn a_changed_file_the_agent_showed_holds_the_result_before_it_is_published() {
+    let mut s = Scene::new("tt-show");
+    let (thought, session, mut agent) = s.launch("Draw the workspace");
+    let token = s.log().launched[0].token.clone();
+    let cwd = s.data.0.join("app");
+    let file = cwd.join("example.svg");
+    fs::write(&file, "<svg/>").unwrap();
+    let outcome = agent.raw("preview.open", json!({"target":"example.svg","cwd":cwd}));
+    assert!(
+        matches!(outcome, tasktap_proto::Outcome::Ok(_)),
+        "{outcome:?}"
+    );
+    fs::write(&file, "<svg><circle/></svg>").unwrap();
+    let stop = json!({"hook_event_name":"Stop","last_assistant_message":"Done","turn_id":"draw"});
+    let held = hook(&s.data.0, &token, "codex", stop.clone());
+    assert_eq!(held["decision"], "block");
+    assert!(held["reason"].as_str().unwrap().contains("example.svg"));
+    s.w.sync();
+    assert_eq!(s.w.model.session(session).state, SessionState::Working);
+    assert!(s.w.model.results_of(thought).is_empty());
+    assert_eq!(hook(&s.data.0, &token, "codex", stop), Value::Null);
+    s.w.sync();
+    assert_eq!(s.w.model.session(session).state, SessionState::Idle);
+}
+
+#[test]
+fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
+    let mut s = Scene::real("tt-brief", "fixture");
+    let plan = s.data.0.join("app/.tasktap/project");
+    fs::create_dir_all(&plan).unwrap();
+    for (file, body) in [
+        (
+            "purpose.md",
+            include_str!("../../.tasktap/project/purpose.md"),
+        ),
+        ("parts.md", include_str!("../../.tasktap/project/parts.md")),
+        (
+            "decided.md",
+            include_str!("../../.tasktap/project/decided.md"),
+        ),
+    ] {
+        fs::write(plan.join(file), body).unwrap();
+    }
+    let mut settings =
+        s.w.ok::<call::SettingsBehaviour>(&SettingsValues { set: None });
+    let off = settings.sentences[2].text.clone();
+    settings.sentences[2].enabled = false;
+    settings.sentences.push(BriefSentence {
+        enabled: true,
+        text: "Record frame time.".into(),
+    });
+    s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
+        set: Some(settings),
+    });
+    let t = s.capture("Change the Notch");
+    s.tick(HOLD_MS);
+    s.w.until("the terminal gets the brief", |m| {
+        m.thought(t)
+            .session_id
+            .and_then(|id| m.session(id).terminal_id)
+            .is_some()
+    });
+    let terminal =
+        s.w.model
+            .session(s.w.model.thought(t).session_id.unwrap())
+            .terminal_id
+            .unwrap();
+    let prompt = s.w.model.terminals[&terminal].argv.last().unwrap();
+    for expected in [
+        "shared picture",
+        "The project lasts",
+        "The notch brings questions",
+        "Show first",
+        "tasktap project read",
+        "Record frame time.",
+    ] {
+        assert!(
+            prompt.contains(expected),
+            "{expected} missing from {prompt}"
+        );
+    }
+    assert!(!prompt.contains(&off));
+    assert!(!prompt.contains("Speech turns the words"));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_claude_and_codex_commands_receive_the_plan_only_inside_tasktap() {
+    use std::os::unix::fs::PermissionsExt;
+    for agent in ["claude", "codex"] {
+        let data = Folder::new("p3cli");
+        let bin = data.0.join("home/.local/bin");
+        fs::create_dir_all(&bin).unwrap();
+        let program = bin.join(agent);
+        // Replay the app-server trust probe. All regular invocations just wait for stdin.
+        let hooks =
+            include_str!("fixtures/agents/codex/hooks-list.json").replace("/tmp/tasktap", EXE);
+        fs::write(bin.join("hooks.json"), hooks).unwrap();
+        fs::write(&program, "#!/bin/sh\ncase \" $* \" in *' app-server '*) cat \"$(dirname \"$0\")/hooks.json\";; *) read -r line;; esac\n").unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        let home = data.0.join("home");
+        let own = home.join(if agent == "claude" {
+            ".claude/settings.json"
+        } else {
+            ".codex/config.toml"
+        });
+        fs::create_dir_all(own.parent().unwrap()).unwrap();
+        fs::write(&own, "Existing settings").unwrap();
+        let core = Core::start_env(&data.0, &[], &[("PATH", &common::path_with(&bin))]);
+        let mut s = Scene::on(core, data).running(agent);
+        let plan = s.data.0.join("app/.tasktap/project");
+        fs::create_dir_all(&plan).unwrap();
+        fs::write(plan.join("purpose.md"), "Make the work visible.").unwrap();
+        fs::write(plan.join("decided.md"),"## One terminal per worker\nKey: decision/terminal\n\nKeep each worker in its own terminal.").unwrap();
+        let t = s.capture("Review the work");
+        s.tick(HOLD_MS);
+        s.w.until("the native adapter starts its command", |m| {
+            m.thought(t)
+                .session_id
+                .and_then(|id| m.session(id).terminal_id)
+                .is_some()
+        });
+        let terminal =
+            s.w.model
+                .session(s.w.model.thought(t).session_id.unwrap())
+                .terminal_id
+                .unwrap();
+        let args = &s.w.model.terminals[&terminal].argv;
+        assert_eq!(Path::new(&args[0]), program);
+        let last = args.last().unwrap();
+        for expected in [
+            "Make the work visible.",
+            "Keep each worker in its own terminal.",
+            "Review the work",
+        ] {
+            assert!(last.contains(expected), "{agent}: {last}");
+        }
+        assert!(
+            args.iter()
+                .any(|arg| arg.contains(&format!("hook {agent}")))
+        );
+        assert_eq!(fs::read_to_string(&own).unwrap(), "Existing settings");
+    }
+}
+
+#[test]
+fn the_other_answering_hooks_refuse_in_their_native_format() {
+    let mut s = Scene::new("tt-plugins");
+    let (_, _, _agent) = s.launch("Read the plan");
+    let token = s.log().launched[0].token.clone();
+    let expected = tasktap_core::plan_runs::DIRECT_WRITE;
+    let file = ".tasktap/project/parts.md";
+    for (agent, input) in [
+        ("opencode", json!({"type":"plan.write","paths":[file]})),
+        (
+            "pi",
+            json!({"event":"tool_call","tool":"write","input":{"path":file}}),
+        ),
+        (
+            "cursor-agent",
+            json!({"hook_event_name":"preToolUse","tool_name":"Write","tool_input":{"file_path":file}}),
+        ),
+        (
+            "goose",
+            json!({"event":"PreToolUse","tool_name":"write","tool_input":{"path":file}}),
+        ),
+        (
+            "crush",
+            json!({"event":"PreToolUse","tool_name":"edit","tool_input":{"file_path":file}}),
+        ),
+    ] {
+        let denied = hook(&s.data.0, &token, agent, input);
+        match agent {
+            "cursor-agent" => {
+                assert_eq!(denied["permission"], "deny");
+                assert_eq!(denied["agent_message"], expected);
+            }
+            "crush" | "goose" => assert_eq!(denied["reason"], expected),
+            _ => assert_eq!(denied["refuse"], expected),
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_reporting_only_agent_receives_one_terminal_paste_while_working() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let data = Folder::new("p3line");
+    let bin = data.0.join("home/.local/bin");
+    fs::create_dir_all(&bin).unwrap();
+    symlink(EXE, bin.join("tasktap")).unwrap();
+    let program = bin.join("agy");
+    // Replay Antigravity's status command, then show what crosses the real terminal.
+    fs::write(
+        &program,
+        r#"#!/bin/sh
+stty -echo
+echo '{"agent_state":"idle"}' | tasktap hook agy
+echo '{"agent_state":"working","conversation_id":"temporary"}' | tasktap hook agy
+echo status-reported
+while IFS= read -r line; do
+    printf 'received:%s\n' "$line"
+done
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let core = Core::start_env(&data.0, &[], &[("PATH", &common::path_with(&bin))]);
+    let mut s = Scene::on(core, data).running("agy");
+    let thought = s.capture("Build the workspace");
+    s.tick(HOLD_MS);
+    s.w.until("the reporting agent starts", |m| {
+        m.thought(thought)
+            .session_id
+            .and_then(|id| m.session(id).terminal_id)
+            .is_some()
+    });
+    let id = s.w.model.thought(thought).session_id.unwrap();
+    let terminal = s.w.model.session(id).terminal_id.unwrap();
+    let mut screen = common::Screen::start(&s.core, terminal, None);
+    screen.until("status-reported");
+    s.w.sync();
+    assert_eq!(
+        s.w.model.session(id).state,
+        SessionState::Working,
+        "{}",
+        screen.text()
+    );
+    s.w.ok::<call::FixturePlanChanges>(&batch(s.project, 1, "Earlier sentence."));
+    s.w.ok::<call::FixturePlanChanges>(&batch(s.project, 2, "Use the updated key."));
+    screen.until("received:Follow the plan as changed.");
+    let received = screen.text();
+    assert!(
+        received.contains("Workspace: Changed Use the updated key."),
+        "{received}"
+    );
+    assert!(!received.contains("Earlier sentence."), "{received}");
+}

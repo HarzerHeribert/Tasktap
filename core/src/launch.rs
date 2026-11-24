@@ -50,7 +50,12 @@ pub struct Prepared {
 /// agent needs is run, off the core's thread (`Prepared::look`); `start`
 /// takes what they found. `allowed` is what the person lets agents do
 /// beyond their default (the `agent_options` preference).
-pub fn prepare(l: &Launch, data: &Path, allowed: &[String]) -> Result<Prepared, String> {
+pub fn prepare(
+    l: &Launch,
+    data: &Path,
+    allowed: &[String],
+    brief: &str,
+) -> Result<Prepared, String> {
     let agent =
         agents::find(&l.agent).ok_or_else(|| format!("this build cannot run {}", l.agent))?;
     // One the person removed: a follow-up to what it ran says so, and how
@@ -62,10 +67,11 @@ pub fn prepare(l: &Launch, data: &Path, allowed: &[String]) -> Result<Prepared, 
         crate::roles::program().map_err(|e| format!("Tasktap cannot find its own program: {e}"))?;
     let home = agents::home(data, agent);
     let command = agents::command(agent);
+    let prompt = format!("{brief}\n\nTask\n{}", l.prompt);
     let run = Run {
         session: l.session,
         cwd: Path::new(&l.cwd),
-        prompt: &l.prompt,
+        prompt: &prompt,
         words: l.words.as_deref(),
         model: l.model.as_deref(),
         effort: l.effort.as_deref(),
@@ -211,11 +217,17 @@ pub fn deliver(
                 "{name} runs one task at a time: send this again when it has ended"
             ))
         }
-        _ => match terminal::paste(core, t.id, &told(&s.agent, d)) {
-            None => Err(EXITED.into()),
-            Some(Err(why)) => Err(unwritten(why)),
-            Some(Ok(typing)) => Ok(typing),
-        },
+        _ => {
+            let mut text = told(&s.agent, d);
+            if let Some(line) = crate::plan_runs::line_for(core, s.id) {
+                text = format!("{line}\n\n{text}");
+            }
+            match terminal::paste(core, t.id, &text) {
+                None => Err(EXITED.into()),
+                Some(Err(why)) => Err(unwritten(why)),
+                Some(Ok(typing)) => Ok(crate::plan_runs::track_line(core, s.id, typing)),
+            }
+        }
     }
 }
 

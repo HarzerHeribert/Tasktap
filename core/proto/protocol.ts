@@ -1519,6 +1519,13 @@ key: string, name: string,
  */
 text: string, body: ElementBody, pictures: Array<PlanPicture>, };
 
+/**
+ * What an answering hook observed. The caller's token identifies the run and project.
+ */
+export type PlanHook = { "kind": "start" } | { "kind": "prompt" } | { "kind": "check_write", cwd: string | null, writes: Array<string>, } | { "kind": "tool", cwd: string | null, writes: Array<string>, } | { "kind": "stop" };
+
+export type PlanHookAnswer = { context: string | null, refuse: string | null, };
+
 export type PlanItem = { element: PlanElement, agreement: Agreement, };
 
 /**
@@ -2355,6 +2362,7 @@ export type Calls = {
   "project.add": { args: AddProject; result: ProjectId; access: "device" };
   "project.scan": { args: Empty; result: null; access: "device" };
   "project.close": { args: CloseProject; result: null; access: "device" };
+  "session.plan_hook": { args: PlanHook; result: PlanHookAnswer; access: "session" };
   "plan.read": { args: ReadPlan; result: PlanPage; access: "either" };
   "plan.change": { args: EditPlan; result: Revision; access: "device" };
   "plan.propose": { args: EditPlan; result: ProposalId; access: "either" };
@@ -2397,6 +2405,7 @@ export type Calls = {
   "host.notify": { args: HostNotify; result: null; access: "ability" };
   "fixture.stream": { args: FixtureStream; result: Opened; access: "device" };
   "fixture.script": { args: FixtureScript; result: FixtureLog; access: "device" };
+  "fixture.plan_changes": { args: PlanChanges; result: null; access: "device" };
   "fixture.clock": { args: FixtureClock; result: null; access: "device" };
   "fixture.records": { args: FixtureRecords; result: Revision; access: "device" };
 };

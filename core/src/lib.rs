@@ -21,6 +21,7 @@ mod launch;
 pub mod map;
 pub mod own;
 pub mod placings;
+pub mod plan_runs;
 pub mod preview;
 mod questions;
 mod records;

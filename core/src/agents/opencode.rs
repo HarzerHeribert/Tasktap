@@ -34,8 +34,7 @@
 //!
 //! A run the core starts has a server of its own (`--standalone`), which
 //! ends with its terminal: on the background service the interface uses
-//! otherwise, a turn goes on after its terminal is gone. An `opencode`
-//! typed by hand keeps the server the person chose.
+//! otherwise, a turn goes on after its terminal is gone. An adopted run also needs its own server for the session-scoped plan hook.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -184,7 +183,13 @@ impl Agent for OpenCode {
 
     fn files(&self, exe: &Path) -> Vec<(&'static str, String)> {
         let exe = Value::from(exe.to_string_lossy()).to_string();
-        vec![("plugin/tui.js", PLUGIN.replace("\"@TASKTAP@\"", &exe))]
+        vec![
+            ("plugin/tui.js", PLUGIN.replace("\"@TASKTAP@\"", &exe)),
+            (
+                "plan/server.js",
+                include_str!("opencode-plan.js").replace("\"@TASKTAP@\"", &exe),
+            ),
+        ]
     }
 
     /// The settings of its terminal interface for this run: the person's
@@ -192,7 +197,24 @@ impl Agent for OpenCode {
     fn environment(&self, _: &Path, home: &Path) -> Vec<(&'static str, String)> {
         let folder = home.join(FOLDER).to_string_lossy().into_owned();
         let settings = json!({ "plugins": [folder] });
-        vec![("OPENCODE_CLI_CONFIG_CONTENT", settings.to_string())]
+        let mut server = std::env::var("OPENCODE_CONFIG_CONTENT")
+            .ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .unwrap_or_else(|| json!({}));
+        if server.is_object() {
+            let plugins = server
+                .as_object_mut()
+                .unwrap()
+                .entry("plugins")
+                .or_insert_with(|| json!([]));
+            if let Some(plugins) = plugins.as_array_mut() {
+                plugins.push(json!(home.join("plan")));
+            }
+        }
+        vec![
+            ("OPENCODE_CLI_CONFIG_CONTENT", settings.to_string()),
+            ("OPENCODE_CONFIG_CONTENT", server.to_string()),
+        ]
     }
 
     /// The person's words after a rule, as Codex is told them.

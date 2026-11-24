@@ -68,6 +68,7 @@ const HOOKS: &[(&str, u32)] = &[
     ("sessionStart", 30),
     ("beforeSubmitPrompt", 30),
     ("preToolUse", 30),
+    ("postToolUse", 30),
     ("stop", 30),
 ];
 

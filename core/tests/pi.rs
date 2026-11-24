@@ -304,9 +304,8 @@ fn the_extension_is_a_file_of_tasktaps_own_that_runs_its_hook() {
     ] {
         assert!(text.contains(&format!("tell(\"{event}\"")), "{event}");
     }
-    for decides in ["block", "project_trust", "return {"] {
-        assert!(!text.contains(decides), "{decides}");
-    }
+    assert!(text.contains("return { block: true, reason: reply.refuse }"));
+    assert!(!text.contains("project_trust"));
     // Kept in Tasktap's folder for Pi, whole, and left alone when it is there.
     let data = Folder::new("pi-files");
     let home = agents::home(&data.0, pi());

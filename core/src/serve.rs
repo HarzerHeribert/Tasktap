@@ -79,6 +79,7 @@ pub struct Core {
     /// data folder (`Core::put_agents`).
     pub said: crate::agents::checks::ToKeep,
     pub terminals: crate::terminal::Terminals,
+    pub plan_runs: crate::plan_runs::Runs,
     /// The agents adopted by shims, each with the connection it belongs to.
     pub shims: crate::shim::Shims,
     /// The diffs `thought.changes` streams hold, counted to bound them.
@@ -120,6 +121,19 @@ impl Core {
     /// and is queued at once for the links subscribed to its collections.
     pub fn publish(&mut self, change: Option<Change>) {
         if let Some(mut change) = change {
+            for set in &change.sets {
+                if let tasktap_proto::Set::Sessions(rows) = set {
+                    for id in rows
+                        .put
+                        .iter()
+                        .filter(|s| s.state == tasktap_proto::SessionState::Ended)
+                        .map(|s| &s.id)
+                        .chain(&rows.del)
+                    {
+                        self.plan_runs.forget(*id);
+                    }
+                }
+            }
             self.memory.overlay(&mut change.sets);
             crate::records::publish(&self.links, change);
         }
@@ -206,6 +220,7 @@ async fn serve(opts: Options) -> io::Result<()> {
             looks: opts.detect,
             said: Default::default(),
             terminals,
+            plan_runs: Default::default(),
             shims: Default::default(),
             diffs: Default::default(),
             files: Default::default(),

@@ -269,6 +269,10 @@ fn observe(
         drop(link);
         return pass(real, args);
     }
+    // The server-side plan hook belongs to this run, including when adopted.
+    if agent.id() == "opencode" && !words.iter().any(|s| s == "--standalone") {
+        run.arg("--standalone");
+    }
     run.args(agent.attach(&exe, &home));
     run.envs(agent.environment(&exe, &home));
     // The check its hooks need, with the agent the shim found. One that
@@ -395,7 +399,7 @@ struct State {
     /// The agent has exited.
     ended: bool,
     /// The core is typing a follow-up.
-    held: bool,
+    held: usize,
     /// A follow-up was typed during the agent's run.
     typed: bool,
     /// The connection ended: nothing will be typed any more.
@@ -410,7 +414,7 @@ impl Hold {
     fn set(&self, hold: bool, tty: bool) -> Result<(), Error> {
         let mut s = self.state();
         if !hold {
-            s.held = false;
+            s.held = s.held.saturating_sub(1);
             self.changed.notify_all();
         } else if s.ended || tty && !sys::foreground() {
             return Err(Error::new(
@@ -418,14 +422,15 @@ impl Hold {
                 "the agent does not run in the foreground",
             ));
         } else {
-            (s.held, s.typed) = (true, true);
+            s.held += 1;
+            s.typed = true;
         }
         Ok(())
     }
 
     fn gone(&self) {
         let mut s = self.state();
-        (s.gone, s.held) = (true, false);
+        (s.gone, s.held) = (true, 0);
         self.changed.notify_all();
     }
 
@@ -435,10 +440,10 @@ impl Hold {
         let deadline = Instant::now() + WAIT;
         let mut s = self.state();
         s.ended = true;
-        if s.held && !s.gone {
+        if s.held > 0 && !s.gone {
             drain();
         }
-        while s.held && !s.gone {
+        while s.held > 0 && !s.gone {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 break;

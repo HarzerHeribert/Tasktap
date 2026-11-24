@@ -355,10 +355,12 @@ fn it_runs_with_a_server_of_its_own_and_its_plugin_named_by_a_variable() {
     // terminal interface loads, and runs this program's hook.
     let space = Path::new("/Applications/Task tap/it's \"tasktap\"");
     let files = agent.files(space);
-    let [(path, plugin)] = files.as_slice() else {
+    let [(path, plugin), (server_path, server)] = files.as_slice() else {
         panic!("one file: {files:?}");
     };
     assert_eq!(*path, "plugin/tui.js");
+    assert_eq!(*server_path, "plan/server.js");
+    assert!(server.contains("ctx.permission.hook"));
     assert!(plugin.contains(r#"const TASKTAP = "/Applications/Task tap/it's \"tasktap\"";"#));
     assert!(!plugin.contains("@TASKTAP@"));
     assert!(plugin.contains(r#"spawn(TASKTAP, ["hook", "opencode"]"#));
@@ -382,10 +384,12 @@ fn it_runs_with_a_server_of_its_own_and_its_plugin_named_by_a_variable() {
     // the person's own settings of its interface: nothing of theirs is
     // written.
     let env = agent.environment(exe, Path::new("/data dir/agents/opencode"));
-    let [(name, value)] = env.as_slice() else {
+    let [(name, value), (server_name, server_config)] = env.as_slice() else {
         panic!("one variable: {env:?}");
     };
     assert_eq!(*name, "OPENCODE_CLI_CONFIG_CONTENT");
+    assert_eq!(*server_name, "OPENCODE_CONFIG_CONTENT");
+    assert!(server_config.contains("plan"));
     let settings: Value = serde_json::from_str(value).unwrap();
     // As this system writes the path of a folder in it.
     let folder = Path::new("/data dir/agents/opencode").join("plugin");

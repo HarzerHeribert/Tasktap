@@ -155,7 +155,20 @@ fn handler(name: Name) -> Option<Handler> {
         Name::PlanAgree => not_built::<call::PlanAgree>,
         Name::PlanAsk => not_built::<call::PlanAsk>,
         Name::PicturePlace => not_built::<call::PicturePlace>,
-        Name::SessionPlanChanges => not_built::<call::SessionPlanChanges>,
+        Name::SessionPlanChanges => {
+            |cx, args| now::<call::SessionPlanChanges>(cx, args, crate::plan_runs::changes)
+        }
+        Name::SessionPlanHook => {
+            |cx, args| now::<call::SessionPlanHook>(cx, args, crate::plan_runs::answer)
+        }
+        #[cfg(feature = "fixtures")]
+        Name::FixturePlanChanges => |cx, args| {
+            now::<call::FixturePlanChanges>(cx, args, |cx, batch| {
+                crate::plan_runs::publish(cx.core, batch)
+            })
+        },
+        #[cfg(not(feature = "fixtures"))]
+        Name::FixturePlanChanges => return None,
         Name::PackageBuild => not_built::<call::PackageBuild>,
         Name::PackageResult => not_built::<call::PackageResult>,
         Name::RegistryRead => not_built::<call::RegistryRead>,
@@ -757,7 +770,13 @@ fn open_preview(cx: &mut Cx, args: tasktap_proto::OpenPreview) -> Option<Control
         let named = text(path.as_os_str()).zip(path.file_name().and_then(text));
         let (target, title) =
             named.ok_or_else(|| Error::new(Code::Invalid, "the file's path is not text"))?;
-        opened(core, terminal, (PreviewKind::File, target, title), by)
+        let result = opened(core, terminal, (PreviewKind::File, target, title), by)?;
+        if by == PreviewBy::Agent
+            && let Some(session) = effects::read(core, |tx| tx.terminal_session(terminal))?
+        {
+            let _ = crate::plan_runs::shown(core, session.id, &path);
+        }
+        Ok(result)
     })
 }
 

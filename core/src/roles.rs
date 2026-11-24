@@ -105,7 +105,7 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
         let Some((agent, args)) = args.split_first() else {
             return Err(usage("hook <agent>"));
         };
-        let agent = agents::find(agent)
+        let agent = agents::hook_adapter(agent)
             .ok_or_else(|| Fail(USAGE, format!("no agent is called {agent}")))?;
         // Its agent writes the payload and closes the pipe; one that does
         // not is bounded like everything else.
@@ -120,9 +120,35 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
             }
             Ok(_) => {}
         }
+        // A refusal and a held stop never become activity or a finished result.
+        // The core being unavailable cannot veto a tool ("How agents use the surface").
+        let mut connected = None;
+        if let Some(boundary) = agents::plan::boundary(agent.id(), args, &payload) {
+            let Ok(mut client) = session("hook", Vec::new()) else {
+                return Ok(());
+            };
+            let answer = client
+                .call::<call::SessionPlanHook>(&boundary.hook)
+                .ok()
+                .and_then(Result::ok);
+            if let Some(answer) = answer
+                && let Some(output) = boundary.output(agent.id(), &answer)
+            {
+                writeln!(io::stdout(), "{output}").map_err(|e| Fail(FAILED, e.to_string()))?;
+                if answer.refuse.is_some() || agent.id() == "goose" {
+                    return Ok(());
+                }
+            }
+            connected = Some(client);
+        }
+        let mut connect = || {
+            connected
+                .take()
+                .map_or_else(|| session("hook", Vec::new()), Ok)
+        };
         match agent.event(args, &payload).map_err(malformed)? {
             None => Ok(()),
-            Some(Heard::Event(event)) => report(&mut session("hook", Vec::new())?, &event),
+            Some(Heard::Event(event)) => report(&mut connect()?, &event),
             Some(Heard::Read { event, files, fill }) => {
                 // Its agent may still be writing the step the event is about.
                 let mut filled = None;
@@ -136,10 +162,10 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
                     }
                     std::thread::sleep(Duration::from_millis(125));
                 }
-                report(&mut session("hook", Vec::new())?, &filled.unwrap_or(event))
+                report(&mut connect()?, &filled.unwrap_or(event))
             }
             Some(Heard::Wait(ask)) => {
-                let mut c = session("hook", Vec::new())?;
+                let mut c = connect()?;
                 drop(bound);
                 let answer = waited(&mut c, &ask)?;
                 let reply = agent.reply(args, &payload, &answer);

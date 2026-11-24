@@ -12,7 +12,7 @@ const { serve, open, scene } = require('./motion-pages.cjs');
 
 const failures = [];
 const expect = (ok, what) => (console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`), ok || failures.push(what));
-const NEWER = ['route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
+const NEWER = ['settings.behaviour', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
 
 /** Opens the workspace on the normal scene, on a core of 2.0.0 (`earlier`) or of this build. */
 async function at(browser, url, earlier) {
@@ -38,6 +38,10 @@ async function run(browser, url, earlier) {
   await page.waitForTimeout(2500);
   const composing = await asked(page);
   expect(earlier ? !composing.length : composing.includes('route.guess'), `${of}: writing a task asks ${composing.join(', ') || 'nothing'} of the core`);
+  await settings(page, 'behaviour');
+  const behaviour = await page.getByRole('tab', { name: /Behaviour/ }).count();
+  const loaded = (await asked(page)).includes('settings.behaviour');
+  expect(earlier ? !behaviour && !loaded : behaviour && loaded, `${of}: Behaviour follows the calls the core offers`);
   // Settings › Placing: ChatGPT, the own model, the target while writing and the placing record.
   await settings(page, 'placing');
   const placing = await page.evaluate(() => ({ sign: !!document.querySelector('.settings .rank.sign:not(.mine)'), own: !!document.querySelector('.settings .rank.mine'), text: document.querySelector('.settings')?.textContent ?? '' }));

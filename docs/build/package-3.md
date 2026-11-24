@@ -48,4 +48,6 @@ Each live session has its own queue of accepted changes. An answering hook can p
 
 Run the native check from `core/` with `TASKTAP_TEST_CLAUDE="$(command -v claude)" TASKTAP_TEST_CODEX="$(command -v codex)" cargo test --test plan_runs native_clients -- --ignored`. It uses temporary homes and a loopback model.
 
-The Rust workspace passed formatting, Clippy with warnings denied and the full test suite on macOS (661 passed, 19 skipped by default). Cargo reports a future-compiler warning in the shell parser dependency, `conch-parser 0.1.1`. The window passed its type check, all 126 tests and its production build. Browser checks covered the Settings rows, their wording, compatibility with an earlier core and the rebuilt guide. The guide checker noted the existing site-picture stamp that package 9 owns.
+The Rust workspace passed formatting, Clippy with warnings denied and the full test suite on macOS (661 passed, 19 skipped by default). Cargo reports a future-compiler warning in the shell parser dependency, `conch-parser 0.1.1`. The window passed its type check, all 126 tests and its production build. Browser checks covered the Settings rows, their wording and alignment, compatibility with an earlier core and the rebuilt guide. The guide checker noted the existing site-picture stamp that package 9 owns.
+
+All changes are committed on `build/p3`. The working tree is clean. Both build target directories are absent.

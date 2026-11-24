@@ -11,6 +11,6 @@
   min-height: var(--ctl-h);
   field-sizing: content;
   padding-block: var(--sp1);
-  resize: vertical;
+  resize: none;
 }
 .behaviour-words { display: block; margin-top: var(--sp1); }

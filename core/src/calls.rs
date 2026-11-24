@@ -763,18 +763,31 @@ fn open_preview(cx: &mut Cx, args: tasktap_proto::OpenPreview) -> Option<Control
         Ok(roots) => roots,
         Err(e) => return Some(call::PreviewOpen::reply(cx.id, Err(e))),
     };
-    let look = move || crate::files::resolve(&target, Some(&cwd), &roots);
+    let shown_by = if by == PreviewBy::Agent {
+        match effects::read(cx.core, |tx| tx.terminal_session(terminal)) {
+            Ok(session) => session.map(|s| (s.id, s.turn)),
+            Err(error) => return Some(call::PreviewOpen::reply(cx.id, Err(error))),
+        }
+    } else {
+        None
+    };
+    let look = move || {
+        let path = crate::files::resolve(&target, Some(&cwd), &roots)?;
+        let fingerprint = shown_by.and_then(|_| crate::plan_runs::fingerprint(&path).ok());
+        Ok::<_, Error>((path, fingerprint))
+    };
     off_thread::<call::PreviewOpen, _>(cx, look, move |core, found| {
-        let path = found?;
+        let (path, fingerprint) = found?;
         let text = |path: &std::ffi::OsStr| path.to_str().map(str::to_owned);
         let named = text(path.as_os_str()).zip(path.file_name().and_then(text));
         let (target, title) =
             named.ok_or_else(|| Error::new(Code::Invalid, "the file's path is not text"))?;
         let result = opened(core, terminal, (PreviewKind::File, target, title), by)?;
-        if by == PreviewBy::Agent
-            && let Some(session) = effects::read(core, |tx| tx.terminal_session(terminal))?
+        if let (Some((id, turn)), Some(hash)) = (shown_by, fingerprint)
+            && effects::read(core, |tx| tx.terminal_session(terminal))?
+                .is_some_and(|s| s.id == id && s.turn == turn)
         {
-            let _ = crate::plan_runs::shown(core, session.id, &path);
+            crate::plan_runs::shown(core, id, &path, hash);
         }
         Ok(result)
     })

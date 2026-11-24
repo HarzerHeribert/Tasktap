@@ -270,7 +270,11 @@ fn observe(
         return pass(real, args);
     }
     // The server-side plan hook belongs to this run, including when adopted.
-    if agent.id() == "opencode" && !words.iter().any(|s| s == "--standalone") {
+    if agent.id() == "opencode"
+        && !words
+            .iter()
+            .any(|s| s == "--standalone" || s == "--server" || s.starts_with("--server="))
+    {
         run.arg("--standalone");
     }
     run.args(agent.attach(&exe, &home));

@@ -1,11 +1,28 @@
 //! Translate “How agents use the surface” at the tool boundary. Only structured writes
-//! have a known destination. A shell command remains the agent's ordinary tool call.
+//! have a known destination, including the patch command sent through a shell tool.
 use serde_json::{Value, json};
 use tasktap_proto::{PlanHook, PlanHookAnswer};
 
 pub struct Boundary {
     pub hook: PlanHook,
     name: String,
+}
+
+fn patch_paths(patch: &str) -> Vec<String> {
+    patch
+        .lines()
+        .filter_map(|line| {
+            [
+                "*** Add File: ",
+                "*** Delete File: ",
+                "*** Update File: ",
+                "*** Move to: ",
+            ]
+            .iter()
+            .find_map(|prefix| line.strip_prefix(prefix))
+        })
+        .map(|path| path.trim_end().to_owned())
+        .collect()
 }
 
 fn paths(tool: &str, input: &Value) -> Vec<String> {
@@ -16,20 +33,24 @@ fn paths(tool: &str, input: &Value) -> Vec<String> {
                 .or_else(|| input["command"].as_str())
                 .or_else(|| input["patchText"].as_str())
                 .unwrap_or("");
-            patch
-                .lines()
-                .filter_map(|line| {
-                    [
-                        "*** Add File: ",
-                        "*** Delete File: ",
-                        "*** Update File: ",
-                        "*** Move to: ",
-                    ]
-                    .iter()
-                    .find_map(|prefix| line.strip_prefix(prefix))
-                })
-                .map(|s| s.trim_end().to_string())
-                .collect()
+            patch_paths(patch)
+        }
+        "bash" | "exec_command" | "shell" | "run_shell_command" => {
+            // Codex can route the patch through exec_command, which reports as Bash.
+            // A quoted example read from a file is not a patch operation.
+            let command = input["command"]
+                .as_str()
+                .or_else(|| input["cmd"].as_str())
+                .unwrap_or("");
+            if command.lines().any(|line| {
+                line.trim_start()
+                    .strip_prefix("apply_patch")
+                    .is_some_and(|args| args.trim_start().starts_with("<<"))
+            }) {
+                patch_paths(command)
+            } else {
+                Vec::new()
+            }
         }
         "write" | "edit" | "multiedit" | "notebookedit" | "write_file" | "create" | "replace"
         | "strreplace" | "delete" | "delete_file" | "edit_notebook" => [
@@ -93,10 +114,15 @@ pub fn boundary(agent: &str, args: &[String], payload: &[u8]) -> Option<Boundary
                 "pi" => paths(p["tool"].as_str()?, &p["input"]),
                 _ => paths(p["tool_name"].as_str()?, &p["tool_input"]),
             };
-            let cwd = p["cwd"]
+            let mut cwd = p["cwd"]
                 .as_str()
                 .or_else(|| p["working_dir"].as_str())
-                .map(String::from);
+                .map(std::path::PathBuf::from);
+            // A shell tool can run its patch from a subfolder of the session.
+            if let Some(dir) = p["tool_input"]["workdir"].as_str() {
+                cwd = Some(cwd.unwrap_or_default().join(dir));
+            }
+            let cwd = cwd.map(|dir| dir.to_string_lossy().into_owned());
             if child || matches!(agent, "cursor-agent" | "opencode" | "copilot") {
                 if writes.is_empty() {
                     return None;

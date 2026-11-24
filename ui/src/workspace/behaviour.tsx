@@ -49,7 +49,7 @@ export function BehaviourPane() {
     <Row name={size}><Choice name={size} value={settings.unclear} all={[['just_do_it', 'Just do it'], ['do_it_and_note_it', 'Do it and note it'], ['show_first', 'Show first']]} set={unclear => save({ unclear })} /></Row>
     <Row name={send}><Choice name={send} value={settings.send_off} all={[['agents_never', 'Agents never'], ['agents_ask_you', 'Agents ask you'], ['agents_decide', 'Agents decide']]} set={send_off => save({ send_off })} /></Row>
     <Row name={leave}><Choice name={leave} value={settings.departure} all={[['finish_and_say_so', 'Finish and say so'], ['stop_and_wait', 'Stop and wait']]} set={departure => save({ departure })} /></Row>
-    <Row name={<>Told to every agent at its start<span class="v behaviour-words">{words} {words === 1 ? 'word' : 'words'} a run</span></>}>
+    <Row name={<span>Told to every agent at its start<span class="v behaviour-words">{words} {words === 1 ? 'word' : 'words'} a run</span></span>}>
       {settings.sentences.map((s, i) => <div class="behaviour-sentence" key={i}>
         <Switch name={s.text} on={s.enabled} set={enabled => edit(i, { enabled })} />
         <textarea class="text" rows={2} aria-label={`Start sentence ${i + 1}`} value={s.text}

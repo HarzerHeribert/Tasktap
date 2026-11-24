@@ -197,23 +197,21 @@ impl Agent for OpenCode {
     fn environment(&self, _: &Path, home: &Path) -> Vec<(&'static str, String)> {
         let folder = home.join(FOLDER).to_string_lossy().into_owned();
         let settings = json!({ "plugins": [folder] });
-        let mut server = std::env::var("OPENCODE_CONFIG_CONTENT")
-            .ok()
-            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-            .unwrap_or_else(|| json!({}));
-        if server.is_object() {
-            let plugins = server
-                .as_object_mut()
-                .unwrap()
+        let original = std::env::var("OPENCODE_CONFIG_CONTENT").unwrap_or_else(|_| "{}".into());
+        let server = (|| {
+            let mut config = serde_json::from_str::<Value>(&original).ok()?;
+            config
+                .as_object_mut()?
                 .entry("plugins")
-                .or_insert_with(|| json!([]));
-            if let Some(plugins) = plugins.as_array_mut() {
-                plugins.push(json!(home.join("plan")));
-            }
-        }
+                .or_insert_with(|| json!([]))
+                .as_array_mut()?
+                .push(json!(home.join("plan")));
+            Some(config.to_string())
+        })()
+        .unwrap_or(original);
         vec![
             ("OPENCODE_CLI_CONFIG_CONTENT", settings.to_string()),
-            ("OPENCODE_CONFIG_CONTENT", server.to_string()),
+            ("OPENCODE_CONFIG_CONTENT", server),
         ]
     }
 

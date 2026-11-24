@@ -113,17 +113,15 @@ pub fn brief(core: &mut Core, project: ProjectId, task: &str) -> Result<String, 
     let failed =
         |e: io::Error| Error::new(Code::Failed, format!("Cannot read the start brief: {e}"));
     let settings = behaviour::read(core.terminals.data()).map_err(failed)?;
-    let mut sections = vec![behaviour::instructions(&settings)];
+    let mut sections = Vec::new();
     if project.kind != ProjectKind::Scratch {
-        sections.splice(
-            0..0,
-            [
-                project_text(Path::new(&project.folder), task).map_err(failed)?,
-                LEVELS.into(),
-                COMMAND.into(),
-            ],
-        );
+        sections.push(project_text(Path::new(&project.folder), task).map_err(failed)?);
     }
+    sections.extend([
+        LEVELS.into(),
+        COMMAND.into(),
+        behaviour::instructions(&settings),
+    ]);
     Ok(sections
         .into_iter()
         .filter(|s| !s.is_empty())
@@ -308,7 +306,14 @@ fn resolved(path: &Path) -> PathBuf {
 
 fn in_plan(path: &Path, root: &Path) -> bool {
     let plan = root.join(".tasktap/project");
-    resolved(path).starts_with(resolved(&plan))
+    let plan = resolved(&plan);
+    // Editing through a link into the plan changes the target. Renaming a link
+    // inside the plan changes its directory entry even if its target is elsewhere.
+    resolved(path).starts_with(&plan)
+        || path.file_name().is_some()
+            && path
+                .parent()
+                .is_some_and(|dir| resolved(dir).starts_with(&plan))
 }
 
 pub fn answer(cx: &mut Cx, hook: PlanHook) -> Result<PlanHookAnswer, Error> {
@@ -353,7 +358,7 @@ pub fn answer(cx: &mut Cx, hook: PlanHook) -> Result<PlanHookAnswer, Error> {
     Ok(reply)
 }
 
-fn fingerprint(path: &Path) -> io::Result<[u8; 32]> {
+pub(crate) fn fingerprint(path: &Path) -> io::Result<[u8; 32]> {
     if !std::fs::metadata(path)?.is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -375,8 +380,7 @@ fn fingerprint(path: &Path) -> io::Result<[u8; 32]> {
 
 /// Remember the actual file the agent showed (a worker can show a file from its copy).
 /// A different final file is demonstrable locally. Visual judgments belong to fresh eyes.
-pub fn shown(core: &mut Core, id: SessionId, source: &Path) -> io::Result<()> {
-    let fingerprint = fingerprint(source)?;
+pub fn shown(core: &mut Core, id: SessionId, source: &Path, fingerprint: [u8; 32]) {
     let files = core.plan_runs.shown.entry(id).or_default();
     files.retain(|old| old.source != source);
     files.push(Shown {
@@ -384,7 +388,6 @@ pub fn shown(core: &mut Core, id: SessionId, source: &Path) -> io::Result<()> {
         fingerprint,
         reported: false,
     });
-    Ok(())
 }
 
 /// A requested correction holds the first stop. If the agent ends anyway, the result

@@ -127,6 +127,12 @@ fn two_agents_hear_each_edit_once_and_a_waiting_agent_only_on_its_next_prompt() 
             denied["hookSpecificOutput"]["permissionDecisionReason"],
             tasktap_core::plan_runs::DIRECT_WRITE
         );
+        let command = "apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: .tasktap/project/new.md\n+Text\n*** End Patch\nPATCH";
+        let bash = json!({"cwd":root,"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":command}});
+        assert_eq!(
+            hook(&s.data.0, token(id), agent, bash)["hookSpecificOutput"]["permissionDecisionReason"],
+            tasktap_core::plan_runs::DIRECT_WRITE
+        );
         for path in [
             "src/new.rs",
             ".tasktap/project-old/ok.md",
@@ -375,6 +381,13 @@ echo '{"agent_state":"working","conversation_id":"temporary"}' | tasktap hook ag
 echo status-reported
 while IFS= read -r line; do
     printf 'received:%s\n' "$line"
+    printf '%s\n' "$line" >>received.log
+    case "$line" in
+        *'Follow the plan as changed.'*)
+            echo '{"agent_state":"idle","conversation_id":"temporary","context_window":{"total_output_tokens":1}}' | tasktap hook agy ;;
+        'Carry on')
+            echo '{"agent_state":"working","conversation_id":"temporary","context_window":{"total_output_tokens":2}}' | tasktap hook agy ;;
+    esac
 done
 "#,
     )
@@ -410,4 +423,98 @@ done
         "{received}"
     );
     assert!(!received.contains("Earlier sentence."), "{received}");
+    s.w.until("the agent waits", |m| {
+        m.session(id).state == SessionState::Idle
+    });
+    let turn = s.w.model.session(id).turn;
+    s.w.ok::<call::FixturePlanChanges>(&batch(s.project, 3, "Use the spare key."));
+    std::thread::sleep(std::time::Duration::from_millis(2250));
+    s.w.sync();
+    assert_eq!(s.w.model.session(id).turn, turn);
+    assert!(
+        !fs::read_to_string(s.data.0.join("app/received.log"))
+            .unwrap()
+            .contains("spare key")
+    );
+    screen.line("Carry on");
+    screen.until("Workspace: Changed Use the spare key.");
+}
+
+/// Absolute paths select the installed CLIs. All of their files, environment, hooks and
+/// model traffic belong to the test. No agent subscription is used.
+#[cfg(unix)]
+#[test]
+#[ignore = "needs Claude Code, Codex, Python and a loopback socket"]
+fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
+    let mut s = Scene::new("p3native");
+    let root = s.data.0.canonicalize().unwrap();
+    let project = root.join("app");
+    for (agent, key) in [
+        ("claude", "TASKTAP_TEST_CLAUDE"),
+        ("codex", "TASKTAP_TEST_CODEX"),
+    ] {
+        let binary =
+            std::env::var_os(key).expect("set absolute paths to the two agent executables");
+        let (_, session, _agent) = s.launch("Change the plan");
+        let token = s
+            .log()
+            .launched
+            .into_iter()
+            .find(|l| l.session == session)
+            .unwrap()
+            .token;
+        let home = root.join(agent);
+        fs::create_dir_all(&home).unwrap();
+        let settings = root.join(format!("{agent}.json"));
+        let flags = tasktap_core::agents::find(agent)
+            .unwrap()
+            .attach(Path::new(EXE), &home);
+        let flags: Vec<_> = flags
+            .into_iter()
+            .map(|s| s.into_string().unwrap())
+            .collect();
+        fs::write(&settings, serde_json::to_vec(&flags).unwrap()).unwrap();
+        fs::remove_file(project.join(".tasktap/project/probe.md")).ok();
+        let mut child = Command::new("python3")
+            .arg(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/agents/plan-provider.py"),
+            )
+            .arg(agent)
+            .arg(binary)
+            .arg(&project)
+            .arg(settings)
+            .env_clear()
+            .env("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
+            .env("HOME", &home)
+            .env("TMPDIR", &root)
+            .env("XDG_CONFIG_HOME", home.join("config"))
+            .env("XDG_DATA_HOME", home.join("data"))
+            .env("XDG_CACHE_HOME", home.join("cache"))
+            .env("TASKTAP_SOCKET", root.join("core.sock"))
+            .env(
+                "TASKTAP_TOKEN",
+                serde_json::to_value(token).unwrap().as_str().unwrap(),
+            )
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        while !home.join("started").exists() && child.try_wait().unwrap().is_none() {
+            if std::time::Instant::now() >= deadline {
+                child.kill().unwrap();
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        s.w.ok::<call::FixturePlanChanges>(&batch(s.project, 2, "Use the updated key."));
+        fs::write(home.join("published"), "").unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert!(
+            result.status.success(),
+            "{agent}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
 }

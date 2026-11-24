@@ -1,0 +1,458 @@
+//! One request and successful reply per contract call. Keep the exact frames
+//! usable by another package as a stand-in (“Working in parallel”).
+
+use super::{answer, id, rev, round_trip, time};
+use std::fmt::Debug;
+use std::path::Path;
+use tasktap_proto::*;
+
+fn example<C: Call>(args: C::Args, result: C::Result, seen: &mut Vec<Name>)
+where
+    C::Args: PartialEq + Debug,
+    C::Result: PartialEq + Debug + Clone,
+{
+    let name = C::NAME.as_str();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples");
+    for (side, frame) in [
+        ("call", C::request(CallId(1), &args)),
+        ("reply", C::reply(CallId(1), Ok(result.clone()))),
+    ] {
+        let path = dir.join(format!("{side}-{name}.json"));
+        let bytes = super::encoded(&Frame::Control(frame));
+        let sample = [&bytes[HEADER..], b"\n"].concat();
+        if std::env::var_os("BLESS").is_some() && !path.exists() {
+            std::fs::write(&path, &sample).unwrap();
+        }
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            String::from_utf8(sample).unwrap(),
+            "{}",
+            path.display()
+        );
+    }
+    round_trip::<C>(args, result, seen);
+}
+
+pub fn calls(seen: &mut Vec<Name>) {
+    let project = id(2);
+    let part = "part/project-surface";
+    let picture = PlanPicture {
+        file: ".tasktap/project/scratch/agreement.svg".into(),
+        sentence: "The agent draws, the person points and both work from the agreed picture."
+            .into(),
+    };
+    let step = PlanElement {
+        key: "flow/project-surface/agree".into(),
+        name: "Agree".into(),
+        text: "The person takes the picture that each agent will build to.".into(),
+        body: ElementBody::Step { part: part.into() },
+        pictures: vec![picture.clone()],
+    };
+    let edit = PlanEdit::Write {
+        element: step.clone(),
+        after: Some("flow/project-surface/point".into()),
+    };
+    let proposal = PlanProposal {
+        id: id(15),
+        author: ProposalAuthor::Agent {
+            agent: "codex".into(),
+        },
+        edit: edit.clone(),
+    };
+    let package = PlanElement {
+        key: "package/the-contract".into(),
+        name: "The contract".into(),
+        text: "Four workers can start the first wave.".into(),
+        pictures: vec![],
+        body: ElementBody::Package {
+            part: "part/core".into(),
+            package: PackageFields {
+                not_handling: vec!["Running the project command".into()],
+                cleared_first: vec!["The two waves".into()],
+                pieces_to_reuse: vec!["The core call table".into()],
+                depends_on: vec![],
+                state: PackageState::Draft,
+            },
+        },
+    };
+    // Give the Project tab a useful first page while package 1 builds the reader.
+    let item = |key: &str, name: &str, text: &str, body| PlanItem {
+        element: PlanElement {
+            key: key.into(),
+            name: name.into(),
+            text: text.into(),
+            body,
+            pictures: vec![],
+        },
+        agreement: Agreement::Unagreed,
+    };
+    let mut items = vec![item(
+        "purpose",
+        "Purpose",
+        "Tasktap gives a person and their coding agents a shared picture of what to build.",
+        ElementBody::Purpose,
+    )];
+    for (key, name, text) in [
+        (
+            "core",
+            "Core",
+            "The service keeps the plan and runs agents.",
+        ),
+        (
+            "home",
+            "Home",
+            "Home shows what needs the person across projects.",
+        ),
+        ("notch", "Notch", "The notch shows questions and results."),
+        (
+            "project-surface",
+            "Project surface",
+            "The person and their agents agree on the plan.",
+        ),
+        ("site", "Site", "The public site carries the guide."),
+        (
+            "speech",
+            "Speech",
+            "Speech turns a task or reply into text.",
+        ),
+        (
+            "workspace-window",
+            "Workspace window",
+            "The window holds terminals and Project tabs.",
+        ),
+    ] {
+        items.push(item(&format!("part/{key}"), name, text, ElementBody::Part));
+    }
+    items.extend([
+        item(
+            "flow/project-surface/point",
+            "Point",
+            "The person points out what the agent missed.",
+            ElementBody::Step { part: part.into() },
+        ),
+        PlanItem {
+            element: step.clone(),
+            agreement: Agreement::Changed,
+        },
+        item(
+            "look/theme",
+            "Instrument",
+            "Tasktap uses a dark surface.",
+            ElementBody::Look {
+                at: None,
+                tokens: Some("ui/src/tokens.css".into()),
+            },
+        ),
+        item(
+            "open/usage",
+            "Which agents report usage and plan limits?",
+            "Package 8 checks the reported figures.",
+            ElementBody::Question {
+                at: "part/home".into(),
+                answers: vec![],
+            },
+        ),
+        item(
+            "decided/project",
+            "The project lasts",
+            "The plan is readable after every session ends.",
+            ElementBody::Decision { at: None },
+        ),
+        PlanItem {
+            element: package,
+            agreement: Agreement::Unagreed,
+        },
+    ]);
+    let page = PlanPage {
+        project_id: project,
+        rev: rev(9),
+        next: None,
+        items,
+        proposals: vec![proposal],
+    };
+    example::<call::PlanRead>(
+        ReadPlan {
+            project_id: Some(project),
+            since: None,
+            cursor: None,
+        },
+        page,
+        seen,
+    );
+    let change = EditPlan {
+        project_id: Some(project),
+        edit: edit.clone(),
+        if_rev: Some(rev(9)),
+    };
+    example::<call::PlanChange>(change.clone(), Revision { rev: rev(10) }, seen);
+    example::<call::PlanPropose>(change, id(15), seen);
+    let review = ReviewProposal {
+        project_id: project,
+        proposal: id(15),
+        if_rev: rev(9),
+    };
+    example::<call::PlanTake>(review.clone(), Revision { rev: rev(10) }, seen);
+    example::<call::PlanLeave>(review, Revision { rev: rev(10) }, seen);
+    example::<call::PlanAgree>(
+        AgreeElement {
+            project_id: project,
+            at: step.key.clone(),
+            if_rev: rev(9),
+        },
+        Revision { rev: rev(10) },
+        seen,
+    );
+    example::<call::PlanAsk>(
+        AskAt {
+            project_id: None,
+            at: part.into(),
+            prompt: "Which picture should the worker build to?".into(),
+            answers: vec!["The sketch".into(), "The draw-back".into()],
+        },
+        answer(),
+        seen,
+    );
+    example::<call::PicturePlace>(
+        PlacePicture {
+            project_id: None,
+            terminal: None,
+            at: step.key.clone(),
+            file: "agreement.svg".into(),
+            cwd: Some("/work/worker".into()),
+            sentence: picture.sentence.clone(),
+        },
+        PlacedPicture {
+            at: step.key.clone(),
+            picture: picture.clone(),
+            terminal: Some(id(4)),
+            proposal: Some(id(15)),
+        },
+        seen,
+    );
+    example::<call::SessionPlanChanges>(
+        Empty {},
+        PlanChanges {
+            project_id: project,
+            rev: rev(10),
+            changes: vec![ChangedElement {
+                at: step.key.clone(),
+                name: step.name.clone(),
+                change: "Changed the agreement step".into(),
+                sentence: step.text.clone(),
+            }],
+        },
+        seen,
+    );
+    example::<call::PackageBuild>(
+        BuildPackage {
+            project_id: project,
+            package: "package/the-contract".into(),
+            agent: "codex".into(),
+            local_model: None,
+            attempt: id(7),
+        },
+        id(1),
+        seen,
+    );
+    example::<call::PackageResult>(
+        Ref { id: id(6) },
+        PackageResult {
+            id: id(6),
+            thought_id: id(1),
+            project_id: project,
+            package: "package/the-contract".into(),
+            built: vec!["The command lists its arguments.".into()],
+            learned: vec!["The window reads types generated from Rust.".into()],
+            turned: vec![ResultTurn {
+                text: "Each element has a stable key.".into(),
+                undo: None,
+            }],
+            waits: vec![],
+            agreed: Some(picture.clone()),
+            matches_picture: Some(true),
+            plan_changes: vec![edit],
+        },
+        seen,
+    );
+    let code = CodePiece::File {
+        path: "ui/src/workspace/sidebar.tsx".into(),
+    };
+    let registry = RegistryPage {
+        entries: vec![
+            RegistryEntry {
+                code: code.clone(),
+                ownership: CodeOwnership::WithPart {
+                    at: "part/workspace-window".into(),
+                    agreed_hash: None,
+                    last_session: Some(id(3)),
+                },
+            },
+            RegistryEntry {
+                code: CodePiece::Symbol {
+                    path: "core/src/isolate.rs".into(),
+                    name: "Git::fill".into(),
+                },
+                ownership: CodeOwnership::ChangedOutside {
+                    at: "part/core".into(),
+                    agreed_hash: Some("ab".repeat(32)),
+                },
+            },
+            RegistryEntry {
+                code: CodePiece::Folder {
+                    path: "trials/".into(),
+                },
+                ownership: CodeOwnership::NoPartYet,
+            },
+        ],
+        no_part_yet: 1,
+        next: None,
+    };
+    example::<call::RegistryRead>(
+        ReadRegistry {
+            project_id: project,
+            cursor: None,
+        },
+        registry,
+        seen,
+    );
+    example::<call::HelperDraft>(
+        Ref { id: project },
+        Some(DraftProject {
+            purpose: "Agree on what to build.".into(),
+            parts: vec![DraftPart {
+                name: "Core".into(),
+                text: "The service starts agents.".into(),
+            }],
+        }),
+        seen,
+    );
+    example::<call::HelperPart>(
+        LooseCode {
+            project_id: project,
+            pieces: vec![code.clone()],
+        },
+        Some(vec![LikelyPart {
+            code,
+            part: "part/workspace-window".into(),
+        }]),
+        seen,
+    );
+    let mark = PlanMark {
+        at: step.key.clone(),
+        text: "The sentence leaves out who agrees.".into(),
+    };
+    example::<call::HelperPicture>(
+        CheckPicture {
+            project_id: project,
+            at: step.key,
+            picture,
+        },
+        Some(mark.clone()),
+        seen,
+    );
+    example::<call::HelperReview>(
+        FreshEyes {
+            project_id: project,
+            at: part.into(),
+            result: None,
+        },
+        Some(vec![mark]),
+        seen,
+    );
+    example::<call::HelperResult>(
+        Ref { id: id(6) },
+        Some("The command lists its arguments.".into()),
+        seen,
+    );
+    example::<call::HomeNumbers>(
+        Empty {},
+        HomeNumbers {
+            usage: vec![PlanUsage {
+                agent: "codex".into(),
+                plan: "Weekly".into(),
+                unit: "percent".into(),
+                used: 12.5,
+                limit: Some(100.0),
+                resets: Some(time(0)),
+            }],
+            waiting_agents: 2,
+            matched_results: 3,
+            kept_results: 4,
+            discarded_results: 1,
+        },
+        seen,
+    );
+    let behaviour = BehaviourSettings { unclear: TaskLevel::DoItAndNoteIt, send_off: SendOff::AgentsAskYou, departure: Departure::FinishAndSaySo, sentences: [
+        ("When you leave the plan, say so in your result, not in a comment or a new document.", true),
+        ("A correction applies to the thing it was given on. Do not make a general rule of it.", true),
+        ("Bring a screenshot or recording of what you built.", true),
+        ("Do not invent a rule or a fallback. Ask.", true),
+        ("Write no comment that explains or justifies a change. The reason goes in your result.", false),
+    ].into_iter().map(|(text, enabled)| BriefSentence {text: text.into(), enabled}).collect() };
+    example::<call::SettingsBehaviour>(SettingsValues { set: None }, behaviour, seen);
+    let models = ModelChoices {
+        helper: Some(HelperModel::Local {
+            model: "qwen3-coder".into(),
+        }),
+        jobs: HelperJobs {
+            first_draft: true,
+            loose_code: true,
+            sentence_picture: true,
+            fresh_eyes: true,
+            result_line: true,
+        },
+        agents_model: Some("qwen3-coder".into()),
+        disabled_agents: vec![],
+    };
+    example::<call::SettingsModels>(
+        SettingsValues {
+            set: Some(models.clone()),
+        },
+        ModelSettings {
+            chatgpt: None,
+            local: Some(OwnModel {
+                address: "http://127.0.0.1:11434/v1".into(),
+                model: "qwen3-coder".into(),
+            }),
+            choices: models,
+        },
+        seen,
+    );
+    example::<call::SettingsProject>(
+        ProjectOptions {
+            project_id: project,
+            set: None,
+        },
+        ProjectSettings {
+            plan_in_git: true,
+            agents_md: true,
+        },
+        seen,
+    );
+}
+
+#[test]
+fn a_picture_needs_its_place_and_sentence_and_a_seal_names_the_seen_revision() {
+    use serde_json::json;
+    for args in [
+        json!({"at":"part/core","file":"diagram.svg"}),
+        json!({"file":"diagram.svg","sentence":"The service starts agents."}),
+    ] {
+        assert_eq!(
+            call::PicturePlace::args(args).unwrap_err().code,
+            Code::Invalid
+        );
+    }
+    assert_eq!(
+        call::PlanAgree::args(json!({"at":"part/core","project_id":id::<ProjectId>(2)}))
+            .unwrap_err()
+            .code,
+        Code::Invalid
+    );
+    assert!(call::SettingsModels::args(json!({})).unwrap().set.is_none());
+    assert!(
+        call::HelperPart::result(Outcome::Ok(json!(null)))
+            .unwrap()
+            .is_none()
+    );
+}

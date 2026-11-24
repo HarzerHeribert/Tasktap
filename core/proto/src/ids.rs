@@ -67,6 +67,8 @@ ids! {
     DeviceId,
     DictationId,
     PreviewId,
+    /// A proposal in the project folder, stable across sessions and branches.
+    ProposalId,
     /// What Tasktap knows of one folder that is, or holds a copy of, a project.
     CardId,
     /// One place Tasktap learns of projects from: an agent's history, or a folder to look in.

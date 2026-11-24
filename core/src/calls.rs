@@ -147,6 +147,27 @@ fn handler(name: Name) -> Option<Handler> {
         Name::ProjectClose => {
             |cx, args| now::<call::ProjectClose>(cx, args, terminal::close_project)
         }
+        Name::PlanRead => not_built::<call::PlanRead>,
+        Name::PlanChange => not_built::<call::PlanChange>,
+        Name::PlanPropose => not_built::<call::PlanPropose>,
+        Name::PlanTake => not_built::<call::PlanTake>,
+        Name::PlanLeave => not_built::<call::PlanLeave>,
+        Name::PlanAgree => not_built::<call::PlanAgree>,
+        Name::PlanAsk => not_built::<call::PlanAsk>,
+        Name::PicturePlace => not_built::<call::PicturePlace>,
+        Name::SessionPlanChanges => not_built::<call::SessionPlanChanges>,
+        Name::PackageBuild => not_built::<call::PackageBuild>,
+        Name::PackageResult => not_built::<call::PackageResult>,
+        Name::RegistryRead => not_built::<call::RegistryRead>,
+        Name::HelperDraft => not_built::<call::HelperDraft>,
+        Name::HelperPart => not_built::<call::HelperPart>,
+        Name::HelperPicture => not_built::<call::HelperPicture>,
+        Name::HelperReview => not_built::<call::HelperReview>,
+        Name::HelperResult => not_built::<call::HelperResult>,
+        Name::HomeNumbers => not_built::<call::HomeNumbers>,
+        Name::SettingsBehaviour => not_built::<call::SettingsBehaviour>,
+        Name::SettingsModels => not_built::<call::SettingsModels>,
+        Name::SettingsProject => not_built::<call::SettingsProject>,
         Name::LookAdd => |cx, args| later::<call::LookAdd>(cx, args, crate::map::add_look),
         Name::ProjectsOffer => |cx, args| later::<call::ProjectsOffer>(cx, args, crate::map::offer),
         Name::ProjectsLook => {
@@ -237,6 +258,14 @@ pub fn call(core: &mut Core, link: &Rc<Link>, peer: Peer, request: Request) {
 fn refuse(id: CallId, code: Code, message: String) -> Control {
     let outcome = Outcome::Err(Error::new(code, message));
     Control::Reply(Reply { id, outcome })
+}
+
+/// Rebuild plan 2, “The contract”: decode the published shape even before
+/// its owner implements it. A valid call gets a plain answer until then.
+fn not_built<C: Call>(cx: &mut Cx, args: Value) -> Option<Control> {
+    now::<C>(cx, args, |_, _| {
+        Err(Error::new(Code::Failed, "not built yet"))
+    })
 }
 
 /// Runs a handler that answers at once.

@@ -1,6 +1,8 @@
 //! The committed samples, every call through the codec, and the call table.
 
 mod common;
+#[path = "project/wire.rs"]
+mod project;
 
 use common::{answer, decoded, encoded, id, question, result, rev, samples, thought, time};
 use serde_json::json;
@@ -20,8 +22,8 @@ const FROZEN: [&str; 7] = [
 ];
 
 /// The design's table of core calls (`docs/core-design.md` §1) names as
-/// built exactly the calls this crate has, marks every other "not built",
-/// and counts both in its heading.
+/// the built calls, the registered shapes awaiting a handler, and the
+/// unregistered calls. Its heading counts all three.
 #[test]
 fn the_designs_table_of_core_calls_agrees_with_the_calls_that_exist() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/core-design.md");
@@ -34,7 +36,7 @@ fn the_designs_table_of_core_calls_agrees_with_the_calls_that_exist() {
     let heading = lines
         .find(|line| line.starts_with("| Area | Core calls ("))
         .expect("the table of core calls");
-    let (mut built, mut to_come) = (Vec::new(), Vec::new());
+    let (mut built, mut contract, mut to_come) = (Vec::new(), Vec::new(), Vec::new());
     for row in lines.skip(1).take_while(|line| line.starts_with('|')) {
         // A call is a name in backticks; what follows it up to the next says how it stands.
         let calls = row.split('|').nth(2).expect("the row's calls");
@@ -42,6 +44,7 @@ fn the_designs_table_of_core_calls_agrees_with_the_calls_that_exist() {
         while let (Some(name), Some(mark)) = (parts.next(), parts.next()) {
             match mark.contains("not built") {
                 true => to_come.push(name),
+                false if row.starts_with("| Rebuild contract |") => contract.push(name),
                 false => built.push(name),
             }
         }
@@ -52,13 +55,18 @@ fn the_designs_table_of_core_calls_agrees_with_the_calls_that_exist() {
         .filter(|name| !name.starts_with("fixture."))
         .collect();
     exist.sort_unstable();
-    built.sort_unstable();
-    assert_eq!(built, exist, "the calls the design's table says are built");
+    let mut registered = [built.as_slice(), contract.as_slice()].concat();
+    registered.sort_unstable();
+    assert_eq!(
+        registered, exist,
+        "the calls the design lists as registered"
+    );
     assert!(to_come.iter().all(|name| Name::parse(name).is_none()));
     let counted = format!(
-        "({}: {} built, {} not built)",
-        built.len() + to_come.len(),
+        "({}: {} built, {} contract only, {} not built)",
+        registered.len() + to_come.len(),
         built.len(),
+        contract.len(),
         to_come.len()
     );
     assert!(heading.contains(&counted), "{heading} should say {counted}");
@@ -518,6 +526,7 @@ fn every_call_round_trips() {
         (),
         seen,
     );
+    project::calls(seen);
     // What Tasktap knows of the person's projects (docs/projects-design.md).
     let look = AddLook {
         id: id(9),
@@ -769,7 +778,7 @@ fn every_call_round_trips() {
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 61);
+    assert_eq!(Name::ALL.len(), 82);
 }
 
 #[test]
@@ -801,12 +810,22 @@ fn access_follows_the_authorization_table() {
             "question.withdraw",
             "question.received",
             "session.event",
-            "session.adopt"
+            "session.adopt",
+            "session.plan_changes"
         ]
     );
-    assert_eq!(by(Access::Device).len(), 52);
+    assert_eq!(by(Access::Device).len(), 68);
     // An agent shows a preview beside its own terminal, as a device does beside any.
-    assert_eq!(by(Access::Either), ["preview.open"]);
+    assert_eq!(
+        by(Access::Either),
+        [
+            "plan.read",
+            "plan.propose",
+            "plan.ask",
+            "picture.place",
+            "preview.open"
+        ]
+    );
     assert_eq!(by(Access::Ability), ["shim.hold", "host.notify"]);
     for (access, allowed) in [
         (Access::Anyone, [true, true, true]),

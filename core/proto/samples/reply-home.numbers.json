@@ -1,0 +1,1 @@
+{"t":"reply","id":1,"ok":{"discarded_results":1,"kept_results":4,"matched_results":3,"usage":[{"agent":"codex","limit":100.0,"plan":"Weekly","resets":1794873600000,"unit":"percent","used":12.5}],"waiting_agents":2}}

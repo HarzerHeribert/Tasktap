@@ -1,6 +1,7 @@
 // The shared client against recorded frames, with a bridge that keeps what the page sends.
 // Run by `npm run check` with Node's own test runner.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { Control } from '../../core/proto/protocol.ts';
 import { type Bridge, Client, Records } from './client.ts';
@@ -163,4 +164,25 @@ test('the page offers only what the core answers: a core of an earlier build lis
   assert.equal(client.offers('thought.capture'), true);
   assert.equal(client.offers('route.preview'), false, 'a call 2.0.0 does not answer is not offered');
   assert.equal(client.offers('chatgpt.sign_in'), false);
+});
+
+test('the window can read the project sample and take the proposal at the revision it saw', async () => {
+  const { client, sent, push } = fake();
+  const sample = new URL('../../core/proto/samples/reply-plan.read.json', import.meta.url);
+  const project = '01930000-0000-7000-8000-000000000002';
+  const reading = client.call('plan.read', { project_id: project });
+  await settle();
+  const request = lastCall(sent);
+  assert.deepEqual(request.args, { project_id: project });
+  push({ ...JSON.parse(readFileSync(sample, 'utf8')), id: request.id });
+  const page = await reading;
+  assert.equal(page.project_id, project);
+  assert.equal(page.items.filter(row => row.element.body.kind === 'part').length, 7);
+  const taking = client.call('plan.take', { project_id: page.project_id, if_rev: page.rev, proposal: page.proposals[0]!.id });
+  await settle();
+  const take = lastCall(sent);
+  assert.equal(take.name, 'plan.take');
+  assert.deepEqual(take.args, { project_id: page.project_id, if_rev: 9, proposal: page.proposals[0]!.id });
+  push({ t: 'reply', id: take.id, ok: { rev: 10 } });
+  assert.equal((await taking).rev, 10);
 });

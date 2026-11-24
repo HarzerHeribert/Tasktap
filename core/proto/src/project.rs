@@ -1,0 +1,467 @@
+//! The file-backed Project page and the calls around it (rebuild plan 2,
+//! "The project's folder"). Element keys are stable within one project.
+//! A reader can change a heading without breaking the links to that element.
+
+use crate::{
+    AttemptId, ChatGpt, OwnModel, ProjectId, ProposalId, ResultId, Rev, SessionId, TerminalId, Time,
+};
+use serde::{Deserialize, Serialize};
+
+/// Read the first page immediately. With `since`, wait for a different plan
+/// revision. Pass `next` back as `cursor` for the rest of the same revision.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct ReadPlan {
+    /// A session may omit its own project. A device names the open project.
+    pub project_id: Option<ProjectId>,
+    pub since: Option<Rev>,
+    pub cursor: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PlanPage {
+    pub project_id: ProjectId,
+    pub rev: Rev,
+    pub items: Vec<PlanItem>,
+    pub proposals: Vec<PlanProposal>,
+    pub next: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PlanItem {
+    pub element: PlanElement,
+    pub agreement: Agreement,
+}
+
+words! {
+    /// “Plan and page”: changed means an earlier seal no longer matches.
+    pub enum Agreement { Unagreed, Agreed, Changed }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PlanElement {
+    /// The Key line in the file, or `purpose` for the purpose sentence.
+    pub key: String,
+    pub name: String,
+    /// For a package this is its outcome. A question's heading is its prompt.
+    pub text: String,
+    pub body: ElementBody,
+    pub pictures: Vec<PlanPicture>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum ElementBody {
+    Purpose,
+    Part,
+    Step {
+        part: String,
+    },
+    State {
+        part: String,
+    },
+    Look {
+        at: Option<String>,
+        tokens: Option<String>,
+    },
+    Decision {
+        at: Option<String>,
+    },
+    Question {
+        at: String,
+        answers: Vec<String>,
+    },
+    Package {
+        part: String,
+        package: PackageFields,
+    },
+}
+
+/// A file path relative to the project root and the sentence in the plan.
+/// A live local preview uses a file containing its local address.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PlanPicture {
+    pub file: String,
+    pub sentence: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum PlanEdit {
+    /// Insert or replace by key. With an anchor, place after that sibling.
+    Write {
+        element: PlanElement,
+        after: Option<String>,
+    },
+    Remove {
+        at: String,
+    },
+    Picture {
+        at: String,
+        picture: PlanPicture,
+    },
+}
+
+/// Agents can propose this edit. Only the device can apply it directly.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct EditPlan {
+    pub project_id: Option<ProjectId>,
+    pub edit: PlanEdit,
+    /// A stale revision is a conflict. The caller can read the changed plan.
+    pub if_rev: Option<Rev>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PlanProposal {
+    pub id: ProposalId,
+    pub author: ProposalAuthor,
+    pub edit: PlanEdit,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum ProposalAuthor {
+    Person,
+    Agent { agent: String },
+    Helper,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReviewProposal {
+    pub project_id: ProjectId,
+    pub proposal: ProposalId,
+    /// Take seals exactly the revision the person saw.
+    pub if_rev: Rev,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AgreeElement {
+    pub project_id: ProjectId,
+    pub at: String,
+    pub if_rev: Rev,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct PlacePicture {
+    pub project_id: Option<ProjectId>,
+    /// A device may name a terminal. A session always shows beside its own.
+    pub terminal: Option<TerminalId>,
+    pub at: String,
+    pub file: String,
+    /// The CLI's working folder, for a relative source in a worker's copy.
+    pub cwd: Option<String>,
+    pub sentence: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PlacedPicture {
+    pub at: String,
+    pub picture: PlanPicture,
+    pub terminal: Option<TerminalId>,
+    /// Present while the agent's picture is waiting for Take.
+    pub proposal: Option<ProposalId>,
+}
+
+/// “Packages, send-off and results”: the outcome is the element's text.
+/// Dependencies are package keys in this project.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PackageFields {
+    pub not_handling: Vec<String>,
+    pub cleared_first: Vec<String>,
+    pub pieces_to_reuse: Vec<String>,
+    pub depends_on: Vec<String>,
+    pub state: PackageState,
+}
+
+words! { pub enum PackageState { Draft, Ready, Changed, Building, Returned, Kept, Discarded } }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct BuildPackage {
+    pub project_id: ProjectId,
+    pub package: String,
+    pub agent: String,
+    /// Absent for the agent's own service.
+    pub local_model: Option<String>,
+    pub attempt: AttemptId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PackageResult {
+    pub id: ResultId,
+    pub thought_id: crate::ThoughtId,
+    pub project_id: ProjectId,
+    pub package: String,
+    pub built: Vec<String>,
+    pub learned: Vec<String>,
+    pub turned: Vec<ResultTurn>,
+    pub waits: Vec<String>,
+    /// The copy of the agreed picture captured for this build.
+    pub agreed: Option<PlanPicture>,
+    pub matches_picture: Option<bool>,
+    pub plan_changes: Vec<PlanEdit>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ResultTurn {
+    pub text: String,
+    pub undo: Option<PlanEdit>,
+}
+
+/// “How agents use the surface”: each hook receives the changes for its
+/// authenticated terminal. The core also uses this batch for terminal input
+/// and the person's next message. An empty batch has no instruction.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PlanChanges {
+    pub project_id: ProjectId,
+    pub rev: Rev,
+    pub changes: Vec<ChangedElement>,
+}
+
+pub const FOLLOW_PLAN: &str = "Follow the plan as changed. Give an opinion only when asked.";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ChangedElement {
+    pub at: String,
+    pub name: String,
+    pub change: String,
+    /// Empty when the element was removed.
+    pub sentence: String,
+}
+
+/// “The code registry”: paths start at the project root. A symbol uses
+/// the name the language gives it, including its enclosing name if needed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum CodePiece {
+    Folder { path: String },
+    File { path: String },
+    Symbol { path: String, name: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RegistryEntry {
+    pub code: CodePiece,
+    pub ownership: CodeOwnership,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum CodeOwnership {
+    WithPart {
+        at: String,
+        agreed_hash: Option<String>,
+        last_session: Option<SessionId>,
+    },
+    ChangedOutside {
+        at: String,
+        agreed_hash: Option<String>,
+    },
+    NoPartYet,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct ReadRegistry {
+    pub project_id: ProjectId,
+    pub cursor: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RegistryPage {
+    pub entries: Vec<RegistryEntry>,
+    pub no_part_yet: u32,
+    pub next: Option<String>,
+}
+
+/// “The helper”: five separate calls keep each job's input and answer small.
+/// A null answer means the helper or job is off. A mark points into the plan.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PlanMark {
+    pub at: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DraftProject {
+    pub purpose: String,
+    pub parts: Vec<DraftPart>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DraftPart {
+    pub name: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct LooseCode {
+    pub project_id: ProjectId,
+    pub pieces: Vec<CodePiece>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct LikelyPart {
+    pub code: CodePiece,
+    pub part: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CheckPicture {
+    pub project_id: ProjectId,
+    pub at: String,
+    pub picture: PlanPicture,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct FreshEyes {
+    pub project_id: ProjectId,
+    pub at: String,
+    /// Present for the check after a build.
+    pub result: Option<ResultId>,
+}
+
+/// “Home”: a missing agent reports no usage. A missing limit is unknown.
+/// The unit and the reporting period belong to the agent's own plan.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PlanUsage {
+    pub agent: String,
+    pub plan: String,
+    pub unit: String,
+    pub used: f64,
+    pub limit: Option<f64>,
+    pub resets: Option<Time>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct HomeNumbers {
+    pub usage: Vec<PlanUsage>,
+    pub waiting_agents: u32,
+    pub matched_results: u32,
+    pub kept_results: u32,
+    pub discarded_results: u32,
+}
+
+/// “Settings › Behaviour”: the sentences retain the person's order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BehaviourSettings {
+    pub unclear: TaskLevel,
+    pub send_off: SendOff,
+    pub departure: Departure,
+    pub sentences: Vec<BriefSentence>,
+}
+
+words! { pub enum TaskLevel { JustDoIt, DoItAndNoteIt, ShowFirst } }
+words! { pub enum SendOff { AgentsNever, AgentsAskYou, AgentsDecide } }
+words! { pub enum Departure { FinishAndSaySo, StopAndWait } }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BriefSentence {
+    pub text: String,
+    pub enabled: bool,
+}
+
+/// “Settings › Models”: the existing sign-in and local-server calls own
+/// their connection details. Only the person's choices below are writable.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ModelSettings {
+    pub chatgpt: Option<ChatGpt>,
+    pub local: Option<OwnModel>,
+    pub choices: ModelChoices,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ModelChoices {
+    /// Absent until chosen. Resolve to signed-in ChatGPT, then local, then off.
+    pub helper: Option<HelperModel>,
+    pub jobs: HelperJobs,
+    pub agents_model: Option<String>,
+    /// Eligible agents are enabled initially. These ids were switched off.
+    pub disabled_agents: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum HelperModel {
+    Off,
+    Chatgpt,
+    Local { model: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct HelperJobs {
+    pub first_draft: bool,
+    pub loose_code: bool,
+    pub sentence_picture: bool,
+    pub fresh_eyes: bool,
+    pub result_line: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProjectSettings {
+    pub plan_in_git: bool,
+    pub agents_md: bool,
+}
+
+/// No `set` reads the values. A write returns the values the core kept.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct SettingsValues<T> {
+    pub set: Option<T>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct ProjectOptions {
+    pub project_id: ProjectId,
+    pub set: Option<ProjectSettings>,
+}
+
+/// “The project's folder”: pin a question on the named element. Choices
+/// keep their order for the person's numbered keys. An empty list takes text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct AskAt {
+    pub project_id: Option<ProjectId>,
+    pub at: String,
+    pub prompt: String,
+    pub answers: Vec<String>,
+}

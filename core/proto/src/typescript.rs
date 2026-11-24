@@ -36,6 +36,10 @@ struct Calls {
 
 impl Visit for Calls {
     fn call<C: Call>(&mut self) {
+        // The project helper returns Option<T> or Option<Vec<T>>. These
+        // containers have no declaration, but their named answers need one.
+        C::Args::visit_generics(&mut self.types);
+        C::Result::visit_generics(&mut self.types);
         self.types.visit::<C::Args>();
         self.types.visit::<C::Result>();
         let access = serde_json::to_string(&C::NAME.access()).unwrap();

@@ -229,6 +229,13 @@ export type AgentWeight = { agent: string, weight: Weight, model: string, effort
  */
 export type Agents = { agents: Array<AgentHealth>, };
 
+export type AgreeElement = { project_id: ProjectId, at: string, if_rev: Rev, };
+
+/**
+ * “Plan and page”: changed means an earlier seal no longer matches.
+ */
+export type Agreement = "unagreed" | "agreed" | "changed";
+
 /**
  * The receipt of an answer, stored before it is sent.
  */
@@ -258,6 +265,12 @@ request: string, prompt: string, detail?: string | null,
  * asks as the `router`: that is `invalid`.
  */
 source?: QuestionSource | null, } & ({ "kind": "confirm" } | { "kind": "choice", choices: Array<string>, } | { "kind": "text" });
+
+/**
+ * “The project's folder”: pin a question on the named element. Choices
+ * keep their order for the person's numbered keys. An empty list takes text.
+ */
+export type AskAt = { project_id?: ProjectId | null, at: string, prompt: string, answers: Array<string>, };
 
 /**
  * `question.withdraw` and `question.received`: the asker names its question
@@ -298,6 +311,19 @@ export type Auth = { device: DeviceId, key: Secret,
  * Present when a local peer registers this device on first contact.
  */
 register?: Register | null, } | { token: Secret, };
+
+/**
+ * “Settings › Behaviour”: the sentences retain the person's order.
+ */
+export type BehaviourSettings = { unclear: TaskLevel, send_off: SendOff, departure: Departure, sentences: Array<BriefSentence>, };
+
+export type BriefSentence = { text: string, enabled: boolean, };
+
+export type BuildPackage = { project_id: ProjectId, package: string, agent: string,
+/**
+ * Absent for the agent's own service.
+ */
+local_model?: string | null, attempt: AttemptId, };
 
 /**
  * A call id, unique among the caller's pending calls.
@@ -510,6 +536,12 @@ isolate?: Isolate | null, };
  */
 export type Change = { rev: Rev, snap?: boolean, more?: boolean, sets: Array<Set>, };
 
+export type ChangedElement = { at: string, name: string, change: string,
+/**
+ * Empty when the element was removed.
+ */
+sentence: string, };
+
 /**
  * One file of a worktree's changes. A binary file counts no lines.
  */
@@ -532,6 +564,8 @@ model: string | null, name: string | null,
  */
 error: string | null, };
 
+export type CheckPicture = { project_id: ProjectId, at: string, picture: PlanPicture, };
+
 export type Close = { s: StreamId, why?: CloseWhy | null, };
 
 /**
@@ -544,6 +578,14 @@ export type CloseProject = { id: ProjectId, stop: boolean, };
 export type CloseWhy = "done" | "overflow" | "gone" | "denied";
 
 export type Code = "unknown" | "invalid" | "denied" | "conflict" | "gone" | "failed";
+
+export type CodeOwnership = { "kind": "with_part", at: string, agreed_hash: string | null, last_session: SessionId | null, } | { "kind": "changed_outside", at: string, agreed_hash: string | null, } | { "kind": "no_part_yet" };
+
+/**
+ * “The code registry”: paths start at the project root. A symbol uses
+ * the name the language gives it, including its enclosing name if needed.
+ */
+export type CodePiece = { "kind": "folder", path: string, } | { "kind": "file", path: string, } | { "kind": "symbol", path: string, name: string, };
 
 export type Collection = "thoughts" | "projects" | "sessions" | "terminals" | "questions" | "results" | "layouts" | "prefs" | "devices" | "previews" | "looks" | "cards" | "glance" | "agents" | "dictations";
 
@@ -586,6 +628,8 @@ export type Decided = { to: Place, brief: string | null, agent: string | null, }
  * preference restores its default.
  */
 export type Delete = { "c": "prefs", id: PrefKey, } | { "c": "layouts", id: ProjectId, } | { "c": "thoughts", id: ThoughtId, } | { "c": "terminals", id: TerminalId, } | { "c": "previews", id: PreviewId, } | { "c": "cards", id: CardId, } | { "c": "looks", id: LookId, };
+
+export type Departure = "finish_and_say_so" | "stop_and_wait";
 
 /**
  * `agents.detect`: whether each agent this core can run is installed on the
@@ -664,6 +708,21 @@ size: number,
  * The stream ends before the diff does.
  */
 cut: boolean, };
+
+export type DraftPart = { name: string, text: string, };
+
+export type DraftProject = { purpose: string, parts: Array<DraftPart>, };
+
+/**
+ * Agents can propose this edit. Only the device can apply it directly.
+ */
+export type EditPlan = { project_id?: ProjectId | null, edit: PlanEdit,
+/**
+ * A stale revision is a conflict. The caller can read the changed plan.
+ */
+if_rev?: Rev | null, };
+
+export type ElementBody = { "kind": "purpose" } | { "kind": "part" } | { "kind": "step", part: string, } | { "kind": "state", part: string, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null, } | { "kind": "question", at: string, answers: Array<string>, } | { "kind": "package", part: string, package: PackageFields, };
 
 /**
  * Arguments of a call that takes none: `{}`.
@@ -887,6 +946,12 @@ folder: string,
  */
 why: string, };
 
+export type FreshEyes = { project_id: ProjectId, at: string,
+/**
+ * Present for the check after a build.
+ */
+result?: ResultId | null, };
+
 /**
  * What a host shows with no page running. Memory only.
  */
@@ -926,6 +991,10 @@ client: string, auth?: Auth | null,
  */
 abilities?: Array<string>, };
 
+export type HelperJobs = { first_draft: boolean, loose_code: boolean, sentence_picture: boolean, fresh_eyes: boolean, result_line: boolean, };
+
+export type HelperModel = { "kind": "off" } | { "kind": "chatgpt" } | { "kind": "local", model: string, };
+
 /**
  * `route.hint`: where a capture would go, asked while it is typed (the
  * destination chip). The same match the router makes, with no effect.
@@ -959,6 +1028,8 @@ export type HistoryPage = { thoughts: Array<Thought>, questions: Array<Question>
  * in `thoughts`, or the `before` this page was asked with.
  */
 after?: string, };
+
+export type HomeNumbers = { usage: Array<PlanUsage>, waiting_agents: number, matched_results: number, kept_results: number, discarded_results: number, };
 
 /**
  * A question opened, or (`thought` in its place) a thought a model was
@@ -1005,6 +1076,8 @@ export type Layout = {
 id: ProjectId, rev: Rev, tree: unknown, };
 
 export type LayoutPatch = { tree: unknown, };
+
+export type LikelyPart = { code: CodePiece, part: string, };
 
 /**
  * A page size from 1 to 100, which bounds every history reply.
@@ -1104,6 +1177,8 @@ projects: number,
  */
 ms: number, };
 
+export type LooseCode = { project_id: ProjectId, pieces: Array<CodePiece>, };
+
 /**
  * Something that happened at byte offset `at` of stream `s`.
  */
@@ -1129,6 +1204,22 @@ from?: Offset | null,
 exit?: number | null, };
 
 export type Mode = "ask" | "nudge" | "note";
+
+export type ModelChoices = {
+/**
+ * Absent until chosen. Resolve to signed-in ChatGPT, then local, then off.
+ */
+helper: HelperModel | null, jobs: HelperJobs, agents_model: string | null,
+/**
+ * Eligible agents are enabled initially. These ids were switched off.
+ */
+disabled_agents: Array<string>, };
+
+/**
+ * “Settings › Models”: the existing sign-in and local-server calls own
+ * their connection details. Only the person's choices below are writable.
+ */
+export type ModelSettings = { chatgpt: ChatGpt | null, local: OwnModel | null, choices: ModelChoices, };
 
 /**
  * The names of the models a server lists, as it names them.
@@ -1296,6 +1387,20 @@ address: string,
 model: string, };
 
 /**
+ * “Packages, send-off and results”: the outcome is the element's text.
+ * Dependencies are package keys in this project.
+ */
+export type PackageFields = { not_handling: Array<string>, cleared_first: Array<string>, pieces_to_reuse: Array<string>, depends_on: Array<string>, state: PackageState, };
+
+export type PackageResult = { id: ResultId, thought_id: ThoughtId, project_id: ProjectId, package: string, built: Array<string>, learned: Array<string>, turned: Array<ResultTurn>, waits: Array<string>,
+/**
+ * The copy of the agreed picture captured for this build.
+ */
+agreed: PlanPicture | null, matches_picture: boolean | null, plan_changes: Array<PlanEdit>, };
+
+export type PackageState = "draft" | "ready" | "changed" | "building" | "returned" | "kept" | "discarded";
+
+/**
  * What an agent's ladder can hold, and what the person's own command for
  * the agent already names, which a ladder never overrides.
  */
@@ -1331,6 +1436,16 @@ export type Phase = "captured" | "routed" | "working" | "done" | "failed";
  */
 export type Place = { "project": ProjectId } | { "session": SessionId } | { "card": CardId };
 
+export type PlacePicture = { project_id?: ProjectId | null,
+/**
+ * A device may name a terminal. A session always shows beside its own.
+ */
+terminal?: TerminalId | null, at: string, file: string,
+/**
+ * The CLI's working folder, for a relative source in a worker's copy.
+ */
+cwd?: string | null, sentence: string, };
+
 /**
  * An agent that can place thoughts, as `route.terms` lists it.
  */
@@ -1361,6 +1476,12 @@ ms: number | null, };
  */
 export type Placed = "picked" | "name" | "model" | "follow_up" | "answer" | "kept" | "kept_answer" | "kept_name" | "kept_model";
 
+export type PlacedPicture = { at: string, picture: PlanPicture, terminal: TerminalId | null,
+/**
+ * Present while the agent's picture is waiting for Take.
+ */
+proposal: ProposalId | null, };
+
 /**
  * One agent of an agreement to place thoughts.
  */
@@ -1378,6 +1499,49 @@ model: string,
  * The person lets it place thoughts.
  */
 on: boolean, };
+
+/**
+ * “How agents use the surface”: each hook receives the changes for its
+ * authenticated terminal. The core also uses this batch for terminal input
+ * and the person's next message. An empty batch has no instruction.
+ */
+export type PlanChanges = { project_id: ProjectId, rev: Rev, changes: Array<ChangedElement>, };
+
+export type PlanEdit = { "kind": "write", element: PlanElement, after: string | null, } | { "kind": "remove", at: string, } | { "kind": "picture", at: string, picture: PlanPicture, };
+
+export type PlanElement = {
+/**
+ * The Key line in the file, or `purpose` for the purpose sentence.
+ */
+key: string, name: string,
+/**
+ * For a package this is its outcome. A question's heading is its prompt.
+ */
+text: string, body: ElementBody, pictures: Array<PlanPicture>, };
+
+export type PlanItem = { element: PlanElement, agreement: Agreement, };
+
+/**
+ * “The helper”: five separate calls keep each job's input and answer small.
+ * A null answer means the helper or job is off. A mark points into the plan.
+ */
+export type PlanMark = { at: string, text: string, };
+
+export type PlanPage = { project_id: ProjectId, rev: Rev, items: Array<PlanItem>, proposals: Array<PlanProposal>, next: string | null, };
+
+/**
+ * A file path relative to the project root and the sentence in the plan.
+ * A live local preview uses a file containing its local address.
+ */
+export type PlanPicture = { file: string, sentence: string, };
+
+export type PlanProposal = { id: ProposalId, author: ProposalAuthor, edit: PlanEdit, };
+
+/**
+ * “Home”: a missing agent reports no usage. A missing limit is unknown.
+ * The unit and the reporting period belong to the agent's own plan.
+ */
+export type PlanUsage = { agent: string, plan: string, unit: string, used: number, limit: number | null, resets: Time | null, };
 
 /**
  * A preference row: `{id, value, rev}`, where the key fixes the value's type.
@@ -1465,10 +1629,22 @@ export type ProjectId = string;
 
 export type ProjectKind = "folder" | "scratch";
 
+export type ProjectOptions = { project_id: ProjectId, set?: ProjectSettings | null, };
+
 /**
  * The editable fields of a project; a missing one is left as it is.
  */
 export type ProjectPatch = { name?: string | null, color?: string | null, aliases?: Array<string> | null, isolate?: Isolate | null, };
+
+export type ProjectSettings = { plan_in_git: boolean, agents_md: boolean, };
+
+export type ProposalAuthor = { "kind": "person" } | { "kind": "agent", agent: string, } | { "kind": "helper" };
+
+/**
+ * A UUID v7 in text, minted by whoever creates the record.
+ * A proposal in the project folder, stable across sessions and branches.
+ */
+export type ProposalId = string;
 
 /**
  * `put`: writes plain data. Fields the state machine owns cannot be named
@@ -1556,6 +1732,18 @@ credit: number,
 unless?: string | null, };
 
 /**
+ * Read the first page immediately. With `since`, wait for a different plan
+ * revision. Pass `next` back as `cursor` for the rest of the same revision.
+ */
+export type ReadPlan = {
+/**
+ * A session may omit its own project. A device names the open project.
+ */
+project_id?: ProjectId | null, since?: Rev | null, cursor?: string | null, };
+
+export type ReadRegistry = { project_id: ProjectId, cursor?: string | null, };
+
+/**
  * Why a thought failed.
  */
 export type Reason = "launch" | "turn_failed" | "interrupted" | "exited" | "stopped";
@@ -1570,6 +1758,10 @@ export type Refuse = { why: RefuseWhy, };
 export type RefuseWhy = "auth" | "revoked";
 
 export type Register = { name: string, };
+
+export type RegistryEntry = { code: CodePiece, ownership: CodeOwnership, };
+
+export type RegistryPage = { entries: Array<RegistryEntry>, no_part_yet: number, next: string | null, };
 
 export type Reply = { id: CallId, } & ({ "ok": unknown } | { "err": Error });
 
@@ -1608,6 +1800,8 @@ export type ResultId = string;
 
 export type ResultKind = "answer" | "failure" | "changes";
 
+export type ResultTurn = { text: string, undo: PlanEdit | null, };
+
 /**
  * The arguments of `core.retire`.
  */
@@ -1617,6 +1811,12 @@ export type Retire = { when: When, };
  * Orders committed changes within one run of the core.
  */
 export type Rev = number;
+
+export type ReviewProposal = { project_id: ProjectId, proposal: ProposalId,
+/**
+ * Take seals exactly the revision the person saw.
+ */
+if_rev: Rev, };
 
 /**
  * The revision a snapshot was taken at, or a write committed at.
@@ -1774,6 +1974,8 @@ session: SessionId | null, };
  */
 export type Secret = string;
 
+export type SendOff = "agents_never" | "agents_ask_you" | "agents_decide";
+
 /**
  * `key.remove`: the server whose key goes.
  */
@@ -1859,6 +2061,11 @@ export type SetKey = { server: string, key: string, };
  * returns a key.
  */
 export type SetOwnModel = { address: string, model: string, key?: string | null, };
+
+/**
+ * No `set` reads the values. A write returns the values the core kept.
+ */
+export type SettingsValues<T> = { set?: T | null, };
 
 /**
  * `thought.settle`: keeps or discards the changes of a thought's worktree,
@@ -1986,6 +2193,8 @@ export type StreamId = number;
  * `sub`: a second one replaces the first; an empty list ends it.
  */
 export type Subscribe = { collections: Array<Collection>, };
+
+export type TaskLevel = "just_do_it" | "do_it_and_note_it" | "show_first";
 
 export type Terminal = { id: TerminalId, rev: Rev, project_id: ProjectId | null, kind: TerminalKind, title: string, cwd: string, argv: Array<string>, cols: number, rows: number, state: TerminalState, exit: number | null,
 /**
@@ -2146,6 +2355,27 @@ export type Calls = {
   "project.add": { args: AddProject; result: ProjectId; access: "device" };
   "project.scan": { args: Empty; result: null; access: "device" };
   "project.close": { args: CloseProject; result: null; access: "device" };
+  "plan.read": { args: ReadPlan; result: PlanPage; access: "either" };
+  "plan.change": { args: EditPlan; result: Revision; access: "device" };
+  "plan.propose": { args: EditPlan; result: ProposalId; access: "either" };
+  "plan.take": { args: ReviewProposal; result: Revision; access: "device" };
+  "plan.leave": { args: ReviewProposal; result: Revision; access: "device" };
+  "plan.agree": { args: AgreeElement; result: Revision; access: "device" };
+  "plan.ask": { args: AskAt; result: Answer; access: "either" };
+  "picture.place": { args: PlacePicture; result: PlacedPicture; access: "either" };
+  "session.plan_changes": { args: Empty; result: PlanChanges; access: "session" };
+  "package.build": { args: BuildPackage; result: ThoughtId; access: "device" };
+  "package.result": { args: Ref<ResultId>; result: PackageResult; access: "device" };
+  "registry.read": { args: ReadRegistry; result: RegistryPage; access: "device" };
+  "helper.draft": { args: Ref<ProjectId>; result: DraftProject | null; access: "device" };
+  "helper.part": { args: LooseCode; result: Array<LikelyPart> | null; access: "device" };
+  "helper.picture": { args: CheckPicture; result: PlanMark | null; access: "device" };
+  "helper.review": { args: FreshEyes; result: Array<PlanMark> | null; access: "device" };
+  "helper.result": { args: Ref<ResultId>; result: string | null; access: "device" };
+  "home.numbers": { args: Empty; result: HomeNumbers; access: "device" };
+  "settings.behaviour": { args: SettingsValues<BehaviourSettings>; result: BehaviourSettings; access: "device" };
+  "settings.models": { args: SettingsValues<ModelChoices>; result: ModelSettings; access: "device" };
+  "settings.project": { args: ProjectOptions; result: ProjectSettings; access: "device" };
   "look.add": { args: AddLook; result: LookId; access: "device" };
   "projects.offer": { args: Empty; result: Offer; access: "device" };
   "projects.look": { args: Empty; result: Looked; access: "device" };

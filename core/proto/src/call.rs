@@ -1,5 +1,4 @@
-//! The one table of calls (design §1, §2): the 46 of the 52 core calls built
-//! so far, the shim's ability, and the test fixtures.
+//! The one table of calls (design §1, §2), client abilities and test fixtures.
 //!
 //! Each call is a type here, named for the call (`thought.capture` is
 //! `call::ThoughtCapture`), that ties its name to its
@@ -14,6 +13,7 @@ use crate::args::{
 use crate::bootstrap::{Identity, Retire};
 use crate::frame::{Control, Outcome, Reply, Request};
 use crate::ids::{CallId, DeviceId, ProjectId, QuestionId, SessionId, TerminalId, ThoughtId};
+use crate::project::*;
 use crate::records::Answer;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -107,6 +107,28 @@ table! {
     ProjectAdd "project.add" Device (AddProject) -> ProjectId;
     ProjectScan "project.scan" Device (Empty) -> ();
     ProjectClose "project.close" Device (CloseProject) -> ();
+    // Rebuild plan 2, “The contract”. The device alone takes a proposal or seals an element.
+    PlanRead "plan.read" Either (ReadPlan) -> PlanPage;
+    PlanChange "plan.change" Device (EditPlan) -> Revision;
+    PlanPropose "plan.propose" Either (EditPlan) -> crate::ProposalId;
+    PlanTake "plan.take" Device (ReviewProposal) -> Revision;
+    PlanLeave "plan.leave" Device (ReviewProposal) -> Revision;
+    PlanAgree "plan.agree" Device (AgreeElement) -> Revision;
+    PlanAsk "plan.ask" Either (AskAt) -> Answer;
+    PicturePlace "picture.place" Either (PlacePicture) -> PlacedPicture;
+    SessionPlanChanges "session.plan_changes" Session (Empty) -> PlanChanges;
+    PackageBuild "package.build" Device (BuildPackage) -> ThoughtId;
+    PackageResult "package.result" Device (Ref<crate::ResultId>) -> crate::PackageResult;
+    RegistryRead "registry.read" Device (ReadRegistry) -> RegistryPage;
+    HelperDraft "helper.draft" Device (Ref<ProjectId>) -> Option<DraftProject>;
+    HelperPart "helper.part" Device (LooseCode) -> Option<Vec<LikelyPart>>;
+    HelperPicture "helper.picture" Device (CheckPicture) -> Option<PlanMark>;
+    HelperReview "helper.review" Device (FreshEyes) -> Option<Vec<PlanMark>>;
+    HelperResult "helper.result" Device (Ref<crate::ResultId>) -> Option<String>;
+    HomeNumbers "home.numbers" Device (Empty) -> crate::HomeNumbers;
+    SettingsBehaviour "settings.behaviour" Device (SettingsValues<BehaviourSettings>) -> BehaviourSettings;
+    SettingsModels "settings.models" Device (SettingsValues<ModelChoices>) -> ModelSettings;
+    SettingsProject "settings.project" Device (ProjectOptions) -> ProjectSettings;
     // What Tasktap knows of the person's projects (docs/projects-design.md)
     LookAdd "look.add" Device (crate::args::AddLook) -> crate::ids::LookId;
     ProjectsOffer "projects.offer" Device (Empty) -> crate::args::Offer;

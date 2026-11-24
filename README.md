@@ -48,7 +48,7 @@ More, each described at the top of its file: `host/scripts/measure.sh` (idle cos
 
 ## Where things are decided
 
-- [docs/rebuild-plan.md](docs/rebuild-plan.md): why the rebuild, what was decided and cut, the phases and their state.
+- [docs/rebuild-plan.md](docs/rebuild-plan.md): the second rebuild plan: the shared surface for a person and their agents, what was decided and cut, and the build order. The first plan (why the rebuild, its phases and their state) is in that file's git history.
 - [docs/core-design.md](docs/core-design.md): the specification of the core and its protocol.
 - [docs/rebuild-inventory.md](docs/rebuild-inventory.md): what 1.2 did, as the design cites it. History, not a guide.
 - [design/ui-directions/](design/ui-directions/NOTES.md): the chosen look, Instrument, with its mock-ups, tokens and build brief. [design/motion-lab/](design/motion-lab/NOTES.md): the lab the live motion came from.

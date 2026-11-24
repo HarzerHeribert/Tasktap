@@ -10,7 +10,7 @@ use tasktap_core::serve::{self, Options};
 
 const USAGE: &str = "usage: tasktap serve --data <folder> | event <kind> [TEXT] | \
                      hook <agent> | ask [PROMPT...] | preview <file or address> | \
-                     move-data --from <folder> --data <folder>";
+                     project --help | move-data --from <folder> --data <folder>";
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os();
@@ -30,6 +30,7 @@ fn main() -> ExitCode {
         Some("event") => return roles::event(args.collect()),
         Some("hook") => return roles::hook(args.collect()),
         Some("ask") => return roles::ask(args.collect()),
+        Some("project") => return roles::project::run(args.collect()),
         Some("preview") => return roles::preview(args.collect()),
         Some("move-data") => return move_data(args),
         #[cfg(feature = "fixtures")]

@@ -1,0 +1,82 @@
+# tasktap project
+
+`tasktap project --help` prints these arguments on stdout and exits 0 in any folder.
+
+```text
+tasktap project read
+tasktap project propose part <name> [--says <sentence>]
+tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
+tasktap project ask --at <element> <question> [--answer <choice>]...
+tasktap project show <file> --at <element> --says <sentence>
+```
+
+Package 0 ships the help and argument parser. A recognized operation currently exits 1 with `tasktap: not built yet` on stderr. Package 1 implements the following contract.
+
+## The folder and the words
+
+A Tasktap terminal identifies its project through its session token, including from a worker's copy. Use the open project's folder on the branch checked out there. A relative picture source is read from the caller's working directory. A worker's picture must be placed in the main folder before its copy can be cleaned up.
+
+Outside a Tasktap terminal, find the plan from the working directory or its ancestors. In a Tasktap worker copy, resolve the owning project through the worktree association first. An ordinary separate clone owns its own plan. The file operations and refusals are the same for a project without git. An outside agent can read, propose and pin through the command. Only the person's action in the window seals an element.
+
+Quote a name, question or sentence containing spaces as a single argument. An element argument accepts its stable key or a unique heading. A step's preceding step selects its part when `--at` is absent. When both are given the step must belong to that part. Without `--after`, append to the part's flow. With no `--says` a proposed name is its initial text. Proposed names and text can be changed before Take. Picture sentences are required even on a repeat placement. Surrounding whitespace does not count as a change.
+
+| Command | What stdout contains on success |
+| --- | --- |
+| `read` | UTF-8 Markdown from the main plan. Print purpose, parts, the parts' views, look, open questions, decisions, packages and pending proposals in that order. Keep headings, keys, pictures' paths and sentences, and the order of entries in each file. Separate files with a blank line. Omit absent files. |
+| `propose part`, `propose step` | `Proposed <name> (<proposal-id>).` The author and suggested edit are now in the project folder. |
+| `ask --at` | Pin the question at the element. Wait for the person's answer. Print the chosen answer's text, or their own text for a question with no choices. The prompt and progress stay off stdout. |
+| `show` | `Placed <file> on <key>.` The file is the path recorded in the plan. A session's picture also appears beside its terminal. The agent's contribution waits for Take. |
+
+Each success ends with a newline. `--answer` can occur more than once and keeps its order. A supplied name is compared with headings after trimming outer whitespace. Keys match exactly. A missing or blank place or sentence takes precedence over opening the picture. An unchanged file with the same place and sentence can be shown again.
+
+## Exit codes and refusals
+
+A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap: `, followed by the wording below. Angle brackets in a message stand for the value named. The operating system supplies `<reason>` for I/O failures.
+
+| Exit | When | Wording after the prefix |
+| --- | --- | --- |
+| 0 | Help or success | No refusal. |
+| 1 | Package 0 stand-in | `not built yet` |
+| 1 | Show has neither a place nor a sentence | `The picture needs a place and a sentence. Use --at <element> and --says <sentence>.` |
+| 1 | Show has no place | `The picture needs a place. Use --at <element>.` |
+| 1 | Show has no sentence | `The picture needs a sentence. Use --says <sentence>.` |
+| 1 | The picture's bytes changed and its sentence stayed the same | `The picture changed. Change its sentence with --says <sentence>.` |
+| 1 | Picture cannot be read | `Cannot read picture <file>: <reason>` |
+| 1 | No matching element | `The plan has no element named <name>.` |
+| 1 | Several headings match | `Several elements are named <name>. Use one of these keys: <keys>.` (Keys in file order, separated by comma and space.) |
+| 1 | A step's anchors disagree | `The step <step> does not belong to <part>.` |
+| 1 | The anchor is of the wrong kind | `<name> is not a part.` or `<name> is not a step.` |
+| 1 | A name, question, choice or proposed sentence is blank | `The <field> is empty.` (Field is `name`, `question`, `answer` or `sentence`.) |
+| 1 | The plan cannot be read or written | `Cannot read the plan: <reason>` or `Cannot write the plan: <reason>` |
+| 1 | Plan changed during the edit | `The plan changed. Read the plan and try again.` |
+| 1 | The core connection ended | `the connection to the core ended: <reason>` |
+| 3 | A pinned question was withdrawn or its session ended before an answer | `The project question ended without an answer.` |
+| 64 | Unknown command or wrong number of words | `See tasktap project --help for the project command arguments.` |
+| 64 | An argument is not text | `an argument is not text` |
+| 64 | Flag at the end without a value | `<flag> needs a value` |
+| 64 | Unused flag or repeated single-value flag | `<flag> is not known here` |
+| 64 | A proposed step has neither anchor | `A proposed step needs --at <part> or --after <step>.` |
+| 64 | Ask has no anchor flag | `A project question needs --at <element>.` |
+| 69 | Core unavailable or timed out | `no core could be reached at <folder>: <reason>`, `this program cannot find itself: <reason>` or `the core did not answer within 5 s` |
+| 77 | Invalid session credentials | `TASKTAP_TOKEN is not a session token` or `the core refused this terminal's session token` |
+| 78 | Outside a project, including Scratch | `This command needs a project folder.` |
+| 78 | Incomplete session environment | `TASKTAP_SOCKET is not set: this runs in a Tasktap terminal` or `TASKTAP_TOKEN is not set: this runs in a Tasktap terminal` |
+
+The direct-write answering hook in package 3 gives the agent this wording: `Change the project plan through tasktap project. Run tasktap project --help for its commands.` Only the project's plan folder is covered. An external editor can break an agreement. A question waiting for the person's answer has no five-second deadline.
+
+## The plan on disk
+
+The checked-in example is [Tasktap's project](../.tasktap/project/). Files use UTF-8 Markdown with a final newline. Paths in entries start at the project root and use forward slashes. A placed asset copied into the plan lives under `.tasktap/project/`. References to a project's own sources, such as its token file, stay project-relative.
+
+| File relative to `.tasktap/project/` | Contents |
+| --- | --- |
+| `purpose.md` | `# Purpose`, a blank line, one sentence. Its key is `purpose`. |
+| `parts.md`, `flow/<part>.md`, `decided.md`, `open.md` | One level-one heading. Each level-two heading begins an element with a `Key: <key>` line, optional metadata, a blank line and its text. Each part's flow is in file order. |
+| `states/<part>.md`, `look/<part>.md`, `look/theme.md` | The same element format. A look may give `Tokens: <path>`. The global theme lives in `look/theme.md`. |
+| `packages/<name>.md` | The package's name as its heading, then Key, At and State. Its four level-two sections are Outcome, Not handling, Cleared first and Pieces to reuse. One paragraph per item. A repeated `Depends: <package-key>` names each dependency. |
+| `scratch/`, `look/mood/`, `look/previews/` | Assets referenced by an element's `Picture: <path> \| <sentence>` line. Split at the first spaced bar. An asset first appears on the page when an entry names it. |
+| `proposals/<uuid-v7>.json` | One pending edit as the wire type `PlanProposal`. Take applies the edit and removes the proposal. Leave removes the proposal. |
+| `agreements.json` | Map from element key to its last agreed SHA-256 fingerprint. A missing key means unagreed. Package 1 owns the fingerprint procedure. |
+| `code.json` | Package 7's portable code-to-element mappings and agreed fingerprints. Session provenance stays in the local store. |
+
+An `At: <key>` pins a question or decision to an element. Each `Answer: <choice>` gives a choice. A step or state gets its parent from its part's filename. A scoped look or decision uses At. A key's first segment names its kind, as in `part/core`, `flow/project-surface/agree` and `open/usage`. Mint a lowercase dash-separated key when creating an element and retain it when renaming the heading. Pick a numeric suffix for a collision. Metadata ends at the blank line. Missing optional folders and files represent empty lists. Project `AGENTS.md` and the per-project git option belong to package 1.

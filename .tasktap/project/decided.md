@@ -49,3 +49,13 @@ The Project page can share the tab row, sit beside a terminal or open on a secon
 Key: decided/git
 
 A plan in a repository goes into git by default. The person can switch that off for each project.
+
+## The working agent's tokens stay with its task
+Key: decided/tokens
+
+Local tools come first. The helper and fresh readers work on a separate model or ChatGPT sign-in.
+
+## Behaviour belongs to the person
+Key: decided/behaviour
+
+Settings holds the guidance given to every agent and the person's choice about sending off work.

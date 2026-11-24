@@ -24,6 +24,7 @@ import { motionState } from '../motion/state.ts';
 import { Voice } from '../motion/voice.ts';
 import { I, Key } from '../ui.tsx';
 import { placing } from '../way.ts';
+import { BehaviourPane } from './behaviour.tsx';
 import { AgentsPane } from './agents.tsx';
 import { ProjectsPane } from './projects.tsx';
 import { ASKS, UpdateRow, checks, update } from './update.tsx';
@@ -32,7 +33,7 @@ import { FINDING, Placing, Speech, serviceName } from './consent.tsx';
 import { Choice, Recorder, Row, Switch, setPref, unfoot } from './form.tsx';
 import { agent, agentName, call, fail, loadTerms, openQuestions, page, placers, pref, records, redraw, sentence, ui } from './model.ts';
 
-export const SECTIONS = [['thoughts', 'Tasks'], ['agents', 'Agents'], ['placing', 'Placing'], ['projects', 'Projects'], ['voice', 'Voice'], ['appearance', 'Appearance'], ['terminal', 'Terminal'], ['about', 'About']] as const;
+export const SECTIONS = [['thoughts', 'Tasks'], ['agents', 'Agents'], ['behaviour', 'Behaviour'], ['placing', 'Placing'], ['projects', 'Projects'], ['voice', 'Voice'], ['appearance', 'Appearance'], ['terminal', 'Terminal'], ['about', 'About']] as const;
 export type Section = (typeof SECTIONS)[number][0];
 /** The section last shown: Settings opens there again unless a link asks for another. */
 export const shown = { at: 'thoughts' as Section };
@@ -384,7 +385,7 @@ function AboutPane() {
 }
 
 const PANES: Record<Section, () => ComponentChildren> = {
-  thoughts: () => <ThoughtsPane />, agents: () => <AgentsPane />, placing: () => <Placing />, projects: () => <ProjectsPane />, voice: () => <VoicePane />,
+  thoughts: () => <ThoughtsPane />, agents: () => <AgentsPane />, behaviour: () => <BehaviourPane />, placing: () => <Placing />, projects: () => <ProjectsPane />, voice: () => <VoicePane />,
   appearance: () => <AppearancePane />, terminal: () => <TerminalPane />, about: () => <AboutPane />,
 };
 

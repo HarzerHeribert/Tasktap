@@ -6,6 +6,7 @@
 #![deny(unsafe_code)]
 
 pub mod agents;
+pub mod behaviour;
 mod calls;
 mod chatgpt;
 pub mod client;

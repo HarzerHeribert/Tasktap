@@ -165,7 +165,9 @@ fn handler(name: Name) -> Option<Handler> {
         Name::HelperReview => not_built::<call::HelperReview>,
         Name::HelperResult => not_built::<call::HelperResult>,
         Name::HomeNumbers => not_built::<call::HomeNumbers>,
-        Name::SettingsBehaviour => not_built::<call::SettingsBehaviour>,
+        Name::SettingsBehaviour => {
+            |cx, args| now::<call::SettingsBehaviour>(cx, args, crate::behaviour::settings)
+        }
         Name::SettingsModels => not_built::<call::SettingsModels>,
         Name::SettingsProject => not_built::<call::SettingsProject>,
         Name::LookAdd => |cx, args| later::<call::LookAdd>(cx, args, crate::map::add_look),

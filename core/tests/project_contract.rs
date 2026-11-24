@@ -103,7 +103,7 @@ fn registered_contract_calls_check_access_and_shape_then_report_the_stand_in() {
             "picture.place",
             "settings.project",
         ],
-        &["session.plan_changes", "settings.behaviour"],
+        &["session.plan_changes"],
         &[
             "helper.draft",
             "helper.part",

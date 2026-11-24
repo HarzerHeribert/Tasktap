@@ -1,112 +1,121 @@
 // Package 2, “The Project surface”. Exercise the built window through the same
-// bridge as the other page checks. Package 1 owns the service. This fixture
-// reads a temporary copy of the real Markdown, pages it, and waits for edits.
+// host bridge as the other page checks, backed by the real plan service.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
 const { chromium } = require('playwright');
 const { open, serve } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const root = path.join(__dirname, '..');
 const sample = require('../core/proto/samples/reply-plan.read.json').ok;
 
-function fixture(folder, project) {
-  const read = (file) => fs.readFileSync(path.join(folder, file), 'utf8');
-  const purpose = () => ({ key: 'purpose', name: 'Purpose', text: read('purpose.md').split('\n\n')[1].trim(), body: { kind: 'purpose' }, pictures: [] });
-  const sections = (file, kind) => read(file).split('\n## ').slice(1).map((section) => {
-    const [head, ...text] = section.trim().split('\n\n');
-    const [name, key, at] = head.split('\n');
-    const body = { kind };
-    if (kind === 'question') Object.assign(body, { answers: [], at: at?.slice(4) || 'purpose' });
-    return { name, key: key.slice(5), text: text.join('\n\n'), body, pictures: [] };
+// Only the shell and its terminal records are simulated. Each page has its own
+// device connection, as it would in a separate workspace window.
+async function planService(temp) {
+  const { spawn, execFileSync } = require('node:child_process');
+  const { once } = require('node:events');
+  const { randomBytes, createHash } = require('node:crypto');
+  const net = require('node:net');
+  const data = path.join(temp, 'data'), home = path.join(temp, 'home');
+  fs.mkdirSync(home);
+  const manifest = path.join(root, 'core/Cargo.toml');
+  const build = execFileSync('cargo', ['build', '--locked', '--features', 'fixtures', '--manifest-path', manifest,
+    '--message-format=json-render-diagnostics'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+  const exe = build.trim().split('\n').map((line) => JSON.parse(line))
+    .find((event) => event.target?.name === 'tasktap' && event.executable)?.executable;
+  assert.ok(exe, 'Cargo produced the tasktap binary');
+  const child = spawn(exe, ['serve', '--data', data, '--idle-ms', '600000'], {
+    env: { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: path.join(home, '.codex'), CLAUDE_CONFIG_DIR: path.join(home, '.claude') },
+    stdio: ['ignore', 'pipe', 'inherit'],
   });
-  let rev = 1, pending = [...sample.proposals], extra = [];
-  const helperDrafts = new Map();
-  const seals = new Map(), waiters = new Set(), options = new Map(), calls = [];
-  const notify = () => { rev++; for (const wake of waiters) wake(); waiters.clear(); };
-  const watcher = fs.watch(folder, (_type, file) => {
-    if (!['purpose.md', 'parts.md'].includes(file)) return;
-    const current = read(file);
-    if (contents.get(file) !== current) { contents.set(file, current); notify(); }
-  });
-  const contents = new Map(['purpose.md', 'parts.md'].map((f) => [f, read(f)]));
-  const writeFile = (file, text) => {
-    contents.set(file, text);
-    fs.writeFileSync(path.join(folder, file), text);
-  };
-  function apply(edit) {
-    if (edit.kind === 'remove') { extra = extra.filter((e) => e.key !== edit.at); return; }
-    const e = edit.element;
-    if (e.key === 'purpose') writeFile('purpose.md', '# Purpose\n\n' + e.text + '\n');
-    else if (e.body.kind === 'part') writeFile('parts.md', read('parts.md') + '\n## ' + e.name + '\nKey: ' + e.key + '\n\n' + e.text + '\n');
-    else extra = [...extra.filter((old) => old.key !== e.key), e];
+  const ready = await Promise.race([once(child.stdout, 'data'), once(child, 'exit')]);
+  assert.equal(String(ready[0]).trim(), 'ready');
+  const address = process.platform === 'win32'
+    ? '\\\\.\\pipe\\tasktap-' + createHash('sha256').update(path.toNamespacedPath(fs.realpathSync.native(data))).digest('hex').slice(0, 32)
+    : path.join(data, 'core.sock');
+  const calls = [], clients = [];
+  const hello = structuredClone(require('../core/proto/samples/hello.json'));
+  hello.auth.key = randomBytes(32).toString('hex');
+  async function connect() {
+    const socket = net.createConnection(address);
+    clients.push(socket);
+    const pending = new Map();
+    let rest = Buffer.alloc(0), next = 1;
+    const request = (frame) => new Promise((resolve, reject) => {
+      pending.set(frame.id ?? 0, { resolve, reject });
+      const json = Buffer.from(JSON.stringify(frame)), header = Buffer.alloc(5);
+      header.writeUInt32LE(json.length + 1);
+      socket.write(Buffer.concat([header, json]));
+    });
+    socket.on('data', (bytes) => {
+      rest = Buffer.concat([rest, bytes]);
+      while (rest.length >= 5 && rest.length >= 4 + rest.readUInt32LE()) {
+        const end = rest.readUInt32LE() + 4, frame = JSON.parse(rest.toString('utf8', 5, end));
+        rest = rest.subarray(end);
+        const id = frame.id ?? 0, reply = pending.get(id);
+        if (!reply) continue;
+        pending.delete(id);
+        if (frame.err || frame.t === 'refuse') reply.reject(new Error(JSON.stringify(frame.err ?? frame)));
+        else reply.resolve(frame.t === 'welcome' ? frame : frame.ok);
+      }
+    });
+    socket.on('close', () => {
+      for (const reply of pending.values()) reply.reject(new Error('Project check connection closed'));
+    });
+    await once(socket, 'connect');
+    assert.equal((await request(hello)).as, 'device');
+    return (name, args) => {
+      calls.push({ name, args });
+      return request({ t: 'call', id: next++, name, args });
+    };
   }
-  const handler = async (name, a) => {
-    calls.push({ name, a });
-    const id = a.project_id;
-    if (name === 'settings.project') {
-      if (a.set) options.set(id, a.set);
-      return options.get(id) || { agents_md: true, plan_in_git: true };
-    }
-    if (name === 'helper.draft') return calls.filter((c) => c.name === name).length === 2 ?
-      { purpose: 'A first draft for Fresh.', parts: [{ name: 'Release', text: 'Publish the result.' }] } : null;
-    if (name === 'plan.draft') {
-      assert.equal(a.if_rev, rev);
-      const elements = [{ ...purpose(), text: a.draft.purpose }, ...a.draft.parts.map((p) =>
-        ({ ...p, key: 'part/release', body: { kind: 'part' }, pictures: [] }))];
-      helperDrafts.set(id, elements.map((element) => ({ id: randomUUID(), author: { kind: 'helper' }, edit: { kind: 'write', element, after: null } })));
-      notify(); return { rev };
-    }
-    if (name === 'plan.read') {
-      if (a.since === rev) await new Promise((ok) => waiters.add(ok));
-      if (id !== project) return { project_id: id, rev, items: [], proposals: helperDrafts.get(id) || [], next: null };
-      const fromSample = sample.items.map((i) => i.element).filter((e) => !['purpose','part','question'].includes(e.body.kind));
-      const elements = [purpose(), ...sections('parts.md','part'), ...sections('open.md','question'), ...fromSample.filter((e) => !extra.some((x) => x.key === e.key)), ...extra];
-      const start = Number(a.cursor || 0), end = start + 5;
-      return { project_id: id, rev, items: elements.slice(start, end).map((element) => ({ element,
-        agreement: seals.has(element.key) ? seals.get(element.key) === JSON.stringify(element) ? 'agreed' : 'changed' : 'unagreed' })),
-        proposals: start ? [] : pending, next: end < elements.length ? String(end) : null };
-    }
-    assert.equal(a.if_rev, rev, 'mutation named the revision on screen');
-    if (name === 'plan.amend') {
-      const p = pending.find((p) => p.id === a.proposal);
-      Object.assign(p.edit.element, { name: a.name, text: a.text });
-    } else if (name === 'plan.change') apply(a.edit);
-    else if (name === 'plan.propose') {
-      const id = randomUUID();
-      pending.push({ id, edit: a.edit, author: { kind: 'person' } }); notify(); return id;
-    } else if (name === 'plan.take' || name === 'plan.leave') {
-      const p = pending.find((p) => p.id === a.proposal);
-      assert.ok(p);
-      if (name === 'plan.take') { apply(p.edit); seals.set(p.edit.element.key, JSON.stringify(p.edit.element)); }
-      pending = pending.filter((other) => other !== p);
-    } else if (name === 'plan.agree') seals.set(a.at, JSON.stringify(purpose()));
-    else throw new Error('Unexpected fixture call ' + name);
-    notify();
-    return { rev };
-  };
-  return { handler, calls, options, close() { watcher.close(); notify(); } };
+  const rpc = await connect();
+  return { rpc, connect, calls, async close() {
+    const stopped = once(child, 'exit');
+    for (const socket of clients) socket.destroy();
+    child.kill();
+    await stopped;
+  }};
 }
 
 async function main() {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-project-surface-'));
-  const folder = path.join(temp, '.tasktap/project');
+  const projectRoot = path.join(temp, 'Tasktap');
+  const folder = path.join(projectRoot, '.tasktap/project');
   fs.cpSync(path.join(root, '.tasktap/project'), folder, { recursive: true });
   const records = scene('busy'), id = records.ids.projects.cuegrid;
   const project = records.projects.find((p) => p.id === id);
-  project.name = 'Tasktap'; project.folder = temp;
+  project.name = 'Tasktap'; project.folder = projectRoot;
   records.pick = temp + '/Folder';
-  const core = fixture(folder, id);
+  const core = await planService(temp);
+  fs.mkdirSync(records.pick);
+  fs.writeFileSync(path.join(records.pick, 'README.md'), 'Show harbour tide times and the next high tide.');
+  fs.mkdirSync(path.join(folder, 'proposals'), { recursive: true });
+  const proposal = sample.proposals[0];
+  fs.writeFileSync(path.join(folder, 'proposals', proposal.id + '.json'), JSON.stringify(proposal));
+  await core.rpc('project.add', { id, folder: projectRoot });
+  const planPage = async (state, query = '') => open(browser, {
+    label: 'workspace', records: state, url: server.url, projectFixture: await core.connect(), query,
+  });
   const server = await serve(path.join(root, 'ui/dist'));
+  const provider = require('node:http').createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const input = JSON.parse(body);
+    assert.ok(JSON.stringify(input.messages).includes('harbour tide times'));
+    const answer = { purpose: 'Show harbour tide times.', parts: [{ name: 'Clock', text: 'Show the next high tide.' }] };
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ answer }) } }] }));
+  });
+  await new Promise((ok) => provider.listen(0, '127.0.0.1', ok));
   const browser = await chromium.launch();
-  const openPage = (query = '') => open(browser, { label: 'workspace', records, url: server.url, projectFixture: core.handler, query });
+  const openPage = (query = '') => planPage(records, query);
   try {
     const idle = structuredClone(records);
     idle.terminals = idle.terminals.filter((t) => t.project_id !== id);
     idle.layouts = idle.layouts.filter((l) => l.id !== id);
-    const resting = await open(browser, { label: 'workspace', records: idle, url: server.url, projectFixture: core.handler });
+    const resting = await planPage(idle);
     await resting.locator(`[data-workspace="${id}"] .name`).click();
     await resting.locator('[data-part="part/core"]').waitFor();
     assert.equal(await resting.locator('.tab').count(), 1);
@@ -154,7 +163,7 @@ async function main() {
     await resting.context().close();
     await page.locator('[data-part="part/core"]').click();
     await button('Packages').click();
-    await page.getByText('Four workers can start the first wave.', { exact: true }).waitFor();
+    await page.getByText(/Four workers can start the first wave/).first().waitFor();
     await button('‹ Project').click();
     await page.locator('[data-part="part/project-surface"]').click();
     const proposal = page.locator('.plan-proposal');
@@ -231,10 +240,15 @@ async function main() {
     assert.ok(await focused(), 'fold-back kept the same terminal keyboard');
     await page.evaluate(() => window.__ws.open({ kind: 'settings', at: 'projects' }));
     await page.getByRole('switch', { name: 'Keep the plan in git' }).click();
-    assert.deepEqual(core.options.get(id), { agents_md: true, plan_in_git: false });
+    await page.waitForFunction(() => document.querySelector('.project-settings')?.getAttribute('aria-busy') === 'false');
+    assert.deepEqual(await core.rpc('settings.project', { project_id: id }), { agents_md: true, plan_in_git: false });
     await page.getByRole('switch', { name: 'Write AGENTS.md' }).click();
-    assert.deepEqual(core.options.get(id), { agents_md: false, plan_in_git: false });
+    await page.waitForFunction(() => document.querySelector('.project-settings')?.getAttribute('aria-busy') === 'false');
+    assert.deepEqual(await core.rpc('settings.project', { project_id: id }), { agents_md: false, plan_in_git: false });
     await page.keyboard.press('Escape');
+    const live = process.env.TASKTAP_TEST_OLLAMA;
+    await core.rpc('own_model.set', { address: live ?? 'http://127.0.0.1:' + provider.address().port + '/v1',
+      model: process.env.TASKTAP_TEST_MODEL ?? 'fixture', key: null });
     for (const create of [false,true]) {
       await button('New project').click();
       if (create) {
@@ -246,23 +260,33 @@ async function main() {
       await button('Add purpose').waitFor();
       assert.equal(await page.locator('.xterm').count(), 0);
       assert.equal(await page.evaluate(() => window.__ws.records.projects.get(window.__ws.ui.view).name), create ? 'Fresh' : 'Folder');
+      if (!create) {
+        await page.locator('.plan-proposal').first().waitFor({ timeout: 75000 });
+        const first = core.calls.find((c) => c.name === 'plan.draft');
+        assert.ok(first.args.draft.purpose && first.args.draft.parts.length);
+        assert.ok(await page.locator('.plan-proposal').count() >= 2);
+        assert.ok(fs.readdirSync(path.join(records.pick, '.tasktap/project/proposals')).length >= 2);
+        assert.equal(fs.existsSync(path.join(records.pick, '.tasktap/project/purpose.md')), false);
+        await core.rpc('own_model.remove', {});
+      }
     }
-    await page.locator('.plan-proposal').getByText('A first draft for Fresh.').waitFor();
-    assert.equal(core.calls.filter((c) => c.name === 'helper.draft').length, 2);
+    await page.waitForFunction(() => window.__fake.calls.filter((name) => name === 'helper.draft').length === 2);
     assert.equal(core.calls.filter((c) => c.name === 'plan.draft').length, 1);
     assert.deepEqual(page.errors, []);
     console.log('Project surface passed: paged plan, parts, powers, agreement, file edits, keyboard, split, windows, settings and both folder actions.');
   } finally {
-    await browser.close(); core.close(); await server.close(); fs.rmSync(temp, { recursive: true, force: true });
+    await browser.close(); await core.close(); provider.close(); await server.close(); fs.rmSync(temp, { recursive: true, force: true });
   }
 }
 // The repository's passive native driver gives the built host and core their
 // own home. This path checks OS windows and actual folder creation independently
-// of the plan-service fixture above.
+// of the browser shell above.
 async function nativeWindows() {
   const { launch } = require('./app-driver.cjs');
   const app = await launch({ exe: path.join(root, 'host/target/debug/tasktap-app'), fixture: true });
   try {
+    const folder = path.join(app.project, '.tasktap/project');
+    fs.cpSync(path.join(root, '.tasktap/project'), folder, { recursive: true });
     const ask = (expr) => app.ask('workspace', expr);
     const until = async (expr) => assert.ok(await app.until('workspace', expr, 'true'), expr);
     await ask(`(__ws.command('open-workspace'), true)`);
@@ -287,8 +311,24 @@ async function nativeWindows() {
     await app.ask(label, `(__ws.command('project-tab'), true)`);
     const returned = await app.until('workspace', `__ws.current().id === '${last}' && document.activeElement === __ws.engines.get('${last}').term.textarea`, 'true');
     assert.ok(returned, JSON.stringify(await ask(`({expected:'${last}', current:__ws.current(), field:document.activeElement?.className, focused:[...__ws.engines].filter(([,e])=>e.term.textarea===document.activeElement).map(([id])=>id)})`)));
+    await ask(`(__ws.type('tasktap project propose part Delivery --says "Delivery publishes the result."'), true)`);
+    const proposed = `[...document.querySelectorAll('.plan-proposal')].find(p => p.querySelector('strong')?.textContent === 'Delivery')`;
+    assert.ok(await app.until(label, `!!(${proposed})`, 'true'), await ask('__ws.text()'));
+    assert.ok(await ask(`document.activeElement === __ws.engines.get('${last}').term.textarea`));
+    const press = (scope, name) => app.ask(label, `[...(${scope}).querySelectorAll('button')].find(b => b.textContent === '${name}').click()`);
+    await press(proposed, 'Change proposal');
+    await app.ask(label, `(() => { const f = document.querySelector('.plan-editor textarea'); f.value = 'Delivery ships the reviewed result.'; f.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+    await press("document.querySelector('.plan-editor')", 'Save');
+    assert.ok(await app.until(label, `(${proposed})?.textContent`, 'Delivery ships the reviewed result.'));
+    await press(proposed, 'Take');
+    assert.ok(await app.until(label, `!!document.querySelector('[data-part="part/delivery"]')`, 'true'));
+    assert.match(fs.readFileSync(path.join(folder, 'parts.md'), 'utf8'), /Delivery ships the reviewed result/);
     app.send('eval ' + label + ' __ws.call("host.window",{do:"close"})');
     await until(`!!document.querySelector('.tab[data-id="project"]') && !!document.activeElement.closest('.xterm')`);
+    await ask(`(__ws.command('project-tab'), true)`);
+    await until(`!!document.querySelector('[data-part="part/delivery"]')`);
+    await ask(`document.querySelector('[data-part="part/delivery"]').click()`);
+    await until(`document.querySelector('[data-element="part/delivery"]')?.textContent.includes('Agreed')`);
     await ask(`(__ws.command('open-workspace'), true)`);
     await until(`!!document.querySelector('.sheet .sh-f .act')`);
     await ask(`([...document.querySelectorAll('.sheet button')].find(b => b.textContent.includes('Create a folder')).click(), true)`);
@@ -298,7 +338,7 @@ async function nativeWindows() {
     app.send('click workspace .sheet .sh-f .key');
     await until(`__ws.records.projects.get(__ws.ui.view)?.name === 'Fresh' && !!document.querySelector('.tab[data-id="project"]')`);
     assert.ok(fs.statSync(path.join(app.project, 'Fresh')).isDirectory());
-    console.log('Native host passed: opened folder, switched to the last terminal from the detached Project window, folded it back with terminal focus, created folder opened on Project.');
+    console.log('Native host passed: opened folder, switched to the last terminal from the detached Project window, folded it back with terminal focus, took a reworded terminal proposal and reopened its agreement, created folder opened on Project.');
   } finally { await app.quit(); }
 }
 (process.argv.includes('--native') ? nativeWindows() : main()).catch((e) => { console.error(e); process.exitCode = 1; });

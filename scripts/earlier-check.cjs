@@ -5,7 +5,7 @@ const { serve, open, scene } = require('./motion-pages.cjs');
 
 const failures = [];
 const expect = (ok, what) => (console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`), ok || failures.push(what));
-const NEWER = ['settings.behaviour', 'settings.models','models.agents','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
+const NEWER = ['plan.read', 'settings.project', 'settings.behaviour', 'settings.models','models.agents','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
 
 /** Opens the workspace on the normal scene, on a core of 2.0.0 (`earlier`) or of this build. */
 async function at(browser, url, earlier) {
@@ -28,6 +28,8 @@ async function run(browser, url, earlier) {
   const behaviour = await page.getByRole('tab', { name: /Behaviour/ }).count();
   const loaded = (await asked(page)).includes('settings.behaviour');
   expect(earlier ? !behaviour && !loaded : behaviour && loaded, `${of}: Behaviour follows the calls the core offers`);
+  await settings(page, 'projects');
+  expect((await asked(page)).includes('settings.project') === !earlier, `${of}: per-project options follow the core's capabilities`);
   await settings(page, 'models');
   expect(await page.locator('#set-tab-placing').count() === 0, `${of}: Placing is gone`);
   expect((await text(page)).includes('The helper runs on') === !earlier, `${of}: models match the core's capabilities`);

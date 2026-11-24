@@ -409,12 +409,12 @@ fn a_worker_gets_the_accepted_plan_from_the_main_folder() {
     work.commit(
         &repo,
         ".tasktap/project/purpose.md",
-        "Earlier purpose.",
+        "# Purpose\n\nEarlier purpose.",
         "Add the plan",
     );
     write(
         &plan.join("purpose.md"),
-        "The purpose changed in the main folder.",
+        "# Purpose\n\nThe purpose changed in the main folder.",
     );
     let mut s = scene("ip3", &work, &repo, TALKS);
     isolate(&mut s, Isolate::Always);
@@ -428,7 +428,7 @@ fn a_worker_gets_the_accepted_plan_from_the_main_folder() {
     let copy = workdir(&s, thought);
     assert_eq!(
         read(Path::new(&copy.path).join(".tasktap/project/purpose.md")),
-        "Earlier purpose."
+        "# Purpose\n\nEarlier purpose."
     );
     let session = s.w.model.thought(thought).session_id.unwrap();
     let terminal = s.w.model.session(session).terminal_id.unwrap();

@@ -1407,6 +1407,18 @@ fn picker_local_agent_finishes_in_its_own_temporary_home() {
     let model = std::env::var("TASKTAP_TEST_MODEL").unwrap();
     let data = Folder::new("picker-local");
     let project = repository(data.0.join("clock"));
+    let plan = project.join(".tasktap/project");
+    std::fs::create_dir_all(&plan).unwrap();
+    std::fs::write(
+        plan.join("purpose.md"),
+        "# Purpose\n\nGrow MARIGOLD flowers.\n",
+    )
+    .unwrap();
+    std::fs::write(
+        plan.join("decided.md"),
+        "# Decided\n\n## Colour\nKey: decided/colour\n\nUse INDIGO.\n",
+    )
+    .unwrap();
     let private = data.0.join("home");
     std::fs::create_dir_all(&private).unwrap();
     let cwd = project.to_string_lossy();
@@ -1454,7 +1466,7 @@ fn picker_local_agent_finishes_in_its_own_temporary_home() {
             model: Some(model.clone()),
             ..typed(
                 ThoughtId::mint(),
-                "Reply with exactly the word MARIGOLD. Do not use tools.",
+                "What does this project make, and which colour is decided? Reply with only the flower and the colour from your brief. Do not use tools.",
             )
         }
     };
@@ -1472,5 +1484,9 @@ fn picker_local_agent_finishes_in_its_own_temporary_home() {
     );
     assert_eq!(s.w.model.session(session).model.as_ref(), Some(&model));
     let result = s.done(id, &tty);
-    assert!(result.to_uppercase().contains("MARIGOLD"), "{result}");
+    let reply = result.to_uppercase();
+    assert!(
+        reply.contains("MARIGOLD") && reply.contains("INDIGO"),
+        "{result}"
+    );
 }

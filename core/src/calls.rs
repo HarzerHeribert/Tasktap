@@ -158,16 +158,8 @@ fn handler(name: Name) -> Option<Handler> {
         Name::SessionPlanHook => {
             |cx, args| now::<call::SessionPlanHook>(cx, args, crate::plan_runs::answer)
         }
-        #[cfg(feature = "fixtures")]
-        Name::FixturePlanChanges => |cx, args| {
-            now::<call::FixturePlanChanges>(cx, args, |cx, batch| {
-                crate::plan_runs::publish(cx.core, batch)
-            })
-        },
-        #[cfg(not(feature = "fixtures"))]
-        Name::FixturePlanChanges => return None,
-        Name::PlanDraft => not_built::<call::PlanDraft>,
-        Name::PlanAmend => not_built::<call::PlanAmend>,
+        Name::PlanDraft => |cx, args| later::<call::PlanDraft>(cx, args, crate::plan::draft),
+        Name::PlanAmend => |cx, args| later::<call::PlanAmend>(cx, args, crate::plan::amend),
         Name::PackageBuild => not_built::<call::PackageBuild>,
         Name::PackageResult => not_built::<call::PackageResult>,
         Name::RegistryRead => not_built::<call::RegistryRead>,
@@ -812,7 +804,7 @@ fn open_preview(cx: &mut Cx, args: tasktap_proto::OpenPreview) -> Option<Control
     };
     let look = move || {
         let path = crate::files::resolve(&target, Some(&cwd), &roots)?;
-        let fingerprint = shown_by.and_then(|_| crate::plan_runs::fingerprint(&path).ok());
+        let fingerprint = shown_by.and_then(|_| crate::plan::file_digest(&path).ok());
         Ok::<_, Error>((path, fingerprint))
     };
     off_thread::<call::PreviewOpen, _>(cx, look, move |core, found| {

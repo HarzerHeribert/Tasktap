@@ -4,7 +4,7 @@
 import type { Runs, Session, StartTerminal, Thought } from '../../../core/proto/protocol.ts';
 import { cap } from '../capture.tsx';
 import { CallError, uuid7 } from '../client.ts';
-import { agentName, call, endedSays, fail, focus, openQuestions, page, records, redraw, sentence, title, unheard, why } from '../page.ts';
+import { agentName, call, endedSays, fail, focus, openQuestions, page, records, redraw, sentence, serves, title, unheard, why } from '../page.ts';
 import type { State } from '../ui.tsx';
 import { planFor } from './plan-reader.ts';
 import { snap } from './appearance.ts';
@@ -119,10 +119,12 @@ export function layout(project: string): L.Layout {
 const previewsOf = (project: string): L.Beside[] =>
   [...records.previews.values()].filter((p) => projectOf(p.terminal_id) === project).map((p) => ({ id: p.id, of: p.terminal_id }));
 
+const hasProjectTab = (project: string) => serves('plan.read') && records.projects.get(project)?.kind === 'folder';
+
 export function setLayout(project: string, l: L.Layout, store = true) {
   if (planWindow) return;
   l = L.beside(l, previewsOf(project));
-  l = L.withProject(l, records.projects.get(project)?.kind === 'folder' && !ui.plansOut.has(project));
+  l = L.withProject(l, hasProjectTab(project) && !ui.plansOut.has(project));
   const active = L.selectedPane(l)?.active;
   if (active && active !== L.PROJECT && !records.previews.has(active)) lastTerminal.set(project, active);
   if (l === layouts.get(project)) return;
@@ -177,7 +179,7 @@ export function reconcile() {
     for (const id of ui.starting.keys()) known.add(id);
     const beside = previewsOf(project);
     for (const p of beside) known.add(p.id);
-    if (records.projects.get(project)?.kind === 'folder') known.add(L.PROJECT);
+    if (hasProjectTab(project)) known.add(L.PROJECT);
     const l = layout(project);
     const next = L.beside(L.reconcile(l, running(project).map((t) => t.id), known), beside);
     setLayout(project, next);
@@ -287,7 +289,7 @@ export function showTerminals(project: string) {
   show(project);
 }
 export function switchProject(project: string) {
-  if (records.projects.get(project)?.kind !== 'folder') return;
+  if (!hasProjectTab(project)) return;
   // The window with the terminals knows which one the person used last.
   if (planWindow) return void call('host.show', { surface: 'workspace', at: project }).catch(fail);
   if (ui.plansOut.has(project)) return void call('host.window', { do: 'front', project, tab: 'project' }).catch(fail);
@@ -304,7 +306,7 @@ export function switchProject(project: string) {
 export function focusTerminal(id: string) {
   requestAnimationFrame(() => {
     const e = engines.get(id);
-    if (e?.element.isConnected) focus(e.term.textarea);
+    if (!ui.sheet && current()?.id === id && e?.element.isConnected) focus(e.term.textarea);
   });
 }
 
@@ -488,9 +490,10 @@ export async function finishClose(project: string, stopAll: boolean) {
 export async function openWorkspace(folder: string, create = false) {
   try {
     const id = await call('project.add', { id: uuid7(), folder, create });
-    planFor(id).folderOpened();
+    if (serves('plan.read')) planFor(id).folderOpened();
     dismiss();
     showTerminals(id);
+    if (!serves('plan.read') && !running(id).length) await newTerminal(id);
   } catch (e) {
     fail(e);
   }

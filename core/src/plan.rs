@@ -4,6 +4,7 @@ mod agreement;
 mod files;
 mod service;
 pub(crate) mod watch;
+pub(crate) use agreement::file_digest;
 use files::{Block, DIR, Doc};
 pub(crate) use service::*;
 use std::collections::{BTreeMap, HashSet};
@@ -54,6 +55,19 @@ pub(crate) struct Plan {
     observed: std::time::Instant,
 }
 
+/// Start briefs need only accepted text. Leave pictures, proposals and their
+/// fingerprints to the full plan snapshot.
+pub(crate) fn brief_elements(root: &Path) -> Result<Vec<PlanElement>, Error> {
+    let mut elements = Vec::new();
+    for file in ["purpose.md", "parts.md", "decided.md"] {
+        if let Some(raw) = files::document(root, file)? {
+            let doc = Doc::parse(file.into(), &raw)?;
+            elements.extend(doc.blocks.into_iter().map(|b| b.element));
+        }
+    }
+    Ok(elements)
+}
+
 impl Plan {
     pub fn load(root: &Path) -> Result<Self, Error> {
         if !root.is_dir() {
@@ -71,8 +85,7 @@ impl Plan {
         let mut hashes = BTreeMap::new();
         let mut contents = vec![];
         for file in names {
-            let path = files::path(root, &format!("{DIR}/{file}"))?;
-            let Some(raw) = files::optional(&path)? else {
+            let Some(raw) = files::document(root, &file)? else {
                 continue;
             };
             contents.push((file.clone(), agreement::digest(raw.as_bytes())));
@@ -404,10 +417,25 @@ impl Plan {
         files::commit(&writes)
     }
     pub fn propose(&self, edit: PlanEdit, author: ProposalAuthor) -> Result<ProposalId, Error> {
-        self.prepare(&edit)?;
         let id = ProposalId::mint();
-        self.json(&proposal_file(id), &PlanProposal { id, edit, author })?;
+        let write = self.proposal_write(&PlanProposal { id, edit, author }, None)?;
+        files::commit(&[write])?;
         Ok(id)
+    }
+    fn proposal_write(
+        &self,
+        proposal: &PlanProposal,
+        before: Option<String>,
+    ) -> Result<files::Replacement, Error> {
+        self.prepare(&proposal.edit)?;
+        Ok(files::Replacement {
+            path: self.document(&proposal_file(proposal.id))?,
+            before,
+            after: Some(format!(
+                "{}\n",
+                serde_json::to_string_pretty(proposal).map_err(files::write_err)?
+            )),
+        })
     }
     fn json(&self, file: &str, value: &impl serde::Serialize) -> Result<(), Error> {
         let mut raw = serde_json::to_vec_pretty(value).map_err(files::write_err)?;

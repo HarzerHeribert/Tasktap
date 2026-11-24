@@ -52,7 +52,9 @@ use std::{
     path::Path,
     process::{Command, Stdio},
 };
-use tasktap_proto::{ChangedElement, FOLLOW_PLAN, PlanChanges, Rev, Secret, SessionState};
+use tasktap_proto::{
+    EditPlan, ElementBody, FOLLOW_PLAN, PlanEdit, PlanElement, Secret, SessionState,
+};
 
 fn hook(data: &Path, token: &Secret, agent: &str, payload: Value) -> Value {
     let mut child = Command::new(EXE)
@@ -88,32 +90,36 @@ fn hook(data: &Path, token: &Secret, agent: &str, payload: Value) -> Value {
     }
 }
 
-fn batch(project_id: tasktap_proto::ProjectId, rev: u64, sentence: &str) -> PlanChanges {
-    PlanChanges {
-        project_id,
-        rev: Rev::new(rev).unwrap(),
-        changes: vec![ChangedElement {
-            at: "part/workspace".into(),
-            name: "Workspace".into(),
-            change: "Changed".into(),
-            sentence: sentence.into(),
-        }],
+fn edit(project: tasktap_proto::ProjectId, sentence: &str) -> EditPlan {
+    EditPlan {
+        project_id: Some(project),
+        if_rev: None,
+        edit: PlanEdit::Write {
+            element: PlanElement {
+                key: "part/workspace".into(),
+                name: "Workspace".into(),
+                text: sentence.into(),
+                body: ElementBody::Part,
+                pictures: vec![],
+            },
+            after: None,
+        },
     }
 }
 
 #[test]
 fn two_agents_hear_each_edit_once_and_a_waiting_agent_only_on_its_next_prompt() {
     let mut s = Scene::new("tt-p3-hooks");
+    let plan = s.data.0.join("app/.tasktap/project");
+    fs::create_dir_all(&plan).unwrap();
+    fs::write(plan.join("purpose.md"), "# Purpose\n\nAn agreed purpose.\n").unwrap();
     let (_, first, mut a) = s.launch("Change the window");
     let (_, second, mut b) = s.launch("Change its keys");
     let log = s.log();
     let token = |id| &log.launched.iter().find(|l| l.session == id).unwrap().token;
     let root = s.data.0.join("app");
-    let plan = root.join(".tasktap/project");
-    fs::create_dir_all(&plan).unwrap();
-    fs::write(plan.join("purpose.md"), "An agreed purpose.").unwrap();
     let outside = s.project("elsewhere");
-    s.w.ok::<call::FixturePlanChanges>(&batch(outside, 1, "Other project."));
+    s.w.ok::<call::PlanChange>(&edit(outside, "Other project."));
     for (id, agent) in [(first, "claude"), (second, "codex")] {
         let input = if agent == "claude" {
             json!({"file_path":".tasktap/project/purpose.md"})
@@ -167,14 +173,14 @@ fn two_agents_hear_each_edit_once_and_a_waiting_agent_only_on_its_next_prompt() 
         let read = json!({"cwd":root,"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":".tasktap/project/purpose.md"}});
         assert_eq!(hook(&s.data.0, token(id), agent, read), Value::Null);
     }
-    s.w.ok::<call::FixturePlanChanges>(&batch(s.project, 2, "The key switches tabs."));
-    s.w.ok::<call::FixturePlanChanges>(&batch(s.project, 3, "The key opens the picture."));
+    s.w.ok::<call::PlanChange>(&edit(s.project, "The key switches tabs."));
+    s.w.ok::<call::PlanChange>(&edit(s.project, "The key opens the picture."));
     for (id, agent) in [(first, "claude"), (second, "codex")] {
         let event = json!({"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"readme"}});
         let told = hook(&s.data.0, token(id), agent, event.clone());
         assert_eq!(
             told["hookSpecificOutput"]["additionalContext"],
-            format!("Workspace: Changed The key opens the picture.\n{FOLLOW_PLAN}")
+            format!("Workspace: changed The key opens the picture.\n{FOLLOW_PLAN}")
         );
         assert_eq!(hook(&s.data.0, token(id), agent, event), Value::Null);
     }
@@ -182,24 +188,25 @@ fn two_agents_hear_each_edit_once_and_a_waiting_agent_only_on_its_next_prompt() 
     b.finish("Done");
     s.w.sync();
     let before = s.w.model.session(second).turn;
-    s.w.ok::<call::FixturePlanChanges>(&batch(s.project, 4, "Open the key list."));
+    s.w.ok::<call::PlanChange>(&edit(s.project, "Open the key list."));
     assert_eq!(s.w.model.session(second).state, SessionState::Idle);
     assert_eq!(s.w.model.session(second).turn, before);
     let event = json!({"hook_event_name":"UserPromptSubmit","prompt":"Continue","turn_id":"new","prompt_id":"new"});
     let told = hook(&s.data.0, token(second), "codex", event);
     assert_eq!(
         told["hookSpecificOutput"]["additionalContext"],
-        format!("Workspace: Changed Open the key list.\n{FOLLOW_PLAN}")
+        format!("Workspace: changed Open the key list.\n{FOLLOW_PLAN}")
     );
     assert_eq!(
         fs::read_to_string(plan.join("purpose.md")).unwrap(),
-        "An agreed purpose."
+        "# Purpose\n\nAn agreed purpose.\n"
     );
 }
 
 #[test]
 fn a_changed_file_the_agent_showed_holds_the_result_before_it_is_published() {
     let mut s = Scene::new("tt-show");
+    s.w.ok::<call::PlanChange>(&edit(s.project, "Draw the workspace."));
     let (thought, session, mut agent) = s.launch("Draw the workspace");
     let token = s.log().launched[0].token.clone();
     let cwd = s.data.0.join("app");
@@ -210,11 +217,21 @@ fn a_changed_file_the_agent_showed_holds_the_result_before_it_is_published() {
         matches!(outcome, tasktap_proto::Outcome::Ok(_)),
         "{outcome:?}"
     );
+    let placed = cwd.join("placed.svg");
+    fs::write(&placed, "<svg/>").unwrap();
+    let outcome = agent.raw("picture.place", json!({"at":"part/workspace","file":"placed.svg","cwd":cwd,"sentence":"Show the workspace."}));
+    assert!(
+        matches!(outcome, tasktap_proto::Outcome::Ok(_)),
+        "{outcome:?}"
+    );
+    fs::write(&placed, "<svg><rect/></svg>").unwrap();
     fs::write(&file, "<svg><circle/></svg>").unwrap();
     let stop = json!({"hook_event_name":"Stop","last_assistant_message":"Done","turn_id":"draw"});
     let held = hook(&s.data.0, &token, "codex", stop.clone());
     assert_eq!(held["decision"], "block");
-    assert!(held["reason"].as_str().unwrap().contains("example.svg"));
+    for file in ["example.svg", "placed.svg"] {
+        assert!(held["reason"].as_str().unwrap().contains(file), "{held}");
+    }
     s.w.sync();
     assert_eq!(s.w.model.session(session).state, SessionState::Working);
     assert!(s.w.model.results_of(thought).is_empty());
@@ -307,7 +324,11 @@ fn adapter_start_prompt(agent: &str) -> String {
     let mut s = Scene::on(core, data).running(agent);
     let plan = s.data.0.join("app/.tasktap/project");
     fs::create_dir_all(&plan).unwrap();
-    fs::write(plan.join("purpose.md"), "Make the work visible.").unwrap();
+    fs::write(
+        plan.join("purpose.md"),
+        "# Purpose\n\nMake the work visible.\n",
+    )
+    .unwrap();
     fs::write(plan.join("decided.md"),"## One terminal per worker\nKey: decision/terminal\n\nKeep each worker in its own terminal.").unwrap();
     let t = s.capture("Review the work");
     s.tick(HOLD_MS);
@@ -438,12 +459,12 @@ done
         "{}",
         screen.text()
     );
-    s.w.ok::<call::FixturePlanChanges>(&batch(s.project, 1, "Earlier sentence."));
-    s.w.ok::<call::FixturePlanChanges>(&batch(s.project, 2, "Use the updated key."));
+    s.w.ok::<call::PlanChange>(&edit(s.project, "Earlier sentence."));
+    s.w.ok::<call::PlanChange>(&edit(s.project, "Use the updated key."));
     screen.until("received:Follow the plan as changed.");
     let received = screen.text();
     assert!(
-        received.contains("Workspace: Changed Use the updated key."),
+        received.contains("Workspace: changed Use the updated key."),
         "{received}"
     );
     assert!(!received.contains("Earlier sentence."), "{received}");
@@ -451,7 +472,7 @@ done
         m.session(id).state == SessionState::Idle
     });
     let turn = s.w.model.session(id).turn;
-    s.w.ok::<call::FixturePlanChanges>(&batch(s.project, 3, "Use the spare key."));
+    s.w.ok::<call::PlanChange>(&edit(s.project, "Use the spare key."));
     std::thread::sleep(std::time::Duration::from_millis(2250));
     s.w.sync();
     assert_eq!(s.w.model.session(id).turn, turn);
@@ -461,7 +482,7 @@ done
             .contains("spare key")
     );
     screen.line("Carry on");
-    screen.until("Workspace: Changed Use the spare key.");
+    screen.until("Workspace: changed Use the spare key.");
 }
 
 /// Absolute paths select the installed CLIs. All of their files, environment, hooks and
@@ -479,6 +500,7 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
     ] {
         let binary =
             std::env::var_os(key).expect("set absolute paths to the two agent executables");
+        s.w.ok::<call::PlanChange>(&edit(s.project, "Use the original key."));
         let (_, session, _agent) = s.launch("Change the plan");
         let token = s
             .log()
@@ -535,7 +557,7 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        s.w.ok::<call::FixturePlanChanges>(&batch(s.project, 2, "Use the updated key."));
+        s.w.ok::<call::PlanChange>(&edit(s.project, "Use the updated key."));
         fs::write(home.join("published"), "").unwrap();
         let result = child.wait_with_output().unwrap();
         assert!(

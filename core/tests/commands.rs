@@ -515,11 +515,10 @@ fn a_run_starts_through_the_persons_program_and_the_agent_gets_its_task() {
     let mut s = Scene::real("cr", "fixture");
     let wrapped = [(
         "fixture",
-        "/usr/bin/env TASKTAP_WRAPPED='by env' fixture-agent env:TASKTAP_WRAPPED",
+        "/usr/bin/env TASKTAP_WRAPPED='by env' fixture-agent env:TASKTAP_WRAPPED wait",
     )];
     put(&mut s.w, commands(&wrapped)).unwrap();
     let t = s.capture("fix the build");
-    s.tick(HOLD_MS);
     s.w.until("the run started", |m| {
         let th = &m.thoughts[&t];
         let session = th.session_id.and_then(|id| m.sessions.get(&id));
@@ -531,16 +530,12 @@ fn a_run_starts_through_the_persons_program_and_the_agent_gets_its_task() {
     // As written: `env` finds the agent's program itself.
     #[rustfmt::skip]
     assert_eq!(
-        argv[..5],
-        ["/usr/bin/env", "TASKTAP_WRAPPED=by env", "fixture-agent", "env:TASKTAP_WRAPPED", "--hook"]
+        argv[..6],
+        ["/usr/bin/env", "TASKTAP_WRAPPED=by env", "fixture-agent", "env:TASKTAP_WRAPPED", "wait", "--hook"]
     );
-    assert!(
-        argv.last()
-            .unwrap()
-            .ends_with("\n\nTask\nfix the build")
-    );
+    assert!(argv.last().unwrap().ends_with("\n\nTask\nfix the build"));
     let mut screen = Screen::open(&s.core, terminal);
-    screen.until("fixture-agent env:TASKTAP_WRAPPED --hook");
+    screen.until("fixture-agent env:TASKTAP_WRAPPED wait --hook");
     screen.until("fix the build");
     screen.until("TASKTAP_WRAPPED=by env");
 }

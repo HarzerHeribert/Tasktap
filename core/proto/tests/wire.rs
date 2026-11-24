@@ -22,8 +22,7 @@ const FROZEN: [&str; 7] = [
 ];
 
 /// The design's table of core calls (`docs/core-design.md` §1) names as
-/// the built calls, the registered shapes awaiting a handler, and the
-/// unregistered calls. Its heading counts all three.
+/// the built calls, future handlers, retired wire names and unregistered calls.
 #[test]
 fn the_designs_table_of_core_calls_agrees_with_the_calls_that_exist() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/core-design.md");
@@ -36,7 +35,7 @@ fn the_designs_table_of_core_calls_agrees_with_the_calls_that_exist() {
     let heading = lines
         .find(|line| line.starts_with("| Area | Core calls ("))
         .expect("the table of core calls");
-    let (mut built, mut contract, mut to_come) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut built, mut contract, mut retired, mut to_come) = (vec![], vec![], vec![], vec![]);
     for row in lines.skip(1).take_while(|line| line.starts_with('|')) {
         // A call is a name in backticks; what follows it up to the next says how it stands.
         let calls = row.split('|').nth(2).expect("the row's calls");
@@ -45,6 +44,7 @@ fn the_designs_table_of_core_calls_agrees_with_the_calls_that_exist() {
             match mark.contains("not built") {
                 true => to_come.push(name),
                 false if row.starts_with("| Rebuild contract |") => contract.push(name),
+                false if row.starts_with("| Retired wire names |") => retired.push(name),
                 false => built.push(name),
             }
         }
@@ -55,7 +55,7 @@ fn the_designs_table_of_core_calls_agrees_with_the_calls_that_exist() {
         .filter(|name| !name.starts_with("fixture."))
         .collect();
     exist.sort_unstable();
-    let mut registered = [built.as_slice(), contract.as_slice()].concat();
+    let mut registered = [built.as_slice(), contract.as_slice(), retired.as_slice()].concat();
     registered.sort_unstable();
     assert_eq!(
         registered, exist,
@@ -63,10 +63,11 @@ fn the_designs_table_of_core_calls_agrees_with_the_calls_that_exist() {
     );
     assert!(to_come.iter().all(|name| Name::parse(name).is_none()));
     let counted = format!(
-        "({}: {} built, {} contract only, {} not built)",
+        "({}: {} built, {} contract only, {} retired, {} not built)",
         registered.len() + to_come.len(),
         built.len(),
         contract.len(),
+        retired.len(),
         to_come.len()
     );
     assert!(heading.contains(&counted), "{heading} should say {counted}");
@@ -771,15 +772,6 @@ fn every_call_round_trips() {
         };
         round_trip::<call::FixtureScript>(script, log, seen);
     }
-    round_trip::<call::FixturePlanChanges>(
-        PlanChanges {
-            project_id: id(2),
-            rev: rev(1),
-            changes: vec![],
-        },
-        (),
-        seen,
-    );
     round_trip::<call::FixtureClock>(FixtureClock { now: time(5) }, (), seen);
     let sets = vec![Set::Thoughts(Rows {
         put: vec![thought()],
@@ -789,7 +781,7 @@ fn every_call_round_trips() {
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 88);
+    assert_eq!(Name::ALL.len(), 87);
 }
 
 #[test]

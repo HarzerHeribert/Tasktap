@@ -102,6 +102,74 @@ pub(crate) fn propose(cx: &mut Cx, args: EditPlan) -> Option<Control> {
         |id, _| id,
     )
 }
+pub(crate) fn amend(cx: &mut Cx, args: AmendProposal) -> Option<Control> {
+    write::<call::PlanAmend, _>(
+        cx,
+        Some(args.project_id),
+        Some(args.if_rev),
+        move |p| {
+            let path = p.document(&proposal_file(args.proposal))?;
+            let raw = files::optional(&path)?
+                .ok_or_else(|| Error::new(Code::Gone, "The proposal is gone."))?;
+            let mut proposal: PlanProposal = serde_json::from_str(&raw).map_err(files::read_err)?;
+            let PlanEdit::Write { element, .. } = &mut proposal.edit else {
+                return Err(invalid("Only a proposed element can be reworded."));
+            };
+            element.name = args.name;
+            element.text = args.text;
+            p.proposal_write(&proposal, Some(raw))
+                .and_then(|edit| files::commit(&[edit]))
+        },
+        revision,
+    )
+}
+
+pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
+    write::<call::PlanDraft, _>(
+        cx,
+        Some(args.project_id),
+        Some(args.if_rev),
+        move |p| {
+            if p.blocks().next().is_some() || !p.proposals.is_empty() {
+                return Err(conflict());
+            }
+            let mut elements = vec![PlanElement {
+                key: "purpose".into(),
+                name: "Purpose".into(),
+                text: nonblank("purpose", &args.draft.purpose)?.into(),
+                body: ElementBody::Purpose,
+                pictures: vec![],
+            }];
+            for part in args.draft.parts {
+                let key = new_key("part", &part.name, &elements, &[]);
+                elements.push(PlanElement {
+                    key,
+                    name: part.name,
+                    text: part.text,
+                    body: ElementBody::Part,
+                    pictures: vec![],
+                });
+            }
+            let writes = elements
+                .into_iter()
+                .map(|element| {
+                    let proposal = PlanProposal {
+                        id: ProposalId::mint(),
+                        author: ProposalAuthor::Helper,
+                        edit: PlanEdit::Write {
+                            element,
+                            after: None,
+                        },
+                    };
+                    p.proposal_write(&proposal, None)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            files::commit(&writes)
+        },
+        revision,
+    )
+}
+
 pub(crate) fn agree(cx: &mut Cx, args: AgreeElement) -> Option<Control> {
     write::<call::PlanAgree, _>(
         cx,
@@ -191,9 +259,14 @@ pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
         }
         let root = PathBuf::from(p.folder);
         watch::open(cx.core, p.id, &root)?;
-        Ok((p.id, root, roots, who, by))
+        let session = if let (PreviewBy::Agent, Some(t)) = (by, args.terminal) {
+            effects::read(cx.core, |tx| tx.terminal_session(t))?.map(|s| (s.id, s.turn))
+        } else {
+            None
+        };
+        Ok((p.id, root, roots, who, by, session))
     })();
-    let (id, root, roots, who, by) = match prepared {
+    let (id, root, roots, who, by, session) = match prepared {
         Ok(p) => p,
         Err(e) => return Some(call::PicturePlace::reply(cx.id, Err(e))),
     };
@@ -222,13 +295,20 @@ pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
                 }
                 let placed = place(&p, &source, &args, who)?;
                 let after = Plan::load(&root)?;
-                Ok((placed, p, after))
+                Ok((placed, p, after, source))
             })
         },
         move |core, result| {
-            let (placed, before, after) = result?;
+            let (placed, before, after, source) = result?;
             watch::written(core, id, &before, &after);
             if let Some(t) = placed.terminal {
+                if let Some((id, turn)) = session
+                    && effects::read(core, |tx| tx.terminal_session(t))?
+                        .is_some_and(|s| s.id == id && s.turn == turn)
+                    && let Some(Some(hash)) = after.assets.get(&placed.picture.file)
+                {
+                    crate::plan_runs::shown(core, id, &source, hash.clone());
+                }
                 let path = dest.join(&placed.picture.file);
                 let title = path
                     .file_name()

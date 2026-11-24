@@ -677,7 +677,7 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
     let mut w = core.device();
     let key = json!({"control": false, "alt": true, "shift": true, "meta": false, "code": "KeyK"});
     let held = |control: bool, code: &str| json!({"control": control, "alt": false, "shift": false, "meta": false, "code": code});
-    // Two modifiers: a key taken from other apps on either system, and none of Tasktap's own window's: Windows adds Shift to Command for a letter, so Ctrl+Shift+L or M is a command there; U and H are not one on either system.
+    // Two modifiers: a key taken from other apps on either system, and none of Tasktap's own window's: Windows adds Shift to Command for a letter, so Ctrl+Shift+L or M is a command there; B and H are not one on either system.
     let two = |code: &str| json!({"control": true, "alt": false, "shift": true, "meta": false, "code": code});
     let settings = [
         ("return_sends", json!(false)),
@@ -689,7 +689,7 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
         ("show_target", json!(false)),
         ("text_size", json!("small")),
         ("update_checks", json!(false)),
-        ("question_key", two("KeyU")),
+        ("question_key", two("KeyB")),
         (
             "yes_key",
             json!({"control": false, "alt": true, "shift": true, "meta": false, "code": "KeyY"}),
@@ -744,7 +744,7 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
     for (id, patch, why) in [
         ("capture_key", two("KeyH"), taken_by(PrefKey::NoKey)),
         ("capture_key", two("Space"), taken_by(PrefKey::TalkKey)),
-        ("talk_key", two("KeyU"), taken_by(PrefKey::QuestionKey)),
+        ("talk_key", two("KeyB"), taken_by(PrefKey::QuestionKey)),
         ("talk_key", key.clone(), taken_by(PrefKey::CaptureKey)),
         ("question_key", key.clone(), taken_by(PrefKey::CaptureKey)),
         ("yes_key", two("KeyH"), taken_by(PrefKey::NoKey)),

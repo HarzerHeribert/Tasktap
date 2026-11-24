@@ -8,6 +8,7 @@ mod common;
 use common::*;
 use serde_json::{Value, json};
 use std::fmt::Debug;
+#[cfg(unix)]
 use std::time::Duration;
 use tasktap_core::client::{self, Client};
 use tasktap_proto::call::{self, Call, Code, Error};

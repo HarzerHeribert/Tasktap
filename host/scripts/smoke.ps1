@@ -243,6 +243,16 @@ try {
             # The command prompt reckons: the answer is nowhere in what was typed.
             Line 'set /a 6*7'
             if (Has "(__ws.text().match(/^42/m) ?? ['no'])[0]" '42' 6) { Pass 'the shell is typed into and answers' } else { Fail 'the shell is typed into and answers' (Js '__ws.text()' 2) }
+            $pop = "document.querySelector('.plan-tab button.x')"
+            $null = Js "($pop.click(), 1)"
+            $planWindow = "ws-plan-$project"
+            if (Has "!!document.querySelector('.project-page')" 'true' 12 $planWindow) {
+                Send "eval $planWindow __ws.call('host.window',{do:'close'})"
+                if (Has "!!document.querySelector('.tab[data-id=project]') && document.activeElement === __ws.engines.get('$terminal').term.textarea" 'true' 12) {
+                    Line 'set /a 11*7'
+                    if (Has "(__ws.text().match(/^77/m) ?? ['no'])[0]" '77' 6) { Pass 'Project folds back from its own window and the same terminal accepts typing' } else { Fail 'typing after folding Project' $last }
+                } else { Fail 'folded Project and terminal focus' $last }
+            } else { Fail 'detached Project window' $last }
             # The fixture agent is on the PATH of the terminals, as a tool a person installed is.
             Line 'where fixture-agent'
             if (Has "__ws.text().replace(/\s+/g, '')" "$tmp\agents\fixture-agent.exe" 6) { Pass 'a terminal finds the fixture agent on its PATH' } else { Fail 'a terminal finds the fixture agent on its PATH' (Js '__ws.text()' 2) }

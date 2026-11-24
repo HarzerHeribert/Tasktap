@@ -58,7 +58,7 @@ async function main() {
     await page.waitForTimeout(1500);
     const h = await page.evaluate(heard);
     if (!h || h.odd || Math.abs(h.seconds - 2.2) > 0.6 || Math.abs(h.hz - HZ) > 6 || Math.abs(h.peak - 16383) > 1200) failures.push(`the recording on the stream is not 16 kHz mono 16-bit with the tone in it: ${JSON.stringify(h)}`);
-    await hold(page, page.evaluate(() => window.__fake.records.thoughts.some((t) => t.source === 'voice') && !!document.querySelector('.home .way')), 'a spoken thought is not captured and shown on its way');
+    await hold(page, page.evaluate(() => window.__fake.records.thoughts.some((t) => t.source === 'voice') && document.querySelector('.home .hr.later.new')?.textContent.includes('Make the header stay on one line')), 'a spoken thought is not captured and visible in For later');
     await hold(page, state(page).then((s) => !s.hears && !s.live && s.rows === 0), 'a microphone or a row is left after a spoken thought');
     console.log(`recorded: ${h ? `${h.seconds.toFixed(2)} s, ${Math.round(h.hz)} Hz, peak ${h.peak}` : 'nothing'}`);
     // Escape while recording; then a recording a click keeps on, ended by the page losing the window, and by the core.

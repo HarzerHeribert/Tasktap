@@ -13,25 +13,33 @@ pub(super) fn digest(bytes: &[u8]) -> String {
 
 pub(super) fn asset(root: &Path, name: &str) -> Result<Option<String>, Error> {
     let path = files::path(root, name)?;
-    match fs::metadata(&path) {
+    match file_digest(&path) {
+        Ok(hash) => Ok(Some(hash)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Ok(m) if m.is_file() => {
-            let mut hash = Sha256::new();
-            let mut file = fs::File::open(path).map_err(files::read_err)?;
-            let mut buffer = [0u8; 65536];
-            loop {
-                let n = file.read(&mut buffer).map_err(files::read_err)?;
-                if n == 0 {
-                    break;
-                }
-                hash.update(&buffer[..n]);
-            }
-            Ok(Some(hex(&hash.finalize())))
-        }
-        Ok(_) => Err(files::read_err(format!("{name} is not a file"))),
         Err(e) => Err(files::read_err(e)),
     }
 }
+
+pub(crate) fn file_digest(path: &Path) -> io::Result<String> {
+    if !fs::metadata(path)?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Expected a regular file.",
+        ));
+    }
+    let mut file = fs::File::open(path)?;
+    let mut hash = Sha256::new();
+    let mut buffer = [0; 65536];
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buffer[..n]);
+    }
+    Ok(hex(&hash.finalize()))
+}
+
 pub(super) fn fingerprint(
     raw: &str,
     pictures: &[PlanPicture],

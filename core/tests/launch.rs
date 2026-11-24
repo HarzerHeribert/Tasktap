@@ -31,10 +31,9 @@ fn launched(s: &mut Scene, t: ThoughtId) {
     });
 }
 
-/// A thought launched once its hold passed, with its session and terminal.
+/// The launch event, before a fast agent can hand its terminal back to a shell.
 fn started(s: &mut Scene, text: &str) -> (ThoughtId, SessionId, TerminalId) {
     let t = s.capture(text);
-    s.tick(HOLD_MS);
     launched(s, t);
     let th = s.w.model.thought(t);
     assert_eq!(th.status, Status::Working, "{th:?}");

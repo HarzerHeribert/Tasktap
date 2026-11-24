@@ -346,9 +346,15 @@ elif [ "$(js workspace "String(document.hidden)")" = true ]; then
 else
   fail "Home's light draws" "$(js workspace "[document.hidden, __motion.stats.frames, !!document.querySelector('.light .motion'), document.querySelector('.light .motion')?.hasAttribute('data-small')].join(' ')")"
 fi
-frames=$(js workspace "__motion.stats.frames")
-sleep 2
-[ "$(js workspace "__motion.stats.frames")" = "$frames" ] && [ "$(js notch "document.querySelectorAll('canvas').length")" = 0 ] \
+# Allow the initial paint and the window's resize to settle before measuring rest.
+until_has workspace "eval String(document.querySelector('.light')?.dataset.moves === 'false')" 5 "true" >/dev/null
+stable=false
+for _ in 1 2 3; do
+  frames=$(js workspace "__motion.stats.frames")
+  sleep 2
+  if [ "$(js workspace "__motion.stats.frames")" = "$frames" ]; then stable=true; break; fi
+done
+[ "$stable" = true ] && [ "$(js notch "document.querySelectorAll('canvas').length")" = 0 ] \
   && [ "$(js workspace "document.querySelector('.light')?.dataset.moves")" = false ] \
   && pass "at rest nothing is drawn and nothing moves: Home holds its still light, and the notch has no canvas at all" || fail "nothing draws at rest"
 # While agents work, in the window in use (which a passive window is only when told so), the layer is a loop: the
@@ -478,7 +484,9 @@ fi
 if part "Capture in a project"; then
 js workspace "(__ws.show('$project'), __ws.command('new-task'), 1)" >/dev/null
 until_has workspace "text .sheet #dest-chip" 5 "project" || fail "the Composer names the open project"
-send "type workspace Direct capture" "key workspace Enter"
+until_has workspace "eval String(document.activeElement === document.querySelector('.sheet #capture-input'))" 5 "true" || fail "the project Composer takes the keyboard"
+ask workspace "type Direct capture" >/dev/null
+ask workspace "key Enter" >/dev/null
 until_has workspace "$(thought 'Direct capture' phase)" 8 "working" \
   && [ "$(js workspace "String([...__ws.records.thoughts.values()].find(t=>t.text==='Direct capture')?.hold_until == null)")" = true ] \
   && pass "a typed project task is working without a hold" || fail "direct capture"
@@ -490,7 +498,7 @@ send "hover in"
 until_has notch "eval String(!document.querySelector('#sheet').inert && !!document.querySelector('#sheet .rows .row'))" 10 "true" \
   || fail "the notch opens to its rows"
 [ "$(js notch "document.querySelectorAll('canvas').length")" = 0 ] && pass "the open notch carries no chrome form" || fail "the open notch carries no form"
-ask notch "click #sheet .rows .row" >/dev/null
+ask notch 'click #sheet .rows .row[title^="Hello from the smoke"]' >/dev/null
 until_has workspace "$(screen)" 10 "fixture-agent" && pass "a row in the notch shows the agent's terminal in the workspace" || fail "Open shows the terminal"
 # The fixture agent, like Claude Code in a folder it does not trust yet, asks in its terminal first.
 term_line "print:Do you trust the files in this folder?"

@@ -148,6 +148,11 @@ fn main_worker_and_independent_clone_read_their_owning_project() {
     let tmp = Folder::new("tt-plan-worker");
     let main = tmp.0.join("main");
     example(&main);
+    fs::write(
+        main.join(".tasktap/project/flow/._project-surface.md"),
+        [0xff],
+    )
+    .unwrap();
     git(&main, &["init", "-b", "main"]);
     git(&main, &["add", ".tasktap"]);
     git(&main, &["commit", "-m", "Tasktap plan"]);

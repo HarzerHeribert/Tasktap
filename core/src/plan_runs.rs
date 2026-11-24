@@ -1,15 +1,15 @@
 //! “How agents use the surface”. A live run belongs to its main project even when its
 //! terminal works in a copy. Pending changes belong to the run, never to the plan files.
 use std::collections::HashMap;
-use std::io::{self, Read};
+use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use crate::calls::{Caller, Cx};
+use crate::plan::{brief_elements, file_digest};
 use crate::{behaviour, effects, questions, serve::Core};
-use sha2::{Digest, Sha256};
 use tasktap_proto::{
-    Code, Departure, Empty, Error, FOLLOW_PLAN, PlanChanges, PlanHook, PlanHookAnswer, ProjectId,
-    ProjectKind, Rev, Session, SessionId, SessionState,
+    Code, Departure, ElementBody, Empty, Error, FOLLOW_PLAN, PlanChanges, PlanHook, PlanHookAnswer,
+    ProjectId, ProjectKind, Rev, Session, SessionId, SessionState,
 };
 
 pub const DIRECT_WRITE: &str =
@@ -25,7 +25,7 @@ pub struct Runs {
 }
 struct Shown {
     source: PathBuf,
-    fingerprint: [u8; 32],
+    fingerprint: String,
     reported: bool,
 }
 
@@ -57,46 +57,42 @@ impl Runs {
     }
 }
 
-/// Small read-only stand-in for package 1. Only the three accepted brief files are read.
-/// Parts explicitly named by the task carry their descriptions. An unscoped task gets the index.
-fn project_text(root: &Path, task: &str) -> io::Result<String> {
-    fn optional(path: PathBuf) -> io::Result<String> {
-        match std::fs::read_to_string(path) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
-            other => other,
-        }
-    }
-    let plan = root.join(".tasktap/project");
-    let purpose = optional(plan.join("purpose.md"))?;
-    let parts = optional(plan.join("parts.md"))?;
-    let decisions = optional(plan.join("decided.md"))?;
+/// Parts mentioned in the task carry their descriptions. Other tasks get the index.
+fn project_text(root: &Path, task: &str) -> Result<String, Error> {
     let task = format!(" {} ", words(task));
-    let mut names = Vec::new();
+    let mut purpose = String::new();
+    let mut parts = Vec::new();
     let mut scoped = Vec::new();
-    for item in parts.split("\n## ").skip(1) {
-        let (name, rest) = item.split_once('\n').unwrap_or((item, ""));
-        let name = name.trim();
-        names.push(name);
-        if task.contains(&format!(" {} ", words(name))) {
-            let description = rest.split_once("\n\n").map_or("", |(_, body)| body.trim());
-            scoped.push(format!("{name}: {description}"));
+    let mut decisions = Vec::new();
+    for e in brief_elements(root)? {
+        match e.body {
+            ElementBody::Purpose => purpose = e.text,
+            ElementBody::Part => {
+                if task.contains(&format!(" {} ", words(&e.name))) {
+                    scoped.push(format!("{}: {}", e.name, e.text));
+                }
+                parts.push(e.name);
+            }
+            ElementBody::Decision { .. } => decisions.push(format!("{}: {}", e.name, e.text)),
+            _ => (),
         }
     }
-    let parts = if scoped.is_empty() {
-        names.join(", ")
-    } else {
-        scoped.join("\n")
-    };
-    let decided = decisions
-        .lines()
-        .filter(|l| !l.starts_with("Key:"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    Ok([purpose.trim(), &format!("Parts: {parts}"), decided.trim()]
-        .into_iter()
-        .filter(|s| !s.is_empty() && *s != "Parts: ")
-        .collect::<Vec<_>>()
-        .join("\n\n"))
+    let mut sections = Vec::new();
+    if !purpose.is_empty() {
+        sections.push(purpose);
+    }
+    if !parts.is_empty() {
+        sections.push(format!(
+            "Parts: {}",
+            if scoped.is_empty() {
+                parts.join(", ")
+            } else {
+                scoped.join("\n")
+            }
+        ));
+    }
+    sections.extend(decisions);
+    Ok(sections.join("\n\n"))
 }
 
 fn words(s: &str) -> String {
@@ -115,7 +111,7 @@ pub fn brief(core: &mut Core, project: ProjectId, task: &str) -> Result<String, 
     let settings = behaviour::read(core.terminals.data()).map_err(failed)?;
     let mut sections = Vec::new();
     if project.kind != ProjectKind::Scratch {
-        sections.push(project_text(Path::new(&project.folder), task).map_err(failed)?);
+        sections.push(project_text(Path::new(&project.folder), task)?);
     }
     sections.extend([
         LEVELS.into(),
@@ -136,7 +132,7 @@ fn session(cx: &mut Cx) -> Result<Session, Error> {
     questions::session(cx.core, terminal)
 }
 
-/// Called by the accepted plan writer and watcher at the wave join. Put edits in each inbox
+/// The plan writer and watcher put accepted edits in each inbox
 /// immediately so even a tool call inside the terminal batching window sees the new plan.
 pub fn publish(core: &mut Core, batch: PlanChanges) -> Result<(), Error> {
     if batch.changes.is_empty() {
@@ -358,29 +354,9 @@ pub fn answer(cx: &mut Cx, hook: PlanHook) -> Result<PlanHookAnswer, Error> {
     Ok(reply)
 }
 
-pub(crate) fn fingerprint(path: &Path) -> io::Result<[u8; 32]> {
-    if !std::fs::metadata(path)?.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "The preview needs a regular file.",
-        ));
-    }
-    let mut file = std::fs::File::open(path)?;
-    let mut hash = Sha256::new();
-    let mut buf = [0; 16384];
-    loop {
-        let n = file.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        hash.update(&buf[..n]);
-    }
-    Ok(hash.finalize().into())
-}
-
 /// Remember the actual file the agent showed (a worker can show a file from its copy).
 /// A different final file is demonstrable locally. Visual judgments belong to fresh eyes.
-pub fn shown(core: &mut Core, id: SessionId, source: &Path, fingerprint: [u8; 32]) {
+pub fn shown(core: &mut Core, id: SessionId, source: &Path, fingerprint: String) {
     let files = core.plan_runs.shown.entry(id).or_default();
     files.retain(|old| old.source != source);
     files.push(Shown {
@@ -396,7 +372,7 @@ fn different(shown: &mut [Shown], hold: bool) -> Option<String> {
     let mut different = Vec::new();
     for artifact in shown {
         if (!hold || !artifact.reported)
-            && fingerprint(&artifact.source).ok() != Some(artifact.fingerprint)
+            && file_digest(&artifact.source).ok().as_ref() != Some(&artifact.fingerprint)
         {
             artifact.reported |= hold;
             different.push(artifact.source.display().to_string());

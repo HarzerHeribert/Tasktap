@@ -253,7 +253,6 @@ fn an_agent_the_person_added_is_listed_runs_its_command_and_goes_when_removed() 
             ..typed(t, "tidy up")
         };
         s.w.ok::<call::ThoughtCapture>(&named);
-        s.tick(HOLD_MS);
         launched(&mut s, t);
         let session = s.w.model.thought(t).session_id.unwrap();
         let terminal = s.w.model.session(session).terminal_id.unwrap();

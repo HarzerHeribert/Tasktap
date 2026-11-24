@@ -76,14 +76,21 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     if (said.error) return row({ ...d, phase: 'failed', level: 0, text: said.text || '', error: said.error });
     if (d.target.kind === 'text') return row({ ...d, phase: 'heard', level: 0, text: said.text });
     row(d, true);
-    const now = Date.now();
-    push({ t: 'change', rev: ++rev, sets: [{ c: 'thoughts', put: [{ id: d.target.id, rev, text: said.text, strokes: [], source: 'voice', mode: 'ask', phase: 'routed', status: 'routed', reason: null, live: false,
-      project_id: d.target.project_id || ((records.projects || [])[0] || {}).id || null, session_id: null, brief: said.brief || said.text, route: said.route || null, placed: said.placed || (d.target.project_id ? 'picked' : 'name'), agent: d.target.agent || 'claude', model: null, workdir: null,
-      hold_until: now + 5000, read: false, created: now, updated: now }] }] });
+    const now = Date.now(), project = d.target.mode === 'note' ? null : d.target.project_id || d.target.view || null;
+    const state = project ? 'working' : 'captured';
+    push({ t: 'change', rev: ++rev, sets: [{ c: 'thoughts', put: [{ id: d.target.id, rev, text: said.text, strokes: [], source: 'voice',
+      mode: project ? 'ask' : 'note', phase: state, status: state, reason: null, live: !!project, project_id: project, session_id: null,
+      brief: said.text, route: null, placed: project ? 'picked' : null, agent: d.target.agent || 'claude', model: null, workdir: null,
+      hold_until: null, read: false, created: now, updated: now }] }] });
   };
   const answer = (call) => {
     const { id, name, args } = call;
     calls.push(name);
+    if (name === 'put') puts.push(args);
+    // A core of 2.0.0 (`earlier`), as an update leaves it running: what it does not know it refuses, as it refuses it.
+    const old = welcome.earlier;
+    if (old?.calls.includes(name)) return toCore({ t: 'reply', id, err: { code: 'unknown', message: `no call ${name}` } });
+    if (old && name === 'put' && args.c === 'prefs' && old.prefs.includes(args.id)) return toCore({ t: 'reply', id, err: { code: 'invalid', message: `unknown variant \`${args.id}\`` } });
     if (/^plan\.|^settings\.project$|^helper\.draft$/.test(name)) {
       if (window.__projectFixture) return void window.__projectFixture(name, args).then((v) => reply(id, v),
         (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: String(e) } }));
@@ -92,11 +99,6 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       if (name === 'settings.project') return reply(id, args.set || { plan_in_git: true, agents_md: true });
       if (name === 'helper.draft') return reply(id, null);
     }
-    if (name === 'put') puts.push(args);
-    // A core of 2.0.0 (`earlier`), as an update leaves it running: what it does not know it refuses, as it refuses it.
-    const old = welcome.earlier;
-    if (old?.calls.includes(name)) return toCore({ t: 'reply', id, err: { code: 'unknown', message: `no call ${name}` } });
-    if (old && name === 'put' && args.c === 'prefs' && old.prefs.includes(args.id)) return toCore({ t: 'reply', id, err: { code: 'invalid', message: `unknown variant \`${args.id}\`` } });
     if (name === 'terminal.open' || name === 'terminal.resize') sizes.push({ call: name, id: args.id, cols: args.cols, rows: args.rows });
     // A terminal's screen from `screens`, a diff from `diffs`; the page's own history call gets an empty page.
     if (name === 'terminal.open') {
@@ -270,8 +272,13 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     if (name === 'thought.update') window.__fake.updated = args;
     // A folder the person chose in the panel becomes a workspace, as the core makes one: open, named by its folder.
     if (name === 'project.add' && !(records.projects || []).some((p) => p.folder === args.folder)) {
-      push({ t: 'change', rev: ++rev, sets: [{ c: 'projects', put: [{ id: args.id, rev, name: args.folder.split('/').pop(), folder: args.folder, kind: 'folder', color: '#7aa2f7', aliases: [], git: true, isolate: 'busy', open: true, available: true }] }] });
-      return reply(id, args.id);
+      const added = () => {
+        push({ t: 'change', rev: ++rev, sets: [{ c: 'projects', put: [{ id: args.id, rev, name: args.folder.split('/').pop(), folder: args.folder, kind: 'folder', color: '#7aa2f7', aliases: [], git: true, isolate: 'busy', open: true, available: true }] }] });
+        return reply(id, args.id);
+      };
+      if (window.__projectFixture) return void window.__projectFixture(name, args).then(added,
+        (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: String(e) } }));
+      return added();
     }
     if (name === 'thought.capture' && (args.mode === 'note' || (records.keep && !args.project_id))) {
       rev++;
@@ -617,11 +624,11 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
 }
 
-const CALLS = ['settings.behaviour', 'registry.read','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
+const CALLS = ['plan.read', 'settings.project', 'settings.behaviour', 'registry.read','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
 /** What a core of 2.0.0 does not answer, and the preferences it refuses: the core an update keeps using while its
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {
-  calls: ['settings.behaviour', 'registry.read','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
+  calls: ['plan.read', 'settings.project', 'settings.behaviour', 'registry.read','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
   prefs: ['show_target', 'agent_weights', 'agent_commands', 'chatgpt', 'own_model'],
 };
 /** Records as a core of 2.0.0 sends them: an agent names no program, no ladder and no failing command. */

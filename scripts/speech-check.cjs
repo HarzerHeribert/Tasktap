@@ -163,7 +163,7 @@ async function main() {
     await hold(state(page).then((s) => s.rows === 1), 'words so far that arrive after letting go were taken for the whole transcript');
     await page.evaluate(() => window.__fake.speech.said({ final: 'Make the header stay on one line' }));
     await page.waitForTimeout(400);
-    await hold(page.evaluate(() => window.__fake.records.thoughts.some((t) => t.source === 'voice' && t.text === 'Make the header stay on one line') && !!document.querySelector('.home .way')), 'the transcript does not become a thought on its way');
+    await hold(page.evaluate(() => window.__fake.records.thoughts.some((t) => t.source === 'voice' && t.text === 'Make the header stay on one line') && document.querySelector('.home .hr.later.new')?.textContent.includes('Make the header stay on one line')), 'the transcript does not become a thought in For later');
     await hold(state(page).then((s) => !s.hears && !s.live && s.rows === 0), 'a microphone or a row is left after a spoken thought');
     await shot(page, 'voice-thought', '.capture');
     console.log(`fed to the helper: ${h.seconds.toFixed(2)} s of ${held.toFixed(2)} s held, ${Math.round(h.hz)} Hz, peak ${h.peak}`);

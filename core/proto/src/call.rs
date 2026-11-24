@@ -164,7 +164,6 @@ table! {
     // Fixtures (design §13): only a core built with its test fixtures answers these.
     FixtureStream "fixture.stream" Device (crate::args::FixtureStream) -> crate::frame::Opened;
     FixtureScript "fixture.script" Device (crate::args::FixtureScript) -> FixtureLog;
-    FixturePlanChanges "fixture.plan_changes" Device (PlanChanges) -> ();
     FixtureClock "fixture.clock" Device (crate::args::FixtureClock) -> ();
     FixtureRecords "fixture.records" Device (crate::args::FixtureRecords) -> Revision;
 }

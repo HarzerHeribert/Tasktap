@@ -36,7 +36,7 @@ async function check() {
         await page.locator(option).first().click();
         assert.equal(await page.locator('.cap-agent').first().getAttribute('data-agent'), agent);
         const field = page.locator('#capture-input');
-        const text = local ? 'Reply with exactly the word MARIGOLD. Do not use tools.' : 'Describe the next tide';
+        const text = local ? 'What does this project make, and which colour is decided? Reply with only the flower and the colour from your brief. Do not use tools.' : 'Describe the next tide';
         const previous = await page.evaluate(() => window.__fake.sent?.id);
         await field.fill(text);
         await field.press('Enter');

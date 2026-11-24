@@ -40,6 +40,10 @@ pub(super) fn path(root: &Path, rel: &str) -> Result<PathBuf, Error> {
     Ok(root.join(rel))
 }
 
+pub(super) fn document(root: &Path, file: &str) -> Result<Option<String>, Error> {
+    optional(&path(root, &format!("{DIR}/{file}"))?)
+}
+
 pub(super) fn optional(path: &Path) -> Result<Option<String>, Error> {
     match fs::metadata(path) {
         Ok(m) if !m.is_file() => Err(read_err(format!("{} is not a file", path.display()))),
@@ -157,7 +161,10 @@ pub(super) fn listed(root: &Path, dir: &str, ext: &str) -> Result<Vec<String>, E
                 .file_name()
                 .into_string()
                 .map_err(|_| read_err("non-text filename"))?;
-            paths.push(format!("{dir}/{name}"));
+            // macOS puts AppleDouble metadata beside a copied document on some volumes.
+            if !name.starts_with("._") {
+                paths.push(format!("{dir}/{name}"));
+            }
         }
     }
     paths.sort();

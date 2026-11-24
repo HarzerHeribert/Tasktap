@@ -4,25 +4,13 @@ use super::*;
 use crate::{calls::Cx, conn::Link, serve::Core};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use std::{collections::HashMap, rc::Rc, sync::Arc};
-use tokio::sync::{Notify, broadcast};
+use tokio::sync::Notify;
 
+#[derive(Default)]
 pub(crate) struct Plans {
     entries: HashMap<ProjectId, Entry>,
     waits: Vec<Wait>,
     pins: HashMap<QuestionId, (ProjectId, PathBuf, String)>,
-    /// The wave-one seam for “How agents use the surface”. Package 3
-    /// subscribes here for accepted element changes from either writer.
-    pub accepted: broadcast::Sender<PlanChanges>,
-}
-impl Default for Plans {
-    fn default() -> Self {
-        Self {
-            entries: HashMap::new(),
-            waits: vec![],
-            pins: HashMap::new(),
-            accepted: broadcast::channel(128).0,
-        }
-    }
 }
 struct Entry {
     watcher: RecommendedWatcher,
@@ -255,10 +243,10 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
         return;
     }
     let current = plan.items();
+    let mut changes = vec![];
     if let Some((rev, old, hashes)) = &entry.last
         && *rev != plan.rev
     {
-        let mut changes = vec![];
         for item in &current {
             let e = &item.element;
             let before = old.iter().find(|i| i.element.key == e.key);
@@ -291,15 +279,20 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
                 });
             }
         }
-        if !changes.is_empty() {
-            let _ = core.plans.accepted.send(PlanChanges {
-                project_id: id,
-                rev: plan.rev,
-                changes,
-            });
+    }
+    if !changes.is_empty() {
+        let batch = PlanChanges {
+            project_id: id,
+            rev: plan.rev,
+            changes,
+        };
+        if let Err(error) = crate::plan_runs::publish(core, batch) {
+            core.plans.signal(id);
+            answer(core, id, Err(error));
+            return;
         }
     }
-    entry.last = Some((plan.rev, current, plan.hashes.clone()));
+    core.plans.entries.get_mut(&id).unwrap().last = Some((plan.rev, current, plan.hashes.clone()));
     pins(core, id, plan);
     answer(core, id, Ok(plan));
 }

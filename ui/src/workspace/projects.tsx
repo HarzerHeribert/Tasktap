@@ -1,5 +1,5 @@
 import type { Project, ProjectPatch } from '../../../core/proto/protocol.ts';
-import { call, fail, projects } from '../page.ts';
+import { call, fail, projects, serves } from '../page.ts';
 import { Choice, Row } from './form.tsx';
 import { ProjectSettings } from './project-settings.tsx';
 
@@ -8,7 +8,7 @@ function change(project: Project, patch: Partial<ProjectPatch>) {
 }
 
 export function ProjectsPane() {
-  return <><ProjectSettings />{projects().filter(p => p.kind === 'folder').map(p =>
+  return <>{serves('settings.project') && <ProjectSettings />}{projects().filter(p => p.kind === 'folder').map(p =>
     <section key={p.id}>
       <Row name={p.name}><span class="v">{p.folder}</span></Row>
       <Row name="Other names">

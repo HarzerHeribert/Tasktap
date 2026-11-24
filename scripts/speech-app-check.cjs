@@ -58,14 +58,6 @@ function page(app) {
   const field = () => ask(`document.querySelector('.home #capture-input').value`);
   const spoken = () => ask(`[...__ws.records.thoughts.values()].filter((t) => t.source === 'voice').map((t) => t.text)`);
   const quiet = () => app.until('workspace', `String(__speech.live()) + ' ' + __ws.records.dictations.size + ' ' + __speech.talk.id`, 'false 0 ', 8);
-  /** Takes the thought that was just spoken back, so the Composer is free for the next. */
-  const undo = async () => {
-    const had = (await spoken()).length;
-    app.send('click workspace .home .way .act:not([data-offer])');
-    for (const end = Date.now() + 4000; Date.now() < end && (await spoken()).length >= had; await sleep(100));
-    await type('');
-    await sleep(300);
-  };
   /** Counts how often the page loses the window while it records, from now on: covered, or another window given the
    *  keyboard, each of which ends a recording (record.ts `lost`). */
   const watch = () => ask(`(window.__covered = 0, ((lost) => (document.addEventListener('visibilitychange', () => document.hidden && lost()), addEventListener('blur', lost), addEventListener('pagehide', lost)))(() => (window.__holding || __speech.live() || __speech.talk.asking) && __covered++), 1)`);
@@ -95,7 +87,7 @@ function page(app) {
   let forward = false;
   const seen = async () => !(await ask(`document.hidden`)) || (app.send('front'), (forward = true), app.until('workspace', `String(document.hidden)`, 'false', 3));
   const back = () => forward && (app.send('back'), (forward = false));
-  return { ask, row, press, settings, home, down, up, type, field, spoken, quiet, undo, watch, covered, seen, back, trace, traced };
+  return { ask, row, press, settings, home, down, up, type, field, spoken, quiet, watch, covered, seen, back, trace, traced };
 }
 
 async function withFixture(shots) {
@@ -141,7 +133,7 @@ async function withFixture(shots) {
       await p.ask(`(__speech.talk.source = 'microphone')`);
       await p.type('');
       await p.ask(`(document.querySelector('.home .mic').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 1 })), document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })), 1)`);
-      const refused = await app.until('workspace', `document.querySelector('.home .ways')?.innerText ?? ''`, 'The microphone was not allowed. Tasktap can be allowed in System Settings, Privacy & Security, Microphone.', 5);
+      const refused = await app.until('workspace', `document.querySelector('.home .capture [role=alert]')?.innerText ?? ''`, 'The microphone was not allowed. Tasktap can be allowed in System Settings, Privacy & Security, Microphone.', 5);
       check(refused && (await p.quiet()) && running(helper).length === 0, 'a passive run is refused the microphone: asking for it fails in the page, the recorder says so in words, and nothing listens');
     } else note('the screen is locked or asleep, so the page was not asked for the microphone: a page that is not seen is not asked, and is given nothing; the host\'s rule is held by its own test (cargo test, granted)');
     p.back();
@@ -190,7 +182,7 @@ async function withFixture(shots) {
     const fed = languages === 'de,en' && (seconds > 1 || !realtime) && seconds < 8 && peak > 3000 && hz > 200 && hz < 240;
     check(fed, `the helper was fed what the page recorded: 16 kHz, one channel, 16 bits, with the tone in it, and the languages (${languages}, ${seconds} s, peak ${peak}, ${hz} Hz)`, fed ? '' : await saw());
     if (shots) await app.snapshot('workspace', path.join(shots, 'app-thought.png'));
-    await p.undo();
+    await p.type('');
     // Into a field that holds text: the words go to its caret, and nothing is sent.
     const before = (await p.ask(`__ws.records.thoughts.size`));
     fs.writeFileSync(says, 'the header on one line');
@@ -270,8 +262,7 @@ async function withModel(model, shots) {
       const gone = running(helper).length === 0;
       check(ok && quiet && gone && pids.length === 1, `${name} (${seconds.toFixed(1)} s): ${into === undefined ? 'a thought' : 'words in the field'} with the right words ${after} ms after the recording ended; the page hears nothing and the helper is gone (it held ${Math.round(mb)} MB while it listened)`,
         `${JSON.stringify(heard)} quiet ${quiet} gone ${gone} helpers ${pids.length}`);
-      if (into === undefined) await p.undo();
-      else await p.type('');
+      await p.type('');
       return after;
     };
     await said('de-5.anna', 'Das Mikrofon darf nur laufen, solange ich die Taste gedrückt halte.');

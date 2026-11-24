@@ -260,8 +260,8 @@ async function answerKeys(browser, url, system) {
   await tries(mac ? 'Meta+KeyJ' : 'Control+Shift+KeyJ', `Tasktap uses ${mac ? '⌘J' : 'Ctrl+Shift+J'} for the list of agents.`, `${mac ? '⌘J' : 'Ctrl+Shift+J'}`);
   await tries(mac ? 'Meta+KeyN' : 'Control+Shift+KeyN', `Tasktap uses ${mac ? '⌘N' : 'Ctrl+Shift+N'} for New task.`, `${mac ? '⌘N' : 'Ctrl+Shift+N'}`);
   await tries(mac ? 'Meta+Comma' : 'Control+Comma', `Tasktap uses ${mac ? '⌘,' : 'Ctrl+,'} for Settings.`, `${mac ? '⌘,' : 'Ctrl+,'}`);
-  await tries(mac ? 'Meta+Digit3' : 'Control+Digit3', `Tasktap uses ${mac ? '⌘3' : 'Ctrl+3'} for Placing in Settings.`, `${mac ? '⌘3' : 'Ctrl+3'}`);
-  await tries(mac ? 'Meta+Digit4' : 'Control+Digit4', `Tasktap uses ${mac ? '⌘4' : 'Ctrl+4'} for Projects in Settings.`, `${mac ? '⌘4' : 'Ctrl+4'}`);
+  await tries(mac ? 'Meta+Digit3' : 'Control+Digit3', `Tasktap uses ${mac ? '⌘3' : 'Ctrl+3'} for Behaviour in Settings.`, `${mac ? '⌘3' : 'Ctrl+3'}`);
+  await tries(mac ? 'Meta+Digit4' : 'Control+Digit4', `Tasktap uses ${mac ? '⌘4' : 'Ctrl+4'} for Placing in Settings.`, `${mac ? '⌘4' : 'Ctrl+4'}`);
   await tries(mac ? 'Meta+KeyB' : 'Control+KeyB', mac ? 'Other apps use ⌘ with a single key: hold Control or Option as well.' : 'Other apps use Ctrl with a single key: hold Alt or Shift as well.', `${mac ? '⌘B' : 'Ctrl+B'}, which every app has`);
   await rec(3).focus();
   await key(page, 'Enter');
@@ -580,6 +580,36 @@ async function sweep(browser, url) {
   await page.context().close();
 }
 
+async function behaviour(browser, url, system) {
+  const page = await open(browser, { label: 'workspace', records: scene('busy'), url, dpr: 2, system });
+  await section(page, 'behaviour');
+  const first = page.getByRole('textbox', { name: 'Start sentence 1', exact: true });
+  const enabled = page.getByRole('switch').first();
+  const words = () => page.locator('.set-pane .v').textContent();
+  const before = parseInt(await words());
+  const original = await first.inputValue();
+  await enabled.click();
+  expect(parseInt(await words()) === before - original.split(/\s+/).length, 'Behaviour counts only the enabled sentences');
+  await page.getByRole('radio', { name: 'Agents decide', exact: true }).click();
+  await page.getByRole('button', { name: 'Add a sentence' }).click();
+  const entry = page.getByRole('textbox', { name: 'New start sentence' });
+  await entry.fill('Record the frame time.');
+  await entry.press('Enter');
+  const last = page.getByRole('textbox', { name: 'Start sentence 6' });
+  await last.fill('Record frame time.');
+  await last.press('Tab');
+  await section(page, 'agents');
+  await section(page, 'behaviour');
+  expect(await last.inputValue() === 'Record frame time.' && await enabled.getAttribute('aria-checked') === 'false'
+    && await page.getByRole('radio', { name: 'Agents decide' }).getAttribute('aria-checked') === 'true',
+    'Behaviour reopens with the edited sentences, switches and sending choice');
+  await page.getByRole('button', { name: 'Remove start sentence 6' }).click();
+  expect(await page.getByRole('switch').count() === 5, 'Behaviour removes a start sentence');
+  await picture(page, 'behaviour', system);
+  for (const e of page.errors) failures.push('Behaviour: ' + e);
+  await page.context().close();
+}
+
 async function main() {
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
   // Chromium on both systems; WebKit, the Mac's engine, on the Mac.
@@ -598,6 +628,7 @@ async function main() {
       tried.push(name);
       try {
         for (const system of systems) {
+          await behaviour(browser, server.url, system);
           await login(browser, server.url, system);
           await where(browser, server.url, system);
           await answerKeys(browser, server.url, system);

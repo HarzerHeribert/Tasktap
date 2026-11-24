@@ -2188,7 +2188,13 @@ fn a_picked_thought_launches_once_its_hold_has_ended_and_its_brief_is_in() {
             .session(th.session_id.unwrap())
             .terminal_id
             .unwrap();
-    assert_eq!(a.w.model.terminals[&terminal].argv.last().unwrap(), "wait");
+    assert!(
+        a.w.model.terminals[&terminal]
+            .argv
+            .last()
+            .unwrap()
+            .ends_with("\n\nTask\nwait")
+    );
 }
 
 #[test]

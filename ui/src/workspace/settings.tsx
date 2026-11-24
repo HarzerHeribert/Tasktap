@@ -1,4 +1,4 @@
-// Settings: one sheet, its sections listed at its left, one section shown at a time, each on its key, ⌘1 to ⌘8. The
+// Settings: one sheet, its sections listed at its left, one section shown at a time, each on its numbered key. The
 // sections are what a person comes here to do, the most frequent and the most consequential first: what happens to a
 // thought, which agents run the work, which model finds the project of a task, the projects, how voice becomes text, how the app
 // looks, how a terminal reads, and what the app is and sends. Each row is one decision (form.tsx Row): a label that
@@ -14,7 +14,7 @@ import type { MotionAmbient, MotionPalette, MotionStyle, Shortcut, TextSize } fr
 import type { HostLogin } from '../client.ts';
 import { routing } from '../capture.tsx';
 import { type Answering, TALK, answerUsual, hit, keyName, recorder } from '../keys.ts';
-import { talkKey } from '../page.ts';
+import { serves, talkKey } from '../page.ts';
 import { CALM, HERE, KEPT, KEYS_KEPT, MICROPHONE, mac } from '../system.ts';
 import { setVoice } from '../motion/engine.ts';
 import { Motion, lookOf } from '../motion/motion.tsx';
@@ -24,6 +24,7 @@ import { motionState } from '../motion/state.ts';
 import { Voice } from '../motion/voice.ts';
 import { I, Key } from '../ui.tsx';
 import { placing } from '../way.ts';
+import { BehaviourPane } from './behaviour.tsx';
 import { AgentsPane } from './agents.tsx';
 import { ProjectsPane } from './projects.tsx';
 import { ASKS, UpdateRow, checks, update } from './update.tsx';
@@ -32,7 +33,7 @@ import { FINDING, Placing, Speech, serviceName } from './consent.tsx';
 import { Choice, Recorder, Row, Switch, setPref, unfoot } from './form.tsx';
 import { agent, agentName, call, fail, loadTerms, openQuestions, page, placers, pref, records, redraw, sentence, ui } from './model.ts';
 
-export const SECTIONS = [['thoughts', 'Tasks'], ['agents', 'Agents'], ['placing', 'Placing'], ['projects', 'Projects'], ['voice', 'Voice'], ['appearance', 'Appearance'], ['terminal', 'Terminal'], ['about', 'About']] as const;
+export const SECTIONS = [['thoughts', 'Tasks'], ['agents', 'Agents'], ['behaviour', 'Behaviour'], ['placing', 'Placing'], ['projects', 'Projects'], ['voice', 'Voice'], ['appearance', 'Appearance'], ['terminal', 'Terminal'], ['about', 'About']] as const;
 export type Section = (typeof SECTIONS)[number][0];
 /** The section last shown: Settings opens there again unless a link asks for another. */
 export const shown = { at: 'thoughts' as Section };
@@ -384,30 +385,34 @@ function AboutPane() {
 }
 
 const PANES: Record<Section, () => ComponentChildren> = {
-  thoughts: () => <ThoughtsPane />, agents: () => <AgentsPane />, placing: () => <Placing />, projects: () => <ProjectsPane />, voice: () => <VoicePane />,
+  thoughts: () => <ThoughtsPane />, agents: () => <AgentsPane />, behaviour: () => <BehaviourPane />, placing: () => <Placing />, projects: () => <ProjectsPane />, voice: () => <VoicePane />,
   appearance: () => <AppearancePane />, terminal: () => <TerminalPane />, about: () => <AboutPane />,
 };
 
-export function Settings({ at }: { at: Section }) {
+// A core kept running through an update may predate “Settings › Behaviour”.
+export function Settings({ at: requested }: { at: Section }) {
+  const behaviour = serves('settings.behaviour');
+  const sections = behaviour ? SECTIONS : SECTIONS.filter(([id]) => id !== 'behaviour');
+  const at = requested === 'behaviour' && !behaviour ? 'thoughts' : requested;
   shown.at = at;
   useEffect(() => void loadTerms(), []);
   // The foot's hint belongs to a row of the section shown: gone with it.
   useLayoutEffect(() => unfoot, [at]);
-  // A section by its key, ⌘1 to ⌘8 in the order of the list, from anywhere in the sheet, and only while it is up: the
+  // A section by its key, numbered in the order of the list, from anywhere in the sheet, and only while it is up: the
   // keys go with it the moment it goes (a key pressed right after ⌘W would bring it back).
   useLayoutEffect(() => {
     const keys = (e: KeyboardEvent) => {
       // While a key is recorded every combination is the recorder's.
-      const to = !recorder.on ? SECTIONS.find((_, i) => hit(`⌘${i + 1}`, e)) : undefined;
+      const to = !recorder.on ? sections.find((_, i) => hit(`⌘${i + 1}`, e)) : undefined;
       if (to) (e.preventDefault(), go(to[0]));
     };
     document.addEventListener('keydown', keys, true);
     return () => document.removeEventListener('keydown', keys, true);
-  }, []);
+  }, [behaviour]);
   // In the list the arrows move, as in any list of sections; the section follows the keyboard.
   const arrows = (e: KeyboardEvent) => {
-    const i = SECTIONS.findIndex(([id]) => id === at);
-    const to = e.key === 'ArrowDown' ? SECTIONS[i + 1] : e.key === 'ArrowUp' ? SECTIONS[i - 1] : e.key === 'Home' ? SECTIONS[0] : e.key === 'End' ? SECTIONS[SECTIONS.length - 1] : undefined;
+    const i = sections.findIndex(([id]) => id === at);
+    const to = e.key === 'ArrowDown' ? sections[i + 1] : e.key === 'ArrowUp' ? sections[i - 1] : e.key === 'Home' ? sections[0] : e.key === 'End' ? sections[sections.length - 1] : undefined;
     if (!to) return;
     e.preventDefault();
     go(to[0]);
@@ -417,7 +422,7 @@ export function Settings({ at }: { at: Section }) {
     // it clicked, so the keys after a click would start from the sheet.
     <div class="settings" onClickCapture={(e) => (e.detail > 0 && (e.target as HTMLElement).closest?.('button')?.focus())}>
       <div class="set-nav" role="tablist" aria-label="Settings" aria-orientation="vertical" onKeyDown={arrows}>
-        {SECTIONS.map(([id, name], i) => (
+        {sections.map(([id, name], i) => (
           <button type="button" role="tab" id={`set-tab-${id}`} aria-selected={id === at} aria-controls="set-pane" tabIndex={id === at ? 0 : -1} onClick={() => go(id)}>
             <span>{name}</span><Key k={`⌘${i + 1}`} />
           </button>

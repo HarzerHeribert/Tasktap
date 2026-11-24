@@ -36,6 +36,14 @@ where
 pub fn calls(seen: &mut Vec<Name>) {
     example::<call::PlanFolder>(Empty {}, "/project".into(), seen);
     let project = id(2);
+    example::<call::SessionPlanHook>(
+        PlanHook::Tool {
+            cwd: None,
+            writes: vec!["src/main.rs".into()],
+        },
+        PlanHookAnswer::default(),
+        seen,
+    );
     let part = "part/project-surface";
     let picture = PlanPicture {
         file: ".tasktap/project/scratch/agreement.svg".into(),

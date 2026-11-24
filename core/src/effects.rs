@@ -258,7 +258,7 @@ pub fn call(core: &mut Core, name: &str, event: Event) -> Result<(), Error> {
 
 /// `session.event`: the session is the one running in the caller's
 /// terminal, never one the arguments name.
-pub fn session_event(cx: &mut Cx, args: SessionEvent) -> Result<(), Error> {
+pub fn session_event(cx: &mut Cx, mut args: SessionEvent) -> Result<(), Error> {
     let Caller::Session(terminal) = cx.who else {
         return Err(Error::new(
             Code::Denied,
@@ -269,6 +269,18 @@ pub fn session_event(cx: &mut Cx, args: SessionEvent) -> Result<(), Error> {
     // Ready, the agent shows nothing more to wait on before it is.
     if args.event == tasktap_proto::Event::Ready {
         crate::terminal::unwatch(cx.core, terminal);
+    }
+    let starts = matches!(args.event, tasktap_proto::Event::TurnStarted { .. }) && !args.subagent;
+    let finishes =
+        !args.subagent && matches!(args.event, tasktap_proto::Event::TurnFinished { .. });
+    if finishes
+        && let tasktap_proto::Event::TurnFinished { answer } = &mut args.event
+        && let Some(reason) = crate::plan_runs::result_note(cx.core, session.id)
+    {
+        *answer = Some(match answer.take() {
+            Some(text) => format!("{text}\n\n{reason}"),
+            None => reason,
+        });
     }
     let report = Report {
         session: session.id,
@@ -281,7 +293,16 @@ pub fn session_event(cx: &mut Cx, args: SessionEvent) -> Result<(), Error> {
     };
     match run(cx.core, Event::Report(report)) {
         // What the guards drop is dropped; the agent can do nothing about it.
-        Ok(_) | Err(Refusal::State(state::Error::Ignored(_))) => Ok(()),
+        Ok(_) => {
+            if finishes {
+                crate::plan_runs::finished(cx.core, session.id);
+            }
+            if starts {
+                crate::plan_runs::deliver_line(cx.core, session.id);
+            }
+            Ok(())
+        }
+        Err(Refusal::State(state::Error::Ignored(_))) => Ok(()),
         Err(r) => refusal("session.event", r).map_or(Ok(()), Err),
     }
 }
@@ -1119,7 +1140,16 @@ fn begin(core: &mut Core, launch: Launch, token: Secret) -> Option<Outcome> {
         },
         _ => Vec::new(),
     };
-    let mut prepared = match crate::launch::prepare(&launch, &data, &allowed) {
+    let task = match read(core, |tx| tx.thought(launch.thought)) {
+        Ok(Some(thought)) => thought.text,
+        Ok(None) => launch.prompt.clone(),
+        Err(error) => return Some(failed(core, attempt, error.message)),
+    };
+    let brief = match crate::plan_runs::brief(core, launch.project, &task) {
+        Ok(brief) => brief,
+        Err(error) => return Some(failed(core, attempt, error.message)),
+    };
+    let mut prepared = match crate::launch::prepare(&launch, &data, &allowed, &brief) {
         Ok(prepared) => prepared,
         Err(error) => return Some(failed(core, attempt, error)),
     };
@@ -1216,7 +1246,7 @@ pub fn typed(core: &mut Core, deliver: Deliver, held: Option<Held>) -> Outcome {
 /// Waits until a follow-up is written or will not be; one its shim holds
 /// for is given up past [`TYPING`], and still waited for until the input
 /// thread says it wrote no more.
-async fn written(mut typing: crate::terminal::Typing, held: bool) -> Result<(), String> {
+pub(crate) async fn written(mut typing: crate::terminal::Typing, held: bool) -> Result<(), String> {
     let gone = |_| "the terminal has ended".to_owned();
     if held {
         match tokio::time::timeout(TYPING, &mut typing.done).await {
@@ -1297,6 +1327,22 @@ pub(crate) fn exited(core: &mut Core, terminal: TerminalId, code: Option<u32>) {
     let session = read(core, |tx| tx.terminal_session(terminal));
     if let Some(s) = session.unwrap_or_else(|e| stop(e)) {
         let quiet = agents::find(&s.agent).is_some_and(|agent| !agent.caps().events);
+        if quiet
+            && !s.adopted
+            && code == Some(0)
+            && let Some(note) = crate::plan_runs::result_note(core, s.id)
+        {
+            let finished = Report {
+                session: s.id,
+                terminal,
+                id: "tasktap-plan-result".into(),
+                turn: Some(s.turn),
+                subagent: false,
+                resume: None,
+                event: tasktap_proto::Event::TurnFinished { answer: Some(note) },
+            };
+            report(core, Event::Report(finished), |_| Ok(()));
+        }
         let event = Event::Exited {
             session: s.id,
             code,

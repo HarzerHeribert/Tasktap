@@ -769,6 +769,15 @@ fn every_call_round_trips() {
         };
         round_trip::<call::FixtureScript>(script, log, seen);
     }
+    round_trip::<call::FixturePlanChanges>(
+        PlanChanges {
+            project_id: id(2),
+            rev: rev(1),
+            changes: vec![],
+        },
+        (),
+        seen,
+    );
     round_trip::<call::FixtureClock>(FixtureClock { now: time(5) }, (), seen);
     let sets = vec![Set::Thoughts(Rows {
         put: vec![thought()],
@@ -778,7 +787,7 @@ fn every_call_round_trips() {
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 83);
+    assert_eq!(Name::ALL.len(), 85);
 }
 
 #[test]
@@ -812,10 +821,11 @@ fn access_follows_the_authorization_table() {
             "session.event",
             "session.adopt",
             "plan.folder",
+            "session.plan_hook",
             "session.plan_changes"
         ]
     );
-    assert_eq!(by(Access::Device).len(), 68);
+    assert_eq!(by(Access::Device).len(), 69);
     // An agent shows a preview beside its own terminal, as a device does beside any.
     assert_eq!(
         by(Access::Either),

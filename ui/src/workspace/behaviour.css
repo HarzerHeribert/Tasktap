@@ -1,0 +1,16 @@
+.behaviour-sentence {
+  display: flex;
+  align-items: center;
+  gap: var(--sp2);
+  width: 100%;
+}
+.set .behaviour-sentence .text {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  min-height: var(--ctl-h);
+  field-sizing: content;
+  padding-block: var(--sp1);
+  resize: none;
+}
+.behaviour-words { display: block; margin-top: var(--sp1); }

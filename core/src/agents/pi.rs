@@ -69,7 +69,7 @@ const FILE: &str = "tasktap.mjs";
 /// The extension. `EXE` is this program, as a JSON string.
 const EXTENSION: &str = r#"// Tasktap's extension for Pi: it tells Tasktap what this run does, by running
 // Tasktap's hook once for each thing that happens, one after the other. It
-// decides nothing and changes nothing of the run. Tasktap writes this file.
+// answers only the plan checks for this run. Tasktap writes this file.
 import { spawn } from "node:child_process";
 
 const BORN = Date.now().toString(36);
@@ -81,30 +81,41 @@ export default function (pi) {
   const tell = (event, ctx, more) => {
     const session = ctx.sessionManager.getSessionId();
     const payload = JSON.stringify({ event, session, at: `${BORN}.${++count}`, ...more });
-    sent = sent.then(
-      () =>
-        new Promise((done) => {
-          const hook = spawn(EXE, ["hook", "pi"], { stdio: ["pipe", "ignore", "ignore"] });
-          hook.on("error", done);
-          hook.on("close", done);
-          hook.stdin.on("error", () => {});
-          hook.stdin.end(payload);
-        }),
-    );
+    sent = sent.then(() => new Promise(done => {
+      const hook = spawn(EXE, ["hook", "pi"], { stdio: ["pipe", "pipe", "ignore"] });
+      let printed = "";
+      hook.stdout.on("data", chunk => { printed += chunk; });
+      hook.on("error", () => done({}));
+      hook.on("close", () => { try { done(JSON.parse(printed)); } catch { done({}); } });
+      hook.stdin.on("error", () => {});
+      hook.stdin.end(payload);
+    }));
+    return sent;
   };
   pi.on("session_start", (event, ctx) => {
     const signed = !!ctx.model && ctx.modelRegistry.hasConfiguredAuth(ctx.model);
     tell("session_start", ctx, { reason: event.reason, signed });
   });
-  pi.on("before_agent_start", (event, ctx) => tell("before_agent_start", ctx, { prompt: event.prompt }));
-  pi.on("tool_call", (event, ctx) => tell("tool_call", ctx, { tool: event.toolName, input: event.input }));
+  pi.on("before_agent_start", async (event, ctx) => {
+    const reply = await tell("before_agent_start", ctx, { prompt: event.prompt });
+    if (reply.context) return { message: { customType: "tasktap-plan", content: reply.context, display: false } };
+  });
+  pi.on("tool_call", async (event, ctx) => {
+    const reply = await tell("tool_call", ctx, { tool: event.toolName, input: event.input, cwd: ctx.cwd });
+    if (reply.context) pi.sendMessage({ customType: "tasktap-plan", content: reply.context, display: false }, { deliverAs: "steer" });
+    if (reply.refuse) return { block: true, reason: reply.refuse };
+  });
   pi.on("ui_prompt_start", (event, ctx) => tell("ui_prompt_start", ctx, { kind: event.kind, title: event.title }));
   pi.on("ui_prompt_end", (_event, ctx) => tell("ui_prompt_end", ctx));
   // The last thing it said in this run, and how that ended.
-  pi.on("agent_end", (event) => {
+  pi.on("agent_end", async (event, ctx) => {
     const last = event.messages.findLast((message) => message.role === "assistant") ?? {};
     const text = (last.content ?? []).filter((part) => part.type === "text").map((part) => part.text);
     said = { stop: last.stopReason, error: last.errorMessage, text: text.join("\n") };
+    if (last.stopReason !== "aborted" && last.stopReason !== "error") {
+      const reply = await tell("plan.stop", ctx);
+      if (reply.refuse) pi.sendUserMessage(reply.refuse, { deliverAs: "followUp" });
+    }
   });
   // Only now is the run over: after `agent_end` Pi may still try again.
   pi.on("agent_settled", (event, ctx) => tell("agent_settled", ctx, { aborted: event.aborted, ...said }));

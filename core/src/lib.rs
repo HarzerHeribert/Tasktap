@@ -6,6 +6,7 @@
 #![deny(unsafe_code)]
 
 pub mod agents;
+pub mod behaviour;
 mod calls;
 mod chatgpt;
 pub mod client;
@@ -21,6 +22,7 @@ pub mod map;
 pub mod own;
 pub mod placings;
 mod plan;
+pub mod plan_runs;
 pub mod preview;
 mod questions;
 mod records;

@@ -398,6 +398,46 @@ fn a_busy_project_gives_a_new_run_a_worktree_and_a_quiet_one_runs_in_place() {
 }
 
 #[test]
+fn a_worker_gets_the_accepted_plan_from_the_main_folder() {
+    if !have_git() {
+        return;
+    }
+    let work = Work::new("ip3");
+    let repo = work.repo("app");
+    let plan = repo.join(".tasktap/project");
+    std::fs::create_dir_all(&plan).unwrap();
+    work.commit(
+        &repo,
+        ".tasktap/project/purpose.md",
+        "Earlier purpose.",
+        "Add the plan",
+    );
+    write(
+        &plan.join("purpose.md"),
+        "The purpose changed in the main folder.",
+    );
+    let mut s = scene("ip3", &work, &repo, TALKS);
+    isolate(&mut s, Isolate::Always);
+    let thought = capture(&mut s, "wait");
+    s.w.until("the worker has its own terminal", |m| {
+        m.thought(thought)
+            .session_id
+            .and_then(|id| m.session(id).terminal_id)
+            .is_some()
+    });
+    let copy = workdir(&s, thought);
+    assert_eq!(
+        read(Path::new(&copy.path).join(".tasktap/project/purpose.md")),
+        "Earlier purpose."
+    );
+    let session = s.w.model.thought(thought).session_id.unwrap();
+    let terminal = s.w.model.session(session).terminal_id.unwrap();
+    let prompt = s.w.model.terminals[&terminal].argv.last().unwrap();
+    assert!(prompt.contains("The purpose changed in the main folder."));
+    assert!(!prompt.contains("Earlier purpose."));
+}
+
+#[test]
 fn the_setting_and_git_decide_where_a_run_works() {
     if !have_git() {
         return;

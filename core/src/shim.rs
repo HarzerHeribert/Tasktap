@@ -41,6 +41,15 @@ pub fn adopt(cx: &mut Cx, args: Adopt) -> Result<SessionId, Error> {
         return Err(Error::new(Code::Denied, "only a shell's token adopts"));
     };
     let session = state::fresh(cx.core.seams.now()).map_err(effects::stored)?;
+    let project = effects::read(cx.core, |tx| {
+        let shell = tx.terminal(terminal)?;
+        match shell.and_then(|t| t.project_id) {
+            Some(id) => Ok(Some(id)),
+            None => Ok(tx.scratch()?.map(|p| p.id)),
+        }
+    })?
+    .ok_or_else(|| Error::new(Code::Gone, "The project has closed."))?;
+    let brief = crate::plan_runs::brief(cx.core, project, "")?;
     let event = Event::Adopt {
         session,
         terminal,
@@ -51,6 +60,7 @@ pub fn adopt(cx: &mut Cx, args: Adopt) -> Result<SessionId, Error> {
         let why = effects::refusal("session.adopt", r);
         return Err(why.unwrap_or_else(|| Error::new(Code::Conflict, "session.adopt repeated")));
     }
+    cx.core.plan_runs.adopt(session, brief);
     cx.core.shims.adopted.push((session, cx.link.clone()));
     Ok(session)
 }
@@ -122,6 +132,48 @@ pub fn deliver(core: &mut Core, d: Deliver) -> Option<Deliver> {
         type_held(&mut core, d, link);
     });
     None
+}
+
+/// Only a foreground agent receives plan text. The shell stays held until the write finishes.
+pub fn plan_line(core: &mut Core, id: SessionId) {
+    let Some((_, link)) = core
+        .shims
+        .adopted
+        .iter()
+        .find(|(s, l)| *s == id && l.peer().is_some_and(|p| p.holds))
+    else {
+        return;
+    };
+    let link = link.clone();
+    let hold = |hold| ShimHold { hold, stop: false };
+    let answer = link.call::<call::ShimHold>(&hold(true));
+    let me = core.me.clone();
+    tokio::task::spawn_local(async move {
+        let held = tokio::time::timeout(ANSWER, answer).await;
+        if matches!(held, Ok(Ok(Outcome::Ok(_))))
+            && let Some(core) = me.upgrade()
+        {
+            let typing = {
+                let mut core = core.borrow_mut();
+                let session = effects::read(&mut core, |tx| tx.session(id)).ok().flatten();
+                session
+                    .filter(|s| s.state == tasktap_proto::SessionState::Working)
+                    .filter(|_| {
+                        effects::read(&mut core, |tx| tx.open_asked(id))
+                            .is_ok_and(|(mine, _)| mine == 0)
+                    })
+                    .and_then(|s| s.terminal_id)
+                    .filter(|t| crate::terminal::foreground_is(&core, *t, link.pid.get()))
+                    .and_then(|t| crate::plan_runs::line_for(&core, id).map(|line| (t, line)))
+                    .and_then(|(t, line)| crate::terminal::paste(&mut core, t, &line)?.ok())
+                    .map(|typing| crate::plan_runs::track_line(&mut core, id, typing))
+            };
+            if let Some(typing) = typing {
+                let _ = effects::written(typing, true).await;
+            }
+        }
+        link.call::<call::ShimHold>(&hold(false));
+    });
 }
 
 /// Has the shim of an adopted session end its agent, whose session the

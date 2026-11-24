@@ -64,7 +64,6 @@ fn registered_contract_calls_check_access_and_shape_then_report_the_stand_in() {
     let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/samples");
     // Each owner replaces their line with tests of the operation they build.
     let groups: &[&[&str]] = &[
-        &["session.plan_changes", "settings.behaviour"],
         &[
             "helper.draft",
             "helper.part",

@@ -235,6 +235,31 @@ pub struct PlanChanges {
     pub changes: Vec<ChangedElement>,
 }
 
+/// What an answering hook observed. The caller's token identifies the run and project.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum PlanHook {
+    Start,
+    Prompt,
+    CheckWrite {
+        cwd: Option<String>,
+        writes: Vec<String>,
+    },
+    Tool {
+        cwd: Option<String>,
+        writes: Vec<String>,
+    },
+    Stop,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PlanHookAnswer {
+    pub context: Option<String>,
+    pub refuse: Option<String>,
+}
+
 pub const FOLLOW_PLAN: &str = "Follow the plan as changed. Give an opinion only when asked.";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

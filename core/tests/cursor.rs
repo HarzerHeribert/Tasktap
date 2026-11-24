@@ -307,15 +307,21 @@ fn its_plugin_is_kept_in_tasktaps_folder_and_names_the_hook() {
     let named: Vec<&String> = hooks["hooks"].as_object().unwrap().keys().collect();
     assert_eq!(
         named,
-        ["beforeSubmitPrompt", "preToolUse", "sessionStart", "stop"]
+        [
+            "beforeSubmitPrompt",
+            "postToolUse",
+            "preToolUse",
+            "sessionStart",
+            "stop"
+        ]
     );
     for (name, list) in hooks["hooks"].as_object().unwrap() {
         assert_eq!(list.as_array().unwrap().len(), 1, "{name}");
         assert_eq!(list[0]["command"], command, "{name}");
         assert_eq!(list[0]["timeout"], 30, "{name}");
-        // Each hook the plugin names is one the adapter hears.
+        // Post-tool output carries plan context only. It adds no activity to the window.
         let said = changed("stop", json!({ "hook_event_name": name }));
-        assert!(heard(&said).is_some(), "{name}");
+        assert_eq!(heard(&said).is_some(), name != "postToolUse", "{name}");
     }
     // Written below its folder in the data folder, where `--plugin-dir`
     // points, and written again only when it differs.

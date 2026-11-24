@@ -27,6 +27,7 @@ sha2 = "0.11"
 tokio = { version = "1.54", default-features = false, features = ["rt", "net", "io-util", "time", "signal", "sync", "macros"] }
 # kqueue avoids loading CoreFoundation into every command and fixture terminal.
 notify = { version = "8", default-features = false, features = ["macos_kqueue"] }
+conch-parser = "0.1.1"
 
 # Terminals on Mac and Linux (design §9). On Windows the core makes the
 # pseudo-console and its child itself (`sys.rs`), so that the child is in its

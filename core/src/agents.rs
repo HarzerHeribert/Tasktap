@@ -23,6 +23,7 @@ pub mod dialect;
 pub mod opencode;
 pub mod pi;
 pub mod plain;
+pub(crate) mod plan;
 pub mod quota;
 pub mod rules;
 
@@ -446,6 +447,16 @@ pub fn find(id: &str) -> Option<&'static dyn Agent> {
     let own = own.iter().map(|agent| *agent as &dyn Agent);
     let mut all = AGENTS.iter().copied().chain(own);
     all.find(|agent| agent.id() == id)
+}
+
+/// The installed Cursor plugin can answer in a temporary signed-in test before its
+/// full set of turn events is verified and Cursor is offered in the picker.
+pub(crate) fn hook_adapter(id: &str) -> Option<&'static dyn Agent> {
+    if id == "cursor-agent" {
+        Some(&cursor::Cursor)
+    } else {
+        find(id)
+    }
 }
 
 /// The agent named `id`, when this core has it now: not one the person

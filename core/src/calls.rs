@@ -158,7 +158,20 @@ fn handler(name: Name) -> Option<Handler> {
         Name::PicturePlace => {
             |cx, args| later::<call::PicturePlace>(cx, args, crate::plan::picture)
         }
-        Name::SessionPlanChanges => not_built::<call::SessionPlanChanges>,
+        Name::SessionPlanChanges => {
+            |cx, args| now::<call::SessionPlanChanges>(cx, args, crate::plan_runs::changes)
+        }
+        Name::SessionPlanHook => {
+            |cx, args| now::<call::SessionPlanHook>(cx, args, crate::plan_runs::answer)
+        }
+        #[cfg(feature = "fixtures")]
+        Name::FixturePlanChanges => |cx, args| {
+            now::<call::FixturePlanChanges>(cx, args, |cx, batch| {
+                crate::plan_runs::publish(cx.core, batch)
+            })
+        },
+        #[cfg(not(feature = "fixtures"))]
+        Name::FixturePlanChanges => return None,
         Name::PackageBuild => not_built::<call::PackageBuild>,
         Name::PackageResult => not_built::<call::PackageResult>,
         Name::RegistryRead => not_built::<call::RegistryRead>,
@@ -168,7 +181,9 @@ fn handler(name: Name) -> Option<Handler> {
         Name::HelperReview => not_built::<call::HelperReview>,
         Name::HelperResult => not_built::<call::HelperResult>,
         Name::HomeNumbers => not_built::<call::HomeNumbers>,
-        Name::SettingsBehaviour => not_built::<call::SettingsBehaviour>,
+        Name::SettingsBehaviour => {
+            |cx, args| now::<call::SettingsBehaviour>(cx, args, crate::behaviour::settings)
+        }
         Name::SettingsModels => not_built::<call::SettingsModels>,
         Name::SettingsProject => {
             |cx, args| now::<call::SettingsProject>(cx, args, crate::plan::settings)
@@ -756,14 +771,33 @@ fn open_preview(cx: &mut Cx, args: tasktap_proto::OpenPreview) -> Option<Control
         Ok(roots) => roots,
         Err(e) => return Some(call::PreviewOpen::reply(cx.id, Err(e))),
     };
-    let look = move || crate::files::resolve(&target, Some(&cwd), &roots);
+    let shown_by = if by == PreviewBy::Agent {
+        match effects::read(cx.core, |tx| tx.terminal_session(terminal)) {
+            Ok(session) => session.map(|s| (s.id, s.turn)),
+            Err(error) => return Some(call::PreviewOpen::reply(cx.id, Err(error))),
+        }
+    } else {
+        None
+    };
+    let look = move || {
+        let path = crate::files::resolve(&target, Some(&cwd), &roots)?;
+        let fingerprint = shown_by.and_then(|_| crate::plan_runs::fingerprint(&path).ok());
+        Ok::<_, Error>((path, fingerprint))
+    };
     off_thread::<call::PreviewOpen, _>(cx, look, move |core, found| {
-        let path = found?;
+        let (path, fingerprint) = found?;
         let text = |path: &std::ffi::OsStr| path.to_str().map(str::to_owned);
         let named = text(path.as_os_str()).zip(path.file_name().and_then(text));
         let (target, title) =
             named.ok_or_else(|| Error::new(Code::Invalid, "the file's path is not text"))?;
-        opened(core, terminal, (PreviewKind::File, target, title), by)
+        let result = opened(core, terminal, (PreviewKind::File, target, title), by)?;
+        if let (Some((id, turn)), Some(hash)) = (shown_by, fingerprint)
+            && effects::read(core, |tx| tx.terminal_session(terminal))?
+                .is_some_and(|s| s.id == id && s.turn == turn)
+        {
+            crate::plan_runs::shown(core, id, &path, hash);
+        }
+        Ok(result)
     })
 }
 

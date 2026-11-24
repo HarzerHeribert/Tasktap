@@ -901,6 +901,15 @@ impl<'s> Tx<'s> {
         Ok(())
     }
 
+    /// Every live run of the project receives its plan edits, including workers in copies.
+    pub fn project_runs(&self, id: ProjectId) -> Result<Vec<Session>> {
+        self.all(
+            Table::Sessions,
+            "WHERE project_id = ?1 AND state <> 'ended'",
+            [key(&id)?],
+        )
+    }
+
     pub fn session(&self, id: SessionId) -> Result<Option<Session>> {
         self.get(Table::Sessions, &id)
     }

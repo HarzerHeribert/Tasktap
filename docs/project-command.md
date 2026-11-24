@@ -31,7 +31,7 @@ Each success ends with a newline. `--answer` can occur more than once and keeps 
 
 ## Exit codes and refusals
 
-A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap: `, followed by the wording below. Angle brackets in a message stand for the value named. The operating system supplies `<reason>` for I/O failures.
+A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap: `, followed by the wording below. Angle brackets stand for the value named, except in a flag synopsis such as `--at <element>`, which prints literally. The operating system supplies `<reason>` for I/O failures.
 
 | Exit | When | Wording after the prefix |
 | --- | --- | --- |

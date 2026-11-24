@@ -25,9 +25,17 @@ fn help_and_the_guide_name_the_project_commands_before_a_project_exists() {
     assert!(help.stderr.is_empty());
     let help = String::from_utf8(help.stdout).unwrap();
     let manual = include_str!("../../docs/project-command.md");
-    for line in help.lines().filter(|line| line.starts_with("  tasktap")) {
-        assert!(manual.lines().any(|s| s == line.trim()), "{line}");
-    }
+    let listed: Vec<_> = help
+        .lines()
+        .filter_map(|line| line.strip_prefix("  "))
+        .collect();
+    let documented = manual
+        .lines()
+        .skip_while(|line| *line != "```text")
+        .skip(1)
+        .take_while(|line| *line != "```")
+        .collect::<Vec<_>>();
+    assert_eq!(listed, documented);
     for args in [
         vec!["read"],
         vec!["propose", "part", "Project surface"],

@@ -173,7 +173,7 @@ pub enum Access {
     Device,
     /// A session token, acting only for its own session.
     Session,
-    /// A device, or a session token acting only for its own terminal.
+    /// A device, or a session token acting only for its own terminal and project.
     Either,
     /// A call the core makes on a client that offered it in `hello`; no
     /// client may make it.

@@ -100,3 +100,57 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     }
     exit(parse(args).and_then(|_| Err(Fail(FAILED, "not built yet".into()))))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parsed(args: &[&str]) -> Command {
+        parse(args.iter().map(OsString::from).collect())
+            .unwrap_or_else(|Fail(_, why)| panic!("{why}"))
+    }
+
+    #[test]
+    fn the_step_keeps_its_part_anchor_and_sentence() {
+        assert_eq!(
+            parsed(&[
+                "propose",
+                "step",
+                "Agree",
+                "--at",
+                "Project surface",
+                "--after",
+                "Point",
+                "--says",
+                "The person takes the picture."
+            ]),
+            Command::ProposeStep {
+                name: "Agree".into(),
+                at: Some("Project surface".into()),
+                after: Some("Point".into()),
+                says: Some("The person takes the picture.".into()),
+            }
+        );
+    }
+
+    #[test]
+    fn the_questions_numbered_answers_keep_the_callers_order() {
+        assert_eq!(
+            parsed(&[
+                "ask",
+                "--at",
+                "Send off",
+                "Who starts work?",
+                "--answer",
+                "Me",
+                "--answer",
+                "An agent"
+            ]),
+            Command::Ask {
+                at: "Send off".into(),
+                question: "Who starts work?".into(),
+                answers: vec!["Me".into(), "An agent".into()],
+            }
+        );
+    }
+}

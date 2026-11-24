@@ -100,6 +100,7 @@ fn provider(tx: &Tx, enabled: fn(&HelperJobs) -> bool) -> store::Result<Option<P
 
 pub struct Prompt {
     pub instruction: &'static str,
+    pub schema: Value,
     text: String,
     image: Option<String>,
 }
@@ -122,6 +123,72 @@ impl Prompt {
     }
 }
 
+// “The helper”: constrain generation to the public reply shape where the provider supports schemas.
+fn answer_schema(job: Name, input: &Value) -> Value {
+    fn object(properties: Value) -> Value {
+        let keys = properties
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>();
+        json!({"type":"object","properties":properties,"required":keys,"additionalProperties":false})
+    }
+    fn array(item: Value) -> Value {
+        json!({"type":"array","items":item})
+    }
+    let string = json!({"type":"string"});
+    let mut keys = vec![];
+    if let Some(at) = input["at"].as_str() {
+        keys.push(at);
+    }
+    for text in input["plan"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        keys.extend(
+            text.lines()
+                .filter_map(|s| s.strip_prefix("Key: "))
+                .map(str::trim),
+        );
+    }
+    let mark = object(json!({"at":{"type":"string","enum":keys},"text":string}));
+    let answer = match job {
+        Name::HelperDraft => object(
+            json!({"purpose":string,"parts":array(object(json!({"name":string,"text":string})))}),
+        ),
+        Name::HelperPart => {
+            let path =
+                object(json!({"kind":{"type":"string","enum":["file","folder"]},"path":string}));
+            let symbol = object(
+                json!({"kind":{"type":"string","enum":["symbol"]},"path":string,"name":string}),
+            );
+            let parts = part_keys(input);
+            let field = if parts.is_empty() {
+                string.clone()
+            } else {
+                json!({"type":"string","enum":parts})
+            };
+            array(object(json!({"part":field,"code":{"anyOf":[path,symbol]}})))
+        }
+        Name::HelperPicture => json!({"anyOf":[mark,{"type":"null"}]}),
+        Name::HelperReview => array(mark),
+        Name::HelperResult => string,
+        _ => unreachable!("only the five helper calls generate answers"),
+    };
+    object(json!({"answer":answer}))
+}
+
+fn part_keys(input: &Value) -> Vec<&str> {
+    input["keys"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect()
+}
 type Ask = Box<dyn FnOnce(&Prompt) -> Result<String, String> + Send>;
 struct Input {
     text: String,
@@ -185,8 +252,11 @@ where
             let Some(data) = read(local.as_ref())? else {
                 return Ok(None);
             };
+            let input: Value =
+                serde_json::from_str(&data.text).map_err(|_| "The helper input is invalid.")?;
             let answer = ask(&Prompt {
                 instruction,
+                schema: answer_schema(C::NAME, &input),
                 text: data.text,
                 image: data.image,
             })?;
@@ -197,10 +267,34 @@ where
                 .unwrap_or(answer);
             let value: Value =
                 serde_json::from_str(answer).map_err(|_| "The helper returned unreadable JSON.")?;
-            let value = value
+            let mut value = value
                 .get("answer")
                 .ok_or("The helper answer is missing.")?
                 .clone();
+            if C::NAME == Name::HelperPart
+                && let Some(parts) = value.as_array_mut()
+            {
+                let keys = part_keys(&input);
+                parts.retain(|p| {
+                    p["part"].as_str().is_some_and(|k| keys.contains(&k))
+                        && input["pieces"]
+                            .as_array()
+                            .is_some_and(|pieces| pieces.contains(&p["code"]))
+                });
+            }
+            if C::NAME == Name::HelperPicture && !value.is_null() && value["at"] != input["at"] {
+                return Err("The picture mark names another element.".into());
+            }
+            if C::NAME == Name::HelperResult
+                && let Some(line) = value.as_str()
+            {
+                value = json!(line.split_whitespace().collect::<Vec<_>>().join(" "));
+            }
+            if C::NAME == Name::HelperReview
+                && let Some(marks) = value.as_array_mut()
+            {
+                marks.truncate(5);
+            }
             serde_json::from_value::<Option<T>>(value)
                 .map_err(|_| "The helper answer has the wrong shape.".into())
         },
@@ -253,7 +347,7 @@ pub fn draft(cx: &mut Cx, a: Ref<ProjectId>) -> Option<Control> {
     run::<call::HelperDraft, DraftProject>(
         cx,
         |j| j.first_draft,
-        r#"Draft one purpose sentence and the project's parts using only the README and directory names. Return JSON {"answer":{"purpose":"...","parts":[{"name":"...","text":"..."}]}}."#,
+        r#"Read the README and layout. Propose one sentence of purpose and functional parts with human-readable names. A file such as README.md is evidence, never a proposed part. Return JSON {"answer":{"purpose":"...","parts":[{"name":"...","text":"..."}]}}."#,
         |tx| {
             let root = root(tx, a.id)?;
             Ok(Box::new(move |_| {
@@ -277,11 +371,20 @@ pub fn part(cx: &mut Cx, a: LooseCode) -> Option<Control> {
     run::<call::HelperPart, Vec<LikelyPart>>(
         cx,
         |j| j.loose_code,
-        r#"Match each supplied code piece to an existing part key. Leave uncertain pieces out. Copy code objects exactly. Return JSON {"answer":[{"code":{"kind":"file","path":"..."},"part":"part/..."}]}."#,
+        r#"For each matching code piece copy its code object exactly. Set part to a literal identifier from keys. Return a JSON object whose answer is an array of these code and part pairs. Omit pieces with no likely part."#,
         |tx| {
             let root = root(tx, a.project_id)?;
             Ok(Box::new(move |_| {
-                context(json!({"parts":text(&root,".tasktap/project/parts.md")?,"pieces":a.pieces}))
+                let parts = text(&root, ".tasktap/project/parts.md")?;
+                // Plan element keys are public identifiers. Keep them as separate values:
+                // in free text the secret filter correctly treats “Key: …” as a credential.
+                let keys = parts
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("Key: "))
+                    .map(str::trim)
+                    .filter(|key| key.starts_with("part/"))
+                    .collect::<Vec<_>>();
+                context(json!({"parts":parts,"keys":keys,"pieces":a.pieces}))
             }))
         },
     )
@@ -290,7 +393,7 @@ pub fn picture(cx: &mut Cx, a: CheckPicture) -> Option<Control> {
     run::<call::HelperPicture, PlanMark>(
         cx,
         |j| j.sentence_picture,
-        r#"Compare the supplied picture to its caption. If they disagree return JSON {"answer":{"at":"the supplied key","text":"one specific discrepancy"}}. If they agree return {"answer":null}."#,
+        r#"Compare the supplied picture to its caption. If they disagree quote the conflicting words or describe both visible differences. Return a JSON object with answer containing at and text. Copy the supplied at key. If they agree return {"answer":null}."#,
         |tx| {
             let root = root(tx, a.project_id)?;
             Ok(Box::new(move |local| {

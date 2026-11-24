@@ -94,6 +94,18 @@ Draw the next tide.",
             assert_eq!(&answer, expected, "{name}");
         } else {
             eprintln!("{name} {answer}");
+            if *name == "helper.part" {
+                assert_eq!(answer[0]["part"], "part/clock");
+            }
+            if *name == "helper.picture" {
+                assert!(
+                    answer["text"]
+                        .as_str()
+                        .unwrap()
+                        .to_lowercase()
+                        .contains("tide")
+                );
+            }
         }
     }
     let mut choices = w

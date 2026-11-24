@@ -18,25 +18,22 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::mpsc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use tasktap_proto::call::{self, Call, Code, Error};
 use tasktap_proto::{
-    AttemptId, CallId, Change, Offset, Outcome, PrefKey, PrefValue, ProjectId, QuestionId, RouteBy,
-    Routing, Secret, SessionEvent, SessionId, Settle, TerminalId, TerminalState, Thought,
-    ThoughtId, Time, Workdir,
+    AttemptId, CallId, Change, Offset, Outcome, PrefKey, PrefValue, ProjectId, QuestionId, Secret,
+    SessionEvent, Settle, TerminalId, TerminalState, Thought, ThoughtId, Time, Workdir,
 };
 use tokio::task::AbortHandle;
 
-use crate::agents::checks::{self, Asked, Failed};
 use crate::calls::{Caller, Cx};
 use crate::conn::Link;
 use crate::isolate::{Git, Owner};
 
 use crate::serve::Core;
-use crate::state::{self, Deliver, Destination, Effect, Event, Launch, Launcher, Report, Worktree};
+use crate::state::{self, Deliver, Effect, Event, Launch, Launcher, Report, Worktree};
 use crate::store::{self, AttemptOutcome, Tx};
 use crate::{agents, questions};
 

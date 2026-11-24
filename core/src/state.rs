@@ -29,13 +29,13 @@ use sha2::{Digest, Sha256};
 // Short names keep each row of the table on one line: E an event, A what an
 // agent said, P a thought's phase, S a session's state, Q a question's state.
 use tasktap_proto::{
-    Answer, AttemptId, Capture, CardId, Changes, Code, DECIDED_HOLD, DeviceId, Event as A,
-    Evidence, Isolate, MAX_OPEN_QUESTIONS, MAX_PREVIEWS, MAX_SESSION_QUESTIONS, Mode, Offset,
-    Outcome, Phase as P, Placed, PrefKey, PrefValue, Preview, PreviewBy, PreviewId, PreviewKind,
-    Project, ProjectId, ProjectKind, Question, QuestionId, QuestionKind, QuestionSource,
-    QuestionState as Q, READ_HOLD, Reason, ReplyVia, Response, ResultKind, Rev, RouteBy, Routing,
-    Secret, Session, SessionId, SessionState as S, Source, Status, Terminal, TerminalId,
-    TerminalKind, TerminalState, Thought, ThoughtId, Time, TurnResult, Weight, Workdir,
+    Answer, AttemptId, Capture, CardId, Changes, Code, DeviceId, Event as A, Evidence, Isolate,
+    MAX_OPEN_QUESTIONS, MAX_PREVIEWS, MAX_SESSION_QUESTIONS, Mode, Offset, Outcome, Phase as P,
+    Placed, PrefKey, PrefValue, Preview, PreviewBy, PreviewId, PreviewKind, Project, ProjectId,
+    ProjectKind, Question, QuestionId, QuestionKind, QuestionSource, QuestionState as Q, Reason,
+    ReplyVia, Response, ResultKind, Rev, Routing, Secret, Session, SessionId, SessionState as S,
+    Source, Status, Terminal, TerminalId, TerminalKind, TerminalState, Thought, ThoughtId, Time,
+    TurnResult, Weight, Workdir,
 };
 
 use crate::store::{self, Attempt, AttemptKind, AttemptOutcome, Hash, Tx};
@@ -1362,7 +1362,18 @@ impl Machine<'_, '_> {
         let own = session.as_ref().map(|s| s.id);
         if let Some(s) = session.filter(|s| s.state != S::Ended) {
             self.look(&s)?;
+            let id = s.id;
             self.end(s, None, Some(error.clone()))?;
+            // “Routing”: follow-ups can arrive immediately, even before the first
+            // launch reports failure. Close work that can no longer be delivered.
+            for mut pending in self.tx.thoughts_in_flight(id)? {
+                if pending.phase == P::Working && Some(pending.id) != thought.as_ref().map(|t| t.id)
+                {
+                    pending.phase = P::Failed;
+                    pending.reason = Some(Reason::Launch);
+                    self.save(pending)?;
+                }
+            }
         }
         // A follow-up its agent began already (its turn_started came first)
         // was typed after all: its turn decides how it ends.

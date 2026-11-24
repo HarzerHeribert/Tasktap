@@ -25,8 +25,8 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tasktap_proto::{
-    AddProject, ChatGpt, Code, Empty, FixtureClock, Placed, Placer, PrefKey, PrefPatch, PrefValue,
-    ProjectId, Put, PutTarget, RouteBy, SignIn, Status, Thought, ThoughtId, call,
+    AddProject, ChatGpt, Code, Empty, FixtureClock, PrefKey, PrefValue, ProjectId, SignIn, Thought,
+    ThoughtId, call,
 };
 
 /// What the stand-in answers a placing call with.

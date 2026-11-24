@@ -20,8 +20,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tasktap_proto::{
-    AddProject, Code, Empty, FixtureClock, ListModels, OwnModel, Pays, Placed, Placer, PrefKey,
-    PrefValue, ProjectId, RouteBy, SetOwnModel, Status, ThoughtId, call,
+    AddProject, Code, Empty, FixtureClock, ListModels, OwnModel, PrefKey, PrefValue, ProjectId,
+    RouteBy, SetOwnModel, ThoughtId, call,
 };
 
 /// What the made-up server answers a question with.
@@ -363,6 +363,7 @@ fn plain_http_goes_only_to_this_machine_or_a_private_network_and_a_key_only_over
     };
     for address in [
         "http://example.com/v1",
+        "https://api.example.com/v1",
         "http://8.8.8.8/v1",
         "http://172.32.0.1/v1",
         "http://[2001:db8::1]/v1",
@@ -399,7 +400,7 @@ fn plain_http_goes_only_to_this_machine_or_a_private_network_and_a_key_only_over
         "http://192.168.1.20:1234/v1",
         "http://169.254.1.1/v1",
         "http://[fd00::1]:8080/v1",
-        "https://api.example.com/v1",
+        "https://192.168.1.20/v1",
     ] {
         p.w.ok::<call::OwnModelSet>(&set(address, None));
     }
@@ -408,7 +409,7 @@ fn plain_http_goes_only_to_this_machine_or_a_private_network_and_a_key_only_over
         p.w.refused::<call::OwnModelSet>(&set("http://192.168.1.20:1234/v1", Some(KEY)));
     assert_eq!(lan.code, Code::Invalid);
     assert!(!lan.message.contains(KEY));
-    p.w.ok::<call::OwnModelSet>(&set("https://api.example.com/v1", Some(KEY)));
+    p.w.ok::<call::OwnModelSet>(&set("https://192.168.1.20/v1", Some(KEY)));
     p.w.ok::<call::OwnModelSet>(&set("http://127.0.0.1:11434/v1", Some(KEY)));
     // A name that is no model's.
     let odd = SetOwnModel {

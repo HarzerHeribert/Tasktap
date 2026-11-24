@@ -15,10 +15,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
-use tasktap_proto::{
-    Candidate, DeviceId, Identity, Outcome, Place, Placed, ProjectId, QuestionSource, Route,
-    Status, ThoughtId,
-};
+use tasktap_proto::{DeviceId, Identity, Route};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/v2.0.0");
 /// The schema 2.0.0 left.

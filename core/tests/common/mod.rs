@@ -1264,7 +1264,7 @@ impl Scene {
         row.status = Status::Routed;
         row.mode = tasktap_proto::Mode::Ask;
         row.project_id = Some(self.project);
-        row.agent = self.agent.clone();
+        row.agent = self.agent.clone().or(row.agent);
         let sets = serde_json::json!([{"c":"thoughts","put":[row]}]);
         assert!(matches!(
             self.w

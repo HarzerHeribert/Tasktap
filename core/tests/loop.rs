@@ -16,13 +16,12 @@
 
 mod common;
 
-use Status::{Captured, Done, NeedsYou, Routed, Working};
+use Status::{Done, NeedsYou, Working};
 use common::*;
 use tasktap_proto::call;
 use tasktap_proto::{
-    Answer, AnswerQuestion, AttemptId, Candidate, Control, Empty, FixtureScript, Frame, Place,
-    QuestionState, Ref, Response, Route, SessionId, SessionState, Start, Status, TerminalKind,
-    TerminalState,
+    Answer, AnswerQuestion, Control, Empty, FixtureScript, Frame, QuestionState, Ref, Response,
+    SessionId, SessionState, Status, TerminalKind, TerminalState,
 };
 
 /// The agent of the loop: the fixture agent in the terminal the launch

@@ -10,7 +10,7 @@ import { pending, Status, Told } from '../changes.tsx';
 import { plain as unmarked } from './markdown.ts';
 import { Glyph, I, Mark, madeAt, plural, when } from '../ui.tsx';
 import { plain, shownPath } from '../system.ts';
-import { briefOf, placed } from '../way.ts';
+import { briefOf } from '../way.ts';
 import { agentName, cue, dismiss, focusSession, label, open, page, projectOf, records, why } from './model.ts';
 import { older, past } from './past.ts';
 import { type Act, Frame } from './sheets.tsx';
@@ -35,7 +35,7 @@ function answered(q: Question): string {
 /** One turn: the thought, then what was asked and what came back, in their order. One set of columns for every line:
  *  the time, the mark, the words. */
 function Turn({ t, s, questions, results }: { t: Thought; s: Session; questions: Question[]; results: TurnResult[] }) {
-  const brief = briefOf(t), how = placed(t, agentName), r = t.route, by = r && r.by !== 'local' ? `${agentName(r.by)}${r.model ? `, ${r.model}` : ''}` : '';
+  const brief=briefOf(t);
   const events = [...questions.map((q) => ({ at: madeAt(q.id), q })), ...results.map((r) => ({ at: madeAt(r.id), r }))].sort((a, b) => a.at - b.at);
   const runs = s.thought_id === t.id && t.status === 'working';
   return (
@@ -43,7 +43,6 @@ function Turn({ t, s, questions, results }: { t: Thought; s: Session; questions:
       <time>{when(t.created)}</time>{t.source === 'voice' ? <I n="mic" /> : <span />}
       <p class="tn-t">{t.text}</p>
       {brief && <p class="way-b"><span>Brief{t.route?.title && <b>{t.route.title}</b>}</span>{brief}</p>}
-      {by ? <p class="way-w"><span>Placed by</span>{by}{t.placed === 'model' && r?.quote ? `, because you said “${r.quote}”` : ''}</p> : how && <p class="way-n">{how}</p>}
       {events.map((e) => 'q' in e ? (
         <>
           <time>{clock(e.at)}</time><Mark s="asks" label="" />

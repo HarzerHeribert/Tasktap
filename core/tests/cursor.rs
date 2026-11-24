@@ -223,7 +223,6 @@ fn what_it_does_not_report_maps_to_nothing() {
     let caps = cursor().caps();
     assert!(caps.events && caps.resume);
     assert!(caps.permissions.is_none() && caps.questions.is_none());
-    assert!(cursor().headless().is_none());
     assert!(cursor().probe(Path::new("/x"), Path::new("/y")).is_none());
 }
 

@@ -794,7 +794,10 @@ fn a_follow_up_is_typed_while_the_shim_holds_and_never_after_its_agent_left() {
     sh.ended(session.id);
 
     // After the agent's exit a follow-up to its session is never typed.
-    let late = sh.follow_up(session.id, "and the readme");
+    let late = tasktap_proto::ThoughtId::mint();
+    let mut c = typed(late, "and the readme");
+    c.session_id = Some(session.id);
+    sh.s.w.refused::<call::ThoughtCapture>(&c);
     sh.s.w.sync();
     assert!(!sh.s.log().delivered.contains(&late));
 }

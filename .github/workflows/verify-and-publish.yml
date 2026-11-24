@@ -139,12 +139,8 @@ jobs:
       # claims nothing it does not know, and keeps a task started meanwhile for the core.
       - name: While the core starts, the page claims nothing and keeps what is started
         run: node scripts/starting-check.cjs
-      - name: Settings › Projects at every size of window and text
-        run: node scripts/projects-shots.cjs "$RUNNER_TEMP/pages/projects" --check --sizes
-      - name: Placing by a model, its sheet and its order
-        run: node scripts/placing-check.cjs "$RUNNER_TEMP/pages/placing"
-      - name: The live target while a task is written, its line, its calm, and what Return takes
-        run: node scripts/target-check.cjs "$RUNNER_TEMP/pages/target"
+      - name: Model choices and per-run agent selection
+        run: node scripts/models-check.cjs
       - name: A workspace in a window of its own, its row and its page
         run: node scripts/windows-check.cjs "$RUNNER_TEMP/pages/windows"
       - name: Closing a terminal asks only when something runs

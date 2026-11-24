@@ -125,7 +125,7 @@ export function AgentList({ signIn }: { signIn?: () => void }) {
           </button>
         ),local && label.toLowerCase().includes(words.toLowerCase()) && <button type="button" role="option" aria-selected={a.id===on && !!cap.local} data-agent={a.id} data-model={local.model} onClick={()=>pick(a.id,local)}><Ring agent={a.id} s="" turns={false} size={20}/><span>{label}</span></button>];
       })}
-      {words && !shown.length && <p class="cap-none">No agent by that name.</p>}
+      {words && !shown.length && !all.some(a => { const local = localChoice(a.id); return local && (name(a) + " on " + local.model).toLowerCase().includes(words.toLowerCase()); }) && <p class="cap-none">No agent by that name.</p>}
       {out.length > 0 && signIn && (
         <button type="button" class="sign" onClick={() => (open(false), signIn())}><I n="arrow" /><span>{out.some((a) => a.id === on) ? `Sign in to ${agentName(on)}…` : out.length === 1 ? `Sign in to ${agentName(out[0]!.id)}…` : 'Sign in to an agent…'}</span></button>
       )}

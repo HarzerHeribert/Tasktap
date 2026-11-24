@@ -37,9 +37,7 @@
 //! exists only in plan mode unless `default_mode_request_user_input` is on.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-
-use std::time::Duration;
+use std::path::Path;
 
 use serde_json::{Value, json};
 use tasktap_proto::{Answer, Ask, Event, MAX_TEXT, QuestionKind, ReplyVia, Response};
@@ -47,8 +45,8 @@ use tasktap_proto::{Answer, Ask, Event, MAX_TEXT, QuestionKind, ReplyVia, Respon
 use super::Weights;
 use super::rules::Rules;
 use super::{
-    Agent, Caps, Detect, Headless, Heard, Payload, Probe, Run, WORDS, activity, digest, fit,
-    permission, quota, quoted, said,
+    Agent, Caps, Detect, Heard, Payload, Probe, Run, WORDS, activity, digest, fit, permission,
+    quoted, said,
 };
 
 pub struct Codex;
@@ -87,47 +85,6 @@ const HOOKS: &[(&str, u32)] = &[
     ("Interrupt", 3),
 ];
 
-/// The model a headless question asks: the smallest, fastest one Codex
-/// lists (`codex debug models`), which has no alias that follows it.
-const SMALL: &str = "gpt-6-luna";
-
-/// Whether Codex said the person's plan or key has reached its usage
-/// limit, in the words of its program (0.169): "You've hit your usage
-/// limit." with what the plan allows next, "… or try again at 4:05 PM." (or
-/// "at Nov 20th, 2026 4:05 PM", or "Try again later."), "You've hit your
-/// usage limit for <model>. Switch to another model now, or try again at
-/// …", and with a key "Quota exceeded. Check your plan and billing
-/// details.". `exec` prints them after "ERROR: " on its other output.
-fn spent(text: &str) -> Option<quota::Back> {
-    let words = [
-        "hit your usage limit",
-        "Quota exceeded",
-        "usage_limit_reached",
-    ];
-    words
-        .iter()
-        .any(|w| text.contains(w))
-        .then(|| quota::back(text))
-}
-
-/// What gives a Codex model tools, each turned off for a headless question.
-const TOOLS: &[&str] = &[
-    "shell_tool",
-    "unified_exec",
-    "plugins",
-    "hooks",
-    "apps",
-    "browser_use",
-    "computer_use",
-    "in_app_browser",
-    "skill_search",
-    "tool_suggest",
-    "sleep_tool",
-    "goals",
-    "incremental_tools",
-];
-
-/// The tool with which Codex asks the person.
 const QUESTION: &str = "request_user_input";
 
 /// `text` as a TOML basic string: JSON's escapes, and DEL escaped as TOML
@@ -243,7 +200,9 @@ impl Agent for Codex {
         if let Some(handle) = run.resume {
             argv.extend(["resume".into(), handle.into()]);
         }
-        argv.extend(["--".into(), run.told(self)]);
+        if !run.prompt.is_empty() {
+            argv.extend(["--".into(), run.told(self)]);
+        }
         argv
     }
 
@@ -266,44 +225,6 @@ impl Agent for Codex {
     /// and the answer held to the schema. It prints the answer alone on
     /// standard output. Turning the tools off is also what makes it fast:
     /// 4.4 s against 6.6 s with them on.
-
-    fn headless(&self) -> Option<Headless> {
-        Some(Headless {
-            model: SMALL,
-            limit: Duration::from_secs(15),
-            args: |schema| {
-                let mut args: Vec<String> = ["--ask-for-approval", "never", "exec"]
-                    .map(Into::into)
-                    .into();
-                args.extend(
-                    ["--ignore-user-config", "--ignore-rules", "--ephemeral"].map(Into::into),
-                );
-                args.extend(TOOLS.iter().flat_map(|t| ["--disable".into(), (*t).into()]));
-                #[rustfmt::skip]
-                args.extend([
-                    "-c", "project_doc_max_bytes=0", "-c", "web_search=\"disabled\"",
-                    "-c", "model_reasoning_effort=\"low\"", "--sandbox", "read-only",
-                    "--skip-git-repo-check", "--color", "never", "--model", SMALL,
-                    "--output-schema",
-                ].map(Into::into));
-                args.extend([schema.file.to_string_lossy().into_owned(), "-".into()]);
-                args
-            },
-            stdin: str::to_owned,
-            answer: |out| match serde_json::from_str::<Value>(out.trim()) {
-                Ok(Value::Object(_)) => Ok(out.trim().into()),
-                _ => Err("it printed no answer".into()),
-            },
-            // "ERROR: The '…' model is not supported when using Codex with
-            // a ChatGPT account."; with a key, the provider's own words.
-            gone: |_, said| {
-                let said = said.to_lowercase();
-                let unknown = ["not supported", "does not exist", "not found"];
-                said.contains("model") && unknown.iter().any(|u| said.contains(u))
-            },
-            quota: |printed, said| [said, printed].into_iter().find_map(spent),
-        })
-    }
 
     /// The person's words under a rule and a plain label.
     fn told(&self, brief: &str, words: &str) -> String {

@@ -1053,6 +1053,7 @@ impl Asking {
         let body = json!({
             "model": model,
             "instructions": request.instruction,
+            "text":{"format":{"type":"json_schema","name":"helper","strict":true,"schema":request.schema}},
             "input": [{ "role": "user", "content": request.responses() }],
             "reasoning": { "effort": EFFORT },
             "store": false,

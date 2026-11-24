@@ -31,9 +31,7 @@
 //! to the chosen option's label or to the text given.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-
-use std::time::Duration;
+use std::path::Path;
 
 use serde_json::{Value, json};
 use tasktap_proto::{Answer, Ask, Event, MAX_LINE, MAX_TEXT, QuestionKind, ReplyVia, Response};
@@ -41,8 +39,8 @@ use tasktap_proto::{Answer, Ask, Event, MAX_LINE, MAX_TEXT, QuestionKind, ReplyV
 use super::Weights;
 use super::rules::Rules;
 use super::{
-    Agent, Caps, Detect, Headless, Heard, Payload, Prompt, Run, WORDS, activity, digest, fit, line,
-    permission, quota, quoted, said,
+    Agent, Caps, Detect, Heard, Payload, Prompt, Run, WORDS, activity, digest, fit, line,
+    permission, quoted, said,
 };
 
 pub struct Claude;
@@ -77,66 +75,6 @@ const HOOKS: &[(&str, u32)] = &[
     ("StopFailure", 30),
 ];
 
-/// The model a headless question asks: Claude Code's alias for its
-/// smallest, fastest one.
-const SMALL: &str = "haiku";
-
-/// The system prompt of a headless question, in place of Claude Code's
-/// own: one line, so that it is one argument on every system. The
-/// question itself, with its instructions, is on standard input.
-const SYSTEM: &str = "You follow the instructions in the message exactly \
-     and answer only with the JSON they ask for.";
-
-/// Whether what `claude -p` printed says the person's plan or key has
-/// reached its usage limit: its one JSON object is an error whose result
-/// begins as Claude Code's own program (2.1.328) begins every such message
-/// ("You've hit your 5-hour limit · resets 4pm (Europe/Berlin)", "You've
-/// hit your weekly limit · resets Nov 21, 4pm (…)", "You've hit your
-/// monthly spend limit", "You're out of usage credits", "Your org is out of
-/// usage · …"), as versions before 2.1 wrote it ("Claude AI usage limit
-/// reached|1760000000"), or the provider's own 429.
-fn spent(printed: &str, _: &str) -> Option<quota::Back> {
-    const BEGINS: &[&str] = &[
-        "You've hit your",
-        "You’ve hit your",
-        "You've reached your",
-        "You’ve reached your",
-        "You're out of",
-        "You’re out of",
-        "Your org is out of usage",
-    ];
-    let said: Value = serde_json::from_str(printed.trim()).ok()?;
-    let result = said
-        .get("result")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let limited = BEGINS.iter().any(|b| result.starts_with(b))
-        || result.to_ascii_lowercase().contains("usage limit reached")
-        || said.get("api_error_status").and_then(Value::as_u64) == Some(429)
-        || said.get("api_error_type").and_then(Value::as_str) == Some("rate_limit_error");
-    let error = said.get("is_error") == Some(&Value::Bool(true));
-    (error && limited).then(|| quota::back(result))
-}
-
-/// Reads what `claude -p --output-format json` printed: one JSON object,
-/// whose `structured_output` is the answer that fits the schema.
-fn answer(out: &str) -> Result<String, String> {
-    let said: Value =
-        serde_json::from_str(out.trim()).map_err(|_| "it printed no JSON result".to_owned())?;
-    let text = |key: &str| said.get(key).and_then(Value::as_str).unwrap_or_default();
-    match said.get("structured_output") {
-        Some(answer @ Value::Object(_)) if said.get("is_error") == Some(&Value::Bool(false)) => {
-            Ok(answer.to_string())
-        }
-        _ => Err(match (text("result"), text("subtype")) {
-            ("", "") => "its result holds no answer".into(),
-            ("", kind) => format!("it ended with {kind}"),
-            (why, _) => line(why, 200),
-        }),
-    }
-}
-
-/// The tool with which Claude Code asks the person.
 const QUESTION: &str = "AskUserQuestion";
 
 impl Claude {
@@ -277,7 +215,9 @@ impl Agent for Claude {
             None => argv.extend(["--session-id".into(), run.session.uuid().to_string()]),
         }
         argv.extend(RULES.approval(run.args).iter().map(|a| (*a).to_owned()));
-        argv.extend(["--".into(), run.told(self)]);
+        if !run.prompt.is_empty() {
+            argv.extend(["--".into(), run.told(self)]);
+        }
         argv
     }
 
@@ -293,30 +233,6 @@ impl Agent for Claude {
     /// model thinks before it answers, about 500 tokens for a spoken
     /// thought, which is most of the time it takes; neither `--effort low`,
     /// `alwaysThinkingEnabled` nor `MAX_THINKING_TOKENS=0` turns that off.
-
-    fn headless(&self) -> Option<Headless> {
-        Some(Headless {
-            model: SMALL,
-            limit: Duration::from_secs(12),
-            #[rustfmt::skip]
-            args: |schema| {
-                ["-p", "--model", SMALL, "--tools", "", "--strict-mcp-config",
-                 "--disable-slash-commands", "--safe-mode", "--no-session-persistence",
-                 "--output-format", "json", "--system-prompt", SYSTEM,
-                 "--json-schema", schema.text]
-                .map(Into::into)
-                .into()
-            },
-            stdin: str::to_owned,
-            answer,
-            // Its one JSON object says so: the provider knows no such model.
-            gone: |printed, _| {
-                let said = serde_json::from_str::<Value>(printed.trim()).unwrap_or_default();
-                said.get("api_error_type").and_then(Value::as_str) == Some("not_found_error")
-            },
-            quota: spent,
-        })
-    }
 
     /// The person's words in a tag, which Claude reads as a quoted document.
     fn told(&self, brief: &str, words: &str) -> String {

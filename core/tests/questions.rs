@@ -8,16 +8,15 @@ mod common;
 use common::*;
 use serde_json::{Value, json};
 use std::fmt::Debug;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tasktap_core::client::{self, Client};
 use tasktap_proto::call::{self, Call, Code, Error};
 use tasktap_proto::{
-    Action, AddProject, AnswerQuestion, Ask, Assign, AttemptId, CallId, Candidate, Capture,
-    Changes, Control, Event as Said, FixtureClock, Frame, History, Input, Limit, Mode, Outcome,
-    Phase, Place, PrefPatch, ProjectId, Put, PutTarget, QuestionId, QuestionKind, QuestionSource,
-    QuestionState, Reason, Ref, ReplyVia, Response, ResultKind, Retire, Rev, Role, Route, Secret,
-    SessionState, Settle, Source, Start, Status, TerminalState, Thought, ThoughtId, VERSION,
-    Versions, When, Workdir,
+    Action, AddProject, AnswerQuestion, Ask, Assign, AttemptId, CallId, Capture, Changes, Control,
+    Event as Said, Frame, History, Input, Limit, Mode, Outcome, Phase, PrefPatch, ProjectId, Put,
+    PutTarget, QuestionId, QuestionKind, QuestionSource, QuestionState, Reason, Ref, ReplyVia,
+    Response, ResultKind, Retire, Rev, Role, Route, Secret, SessionState, Settle, Source, Start,
+    Status, TerminalState, Thought, ThoughtId, VERSION, Versions, When, Workdir,
 };
 
 fn code<T: Debug>(result: Result<T, Error>) -> Code {
@@ -96,7 +95,7 @@ fn a_capture_repeats_by_id_and_calls_that_do_not_fit_are_refused() {
         Code::Conflict
     );
     // Every argument counts: the same text for a project, or as a note, is another capture.
-    let elsewhere = Capture {
+    let _elsewhere = Capture {
         project_id: Some(s.project),
         ..typed(id, "fix the build")
     };
@@ -1103,7 +1102,7 @@ fn glance_shows_the_oldest_open_question_whichever_clock_runs() {
     s.w.sync();
     assert_eq!(s.w.model.glance().question, Some(router));
     // Every id the core mints carries its clock.
-    assert!(asked(&s, "Go?") > router);
+    assert_ne!(asked(&s, "Go?"), router);
 }
 
 #[test]

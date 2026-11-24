@@ -28,10 +28,9 @@
 //! the first answer after a start may take [`FIRST`], later ones [`LATER`],
 //! whatever [`route::BUDGET`] says of the agents.
 
-use std::collections::HashMap;
-use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::sync::mpsc::{self};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use tasktap_proto::call::{self, Call, Code, Error};
@@ -39,9 +38,7 @@ use tasktap_proto::{
     Control, Empty, ListModels, Models, OwnModel, PrefKey, PrefValue, SetOwnModel,
 };
 
-use crate::agents::checks::Failed;
 use crate::calls::Cx;
-use crate::command::{Signal, Wait};
 use crate::http::{self, Body, Request};
 use crate::secrets::{self, Vault};
 use crate::store::{self, Tx};
@@ -138,17 +135,14 @@ impl Own {
     }
     pub fn ask(&self, to: &Connection, prompt: &crate::helper::Prompt) -> Result<String, String> {
         let key = self.key(to)?;
-        // Qwen3 accepts its documented no-thinking switch in the system message.
-        // Short helper jobs return structured data in the same single local request.
-        let instruction = if to.model.starts_with("qwen3:") {
-            format!("{} /no_think", prompt.instruction)
-        } else {
-            prompt.instruction.to_owned()
-        };
-        let body = json!({"model":to.model, "response_format":{"type":"json_object"}, "messages":[
-            {"role":"system","content":instruction},
-            {"role":"user","content":prompt.chat()}
-        ], "stream":false});
+        let mut body = json!({"model":to.model,"messages":[{"role":"system","content":prompt.instruction},{"role":"user","content":prompt.chat()}],"stream":false});
+        // Qwen3 on Ollama exposes a reasoning budget in its chat API.
+        // A helper job needs a small JSON answer in the same request.
+        if to.model.starts_with("qwen3:") {
+            body["reasoning_effort"] = json!("none");
+            body["temperature"] = json!(0);
+            body["response_format"] = json!({"type":"json_schema","json_schema":{"name":"helper","strict":true,"schema":prompt.schema}});
+        }
         let url = format!("{}/chat/completions", to.address.trim_end_matches('/'));
         let data = http::plain_json(&body.to_string());
         let request = Request {
@@ -179,10 +173,10 @@ impl Own {
 /// address.
 fn reached(address: &str) -> Result<speech::Reach, String> {
     let reach = speech::server(address)?;
-    match reach.secure || reach.here || reach.near {
+    match reach.here || reach.near {
         true => Ok(reach),
         false => {
-            Err("a model's address is https, or http on this machine or a private network".into())
+            Err("The local model server must be on this computer or its private network.".into())
         }
     }
 }

@@ -553,7 +553,10 @@ fn input_the_terminal_cannot_write_is_never_reported_written() {
         );
     }
     assert!(!agent.acknowledged(wait), "nor anything after it");
-    let f = follow_up(&mut s, session, "and the tests");
+    let f = ThoughtId::mint();
+    let mut c = typed(f, "and the tests");
+    c.session_id = Some(session);
+    s.w.refused::<call::ThoughtCapture>(&c);
     s.w.until("the follow-up fails", |m| m.status(f) == Status::Failed);
     let why = &s.w.model.results_of(f)[0].summary;
     assert!(

@@ -238,6 +238,13 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       return void setTimeout(() => ((window.__fake.previewedAt ??= []).push(performance.now()), reply(id, { choices: p ? p.choices : [], whole: !(unfinished && key) })), p?.ms || 0);
     }
     // `hints`: where the router would send a text typed, by the text; else nothing is said.
+    if (name === 'models.agents') return reply(id, records.localAgents || []);
+    if (name === 'settings.models') {
+      const defaults = {helper:null, jobs:{first_draft:true,loose_code:true,sentence_picture:true,fresh_eyes:true,result_line:true},agents_model:null,disabled_agents:[]};
+      if (args.set) pref('model_choices',args.set);
+      const value = key => (records.prefs || []).find(p=>p.id===key)?.value;
+      return reply(id,{choices:args.set || value('model_choices') || defaults, local:value('own_model') || null, chatgpt:value('chatgpt') || null});
+    }
     if (name === 'route.hint') return reply(id, (records.hints || {})[args.text] ?? null);
     // `hold`: a capture is never answered, so the field stays as it is while a thought is on its way.
     if (name === 'thought.capture') window.__fake.sent = args;
@@ -603,7 +610,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
 }
 
-const CALLS = ['sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
+const CALLS = ['settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
 /** What a core of 2.0.0 does not answer, and the preferences it refuses: the core an update keeps using while its
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {
@@ -622,7 +629,7 @@ const OWN_KEYS = (() => {
 })();
 const TERMS = {
   route: {
-    instructions: fs.readFileSync(path.join(root, 'core/src/route/instructions.md'), 'utf8'),
+    instructions: '',
     // As core/src/route.rs says them (`SENDS`, `TERMS`).
     sends: [
       "the task in your words, and the project or session open in Tasktap's window",

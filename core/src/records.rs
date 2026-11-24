@@ -18,10 +18,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use tasktap_proto::call::{Code, Error};
 use tasktap_proto::{
-    AgentHealth, CardPatch, Change, Collection, Control, Delete, Dictation, DictationId, Glance,
-    History, HistoryPage, Layout, LookPatch, MAX_LINE, NotePatch, PrefKey, PrefValue, ProjectPatch,
-    Put, PutTarget, Rev, Revision, Rows, SessionId, Set, Shortcut, Subscribe, Thought, ThoughtId,
-    encode_control, json_len,
+    AgentHealth, Change, Collection, Control, Delete, Dictation, DictationId, Glance, History,
+    HistoryPage, Layout, NotePatch, PrefKey, PrefValue, ProjectPatch, Put, PutTarget, Rev,
+    Revision, Rows, SessionId, Set, Shortcut, Subscribe, Thought, ThoughtId, encode_control,
+    json_len,
 };
 
 /// The rule of a shortcut for a key preference `id` set to `key` (none: its
@@ -589,7 +589,7 @@ pub fn put(cx: &mut Cx, args: Put) -> Result<Revision, Error> {
     };
     let core = &mut *cx.core;
     let mut tx = core.store.begin().map_err(fail)?;
-    let (mut kept, mut own, mut look, mut commands) = (false, false, false, false);
+    let (mut kept, mut own, _look, mut commands) = (false, false, false, false);
     match target {
         PutTarget::Cards { .. } | PutTarget::Looks { .. } => {
             return Err(invalid("Project discovery was removed.".into()));

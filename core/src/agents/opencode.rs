@@ -173,7 +173,9 @@ impl Agent for OpenCode {
             argv.extend(["--session".into(), handle.into()]);
         }
         // As one argument, so that a prompt may begin with a dash.
-        argv.push(format!("--prompt={}", run.told(self)));
+        if !run.prompt.is_empty() {
+            argv.push(format!("--prompt={}", run.told(self)));
+        }
         argv
     }
 

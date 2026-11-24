@@ -28,7 +28,6 @@ pub mod rules;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -172,40 +171,6 @@ pub struct Probe {
     pub argv: Vec<String>,
     pub input: String,
     pub read: Reader,
-}
-
-/// How an agent's tool answers one question without a session (design §8,
-/// the command provider): [`checks::ask`] runs it in an empty folder with
-/// the question on its standard input. It gets no tools, saves nothing and
-/// reads none of the person's instructions or settings.
-#[derive(Clone, Copy)]
-pub struct Headless {
-    /// The model it asks, the smallest fast one its tool offers. The
-    /// person's consent names it.
-    pub model: &'static str,
-    /// Longest it may take to answer.
-    pub limit: Duration,
-    /// Its arguments for one question whose answer must fit `schema`.
-    pub args: fn(&Schema) -> Vec<String>,
-    /// The question as its standard input takes it: as it is for most.
-    pub stdin: fn(&str) -> String,
-    /// The answer, a JSON text, in what it printed; or why it gave none.
-    /// It is asked each time more was printed, and the first answer ends
-    /// the tool: it must find none in a part of one.
-    pub answer: fn(&str) -> Result<String, String>,
-    /// Whether what it printed, and the last line it said beside that,
-    /// when it gave no answer, mean it no longer offers the model.
-    pub gone: fn(&str, &str) -> bool,
-    /// Whether the same say that the person's plan or key has reached its
-    /// usage limit, and when it is back, in the tool's own words as its
-    /// program writes them; never learned from a run of it.
-    pub quota: fn(&str, &str) -> Option<quota::Back>,
-}
-
-/// The JSON schema an answer must fit: as text, and as a file that holds it.
-pub struct Schema<'a> {
-    pub text: &'a str,
-    pub file: &'a Path,
 }
 
 /// What every agent's own words frame says about the two texts.
@@ -395,12 +360,6 @@ pub trait Agent: Sync {
     }
 
     fn detect(&self) -> Detect;
-
-    /// How its tool answers one question without a session; none when it
-    /// cannot, and then it routes no thought.
-    fn headless(&self) -> Option<Headless> {
-        None
-    }
 
     /// Its own record of where it was started on this machine, and when,
     /// which Tasktap reads only once the person allows it
@@ -1193,43 +1152,6 @@ impl Agent for Fixture {
                 )
             },
         }
-    }
-
-    /// Asked a question, it keeps what it was asked as `asked` in its
-    /// folder and runs the steps a test wrote there as `ask` (the silent
-    /// one `asked-silent` and `ask-silent`, the probed one `…-probed`, so
-    /// that a test can have each answer its own way); the last line it
-    /// prints is its answer. The silent one is given a second, so that a
-    /// test of the time limit is short.
-    fn headless(&self) -> Option<Headless> {
-        let args: fn(&Schema) -> Vec<String> = match (self.events, self.probed) {
-            (_, true) => |_| vec!["keep:asked-probed".into(), "script:ask-probed".into()],
-            (true, false) => |_| vec!["keep:asked".into(), "script:ask".into()],
-            (false, false) => |_| vec!["keep:asked-silent".into(), "script:ask-silent".into()],
-        };
-        Some(Headless {
-            model: "fixture-small",
-            limit: Duration::from_secs(if self.events { 20 } else { 1 }),
-            args,
-            stdin: str::to_owned,
-            answer: |out| {
-                let last = out.lines().last().unwrap_or_default().trim();
-                match (
-                    last.strip_prefix("error:"),
-                    serde_json::from_str::<Value>(last),
-                ) {
-                    (Some(why), _) => Err(why.into()),
-                    (None, Ok(Value::Object(_))) if out.ends_with('\n') => Ok(last.into()),
-                    _ => Err("it printed no answer".into()),
-                }
-            },
-            gone: |printed, _| printed.trim_end().ends_with("error:no such model"),
-            // An error that speaks of a limit, with its time as any tool writes it.
-            quota: |printed, _| {
-                let last = printed.lines().last()?.trim().strip_prefix("error:")?;
-                last.contains("limit").then(|| quota::back(last))
-            },
-        })
     }
 
     /// The brief alone: a test scripts the fixture agent with it, a step

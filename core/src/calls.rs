@@ -401,6 +401,9 @@ pub fn capture(core: &mut Core, capture: tasktap_proto::Capture) -> Result<(), E
 /// nobody: it is refused here rather than run by another.
 pub fn check(core: &Core, capture: &tasktap_proto::Capture) -> Result<(), Error> {
     let invalid = |why: String| Error::new(Code::Invalid, why);
+    if capture.card_id.is_some() {
+        return Err(invalid("Choose an open project.".into()));
+    }
     if let Some(name) = &capture.agent {
         let agent = crate::agents::find(name)
             .ok_or_else(|| invalid(format!("Tasktap has no agent {name}")))?;

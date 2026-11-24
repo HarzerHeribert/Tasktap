@@ -23,7 +23,6 @@ import { ready as hearsHere } from '../speech/local.ts';
 import { motionState } from '../motion/state.ts';
 import { Voice } from '../motion/voice.ts';
 import { I, Key } from '../ui.tsx';
-import { placing } from '../way.ts';
 import { AgentsPane } from './agents.tsx';
 import { ProjectsPane } from './projects.tsx';
 import { ASKS, UpdateRow, checks, update } from './update.tsx';

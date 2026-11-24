@@ -12,7 +12,7 @@ import { Body, Peek, glance, unpeek, useSettle } from './card.tsx';
 import { next, pending, running, settle, Status, Told } from '../changes.tsx';
 import { Ask } from '../question.tsx';
 import { I, Mark, Seat, type State, elapsed, said, when } from '../ui.tsx';
-import { fallback, laterWhy, middle, placed } from '../way.ts';
+import { middle } from '../way.ts';
 import { Light, useLight } from './light.tsx';
 import { firstLine } from './markdown.ts';
 import { popup } from './menu.ts';
@@ -157,7 +157,6 @@ function Row({ t, kind, bg, card }: { t: Thought; kind: 'run' | 'res'; bg?: bool
           {fact && <span class={`hr-x${failed ? ' fail' : ''}`}>{fact}</span>}
           {kind === 'res' && t.workdir && <span class="hr-d"><Status t={{ ...t, workdir: t.workdir }} /></span>}
           {changes && <Told t={changes} />}
-          {fallback(t) && <p class="hr-n">{placed(t, agentName)}</p>}
           {acts}
         </>
       )}
@@ -189,12 +188,10 @@ function LaterRow({ t }: { t: Thought }) {
       <Mark s="later" />
       <span class="hr-t">{title(t)}</span>
       <time>{when(t.created)}</time>
-      <Meta fact={laterWhy(t, agentName)} />
       <div class="hr-a">
         <button type="button" class="btn" onClick={send}>Send to a folder…</button>
         <button type="button" class="btn" onClick={() => void call('delete', { c: 'thoughts', id: t.id }).catch(fail)}>Drop</button>
       </div>
-      {fallback(t) && <p class="hr-n">{fallback(t)}</p>}
     </div>
   );
 }

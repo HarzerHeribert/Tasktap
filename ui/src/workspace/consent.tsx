@@ -2,7 +2,6 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { type Local, local, model, watch } from '../speech/local.ts';
 import { Glyph, I } from '../ui.tsx';
-import { AGAIN, type Rank, ownMark, agreement, chatgptOffer, chatgptRow, moved, ownOffer, placeWhy, places, placing, ranked } from '../way.ts';
 import { CHATGPT, OWN, agentName, call, fail, loadTerms, open, serves, placers, pref, records, redraw, terms } from './model.ts';
 import { Row, Switch, setPref } from './form.tsx';
 

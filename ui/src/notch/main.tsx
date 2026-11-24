@@ -13,7 +13,6 @@ import { Answer, FIRST } from './answer.tsx';
 import { Art, look, place } from './art.tsx';
 import { Home } from './home.tsx';
 import { cap, followSpeech, invite } from '../capture.tsx';
-import { waits } from '../way.ts';
 import { live, talk } from '../speech/record.ts';
 import { effectsOf, lookOf, power } from '../motion/motion.tsx';
 import { stops } from '../motion/palette.ts';

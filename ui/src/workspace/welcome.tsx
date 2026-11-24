@@ -9,7 +9,6 @@ import { local, model } from '../speech/local.ts';
 import { voiced } from '../speech/record.ts';
 import { HERE, shownPath } from '../system.ts';
 import { Glyph, I, Key, Level, Mark } from '../ui.tsx';
-import { chatgptRow, placing } from '../way.ts';
 import { canSignIn, signInTo } from './agents.tsx';
 import { serviceName } from './consent.tsx';
 import { Choice, Row, Switch, setPref } from './form.tsx';

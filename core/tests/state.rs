@@ -11,17 +11,16 @@ use std::time::Instant;
 
 use serde_json::Value;
 use tasktap_core::state::{
-    self, Candidate, Deliver, Destination, Effect, Error, Event, FixtureLauncher, Ignored, Launch,
-    Launcher, Report, locally,
+    self, Deliver, Destination, Effect, Error, Event, FixtureLauncher, Ignored, Launch, Launcher,
+    Report,
 };
 use tasktap_core::store::{AttemptKind, AttemptOutcome, Store, Tx};
 use tasktap_proto::{
     AttemptId, Capture, Change, Changes, Code, Collection, Device, DeviceId, Event as Said,
-    Isolate, Mode, Offset, Outcome, Phase, Place, Placed, PrefKey, PrefValue, Project, ProjectId,
-    ProjectKind, Question, QuestionId, QuestionKind, QuestionSource, QuestionState, READ_HOLD,
-    Reason, ReplyVia, Response, ResultKind, Rev, RouteBy, Routing, Secret, Session, SessionId,
-    SessionState, Set, Source, Status, Terminal, TerminalId, TerminalKind, TerminalState, Thought,
-    ThoughtId, Time, TurnResult, Weight, Workdir,
+    Isolate, Mode, Offset, Outcome, Phase, Placed, PrefValue, Project, ProjectId, ProjectKind,
+    Question, QuestionId, QuestionKind, QuestionSource, QuestionState, Reason, ReplyVia, Response,
+    ResultKind, Rev, Secret, Session, SessionId, SessionState, Set, Source, Status, Terminal,
+    TerminalId, TerminalKind, TerminalState, Thought, ThoughtId, Time, TurnResult, Weight, Workdir,
 };
 
 /// Seconds a thought is held while the preference is unset.
@@ -2066,10 +2065,7 @@ fn reopening_mid_turn_closes_everything_and_starts_nothing() {
     assert!(matches!(answer, Err(Error::Gone)), "{answer:?}");
     // The person retries and starts it: a new launch, by their hand.
     let effects = w.ok(Event::Retry { thought: t });
-    assert!(matches!(
-        &effects[..],
-        [Effect::Unwaits(_), Effect::Launch(_)]
-    ));
+    assert!(matches!(&effects[..], [Effect::Launch(_)]));
     assert_eq!(
         w.launcher.launched.len(),
         1,
@@ -2418,7 +2414,11 @@ impl Sweep {
                 steps.push(Step::Changes(id));
             }
         }
-        if let Some((thought, attempt)) = last_attempt(path, false) {
+        for (thought, attempt) in known
+            .thoughts(tx)
+            .iter()
+            .filter_map(|t| Some((t.id, AttemptId::try_from(t.session_id?.uuid()).ok()?)))
+        {
             moves.push(Event::Start { thought, attempt });
             let error = "refused".to_string();
             moves.push(Event::LaunchFailed { attempt, error });

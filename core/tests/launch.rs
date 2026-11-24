@@ -129,7 +129,7 @@ fn a_run_is_the_direct_child_of_a_new_terminal_and_has_its_sessions_token() {
     assert_eq!(row.argv[1], "--hook");
     let canonical = |p: &str| std::fs::canonicalize(p).unwrap();
     assert_eq!(canonical(&row.argv[2]), canonical(EXE));
-    assert_eq!(row.argv[3..], ["Fix the failing build"]);
+    assert_eq!(row.argv[3..], ["fix the build"]);
     // It runs, and its hooks reach its own session with its token.
     let mut agent = screen(&s, terminal);
     agent.until("fixture-agent --hook");

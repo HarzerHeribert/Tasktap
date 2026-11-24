@@ -10,7 +10,6 @@ import { lost, next, pending, running, settle, settling, Status, Told } from '..
 import { Answer as Act, Seat, type State, elapsed, plural, when } from '../ui.tsx';
 import { agentName, call, endedSays, fail, openQuestions, projectName, records, redraw, resultOf, title, ui, unheard, why } from './model.ts';
 import { fold, peek } from './panel.ts';
-import { toPlacing } from '../question.tsx';
 
 /** The notch's hooks into the shared capture line, here and under a question. */
 // The question about a task a model would have placed, with the agreement to what was sent before, leads to Settings.

@@ -187,7 +187,7 @@ where
             };
             let answer = ask(&Prompt {
                 instruction,
-                text: secrets::redact(&data.text),
+                text: data.text,
                 image: data.image,
             })?;
             let answer = answer.trim();
@@ -233,8 +233,21 @@ fn bytes(root: &Path, relative: &str, max: u64) -> Result<Vec<u8>, String> {
 fn text(root: &Path, path: &str) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes(root, path, 16000)?).into_owned())
 }
+// Filter the strings individually so redaction never consumes JSON punctuation or another field.
+fn safe_text(mut v: Value) -> String {
+    fn redact(v: &mut Value) {
+        match v {
+            Value::String(s) => *s = secrets::redact(s),
+            Value::Array(a) => a.iter_mut().for_each(redact),
+            Value::Object(o) => o.values_mut().for_each(redact),
+            _ => {}
+        }
+    }
+    redact(&mut v);
+    v.to_string()
+}
 fn context(value: Value) -> Result<Option<Input>, String> {
-    Ok(Some(value.to_string().into()))
+    Ok(Some(safe_text(value).into()))
 }
 pub fn draft(cx: &mut Cx, a: Ref<ProjectId>) -> Option<Control> {
     run::<call::HelperDraft, DraftProject>(
@@ -308,7 +321,7 @@ pub fn picture(cx: &mut Cx, a: CheckPicture) -> Option<Control> {
                     return Err("The helper picture exceeds 4 MiB.".into());
                 }
                 Ok(Some(Input {
-                    text: data.to_string(),
+                    text: safe_text(data),
                     image: Some(format!("data:{mime};base64,{}", chatgpt::base64(&buf))),
                 }))
             }))

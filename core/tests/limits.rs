@@ -442,10 +442,7 @@ fn the_largest_row_of_every_collection_goes_out_in_a_snapshot_and_a_change() {
     assert!(lines.iter().all(|l| l.chars().count() == 200));
     assert_eq!(s_row.error.as_deref(), Some(escaped(MAX_LINE).as_str()));
     assert_eq!(m.results_of(a)[0].summary, "\u{1}".repeat(200));
-    assert_eq!(
-        m.thought(b).brief.as_deref(),
-        Some(escaped(MAX_LINE).as_str())
-    );
+    assert_eq!(m.thought(b).brief.as_deref(), None);
     let layout = &snapshot[&("layouts".to_owned(), key(p))];
     assert_eq!(layout["tree"], Value::String(text(taken)));
 }

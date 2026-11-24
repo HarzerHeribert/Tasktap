@@ -387,7 +387,10 @@ fn a_follow_up_to_a_run_that_reads_nothing_typed_says_to_send_it_when_the_run_ha
         session_id: Some(session),
         ..typed(f, "and the tests")
     };
-    s.w.ok::<call::ThoughtCapture>(&follow);
+    assert_eq!(
+        s.w.refused::<call::ThoughtCapture>(&follow).code,
+        Code::Failed
+    );
     s.tick(HOLD_MS);
     s.w.until("the follow-up fails", |m| m.status(f) == Status::Failed);
     assert_eq!(

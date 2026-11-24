@@ -211,6 +211,7 @@ fn project(name: &str) -> Project {
 
 fn thought(id: ThoughtId, mode: Mode, phase: Phase, text: &str) -> Thought {
     Thought {
+        local_server: None,
         card_id: None,
         id,
         rev: Rev::ZERO,

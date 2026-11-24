@@ -58,7 +58,7 @@ export function command(id: string) {
     case 'new-task':
       // A thought begun in a workspace goes to its folder unless the person, a session it follows or a model say
       // otherwise: in this sheet, until it is put away.
-      Object.assign(cap, { usual: c && c.project !== LOOSE ? c.project : undefined, back: undefined });
+      Object.assign(cap, { usual: c && c.project !== LOOSE ? c.project : ui.view === 'home' ? localStorage.getItem('tasktap.lastProject') ?? undefined : undefined });
       cap.current = c?.id ? (sessionOf(c.id)?.id ?? null) : null;
       page.focus = '#capture-input';
       return open({ kind: 'capture' });

@@ -313,67 +313,11 @@ fn a_person_who_updates_from_2_0_0_keeps_every_record_and_what_they_chose() {
         assert_eq!(&value, &row["data"], "{key:?}");
     }
 
-    // The agreement to place tasks was to 2.0.0's terms: it covers nothing
-    // now, so no model is asked, and the page asks again ("Agree again" in
-    // Setup's placing step, from Home's "Finish setup"). Placing goes on as
-    // without one, each task saying why: one that names its project goes
-    // there, one that names several is asked about (where the page offers
-    // "Agree again" too), and one that names none is kept for later.
-    let agreed = &before["prefs"]["\"route_by\""]["data"]["value"]["terms"];
-    let terms = match s.w.raw("route.terms", json!({})) {
-        Outcome::Ok(terms) => terms["terms"].clone(),
-        other => panic!("{other:?}"),
-    };
-    assert_ne!(&terms, agreed, "these terms are other than the agreement's");
-    assert_eq!(terms, json!(tasktap_core::route::TERMS));
-    let again = |t: ThoughtId, s: &Scene| {
-        let route = s.w.model.thought(t).route.clone().unwrap();
-        let why = route.fallback.unwrap_or_default();
-        assert!(why.starts_with("the agreement "), "{why}");
-    };
-    let project = |name: &str| -> ProjectId {
-        let row = (first["projects"].values()).find(|p| p["data"]["name"] == name);
-        serde_json::from_value(row.unwrap()["id"].clone()).unwrap()
-    };
-    let (harbor, tide) = (project("harbormaster"), project("tide-notes"));
     s.script(Route::Unknown, None);
     let later = s.capture("sort the buoy photos");
     s.w.sync();
-    let t = s.w.model.thought(later);
-    assert_eq!(
-        (t.status, t.placed),
-        (Status::Captured, Some(Placed::KeptName))
-    );
-    again(later, &s);
-    let candidates = [(harbor, "harbormaster"), (tide, "tide-notes")]
-        .map(|(to, label)| Candidate {
-            label: label.into(),
-            to: Place::Project(to),
-            why: String::new(),
-        })
-        .to_vec();
-    let both = Route::Ambiguous {
-        prompt: "Which project?".into(),
-        candidates,
-    };
-    s.script(both, None);
-    let asked = s.capture("check the berths in harbormaster and tide-notes");
-    s.w.until("it is asked about", |m| m.status(asked) == Status::NeedsYou);
-    again(asked, &s);
-    let q = (s.w.model.questions.values())
-        .find(|q| q.thought_id == Some(asked))
-        .unwrap();
-    assert_eq!(q.source, QuestionSource::Router);
-    let named = Route::Clear {
-        to: Place::Project(tide),
-        brief: "Add the spring tides".into(),
-        said: None,
-    };
-    s.script(named, None);
-    let placed = s.capture("tide-notes: add the spring tides");
-    s.w.until("it is placed", |m| m.status(placed) == Status::Routed);
-    assert_eq!(s.w.model.thought(placed).project_id, Some(tide));
-    again(placed, &s);
+    assert_eq!(s.w.model.thought(later).mode, tasktap_proto::Mode::Note);
+    assert!(s.w.model.thought(later).route.is_none());
 
     // The host's own file beside the database is left as it was.
     let host = std::fs::read(s.data.0.join("host.json")).unwrap();

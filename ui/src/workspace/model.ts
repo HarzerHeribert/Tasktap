@@ -90,7 +90,7 @@ export const dismiss = () => {
   if (ui.sheet && opener instanceof HTMLElement && opener !== document.body && opener.isConnected) focus(opener);
   opener = null;
   ui.sheet = null;
-  Object.assign(cap, { current: null, usual: undefined, back: undefined });
+  Object.assign(cap, { current: null, usual: ui.view === 'home' ? localStorage.getItem('tasktap.lastProject') ?? undefined : undefined });
   redraw();
 };
 
@@ -246,6 +246,8 @@ export function show(view: string) {
   ui.peek = false;
   // Arriving on Home: the open question has the keyboard if something asks, else the capture line.
   if (view === 'home') page.focus = openQuestions().length ? '.hx .hq.open [data-question]' : '#capture-input';
+  if (records.projects.get(view)?.kind === 'folder') localStorage.setItem('tasktap.lastProject', view);
+  if (view === 'home') cap.usual = localStorage.getItem('tasktap.lastProject') ?? undefined;
   ui.view = view;
   if (view !== 'home' && view !== 'earlier') {
     const pane = L.selectedPane(layout(view));

@@ -190,7 +190,7 @@ export const placers = (): Placeable[] =>
 
 /** Open questions, oldest first: their ids are time ordered. */
 export const openQuestions = (): Question[] =>
-  [...records.questions.values()].filter((q) => q.state === 'open').sort((a, b) => (a.id < b.id ? -1 : 1));
+  [...records.questions.values()].filter((q) => q.state === 'open' && q.source !== 'router').sort((a, b) => (a.id < b.id ? -1 : 1));
 
 export const resultOf = (t: Thought): TurnResult | undefined =>
   [...records.results.values()].filter((r) => r.thought_id === t.id).sort((a, b) => b.rev - a.rev)[0];

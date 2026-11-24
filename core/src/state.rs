@@ -533,10 +533,6 @@ impl Machine<'_, '_> {
             (E::Capture { capture, agent }, _, None, ..) => {
                 self.capture(capture, agent, some(attempt)?)
             }
-            // A task's words were its agent's answer and could not reach it.
-            (E::Undelivered { .. }, _, Some(P::Done), _, Some(Q::Answered)) if router => {
-                self.undelivered(some(thought)?, some(question)?)
-            }
             (E::Undelivered { .. }, ..) => Ok(()),
             (E::Capture { .. }, _, Some(_), ..) => Err(Error::Conflict(
                 "this task's id was used for another capture",
@@ -967,17 +963,7 @@ impl Machine<'_, '_> {
                 let s = self.tx.session(id)?.ok_or(Error::Gone)?;
                 Ok((Some(s.project_id), None, Some(s)))
             }
-            Destination::Card(id) => {
-                let card = self.tx.card(id)?.filter(|c| !c.hidden).ok_or(Error::Gone)?;
-                let open = match card.project_id {
-                    Some(p) => self.tx.project(p)?.filter(|p| p.open),
-                    None => None,
-                };
-                match open {
-                    Some(p) => Ok((Some(p.id), None, None)),
-                    None => Ok((None, Some(id), None)),
-                }
-            }
+            Destination::Card(_) => Err(Error::Invalid("Choose an open project.")),
         }
     }
 
@@ -1045,6 +1031,11 @@ impl Machine<'_, '_> {
         } else {
             Mode::Ask
         };
+        if let Some(s) = &session {
+            t.agent = Some(s.agent.clone());
+            t.model = s.model.clone();
+            t.local_server = s.local_server.clone();
+        }
         t.session_id = session.map(|s| s.id);
         t.placed = Some(Placed::Picked);
         t.route = None;
@@ -1053,47 +1044,12 @@ impl Machine<'_, '_> {
             |q| q.thought_id == Some(t.id) && q.source == QuestionSource::Router,
             Q::Withdrawn,
         )?;
-        self.launch(t, fresh(self.now)?, false)
-    }
-
-    fn ask_router(
-        &mut self,
-        mut t: Thought,
-        prompt: String,
-        candidates: Vec<Candidate>,
-        brief: Option<String>,
-        how: Routing,
-        (create, answers): (Option<tasktap_proto::NewProject>, Option<QuestionId>),
-    ) -> Result<()> {
-        t.route = Some(how);
-        t.brief = brief.or(t.brief);
-        let id: QuestionId = self.mint(&[b"router", t.id.uuid().as_bytes()])?;
-        let key = router_key(id, &candidates);
-        let places = candidates.iter().map(|c| c.to.into()).collect();
-        let notes = candidates.iter().map(|c| c.why.clone()).collect();
-        let q = Question {
-            id,
-            rev: Rev::ZERO,
-            thought_id: Some(t.id),
-            session_id: None,
-            turn: None,
-            source: QuestionSource::Router,
-            kind: QuestionKind::Choice {
-                choices: candidates.into_iter().map(|c| c.label).collect(),
-            },
-            places: Some(places),
-            notes: Some(notes),
-            prompt,
-            detail: None,
-            reply_via: ReplyVia::Core,
-            state: Q::Open,
-            answer: None,
-            create,
-            answers,
-        };
-        self.tx.insert_question(&q, &key)?;
-        self.effects.push(Effect::Notify(id));
-        self.save(t)
+        let attempt = self.mint(&[
+            b"direct",
+            t.id.uuid().as_bytes(),
+            &t.rev.get().to_le_bytes(),
+        ])?;
+        self.launch(t, attempt, false)
     }
 
     fn answer_router(
@@ -1147,8 +1103,16 @@ impl Machine<'_, '_> {
         self.unwait(&t);
         // Checked again as it starts: what was decided may be gone by now.
         match self.unfit(&t)? {
-            Some(Unfit::Ask(why)) => return self.ask_again(t, why, None, false),
-            Some(Unfit::Asking(why, q)) => return self.ask_again(t, why, Some(*q), true),
+            Some(Unfit::Ask(_)) => {
+                return Err(Error::Conflict(
+                    "The selected project or session is unavailable.",
+                ));
+            }
+            Some(Unfit::Asking(..)) => {
+                return Err(Error::Conflict(
+                    "Answer the session’s question before sending another task.",
+                ));
+            }
             None => {}
         }
         let target = match (t.mode, t.session_id) {
@@ -1327,94 +1291,6 @@ impl Machine<'_, '_> {
         Ok(None)
     }
 
-    /// A thought that can no longer start where it was placed: it waits on
-    /// the router's question, which says why, the other places it was
-    /// offered first. Where its session's agent asks (`asking`), a new run
-    /// in that project stands for the session; and where that question is
-    /// the agent's own and its words can reach the agent (`offer`; free
-    /// words, or a choice: never a yes or no, which a form may take nothing
-    /// else for), the question offers first to answer it with the thought's
-    /// words (`Question::answers`), on the person's key alone. A permission
-    /// or a menu its terminal takes is never answered from here.
-    fn ask_again(
-        &mut self,
-        mut t: Thought,
-        why: String,
-        asking: Option<Question>,
-        offer: bool,
-    ) -> Result<()> {
-        if t.hold_until.take().is_some() {
-            self.effects.push(Effect::Unhold(t.id));
-        }
-        let mut candidates: Vec<Candidate> = Vec::new();
-        let was = match (t.session_id, t.project_id, t.card_id) {
-            (Some(s), ..) if asking.is_some() => {
-                (self.tx.session(s)?).map(|s| Destination::New(s.project_id))
-            }
-            (Some(s), ..) => Some(Destination::Session(s)),
-            (None, Some(p), _) => Some(Destination::New(p)),
-            (None, None, c) => c.map(Destination::Card),
-        };
-        let answers = (asking.as_ref())
-            .filter(|q| offer && q.source == QuestionSource::Agent && q.reply_via == ReplyVia::Core)
-            .filter(|q| matches!(q.kind, QuestionKind::Text | QuestionKind::Choice { .. }))
-            .map(|q| q.id);
-        let others = t
-            .route
-            .as_ref()
-            .map(|r| r.others.clone())
-            .unwrap_or_default();
-        let place = |p: tasktap_proto::Place| match p {
-            tasktap_proto::Place::Project(id) => Destination::New(id),
-            tasktap_proto::Place::Session(id) => Destination::Session(id),
-            tasktap_proto::Place::Card(id) => Destination::Card(id),
-        };
-        let places = was.into_iter().chain(others.into_iter().map(place));
-        for to in places {
-            if self.unfit_at(to)? || candidates.iter().any(|c| c.to == to) {
-                continue;
-            }
-            let label = self.label(to)?;
-            candidates.push(Candidate {
-                label,
-                to,
-                why: String::new(),
-            });
-        }
-        candidates.truncate(3);
-        t.phase = P::Captured;
-        let how = t.route.clone().unwrap_or_else(|| locally(None));
-        let brief = t.brief.clone();
-        let prompt = why;
-        self.ask_router(t, prompt, candidates, brief, how, (None, answers))
-    }
-
-    /// Whether a place can no longer take a thought: gone, closed, or a
-    /// session ended for good.
-    fn unfit_at(&self, to: Destination) -> Result<bool> {
-        Ok(match to {
-            Destination::New(p) => !self.tx.project(p)?.is_some_and(|p| p.open && p.available),
-            Destination::Card(c) => !self.tx.card(c)?.is_some_and(|c| c.available && !c.hidden),
-            Destination::Session(s) => !self
-                .tx
-                .session(s)?
-                .is_some_and(|s| s.state != S::Ended || s.resume.is_some()),
-        })
-    }
-
-    /// A place's name, as a question offers it.
-    fn label(&self, to: Destination) -> Result<String> {
-        Ok(match to {
-            Destination::New(p) => self.tx.project(p)?.map(|p| p.name).unwrap_or_default(),
-            Destination::Card(c) => self.tx.card(c)?.map(|c| c.name).unwrap_or_default(),
-            Destination::Session(s) => {
-                let s = self.tx.session(s)?;
-                s.map(|s| s.name.unwrap_or_else(|| format!("The {} session", s.agent)))
-                    .unwrap_or_default()
-            }
-        })
-    }
-
     /// "Answer {agent}'s question with these words", pressed on the question
     /// a follow-up waits on: its words go to the agent's question as a
     /// reply in the person's own words, and the task is done with that.
@@ -1433,26 +1309,6 @@ impl Machine<'_, '_> {
         self.answer(a, Response::Text { text }, device)?;
         t.phase = P::Done;
         self.save(t)
-    }
-
-    /// The words a task answered its agent's question with did not reach
-    /// the agent: the task is not done, and is asked about again, told so,
-    /// a new run in that project standing for the session.
-    fn undelivered(&mut self, t: Thought, q: Question) -> Result<()> {
-        let asked = match q.answers {
-            Some(id) => self.tx.question(id)?,
-            None => None,
-        };
-        let session = match asked.as_ref().and_then(|a| a.session_id) {
-            Some(s) => self.tx.session(s)?,
-            None => None,
-        };
-        let name = session.map_or_else(
-            || "The agent".to_owned(),
-            |s| crate::agents::find(&s.agent).map_or(s.agent.clone(), |a| a.name().into()),
-        );
-        let why = format!("{name} could not take these words");
-        self.ask_again(t, why, asked, false)
     }
 
     /// A thought that waited for the person's key (a model was torn, or
@@ -1911,10 +1767,10 @@ impl Machine<'_, '_> {
     }
 
     fn retry(&mut self, mut t: Thought) -> Result<()> {
-        t.phase = P::Routed;
         t.reason = None;
         t.read = false;
-        self.save(t)
+        let attempt = self.mint(&[b"retry", t.id.uuid().as_bytes(), &t.rev.get().to_le_bytes()])?;
+        self.launch(t, attempt, false)
     }
 
     fn read(&mut self, mut t: Thought) -> Result<()> {

@@ -84,6 +84,7 @@ fn project(folder: &str) -> Project {
 
 fn thought(project: Option<ProjectId>, phase: Phase) -> Thought {
     Thought {
+        local_server: None,
         card_id: None,
         id: ThoughtId::mint(),
         rev: Rev::ZERO,
@@ -143,6 +144,7 @@ fn session(
     state: SessionState,
 ) -> Session {
     Session {
+        local_server: None,
         id: SessionId::mint(),
         rev: Rev::ZERO,
         project_id: project,
@@ -522,10 +524,6 @@ fn a_consent_to_one_agent_reads_as_an_agreement_that_lists_it_alone() {
             terms: 2,
         })
     );
-    let refused = tasktap_core::route::agreed(&by.unwrap(), &Default::default())
-        .err()
-        .unwrap();
-    assert!(refused.contains("asks you again"), "{refused}");
     // Older still, with no version of the terms at all.
     let by = kept("consent-0", json!({"agent": "claude", "model": "haiku"}));
     assert_eq!(by.map(|by| (by.agents, by.terms)), Some((vec![claude], 0)));
@@ -1576,132 +1574,4 @@ fn recovery_stops_waiting_for_a_router_that_went_with_the_core() {
     // One whose router had answered is as it was.
     let after = tx.thought(answered.id).unwrap().unwrap();
     assert_eq!(after.route, answered.route);
-}
-
-#[test]
-fn a_model_is_given_at_most_8_projects_8_sessions_and_3_exchanges() {
-    use tasktap_core::route::{narrow, question, request};
-    let dir = Dir::new("offer");
-    let (mut store, _) = open(&dir.db());
-    let mut projects = Vec::new();
-    let mut tx = store.begin().unwrap();
-    for i in 0..10 {
-        let p = Project {
-            name: format!("project{i}"),
-            aliases: Vec::new(),
-            ..project(&format!("/work/offer{i}"))
-        };
-        tx.insert_project(&p).unwrap();
-        projects.push(p);
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
-    tx.commit().unwrap();
-    // Twelve sessions in the oldest project, each with the request it last
-    // got and how that ended, written one after the other.
-    let home = projects[0].id;
-    let mut sessions = Vec::new();
-    for i in 0..12 {
-        std::thread::sleep(std::time::Duration::from_millis(2));
-        let mut s = Session {
-            name: Some(format!("session{i}")),
-            ..session(home, None, None, SessionState::Idle)
-        };
-        let t = Thought {
-            text: format!("request {i}"),
-            session_id: Some(s.id),
-            status: Status::Done,
-            ..thought(Some(home), Phase::Done)
-        };
-        let r = TurnResult {
-            summary: format!("result {i}"),
-            ..result(t.id)
-        };
-        let mut tx = store.begin().unwrap();
-        tx.insert_session(&s).unwrap();
-        tx.insert_thought(&t).unwrap();
-        s.thought_id = Some(t.id);
-        tx.update_session(&s).unwrap();
-        tx.insert_result(&r, "the whole answer").unwrap();
-        tx.commit().unwrap();
-        sessions.push(s);
-    }
-
-    let text = "in project7, go on with session3 please";
-    let tx = store.begin().unwrap();
-    let all = request(&tx, text, Some(sessions[5].id)).unwrap();
-    assert!(all.projects.len() >= 10 && all.sessions.len() == 12);
-    let r = narrow(&tx, all, Time::new(2_000_000_000_000).unwrap()).unwrap();
-    assert_eq!(
-        (r.projects.len(), r.sessions.len(), r.recent.len()),
-        (8, 8, 3)
-    );
-    // What the capture names comes first, then where it was made, then the
-    // newest; a project that holds an offered session stays.
-    assert_eq!(r.projects[0].name, "project7");
-    assert_eq!(r.projects[1].to, Destination::New(home));
-    let names: Vec<_> = r.sessions.iter().map(|s| s.name.clone().unwrap()).collect();
-    assert_eq!(
-        names[..4],
-        ["session3", "session5", "session11", "session10"]
-    );
-    assert_eq!(r.sessions[0].task, "request 3");
-    let recent: Vec<_> = (r.recent.iter())
-        .map(|e| (e.request.as_str(), e.result.as_str(), e.status))
-        .collect();
-    assert_eq!(
-        recent,
-        [
-            ("request 11", "result 11", Status::Done),
-            ("request 10", "result 10", Status::Done),
-            ("request 9", "result 9", Status::Done)
-        ]
-    );
-
-    // The question holds the instructions and the request, with short keys
-    // in place of the core's ids.
-    let asked = question(&r);
-    assert!(asked.starts_with(tasktap_core::route::INSTRUCTIONS));
-    let sent = asked.split("<request>\n").nth(1).unwrap();
-    let sent: serde_json::Value =
-        serde_json::from_str(sent.trim_end().trim_end_matches("</request>")).unwrap();
-    assert_eq!(sent["thought"], text);
-    assert_eq!(sent["projects"].as_array().unwrap().len(), 8);
-    assert_eq!(
-        sent["projects"][0],
-        json!({ "id": "p1", "name": "project7", "aliases": [], "about": "", "earlier": [],
-                "top": [] })
-    );
-    // A session with its first and last request, its state, how long ago its
-    // last turn began and what its agent last answered.
-    let first = &sent["sessions"][0];
-    let fields = [
-        "id", "name", "first", "task", "project", "agent", "state", "summary",
-    ];
-    let got: Vec<_> = fields.iter().map(|f| first[f].clone()).collect();
-    assert_eq!(
-        got,
-        [
-            json!("s1"),
-            json!("session3"),
-            json!("request 3"),
-            json!("request 3"),
-            json!("p2"),
-            json!("claude"),
-            json!("finished"),
-            json!("result 3")
-        ]
-    );
-    // Its last turn began at 1 ms, the clock now at 2,000,000,000,000 ms.
-    assert_eq!(first["ago"], json!("23148 days"), "{first}");
-    assert_eq!(
-        (&sent["current"], &sent["picked"]),
-        (&json!("s2"), &json!(null))
-    );
-    assert_eq!(
-        sent["recent"][0],
-        json!({ "session": "s3", "request": "request 11", "status": "done", "result": "result 11" })
-    );
-    for id in [home.uuid(), sessions[3].id.uuid()] {
-        assert!(!asked.contains(&id.to_string()));
-    }
 }

@@ -20,6 +20,7 @@ pub fn time(after: u64) -> Time {
 
 pub fn thought() -> Thought {
     Thought {
+        local_server: None,
         id: id(1),
         rev: rev(7),
         text: "Fix the login redirect".into(),
@@ -118,6 +119,7 @@ pub fn change() -> Change {
         available: true,
     };
     let session = Session {
+        local_server: None,
         id: id(3),
         rev: rev(5),
         project_id: id(2),
@@ -276,6 +278,7 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
             control(call::ThoughtCapture::request(
                 CallId(3),
                 &Capture {
+                    local_server: None,
                     id: id(1),
                     text: "Fix the login redirect".into(),
                     strokes: vec![],

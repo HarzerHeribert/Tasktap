@@ -138,8 +138,15 @@ impl Own {
     }
     pub fn ask(&self, to: &Connection, prompt: &crate::helper::Prompt) -> Result<String, String> {
         let key = self.key(to)?;
-        let body = json!({"model":to.model, "messages":[
-            {"role":"system","content":prompt.instruction},
+        // Qwen3 accepts its documented no-thinking switch in the system message.
+        // Short helper jobs return structured data in the same single local request.
+        let instruction = if to.model.starts_with("qwen3:") {
+            format!("{} /no_think", prompt.instruction)
+        } else {
+            prompt.instruction.to_owned()
+        };
+        let body = json!({"model":to.model, "response_format":{"type":"json_object"}, "messages":[
+            {"role":"system","content":instruction},
             {"role":"user","content":prompt.chat()}
         ], "stream":false});
         let url = format!("{}/chat/completions", to.address.trim_end_matches('/'));

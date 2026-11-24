@@ -250,7 +250,7 @@ fn launch(core: &Core, w: &mut Watch, project: ProjectId, agent: &str, shows: &s
         Some(project),
         "routed to the project it names"
     );
-    assert_eq!(th.route.unwrap().by, "local", "by the name match");
+    assert!(th.route.is_none());
     let terminal = w.model.session(th.session_id.unwrap()).terminal_id.unwrap();
     let mut screen = Screen::open(core, terminal);
     screen.until(shows);

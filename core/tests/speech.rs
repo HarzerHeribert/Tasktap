@@ -363,10 +363,8 @@ fn a_spoken_thought_is_captured_routed_and_held_as_a_typed_one_is() {
         (thought.text.as_str(), thought.source),
         (HEARD, Source::Voice)
     );
-    assert_eq!(thought.status, Status::Routed);
-    assert_eq!(thought.project_id, Some(s.project));
-    s.w.ok::<call::ThoughtStop>(&Ref { id: t });
-    assert_eq!(s.w.model.status(t), Status::Captured);
+    assert_eq!(thought.mode, tasktap_proto::Mode::Note);
+    assert_eq!(thought.project_id, None);
 
     // What was sent, and that it was all that was sent.
     let [seen] = &service.seen()[..] else {
@@ -409,7 +407,7 @@ fn a_spoken_thought_is_captured_routed_and_held_as_a_typed_one_is() {
     assert_eq!(thought.text, HEARD);
     assert_eq!(
         (thought.project_id, thought.status),
-        (Some(other), Status::Routed)
+        (Some(other), Status::Working)
     );
     s.tick(HOLD_MS);
     assert_eq!(s.w.model.status(t), Status::Working);
@@ -548,7 +546,7 @@ fn words_for_a_field_are_only_heard_and_a_spoken_follow_up_is_a_thought() {
         s.w.model.dictations.is_empty(),
         "the start cleared the words"
     );
-    assert_eq!(s.w.model.status(t), Status::Routed);
+    assert_eq!(s.w.model.status(t), Status::Working);
     s.tick(HOLD_MS);
     let log = s.log();
     assert!(log.delivered.contains(&t), "{log:?}");

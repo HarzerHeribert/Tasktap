@@ -11,8 +11,8 @@ use std::time::Instant;
 
 use serde_json::Value;
 use tasktap_core::state::{
-    self, Candidate, Deliver, Destination, Effect, Error, Event, FixtureLauncher, FixtureRouter,
-    Ignored, Launch, Launcher, Report, Route, Router, locally,
+    self, Candidate, Deliver, Destination, Effect, Error, Event, FixtureLauncher, Ignored, Launch,
+    Launcher, Report, locally,
 };
 use tasktap_core::store::{AttemptKind, AttemptOutcome, Store, Tx};
 use tasktap_proto::{
@@ -78,6 +78,7 @@ fn project(folder: &str) -> Project {
 
 fn capture(id: ThoughtId, text: &str) -> Capture {
     Capture {
+        local_server: None,
         card_id: None,
         id,
         text: text.into(),
@@ -314,37 +315,34 @@ impl World {
 
     fn capture(&mut self, text: &str) -> ThoughtId {
         let id = ThoughtId::mint();
-        assert_eq!(
-            self.ok(captured(capture(id, text))),
-            [Effect::Route {
-                thought: id,
-                current: None,
-                view: None,
-                auto: false,
-                by: None,
-                picked: None,
-                taken: None,
-            }]
-        );
+        assert!(self.ok(captured(capture(id, text))).is_empty());
         id
     }
 
     fn routed(&mut self, text: &str) -> ThoughtId {
         let id = self.capture(text);
-        let to = Destination::New(self.project);
-        self.ok(Event::Pick { thought: id, to });
+        // An earlier release could leave a routed row on disk.
+        let project = self.project;
+        self.write(|tx| {
+            let mut t = tx.thought(id).unwrap().unwrap();
+            t.mode = Mode::Ask;
+            t.phase = Phase::Routed;
+            t.status = Status::Routed;
+            t.project_id = Some(project);
+            t.placed = Some(Placed::Picked);
+            t.hold_until = Some(time(START + 5000));
+            tx.update_thought(&t).unwrap();
+        });
         id
     }
 
     /// A thought whose launch was reported: working, its session starting
     /// in a running terminal.
     fn running(&mut self) -> (ThoughtId, SessionId) {
-        let t = self.routed("fix the build");
-        let attempt = AttemptId::mint();
-        let effects = self.ok(Event::Start {
-            thought: t,
-            attempt,
-        });
+        let t = ThoughtId::mint();
+        let mut c = capture(t, "fix the build");
+        c.project_id = Some(self.project);
+        let effects = self.ok(captured(c));
         assert!(self.carry(&effects).is_empty());
         (t, self.thought(t).session_id.unwrap())
     }
@@ -430,382 +428,6 @@ fn shape(t: &Thought) -> (Phase, Status, Option<Reason>) {
 
 // One test per row of the table in design §5, in its order.
 
-#[test]
-fn row_capture_makes_a_captured_thought_and_asks_the_router() {
-    let mut w = World::new("capture");
-    let id = ThoughtId::mint();
-    let c = capture(id, "fix the build");
-    assert_eq!(
-        w.ok(captured(c.clone())),
-        [Effect::Route {
-            thought: id,
-            current: None,
-            view: None,
-            auto: false,
-            by: None,
-            picked: None,
-            taken: None,
-        }]
-    );
-    let t = w.thought(id);
-    assert_eq!(shape(&t), (Phase::Captured, Status::Captured, None));
-    assert_eq!(
-        (t.mode, t.source, t.agent.as_deref()),
-        (Mode::Ask, Source::Typed, Some(AGENT))
-    );
-    assert_eq!(
-        (t.created, t.hold_until, t.session_id),
-        (w.now(), None, None)
-    );
-
-    // Creates are idempotent on the client's id: the same capture is a repeat,
-    // another one under that id a conflict.
-    assert_eq!(w.ignored(captured(c.clone())), Ignored::Repeat);
-    let other = capture(id, "something else");
-    assert!(matches!(w.apply(captured(other)), Err(Error::Conflict(_))));
-
-    // A note stays captured, keeps its project and is never routed.
-    let note = Capture {
-        mode: Some(Mode::Note),
-        project_id: Some(w.project),
-        ..capture(ThoughtId::mint(), "buy milk")
-    };
-    assert_eq!(w.ok(captured(note.clone())), NONE);
-    let t = w.thought(note.id);
-    assert_eq!(
-        (t.phase, t.mode, t.project_id),
-        (Phase::Captured, Mode::Note, Some(w.project))
-    );
-}
-
-#[test]
-fn row_route_clear_and_the_persons_pick_route_and_start_the_hold() {
-    let mut w = World::new("route-clear");
-    w.set_hold(3);
-    let t = w.capture("fix the build");
-    let route = Route::Clear {
-        said: None,
-        to: Destination::New(w.project),
-        brief: "Fix the failing build".into(),
-    };
-    let until = time(w.now + 3000);
-    let effects = w.ok(Event::Routed {
-        thought: t,
-        route,
-        how: locally(None),
-        current: None,
-    });
-    assert_eq!(effects, [Effect::Hold { thought: t, until }]);
-    let th = w.thought(t);
-    assert_eq!(shape(&th), (Phase::Routed, Status::Routed, None));
-    assert_eq!(
-        (th.mode, th.project_id, th.session_id),
-        (Mode::Ask, Some(w.project), None)
-    );
-    assert_eq!(
-        (th.hold_until, th.brief.as_deref()),
-        (Some(until), Some("Fix the failing build"))
-    );
-    // The router answering after the thought left captured changes nothing.
-    let late = Event::Routed {
-        thought: t,
-        route: Route::Unknown,
-        how: locally(None),
-        current: None,
-    };
-    assert_eq!(w.ignored(late), Ignored::State);
-
-    // The person picks a session: a follow-up, routed the same way.
-    let (_, s) = w.running();
-    let f = w.capture("and the docs");
-    w.ok(Event::Pick {
-        thought: f,
-        to: Destination::Session(s),
-    });
-    let th = w.thought(f);
-    assert_eq!((th.phase, th.mode), (Phase::Routed, Mode::Nudge));
-    assert_eq!((th.session_id, th.project_id), (Some(s), Some(w.project)));
-
-    // A destination given at capture is the person's pick, routed at once.
-    let id = ThoughtId::mint();
-    let pick = Capture {
-        project_id: Some(w.project),
-        ..capture(id, "lint")
-    };
-    let until = time(w.now + 3000);
-    assert_eq!(w.ok(captured(pick)), [Effect::Hold { thought: id, until }]);
-    assert_eq!(w.thought(id).phase, Phase::Routed);
-
-    // A pick of a project that does not exist is gone and changes nothing.
-    let x = w.capture("x");
-    let nowhere = Event::Pick {
-        thought: x,
-        to: Destination::New(ProjectId::mint()),
-    };
-    assert!(matches!(w.apply(nowhere), Err(Error::Gone)));
-    assert_eq!(w.thought(x).phase, Phase::Captured);
-}
-
-#[test]
-fn row_route_ambiguous_asks_and_the_answer_routes() {
-    let mut w = World::new("route-ambiguous");
-    let site = project("/work/site");
-    w.write(|tx| tx.insert_project(&site).unwrap());
-    let t = w.capture("deploy it");
-    let candidates = vec![
-        Candidate {
-            why: String::new(),
-            label: "app".into(),
-            to: Destination::New(w.project),
-        },
-        Candidate {
-            why: String::new(),
-            label: "site".into(),
-            to: Destination::New(site.id),
-        },
-    ];
-    let route = Route::Ambiguous {
-        prompt: "Which project?".into(),
-        candidates,
-        brief: None,
-    };
-    let effects = w.ok(Event::Routed {
-        thought: t,
-        route,
-        how: locally(None),
-        current: None,
-    });
-    let &[Effect::Notify(q)] = effects.as_slice() else {
-        panic!("{effects:?}")
-    };
-    assert_eq!(
-        shape(&w.thought(t)),
-        (Phase::Captured, Status::NeedsYou, None)
-    );
-    let asked = w.question(q);
-    assert_eq!(
-        (asked.source, asked.reply_via),
-        (QuestionSource::Router, ReplyVia::Core)
-    );
-    assert_eq!(
-        (asked.thought_id, asked.session_id, asked.state),
-        (Some(t), None, QuestionState::Open)
-    );
-    assert_eq!(asked.prompt, "Which project?");
-    // Each choice says what it is: here two folders, by their ids.
-    assert_eq!(
-        asked.places,
-        Some(vec![Place::Project(w.project), Place::Project(site.id)])
-    );
-    let choices = vec!["app".to_string(), "site".to_string()];
-    assert_eq!(asked.kind, QuestionKind::Choice { choices });
-
-    // A choice that does not exist is refused and changes nothing.
-    let wrong = w.answer(q, Response::Choice { choice: 2 });
-    assert!(matches!(wrong, Err(Error::Invalid(_))), "{wrong:?}");
-    assert_eq!(w.question(q).state, QuestionState::Open);
-
-    // Choosing routes it there and starts the hold.
-    let effects = w.answer(q, Response::Choice { choice: 1 }).unwrap();
-    let until = time(w.now + u64::from(DEFAULT_HOLD) * 1000);
-    assert_eq!(effects, [Effect::Hold { thought: t, until }]);
-    let th = w.thought(t);
-    assert_eq!(shape(&th), (Phase::Routed, Status::Routed, None));
-    assert_eq!(th.project_id, Some(site.id));
-    let asked = w.question(q);
-    assert_eq!(asked.state, QuestionState::Answered);
-    let answer = asked.answer.unwrap();
-    assert_eq!(
-        (answer.response, answer.device_id),
-        (Response::Choice { choice: 1 }, Some(w.device))
-    );
-    // It is settled: a second answer is gone.
-    let again = w.answer(q, Response::Choice { choice: 0 });
-    assert!(matches!(again, Err(Error::Gone)), "{again:?}");
-}
-
-#[test]
-fn a_router_question_declined_or_bypassed_closes() {
-    let mut w = World::new("route-declined");
-    let ambiguous = |w: &World| Route::Ambiguous {
-        prompt: "Where?".into(),
-        candidates: vec![Candidate {
-            why: String::new(),
-            label: "app".into(),
-            to: Destination::New(w.project),
-        }],
-        brief: None,
-    };
-    let notified = |effects: Vec<Effect>| match effects.as_slice() {
-        &[Effect::Notify(q)] => q,
-        other => panic!("{other:?}"),
-    };
-
-    // Declined: the thought stays captured, as an idea.
-    let t = w.capture("maybe later");
-    let route = ambiguous(&w);
-    let q = notified(w.ok(Event::Routed {
-        thought: t,
-        route,
-        how: locally(None),
-        current: None,
-    }));
-    assert_eq!(w.answer(q, Response::Deny).unwrap(), NONE);
-    let th = w.thought(t);
-    assert_eq!(
-        (shape(&th), th.mode),
-        ((Phase::Captured, Status::Captured, None), Mode::Note)
-    );
-    assert_eq!(w.question(q).state, QuestionState::Answered);
-
-    // Bypassed: the person picks while the router asks; its question is withdrawn.
-    let t = w.capture("ship it");
-    let route = ambiguous(&w);
-    let q = notified(w.ok(Event::Routed {
-        thought: t,
-        route,
-        how: locally(None),
-        current: None,
-    }));
-    let to = Destination::New(w.project);
-    w.ok(Event::Pick { thought: t, to });
-    assert_eq!(shape(&w.thought(t)), (Phase::Routed, Status::Routed, None));
-    assert_eq!(w.question(q).state, QuestionState::Withdrawn);
-
-    // Ambiguous with no place to offer still asks: the person's own answers
-    // remain (a folder, the Scratchpad, another project, keep for later).
-    let t = w.capture("hmm");
-    let route = Route::Ambiguous {
-        prompt: "Where?".into(),
-        candidates: Vec::new(),
-        brief: None,
-    };
-    let q = notified(w.ok(Event::Routed {
-        thought: t,
-        route,
-        how: locally(None),
-        current: None,
-    }));
-    assert_eq!(w.question(q).state, QuestionState::Open);
-    assert_ne!(w.thought(t).mode, Mode::Note);
-}
-
-#[test]
-fn row_route_unknown_keeps_an_idea_that_can_start_later() {
-    let mut w = World::new("route-unknown");
-    let t = w.capture("an idea");
-    let route = Route::Unknown;
-    assert_eq!(
-        w.ok(Event::Routed {
-            thought: t,
-            route,
-            how: locally(None),
-            current: None,
-        }),
-        NONE
-    );
-    let th = w.thought(t);
-    assert_eq!(
-        (shape(&th), th.mode, th.hold_until),
-        ((Phase::Captured, Status::Captured, None), Mode::Note, None)
-    );
-    // Picking a destination starts the idea.
-    let to = Destination::New(w.project);
-    w.ok(Event::Pick { thought: t, to });
-    let th = w.thought(t);
-    assert_eq!((th.phase, th.mode), (Phase::Routed, Mode::Ask));
-}
-
-#[test]
-fn row_hold_end_launches_once_the_attempt_is_written() {
-    let mut w = World::new("hold-end");
-    let t = w.routed("fix the build");
-    let until = w.thought(t).hold_until.unwrap();
-    assert_eq!(until, time(w.now + u64::from(DEFAULT_HOLD) * 1000));
-
-    // A timer that fires before the hold ends is stale and changes nothing.
-    w.now = until.get() - 1;
-    let early = AttemptId::mint();
-    let fired = Event::HoldEnded {
-        thought: t,
-        attempt: early,
-    };
-    assert_eq!(w.ignored(fired), Ignored::State);
-    assert!(w.read(|tx| tx.attempt(early).unwrap()).is_none());
-
-    w.now = until.get();
-    let attempt = AttemptId::mint();
-    let session = SessionId::try_from(attempt.uuid()).unwrap();
-    let effects = w.ok(Event::HoldEnded {
-        thought: t,
-        attempt,
-    });
-    let launch = Launch {
-        attempt,
-        thought: t,
-        session,
-        project: w.project,
-        cwd: FOLDER.into(),
-        agent: AGENT.into(),
-        model: None,
-        effort: None,
-        prompt: "fix the build".into(),
-        resume: None,
-        worktree: None,
-        words: None,
-    };
-    assert_eq!(effects, [Effect::Launch(launch)]);
-    // The attempt is written before anything is spawned.
-    let a = w.read(|tx| tx.attempt(attempt).unwrap().unwrap());
-    assert_eq!(
-        (a.kind, a.started, a.outcome),
-        (AttemptKind::Launch(t), w.now(), None)
-    );
-    let th = w.thought(t);
-    assert_eq!(shape(&th), (Phase::Working, Status::Working, None));
-    assert_eq!((th.session_id, th.hold_until), (Some(session), None));
-    let s = w.session(session);
-    assert_eq!(
-        (s.state, s.thought_id, s.turn, s.terminal_id),
-        (SessionState::Starting, Some(t), 0, None)
-    );
-    assert_eq!(
-        (s.agent.as_str(), s.cwd.as_str(), s.project_id),
-        (AGENT, FOLDER, w.project)
-    );
-
-    // The launch reported, the session names its terminal.
-    assert_eq!(w.carry(&effects), NONE);
-    assert_eq!(
-        w.session(session).terminal_id,
-        Some(TerminalId::try_from(session.uuid()).unwrap())
-    );
-    assert_eq!(w.outcome(attempt), ok_reply());
-}
-
-#[test]
-fn row_start_during_the_hold_cancels_it() {
-    let mut w = World::new("start");
-    let t = w.routed("fix the build");
-    let attempt = AttemptId::mint();
-    let effects = w.ok(Event::Start {
-        thought: t,
-        attempt,
-    });
-    assert!(
-        matches!(&effects[..], [Effect::Unhold(u), Effect::Launch(l)] if *u == t && l.attempt == attempt)
-    );
-    assert_eq!(w.thought(t).phase, Phase::Working);
-    // Starting a captured thought does not fit: it has no destination yet.
-    let c = w.capture("not yet");
-    let start = Event::Start {
-        thought: c,
-        attempt: AttemptId::mint(),
-    };
-    assert_eq!(w.ignored(start), Ignored::State);
-}
-
-#[test]
 fn row_follow_up_is_delivered_and_bound_at_turn_start() {
     let mut w = World::new("follow-up");
     let (t, s) = w.turn();
@@ -821,13 +443,13 @@ fn row_follow_up_is_delivered_and_bound_at_turn_start() {
         session_id: Some(s),
         ..capture(f, "now run the tests")
     };
-    w.ok(captured(follow));
+    let effects = w.ok(captured(follow));
     assert_eq!(w.thought(f).mode, Mode::Nudge);
-    let attempt = AttemptId::mint();
-    let effects = w.ok(Event::Start {
-        thought: f,
-        attempt,
-    });
+    let attempt = match &effects[0] {
+        Effect::Deliver(d) => d.attempt,
+        Effect::Launch(l) => l.attempt,
+        _ => unreachable!(),
+    };
     let deliver = Deliver {
         attempt,
         thought: f,
@@ -835,10 +457,7 @@ fn row_follow_up_is_delivered_and_bound_at_turn_start() {
         text: "now run the tests".into(),
         words: None,
     };
-    assert_eq!(
-        effects,
-        [Effect::Unhold(f), Effect::Deliver(deliver.clone())]
-    );
+    assert_eq!(effects, [Effect::Deliver(deliver.clone())]);
     assert!(w.carry(&effects).is_empty());
     assert_eq!(w.launcher.delivered, [deliver]);
     assert_eq!(w.outcome(attempt), ok_reply());
@@ -874,12 +493,12 @@ fn a_follow_up_its_agent_began_is_left_to_its_turn_when_its_delivery_is_reported
         session_id: Some(s),
         ..capture(f, "now run the tests")
     };
-    w.ok(captured(follow));
-    let attempt = AttemptId::mint();
-    w.ok(Event::Start {
-        thought: f,
-        attempt,
-    });
+    let effects = w.ok(captured(follow));
+    let attempt = match &effects[0] {
+        Effect::Deliver(d) => d.attempt,
+        Effect::Launch(l) => l.attempt,
+        _ => unreachable!(),
+    };
     let prompt = Some("now run the tests".into());
     w.say(s, Said::TurnStarted { prompt }).unwrap();
     assert_eq!(w.session(s).thought_id, Some(f));
@@ -908,17 +527,18 @@ fn a_follow_up_to_an_ended_session_continues_it_in_a_new_one() {
         silent: false,
     });
     let f = w.capture("one more thing");
-    w.ok(Event::Pick {
+    let effects = w.ok(Event::Pick {
         thought: f,
         to: Destination::Session(s),
     });
-    let attempt = AttemptId::mint();
-    let effects = w.ok(Event::Start {
-        thought: f,
-        attempt,
-    });
+    let attempt = match &effects[0] {
+        Effect::Deliver(d) => d.attempt,
+        Effect::Launch(l) => l.attempt,
+        _ => unreachable!(),
+    };
     let session = SessionId::try_from(attempt.uuid()).unwrap();
     let launch = Launch {
+        local_server: None,
         attempt,
         thought: f,
         session,
@@ -932,7 +552,7 @@ fn a_follow_up_to_an_ended_session_continues_it_in_a_new_one() {
         worktree: None,
         words: None,
     };
-    assert_eq!(effects, [Effect::Unhold(f), Effect::Launch(launch)]);
+    assert_eq!(effects, [Effect::Launch(launch)]);
     assert_eq!(w.thought(f).session_id, Some(session));
 }
 
@@ -978,8 +598,10 @@ fn a_new_run_starts_on_the_ladder_of_its_weight() {
             ..capture(id, "fix the build")
         }));
         let to = Destination::New(w.project);
-        w.ok(Event::Pick { thought: id, to });
-        let launch = w.start(id);
+        let effects = w.ok(Event::Pick { thought: id, to });
+        let Effect::Launch(launch) = &effects[0] else {
+            panic!()
+        };
         assert_eq!(
             (launch.model.as_deref(), launch.effort.as_deref()),
             (model, effort),
@@ -1020,99 +642,18 @@ fn a_continued_session_keeps_what_it_runs_on() {
         weight: Some(Weight::Heavy),
         ..capture(f, "one more thing")
     }));
-    w.ok(Event::Pick {
+    let effects = w.ok(Event::Pick {
         thought: f,
         to: Destination::Session(s),
     });
-    let launch = w.start(f);
+    let Effect::Launch(launch) = &effects[0] else {
+        panic!()
+    };
     assert_eq!(launch.resume.as_deref(), Some("conversation-1"));
     assert_eq!(
         (launch.model.as_deref(), launch.effort.as_deref()),
         (Some("sonnet"), Some("medium"))
     );
-}
-
-#[test]
-fn a_thought_one_project_clearly_led_to_says_why_and_is_held_to_undo() {
-    let mut w = World::new("lead");
-    let text = "research a new vexa widget to add to the vexa widgetpack";
-    let t = w.capture(text);
-    let route = Route::Clear {
-        said: Some(state::Said::Leads {
-            why: "its name and “widgetpack”".into(),
-            words: Some("vexa widget".into()),
-        }),
-        to: Destination::New(w.project),
-        brief: text.into(),
-    };
-    let effects = w.ok(Event::Routed {
-        thought: t,
-        route,
-        how: locally(None),
-        current: None,
-    });
-    assert!(
-        matches!(effects.as_slice(), [Effect::Hold { .. }]),
-        "{effects:?}"
-    );
-    let th = w.thought(t);
-    let how = th.route.clone().unwrap();
-    assert_eq!(
-        (how.lead.as_deref(), how.quote, th.placed),
-        (Some("its name and “widgetpack”"), None, Some(Placed::Name))
-    );
-    // Undone as any thought held.
-    assert_eq!(w.ok(Event::Stop { thought: t }), [Effect::Unhold(t)]);
-    assert_eq!(w.thought(t).phase, Phase::Captured);
-}
-
-#[test]
-fn row_stop_before_launch_is_undo() {
-    let mut w = World::new("undo");
-    let t = w.routed("fix the build");
-    // A place the person picked may be a folder made for it: the effect
-    // takes an empty one back (effects.rs `unmake`).
-    let project = w.thought(t).project_id.unwrap();
-    assert_eq!(
-        w.ok(Event::Stop { thought: t }),
-        [Effect::Unhold(t), Effect::Unmake(project)]
-    );
-    let th = w.thought(t);
-    assert_eq!(
-        (shape(&th), th.hold_until),
-        ((Phase::Captured, Status::Captured, None), None)
-    );
-
-    // Its timer, had it fired anyway, changes nothing and writes no attempt.
-    w.tick(u64::from(DEFAULT_HOLD) * 1000);
-    let attempt = AttemptId::mint();
-    assert_eq!(
-        w.ignored(Event::HoldEnded {
-            thought: t,
-            attempt
-        }),
-        Ignored::State
-    );
-    assert!(w.read(|tx| tx.attempt(attempt).unwrap()).is_none());
-
-    // Picked again, only the new hold launches it.
-    let to = Destination::New(w.project);
-    w.ok(Event::Pick { thought: t, to });
-    w.tick(1);
-    let attempt = AttemptId::mint();
-    assert_eq!(
-        w.ignored(Event::HoldEnded {
-            thought: t,
-            attempt
-        }),
-        Ignored::State
-    );
-    w.tick(u64::from(DEFAULT_HOLD) * 1000);
-    let effects = w.ok(Event::HoldEnded {
-        thought: t,
-        attempt,
-    });
-    assert!(matches!(&effects[..], [Effect::Launch(_)]), "{effects:?}");
 }
 
 #[test]
@@ -1157,12 +698,8 @@ fn row_launch_fails_fails_the_thought_says_why_and_ends_its_session() {
     let (_, s) = w.turn();
     let f = w.capture("more");
     let to = Destination::Session(s);
-    w.ok(Event::Pick { thought: f, to });
+    let effects = w.ok(Event::Pick { thought: f, to });
     w.launcher.refuse = Some("the terminal is gone".into());
-    let effects = w.ok(Event::Start {
-        thought: f,
-        attempt: AttemptId::mint(),
-    });
     w.carry(&effects);
     assert_eq!(
         shape(&w.thought(f)),
@@ -1677,12 +1214,7 @@ fn row_stop_of_an_adopted_agent_has_its_shim_end_it_and_never_the_shell() {
         session_id: Some(s),
         ..capture(f, "and the docs")
     };
-    w.ok(captured(follow));
-    let attempt = AttemptId::mint();
-    let started = w.ok(Event::Start {
-        thought: f,
-        attempt,
-    });
+    let started = w.ok(captured(follow));
     assert!(w.carry(&started).is_empty());
     assert_eq!(w.thought(f).phase, Phase::Working);
     assert_eq!(w.ok(Event::Stop { thought: f }), [Effect::StopAdopted(s)]);
@@ -1757,23 +1289,9 @@ fn row_retry_routes_a_failed_thought_again() {
     let mut w = World::new("retry");
     let (t, s) = w.turn();
     w.say(s, Said::TurnFailed { error: None }).unwrap();
-    assert_eq!(w.ok(Event::Retry { thought: t }), NONE);
-    let th = w.thought(t);
-    assert_eq!(
-        (shape(&th), th.hold_until),
-        ((Phase::Routed, Status::Routed, None), None)
-    );
-    // It waits for Start, which runs it in a new session; the old one is untouched.
-    let attempt = AttemptId::mint();
-    let effects = w.ok(Event::Start {
-        thought: t,
-        attempt,
-    });
-    assert!(
-        // It waited for the person: what they were told of it is taken back.
-        matches!(&effects[..], [Effect::Unwaits(_), Effect::Launch(l)] if l.session != s && l.resume.is_none()),
-        "{effects:?}"
-    );
+    let effects = w.ok(Event::Retry { thought: t });
+    assert!(matches!(&effects[..],[Effect::Launch(l)] if l.session!=s));
+    assert_eq!(w.thought(t).phase, Phase::Working);
     assert_eq!(w.session(s).state, SessionState::Idle);
     assert_eq!(w.ignored(Event::Retry { thought: t }), Ignored::State);
 }
@@ -1902,6 +1420,7 @@ const DAY: u64 = state::DAY;
 /// A thought that is finished, last changed at `updated`: done and read.
 fn finished(project: ProjectId, updated: u64) -> Thought {
     Thought {
+        local_server: None,
         card_id: None,
         id: ThoughtId::mint(),
         rev: Rev::ZERO,
@@ -1941,6 +1460,7 @@ fn session_in(
     (t.kind, t.state) = (kind, TerminalState::Exited);
     tx.update_terminal(&t).unwrap();
     let s = Session {
+        local_server: None,
         id: SessionId::mint(),
         rev: Rev::ZERO,
         project_id: project,
@@ -2216,6 +1736,7 @@ fn row_pruned_goes_in_steps_of_fifty_oldest_first_and_says_when_more_is_left() {
     let p = w.project;
     let all: Vec<Thought> = (0..state::PRUNE_STEP as u64 + 3)
         .map(|n| Thought {
+            local_server: None,
             id: uuid_at(START + n),
             ..finished(p, START + n)
         })
@@ -2395,13 +1916,6 @@ fn a_repeated_event_id_is_applied_once() {
 fn an_event_that_does_not_fit_changes_nothing() {
     let mut w = World::new("misfit");
     let c = w.capture("captured");
-    // The router found no place for it: nothing is asked about it any more.
-    w.ok(Event::Routed {
-        thought: c,
-        route: Route::Unknown,
-        how: locally(None),
-        current: None,
-    });
     let (t, s) = w.turn();
     let rev = w.store.rev();
     let misfits = [
@@ -2419,12 +1933,6 @@ fn an_event_that_does_not_fit_changes_nothing() {
         Event::Pick {
             thought: t,
             to: Destination::New(w.project),
-        },
-        Event::Routed {
-            thought: t,
-            route: Route::Unknown,
-            how: locally(None),
-            current: None,
         },
         Event::Settle {
             thought: t,
@@ -2557,11 +2065,7 @@ fn reopening_mid_turn_closes_everything_and_starts_nothing() {
     let answer = w.answer(q, Response::Affirm);
     assert!(matches!(answer, Err(Error::Gone)), "{answer:?}");
     // The person retries and starts it: a new launch, by their hand.
-    w.ok(Event::Retry { thought: t });
-    let effects = w.ok(Event::Start {
-        thought: t,
-        attempt: AttemptId::mint(),
-    });
+    let effects = w.ok(Event::Retry { thought: t });
     assert!(matches!(
         &effects[..],
         [Effect::Unwaits(_), Effect::Launch(_)]
@@ -2639,151 +2143,6 @@ fn an_uncertain_attempt_is_interrupted_and_never_relaunched() {
     };
     assert_eq!(w.ignored(late), Ignored::Repeat);
 }
-
-#[test]
-fn a_router_question_survives_a_restart_and_still_routes() {
-    let mut w = World::new("recover-router");
-    let t = w.capture("deploy");
-    let route = Route::Ambiguous {
-        prompt: "Which?".into(),
-        candidates: vec![Candidate {
-            why: String::new(),
-            label: "app".into(),
-            to: Destination::New(w.project),
-        }],
-        brief: None,
-    };
-    let effects = w.ok(Event::Routed {
-        thought: t,
-        route,
-        how: locally(None),
-        current: None,
-    });
-    let &[Effect::Notify(q)] = effects.as_slice() else {
-        panic!("{effects:?}")
-    };
-    w.reopen();
-    assert_eq!(
-        (w.question(q).state, w.thought(t).status),
-        (QuestionState::Open, Status::NeedsYou)
-    );
-    w.answer(q, Response::Choice { choice: 0 }).unwrap();
-    assert_eq!(w.thought(t).phase, Phase::Routed);
-}
-
-// The hold.
-
-#[test]
-fn the_hold_follows_the_preference_and_zero_launches_at_once() {
-    let mut w = World::new("hold-pref");
-    w.set_hold(0);
-    let t = w.capture("now");
-    let to = Destination::New(w.project);
-    // Picked while the router is still asked: that is stopped.
-    assert_eq!(
-        w.ok(Event::Pick { thought: t, to }),
-        [
-            Effect::Unroute(t),
-            Effect::Hold {
-                thought: t,
-                until: w.now()
-            }
-        ]
-    );
-    // The timer is already due: the caller fires it at once.
-    let attempt = AttemptId::mint();
-    let effects = w.ok(Event::HoldEnded {
-        thought: t,
-        attempt,
-    });
-    assert!(matches!(&effects[..], [Effect::Launch(l)] if l.attempt == attempt));
-    // Without the preference the default applies.
-    w.write(|tx| {
-        tx.delete_pref(PrefKey::Hold).unwrap();
-    });
-    let t = w.capture("later");
-    let to = Destination::New(w.project);
-    let until = time(w.now + u64::from(DEFAULT_HOLD) * 1000);
-    assert_eq!(
-        w.ok(Event::Pick { thought: t, to }),
-        [Effect::Unroute(t), Effect::Hold { thought: t, until }]
-    );
-}
-
-// The happy path of the loop check (design §13), with both fixtures.
-
-#[test]
-fn a_thought_runs_captured_routed_working_needs_you_working_done() {
-    let mut w = World::new("happy");
-    let mut statuses = Vec::new();
-    let mut seen = |w: &mut World, t| {
-        let status = w.thought(t).status;
-        if statuses.last() != Some(&status) {
-            statuses.push(status);
-        }
-    };
-    let t = w.capture("fix the build");
-    seen(&mut w, t);
-    let mut router = FixtureRouter(Route::Clear {
-        said: None,
-        to: Destination::New(w.project),
-        brief: "Fix the failing build".into(),
-    });
-    let route = router.route(&tasktap_core::route::Request::default());
-    let effects = w.ok(Event::Routed {
-        thought: t,
-        route,
-        how: locally(None),
-        current: None,
-    });
-    seen(&mut w, t);
-    let &[Effect::Hold { until, .. }] = effects.as_slice() else {
-        panic!("{effects:?}")
-    };
-    w.now = until.get();
-    let attempt = AttemptId::mint();
-    let effects = w.ok(Event::HoldEnded {
-        thought: t,
-        attempt,
-    });
-    seen(&mut w, t);
-    w.carry(&effects);
-    assert_eq!(w.launcher.launched[0].prompt, "Fix the failing build");
-    let s = w.thought(t).session_id.unwrap();
-    w.say(s, Said::Ready).unwrap();
-    w.say(s, Said::TurnStarted { prompt: None }).unwrap();
-    seen(&mut w, t);
-    let q = w.ask(s, ReplyVia::Core);
-    seen(&mut w, t);
-    assert_eq!(w.answer(q, Response::Affirm).unwrap(), [Effect::Answer(q)]);
-    seen(&mut w, t);
-    let answer = Some("Fixed: a missing import.".into());
-    w.say(s, Said::TurnFinished { answer }).unwrap();
-    seen(&mut w, t);
-
-    use Status::*;
-    assert_eq!(
-        statuses,
-        [Captured, Routed, Working, NeedsYou, Working, Done]
-    );
-    let results = w.results();
-    assert_eq!((results.len(), results[0].thought_id), (1, t));
-    assert_eq!(w.question(q).answer.unwrap().response, Response::Affirm);
-    // Restarted, every record is there and nothing runs again.
-    w.reopen();
-    assert_eq!(w.thought(t).status, Done);
-    assert_eq!(w.results().len(), 1);
-    assert_eq!(
-        w.ok(Event::Start {
-            thought: t,
-            attempt
-        }),
-        [Effect::Repeat(ok_reply())]
-    );
-    assert_eq!(w.launcher.launched.len(), 1);
-}
-
-// The sweep: every event, fed to every reachable state.
 
 /// One step of a path through the machine.
 #[derive(Clone, Debug)]
@@ -2879,6 +2238,9 @@ impl Known {
                 self.sessions.insert(*session);
             }
             _ => {}
+        }
+        for t in self.thoughts(tx) {
+            self.sessions.extend(t.session_id);
         }
         self.questions
             .extend(tx.open_questions().unwrap().iter().map(|q| q.id));
@@ -3030,30 +2392,6 @@ impl Sweep {
             let Some(t) = tx.thought(id).unwrap() else {
                 continue;
             };
-            let candidates = vec![Candidate {
-                why: String::new(),
-                label: "app".into(),
-                to: p,
-            }];
-            let routes = [
-                Route::Clear {
-                    said: None,
-                    to: p,
-                    brief: "Fix it".into(),
-                },
-                Route::Ambiguous {
-                    prompt: "Where?".into(),
-                    candidates,
-                    brief: None,
-                },
-                Route::Unknown,
-            ];
-            moves.extend(routes.map(|route| Event::Routed {
-                thought: id,
-                route,
-                how: locally(None),
-                current: None,
-            }));
             moves.extend([
                 Event::Pick { thought: id, to: p },
                 Event::HoldEnded {
@@ -3296,7 +2634,6 @@ fn restarts(tx: &Tx, step: &Step) -> bool {
 fn label(step: &Step) -> String {
     let text = match step.event() {
         Some(Event::Report(r)) => format!("{:?}", r.event),
-        Some(Event::Routed { route, .. }) => format!("{route:?}"),
         Some(event) => format!("{event:?}"),
         None => format!("{step:?}"),
     };
@@ -3617,11 +2954,6 @@ fn every_event_in_every_reachable_state_keeps_the_rules() {
         "Capture",
         "Adopt",
         "Pick",
-        "Clear",
-        "Ambiguous",
-        "Unknown",
-        "HoldEnded",
-        "Start",
         "Stop",
         "Retry",
         "Read",
@@ -3656,848 +2988,6 @@ fn every_event_in_every_reachable_state_keeps_the_rules() {
 const SPOKEN: &str = "so, um, the build is broken again since this morning, I think it is the linker flags we \
     changed, anyway please get it green again and do not touch the release profile, that one is fine as it is";
 const BRIEF: &str = "Get the build green again. Do not touch the release profile.";
-
-/// The person lets Claude Code place thoughts, then Codex; Antigravity is
-/// switched off.
-fn consent() -> RouteBy {
-    let placer = |agent: &str, model: &str, on| tasktap_proto::Placer {
-        agent: agent.into(),
-        model: model.into(),
-        on,
-    };
-    RouteBy {
-        terms: tasktap_core::route::TERMS,
-        agents: vec![
-            placer("agy", "gemini-3.8-flash-low", false),
-            placer("claude", "haiku", true),
-            placer("codex", "gpt-6-luna", true),
-        ],
-    }
-}
-
-/// How a model's answer came.
-fn by_model() -> Routing {
-    Routing {
-        by: "claude".into(),
-        model: Some("haiku".into()),
-        ms: Some(2300),
-        ..Routing::default()
-    }
-}
-
-impl World {
-    fn consents(&mut self) {
-        self.write(|tx| tx.put_pref(&PrefValue::RouteBy(Some(consent()))).unwrap());
-    }
-
-    /// A capture with no destination, which the router is asked about.
-    fn asked(&mut self, text: &str) -> ThoughtId {
-        let id = ThoughtId::mint();
-        let effects = self.ok(captured(capture(id, text)));
-        assert!(
-            matches!(effects.as_slice(), [Effect::Route { .. }]),
-            "{effects:?}"
-        );
-        id
-    }
-
-    fn answers(&mut self, thought: ThoughtId, route: Route) -> Result<Vec<Effect>, Error> {
-        self.apply(Event::Routed {
-            thought,
-            route,
-            how: by_model(),
-            current: None,
-        })
-    }
-
-    fn clear(&self, brief: &str) -> Route {
-        Route::Clear {
-            said: None,
-            to: Destination::New(self.project),
-            brief: brief.into(),
-        }
-    }
-}
-
-#[test]
-fn row_capture_asks_a_model_only_with_the_persons_consent() {
-    let mut w = World::new("consent");
-    // Without it the match on names is asked.
-    let t = w.capture("fix the build");
-    let route = w.thought(t).route.unwrap();
-    assert_eq!(
-        (route.by.as_str(), route.model, route.pending),
-        ("local", None, true)
-    );
-    // With it, the tool and the model it covers.
-    w.consents();
-    let id = ThoughtId::mint();
-    assert_eq!(
-        w.ok(captured(capture(id, "fix the build"))),
-        [Effect::Route {
-            thought: id,
-            current: None,
-            view: None,
-            auto: false,
-            by: Some(consent()),
-            picked: None,
-            taken: None,
-        }]
-    );
-    let t = w.thought(id);
-    let route = t.route.unwrap();
-    assert_eq!(
-        (route.by.as_str(), route.model.as_deref(), route.pending),
-        ("claude", Some("haiku"), true)
-    );
-    assert_eq!(t.phase, Phase::Captured);
-    // While the router is asked the thought is not plain data to edit.
-    assert!(!w.read(|tx| state::plain(tx, &tx.thought(id).unwrap().unwrap()).unwrap()));
-    // Cleared, it is the match on names again; `capture` checks that.
-    w.write(|tx| {
-        tx.delete_pref(PrefKey::RouteBy).unwrap();
-    });
-    let t = w.capture("fix it");
-    assert_eq!(w.thought(t).route.unwrap().by, "local");
-}
-
-#[test]
-fn row_route_clear_holds_from_the_decision_and_records_how_it_was_routed() {
-    let mut w = World::new("since");
-    w.consents();
-    let id = w.asked(SPOKEN);
-    // The model took 3 s: its decision is held for 3 s from its answer, the
-    // moment it is shown (`DECIDED_HOLD`), however long the person's hold.
-    w.tick(3000);
-    let until = time(w.now + 3000);
-    let route = w.clear(BRIEF);
-    assert_eq!(
-        w.answers(id, route.clone()).unwrap(),
-        [Effect::Hold { thought: id, until }]
-    );
-    let t = w.thought(id);
-    assert_eq!(
-        (t.phase, t.brief.as_deref(), t.hold_until),
-        (Phase::Routed, Some(BRIEF), Some(until))
-    );
-    // What the model decided is kept, to go back to on the decision line.
-    let how = t.route.unwrap();
-    let decided = how.decided.clone().unwrap();
-    assert_eq!(
-        (decided.brief.as_deref(), decided.agent),
-        (Some(BRIEF), t.agent)
-    );
-    assert_eq!(
-        Routing {
-            decided: None,
-            ..how
-        },
-        by_model()
-    );
-    // An answer nobody waits for changes nothing.
-    assert!(matches!(
-        w.answers(id, route.clone()),
-        Err(Error::Ignored(Ignored::State))
-    ));
-    // However long the model took, the decided hold is there after it answered.
-    for took in [3001, 4000, 7000] {
-        let late = w.asked(SPOKEN);
-        w.tick(took);
-        let until = time(w.now + 3000);
-        assert_eq!(
-            w.answers(late, route.clone()).unwrap(),
-            [Effect::Hold {
-                thought: late,
-                until
-            }],
-            "after {took} ms"
-        );
-        assert_eq!(w.thought(late).hold_until, Some(until));
-    }
-    // A shorter hold is itself the time to read; with none, there is none.
-    for hold in [1, 0] {
-        w.set_hold(hold);
-        let late = w.asked(SPOKEN);
-        w.tick(7000);
-        let until = time(w.now + 1000 * u64::from(hold));
-        assert_eq!(
-            w.answers(late, route.clone()).unwrap(),
-            [Effect::Hold {
-                thought: late,
-                until
-            }]
-        );
-    }
-}
-
-#[test]
-fn rows_start_and_undo_act_at_once_while_a_late_route_is_there_to_read() {
-    let mut w = World::new("read");
-    w.consents();
-    let route = w.clear(BRIEF);
-    // Start: it launches now, with its brief, and the timer is cancelled.
-    let id = w.asked(SPOKEN);
-    w.tick(9000);
-    w.answers(id, route.clone()).unwrap();
-    w.tick(500);
-    let effects = w.ok(Event::Start {
-        thought: id,
-        attempt: AttemptId::mint(),
-    });
-    assert!(
-        matches!(effects.as_slice(), [Effect::Did(..), Effect::Unhold(held), Effect::Launch(l)]
-            if *held == id && l.prompt == BRIEF),
-        "{effects:?}"
-    );
-    // Undo: captured again, the timer cancelled, nothing launched; the
-    // timer that still fires finds no hold.
-    let id = w.asked(SPOKEN);
-    w.tick(9000);
-    w.answers(id, route.clone()).unwrap();
-    w.tick(500);
-    assert_eq!(
-        w.ok(Event::Stop { thought: id }),
-        [
-            Effect::Did(id, tasktap_core::placings::Did::Undone),
-            Effect::Unhold(id)
-        ]
-    );
-    let t = w.thought(id);
-    assert_eq!((t.phase, t.hold_until), (Phase::Captured, None));
-    w.tick(1500);
-    let ended = Event::HoldEnded {
-        thought: id,
-        attempt: AttemptId::mint(),
-    };
-    assert_eq!(w.ignored(ended), Ignored::State);
-    // Before the hold from the answer is over it has not ended.
-    let id = w.asked(SPOKEN);
-    w.tick(9000);
-    w.answers(id, route).unwrap();
-    w.tick(2999);
-    let early = Event::HoldEnded {
-        thought: id,
-        attempt: AttemptId::mint(),
-    };
-    assert_eq!(w.ignored(early), Ignored::State);
-    w.tick(1);
-    let effects = w.ok(Event::HoldEnded {
-        thought: id,
-        attempt: AttemptId::mint(),
-    });
-    assert!(
-        matches!(effects.as_slice(), [Effect::Did(..), Effect::Launch(_)]),
-        "{effects:?}"
-    );
-}
-
-/// A router question's choices carry what they are, a folder or a session
-/// and its id, beside their labels (design §6); no other question does.
-#[test]
-fn a_router_questions_choices_say_what_they_are() {
-    let mut w = World::new("places");
-    let (_, s) = w.running();
-    w.say(s, Said::Ready).unwrap();
-    let t = w.capture("and the docs");
-    let candidates = vec![
-        Candidate {
-            why: String::new(),
-            label: "The claude session in app".into(),
-            to: Destination::Session(s),
-        },
-        Candidate {
-            why: String::new(),
-            label: "app".into(),
-            to: Destination::New(w.project),
-        },
-    ];
-    let route = Route::Ambiguous {
-        prompt: "Where should this go?".into(),
-        candidates,
-        brief: None,
-    };
-    let effects = w.ok(Event::Routed {
-        thought: t,
-        route,
-        how: locally(None),
-        current: None,
-    });
-    let &[Effect::Notify(q)] = effects.as_slice() else {
-        panic!("{effects:?}")
-    };
-    let asked = w.question(q);
-    let choices = vec!["The claude session in app".into(), "app".into()];
-    assert_eq!(asked.kind, QuestionKind::Choice { choices });
-    assert_eq!(
-        asked.places,
-        Some(vec![Place::Session(s), Place::Project(w.project)])
-    );
-    // The answer is an index, as for any choice, and goes where its place says.
-    w.answer(q, Response::Choice { choice: 0 }).unwrap();
-    let th = w.thought(t);
-    assert_eq!((th.session_id, th.mode), (Some(s), Mode::Nudge));
-
-    // An agent's choice question has labels only.
-    w.say(s, Said::TurnStarted { prompt: None }).unwrap();
-    let session = w.session(s);
-    let agents = Question {
-        kind: QuestionKind::Choice {
-            choices: vec!["yes".into(), "no".into()],
-        },
-        ..question(&session, ReplyVia::Core)
-    };
-    let id = agents.id;
-    w.ok(ask(agents));
-    assert_eq!(w.question(id).places, None);
-}
-
-/// Every way a thought comes by its place, and every reason it waits for
-/// later (design §5, `placed`): the closed set, each from the event that
-/// decides it.
-#[test]
-fn row_placed_says_how_a_thought_came_by_its_place_or_why_it_waits() {
-    let mut w = World::new("placed");
-    let site = project("/work/site");
-    w.write(|tx| tx.insert_project(&site).unwrap());
-    let (_, s) = w.running();
-    w.say(s, Said::Ready).unwrap();
-    let (_, other) = w.running();
-    let app = Destination::New(w.project);
-    let placed = |w: &mut World, t| (w.thought(t).placed, w.thought(t).mode);
-    let clear = |to| Route::Clear {
-        said: None,
-        to,
-        brief: "Do it.".into(),
-    };
-    let ambiguous = || Route::Ambiguous {
-        prompt: "Where should this go?".into(),
-        candidates: vec![
-            Candidate {
-                why: String::new(),
-                label: "app".into(),
-                to: app,
-            },
-            Candidate {
-                why: String::new(),
-                label: "site".into(),
-                to: Destination::New(site.id),
-            },
-        ],
-        brief: None,
-    };
-    let answered = |w: &mut World, route, how, current| {
-        let t = w.capture("do it");
-        // Nothing is recorded while the router is still asked.
-        assert_eq!(w.thought(t).placed, None);
-        let effects = w.ok(Event::Routed {
-            thought: t,
-            route,
-            how,
-            current,
-        });
-        (t, effects)
-    };
-
-    // The person picked: at capture, later, and by typing in a session's terminal.
-    let t = ThoughtId::mint();
-    let picked = Capture {
-        project_id: Some(w.project),
-        ..capture(t, "fix the build")
-    };
-    w.ok(captured(picked));
-    assert_eq!(placed(&mut w, t), (Some(Placed::Picked), Mode::Ask));
-    let t = w.routed("and the docs");
-    assert_eq!(placed(&mut w, t), (Some(Placed::Picked), Mode::Ask));
-    let prompt = Some("by hand".to_string());
-    w.say(s, Said::TurnStarted { prompt }).unwrap();
-    let typed = w.session(s).thought_id.unwrap();
-    assert_eq!(w.thought(typed).placed, Some(Placed::Picked));
-    w.say(s, Said::TurnFinished { answer: None }).unwrap();
-
-    // The router found one place: the match on names, or a model.
-    let (t, _) = answered(&mut w, clear(app), locally(None), None);
-    assert_eq!(placed(&mut w, t), (Some(Placed::Name), Mode::Ask));
-    let (t, _) = answered(&mut w, clear(app), by_model(), None);
-    assert_eq!(placed(&mut w, t), (Some(Placed::Model), Mode::Ask));
-    // A model that failed left it to the match on names.
-    let fell_back = locally(Some("claude: it ended without an answer".into()));
-    let (t, _) = answered(&mut w, clear(app), fell_back, None);
-    assert_eq!(placed(&mut w, t), (Some(Placed::Name), Mode::Ask));
-
-    // It stays in the session it was captured in: a follow-up there,
-    // whoever answered; to any other session it was placed as above.
-    let here = Destination::Session(s);
-    for how in [locally(None), by_model()] {
-        let (t, _) = answered(&mut w, clear(here), how, Some(s));
-        assert_eq!(placed(&mut w, t), (Some(Placed::FollowUp), Mode::Nudge));
-    }
-    let (t, _) = answered(&mut w, clear(here), locally(None), None);
-    assert_eq!(placed(&mut w, t), (Some(Placed::Name), Mode::Nudge));
-    let (t, _) = answered(&mut w, clear(here), by_model(), Some(other));
-    assert_eq!(placed(&mut w, t), (Some(Placed::Model), Mode::Nudge));
-
-    // The router asked, and the person chose or declined. Until then
-    // nothing is recorded.
-    let question = |effects: Vec<Effect>| match effects.as_slice() {
-        &[Effect::Notify(q)] => q,
-        other => panic!("{other:?}"),
-    };
-    let (t, effects) = answered(&mut w, ambiguous(), by_model(), None);
-    assert_eq!(placed(&mut w, t), (None, Mode::Ask));
-    let choice = Response::Choice { choice: 1 };
-    w.answer(question(effects), choice).unwrap();
-    assert_eq!(placed(&mut w, t), (Some(Placed::Answer), Mode::Ask));
-    assert_eq!(w.thought(t).project_id, Some(site.id));
-    let (t, effects) = answered(&mut w, ambiguous(), locally(None), None);
-    w.answer(question(effects), Response::Deny).unwrap();
-    assert_eq!(placed(&mut w, t), (Some(Placed::KeptAnswer), Mode::Note));
-    // Picked while the question was open: the person's pick.
-    let (t, _) = answered(&mut w, ambiguous(), locally(None), None);
-    w.ok(Event::Pick {
-        thought: t,
-        to: app,
-    });
-    assert_eq!(placed(&mut w, t), (Some(Placed::Picked), Mode::Ask));
-
-    // For later: saved so by the person, or no place was found, by the
-    // match on names or by a model.
-    let t = ThoughtId::mint();
-    let note = Capture {
-        mode: Some(Mode::Note),
-        ..capture(t, "an idea")
-    };
-    assert_eq!(w.ok(captured(note)), NONE);
-    assert_eq!(placed(&mut w, t), (Some(Placed::Kept), Mode::Note));
-    let (t, _) = answered(&mut w, Route::Unknown, locally(None), None);
-    assert_eq!(placed(&mut w, t), (Some(Placed::KeptName), Mode::Note));
-    let (t, _) = answered(&mut w, Route::Unknown, by_model(), Some(s));
-    assert_eq!(placed(&mut w, t), (Some(Placed::KeptModel), Mode::Note));
-    // A place that went while the router answered is no place.
-    let nowhere = Destination::New(ProjectId::mint());
-    let (t, _) = answered(&mut w, clear(nowhere), by_model(), None);
-    assert_eq!(placed(&mut w, t), (Some(Placed::KeptModel), Mode::Note));
-    let (t, _) = answered(&mut w, clear(nowhere), locally(None), None);
-    assert_eq!(placed(&mut w, t), (Some(Placed::KeptName), Mode::Note));
-
-    // The last decision counts: an idea the person then sends somewhere
-    // is their pick, and Undo leaves the place and how it came about.
-    w.ok(Event::Pick {
-        thought: t,
-        to: app,
-    });
-    assert_eq!(placed(&mut w, t), (Some(Placed::Picked), Mode::Ask));
-    let (t, _) = answered(&mut w, clear(app), by_model(), None);
-    w.ok(Event::Stop { thought: t });
-    let th = w.thought(t);
-    assert_eq!(
-        (th.phase, th.placed, th.project_id),
-        (Phase::Captured, Some(Placed::Model), Some(w.project))
-    );
-}
-
-#[test]
-fn row_a_new_run_is_named_by_the_title_a_model_gave_the_work() {
-    let mut w = World::new("title");
-    let titled = Routing {
-        title: Some("Green build".into()),
-        ..by_model()
-    };
-    let start = |w: &mut World, id| {
-        let effects = w.ok(Event::Start {
-            thought: id,
-            attempt: AttemptId::mint(),
-        });
-        assert!(w.carry(&effects).is_empty());
-        w.thought(id).session_id.unwrap()
-    };
-    // A new run: its session has the title for a name.
-    let id = w.capture(SPOKEN);
-    let route = w.clear(BRIEF);
-    w.ok(Event::Routed {
-        thought: id,
-        route,
-        how: titled.clone(),
-        current: None,
-    });
-    let s = start(&mut w, id);
-    let session = w.session(s);
-    assert_eq!(
-        (session.name.as_deref(), session.named_at),
-        (Some("Green build"), Some(w.now()))
-    );
-    // A follow-up leaves its session's name as it is.
-    w.say(s, Said::Ready).unwrap();
-    let f = w.capture("uh, and now, well, run the tests too");
-    let route = Route::Clear {
-        said: None,
-        to: Destination::Session(s),
-        brief: "Run the tests too.".into(),
-    };
-    let follow = Routing {
-        title: Some("Run the tests".into()),
-        ..by_model()
-    };
-    w.ok(Event::Routed {
-        thought: f,
-        route,
-        how: follow,
-        current: None,
-    });
-    assert_eq!(start(&mut w, f), s);
-    assert_eq!(w.session(s).name.as_deref(), Some("Green build"));
-    // A run nobody gave a title has no name.
-    let plain = w.routed("fix the build");
-    let s = start(&mut w, plain);
-    assert_eq!(w.session(s).name, None);
-}
-
-#[test]
-fn row_stop_while_the_router_is_asked_stops_it_and_its_answer_no_longer_counts() {
-    let mut w = World::new("unask");
-    w.consents();
-    let id = w.asked(SPOKEN);
-    assert_eq!(w.ok(Event::Stop { thought: id }), [Effect::Unroute(id)]);
-    let t = w.thought(id);
-    let route = t.route.clone().unwrap();
-    assert_eq!(
-        (t.phase, route.pending, route.fallback.as_deref()),
-        (Phase::Captured, false, Some("it was undone"))
-    );
-    let route = w.clear(BRIEF);
-    assert!(matches!(
-        w.answers(id, route),
-        Err(Error::Ignored(Ignored::State))
-    ));
-    assert_eq!(w.thought(id).phase, Phase::Captured);
-    // It is plain data again: the person may edit or delete it.
-    assert!(w.read(|tx| state::plain(tx, &t).unwrap()));
-}
-
-#[test]
-fn rows_a_picked_thought_is_briefed_by_the_model_and_launches_once_both_are_in() {
-    let mut w = World::new("picked");
-    let to = Destination::New(w.project);
-    let pick = |w: &World, id, text: &str| {
-        captured(Capture {
-            project_id: Some(w.project),
-            ..capture(id, text)
-        })
-    };
-    // Without consent nobody is asked, however long the thought.
-    let plain = ThoughtId::mint();
-    let effects = w.ok(pick(&w, plain, SPOKEN));
-    assert!(
-        matches!(effects.as_slice(), [Effect::Hold { .. }]),
-        "{effects:?}"
-    );
-    w.consents();
-    // Short enough to go on as it is: nobody is asked either.
-    let short = ThoughtId::mint();
-    let effects = w.ok(pick(&w, short, "fix the build"));
-    assert!(
-        matches!(effects.as_slice(), [Effect::Hold { .. }]),
-        "{effects:?}"
-    );
-    assert_eq!(w.thought(short).route, None);
-    // A spoken one: routed at once to where the person said, and the model
-    // asked for the brief alone.
-    let id = ThoughtId::mint();
-    let until = time(w.now + 5000);
-    assert_eq!(
-        w.ok(pick(&w, id, SPOKEN)),
-        [
-            Effect::Route {
-                thought: id,
-                current: None,
-                view: None,
-                auto: false,
-                by: Some(consent()),
-                picked: Some(to),
-                taken: None,
-            },
-            Effect::Hold { thought: id, until }
-        ]
-    );
-    let t = w.thought(id);
-    assert_eq!(
-        (t.phase, t.project_id, t.brief),
-        (Phase::Routed, Some(w.project), None)
-    );
-    assert!(t.route.unwrap().pending);
-    // The hold ends first: nothing launches without the brief.
-    w.tick(5000);
-    let ended = Event::HoldEnded {
-        thought: id,
-        attempt: AttemptId::mint(),
-    };
-    assert_eq!(w.ignored(ended), Ignored::State);
-    // The brief arrives. The destination stays the person's, whatever the
-    // model named, and the hold, long over, goes on for the 2 s the brief
-    // is there to read.
-    w.tick(1000);
-    let elsewhere = Route::Clear {
-        said: None,
-        to: Destination::New(ProjectId::mint()),
-        brief: BRIEF.into(),
-    };
-    let until = time(w.now + 1000 * u64::from(READ_HOLD));
-    assert_eq!(
-        w.answers(id, elsewhere).unwrap(),
-        [Effect::Hold { thought: id, until }]
-    );
-    let t = w.thought(id);
-    assert_eq!(
-        (t.phase, t.project_id, t.brief.as_deref(), t.hold_until),
-        (Phase::Routed, Some(w.project), Some(BRIEF), Some(until))
-    );
-    assert_eq!(t.route, Some(by_model()));
-    let early = Event::HoldEnded {
-        thought: id,
-        attempt: AttemptId::mint(),
-    };
-    assert_eq!(w.ignored(early), Ignored::State);
-    w.tick(2000);
-    let attempt = AttemptId::mint();
-    let effects = w.ok(Event::HoldEnded {
-        thought: id,
-        attempt,
-    });
-    let [Effect::Launch(l)] = effects.as_slice() else {
-        panic!("{effects:?}")
-    };
-    // The agent gets the brief, and the person's own words with it.
-    assert_eq!(
-        (l.prompt.as_str(), l.words.as_deref()),
-        (BRIEF, Some(SPOKEN))
-    );
-    // The same attempt again starts nothing more.
-    let again = w.ok(Event::HoldEnded {
-        thought: id,
-        attempt,
-    });
-    assert!(matches!(again.as_slice(), [Effect::Repeat(_)]), "{again:?}");
-    // A brief that arrives with more of the hold left than it takes to
-    // read leaves the hold as it is.
-    let id = ThoughtId::mint();
-    let until = time(w.now + 5000);
-    w.ok(pick(&w, id, SPOKEN));
-    w.tick(2500);
-    let route = w.clear(BRIEF);
-    assert_eq!(
-        w.answers(id, route).unwrap(),
-        [Effect::Hold { thought: id, until }]
-    );
-    assert_eq!(w.thought(id).hold_until, Some(until));
-}
-
-#[test]
-fn row_start_by_hand_does_not_wait_for_the_brief() {
-    let mut w = World::new("impatient");
-    w.consents();
-    let id = ThoughtId::mint();
-    w.ok(captured(Capture {
-        project_id: Some(w.project),
-        ..capture(id, SPOKEN)
-    }));
-    let effects = w.ok(Event::Start {
-        thought: id,
-        attempt: AttemptId::mint(),
-    });
-    assert!(
-        matches!(effects.as_slice(), [Effect::Unroute(stopped), Effect::Unhold(_), Effect::Launch(l)]
-            if *stopped == id && l.prompt == SPOKEN && l.words.is_none()),
-        "{effects:?}"
-    );
-    let route = w.thought(id).route.unwrap();
-    assert_eq!(
-        (route.pending, route.fallback.as_deref()),
-        (false, Some("it was started before its brief arrived"))
-    );
-    // The brief that arrives late changes nothing.
-    let route = w.clear(BRIEF);
-    assert!(matches!(
-        w.answers(id, route),
-        Err(Error::Ignored(Ignored::State))
-    ));
-}
-
-#[test]
-fn row_route_ambiguous_keeps_the_models_brief_for_where_the_person_sends_it() {
-    let mut w = World::new("ambiguous-brief");
-    w.consents();
-    let id = w.asked(SPOKEN);
-    let to = Destination::New(w.project);
-    let choice = |label: &str| Candidate {
-        why: String::new(),
-        label: label.into(),
-        to,
-    };
-    let route = Route::Ambiguous {
-        prompt: "Where should this go?".into(),
-        candidates: vec![choice("app"), choice("the other app")],
-        brief: Some(BRIEF.into()),
-    };
-    let effects = w.answers(id, route).unwrap();
-    let &[Effect::Notify(q)] = effects.as_slice() else {
-        panic!("{effects:?}")
-    };
-    // The brief is there to read while the question is open.
-    let t = w.thought(id);
-    assert_eq!(
-        (t.phase, t.status, t.brief.as_deref()),
-        (Phase::Captured, Status::NeedsYou, Some(BRIEF))
-    );
-    assert_eq!(t.route, Some(by_model()));
-    // The answer routes it, and nobody is asked for a brief again.
-    let effects = w.answer(q, Response::Choice { choice: 1 }).unwrap();
-    assert!(effects.iter().any(|e| matches!(e, Effect::Hold { .. })));
-    assert!(!effects.iter().any(|e| matches!(e, Effect::Route { .. })));
-    let t = w.thought(id);
-    assert_eq!((t.phase, t.brief.as_deref()), (Phase::Routed, Some(BRIEF)));
-    assert_eq!(t.route, Some(by_model()));
-}
-
-#[test]
-fn row_a_destination_that_went_while_the_router_was_asked_leaves_an_idea() {
-    let mut w = World::new("gone");
-    w.consents();
-    let id = w.asked(SPOKEN);
-    let gone = Route::Clear {
-        said: None,
-        to: Destination::New(ProjectId::mint()),
-        brief: BRIEF.into(),
-    };
-    assert_eq!(w.answers(id, gone).unwrap(), NONE);
-    let t = w.thought(id);
-    assert_eq!((t.phase, t.mode), (Phase::Captured, Mode::Note));
-    let route = t.route.unwrap();
-    assert_eq!(
-        (route.pending, route.fallback.as_deref()),
-        (false, Some("the folder or session it found is gone"))
-    );
-}
-
-#[test]
-fn the_persons_words_go_with_a_brief_unless_it_says_the_same() {
-    let mut w = World::new("words");
-    let launched = |w: &mut World, text: &str, brief: &str| {
-        let id = w.capture(text);
-        let route = w.clear(brief);
-        w.answers(id, route).unwrap();
-        let effects = w.ok(Event::Start {
-            thought: id,
-            attempt: AttemptId::mint(),
-        });
-        let launch = effects.into_iter().find_map(|e| match e {
-            Effect::Launch(l) => Some((l.prompt, l.words)),
-            _ => None,
-        });
-        launch.expect("it launches")
-    };
-    // A brief in other words: both go, the brief first.
-    assert_eq!(
-        launched(&mut w, "um, fix the build", "Fix the build."),
-        ("Fix the build.".into(), Some("um, fix the build".into()))
-    );
-    // The same words, whatever the case and the punctuation: the person's
-    // own, once.
-    assert_eq!(
-        launched(&mut w, "fix the build", "Fix the build."),
-        ("fix the build".into(), None)
-    );
-    // A follow-up is typed the same way.
-    let (_, s) = w.turn();
-    let finished = Said::TurnFinished {
-        answer: Some("Built.".into()),
-    };
-    w.say(s, finished).unwrap();
-    let f = w.capture("uh, and now, well, run the tests too");
-    let route = Route::Clear {
-        said: None,
-        to: Destination::Session(s),
-        brief: "Run the tests too.".into(),
-    };
-    w.answers(f, route).unwrap();
-    let effects = w.ok(Event::Start {
-        thought: f,
-        attempt: AttemptId::mint(),
-    });
-    let deliver = effects.into_iter().find_map(|e| match e {
-        Effect::Deliver(d) => Some((d.text, d.words)),
-        _ => None,
-    });
-    assert_eq!(
-        deliver,
-        Some((
-            "Run the tests too.".into(),
-            Some("uh, and now, well, run the tests too".into())
-        ))
-    );
-}
-
-#[test]
-fn a_restart_between_the_routers_answer_and_the_launch_runs_nothing_again() {
-    let mut w = World::new("route-crash");
-    w.consents();
-    let id = w.asked(SPOKEN);
-    let route = w.clear(BRIEF);
-    w.answers(id, route.clone()).unwrap();
-    w.tick(6000);
-    w.reopen();
-    // Routed, with its brief, and no hold: it waits for the person.
-    let t = w.thought(id);
-    assert_eq!(
-        (t.phase, t.hold_until, t.brief.as_deref()),
-        (Phase::Routed, None, Some(BRIEF))
-    );
-    // The timer went with the core; one that still fired finds no hold,
-    // and the router's answer is not taken a second time.
-    let ended = Event::HoldEnded {
-        thought: id,
-        attempt: AttemptId::mint(),
-    };
-    assert_eq!(w.ignored(ended), Ignored::State);
-    assert!(matches!(
-        w.answers(id, route.clone()),
-        Err(Error::Ignored(Ignored::State))
-    ));
-    // The person starts it, once.
-    let attempt = AttemptId::mint();
-    let start = Event::Start {
-        thought: id,
-        attempt,
-    };
-    let effects = w.ok(start.clone());
-    assert!(
-        matches!(
-            effects.as_slice(),
-            [Effect::Unwaits(_), Effect::Did(..), Effect::Launch(_)]
-        ),
-        "{effects:?}"
-    );
-    let again = w.ok(start);
-    assert!(matches!(again.as_slice(), [Effect::Repeat(_)]), "{again:?}");
-
-    // A restart while the router was asked: nobody is asked again, and the
-    // answer that was under way does not count.
-    let asked = w.asked(SPOKEN);
-    w.reopen();
-    let t = w.thought(asked);
-    let how = t.route.unwrap();
-    assert_eq!(
-        (t.phase, how.pending, how.fallback.as_deref()),
-        (
-            Phase::Captured,
-            false,
-            Some("Tasktap stopped while it was asked")
-        )
-    );
-    assert!(matches!(
-        w.answers(asked, route),
-        Err(Error::Ignored(Ignored::State))
-    ));
-}
-
 // Dictations (design §8, "Speech"): the rows of its table, on the pure
 // function. What moves audio, time and the speech service around them is
 // proven through the binary in `tests/speech.rs`.
@@ -4513,6 +3003,7 @@ mod dictations {
 
     fn thought() -> DictationTarget {
         DictationTarget::Thought(Box::new(Capture {
+            local_server: None,
             card_id: None,
             id: ThoughtId::mint(),
             text: String::new(),
@@ -5087,229 +3578,5 @@ mod dictations {
                 assert_eq!(all[..2], before[..2], "{what}");
             }
         }
-    }
-}
-
-/// A held task is checked again as it starts (the review of smart placing,
-/// 2026-11-22): a project closed meanwhile, or a session whose agent asks,
-/// starts nothing and the person is asked, told why. Placing never answers
-/// an agent's question by itself (the third round): nothing is typed or
-/// sent, also where the agent's question takes free words; there the
-/// question offers to answer it with the task's words, on the person's key.
-#[test]
-fn a_held_task_is_checked_again_as_it_starts() {
-    let mut w = World::new("recheck");
-    let project = w.project;
-    let question_of = |w: &mut World, t: ThoughtId| {
-        w.read(|tx| {
-            let open = tx.open_questions().unwrap();
-            open.into_iter().find(|q| q.thought_id == Some(t)).unwrap()
-        })
-    };
-    let launched = |effects: &[Effect]| {
-        effects.iter().any(|e| {
-            matches!(
-                e,
-                Effect::Launch(_) | Effect::Deliver(_) | Effect::Answer(_)
-            )
-        })
-    };
-    // The project was closed during the hold.
-    let t = w.routed("fix the build");
-    let name = w.read(|tx| tx.project(project).unwrap().unwrap().name);
-    w.write(|tx| {
-        let mut p = tx.project(project).unwrap().unwrap();
-        p.open = false;
-        tx.update_project(&p).unwrap();
-    });
-    let effects = w.ok(Event::Start {
-        thought: t,
-        attempt: AttemptId::mint(),
-    });
-    assert!(!launched(&effects), "{effects:?}");
-    assert_eq!(w.thought(t).status, Status::NeedsYou);
-    let q = question_of(&mut w, t);
-    assert_eq!(
-        q.prompt,
-        format!("{name} was closed. Which project is this task for?")
-    );
-    w.write(|tx| {
-        let mut p = tx.project(project).unwrap().unwrap();
-        p.open = true;
-        tx.update_project(&p).unwrap();
-    });
-    // A follow-up to a session whose agent asks, in its terminal, through
-    // the core, or for a permission: nothing is typed, sent or denied; the
-    // person is asked, the agent's question named, a new run in that
-    // project standing for the session. Only the agent's own question that
-    // takes free words is offered an answer in the task's words.
-    // (how it is answered, who asks, of what kind, whether the words may
-    // answer it): a yes or no, as OpenCode's yes-or-no form, takes no words.
-    let yes_or_no = QuestionKind::Confirm;
-    for (via, source, kind, offered) in [
-        (
-            ReplyVia::Terminal,
-            QuestionSource::Agent,
-            QuestionKind::Text,
-            false,
-        ),
-        (
-            ReplyVia::Core,
-            QuestionSource::Permission,
-            yes_or_no.clone(),
-            false,
-        ),
-        (ReplyVia::Core, QuestionSource::Agent, yes_or_no, false),
-        (
-            ReplyVia::Core,
-            QuestionSource::Agent,
-            QuestionKind::Text,
-            true,
-        ),
-    ] {
-        let (_, s) = w.turn();
-        let q = Question {
-            source,
-            kind,
-            ..question(&w.session(s), via)
-        };
-        let asked = q.id;
-        w.ok(ask(q));
-        let f = w.capture("yes, and the docs too");
-        w.ok(Event::Pick {
-            thought: f,
-            to: Destination::Session(s),
-        });
-        let effects = w.ok(Event::Start {
-            thought: f,
-            attempt: AttemptId::mint(),
-        });
-        assert!(!launched(&effects), "{via:?} {source:?}: {effects:?}");
-        let agents = w.read(|tx| tx.question(asked).unwrap().unwrap());
-        assert_eq!(agents.state, QuestionState::Open, "{via:?} {source:?}");
-        let q = question_of(&mut w, f);
-        assert!(q.prompt.contains("asks “Deploy?” first"), "{}", q.prompt);
-        let places = q.places.clone().unwrap_or_default();
-        assert_eq!(
-            places.first(),
-            Some(&tasktap_proto::Place::Project(project))
-        );
-        assert!(!places.contains(&tasktap_proto::Place::Session(s)));
-        assert_eq!(q.answers, offered.then_some(asked), "{via:?} {source:?}");
-        if !offered {
-            // Nothing answers it from the task's question.
-            let refused = w.answer(q.id, Response::Affirm);
-            assert!(refused.is_err(), "{refused:?}");
-            continue;
-        }
-        // Its key: the task's words go to the agent's question as a reply in
-        // the person's own words, and the task is done with that.
-        let effects = w.answer(q.id, Response::Affirm).unwrap();
-        assert!(effects.contains(&Effect::Answer(asked)), "{effects:?}");
-        let answered = w.read(|tx| tx.question(asked).unwrap().unwrap());
-        assert_eq!(answered.state, QuestionState::Answered);
-        assert_eq!(
-            answered.answer.map(|a| a.response),
-            Some(Response::Text {
-                text: "yes, and the docs too".into()
-            })
-        );
-        assert_eq!(w.thought(f).phase, Phase::Done);
-        // Where the agent could not take them after all, the task is not
-        // done: it is asked about again, told so, the session's project
-        // offered for a new run, and no answer in its words again.
-        w.tick(1000);
-        w.ok(Event::Undelivered { question: asked });
-        let th = w.thought(f);
-        assert_eq!((th.phase, th.status), (Phase::Captured, Status::NeedsYou));
-        let q = question_of(&mut w, f);
-        let name = tasktap_core::agents::find(&w.session(s).agent)
-            .unwrap()
-            .name();
-        assert_eq!(
-            q.prompt,
-            format!("{name} could not take these words. Which project is this task for?")
-        );
-        assert_eq!(q.answers, None);
-        let places = q.places.unwrap_or_default();
-        assert_eq!(
-            places.first(),
-            Some(&tasktap_proto::Place::Project(project))
-        );
-    }
-}
-
-/// A task a model placed and that could not start there goes back to its
-/// question with the person's own words and the agent they chose, as the
-/// decision line's other key gives them (the review's third round): for an
-/// answer there, the Scratchpad and another project alike.
-#[test]
-fn sent_back_to_its_question_a_task_gets_the_persons_words_and_agent_back() {
-    let mut w = World::new("sent-back");
-    let here = w.project;
-    let (_, s) = w.turn();
-    w.consents();
-    // The session's agent is not the one the person chose for the task.
-    w.write(|tx| {
-        let mut x = tx.session(s).unwrap().unwrap();
-        x.agent = "codex".into();
-        tx.update_session(&x).unwrap();
-    });
-    let pad = Project {
-        kind: ProjectKind::Scratch,
-        ..project("/scratch")
-    };
-    let scratch = pad.id;
-    w.write(|tx| tx.insert_project(&pad).unwrap());
-    // An answer on the question (its first place, a new run where the
-    // session was), or a place picked there: the Scratchpad, another project.
-    let ways = [
-        ("an answer", None),
-        ("the Scratchpad", Some(scratch)),
-        ("another project", Some(here)),
-    ];
-    for (how, picked) in ways {
-        let t = w.asked("and the docs");
-        let to = Destination::Session(s);
-        let route = Route::Clear {
-            said: None,
-            to,
-            brief: BRIEF.into(),
-        };
-        w.answers(t, route).unwrap();
-        assert_eq!(w.thought(t).agent.as_deref(), Some("codex"));
-        // Its agent asks as it starts: back to the question.
-        let asked = question(&w.session(s), ReplyVia::Terminal);
-        w.ok(ask(asked));
-        let effects = w.ok(Event::Start {
-            thought: t,
-            attempt: AttemptId::mint(),
-        });
-        assert!(!effects.iter().any(|e| matches!(e, Effect::Deliver(_))));
-        let q = w.read(|tx| {
-            let open = tx.open_questions().unwrap();
-            open.into_iter().find(|q| q.thought_id == Some(t)).unwrap()
-        });
-        match picked {
-            None => drop(w.answer(q.id, Response::Choice { choice: 0 }).unwrap()),
-            Some(p) => drop(w.ok(Event::Pick {
-                thought: t,
-                to: Destination::New(p),
-            })),
-        }
-        let th = w.thought(t);
-        assert_eq!(th.phase, Phase::Routed, "{how}");
-        assert_eq!(
-            (th.agent.as_deref(), th.brief.as_deref()),
-            (Some(AGENT), Some("and the docs")),
-            "{how}"
-        );
-        // The agent's question is the session's own to answer.
-        w.write(|tx| {
-            for q in tx.open_questions().unwrap() {
-                tx.set_question_state(q.id, QuestionState::Withdrawn)
-                    .unwrap();
-            }
-        });
     }
 }

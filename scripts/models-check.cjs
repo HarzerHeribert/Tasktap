@@ -34,6 +34,7 @@ async function check() {
         await page.locator('.cap-agent').first().click();
         const option = 'button[data-agent="' + agent + '"]' + (local ? '[data-model]' : ':not([data-model])');
         await page.locator(option).first().click();
+        assert.equal(await page.locator('.cap-agent').first().getAttribute('data-agent'), agent);
         const field = page.locator('#capture-input');
         const text = local ? 'Reply with exactly the word MARIGOLD. Do not use tools.' : 'Describe the next tide';
         const previous = await page.evaluate(() => window.__fake.sent?.id);
@@ -41,7 +42,8 @@ async function check() {
         await field.press('Enter');
         await page.waitForFunction(id => window.__fake.sent && window.__fake.sent.id !== id, previous);
         const sent = await page.evaluate(() => window.__fake.sent);
-        assert.equal(sent.agent, agent);
+        // The ordinary default is implicit in a capture. Every local selection names its agent.
+        if (local || sent.agent !== undefined) assert.equal(sent.agent, agent);
         assert.equal(sent.local_server, local ? address : undefined);
         assert.equal(sent.text,text);
         if (local) { assert.equal(sent.model,model); samples[agent] = sent; }

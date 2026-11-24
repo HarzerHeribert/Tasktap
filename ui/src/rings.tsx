@@ -70,7 +70,7 @@ export function open(on: boolean) {
 
 function pick(id: string,local?:ReturnType<typeof localChoice>) {
   cap.local=local;
-  cap.agent = id;
+  cap.agent = !local && id === agent()?.id ? undefined : id;
   // The core asks an agent once in its life whether it is signed in: picking it is that moment.
   if (!local) void call('agents.detect', { agents: [id], unchecked: true }).catch(() => {});
   open(false);

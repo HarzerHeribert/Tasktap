@@ -10,7 +10,7 @@ import { effectsOf } from './motion/motion.tsx';
 
 import { AGENT_KEY, AgentControl, AgentList, chosen, open as openAgents } from './rings.tsx';
 import { WEIGHT_KEY, WeightControl, WeightList, open as openWeights, shows as weighs } from './weights.tsx';
-import { cancel, control, end, follow, mine, place, setAim, talk, voiced } from './speech/record.ts';
+import { cancel, control, end, follow, mine, needs, place, setAim, talk, voiced } from './speech/record.ts';
 import { Brand, I, Key, Level, Mark, madeAt } from './ui.tsx';
 import { call, core, coreIn, fail, focus, page, placeArgs, pref, projectName, projects, records, redraw, sentence, sessionName } from './page.ts';
 import { clock } from './way.ts';
@@ -286,6 +286,13 @@ function Failed({ d }: { d: Dictation }) {
 }
 
 export function Capture({ raised = false, asks = false, weights = false, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean }) {
+  // Removing the placing receipt leaves voice setup with the Composer that owns the microphone.
+  useEffect(() => {
+    if (talk.said === 'service' && hooks.speech) {
+      talk.said = '';
+      hooks.speech();
+    }
+  });
   const w=where(),later=w==='later',session=undefined;
   const chip={name:later?'For later':projectName(w),mark:(later?'later':'folder') as Icon};
   const has=!!cap.draft.trim(),busy=!has&&cap.sending>0;
@@ -438,6 +445,8 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
         )}
       </div>
       {related && <button class="btn" type="button" onClick={e=>void send(e,hooks,related.id)}>Send to {related.name ?? sessionName(related.id)}</button>}
+      {talk.said && (talk.said !== 'service' || !hooks.speech) &&
+        <p role="alert">{talk.said === 'service' ? needs() : talk.said}</p>}
       {cap.refused && <p role="alert">{cap.refused}</p>}
       {d?.phase==='failed' && <Failed d={d}/>}
         </form>

@@ -4,7 +4,7 @@
 #   - a core ten seconds slow to start: quitting while it starts leaves nothing running (a launch of its own, first),
 #     and the window does not wait for it (the main launch, whose page has the core once it is there);
 #   - the core starting and the host reaching it over its pipe, the workspace page running and having the core's
-#     records through the bridge, the first start's welcome coming by itself, its four steps walked and Escape leaving
+#     records through the bridge, the first start's welcome coming by itself, its three steps walked and Escape leaving
 #     it for Home with Finish setup, a
 #     folder becoming a workspace, a terminal with the system's shell answering what is typed into it; closing a
 #     terminal: a program running in it named in the sheet that asks, an idle shell closed without a question;
@@ -194,24 +194,24 @@ try {
     if ($page -eq 'object') {
         if (Has "String(__ws.records.prefs !== undefined && __ws.records.projects !== undefined)" 'true' 6) { Pass 'the page has the core''s records through the bridge' } else { Fail "the page has the core's records (it said: $last)" }
         # First start (ui/src/workspace/welcome.tsx), as smoke.sh tries it: with no agent's history to offer, the welcome
-        # comes by itself in place of Home, one step in view (the projects, the agents, who finds the project for a
-        # task, talking instead of typing), each of which can be skipped; after the last, Home shows with "Finish
+        # comes by itself in place of Home, one step in view (the projects, the agents and
+        # talking instead of typing), each of which can be skipped; after the last, Home shows with "Finish
         # setup" under the Composer, which comes back to a step left open; Escape leaves the welcome for Home, the
         # keyboard in the Composer. (Compared in the page: what the app prints is read here in the console's code page.)
         $stepnow = "(w => w ? w.querySelector('.wc-m').getAttribute('aria-label') + '|' + w.querySelector('h1').childNodes[0].textContent : 'none')(document.querySelector('.welcome .wc'))"
-        $firstStep = "(w => w ? w.querySelector('.wc-m').getAttribute('aria-label') + ' ' + /^(Your projects|No projects found)/.test(w.querySelector('h1').textContent) + ' ' + !document.querySelector('.home:not(.row)') + ' ' + String(__ws.ui.sheet) + ' ' + __ws.records.prefs.get('setup_hidden')?.value : 'none')(document.querySelector('.welcome .wc'))"
-        if (Has $firstStep 'Step 1 of 4 true true null false' 10) {
+        $firstStep = "(w => w ? w.querySelector('.wc-m').getAttribute('aria-label') + ' ' + /^Open a project/.test(w.querySelector('h1').textContent) + ' ' + !document.querySelector('.home:not(.row)') + ' ' + String(__ws.ui.sheet) + ' ' + __ws.records.prefs.get('setup_hidden')?.value : 'none')(document.querySelector('.welcome .wc'))"
+        if (Has $firstStep 'Step 1 of 3 true true null false' 10) {
             Pass 'with no agent''s history, the first start shows the welcome by itself in place of Home: its first step, the projects, no sheet over it, and that the first start was seen is written down'
         } else { Fail 'the first start''s welcome' "it said: $last" }
         $walked = $true
-        foreach ($want in 'Step 2 of 4|Your agents', 'Step 3 of 4|Let Tasktap find the project for each task', 'Step 4 of 4|Talk instead of typing') {
+        foreach ($want in 'Step 2 of 3|Your agents', 'Step 3 of 3|Talk instead of typing') {
             $null = Js "(document.querySelector('.welcome .wc-skip')?.click(), 1)"
-            if (-not (Has $stepnow $want 5)) { $walked = $false; Fail 'the welcome''s four steps are walked' "it did not reach $want; it said: $last"; break }
+            if (-not (Has $stepnow $want 5)) { $walked = $false; Fail 'the welcome''s three steps are walked' "it did not reach $want; it said: $last"; break }
         }
         if ($walked) {
             $null = Js "(document.querySelector('.welcome .wc-skip')?.click(), 1)"
             if (Has "String(!document.querySelector('.welcome')) + ' ' + document.querySelector('.home .finish')?.textContent" 'true Finish setup' 5) {
-                Pass 'the welcome''s four steps are walked, the agents, who finds the project and talking instead of typing, and after the last Home shows with Finish setup'
+                Pass 'the welcome''s three steps are walked, projects, agents and voice, and after the last Home shows with Finish setup'
             } else { Fail 'Home shows Finish setup after the welcome''s last step' "it said: $last" }
         }
         $null = Js "(document.querySelector('.home .finish')?.click(), 1)"
@@ -221,13 +221,12 @@ try {
             Pass 'Finish setup brings the welcome back at a step still open, and Escape leaves it for Home: the keyboard in the Composer, Finish setup still under it'
         } else { Fail 'Escape leaves the welcome for Home' "it said: $last" }
         $metal = "(k => /linear-gradient/.test(getComputedStyle(k).backgroundImage) && getComputedStyle(k).color === 'rgb(13, 13, 14)')(document.querySelector('.home .cap-row .key'))"
-        $composed = "String([...document.querySelectorAll('#dest-chip > b, #dest-chip > span')].map(e => e.textContent).join(' ') === 'Auto' && $metal && (b => b.textContent === 'Start' && b.disabled)(document.querySelector('.home .cap-row .key')) && !document.querySelector('.hx.first > :not(.capture, .finish, .cols)'))"
+        $composed = "String([...document.querySelectorAll('#dest-chip > b, #dest-chip > span')].map(e => e.textContent).join(' ') === 'For later' && $metal && (b => b.textContent === 'Save for later' && b.disabled)(document.querySelector('.home .cap-row .key')) && !document.querySelector('.hx.first > :not(.capture, .finish, .cols)'))"
         if ((Has "String(!__ws.ui.sheet && !!document.querySelector('.home .finish'))" 'true' 5) -and "$(Js $composed 2)" -eq 'true') {
-            Pass 'after the welcome, Home is the Composer, its place saying Auto, its key the metal key that Return starts with, and Finish setup under it with nothing else'
+            Pass 'after the welcome, Home is the Composer, its place saying For later, its key the metal key that Return starts with, and Finish setup under it with nothing else'
         } else { Fail 'Home after the first start''s welcome' "no sheet, Finish setup on Home: $last; the rest: $(Js $composed 2); under the Composer: $(Js (Text '.home .hx') 2)" }
         # A core built with its fixtures detects its agents when asked, as a normal one does at start.
         Call 'put' '{"c":"prefs","id":"agent","patch":"fixture"}'
-        Call 'put' '{"c":"prefs","id":"hold","patch":2}'
         Call 'agents.detect' '{}'
         # A folder as a workspace, and in it a terminal with the system's shell, typed into.
         $null = Js "(__ws.call('project.add', { id: __ws.uuid7(), folder: '$(Js-Path "$tmp\project")' }), 1)"
@@ -269,13 +268,13 @@ try {
     }
 
     if ($project) {
-        # ——— A thought, end to end. Typed on Home and sent: with one folder open it goes there, and starts after its hold.
+        # ——— A thought, end to end. Typed on Home and sent: the selected project stays the destination when returning Home.
         $field = "document.querySelector('.home #capture-input')"
         $null = Js "(__ws.show('home'), 1)"
         if (-not (Has "String(!!$field)" 'true' 5)) { Fail 'Home shows its field' }
         $null = Js "($field.focus(), document.execCommand('selectAll'), document.execCommand('insertText', false, 'Hello from the smoke'), 1)"
         Send 'key workspace Enter'
-        if (Has (Thought 'Hello from the smoke' 'phase') 'working' 20) { Pass 'a thought typed on Home and sent is placed in the open folder and starts after its hold' } else { Fail 'a thought typed on Home is placed and starts' "its phase: $last; the field: $(Js "$field.value" 2); under it: $(Js (Text '.home .cap-said') 2)" }
+        if (Has (Thought 'Hello from the smoke' 'phase') 'working' 20) { Pass 'a thought typed on Home starts in its selected project' } else { Fail 'a thought typed on Home starts in its project' "its phase: $last; the field: $(Js "$field.value" 2); under it: $(Js (Text '.home .cap-said') 2)" }
         $session = Js "[...__ws.records.thoughts.values()].find(t => t.text === 'Hello from the smoke')?.session_id ?? ''" 2
         $null = Has "String(__ws.focusSession('$session'))" 'true' 10
         if (Has '__ws.text()' 'fixture-agent' 10) { Pass 'the fixture agent runs in a terminal of the workspace, which shows it' } else { Fail 'the agent''s terminal shows' (Js '__ws.text()' 2) }

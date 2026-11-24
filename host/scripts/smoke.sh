@@ -2,16 +2,14 @@
 # host/scripts/smoke.sh: builds Tasktap with a core that has the fixture agent, runs it on a
 # temporary data folder and drives it through its debug channel: a core ten seconds slow to start (the window shown
 # before it is there, and a quit while it starts leaving nothing running), the notch (a thought saved for
-# later before any folder is open and sent to one, capture, Undo, a run, a trust prompt, a question,
+# later before any folder is open and sent to one, capture, a run, a trust prompt, a question,
 # affirm, the result; where Tasktap shows itself: the notch put away while the window is in front, a question in
 # the strip, Needs you or a line in the title bar, the capture key and the answer keys by the rule, the notch that folds
 # untouched or at a click elsewhere, the notification over a full-screen app), Home (first run, the agents' rings, the question in full, the Folds, Earlier,
 # For later), the sidebar's slide, scrolling without bars, and the workspace (a run's
 # terminal, a question in its pane's strip, a shell typed into, splits, a moved tab, a divider,
 # the sheets, Keep running in background and restore, Stop, text size, Keep and Discard of a run
-# that worked in its own copy of the project, placing by a model: offered, allowed, a thought placed and
-# briefed by the core's fixture router, Undo during its hold, a task the router is torn about waiting on its line for a key, the question
-# asked when the model fails; voice: a speech service allowed, a thought spoken, words spoken into a field
+# that worked in its own copy of the project, Models and switching project by name; voice: a speech service allowed, a thought spoken, words spoken into a field
 # and into a question's reply, a failure and cancel, with a tone made in the page in place of a microphone
 # and a speech service of the check's own on this machine; a ring picked for one thought, a spoken thought ended as
 # words, what the host opens and refuses to (with an opener of the check's own: nothing is opened on this Mac), links in
@@ -294,7 +292,7 @@ until_has workspace "eval __ws.ui.view + ' ' + !!document.querySelector('.welcom
   && for _ in $(seq 1 100); do grep -q '"event":"window"' "$log" && break; sleep 0.1; done && grep -q '"event":"window"' "$log" \
   && pass "the workspace window opens at launch, on the welcome, once its page has drawn" || fail "the workspace window opens"
 # A core built with its fixtures lists its agents when asked, as a normal one does at start, and runs their commands then.
-send 'call put {"c":"prefs","id":"agent","patch":"fixture"}' 'call put {"c":"prefs","id":"hold","patch":2}' 'call agents.detect {}'
+send 'call put {"c":"prefs","id":"agent","patch":"fixture"}' 'call agents.detect {}'
 # Every agent on this Mac answers in its own time, and one asks its servers first: what follows waits for them all,
 # since their rows redraw the pages, which is no rest.
 for _ in $(seq 1 100); do grep -q '"name":"agents.detect"' "$log" && break; sleep 0.1; done
@@ -305,21 +303,21 @@ shot collapsed-idle
 shot home workspace
 # First start (ui/src/workspace/welcome.tsx): with no agent's history to offer (the app is given empty folders for Claude
 # Code's and Codex's, so this is the same on every machine), the welcome comes by itself in place of Home, one step in
-# view: the projects, the agents, who finds the project for a task, talking instead of typing. Each can be skipped; after
+# view: opening a project, choosing agents and setting up voice. Each can be skipped; after
 # the last Home shows, with "Finish setup" under the Composer, which comes back to the first step left open; Escape
 # leaves the welcome for Home, the keyboard in the Composer.
 welcome="document.querySelector('.welcome .wc')"
 stepnow="eval (w => w ? w.querySelector('.wc-m').getAttribute('aria-label') + '|' + w.querySelector('h1').childNodes[0].textContent : 'none')($welcome)"
-until_has workspace "eval (w => w ? w.querySelector('.wc-m').getAttribute('aria-label') + ' ' + /^(Your projects|No projects found)/.test(w.querySelector('h1').textContent) + ' ' + !document.querySelector('.home:not(.row)') + ' ' + String(__ws.ui.sheet) + ' ' + __ws.records.prefs.get('setup_hidden')?.value : 'none')($welcome)" 10 "Step 1 of 4 true true null false" \
+until_has workspace "eval (w => w ? w.querySelector('.wc-m').getAttribute('aria-label') + ' ' + /^Open a project/.test(w.querySelector('h1').textContent) + ' ' + !document.querySelector('.home:not(.row)') + ' ' + String(__ws.ui.sheet) + ' ' + __ws.records.prefs.get('setup_hidden')?.value : 'none')($welcome)" 10 "Step 1 of 3 true true null false" \
   && pass "with no agent's history, the first start shows the welcome by itself in place of Home: its first step, the projects, no sheet over it, and that the first start was seen is written down" || fail "the first start's welcome" "$(ask workspace "$stepnow")"
 walked=yes
-for want in "Step 2 of 4|Your agents" "Step 3 of 4|Let Tasktap find the project for each task" "Step 4 of 4|Talk instead of typing"; do
+for want in "Step 2 of 3|Your agents" "Step 3 of 3|Talk instead of typing"; do
   js workspace "(document.querySelector('.welcome .wc-skip').click(), 1)" >/dev/null
   until_has workspace "$stepnow" 5 "$want" || { walked="it did not reach: $want"; break; }
 done
 [ "$walked" = yes ] && js workspace "(document.querySelector('.welcome .wc-skip').click(), 1)" >/dev/null \
   && until_has workspace "eval String(!document.querySelector('.welcome')) + ' ' + document.querySelector('.home .finish')?.textContent" 5 "true Finish setup" \
-  && pass "the welcome's four steps are walked, the agents, who finds the project and talking instead of typing, and after the last Home shows with Finish setup" || fail "walking the welcome" "$walked"
+  && pass "the welcome shows projects, agents and voice, and after the last Home shows with Finish setup" || fail "walking the welcome" "$walked"
 js workspace "(document.querySelector('.home .finish')?.click(), 1)" >/dev/null
 until_has workspace "eval String(!!document.querySelector('.welcome .wc')) + ' ' + String(!document.querySelector('.home:not(.row)'))" 5 "true true" \
   && js workspace "(document.querySelector('.welcome .wc').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), 1)" >/dev/null \
@@ -328,11 +326,11 @@ until_has workspace "eval String(!!document.querySelector('.welcome .wc')) + ' '
 edges="((c, f, h, x, s) => [Math.abs(c.left + c.width / 2 - (x.left + x.width / 2)) < 1 && Math.abs(x.left - Math.max((innerWidth - x.width) / 2, s + 36)) < 1, Math.abs(f.left + f.width / 2 - (c.left + c.width / 2)) < 2 && f.top >= c.bottom - 1, c.top + c.height / 2 < h.top + h.height / 2 && c.top > h.top + h.height * 0.2].join(' '))(document.querySelector('.home .cap').getBoundingClientRect(), document.querySelector('.home .finish').getBoundingClientRect(), document.querySelector('#main').getBoundingClientRect(), document.querySelector('.hx').getBoundingClientRect(), document.querySelector('.side')?.getBoundingClientRect().right ?? 0)"
 metal="(k => /linear-gradient/.test(getComputedStyle(k).backgroundImage) && getComputedStyle(k).color === 'rgb(13, 13, 14)')(document.querySelector('.home .cap-row .key'))"
 until_has workspace "eval String(!__ws.ui.sheet && !!document.querySelector('.home .finish'))" 5 "true" && ! ask workspace "text .hx" | grep -q "Agents" \
-  && [ "$(js workspace "[...document.querySelectorAll('#dest-chip > b, #dest-chip > span')].map(e => e.textContent).join(' ')")" = "Auto" ] \
-  && [ "$(js workspace "(b => b.textContent + ' ' + b.disabled)(document.querySelector('.home .cap-row .key'))")" = "Start true" ] && [ "$(js workspace "String($metal)")" = true ] \
+  && [ "$(js workspace "[...document.querySelectorAll('#dest-chip > b, #dest-chip > span')].map(e => e.textContent).join(' ')")"  = "For later" ] \
+  && [ "$(js workspace "(b => b.textContent + ' ' + b.disabled)(document.querySelector('.home .cap-row .key'))")" = "Save for later true" ] && [ "$(js workspace "String($metal)")" = true ] \
   && [ "$(js workspace "String(!document.querySelector('.hx.first > :not(.capture, .finish, .cols)'))")" = true ] \
   && [ "$(js workspace "$edges")" = "true true true" ] \
-  && pass "after the welcome, Home is one composition: the Composer a little above the middle, centred on the window as far as the sidebar lets it, its place saying Auto, its key the metal key that Return starts with; under it Finish setup, and nothing else loose" || fail "Home on first start" "$(js workspace "$edges")"
+  && pass "after the welcome, Home is one composition: the Composer a little above the middle, centred on the window as far as the sidebar lets it, its place saying For later, its key the metal key that Return starts with; under it Finish setup, and nothing else loose" || fail "Home on first start" "$(js workspace "$edges")"
 # The light: Home's chrome is drawn once and then nothing while nothing happens, the notch draws no form at all, and
 # the person's choice reaches both pages at once.
 # A Mac may ask for reduced motion (Accessibility, Reduce motion; GitHub's Mac runners have it on): then the light is
@@ -399,10 +397,10 @@ until_has workspace "eval document.documentElement.dataset.effects + ' ' + docum
   && send 'call put {"c":"prefs","id":"motion_ambient","patch":"off"}' \
   && until_has workspace "eval String(!document.querySelector('.light') && !document.querySelector('.spark .glyph') && !document.querySelector('.room canvas'))" 3 "true" \
   && send 'call delete {"c":"prefs","id":"motion_ambient"}' \
-  && until_has workspace "eval String(!!document.querySelector('.light') && localStorage.length === 0) + ' ' + document.documentElement.dataset.effects" 3 "true $usual" \
+  && until_has workspace "eval String(!!document.querySelector('.light') && Object.keys(localStorage).every(k => k === 'tasktap.lastProject')) + ' ' + document.documentElement.dataset.effects" 3 "true $usual" \
   && js workspace "(__motion.debug.saving = true, __motion.redraw(), 1)" >/dev/null \
   && until_has workspace "eval document.documentElement.dataset.effects + ' ' + document.querySelector('.light')?.dataset.moves" 3 "still false" \
-  && pass "the effects are the core's preference: at Still the light is a picture while agents work, Off takes the light and the glyphs away at once, Low Power Mode holds Full at Still, and nothing is kept in the page (with none chosen: $usual)" || fail "the effects preference"
+  && pass "the effects are the core's preference: at Still the light is a picture while agents work, Off takes the light and the glyphs away at once, Low Power Mode holds Full at Still, and no effects preference is kept in the page (with none chosen: $usual)" || fail "the effects preference"
 js workspace "(Object.assign(__motion.debug, { state: null, active: null, saving: null }), __motion.redraw(), 1)" >/dev/null
 send 'call put {"c":"prefs","id":"motion_style","patch":"glyphs"}' 'call put {"c":"prefs","id":"motion_lumen","patch":true}'
 until_has workspace "eval document.querySelector('.light .motion').dataset.style" 3 "glyphs" \
@@ -448,16 +446,10 @@ js workspace "(document.querySelector('.home #capture-input').focus(), document.
 
 if part "A thought saved for later before a folder is open, then sent to one"; then
 send capture
-until_has notch "eval [...document.querySelectorAll('#dest-chip > b, #dest-chip > span')].map(e => e.textContent).join(' ') + ' ' + document.querySelector('.cap-row .key')?.textContent" 5 "Auto Start" \
-  && pass "the capture shortcut opens the field; with no folder yet its place says Auto, and its key that Return starts the task" \
-  || fail "capture opens"
-# With no project at all, Return sends the task and Tasktap asks where the agent should work (the owner, 2026-11-21):
-# a folder to open or create, the Scratchpad, or keeping it for later, which the person chooses here.
+until_has notch "text #dest-chip" 5 "For later" || fail "capture opens without a project"
 send "type notch Hello from the smoke" "key notch Enter"
-until_has notch "eval [...document.querySelectorAll('[data-question] .q-asks, [data-question] .ans > span')].map(e => e.textContent).join('|')" 5 "Where should the agent work?|Open or create a folder…|Scratchpad|Keep for later" \
-  && js notch "([...document.querySelectorAll('[data-question] .ans')].find(b => b.textContent.includes('Keep for later')).click(), 1)" >/dev/null \
-  && until_has notch "eval (t => t?.mode + ' ' + t?.placed)([...__records.thoughts.values()].find(t=>t.text==='Hello from the smoke'))" 5 "note kept_answer" \
-  && pass "Enter sends it, and with no project Tasktap asks where the agent should work; Keep for later saves it for later" || fail "a thought is saved for later"
+until_has notch "eval (t => t?.mode + ' ' + t?.placed)([...__records.thoughts.values()].find(t=>t.text==='Hello from the smoke'))" 5 "note kept" \
+  && pass "an unassigned thought is saved directly in For later" || fail "an unassigned thought is saved"
 send "key notch Escape"
 until_has workspace "text .hx .hsec" 5 "Hello from the smoke" && ask workspace "text .hx .hsec" | grep -q "For later" && js workspace "document.querySelector('.hr.later').textContent" | grep -q "Send to a folder" \
   && pass "it lands on Home in a For later line of its own, with Send to a folder on it" || fail "Home lists what was saved for later"
@@ -467,9 +459,9 @@ js workspace "(document.querySelector('.home #capture-input').focus(), document.
 until_has workspace "eval String(!!document.querySelector('.home .cap-list button[data-to=later]'))" 3 "true" \
   && js workspace "(document.querySelector('.home .cap-list button[data-to=later]').click(), 1)" >/dev/null
 until_has workspace "eval document.querySelector('.home .cap-row .key').disabled + ' ' + $metal + ' ' + document.querySelector('.home .cap-row .key').textContent" 3 "false true Save for later" \
-  && send "key workspace Enter" && until_has workspace "text .home .cap-said" 5 "Saved for later" \
+  && send "key workspace Enter" && until_has workspace "text .hr.later.new" 5 "Later, from Home" \
   && until_has workspace "eval getComputedStyle(document.querySelector('.hr.later.new .hr-a')).visibility" 3 "visible" \
-  && pass "typed on Home with For later chosen, Return saves it for later: the Composer's key is the metal key, the receipt says so, and the thought lands in For later with Send to a folder showing" || fail "save for later on Home"
+  && pass "typed on Home with For later chosen, Return saves it for later: the Composer's key is the metal key, the thought lands in For later with Send to a folder showing" || fail "save for later on Home"
 js workspace "([...document.querySelectorAll('.hr.later')].find(r=>r.textContent.includes('Later, from Home')).querySelectorAll('.btn')[1].click(), 1)" >/dev/null
 until_has workspace "eval String(document.querySelectorAll('.hr.later').length)" 3 "1" || fail "the thought saved on Home is dropped"
 ask workspace "click .hr.later .btn" >/dev/null
@@ -478,43 +470,19 @@ shot send-sheet workspace
 press workspace ".sheet" o true >/dev/null
 until_has workspace "text #sidebar" 10 "project" && pass "choosing a folder there opens it as a workspace" || fail "the folder opens"
 project=$(js workspace "[...__ws.records.projects.values()].find(p=>p.kind==='folder')?.id")
-until_has workspace "$(thought 'Hello from the smoke' phase)" 10 "working" && pass "it is sent there and starts after its hold" || fail "the saved thought starts"
+until_has workspace "$(thought 'Hello from the smoke' phase)" 10 "working" && pass "it is sent there and starts immediately" || fail "the saved thought starts"
 until_has notch "text .tab .wing.l" 10 "1" && pass "the collapsed glance counts it working" || fail "the collapsed glance shows it working"
 shot collapsed-working
 fi
 
-if part "Capture and Undo"; then
-send capture
-until_has notch "eval document.activeElement?.id" 5 "capture-input" || fail "capture opens again"
-until_has notch "eval (r => r?.dataset.s + ' ' + !!r?.querySelector('.turn'))(document.querySelector('.cap-agent[data-agent=fixture]'))" 5 "working true" \
-  && pass "while its session works the agent control's ring turns" || fail "a working agent's ring"
-until_has notch "eval document.querySelector('#dest-chip b')?.textContent + ': ' + document.querySelector('#dest-chip')?.title" 3 "project: project is the only folder open" \
-  || fail "with one folder open, the chip says it is where a thought goes"
-send "type notch Undo me" "key notch Enter"
-until_has notch "text .way" 5 "project" && pass "with one folder open, the chip says it is where a thought goes, and Enter sends the thought there; it shows on its way" || fail "Enter sends"
-ask notch "text .way" | grep -q "Undo" && [ "$(js notch "(b => b.textContent + ' ' + b.disabled)(document.querySelector('.cap-row .key'))")" = "Start false" ] \
-  && [ "$(js notch "String((h => !!h && !h.hasAttribute('data-open') && parseFloat(getComputedStyle(h).getPropertyValue('--ms')) > 500)(document.querySelector('.way-hold')))")" = true ] \
-  && pass "while it is held it offers Undo, the Composer's key says that Return starts it, and its hold is a line that runs out by the clock" || fail "the thought on its way offers Undo" "$(ask notch "text .way")"
-ask notch "click .way .act:not([data-offer])" >/dev/null
-until_has notch "eval document.querySelector('#capture-input').value" 3 "Undo me" \
-  && pass "Undo stops the thought before it starts and returns its text to the field" || fail "Undo"
-# Retyped and saved for later this time: the undone thought leaves no stale copy, and one saved for later can be dropped.
-js notch "(__records && document.querySelector('#dest-chip').click(), 1)" >/dev/null
-# The choice is a list of its own, one place a line, with the key that sends away while it is open.
-until_has notch "text .cap-list" 3 "For later" && [ "$(js notch "String(new Set([...document.querySelectorAll('.cap-list button')].map(b => b.getBoundingClientRect().left)).size === 1 && !document.querySelector('.cap-row .key'))")" = true ] \
-  && pass "in the notch the places to send it are one list, a line each, and never wrap" || fail "the destination list"
-ask notch "eval ([...document.querySelectorAll('.cap-list button')].find(b=>b.textContent==='For later').click(), 1)" >/dev/null
-send "eval notch (document.querySelector('#capture-input').focus(),document.execCommand('selectAll'),document.execCommand('insertText',false,'Drop me'))" "key notch Enter"
-until_has notch "eval [...__records.thoughts.values()].map(t=>t.text).join('|')" 3 "Drop me" \
-  && ask notch "eval [...__records.thoughts.values()].map(t=>t.text).join('|')" | grep -qv "Undo me" \
-  && pass "the undone thought, retyped and saved for later, leaves no stale copy" || fail "Undo and retyping leave one thought"
-shot capture-receipt
-send "key notch Escape"
-js workspace "(__ws.ui.fold = 'later', __motion.redraw(), 1)" >/dev/null
-until_has workspace "text .fold-b" 3 "Drop me" || fail "the For later fold lists it"
-js workspace "([...document.querySelectorAll('.hr.later')].find(r=>r.textContent.includes('Drop me')).querySelectorAll('.btn')[1].click(), 1)" >/dev/null
-until_has workspace "eval String([...__ws.records.thoughts.values()].some(t=>t.text==='Drop me'))" 3 "false" \
-  && pass "Drop removes a thought saved for later" || fail "drop a saved thought"
+if part "Capture in a project"; then
+js workspace "(__ws.show('$project'), __ws.command('new-task'), 1)" >/dev/null
+until_has workspace "text .sheet #dest-chip" 5 "project" || fail "the Composer names the open project"
+send "type workspace Direct capture" "key workspace Enter"
+until_has workspace "$(thought 'Direct capture' phase)" 8 "working" \
+  && [ "$(js workspace "String([...__ws.records.thoughts.values()].find(t=>t.text==='Direct capture')?.hold_until == null)")" = true ] \
+  && pass "a typed project task is working without a hold" || fail "direct capture"
+js workspace "(__ws.call('thought.stop',{id:[...__ws.records.thoughts.values()].find(t=>t.text==='Direct capture').id}),__ws.show('home'),1)" >/dev/null
 fi
 
 if part "The run, its questions and its result"; then
@@ -909,9 +877,9 @@ more="document.querySelector('.set-pane').dataset.more"
 at="__ws.ui.sheet?.at + ' ' + document.querySelector('.set-nav [aria-selected=true]')?.textContent.replace(/[^A-Za-z]/g, '') + ' ' + document.activeElement?.id"
 press workspace ".sheet" 2 true >/dev/null
 until_has workspace "eval $at" 3 "agents Agents" && js workspace "(document.querySelector('#set-tab-agents').focus(), 1)" >/dev/null && press workspace "#set-tab-agents" ArrowDown >/dev/null \
-  && until_has workspace "eval $at" 3 "placing Placing set-tab-placing" \
+  && until_has workspace "eval $at" 3 "behaviour Behaviour set-tab-behaviour" \
   && [ "$(js workspace "(s => String(__ws.ui.sidebar && Math.abs((s.left + s.right) / 2 - innerWidth / 2) <= 0.5 && !document.querySelector('.wake canvas')))(document.querySelector('.sheet').getBoundingClientRect())")" = true ] \
-  && pass "Settings is one sheet on the window's centre, the sidebar open: ⌘2 shows Agents, the arrows move through its sections with the keyboard (Placing follows), and no glyphs are shed as it comes" || fail "Settings' sections" "$(js workspace "$at")"
+  && pass "Settings is one sheet on the window's centre, the sidebar open: ⌘2 shows Agents, the arrows move through its sections with the keyboard (Behaviour follows), and no glyphs are shed as it comes" || fail "Settings' sections" "$(js workspace "$at")"
 shot settings-projects workspace
 js workspace "(__ws.command('close-tab'), 1)" >/dev/null
 until_has workspace "eval String(__ws.ui.sheet)" 3 "null" && pass "⌘W closes the sheet in front" || fail "⌘W with a sheet open"
@@ -1154,159 +1122,21 @@ js workspace "(__ws.show('$project'), 1)" >/dev/null
 terminals=$(ask workspace "eval __ws.records.terminals.size")
 fi
 
-if part "Placing by a model: offered, allowed, briefed, undone, asked, and by name when the model fails"; then
-# The model is the fixture agent's: asked as a real one is, it runs the steps written for it and prints its answer.
-mkdir -p "$tmp/data/route" "$tmp/other"
-says() { printf '%s\n' "$@" > "$tmp/data/route/ask"; }
-route_key() { python3 -c 'import json,sys; r=json.loads(open(sys.argv[1]).read().split("<request>\n")[1].rsplit("</request>",1)[0]); print(next(p["id"] for p in r["projects"] if p["name"]==sys.argv[2]))' "$tmp/data/route/asked" "$1"; }
 field="document.querySelector('.home #capture-input')"
 # Types a thought on Home and sends it; `clear_field` empties the field, which drops a thought that was taken back.
 home_says() { js workspace "($field.focus(), document.execCommand('selectAll'), document.execCommand('insertText', false, '$1'), 1)" >/dev/null; send "key workspace Enter"; }
 clear_field() { js "${1:-workspace}" "(document.querySelector('#capture-input').focus(), document.execCommand('selectAll'), document.execCommand('delete'), 1)" >/dev/null; }
 thoughts() { js workspace "__ws.records.thoughts.size"; }
-send 'call put {"c":"prefs","id":"hold","patch":10}'
-js workspace "(__ws.call('project.add', { id: __ws.uuid7(), folder: '$tmp/other' }), __ws.show('home'), 1)" >/dev/null
-until_has workspace "eval String([...__ws.records.projects.values()].filter(p => p.open && p.kind === 'folder').length) + ' ' + __ws.records.prefs.get('hold')?.value" 5 "2 10" || fail "a second folder is open"
-# Not allowed yet: Auto places by a thought's words, so one that names no folder is asked about (never a guess),
-# at the Composer, where it was typed, holding the keyboard; nothing else stands under the Composer, and placing by a
-# model is one of the welcome's steps.
-chip="[...document.querySelectorAll('.home #dest-chip > b, .home #dest-chip > span')].map(e => e.textContent).join(' ')"
-[ "$(js workspace "String(__ws.records.prefs.has('route_by'))")" = false ] && [ "$(js workspace "$chip")" = "Auto" ] \
-  || fail "before it is allowed, Auto places by a thought's words" "$(js workspace "$chip")"
-home_says "Tidy the changelog a little"
-until_has workspace "text .home .cap-ask" 5 "Which project is this task for?" && [ "$(js workspace "String(document.activeElement?.id === 'capture-input' && !!document.querySelector('.home .capture .cap-ask') && !document.querySelector('.home .needs [data-question]') && !/(Thoughts|Tasks) can find|Its question is open/.test(document.querySelector('.home .ways').textContent))")" = true ] \
-  && pass "the first thought that names no folder is asked about at the Composer, the field keeping the keyboard and its keys answering, not also in Needs you, and nothing else stands under the Composer" || fail "the question at the Composer" "$(ask workspace "text .home .capture" | tr '\n' '|' | cut -c1-200)"
-# Who finds the project for a task is agreed to in the welcome's third step, and in Settings, Placing (⌘3, after Agents): its
-# switch is the agreement, the placers are rows under it, and what is sent and the instructions open in place.
-js workspace "(__ws.open({ kind: 'settings', at: 'placing' }), 1)" >/dev/null
-master="[...document.querySelectorAll('.settings [role=switch]')].find((s) => s.getAttribute('aria-label') === 'Find the project for each task')"
-until_has workspace "text .set-pane" 5 "Find the project for each task" || fail "Settings has a section Placing with the switch that finds the project for each task"
-js workspace "([...document.querySelectorAll('.settings .disc')].find((d) => d.textContent.includes('What is sent')).click(), 1)" >/dev/null
-# The signed-in agents in Tasktap's order: what costs nothing more first, the fastest first among those; none on before the switch is.
-ranks="[...document.querySelectorAll('.sheet .rank:not(.sign)')].map(r => r.querySelector('.t').textContent + (r.querySelector('.switch').getAttribute('aria-checked') === 'true' ? '' : ' off')).join('|')"
-until_has workspace "text .sheet" 5 "goes to the first agent below that answers" && terms="$(ask workspace "text .sheet")" \
-  && echo "$terms" | grep -q "Give a task without choosing its place, and one of your own agents decides where the task belongs: which project, and whether an agent already at work there continues" \
-  && echo "$terms" | grep -q "the task in your words, and the project or session open in Tasktap's window" && echo "$terms" | grep -q "up to 8 likely projects" \
-  && [ "$(js workspace "$ranks")" = "fixture-silent off|Fixture agent off|fixture-probed off" ] \
-  && [ "$(js workspace "String([...document.querySelectorAll('.sheet .rank:not(.sign)')].some(r => r.querySelector('.x.m')?.textContent === 'fixture-small' && /about 1 s/.test(r.textContent)))")" = true ] \
-  && [ "$(js workspace "String(!document.querySelector('.instr') && $master.getAttribute('aria-checked') === 'false')")" = true ] && [ "$(js workspace "String(__ws.records.prefs.has('route_by'))")" = false ] \
-  && pass "Settings, Placing, says what the person gets, which signed-in agents would place the thoughts in Tasktap's order and why, with which model, and exactly what is sent, in place; the switch is off and nothing is stored yet" || fail "the placing section" "$(js workspace "$ranks") $(echo "${terms:-}" | tr '\n' '|' | cut -c1-200)"
-js workspace "([...document.querySelectorAll('.settings .disc')].find((d) => d.textContent.includes('The instructions they follow')).click(), 1)" >/dev/null
-until_has workspace "text .sheet .instr" 3 "You are the router of Tasktap" && pass "the instructions the model follows are there to read in full, behind one quiet line" || fail "the instructions"
-shot placing-terms workspace
-# The switch is the agreement, written in Tasktap's order; then the person's own order, by the keyboard, each change written at
-# once: the fixture agent up to the first place, the two others switched off.
-js workspace "($master.click(), 1)" >/dev/null
-until_has workspace "eval $ranks" 5 "fixture-silent|Fixture agent|fixture-probed" || fail "the switch turns every placer on, in Tasktap's order" "$(js workspace "$ranks")"
-
-row_key() { js workspace "(()=>{const r=[...document.querySelectorAll('.sheet .rank:not(.sign)')].find(r=>r.querySelector('.t').textContent==='$1');r?.focus();r?.dispatchEvent(new KeyboardEvent('keydown',{key:'$2',altKey:${3:-false},bubbles:true,cancelable:true}));return !!r})()" >/dev/null; }
-row_key "Fixture agent" ArrowUp true
-until_has workspace "eval $ranks" 3 "Fixture agent|fixture-silent|fixture-probed" && row_key fixture-silent " "
-until_has workspace "eval $ranks" 3 "Fixture agent|fixture-silent off|fixture-probed" && row_key fixture-probed " "
-until_has workspace "eval $ranks" 3 "Fixture agent|fixture-silent off|fixture-probed off" || fail "the order by the keyboard" "$(js workspace "$ranks")"
-until_has workspace "eval JSON.stringify(__ws.records.prefs.get('route_by')?.value) + String(__ws.ui.sheet?.kind)" 5 '{"agents":[{"agent":"fixture","model":"fixture-small","on":true},{"agent":"fixture-silent","model":"fixture-small","on":false},{"agent":"fixture-probed","model":"fixture-small","on":false}],"terms":5}settings' \
-  && pass "the switch writes the agreement, and each change of order and each switch is written at once, with its model and switch, while Settings stays where it is" || fail "the agreement"
-js workspace "(__ws.dismiss(), 1)" >/dev/null
-# The thought sent before is asked about at the Composer: kept for later by its row's number in the field, then dropped.
-press workspace ".home #capture-input" "$(js workspace "String([...document.querySelectorAll('.home .cap-ask .ans span')].findIndex(s => s.textContent === 'Keep for later') + 1)")" >/dev/null
-until_has workspace "eval String([...__ws.records.questions.values()].some(q => q.state === 'open'))" 3 "false" || fail "the offered thought is kept for later"
-js workspace "(__ws.call('delete', { c: 'thoughts', id: [...__ws.records.thoughts.values()].find(t => t.text === 'Tidy the changelog a little').id }), 1)" >/dev/null
-until_has workspace "eval String([...__ws.records.thoughts.values()].some(t => t.text === 'Tidy the changelog a little'))" 3 "false" || fail "the offered thought is dropped"
-[ "$(js workspace "document.querySelector('.home #dest-chip b').textContent")" = "Auto" ] \
-  && pass "once allowed, a thought with no folder named goes where it belongs: the Composer says so before Return" || fail "the Composer's place once allowed"
-# The model is torn between two folders: it answers "ask" with the two. The task is decided to the first and waits on its
-# line, Return's key first, the other folder on key 2; nothing starts by itself, and the question card is not asked. The
-# person is called as a question calls them (a notification for the task, said by the host, not posted by a check, and
-# taken back once the task is decided).
-before=$(thoughts)
-says 'print:{"quote":"","confidence":"ambiguous","to":"","candidates":["p1","p2"],"brief":"Keep the header on one line.","title":""}'
-home_says "so the header thing, I think it should stay on one line"
-torn="(w => String(!!w && w.dataset.step === 'held' && w.querySelector('.way-hold')?.hasAttribute('data-open') && !!w.querySelector('.way-h > kbd') && !document.querySelector('.home .cap-ask') && !document.querySelector('.home .needs [data-question]') && ![...__ws.records.questions.values()].some(q => q.state === 'open')))(document.querySelector('.home .way'))"
-offers="[...document.querySelectorAll('.home .way [data-offer]')].map(b => b.dataset.offer + ' ' + b.getAttribute('aria-label')).join('|')"
-until_has workspace "text .home .way-h" 10 "project new run" && [ "$(js workspace "$torn")" = true ] && [ "$(js workspace "$offers")" = "2 other" ] \
-  && [ "$(js workspace "document.querySelector('.home .way .way-to').textContent")" = "project new run" ] \
-  && pass "a task the model is torn about is decided to its first choice on one line under the field, waiting for a key with no time running, Return's key first and the other folder on key 2; no question card is asked" || fail "the torn decision on Home" "$(js workspace "$torn") $(js workspace "$offers") $(ask workspace "text .home .way" | tr '\n' '|' | cut -c1-240)"
-# The notch: closed, it opens on the same task's line, where Return and the keys decide it (before it folds untouched, ten seconds on).
-until_has notch "text #sheet .way-h" 5 "project new run" && [ "$(js notch "String(!document.querySelector('#sheet').inert && !!document.querySelector('#capture-input') && !!document.querySelector('#sheet .way .way-hold[data-open]') && !!document.querySelector('#sheet .way-h > kbd'))")" = true ] \
-  && pass "the notch opens by itself on the torn task's line under its capture field, the line waiting for a key, Return's first (the field's keyboard is the page check's: a passive run takes none)" || fail "the torn task in the notch" "$(js notch "JSON.stringify(__where) + ' inert ' + document.querySelector('#sheet').inert + ' hold ' + document.querySelector('#sheet .way .way-hold')?.outerHTML + ' kbd ' + !!document.querySelector('#sheet .way-h > kbd')")  $(ask notch "text #sheet" | tr '\n' '|' | cut -c1-240)"
-sleep 4
-thought_id="$(js workspace "[...__ws.records.thoughts.values()].find(t => t.text.startsWith('so the header thing'))?.id")"
-[ "$(js workspace "(t => t.phase + ' ' + String(!!document.querySelector('.home .way[data-step=held]')))([...__ws.records.thoughts.values()].find(t => t.text.startsWith('so the header thing')))")" = "routed true" ] \
-  && pass "four seconds on, past the three a model's sure decision is held, the torn task has not started: it waits for a key" || fail "the torn task waits" "$(js workspace "[...__ws.records.thoughts.values()].find(t => t.text.startsWith('so the header thing'))?.phase")"
-grep '"event":"notify"' "$log" | grep "\"question\":\"thought:$thought_id\"" | grep '"title":"Which project is this task for?"' | grep -q '"body":"so the header thing, I think it should stay on one line"' \
-  && ! grep '"event":"notify"' "$log" | grep -q "\"withdrawn\":\"thought:$thought_id\"" \
-  && pass "the person is called for the torn task as for a question: a system notification with the question and the task's words, still there while it waits" || fail "the torn task's notification" "$(grep '"event":"notify"' "$log" | grep thought: | tail -1)"
-shot torn-decision
-shot torn-decision-home workspace
-js workspace "(document.querySelector('.home .way-more').click(), 1)" >/dev/null
-until_has workspace "text .home .way" 3 "Keep the header on one line." && going="$(ask workspace "text .home .way")" && ! echo "$going" | grep -q "[·,]  *new run" \
-  && echo "$going" | grep -q "You said" && echo "$going" | grep -q "so the header thing" && echo "$going" | grep -q "Placed by Fixture agent, fixture-small" \
-  && [ "$(js workspace "(b => b ? b.textContent + ' ' + b.disabled : 'no key')(document.querySelector('.home .cap-row .key'))")" = "Start false" ] \
-  && pass "behind its disclosure the torn task's brief in full, the person's own words and who placed it; the Composer's key Start" || fail "the torn task's brief" "$(echo "${going:-}" | tr '\n' '|' | cut -c1-240)"
-shot held-brief workspace
-# Key 2 places it anew in the other folder, with the person's hold from then, and the notification is taken back.
-press workspace ".home #capture-input" 2 >/dev/null
-until_has workspace "text .home .way-h" 5 "other new run" && [ "$(js workspace "String(!document.querySelector('.home .way .way-hold')?.hasAttribute('data-open') && !!document.querySelector('.home .way[data-step=held]'))")" = true ] \
-  && grep '"event":"notify"' "$log" | grep -q "\"withdrawn\":\"thought:$thought_id\"" \
-  && pass "key 2 places the torn task in the other folder at once, its hold runs from then, and its notification is taken back" || fail "key 2 on the torn task" "$(ask workspace "text .home .way-h" | tr '\n' '|' | cut -c1-200)"
-ask workspace "click .home .way .act:not([data-offer])" >/dev/null
-until_has workspace "eval $field.value + ' ' + [...__ws.records.thoughts.values()].find(t => t.text.startsWith('so the header thing'))?.phase" 3 "so the header thing, I think it should stay on one line captured" \
-  && clear_field && until_has workspace "eval String(__ws.records.thoughts.size)" 3 "$before" \
-  && pass "Undo during the hold stops it before anything starts and returns its words to the field" || fail "Undo during the hold"
-key="$(route_key project)"
-# From the notch, placed by the model: Placing… with Undo while it is asked, then where it goes, what the work is called and the brief.
-send "key notch Escape"
-says "sleep:1500" "print:{\"quote\":\"\",\"confidence\":\"clear\",\"to\":\"$key\",\"candidates\":[],\"brief\":\"Make the footer half as tall. Leave the links in it as they are.\",\"title\":\"Shorter footer\"}"
-send capture
-until_has notch "eval document.activeElement?.id" 5 "capture-input" || fail "capture opens for a placed thought"
-send "type notch okay the footer, it is way too tall, make it like half, but leave the links" "key notch Enter"
-until_has notch "text #sheet .way" 3 "Placing…" && ask notch "text #sheet .way" | grep -q "Undo" \
-  && pass "while the model is asked the thought says Placing…, with Undo" || fail "Placing…"
-until_has notch "eval String(!!document.querySelector('#sheet .way-more') && !/Placing/.test(document.querySelector('#sheet .way').textContent))" 10 "true" && ask notch "click #sheet .way-more" >/dev/null \
-  && until_has notch "text #sheet .way" 3 "Make the footer half as tall." && going="$(ask notch "text #sheet .way")" \
-  && echo "$going" | grep -q "project" && echo "$going" | grep -q "Shorter footer" && echo "$going" | grep -q "okay the footer, it is way too tall" \
-  && [ "$(js notch "String((h => !!h && !h.hasAttribute('data-open') && parseFloat(getComputedStyle(h).getPropertyValue('--ms')) > 1000)(document.querySelector('.way-hold')))")" = true ] \
-  && pass "placed by the model, it shows where it goes in one line for the length of its hold, which is a line that runs out; behind its disclosure what the work is called and the brief" || fail "the placed thought in the notch" "$(echo "${going:-}" | tr '\n' '|' | cut -c1-240)"
-until_has workspace "text .home .way" 3 "project " && pass "Home shows the same thought on its way, whoever captured it" || fail "Home shows a thought the notch captured"
-shot held-brief-notch
-ask notch "click #sheet .way .act:not([data-offer])" >/dev/null
-until_has notch "eval document.querySelector('#capture-input').value" 3 "okay the footer" && clear_field notch \
-  && until_has workspace "eval String(__ws.records.thoughts.size)" 3 "$before" || fail "the placed thought is taken back"
-send "key notch Escape"
-# The model fails: nothing places the thought by name while a model is there; the person is asked where it goes, the
-# folder its words name first. Answered, it is taken back.
-says "print:error:the model is overloaded"
-home_says "the footer in project is still too tall for my taste, I said it before and I say it again, please make it a good deal shorter than it is now, about half, and leave everything else on the page exactly as it is"
-# The question card is what is asked when no model could decide (here, one that failed): the person's words first, then the
-# question, the folder the words name first with what else Tasktap finds for the words under it, Another project…, the
-# Scratchpad and Keep for later, every row on its number, as the question stands at the Composer; not also in Needs you, nor a decision line.
-until_has workspace "text .home .cap-ask" 10 "Which project is this task for?" && asked="$(ask workspace "text .home .cap-ask")" \
-  && echo "$asked" | grep -q "the footer in project is still too tall for my taste" && echo "$asked" | grep -q "Keep for later" \
-  && [ "$(js workspace "(r => String(r[0] === 'project' && r.slice(-3).join('|') === 'Another project…|Scratchpad|Keep for later'))([...document.querySelectorAll('.cap-ask .ans span')].map(s => s.textContent))")" = true ] \
-  && [ "$(js workspace "(n => String([...document.querySelectorAll('.cap-ask kbd.keycap')].filter(k => k.offsetParent).map(k => k.textContent).join(' ') === Array.from({ length: n }, (_, i) => i + 1).join(' ')))(document.querySelectorAll('.cap-ask .ans').length)")" = true ] \
-  && [ "$(js workspace "(q => String(!!(q.querySelector('.q-words').compareDocumentPosition(q.querySelector('.q-asks')) & 4) && q.getAttribute('aria-label').startsWith('Which project is this task for? the footer in project')))(document.querySelector('.cap-ask'))")" = true ] \
-  && [ "$(js workspace "String(!document.querySelector('.home .way') && !document.querySelector('.home .needs [data-question]') && document.activeElement?.id === 'capture-input')")" = true ] \
-  && pass "when the model could not be used nothing is placed by name and no decision is shown: the person is asked at the Composer, its keys the field's, the words first, then the question, the folder the task names, Another project…, the Scratchpad and Keep for later, every row on its number" || fail "the question after the model failed" "$(js workspace "JSON.stringify([[...document.querySelectorAll('.cap-ask .ans span')].map(s => s.textContent), [...document.querySelectorAll('.cap-ask kbd.keycap')].filter(k => k.offsetParent).map(k => k.textContent), document.querySelector('.cap-ask')?.getAttribute('aria-label'), !!document.querySelector('.home .way'), !!document.querySelector('.home .needs [data-question]'), document.activeElement?.id])")"
-until_has notch "text #sheet" 5 "Which project is this task for?" && ask notch "text #sheet" | grep -q "the footer in project is still too tall" && ask notch "text #sheet" | grep -q "Keep for later" \
-  && pass "the notch opens on the same question by itself, in full" || fail "the question in the notch" "$(ask notch "text #sheet" | tr '\n' '|' | cut -c1-200)"
-shot router-question
-shot router-question-home workspace
-js workspace "(document.querySelector('.cap-ask .ans').click(), 1)" >/dev/null
-until_has workspace "eval String(!!document.querySelector('.home .way-more'))" 5 "true" && ask workspace "click .home .way .act:not([data-offer])" >/dev/null
-until_has workspace "eval $field.value" 3 "the footer in project" && clear_field && until_has workspace "eval String(__ws.records.thoughts.size)" 3 "$before" || fail "the thought asked about is taken back"
-# Settings says what is on, and turns it off. (About, shown last: Settings opens there again; ⌘3 goes to Placing.)
-js workspace "(__ws.open({ kind: 'settings', at: 'about' }), 1)" >/dev/null
-until_has workspace "text .set-pane" 3 "Show again" || fail "Settings, About, shows the welcome again"
-js workspace "(__ws.dismiss(), __ws.command('settings'), 1)" >/dev/null
-# (A moment for the sheet to listen: behind a locked screen the page is hidden, and a hidden page takes its time.)
-until_has workspace "eval __ws.ui.sheet?.at" 3 "about" && sleep 1 && press workspace ".sheet" 3 true >/dev/null
-until_has workspace "eval __ws.ui.sheet?.at" 3 "placing" && foot_of "Find the project for each task" | grep -q "Tasks you do not place go where they belong: Fixture agent decides from earlier tasks and what your agents last answered." && ask workspace "text .settings .ranks" | grep -q "fixture-small" \
-  && pass "Settings opens where it was last shown, and under Placing (⌘3) lists who decides where a task you do not place goes, in the person's order, and says in its foot what they decide from" || fail "Settings, Placing" "$(ask workspace "text .sheet .sh-hint")"
-shot settings-flows workspace
-js workspace "($master.click(), 1)" >/dev/null
-until_has workspace "eval JSON.stringify(__ws.records.prefs.get('route_by')?.value) + ' ' + __ws.ui.sheet?.kind" 3 "null settings" && foot_of "Find the project for each task" | grep -q "A task that names its project goes there" \
-  && pass "Turning the switch off ends it: the preference holds No, so it is not offered again, and Settings says only tasks that name their project are placed" || fail "turning placing off"
-js workspace "(__ws.dismiss(), 1)" >/dev/null
+if part "Models and switching project by name"; then
+js workspace "(__ws.open({kind:'settings',at:'models'}), 1)" >/dev/null
+until_has workspace "text .settings" 5 "The helper runs on" && until_has workspace "text .settings" 5 "Agents on the local model" \
+  && pass "Models shows the helper and local agent choices" || fail "Models settings"
+js workspace "(__ws.dismiss(),__ws.show('home'),1)" >/dev/null
+count=$(thoughts)
+home_says "project"
+until_has workspace "eval __ws.ui.view" 5 "$project" && [ "$(thoughts)" = "$count" ] \
+  && pass "a project name switches the window without making a task" || fail "switch project by name"
+js workspace "(__ws.show('home'),1)" >/dev/null
 fi
 
 if part "Voice: a speech service chosen, a thought spoken, a failure, and cancel (a tone made in the page; no microphone)"; then
@@ -1320,7 +1150,7 @@ until_has workspace "eval String(__ws.records.prefs.has('speech_by'))" 3 "false"
 # Without a service the microphone brings the welcome's last step (nothing of it under the Composer), which says what on this
 # Mac needs, as Voice in Settings does; Escape leaves it for Home.
 js workspace "(__ws.show('home'), document.querySelector('.home .mic').click(), 1)" >/dev/null
-until_has workspace "$stepnow" 3 "Step 4 of 4|Talk instead of typing" && until_has workspace "text .welcome" 5 "Download 574 MB" \
+until_has workspace "$stepnow" 3 "Step 3 of 3|Talk instead of typing" && until_has workspace "text .welcome" 5 "Download 574 MB" \
   && ! ask workspace "text .home .ways" | grep -q "Voice needs" \
   && js workspace "(document.querySelector('.welcome .wc').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), 1)" >/dev/null \
   && until_has workspace "eval String(!document.querySelector('.welcome') && !!document.querySelector('.home .mic'))" 3 "true" \
@@ -1364,14 +1194,14 @@ shot recording workspace
 sleep 1.2
 mic_up
 until_has workspace "eval [...__ws.records.thoughts.values()].find(t => t.source === 'voice')?.text + ' ' + __speech.live() + ' ' + __ws.records.dictations.size" 10 "Make the header stay on one line in project false 0" \
-  && until_has workspace "eval String(!!document.querySelector('.home .way-more'))" 3 "true" && ask workspace "click .home .way-more" >/dev/null && until_has workspace "text .home .way" 3 "You said" \
-  && pass "letting go stops the recording at once; what was said becomes a thought on its way, with its hold and Undo, its words there to read" || fail "a spoken thought" "$(js workspace "JSON.stringify([[...__ws.records.dictations.values()], __speech.talk])" | cut -c1-300)"
+  && until_has workspace "$(thought 'Make the header stay on one line in project' phase)" 5 "working" \
+  && pass "letting go starts the spoken task in its project" || fail "a spoken thought"
 heard="$(tail -1 "$tmp/speech.log")"
 echo "$heard" | python3 -c 'import sys; p, rate, ch, bits, s, peak, hz = sys.stdin.read().split(); sys.exit(0 if (p, rate, ch, bits) == ("/v1/audio/transcriptions", "16000", "1", "16") and 1.0 < float(s) < 6 and int(peak) > 3000 and 200 < float(hz) < 240 else 1)' \
   && pass "the service was sent what the page recorded: 16 kHz, one channel, 16 bits, as long as it was held, with the tone in it ($heard)" || fail "the recording as the service got it" "$heard"
 shot spoken-thought workspace
-ask workspace "click .home .way .act:not([data-offer])" >/dev/null
-until_has workspace "eval $field.value" 3 "Make the header stay on one line in project" && clear_field && until_has workspace "eval String(__ws.records.thoughts.size)" 3 "$before" || fail "the spoken thought is taken back"
+js workspace "(__ws.show('home'),1)" >/dev/null
+before=$(thoughts)
 # E while a new thought records ends it as its words: they are in the field to be edited, and nothing is captured.
 js workspace "($field.focus(), 1)" >/dev/null
 mic_down
@@ -1410,7 +1240,7 @@ until_has workspace "text .home .way.failed" 10 "The speech service failed (500)
 shot speech-failed workspace
 js workspace "([...document.querySelectorAll('.home .way.failed .act')].at(-1).click(), 1)" >/dev/null
 quiet && [ "$(thoughts)" = "$before" ] && pass "Dismiss removes it, and nothing was captured" || fail "dismissing a failed dictation"
-send 'call delete {"c":"prefs","id":"speech_by"}' 'call delete {"c":"prefs","id":"speech_languages"}' 'call put {"c":"prefs","id":"hold","patch":2}'
+send 'call delete {"c":"prefs","id":"speech_by"}' 'call delete {"c":"prefs","id":"speech_languages"}'
 fi
 
 if part "An agent for one thought; what the host opens; links in a terminal; a session's details; a terminal open in 8 places"; then
@@ -1430,7 +1260,7 @@ fi
 # An agent the core will not run a thought with: its sentence is under the field, and the words are back in it.
 js workspace "(__speech.cap.agent = 'nobody', __speech.cap.dest = 'later', 1)" >/dev/null
 home_says "Nobody can run this"
-until_has workspace "text .home .way.failed" 5 "Tasktap has no agent nobody." && [ "$(js workspace "$field.value + ' ' + __speech.cap.agent")" = "Nobody can run this nobody" ] \
+until_has workspace "text .home .capture [role=alert]" 5 "Tasktap has no agent nobody." && [ "$(js workspace "$field.value + ' ' + __speech.cap.agent")" = "Nobody can run this nobody" ] \
   && pass "a thought the core refuses for its agent says why under the field, in the core's sentence, and its words and its agent are back" || fail "a refused agent" "$(ask workspace "text .home .ways" | cut -c1-200)"
 js workspace "(__speech.cap.agent = undefined, __speech.cap.dest = undefined, 1)" >/dev/null
 clear_field

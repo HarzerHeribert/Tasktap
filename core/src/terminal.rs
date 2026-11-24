@@ -757,6 +757,7 @@ pub fn close_project(cx: &mut Cx, args: CloseProject) -> Result<(), Error> {
         }
         Ok(())
     })?;
+    cx.core.plans.close(args.id);
     if args.stop {
         for live in cx.core.terminals.live.values_mut() {
             if live.project == Some(args.id) {

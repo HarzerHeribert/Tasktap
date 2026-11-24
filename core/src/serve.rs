@@ -64,6 +64,7 @@ pub struct Core {
     /// The clock, the hold timers, and the router and launcher when this build has them.
     pub seams: crate::effects::Seams,
     /// Who waits for which question, and what `glance` counts.
+    pub(crate) plans: crate::plan::watch::Plans,
     pub questions: crate::questions::Questions,
     /// The core itself, for a timer that fires later.
     pub me: Weak<RefCell<Core>>,
@@ -128,6 +129,7 @@ impl Core {
     /// A connection ended; the questions only it waited for are withdrawn.
     pub fn remove(&mut self, link: &Rc<Link>) {
         self.links.retain(|l| !Rc::ptr_eq(l, link));
+        self.plans.left(link);
         crate::questions::left(self, link);
         crate::shim::left(self, link);
         crate::speech::left(self, link);
@@ -198,6 +200,7 @@ async fn serve(opts: Options) -> io::Result<()> {
             retire: None,
             memory: Default::default(),
             seams: Default::default(),
+            plans: Default::default(),
             questions: Default::default(),
             me: me.clone(),
             events: events.clone(),

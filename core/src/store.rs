@@ -47,7 +47,9 @@ use tasktap_proto::{
 pub const LIVE_FINISHED: u32 = 200;
 
 /// The schema, oldest first: entry `n` brings `user_version` from `n` to `n + 1`.
-pub const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5];
+pub const MIGRATIONS: &[&str] = &[
+    SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6,
+];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
 pub type Hash = [u8; 32];
@@ -851,6 +853,40 @@ impl<'s> Tx<'s> {
     /// The project that holds a canonical folder.
     pub fn project_by_folder(&self, folder: &str) -> Result<Option<Project>> {
         self.one(Table::Projects, "WHERE folder = ?1", [folder])
+    }
+
+    /// The two local switches in “The project's folder”. Neither switch
+    /// belongs to a branch or to the projects of another machine.
+    pub fn plan_settings(&self, id: ProjectId) -> Result<tasktap_proto::ProjectSettings> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT in_git, agents_md FROM plan_options WHERE project = ?1",
+                [key(&id)?],
+                |r| {
+                    Ok(tasktap_proto::ProjectSettings {
+                        plan_in_git: r.get(0)?,
+                        agents_md: r.get(1)?,
+                    })
+                },
+            )
+            .optional()?
+            .unwrap_or(tasktap_proto::ProjectSettings {
+                plan_in_git: true,
+                agents_md: true,
+            }))
+    }
+
+    pub fn put_plan_settings(
+        &self,
+        id: ProjectId,
+        set: &tasktap_proto::ProjectSettings,
+    ) -> Result<()> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO plan_options VALUES (?1, ?2, ?3)",
+            rusqlite::params![key(&id)?, set.plan_in_git, set.agents_md],
+        )?;
+        Ok(())
     }
 
     pub fn session(&self, id: SessionId) -> Result<Option<Session>> {
@@ -1891,3 +1927,5 @@ CREATE TABLE seeds (
     PRIMARY KEY (agent, folder, text)
 ) STRICT;
 "#;
+
+const SCHEMA_V6: &str = "CREATE TABLE plan_options (project TEXT PRIMARY KEY, in_git INTEGER NOT NULL, agents_md INTEGER NOT NULL) STRICT;";

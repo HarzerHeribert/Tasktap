@@ -95,7 +95,9 @@
 
       <section id="workspace" aria-labelledby="workspace-h">
         <h2 id="workspace-h">The workspace</h2>
-        <p>In the rebuild, <code>tasktap project --help</code> lists the arguments for reading the project, proposing parts and steps, asking a question on an element and placing a picture. The command prints “not built yet” for these operations in the contract build.</p>
+        <p><code>tasktap project read</code> prints the plan on the project’s current branch. A worker reads the main project from its own copy. Use <code>tasktap project propose part</code> or <code>propose step</code> to suggest an addition, and <code>ask --at</code> to pin a question and wait for the answer. <code>tasktap project --help</code> lists the arguments.</p>
+        <p>Place a picture with <code>tasktap project show drawing.svg --at "Core" --says "The service starts a terminal."</code> The picture stays with its caption in the project. Give a changed picture a new caption. Take accepts a proposal. Agree records the element’s text and pictures. Editing either ends that agreement.</p>
+        <p>The plan lives in <code>.tasktap/project/</code>, including its pending proposals and media. Git can commit these files with the project. The plan also works in a folder without git. Tasktap maintains a marked block in the project’s <code>AGENTS.md</code> with the purpose, part names and plan command.</p>
         <p>The sidebar lists Home and every open folder as a workspace, with its sessions and the state of each. A workspace holds real terminals in panes with tabs.</p>
         <dl class="keys">
           <div><dt><kbd>⌘T</kbd></dt><dd>New terminal</dd></div>

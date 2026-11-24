@@ -1,0 +1,408 @@
+//! The Markdown in “The project's folder”. Keep the original blocks so a
+//! change to one element leaves its neighbours, including their whitespace, alone.
+
+use super::*;
+use std::fmt::Write as _;
+use std::io::{self, Write};
+
+pub(super) const DIR: &str = ".tasktap/project";
+
+pub(super) fn read_err(e: impl std::fmt::Display) -> Error {
+    Error::new(Code::Failed, format!("Cannot read the plan: {e}"))
+}
+pub(super) fn write_err(e: impl std::fmt::Display) -> Error {
+    Error::new(Code::Failed, format!("Cannot write the plan: {e}"))
+}
+
+// A plan file can name a project file. No file it names can take an operation
+// through a link outside the project (including a link in a parent directory).
+pub(super) fn path(root: &Path, rel: &str) -> Result<PathBuf, Error> {
+    if rel.is_empty()
+        || rel.contains(['\\', '\0'])
+        || rel
+            .split('/')
+            .any(|p| p.is_empty() || p == "." || p == ".." || p.contains(':'))
+    {
+        return Err(invalid(format!("Invalid project path {rel}.")));
+    }
+    let mut path = root.to_path_buf();
+    for part in rel.split('/') {
+        path.push(part);
+        match path.symlink_metadata() {
+            Ok(m) if m.is_symlink() => {
+                return Err(invalid(format!("{rel} goes through a symbolic link.")));
+            }
+            Ok(_) => (),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => break,
+            Err(e) => return Err(read_err(e)),
+        }
+    }
+    Ok(root.join(rel))
+}
+
+pub(super) fn optional(path: &Path) -> Result<Option<String>, Error> {
+    match fs::metadata(path) {
+        Ok(m) if !m.is_file() => Err(read_err(format!("{} is not a file", path.display()))),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(read_err(e)),
+        _ => fs::read_to_string(path).map(Some).map_err(read_err),
+    }
+}
+
+pub(super) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+    let parent = path.parent().ok_or_else(|| write_err("missing folder"))?;
+    fs::create_dir_all(parent).map_err(write_err)?;
+    let tmp = parent.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid()));
+    let result = (|| -> io::Result<()> {
+        let mut file = fs::File::create_new(&tmp)?;
+        file.write_all(bytes)?;
+        if let Ok(meta) = fs::metadata(path) {
+            file.set_permissions(meta.permissions())?;
+        }
+        drop(file);
+        fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result.map_err(write_err)
+}
+
+pub(super) fn listed(root: &Path, dir: &str, ext: &str) -> Result<Vec<String>, Error> {
+    let folder = path(root, &format!("{DIR}/{dir}"))?;
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(read_err(e)),
+    };
+    let mut paths = vec![];
+    for entry in entries {
+        let entry = entry.map_err(read_err)?;
+        if entry.path().extension().and_then(|v| v.to_str()) == Some(ext) {
+            let name = entry
+                .file_name()
+                .into_string()
+                .map_err(|_| read_err("non-text filename"))?;
+            paths.push(format!("{dir}/{name}"));
+        }
+    }
+    paths.sort();
+    Ok(paths)
+}
+
+#[derive(Clone)]
+pub(super) struct Block {
+    pub element: PlanElement,
+    pub raw: String,
+}
+#[derive(Clone)]
+pub(super) struct Doc {
+    pub file: String,
+    pub head: String,
+    pub blocks: Vec<Block>,
+}
+impl Doc {
+    pub fn raw(&self) -> String {
+        let mut out = self.head.clone();
+        for block in &self.blocks {
+            out.push_str(&block.raw);
+        }
+        out
+    }
+    pub fn parse(file: String, raw: &str) -> Result<Self, Error> {
+        let mut doc = Doc {
+            file,
+            head: String::new(),
+            blocks: vec![],
+        };
+        if doc.file == "purpose.md" || doc.file.starts_with("packages/") {
+            let element = parse_block(&doc.file, raw)?;
+            doc.blocks.push(Block {
+                element,
+                raw: raw.into(),
+            });
+        } else {
+            let mut sections: Vec<String> = vec![];
+            for line in raw.split_inclusive('\n') {
+                if line.starts_with("## ") {
+                    sections.push(String::new());
+                }
+                match sections.last_mut() {
+                    Some(section) => section.push_str(line),
+                    None => doc.head.push_str(line),
+                }
+            }
+            for raw in sections {
+                let element = parse_block(&doc.file, &raw)?;
+                doc.blocks.push(Block { element, raw });
+            }
+        }
+        Ok(doc)
+    }
+}
+
+fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
+    let normalized = raw.replace("\r\n", "\n");
+    let (header, text) = normalized
+        .trim_end()
+        .split_once("\n\n")
+        .unwrap_or((normalized.trim_end(), ""));
+    let mut lines = header.lines();
+    let name = lines
+        .next()
+        .and_then(|l| l.strip_prefix("## ").or_else(|| l.strip_prefix("# ")))
+        .ok_or_else(|| read_err(format!("missing heading in {file}")))?;
+    let meta: Vec<_> = lines.filter_map(|l| l.split_once(": ")).collect();
+    let field = |name| {
+        meta.iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| v.to_string())
+    };
+    let many = |name| {
+        meta.iter()
+            .filter(|(k, _)| *k == name)
+            .map(|(_, v)| v.to_string())
+            .collect::<Vec<_>>()
+    };
+    let key = if file == "purpose.md" {
+        "purpose".into()
+    } else {
+        field("Key").ok_or_else(|| read_err(format!("missing Key for {name}")))?
+    };
+    let mut pictures = vec![];
+    for entry in many("Picture") {
+        let (file, sentence) = entry
+            .split_once(" | ")
+            .ok_or_else(|| read_err("a picture needs a file and a sentence"))?;
+        picture_fields(file, sentence)?;
+        pictures.push(PlanPicture {
+            file: file.into(),
+            sentence: sentence.into(),
+        });
+    }
+    let mut text = text.trim().to_owned();
+    let at = field("At");
+    let scoped = || {
+        format!(
+            "part/{}",
+            file.split_once('/').unwrap().1.trim_end_matches(".md")
+        )
+    };
+    let body = match file {
+        "purpose.md" => ElementBody::Purpose,
+        "parts.md" => ElementBody::Part,
+        "open.md" => ElementBody::Question {
+            at: at.unwrap_or_else(|| "purpose".into()),
+            answers: many("Answer"),
+        },
+        "decided.md" => ElementBody::Decision { at },
+        _ if file.starts_with("flow/") => ElementBody::Step { part: scoped() },
+        _ if file.starts_with("states/") => ElementBody::State { part: scoped() },
+        _ if file.starts_with("look/") => ElementBody::Look {
+            at,
+            tokens: field("Tokens"),
+        },
+        _ => {
+            let mut sections = BTreeMap::<&str, String>::new();
+            let mut title = "";
+            for line in text.lines() {
+                if let Some(s) = line.strip_prefix("## ") {
+                    title = s;
+                } else {
+                    writeln!(sections.entry(title).or_default(), "{line}").unwrap();
+                }
+            }
+            let items = |name| {
+                sections
+                    .get(name)
+                    .into_iter()
+                    .flat_map(|s| s.trim().split("\n\n"))
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            };
+            let package = PackageFields {
+                not_handling: items("Not handling"),
+                cleared_first: items("Cleared first"),
+                pieces_to_reuse: items("Pieces to reuse"),
+                depends_on: many("Depends"),
+                state: serde_json::from_value(
+                    field("State").unwrap_or_else(|| "draft".into()).into(),
+                )
+                .map_err(read_err)?,
+            };
+            let outcome = sections
+                .get("Outcome")
+                .ok_or_else(|| read_err("a package needs an Outcome"))?
+                .trim()
+                .to_owned();
+            text = outcome;
+            ElementBody::Package {
+                part: at.ok_or_else(|| read_err("a package needs a part"))?,
+                package,
+            }
+        }
+    };
+    Ok(PlanElement {
+        key,
+        name: name.into(),
+        text,
+        body,
+        pictures,
+    })
+}
+
+pub(super) fn slug(name: &str) -> String {
+    let words: String = name
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '-' })
+        .collect();
+    let slug = words
+        .split('-')
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    if slug.is_empty() {
+        "element".into()
+    } else {
+        slug
+    }
+}
+fn leaf(key: &str) -> Result<&str, Error> {
+    let leaf = key.rsplit('/').next().unwrap_or("");
+    if leaf.is_empty() || slug(leaf) != leaf {
+        return Err(invalid(format!("Invalid element key {key}.")));
+    }
+    Ok(leaf)
+}
+pub(super) fn location(e: &PlanElement) -> Result<(String, String), Error> {
+    use ElementBody::*;
+    let (file, title) = match &e.body {
+        Purpose => ("purpose.md".into(), "Purpose"),
+        Part => ("parts.md".into(), "Parts"),
+        Decision { .. } => ("decided.md".into(), "Decided"),
+        Question { .. } => ("open.md".into(), "Open"),
+        Step { part } => (format!("flow/{}.md", leaf(part)?), "Flow"),
+        State { part } => (format!("states/{}.md", leaf(part)?), "States"),
+        Look { at, .. } => (
+            format!(
+                "look/{}.md",
+                match at {
+                    Some(at) => leaf(at)?,
+                    None => "theme",
+                }
+            ),
+            "Look",
+        ),
+        Package { .. } => (format!("packages/{}.md", leaf(&e.key)?), "Packages"),
+    };
+    Ok((file, title.into()))
+}
+pub(super) fn render(e: &PlanElement) -> String {
+    use ElementBody::*;
+    let whole = matches!(e.body, Purpose | Package { .. });
+    let mut out = format!("{} {}\n", if whole { "#" } else { "##" }, e.name);
+    if !matches!(e.body, Purpose) {
+        writeln!(out, "Key: {}", e.key).unwrap();
+    }
+    let mut meta = |k: &str, v: &str| writeln!(out, "{k}: {v}").unwrap();
+    match &e.body {
+        Look { at, tokens } => {
+            if let Some(at) = at {
+                meta("At", at);
+            }
+            if let Some(t) = tokens {
+                meta("Tokens", t);
+            }
+        }
+        Decision { at: Some(at) } => meta("At", at),
+        Question { at, answers } => {
+            meta("At", at);
+            for a in answers {
+                meta("Answer", a);
+            }
+        }
+        Package { part, package } => {
+            meta("At", part);
+            meta(
+                "State",
+                serde_json::to_value(package.state)
+                    .unwrap()
+                    .as_str()
+                    .unwrap(),
+            );
+            for d in &package.depends_on {
+                meta("Depends", d);
+            }
+        }
+        _ => {}
+    }
+    for p in &e.pictures {
+        meta("Picture", &format!("{} | {}", p.file, p.sentence));
+    }
+    if let Package { package, .. } = &e.body {
+        writeln!(out, "\n## Outcome\n\n{}", e.text).unwrap();
+        for (name, items) in [
+            ("Not handling", &package.not_handling),
+            ("Cleared first", &package.cleared_first),
+            ("Pieces to reuse", &package.pieces_to_reuse),
+        ] {
+            writeln!(out, "\n## {name}\n\n{}", items.join("\n\n")).unwrap();
+        }
+    } else {
+        writeln!(out, "\n{}", e.text).unwrap();
+    }
+    out
+}
+
+pub(super) fn managed(
+    root: &Path,
+    file: &str,
+    start: &str,
+    end: &str,
+    content: Option<String>,
+) -> Result<(), Error> {
+    let dest = path(root, file)?;
+    let original = optional(&dest)?.unwrap_or_default();
+    let nl = if original.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let mut pos = 0;
+    let mut begin = None;
+    let mut finish = None;
+    for line in original.split_inclusive('\n') {
+        let mark = line.trim_end_matches(['\n', '\r']);
+        if mark == start && begin.replace(pos).is_some()
+            || mark == end && finish.replace(pos + line.len()).is_some()
+        {
+            return Err(write_err(format!("duplicate Tasktap markers in {file}")));
+        }
+        pos += line.len();
+    }
+    let block = content
+        .map(|s| format!("{start}\n{s}\n{end}\n").replace('\n', nl))
+        .unwrap_or_default();
+    let mut out = original.clone();
+    match (begin, finish) {
+        (Some(a), Some(b)) if b > a => out.replace_range(a..b, &block),
+        (None, None) if !block.is_empty() => {
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push_str(nl);
+            }
+            out.push_str(&block);
+        }
+        (None, None) => (),
+        _ => return Err(write_err(format!("incomplete Tasktap block in {file}"))),
+    }
+    if out != original {
+        if out.is_empty() {
+            fs::remove_file(dest).map_err(write_err)?;
+        } else {
+            atomic(&dest, out.as_bytes())?;
+        }
+    }
+    Ok(())
+}

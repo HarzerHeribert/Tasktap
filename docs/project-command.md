@@ -10,7 +10,7 @@ tasktap project ask --at <element> <question> [--answer <choice>]...
 tasktap project show <file> --at <element> --says <sentence>
 ```
 
-Package 0 ships the help and argument parser. A recognized operation currently exits 1 with `tasktap: not built yet` on stderr. Package 1 implements the following contract.
+The service and local command use the same plan files and refusal wording.
 
 ## The folder and the words
 
@@ -36,7 +36,6 @@ A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap:
 | Exit | When | Wording after the prefix |
 | --- | --- | --- |
 | 0 | Help or success | No refusal. |
-| 1 | Package 0 stand-in | `not built yet` |
 | 1 | Show has neither a place nor a sentence | `The picture needs a place and a sentence. Use --at <element> and --says <sentence>.` |
 | 1 | Show has no place | `The picture needs a place. Use --at <element>.` |
 | 1 | Show has no sentence | `The picture needs a sentence. Use --says <sentence>.` |

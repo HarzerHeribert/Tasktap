@@ -111,6 +111,27 @@ pub fn ask(cx: &mut Cx, args: Value) -> Option<Control> {
     Some(call::QuestionAsk::reply(id, reply))
 }
 
+/// “The project's folder”: the pin's UUID also names the live question,
+/// so the usual answer keys and disconnect withdrawal reach its asker.
+pub(crate) fn plan_wait(cx: &mut Cx, q: Question) -> Result<(), Error> {
+    let id = q.id;
+    let key = format!("plan {}", id.uuid());
+    if q.session_id.is_some() {
+        effects::run(cx.core, Event::Ask { question: q, key })
+            .map_err(|r| refuse("plan.ask", r))?;
+    } else {
+        effects::write(cx.core, |tx| {
+            tx.insert_question(&q, &key).map_err(effects::stored)
+        })?;
+    }
+    cx.core.questions.waits.push(Wait {
+        question: id,
+        link: cx.link.clone(),
+        call: cx.id,
+    });
+    Ok(())
+}
+
 /// Opens the question an agent asks, or finds the one its key already
 /// names, and returns it as it stands afterwards.
 fn open(core: &mut Core, s: &Session, ask: Ask) -> Result<Question, Refusal> {

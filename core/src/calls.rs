@@ -147,14 +147,17 @@ fn handler(name: Name) -> Option<Handler> {
         Name::ProjectClose => {
             |cx, args| now::<call::ProjectClose>(cx, args, terminal::close_project)
         }
-        Name::PlanRead => not_built::<call::PlanRead>,
-        Name::PlanChange => not_built::<call::PlanChange>,
-        Name::PlanPropose => not_built::<call::PlanPropose>,
-        Name::PlanTake => not_built::<call::PlanTake>,
-        Name::PlanLeave => not_built::<call::PlanLeave>,
-        Name::PlanAgree => not_built::<call::PlanAgree>,
-        Name::PlanAsk => not_built::<call::PlanAsk>,
-        Name::PicturePlace => not_built::<call::PicturePlace>,
+        Name::PlanFolder => |cx, args| now::<call::PlanFolder>(cx, args, crate::plan::folder),
+        Name::PlanRead => |cx, args| later::<call::PlanRead>(cx, args, crate::plan::read),
+        Name::PlanChange => |cx, args| later::<call::PlanChange>(cx, args, crate::plan::change),
+        Name::PlanPropose => |cx, args| later::<call::PlanPropose>(cx, args, crate::plan::propose),
+        Name::PlanTake => |cx, args| later::<call::PlanTake>(cx, args, crate::plan::take),
+        Name::PlanLeave => |cx, args| later::<call::PlanLeave>(cx, args, crate::plan::leave),
+        Name::PlanAgree => |cx, args| later::<call::PlanAgree>(cx, args, crate::plan::agree),
+        Name::PlanAsk => |cx, args| later::<call::PlanAsk>(cx, args, crate::plan::ask),
+        Name::PicturePlace => {
+            |cx, args| later::<call::PicturePlace>(cx, args, crate::plan::picture)
+        }
         Name::SessionPlanChanges => not_built::<call::SessionPlanChanges>,
         Name::PackageBuild => not_built::<call::PackageBuild>,
         Name::PackageResult => not_built::<call::PackageResult>,
@@ -167,7 +170,9 @@ fn handler(name: Name) -> Option<Handler> {
         Name::HomeNumbers => not_built::<call::HomeNumbers>,
         Name::SettingsBehaviour => not_built::<call::SettingsBehaviour>,
         Name::SettingsModels => not_built::<call::SettingsModels>,
-        Name::SettingsProject => not_built::<call::SettingsProject>,
+        Name::SettingsProject => {
+            |cx, args| now::<call::SettingsProject>(cx, args, crate::plan::settings)
+        }
         Name::LookAdd => |cx, args| later::<call::LookAdd>(cx, args, crate::map::add_look),
         Name::ProjectsOffer => |cx, args| later::<call::ProjectsOffer>(cx, args, crate::map::offer),
         Name::ProjectsLook => {
@@ -297,7 +302,7 @@ const CHECKS: usize = 4;
 /// thread, since a folder on a stalled network mount blocks for as long as
 /// the system lets it, and `then` answers on the core's thread once it
 /// reports. With [`CHECKS`] running, the call is refused.
-fn off_thread<C: Call, T: Send + 'static>(
+pub(crate) fn off_thread<C: Call, T: Send + 'static>(
     cx: &mut Cx,
     look: impl FnOnce() -> T + Send + 'static,
     then: impl FnOnce(&mut Core, T) -> Result<C::Result, Error> + 'static,
@@ -760,7 +765,7 @@ fn open_preview(cx: &mut Cx, args: tasktap_proto::OpenPreview) -> Option<Control
 }
 
 /// Writes the preview once its target is one that may be shown.
-fn opened(
+pub(crate) fn opened(
     core: &mut Core,
     terminal: TerminalId,
     shown: (tasktap_proto::PreviewKind, String, String),

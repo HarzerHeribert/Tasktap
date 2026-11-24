@@ -305,6 +305,7 @@ impl Git {
         let add = os(&["worktree", "add", "--quiet"], &own.path, &[&own.branch]);
         self.ok(repo, &add, WRITE)
             .map_err(|e| format!("the copy could not be made: {e}"))?;
+        self.remember_project(repo, own)?;
         Ok(Workdir {
             path: own.path.to_string_lossy().into_owned(),
             branch: own.branch.clone(),
@@ -344,6 +345,7 @@ impl Git {
             self.forget(repo, &own);
             return Err(format!("the copy could not be made again: {e}"));
         }
+        self.remember_project(repo, &own)?;
         Ok(w.clone())
     }
 
@@ -1019,6 +1021,49 @@ impl Git {
         first
             .map(str::to_owned)
             .ok_or_else(|| "it has no commit yet".into())
+    }
+
+    // “The project's folder”: git's shared directory alone cannot distinguish
+    // a project opened on a linked branch from the primary checkout. Git
+    // removes this private file along with the worker's administration folder.
+    fn remember_project(&self, repo: &Path, own: &Own) -> Result<(), String> {
+        let admin = self.line(&own.path, &["rev-parse", "--absolute-git-dir"])?;
+        std::fs::write(
+            Path::new(&admin).join("tasktap-project"),
+            repo.to_string_lossy().as_bytes(),
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    pub fn worker_project(dir: &Path) -> Option<PathBuf> {
+        let name = dir.file_name()?.to_str()?;
+        if !named(name) || dir.parent()?.file_name()? != FOLDER {
+            return None;
+        }
+        let gitfile = std::fs::read_to_string(dir.join(".git")).ok()?;
+        let admin = dir.join(gitfile.trim().strip_prefix("gitdir: ")?);
+        let back = std::fs::read_to_string(admin.join("gitdir")).ok()?;
+        if Path::new(back.trim()).canonicalize().ok()? != dir.join(".git").canonicalize().ok()? {
+            return None;
+        }
+        if std::fs::read_to_string(admin.join("HEAD")).ok()?.trim()
+            != format!("ref: refs/heads/{PREFIX}{name}")
+        {
+            return None;
+        }
+        if let Ok(folder) = std::fs::read_to_string(admin.join("tasktap-project")) {
+            return Path::new(&folder).canonicalize().ok();
+        }
+        // Copies from the released app have only git's association.
+        let common = std::fs::read_to_string(admin.join("commondir")).ok()?;
+        Some(
+            admin
+                .join(common.trim())
+                .canonicalize()
+                .ok()?
+                .parent()?
+                .to_owned(),
+        )
     }
 
     /// The one line a command printed, when it succeeded.

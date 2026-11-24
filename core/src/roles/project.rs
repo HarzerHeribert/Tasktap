@@ -1,9 +1,17 @@
-//! The argument contract for “The project's folder”. The plan in the core
-//! (package 1) supplies the operation for each parsed command.
+//! “The project's folder”: CLI arguments, project selection and the words
+//! returned to an agent. A session token always wins over the current folder.
 
-use super::{FAILED, Fail, Flags, USAGE, exit};
+use super::{Bound, FAILED, Fail, Flags, OUTSIDE, USAGE, WITHDRAWN, exit};
+use crate::{
+    client::Client,
+    plan::{self, Plan},
+};
 use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use tasktap_proto::{
+    self as proto, Call, ElementBody, PlacePicture, PlanEdit, PlanElement, ProposalAuthor, call,
+};
 
 pub const HELP: &str = "Usage:
   tasktap project read
@@ -98,7 +106,213 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         println!("{HELP}");
         return ExitCode::SUCCESS;
     }
-    exit(parse(args).and_then(|_| Err(Fail(FAILED, "not built yet".into()))))
+    exit(parse(args).and_then(execute))
+}
+
+fn failure(e: proto::Error) -> Fail {
+    let code = if e.message == plan::NO_PROJECT {
+        OUTSIDE
+    } else {
+        FAILED
+    };
+    Fail(code, e.message)
+}
+fn rpc<C: Call>(client: &mut Client, args: &C::Args) -> Result<C::Result, Fail> {
+    client
+        .call::<C>(args)
+        .map_err(super::ended)?
+        .map_err(failure)
+}
+fn outside(cwd: &Path) -> Result<PathBuf, Fail> {
+    // A nested folder of a worker can contain a copied plan. Resolve the
+    // worker first. An ordinary clone or independently opened worktree is its
+    // own project, including when a parent folder is also a project.
+    for dir in cwd.ancestors() {
+        if let Some(main) = crate::isolate::Git::worker_project(dir) {
+            return Ok(main);
+        }
+        if dir.join(".git").exists() {
+            break;
+        }
+    }
+    for dir in cwd.ancestors() {
+        if dir.join(".tasktap/project").is_dir() {
+            return Ok(dir.into());
+        }
+        if dir.join(".git").exists() {
+            break;
+        }
+    }
+    Err(Fail(OUTSIDE, plan::NO_PROJECT.into()))
+}
+
+fn execute(command: Command) -> Result<(), Fail> {
+    let bound = Bound::new(super::UNREACHABLE.into());
+    let mut client =
+        if std::env::var_os(super::SOCKET).is_some() || std::env::var_os(super::TOKEN).is_some() {
+            Some(super::session("project", vec![])?)
+        } else {
+            None
+        };
+    let cwd = std::env::current_dir().map_err(|e| failure(plan::read_error(e)))?;
+    if let Command::Show { at, says, .. } = &command {
+        plan::picture_fields(
+            at.as_deref().unwrap_or_default(),
+            says.as_deref().unwrap_or_default(),
+        )
+        .map_err(failure)?;
+    }
+    let root = match &mut client {
+        Some(c) => PathBuf::from(rpc::<call::PlanFolder>(c, &proto::Empty {})?),
+        None => outside(&cwd)?,
+    };
+    let plan = Plan::load(&root).map_err(failure)?;
+    let elements = plan.elements();
+    let resolve = |name: &str| plan::resolve(&elements, name).map_err(failure);
+    let author = ProposalAuthor::Agent {
+        agent: "external".into(),
+    };
+    match command {
+        Command::Read => print!("{}", plan.markdown()),
+        Command::Show { file, at, says } => {
+            let at = resolve(&at.unwrap_or_default())?.key.clone();
+            let args = PlacePicture {
+                project_id: None,
+                terminal: None,
+                at,
+                file: file.clone(),
+                cwd: Some(cwd.to_string_lossy().into_owned()),
+                sentence: says.unwrap_or_default(),
+            };
+            let placed = match &mut client {
+                Some(c) => rpc::<call::PicturePlace>(c, &args)?,
+                None => plan::locked(&root, |p| {
+                    plan::place(&p, &cwd.join(file), &args, Some(author))
+                })
+                .map_err(failure)?,
+            };
+            println!("Placed {} on {}.", placed.picture.file, placed.at);
+        }
+        Command::Ask {
+            at,
+            question,
+            answers,
+        } => {
+            let at = resolve(&at)?.key.clone();
+            drop(bound);
+            let answer = match &mut client {
+                Some(c) => {
+                    let args = proto::AskAt {
+                        project_id: None,
+                        at,
+                        prompt: question,
+                        answers: answers.clone(),
+                    };
+                    match c.call::<call::PlanAsk>(&args).map_err(super::ended)? {
+                        Ok(answer) => super::said(&answer, &answers),
+                        Err(e) if e.code == proto::Code::Gone => {
+                            return Err(Fail(WITHDRAWN, plan::NO_ANSWER.into()));
+                        }
+                        Err(e) => return Err(failure(e)),
+                    }
+                }
+                None => {
+                    let key = plan::locked(&root, |p| plan::pin(&p, at, question, answers))
+                        .map_err(failure)?;
+                    plan::wait_for_pin(&root, &key).map_err(|e| {
+                        if e.code == proto::Code::Gone {
+                            Fail(WITHDRAWN, e.message)
+                        } else {
+                            failure(e)
+                        }
+                    })?
+                }
+            };
+            println!("{answer}");
+        }
+        command => {
+            let (name, says, body, after, prefix) = match command {
+                Command::ProposePart { name, says } => {
+                    (name, says, ElementBody::Part, None, "part".into())
+                }
+                Command::ProposeStep {
+                    name,
+                    says,
+                    at,
+                    after,
+                } => {
+                    let preceding = after.as_deref().map(resolve).transpose()?;
+                    let from = match preceding {
+                        Some(PlanElement {
+                            body: ElementBody::Step { part },
+                            ..
+                        }) => Some(part),
+                        Some(_) => {
+                            return Err(Fail(FAILED, format!("{} is not a step.", after.unwrap())));
+                        }
+                        None => None,
+                    };
+                    let part = match at {
+                        Some(ref at) => {
+                            let part = resolve(at)?;
+                            if part.body != ElementBody::Part {
+                                return Err(Fail(FAILED, format!("{at} is not a part.")));
+                            }
+                            if from.is_some_and(|key| *key != part.key) {
+                                return Err(Fail(
+                                    FAILED,
+                                    format!("The step {} does not belong to {at}.", after.unwrap()),
+                                ));
+                            }
+                            &part.key
+                        }
+                        None => from.expect("an anchor was parsed"),
+                    };
+                    let prefix = format!("flow/{}", part.strip_prefix("part/").unwrap_or(part));
+                    (
+                        name,
+                        says,
+                        ElementBody::Step { part: part.clone() },
+                        preceding.map(|e| e.key.clone()),
+                        prefix,
+                    )
+                }
+                _ => unreachable!(),
+            };
+            let name = plan::nonblank("name", &name).map_err(failure)?.to_owned();
+            let text = plan::nonblank("sentence", says.as_deref().unwrap_or(&name))
+                .map_err(failure)?
+                .to_owned();
+            let key = plan::new_key(&prefix, &name, &elements, &plan.proposals);
+            let edit = PlanEdit::Write {
+                element: PlanElement {
+                    key,
+                    name: name.clone(),
+                    body,
+                    text,
+                    pictures: vec![],
+                },
+                after,
+            };
+            let id = match &mut client {
+                Some(c) => rpc::<call::PlanPropose>(
+                    c,
+                    &proto::EditPlan {
+                        project_id: None,
+                        edit,
+                        if_rev: Some(plan.rev),
+                    },
+                )?,
+                None => plan::locked(&root, |p| {
+                    p.check(Some(plan.rev))?;
+                    p.propose(edit, author)
+                })
+                .map_err(failure)?,
+            };
+            println!("Proposed {name} ({}).", id.uuid());
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

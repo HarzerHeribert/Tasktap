@@ -4,7 +4,7 @@ Written 2026-11-24. This plan replaces the first rebuild plan of 2026-11-17. The
 
 **Starting point.** Tasktap 2.1.0 is released and `main` is the branch this plan is built on. The app as released is taken as sound. This plan takes parts of it apart; fine-tuning comes after the rebuild, not before.
 
-Every screen named here is drawn on the owner's plan canvas, "Tasktap Workspace" (a private page, fourteen boards). This file says the same in words, so an agent can work from it alone.
+Every screen named here is drawn on the owner's plan canvas, "Tasktap Workspace" (a private page, eighteen boards). This file says the same in words, so an agent can work from it alone.
 
 ## Why a second plan
 
@@ -37,7 +37,7 @@ The picture takes whatever form helps: a flow, a sketch, a before and after, a m
 1. **Planning, not guardrails.** An agent that knows the desired outcome, and whose roadblocks were cleared in the plan, has no reason to invent a rule or a fallback. Tasktap does not police agents.
 2. **The project is the lasting thing.** Sessions are short-lived hands. Nothing on the surface goes blank when no agent runs.
 3. **Every agent.** The surface works with Claude Code, Codex and any other agent, so its content lives as plain files in the project folder.
-4. **Nothing in the person's own setup is touched.** An agent learns about the surface in what Tasktap passes when it starts the run. Tasktap gives a run its hooks for that run only, as the released app already does to hear what a session is doing, and writes nothing into the person's own agent settings or project. A session started outside Tasktap gets no hook and feels nothing. (First said as "no hooks"; reworded by the owner on 2026-11-24: the reason was never the hook, it was the person's setup.)
+4. **Nothing in the person's own setup is touched.** An agent learns about the surface in what Tasktap passes when it starts the run. Tasktap gives a run its hooks for that run only, as the released app already does to hear what a session is doing, and writes nothing into the person's own agent settings. In the project folder Tasktap writes the plan's folder and its own block of the project's AGENTS.md (decision 23), and nothing else. A session started outside Tasktap gets no hook and feels nothing. (First said as "no hooks"; reworded by the owner on 2026-11-24: the reason was never the hook, it was the person's setup.)
 5. **Agents use the surface on their own,** and only when the task needs it. The person never has to say "plan this".
 6. **No token burner.** No feature may spend the working agent's own Claude tokens. Local tools come first. The ChatGPT plan is free to use.
 7. **Routing across projects goes.** A person wants to be intentional about where a thought goes. Project level is enough.
@@ -53,8 +53,13 @@ The picture takes whatever form helps: a flow, a sketch, a before and after, a m
 17. **The plan cannot go stale, and the app enforces that.** The plan is the collection the person and the agent agreed on, and it is true of the project as it is now. Every element on the Project page has its place in the plan's text, and an element cannot change without its text changing. A change that comes without its text is refused, and the agent is told at once. An agent knows this rule from the start of its session. This is the one place where Tasktap enforces.
 18. **Every piece of code has a purpose.** Tasktap keeps a registry that ties code to one element of the plan. The registry knows whether code changed during a run inside Tasktap or outside, shows that, and offers an agent to reconcile plan and code.
 19. **Nothing is locked.** Every element of the plan can change, and the plan follows. A decision records what was agreed; it is not a wall, and no hook holds an agent back from code because of it.
-20. **Work is not cut small for the app's sake.** An agent can change ten thousand lines in one sitting. Tasktap does not need to know which part a running agent is on, and does not pass a change of the plan into a running agent. A change of the plan reaches an agent with its next run.
+20. **Work is not cut small for the app's sake.** An agent can change ten thousand lines in one sitting. Tasktap does not need to know which part a running agent is on.
 21. **How agents behave is the person's to set.** Settings gets a Behaviour section that nudges agents to behave a certain way, and the person changes it to their liking.
+22. **A change to the plan reaches the agents building it at once.** A change by the person holds the moment it is made, and every agent running in that project is told as soon as its tool allows. The agent follows the changed plan and says nothing about the change. An agent gives an opinion when the person asks for one, and only then. (First written the same day as "a change reaches an agent with its next run"; changed by the owner.)
+23. **Tasktap writes the project's AGENTS.md,** so an agent started outside Tasktap reads the project too.
+24. **No map of projects.** The sidebar has "New project": open a folder or create a new one. Tasktap knows the projects the person opened or created, and looks for no others.
+25. **Tasktap has a small helper of its own for the plan.** The helper runs on the person's ChatGPT sign-in or on a local model, never on the working agent's tokens. What the helper does was left to this plan.
+26. **An agent can be started on a local model.** The person sets up the local model in Settings, and Tasktap then offers to start their agents on it.
 
 ## Words
 
@@ -95,7 +100,10 @@ Terminals stay the workspace. A click on a project's name opens the project wher
 - Home, with the count of what needs the person.
 - Each open project by its name, foldable. A folded project shows how many of its sessions need the person.
 - Under a project, its sessions only: the agent's own mark, what the session works on, and its state. A session sent off from a package carries the package's name; any other keeps its own title, as today.
+- New project, under the last project. It asks one thing: open a folder, or create a new one with a name and a place. Both exist in the released app, as "Open a folder…" and as the Composer's "New project" row.
 - Scratch, last.
+
+The sidebar lists the projects the person opened or created. Tasktap looks for no others (decision 24).
 
 Parts, packages, pictures and Look are not in the sidebar: they are on the Project page. A worker's copy of a project never appears as an entry of its own.
 
@@ -131,17 +139,30 @@ The content of the Project page lives in `.tasktap/project/` in the project fold
 - **In the folder:** everything that is the plan. That includes scribbles and an agent's proposals the person has not taken yet.
 - **Not in the folder:** which sessions run, the records of runs, messages between running agents, and usage. These are about one machine and stay in Tasktap's own data there.
 
-Three consequences, proposed and not built:
+Three consequences:
 
 - **Worker copies.** A worker runs in its own copy of the project on its own branch (`core/src/isolate.rs`), and that copy carries its own `.tasktap`. The `tasktap project` command always reads and writes the project's main folder, never the copy.
 - **Branches.** The plan follows the branch that is checked out. A change to the plan made on a branch reaches `main` with the merge, so the Project page changes when the person switches branches.
 - **Proposals show in git.** Because proposals are in the folder, an agent's proposal shows as a changed file before the person has taken it.
 
-To settle while building step 1: whether large media (video, renders) goes into git.
+To settle while building package 1: whether large media (video, renders) goes into git.
+
+### AGENTS.md
+
+Tasktap writes the project's `AGENTS.md` (decision 23). An agent started outside Tasktap has no start brief and no hook, and reads the project from that file.
+
+- **What Tasktap writes:** one marked block with the purpose in one sentence, the parts by name, where the plan is (`.tasktap/project/`), and the sentence that the plan changes through the `tasktap project` command. The block points to the plan and does not repeat the plan, so the block stays short (decision 6).
+- **Drawn from the plan.** Tasktap rewrites the block when the purpose or the parts change, so the block cannot go stale (decision 17).
+- **The person's own text is kept.** In an existing `AGENTS.md` Tasktap changes only its own block. A project without the file gets a file with the block alone.
+- **In git like any file of the project.** Tasktap never commits the file.
+- **The option is in Settings › Projects,** per project, and is on at first.
+- **An agent started by Tasktap** still gets its start brief. The block tells that agent nothing new.
+
+To check while building package 1: which agents' tools read `AGENTS.md` by themselves. A tool that reads only a file of its own name gets nothing from the block.
 
 ## The plan stays true
 
-The rules are the owner's (decisions 17 and 18). The details of how Tasktap enforces them are proposed.
+The rules are the owner's (decisions 17 and 18). What follows is how Tasktap enforces them.
 
 ### Plan and page
 
@@ -150,17 +171,17 @@ The rules are the owner's (decisions 17 and 18). The details of how Tasktap enfo
 - **Refused at once.** Agents change the plan through the `tasktap project` command. The command refuses a picture without a place and a sentence, and a changed picture whose sentence did not change. The refusal says what is missing, so the agent can put it right in the same turn. The start brief names the rule in one sentence.
 - **A write around the command is refused too, where the agent's tool takes a hook for one run.** The hook sees the write to `.tasktap/project/` before it happens, refuses it, and gives the agent the reason and the command to use. The table under "How agents use the surface" says which tools allow this.
 - **Agreement seals an element.** When the person takes or agrees to an element, Tasktap records a fingerprint of the element's text and of every picture the element points to. A write that no hook caught (a tool without hooks, a write hidden in a shell command, the person's own editor) breaks the seal: the element is drawn as changed and not agreed until the person takes the element again. Tasktap computes the fingerprint on the Mac, with no tokens. Only the person's key writes a seal.
-- **The limit.** Tasktap can tell that an element changed and that its agreement no longer holds. Tasktap cannot tell whether the new sentence describes the new picture truthfully. That is what the person's look and the fresh-eyes check are for.
+- **The limit.** Tasktap can tell that an element changed and that its agreement no longer holds. Tasktap cannot tell whether the new sentence describes the new picture truthfully. That is what the person's look and the fresh-eyes check are for. Where a helper is set up, the helper leaves a mark when a sentence does not seem to describe its picture (Settings › Models). The mark is a hint, not a proof.
 
 ### The code registry
 
 - **What the registry holds.** For each piece of code: the element of the plan the code serves, the code's fingerprint when the element was last agreed, and whether the last change came from a run inside Tasktap.
 - **Code is named, not numbered.** A piece of code is a folder, a file, or a named thing in a file (a function, a component, a type). Tasktap finds the lines of a named thing when the code is shown. Line numbers are not stored, because every edit above a piece moves its lines and a stored number would be stale after the first change.
 - **Tasktap keeps the registry, not the agent.** The run's hooks already tell Tasktap every tool call of a session, so Tasktap knows which session changed which file as the change happens. When a turn ends with changed code that has no part, the hook holds the end of the turn and lists that code, so the agent places it at once.
-- **A big sitting stays cheap.** A package or a session may reach across several parts. Changed code in a file that has a part keeps that part. A new file in a folder that has a part takes that part. A worker's new code in a place no part owns takes the part of its package when the package names one part. Only what is left has to be named by the agent, so the list at the end of a turn stays short however much was changed.
+- **A big sitting stays cheap.** A package or a session may reach across several parts. Changed code in a file that has a part keeps that part. A new file in a folder that has a part takes that part. A worker's new code in a place no part owns takes the part of its package when the package names one part. Only what is left has to be named by the agent, so the list at the end of a turn stays short however much was changed. Where a helper is set up, the list names a likely part beside each piece.
 - **One owner.** A piece of code serves one element. Code that several parts use belongs to a part of its own.
 - **Changed outside Tasktap.** When a piece's fingerprint differs and no run inside Tasktap accounts for the change, the part shows "changed outside Tasktap" with a Reconcile key. Reconcile starts an agent that reads what changed and proposes the change to the plan. The reconciling agent does not spend the working agent's Claude tokens (decision 6).
-- **Existing code.** In a project that Tasktap meets for the first time, code starts as "no part yet". The Project page counts that code and nothing is blocked. When a project opens with code that has no part or that changed outside Tasktap, the Project page offers to map or reconcile it with the agent the person chooses. The offer is never a block. Files that git ignores stay out of the registry.
+- **Existing code.** In a project that Tasktap meets for the first time, code starts as "no part yet". The Project page counts that code and nothing is blocked. When a project opens with code that has no part or that changed outside Tasktap, the Project page offers to map or reconcile it with the agent the person chooses, or with the helper. The offer is never a block. Files that git ignores stay out of the registry.
 - **Where the registry lives.** Which code serves which element is part of the plan and lives in the project's folder. Which run changed what is about one machine and stays in Tasktap's own data.
 
 ### From project to plan
@@ -211,12 +232,12 @@ The agent sizes each task itself:
 | Level | When |
 | --- | --- |
 | Just do it | The task changes nothing a person would want to see first |
-| Do it and note it | A small turn was taken; the note makes it undoable. Proposed as the default when unclear |
+| Do it and note it | A small turn was taken; the note makes it undoable. The first setting when unclear |
 | Show first | See below |
 
 **Show first** when the task adds or removes a part, changes how parts work together, changes what a person sees, touches something decided, touches money, user data, secrets or a public interface, or would need an invented rule or fallback.
 
-**While a run is going,** its hooks tell Tasktap each tool call, and Tasktap may answer through them. Three answers are planned: refuse a direct write to the plan folder, hold the end of a turn that leaves changed code without a part, and hold the end of a turn whose changes differ from what was shown. A hook says nothing when there is nothing to refuse, so a quiet run costs no tokens. A hook that cannot reach Tasktap lets everything through.
+**While a run is going,** its hooks tell Tasktap each tool call, and Tasktap may answer through them. Four answers are planned: refuse a direct write to the plan folder, hold the end of a turn that leaves changed code without a part, hold the end of a turn whose changes differ from what was shown, and pass on a change to the plan. A hook says nothing when there is nothing to refuse or pass on, so a quiet run costs no tokens. A hook that cannot reach Tasktap lets everything through.
 
 **What each agent's tool allows,** from the notes of Tasktap's own adapters (`core/src/agents/`):
 
@@ -233,15 +254,23 @@ The agent sizes each task itself:
 
 For an agent whose tool cannot refuse, the command's own refusal and the seal remain, and a mismatch is flagged on the result.
 
+**A change to the plan while agents run** (decision 22). When the person changes the plan, or takes an agent's proposal, Tasktap tells every agent running in that project.
+
+- **What is told:** one line for each changed element: the element's name, what changed, and the element's new sentence. The lines end with "Follow the plan as changed. Give an opinion only when asked." Changes made within a few seconds go together.
+- **When:** between two tool calls, through the run's hook, for an agent whose tool lets a hook answer. Any other agent in the middle of a turn gets the lines on its terminal line (to check for each such agent while building). An agent that waits for the person gets the lines with the next thing the person sends, so a change alone never starts a turn.
+- **Who:** every session of the project, workers sent off from packages included. Tasktap does not work out which part a session is on (decision 20). An agent whose work the change does not touch reads one line and carries on.
+- **What the agent does:** the agent follows the plan as changed. The agent does not comment on the change, object to it or revert it.
+- **What a change touches is shown by the app, not said by an agent.** The changed element's agreement ends, and a ready package on that element shows as changed.
+
 **The accepted cost:** a task that turns out bigger than it looked is caught at the end of its turn, not while it runs. With an agent whose tool takes no hook it is caught on the result.
 
 ## Settings › Behaviour
 
-The section is the owner's (decision 21). Its rows and their first settings are proposed.
+The section is the owner's (decision 21). The first settings below stand until the person changes them.
 
-Behaviour is a section of Settings, in the place the Placing section leaves when routing across projects goes. What is set there goes into the start brief of every run Tasktap starts, for every agent. A project's own rules are not set here: they are part of that project's plan.
+Behaviour is a section of Settings. Behaviour and Models take the place the Placing section leaves when routing across projects goes, so Settings reads: Tasks, Agents, Behaviour, Models, Projects, Voice, Appearance, Terminal, About. What is set there goes into the start brief of every run Tasktap starts, for every agent. A project's own rules are not set here: they are part of that project's plan.
 
-| Row | Choices | Proposed first setting |
+| Row | Choices | First setting |
 | --- | --- | --- |
 | When a task's size is unclear | Just do it, Do it and note it, Show first | Do it and note it |
 | Sending off work | Agents never, Agents ask you, Agents decide | Agents ask you |
@@ -258,16 +287,65 @@ The sentences Tasktap brings:
 
 The row shows how many words its sentences add to each run's start, so the list stays short (decision 6). The first three sentences and the one that is off come from Lauren Tan's talk "All Code Is Slop (Except Mine)" (AI Engineer CODE, 2026-11-11).
 
-**Not on this page:** the rule that a change to the plan needs its text (decision 17). The app enforces that rule, and it cannot be switched off.
+**Not on this page:** the rule that a change to the plan needs its text (decision 17). The app enforces that rule, and it cannot be switched off. How an agent takes a change to the plan while it runs (decision 22) is not on the page either: that sentence travels with the change.
+
+## Settings › Models
+
+Two things the released app already has move here from the Placing section: the sign-in with ChatGPT (`core/src/chatgpt.rs`) and the model at an address the person names (`core/src/own.rs`), which serves Ollama, LM Studio, llama.cpp and any server in the same form. An Ollama on the same machine is found without being told, as today. Placing was their one use. They now have two: Tasktap's helper, and agents started on a local model.
+
+| Row | What the row sets | First setting |
+| --- | --- | --- |
+| ChatGPT | Sign in, sign out | Signed out |
+| Local model | The server's address, and a key where the server wants one | Not set up. "Ollama on this Mac" is offered where one answers |
+| The helper runs on | ChatGPT, the local model with one of its models, or Off | ChatGPT when signed in, else the local model, else Off |
+| The helper does | A switch for each of its five jobs | All on |
+| Agents on the local model | The model agents run on, and a switch for each agent that can | Each agent on, once a local model is set up |
+
+### The helper
+
+The helper is Tasktap's own small model call for the plan (decision 25). The helper is no agent: it has no terminal, changes no file, and is asked once per event with only what the job needs.
+
+| Job | Asked when | What comes back |
+| --- | --- | --- |
+| First draft of a project | A folder with no plan is opened or created | A purpose in one sentence and the parts, drawn dashed as proposals, from the README and the folder's layout |
+| A part for loose code | A turn ends with code that has no part, or a project opens with unmapped code | A likely part beside each piece, for the agent or the person to confirm |
+| Sentence against picture | A picture is placed or changed | A mark on the element when the sentence does not seem to describe the picture |
+| Fresh-eyes check | A plan is marked ready, or a build comes back | A handful of marks on the plan |
+| One line for a result | A run comes back | What was built and what waits, in one line, for Home and the notch |
+
+- **A proposal or a mark, never a change.** Nothing the helper returns holds until the person takes it.
+- **Asked on an event, never on a timer.** An idle Tasktap asks the helper nothing.
+- **Never the working agent's tokens** (decision 6).
+- **Nothing depends on the helper.** With the helper off, each of the five places shows nothing more and the app works the same.
+- **Pictures.** The helper reads a picture that is text (SVG, one-file HTML) on any model, and a picture that is an image only on a model that reads images.
+- **What leaves the machine.** On ChatGPT, the text a job needs goes to OpenAI under the person's sign-in, and signing in is the agreement, as today. On the local model nothing leaves. The app's secret filter applies to both.
+
+### Agents on a local model
+
+Once a local model is set up, each agent that can run on it is offered a second time wherever the person picks the agent for a run (the Composer, a new terminal, a package's Build key, Reconcile). The second entry is named with its model, as in "Codex on qwen3-coder", and the sidebar shows the model beside the session's agent mark (decision 26).
+
+Tasktap passes the address and the model to that one run, as arguments or environment of the run. The agent's own sign-in and files stay untouched (decision 4), and the same agent started without the choice runs on its own service as before. A run on a local model gets the same brief, hooks and plan as any run.
+
+How each agent's run is pointed at the local model, from Tasktap's adapters and each tool's documentation. Each is tried on Ollama while building, and an agent that does not hold up there is not offered.
+
+| Agent | How a run is pointed at the local model |
+| --- | --- |
+| Codex | Settings of the run: its model provider |
+| Claude Code | Environment of the run. The server must answer in Anthropic's form |
+| OpenCode | Config of the run |
+| Pi | Its model settings for the run |
+| GitHub Copilot | Environment of the run: its own-provider variables, which the adapter already lists |
+| Plain agents | Environment of the run: the address variables each adapter lists |
+| Cursor, Antigravity | Not offered: both run on their own service only |
+
+A local server must offer the form an agent speaks. The connection today speaks the OpenAI chat form. An agent that needs another form is offered only where the server answers in that form.
 
 ## Powers over the plan
 
-Proposed; the owner's answer is pending.
-
 - **The person can** Point (a question or mark on a thing), Change, Decide, Go back, and Try (draft edits to discuss first).
-- **A change by the person holds at once.** The agent gets the difference and only reports a collision: the change contradicts a decision, breaks a dependency, or makes a ready brief stale. The agent cannot revert the change.
+- **A change by the person holds at once** (decision 22). The agents running in the project are told as soon as their tools allow, as "How agents use the surface" says. An agent follows the changed plan and cannot revert the change.
+- **An opinion comes when asked.** The person asks with Point, or uses Try to discuss a draft before it holds. An agent that was not asked says nothing about a change.
 - **A change by an agent is a proposal** until the person takes it.
-- **A running agent keeps the plan it started with** (decision 20). A change of the plan reaches an agent with its next run.
 
 ## Packages, send-off and results
 
@@ -281,7 +359,7 @@ Messages between agents are tied to a package. There are three kinds: Handoff, H
 
 ## Fresh-eyes check
 
-When a plan is marked ready and is more than a small change, two or three fresh reviewers read it. They see only the plan and the code the plan names. Ideally they are a different agent, on the ChatGPT plan.
+When a plan is marked ready and is more than a small change, two or three fresh reviewers read it. They see only the plan and the code the plan names. They run on Tasktap's helper (Settings › Models). Where no helper is set up, the person picks a different agent for the check. The working agent's tokens are never spent.
 
 Findings are a handful of marks on the plan ("unclear", "undecided", "touches user data"), answered in place. There are no report files. Edge cases appear only as "which cases does this plan leave undecided?", at most three. Security is one angle of the review, not a worker of its own. After a build, the same check compares plan and code.
 
@@ -289,16 +367,18 @@ The reviewer prompts of Google's Elephant-Goldfish Model plugin are Apache 2.0 a
 
 ## Routing
 
-**Goes:** placing a thought across projects by a model, the placing question and the placing record, the hold with Undo before a start, and "Auto" in the Composer. With them go the small placing models and the consent step for them.
+**Goes:** placing a thought across projects by a model, the placing question and the placing record, the hold with Undo before a start, and "Auto" in the Composer. With them go the agents' small models as placers and the ranking of placers. The sign-in with ChatGPT and the connection to a local model stay and move to Settings › Models.
+
+**The map of projects goes too** (decision 24): the folders Tasktap looks in, the cards it keeps of projects it found, and the list of found projects in Settings › Projects. A project is in Tasktap because the person opened or created its folder.
 
 **Stays:**
 
 - A thought goes to the project the person is in.
 - Inside a project, where the person types decides: a terminal's own line means that session, the Composer means a new run.
 - One hint, with no model: when a running session already works on the part the thought concerns, the Composer offers that session beside a new run.
-- Saying or typing a project's name switches the project, matched on the machine.
+- Saying or typing a project's name switches the project, matched on the machine among the projects in the sidebar.
 
-**Measured** ([projects-design.md](projects-design.md)): a thought that names its project was placed right 38 times of 38, on the machine, with no model. A thought that only describes the work was placed right 10 times of 16. Routing worked exactly when the person was already intentional.
+**Measured** ([projects-design.md](projects-design.md), now history): a thought that names its project was placed right 38 times of 38, on the machine, with no model. A thought that only describes the work was placed right 10 times of 16. Routing worked exactly when the person was already intentional.
 
 **The cost:** a thought can no longer be spoken from anywhere without choosing a place. A thought with no project lands in "For later" on Home.
 
@@ -307,30 +387,175 @@ The reviewer prompts of Google's Elephant-Goldfish Model plugin are Apache 2.0 a
 Home stops being where tasks start and becomes the view across all projects:
 
 1. **Needs you,** across all projects.
-2. **Projects,** each with its state.
+2. **Projects,** each with its state: the projects the person opened or created.
 3. **Numbers, each one to act on:** usage against each plan and its limit; agents waiting on the person; results that matched their agreed picture; results kept and discarded.
 4. **For later:** thoughts without a project.
 
 The Composer on Home names its project on a chip, set to the last project.
 
-To check before the usage numbers are built: whether each agent reports its usage to Tasktap, and whether a plan's limit can be read.
+Package 8 checks, before the usage numbers are built, whether each agent reports its usage to Tasktap and whether a plan's limit can be read.
 
-## Build order
+## Work packages
+
+The work is cut for agents, not for people. One package is one sitting of one agent and has the size of a refactor across the codebase: several thousand lines, in the core and the window together where the outcome needs both. Nothing here is cut smaller to make it easier to follow (decision 20). There are eight packages in two waves of four, with a short contract before them and one closing package after.
 
 Rules that carry over from the first plan: no features outside this plan, and the user guide changes in the same change as the behavior.
 
-| Step | Work | Done when |
+### Working in parallel
+
+- **A wave starts together.** The four packages of a wave start at the same moment from the same `main`. No package of a wave waits for another package of that wave.
+- **Each worker has its own copy** of the project on its own branch, and deletes its build folder when it is done.
+- **A package has a home:** the files and folders it owns. A worker changes freely inside its home.
+- **Seams are named, and overlap there is accepted.** Where two packages of a wave must touch the same file, the package lists the file as a seam. At a seam a worker adds and does not rearrange: no renaming, moving or reformatting of code it does not own.
+- **A stand-in instead of waiting.** A worker that needs a piece another package of the same wave builds works against the contract and puts a plain stand-in where the piece will be. The worker does not build the other package's piece.
+- **A worker decides and says so.** Where this plan is silent, the worker decides, finishes, and names the turn in its result. No package stops on a question.
+- **Reconciling is planned work, not a failure.** After a wave, one agent joins the four branches into `main` in the order given, settles the seams, removes stand-ins and doubled pieces, and runs every package's "done when" again on the joined `main`. Some doubled work and some rework at the seams is the accepted price of four agents working at once.
+- **The next wave starts from the joined `main`.**
+
+| When | Packages | Join order |
 | --- | --- | --- |
-| 1. Project page from plain files | The Project tab and its page: purpose, parts, open questions, read from `.tasktap/project/` in the project folder. The option in Settings › Projects. | Tasktap's own project opens on its purpose, parts and open questions. A part added in the files appears on the page. `tasktap project read` gives an agent the same content, from a worker's copy too. A project that is no repository shows its page the same. |
-| 2. Start brief and run hooks | The project brief, the three levels and the command, passed when Tasktap starts a run. The run's hooks answer as well as listen. Settings › Behaviour, whose rows go into the brief. | A run in Claude Code and a run in Codex both show they know the purpose and what is decided. A direct write to the plan folder by each is refused with the reason. A sentence switched off in Settings › Behaviour is missing from the next run's brief, and a sentence the person added is in it. Nothing was written into the person's own agent settings, and a session started outside Tasktap runs no Tasktap hook. |
-| 3. Pictures and windows | A picture beside its terminal, with SVG, one-file HTML and stills, and `tasktap project show`. The Project tab side by side and in its own window. | An agent posts each of the three and each appears beside its terminal, without taking the keyboard. Agent-written HTML cannot reach the network or Tasktap. The Project tab pops out to a second window and folds back in. `tasktap project show` refuses a picture without a place and a sentence, and says what is missing. |
-| 4. Draw and draw-back | The Draw key, the scratch pad with one color per component, the draw-back with numbered points, Agree. | The person scribbles, an agent draws back, the person settles the points and agrees. The agreed picture is kept on its part. A change to an agreed picture ends its agreement until the person takes the picture again. |
-| 5. Look strip | Theme read from the project's own token file, mood images, rules, previews. | Tasktap's own look shows from `ui/src/tokens.css`. A preview posted by an agent appears on the strip. |
-| 6. Packages and send-off | Packages on a part, Build by key or voice, the worker in its own copy, the result with its four fields. | A ready package is built by a worker that never touched the person's working folder. The result is shown beside its agreed picture. |
-| 7. Code registry | Code tied to the plan's elements by folder, file and named thing. The mark for code changed outside Tasktap, and Reconcile. | The code of a kept result that reached across three parts has its parts without the agent naming anything, where the files or folders had a part before. A file edited outside Tasktap marks its part, and Reconcile proposes the plan change. A note that leaves changed code without a part is refused and lists the code. |
-| 8. Fresh-eyes check | Reviewers with fresh eyes, their marks on the plan, the comparison after a build. | Marking a plan ready returns a handful of marks. No Claude tokens of the working agent were spent. |
-| 9. More to render | Audio with Slats, shaders with their cost, motion, before and after, all states, example cases. | Each renders in the panel from a file an agent posted. |
-| 10. Home and the routing cut | Home across all projects with its numbers. Placing across projects is removed. | A thought typed in a project starts there with no placing step. Home shows what needs the person across every project. |
+| Before the first wave | 0. The contract | |
+| Wave one, four at once | 1. The plan in the core. 2. The Project surface. 3. Runs that know the plan. 4. Models, and the cuts | 1, 3, 4, 2 |
+| Wave two, four at once | 5. Pictures and drawing. 6. Packages, send-off and results. 7. The code registry. 8. Home | 7, 6, 5, 8 |
+| After wave two | 9. The whole loop | |
+
+Each package below is written the way a package is written in Tasktap: the outcome, what the package is not handling, the pieces to reuse, and when it is done. What was cleared first is the same for all: the decisions at the top of this plan.
+
+### 0. The contract
+
+Written by the session that directs the build, not by a worker. It is short, and it is what lets four workers start at once.
+
+- **Tasktap's own plan as the first real content:** `.tasktap/project/` in this repository, with the purpose, the parts (Core, Home, Notch, Project surface, Site, Speech, Workspace window), what is decided and what is open. The files fix the format by example.
+- **The calls between the core and the window** for the plan, by name and shape, in `tasktap_proto`: read the plan, change an element, take a proposal, an element's agreement, a picture placed, a package, a result, a helper answer.
+- **The `tasktap project` command:** its arguments and the wording of its refusals.
+
+Done when four workers can start from `main` without asking each other anything.
+
+### Wave one
+
+#### 1. The plan in the core
+
+- **Outcome:** the core keeps a project's plan as plain files and is the one way agents change the plan.
+  - Reads, writes and watches `.tasktap/project/`. A changed file reaches the window at once, and a change from the window writes its file.
+  - The `tasktap project` command with `read`, `propose part`, `propose step`, `ask --at` and `show <file>`, always on the project's main folder, from a worker's copy too.
+  - The refusals: a picture without a place and a sentence, and a changed picture whose sentence did not change. Each refusal says what is missing.
+  - The seal: a fingerprint at agreement, broken by any write that went around the command, written only by the person's key.
+  - The option to keep the plan out of git, the plan following the checked-out branch, and whether large media goes into git.
+  - The project's `AGENTS.md` block, rewritten when the purpose or the parts change.
+- **Not handling:** anything drawn in the window (2). What a run is told or refused through its hooks (3). Packages and results beyond their files (6). Which code serves which part (7).
+- **Reuse:** worker copies in `core/src/isolate.rs`, the store in `core/src/store.rs`, the command's roles in `core/src/roles/`.
+- **Seam:** the call list in `tasktap_proto`.
+- **Done when:** `tasktap project read` gives Tasktap's own plan from the main folder and from a worker's copy. A part added in a file reaches the window. `tasktap project show` refuses a picture without a place and a sentence and says what is missing. A plan file changed in an editor ends its element's agreement. A project that is no repository behaves the same. An existing `AGENTS.md` keeps every line the person wrote.
+
+#### 2. The Project surface
+
+- **Outcome:** a project has its Project tab, and the person reads and changes the plan there.
+  - The Project tab, first in the tab row, with the page: purpose, parts, look strip, open questions, what is decided.
+  - A part opens into Flow, States, Looks, Decisions and Packages.
+  - The five powers: Point, Change, Decide, Go back, Try. An agent's proposal is dashed, carries the agent's mark, and holds when the person takes it.
+  - Things that are changing shimmer. A change never takes the keyboard from the terminal.
+  - The three arrangements: one key to switch, side by side, own window. Popping out one tab is new; the Project tab folds back in when its window closes. A visible Project page in a background window animates its changes.
+  - The sidebar as planned, with New project: open a folder or create one.
+  - Settings › Projects with the two options per project: the plan in git, and `AGENTS.md`.
+- **Not handling:** how a picture is rendered or drawn (5): a placed picture shows as a named tile until then. Build and results (6): the Packages view lists what the files hold. Home (8).
+- **Reuse:** tabs, splits and `move` in `ui/src/workspace/layout.ts`, `popOut` in `ui/src/workspace/model.ts`, `ui/src/workspace/sidebar.tsx`, "Open a folder" in `ui/src/workspace/sheets.tsx`, the create row in `ui/src/place.ts`, the rows and switches in `ui/src/workspace/form.tsx`, `ui/src/tokens.css`, and boards 3, 4, 7 and 8 of the canvas.
+- **Seams:** the call list in `tasktap_proto`. `ui/src/workspace/projects.tsx`, where package 4 removes the list of found projects.
+- **Done when:** Tasktap's own project opens on its purpose, parts and open questions. A part added in the files appears on the page. A change made on the page is in its file. An agent's proposal shows dashed and holds after Take. The Project tab pops out to a second window and folds back in. The cursor stays in the terminal through all of it. New project opens a folder, or creates one, and lands on its empty Project page.
+
+#### 3. Runs that know the plan
+
+- **Outcome:** every run Tasktap starts knows the project and the person's rules, and hears a change to the plan while it works.
+  - The start brief: purpose, the parts the task will touch, what is decided, the three levels, the command, and the one sentence about the plan's text.
+  - Settings › Behaviour, whose four rows go into the brief.
+  - Hooks that answer: a direct write to the plan folder is refused with the reason and the command to use, and the end of a turn whose changes differ from what was shown is held.
+  - A change to the plan is passed to every agent running in the project: through the hook between two tool calls, on the terminal line for a tool without an answering hook, and with the person's next message for an agent that waits.
+  - The table of agents is checked and filled in: whether OpenCode's and Pi's hooks can refuse, and Cursor signed in.
+- **Not handling:** the hold for code without a part (7 adds that answer on this base). Running an agent on a local model (4).
+- **Reuse:** `attach` in `core/src/agents.rs`, the adapters in `core/src/agents/`, `core/src/shim.rs`, the Settings rows in `ui/src/workspace/settings.tsx`.
+- **Seams:** the adapters in `core/src/agents/` and the list of Settings sections, both shared with package 4.
+- **Done when:** a run in Claude Code and a run in Codex both show they know the purpose and what is decided. A direct write to the plan folder by each is refused with the reason. A sentence switched off in Behaviour is missing from the next run's brief, and a sentence the person added is in it. A change the person makes to the plan in the middle of each run reaches the agent before its next tool call, and neither agent comments on the change. A change alone starts no turn in a waiting agent. Nothing was written into the person's own agent settings, and a session started outside Tasktap runs no Tasktap hook.
+
+#### 4. Models, and the cuts
+
+- **Outcome:** placing across projects and the map of projects are gone, and the sign-in and the local model serve the helper and the agents instead.
+  - Everything on the cut list below is removed. A thought goes to the project the person is in, with no placing step and no hold. A thought with no project goes to For later.
+  - The name matcher works among the projects in the sidebar.
+  - Settings › Models with its five rows.
+  - The helper with its five jobs, each as a call that returns a proposal or a mark.
+  - Agents on a local model: the second entry wherever an agent is picked, the model beside the agent's mark in the sidebar, and each agent of the table tried on Ollama.
+- **Not handling:** the new Home (8). Where each helper answer is shown: packages 2, 5, 6 and 7 own those places, and package 9 joins them.
+- **Reuse:** `core/src/chatgpt.rs`, `core/src/own.rs`, `core/src/secrets.rs`, the ChatGPT and own-model rows in `ui/src/workspace/consent.tsx`, the variables each adapter lists, `core/src/route/names.rs`.
+- **Seams:** the adapters and the list of Settings sections (with 3), `ui/src/workspace/projects.tsx` (with 2), the Composer in `ui/src/capture.tsx`.
+- **Done when:** a thought typed in a project starts there at once. Saying a project's name switches to that project. No path in the code asks a model where a thought belongs. Settings has Models and no Placing. Signed in with ChatGPT, each of the five helper jobs answers a real input with a proposal or a mark, and the same on a local model. With the helper off, no call leaves the machine. Codex and Claude Code each finish a task on a model on Ollama, started from the picker, and the same agents started the usual way run on their own service. No file of the person's agent setup changed.
+
+### Wave two
+
+#### 5. Pictures and drawing
+
+- **Outcome:** an agent shows a picture beside its terminal, and the person scribbles, gets a clean drawing back, and agrees.
+  - The picture panel beside the terminal of the agent that showed the picture, as a tab on a narrow window, with the amber dot on a session whose picture waits.
+  - Everything the panel renders: SVG, one-file HTML sealed from the network and from Tasktap, stills, motion, the running project at a local address, shaders with their cost, audio with Slats, before and after, all states, example cases.
+  - The Draw key in the Composer on every screen, and the scratch pad with one color per component.
+  - The draw-back with numbered points, and Agree. An agreed picture is kept on its part, and a change to an agreed picture ends the agreement.
+  - The Look strip: the theme read from the project's own token file, mood images, rules, previews.
+  - The helper's mark where a sentence does not seem to describe its picture.
+- **Not handling:** a result beside its agreed picture (6).
+- **Reuse:** `ui/src/workspace/preview.tsx`, `ui/src/motion/slats.ts`, the `show` command and the seal of package 1, and boards 3, 5, 9 and 10 of the canvas.
+- **Seams:** the Composer in `ui/src/capture.tsx`, the part's views of package 2.
+- **Done when:** an agent posts each kind of picture and each appears beside its terminal without taking the keyboard. Agent-written HTML cannot reach the network or Tasktap. The person scribbles, an agent draws back, the person settles the points and agrees, and the agreed picture is on its part. A change to that picture ends its agreement until the person takes the picture again. Tasktap's own look shows from `ui/src/tokens.css`, and a preview posted by an agent appears on the strip.
+
+#### 6. Packages, send-off and results
+
+- **Outcome:** a ready package is built by a worker and comes back as a result the person keeps or discards.
+  - Packages on a part, each with its four fields and a Build key. Saying it does the same.
+  - The brief written from the project, the worker in its own copy, the copy and its build folder cleaned up afterwards, and a package held while another it depends on is not done.
+  - The result with Built, Learned, Turned and Waits, beside its agreed picture, with Keep, Discard and Open. Keep takes the code and the plan change together.
+  - The note of "Do it and note it" as a proposed change on the plan.
+  - The three messages between agents: Handoff, Heads-up, Claim.
+  - The Behaviour row "Sending off work" is honored.
+  - The fresh-eyes check on a ready plan and after a build, and the helper's one line for a result.
+- **Not handling:** which code serves which part (7). Home's numbers about results (8, joined in 9).
+- **Reuse:** `core/src/isolate.rs`, `core/src/records.rs`, `core/src/questions.rs`, the notch, and the reviewer prompts of the Elephant-Goldfish Model with their notice.
+- **Seams:** the part's Packages view of package 2, the hooks of package 3.
+- **Done when:** a ready package is built by a worker that never touched the person's working folder. The result is shown beside its agreed picture, and Keep puts the code and the plan change into the project together. A package that depends on an unfinished one does not start. Marking a plan ready returns a handful of marks, and no tokens of the working agent were spent on them.
+
+#### 7. The code registry
+
+- **Outcome:** every piece of code has its part, and code changed outside Tasktap shows on its part.
+  - The registry as "The code registry" above says: code named by folder, file or named thing, kept by Tasktap from the hooks' tool calls.
+  - The rules that keep a big sitting cheap, and the hold at the end of a turn that lists code without a part.
+  - The mark for code changed outside Tasktap, with Reconcile.
+  - Existing code as "no part yet", counted, with the offer to map it.
+  - The helper's likely part beside each loose piece.
+- **Not handling:** the result's Keep (6).
+- **Reuse:** the tool calls the hooks already report, the hooks' answers of package 3, `core/src/state.rs`, `core/src/store.rs`.
+- **Seams:** the adapters of package 3, the part's views of package 2.
+- **Done when:** the code of a change that reached across three parts has its parts without the agent naming anything, where the files or folders had a part before. A file edited outside Tasktap marks its part, and Reconcile proposes the plan change. A turn that would end with changed code without a part is held and lists that code. Opening Tasktap's own project counts its unmapped code and blocks nothing.
+
+#### 8. Home
+
+- **Outcome:** Home is the view across all projects, and no longer the place where every task starts.
+  - Needs you, across all projects. Projects, each with its state. For later, with a way to send a thought to a project.
+  - The numbers: usage against each plan and its limit, agents waiting on the person, results that matched their agreed picture, results kept and discarded.
+  - The check behind the usage numbers: which agents report their usage to Tasktap, and whether a plan's limit can be read. Home says nothing for an agent that reports none.
+  - The Composer on Home names its project on a chip, set to the last project.
+  - The notch shows the same needs.
+- **Not handling:** the numbers about results until package 6 is joined: stand-ins, joined in 9.
+- **Reuse:** today's Home and notch, `core/src/records.rs`.
+- **Seam:** the Composer in `ui/src/capture.tsx`.
+- **Done when:** Home shows what needs the person across every project. A thought in For later is sent to a project from there. Usage shows for each agent that reports it.
+
+### 9. The whole loop
+
+One agent, alone, after wave two is joined. This package is the check that decision 16 puts after the rebuild.
+
+- **Outcome:** the premise works from end to end on Tasktap's own project, and the app is checked as a whole.
+  - The seven steps of the premise, run once with Claude Code and once with Codex: a scribble, the draw-back, Agree, a package, the build, the result beside its picture, Keep.
+  - A change to the plan in the middle of a run, an edit from outside with Reconcile, and each of the helper's five jobs in its place.
+  - Every stand-in of the two waves is gone.
+  - The user guide, the site's pictures of the app, and the source comments that cite the first plan are brought in line.
+  - The fine-tuning the rebuild left for the end.
+- **Done when:** every "done when" of packages 1 to 8 holds on the joined `main`, and a screen recording shows the whole loop once for each of the two agents.
 
 After this plan: computer use, as a separately signed helper built on trycua's cua-driver (MIT), without its AGPL perception extension. No code from cmux (GPL-3.0).
 
@@ -340,13 +565,30 @@ After this plan: computer use, as a separately signed helper built on trycua's c
 - The placing question and the hold with Undo.
 - "Auto" on the Composer's destination chip. The chip stays and names the project.
 - Home as the place where every task starts.
-- The Placing section of Settings. Behaviour takes its place.
+- The Placing section of Settings, the ranking of placers, and the agents' small models as placers. Behaviour and Models take the section's place.
+- The map of projects in `core/src/map.rs`: the folders Tasktap looks in, the cards of found projects, and the list of found projects in Settings › Projects.
 
-The name matcher stays, as the way to switch project by name.
+Kept: the name matcher (`core/src/route/names.rs`), as the way to switch project by name. The sign-in with ChatGPT and the connection to a local model, which move to Settings › Models.
 
-## Open with the owner
+## Settled with the owner, 2026-11-24
 
-1. Does a change by the person hold at once, with the agent only reporting collisions?
-2. Are the first settings of Settings › Behaviour right: do it and note it, agents ask before they send off work, and a build that leaves its plan finishes and says so?
-3. Should Tasktap also write an AGENTS.md file, so agents started outside Tasktap read the project too?
-4. With routing across projects gone, how much of the map of projects ([projects-design.md](projects-design.md)) is still needed beyond the name matcher and the list of projects on Home?
+Nothing in this plan waits for an answer.
+
+| Question | Answer |
+| --- | --- |
+| Does a change by the person hold at once? | Yes, and the agents building hear the change as soon as their tools allow. They follow it and give an opinion only when asked (decision 22). |
+| The first settings of Settings › Behaviour | As written. The person changes them in Settings. |
+| Should Tasktap write an AGENTS.md file? | Yes (decision 23). |
+| How much of the map of projects is still needed? | None. The sidebar has New project: open a folder or create one (decision 24). |
+| What is the sign-in with ChatGPT for now? | Tasktap's helper for the plan, whose jobs this plan chose (decision 25). |
+| Local models | The helper can run on one, and agents can be started on one (decisions 25 and 26). |
+
+## Checked while building
+
+Facts a worker finds out and writes into its result. None of them is a question for the owner.
+
+- Whether large media goes into git (package 1).
+- Which agents' tools read `AGENTS.md` by themselves (package 1).
+- Whether OpenCode's and Pi's hooks can refuse, Cursor signed in, and which tools without an answering hook take a line typed in the middle of a turn (package 3).
+- Which agents hold up on a local model on Ollama (package 4).
+- Which agents report their usage, and whether a plan's limit can be read (package 8).

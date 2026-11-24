@@ -1,5 +1,7 @@
 # How Tasktap knows a person's projects
 
+**History since 2026-11-24.** The second rebuild plan ([rebuild-plan.md](rebuild-plan.md), decision 24) cuts the map of projects this design describes. Only the name matcher is kept, among the projects in the sidebar.
+
 A design (2026-11-19); stages 1 and 2 are built, as the section "Built" at the end says, which with the owner's decisions above it overrides what the design proposed. It answers one question of the owner's: how does Tasktap come to know which folders are a person's projects, so that a thought can find where it belongs without each folder being opened by hand first. The pictures are on a private page for the owner; the experiments were run on invented names and generated folders, never on anyone's real ones.
 
 ## Summary

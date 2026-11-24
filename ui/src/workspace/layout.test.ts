@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   type Layout, background, beside, close, empty, geometry, move, normalize, open, paneOf, panes, ratioAt, reconcile, resize, select,
-  split, tabs, textSize, toggleFocus,
+  PROJECT, withProject, split, tabs, textSize, toggleFocus,
 } from './layout.ts';
 
 /** Ids in order, so a test can name the panes and splits it makes. */
@@ -190,4 +190,18 @@ test('a preview gets a place beside its terminal, takes nothing from the person,
   // A preview that is closed is a tab the core no longer knows.
   l = beside(reconcile(l, [], new Set(['a', 'b', 'c', 'p3', 'p4'])), [{ id: 'p3', of: 'b' }, { id: 'p4', of: 'c' }], id);
   assert.deepEqual(tabs(l).sort(), ['a', 'b', 'c', 'p3', 'p4']);
+});
+
+test('a folder keeps Project first without changing the active terminal, including after folding back', () => {
+  const only = withProject(empty(), true);
+  assert.equal(paneOf(only, PROJECT)?.active, PROJECT);
+  const both = open(only, 'shell');
+  const beside = withProject(move(both, PROJECT, both.selected!, { edge: 'right' }), true);
+  assert.equal(panes(beside).length, 2);
+  const detached = withProject(beside, false);
+  assert.deepEqual(tabs(detached), ['shell']);
+  const back = withProject(detached, true);
+  assert.deepEqual(tabs(back), [PROJECT, 'shell']);
+  assert.equal(paneOf(back, 'shell')?.active, 'shell');
+  assert.equal(withProject(back, true), back);
 });

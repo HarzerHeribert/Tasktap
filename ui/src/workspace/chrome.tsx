@@ -36,12 +36,12 @@ export function menus(run: Run): Item[] {
   const does = (text: string, id: string): Item => ({ text, key: COMMANDS[id], do: () => run(id) });
   const edits = (text: string, key: string, what: Parameters<typeof edit>[0]): Item => ({ text, key, do: () => edit(what, run) });
   return [
-    { text: 'File', items: [does('New Task', 'new-task'), does('New Terminal', 'new-terminal'), does('Open Workspace…', 'open-workspace'), does('Open Workspace in New Window', 'pop-out'), '-', does('Close Tab', 'close-tab'),
+    { text: 'File', items: [does('New Task', 'new-task'), does('New Terminal', 'new-terminal'), does('New Project…', 'open-workspace'), does('Open Project in New Window', 'pop-out'), '-', does('Close Tab', 'close-tab'),
       { text: 'Close Window', key: '⌥F4', do: () => windowDoes('close') }] },
     { text: 'Edit', items: [edits('Undo', '⌃Z', 'undo'), edits('Redo', '⌃Y', 'redo'), '-', edits('Cut', '⌃X', 'cut'), edits('Copy', '⌃C', 'copy'), edits('Paste', '⌃V', 'paste'),
       edits('Select All', '⌃A', 'selectAll'), '-', does('Find in Terminal…', 'find')] },
     { text: 'View', items: [does('Toggle Sidebar', 'sidebar'), does('Focus Surface', 'focus'), does('Split Right', 'split-right'), does('Split Down', 'split-down'), '-',
-      does('Switch Terminal and Preview', 'preview'), does('Reload Preview', 'reload-preview'), '-',
+      does('Switch Project and Terminal', 'project-tab'), does('Switch Terminal and Preview', 'preview'), does('Reload Preview', 'reload-preview'), '-',
       does('Increase Text Size', 'bigger'), does('Decrease Text Size', 'smaller'), does('Reset Text Size', 'reset'), '-', does('Settings…', 'settings')] },
     { text: 'Window', items: [{ text: 'Minimize', do: () => windowDoes('minimize') }, { text: caption.max ? 'Restore' : 'Maximize', do: () => windowDoes('maximize') }] },
     '-',

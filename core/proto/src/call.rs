@@ -113,6 +113,8 @@ table! {
     PlanRead "plan.read" Either (ReadPlan) -> PlanPage;
     PlanChange "plan.change" Device (EditPlan) -> Revision;
     PlanPropose "plan.propose" Either (EditPlan) -> crate::ProposalId;
+    PlanDraft "plan.draft" Device (ProposeDraft) -> Revision;
+    PlanAmend "plan.amend" Device (AmendProposal) -> Revision;
     PlanTake "plan.take" Device (ReviewProposal) -> Revision;
     PlanLeave "plan.leave" Device (ReviewProposal) -> Revision;
     PlanAgree "plan.agree" Device (AgreeElement) -> Revision;

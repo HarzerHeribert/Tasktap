@@ -27,6 +27,23 @@ pub fn label_of(project: &str) -> String {
     format!("{PREFIX}{project}")
 }
 
+// “The workspace”: a detached Project tab has its own frame and window identity.
+// Folder IDs are UUIDs, so a plan window cannot collide with a whole project.
+fn window_key(project: &str, tab: Option<&str>) -> String {
+    if tab == Some("project") {
+        format!("plan-{project}")
+    } else {
+        project.to_owned()
+    }
+}
+
+fn project_query(key: &str) -> String {
+    match key.strip_prefix("plan-") {
+        Some(project) => format!("project={project}&tab=project"),
+        None => format!("project={key}"),
+    }
+}
+
 /// Whether `label` is the main window or a workspace's own.
 pub fn is_window(label: &str) -> bool {
     label == LABEL || label.starts_with(PREFIX)
@@ -148,19 +165,20 @@ pub fn show(app: &AppHandle, at: Option<&str>) -> tauri::Result<()> {
 fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
     let passive = notch::NOTCH.lock().unwrap().passive;
     if let Some(window) = app.get_webview_window(label) {
-        if let Some(at) = at {
-            app.emit_to(label, "ui", json!({"do": "focus", "at": at}))?;
-        }
         window.unminimize()?;
         window.show()?;
         if !passive {
             window.set_focus()?;
         }
+        // “The workspace”: return the caret after the native window is in place.
+        if let Some(at) = at {
+            app.emit_to(label, "ui", json!({"do": "focus", "at": at}))?;
+        }
         return Ok(());
     }
     let mut query = Vec::new();
     if let Some(project) = label.strip_prefix(PREFIX) {
-        query.push(format!("project={project}"));
+        query.push(project_query(project));
     }
     if let Some(at) = at {
         query.push(format!("focus={at}"));
@@ -183,6 +201,7 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
     };
     let frame = frame_of(label).filter(|f| on_screen(app, f));
     let (to, asks, here, there) = (app.clone(), app.clone(), label.to_owned(), label.to_owned());
+    let plan = label.starts_with("ws-plan-");
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(path.into()))
         // What a preview's frame is held to (frames.rs): it goes to this machine's own addresses and nowhere else,
         // it opens no window, and the top frame stays on the app's own pages.
@@ -215,10 +234,10 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
         .transparent(true)
         .effects(effects)
         .visible(false)
-        .focused(!passive)
+        .focused(!passive && !plan)
         // A check reads the terminal while the window sits behind the person's own apps, where
         // WebKit would stop drawing it.
-        .background_throttling(if passive {
+        .background_throttling(if passive || plan {
             BackgroundThrottlingPolicy::Disabled
         } else {
             BackgroundThrottlingPolicy::Suspend
@@ -360,7 +379,10 @@ fn out() -> Vec<String> {
 
 /// The main window's page hears which workspaces are out, and which came back (`back`: it shows it).
 fn tell_out(app: &AppHandle, back: Option<&str>) {
-    let _ = app.emit_to(LABEL, "ui", json!({"do": "windows", "out": out(), "back": back}));
+    let state = json!({"do": "windows", "out": out(), "back": back});
+    for label in app.webview_windows().keys().filter(|l| is_window(l) && !l.starts_with("ws-plan-")) {
+        let _ = app.emit_to(label.as_str(), "ui", &state);
+    }
 }
 
 /// A workspace's window is gone and the app is not: the workspace is in the main window again, which is brought forward
@@ -368,6 +390,9 @@ fn tell_out(app: &AppHandle, back: Option<&str>) {
 fn put_back(app: &AppHandle, project: &str) {
     with(|st| st.settings.windows.retain(|w| w.project != project));
     tell_out(app, Some(project));
+    if project.starts_with("plan-") {
+        return;
+    }
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.unminimize();
         let _ = window.set_focus();
@@ -412,9 +437,30 @@ pub fn ready(app: &AppHandle, label: &str, by: &str) {
         return;
     }
     let passive = notch::NOTCH.lock().unwrap().passive;
-    let _ = window.show();
-    if !passive {
-        let _ = window.set_focus();
+    if label.starts_with("ws-plan-") {
+        // “The workspace”: showing the second screen preserves the terminal's keyboard.
+        // The ordinary show operation can make a window key even without a set_focus call.
+        #[cfg(target_os = "macos")]
+        if let Ok(ptr) = window.ns_window() {
+            let ptr = ptr as usize;
+            let _ = window.run_on_main_thread(move || {
+                if passive {
+                    crate::native::order_back(ptr);
+                } else {
+                    crate::native::order_front(ptr);
+                }
+            });
+        }
+        #[cfg(windows)]
+        if let Ok(hwnd) = window.hwnd() {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+            unsafe { ShowWindow(hwnd.0, SW_SHOWNOACTIVATE) };
+        }
+    } else {
+        let _ = window.show();
+        if !passive {
+            let _ = window.set_focus();
+        }
     }
     println!("{}", json!({"event": "window", "label": label, "ms": crate::since_start(), "by": by}));
     if label.starts_with(PREFIX) {
@@ -503,10 +549,10 @@ pub fn window(app: &AppHandle, page: &str, args: &serde_json::Value) -> Result<s
         }
         ("pop", Some(project)) => {
             let size = args["w"].as_f64().zip(args["h"].as_f64());
-            return pop(app, project, size).map(|_| serde_json::Value::Null);
+            return pop(app, &window_key(project, args["tab"].as_str()), size).map(|_| serde_json::Value::Null);
         }
         ("front", Some(project)) => {
-            return raise(app, &label_of(project), args["at"].as_str())
+            return raise(app, &label_of(&window_key(project, args["tab"].as_str())), args["at"].as_str())
                 .map(|_| serde_json::Value::Null)
                 .map_err(|e| e.to_string());
         }
@@ -561,8 +607,8 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 &[
                     &item("new-task", "New Task", Some("CmdOrCtrl+N"))?,
                     &item("new-terminal", "New Terminal", Some("CmdOrCtrl+T"))?,
-                    &item("open-workspace", "Open Workspace…", Some("CmdOrCtrl+O"))?,
-                    &item("pop-out", "Open Workspace in New Window", Some("CmdOrCtrl+Shift+N"))?,
+                    &item("open-workspace", "New Project…", Some("CmdOrCtrl+O"))?,
+                    &item("pop-out", "Open Project in New Window", Some("CmdOrCtrl+Shift+N"))?,
                     &sep()?,
                     &item("close-tab", "Close Tab", Some("CmdOrCtrl+W"))?,
                     &PredefinedMenuItem::close_window(app, Some("Close Window"))?,
@@ -594,6 +640,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                     &item("split-right", "Split Right", Some("CmdOrCtrl+D"))?,
                     &item("split-down", "Split Down", Some("CmdOrCtrl+Shift+D"))?,
                     &sep()?,
+                    &item("project-tab", "Switch Project and Terminal", Some("CmdOrCtrl+U"))?,
                     &item("preview", "Switch Terminal and Preview", Some("CmdOrCtrl+P"))?,
                     &item("reload-preview", "Reload Preview", Some("CmdOrCtrl+R"))?,
                     &sep()?,
@@ -645,6 +692,15 @@ pub fn on_menu(app: &AppHandle, id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_project_tab_has_its_own_frame_and_opens_only_the_plan() {
+        let key = window_key("p1", Some("project"));
+        assert_ne!(key, window_key("p1", None));
+        assert!(is_window(&label_of(&key)));
+        assert_eq!(project_query(&key), "project=p1&tab=project");
+        assert_eq!(project_query("p1"), "project=p1");
+    }
 
     #[test]
     fn a_workspace_window_is_named_by_its_project_and_no_other_page_is_a_workspace_window() {

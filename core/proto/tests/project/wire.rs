@@ -195,6 +195,29 @@ pub fn calls(seen: &mut Vec<Name>) {
     };
     example::<call::PlanChange>(change.clone(), Revision { rev: rev(10) }, seen);
     example::<call::PlanPropose>(change, id(15), seen);
+    example::<call::PlanDraft>(
+        ProposeDraft {
+            project_id: project,
+            if_rev: rev(9),
+            draft: DraftProject {
+                purpose: "Agree on what to build.".into(),
+                parts: vec![],
+            },
+        },
+        Revision { rev: rev(10) },
+        seen,
+    );
+    example::<call::PlanAmend>(
+        AmendProposal {
+            project_id: project,
+            proposal: id(15),
+            if_rev: rev(9),
+            name: "Agree".into(),
+            text: "Keep the agreed picture.".into(),
+        },
+        Revision { rev: rev(10) },
+        seen,
+    );
     let review = ReviewProposal {
         project_id: project,
         proposal: id(15),

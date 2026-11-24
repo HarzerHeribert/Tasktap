@@ -10,6 +10,7 @@ import type { ComponentChildren } from 'preact';
 import type { Runs } from '../../../core/proto/protocol.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Capture, cap } from '../capture.tsx';
+import { newProjectRow } from '../place.ts';
 import { uuid7 } from '../client.ts';
 import { type Review, Told, lost, next, pending, review, running, settle } from '../changes.tsx';
 import { Ask } from '../question.tsx';
@@ -160,31 +161,32 @@ function Find({ id }: { id: string }) {
 }
 
 function Picker() {
-  const [query, setQuery] = useState('');
-  const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const all = [...records.projects.values()].filter((p) => !p.open && p.kind === 'folder');
-  const closed = all.filter((p) => words.every((w) => `${p.name} ${p.folder}`.toLocaleLowerCase().includes(w)));
-  return (
-    <Frame size="md" title="Open a folder" acts={[{ k: '↩', label: 'Choose a folder…', do: () => void pickFolder(), kind: 'primary' }, cancel]}>
-      <p>The folder you choose becomes a workspace. A task goes to the folder it belongs to.</p>
-      {all.length > 0 && (
-        <>
-          {all.length > 6 && (
-            <label class="field"><I n="search" />
-              <input type="search" placeholder="Find a closed workspace" autocomplete="off" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
-            </label>
-          )}
-          <h3>Open again</h3>
-          <div class="list">
-            {closed.map((p) => (
-              <button type="button" class="line" title={plain(p.folder)} onClick={() => void openWorkspace(p.folder)}>
-                <span class="t">{p.name}</span><span class="x mono">{p.available ? shownPath(p.folder) : 'Folder unavailable'}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+  const [creating, create] = useState(false);
+  const [name, setName] = useState('');
+  const [parent, place] = useState('');
+  const [error, say] = useState('');
+  const choose = async () => {
+    const folder = await call('host.pick', { folder: true }).catch(fail);
+    if (folder) place(folder);
+  };
+  const make = () => {
+    const leaf = name.trim();
+    if (!leaf || leaf === '.' || leaf === '..' || /[\/\\\x00]/.test(leaf)) return say('Choose a name for one folder.');
+    if (!parent) return void choose();
+    const sep = parent.includes('\\') ? '\\' : '/';
+    void openWorkspace(parent.replace(/[\/\\]$/, '') + sep + leaf, true);
+  };
+  return creating ? (
+    <Frame title="Create a project" acts={[{ k: '↩', label: 'Create project', do: make, kind: 'primary' }, cancel]}>
+      <label class="field">Folder name<input aria-label="Folder name" value={name} onInput={(e) => (setName(e.currentTarget.value), say(''))} /></label>
+      <button type="button" class="line" onClick={choose}><I n="folder" />{parent ? shownPath(parent) : 'Choose a place…'}</button>
+      {error && <p role="alert">{error}</p>}
     </Frame>
+  ) : (
+    <Frame title="New project" acts={[
+      { k: '↩', label: 'Open a folder…', kind: 'primary', do: () => void pickFolder() },
+      { k: 'C', label: newProjectRow().name, do: () => create(true) }, cancel,
+    ]} />
   );
 }
 
@@ -253,8 +255,8 @@ function Body() {
   if (!d) return null;
   switch (d.kind) {
     case 'close-tab': {
-      const words = d.runs.session ? 'It can keep running under its workspace in the sidebar, or stop now. Its history stays either way.'
-        : 'It can keep running in the sidebar, under its workspace, or stop now.';
+      const words = d.runs.session ? 'It can keep running under its project in the sidebar, or stop now. Its history stays either way.'
+        : 'It can keep running in the sidebar, under its project, or stop now.';
       return (
         <Frame title={`Close ${quote(label(d.id))}?`} acts={[
           { k: '↩', label: 'Keep running in background', kind: 'primary', do: () => keepInBackground(d.project, d.id) },

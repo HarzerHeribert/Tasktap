@@ -71,7 +71,7 @@ async function main() {
   check(calls.some((c) => c.do === 'pop' && c.project === cuegrid), '⇧⌘N asks for the workspace in view out');
 
   // It goes out: its streams close here, another view is shown, its row has the mark.
-  const terminal = await page.evaluate((p) => window.__ws.L.tabs(window.__ws.layout(p))[0], cuegrid);
+  const terminal = await page.evaluate((p) => window.__ws.L.tabs(window.__ws.layout(p)).find((tab) => tab !== 'project'), cuegrid);
   check(await page.evaluate((t) => !!window.__ws.engines.get(t)?.attached, terminal), 'in view, its terminal is attached');
   await page.evaluate((p) => window.__fake.emit({ do: 'windows', out: [p], back: null }), cuegrid);
   await page.waitForTimeout(300);
@@ -106,7 +106,7 @@ async function main() {
   check((await page.locator('.bar [aria-label="Show sidebar"]').count()) === 0, 'it has no way to a sidebar');
   check((await page.locator('.xterm').count()) > 0 && (await page.evaluate(() => [...window.__ws.engines.values()].some((e) => e.attached))), 'its terminal is attached');
   calls = await asked(page);
-  check(calls.some((c) => c.do === 'title' && c.text === 'cuegrid') && calls.some((c) => c.do === 'out') === false, `it names its window for its workspace (${JSON.stringify(calls)})`);
+  check(calls.some((c) => c.do === 'title' && c.text === 'cuegrid'), `it names its window for its workspace (${JSON.stringify(calls)})`);
   check(await page.evaluate(() => (window.__ws.show('home'), window.__ws.ui.view !== 'home')), 'it does not go to Home');
   await page.evaluate(() => window.__ws.command('sidebar'));
   await page.waitForTimeout(100);

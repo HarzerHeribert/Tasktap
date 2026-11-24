@@ -166,6 +166,8 @@ fn handler(name: Name) -> Option<Handler> {
         },
         #[cfg(not(feature = "fixtures"))]
         Name::FixturePlanChanges => return None,
+        Name::PlanDraft => not_built::<call::PlanDraft>,
+        Name::PlanAmend => not_built::<call::PlanAmend>,
         Name::PackageBuild => not_built::<call::PackageBuild>,
         Name::PackageResult => not_built::<call::PackageResult>,
         Name::RegistryRead => not_built::<call::RegistryRead>,

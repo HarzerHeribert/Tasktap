@@ -23,6 +23,7 @@ import { COMMANDS, commands, hit, keyName, recorder, tip, watchLayout } from '..
 import { mac, shownPath, titled } from '../system.ts';
 import { Caps, MenuButton, heard as captionSaid, openMenu } from './chrome.tsx';
 import { apply, fontsReady, look } from './appearance.ts';
+import { ProjectPage } from './project.tsx';
 import { Deck, startAgent } from './deck.tsx';
 import { follow, refresh, reload, stop, swap } from './preview.tsx';
 import { Earlier, Home, homeCounts } from './home.tsx';
@@ -35,7 +36,7 @@ import { burst, echo } from './measure.ts';
 import { choose, shown as menu } from './menu.ts';
 import {
   LOOSE, agentName, answerKey, applyOut, askGlobalKeys, call, client, closeTab, copy, core, current, details, dismiss, fail, focus, focusSession, heardWhere, layout, loadTerms, newTerminal, onRedraw,
-  open, openQuestions, page, paste, popOut, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, watchHeld, textSize, textSizeBy, title, ui, where,
+  open, openQuestions, page, paste, planWindow, popOut, switchProject, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, showTerminals, watchHeld, textSize, textSizeBy, title, ui, where,
 } from './model.ts';
 import type { Where } from '../client.ts';
 import { SECTIONS, shown } from './settings.tsx';
@@ -54,6 +55,8 @@ export function command(id: string) {
   const pane = c?.pane;
   // Home and Settings, and opening a folder, are the main window's: a workspace's own window asks for them there.
   if (ui.only && (id === 'open-workspace' || id === 'settings')) return void call('host.window', { do: 'menu', id }).catch(fail);
+  if (planWindow && ['new-terminal', 'split-right', 'split-down', 'focus', 'pop-out'].includes(id)) return;
+  if (planWindow && id === 'close-tab' && !ui.sheet) return void call('host.window', { do: 'close' }).catch(fail);
   switch (id) {
     case 'new-task':
       // A thought begun in a workspace goes to its folder unless the person, a session it follows or a model say
@@ -78,6 +81,8 @@ export function command(id: string) {
     // A preview: read anew; and the keyboard between a terminal and the preview beside it.
     case 'reload-preview':
       return reload();
+    case 'project-tab':
+      return c && switchProject(c.project);
     case 'preview':
       return swap();
     case 'find':
@@ -224,7 +229,7 @@ function Bar({ project }: { project: string | null }) {
       {!side && <span class="lead">{!mac && <MenuButton run={command} />}{!ui.only && <button type="button" class="ib" title={tip('Show sidebar', '⌃⌘S')} aria-label="Show sidebar" onClick={() => command('sidebar')}><I n="sidebar" /></button>}</span>}
       {project ? (
         <span class="crumb" data-tauri-drag-region>
-          <b>{p?.name ?? 'Sign-in terminals'}</b>{p && <span class="path">{shownPath(p.folder)}</span>}
+          <b>{p?.kind === 'folder' ? p.name : 'Scratch'}</b>{p && <span class="path">{shownPath(p.folder)}</span>}
         </span>
       ) : ui.view === 'earlier' ? (
         <span class="crumb">
@@ -233,7 +238,7 @@ function Bar({ project }: { project: string | null }) {
         </span>
       ) : <span class="crumb" data-tauri-drag-region>{!side && <b>Home</b>}</span>}
       {where.place === 'line' && ui.active && <AsksLine />}
-      {project && (
+      {project && !planWindow && (
         <span class="bar-r">
           <button type="button" class="ib" title={tip('Split right', '⌘D')} aria-label="Split right" onClick={() => command('split-right')}><I n="splitr" /></button>
           <button type="button" class="ib" title={tip('Split down', '⇧⌘D')} aria-label="Split down" onClick={() => command('split-down')}><I n="splitd" /></button>
@@ -330,7 +335,7 @@ function App() {
       {(side || (ui.narrow && ui.peek)) && <Sidebar />}
       <main class="main">
         <Bar project={project} />
-        {project ? <Deck key={project} project={project} /> : ui.view === 'earlier' ? <Earlier /> : welcome.on ? <Welcome /> : <Home />}
+        {project && planWindow ? <ProjectPage key={project} project={project} /> : project ? <Deck key={project} project={project} /> : ui.view === 'earlier' ? <Earlier /> : welcome.on ? <Welcome /> : <Home />}
       </main>
       <Rail />
       <Sheets />
@@ -394,7 +399,8 @@ function arrive(at: string) {
   // A task a model was torn about waits on Home's decision line: its keys are the empty field's.
   else if (at.startsWith('thought:')) (ui.sheet && dismiss(), show('home'), (page.focus = '#capture-input'), redraw());
   else if (at.startsWith('capture:')) captureKey();
-  else if (at.startsWith('project:') && records.projects.get(at.slice(8))?.open) {dismiss(); show(at.slice(8));}
+  else if (at.startsWith('project:') && records.projects.get(at.slice(8))?.open) {dismiss(); showTerminals(at.slice(8));}
+  else if (records.projects.has(at)) showTerminals(at);
   else focusSession(at);
 }
 /** What the window shows, for the host's rule of where Tasktap shows itself: Home with no sheet over it, the New Task
@@ -402,9 +408,9 @@ function arrive(at: string) {
  *  to the host when it changes; the reply is where Tasktap is. */
 let told = '';
 function tellShows(project: string | null) {
-  const shows = ui.sheet ? (ui.sheet.kind === 'capture' ? 'new-task' : 'elsewhere') : ui.view === 'home' && !welcome.on ? 'home' : project ? 'terminals' : 'elsewhere';
+  const shows = ui.sheet ? (ui.sheet.kind === 'capture' ? 'new-task' : 'elsewhere') : ui.view === 'home' && !welcome.on ? 'home' : project && !planWindow ? 'terminals' : 'elsewhere';
   const terminals = shows === 'terminals' && project
-    ? L.panes(layout(project)).flatMap((p) => (p.active ? [sessionOf(p.active)?.id ?? p.active] : []))
+    ? L.panes(layout(project)).flatMap((p) => (p.active && p.active !== L.PROJECT ? [sessionOf(p.active)?.id ?? p.active] : []))
     : [];
   const said = [shows, ...terminals].join(' ');
   if (said === told) return;
@@ -473,7 +479,7 @@ const settled = async () => {
   for (let waited = 0; id && !engines.get(id)?.attached && waited < 1000; waited += 25) await new Promise((done) => setTimeout(done, 25));
 };
 // Which workspaces are out, for the marks on their rows (the main window) and for a workspace to be let go of.
-if (!ui.only) void call('host.window', { do: 'out' }).then((out) => applyOut(out ?? []), () => {});
+if (!planWindow) void call('host.window', { do: 'out' }).then((out) => applyOut(out ?? []), () => {});
 void client
   .sub(['thoughts', 'projects', 'cards', 'looks', 'sessions', 'terminals', 'questions', 'results', 'layouts', 'prefs', 'agents', 'dictations', 'previews'], records)
   .then(() => {

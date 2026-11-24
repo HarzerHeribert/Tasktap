@@ -8,3 +8,4 @@ export function rows(o:{open:{id:string;name:string;kind:string}[];moving:boolea
   return list;
 }
 
+export const newProjectRow = (name?: string) => ({ name: name ? `New project ${name}` : 'Create a folder…', mark: 'plus' as const });

@@ -679,7 +679,7 @@ until_has workspace "eval String(document.querySelectorAll('.pane:not([hidden])'
   && until_has workspace "eval String(document.querySelectorAll('.pane:not([hidden])').length)" 3 "3" \
   && pass "Focus surface shows the selected pane alone, and again all of them" || fail "focus surface"
 # Drag the agent's tab onto the bottom edge of the last pane.
-js workspace "(()=>{const tab=document.querySelector('.tab');const panes=document.querySelectorAll('.pane');const r=panes[panes.length-1].getBoundingClientRect();const t=tab.getBoundingClientRect();const ev=(k,x,y)=>tab.dispatchEvent(new PointerEvent(k,{bubbles:true,pointerId:7,isPrimary:true,button:0,clientX:x,clientY:y}));ev('pointerdown',t.x+10,t.y+10);ev('pointermove',t.x+30,t.y+30);ev('pointermove',r.x+r.width/2,r.bottom-8);ev('pointerup',r.x+r.width/2,r.bottom-8);return 1})()" >/dev/null
+js workspace "(()=>{const tab=document.querySelector('.tab:not([data-id=project])');const panes=document.querySelectorAll('.pane');const r=panes[panes.length-1].getBoundingClientRect();const t=tab.getBoundingClientRect();const ev=(k,x,y)=>tab.dispatchEvent(new PointerEvent(k,{bubbles:true,pointerId:7,isPrimary:true,button:0,clientX:x,clientY:y}));ev('pointerdown',t.x+10,t.y+10);ev('pointermove',t.x+30,t.y+30);ev('pointermove',r.x+r.width/2,r.bottom-8);ev('pointerup',r.x+r.width/2,r.bottom-8);return 1})()" >/dev/null
 until_has workspace "eval JSON.stringify(__ws.layout('$project').tree).match(/\"axis\"/g)?.length" 5 "3" \
   && pass "dragging a tab to a pane's edge moves it into a new pane there" || fail "drag a tab"
 divider=".divider"
@@ -717,7 +717,7 @@ until_has workspace "eval String([...__ws.records.sessions.values()].some(s=>s.a
 js workspace "(__ws.newTerminal(__ws.LOOSE, {title: 'Sign in'}), 1)" >/dev/null
 loose=$(js workspace "__ws.current().id")
 until_has workspace "eval String(__ws.records.terminals.get('$loose')?.project_id)" 5 "null" \
-  && ask workspace "text #sidebar" | grep -q "Sign-in terminals" && pass "a sign-in terminal runs with no project and is listed apart" || fail "a sign-in terminal"
+  && until_has workspace "eval document.querySelector('.srow[data-id=\"$loose\"]')?.closest('.ws')?.querySelector('.name .lbl')?.textContent" 5 "Scratch" && pass "a sign-in terminal runs with no project and is listed in Scratch" || fail "a sign-in terminal"
 js workspace "(__ws.show('home'), 1)" >/dev/null
 until_has workspace "text .folds" 5 "Results" || fail "Home has its Results line"
 # With nothing running Home opens Results itself; the adopted agent may be at work, so start from it closed.
@@ -1612,18 +1612,18 @@ until_has workspace "eval __ws.records.previews.size + ' ' + document.querySelec
 until_has workspace "eval [...document.querySelectorAll('.tab .lbl')].map(s=>s.textContent).join('|')" 5 "Hello from the smoke" \
   && pass "the run's tab is back with its name" || fail "the run's tab"
 shot relaunched workspace
-until_has workspace "text #sidebar" 5 "Sign-in terminals" && pass "a sign-in terminal still running is listed again" || fail "the sign-in terminal is listed again"
+until_has workspace "eval document.querySelector('.srow[data-id=\"$loose\"]')?.closest('.ws')?.querySelector('.name .lbl')?.textContent" 5 "Scratch" && pass "a sign-in terminal still running is listed again" || fail "the sign-in terminal is listed again"
 # The workspace's own menu is the system's; the check runs its item as choosing it would.
 js workspace "(document.querySelector('[data-workspace=\"$project\"] .row.w').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true})), 1)" >/dev/null
-js workspace "__ws.choose('Close Workspace…')" >/dev/null
+js workspace "__ws.choose('Close Project…')" >/dev/null
 until_has workspace "text .sheet" 3 "Still running:" && ask workspace "text .sheet" | grep -q "Close project?" \
   && pass "closing a workspace where something runs asks once, naming what runs where" || fail "close workspace asks" "$(ask workspace "text .sheet")"
 press workspace ".sheet" Backspace true >/dev/null
 until_has workspace "eval String(__ws.records.projects.get('$project').open) + ' ' + [...__ws.records.terminals.values()].filter(t=>t.project_id==='$project'&&t.state==='running').length" 10 "false 0" \
   && pass "it closes the workspace and stops its sessions" || fail "close workspace"
 js workspace "(__ws.command('open-workspace'), 1)" >/dev/null
-until_has workspace "text .sheet" 3 "Open again" || fail "the folder sheet lists closed workspaces"
-ask workspace "click .sheet button.line" >/dev/null
+until_has workspace "text .sheet" 3 "Open a folder" || fail "the project sheet opens folders"
+ask workspace "click .sheet .sh-f .key" >/dev/null
 until_has workspace "eval __ws.ui.view" 5 "$project" && [ "$(ask workspace "eval JSON.stringify(__ws.layout('$project').tree)")" != null ] \
   && [ "$(ask workspace "eval __ws.records.terminals.size")" = "$terminals" ] \
   && pass "reopening it restores its layout and history and starts nothing" || fail "reopen a workspace"

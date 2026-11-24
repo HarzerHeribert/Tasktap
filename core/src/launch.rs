@@ -33,6 +33,7 @@ const INDIRECT: &str =
 
 /// A run's command line, and the check it needs before it starts, if any.
 pub struct Prepared {
+    pub(crate) local: Option<(crate::own::Own, crate::own::Connection)>,
     agent: &'static dyn Agent,
     argv: Vec<String>,
     /// The person's command for the agent, word by word, as it was when the
@@ -79,6 +80,7 @@ pub fn prepare(l: &Launch, data: &Path, allowed: &[String]) -> Result<Prepared, 
     let probe = agent.probe(&hook, Path::new(&l.cwd));
     let (files, env) = (agent.files(&hook), agent.environment(&hook, &home));
     Ok(Prepared {
+        local: None,
         agent,
         argv,
         command,
@@ -98,12 +100,17 @@ impl Prepared {
     pub fn look(
         &mut self,
         l: &Launch,
-    ) -> impl FnOnce() -> Result<Vec<String>, String> + Send + 'static {
+    ) -> impl FnOnce() -> Result<CommandLine, String> + Send + 'static {
         let (agent, command) = (self.agent, std::mem::take(&mut self.command));
-        let launched = std::mem::take(&mut self.argv);
+        let mut launched = std::mem::take(&mut self.argv);
         let (probe, cwd) = (self.probe.take(), PathBuf::from(&l.cwd));
         let (home, files) = (self.home.clone(), std::mem::take(&mut self.files));
+        let local = self.local.take();
+        let mut env = std::mem::take(&mut self.env);
         move || {
+            if let Some((service, to)) = local {
+                crate::local_model::configure(agent.id(), &to, &service, &mut launched, &mut env)?;
+            }
             // The files its hooks are read from, before anything reads them.
             agents::checks::keep(&home, &files)?;
             let (name, program) = (agent.name(), agent.program());
@@ -119,9 +126,17 @@ impl Prepared {
                 }
                 None => Vec::new(),
             };
-            Ok(start.run(more, launched))
+            Ok(CommandLine {
+                argv: start.run(more, launched),
+                env,
+            })
         }
     }
+}
+
+pub struct CommandLine {
+    argv: Vec<String>,
+    env: Vec<(&'static str, String)>,
 }
 
 /// Starts a prepared run in a new terminal and returns that terminal, which
@@ -133,10 +148,11 @@ pub fn start(
     core: &mut Core,
     l: &Launch,
     prepared: Prepared,
-    argv: Vec<String>,
+    command: CommandLine,
     token: &Secret,
 ) -> Result<Terminal, String> {
-    let Prepared { agent, env, .. } = prepared;
+    let Prepared { agent, .. } = prepared;
+    let CommandLine { argv, env } = command;
     let id = TerminalId::try_from(l.session.uuid()).map_err(|e| e.to_string())?;
     let (known, project) = effects::read(core, |tx| Ok((tx.terminal(id)?, tx.project(l.project)?)))
         .map_err(|e| e.to_string())?;

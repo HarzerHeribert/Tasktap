@@ -1,5 +1,5 @@
 // Opening and folding the notch. The page decides; the host moves the panel and the keyboard.
-import { cap, holding, invite, rollsHere } from '../capture.tsx';
+import { cap, invite, rollsHere } from '../capture.tsx';
 import { end } from '../speech/record.ts';
 import { call, fail, page, redraw, ui, type View } from './model.ts';
 
@@ -37,7 +37,7 @@ export function fold() {
   cap.choosing = false;
   page.error = '';
   // A receipt whose hold is over is done; one still holding keeps its Undo for the next open.
-  if (!holding()) cap.sent = null;
+  cap.sent = null;
   void call('host.notch', { open: false }).catch(fail);
   redraw();
   clearTimeout(retract);

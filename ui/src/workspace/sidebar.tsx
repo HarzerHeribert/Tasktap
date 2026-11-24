@@ -1,6 +1,6 @@
 // The sidebar: Home, then each open workspace with its sessions under it, most urgent first. A row shows what runs;
 // it never starts or resumes anything. Its menus are the system's.
-import { startAgent } from './deck.tsx';
+import { agentStarts } from './deck.tsx';
 import * as L from './layout.ts';
 import { Spark } from './light.tsx';
 import { command } from './main.tsx';
@@ -42,6 +42,7 @@ function Session({ project, id, bg }: { project: string; id: string; bg: boolean
       <button type="button" class={`row s${selected ? ' sel' : ''}${bg ? ' bg' : ''}${shell ? ' shl' : ''}`} data-s={c.s} data-id={id} onClick={() => focusSession(id)}
         onContextMenu={(e) => popup(e, menu)} onKeyDown={(e) => e.key.toLowerCase() === 'i' && !e.metaKey && !e.ctrlKey && details(id) && e.preventDefault()}>
         <Seat agent={s?.agent} s={c.s} bg={bg} label={`${c.words}${bg ? ', in background' : ''}`} />
+        {s?.local_server && <span class="meta">{s.model}</span>}
         <span class="lbl">{name}</span>
         {bg && <span class="bgi" title="Running in background"><I n="bg" /></span>}
         {time && <span class="meta">{time}</span>}
@@ -64,7 +65,7 @@ function Workspace({ id, name, folder }: { id: string; name: string; folder?: st
     '-' as const, { text: 'Close Workspace…', do: () => closeWorkspace(id) },
   ] : [
     { text: 'New Terminal', do: () => newTerminal(id) },
-    ...(id === LOOSE ? [] : agents.map((a) => ({ text: `New ${agentName(a.id)} Session`, do: () => void startAgent(id, a.id) }))),
+    ...(id === LOOSE ? [] : agentStarts(id)),
     ...(id === LOOSE ? [] : [{ text: 'Open in New Window', ...(ui.view === id ? { key: '⇧⌘N' } : {}), do: () => popOut(id) }, '-' as const, { text: 'Close Workspace…', do: () => closeWorkspace(id) }]),
   ];
   return (

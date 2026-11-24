@@ -591,103 +591,14 @@ pub fn put(cx: &mut Cx, args: Put) -> Result<Revision, Error> {
     let mut tx = core.store.begin().map_err(fail)?;
     let (mut kept, mut own, mut look, mut commands) = (false, false, false, false);
     match target {
-        PutTarget::Cards { id, patch } => {
-            let mut c = tx.card(id).map_err(fail)?.ok_or_else(|| gone(id))?;
-            check(Some(c.rev))?;
-            let CardPatch {
-                names,
-                hidden,
-                main,
-                isolate,
-            } = patch;
-            if let Some(names) = names {
-                let names: Vec<String> = (names.iter())
-                    .map(|n| n.split_whitespace().collect::<Vec<_>>().join(" "))
-                    .filter(|n| !n.is_empty() && *n != c.name)
-                    .collect();
-                if names.len() > crate::map::NAMES || json_len(&names) > MAX_LINE {
-                    let why = format!("a project goes by at most {} names", crate::map::NAMES);
-                    return Err(invalid(why));
-                }
-                // A name added is the person's; one taken away stays away,
-                // also when a look finds it again in a package file.
-                for n in names.iter().filter(|n| !c.names.contains(n)) {
-                    c.dropped.retain(|d| d != n);
-                    if !c.given.contains(n) {
-                        c.given.push(n.clone());
-                    }
-                }
-                for n in c.names.iter().filter(|n| !names.contains(n)) {
-                    match c.given.contains(n) {
-                        true => c.given.retain(|g| g != n),
-                        false if !c.dropped.contains(n) => c.dropped.push(n.clone()),
-                        false => {}
-                    }
-                }
-                c.names = names;
-            }
-            c.hidden = hidden.unwrap_or(c.hidden);
-            // One copy of a repository is the project: choosing one unchooses the others.
-            if let Some(main) = main {
-                if main {
-                    let all = tx.cards().map_err(fail)?;
-                    let repos = crate::map::repositories(&all);
-                    let mine = repos.get(&c.id);
-                    for mut other in all {
-                        if other.id != c.id
-                            && other.main
-                            && mine.is_some()
-                            && repos.get(&other.id) == mine
-                        {
-                            other.main = false;
-                            tx.put_card(&other).map_err(fail)?;
-                        }
-                    }
-                }
-                c.main = main;
-            }
-            // Where its agent works: the card keeps it for the workspace made
-            // from it (`state::open_card`), and the workspace it has follows.
-            if let Some(isolate) = isolate {
-                c.isolate = isolate;
-                let workspace = match c.project_id {
-                    Some(p) => tx.project(p).map_err(fail)?,
-                    None => tx.project_by_folder(&c.folder).map_err(fail)?,
-                };
-                if let Some(mut p) = workspace.filter(|p| p.isolate != isolate) {
-                    p.isolate = isolate;
-                    tx.update_project(&p).map_err(fail)?;
-                }
-            }
-            tx.put_card(&c).and_then(|()| crate::map::copies(&mut tx))
-        }
-        PutTarget::Looks { id, patch } => {
-            let mut l = tx.look(id).map_err(fail)?.ok_or_else(|| gone(id))?;
-            check(Some(l.rev))?;
-            let LookPatch { on } = patch;
-            let was = l.on;
-            l.on = on.unwrap_or(l.on);
-            look = l.on && !was;
-            let off = was && !l.on;
-            tx.put_look(&l).and_then(|()| {
-                if off {
-                    crate::map::unlook(&mut tx, id)
-                } else {
-                    Ok(())
-                }
-            })
+        PutTarget::Cards { .. } | PutTarget::Looks { .. } => {
+            return Err(invalid("Project discovery was removed.".into()));
         }
         PutTarget::Prefs(patch) => {
             let value = PrefValue::from(patch);
             kept = value.key() == PrefKey::KeepDays;
             own = value.key() == PrefKey::OwnAgents;
             commands = value.key() == PrefKey::AgentCommands;
-            // An agreement names what this core would really ask (design §8).
-            if let PrefValue::RouteBy(Some(by)) = &value {
-                let direct = crate::route::Direct::read(&tx).map_err(fail)?;
-                let valid = crate::route::valid(by, &direct);
-                valid.map_err(|why| Error::new(Code::Invalid, why))?;
-            }
             // As is a consent to a speech service, and the languages spoken.
             match &value {
                 PrefValue::SpeechBy(Some(by)) => crate::speech::consented(by),
@@ -772,10 +683,6 @@ pub fn put(cx: &mut Cx, args: Put) -> Result<Revision, Error> {
     if commands {
         crate::calls::agent_commands(core, true);
     }
-    // A look switched on is read at once.
-    if look {
-        crate::map::look(core, None);
-    }
     Ok(revision)
 }
 
@@ -806,26 +713,8 @@ pub fn delete(cx: &mut Cx, args: Delete) -> Result<Revision, Error> {
         Delete::Layouts { id } => tx.delete_layout(id),
         // Closed already, a preview is closed: nothing changes.
         Delete::Previews { id } => tx.delete_preview(id),
-        // Forgets a project Tasktap knows; a later look may find it again.
-        Delete::Cards { id } => {
-            if tx.bound(id).map_err(fail)? {
-                let why = "a task on its way goes there: undo the task or let the task start first";
-                return Err(Error::new(Code::Conflict, why));
-            }
-            tx.delete_card(id).and_then(|deleted| {
-                // Its copies are no longer under it.
-                crate::map::copies(&mut tx).map(|()| deleted)
-            })
-        }
-        // Stops looking in a folder; an agent's history is switched off instead.
-        Delete::Looks { id } => match tx.look(id).map_err(fail)? {
-            Some(l) if l.kind == tasktap_proto::LookKind::Agent => {
-                let why = "an agent's history is switched off, not removed";
-                return Err(invalid(why.into()));
-            }
-            Some(_) => crate::map::unlook(&mut tx, id).and_then(|()| tx.delete_look(id)),
-            None => Ok(false),
-        },
+        Delete::Cards { id } => tx.delete_card(id),
+        Delete::Looks { id } => tx.delete_look(id),
         Delete::Thoughts { id } => {
             plain(&tx, id)?;
             match tx.delete_thought(id) {

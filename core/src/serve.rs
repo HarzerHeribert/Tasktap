@@ -91,8 +91,6 @@ pub struct Core {
     pub chatgpt: crate::chatgpt::ChatGpt,
     /// What placing by the model at the person's own address shares.
     pub own: crate::own::Own,
-    /// Whether a look at the person's projects runs (docs/projects-design.md).
-    pub map: crate::map::Map,
     /// How long each folder check waits first, for tests (design §13).
     #[cfg(feature = "fixtures")]
     pub fixture_check: Duration,
@@ -112,7 +110,6 @@ impl Core {
             || self.terminals() > 0
             || self.seams.holding()
             || self.speech.busy()
-            || self.map.busy()
             || self.chatgpt.busy()
     }
 
@@ -212,7 +209,7 @@ async fn serve(opts: Options) -> io::Result<()> {
             speech: crate::speech::Speech::new(second),
             chatgpt: crate::chatgpt::ChatGpt::new(second),
             own: Default::default(),
-            map: crate::map::Map::new(second),
+
             #[cfg(feature = "fixtures")]
             fixture_check: opts.check,
         })

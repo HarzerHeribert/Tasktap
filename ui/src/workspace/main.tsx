@@ -394,6 +394,7 @@ function arrive(at: string) {
   // A task a model was torn about waits on Home's decision line: its keys are the empty field's.
   else if (at.startsWith('thought:')) (ui.sheet && dismiss(), show('home'), (page.focus = '#capture-input'), redraw());
   else if (at.startsWith('capture:')) captureKey();
+  else if (at.startsWith('project:') && records.projects.get(at.slice(8))?.open) {dismiss(); show(at.slice(8));}
   else focusSession(at);
 }
 /** What the window shows, for the host's rule of where Tasktap shows itself: Home with no sheet over it, the New Task

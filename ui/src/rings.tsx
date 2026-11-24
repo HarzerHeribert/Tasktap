@@ -2,6 +2,7 @@
 // both). The owner, of the row of rings with "+3" and its system menu, 2026-11-19: "make this a dropdown maybe but
 // styled correctly" (design/ui-directions/NOTES.md §13).
 import type { AgentHealth } from '../../core/proto/protocol.ts';
+import { localChoice } from './model-options.ts';
 import { cap } from './capture.tsx';
 import { agent, agentName, call, core, openQuestions, page, records, redraw, runs } from './page.ts';
 import { spell } from './keys.ts';
@@ -22,11 +23,11 @@ export function chosen(session?: string): { a: AgentHealth | undefined; fixed: b
   const fixed = session ? records.sessions.get(session)?.agent : undefined;
   if (fixed) return { a: records.agents.get(fixed), fixed: true };
   const picked = cap.agent ? records.agents.get(cap.agent) : undefined;
-  return { a: picked && runs(picked) && picked.signed_in !== false ? picked : agent(), fixed: false };
+  return { a: picked && runs(picked) && (cap.local || picked.signed_in !== false) ? picked : agent(), fixed: false };
 }
 /** What an agent's row says of it after its name, in a few words. */
 function facts(a: AgentHealth, s: { n: number; s: string }) {
-  return [s.n > 0 && `${s.n} working`, s.s === 'asks' && 'one needs you', a.questions === 'terminal' && 'answers in its terminal', a.signed_in === false && 'signed out'].filter(Boolean).join(' · ');
+  return [s.n > 0 && `${s.n} working`, s.s === 'asks' && 'one needs you', a.questions === 'terminal' && 'answers in its terminal', a.signed_in === false && 'signed out'].filter(Boolean).join(', ');
 }
 
 /** The agent control's key, from anywhere in the Composer (a key no command and no field takes: keys.ts COMMANDS). */
@@ -43,7 +44,7 @@ export function AgentControl({ session }: { session?: string }) {
   if (!a && !core.in) return <span class="cap-agent" data-starting aria-hidden="true"><Ring agent="claude" s="" turns={false} /><span class="nm">Claude Code</span><I n="chev" /><Key k={AGENT_KEY} /></span>;
   if (!a) return null;
   const s = says().get(a.id) ?? { n: 0, s: '' as const };
-  const off = s.s === 'off';
+  const off = !cap.local && s.s === 'off';
   const words = `${agentName(a.id)}${a.version ? ` ${a.version}` : ''}, ${fixed ? 'runs this follow-up, as it runs its session' : off ? 'not signed in. Click to choose a different agent, or to sign in' : a.id === agent()?.id ? 'runs the next task. Click to choose a different agent for this task' : 'runs this task only. Click to choose a different agent'}`;
   return (
     <button type="button" class="cap-agent" data-agent={a.id} data-s={s.s || undefined} aria-haspopup={fixed ? undefined : 'listbox'} aria-expanded={fixed ? undefined : false} aria-disabled={fixed || undefined}
@@ -51,7 +52,7 @@ export function AgentControl({ session }: { session?: string }) {
       onClick={() => !fixed && open(true)}
       onKeyDown={(e) => !fixed && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), open(true))}>
       <Ring agent={a.id} s={s.s} turns={s.n > 0} />
-      <span class="nm">{agentName(a.id)}</span>
+      <span class="nm">{agentName(a.id)}{cap.local && ` on ${cap.local.model}`}</span>
       {off && <span class="fix">signed out</span>}
       {!fixed && <I n="chev" />}
       {!fixed && <Key k={AGENT_KEY} />}
@@ -67,8 +68,9 @@ export function open(on: boolean) {
   redraw();
 }
 
-function pick(id: string) {
-  cap.agent = id === agent()?.id ? undefined : id;
+function pick(id: string,local?:ReturnType<typeof localChoice>) {
+  cap.local=local;
+  cap.agent = !local && id === agent()?.id ? undefined : id;
   // The core asks an agent once in its life whether it is signed in: picking it is that moment.
   void call('agents.detect', { agents: [id], unchecked: true }).catch(() => {});
   open(false);
@@ -110,17 +112,18 @@ export function AgentList({ signIn }: { signIn?: () => void }) {
             onInput={(e) => ((cap.findAgent = e.currentTarget.value), redraw())} />
         </label>
       )}
-      {shown.map((a) => {
+      {all.flatMap((a) => {
         const s = said.get(a.id) ?? { n: 0, s: '' as const }, more = facts(a, s), off = s.s === 'off';
-        return (
-          <button type="button" role="option" aria-selected={a.id === on} data-agent={a.id} data-s={s.s || undefined}
+        const local=localChoice(a.id),label=`${agentName(a.id)} on ${local?.model}`;
+        return [shown.includes(a) && (
+          <button type="button" role="option" aria-selected={a.id === on && !cap.local} data-agent={a.id} data-s={s.s || undefined}
             title={`${agentName(a.id)}${a.version ? ` ${a.version}` : ''}${more ? `: ${more}` : ''}`}
             onClick={() => (off ? (open(false), signIn?.()) : pick(a.id))}>
             <Ring agent={a.id} s={s.s} turns={s.n > 0} size={20} />
             <span>{agentName(a.id)}</span>
             {more && <em>{more}</em>}
           </button>
-        );
+        ),local && label.toLowerCase().includes(words.toLowerCase()) && <button type="button" role="option" aria-selected={a.id===on && !!cap.local} data-agent={a.id} data-model={local.model} onClick={()=>pick(a.id,local)}><Ring agent={a.id} s="" turns={false} size={20}/><span>{label}</span></button>];
       })}
       {words && !shown.length && <p class="cap-none">No agent by that name.</p>}
       {out.length > 0 && signIn && (

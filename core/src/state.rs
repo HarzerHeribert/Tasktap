@@ -38,7 +38,6 @@ use tasktap_proto::{
     TerminalKind, TerminalState, Thought, ThoughtId, Time, TurnResult, Weight, Workdir,
 };
 
-use crate::placings::Did;
 use crate::store::{self, Attempt, AttemptKind, AttemptOutcome, Hash, Tx};
 
 use Event as E;
@@ -48,11 +47,6 @@ const SUMMARY: usize = 200;
 /// Hex digits of a launch attempt's id, from its random end, that name a
 /// new worktree and its branch.
 const NAME: usize = 12;
-/// Whether a thought a model was torn about starts after the hold in the
-/// place it named first, as one it was sure of does. It does not (the
-/// owner's measurement of 2026-11-22: its first offer was the right one 44
-/// times in 69): it waits for the person's key on the decision line.
-const TORN_STARTS: bool = false;
 const SETTLING: &str = "its changes are being kept or discarded; try again once that is done";
 /// The activity line a turn starts with.
 pub const TURN_STARTED: &str = "Started on the prompt";
@@ -64,16 +58,6 @@ pub enum Event {
     Capture { capture: Capture, agent: String },
     /// The person picks where a captured thought goes.
     Pick { thought: ThoughtId, to: Destination },
-    /// The router's answer for a thought it was asked about, and `how` it
-    /// came by it: who answered, and why not the model that was asked.
-    /// `current` is the session the thought was captured in, as the
-    /// router was told it.
-    Routed {
-        thought: ThoughtId,
-        route: Route,
-        how: Routing,
-        current: Option<SessionId>,
-    },
     /// The thought's hold timer fired. The core mints the attempt.
     HoldEnded {
         thought: ThoughtId,
@@ -204,55 +188,6 @@ impl From<Destination> for tasktap_proto::Place {
     }
 }
 
-/// What the router found, after the acceptance rules of design §8.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Route {
-    /// `said`: the words that named the project, when not as it is
-    /// written; or why it led the others, when no name was said for certain.
-    Clear {
-        to: Destination,
-        brief: String,
-        said: Option<Said>,
-    },
-    /// The person chooses in a router question. `brief` is the one a
-    /// model wrote already, which holds wherever the thought goes.
-    Ambiguous {
-        prompt: String,
-        candidates: Vec<Candidate>,
-        brief: Option<String>,
-    },
-    /// A model was torn between these places, the likeliest first: the
-    /// thought goes to the first, and the others stand beside it on the
-    /// decision line, each on a key of its own (`Routing::others`).
-    Torn {
-        candidates: Vec<Candidate>,
-        brief: Option<String>,
-    },
-    /// A model proposes a new project: a router question offers it first,
-    /// then `candidates`, the places such a question offers. Nothing is
-    /// made before the person says yes.
-    Create {
-        prompt: String,
-        project: tasktap_proto::NewProject,
-        candidates: Vec<Candidate>,
-        brief: Option<String>,
-    },
-    /// Nowhere to send it, or a note: it stays captured as an idea.
-    Unknown,
-}
-
-/// What the match on names says of how it found a project.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Said {
-    /// The words that named it, otherwise than as its name is written:
-    /// "cue grid".
-    As(String),
-    /// No name was said for certain, and it clearly led every other: why,
-    /// in a few words ("its name and “widgetpack”"), and the words that nearly
-    /// said its name, when some did ("vexa widget").
-    Leads { why: String, words: Option<String> },
-}
-
 /// One choice of a router question.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Candidate {
@@ -265,26 +200,6 @@ pub struct Candidate {
 /// What the caller must do once the transaction is committed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
-    /// Ask the router; its answer comes back as [`Event::Routed`].
-    /// `current` is the session the capture was made in. `by` is the
-    /// person's agreement to ask their agents' models, in their order,
-    /// without which the match on names answers. With `picked`, the person
-    /// chose the destination and only the brief is asked for.
-    Route {
-        thought: ThoughtId,
-        current: Option<SessionId>,
-        /// The workspace in view when the thought was said (`Capture::view`).
-        view: Option<ProjectId>,
-        /// The chip said Auto there (`Capture::auto`).
-        auto: bool,
-        by: Option<RouteBy>,
-        picked: Option<Destination>,
-        /// The choice the person took of the preview they saw
-        /// (`Capture::taken`).
-        taken: Option<u8>,
-    },
-    /// Stop asking the router about the thought: its answer is not wanted.
-    Unroute(ThoughtId),
     /// Arm the hold timer and apply [`Event::HoldEnded`] at `until`, which
     /// is now when the hold is zero.
     Hold { thought: ThoughtId, until: Time },
@@ -321,9 +236,6 @@ pub enum Effect {
     },
     /// A question opened: tell the person.
     Notify(QuestionId),
-    /// What the person did with the decision a model made, for the placing
-    /// record (`placings.rs`).
-    Did(ThoughtId, crate::placings::Did),
     /// A thought a model was torn about waits for the person's key: tell
     /// the person, as of a question.
     Waits(ThoughtId),
@@ -352,6 +264,7 @@ pub struct Launch {
     pub project: ProjectId,
     pub cwd: String,
     pub agent: String,
+    pub local_server: Option<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
     /// What the run is told: the thought's brief, or its text.
@@ -489,14 +402,6 @@ pub trait Launcher {
     fn settle(&mut self, thought: ThoughtId, keep: bool) -> Result<(), String>;
 }
 
-/// The seam of the router that answers at once: the local router of
-/// design §8 (`route::Local`), or a fixture. It is asked with what the
-/// core's records offer, and its answer goes back in as [`Event::Routed`],
-/// as a model's does when the person consented to one (`effects.rs`).
-pub trait Router {
-    fn route(&mut self, request: &crate::route::Request) -> Route;
-}
-
 /// A launcher that starts nothing: it records what it was asked and answers
 /// with a running terminal that takes the session's id, or with `refuse`.
 /// A terminal it is asked to kill has ended at once.
@@ -553,16 +458,6 @@ impl Launcher for FixtureLauncher {
     fn settle(&mut self, thought: ThoughtId, keep: bool) -> Result<(), String> {
         self.settled.push((thought, keep));
         self.refuse.clone().map_or(Ok(()), Err)
-    }
-}
-
-/// A router that gives every thought the same answer.
-#[derive(Clone, Debug)]
-pub struct FixtureRouter(pub Route);
-
-impl Router for FixtureRouter {
-    fn route(&mut self, _: &crate::route::Request) -> Route {
-        self.0.clone()
     }
 }
 
@@ -646,156 +541,11 @@ impl Machine<'_, '_> {
             (E::Capture { .. }, _, Some(_), ..) => Err(Error::Conflict(
                 "this task's id was used for another capture",
             )),
-            // route clear; a router question answered; the person picks:
-            // captured → routed, and the hold starts. A router's answer
-            // counts only while it is waited for.
-            (
-                E::Routed {
-                    route: Route::Clear { to, brief, said },
-                    mut how,
-                    current,
-                    ..
-                },
-                _,
-                Some(P::Captured),
-                ..,
-            ) if routing(&thought) => {
-                // The words that named the project, or why it led the
-                // others, for what is said of it.
-                match said.filter(|_| how.by == LOCAL) {
-                    Some(Said::As(words)) => how.quote = Some(words),
-                    Some(Said::Leads { why, .. }) => how.lead = Some(why),
-                    None => {}
-                }
-                self.routed(some(thought)?, to, brief, how, current)
-            }
-            // the brief of a thought whose destination the person picked.
-            (
-                E::Routed {
-                    route: Route::Clear { brief, .. },
-                    how,
-                    ..
-                },
-                _,
-                Some(P::Routed),
-                ..,
-            ) if routing(&thought) => self.briefed(some(thought)?, brief, how),
             (E::Answer { response, by, .. }, _, Some(P::Captured), _, Some(Q::Open)) if router => {
                 self.answer_router(some(thought)?, some(question)?, response, by)
             }
-            // A thought sent back to its question gets the person's words and
-            // agent back where it goes elsewhere (`restore`).
-            (E::Pick { to, .. }, _, Some(P::Captured), ..) => {
-                let until = self.until(self.now)?;
-                let mut t = some(thought)?;
-                let brief = restore(&mut t, Some(to));
-                self.route(t, to, brief, until, Placed::Picked)
-            }
-            // placed anew while it is held (a key of the decision line, or a
-            // place picked): its hold starts again from now. The places the
-            // line offered stay offered, the one it was in among them.
-            (E::Pick { to, .. }, _, Some(P::Routed), ..) => {
-                let mut t = some(thought)?;
-                if let Some(route) = t.route.as_ref().filter(|_| model_placed(&t)) {
-                    // The key the choice was on: 2 is the first of the others.
-                    let place: tasktap_proto::Place = to.into();
-                    let did = match route.others.iter().position(|p| *p == place) {
-                        Some(i) => Did::Other(i + 2),
-                        None => Did::Hand,
-                    };
-                    self.effects.push(Effect::Did(t.id, did));
-                }
-                self.unwait(&t);
-                if t.hold_until.take().is_some() {
-                    self.effects.push(Effect::Unhold(t.id));
-                }
-                let was = match (t.session_id, t.project_id, t.card_id) {
-                    (Some(s), ..) => Some(Destination::Session(s)),
-                    (None, Some(p), _) => Some(Destination::New(p)),
-                    (None, None, c) => c.map(Destination::Card),
-                };
-                let place: tasktap_proto::Place = to.into();
-                if let Some(route) = t.route.as_mut() {
-                    let mut offered: Vec<_> = was.map(Into::into).into_iter().collect();
-                    offered.append(&mut route.others);
-                    if offered.contains(&place) {
-                        route.others = offered.into_iter().filter(|p| *p != place).collect();
-                    }
-                }
-                let brief = restore(&mut t, Some(to));
-                let until = self.until(self.now)?;
-                self.route(t, to, brief, until, Placed::Picked)
-            }
-            // a model torn between places: to the first, the others beside it.
-            (
-                E::Routed {
-                    route: Route::Torn { candidates, brief },
-                    mut how,
-                    current,
-                    ..
-                },
-                _,
-                Some(P::Captured),
-                ..,
-            ) if routing(&thought) => {
-                let mut places = candidates.into_iter().map(|c| c.to);
-                let first = places
-                    .next()
-                    .ok_or(Error::Invalid("a torn route has no place"))?;
-                how.others = places.map(Into::into).collect();
-                let t = some(thought)?;
-                let (id, brief) = (t.id, brief.unwrap_or_else(|| t.text.clone()));
-                self.routed(t, first, brief, how, current)?;
-                self.torn(id)
-            }
-            // a model proposes a new project: the person is asked.
-            (
-                E::Routed {
-                    route:
-                        Route::Create {
-                            prompt,
-                            project,
-                            candidates,
-                            brief,
-                        },
-                    how,
-                    ..
-                },
-                _,
-                Some(P::Captured),
-                ..,
-            ) if routing(&thought) => self.ask_router(
-                some(thought)?,
-                prompt,
-                candidates,
-                brief,
-                how,
-                (Some(project), None),
-            ),
-            // route ambiguous: stays captured, a router question opens, also
-            // with no place to offer (the person's own answers remain: a
-            // folder, the Scratchpad, another project, keep for later).
-            (
-                E::Routed {
-                    route:
-                        Route::Ambiguous {
-                            prompt,
-                            candidates,
-                            brief,
-                        },
-                    how,
-                    ..
-                },
-                _,
-                Some(P::Captured),
-                ..,
-            ) if routing(&thought) => {
-                self.ask_router(some(thought)?, prompt, candidates, brief, how, (None, None))
-            }
-            // route unknown (a scripted router's): an idea.
-            (E::Routed { how, .. }, _, Some(P::Captured), ..) if routing(&thought) => {
-                let placed = unplaced(&how);
-                self.keep_as_idea(some(thought)?, Some(how), placed)
+            (E::Pick { to, .. }, _, Some(P::Captured | P::Routed), ..) => {
+                self.send_to(some(thought)?, to)
             }
             // hold ends, or thought.start: routed → working once the attempt
             // is written. A hold that ends while the router still writes the
@@ -990,7 +740,6 @@ impl Machine<'_, '_> {
                 s.thought = self.tx.thought(capture.id)?;
             }
             Event::Pick { thought, .. }
-            | Event::Routed { thought, .. }
             | Event::Stop { thought }
             | Event::Retry { thought }
             | Event::Read { thought } => self.of_thought(&mut s, *thought)?,
@@ -1153,17 +902,19 @@ impl Machine<'_, '_> {
     }
 
     fn capture(&mut self, c: Capture, agent: String, record: Attempt) -> Result<()> {
-        let mode = c.mode.unwrap_or(Mode::Ask);
-        // A destination given at capture is the person's own pick.
-        let pick = match (mode, c.session_id, c.project_id, c.card_id) {
-            (Mode::Note, ..) | (_, None, None, None) => None,
-            (_, Some(session), ..) => Some(Destination::Session(session)),
-            (_, None, Some(project), _) => Some(Destination::New(project)),
-            (_, None, None, Some(card)) => Some(Destination::Card(card)),
+        // “Routing”: an explicit destination wins. Otherwise a spoken name selects an open project.
+        let to = if c.mode == Some(Mode::Note) {
+            None
+        } else if let Some(id) = c.session_id {
+            Some(Destination::Session(id))
+        } else {
+            let project = match c.project_id {
+                Some(id) => Some(id),
+                None => crate::route::named(&self.tx.projects()?, &c.text).or(c.view),
+            };
+            project.map(Destination::New)
         };
-        if let Some(to) = pick {
-            self.target(to)?;
-        }
+        let mode = if to.is_none() { Mode::Note } else { Mode::Ask };
         let t = Thought {
             id: c.id,
             rev: Rev::ZERO,
@@ -1183,6 +934,7 @@ impl Machine<'_, '_> {
             // Saved for later by the person: nobody is asked about a note.
             placed: (mode == Mode::Note).then_some(Placed::Kept),
             agent: Some(agent),
+            local_server: c.local_server,
             model: c.model,
             weight: c.weight,
             workdir: None,
@@ -1193,173 +945,10 @@ impl Machine<'_, '_> {
         };
         self.tx.insert_thought(&t)?;
         self.tx.insert_attempt(&record)?;
-        match pick {
-            Some(to) => {
-                let until = self.until(self.now)?;
-                self.route(t, to, None, until, Placed::Picked)
-            }
-            None if mode == Mode::Note => Ok(()),
-            None => {
-                let mut t = t;
-                let by = self.consent()?;
-                self.ask(&mut t, (c.current, c.view, c.auto), by, (None, c.taken));
-                self.save(t)
-            }
+        match to {
+            Some(to) => self.send_to(t, to),
+            None => Ok(()),
         }
-    }
-
-    /// The person's agreement to place by their agents' models: which, in
-    /// their order, and the model each is asked for.
-    fn consent(&self) -> Result<Option<RouteBy>> {
-        Ok(match self.tx.pref(PrefKey::RouteBy)?.map(|p| p.value) {
-            Some(PrefValue::RouteBy(by)) => by,
-            _ => None,
-        })
-    }
-
-    /// Asks the router about a thought: a model with the person's consent
-    /// `by`, else the match on names. Until it answers the thought's
-    /// `route` is pending.
-    fn ask(
-        &mut self,
-        t: &mut Thought,
-        (current, view, auto): (Option<SessionId>, Option<ProjectId>, bool),
-        by: Option<RouteBy>,
-        (picked, taken): (Option<Destination>, Option<u8>),
-    ) {
-        // Until one answers, the first the person lets place them.
-        let first = by.as_ref().and_then(|by| by.agents.iter().find(|p| p.on));
-        t.route = Some(Routing {
-            by: first.map_or(LOCAL.into(), |p| p.agent.clone()),
-            model: first.map(|p| p.model.clone()),
-            pending: true,
-            ..Routing::default()
-        });
-        self.effects.push(Effect::Route {
-            thought: t.id,
-            current,
-            view,
-            auto,
-            by,
-            picked,
-            taken,
-        });
-    }
-
-    /// The router's answer is no longer waited for: it is stopped.
-    fn unask(&mut self, t: &mut Thought, why: &str) {
-        if let Some(route) = t.route.as_mut().filter(|r| r.pending) {
-            route.pending = false;
-            route.fallback = Some(why.into());
-            self.effects.push(Effect::Unroute(t.id));
-        }
-    }
-
-    /// The router found one destination. The hold counts from the capture,
-    /// so the time the router took is not added to it. A destination that
-    /// went meanwhile leaves the thought an idea. One that stays in the
-    /// session it was captured in is a follow-up there, whoever answered.
-    fn routed(
-        &mut self,
-        mut t: Thought,
-        to: Destination,
-        brief: String,
-        how: Routing,
-        current: Option<SessionId>,
-    ) -> Result<()> {
-        let kept = unplaced(&how);
-        let placed = match to {
-            Destination::Session(s) if current == Some(s) => Placed::FollowUp,
-            _ if how.by == LOCAL => Placed::Name,
-            _ => Placed::Model,
-        };
-        // The match's brief is the person's words. One too long to go as
-        // they are, the model briefs once it is placed, as one picked.
-        let wordy = how.by == LOCAL && how.fallback.is_none() && !crate::route::short(&t.text);
-        let brief = match wordy && self.consent()?.is_some() {
-            true => None,
-            false => Some(brief),
-        };
-        // A model's decision is held from the moment it is there, for
-        // `DECIDED_HOLD` at most; the match on names decides as the thought
-        // is captured, and its hold counts from then.
-        let until = match how.by == LOCAL {
-            true => self.until(t.created)?,
-            false => self.held(after(self.now, self.hold()?.min(u64::from(DECIDED_HOLD)))?)?,
-        };
-        let mut how = how;
-        if how.by != LOCAL {
-            how.decided = Some(tasktap_proto::Decided {
-                to: to.into(),
-                brief: brief.clone(),
-                agent: t.agent.clone(),
-            });
-        }
-        t.route = Some(how);
-        match self.target(to) {
-            Ok(_) => self.route(t, to, brief, until, placed),
-            Err(Error::Gone) => {
-                let route = t.route.as_mut().expect("set above");
-                route.fallback = Some("the folder or session it found is gone".into());
-                self.keep_as_idea(t, None, kept)
-            }
-            Err(e) => Err(e),
-        }
-    }
-
-    /// A thought a model was torn about, placed in its first place: it
-    /// waits there for the person's key on the decision line (↩ starts it,
-    /// another key places it anew) unless [`TORN_STARTS`], when its hold
-    /// runs as a sure decision's does. The one place the two differ.
-    fn torn(&mut self, id: ThoughtId) -> Result<()> {
-        if TORN_STARTS {
-            return Ok(());
-        }
-        let Some(mut t) = self.tx.thought(id)? else {
-            return Ok(());
-        };
-        if t.phase == P::Routed && t.hold_until.take().is_some() {
-            // It calls the person as a question does: nothing starts by itself.
-            self.effects.push(Effect::Unhold(id));
-            self.effects.push(Effect::Waits(id));
-            return self.save(t);
-        }
-        Ok(())
-    }
-
-    /// The brief of a thought the person picked the destination of
-    /// arrived. Its hold goes on for as long as the brief is to be read.
-    fn briefed(&mut self, mut t: Thought, brief: String, how: Routing) -> Result<()> {
-        t.brief = Some(brief);
-        t.route = Some(how);
-        if let Some(held) = t.hold_until {
-            let until = self.held(held)?;
-            t.hold_until = Some(until);
-            self.effects.push(Effect::Hold {
-                thought: t.id,
-                until,
-            });
-        }
-        self.save(t)
-    }
-
-    /// The seconds the person has a routed thought held: a preference.
-    fn hold(&self) -> Result<u64> {
-        let pref = self.tx.pref(PrefKey::Hold)?;
-        Ok(match pref.map_or(PrefKey::Hold.default(), |p| p.value) {
-            PrefValue::Hold(hold) => u64::from(hold),
-            _ => 0,
-        })
-    }
-
-    /// When a hold ends, for a route or a brief that arrives now (design
-    /// §5): at `planned`, the end the person's hold gives it, and no
-    /// earlier than [`READ_HOLD`] from now, so that what arrived is there
-    /// to read before the launch. Where the person's hold is shorter than
-    /// that, it is their hold from now; with no hold it ends at once.
-    fn held(&self, planned: Time) -> Result<Time> {
-        let read = self.hold()?.min(u64::from(READ_HOLD));
-        Ok(planned.max(after(self.now, read)?))
     }
 
     /// The project a destination is in, or the project Tasktap knows that
@@ -1446,77 +1035,25 @@ impl Machine<'_, '_> {
         Ok(project)
     }
 
-    /// When the hold of a thought placed at `since` ends: the person's hold
-    /// from then, and no earlier than the time to read from now.
-    fn until(&self, since: Time) -> Result<Time> {
-        self.held(after(since, self.hold()?)?)
-    }
-
-    /// Routes a thought to `to`; its hold ends at `until`. Without a brief, one the person picked the
-    /// destination of, the router is asked for the brief alone when the
-    /// person consented to a model, unless the thought is short enough to
-    /// go on as it is or a model was asked about it before and failed.
-    fn route(
-        &mut self,
-        mut t: Thought,
-        to: Destination,
-        brief: Option<String>,
-        until: Time,
-        placed: Placed,
-    ) -> Result<()> {
+    /// “Routing”: launch the selected project in the capture transaction. A repeated capture cannot launch twice.
+    fn send_to(&mut self, mut t: Thought, to: Destination) -> Result<()> {
         let (project, card, session) = self.target(to)?;
-        // A project put away (the Scratchpad, closed) opens again as a
-        // thought is placed there, as a project Tasktap knows opens.
-        if let Some(id) = project
-            && let Some(mut p) = self.tx.project(id)?
-            && !p.open
-        {
-            p.open = true;
-            self.tx.update_project(&p)?;
-        }
-        t.placed = Some(placed);
-        // Picked while the router was still asked where it goes.
-        self.unask(&mut t, "you picked where it goes");
-        let failed = t.route.as_ref().is_some_and(|r| r.fallback.is_some());
-        let wordy = brief.is_none() && t.brief.is_none() && !crate::route::short(&t.text);
-        if let (true, false, Some(by)) = (wordy, failed, self.consent()?) {
-            self.ask(&mut t, (None, None, false), Some(by), (Some(to), None));
-        }
-        // Picked while the router's question was still open: that question is moot.
-        let id = t.id;
-        if placed == Placed::Picked
-            && t.route.as_ref().is_some_and(|r| r.by != LOCAL)
-            && (self.tx.open_questions()?.iter())
-                .any(|q| q.thought_id == Some(id) && q.source == QuestionSource::Router)
-        {
-            let scratch = match project {
-                Some(p) => (self.tx.project(p)?).is_some_and(|p| p.kind == ProjectKind::Scratch),
-                None => false,
-            };
-            let did = if scratch { Did::Scratch } else { Did::Hand };
-            self.effects.push(Effect::Did(id, did));
-        }
-        self.close(
-            |q| q.thought_id == Some(id) && q.source == QuestionSource::Router,
-            Q::Withdrawn,
-        )?;
-        (t.project_id, t.card_id) = (project, card);
+        t.project_id = project;
+        t.card_id = card;
         t.mode = if session.is_some() {
             Mode::Nudge
         } else {
             Mode::Ask
         };
-        if let Some(s) = &session {
-            t.agent = Some(s.agent.clone());
-        }
         t.session_id = session.map(|s| s.id);
-        if brief.is_some() {
-            t.brief = brief;
-        }
-        t.phase = P::Routed;
-        t.hold_until = Some(until);
-        self.effects.push(Effect::Hold { thought: id, until });
-        self.save(t)
+        t.placed = Some(Placed::Picked);
+        t.route = None;
+        t.hold_until = None;
+        self.close(
+            |q| q.thought_id == Some(t.id) && q.source == QuestionSource::Router,
+            Q::Withdrawn,
+        )?;
+        self.launch(t, fresh(self.now)?, false)
     }
 
     fn ask_router(
@@ -1582,21 +1119,12 @@ impl Machine<'_, '_> {
             // Declining every candidate keeps the thought as an idea, as `unknown` does.
             _ => None,
         };
-        // The person's answer goes in the placing record, where a model's answer led here.
-        if t.route.as_ref().is_some_and(|r| r.by != LOCAL) {
-            let did = match &response {
-                Response::Choice { choice } => Did::Row(*choice as usize + 1),
-                _ => Did::Later,
-            };
-            self.effects.push(Effect::Did(t.id, did));
-        }
         self.store_answer(q.id, response, device)?;
         let brief = restore(&mut t, to);
         match to {
             Some(to) => {
-                let now = self.now;
-                let until = self.until(now)?;
-                self.route(t, to, brief, until, Placed::Answer)
+                t.brief = brief;
+                self.send_to(t, to)
             }
             None => {
                 t.brief = brief.or(t.brief);
@@ -1623,18 +1151,15 @@ impl Machine<'_, '_> {
             Some(Unfit::Asking(why, q)) => return self.ask_again(t, why, Some(*q), true),
             None => {}
         }
-        if model_placed(&t) {
-            self.effects.push(Effect::Did(t.id, Did::Stood));
-        }
         let target = match (t.mode, t.session_id) {
             (Mode::Nudge, Some(id)) => self.tx.session(id)?,
             _ => None,
         };
         // Started by hand while its brief was still being written: it goes without.
-        self.unask(&mut t, "it was started before its brief arrived");
+
         // The brief, and with it the person's own words unless it says the same.
         let brief = t.brief.clone();
-        let (text, words) = match brief.filter(|b| !crate::route::same(b, &t.text)) {
+        let (text, words) = match brief.filter(|b| b.trim() != t.text.trim()) {
             Some(brief) => (brief, Some(t.text.clone())),
             None => (t.text.clone(), None),
         };
@@ -1671,6 +1196,9 @@ impl Machine<'_, '_> {
             // A resume keeps its conversation's model: not every agent's
             // tool does that by itself.
             let kept = target.as_ref().and_then(|s| s.model.clone());
+            let local_server = target
+                .as_ref()
+                .map_or_else(|| t.local_server.clone(), |s| s.local_server.clone());
             let model = kept.or_else(|| t.model.clone());
             // A new run starts on the person's ladder for its weight; a continued one on what its session ran on.
             let (effort, weight) = match &target {
@@ -1678,7 +1206,7 @@ impl Machine<'_, '_> {
                 None => (None, None),
             };
             let (model, effort, weight) = match (&target, crate::agents::find(&agent)) {
-                (None, Some(a)) => {
+                (None, Some(a)) if local_server.is_none() => {
                     let ladder = match self.tx.pref(PrefKey::AgentWeights)?.map(|p| p.value) {
                         Some(PrefValue::AgentWeights(list)) => list,
                         _ => Vec::new(),
@@ -1706,6 +1234,7 @@ impl Machine<'_, '_> {
                 resume: None,
                 named_at: title.as_ref().map(|_| self.now),
                 name: title,
+                local_server: local_server.clone(),
                 model: model.clone(),
                 effort: effort.clone(),
                 weight,
@@ -1723,6 +1252,7 @@ impl Machine<'_, '_> {
                 project,
                 cwd: session.cwd,
                 agent,
+                local_server,
                 model,
                 effort,
                 prompt: text,
@@ -1851,11 +1381,11 @@ impl Machine<'_, '_> {
                 why: String::new(),
             });
         }
-        candidates.truncate(crate::route::CHOICES);
+        candidates.truncate(3);
         t.phase = P::Captured;
         let how = t.route.clone().unwrap_or_else(|| locally(None));
         let brief = t.brief.clone();
-        let prompt = format!("{why}. {}", crate::route::WHERE);
+        let prompt = why;
         self.ask_router(t, prompt, candidates, brief, how, (None, answers))
     }
 
@@ -1935,11 +1465,8 @@ impl Machine<'_, '_> {
     }
 
     fn undo(&mut self, mut t: Thought) -> Result<()> {
-        if model_placed(&t) {
-            self.effects.push(Effect::Did(t.id, Did::Undone));
-        }
         self.unwait(&t);
-        self.unask(&mut t, "it was undone");
+
         if t.hold_until.take().is_some() {
             self.effects.push(Effect::Unhold(t.id));
         }
@@ -2052,6 +1579,7 @@ impl Machine<'_, '_> {
             resume: None,
             name: None,
             named_at: None,
+            local_server: None,
             model: None,
             effort: None,
             weight: None,
@@ -2130,6 +1658,7 @@ impl Machine<'_, '_> {
             route: None,
             placed: Some(Placed::Picked),
             agent: Some(s.agent.clone()),
+            local_server: s.local_server.clone(),
             model: s.model.clone(),
             weight: s.weight,
             workdir: None,

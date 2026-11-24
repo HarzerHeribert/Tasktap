@@ -128,6 +128,7 @@ table! {
     HomeNumbers "home.numbers" Device (Empty) -> crate::HomeNumbers;
     SettingsBehaviour "settings.behaviour" Device (SettingsValues<BehaviourSettings>) -> BehaviourSettings;
     SettingsModels "settings.models" Device (SettingsValues<ModelChoices>) -> ModelSettings;
+    LocalAgents "models.agents" Device (Empty) -> Vec<String>;
     SettingsProject "settings.project" Device (ProjectOptions) -> ProjectSettings;
     // What Tasktap knows of the person's projects (docs/projects-design.md)
     LookAdd "look.add" Device (crate::args::AddLook) -> crate::ids::LookId;

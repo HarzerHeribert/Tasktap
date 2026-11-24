@@ -1,3 +1,5 @@
+import { localChoice } from '../model-options.ts';
+import { uuid7 } from '../client.ts';
 // A workspace on screen: panes placed from the layout tree, each a tab bar over its terminal, with the question or
 // the result its session has in a strip under the terminal; dividers that resize and balance; tabs that drag onto a
 // terminal to share its space, or onto tabs to join them. Nothing else: no per-pane toolbar, no status strip, no
@@ -21,14 +23,18 @@ import { engine, engines, flushFits, queueFit } from './terminal.ts';
 
 /** An agent started as a person starts it: its name typed into a new shell of the workspace, where
  *  the core's shim of that name runs it and adopts it as a session (design §4). */
-export const startAgent = (project: string, agent: string, into?: string) =>
+export const startAgent = (project: string, agent: string, into?: string,local?:ReturnType<typeof localChoice>) =>
+  local ? call('thought.capture',{id:uuid7(),source:'typed',text:'',strokes:[],project_id:project,agent,...local}).catch(fail) :
   newTerminal(project, { into, title: agentName(agent), type: agent });
 
 /** New terminal and the installed agents, as a menu's items. */
+export const agentStarts=(project:string,into?:string):Item[]=>[...records.agents.values()].filter(runs).flatMap(a=>{
+  const local=localChoice(a.id);
+  return [{text:`New ${agentName(a.id)} Session`,do:()=>void startAgent(project,a.id,into)},...(local?[{text:`${agentName(a.id)} on ${local.model}`,do:()=>void startAgent(project,a.id,into,local)}]:[])];
+});
 const starts = (project: string, into?: string): Item[] => [
   { text: 'New Terminal', key: '⌘T', do: () => newTerminal(project, { into }) },
-  ...(project === LOOSE ? [] : [...records.agents.values()].filter(runs)
-    .map((a) => ({ text: `New ${agentName(a.id)} Session`, do: () => void startAgent(project, a.id, into) }))),
+  ...(project === LOOSE ? [] : agentStarts(project,into)),
 ];
 
 /** What a tab offers on a right-click: the pane's commands, from the menu and the keys as well. */

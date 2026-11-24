@@ -12,7 +12,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Answer, FIRST } from './answer.tsx';
 import { Art, look, place } from './art.tsx';
 import { Home } from './home.tsx';
-import { atComposer, cap, followSpeech, going, invite, toAsk, typedPast } from '../capture.tsx';
+import { cap, followSpeech, invite } from '../capture.tsx';
 import { waits } from '../way.ts';
 import { live, talk } from '../speech/record.ts';
 import { effectsOf, lookOf, power } from '../motion/motion.tsx';
@@ -86,29 +86,16 @@ const host = {
 
 /** Questions that were open at the last change: a new one opens the notch by itself. So does a task that newly waits
  *  for the person's key (a model was torn, way.ts `waits`): it calls the person as a question does. */
-const known = new Set<string>(), waiting = new Set<string>();
+const known = new Set<string>();
 records.onchange = () => {
   followSpeech();
   const open = openQuestions();
   // The question about the thought just sent from the open notch's capture line is asked there, under its field, as at
   // every Composer (capture.tsx atComposer): it opens nothing else.
   // So is it while the next thought is typed there (capture.tsx typedPast): nothing typed moves the keyboard.
-  const fresh = open.some((q) => !known.has(q.id) && !(ui.mode !== 'closed' && ui.view === 'home' && (toAsk(q) || typedPast(q))));
+  const fresh = open.some((q) => !known.has(q.id));
   known.clear();
   for (const q of open) known.add(q.id);
-  const now = going().filter((t) => waits(t)).map((t) => t.id), called = now.some((id) => !waiting.has(id));
-  waiting.clear();
-  for (const id of now) waiting.add(id);
-  // Where nothing else is open in the notch: on its capture line, whose decision line takes Return and the keys. Also
-  // in a notch that a question opened by itself and that is about to fold after its answer (`ui.auto`), as a question
-  // that comes then keeps it open (below): the fold is cancelled by revealing it.
-  if (called && !fresh && asksHere('notch') && (ui.mode === 'closed' || ui.auto)) {
-    ui.capturing = true;
-    reveal('pinned', 'home', '#capture-input');
-    ui.auto = true;
-    ui.touched = false;
-    untouched();
-  }
   // A notch the last question opened by itself is still its own to fold: a new question that
   // arrives while that fold is pending keeps it open. Only where the notch is where Tasktap is (presence.rs): with
   // Tasktap's window in front the window shows the question, in full screen a notification does (rules 1 and 6).
@@ -196,8 +183,7 @@ function App() {
   // The question about the thought just sent from the capture line is asked there, under its field (capture.tsx
   // atComposer): the notch's own view of questions leaves it out while it is, and while the next thought is typed
   // after it (typedPast): it shows once the field is empty again, so the keyboard stays in the field (the review's N1).
-  const here = open && ui.view === 'home' ? atComposer() : undefined;
-  const questions = openQuestions().filter((q) => q !== here && !(open && ui.view === 'home' && typedPast(q)));
+  const questions = openQuestions();
   // Whenever a question is open the notch shows it, never a line that only says one waits.
   const answering = shown && questions.length > 0;
   const g = records.glance;

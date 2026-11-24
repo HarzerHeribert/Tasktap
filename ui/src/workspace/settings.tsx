@@ -28,11 +28,13 @@ import { AgentsPane } from './agents.tsx';
 import { ProjectsPane } from './projects.tsx';
 import { ASKS, UpdateRow, checks, update } from './update.tsx';
 import { WelcomeRow } from './welcome.tsx';
-import { FINDING, Placing, Speech, serviceName } from './consent.tsx';
+import { ModelsPane } from './models.tsx';
+import { Speech, serviceName } from './consent.tsx';
 import { Choice, Recorder, Row, Switch, setPref, unfoot } from './form.tsx';
 import { agent, agentName, call, fail, loadTerms, openQuestions, page, placers, pref, records, redraw, sentence, ui } from './model.ts';
 
-export const SECTIONS = [['thoughts', 'Tasks'], ['agents', 'Agents'], ['placing', 'Placing'], ['projects', 'Projects'], ['voice', 'Voice'], ['appearance', 'Appearance'], ['terminal', 'Terminal'], ['about', 'About']] as const;
+export const SECTIONS = [['thoughts', 'Tasks'], ['agents', 'Agents'], ['models', 'Models'], ['projects', 'Projects'], ['voice', 'Voice'], ['appearance', 'Appearance'], ['terminal', 'Terminal'], ['about', 'About']] as const;
+const sectionKey=(i:number)=>`⌘${SECTIONS.some(([id])=>String(id)==="behaviour") || i<2 ? i+1 : i+2}`;
 export type Section = (typeof SECTIONS)[number][0];
 /** The section last shown: Settings opens there again unless a link asks for another. */
 export const shown = { at: 'thoughts' as Section };
@@ -171,7 +173,7 @@ async function toggleTrial() {
  *  the computer starts (the key does nothing until it runs), the keys that answer a question from any app, then where
  *  the tab hangs (Windows), what Return does, how long a sent thought waits, and when finished ones are deleted. */
 function ThoughtsPane() {
-  const hold = records.prefs.get('hold');
+
   const sends = pref('return_sends'), days = pref('keep_days'), stored = pref('capture_key');
   // (One effect, as before the tab: the sections are called inside Settings, so their hooks are its own, in order.)
   useEffect(() => void (askCapture(), askLogin(), askAnswers(), mac || askTab()), []);
@@ -184,7 +186,7 @@ function ThoughtsPane() {
   const lost = capture !== undefined && stored && !same(stored, capture);
   const KEY = 'Key to start a task, from any app', TAB = 'Display that shows Tasktap’s tab', ENDS = `${RETURN} key when writing a task`;
   const WAIT = 'Wait before an agent starts a task', DELETE = 'Delete finished tasks after';
-  const held = hold?.id === 'hold' ? hold.value : 5;
+
   return (
     <>
       {!takes ? <Row name={KEY} hint={NO_KEYS}><span class="v">None for this copy</span></Row> : <Row name={KEY} hint={lost ? `${keyName(stored!)} is taken by another app or ${SYSTEM}, so ${capture ? `${keyName(capture)} still opens Tasktap; record a different one.` : `no key opens Tasktap; record a different one, or use ${keyName(USUAL)}.`}`
@@ -211,10 +213,6 @@ function ThoughtsPane() {
       )}
       <Row name={ENDS} hint={`${sends ? `Shift${mac ? '-' : '+'}${RETURN} starts a new line instead` : `${mac ? 'Command-Return' : 'Ctrl+Enter'} sends it`}; in a reply to an agent, ${RETURN} always sends.`}>
         <Choice name={ENDS} value={sends} all={returns} set={(v) => setPref({ id: 'return_sends', patch: v })} />
-      </Row>
-      <Row name={WAIT} hint={held ? `It waits at least this long, longer while its project is still being found, and ${UNDO} takes it back until it starts.`
-        : 'The agent starts as soon as the project is found, so there is no moment to take it back.'}>
-        <Choice name={WAIT} value={held} all={holds} set={(v) => setPref({ id: 'hold', patch: v })} />
       </Row>
       <Row name={DELETE} hint={days ? 'Tasks you have read go that long after they finish, with their answers and terminal history; anything waiting for you stays.'
         : 'Every finished task stays, with its answers and the history of the terminal its agent ran in.'}>
@@ -337,10 +335,7 @@ const To = ({ at, children }: { at: Section; children: ComponentChildren }) => <
 let version = '';
 function AboutPane() {
   useEffect(() => void (version || getVersion().then((v) => ((version = v ?? ''), redraw()), () => {})), []);
-  const tools = placers(), by = pref('route_by'), speech = pref('speech_by'), usual = agent(), days = pref('keep_days'), keys = pref('keys').length > 0;
-  // The agents that find a thought's project now, in the person's order.
-  const readers = placing(by, tools) !== 'on' ? [] : by!.agents.filter((p) => p.on && tools.some((t) => t.agent === p.agent && t.model === p.model));
-  const names = readers.map((p) => agentName(p.agent));
+  const speech = pref('speech_by'), usual = agent(), days = pref('keep_days'), keys = pref('keys').length > 0;
   // A build made here never asks for a new version, nor one whose switch the person turned off; until the host has
   // said, this one may.
   const asks = update.now.state !== 'off' && checks();
@@ -354,11 +349,7 @@ function AboutPane() {
       <Row name="Your tasks" hint={`Each goes to the agent that runs it${usual ? ` (${agentName(usual.id)} unless you choose another)` : ''}, in a terminal on ${HERE} under that agent’s own sign-in.`}>
         <span class="v">To the agent that runs them</span><To at="agents">Agents</To>
       </Row>
-      <Row name={FINDING} hint={names.length
-        ? `${names[0]}’s model reads each task naming no single project, and each long task for its summary, with likely projects’ names${names.length > 1 ? `; if it cannot, ${names.slice(1).join(', then ')}` : ''}.`
-        : `Your words are matched to your projects’ names on ${HERE}, and nothing is sent.`}>
-        <span class="v">{names.length ? `To ${names.join(', ')}` : 'Nothing'}</span><To at="placing">Placing</To>
-      </Row>
+      <Row name="Plan helper"><To at="models">Models</To></Row>
       <Row name="Your voice" hint={speech ? 'Each recording goes when you let go, and Tasktap keeps none.' : hearsHere() ? `What you say becomes text on ${HERE}; only its model came once, from huggingface.co.` : 'Voice is not set up, so nothing is recorded.'}>
         <span class="v">{speech ? `To ${serviceName(speech.server)}` : 'Nothing'}</span><To at="voice">Voice</To>
       </Row>
@@ -384,7 +375,7 @@ function AboutPane() {
 }
 
 const PANES: Record<Section, () => ComponentChildren> = {
-  thoughts: () => <ThoughtsPane />, agents: () => <AgentsPane />, placing: () => <Placing />, projects: () => <ProjectsPane />, voice: () => <VoicePane />,
+  thoughts: () => <ThoughtsPane />, agents: () => <AgentsPane />, models: () => <ModelsPane />, projects: () => <ProjectsPane />, voice: () => <VoicePane />,
   appearance: () => <AppearancePane />, terminal: () => <TerminalPane />, about: () => <AboutPane />,
 };
 
@@ -398,7 +389,7 @@ export function Settings({ at }: { at: Section }) {
   useLayoutEffect(() => {
     const keys = (e: KeyboardEvent) => {
       // While a key is recorded every combination is the recorder's.
-      const to = !recorder.on ? SECTIONS.find((_, i) => hit(`⌘${i + 1}`, e)) : undefined;
+      const to = !recorder.on ? SECTIONS.find((_, i) => hit(sectionKey(i), e)) : undefined;
       if (to) (e.preventDefault(), go(to[0]));
     };
     document.addEventListener('keydown', keys, true);
@@ -419,7 +410,7 @@ export function Settings({ at }: { at: Section }) {
       <div class="set-nav" role="tablist" aria-label="Settings" aria-orientation="vertical" onKeyDown={arrows}>
         {SECTIONS.map(([id, name], i) => (
           <button type="button" role="tab" id={`set-tab-${id}`} aria-selected={id === at} aria-controls="set-pane" tabIndex={id === at ? 0 : -1} onClick={() => go(id)}>
-            <span>{name}</span><Key k={`⌘${i + 1}`} />
+            <span>{name}</span><Key k={sectionKey(i)} />
           </button>
         ))}
       </div>

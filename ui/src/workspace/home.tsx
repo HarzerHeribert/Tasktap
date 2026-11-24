@@ -7,7 +7,7 @@
 import type { Question, Thought } from '../../../core/proto/protocol.ts';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { Capture, atComposer, cap } from '../capture.tsx';
+import { Capture, cap } from '../capture.tsx';
 import { Body, Peek, glance, unpeek, useSettle } from './card.tsx';
 import { next, pending, running, settle, Status, Told } from '../changes.tsx';
 import { Ask } from '../question.tsx';
@@ -270,8 +270,7 @@ export function Home() {
   // The first-run composition is for a Home with nothing on it yet: no folder open, and nothing asked, running or done.
   const first = !folders && !h.questions.length && !h.waiting.length && !h.running.length && !h.results.length;
   // A question asked at a Composer (Home's, or the New Task sheet's over it) is there and not also in Needs you (NOTES §13).
-  const here = atComposer();
-  const waits = h.questions.filter((q) => q !== here);
+  const waits = h.questions;
   const asks = h.questions.length > 0;
   const idle = !asks && !h.running.length;
   const shownQ = waits.find((q) => q.id === openQ) ?? waits[0];

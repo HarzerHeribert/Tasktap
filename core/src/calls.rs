@@ -92,17 +92,11 @@ fn handler(name: Name) -> Option<Handler> {
         }
         Name::SessionAdopt => |cx, args| now::<call::SessionAdopt>(cx, args, crate::shim::adopt),
         Name::RouteHint => |cx, args| now::<call::RouteHint>(cx, args, crate::route::hint),
-        Name::RouteGuess => |cx, args| now::<call::RouteGuess>(cx, args, crate::preview::guess),
-        Name::RoutePreview => {
-            |cx, args| later::<call::RoutePreview>(cx, args, crate::preview::preview)
-        }
-        Name::RouteTerms => |cx, args| now::<call::RouteTerms>(cx, args, crate::route::terms),
-        Name::PlacingsCount => {
-            |cx, args| now::<call::PlacingsCount>(cx, args, crate::placings::count)
-        }
-        Name::PlacingsClear => {
-            |cx, args| now::<call::PlacingsClear>(cx, args, crate::placings::clear)
-        }
+        Name::RouteGuess
+        | Name::RoutePreview
+        | Name::RouteTerms
+        | Name::PlacingsCount
+        | Name::PlacingsClear => return None,
         Name::AgentsDetect => |cx, args| later::<call::AgentsDetect>(cx, args, detect),
         Name::ChatgptSignIn => {
             |cx, args| now::<call::ChatgptSignIn>(cx, args, crate::chatgpt::sign_in)
@@ -159,21 +153,29 @@ fn handler(name: Name) -> Option<Handler> {
         Name::PackageBuild => not_built::<call::PackageBuild>,
         Name::PackageResult => not_built::<call::PackageResult>,
         Name::RegistryRead => not_built::<call::RegistryRead>,
-        Name::HelperDraft => not_built::<call::HelperDraft>,
-        Name::HelperPart => not_built::<call::HelperPart>,
-        Name::HelperPicture => not_built::<call::HelperPicture>,
-        Name::HelperReview => not_built::<call::HelperReview>,
-        Name::HelperResult => not_built::<call::HelperResult>,
+        Name::HelperDraft => |cx, args| later::<call::HelperDraft>(cx, args, crate::helper::draft),
+        Name::HelperPart => |cx, args| later::<call::HelperPart>(cx, args, crate::helper::part),
+        Name::HelperPicture => {
+            |cx, args| later::<call::HelperPicture>(cx, args, crate::helper::picture)
+        }
+        Name::HelperReview => {
+            |cx, args| later::<call::HelperReview>(cx, args, crate::helper::review)
+        }
+        Name::HelperResult => {
+            |cx, args| later::<call::HelperResult>(cx, args, crate::helper::result)
+        }
         Name::HomeNumbers => not_built::<call::HomeNumbers>,
         Name::SettingsBehaviour => not_built::<call::SettingsBehaviour>,
-        Name::SettingsModels => not_built::<call::SettingsModels>,
-        Name::SettingsProject => not_built::<call::SettingsProject>,
-        Name::LookAdd => |cx, args| later::<call::LookAdd>(cx, args, crate::map::add_look),
-        Name::ProjectsOffer => |cx, args| later::<call::ProjectsOffer>(cx, args, crate::map::offer),
-        Name::ProjectsLook => {
-            |cx, args| later::<call::ProjectsLook>(cx, args, crate::map::look_call)
+        Name::SettingsModels => {
+            |cx, args| now::<call::SettingsModels>(cx, args, crate::helper::settings)
         }
-        Name::ProjectsFind => |cx, args| now::<call::ProjectsFind>(cx, args, crate::map::find),
+        Name::LocalAgents => {
+            |cx, args| later::<call::LocalAgents>(cx, args, crate::local_model::available)
+        }
+        Name::SettingsProject => not_built::<call::SettingsProject>,
+        Name::LookAdd | Name::ProjectsOffer | Name::ProjectsLook | Name::ProjectsFind => {
+            return None;
+        }
         Name::TerminalOpen => |cx, args| now::<call::TerminalOpen>(cx, args, terminal::open),
         Name::TerminalResize => |cx, args| now::<call::TerminalResize>(cx, args, terminal::resize),
         Name::TerminalStop => |cx, args| now::<call::TerminalStop>(cx, args, terminal::stop_call),
@@ -297,7 +299,7 @@ const CHECKS: usize = 4;
 /// thread, since a folder on a stalled network mount blocks for as long as
 /// the system lets it, and `then` answers on the core's thread once it
 /// reports. With [`CHECKS`] running, the call is refused.
-fn off_thread<C: Call, T: Send + 'static>(
+pub(crate) fn off_thread<C: Call, T: Send + 'static>(
     cx: &mut Cx,
     look: impl FnOnce() -> T + Send + 'static,
     then: impl FnOnce(&mut Core, T) -> Result<C::Result, Error> + 'static,
@@ -351,6 +353,31 @@ pub fn aside<T: Send + 'static>(
 /// dictation's transcript is captured here too (design §8).
 pub fn capture(core: &mut Core, capture: tasktap_proto::Capture) -> Result<(), Error> {
     check(core, &capture)?;
+    if let Some(address) = &capture.local_server {
+        let agent = capture.agent.as_deref().unwrap_or("");
+        let selected = effects::read(core, |tx| {
+            Ok((crate::own::connection(tx)?, crate::helper::choices(tx)?))
+        })?;
+        let Some(to) = selected
+            .0
+            .filter(|c| c.address == *address && crate::local_model::local(address))
+        else {
+            return Err(Error::new(
+                Code::Invalid,
+                "The selected local server is no longer configured.",
+            ));
+        };
+        let model = selected.1.agents_model.unwrap_or(to.model);
+        if !crate::local_model::AGENTS.contains(&agent)
+            || selected.1.disabled_agents.iter().any(|id| id == agent)
+            || capture.model.as_ref() != Some(&model)
+        {
+            return Err(Error::new(
+                Code::Invalid,
+                "The selected local agent or model is unavailable.",
+            ));
+        }
+    }
     let pref = effects::read(core, |tx| tx.pref(PrefKey::Agent))
         .ok()
         .flatten();
@@ -362,11 +389,10 @@ pub fn capture(core: &mut Core, capture: tasktap_proto::Capture) -> Result<(), E
         .or_else(|| core.seams.agent())
         .or(preferred)
         .unwrap_or_else(|| crate::agents::all()[0].id().into());
-    look(core, &agent);
-    let captured = effects::call(core, "thought.capture", Event::Capture { capture, agent });
-    // What is kept placed it; whether a look is due is found out after (map.rs).
-    crate::map::freshen(core);
-    captured
+    if capture.local_server.is_none() {
+        look(core, &agent);
+    }
+    effects::call(core, "thought.capture", Event::Capture { capture, agent })
 }
 
 /// Whether a capture names an agent this core has, which is neither
@@ -379,7 +405,7 @@ pub fn check(core: &Core, capture: &tasktap_proto::Capture) -> Result<(), Error>
         let agent = crate::agents::find(name)
             .ok_or_else(|| invalid(format!("Tasktap has no agent {name}")))?;
         // A follow-up keeps its session's agent, whatever the capture names.
-        if capture.session_id.is_none() {
+        if capture.session_id.is_none() && capture.local_server.is_none() {
             crate::agents::usable(agent, core.detected(name))
                 .map_err(|why| Error::new(Code::Failed, why))?;
         }
@@ -411,7 +437,7 @@ fn event<C: Call<Result = ()>>(
 fn update(cx: &mut Cx, a: tasktap_proto::Assign) -> Result<(), Error> {
     let to = match (a.project_id, a.card_id, a.session_id) {
         (Some(project), None, None) => Destination::New(project),
-        (None, Some(card), None) => Destination::Card(card),
+
         (None, None, Some(session)) => Destination::Session(session),
         _ => {
             let why = "a task goes to one place: a workspace, a project Tasktap knows or a session";

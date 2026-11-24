@@ -305,7 +305,6 @@ impl Git {
         let add = os(&["worktree", "add", "--quiet"], &own.path, &[&own.branch]);
         self.ok(repo, &add, WRITE)
             .map_err(|e| format!("the copy could not be made: {e}"))?;
-        self.remember_project(repo, own)?;
         Ok(Workdir {
             path: own.path.to_string_lossy().into_owned(),
             branch: own.branch.clone(),
@@ -345,7 +344,6 @@ impl Git {
             self.forget(repo, &own);
             return Err(format!("the copy could not be made again: {e}"));
         }
-        self.remember_project(repo, &own)?;
         Ok(w.clone())
     }
 
@@ -1023,18 +1021,8 @@ impl Git {
             .ok_or_else(|| "it has no commit yet".into())
     }
 
-    // “The project's folder”: git's shared directory alone cannot distinguish
-    // a project opened on a linked branch from the primary checkout. Git
-    // removes this private file along with the worker's administration folder.
-    fn remember_project(&self, repo: &Path, own: &Own) -> Result<(), String> {
-        let admin = self.line(&own.path, &["rev-parse", "--absolute-git-dir"])?;
-        std::fs::write(
-            Path::new(&admin).join("tasktap-project"),
-            repo.to_string_lossy().as_bytes(),
-        )
-        .map_err(|e| e.to_string())
-    }
-
+    /// “The project's folder”: resolve an outside command in a worker
+    /// using git's worktree backlink and the project's existing run record.
     pub fn worker_project(dir: &Path) -> Option<PathBuf> {
         let name = dir.file_name()?.to_str()?;
         if !named(name) || dir.parent()?.file_name()? != FOLDER {
@@ -1051,10 +1039,15 @@ impl Git {
         {
             return None;
         }
-        if let Ok(folder) = std::fs::read_to_string(admin.join("tasktap-project")) {
-            return Path::new(&folder).canonicalize().ok();
+        let data = dir.parent()?.parent()?;
+        let db = data.join("core.db");
+        if db.is_file()
+            && let Ok(Some(folder)) = crate::store::Store::worker_project(&db, dir)
+        {
+            return Some(folder);
         }
-        // Copies from the released app have only git's association.
+        // Git also identifies a copy made from a primary checkout when a
+        // local run record is unavailable (for example after moving it).
         let common = std::fs::read_to_string(admin.join("commondir")).ok()?;
         Some(
             admin

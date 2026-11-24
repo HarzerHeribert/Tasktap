@@ -9,6 +9,7 @@ use tokio::sync::{Notify, broadcast};
 pub(crate) struct Plans {
     entries: HashMap<ProjectId, Entry>,
     waits: Vec<Wait>,
+    pins: HashMap<QuestionId, (ProjectId, PathBuf, String)>,
     /// The wave-one seam for “How agents use the surface”. Package 3
     /// subscribes here for accepted element changes from either writer.
     pub accepted: broadcast::Sender<PlanChanges>,
@@ -18,14 +19,17 @@ impl Default for Plans {
         Self {
             entries: HashMap::new(),
             waits: vec![],
+            pins: HashMap::new(),
             accepted: broadcast::channel(128).0,
         }
     }
 }
 struct Entry {
     watcher: RecommendedWatcher,
-    paths: HashMap<PathBuf, RecursiveMode>,
+    settings: tokio::sync::watch::Sender<ProjectSettings>,
+    paths: HashMap<PathBuf, Option<std::time::SystemTime>>,
     wake: Arc<Notify>,
+    observed: Option<std::time::Instant>,
     last: Option<(Rev, Vec<PlanItem>, BTreeMap<String, String>)>,
 }
 struct Wait {
@@ -36,6 +40,9 @@ struct Wait {
 }
 
 impl Plans {
+    pub(super) fn bind(&mut self, q: QuestionId, p: ProjectId, root: &Path, key: &str) {
+        self.pins.insert(q, (p, root.into(), key.into()));
+    }
     pub fn left(&mut self, link: &Rc<Link>) {
         self.waits.retain(|w| !Rc::ptr_eq(&w.link, link));
     }
@@ -53,6 +60,12 @@ impl Plans {
             w.project != id
         });
     }
+    pub(super) fn options(&self, id: ProjectId) -> tokio::sync::watch::Receiver<ProjectSettings> {
+        self.entries[&id].settings.subscribe()
+    }
+    pub(super) fn set_options(&self, id: ProjectId, options: ProjectSettings) {
+        self.entries[&id].settings.send_replace(options);
+    }
     pub fn signal(&self, id: ProjectId) {
         if let Some(e) = self.entries.get(&id) {
             e.wake.notify_one();
@@ -60,23 +73,22 @@ impl Plans {
     }
 }
 
-// Keep the root watch when git removes and recreates the whole plan. Watch
-// external picture parents too so an editor's atomic rename is observed.
+// Watch the plan tree, including new files. A referenced project asset
+// outside it gets its own watch. Reinstall a watch when a checkout or an
+// atomic save replaced the inode under the same name.
 fn paths(entry: &mut Entry, root: &Path, plan: Option<&Plan>) -> Result<(), Error> {
-    let mut wanted = HashMap::from([(root.to_owned(), RecursiveMode::NonRecursive)]);
     let dir = files::path(root, ".tasktap")?;
-    if dir.is_dir() {
-        wanted.insert(dir.clone(), RecursiveMode::Recursive);
+    if !dir.is_dir() {
+        fs::create_dir_all(&dir).map_err(files::write_err)?;
     }
+    let mut wanted = HashMap::from([(dir.clone(), RecursiveMode::Recursive)]);
     if let Some(plan) = plan {
         for asset in plan.assets.keys() {
             let asset = files::path(root, asset)?;
             if !asset.starts_with(&dir)
-                && let Some(parent) = asset.ancestors().skip(1).find(|p| p.is_dir())
+                && let Some(existing) = asset.ancestors().find(|p| p.exists())
             {
-                wanted
-                    .entry(parent.into())
-                    .or_insert(RecursiveMode::NonRecursive);
+                wanted.insert(existing.into(), RecursiveMode::NonRecursive);
             }
         }
     }
@@ -85,38 +97,75 @@ fn paths(entry: &mut Entry, root: &Path, plan: Option<&Plan>) -> Result<(), Erro
             let _ = entry.watcher.unwatch(p);
         }
     }
-    for (p, mode) in &wanted {
-        if !entry.paths.contains_key(p) {
-            entry.watcher.watch(p, *mode).map_err(files::read_err)?;
+    let mut watching = HashMap::new();
+    for (p, mode) in wanted {
+        let birth = fs::metadata(&p).map_err(files::read_err)?.created().ok();
+        if entry.paths.get(&p) != Some(&birth) {
+            if entry.paths.contains_key(&p) {
+                let _ = entry.watcher.unwatch(&p);
+            }
+            entry.watcher.watch(&p, mode).map_err(files::read_err)?;
+            // The snapshot could predate registration of an external picture.
+            entry.wake.notify_one();
+        }
+        watching.insert(p, birth);
+    }
+    entry.paths = watching;
+    Ok(())
+}
+
+// Opening an existing plan also keeps its block current when the person's
+// terminal is the only visible tab. An empty folder stays available for the
+// released app's Undo until someone opens its plan.
+pub(crate) fn existing(core: &mut Core, p: &Project) {
+    let root = Path::new(&p.folder);
+    if p.open
+        && p.kind == ProjectKind::Folder
+        && root.join(DIR).is_dir()
+        && open(core, p.id, root).is_ok()
+    {
+        core.plans.signal(p.id);
+    }
+}
+pub(crate) fn start(core: &mut Core) {
+    if let Ok(projects) = crate::effects::read(core, |tx| tx.projects()) {
+        for p in projects {
+            existing(core, &p);
         }
     }
-    entry.paths = wanted;
-    Ok(())
 }
 
 pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Error> {
     if core.plans.entries.contains_key(&id) {
         return Ok(());
     }
+    fs::create_dir_all(files::path(root, DIR)?).map_err(files::write_err)?;
     let wake = Arc::new(Notify::new());
     let signal = wake.clone();
-    let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        if !matches!(
-            event,
-            Ok(notify::Event {
-                kind: notify::EventKind::Access(_),
-                ..
-            })
-        ) {
-            signal.notify_one();
-        }
-    })
+    let watcher = RecommendedWatcher::new(
+        move |event: notify::Result<notify::Event>| {
+            if !matches!(
+                event,
+                Ok(notify::Event {
+                    kind: notify::EventKind::Access(_),
+                    ..
+                })
+            ) {
+                signal.notify_one();
+            }
+        },
+        notify::Config::default().with_follow_symlinks(false),
+    )
     .map_err(files::read_err)?;
+    let (settings, options) =
+        tokio::sync::watch::channel(crate::effects::read(core, |tx| tx.plan_settings(id))?);
     let mut entry = Entry {
+        settings,
         watcher,
         paths: HashMap::new(),
         wake: wake.clone(),
         last: None,
+        observed: None,
     };
     paths(&mut entry, root, None)?;
     core.plans.entries.insert(id, entry);
@@ -138,11 +187,11 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
             {
                 return;
             }
-            let set = crate::effects::read(&mut core.borrow_mut(), |tx| tx.plan_settings(id));
+            let options = options.clone();
             let root = root.clone();
             let result = tokio::task::spawn_blocking(move || {
                 locked(&root, |p| {
-                    p.sync_block(set?.agents_md)?;
+                    p.sync_settings(&options.borrow())?;
                     Ok(p)
                 })
             })
@@ -180,10 +229,27 @@ fn answer(core: &mut Core, id: ProjectId, plan: Result<&Plan, Error>) {
         false
     });
 }
+/// Both the writer and the watcher publish here. Seed a project's first
+/// comparison with what the writer actually replaced, including a change
+/// made before any window has requested the project's first page.
+pub(super) fn written(core: &mut Core, id: ProjectId, before: &Plan, after: &Plan) {
+    if let Some(entry) = core.plans.entries.get_mut(&id)
+        && entry.last.is_none()
+    {
+        entry.last = Some((before.rev, before.items(), before.hashes.clone()));
+    }
+    publish(core, id, after);
+    core.plans.signal(id);
+}
 fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
     let Some(entry) = core.plans.entries.get_mut(&id) else {
         return;
     };
+    if entry.observed.is_some_and(|at| at > plan.observed) {
+        core.plans.signal(id);
+        return;
+    }
+    entry.observed = Some(plan.observed);
     if let Err(e) = paths(entry, &plan.root, Some(plan)) {
         answer(core, id, Err(e));
         return;
@@ -234,6 +300,7 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
         }
     }
     entry.last = Some((plan.rev, current, plan.hashes.clone()));
+    pins(core, id, plan);
     answer(core, id, Ok(plan));
 }
 pub(super) fn read(cx: &mut Cx, p: Project, args: ReadPlan) -> Result<(), Error> {
@@ -302,4 +369,115 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
         }
     }
     Ok(page)
+}
+
+// The window answers opens from the local questions collection. An outside
+// asker has no session or socket: its UUID pin joins the same collection as
+// soon as the project is open. The answer travels back in that pin's text.
+fn pins(core: &mut Core, id: ProjectId, plan: &Plan) {
+    use crate::{effects, state::Event};
+    let previous: Vec<_> = core
+        .plans
+        .pins
+        .iter()
+        .filter(|(_, (project, _, _))| *project == id)
+        .map(|(q, (_, _, key))| (*q, key.clone()))
+        .collect();
+    for (q, key) in previous {
+        let event = match plan.element(&key) {
+            Ok(e) if e.text.is_empty() => continue,
+            Ok(e) => Event::Answer {
+                question: q,
+                response: Response::Text {
+                    text: e.text.clone(),
+                },
+                by: None,
+            },
+            Err(_) => Event::Withdraw { question: q },
+        };
+        core.plans.pins.remove(&q);
+        let _ = effects::run(core, event);
+    }
+    for e in plan.blocks().map(|b| &b.element) {
+        let ElementBody::Question { at, answers } = &e.body else {
+            continue;
+        };
+        if !e.text.is_empty() {
+            continue;
+        }
+        let Ok(mut q) = question_row(&e.key, &e.name, at, answers, None) else {
+            continue;
+        };
+        if core
+            .plans
+            .pins
+            .values()
+            .any(|(p, _, key)| *p == id && *key == e.key)
+        {
+            continue;
+        }
+        let request = format!("plan {} {}", id.uuid(), e.key);
+        match effects::read(core, |tx| tx.question_by_request(&request)) {
+            Ok(Some(existing)) => q = existing,
+            Ok(None) => {
+                if effects::read(core, |tx| tx.question(q.id))
+                    .ok()
+                    .flatten()
+                    .is_some()
+                {
+                    q.id = QuestionId::mint();
+                }
+                if effects::write(core, |tx| {
+                    tx.insert_question(&q, &request).map_err(effects::stored)
+                })
+                .is_err()
+                {
+                    continue;
+                }
+            }
+            Err(_) => continue,
+        }
+        core.plans.bind(q.id, id, &plan.root, &e.key);
+        if q.state != QuestionState::Open {
+            settled(core, &q);
+        }
+    }
+}
+
+pub(crate) fn settled(core: &mut Core, q: &Question) {
+    let Some((id, root, key)) = core.plans.pins.remove(&q.id) else {
+        return;
+    };
+    let choices = match &q.kind {
+        QuestionKind::Choice { choices } => choices.as_slice(),
+        _ => &[],
+    };
+    let answer = q.answer.as_ref().map(|a| crate::roles::said(a, choices));
+    // A branch switch or a person's later edit wins. Updating the one pin
+    // cannot restore an older copy of a neighbouring question.
+    crate::calls::aside(
+        core,
+        move || {
+            locked(&root, |plan| {
+                let Ok(e) = plan.element(&key) else {
+                    return Ok(());
+                };
+                if !e.text.is_empty() {
+                    return Ok(());
+                }
+                let edit = if let Some(text) = answer {
+                    let mut element = e.clone();
+                    element.text = text;
+                    PlanEdit::Write {
+                        element,
+                        after: None,
+                    }
+                } else {
+                    PlanEdit::Remove { at: key }
+                };
+                plan.apply(&edit).map(drop)
+            })
+        },
+        move |core, _| core.plans.signal(id),
+    );
 }

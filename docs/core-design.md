@@ -62,7 +62,7 @@ type Frame =                                   // kind 0: one JSON object
 
 Calls without a mark are built in Phase 1; (2) and (3) name the phase that added the rest; "not built" marks those no phase has added yet. The protocol crate's test checks this table against the call names in `core/proto/src/call.rs`. The rebuild contract registers typed handlers ahead of their packages. Those handlers answer valid calls with `failed` and the message “not built yet”.
 
-| Area | Core calls (82: 55 built, 21 contract only, 6 not built) |
+| Area | Core calls (83: 65 built, 12 contract only, 6 not built) |
 | --- | --- |
 | Records | `sub`, `put`, `delete`, `history` |
 | Thoughts | `thought.capture`, `thought.update`, `thought.start`, `thought.stop`, `thought.retry`, `thought.read`, `thought.settle` (3), `thought.changes` (3) |

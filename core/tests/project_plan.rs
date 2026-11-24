@@ -459,3 +459,275 @@ fn pinned_question_waits_for_the_windows_choice() {
         Response::Choice { choice: 1 }
     );
 }
+
+#[test]
+fn a_real_terminal_uses_its_project_and_publishes_its_picture() {
+    let mut b = Bench::new();
+    let terminal = TerminalId::mint();
+    let start = |args: &[&str]| {
+        Some(StartTerminal {
+            project: Some(b.id),
+            argv: std::iter::once(EXE.to_owned())
+                .chain(args.iter().map(|s| s.to_string()))
+                .collect(),
+            title: None,
+        })
+    };
+    let mut read = common::Screen::start(&b._core, terminal, start(&["project", "read"]));
+    read.until_bytes(b"## Workspace window");
+    fs::write(b.root.join("screen.svg"), "<svg/>").unwrap();
+    let terminal = TerminalId::mint();
+    let mut show = common::Screen::start(
+        &b._core,
+        terminal,
+        start(&[
+            "project",
+            "show",
+            "screen.svg",
+            "--at",
+            "Core",
+            "--says",
+            "The core has a terminal.",
+        ]),
+    );
+    show.until_bytes(b"on part/core.");
+    let mut view = b._core.watch();
+    view.until("the terminal has its picture", |m| {
+        m.previews.values().any(|p| p.terminal_id == terminal)
+    });
+    let page = b.read();
+    assert!(matches!(
+        &page.proposals[0].author,
+        ProposalAuthor::Agent { .. }
+    ));
+    assert!(item(&page, "part/core").element.pictures.is_empty());
+}
+
+#[test]
+fn page_cursors_cover_the_whole_revision_and_a_new_read_replaces_the_wait() {
+    let mut b = Bench::new();
+    let mut text = String::from("# Parts\n");
+    for i in 0..80 {
+        text.push_str(&format!(
+            "\n## Part {i}\nKey: part/item-{i}\n\n{}\n",
+            "a".repeat(15500)
+        ));
+    }
+    fs::write(b.root.join(".tasktap/project/parts.md"), text).unwrap();
+    let first = b.read();
+    let cursor = first.next.unwrap();
+    let mut next = ReadPlan {
+        project_id: Some(b.id),
+        since: None,
+        cursor: Some(cursor),
+    };
+    let second = ok::<call::PlanRead>(&mut b.device, &next);
+    assert!(second.next.is_none());
+    assert_eq!(
+        first
+            .items
+            .iter()
+            .chain(&second.items)
+            .filter(|i| i.element.body == ElementBody::Part)
+            .count(),
+        80
+    );
+    fs::write(
+        b.root.join(".tasktap/project/purpose.md"),
+        "# Purpose\n\nAnother revision.\n",
+    )
+    .unwrap();
+    assert_eq!(
+        b.device
+            .call::<call::PlanRead>(&next)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    let current = b.read();
+    b.wait(current.rev);
+    next.cursor = None;
+    b.device
+        .send(&call::PlanRead::request(CallId(901), &next))
+        .unwrap();
+    let Frame::Control(Control::Reply(old)) = b.device.recv().unwrap() else {
+        panic!()
+    };
+    assert_eq!(old.id, CallId(900));
+    assert_eq!(
+        call::PlanRead::result(old.outcome).unwrap_err().code,
+        Code::Gone
+    );
+    let Frame::Control(Control::Reply(fresh)) = b.device.recv().unwrap() else {
+        panic!()
+    };
+    assert_eq!(fresh.id, CallId(901));
+    assert_eq!(
+        call::PlanRead::result(fresh.outcome).unwrap().rev,
+        current.rev
+    );
+}
+
+#[test]
+fn external_agent_can_wait_for_a_pin_without_a_session_or_account() {
+    let mut b = Bench::new();
+    b.read();
+    let asker = Command::new(EXE)
+        .args([
+            "project",
+            "ask",
+            "--at",
+            "Core",
+            "Which form?",
+            "--answer",
+            "Sketch",
+            "--answer",
+            "Flow",
+        ])
+        .current_dir(&b.root)
+        .env_remove("TASKTAP_SOCKET")
+        .env_remove("TASKTAP_TOKEN")
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut view = b._core.watch();
+    view.until("the outside pin reaches the window", |m| {
+        m.questions.values().any(|q| q.prompt == "Which form?")
+    });
+    let q = view
+        .model
+        .questions
+        .values()
+        .find(|q| q.prompt == "Which form?")
+        .unwrap();
+    ok::<call::QuestionAnswer>(
+        &mut b.device,
+        &AnswerQuestion {
+            id: q.id,
+            response: Response::Choice { choice: 1 },
+        },
+    );
+    // Bound a broken watcher in this process too: no failing test leaves a CLI behind.
+    let mut asker = asker;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while asker.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() > deadline {
+            asker.kill().unwrap();
+            asker.wait().unwrap();
+            panic!("the saved answer did not reach the outside command");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(stdout(asker.wait_with_output().unwrap()), "Flow\n");
+    assert!(
+        fs::read_to_string(b.root.join(".tasktap/project/open.md"))
+            .unwrap()
+            .ends_with("\nFlow\n")
+    );
+}
+
+#[test]
+fn take_can_move_a_step_to_another_parts_file_and_seal_it() {
+    let mut b = Bench::new();
+    let page = b.read();
+    let key = "flow/project-surface/point";
+    let mut step = item(&page, key).element.clone();
+    step.body = ElementBody::Step {
+        part: "part/core".into(),
+    };
+    let edit = EditPlan {
+        project_id: Some(b.id),
+        if_rev: Some(page.rev),
+        edit: PlanEdit::Write {
+            element: step,
+            after: None,
+        },
+    };
+    ok::<call::PlanPropose>(&mut b.device, &edit);
+    b.take(0);
+    let page = b.read();
+    assert_eq!(item(&page, key).agreement, Agreement::Agreed);
+    assert!(
+        !fs::read_to_string(b.root.join(".tasktap/project/flow/project-surface.md"))
+            .unwrap()
+            .contains(key)
+    );
+    assert!(
+        fs::read_to_string(b.root.join(".tasktap/project/flow/core.md"))
+            .unwrap()
+            .contains(key)
+    );
+}
+
+#[test]
+fn an_empty_project_creates_its_first_files_and_keeps_its_local_settings() {
+    let data = Folder::new("tt-plan-empty");
+    let root = data.0.join("project");
+    let id = ProjectId::mint();
+    let read = ReadPlan {
+        project_id: Some(id),
+        since: None,
+        cursor: None,
+    };
+    {
+        let core = Core::start(&data);
+        let mut c = core.device();
+        ok::<call::ProjectAdd>(
+            &mut c,
+            &AddProject {
+                id,
+                folder: root.to_string_lossy().into_owned(),
+                name: None,
+                create: true,
+            },
+        );
+        let empty = ok::<call::PlanRead>(&mut c, &read);
+        assert!(empty.items.is_empty());
+        assert!(root.join("AGENTS.md").is_file());
+        let write = EditPlan {
+            project_id: Some(id),
+            if_rev: Some(empty.rev),
+            edit: PlanEdit::Write {
+                element: PlanElement {
+                    key: "purpose".into(),
+                    name: "Purpose".into(),
+                    text: "Read a new project.".into(),
+                    body: ElementBody::Purpose,
+                    pictures: vec![],
+                },
+                after: None,
+            },
+        };
+        ok::<call::PlanChange>(&mut c, &write);
+        ok::<call::SettingsProject>(
+            &mut c,
+            &ProjectOptions {
+                project_id: id,
+                set: Some(ProjectSettings {
+                    agents_md: false,
+                    plan_in_git: false,
+                }),
+            },
+        );
+        assert!(!root.join("AGENTS.md").exists());
+    }
+    let core = Core::start(&data);
+    let mut c = core.device();
+    let set = ok::<call::SettingsProject>(
+        &mut c,
+        &ProjectOptions {
+            project_id: id,
+            set: None,
+        },
+    );
+    assert!(!set.agents_md && !set.plan_in_git);
+    assert_eq!(
+        item(&ok::<call::PlanRead>(&mut c, &read), "purpose")
+            .element
+            .text,
+        "Read a new project."
+    );
+    assert!(!root.join(".git").exists() && !root.join("AGENTS.md").exists());
+    assert!(stdout(cli(&root, &["read"])).contains("Read a new project."));
+}

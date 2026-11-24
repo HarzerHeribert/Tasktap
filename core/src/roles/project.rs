@@ -4,7 +4,7 @@
 use super::{Bound, FAILED, Fail, Flags, OUTSIDE, USAGE, WITHDRAWN, exit};
 use crate::{
     client::Client,
-    plan::{self, Plan},
+    plan::{self},
 };
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -147,13 +147,14 @@ fn outside(cwd: &Path) -> Result<PathBuf, Fail> {
 }
 
 fn execute(command: Command) -> Result<(), Fail> {
-    let bound = Bound::new(super::UNREACHABLE.into());
-    let mut client =
-        if std::env::var_os(super::SOCKET).is_some() || std::env::var_os(super::TOKEN).is_some() {
-            Some(super::session("project", vec![])?)
-        } else {
-            None
-        };
+    let in_terminal =
+        std::env::var_os(super::SOCKET).is_some() || std::env::var_os(super::TOKEN).is_some();
+    let bound = in_terminal.then(|| Bound::new(super::UNREACHABLE.into()));
+    let mut client = if in_terminal {
+        Some(super::session("project", vec![])?)
+    } else {
+        None
+    };
     let cwd = std::env::current_dir().map_err(|e| failure(plan::read_error(e)))?;
     if let Command::Show { at, says, .. } = &command {
         plan::picture_fields(
@@ -166,7 +167,7 @@ fn execute(command: Command) -> Result<(), Fail> {
         Some(c) => PathBuf::from(rpc::<call::PlanFolder>(c, &proto::Empty {})?),
         None => outside(&cwd)?,
     };
-    let plan = Plan::load(&root).map_err(failure)?;
+    let plan = plan::locked(&root, Ok).map_err(failure)?;
     let elements = plan.elements();
     let resolve = |name: &str| plan::resolve(&elements, name).map_err(failure);
     let author = ProposalAuthor::Agent {

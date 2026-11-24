@@ -503,6 +503,9 @@ fn add_project(cx: &mut Cx, args: AddProject) -> Option<Control> {
         if made {
             core.seams.made.push(project);
         }
+        if let Ok(Some(row)) = effects::read(core, |tx| tx.project(project)) {
+            crate::plan::watch::existing(core, &row);
+        }
         Ok(project)
     })
 }

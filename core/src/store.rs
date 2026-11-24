@@ -183,6 +183,18 @@ pub struct Store {
 }
 
 impl Store {
+    /// An outside command in a worker can find the main project even when
+    /// that project is itself a linked checkout. Read the existing record
+    /// without booting the service or running its recovery or migrations.
+    pub(crate) fn worker_project(db: &Path, worker: &Path) -> Result<Option<std::path::PathBuf>> {
+        let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let real = worker.canonicalize().map_err(Error::Io)?;
+        let plain = crate::terminal::folder(real.clone());
+        let folder:Option<String>=conn.query_row("SELECT projects.folder FROM thoughts JOIN projects ON thoughts.project_id=projects.id WHERE thoughts.data ->> '$.workdir.path' IN (?1, ?2) ORDER BY thoughts.id DESC LIMIT 1",
+            [real.to_string_lossy(),plain.to_string_lossy()],|r|r.get(0)).optional()?;
+        Ok(folder.map(Into::into))
+    }
+
     /// Opens or creates the database, migrates it, starts a new boot and runs
     /// the recovery pass. Returns the change the recovery made, if any.
     /// `now` stamps the rows the recovery pass changes.

@@ -51,6 +51,7 @@ pub(crate) struct Plan {
     assets: BTreeMap<String, Option<String>>,
     hashes: BTreeMap<String, String>,
     pub rev: Rev,
+    observed: std::time::Instant,
 }
 
 impl Plan {
@@ -127,6 +128,7 @@ impl Plan {
             assets,
             hashes,
             rev,
+            observed: std::time::Instant::now(),
         })
     }
     fn blocks(&self) -> impl Iterator<Item = &Block> {
@@ -182,7 +184,30 @@ impl Plan {
     fn document(&self, file: &str) -> Result<PathBuf, Error> {
         files::path(&self.root, &format!("{DIR}/{file}"))
     }
-    fn prepare(&self, edit: &PlanEdit) -> Result<(Doc, String), Error> {
+    fn check_caption(
+        &self,
+        previous: &PlanPicture,
+        next: &PlanPicture,
+        digest: &str,
+    ) -> Result<(), Error> {
+        if !same_picture(previous, next) || previous.sentence.trim() != next.sentence.trim() {
+            return Ok(());
+        }
+        let stored = previous
+            .file
+            .strip_prefix(".tasktap/project/scratch/")
+            .and_then(|s| s.split_once('/'))
+            .map(|(dir, _)| dir.split('-').next().unwrap_or(dir))
+            .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+        let was = stored.or_else(|| self.assets.get(&previous.file).and_then(Option::as_deref));
+        if was.is_some_and(|old| old != digest) {
+            return Err(invalid(
+                "The picture changed. Change its sentence with --says <sentence>.",
+            ));
+        }
+        Ok(())
+    }
+    fn prepare(&self, edit: &PlanEdit) -> Result<(Vec<Doc>, String), Error> {
         let (key, mut element, after) = match edit {
             PlanEdit::Write { element, after } => {
                 (&element.key, Some(element.clone()), after.as_deref())
@@ -206,12 +231,26 @@ impl Plan {
             .docs
             .iter()
             .find(|d| d.blocks.iter().any(|b| b.element.key == *key));
-        let (file, title) = match old {
-            Some(d) => (d.file.clone(), String::new()),
-            None => files::location(element.as_ref().unwrap())?,
+        let (file, title) = match (&element, old) {
+            (Some(e), Some(d))
+                if files::location(e)?.0 == files::location(self.element(key)?)?.0 =>
+            {
+                (d.file.clone(), String::new())
+            }
+            (Some(e), _) => files::location(e)?,
+            (None, Some(d)) => (d.file.clone(), String::new()),
+            (None, None) => return Err(missing(key)),
         };
-        let mut doc = old
-            .or_else(|| self.docs.iter().find(|d| d.file == file))
+        let mut docs = Vec::new();
+        if let Some(old) = old.filter(|d| d.file != file) {
+            let mut previous = old.clone();
+            previous.blocks.retain(|b| b.element.key != *key);
+            docs.push(previous);
+        }
+        let mut doc = self
+            .docs
+            .iter()
+            .find(|d| d.file == file)
             .cloned()
             .unwrap_or_else(|| Doc {
                 head: if file == "purpose.md" || file.starts_with("packages/") {
@@ -258,11 +297,13 @@ impl Plan {
             }
             for p in &e.pictures {
                 picture_fields(&e.key, &p.sentence)?;
-                if agreement::asset(&self.root, &p.file)?.is_none() {
-                    return Err(invalid(format!(
-                        "Cannot read picture {}: file is missing",
-                        p.file
-                    )));
+                let digest = agreement::asset(&self.root, &p.file)?.ok_or_else(|| {
+                    invalid(format!("Cannot read picture {}: file is missing", p.file))
+                })?;
+                if let Ok(old) = self.element(&e.key) {
+                    for previous in &old.pictures {
+                        self.check_caption(previous, p, &digest)?;
+                    }
                 }
             }
             let raw = files::render(e);
@@ -297,17 +338,70 @@ impl Plan {
                 },
             );
         }
-        Ok((doc, key.clone()))
+        docs.push(doc);
+        Ok((docs, key.clone()))
+    }
+    fn replacements(&self, docs: &[Doc]) -> Result<Vec<files::Replacement>, Error> {
+        docs.iter()
+            .map(|doc| {
+                Ok(files::Replacement {
+                    path: self.document(&doc.file)?,
+                    before: self.docs.iter().find(|d| d.file == doc.file).map(Doc::raw),
+                    after: (!doc.blocks.is_empty() || !doc.head.is_empty()).then(|| doc.raw()),
+                })
+            })
+            .collect()
     }
     fn apply(&self, edit: &PlanEdit) -> Result<String, Error> {
-        let (doc, key) = self.prepare(edit)?;
-        let dest = self.document(&doc.file)?;
-        if doc.blocks.is_empty() && doc.head.is_empty() {
-            fs::remove_file(dest).map_err(files::write_err)?;
-        } else {
-            files::atomic(&dest, doc.raw().as_bytes())?;
-        }
+        let (docs, key) = self.prepare(edit)?;
+        files::commit(&self.replacements(&docs)?)?;
         Ok(key)
+    }
+
+    fn take(&self, proposal: &PlanProposal) -> Result<(), Error> {
+        let (docs, key) = self.prepare(&proposal.edit)?;
+        let mut writes = self.replacements(&docs)?;
+        let mut seals = self.seals.clone();
+        let block = docs
+            .iter()
+            .flat_map(|d| &d.blocks)
+            .find(|b| b.element.key == key);
+        if let Some(block) = block {
+            // Fingerprint the revision the person saw, even if an external
+            // editor saves a picture between the revision check and rename.
+            let hash = agreement::fingerprint(&block.raw, &block.element.pictures, &self.assets);
+            seals.insert(key, hash);
+        } else {
+            seals.remove(&key);
+        }
+        let path = self.document("agreements.json")?;
+        let original = files::optional(&path)?;
+        let current: BTreeMap<String, String> = original
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(files::read_err)?
+            .unwrap_or_default();
+        if current != self.seals {
+            return Err(conflict());
+        }
+        let changed = format!("{}\n", serde_json::to_string_pretty(&seals).unwrap());
+        writes.push(files::Replacement {
+            path,
+            before: original,
+            after: Some(changed),
+        });
+        let path = self.document(&proposal_file(proposal.id))?;
+        let raw = files::optional(&path)?.ok_or_else(conflict)?;
+        if serde_json::from_str::<PlanProposal>(&raw).map_err(files::read_err)? != *proposal {
+            return Err(conflict());
+        }
+        writes.push(files::Replacement {
+            path,
+            before: Some(raw),
+            after: None,
+        });
+        files::commit(&writes)
     }
     pub fn propose(&self, edit: PlanEdit, author: ProposalAuthor) -> Result<ProposalId, Error> {
         self.prepare(&edit)?;
@@ -320,7 +414,7 @@ impl Plan {
         raw.push(b'\n');
         files::atomic(&self.document(file)?, &raw)
     }
-    fn seal(&mut self, key: &str) -> Result<(), Error> {
+    fn seal(&self, key: &str) -> Result<(), Error> {
         let e = self.element(key)?;
         for p in &e.pictures {
             if self.assets.get(&p.file).is_none_or(Option::is_none) {
@@ -330,8 +424,19 @@ impl Plan {
                 )));
             }
         }
-        self.seals.insert(key.into(), self.hashes[key].clone());
-        self.json("agreements.json", &self.seals)
+        let mut seals = self.seals.clone();
+        seals.insert(key.into(), self.hashes[key].clone());
+        self.json("agreements.json", &seals)
+    }
+    fn sync_settings(&self, set: &ProjectSettings) -> Result<(), Error> {
+        self.sync_block(set.agents_md)?;
+        files::managed(
+            &self.root,
+            ".tasktap/.gitignore",
+            "# tasktap:project",
+            "# /tasktap:project",
+            (!set.plan_in_git).then(|| "/project/\n/.gitignore".into()),
+        )
     }
     fn sync_block(&self, on: bool) -> Result<(), Error> {
         let purpose = self
@@ -345,7 +450,10 @@ impl Plan {
             .collect();
         let mut lines = vec![];
         if let Some(p) = purpose {
-            lines.push(p.to_owned());
+            lines.push(format!(
+                "Purpose: {}",
+                p.split_whitespace().collect::<Vec<_>>().join(" ")
+            ));
         }
         if !parts.is_empty() {
             lines.push(format!("Parts: {}.", parts.join(", ")));
@@ -427,7 +535,7 @@ pub(crate) fn new_key(
 // All Tasktap writers, including a command outside the app, take the same
 // short OS lock. It releases even if a process dies and never enters git.
 pub(crate) fn locked<T>(root: &Path, f: impl FnOnce(Plan) -> Result<T, Error>) -> Result<T, Error> {
-    let root = fs::canonicalize(root).map_err(files::read_err)?;
+    let root = crate::terminal::folder(fs::canonicalize(root).map_err(files::read_err)?);
     let name = agreement::digest(root.as_os_str().as_encoded_bytes());
     let lock = fs::OpenOptions::new()
         .write(true)
@@ -450,6 +558,7 @@ pub(crate) fn pin(
         nonblank("answer", answer)?;
     }
     let key = format!("open/{}", ProposalId::mint().uuid());
+    question_row(&key, &prompt, &at, &answers, None)?;
     plan.apply(&PlanEdit::Write {
         element: PlanElement {
             key: key.clone(),
@@ -484,34 +593,36 @@ pub(crate) fn place(
         .file_name()
         .and_then(|s| s.to_str())
         .ok_or_else(|| invalid("The picture needs a filename."))?;
-    let data = fs::read(source).map_err(failed)?;
-    let hash = agreement::digest(&data);
+    let scratch = files::path(&plan.root, &format!("{DIR}/scratch"))?;
+    fs::create_dir_all(&scratch).map_err(files::write_err)?;
+    let staged = files::Staged::copy(source, &scratch).map_err(failed)?;
+    let hash = &staged.digest;
     let file = format!("{DIR}/scratch/{hash}/{name}");
-    let picture = PlanPicture {
+    let mut picture = PlanPicture {
         file,
         sentence: args.sentence.trim().into(),
     };
-    let previous = plan
+    for previous in plan
         .proposals
         .iter()
-        .rev()
         .filter_map(|p| match &p.edit {
             PlanEdit::Picture { at, picture } if at == &args.at => Some(picture),
             _ => None,
         })
         .chain(&e.pictures)
-        .find(|p| same_picture(p, &picture));
-    if let Some(p) = previous
-        && p.sentence.trim() == picture.sentence
-        && plan.assets[&p.file].as_deref() != Some(hash.as_str())
     {
-        return Err(invalid(
-            "The picture changed. Change its sentence with --says <sentence>.",
-        ));
+        plan.check_caption(previous, &picture, hash)?;
+    }
+    // Someone may have edited the agreed copy in place. Leave those exact
+    // bytes available to the person, even when the source has reverted.
+    if let Some(existing) = agreement::asset(&plan.root, &picture.file)?
+        && existing != *hash
+    {
+        picture.file = format!("{DIR}/scratch/{hash}-{}/{name}", ProposalId::mint().uuid());
     }
     let dest = files::path(&plan.root, &picture.file)?;
-    if agreement::asset(&plan.root, &picture.file)?.as_deref() != Some(&hash) {
-        files::atomic(&dest, &data)?;
+    if !dest.exists() {
+        staged.keep(&dest)?;
     }
     let edit = PlanEdit::Picture {
         at: args.at.clone(),

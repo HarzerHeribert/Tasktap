@@ -68,6 +68,80 @@ pub(super) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     result.map_err(write_err)
 }
 
+/// A Take can touch a Markdown file, a seal and a proposal. On a failed
+/// write, restore the files already changed, provided the editor has not
+/// changed them again in the meantime.
+pub(super) struct Replacement {
+    pub path: PathBuf,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+impl Replacement {
+    fn replace(&self, before: &Option<String>, after: &Option<String>) -> Result<(), Error> {
+        if &optional(&self.path)? != before {
+            return Err(conflict());
+        }
+        if before == after {
+            return Ok(());
+        }
+        match after {
+            Some(text) => atomic(&self.path, text.as_bytes()),
+            None => fs::remove_file(&self.path).map_err(write_err),
+        }
+    }
+}
+pub(super) fn commit(edits: &[Replacement]) -> Result<(), Error> {
+    for (i, edit) in edits.iter().enumerate() {
+        if let Err(e) = edit.replace(&edit.before, &edit.after) {
+            for prev in edits[..i].iter().rev() {
+                prev.replace(&prev.after, &prev.before)?;
+            }
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+/// A video can be larger than memory. Hash exactly the bytes staged, then
+/// publish by rename only after its caption has passed “Plan and page”.
+pub(super) struct Staged {
+    path: PathBuf,
+    pub digest: String,
+}
+impl Staged {
+    pub fn copy(source: &Path, dir: &Path) -> io::Result<Self> {
+        use sha2::{Digest, Sha256};
+        use std::io::Read;
+        let mut source = fs::File::open(source)?;
+        let path = dir.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid()));
+        let mut file = fs::File::create_new(&path)?;
+        let mut staged = Self {
+            path,
+            digest: String::new(),
+        };
+        let mut hash = Sha256::new();
+        let mut buf = [0u8; 65536];
+        loop {
+            let n = source.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            file.write_all(&buf[..n])?;
+            hash.update(&buf[..n]);
+        }
+        staged.digest = agreement::hex(&hash.finalize());
+        Ok(staged)
+    }
+    pub fn keep(&self, to: &Path) -> Result<(), Error> {
+        fs::create_dir_all(to.parent().expect("picture has a parent")).map_err(write_err)?;
+        fs::rename(&self.path, to).map_err(write_err)
+    }
+}
+impl Drop for Staged {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
 pub(super) fn listed(root: &Path, dir: &str, ext: &str) -> Result<Vec<String>, Error> {
     let folder = path(root, &format!("{DIR}/{dir}"))?;
     let entries = match fs::read_dir(folder) {
@@ -390,9 +464,10 @@ pub(super) fn managed(
         (Some(a), Some(b)) if b > a => out.replace_range(a..b, &block),
         (None, None) if !block.is_empty() => {
             if !out.is_empty() && !out.ends_with('\n') {
-                out.push_str(nl);
+                out.insert_str(0, &block);
+            } else {
+                out.push_str(&block);
             }
-            out.push_str(&block);
         }
         (None, None) => (),
         _ => return Err(write_err(format!("incomplete Tasktap block in {file}"))),

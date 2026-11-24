@@ -43,14 +43,15 @@ pub(crate) fn read(cx: &mut Cx, args: ReadPlan) -> Option<Control> {
     result.err().map(|e| call::PlanRead::reply(cx.id, Err(e)))
 }
 
-fn write<C: Call>(
+fn write<C: Call, T: Send + 'static>(
     cx: &mut Cx,
     id: Option<ProjectId>,
     expected: Option<Rev>,
-    op: impl FnOnce(Plan) -> Result<C::Result, Error> + Send + 'static,
+    op: impl FnOnce(&Plan) -> Result<T, Error> + Send + 'static,
+    reply: fn(T, Rev) -> C::Result,
 ) -> Option<Control>
 where
-    C::Result: Send + 'static,
+    C::Result: 'static,
 {
     let p = match project(cx, id) {
         Ok(p) => p,
@@ -60,106 +61,91 @@ where
     if let Err(e) = watch::open(cx.core, p.id, &root) {
         return Some(C::reply(cx.id, Err(e)));
     }
+    let options = cx.core.plans.options(p.id);
     calls::off_thread::<C, _>(
         cx,
         move || {
-            locked(&root, |p| {
-                p.check(expected)?;
-                op(p)
+            locked(&root, |before| {
+                before.check(expected)?;
+                let result = op(&before)?;
+                let after = Plan::load(&root)?;
+                after.sync_settings(&options.borrow())?;
+                Ok((result, before, after))
             })
         },
         move |core, result| {
-            core.plans.signal(p.id);
-            result
+            let (value, before, after) = result?;
+            watch::written(core, p.id, &before, &after);
+            Ok(reply(value, after.rev))
         },
     )
 }
-fn revision(root: &Path) -> Result<Revision, Error> {
-    Ok(Revision {
-        rev: Plan::load(root)?.rev,
-    })
+fn revision(_: (), rev: Rev) -> Revision {
+    Revision { rev }
 }
 pub(crate) fn change(cx: &mut Cx, args: EditPlan) -> Option<Control> {
-    write::<call::PlanChange>(cx, args.project_id, args.if_rev, move |p| {
-        p.apply(&args.edit)?;
-        revision(&p.root)
-    })
+    write::<call::PlanChange, _>(
+        cx,
+        args.project_id,
+        args.if_rev,
+        move |p| p.apply(&args.edit).map(drop),
+        revision,
+    )
 }
 pub(crate) fn propose(cx: &mut Cx, args: EditPlan) -> Option<Control> {
     let who = author(cx);
-    write::<call::PlanPropose>(cx, args.project_id, args.if_rev, move |p| {
-        p.propose(args.edit, who?)
-    })
+    write::<call::PlanPropose, _>(
+        cx,
+        args.project_id,
+        args.if_rev,
+        move |p| p.propose(args.edit, who?),
+        |id, _| id,
+    )
 }
 pub(crate) fn agree(cx: &mut Cx, args: AgreeElement) -> Option<Control> {
-    write::<call::PlanAgree>(
+    write::<call::PlanAgree, _>(
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |mut p| {
-            p.seal(&args.at)?;
-            revision(&p.root)
-        },
+        move |p| p.seal(&args.at),
+        revision,
     )
 }
 pub(crate) fn take(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
-    write::<call::PlanTake>(cx, Some(args.project_id), Some(args.if_rev), move |p| {
-        let proposal = p
-            .proposals
-            .iter()
-            .find(|x| x.id == args.proposal)
-            .ok_or_else(|| Error::new(Code::Gone, "The proposal is gone."))?;
-        let (doc, key) = p.prepare(&proposal.edit)?;
-        let file = p.document(&doc.file)?;
-        let seals = p.document("agreements.json")?;
-        let snapshots = [
-            (&file, files::optional(&file)?),
-            (&seals, files::optional(&seals)?),
-        ];
-        let path = p.document(&proposal_file(proposal.id))?;
-        p.apply(&proposal.edit)?;
-        let result = (|| {
-            let mut after = Plan::load(&p.root)?;
-            if !matches!(proposal.edit, PlanEdit::Remove { .. }) {
-                after.seal(&key)?;
-            }
-            fs::remove_file(&path).map_err(files::write_err)
-        })();
-        if let Err(e) = result {
-            for (path, old) in snapshots {
-                match old {
-                    Some(raw) => files::atomic(path, raw.as_bytes())?,
-                    None if path.exists() => fs::remove_file(path).map_err(files::write_err)?,
-                    None => (),
-                }
-            }
-            return Err(e);
-        }
-        revision(&p.root)
-    })
+    write::<call::PlanTake, _>(
+        cx,
+        Some(args.project_id),
+        Some(args.if_rev),
+        move |p| {
+            let proposal = p
+                .proposals
+                .iter()
+                .find(|x| x.id == args.proposal)
+                .ok_or_else(|| Error::new(Code::Gone, "The proposal is gone."))?;
+            p.take(proposal)
+        },
+        revision,
+    )
 }
 pub(crate) fn leave(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
-    write::<call::PlanLeave>(cx, Some(args.project_id), Some(args.if_rev), move |p| {
-        fs::remove_file(p.document(&proposal_file(args.proposal))?).map_err(files::write_err)?;
-        revision(&p.root)
-    })
+    write::<call::PlanLeave, _>(
+        cx,
+        Some(args.project_id),
+        Some(args.if_rev),
+        move |p| {
+            fs::remove_file(p.document(&proposal_file(args.proposal))?).map_err(files::write_err)
+        },
+        revision,
+    )
 }
 pub(crate) fn settings(cx: &mut Cx, args: ProjectOptions) -> Result<ProjectSettings, Error> {
     let p = project(cx, Some(args.project_id))?;
     let old = effects::read(cx.core, |tx| tx.plan_settings(p.id))?;
     let Some(set) = args.set else { return Ok(old) };
     let root = Path::new(&p.folder);
+    watch::open(cx.core, p.id, root)?;
     locked(root, |plan| {
-        let apply = |set: &ProjectSettings| {
-            plan.sync_block(set.agents_md)?;
-            files::managed(
-                root,
-                ".tasktap/.gitignore",
-                "# tasktap:project",
-                "# /tasktap:project",
-                (!set.plan_in_git).then(|| "/project/\n/.gitignore".into()),
-            )
-        };
+        let apply = |set: &ProjectSettings| plan.sync_settings(set);
         let result = apply(&set).and_then(|()| {
             effects::write(cx.core, |tx| {
                 tx.put_plan_settings(p.id, &set).map_err(effects::stored)
@@ -167,10 +153,11 @@ pub(crate) fn settings(cx: &mut Cx, args: ProjectOptions) -> Result<ProjectSetti
         });
         if result.is_err() {
             apply(&old)?;
+        } else {
+            cx.core.plans.set_options(p.id, set.clone());
         }
         result
     })?;
-    watch::open(cx.core, p.id, root)?;
     cx.core.plans.signal(p.id);
     Ok(set)
 }
@@ -233,12 +220,14 @@ pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
                         "The picture is outside this project and its worker's copy.",
                     ));
                 }
-                place(&p, &source, &args, who)
+                let placed = place(&p, &source, &args, who)?;
+                let after = Plan::load(&root)?;
+                Ok((placed, p, after))
             })
         },
         move |core, result| {
-            let placed = result?;
-            core.plans.signal(id);
+            let (placed, before, after) = result?;
+            watch::written(core, id, &before, &after);
             if let Some(t) = placed.terminal {
                 let path = dest.join(&placed.picture.file);
                 let title = path
@@ -275,44 +264,64 @@ pub(crate) fn ask(cx: &mut Cx, args: AskAt) -> Option<Control> {
                 args.answers.clone(),
             )
         })?;
-        let kind = if args.answers.is_empty() {
-            QuestionKind::Text
-        } else {
-            QuestionKind::Choice {
-                choices: args.answers,
-            }
-        };
-        let id: QuestionId = serde_json::from_value(key.trim_start_matches("open/").into())
-            .map_err(files::read_err)?;
         let session = match cx.who {
             Caller::Session(t) => effects::read(cx.core, |tx| tx.terminal_session(t))?,
             _ => None,
         };
-        let q = Question {
-            id,
-            rev: Rev::ZERO,
-            thought_id: session.as_ref().and_then(|s| s.thought_id),
-            session_id: session.as_ref().map(|s| s.id),
-            turn: session.map(|s| s.turn),
-            source: QuestionSource::Agent,
-            kind,
-            places: None,
-            notes: None,
-            prompt: args.prompt,
-            detail: Some(args.at),
-            reply_via: ReplyVia::Core,
-            state: QuestionState::Open,
-            answer: None,
-            create: None,
-            answers: None,
-        };
-        let opened = questions::plan_wait(cx, q);
+        let q = question_row(&key, &args.prompt, &args.at, &args.answers, session)?;
+        let id = q.id;
+        let opened = questions::plan_wait(cx, p.id, q);
         if let Err(e) = opened {
             locked(root, |p| p.apply(&PlanEdit::Remove { at: key }))?;
             return Err(e);
         }
+        cx.core.plans.bind(id, p.id, root, &key);
         cx.core.plans.signal(p.id);
         Ok(())
     })();
     result.err().map(|e| call::PlanAsk::reply(cx.id, Err(e)))
+}
+
+pub(super) fn question_row(
+    key: &str,
+    prompt: &str,
+    at: &str,
+    answers: &[String],
+    session: Option<Session>,
+) -> Result<Question, Error> {
+    let kind = if answers.is_empty() {
+        QuestionKind::Text
+    } else {
+        QuestionKind::Choice {
+            choices: answers.into(),
+        }
+    };
+    let id =
+        serde_json::from_value(key.trim_start_matches("open/").into()).map_err(files::read_err)?;
+    let ask = Ask {
+        request: key.into(),
+        kind,
+        prompt: prompt.into(),
+        detail: Some(at.into()),
+        source: None,
+    };
+    let ask = call::QuestionAsk::args(serde_json::to_value(ask).unwrap())?;
+    Ok(Question {
+        id,
+        rev: Rev::ZERO,
+        thought_id: session.as_ref().and_then(|s| s.thought_id),
+        session_id: session.as_ref().map(|s| s.id),
+        turn: session.map(|s| s.turn),
+        source: QuestionSource::Agent,
+        kind: ask.kind,
+        places: None,
+        notes: None,
+        prompt: ask.prompt,
+        detail: ask.detail,
+        reply_via: ReplyVia::Core,
+        state: QuestionState::Open,
+        answer: None,
+        create: None,
+        answers: None,
+    })
 }

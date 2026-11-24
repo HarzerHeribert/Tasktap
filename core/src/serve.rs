@@ -220,6 +220,7 @@ async fn serve(opts: Options) -> io::Result<()> {
             fixture_check: opts.check,
         })
     });
+    crate::plan::watch::start(&mut core.borrow_mut());
     crate::questions::start(&mut core.borrow_mut()).map_err(io::Error::other)?;
     crate::chatgpt::start(&mut core.borrow_mut()).map_err(io::Error::other)?;
     // Before the first connection is taken, so no launch of this run is in it.

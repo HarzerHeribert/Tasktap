@@ -122,6 +122,7 @@ table! {
     PictureReview "picture.review" Device (Ref<crate::PreviewId>) -> Option<PicturePanel>;
     PictureDraw "picture.draw" Device (DrawPicture) -> PlanPicture;
     PicturePlace "picture.place" Either (PlacePicture) -> PlacedPicture;
+    PicturePosted "picture.posted" Session (Ref<crate::ProposalId>) -> ();
     SessionPlanChanges "session.plan_changes" Session (Empty) -> PlanChanges;
     PackageBuild "package.build" Device (BuildPackage) -> ThoughtId;
     PackageActivity "package.activity" Either (Option<ProjectId>) -> crate::PackageActivity;

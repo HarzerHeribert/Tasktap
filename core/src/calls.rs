@@ -158,6 +158,9 @@ fn handler(name: Name) -> Option<Handler> {
         Name::PicturePlace => {
             |cx, args| later::<call::PicturePlace>(cx, args, crate::plan::picture)
         }
+        Name::PicturePosted => {
+            |cx, args| later::<call::PicturePosted>(cx, args, crate::plan::posted)
+        }
         Name::SessionPlanChanges => {
             |cx, args| now::<call::SessionPlanChanges>(cx, args, crate::plan_runs::changes)
         }

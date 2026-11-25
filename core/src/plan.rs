@@ -256,7 +256,13 @@ impl Plan {
                 let mut e = self.element(at)?.clone();
                 // “The picture panel”: the last placement is the one just reviewed.
                 // Keep the earlier scratch for comparison when its draw-back is taken.
-                e.pictures.retain(|p| !same_picture(p, picture));
+                e.pictures.retain(|p| {
+                    !same_picture(p, picture)
+                        || (p.file != picture.file
+                            && p.view.is_some()
+                            && picture.view.is_some()
+                            && p.view != picture.view)
+                });
                 e.pictures.push(picture.clone());
                 (at, Some(e), None)
             }
@@ -404,8 +410,19 @@ impl Plan {
         Ok(key)
     }
 
-    fn take(&self, proposal: &PlanProposal) -> Result<(), Error> {
-        let (docs, key) = self.prepare(&proposal.edit)?;
+    fn take(&self, proposal: &PlanProposal, view: Option<DrawingView>) -> Result<(), Error> {
+        let mut edit = proposal.edit.clone();
+        if let Some(view) = view {
+            match &mut edit {
+                PlanEdit::Picture { at, picture }
+                    if self.element(at)?.body == ElementBody::Part =>
+                {
+                    picture.view = Some(view)
+                }
+                _ => return Err(invalid("A drawing view belongs to a picture on a part.")),
+            }
+        }
+        let (docs, key) = self.prepare(&edit)?;
         let mut writes = self.replacements(&docs)?;
         let mut seals = self.seals.clone();
         let block = docs
@@ -678,6 +695,7 @@ pub(crate) fn place(
     let hash = &staged.digest;
     let file = format!("{DIR}/scratch/{hash}/{name}");
     let mut picture = PlanPicture {
+        view: None,
         file,
         sentence: args.sentence.trim().into(),
     };

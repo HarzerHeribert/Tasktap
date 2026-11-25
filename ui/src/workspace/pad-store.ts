@@ -12,11 +12,13 @@ export const blankPad = (caption = '', version = 0): ScratchPad => ({
   names: [],
   colors: [],
   strokes: [],
+  labels: [],
 });
 const recoveryKey = (project: string) => 'tasktap.unsaved-pad.' + project;
 // Compare the content of a write independently of the version the core assigned.
 const content = (pad: ScratchPad) => JSON.stringify([
   pad.drawing, pad.part, pad.caption, pad.names, pad.colors, pad.strokes.map((s) => [s.color, s.points]),
+  ...(pad.labels?.length ? [pad.labels.map(l => [l.color, l.x, l.y, l.text])] : []),
 ]);
 type Recovery = { draft: ScratchPad; writing?: string };
 class PadStore {

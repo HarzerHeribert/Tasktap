@@ -81,11 +81,16 @@ pub enum ElementBody {
     },
 }
 
+words! { pub enum DrawingView { Flow, States, Looks } }
+
 /// A file path relative to the project root and the sentence in the plan.
 /// A live local preview uses a file containing its local address.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PlanPicture {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub view: Option<DrawingView>,
     pub file: String,
     pub sentence: String,
 }
@@ -138,6 +143,9 @@ pub enum ProposalAuthor {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ReviewProposal {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub view: Option<DrawingView>,
     pub project_id: ProjectId,
     pub proposal: ProposalId,
     /// Take seals exactly the revision the person saw.
@@ -184,6 +192,15 @@ pub struct ScratchStroke {
     pub points: Vec<(u16, u16)>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ScratchLabel {
+    pub color: u16,
+    pub x: u16,
+    pub y: u16,
+    pub text: String,
+}
+
 /// “The picture panel”: unfinished ink can be saved before it has a caption or a part.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -194,6 +211,8 @@ pub struct ScratchPad {
     pub names: Vec<String>,
     pub colors: Vec<String>,
     pub strokes: Vec<ScratchStroke>,
+    #[serde(default)]
+    pub labels: Vec<ScratchLabel>,
     pub version: u32,
 }
 

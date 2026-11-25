@@ -305,3 +305,8 @@ figure[data-format="thumbnail"] .picture-image{background:var(--fg);border-radiu
 .scratch-head .draw-palette{margin-left:auto;padding:var(--sp1);align-self:center}
 .point-answers{grid-column:3;display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp1)}
 .look-gallery .plan-proposal>.proposed-picture{border:0}
+
+.scratch-text-tools{position:absolute;top:var(--sp2);left:var(--sp2);display:flex;gap:var(--sp1);z-index:1}
+.scratch-ink text{font:20px system-ui,sans-serif;cursor:move;user-select:none}
+.scratch-ink text.selected{text-decoration:underline}
+.label-editor{background:var(--bg);border:1px solid var(--line);border-radius:var(--r1);padding:3px 6px;font:20px system-ui,sans-serif;width:100%}

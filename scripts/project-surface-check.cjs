@@ -128,7 +128,7 @@ async function main() {
       return key.top >= bounds.top && key.bottom <= bounds.bottom;
     });
     assert.ok(visibleComposer, 'the project Composer shows Draw without scrolling');
-    await resting.getByRole('button', {name:'Draw', exact:true}).click();
+    await resting.locator('.project-composer').getByRole('button', {name:'Draw', exact:true}).click();
     await resting.getByLabel('Scratch pad').waitFor();
     await resting.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
     assert.match(await resting.locator('.project-composer #dest-chip').innerText(), /Tasktap/);
@@ -191,7 +191,7 @@ async function main() {
     await button('Take', proposal).click();
     await proposal.waitFor({ state: 'detached' });
     await page.locator('[data-element="flow/project-surface/agree"]').getByText('Agreed', { exact: true }).waitFor();
-    await page.locator('.plan-picture figcaption').first().waitFor();
+    await page.locator('.face-caption').first().waitFor();
     for (const view of ['States', 'Looks', 'Decisions', 'Flow']) await button(view).click();
     await button('‹ Project').click();
     await page.locator('[data-element="purpose"] .plan-line').click();

@@ -1,7 +1,7 @@
 // “The picture panel”: the preview and the Project page read the same asset.
 // Only the person's Agree or Take records a seal at the revision on screen.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { PlanPicture, Preview } from '../../../core/proto/protocol.ts';
+import type { DrawingView, PlanPicture, Preview } from '../../../core/proto/protocol.ts';
 import { Glyph } from '../ui.tsx';
 import { agentName, call } from '../page.ts';
 import { mac } from '../system.ts';
@@ -20,14 +20,17 @@ import {
 import { MediaKeys, AudioPicture, LocalProject, Shader } from './picture-live.tsx';
 import { pictureMark } from './picture-marks.ts';
 import { planFor } from './plan-reader.ts';
+import { MenuChip } from './form.tsx';
 import './picture.css';
+
+export const viewNames = { flow: 'Flow', states: 'States', looks: 'Looks' } as const;
 
 type Point = { kind: 'Misread' | 'Made up' | 'Left out'; x: number; y: number; question: string; answers: string[] };
 type Group = {
   kind: 'Before and after' | 'States' | 'Examples' | 'Sizes and themes';
   panels: { name: string; html?: string; input?: string; output?: string; frame?: string }[];
 };
-type Asset = { kind: string; url?: string; text?: string; points?: Point[]; pointError?: string; hash?: string; group?: Group };
+type Asset = { kind: string; drawingKind?: string; view?: DrawingView; url?: string; text?: string; points?: Point[]; pointError?: string; hash?: string; group?: Group };
 const formats = ['Before and after', 'States', 'Examples', 'Sizes and themes'];
 // WebKit can draw a PDF page as an image even on hosts where its embedded reader paints blank.
 function PdfPicture({ url, title }: { url: string; title: string }) {
@@ -59,10 +62,9 @@ function groupOf(source: string): Group {
     panels: g.panels.map((p: Group['panels'][number]) => ({ ...p, html: p.html === undefined ? undefined : sealedHTML(p.html) })),
   };
 }
-function pointsOf(svg: string): Point[] {
+function pointsOf(xml: Document): Point[] {
   // “The picture panel”: agents use an id on SVG metadata or a named child inside it.
   // Both carry the same numbered questions and must pass the same schema.
-  const xml = new DOMParser().parseFromString(svg, 'image/svg+xml');
   const text = (xml.getElementById('tasktap-points') ?? xml.querySelector('metadata > tasktap-points'))?.textContent;
   if (!text) return [];
   const points = JSON.parse(text);
@@ -119,8 +121,15 @@ function useAsset(project: string, picture: PlanPicture, rev?: number, snapshot?
         else if (['png', 'jpeg', 'webp', 'gif', 'svg'].includes(file.kind)) {
           const type = 'image/' + (file.kind === 'svg' ? 'svg+xml' : file.kind);
           let points: Point[] = [], pointError: string | undefined;
+          let drawingKind: string | undefined, view: DrawingView | undefined;
           if (file.kind === 'svg') {
-            try { points = pointsOf(await bytes.text()); }
+            const xml = new DOMParser().parseFromString(await bytes.text(), 'image/svg+xml');
+            const root = xml.documentElement;
+            drawingKind = root.getAttribute('data-kind')?.trim() || undefined;
+            const proposed = root.getAttribute('data-view')?.toLowerCase();
+            view = proposed && Object.hasOwn(viewNames, proposed) ? proposed as DrawingView :
+              drawingKind?.toLowerCase() === 'screen' ? 'looks' : drawingKind?.toLowerCase().includes('states') ? 'states' : 'flow';
+            try { points = pointsOf(xml); }
             catch { pointError = 'The drawing’s numbered points could not be read.'; }
           }
           const digest = points.length
@@ -128,7 +137,7 @@ function useAsset(project: string, picture: PlanPicture, rev?: number, snapshot?
                 b.toString(16).padStart(2, '0'),
               ).join('')
             : '';
-          result = { kind: file.kind, points, pointError, hash: digest, url: URL.createObjectURL(bytes.slice(0, bytes.size, type)) };
+          result = { kind: file.kind, drawingKind, view, points, pointError, hash: digest, url: URL.createObjectURL(bytes.slice(0, bytes.size, type)) };
         } else {
           const text = new TextDecoder(file.encoding ?? 'utf-8').decode(await bytes.arrayBuffer());
           if (file.kind === 'html') result = { kind: 'html', text: sealedHTML(text) };
@@ -212,6 +221,15 @@ function Transcript({ text }: { text: string }) {
   );
 }
 
+export function FacePicture({ project, picture, rev }: { project: string; picture: PlanPicture; rev: number }) {
+  const { asset, error } = useAsset(project, picture, rev);
+  return <figure class="face-art" data-picture={picture.file} data-format={asset?.kind}>
+    {error ? <span role="alert">{error}</span> : !asset ? <div class="plan-skeleton"/> :
+      asset.kind === 'html' ? <div inert><SealedFrame html={asset.text!} title={picture.sentence}/></div> :
+      <img alt={picture.sentence} src={asset.url}/>}
+  </figure>;
+}
+
 export function Pictures({ pictures, project, at, rev, review, proposal }: { pictures: PlanPicture[]; project: string; at: string; rev: number; review?: boolean; proposal?: string }) {
   return <>{pictures.map(p => <Picture key={p.file} project={project} at={at} rev={rev} picture={p} review={review} proposal={proposal}/>)}</>;
 }
@@ -239,6 +257,7 @@ export function Picture({
   const [failure, say] = useState(''),
     [busy, wait] = useState(false),
     [typed, type] = useState<Record<number, string>>({});
+  const [pickedView, pickView] = useState<DrawingView>();
   const [scratch, toggle] = useState(false);
   const [editingPoint, editPoint] = useState<number | null>(null);
   const page = planFor(project).page,
@@ -252,7 +271,9 @@ export function Picture({
       p.edit.picture.file === picture.file &&
       p.edit.picture.sentence === picture.sentence,
   );
-  const onPart = owner?.element.pictures.some((p) => p.file === picture.file && p.sentence === picture.sentence);
+  const onPart = owner?.element.pictures.find((p) => p.file === picture.file && p.sentence === picture.sentence);
+  const classify = owner?.element.body.kind === 'part' && asset?.kind === 'svg' && (inPad || !!asset.drawingKind || !!picture.view);
+  const view = pickedView ?? onPart?.view ?? picture.view ?? asset?.view ?? 'flow';
   const points = asset?.points ?? [];
   const pointKey = (i: number) => 'decided/' + at.replaceAll('/', '-') + '-' + asset?.hash + '-' + (i + 1);
   const decision = (i: number) => page?.items.find((p) => p.element.key === pointKey(i))?.element.text;
@@ -362,6 +383,7 @@ export function Picture({
   return (
     <figure class={'plan-picture rendered'+(review && pending ? ' proposed-picture' : '')+(busy ? ' changing' : '')} data-picture={picture.file} data-format={asset?.kind}>
       {review && pending && <div class="picture-by">{author && <Glyph agent={author} size={14}/>}<span>{author ? agentName(author) : 'Helper'}</span></div>}
+      {inPad && asset?.drawingKind && <strong class="drawing-kind">{asset.drawingKind}</strong>}
       {content}
       <figcaption>{picture.sentence}</figcaption>
       {mark && (
@@ -421,6 +443,9 @@ export function Picture({
               {scratch ? 'Drawn back' : 'Your scratch'}
             </button>
           )}
+          {classify && pending && <MenuChip name="Drawing view" value={view}
+            options={Object.entries(viewNames).map(([value, label]) => ({value, label}))}
+            choose={v => pickView(v as DrawingView)}/>}
           {page && (pending || (onPart && owner?.agreement !== 'agreed')) && (
             <button
               class="key"
@@ -428,12 +453,12 @@ export function Picture({
               onClick={() =>
                 run(() =>
                   pending
-                    ? call('plan.take', { project_id: project, proposal: pending.id, if_rev: page.rev })
+                    ? call('plan.take', { project_id: project, proposal: pending.id, if_rev: page.rev, ...(classify ? {view} : {}) })
                     : call('plan.agree', { project_id: project, at, if_rev: page.rev }),
                 )
               }
             >
-              Agree on this picture
+              {classify ? 'Agree in ' + viewNames[view] + ' on ' + owner.element.name : 'Agree on this picture'}
             </button>
           )}
           {page && pending && (

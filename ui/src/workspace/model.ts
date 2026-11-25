@@ -6,7 +6,7 @@ import { cap, type DrawIntent } from '../capture.tsx';
 import { CallError, uuid7 } from '../client.ts';
 import { agentName, call, endedSays, fail, focus, openQuestions, page, records, redraw, sentence, serves, title, unheard, why } from '../page.ts';
 import type { State } from '../ui.tsx';
-import { padFor } from './pad-store.ts';
+import { blankPad, padFor } from './pad-store.ts';
 import { answersPad, drawRoute, rememberRoute } from './draw-route.ts';
 import { placedFile, reviewPlacement } from './picture-data.ts';
 import { planFor } from './plan-reader.ts';
@@ -337,27 +337,68 @@ function terminalTab(project: string) {
 export function openPad(target?: string, provided: DrawIntent = cap) {
   const { draft, agent, local, weight, current: from } = provided;
   const folder = (id?: string | null) => id && records.projects.get(id)?.kind === 'folder' && records.projects.get(id)?.open ? id : undefined;
-  const project = folder(ui.view) ?? folder(target) ?? folder(localStorage.getItem('tasktap.lastProject')) ?? workspaces().find(p=>p.kind==='folder')?.id;
+  const project = (provided.face ? folder(target) : undefined) ?? folder(ui.view) ?? folder(target) ?? folder(localStorage.getItem('tasktap.lastProject')) ?? workspaces().find(p=>p.kind==='folder')?.id;
   if (!project) return open({kind:'open-workspace', drawing:{draft,agent,local,weight,current:from}});
   if (ui.sheet) dismiss();
-  const detached = ui.out.has(project) || planWindow;
-  if (detached && !drawWindow && !ui.drawsOut.has(project)) {
+  const intent = { draft, agent, local, weight, current: from, face: provided.face };
+  const out = ui.drawsOut.has(project);
+  if (!drawWindow && (out || ui.out.has(project) || planWindow)) {
     const key = 'tasktap.draw.' + uuid7();
-    localStorage.setItem(key, JSON.stringify({project,intent:{draft,agent,local,weight,current:from}}));
-    const at = 'draw:'+key;
-    return void (ui.out.has(project) ? call('host.window',{do:'front',project,at}) : call('host.show',{surface:'workspace',at})).catch(fail);
+    localStorage.setItem(key, JSON.stringify({project, intent}));
+    const at = 'draw:' + key;
+    return void (out || ui.out.has(project) ? call('host.window',{do:'front', project, ...(out ? {tab:'draw'} : {}), at}) :
+      call('host.show',{surface:'workspace',at})).catch(fail);
   }
-  if (ui.drawsOut.has(project)) return void call('host.window',{do:'front',project,tab:'draw'}).catch(fail);
-  const terminal = (from && records.sessions.get(from)?.project_id === project && records.sessions.get(from)?.terminal_id) || terminalTab(project);
-  const session = terminal && sessionOf(terminal);
   const route = drawRoute(project);
-  if (!route.request) {
+  const terminal = (from && records.sessions.get(from)?.project_id === project && records.sessions.get(from)?.terminal_id) ||
+    (drawWindow ? route.terminal : terminalTab(project));
+  if (!route.request || intent.face) {
     if (provided !== cap) Object.assign(cap, { agent, local, weight });
-    rememberRoute(project, { terminal, intent: { draft, agent, local, weight, current: session && session.state !== 'ended' ? session.id : null } });
+    rememberRoute(project, { terminal, intent });
   }
-  if (drawWindow) return redraw();
-  setLayout(project,L.openDraw(layout(project),terminal,ui.narrow));
-  show(project);
+  if (!drawWindow) {
+    setLayout(project,L.openDraw(layout(project),terminal,ui.narrow));
+    show(project);
+  }
+  const face = intent.face;
+  if (face?.brief) void sendDrawing(project, face.part, face.brief).catch(fail);
+  else if (face) {
+    const store = padFor(project);
+    void store.load().then(() => {
+      if (!store.value || store.error) throw Error(store.error || 'The scratch could not be read.');
+      store.change({ ...(route.request && !route.intent.face?.brief ? blankPad('', store.value.version) : store.value), part: face.part });
+    }).catch(fail);
+  }
+  redraw();
+}
+
+export function drawingTarget(project: string) {
+  const route = drawRoute(project);
+  const terminal = drawWindow || route.request ? route.terminal :
+    L.drawNeighbor(layout(project), route.terminal, new Set(records.terminals.keys()));
+  const current = terminal ? sessionOf(terminal) : undefined;
+  const session = current?.state === 'ended' ? undefined : current;
+  const choice = drawWindow || route.request ? route.intent : cap;
+  return { terminal, session, choice };
+}
+
+export async function sendDrawing(project: string, part: string | undefined, text: string) {
+  const route = drawRoute(project);
+  const { terminal, session, choice } = drawingTarget(project);
+  const request = uuid7();
+  rememberRoute(project, { ...route, terminal, part, request,
+    intent: { ...route.intent, agent: choice.agent, local: choice.local, weight: choice.weight, current: session?.id ?? null },
+    before: Object.fromEntries([...records.previews.values()].map(p => [p.id, p.rev])),
+  });
+  redraw();
+  try {
+    await call('thought.capture', { id: request, text, source: 'typed', strokes: [], project_id: project,
+      ...(session ? {session_id: session.id} : {agent: choice.agent, ...choice.local, weight: choice.weight}) });
+  } catch (error) {
+    if (drawRoute(project).request === request) rememberRoute(project, route);
+    redraw();
+    throw error;
+  }
 }
 export function showTerminals(project: string) {
   if (ui.out.has(project)) return void call('host.window', { do: 'front', project, at: project }).catch(fail);

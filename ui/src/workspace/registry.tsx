@@ -1,5 +1,4 @@
-// “The code registry”. The page watches local changes. Only opening the project or
-// choosing a helper action asks a model. A suggestion always waits for a choice.
+// The registry watches local files. Opening Map code asks for suggestions once per project.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CodeExcerpt, CodePiece, PlanElement, PlanPage, RegistryEntry } from '../../../core/proto/protocol.ts';
 import { readRegistry } from './registry-data.ts';
@@ -36,18 +35,6 @@ export function useRegistry(project: string, ready: boolean) {
       const rows = await readRegistry(project, () => current);
       if (!rows) return;
       setEntries(rows);
-      if (asked.current === project) return;
-      asked.current = project;
-      const pieces = rows.filter(r => r.ownership.kind === 'no_part_yet').map(r => r.code);
-      if (helperOn() && pieces.length) {
-        void (async () => {
-          for (let start = 0; start < pieces.length && current; start += 64) {
-            const found = await call('helper.part', { project_id: project, pieces: pieces.slice(start, start + 64) });
-            if (!found || !current) return;
-            setHints(old => new Map([...old, ...found.map(h => [key(h.code), h.part] as const)]));
-          }
-        })().catch(() => {}); // Manual mapping remains available if the model is offline.
-      }
     };
     void (async () => {
       let since = await call('registry.watch', { project_id: project, since: null });
@@ -59,7 +46,18 @@ export function useRegistry(project: string, ready: boolean) {
     })().catch(e => { if (current) setError(message(e)); });
     return () => { current = false; };
   }, [project, ready, retry]);
-  return { entries, hints, error, again: () => reload(n => n + 1) };
+  async function suggest() {
+    if (asked.current === project || !helperOn()) return;
+    asked.current = project;
+    const pieces = entries.filter(r => r.ownership.kind === 'no_part_yet').map(r => r.code);
+    try {
+      for (let start = 0; start < pieces.length; start += 64) {
+        const found = await call('helper.part', {project_id: project, pieces: pieces.slice(start, start + 64)});
+        if (found) setHints(old => new Map([...old, ...found.map(h => [key(h.code), h.part] as const)]));
+      }
+    } catch { asked.current = ''; }
+  }
+  return { entries, hints, error, suggest, again: () => reload(n => n + 1) };
 }
 export type CodeRegistry = ReturnType<typeof useRegistry>;
 const owner = (r: RegistryEntry) => r.ownership.kind === 'no_part_yet' ? '' : r.ownership.at;
@@ -139,7 +137,7 @@ export function RegistryRows({registry, page, part, changes = false}: {registry:
   const owners = [...new Set(outside.map(owner))];
   return <section class={'plan-group registry' + (busy ? ' changing' : '')} aria-label={heading} data-registry-part={part?.key}>
     <header><h2>{heading}</h2><span>{rows.length}</span>
-      <button class="btn" aria-expanded={expanded} onClick={() => open(!expanded)}>{expanded ? 'Hide code' : loose ? 'Map code' : 'Show code'}</button>
+      <button class="btn" aria-expanded={expanded} onClick={() => { open(!expanded); if (!expanded && loose) void registry.suggest(); }}>{expanded ? 'Hide code' : loose ? 'Map code' : 'Show code'}</button>
     </header>
     {owners.map(at => <div key={at} class="plan-actions">{!changes && <span class="plan-status">Changed outside Tasktap</span>}
       {!busy && agentMenu(owners.length > 1 ? 'Reconcile ' + (page.items.find(i=>i.element.key===at)?.element.name ?? at) : 'Reconcile',at)}</div>)}

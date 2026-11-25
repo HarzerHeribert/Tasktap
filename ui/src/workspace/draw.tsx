@@ -1,10 +1,10 @@
 // “The picture panel”, boards 03 and 10. The pad and the drawing it gets back
 // occupy one movable tab. Its terminal remains available for the whole exchange.
-import { useEffect, useRef, useState } from 'preact/hooks';
-import type { ScratchStroke } from '../../../core/proto/protocol.ts';
+import { useEffect, useState } from 'preact/hooks';
+import { ScratchCanvas, line } from './scratch-canvas.tsx';
+import { drawingInstructions } from './drawing-request.ts';
 import { cap } from '../capture.tsx';
-import { agentName, call, records, redraw } from '../page.ts';
-import { uuid7 } from '../client.ts';
+import { call, records, redraw } from '../page.ts';
 import { Glyph, I } from '../ui.tsx';
 import { assetPath } from './picture-data.ts';
 import { Picture } from './picture.tsx';
@@ -12,13 +12,10 @@ import { planFor } from './plan-reader.ts';
 import { MenuChip } from './form.tsx';
 import { drawRoute, rememberRoute, answersPad } from './draw-route.ts';
 import { padFor, blankPad } from './pad-store.ts';
-import { drawNeighbor } from './layout.ts';
-import { layout, drawWindow, sessionOf } from './model.ts';
+import { drawingTarget, sendDrawing, sessionOf } from './model.ts';
 
 const colors = ['violet', 'green', 'pink', 'blue'];
 const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-const line = (s: ScratchStroke) =>
-  s.points.map(([x, y], i) => (i ? 'L' : 'M') + x + ' ' + y).join(' ') + (s.points.length === 1 ? 'l0.1 0' : '');
 export function Draw({ project }: { project: string }) {
   const reader = planFor(project),
     store = padFor(project);
@@ -29,7 +26,6 @@ export function Draw({ project }: { project: string }) {
   const [busy, wait] = useState(false),
     [error, say] = useState(''),
     [seeScratch, showScratch] = useState(false);
-  const pointer = useRef<{ id: number; transform: DOMMatrix } | undefined>(undefined);
   useEffect(() => reader.listen(), [reader]);
   useEffect(() => {
     void store.load(route.intent.draft);
@@ -73,23 +69,13 @@ export function Draw({ project }: { project: string }) {
     ),
     ...pad.colors,
   ];
-  const used = palette.map((_, i) => i).filter((i) => strokes.some((s) => s.color === i));
-  const component = (i: number) => colors[i] ?? palette[i]!;
-  const point = (e: PointerEvent, el: SVGSVGElement): [number, number] => {
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(pointer.current?.transform ?? el.getScreenCTM()!.inverse());
-    return [Math.round(Math.max(0, Math.min(640, p.x))), Math.round(Math.max(0, Math.min(400, p.y)))];
-  };
+  const used = palette.map((_, i) => i).filter((i) => strokes.some((s) => s.color === i) || pad.labels?.some(l => l.color === i));
+  const colourName = (i: number) => colors[i] ?? palette[i]!;
   const intent = route.intent;
-  const source =
-    route.request || drawWindow
-      ? route.terminal
-      : drawNeighbor(layout(project), route.terminal, new Set(records.terminals.keys()));
-  const current = source ? sessionOf(source) : undefined;
-  const session = current?.state === 'ended' ? undefined : current;
-  const choice = drawWindow || route.request ? intent : cap;
+  const { session, choice } = drawingTarget(project);
   const agent = session?.agent ?? choice.agent;
   const submit = async () => {
-    if (busy || !strokes.length || !caption.trim()) return;
+    if (busy || !used.length || !caption.trim()) return;
     wait(true);
     say('');
     try {
@@ -99,12 +85,15 @@ export function Draw({ project }: { project: string }) {
           '<g stroke="' +
           palette[i] +
           '"><title>' +
-          escape(names[i]?.trim() || 'Unnamed ' + component(i) + ' component') +
+          escape(names[i]?.trim() || 'Unnamed ' + colourName(i) + ' colour') +
           '</title>' +
           strokes
             .filter((s) => s.color === i)
             .map((s) => '<path d="' + line(s) + '"/>')
             .join('') +
+          (pad.labels ?? []).filter(l => l.color === i).map(l =>
+            '<text x="' + l.x + '" y="' + l.y + '" stroke="none" fill="' + palette[i] +
+            '" font-family="system-ui,sans-serif" font-size="20">' + escape(l.text) + '</text>').join('') +
           '</g>',
       );
       const svg =
@@ -123,15 +112,16 @@ export function Draw({ project }: { project: string }) {
             sentence: caption.trim(),
           })
         : { file: '.tasktap/project/scratch/pad.json', sentence: caption.trim() };
-      const unnamed = used.filter((i) => !names[i]?.trim()).map(component);
+      const unnamed = used.filter((i) => !names[i]?.trim()).map(colourName);
       // “The picture panel”: the format example points at the first unnamed
-      // colour in this scratch, so copying the example still asks about that component.
-      const anchor = strokes.find((s) => component(s.color) === unnamed[0])?.points[0];
+      // colour in this scratch, so copying the example still asks about that colour.
+      const label = pad.labels?.find(l => colourName(l.color) === unnamed[0]);
+      const anchor = strokes.find((s) => colourName(s.color) === unnamed[0])?.points[0] ?? (label && [label.x, label.y]);
       const pointExample = {
         kind: 'Misread',
         x: anchor ? Math.round(anchor[0] / 6.4) : 50,
         y: anchor ? Math.round(anchor[1] / 4) : 50,
-        question: unnamed.length ? 'What does the ' + unnamed[0] + ' component mean?' : 'Which label belongs here?',
+        question: unnamed.length ? 'What does the ' + unnamed[0] + ' colour stand for?' : 'Which label belongs here?',
         answers: [],
       };
       const text = [
@@ -141,43 +131,13 @@ export function Draw({ project }: { project: string }) {
           : '',
         !at ? svg : '',
         'Original scratch file: ' + JSON.stringify(assetPath(project, picture.file)),
-        'Read the SVG paths and component titles. Keep each component’s colour.',
-        unnamed.length ? 'Make the first numbered point ask what the ' + unnamed.join(', ') + ' component means.' : '',
-        'Write the clean SVG to a new file in the root of your working copy. The original scratch and .tasktap/project are read-only for agents.',
-        'Run tasktap project show <your-new-file.svg> --at ' +
-          (at ?? '<chosen-part>') +
-          ' --says "<what the drawing shows>" to post the drawing beside this terminal.',
-        'Example of the required SVG markup: <metadata id="tasktap-points">' +
-          JSON.stringify([pointExample]) +
-          '</metadata>. Place each point on its component in the new drawing.',
-        'Use <metadata id="tasktap-points"> inside the SVG, with a JSON array of numbered points as its text. Each point has kind ("Misread", "Made up" or "Left out"), x and y as percentages of the drawing, question, and answers (an array of choices, or [] for free text). Wait for agreement.',
+        'Read the SVG paths, colour names and text labels.',
+        unnamed.length ? 'Make the first numbered point ask what the ' + unnamed[0] + ' colour stands for. Ask about each unnamed colour.' : '',
+        drawingInstructions(at, pointExample),
       ]
         .filter(Boolean)
         .join('\n');
-      const request = uuid7();
-      rememberRoute(project, {
-        ...route,
-        terminal: source,
-        part: at,
-        intent: { ...intent, agent: choice.agent, local: choice.local, weight: choice.weight, current: session?.id ?? null },
-        request,
-        before: Object.fromEntries([...records.previews.values()].map((p) => [p.id, p.rev])),
-      });
-      try {
-        await call('thought.capture', {
-          id: request,
-          text,
-          source: 'typed',
-          strokes: [],
-          project_id: project,
-          ...(session
-            ? { session_id: session.id }
-            : { agent: choice.agent, ...choice.local, weight: choice.weight }),
-        });
-      } catch (e) {
-        rememberRoute(project, route);
-        throw e;
-      }
+      await sendDrawing(project, at, text);
       if (cap.draft === intent.draft) cap.draft = '';
     } catch (e) {
       say(String(e));
@@ -196,7 +156,7 @@ export function Draw({ project }: { project: string }) {
       request: undefined,
       before: undefined,
       answer: undefined,
-      intent: { ...intent, draft: '' },
+      intent: { ...intent, draft: '', face: undefined },
     });
     store.change(blankPad('', pad.version));
     showScratch(false);
@@ -206,7 +166,7 @@ export function Draw({ project }: { project: string }) {
   return (
     <div class="scratch-pad" role="tabpanel" aria-label="Draw">
       <header class="scratch-head">
-        {answer ? (
+        {answer && !intent.face?.brief ? (
           <div class="seg" role="group" aria-label="Drawing">
             <button aria-pressed={seeScratch} onClick={() => showScratch(true)}>
               Your scratch
@@ -218,11 +178,11 @@ export function Draw({ project }: { project: string }) {
         ) : (
           <span class="scratch-title">
             <I n="pad" />
-            Your scratch
+            {intent.face?.brief ? 'Part drawing' : 'Your scratch'}
           </span>
         )}
         {sent ? (
-          <span class="scratch-owner">{parts.find((i) => i.element.key === (answer?.at ?? at))?.element.name}</span>
+          <span class="scratch-owner">{parts.find((i) => i.element.key === (answer?.at ?? route.part ?? at))?.element.name}</span>
         ) : (
           <MenuChip
             name="Part"
@@ -242,18 +202,18 @@ export function Draw({ project }: { project: string }) {
                 type="button"
                 class="ink"
                 style={{ background: c }}
-                aria-label={'Draw in ' + component(i)}
+                aria-label={'Draw in ' + colourName(i)}
                 aria-pressed={color === i}
                 onClick={() => ink(i)}
               />
             ))}
-            <button class="ib" aria-label="Add component colour" onClick={() => chooseColor(!choosingColor)}>
+            <button class="ib" aria-label="Add colour" onClick={() => chooseColor(!choosingColor)}>
               <I n="plus" />
             </button>
             {choosingColor && (
               <input
                 class="scratch-field"
-                aria-label="Component colour"
+                aria-label="Custom colour"
                 placeholder="#rrggbb"
                 value={custom}
                 maxLength={7}
@@ -278,9 +238,10 @@ export function Draw({ project }: { project: string }) {
           </div>
         )}
       </header>
-      {answer && !seeScratch ? (
+      {answer && (!seeScratch || intent.face?.brief) ? (
         <div class="picture-panel scratch-answer">
           <Picture
+            key={answer.picture.file}
             project={project}
             at={answer.at}
             rev={page.rev}
@@ -291,48 +252,19 @@ export function Draw({ project }: { project: string }) {
             agent={backAgent || undefined}
           />
         </div>
+      ) : sent && intent.face?.brief ? (
+        <p class="sketch-caption">{parts.find(i => i.element.key === route.part)?.element.text}</p>
       ) : (
         <>
-          <div class="scratch-paper">
-            <svg
-              class="scratch-ink"
-              viewBox="0 0 640 400"
-              aria-label="Scratch pad"
-              fill="none"
-              stroke-width="3"
-              stroke-linejoin="round"
-              stroke-linecap="round"
-              onPointerDown={(e) => {
-                if (sent || busy || e.button !== 0 || pointer.current !== undefined) return;
-                pointer.current = { id: e.pointerId, transform: e.currentTarget.getScreenCTM()!.inverse() };
-                e.currentTarget.setPointerCapture(e.pointerId);
-                update({ strokes: [...strokes, { color, points: [point(e, e.currentTarget)] }] });
-              }}
-              onPointerMove={(e) => {
-                if (pointer.current?.id !== e.pointerId) return;
-                const p = point(e, e.currentTarget),
-                  all = store.value!.strokes,
-                  last = all.at(-1);
-                if (last && String(last.points.at(-1)) !== String(p))
-                  update({ strokes: [...all.slice(0, -1), { ...last, points: [...last.points, p] }] });
-              }}
-              onLostPointerCapture={() => {
-                pointer.current = undefined;
-              }}
-            >
-              {strokes.map((s, i) => (
-                <path key={i} d={line(s)} stroke={palette[s.color]} />
-              ))}
-            </svg>
-          </div>
+          <ScratchCanvas key={pad.drawing} pad={pad} palette={palette} color={color} locked={sent || busy} update={update}/>
           {used.length > 0 && (
             <div class="draw-legend">
               {used.map((i) => (
                 <div key={i}>
                   <i style={{ background: palette[i] }} />
                   <input
-                    aria-label={'Name the ' + component(i) + ' component'}
-                    placeholder={component(i) + ' component'}
+                    aria-label={'Name the ' + colourName(i) + ' colour'}
+                    placeholder={'Name ' + colourName(i)}
                     readOnly={sent}
                     value={names[i] ?? ''}
                     onInput={(e) => {
@@ -356,7 +288,7 @@ export function Draw({ project }: { project: string }) {
                 value={caption}
                 onInput={(e) => update({ caption: e.currentTarget.value })}
               />
-              {strokes.length > 0 && caption.trim() && !busy && (
+              {used.length > 0 && caption.trim() && !busy && (
                 <button class="key" onClick={() => void submit()}>
                   {agent && <Glyph agent={agent} size={13} />}Ask for a draw-back
                 </button>

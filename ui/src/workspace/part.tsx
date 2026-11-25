@@ -7,7 +7,8 @@ import { Pictures } from './picture.tsx';
 import { Packages } from './packages.tsx';
 import { RegistryRows, type CodeRegistry } from './registry.tsx';
 
-export const parentOf = (e: PlanElement) => 'part' in e.body ? e.body.part : 'at' in e.body ? e.body.at : null;
+import { PartFace, parentOf, onPart, facesFor, pictureView } from './part-face.tsx';
+import { scratchPicture } from './picture-data.ts';
 
 const views = { Flow: 'step', States: 'state', Looks: 'look', Decisions: 'decision', Packages: 'package' } as const;
 type View = keyof typeof views;
@@ -15,25 +16,15 @@ export function Part({ part, page, registry, back, row, proposal, add }: {
   part: PlanElement; page: PlanPage; registry: CodeRegistry; back: () => void; row: (e: PlanElement, pictures?: PlanElement['pictures']) => ComponentChildren;
   proposal: (p: PlanProposal) => ComponentChildren; add: (body: ElementBody) => ComponentChildren;
 }) {
-  const [view, select] = useState<View>('Flow');
+  const [selectedView, select] = useState<View | null>(null);
+  const view = selectedView ?? 'Flow';
   const kind = views[view];
   const elements = page.items.map((item) => item.element);
   const get = (key: string) => elements.find((e) => e.key === key);
-  const belongs = (e: PlanElement) => {
-    const seen = new Set<string>();
-    let parent = parentOf(e);
-    while (parent && !seen.has(parent)) {
-      if (parent === part.key) return true;
-      seen.add(parent);
-      const ancestor = get(parent);
-      parent = ancestor ? parentOf(ancestor) : null;
-    }
-    return false;
-  };
+  const belongs = (e: PlanElement) => onPart(e, part.key, page.items);
   const active = elements.filter((e) => e.body.kind === kind && belongs(e));
-  // Board 08 puts the part's shared drawing below the flow. A step can still
-  // carry an illustration that belongs to that step alone.
-  const shared = new Set(part.pictures.map(picture => picture.file));
+  const faces = new Set(selectedView ? [] : facesFor(part, page).map(f => f.picture.file));
+  const gallery = part.pictures.filter(p => !faces.has(p.file) && !scratchPicture(p) && pictureView(p, 'part') === view.toLowerCase());
   const pins = (key: string) => elements.filter((e) => e.body.kind === 'question' && e.body.at === key).map(e=>row(e));
   const applicable = page.proposals.filter(({ edit }) => {
     const e = edit.kind === 'write' ? edit.element : get(edit.at);
@@ -50,21 +41,24 @@ export function Part({ part, page, registry, back, row, proposal, add }: {
   };
   return <>
     <header class="part-heading"><button type="button" class="part-back" onClick={back}>‹ Project</button>
-      <h1>{part.name}</h1>
+      <h1>{selectedView ? <button type="button" class="part-overview" onClick={() => select(null)}>{part.name}</button> : part.name}</h1>
+    </header>
+    {!selectedView && get(part.key) && <PartFace part={part} page={page}/>}
       <div class="plan-views" aria-label="Part views">{(Object.keys(views) as View[]).map(v=>
         <button type="button" key={v} aria-pressed={v===view} onClick={()=>select(v)}>{v}</button>)}</div>
-    </header>
-    {kind !== 'package' && <div class="part-purpose">{row(part, kind === 'look' ? part.pictures : [])}</div>}
-    <section aria-label={view} class={kind === 'step' ? 'plan-flow' : ''}>
+    {kind !== 'package' && <div class="part-purpose">{row(part, [])}</div>}
+    <section aria-label={view}>
+      {gallery.length > 0 && <Pictures project={page.project_id} at={part.key} rev={page.rev} pictures={gallery}/>}
+      <div class={kind === 'step' ? 'plan-flow' : ''}>
       {kind === 'package' ? <Packages page={page} elements={active} row={e => <>{row(e)}{pins(e.key)}</>} add={add(body())}/> : active.map((e) => <div key={e.key}>
-        {row(e, kind === 'step' ? e.pictures.filter(picture => !shared.has(picture.file)) : e.pictures)}
+        {row(e, e.pictures.filter(p => !faces.has(p.file) && !gallery.some(pic => pic.file === p.file)))}
         {pins(e.key)}
       </div>)}
 
       {applicable.map(proposal)}
       {kind !== 'package' && get(part.key) && add(body())}
+      </div>
     </section>
-    {kind==='step' && part.pictures.length>0 && <Pictures project={page.project_id} at={part.key} rev={page.rev} pictures={part.pictures}/>}
     {pins(part.key)}
     <RegistryRows part={part} page={page} registry={registry} />
   </>;

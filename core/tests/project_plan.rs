@@ -132,6 +132,7 @@ impl Bench {
         ok::<call::PlanTake>(
             &mut self.device,
             &ReviewProposal {
+                view: None,
                 project_id: self.id,
                 proposal: page.proposals[index].id,
                 if_rev: page.rev,
@@ -356,6 +357,7 @@ fn proposals_keep_keys_anchors_and_order_and_can_be_left() {
     ok::<call::PlanLeave>(
         &mut b.device,
         &ReviewProposal {
+            view: None,
             project_id: b.id,
             proposal: page.proposals[0].id,
             if_rev: page.rev,
@@ -816,6 +818,12 @@ fn unfinished_ink_is_in_the_project_and_an_old_window_cannot_overwrite_it() {
     let edit = EditPad {
         project_id: b.id,
         set: Some(ScratchPad {
+            labels: vec![ScratchLabel {
+                x: 12,
+                y: 35,
+                color: 1,
+                text: "Has marks".into(),
+            }],
             drawing: ProposalId::mint(),
             part: String::new(),
             caption: String::new(),
@@ -886,6 +894,40 @@ fn scratch_and_caption_survive_reopening_and_a_stale_scratch_cannot_replace_them
     let revised = ok::<call::PictureDraw>(&mut b.device, &draw);
     assert_ne!(pic.file, revised.file);
     assert_eq!(item(&b.read(), "part/core").element.pictures, [revised]);
+}
+
+#[test]
+fn taking_two_faces_with_the_same_export_name_keeps_both_views() {
+    let mut b = Bench::new();
+    for (view, caption) in [
+        (DrawingView::Flow, "Review branches."),
+        (DrawingView::Looks, "The review screen."),
+    ] {
+        fs::write(
+            b.root.join("review.svg"),
+            format!("<svg><title>{caption}</title></svg>"),
+        )
+        .unwrap();
+        stdout(cli(
+            &b.root,
+            &["show", "review.svg", "--at", "part/core", "--says", caption],
+        ));
+        let page = b.read();
+        ok::<call::PlanTake>(
+            &mut b.device,
+            &ReviewProposal {
+                project_id: b.id,
+                proposal: page.proposals[0].id,
+                if_rev: page.rev,
+                view: Some(view),
+            },
+        );
+    }
+    let page = b.read();
+    let part = item(&page, "part/core");
+    assert_eq!(part.agreement, Agreement::Agreed);
+    let views: Vec<_> = part.element.pictures.iter().map(|p| p.view).collect();
+    assert_eq!(views, [Some(DrawingView::Flow), Some(DrawingView::Looks)]);
 }
 
 #[test]

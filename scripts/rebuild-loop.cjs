@@ -196,7 +196,7 @@ async function record() {
     await shot('project');
     await page.locator('.cap-agent').first().click();
     await page.locator('[role=option][data-agent="' + agent + '"]' + (hosted ? ':not([data-model])' : '[data-model]')).click();
-    await button('Draw').click();
+    await page.locator('.project-composer .cap-draw').click();
     await button('Part').click();
     await page.getByRole('menuitemradio',{name:'Project surface',exact:true}).click();
     const pad = page.getByLabel('Scratch pad');
@@ -215,7 +215,7 @@ async function record() {
       await page.mouse.up();
     };
     await stroke(100,70,165,80);
-    await page.getByLabel('Name the violet component').fill('Purpose');
+    await page.getByLabel('Name the violet colour').fill('Purpose');
     await button('Draw in green').click();
     await stroke(310,70,110,80);
     await page.getByLabel('What the sketch shows').fill('The violet box shows Purpose. Leave the green box unnamed. Write draw-back.svg in one file operation and post it with the caption Two boxes on the Project page.');
@@ -263,7 +263,7 @@ async function record() {
       } else await point.getByRole('button', {name: /part/i}).first().click();
       await point.locator('output').waitFor();
     }
-    await button('Agree on this picture', panel).click();
+    await panel.getByRole('button', {name: /^Agree in /}).click();
     await panel.getByText('Agreed', { exact: true }).waitFor();
     await shot('agreed');
     await page.locator('[role=tab][data-id=project]').click();

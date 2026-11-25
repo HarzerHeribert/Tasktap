@@ -738,6 +738,8 @@ export type DrawPicture = { project_id: ProjectId, if_rev: Rev, drawing: Proposa
  */
 svg: string, };
 
+export type DrawingView = "flow" | "states" | "looks";
+
 export type EditPad = { project_id: ProjectId, set?: ScratchPad | null, };
 
 /**
@@ -1601,7 +1603,7 @@ export type PlanPage = { project_id: ProjectId, rev: Rev, items: Array<PlanItem>
  * A file path relative to the project root and the sentence in the plan.
  * A live local preview uses a file containing its local address.
  */
-export type PlanPicture = { file: string, sentence: string, };
+export type PlanPicture = { view?: DrawingView, file: string, sentence: string, };
 
 export type PlanProposal = { id: ProposalId, author: ProposalAuthor, edit: PlanEdit, };
 
@@ -1894,7 +1896,7 @@ export type Rev = number;
 
 export type ReviewPackage = { check: FreshEyes, worker: string, reviewer: string, };
 
-export type ReviewProposal = { project_id: ProjectId, proposal: ProposalId,
+export type ReviewProposal = { view?: DrawingView, project_id: ProjectId, proposal: ProposalId,
 /**
  * Take seals exactly the revision the person saw.
  */
@@ -2051,10 +2053,12 @@ what: Array<string>,
  */
 session: SessionId | null, };
 
+export type ScratchLabel = { color: number, x: number, y: number, text: string, };
+
 /**
  * “The picture panel”: unfinished ink can be saved before it has a caption or a part.
  */
-export type ScratchPad = { drawing: ProposalId, part: string, caption: string, names: Array<string>, colors: Array<string>, strokes: Array<ScratchStroke>, version: number, };
+export type ScratchPad = { drawing: ProposalId, part: string, caption: string, names: Array<string>, colors: Array<string>, strokes: Array<ScratchStroke>, labels: Array<ScratchLabel>, version: number, };
 
 export type ScratchStroke = { color: number, points: Array<[number, number]>, };
 

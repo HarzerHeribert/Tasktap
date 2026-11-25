@@ -133,6 +133,7 @@ function Row({ t, kind, bg, card, summary }: { summary?: string; t: Thought; kin
       {card ? (
         <>
           <Body t={t} kind={kind} summary={summary} />
+          {changes && <Told t={changes} />}
           <div class="hr-a">
             <button type="button" class="btn pri" onClick={go}>{t.session_id && s ? 'Open' : 'Mark read'}</button>
             {failed && <button type="button" class="btn" onClick={retry}>Try again</button>}

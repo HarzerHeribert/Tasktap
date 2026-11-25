@@ -864,7 +864,7 @@ else
 fi
 # No scroller shows a bar, in either page: none has a width for one, and each says which way there is more instead.
 bars="[...document.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e); return /auto|scroll/.test(s.overflowY + s.overflowX) && (s.scrollbarWidth !== 'none' || e.offsetWidth - e.clientWidth - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth) > 0.5); }).map(e => e.tagName + '.' + e.className).join(' ')"
-js workspace "(__ws.show('home'), __ws.ui.fold = 'results', __motion.redraw(), 1)" >/dev/null
+js workspace "(__ws.show('home'), 1)" >/dev/null
 sleep 0.3
 # A sheet taller than the window: it says there is more below, then, scrolled to its end, more above.
 js workspace "(__ws.open({ kind: 'settings', at: 'about' }), 1)" >/dev/null
@@ -1036,10 +1036,16 @@ sleep 0.5
 send "call thought.capture {\"id\":\"$(python3 -c 'import uuid,time;t=int(time.time()*1000);b=t.to_bytes(6,"big")+uuid.uuid4().bytes[6:];b=bytearray(b);b[6]=0x70|(b[6]&15);b[8]=0x80|(b[8]&63);print(uuid.UUID(bytes=bytes(b)))')\",\"text\":\"write:kept.txt:hello\",\"strokes\":[],\"source\":\"typed\",\"project_id\":\"$project\"}"
 until_has workspace "$(thought 'write:kept.txt:hello' 'workdir?.changes')" 30 "pending" || fail "a run's changes come back pending"
 js workspace "(__ws.show('home'), 1)" >/dev/null
-until_has workspace "text .waiting" 5 "1 file +1 −0" && ask workspace "text .waiting" | grep -q "Keep" \
-  && pass "Home lists a result whose changes wait under Changes waiting, with its diffstat and Keep, Discard and Review changes" || fail "Changes waiting on Home"
+# Select the returned thought in Needs you, then use its named action on the expanded card.
+row() { echo ".needs [data-thought='$(js workspace "[...__ws.records.thoughts.values()].find(t=>t.text==='$1')?.id")']"; }
+expand_result() { js workspace "(document.querySelector(\"$1.home-need\")?.click(), 1)" >/dev/null; }
+action() { js workspace "([...document.querySelectorAll(\"$1 .hr-a button\")].find(b => b.textContent === '$2').click(), 1)" >/dev/null; }
+kept="$(row 'write:kept.txt:hello')"
+expand_result "$kept"
+until_has workspace "text $kept" 5 "1 file +1 −0" && [ "$(js workspace "[...document.querySelectorAll(\"$kept .hr-a button\")].map(b => b.textContent).slice(-3).join('|')")" = 'Keep|Discard|Review changes' ] \
+  && pass "Needs you opens the pending result with its diffstat and Keep, Discard and Review changes" || fail "pending changes on Home" "$(ask workspace "text $kept")"
 shot changes-waiting workspace
-ask workspace "click .waiting .hr-a .btn" >/dev/null
+action "$kept" Keep
 until_has workspace "$(thought 'write:kept.txt:hello' 'workdir?.changes')" 30 "kept" && [ -f "$tmp/project/kept.txt" ] \
   && pass "Keep brings the changes into the project's branch" || fail "Keep"
 # A run whose agent is still running when its changes come back: Discard stops it first, once confirmed.
@@ -1069,23 +1075,24 @@ send "call thought.capture {\"id\":\"$(python3 -c 'import uuid,time;t=int(time.t
 until_has workspace "$(thought 'write:kept.txt:theirs' 'workdir?.changes')" 30 "pending" || fail "a third run's changes come back pending"
 echo "mine" > "$tmp/project/kept.txt" && git -C "$tmp/project" commit -qam "Mine"
 js workspace "(__ws.show('home'), 1)" >/dev/null
-until_has workspace "text .waiting" 5 "Keep" || fail "the third run waits"
-ask workspace "click .waiting .hr-a .btn" >/dev/null
-until_has workspace "text .waiting .told" 30 "Not kept" && ask workspace "text .waiting .told" | grep -q "conflict with this task's in kept.txt" && ask workspace "text .waiting .told" | grep -q "tasktap/" \
-  && pass "a refused Keep says the branch is as it was and shows the core's reason in full: the file in conflict and the branch to merge by hand" || fail "Keep refused" "$(ask workspace "text .waiting")"
+conflict="$(row 'write:kept.txt:theirs')"
+expand_result "$conflict"
+action "$conflict" Keep
+until_has workspace "text $conflict .told" 30 "Not kept" && ask workspace "text $conflict .told" | grep -q "conflict with this task's in kept.txt" && ask workspace "text $conflict .told" | grep -q "tasktap/" \
+  && pass "a refused Keep says the branch is as it was and shows the core's reason in full: the file in conflict and the branch to merge by hand" || fail "Keep refused" "$(ask workspace "text $conflict")"
 # What the core says when it stops short is shown as what it is. A file of the person's in the way: git's own words
 # name it, in full; once it is moved away, Keep goes through.
 run() { send "call thought.capture {\"id\":\"$(python3 -c 'import uuid,time;t=int(time.time()*1000);b=t.to_bytes(6,"big")+uuid.uuid4().bytes[6:];b=bytearray(b);b[6]=0x70|(b[6]&15);b[8]=0x80|(b[8]&63);print(uuid.UUID(bytes=bytes(b)))')\",\"text\":\"$1\",\"strokes\":[],\"source\":\"typed\",\"project_id\":\"$project\"}"; }
-row() { echo ".waiting [data-thought='$(js workspace "[...__ws.records.thoughts.values()].find(t=>t.text==='$1')?.id")']"; }
 run "write:way.txt:agent"
 until_has workspace "$(thought 'write:way.txt:agent' 'workdir?.changes')" 30 "pending" || fail "a fourth run's changes come back pending"
 echo "mine" > "$tmp/project/way.txt"
 way="$(row 'write:way.txt:agent')"
-ask workspace "click $way .hr-a .btn" >/dev/null
+expand_result "$way"
+action "$way" Keep
 until_has workspace "text $way .told" 30 "Not kept" && ask workspace "text $way .told" | grep -q "way.txt" && [ "$(cat "$tmp/project/way.txt")" = mine ] \
   && pass "a Keep that git refuses, a file of the person's being in the way, names the file in git's own words and touches nothing" || fail "Keep refused by git" "$(ask workspace "text $way")"
 rm "$tmp/project/way.txt"
-ask workspace "click $way .hr-a .btn" >/dev/null
+action "$way" Keep
 until_has workspace "$(thought 'write:way.txt:agent' 'workdir?.changes')" 30 "kept" && [ "$(cat "$tmp/project/way.txt")" = agent ] \
   && pass "with the file moved away, Keep again brings the changes in" || fail "Keep after a refusal"
 # The changes are in, but git will not remove the copy: said as kept with one thing left, with Tidy up as the action;
@@ -1094,26 +1101,28 @@ run "write:locked.txt:n"
 until_has workspace "$(thought 'write:locked.txt:n' 'workdir?.changes')" 30 "pending" || fail "a fifth run's changes come back pending"
 git -C "$tmp/project" worktree lock "$(js workspace "[...__ws.records.thoughts.values()].find(t=>t.text==='write:locked.txt:n').workdir.path")"
 locked="$(row 'write:locked.txt:n')"
-ask workspace "click $locked .hr-a .btn" >/dev/null
+expand_result "$locked"
+action "$locked" Keep
 until_has workspace "text $locked .told" 30 "Kept, with one thing left" && [ "$(cat "$tmp/project/locked.txt")" = n ] \
-  && [ "$(js workspace "document.querySelector(\"$locked .hr-a .btn\").textContent + ' ' + document.querySelector(\"$locked .told\").getAttribute('role')")" = "Tidy up status" ] \
+  && [ "$(js workspace "[...document.querySelectorAll(\"$locked .hr-a button\")].find(b => b.textContent === 'Tidy up')?.textContent + ' ' + document.querySelector(\"$locked .told\").getAttribute('role')")" = "Tidy up status" ] \
   && pass "a Keep whose changes are in while its copy stays says so as a success with one thing left, and offers Tidy up" || fail "Keep with the copy left" "$(ask workspace "text $locked")"
-ask workspace "click $locked .btn:nth-of-type(2)" >/dev/null
+action "$locked" Discard
 until_has workspace "text .sheet" 3 "The changes stay in main" || fail "the discard sheet after a Keep"
 press workspace ".sheet" Backspace true >/dev/null
 until_has workspace "$(thought 'write:locked.txt:n' 'workdir?.changes')" 30 "kept" && [ "$(cat "$tmp/project/locked.txt")" = n ] \
-  && js workspace "(__ws.ui.fold = 'results', __ws.call('thought.read', { id: [...__ws.records.thoughts.values()].find(t=>t.text==='write:locked.txt:n').id }), __motion.redraw(), 1)" >/dev/null \
+  && ask workspace "click .home .earlier-link" >/dev/null \
   && until_has workspace "text [data-thought='$(js workspace "[...__ws.records.thoughts.values()].find(t=>t.text==='write:locked.txt:n').id")']" 3 "Kept in main" \
   && pass "Discard then removes what is left, and the result reads Kept in main, not discarded" || fail "Discard after a Keep"
-# (A result not yet opened is a card, which says what the task did; opened, it is a row, which says where its changes ended.)
+js workspace "(__ws.show('home'), 1)" >/dev/null
 # A run that left only an ignored file: its copy cannot be removed by itself and waits, with nothing in it to keep.
 run "write:out.log:built"
 until_has workspace "$(thought 'write:out.log:built' 'workdir?.changes')" 30 "pending" || fail "a sixth run's copy is left over"
 left="$(row 'write:out.log:built')"
+expand_result "$left"
 until_has workspace "text $left" 5 "Copy left over" && ask workspace "text $left" | grep -q "A copy of the project is left over" \
-  && [ "$(js workspace "[...document.querySelectorAll(\"$left :is(.key,.btn)\")].map(b => b.textContent).join('|')")" = "Remove the copy" ] && ! ask workspace "text $left" | grep -q "0 files" \
+  && [ "$(js workspace "[...document.querySelectorAll(\"$left .hr-a button\")].map(b => b.textContent).filter(label => ['Keep','Discard','Review changes','Tidy up','Remove the copy'].includes(label)).join('|')")" = "Remove the copy" ] && ! ask workspace "text $left" | grep -q "0 files" \
   && pass "a copy left over with nothing in it to keep says so, with Remove the copy as its one action" || fail "a leftover copy" "$(ask workspace "text $left")"
-ask workspace "click $left .hr-a .btn" >/dev/null
+action "$left" "Remove the copy"
 until_has workspace "text .sheet" 3 "Remove the copy left by" || fail "the sheet for a leftover copy"
 press workspace ".sheet" Backspace true >/dev/null
 until_has workspace "$(thought 'write:out.log:built' 'workdir?.changes')" 30 "discarded" && pass "⌘⌫ removes the leftover copy" || fail "removing a leftover copy"

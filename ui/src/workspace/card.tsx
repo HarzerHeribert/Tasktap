@@ -8,6 +8,7 @@ import type { Thought } from '../../../core/proto/protocol.ts';
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Diffstat, Glyph, elapsed, when } from '../ui.tsx';
+import { pending, Status } from '../changes.tsx';
 import { middle } from '../way.ts';
 import { agentName, endedSays, projectName, records, redraw, resultOf, title, unheard, why } from './model.ts';
 import { lines, plain } from './markdown.ts';
@@ -73,7 +74,7 @@ export function Body({ t, kind, summary }: { summary?: string; t: Thought; kind:
         {agent && <span class="cd-g" role="img" aria-label={agentName(agent)}><Glyph agent={agent} size={14} /></span>}
         <span class="cd-p">{projectName(t.project_id)}</span>
         <time>{kind === 'run' ? elapsed(t.created) : when(t.updated)}</time>
-        {w && w.files + w.insertions + w.deletions > 0 && <Diffstat w={w} />}
+        {pending(t) ? <Status t={t} /> : w && w.files + w.insertions + w.deletions > 0 && <Diffstat w={w} />}
       </p>
     </div>
   );

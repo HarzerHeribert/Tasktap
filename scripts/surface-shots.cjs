@@ -163,6 +163,8 @@ async function main() {
       const pad = page.getByRole('tabpanel',{name:'Draw',exact:true});
       await btn('Agree in Looks on Project surface',pad).click();
       await pad.getByText('Agreed',{exact:true}).waitFor();
+      await page.locator('.side .srow').getByText('Draw Project surface', {exact:true}).waitFor();
+      await page.locator('.tab').getByText('Draw Project surface', {exact:true}).waitFor();
       const prompt = fs.readFileSync(path.join(folder,'drawing-request.txt'),'utf8');
       for (const term of ["a project's purpose",'Draw back','Waiting','The terminal keeps the keyboard','surface.ts'])
         assert.ok(prompt.includes(term),term);

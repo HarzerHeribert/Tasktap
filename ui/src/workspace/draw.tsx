@@ -132,13 +132,14 @@ export function Draw({ project }: { project: string }) {
         answers: [],
       };
       const text = [
+        'Draw back the sketch',
         'Draw back the scratch at ' + picture.file + ' on ' + (at ?? 'the part you propose') + '. ' + picture.sentence,
         !at
           ? 'Choose its part and post the draw-back there. If the part is new, propose it and wait for Take before posting. The original SVG follows.'
           : '',
         !at ? svg : '',
         'Original scratch file: ' + JSON.stringify(assetPath(project, picture.file)),
-        'Read the SVG paths, colour names and text labels.',
+        'Read the SVG paths, colour names and text labels. Draw your own clean shapes and connectors from what you understood. Never trace or reuse the input paths. Keep the person’s words. Interpret hand-drawn symbols such as a check mark, return arrow or question mark in words or redraw them cleanly. Give each tree node its own shape and put its meaning inside.',
         unnamed.length ? 'Make the first numbered point ask what the ' + unnamed[0] + ' colour stands for. Ask about each unnamed colour.' : '',
         drawingInstructions(at, pointExample),
       ]

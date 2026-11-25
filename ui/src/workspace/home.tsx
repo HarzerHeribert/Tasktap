@@ -245,7 +245,7 @@ export function Home() {
   const quiet = !needs && !h.running.length && !h.later.length && !h.results.length && !h.waiting.length && !(n?.usage.length || n?.kept_results || n?.discarded_results);
   return <div class="room" style={light.vars}>
     <Light load={needs ? 'asks' : h.running.length ? 'busy' : 'quiet'} />
-    <div class="home dashboard" id="main" tabIndex={-1} onKeyDown={nav} onScroll={unpeek}>
+    <div class={'home dashboard' + (quiet && folders.length <= 1 ? ' first-home' : '')} id="main" tabIndex={-1} onKeyDown={nav} onScroll={unpeek}>
       <div class="hx" style={{ '--pj': column(results) }}>
         <div class="cols"><div class="col">
           {!folders.length && <button type="button" class="first-action home-first" data-nav onClick={()=>open({kind:'open-workspace'})}><span>Open your first project</span><I n="plus"/></button>}

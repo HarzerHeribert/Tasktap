@@ -4,6 +4,14 @@
 .dashboard .cols{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable both-edges;padding:0 var(--sp1) var(--sp4)}
 .dashboard .hsec{margin-top:22px}
 .dashboard .hsec h3{height:auto}
+/* Board 06 leaves 78px beside the column at 1200px. As the room grows,
+   the existing window-centred column takes over, including during startup. */
+@media(min-width:800px){
+  .dashboard .hx{--at:max(min(78px,(100cqw - var(--cw)) / 2),var(--home-gutter),calc((100vw - var(--cw)) / 2 - (100vw - 100cqw)))}
+}
+.first-home .cols{padding-inline:0;scrollbar-gutter:auto}
+.first-home .col>:first-child{margin-top:22px}
+.first-home .hsec[aria-label=Projects] h3{grid-template-columns:0 auto 1fr}
 .dashboard .capture.raised{flex:none;width:min(100%,640px);margin:var(--sp2) auto var(--sp4)}
 .dashboard .home-projects,.dashboard .home-numbers{display:grid;gap:var(--sp3);margin-top:var(--sp2);grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
 .dashboard .home-numbers{grid-template-columns:repeat(auto-fit,minmax(min(100%,144px),1fr))}

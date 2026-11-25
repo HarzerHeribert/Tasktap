@@ -16,7 +16,7 @@ The old plan watcher made a directory just to observe it. The new check records 
 
 The local helper ran on a disposable archive of `aictl` at `ffd0438e84b4ad8f07e0b4a41ead613c9fdf72c1`. It found `README.md`, three recognised source files and the folders `bin/`, `examples/` and `swiftbar/`. An early draft called this macOS tool cross-platform. The revised request asks for a short user purpose and limits platform claims to the README. The captured result names macOS and proposes Installation, Service Management, Service Registration and User Interface. Every part names its evidence. The archive still matched its opening snapshot.
 
-Ollama’s first drawing labelled a two-condition fork as Flow. The revised drawing request distinguishes the drawing kind from the Flow tab and asks for a separate labelled edge to each child. The returned SVG is a decision tree. “All clear” leads to the green check and “Has marks” leads to the pink return arrow. [Actual Ollama drawing](../../output/rebuild/surface/draw-tree-ollama-after.png)
+Ollama’s first drawing labelled a two-condition fork as Flow. The revised drawing request distinguishes the drawing kind from the Flow tab and asks for a separate labelled edge to each child. The returned SVG kept “All clear” and “Has marks” on the person's original strokes. Package 14 verified that this was an echo. [Package 13 model output](../../output/rebuild/surface/draw-tree-ollama-echo-package-13.png)
 
 ## Turned
 

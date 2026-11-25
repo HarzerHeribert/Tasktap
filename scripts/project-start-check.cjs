@@ -109,6 +109,17 @@ async function main() {
     await page.waitForFunction(() => !document.querySelector('.project-page .changing'));
     await page.screenshot({ path: path.join(dest, name + '.png'), animations: 'disabled', scale: 'css' });
   };
+  const taskName = async name => {
+    for (const scope of ['.side .srow', '.tab']) {
+      const label = page.locator(scope).getByText(name, {exact:true}).first();
+      await label.waitFor();
+      assert.ok(await label.evaluate(el => el.scrollWidth <= el.clientWidth), name + ' fits ' + scope);
+    }
+  };
+  const homeBounds = async selector => {
+    const row = await page.locator(selector).boundingBox();
+    assert.deepEqual([row.x, row.y, row.width], [302, 60, 820]);
+  };
   const folder = (name) => {
     const dir = path.join(temp, name);
     fs.mkdirSync(dir);
@@ -160,6 +171,7 @@ async function main() {
       return;
     }
 
+    await homeBounds('.home-first');
     await shot('home-first-after');
     await enable();
     const empty = folder('Harbour clock'),
@@ -171,6 +183,7 @@ async function main() {
     await shot('start-empty-after');
     await page.evaluate(() => __ws.show('home'));
     await page.locator('.home-project').filter({ hasText: 'Harbour clock' }).waitFor();
+    await homeBounds('.hsec[aria-label=Projects]');
     await shot('home-one-empty-project-after');
     await page.locator('.home-project').click();
     await field.fill('Show the next tide for my favourite harbours.');
@@ -182,6 +195,7 @@ async function main() {
       (await rpc('plan.read', { project_id: id })).proposals.map((p) => p.author.agent),
       ['fixture', 'fixture'],
     );
+    await taskName('Draft the parts');
     await shot('start-empty-purpose-after');
     const code = codeFolder('Harbour stations'),
       before = snapshot(code);
@@ -196,6 +210,13 @@ async function main() {
     await proposals.nth(1).waitFor();
     assert.deepEqual(snapshot(code), before);
     assert.equal(calls.length, 0);
+
+    await taskName('Draft from folder');
+    await click('Take', proposals.filter({hasText:'Tide clock'}));
+    await page.locator('[data-part="part/tide-clock"]').click();
+    await click('Flow');
+    await page.getByRole('button', {name:'Add step'}).waitFor();
+    await shot('part-first-flow-after');
 
     const helper = codeFolder('Tide atlas'),
       original = snapshot(helper);
@@ -245,7 +266,7 @@ async function main() {
     ]) {
       await click(view);
       await page.getByRole('button', { name: action }).waitFor();
-      await shot('part-first-' + view.toLowerCase() + '-after');
+      if (view !== 'Flow') await shot('part-first-' + view.toLowerCase() + '-after');
       await click(action);
       await page.getByLabel('Name', { exact: true }).waitFor();
       await click('Cancel');
@@ -278,6 +299,7 @@ async function main() {
     await click('Draft project from sketch');
     await page.getByRole('tab', { name: 'Project', exact: true }).click();
     await proposals.nth(1).waitFor();
+    await taskName('Draft from sketch');
     const imported = folder('Cloned plan');
     fs.cpSync(path.join(helper, '.tasktap'), path.join(imported, '.tasktap'), { recursive: true });
     const saved = snapshot(imported);

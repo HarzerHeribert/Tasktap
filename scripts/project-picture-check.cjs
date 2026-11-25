@@ -9,6 +9,7 @@ const http = require('node:http');
 const { once } = require('node:events');
 const { chromium, webkit } = require('playwright');
 const { open, serve } = require('./motion-pages.cjs');
+const { checkTreeDrawing } = require('./check-tree-drawing.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const { planService } = require('./project-surface-check.cjs');
 const root = path.resolve(__dirname, '..');
@@ -136,7 +137,7 @@ function drawAgent(nested) {
     '<metadata id="tasktap-points">' + JSON.stringify(pts) + '</metadata>';
   fs.writeFileSync(job.file, '<svg xmlns="http://www.w3.org/2000/svg" data-kind="Decision tree" data-view="Flow" viewBox="0 0 640 330">' +
     metadata + '<g stroke-width="3" stroke-linejoin="round" fill="none"><path stroke="#bb9af7" d="M320 22l92 54-92 54-92-54z"/>' +
-    '<path stroke="#7fd3a0" d="M283 109L148 218m0-16v16l17-3"/><path stroke="#f08db4" d="M357 109l135 109m-17-3l17 3v-16"/>' +
+    '<path stroke="#7fd3a0" d="M283 109L148 229"/><path stroke="#7fd3a0" d="M148 213v16l17-3"/><path stroke="#f08db4" d="M357 109L492 229"/><path stroke="#f08db4" d="M475 226l17 3v-16"/>' +
     '<rect stroke="#7fd3a0" x="65" y="229" width="166" height="61" rx="9"/><rect stroke="#f08db4" x="409" y="229" width="166" height="61" rx="9"/></g>' +
     '<g font-family="system-ui" text-anchor="middle" font-size="23" fill="#eee"><text x="320" y="84">Review</text><text x="148" y="268">Build</text><text x="492" y="268">Draw again</text>' +
     '<text x="143" y="157" fill="#7fd3a0">All clear</text><text x="497" y="157" fill="#f08db4">Has marks</text></g></svg>');
@@ -308,11 +309,11 @@ async function main() {
     await page.waitForFunction(() => document.activeElement?.closest('.xterm'));
     let pub = 0;
     const observer = await core.connect((change) => {
-      const sets = change.sets.filter((s) => ['previews', 'terminals', 'sessions'].includes(s.c) && (s.put?.length || s.del?.length));
+      const sets = change.sets.filter((s) => ['previews', 'terminals', 'sessions', 'thoughts'].includes(s.c) && (s.put?.length || s.del?.length));
       if (sets.length && !page.isClosed())
         page.evaluate((c) => __fake.push(c), { t: 'change', rev: ++pub + 1000, sets }).catch(() => {});
     });
-    await observer('sub', { collections: ['previews', 'terminals', 'sessions'] });
+    await observer('sub', { collections: ['previews', 'terminals', 'sessions', 'thoughts'] });
     async function show(file, caption, at = 'part/core') {
       const job = path.join(dir, 'post.json');
       fs.writeFileSync(job + '.tmp', JSON.stringify({ file, caption, at }));
@@ -477,6 +478,16 @@ async function main() {
     assert.ok(radii.length >= 3, 'the test theme supplies several radii');
     assert.deepEqual(radii, [...radii].sort((a,b) => a-b));
     await shot(page, 'look');
+    if (await themeButton.getAttribute('aria-expanded') !== 'true') await themeButton.click();
+    await themeRow.getByRole('button', {name:'Change',exact:true}).waitFor();
+    await expandedLook.locator('.look-gallery img').evaluateAll(images => Promise.all(images.map(img => img.decode())));
+    await page.waitForFunction(() => !document.querySelector('.look-theme-column .changing'));
+    await page.locator('.project-page').evaluate(el => el.scrollTo(0,0));
+    const keys = await themeRow.locator('.plan-actions').boundingBox();
+    const composer = await page.locator('.project-composer').boundingBox();
+    assert.ok(keys.y + keys.height <= composer.y, 'All named look actions fit above the Composer');
+    assert.deepEqual(await themeRow.locator('.plan-actions button').allTextContents(), ['Point','Change','Decide','Try','Agree']);
+    await shot(page, 'look-named-after');
     const output = process.argv.indexOf('--pictures');
     await require('./surface-end.cjs')(page, output < 0 ? null : process.argv[output + 1], 'look',
       page.locator('.project-page:visible button:visible').last());
@@ -614,38 +625,34 @@ async function main() {
     assert.match(prompt, /tasktap project show <your-new-file.svg>/);
     const sketch = /scratch at (\S+) on/.exec(prompt)[1];
     assert.match(fs.readFileSync(path.join(dir, sketch), 'utf8'), /Unnamed violet colour/);
+    assert.equal(prompt.split('\n')[0], 'Draw back the sketch');
+    const svg = fs.readFileSync(path.join(dir, sketch), 'utf8');
+    const echo = svg.replace('<svg ', '<svg data-kind="Decision tree" data-view="Flow" ');
+    await assert.rejects(checkTreeDrawing(browser, svg, echo), /echoes an input path/);
     if (process.argv.includes('--ollama-tree')) {
       const endpoint = (process.env.TASKTAP_TEST_OLLAMA || 'http://127.0.0.1:11434/v1').replace(/\/$/,'');
-      const svg = fs.readFileSync(path.join(dir,sketch),'utf8');
       const response = await fetch(endpoint+'/chat/completions', {
         method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({model:'qwen3-coder:30b',temperature:0,stream:false,messages:[
           {role:'system',content:'Your transport here is HTTP. The scratch file is supplied inline. Return your clean SVG directly in the answer in place of posting the file.'},
           {role:'user',content:prompt+'\n'+svg}]}),
-      }).catch(error => { console.log('Local tree check unavailable at '+endpoint+': '+error.cause?.message); return null; });
-      if (response) {
-        assert.ok(response.ok, 'Ollama returned HTTP ' + response.status);
-        const answer=(await response.json()).choices[0].message.content.match(/<svg\b[\s\S]*?<\/svg>/)?.[0];
-        assert.ok(answer,'The local model returned an SVG');
-        const tree=await page.evaluate(source=>{
-          const xml=new DOMParser().parseFromString(source,'image/svg+xml');
-          return {kind:xml.documentElement.getAttribute('data-kind'), view:xml.documentElement.getAttribute('data-view'),
-            labels:[...xml.querySelectorAll('text')].map(t=>t.textContent), edges:xml.querySelectorAll('path,line,polyline').length};
-        },answer);
-        assert.match(tree.kind,/tree/i); assert.match(tree.view,/flow/i);
-        assert.ok(tree.edges>=2 && ['All clear','Has marks'].every(l=>tree.labels.includes(l)));
-        const dest=process.argv.indexOf('--pictures');
-        if(dest>=0) {
-          const folder = process.argv[dest+1];
-          fs.mkdirSync(folder,{recursive:true});
-          fs.writeFileSync(path.join(folder,'ollama-tree.svg'),answer);
-          const display = await browser.newPage({viewport:{width:1200,height:760},deviceScaleFactor:1});
-          await display.setContent('<style>body{margin:0;background:#17181b;display:grid;place-items:center;height:100vh}img{width:94vw;height:92vh;object-fit:contain}</style><img alt="Returned drawing">');
-          await display.locator('img').evaluate(async (img, svg) => {img.src='data:image/svg+xml;base64,'+svg;await img.decode();},Buffer.from(answer).toString('base64'));
-          await display.screenshot({path:path.join(folder,'draw-tree-ollama-after.png')});
-          await display.close();
-        }
-        console.log('Ollama qwen3-coder:30b returned a decision tree with both conditions.');
+      });
+      assert.ok(response.ok, 'Ollama returned HTTP ' + response.status);
+      const content = (await response.json()).choices[0].message.content;
+      console.log('Ollama qwen3-coder:30b returned:\n' + content);
+      const answer = content.match(/<svg\b[\s\S]*?<\/svg>/)?.[0];
+      assert.ok(answer, 'The local model returned an SVG');
+      await checkTreeDrawing(browser, svg, answer);
+      const dest = process.argv.indexOf('--pictures');
+      if (dest >= 0) {
+        const folder = process.argv[dest+1];
+        fs.mkdirSync(folder,{recursive:true});
+        fs.writeFileSync(path.join(folder,'ollama-tree.svg'),answer);
+        const display = await browser.newPage({viewport:{width:1200,height:760},deviceScaleFactor:1});
+        await display.setContent('<style>body{margin:0;background:#17181b;display:grid;place-items:center;height:100vh}img{width:94vw;height:92vh;object-fit:contain}</style><img alt="Returned drawing">');
+        await display.locator('img').evaluate(async (img, svg) => {img.src='data:image/svg+xml;base64,'+svg;await img.decode();},Buffer.from(answer).toString('base64'));
+        await display.screenshot({path:path.join(folder,'draw-tree-ollama-after.png')});
+        await display.close();
       }
     }
     const panel = page
@@ -656,6 +663,14 @@ async function main() {
     assert.equal(await panel.locator('xpath=ancestor::section[@data-pane]').getAttribute('data-pane'),requestedPane);
     assert.ok(core.calls.some((c) => c.name === 'thought.capture' && c.args.agent === 'fixture' && c.args.text === prompt));
     await panel.locator('.picture-image img').waitFor();
+    await page.locator('.side .srow').getByText('Draw back the sketch', {exact:true}).waitFor();
+    await page.locator('.tab').getByText('Draw back the sketch', {exact:true}).waitFor();
+    const clean = fs.readFileSync(path.join(dir, await panel.getAttribute('data-picture')), 'utf8');
+    await checkTreeDrawing(browser, svg, clean);
+    const swapped = clean.replace('>All clear<', '>temporary<').replace('>Has marks<', '>All clear<').replace('>temporary<', '>Has marks<');
+    await assert.rejects(checkTreeDrawing(browser, svg, swapped), /Each condition/);
+    const disconnected = clean.replace(/<path stroke="#f08db4"[^>]+\/>/, '');
+    await assert.rejects(checkTreeDrawing(browser, svg, disconnected), /Each condition/);
     const bounds = await panel.locator('.picture-image img').boundingBox();
     assert.ok(bounds.width > 160 && bounds.height > 60, 'the viewBox-only drawing has room beside the terminal');
     await page.locator('.scratch-head').getByRole('button', {name:'New sketch'}).waitFor();

@@ -54,7 +54,14 @@ async function main() {
     page = await open(browser,{label:'workspace',records,url:web.url,query:'?project='+id+'&tab=project',projectFixture:await core.connect()});
     const button = (name) => page.getByRole('button',{name,exact:true});
     await page.evaluate(() => { window.__ws.menu.dry = true; });
+    const checkAgentTask = async (key, title) => {
+      await button(key).click();
+      // The browser bridge records this capture without starting a CLI.
+      await page.getByRole('menuitemradio', {name:'Codex', exact:true}).click();
+      await page.waitForFunction(title => window.__fake.sent?.text.split('\n')[0] === title, title);
+    };
     await button('Map code').click();
+    await checkAgentTask('Map with agent', 'Map code to parts');
     await button('Use Core').click();
     await page.getByRole('region',{name:'No part yet',exact:true}).waitFor({state:'detached'});
     await page.locator('[data-part="part/core"]').click();
@@ -65,6 +72,7 @@ async function main() {
     await page.getByText('pub const HOURS: usize = 24;', {exact:true}).waitFor();
     const live = process.env.TASKTAP_TEST_OLLAMA;
     if (live) await core.rpc('own_model.set',{address:live,model:process.env.TASKTAP_TEST_MODEL,key:null});
+    await checkAgentTask('Reconcile', 'Reconcile Core');
     await button('Reconcile').click();
     await page.getByRole('menuitemradio',{name:'Helper',exact:true}).click();
     const proposal=page.locator('.plan-proposal');

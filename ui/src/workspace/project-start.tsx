@@ -13,6 +13,7 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: st
   const agent = chosen().a?.id;
   if (!agent) throw Error('Choose an agent in the Composer to draft the parts.');
   const text = [
+    purpose ? 'Draft the parts' : sketch ? 'Draft from sketch' : 'Draft from folder',
     purpose
       ? 'The person gave this purpose: ' + purpose
       : (sketch ? 'Read the sketch and caption.' : 'Read the README and source folders.') +

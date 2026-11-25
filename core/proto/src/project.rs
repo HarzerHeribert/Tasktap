@@ -262,6 +262,12 @@ pub enum PlanHook {
         cwd: Option<String>,
         writes: Vec<String>,
     },
+    /// A completed tool has a definite outcome even when several tools ran in parallel.
+    Wrote {
+        cwd: Option<String>,
+        writes: Vec<String>,
+        failed: bool,
+    },
     Stop,
 }
 

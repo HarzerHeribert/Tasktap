@@ -281,7 +281,7 @@ pub fn changes(cx: &mut Cx, _: Empty) -> Result<PlanChanges, Error> {
 }
 
 /// Follow links in existing directories while retaining missing children of a new file.
-fn resolved(path: &Path) -> PathBuf {
+pub(crate) fn resolved(path: &Path) -> PathBuf {
     let mut result = PathBuf::new();
     for part in path.components() {
         match part {
@@ -403,9 +403,26 @@ fn departure(core: &mut Core, id: SessionId) -> Option<String> {
 }
 
 pub fn result_note(core: &mut Core, id: SessionId) -> Option<String> {
-    different(core.plan_runs.shown.get_mut(&id)?, false)
+    let picture = core
+        .plan_runs
+        .shown
+        .get_mut(&id)
+        .and_then(|shown| different(shown, false));
+    let code = effects::read(core, |tx| tx.session(id))
+        .ok()
+        .flatten()
+        .and_then(|s| {
+            crate::registry::observe(core, &s, &PlanHook::Stop)
+                .ok()
+                .flatten()
+        });
+    match (picture, code) {
+        (Some(a), Some(b)) => Some(format!("{a}\n\n{b}")),
+        (a, b) => a.or(b),
+    }
 }
 
 pub fn finished(core: &mut Core, id: SessionId) {
+    core.registry.end_turn(id);
     core.plan_runs.shown.remove(&id);
 }

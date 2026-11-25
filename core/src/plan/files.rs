@@ -14,9 +14,7 @@ pub(super) fn write_err(e: impl std::fmt::Display) -> Error {
     Error::new(Code::Failed, format!("Cannot write the plan: {e}"))
 }
 
-// A plan file can name a project file. No file it names can take an operation
-// through a link outside the project (including a link in a parent directory).
-pub(crate) fn path(root: &Path, rel: &str) -> Result<PathBuf, Error> {
+pub(crate) fn valid_relative(rel: &str) -> Result<(), Error> {
     if rel.is_empty()
         || rel.contains(['\\', '\0'])
         || rel
@@ -25,6 +23,13 @@ pub(crate) fn path(root: &Path, rel: &str) -> Result<PathBuf, Error> {
     {
         return Err(invalid(format!("Invalid project path {rel}.")));
     }
+    Ok(())
+}
+
+// A plan file can name a project file. No file it names can take an operation
+// through a link outside the project (including a link in a parent directory).
+pub(crate) fn path(root: &Path, rel: &str) -> Result<PathBuf, Error> {
+    valid_relative(rel)?;
     let mut path = root.to_path_buf();
     for part in rel.split('/') {
         path.push(part);

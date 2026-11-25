@@ -123,17 +123,58 @@ pub(super) fn git_project(root: &Path) -> bool {
 }
 fn git(root: &Path) -> Command {
     let mut cmd = Command::new("git");
-    cmd.current_dir(root)
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .arg("--literal-pathspecs");
+    cmd.current_dir(root).env("GIT_OPTIONAL_LOCKS", "0");
     cmd
 }
 pub(super) fn ignored(root: &Path, path: &str) -> bool {
     git_project(root)
         && git(root)
-            .args(["check-ignore", "-q", "--", path])
+            .args(["check-ignore", "-q", "--", &format!("./{path}")])
             .status()
             .is_ok_and(|s| s.success())
+}
+// One Git query covers a whole patch, including paths that have not been created yet.
+pub(super) fn ignored_set(
+    root: &Path,
+    paths: &BTreeSet<String>,
+) -> Result<BTreeSet<String>, Error> {
+    use std::{io::Write, process::Stdio};
+    if paths.is_empty() || !git_project(root) {
+        return Ok(BTreeSet::new());
+    }
+    let mut child = git(root)
+        .args(["check-ignore", "-z", "--stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(failed)?;
+    let mut input = child.stdin.take().unwrap();
+    let output = std::thread::scope(|scope| {
+        let send = scope.spawn(move || {
+            for path in paths {
+                input.write_all(b"./")?;
+                input.write_all(path.as_bytes())?;
+                input.write_all(&[0])?;
+            }
+            Ok::<_, std::io::Error>(())
+        });
+        let output = child.wait_with_output().map_err(failed)?;
+        send.join()
+            .map_err(|_| failed("Git input ended."))?
+            .map_err(failed)?;
+        Ok(output)
+    })?;
+    if !matches!(output.status.code(), Some(0 | 1)) {
+        return Err(failed(String::from_utf8_lossy(&output.stderr)));
+    }
+    Ok(output
+        .stdout
+        .split(|b| *b == 0)
+        .filter_map(|p| std::str::from_utf8(p).ok())
+        .filter_map(|p| p.strip_prefix("./"))
+        .map(str::to_owned)
+        .collect())
 }
 pub(super) fn files(root: &Path) -> Result<BTreeSet<String>, Error> {
     let mut out = BTreeSet::new();
@@ -183,4 +224,28 @@ pub(super) fn files(root: &Path) -> Result<BTreeSet<String>, Error> {
         }
     }
     Ok(out)
+}
+
+// Label the diff with its Git base. A plan's agreement need not coincide with HEAD.
+pub(super) fn worktree_diff(root: &Path, path: &str) -> Option<String> {
+    if !git_project(root) {
+        return None;
+    }
+    let output = git(root)
+        .arg("--literal-pathspecs")
+        .args([
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "HEAD",
+            "--",
+            path,
+        ])
+        .output()
+        .ok()?;
+    if !output.status.success() || output.stdout.is_empty() || output.stdout.len() > 16000 {
+        return None;
+    }
+    String::from_utf8(output.stdout).ok()
 }

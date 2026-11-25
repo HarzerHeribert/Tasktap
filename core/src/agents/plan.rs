@@ -63,6 +63,35 @@ fn paths(tool: &str, input: &Value) -> Vec<String> {
     }
 }
 
+// Both ends of the tool use the same path and working-directory decoding.
+fn destinations(agent: &str, p: &Value) -> Option<(Option<String>, Vec<String>)> {
+    let writes: Vec<String> = match agent {
+        "opencode" => p["paths"]
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_str)
+            .map(String::from)
+            .collect(),
+        "copilot" => {
+            let input = &p["toolArgs"];
+            let decoded = input.as_str().and_then(|s| serde_json::from_str(s).ok());
+            paths(p["toolName"].as_str()?, decoded.as_ref().unwrap_or(input))
+        }
+        "pi" => paths(p["tool"].as_str()?, &p["input"]),
+        _ => paths(p["tool_name"].as_str()?, &p["tool_input"]),
+    };
+    let mut cwd = p["cwd"]
+        .as_str()
+        .or_else(|| p["working_dir"].as_str())
+        .map(std::path::PathBuf::from);
+    // A shell tool can run its patch from a subfolder of the session.
+    if let Some(dir) = p["tool_input"]["workdir"].as_str() {
+        cwd = Some(cwd.unwrap_or_default().join(dir));
+    }
+    let cwd = cwd.map(|dir| dir.to_string_lossy().into_owned());
+    Some((cwd, writes))
+}
+
 pub fn boundary(agent: &str, args: &[String], payload: &[u8]) -> Option<Boundary> {
     let p: Value = serde_json::from_slice(payload).ok()?;
     let name = match agent {
@@ -80,44 +109,29 @@ pub fn boundary(agent: &str, args: &[String], payload: &[u8]) -> Option<Boundary
     let child = p["agent_id"].is_string() || p["parent_tool_call_id"].is_string();
     let hook = match name {
         "SessionStart" | "sessionStart" | "ready" if !child && agent != "goose" => PlanHook::Start,
+        "PostToolUse" | "postToolUse" | "PostToolUseFailure" | "tool_result" if !child => {
+            let (cwd, writes) = destinations(agent, &p).unwrap_or_default();
+            if writes.is_empty() {
+                PlanHook::Prompt
+            } else {
+                PlanHook::Wrote {
+                    cwd,
+                    writes,
+                    failed: name == "PostToolUseFailure" || p["isError"] == true,
+                }
+            }
+        }
         "TurnStart"
         | "UserPromptSubmit"
         | "userPromptSubmitted"
         | "before_agent_start"
         | "plan.context"
-        | "postToolUse"
             if !child && agent != "goose" =>
         {
             PlanHook::Prompt
         }
-        "PostToolUse" if !child && matches!(agent, "claude" | "codex" | "qwen" | "droid") => {
-            PlanHook::Prompt
-        }
         "PreToolUse" | "preToolUse" | "tool_call" | "plan.write" => {
-            let writes = match agent {
-                "opencode" => p["paths"]
-                    .as_array()?
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(String::from)
-                    .collect(),
-                "copilot" => {
-                    let input = &p["toolArgs"];
-                    let decoded = input.as_str().and_then(|s| serde_json::from_str(s).ok());
-                    paths(p["toolName"].as_str()?, decoded.as_ref().unwrap_or(input))
-                }
-                "pi" => paths(p["tool"].as_str()?, &p["input"]),
-                _ => paths(p["tool_name"].as_str()?, &p["tool_input"]),
-            };
-            let mut cwd = p["cwd"]
-                .as_str()
-                .or_else(|| p["working_dir"].as_str())
-                .map(std::path::PathBuf::from);
-            // A shell tool can run its patch from a subfolder of the session.
-            if let Some(dir) = p["tool_input"]["workdir"].as_str() {
-                cwd = Some(cwd.unwrap_or_default().join(dir));
-            }
-            let cwd = cwd.map(|dir| dir.to_string_lossy().into_owned());
+            let (cwd, writes) = destinations(agent, &p)?;
             if child || matches!(agent, "cursor-agent" | "opencode" | "copilot") {
                 if writes.is_empty() {
                     return None;

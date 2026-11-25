@@ -121,8 +121,9 @@ export function RegistryRows({registry, page, part, changes = false}: {registry:
   const pickPart = (e: MouseEvent, code: CodePiece) => popup(e, parts.map(p => ({text:p.name, do:() => void map(code,p.key)})), e.currentTarget as Element);
   const pickAgent = (e: MouseEvent, at?: string) => {
     const changed = outside.filter(r => owner(r) === at);
+    const folder = JSON.stringify(records.projects.get(project)?.folder);
     const prompt = at
-      ? 'Reconcile the plan element ' + JSON.stringify(at) + ' with the current code in ' + changed.map(r => name(r.code)).join(', ') + '. Read the plan and the changed code. Propose the revised text with tasktap project propose change <element> --says <sentence>.'
+      ? 'Reconcile the plan element ' + JSON.stringify(at) + ' with the current code in ' + changed.map(r => name(r.code)).join(', ') + '. Read the plan, the current source in the main project folder ' + folder + ' and its uncommitted changes. Propose the revised text with tasktap project propose change <element> --says <sentence>.'
       : 'Read the project plan and run tasktap project unmapped. Map these files to their elements with tasktap project map <path> --at <element>. Map a shared folder with a trailing slash.';
     const start = (agent: string, local?: ReturnType<typeof localChoice>) => act('agent', () => call('thought.capture', {id:uuid7(), project_id:project, source:'typed', strokes:[], text:prompt, agent, ...local}));
     const items: Item[] = [];
@@ -132,7 +133,7 @@ export function RegistryRows({registry, page, part, changes = false}: {registry:
     })});
     for (const agent of records.agents.values()) {
       if (!runs(agent)) continue;
-      if (!at || agent.id !== 'claude') items.push({text:agentName(agent.id), do:() => void start(agent.id)});
+      if (agent.id !== 'claude') items.push({text:agentName(agent.id), do:() => void start(agent.id)});
       const local = localChoice(agent.id);
       if (local) items.push({text:agentName(agent.id) + ' on ' + local.model, do:() => void start(agent.id,local)});
     }

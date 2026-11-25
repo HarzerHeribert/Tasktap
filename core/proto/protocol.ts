@@ -1536,7 +1536,7 @@ text: string, body: ElementBody, pictures: Array<PlanPicture>, };
 /**
  * What an answering hook observed. The caller's token identifies the run and project.
  */
-export type PlanHook = { "kind": "start" } | { "kind": "prompt" } | { "kind": "check_write", cwd: string | null, writes: Array<string>, } | { "kind": "tool", cwd: string | null, writes: Array<string>, } | { "kind": "stop" };
+export type PlanHook = { "kind": "start" } | { "kind": "prompt" } | { "kind": "check_write", cwd: string | null, writes: Array<string>, } | { "kind": "tool", cwd: string | null, writes: Array<string>, } | { "kind": "wrote", cwd: string | null, writes: Array<string>, failed: boolean, } | { "kind": "stop" };
 
 export type PlanHookAnswer = { context: string | null, refuse: string | null, };
 

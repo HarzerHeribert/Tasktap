@@ -546,3 +546,76 @@ fn a_raster_picture_only_reaches_a_model_that_accepts_images() {
             .contains("data:image/png;base64,iVBORw==")
     );
 }
+
+#[test]
+fn a_held_stop_prints_the_helpers_likely_part_beside_its_file() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    use tasktap_proto::{FixtureScript, Route};
+    let mut p = Placing::new("tt-registry-hint");
+    p.set_up(&p.server.address(), "tiny", None);
+    let root = p.data.0.join("app");
+    std::fs::create_dir_all(root.join(".tasktap/project")).unwrap();
+    std::fs::write(
+        root.join(".tasktap/project/parts.md"),
+        include_str!("../../.tasktap/project/parts.md"),
+    )
+    .unwrap();
+    let script = FixtureScript {
+        route: Route::Unknown,
+        refuse: None,
+        unrecordable: false,
+        pause: false,
+        agent: None,
+    };
+    p.w.ok::<call::FixtureScript>(&script);
+    let mut capture = typed(ThoughtId::mint(), "Add a new source file");
+    capture.project_id = Some(p.app);
+    capture.agent = Some("fixture".into());
+    p.w.ok::<call::ThoughtCapture>(&capture);
+    let log = p.w.ok::<call::FixtureScript>(&script);
+    let token = &log.launched.last().unwrap().token;
+    let mut agent = p._core.agent(token);
+    agent.ready();
+    agent.begin();
+    let hook = |payload: Value| {
+        let mut c = Command::new(common::EXE)
+            .args(["hook", "claude"])
+            .current_dir(&root)
+            .env("HOME", &p.data.0)
+            .env("USERPROFILE", &p.data.0)
+            .env("TASKTAP_SOCKET", p.data.0.join("core.sock"))
+            .env(
+                "TASKTAP_TOKEN",
+                serde_json::to_value(token).unwrap().as_str().unwrap(),
+            )
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        c.stdin
+            .take()
+            .unwrap()
+            .write_all(payload.to_string().as_bytes())
+            .unwrap();
+        let out = c.wait_with_output().unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let editor = |name: &str| json!({"hook_event_name":name,"tool_name":"Write","tool_use_id":"1","cwd":root,"tool_input":{"file_path":"clock.rs"}});
+    hook(editor("PreToolUse"));
+    std::fs::write(root.join("clock.rs"), "fn clock() {}").unwrap();
+    hook(editor("PostToolUse"));
+    let suggestion =
+        json!({"answer":[{"code":{"kind":"file","path":"clock.rs"},"part":"part/core"}]});
+    p.server.says(Reply::Says(suggestion.to_string()));
+    let out: Value = serde_json::from_str(&hook(json!({"hook_event_name":"Stop"}))).unwrap();
+    assert_eq!(out["decision"], "block");
+    assert!(
+        out["reason"]
+            .as_str()
+            .unwrap()
+            .contains("clock.rs (likely part/core)")
+    );
+    assert_eq!(p.server.asked().len(), 1);
+}

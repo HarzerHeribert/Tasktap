@@ -9,7 +9,7 @@ struct Token<'a> {
     end: usize,
 }
 
-fn tokens(text: &str, python: bool) -> Vec<Token<'_>> {
+fn tokens(text: &str, python: bool, rust: bool) -> Vec<Token<'_>> {
     let bytes = text.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -35,7 +35,7 @@ fn tokens(text: &str, python: bool) -> Vec<Token<'_>> {
         if c == b'"'
             || c == b'\x60'
             || c == b'\''
-                && (python
+                && (!rust
                     || !bytes.get(i).is_some_and(u8::is_ascii_alphabetic)
                     || bytes.get(i + 1) == Some(&b'\''))
         {
@@ -129,13 +129,16 @@ fn declaration(text: &str, ts: &[Token], index: usize, python: bool) -> Range<us
 
 pub(super) fn locate(text: &str, path: &str, name: &str) -> Result<Option<Range<usize>>, Error> {
     let python = path.ends_with(".py") || path.ends_with(".pyi");
-    let ts = tokens(text, python);
+    let ts = tokens(text, python, path.ends_with(".rs"));
     let parts: Vec<_> = name.split("::").flat_map(|p| p.split('.')).collect();
-    let mut scope = 0..text.len();
+    let mut scopes: Vec<Range<usize>> = Vec::new();
     for (depth, part) in parts.iter().enumerate() {
         let mut found = Vec::new();
         for (i, t) in ts.iter().enumerate() {
-            if t.word != *part || !scope.contains(&t.start) || i == 0 {
+            if t.word != *part
+                || (depth > 0 && !scopes.iter().any(|r| r.contains(&t.start)))
+                || i == 0
+            {
                 continue;
             }
             let prev = ts[i - 1].word;
@@ -164,9 +167,15 @@ pub(super) fn locate(text: &str, path: &str, name: &str) -> Result<Option<Range<
             {
                 continue;
             }
+            if depth + 1 == parts.len() && path.ends_with(".rs") && matches!(prev, "impl" | "for") {
+                continue;
+            }
             let method = !python
                 && ts.get(i + 1).is_some_and(|n| n.word == "(")
-                && !matches!(prev, "." | "=" | "return" | "(" | "," | "::")
+                && !matches!(
+                    prev,
+                    "." | "=" | "return" | "(" | "," | ":" | "if" | "while" | "match" | "!"
+                )
                 && {
                     let mut nesting = 0;
                     ts[i + 1..]
@@ -189,15 +198,15 @@ pub(super) fn locate(text: &str, path: &str, name: &str) -> Result<Option<Range<
                 found.push(declaration(text, &ts, i, python));
             }
         }
-        match &found[..] {
-            [] => return Ok(None),
-            [one] => scope = one.clone(),
-            _ => {
-                return Err(invalid(format!(
-                    "Several declarations match {name} in {path}."
-                )));
-            }
+        if found.is_empty() {
+            return Ok(None);
         }
+        scopes = found;
     }
-    Ok(Some(scope))
+    if scopes.len() != 1 {
+        return Err(invalid(format!(
+            "Several declarations match {name} in {path}."
+        )));
+    }
+    Ok(scopes.pop())
 }

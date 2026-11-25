@@ -93,3 +93,13 @@ The revision is a content identifier for the checked-out files, proposals, seals
 A live question has an `open/<uuid>` key. Its choices are `Answer:` lines. The existing question actions deliver the chosen text and save it in the pin’s body. An outside command can wait without a running agent session. Editing the pin’s body also supplies its answer. Removing a waiting pin withdraws the question.
 
 The two project switches are local settings. Switching off the plan in git writes a marked ignore rule inside `.tasktap/.gitignore`. Git continues tracking files already in its index until the person removes them from the index. Switching off `AGENTS.md` removes Tasktap’s marked block. A file containing only that block goes away. Tasktap preserves the surrounding text and the project’s root ignore file.
+
+## Code ownership
+
+`tasktap project unmapped` prints one project-relative path per line. `tasktap project map` takes that path, a folder ending in a slash, or a file with `--symbol <name>`. The element after `--at` can be a key or a unique heading. For example, `tasktap project map core/src/isolate.rs --symbol Git::fill --at Core` assigns the method. A worker places its source against the main plan. An outside command uses the same project lock.
+
+The nearest mapped folder supplies the default owner. A file can have its own owner, and an explicitly named declaration owns its portion of the file. A named declaration is located when read. Use an enclosing name to distinguish methods. A missing or ambiguous declaration cannot be newly mapped.
+
+`code.json` holds a list named `bindings`. Each binding has a wire-format `code` piece, its element key `at`, and `samples` keyed by project-relative path. Each sample records the digest at mapping and the digest at agreement, if one exists. A missing piece has the value `missing`. A folder records its files individually so the changed file is visible. The local database associates observed output digests with sessions and working copies.
+
+`tasktap project propose change <element> --says <sentence>` submits new text for an existing element. Its name, key, links and position stay with it. The person can review and take the proposal on Project.

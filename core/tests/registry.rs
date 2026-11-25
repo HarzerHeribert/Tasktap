@@ -245,5 +245,56 @@ fn git_ignores_stay_out_and_tasktaps_own_unmapped_sources_are_counted_without_wr
     assert_eq!(total, minimum as usize);
     assert!(!root.join(".tasktap/project/code.json").exists());
     let (_, _, mut agent) = s.launch("Read the plan");
+    pre(&mut agent, &["core/target/build.rs"]);
+    put(&root, "core/target/build.rs", "changed build output");
     assert_eq!(hook(&mut agent, PlanHook::Stop).refuse, None);
+    let rejected = s.w.refused::<call::RegistryMap>(&MapCode {
+        project_id: Some(s.project),
+        code: file("core/target/build.rs"),
+        at: "Core".into(),
+    });
+    assert!(rejected.to_string().contains("Git ignores"), "{rejected:?}");
+}
+
+#[test]
+fn interleaved_tools_keep_both_files_and_a_failed_write_does_not_claim_an_external_edit() {
+    let mut s = Scene::new("tt-registry-tools");
+    let root = s.data.0.join("app");
+    plan(&root);
+    put(&root, "same.rs", "// before");
+    map(&mut s, file("same.rs"), "Core");
+    let (_, _, mut agent) = s.launch("Parallel tools");
+    pre(&mut agent, &["one.rs"]);
+    pre(&mut agent, &["two.rs"]);
+    put(&root, "one.rs", "fn first() {}");
+    put(&root, "two.rs", "fn second() {}");
+    for path in ["two.rs", "one.rs"] {
+        hook(
+            &mut agent,
+            PlanHook::Wrote {
+                cwd: None,
+                writes: vec![path.into()],
+                failed: false,
+            },
+        );
+    }
+    pre(&mut agent, &["same.rs"]);
+    hook(
+        &mut agent,
+        PlanHook::Wrote {
+            cwd: None,
+            writes: vec!["same.rs".into()],
+            failed: true,
+        },
+    );
+    put(&root, "same.rs", "// saved by editor");
+    let held = hook(&mut agent, PlanHook::Stop).refuse.unwrap();
+    assert!(held.contains("one.rs") && held.contains("two.rs"));
+    assert!(
+        read(&mut s)
+            .entries
+            .iter()
+            .any(|r| r.code == file("same.rs")
+                && matches!(r.ownership, CodeOwnership::ChangedOutside { .. }))
+    );
 }

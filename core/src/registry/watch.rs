@@ -48,6 +48,14 @@ impl Registry {
         });
         let mut added = false;
         for path in wanted {
+            if path != root
+                && !relative(root, &path).is_some_and(|rel| plan::files::path(root, &rel).is_ok())
+            {
+                if w.paths.remove(&path).is_some() {
+                    let _ = w.watcher.unwatch(&path);
+                }
+                continue;
+            }
             let Ok(meta) = path.symlink_metadata() else {
                 w.paths.remove(&path);
                 continue;
@@ -102,6 +110,7 @@ impl Registry {
             }
         }
         self.pages.remove(&id);
+        self.hints.remove(&id);
     }
 }
 pub(crate) fn watch(cx: &mut Cx, a: WatchCode) -> Option<Control> {

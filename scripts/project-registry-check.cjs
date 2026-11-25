@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
+const { execFileSync } = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -77,6 +78,26 @@ async function main() {
     assert.match(fs.readFileSync(doc,'utf8'),live ? /24|twenty.four/i : /The core shows a 24-hour clock/);
     assert.equal(hints,1);
     assert.equal(reviews,live ? 0 : 1);
+    const own = path.join(temp,'Tasktap');
+    execFileSync('git',['clone','--quiet','--local','--no-hardlinks',root,own]);
+    const ownId = '01930000-0000-7000-8000-000000000007';
+    const options = await core.rpc('settings.models', {});
+    options.choices.helper = {kind:'off'};
+    await core.rpc('settings.models',{set:options.choices});
+    await core.rpc('project.add',{id:ownId,folder:own,name:'Tasktap'});
+    const next = scene('busy');
+    next.projects.push({...p,id:ownId,name:'Tasktap',folder:own});
+    const ownPage = await open(browser,{label:'workspace',records:next,url:web.url,query:'?project='+ownId+'&tab=project',projectFixture:await core.connect()});
+    const loose = ownPage.getByRole('region',{name:'No part yet',exact:true});
+    await loose.waitFor();
+    const count=Number(await loose.locator('header > span').innerText());
+    assert.ok(count > 200);
+    assert.equal((await core.rpc('registry.read',{project_id:ownId})).no_part_yet,count);
+    await ownPage.locator('[data-part="part/core"]').click();
+    await ownPage.getByRole('button',{name:'Packages',exact:true}).click();
+    await ownPage.getByText('The contract',{exact:true}).first().waitFor();
+    assert.ok(!fs.existsSync(path.join(own,'.tasktap/project/code.json')));
+    console.log('Tasktap opened with '+count+' unmapped sources. Its Core packages opened with mapping untouched.');
     console.log('Project counted the file, offered its likely part, showed the outside edit, and took the reconciliation proposal.');
   } catch (e) {
     console.error(await page?.locator('.project-page').allInnerTexts(),core.calls.slice(-12)); throw e;

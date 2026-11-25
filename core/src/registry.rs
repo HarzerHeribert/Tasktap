@@ -61,14 +61,30 @@ fn piece_key(code: &CodePiece) -> String {
 fn file(path: &str) -> CodePiece {
     CodePiece::File { path: path.into() }
 }
-fn checked(root: &Path, code: &CodePiece) -> Result<PathBuf, Error> {
+fn valid_code(code: &CodePiece) -> Result<(), Error> {
     let path = path_of(code).trim_end_matches('/');
     if inventory::reserved(path) {
         return Err(invalid(
             "Choose code outside Tasktap and Git's project data.",
         ));
     }
-    plan::files::path(root, path)
+    match code {
+        CodePiece::Folder { path: dir } if dir != &format!("{path}/") => {
+            return Err(invalid("A folder name ends in one slash."));
+        }
+        CodePiece::File { path: file } | CodePiece::Symbol { path: file, .. } if file != path => {
+            return Err(invalid("A file name cannot end in a slash."));
+        }
+        CodePiece::Symbol { name, .. } if name.trim().is_empty() => {
+            return Err(invalid("The declaration needs a name."));
+        }
+        _ => (),
+    }
+    plan::files::valid_relative(path)
+}
+fn checked(root: &Path, code: &CodePiece) -> Result<PathBuf, Error> {
+    valid_code(code)?;
+    plan::files::path(root, path_of(code).trim_end_matches('/'))
 }
 
 // A folder contributes a baseline per file. An exact file rule can override the
@@ -99,7 +115,19 @@ impl Book {
         };
         let mut unique = BTreeSet::new();
         for b in &book.bindings {
-            checked(root, &b.code)?;
+            valid_code(&b.code)?;
+            for sample in b.samples.keys() {
+                let within = match &b.code {
+                    CodePiece::Folder { path } => sample.starts_with(path),
+                    CodePiece::File { path } | CodePiece::Symbol { path, .. } => sample == path,
+                };
+                if !within {
+                    return Err(invalid(
+                        "A code fingerprint names a file outside its mapping.",
+                    ));
+                }
+                valid_code(&file(sample))?;
+            }
             if !unique.insert(piece_key(&b.code)) {
                 return Err(invalid("A code piece has two owners."));
             }
@@ -169,7 +197,7 @@ impl Book {
             return Ok(symbol::locate(&text, path, name)?
                 .map_or_else(|| MISSING.into(), |r| digest(text[r].as_bytes())));
         }
-        let mut residual = text.clone();
+        let mut residual = String::new();
         let mut spans = Vec::new();
         for s in self.symbols(path_of(code)) {
             if let CodePiece::Symbol { path, name } = s
@@ -179,9 +207,14 @@ impl Book {
             }
         }
         spans.sort_by_key(|r| r.start);
-        for r in spans.into_iter().rev() {
-            residual.replace_range(r, "")
+        let mut end = 0;
+        for span in spans {
+            if span.start >= end {
+                residual.push_str(&text[end..span.start]);
+            }
+            end = end.max(span.end);
         }
+        residual.push_str(&text[end..]);
         Ok(digest(residual.trim().as_bytes()))
     }
     fn capture(&mut self, root: &Path, key: &str, agree: bool) -> Result<(), Error> {
@@ -212,9 +245,17 @@ impl Book {
         }
         Ok(())
     }
-    fn assign(&mut self, root: &Path, code: CodePiece, at: String) -> Result<(), Error> {
-        let p = checked(root, &code)?;
-        if inventory::ignored(root, path_of(&code)) {
+    fn assign(
+        &mut self,
+        root: &Path,
+        source: &Path,
+        code: CodePiece,
+        at: String,
+    ) -> Result<(), Error> {
+        // Validate the declaration in the worker's copy, but compare the main
+        // folder with its own bytes until Keep brings the worker's code home.
+        let p = checked(source, &code)?;
+        if inventory::ignored(source, path_of(&code)) {
             return Err(invalid("Git ignores this code."));
         }
         match &code {
@@ -352,8 +393,27 @@ fn snapshot(root: &Path, credits: &Credits) -> Result<Vec<RegistryEntry>, Error>
                     last_session: None,
                 }
             } else {
-                let hash = book.stamp(root, &code)?;
                 let known = owner.samples.get(path_of(&code));
+                // A renamed, ambiguous or unreadable declaration affects its own row.
+                // Leave the rest of the project available to map and inspect.
+                let hash = match book.stamp(root, &code) {
+                    Ok(hash) => hash,
+                    Err(_) => {
+                        entries.push(RegistryEntry {
+                            code,
+                            ownership: CodeOwnership::ChangedOutside {
+                                at,
+                                agreed_hash: known.and_then(|s| s.agreed.clone()),
+                            },
+                        });
+                        continue;
+                    }
+                };
+                if hash == MISSING
+                    && known.is_some_and(|s| s.mapped == MISSING && s.agreed.is_none())
+                {
+                    continue;
+                }
                 let agreed_hash = known.and_then(|s| s.agreed.clone());
                 let last_session = credits.get(&(piece_key(&code), hash.clone())).copied();
                 if last_session.is_some()
@@ -369,15 +429,50 @@ fn snapshot(root: &Path, credits: &Credits) -> Result<Vec<RegistryEntry>, Error>
                 }
             }
         } else {
+            if matches!(code, CodePiece::File { .. })
+                && book.symbols(path_of(&code)).next().is_some()
+                && book.stamp(root, &code).is_ok_and(|h| h == digest(b""))
+            {
+                continue;
+            }
             CodeOwnership::NoPartYet
         };
         entries.push(RegistryEntry { code, ownership });
     }
+    let changed_folders: BTreeSet<_> = entries
+        .iter()
+        .filter(|r| matches!(r.ownership, CodeOwnership::ChangedOutside { .. }))
+        .filter_map(|r| {
+            let binding = book.owner(&r.code)?;
+            if let CodePiece::Folder { path } = &binding.code {
+                Some(path.clone())
+            } else {
+                None
+            }
+        })
+        .collect();
+    for row in &mut entries {
+        if let CodePiece::Folder { path } = &row.code
+            && changed_folders.contains(path)
+            && let CodeOwnership::WithPart {
+                at, agreed_hash, ..
+            } = &row.ownership
+        {
+            row.ownership = CodeOwnership::ChangedOutside {
+                at: at.clone(),
+                agreed_hash: agreed_hash.clone(),
+            };
+        }
+    }
     Ok(entries)
 }
 
+// The same open project can be visible in several windows. Share the model's
+// answer to identical loose-code input until the project closes.
+pub(crate) type HintCache = std::sync::Arc<std::sync::Mutex<HashMap<String, String>>>;
 #[derive(Default)]
 pub(crate) struct Registry {
+    pub(crate) hints: HashMap<ProjectId, HintCache>,
     pages: HashMap<ProjectId, (String, Vec<RegistryEntry>)>,
     runs: HashMap<SessionId, runs::Writes>,
     watches: HashMap<ProjectId, watch::Changes>,
@@ -385,6 +480,9 @@ pub(crate) struct Registry {
     packages: HashMap<SessionId, String>,
 }
 impl Registry {
+    pub(crate) fn end_turn(&mut self, id: SessionId) {
+        self.runs.remove(&id);
+    }
     pub fn forget(&mut self, id: SessionId) {
         self.runs.remove(&id);
         self.packages.remove(&id);
@@ -458,7 +556,7 @@ pub(crate) fn assign(
         let elements = p.elements();
         let e = plan::resolve(&elements, at)?;
         let mut book = Book::load(root)?;
-        book.assign(source, code, e.key.clone())?;
+        book.assign(root, source, code, e.key.clone())?;
         book.write(root)
     })
 }
@@ -470,11 +568,27 @@ pub(crate) fn map(cx: &mut Cx, a: MapCode) -> Option<Control> {
     let source = runs::source_for(cx, &p);
     calls::off_thread::<call::RegistryMap, _>(
         cx,
-        move || assign(Path::new(&p.folder), &source?, a.code, &a.at),
-        |_, r| r,
+        move || {
+            let root = Path::new(&p.folder);
+            let source = source?;
+            // An isolated mapping agent may be placing a file that exists only
+            // in the main checkout. A worker's own new source lives in its copy.
+            let path = checked(&source, &a.code)?;
+            let source = if path.exists() {
+                source.as_path()
+            } else {
+                root
+            };
+            assign(root, source, a.code, &a.at)
+        },
+        move |core, r| {
+            r?;
+            core.registry.signal(p.id);
+            Ok(())
+        },
     )
 }
-fn excerpt(root: &Path, code: &CodePiece) -> Result<CodeExcerpt, Error> {
+fn excerpt(root: &Path, code: &CodePiece, limit: usize) -> Result<CodeExcerpt, Error> {
     let path = checked(root, code)?;
     if inventory::ignored(root, path_of(code)) {
         return Err(invalid("Git ignores this code."));
@@ -510,12 +624,12 @@ fn excerpt(root: &Path, code: &CodePiece) -> Result<CodeExcerpt, Error> {
     };
     Ok(CodeExcerpt {
         first_line: 1 + text[..span.start].bytes().filter(|b| *b == b'\n').count() as u32,
-        text: text[span].chars().take(8000).collect(),
+        text: text[span].chars().take(limit).collect(),
     })
 }
 pub(crate) fn show(cx: &mut Cx, a: ShowCode) -> Option<Control> {
     let root = plan::project(cx, Some(a.project_id)).map(|p| PathBuf::from(p.folder));
-    calls::off_thread::<call::RegistryShow, _>(cx, move || excerpt(&root?, &a.code), |_, r| r)
+    calls::off_thread::<call::RegistryShow, _>(cx, move || excerpt(&root?, &a.code, 8000), |_, r| r)
 }
 
 // Re-read the reviewed source and revision before publishing the helper's proposal.
@@ -541,11 +655,20 @@ pub(crate) fn reconcile(cx: &mut Cx, a: ReconcileCode) -> Option<Control> {
                 let mut files = Vec::new();
                 let mut hashes = Vec::new();
                 for row in snapshot(&read_root, &changes)? {
+                    if matches!(row.code, CodePiece::Folder { .. }) {
+                        continue;
+                    }
                     if matches!(&row.ownership,CodeOwnership::ChangedOutside{at:owner,..} if owner==&at)
                     {
                         hashes.push((row.code.clone(), book.stamp(&read_root, &row.code)?));
-                        let source = excerpt(&read_root, &row.code)?;
-                        files.push(serde_json::json!({"code":row.code,"current":source.text}));
+                        let source = excerpt(&read_root, &row.code, 64001)?;
+                        let mut evidence =
+                            serde_json::json!({"code":row.code,"current":source.text});
+                        if let Some(diff) = inventory::worktree_diff(&read_root, path_of(&row.code))
+                        {
+                            evidence["changes_since_HEAD"] = diff.into();
+                        }
+                        files.push(evidence);
                     }
                 }
                 if files.is_empty() {
@@ -577,7 +700,14 @@ pub(crate) fn reconcile(cx: &mut Cx, a: ReconcileCode) -> Option<Control> {
                     }
                 }
                 let mut element = plan::resolve(&p.elements(), &a.at)?.clone();
-                element.text = plan::nonblank("sentence", &sentence)?.into();
+                let revised = plan::nonblank("sentence", &sentence)?;
+                if revised == element.text.trim() {
+                    return Err(invalid(format!(
+                        "The helper found no change to {}.",
+                        element.name
+                    )));
+                }
+                element.text = revised.into();
                 p.propose(
                     PlanEdit::Write {
                         element,

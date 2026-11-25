@@ -5,8 +5,9 @@ use crate::calls::Caller;
 
 #[derive(Default)]
 pub(super) struct Writes {
-    before: BTreeMap<String, (String, String)>,
-    changed: BTreeMap<String, CodePiece>,
+    source: PathBuf,
+    before: BTreeMap<String, (CodePiece, String)>,
+    changed: BTreeMap<String, (CodePiece, String)>,
     loose: Vec<CodePiece>,
 }
 fn source(core: &mut Core, s: &Session, p: &Project) -> Result<PathBuf, Error> {
@@ -34,6 +35,7 @@ pub(crate) fn observe(
         PlanHook::Tool { cwd, writes } | PlanHook::CheckWrite { cwd, writes } => {
             Some((cwd, writes))
         }
+        PlanHook::Wrote { cwd, writes, .. } => Some((cwd, writes)),
         _ => None,
     };
     if writes.is_none_or(|(_, w)| w.is_empty()) && !core.registry.runs.contains_key(&s.id) {
@@ -46,15 +48,44 @@ pub(crate) fn observe(
     };
     let root = Path::new(&p.folder);
     let src = source(core, s, &p)?.canonicalize().map_err(failed)?;
+    let mut paths = BTreeSet::new();
+    if let Some((cwd, writes)) = writes {
+        let base =
+            crate::plan_runs::resolved(&Path::new(&s.cwd).join(cwd.as_deref().unwrap_or("")));
+        for dest in writes {
+            let clean = crate::plan_runs::resolved(&base.join(dest));
+            if let Some(path) = relative(&src, &clean)
+                && !inventory::reserved(&path)
+                && !clean.is_dir()
+                && checked(&src, &file(&path)).is_ok()
+            {
+                paths.insert(path);
+            }
+        }
+    }
+    let completed = matches!(hook, PlanHook::Wrote { .. });
+    let failed_write = matches!(hook, PlanHook::Wrote { failed: true, .. });
     let mut book = Book::load(root)?;
     let mut state = core.registry.runs.remove(&s.id).unwrap_or_default();
+    state.source.clone_from(&src);
     let outcome = (|| {
         let mut changes = Vec::new();
-        for (key, (path, before)) in &state.before {
-            let code: CodePiece = serde_json::from_str(key).map_err(failed)?;
-            let after = book.stamp(&src, &code)?;
+        let mut finished = Vec::new();
+        for (key, (code, before)) in &state.before {
+            let named = paths.contains(path_of(code));
+            if completed && !named {
+                continue;
+            }
+            if completed && failed_write {
+                finished.push(key.clone());
+                continue;
+            }
+            let after = book.stamp(&src, code)?;
             if before != &after {
-                changes.push((key.clone(), after, code, path.clone(), before == MISSING));
+                changes.push((key.clone(), after, code.clone(), before.clone()));
+                finished.push(key.clone());
+            } else if completed || *hook == PlanHook::Stop {
+                finished.push(key.clone());
             }
         }
         if !changes.is_empty() {
@@ -65,60 +96,51 @@ pub(crate) fn observe(
                 }
                 Ok(())
             })?;
-            let package = core.registry.packages.get(&s.id).cloned();
-            for (key, _, code, _, new) in changes {
-                if new
-                    && book.owner(&code).is_none()
-                    && let Some(package) = &package
+            if let Some(package) = core.registry.packages.get(&s.id) {
+                let fresh = changes
+                    .iter()
+                    .filter(|(_, _, code, before)| before == MISSING && book.owner(code).is_none())
+                    .map(|(_, _, code, _)| code.clone())
+                    .collect::<Vec<_>>();
+                if !fresh.is_empty() {
+                    book = inherit(root, &src, package, &fresh)?;
+                }
+            }
+            for (key, after, code, before) in changes {
+                // Another session may already be poised to edit the same file.
+                // Its pending write now starts from the bytes this run produced.
+                for other in core
+                    .registry
+                    .runs
+                    .values_mut()
+                    .filter(|run| run.source == src)
                 {
-                    let plan = plan::Plan::load(root)?;
-                    if let Some(ElementBody::Package { part, .. }) = plan
-                        .elements()
-                        .iter()
-                        .find(|e| &e.key == package)
-                        .map(|e| &e.body)
-                    {
-                        assign(root, &src, code.clone(), part)?;
-                        book = Book::load(root)?;
+                    if let Some((_, prior)) = other.before.get_mut(&key) {
+                        prior.clone_from(&after);
                     }
                 }
-                state.changed.insert(key, code);
+                state.changed.entry(key).or_insert((code, before));
             }
             core.registry.signal(p.id);
         }
-        state.before.clear();
-        if let Some((cwd, writes)) = writes {
-            let base = Path::new(&s.cwd).join(cwd.as_deref().unwrap_or(""));
-            for dest in writes {
-                let absolute = base.join(dest);
-                // Resolve a new filename through its nearest existing parent. Skip links.
-                let absolute = absolute.components().collect::<PathBuf>();
-                let clean = if absolute.starts_with(&src) {
-                    absolute
-                } else if let Ok(tail) = absolute.strip_prefix(source(core, s, &p)?) {
-                    src.join(tail)
-                } else {
-                    continue;
-                };
-                let Some(path) = relative(&src, &clean) else {
-                    continue;
-                };
-                if inventory::reserved(&path)
-                    || checked(&src, &file(&path)).is_err()
-                    || clean.is_dir()
-                    || inventory::ignored(&src, &path)
+        for key in finished {
+            state.before.remove(&key);
+        }
+        if writes.is_some() && !completed {
+            let ignored = inventory::ignored_set(&src, &paths)?;
+            for path in paths.difference(&ignored) {
+                if !inventory::source_file(&src, path)
+                    && book.owner(&file(path)).is_none()
+                    && Path::new(path).extension().is_some()
                 {
                     continue;
                 }
-                if !inventory::source_file(&src, &path)
-                    && book.owner(&file(&path)).is_none()
-                    && Path::new(&path).extension().is_some()
-                {
-                    continue;
-                }
-                for piece in std::iter::once(file(&path)).chain(book.symbols(&path).cloned()) {
+                for piece in std::iter::once(file(path)).chain(book.symbols(path).cloned()) {
                     let hash = book.stamp(&src, &piece)?;
-                    state.before.insert(piece_key(&piece), (path.clone(), hash));
+                    state
+                        .before
+                        .entry(piece_key(&piece))
+                        .or_insert((piece, hash));
                 }
             }
         }
@@ -126,18 +148,30 @@ pub(crate) fn observe(
             return Ok(None);
         }
         let parts = plan::Plan::load(root)?.elements();
-        state.loose = state
+        let candidates = state
             .changed
             .values()
-            .filter(|c| {
+            .filter(|(c, _)| {
                 !book
                     .owner(c)
                     .is_some_and(|b| parts.iter().any(|e| e.key == b.at))
-                    && !inventory::ignored(&src, path_of(c))
+            })
+            .map(|(c, _)| path_of(c).to_owned())
+            .collect();
+        let ignored = inventory::ignored_set(&src, &candidates)?;
+        state.loose = state
+            .changed
+            .values()
+            .filter(|(c, before)| {
+                !book
+                    .owner(c)
+                    .is_some_and(|b| parts.iter().any(|e| e.key == b.at))
+                    && !ignored.contains(path_of(c))
                     && inventory::source_file(&src, path_of(c))
                     && src.join(path_of(c)).is_file()
+                    && book.stamp(&src, c).is_ok_and(|after| after != *before)
             })
-            .cloned()
+            .map(|(c, _)| c.clone())
             .collect();
         if state.loose.is_empty() {
             state.changed.clear();
@@ -157,6 +191,26 @@ pub(crate) fn observe(
         core.registry.runs.insert(s.id, state);
     }
     outcome
+}
+
+// All new files from a package share a lock and one portable update. The
+// existing owner is checked again inside the lock in case another worker mapped it.
+fn inherit(root: &Path, source: &Path, package: &str, fresh: &[CodePiece]) -> Result<Book, Error> {
+    plan::locked(root, |p| {
+        let mut book = Book::load(root)?;
+        let elements = p.elements();
+        if let Some(ElementBody::Package { part, .. }) =
+            elements.iter().find(|e| e.key == package).map(|e| &e.body)
+        {
+            for code in fresh {
+                if book.owner(code).is_none() && inventory::source_file(source, path_of(code)) {
+                    book.assign(root, source, code.clone(), part.clone())?;
+                }
+            }
+            book.write(root)?;
+        }
+        Ok(book)
+    })
 }
 
 pub(crate) fn suggest(cx: &mut Cx, _: Empty) -> Option<Control> {
@@ -181,4 +235,57 @@ pub(crate) fn suggest(cx: &mut Cx, _: Empty) -> Option<Control> {
             pieces,
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn worker_inherits_only_unowned_new_files_from_its_package() {
+        let tmp = std::env::temp_dir().join(format!(
+            "tasktap-registry-worker-{}",
+            ProposalId::mint().uuid()
+        ));
+        let root = tmp.join("main");
+        let source = tmp.join("worker");
+        fs::create_dir_all(root.join(".tasktap/project/packages")).unwrap();
+        fs::create_dir_all(&source).unwrap();
+        fs::write(
+            root.join(".tasktap/project/parts.md"),
+            include_str!("../../../.tasktap/project/parts.md"),
+        )
+        .unwrap();
+        fs::write(
+            root.join(".tasktap/project/packages/the-contract.md"),
+            include_str!("../../../.tasktap/project/packages/the-contract.md"),
+        )
+        .unwrap();
+        fs::write(source.join("new.rs"), "fn worker() {}").unwrap();
+        fs::write(source.join("window.rs"), "fn window() {}").unwrap();
+        assign(&root, &source, file("window.rs"), "Workspace window").unwrap();
+        let book = inherit(
+            &root,
+            &source,
+            "package/the-contract",
+            &[file("new.rs"), file("window.rs")],
+        )
+        .unwrap();
+        assert_eq!(book.owner(&file("new.rs")).unwrap().at, "part/core");
+        assert_eq!(
+            book.owner(&file("window.rs")).unwrap().at,
+            "part/workspace-window"
+        );
+        assert!(!root.join("new.rs").exists());
+        assert!(snapshot(&root, &Credits::new()).unwrap().is_empty());
+        let session = SessionId::mint();
+        let code = file("new.rs");
+        let credits = Credits::from([(
+            (piece_key(&code), book.stamp(&source, &code).unwrap()),
+            session,
+        )]);
+        fs::copy(source.join("new.rs"), root.join("new.rs")).unwrap();
+        assert!(snapshot(&root, &credits).unwrap().iter().any(|row|
+            row.code == code && matches!(&row.ownership, CodeOwnership::WithPart { at, last_session:Some(s), .. } if at == "part/core" && *s == session)));
+        fs::remove_dir_all(tmp).unwrap();
+    }
 }

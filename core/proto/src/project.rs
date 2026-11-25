@@ -179,12 +179,33 @@ pub struct PlacePicture {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DrawPicture {
+    pub project_id: ProjectId,
+    pub if_rev: Rev,
+    pub drawing: ProposalId,
+    pub at: String,
+    pub sentence: String,
+    /// The scratch pad exports one standalone SVG. It is always displayed as an image.
+    pub svg: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PlacedPicture {
     pub at: String,
     pub picture: PlanPicture,
     pub terminal: Option<TerminalId>,
     /// Present while the agent's picture is waiting for Take.
     pub proposal: Option<ProposalId>,
+}
+
+/// “The picture panel”: show the latest picture and keep the session amber
+/// while any of its picture proposals still awaits the person.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PicturePanel {
+    pub shown: PlacedPicture,
+    pub waiting: Vec<ProposalId>,
 }
 
 /// “Packages, send-off and results”: the outcome is the element's text.

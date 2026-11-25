@@ -22,6 +22,8 @@ import { STYLES, type Size, type StyleId } from './styles.ts';
 export type Look = { style: Exclude<StyleId, 'glyph' | 'mark'>; palette: PaletteId; hue: number; lumen: boolean };
 export type Options = {
   look: Look;
+  /** A picture plays its own audio without replacing the microphone of another view. */
+  source?: VoiceSource;
   state: MotionState;
   /** Selector of the elements whose words this view keeps clear: each line is cut out of the light, `pad` CSS pixels
    *  round it, and the light comes back over `feather` more. */
@@ -103,6 +105,7 @@ const pace = (f: (t: number) => number, t: number) => Math.abs(f(t + 0.01) - f(t
 /** The smallest view, in CSS pixels, that draws (View.shown). */
 const MIN: [number, number] = [400, 200];
 /** No voice: silence, as the shaders read it. */
+const quietHistory = new Float32Array(128 * 2 * 4);
 const SILENT = { level: 0, fast: 0, slow: 0, onset: 0, onsets: 0, bright: 0.4, vowel: 0, sib: 0, pitch: 0.4, activity: 0, quiet: 9, hoff: 0 };
 /** What the motion hears: a voice's measures, the two rows of texels its shaders read, and how it is moved on by
  *  the time that passed. The microphone's (voice.ts) is one, and so is the level of a dictation that records
@@ -437,7 +440,7 @@ export class View {
    *  listens, and while its own motion has any of its pace; idle, and a result or a failure once its moment is
    *  over, hold a still frame. */
   moves() {
-    const s = STATES.indexOf(this.o.state), v = voice ?? SILENT;
+    const s = STATES.indexOf(this.o.state), v = this.o.source ?? voice ?? SILENT;
     // Before anything else: this is where its next pulse begins.
     const pulse = this.beat(this.clock) < PULSE;
     if (this.o.pace === 'still') return false;
@@ -473,7 +476,7 @@ export class View {
     const now = this.clock;
     adv *= (this.o.tempo ?? 1) * this.go;
     const C = STYLES[this.o.look.style], P = lights(this.o.look.palette, this.o.look.hue), p = this.p, w = this.stW, r = reduced.matches;
-    const V = voice ?? SILENT;
+    const V = this.o.source ?? voice ?? SILENT;
     let lp = 0, amb = 0;
     for (let k = 0; k < 8; k++) {
       let x = 0;
@@ -826,6 +829,7 @@ function frame(at: number) {
   for (const v of shown) {
     // What the compositor carries needs no frame of the page's.
     if (v.carried(at, shown.length === 1)) continue;
+    v.o.source?.update(ms / 1000, reduced.matches);
     const m = v.pass(at, ms, gap);
     moving ||= m;
     // A view still and unchanged keeps the frame it has: the sidebar's glyphs turning do not redraw Home's chrome.
@@ -840,9 +844,15 @@ function frame(at: number) {
       if (main.canvas.width !== W || main.canvas.height !== H) [main.canvas.width, main.canvas.height] = [W!, H!];
       if (!host && main.canvas.parentElement) main.canvas.remove();
       let all = true;
-      for (const v of due) if (v !== host) all = v.draw(false, W!, H!) && all;
-      // The canvas is the host's own picture: drawn again whenever another view used it.
-      if (host) all = host.draw(true, W!, H!) && all;
+      const draw = (view: View, primary: boolean) => {
+        const source = view.o.source;
+        if (source) g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, 128, 2, g.RGBA, g.FLOAT, source.data);
+        const ready = view.draw(primary, W!, H!);
+        if (source) g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, 128, 2, g.RGBA, g.FLOAT, voice?.data ?? quietHistory);
+        return ready;
+      };
+      for (const v of due) if (v !== host) all = draw(v, false) && all;
+      if (host) all = draw(host, true) && all;
       stats.frames++;
       // A style still being built is drawn in the first frame after it is.
       moving ||= !all;

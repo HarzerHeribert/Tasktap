@@ -62,7 +62,7 @@ type Frame =                                   // kind 0: one JSON object
 
 Calls without a mark are built in Phase 1; (2) and (3) name the phase that added the rest; "not built" marks those no phase has added yet. The protocol crate's test checks this table against the call names in `core/proto/src/call.rs`. The rebuild contract registers typed handlers ahead of their packages. Those handlers answer valid calls with `failed` and the message “not built yet”.
 
-| Area | Core calls (98: 82 built, 1 contract only, 9 retired, 6 not built) |
+| Area | Core calls (100: 84 built, 1 contract only, 9 retired, 6 not built) |
 | --- | --- |
 | Records | `sub`, `put`, `delete`, `history` |
 | Thoughts | `thought.capture`, `thought.update`, `thought.start`, `thought.stop`, `thought.retry`, `thought.read`, `thought.settle` (3), `thought.changes` (3) |
@@ -70,7 +70,7 @@ Calls without a mark are built in Phase 1; (2) and (3) name the phase that added
 | Sessions | `session.event`, `session.adopt` (2), `session.resume` (not built) |
 | Terminals (2) | `terminal.open`, `terminal.resize`, `terminal.stop`, `terminal.runs` (what runs in a terminal, asked when it is closed, §9) |
 | Projects | `project.add`, `project.scan`, `project.close` (2) |
-| Project plan | `plan.folder`, `plan.read`, `plan.change`, `plan.propose`, `plan.amend`, `plan.draft`, `plan.take`, `plan.leave`, `plan.agree`, `plan.ask`, `picture.place`, `settings.project` |
+| Project plan | `plan.folder`, `plan.read`, `plan.change`, `plan.propose`, `plan.amend`, `plan.draft`, `plan.take`, `plan.leave`, `plan.agree`, `plan.ask`, `picture.place`, `picture.draw`, `picture.review`, `settings.project` |
 | Runs and Behaviour | `session.plan_hook`, `session.plan_changes`, `settings.behaviour` |
 | Models | `helper.draft`, `helper.part`, `helper.picture`, `helper.review`, `helper.result`, `settings.models`, `models.agents` |
 | Retired wire names | `look.add`, `projects.offer`, `projects.look`, `projects.find`, `route.guess`, `route.preview`, `route.terms`, `placings.count`, `placings.clear` |
@@ -98,6 +98,8 @@ The types in `core/proto/src/project.rs` and the request and reply pairs in `cor
 | `plan.change`, `plan.propose`, `plan.take`, `plan.leave`, `plan.agree` | The person's Change writes through at once. Try and agent edits create proposals. Take applies and seals a proposal. Leave drops it. Agree seals the named element. Compare the supplied revision to the current plan before mutating. A changed file breaks the seal, including a referenced picture changed in place. |
 | `plan.amend` | Reword the name and text of a pending write proposal at the supplied revision. Preserve its key, author, order, pictures and pending status. |
 | `plan.draft` | The window passes the answer to `helper.draft` with the revision of the empty plan that prompted it. Collect its purpose and parts as file-backed proposals by Helper in one revision. Refuse a stale revision. Take applies each proposal separately. |
+| `picture.review` | The device reads the placement that opened a preview. The same bytes may be proposed on several elements with different captions. The reply also identifies all proposals still waiting from this terminal. Ordinary previews return null. |
+| `picture.draw` | The device saves a captioned scratch SVG under its drawing ID on an existing element at the reviewed revision. |
 | `plan.ask`, `picture.place` | Resolve a CLI heading to a key before making the call. Pin and wait using the existing question/answer path. Place the picture's bytes and text together. For a session use its own terminal and create a proposal. For a device record its change immediately. Publish the existing preview row for that terminal and target so a window can display the placement without keyboard focus. |
 | `session.plan_hook` | A session token identifies the run. A start, prompt or tool boundary can return context. A structured write can return the plan-folder refusal. A stop can hold a changed result. A write-only check leaves context for the next hook the model can hear. An empty answer prints nothing. |
 | `session.plan_changes` | An answering hook receives its own terminal's pending batch. Queue accepted changes for every agent in that project, including workers. With an empty batch say nothing. Otherwise send each element's name, change and new sentence, followed once by “Follow the plan as changed. Give an opinion only when asked.” Use the same batch for an active terminal without an answering hook, or with the person's next message for a waiting session. |

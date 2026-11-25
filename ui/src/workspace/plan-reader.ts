@@ -1,6 +1,7 @@
 // “Plan and page”: render complete revisions from the file service. The visible project
 // and its tab mark share one outstanding read even when the person switches panes.
 import type { PlanEdit, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import { checkPictures } from './picture-marks.ts';
 import { CallError } from '../client.ts';
 import { call, redraw } from '../page.ts';
 
@@ -91,6 +92,7 @@ export class PlanReader {
           this.timer = window.setTimeout(() => { this.changing.clear(); redraw(); }, 800);
         }
         this.page = { ...first, items, proposals };
+        checkPictures(this.page, since === undefined);
         void this.offerDraft(this.page);
         redraw();
       }

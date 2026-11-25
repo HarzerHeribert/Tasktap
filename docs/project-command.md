@@ -112,3 +112,21 @@ The nearest mapped folder supplies the default owner. A file can have its own ow
 A session can run `tasktap package build <package-key> <agent>`. Sending off work in Behaviour determines whether the core declines, asks the person or starts the worker. A worker can pipe its build report to `tasktap package report`. The JSON fields are `built`, `learned`, `turned`, `waits`, `plan_changes` and `matches_picture`. Each turn has text and an optional undo edit. Package results also accept those four headings in the final answer.
 
 Use `tasktap message handoff <package-key> <text>`, `heads-up` or `claim` to post on a package. Use `tasktap message read <package-key>` to read its messages. Bring disagreements to the person under Waits.
+
+## Posting pictures
+
+Show a sketch as SVG, a self-contained component as HTML and CSS, a still as PNG, JPEG or WebP, and a recording as MP4 or GIF. A file ending in `.url` contains the running project's HTTP or HTTPS loopback address. A `.frag` or `.glsl` file is a complete WebGL 2 fragment shader. Declare `uniform float u_time` for elapsed seconds or `uniform vec2 u_resolution` for the canvas dimensions. Other active scalar float uniforms have sliders from zero to one. Audio accepts WAV, MP3, M4A, Ogg and FLAC where the system has a decoder. Text and ANSI terminal output, PDFs and the Mac's Quick Look thumbnails can also be shown.
+
+A draw-back is an SVG in the colours of the original scratch. To place numbered points, put a JSON array in an SVG metadata element with ID `tasktap-points`. Coordinates are percentages of the image. The number is the point's position in the array, starting at one. Use Misread, Made up or Left out. Give choices or an empty array for a written answer. Ask about any unnamed component first.
+
+```xml
+<metadata id="tasktap-points">[{"kind":"Misread","x":55,"y":30,"question":"What does the blue bar do?","answers":["Compose a task","Search"]}]</metadata>
+```
+
+A file ending in `.picture.json` can compare several panels in a single sealed asset. Use one of the kinds Before and after, States, Examples and Sizes and themes. A panel has a name and inline HTML, or a written input and output. An optional frame is window, menu, notch or banner. Native components arrive as captures. The plan seal covers the entire file, including its panels.
+
+```json
+{"kind":"Examples","panels":[{"name":"Rate service down","input":"Exchange €10","output":"Show the last available rate."}]}
+```
+
+Show a preview on `look/theme`, or place mood references on `look/mood` when that element exists. Look reads rules from the global look elements' text. A theme's Tokens line names its project-relative CSS source.

@@ -1,0 +1,522 @@
+// Package 5, “The picture panel”. The browser uses a real plan service and a
+// posting terminal and a second agent launched from the Composer. The browser
+// supplies its window, file transport and local model response.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const http = require('node:http');
+const { once } = require('node:events');
+const { chromium, webkit } = require('playwright');
+const { open, serve } = require('./motion-pages.cjs');
+const { scene } = require('./instrument-fixtures.cjs');
+const { planService } = require('./project-surface-check.cjs');
+const root = path.resolve(__dirname, '..');
+const delay = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+function assets(dir, address) {
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect x="10" y="10" width="140" height="80" fill="#927"/></svg>';
+  const mock = '<style>.sample{color:rgb(112, 191, 152)}</style><section class="sample">Component sample</section>';
+  fs.writeFileSync(path.join(dir, 'diagram.svg'), svg);
+  fs.writeFileSync(path.join(dir, 'key.html'), mock);
+  fs.writeFileSync(path.join(dir, 'live.url'), address + '/live');
+  fs.writeFileSync(
+    path.join(dir, 'wave.frag'),
+    '#version 300 es\nprecision mediump float; uniform float strength; uniform float u_time; out vec4 color; void main(){color=vec4(strength,0.3,abs(sin(u_time)),1.0);}',
+  );
+  fs.copyFileSync(path.join(root, 'site/assets/motion/phase.jpg'), path.join(dir, 'still.jpg'));
+  fs.copyFileSync(path.join(root, 'site/assets/motion/phase-mobile.mp4'), path.join(dir, 'motion.mp4'));
+  fs.copyFileSync(path.join(root, 'site/app/shots/chrome-mark.webp'), path.join(dir, 'chrome.webp'));
+  fs.writeFileSync(path.join(dir, 'pixel.gif'), Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'));
+  fs.writeFileSync(
+    path.join(dir, 'pixel.png'),
+    Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jh1sAAAAASUVORK5CYII=', 'base64'),
+  );
+  const samples = 16000;
+  const wav = Buffer.alloc(44 + 2 * samples);
+  wav.write('RIFF');
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i++) wav.writeInt16LE(Math.round(6000 * Math.sin(i / 4)), 44 + 2 * i);
+  fs.writeFileSync(path.join(dir, 'note.wav'), wav);
+  fs.writeFileSync(path.join(dir, 'terminal.log'), '\x1b[32mBuild passed\x1b[0m');
+  for (const [kind, names] of [
+    ['Before and after', ['Before', 'After']],
+    ['States', ['Empty', 'Loading', 'Failed', 'Full']],
+    ['Examples', ['Service down']],
+    ['Sizes and themes', ['Narrow dark', 'Wide light']],
+  ]) {
+    fs.writeFileSync(
+      path.join(dir, kind + '.picture.json'),
+      JSON.stringify({
+        kind,
+        panels: names.map((name) =>
+          kind === 'Examples' ? { name, input: 'Rate request', output: 'Unavailable' } : { name, html: mock, frame: 'window' },
+        ),
+      }),
+    );
+  }
+  fs.writeFileSync(
+    path.join(dir, 'sealed.html'),
+    mock +
+      `<img src="${address}/outside"><link rel="preload" href="${address}/outside" as="style"><style>.sample{background-image:url("${address}/outside")}</style><script>document.title="script ran"</script>`,
+  );
+}
+
+// This fixture runs inside the project terminal with the core's session token.
+function agent() {
+  const fs = require('node:fs'),
+    child = require('node:child_process');
+  setInterval(() => {
+    if (!fs.existsSync('post.json')) return;
+    const job = JSON.parse(fs.readFileSync('post.json', 'utf8'));
+    fs.unlinkSync('post.json');
+    const out = child.spawnSync(process.argv[2], ['project', 'show', job.file, '--at', job.at, '--says', job.caption], {
+      encoding: 'utf8',
+    });
+    fs.writeFileSync('posted.json', JSON.stringify({ status: out.status, text: out.stdout + out.stderr }));
+  }, 35);
+}
+
+// Like the repository's fixture-agent, this executable receives the real
+// startup brief and --hook executable in a temporary home. It answers Draw
+// itself and publishes its answer using its own session token.
+function drawAgent() {
+  const fs = require('node:fs'),
+    child = require('node:child_process');
+  const prompt = process.argv.at(-1);
+  if (prompt.startsWith('print:')) {
+    console.log(prompt.slice(6));
+    return;
+  }
+  const at = /Draw back the scratch at .+? on (part\/[\w-]+)\./.exec(prompt)?.[1];
+  const source = /^Original scratch file: (.+)$/m.exec(prompt)?.[1];
+  if (!at || !source) throw Error('The drawing request is missing its part or scratch.');
+  const job = { scratch: JSON.parse(source), file: 'draw-back.svg', at, caption: 'The purpose occupies the violet box.' };
+  if (job.scratch) {
+    const scratch = fs.readFileSync(job.scratch, 'utf8');
+    const ink = /<g stroke="([^"]+)"/.exec(scratch)[1];
+    const pts = [
+      { kind: 'Misread', x: 20, y: 30, question: 'What does the violet area show?', answers: ['Purpose', 'Parts'] },
+      { kind: 'Left out', x: 80, y: 60, question: 'Which label belongs here?', answers: [] },
+    ];
+    fs.writeFileSync(
+      job.file,
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><metadata id="tasktap-points">' +
+        JSON.stringify(pts) +
+        '</metadata><rect x="5" y="5" width="190" height="90" rx="5" fill="none" stroke="' +
+        ink +
+        '"/></svg>',
+    );
+  }
+  child.execFileSync(process.argv[process.argv.indexOf('--hook') + 1], [
+    'project',
+    'show',
+    job.file,
+    '--at',
+    at,
+    '--says',
+    job.caption,
+  ]);
+  process.stdin.resume();
+}
+
+async function main() {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-picture-'))),
+    dir = path.join(tmp, 'Project');
+  fs.mkdirSync(dir);
+  fs.cpSync(path.join(root, '.tasktap/project'), path.join(dir, '.tasktap/project'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'ui/src'), { recursive: true });
+  fs.copyFileSync(path.join(root, 'ui/src/tokens.css'), path.join(dir, 'ui/src/tokens.css'));
+  for (const file of ['story-place.webp', 'story-result.webp', 'chrome-mark.webp']) {
+    fs.mkdirSync(path.join(dir, 'site/app/shots'), { recursive: true });
+    fs.copyFileSync(path.join(root, 'site/app/shots', file), path.join(dir, 'site/app/shots', file));
+  }
+  fs.writeFileSync(path.join(dir, 'agent.cjs'), '(' + agent.toString() + ')()');
+  const blocked = [],
+    checked = [];
+  const local = http.createServer(async (req, res) => {
+    const u = new URL(req.url, 'http://fixture');
+    if (u.pathname === '/outside') {
+      blocked.push(req.url);
+      return res.end();
+    }
+    if (u.pathname === '/live') return res.end('<p>Live project</p>');
+    if (u.pathname.endsWith('/chat/completions')) {
+      let body = '';
+      for await (const bytes of req) body += bytes;
+      const input = JSON.parse(body).messages.at(-1).content;
+      const text = typeof input === 'string' ? input : JSON.stringify(input);
+      const at = /"at":"([^"]+)"/.exec(text)?.[1] ?? 'part/core';
+      checked.push(text);
+      res.setHeader('Content-Type', 'application/json');
+      return res.end(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  answer: text.includes('Conflicting caption')
+                    ? { at, text: 'The caption names a circle. The drawing shows a rectangle.' }
+                    : null,
+                }),
+              },
+            },
+          ],
+        }),
+      );
+    }
+    if (u.searchParams.has('media')) {
+      const file = fs.realpathSync(decodeURIComponent(u.pathname));
+      assert.ok(file.startsWith(dir + path.sep));
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Content-Type', file.endsWith('.wav') ? 'audio/wav' : 'video/mp4');
+      const size = fs.statSync(file).size;
+      const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+      const start = range ? Number(range[1]) : 0;
+      const end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Content-Length', end - start + 1);
+      if (range) {
+        res.statusCode = 206;
+        res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + size);
+      }
+      return fs.createReadStream(file, { start, end }).pipe(res);
+    }
+    return res.writeHead(404).end();
+  });
+  local.listen(0, '127.0.0.1');
+  await once(local, 'listening');
+  const address = 'http://127.0.0.1:' + local.address().port;
+  assets(dir, address);
+  const programs = path.join(tmp, 'agents');
+  fs.mkdirSync(programs);
+  fs.writeFileSync(path.join(programs, 'fixture-agent'), '#!' + process.execPath + '\n(' + drawAgent.toString() + ')()', {
+    mode: 0o755,
+  });
+  const core = await planService(tmp, programs),
+    server = await serve(path.join(root, 'ui/dist'));
+  let browser, page;
+  try {
+    const records = scene('busy'),
+      id = records.ids.projects.cuegrid,
+      terminal = records.terminals.find(
+        (t) =>
+          t.project_id === id &&
+          t.kind === 'agent' &&
+          t.state === 'running' &&
+          !records.sessions.some(
+            (s) => s.terminal_id === t.id && records.questions.some((q) => q.session_id === s.id && q.state === 'open'),
+          ),
+      ).id;
+    const project = records.projects.find((p) => p.id === id);
+    project.folder = dir;
+    project.name = 'Tasktap';
+    records.frames = address;
+    records.pictureFiles = true;
+    records.prefs.push({ id: 'own_model', rev: 1, value: { address: address + '/v1', model: 'fixture' } });
+    await core.rpc('project.add', { id, folder: dir });
+    await core.rpc('own_model.set', { address: address + '/v1', model: 'fixture', key: null });
+    await core.rpc('terminal.open', {
+      id: terminal,
+      cols: 80,
+      rows: 24,
+      credit: 0,
+      start: { project: id, argv: [process.execPath, path.join(dir, 'agent.cjs'), core.exe], title: 'Drawing fixture' },
+    });
+    const rpc = await core.connect();
+    const fixture = (name, args) => {
+      if (name !== 'fixture.file') return rpc(name, args);
+      const file = fs.realpathSync(args.path);
+      assert.ok(file.startsWith(dir + path.sep));
+      const ext = path.extname(file).slice(1),
+        bytes = fs.readFileSync(file);
+      return {
+        kind: { html: 'html', svg: 'svg', gif: 'gif', jpg: 'jpeg', webp: 'webp', png: 'png' }[ext] ?? 'text',
+        b64: bytes.toString('base64'),
+        stamp: require('node:crypto').createHash('sha256').update(bytes).digest('hex'),
+      };
+    };
+    browser = await (process.argv.includes('--webkit') ? webkit : chromium).launch();
+    page = await open(browser, {
+      label: 'workspace',
+      records,
+      url: server.url,
+      projectFixture: fixture,
+      viewport: { width: 1180, height: 760 },
+    });
+    page.setDefaultTimeout(9000);
+    await page.locator(`[data-workspace="${id}"] .name`).click();
+    await page.evaluate((t) => __ws.focusSession(t), terminal);
+    await page.waitForFunction(() => document.activeElement?.closest('.xterm'));
+    let pub = 0;
+    const observer = await core.connect((change) => {
+      const sets = change.sets.filter((s) => ['previews', 'terminals', 'sessions'].includes(s.c) && (s.put?.length || s.del?.length));
+      if (sets.length && !page.isClosed())
+        page.evaluate((c) => __fake.push(c), { t: 'change', rev: ++pub + 1000, sets }).catch(() => {});
+    });
+    await observer('sub', { collections: ['previews', 'terminals', 'sessions'] });
+    async function show(file, caption = file + ' in the plan.', at = 'part/core') {
+      const job = path.join(dir, 'post.json');
+      fs.writeFileSync(job + '.tmp', JSON.stringify({ file, caption, at }));
+      fs.renameSync(job + '.tmp', job);
+      const posted = path.join(dir, 'posted.json');
+      for (let i = 0; i < 120 && !fs.existsSync(posted); i++) await delay(50);
+      const out = JSON.parse(fs.readFileSync(posted, 'utf8'));
+      fs.unlinkSync(posted);
+      assert.equal(out.status, 0, out.text);
+      return page.locator('.picture-panel figure.rendered').first();
+    }
+    const keyboard = () => page.evaluate(() => document.activeElement === window.pictureKeyboard);
+    await page.evaluate(() => {
+      window.pictureKeyboard = document.activeElement;
+    });
+    for (const [file, kind] of [
+      ['diagram.svg', 'svg'],
+      ['key.html', 'html'],
+      ['still.jpg', 'jpeg'],
+      ['chrome.webp', 'webp'],
+      ['pixel.png', 'png'],
+      ['pixel.gif', 'gif'],
+      ['motion.mp4', 'video'],
+      ['live.url', 'local'],
+      ['wave.frag', 'shader'],
+      ['note.wav', 'audio'],
+      ['terminal.log', 'text'],
+      ...['Before and after', 'States', 'Examples', 'Sizes and themes'].map((k) => [k + '.picture.json', 'group']),
+    ]) {
+      const panel = await show(file);
+      await panel
+        .locator('figcaption')
+        .getByText(file + ' in the plan.', { exact: true })
+        .waitFor();
+      await page.waitForFunction((k) => document.querySelector('.picture-panel [data-format]')?.dataset.format === k, kind);
+      if (['svg', 'jpeg', 'webp', 'png', 'gif'].includes(kind))
+        await page.waitForFunction(() => document.querySelector('.picture-panel img')?.naturalWidth > 0);
+      if (kind === 'local') await page.frameLocator('.picture-panel iframe').getByText('Live project').waitFor();
+      if (kind === 'audio') {
+        await page.waitForFunction(() => document.querySelector('.picture-panel audio')?.duration > 0);
+        await panel.locator('audio').evaluate((audio) => {
+          audio.muted = true;
+          return audio.play();
+        });
+        await panel.locator('[data-style="slats"][data-state="listening"]').waitFor();
+      }
+      if (kind === 'video') await panel.locator('video').waitFor();
+      if (kind === 'shader') {
+        await panel.getByRole('slider').waitFor();
+        await panel.locator('output').getByText(/fps/).waitFor();
+      }
+      if (kind === 'group') await panel.getByRole('region', { name: file.replace('.picture.json', '') }).waitFor();
+      assert.ok(await keyboard(), file + ' kept the terminal keyboard');
+    }
+    const sealed = await show('sealed.html');
+    await sealed.frameLocator('iframe').getByText('Component sample').waitFor();
+    assert.equal(await sealed.locator('iframe').getAttribute('sandbox'), '');
+    assert.equal(await sealed.frameLocator('iframe').locator('script,link,[src^=http]').count(), 0);
+    assert.deepEqual(blocked, []);
+    await page.locator(`.tab[data-id="${terminal}"][title*="Picture waiting"]`).waitFor();
+    const marked = await show('diagram.svg', 'Conflicting caption names a circle.');
+    await marked
+      .getByRole('note')
+      .getByText(/rectangle/)
+      .waitFor();
+    const look = await show('key.html', 'The key uses the project colours.', 'look/theme');
+    await look.getByText('The key uses the project colours.').waitFor();
+    await page.evaluate(() => __ws.command('project-tab'));
+    const strip = page.getByRole('region', { name: 'Look', exact: true });
+    await strip.getByText('The key uses the project colours.').first().waitFor();
+    await strip
+      .getByRole('region', { name: 'Rules' })
+      .getByText(/Keep chrome/)
+      .waitFor();
+    await strip.locator('.token-colors i').first().waitFor();
+    assert.equal(
+      await strip
+        .locator('.token-colors i')
+        .first()
+        .evaluate((el) => getComputedStyle(el).backgroundColor),
+      'rgb(10, 10, 11)',
+    );
+    await page.evaluate(() => __ws.command('new-task'));
+    await page.evaluate(() => {
+      __speech.cap.agent = 'fixture';
+    });
+    await page.getByRole('button', { name: 'Draw', exact: true }).click();
+    const pad = page.getByLabel('Scratch pad'),
+      box = await pad.boundingBox();
+    await page.mouse.move(box.x + 90, box.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 160, box.y + 100, { steps: 6 });
+    await page.mouse.up();
+    await page.getByLabel('What the sketch shows').fill('The violet area contains the purpose.');
+    await page.getByRole('button', { name: 'Ask for a draw-back' }).click();
+    await page.waitForFunction(() => __fake.sent?.text.includes('tasktap-points'));
+    const prompt = await page.evaluate(() => __fake.sent.text);
+    assert.match(prompt, /first numbered point ask what the violet component means/);
+    const sketch = /scratch at (\S+) on/.exec(prompt)[1];
+    assert.match(fs.readFileSync(path.join(dir, sketch), 'utf8'), /Unnamed violet component/);
+    const panel = page
+      .locator('.picture-panel figure.rendered')
+      .filter({ has: page.locator('figcaption', { hasText: 'The purpose occupies the violet box.' }) })
+      .first();
+    await panel.waitFor();
+    assert.ok(core.calls.some((c) => c.name === 'thought.capture' && c.args.agent === 'fixture' && c.args.text === prompt));
+    await panel.getByRole('button', { name: 'Purpose', exact: true }).click();
+    await panel.getByText('Purpose', { exact: true }).last().waitFor();
+    await panel.getByLabel('Which label belongs here?').fill('Project purpose');
+    await panel.getByRole('button', { name: 'Settle point' }).click();
+    await panel.getByRole('button', { name: 'Your scratch' }).click();
+    await panel.getByText('The violet area contains the purpose.').waitFor();
+    await panel.getByRole('button', { name: 'Drawn back' }).click();
+    await panel.getByRole('button', { name: 'Agree on this picture' }).click();
+    await panel.getByText('Agreed', { exact: true }).waitFor();
+    const agreed = await panel.getAttribute('data-picture');
+    await page.evaluate(() => __ws.command('project-tab'));
+    await page.locator('[data-part="part/core"]').click();
+    const row = page.locator('[data-element="part/core"]');
+    await row.locator('[data-format="svg"]').filter({ hasText: 'The purpose occupies the violet box.' }).waitFor();
+    fs.appendFileSync(path.join(dir, agreed), '\n<!-- revised -->');
+    await row.getByText('Agreement changed').waitFor();
+    await row.locator('.plan-line').click();
+    await row.getByRole('button', { name: 'Agree', exact: true }).click();
+    await row.getByText('Agreed', { exact: true }).waitFor();
+    await page.evaluate((t) => __ws.focusSession(t), terminal);
+    await show('terminal.log', 'The first terminal posts again.');
+    await page.locator('.picture-panel figcaption').getByText('The first terminal posts again.').waitFor();
+    await page.setViewportSize({ width: 570, height: 740 });
+    await page.waitForFunction(() => __ws.ui.narrow);
+    await page.locator('.xterm-helper-textarea:visible').first().focus();
+    await show('key.html', 'A new picture in a narrow window.');
+    await page.waitForFunction(
+      () => document.querySelectorAll('.pane .picture-panel').length === 0 && document.activeElement?.closest('.xterm'),
+    );
+    const pane = page.locator('.pane').filter({ has: page.locator(`.tab[data-id="${terminal}"]`) });
+    await pane.getByRole('tab', { name: 'key.html' }).click();
+    await page.getByText('A new picture in a narrow window.').first().waitFor();
+    const latest = page.locator('.picture-panel').filter({ hasText: 'A new picture in a narrow window.' });
+    await latest.getByRole('button', { name: 'Agree on this picture' }).click();
+    await latest.getByText('Agreed', { exact: true }).waitFor();
+    const panelId = await latest.getAttribute('data-preview');
+    const remaining = await rpc('picture.review', { id: panelId });
+    assert.ok(remaining.waiting.length > 0, 'Earlier posts still need their person');
+    await page.locator(`.tab[data-id="${terminal}"][title*="Picture waiting"]`).waitFor();
+    let revision = (await rpc('plan.read', { project_id: id })).rev;
+    for (const proposal of remaining.waiting) revision = (await rpc('plan.leave', { project_id: id, proposal, if_rev: revision })).rev;
+    await page.waitForFunction((t) => !document.querySelector(`.tab[data-id="${t}"]`)?.title.includes('Picture waiting'), terminal);
+    assert.deepEqual((await rpc('picture.review', { id: panelId })).waiting, []);
+    assert.deepEqual(blocked, []);
+    assert.equal(checked.filter((request) => request.includes('Conflicting caption names a circle.')).length, 1);
+    console.log(
+      'Pictures passed: real CLI posts, keyboard, formats, sealed HTML, Look, helper mark, scratch, numbered decisions, Agree, external edit and narrow tab.',
+    );
+  } catch (e) {
+    if (page) console.error((await page.locator('body').innerText()).slice(-3000), page.errors.slice(-4));
+    throw e;
+  } finally {
+    await browser?.close();
+    await core.close();
+    await server.close();
+    local.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+// Run the native file transport as well. WKWebView needs ranged media replies
+// and an unsandboxed, bytes-checked PDF. Quick Look is supplied by macOS.
+async function native() {
+  const { launch } = require('./app-driver.cjs');
+  const app = await launch({ exe: path.join(root, 'host/target/debug/tasktap-app'), fixture: true });
+  const ask = (expr) => app.ask('workspace', expr);
+  const until = async (expr) => assert.ok(await app.until('workspace', expr, 'true', 15), expr);
+  try {
+    fs.cpSync(path.join(root, '.tasktap/project'), path.join(app.project, '.tasktap/project'), { recursive: true });
+    assets(app.project, 'http://127.0.0.1:1');
+    fs.writeFileSync(path.join(app.project, 'note.rtf'), String.raw`{\rtf1\ansi Project drawing}`);
+    // A complete, one-page PDF with an ordinary cross-reference table.
+    let pdf = '%PDF-1.4\n';
+    const objects = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 240 240] /Resources << >> >>',
+    ];
+    const offsets = objects.map((obj, i) => {
+      const pos = pdf.length;
+      pdf += i + 1 + ' 0 obj\n' + obj + '\nendobj\n';
+      return pos;
+    });
+    const xref = pdf.length;
+    pdf +=
+      'xref\n0 4\n0000000000 65535 f \n' +
+      offsets.map((pos) => String(pos).padStart(10, '0') + ' 00000 n \n').join('') +
+      'trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n' +
+      xref +
+      '\n%%EOF\n';
+    fs.writeFileSync(path.join(app.project, 'invoice.pdf'), pdf);
+    await ask("(__ws.command('open-workspace'), true)");
+    await until("!!document.querySelector('.sheet .sh-f .key')");
+    app.send('click workspace .sheet .sh-f .key');
+    await until("!!document.querySelector('.tab[data-id=project]')");
+    await ask("(__ws.command('new-terminal'), true)");
+    await until('!![...__ws.engines.values()][0]?.attached');
+    await ask("(document.querySelector('.xterm-helper-textarea').focus(), true)");
+    for (const [file, check] of [
+      ['diagram.svg', "document.querySelector('.picture-panel img')?.naturalWidth > 0"],
+      [
+        'sealed.html',
+        "document.querySelector('.picture-panel iframe')?.getAttribute('sandbox') === '' && document.querySelector('.picture-panel iframe').contentDocument === null",
+      ],
+      ['motion.mp4', "document.querySelector('.picture-panel video')?.duration > 0"],
+      [
+        'note.wav',
+        "document.querySelector('.picture-panel audio')?.duration > 0 && !!document.querySelector('.picture-audio [data-style=slats]')",
+      ],
+      ['invoice.pdf', "document.querySelector('.picture-panel iframe')?.src.includes('?pdf&v=') === true"],
+      ['note.rtf', "document.querySelector('.picture-panel [data-format=thumbnail] img')?.naturalWidth > 0"],
+    ]) {
+      const command = 'tasktap project show ' + file + ' --at part/core --says "Native ' + file + '"';
+      await ask('(__ws.type(' + JSON.stringify(command) + '),true)');
+      assert.ok(
+        await app.until(
+          'workspace',
+          `document.querySelector('.picture-panel figcaption')?.textContent === 'Native ${file}' && (${check})`,
+          'true',
+          18,
+        ),
+        file +
+          ' ' +
+          (await ask(
+            "JSON.stringify({panel:document.querySelector('.picture-panel')?.innerText, terminal:__ws.text().slice(-350),media:document.querySelector('.picture-panel video,.picture-panel audio')?.error?.message})",
+          )),
+      );
+      await until("!!document.activeElement.closest('.xterm')");
+    }
+    app.send('capture');
+    assert.ok(await app.until('notch', "!!document.querySelector('#capture-input')", 'true'));
+    await app.ask(
+      'notch',
+      `(() => { const f=document.querySelector('#capture-input'); f.value='The blue area opens the project.'; f.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.cap-draw').click(); return true; })()`,
+    );
+    await until(
+      "document.querySelector('.scratch-pad input[aria-label]')?.value === 'The blue area opens the project.' || [...document.querySelectorAll('.scratch-pad input')].some(f=>f.value==='The blue area opens the project.')",
+    );
+    console.log(
+      'Native pictures passed: SVG, isolated HTML, decoded MP4 and WAV, Slats, PDF, Quick Look, terminal focus and Draw from the notch.',
+    );
+  } finally {
+    await app.quit();
+  }
+}
+(process.argv.includes('--native') ? native() : main()).catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

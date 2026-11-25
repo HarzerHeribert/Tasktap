@@ -12,7 +12,7 @@ import '../scroll.ts';
 import { listen } from '@tauri-apps/api/event';
 import { render } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
-import { cap, followSpeech, invite } from '../capture.tsx';
+import { cap, followSpeech, invite, takeDrawing } from '../capture.tsx';
 import { AGENT_KEY, open as openAgents } from '../rings.tsx';
 import { WEIGHT_KEY, open as openWeights } from '../weights.tsx';
 import { type HostUpdate, uuid7 } from '../client.ts';
@@ -399,6 +399,7 @@ function arrive(at: string) {
   // A task a model was torn about waits on Home's decision line: its keys are the empty field's.
   else if (at.startsWith('thought:')) (ui.sheet && dismiss(), show('home'), (page.focus = '#capture-input'), redraw());
   else if (at.startsWith('capture:')) captureKey();
+  else if (at.startsWith('draw:tasktap.draw.')) open({kind:'draw', ...takeDrawing(at.slice(5))});
   else if (at.startsWith('project:') && records.projects.get(at.slice(8))?.open) {dismiss(); showTerminals(at.slice(8));}
   else if (records.projects.has(at)) showTerminals(at);
   else focusSession(at);
@@ -456,7 +457,7 @@ watchLayout(() => call('host.layout', {}), redraw);
 void call('host.power', {}).then((low) => ((power.low = !!low), redraw()), () => {});
 const narrow = () => {
   const n = innerWidth < NARROW;
-  if (n !== ui.narrow) (ui.narrow = n), redraw();
+  if (n !== ui.narrow) { ui.narrow = n; reconcile(!n); redraw(); }
 };
 addEventListener('resize', narrow);
 narrow();

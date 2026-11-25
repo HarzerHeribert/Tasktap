@@ -1361,6 +1361,65 @@ impl Tx<'_> {
         self.insert(Table::Previews, p)
     }
 
+    /// “The picture panel”: preserve the panel tab when its terminal shows a new picture.
+    pub fn put_picture_panel(
+        &mut self,
+        preview: &Preview,
+        placement: &tasktap_proto::PlacedPicture,
+    ) -> Result<()> {
+        let mut record = serde_json::to_value(preview)?;
+        let mut waiting = self
+            .picture_placement(preview.id)?
+            .map(|p| p.waiting)
+            .unwrap_or_default();
+        if let Some(proposal) = placement.proposal
+            && !waiting.contains(&proposal)
+        {
+            waiting.push(proposal);
+        }
+        record["panel"] = serde_json::to_value(tasktap_proto::PicturePanel {
+            shown: placement.clone(),
+            waiting,
+        })?;
+        self.upsert(Table::Previews, &record)
+    }
+
+    pub fn picture_placement(&self, id: PreviewId) -> Result<Option<tasktap_proto::PicturePanel>> {
+        let raw: Option<String> = self
+            .db
+            .query_row(
+                "SELECT json_extract(data, '$.panel') FROM previews WHERE id=?1",
+                [key(&id)?],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten();
+        Ok(raw.map(|v| serde_json::from_str(&v)).transpose()?)
+    }
+
+    /// “The picture panel”: taking, leaving or removing a proposal updates the
+    /// originating session, including in a window where that plan is closed.
+    pub fn settle_picture_marks(
+        &mut self,
+        project: ProjectId,
+        pending: &std::collections::HashSet<tasktap_proto::ProposalId>,
+    ) -> Result<()> {
+        let rows: Vec<serde_json::Value> = self.all(Table::Previews,
+            "WHERE terminal_id IN (SELECT id FROM terminals WHERE project_id=?1) AND json_array_length(data,'$.panel.waiting')>0",
+            [key(&project)?])?;
+        for mut row in rows {
+            let mut panel: tasktap_proto::PicturePanel =
+                serde_json::from_value(row["panel"].clone())?;
+            let before = panel.waiting.len();
+            panel.waiting.retain(|proposal| pending.contains(proposal));
+            if panel.waiting.len() != before {
+                row["panel"] = serde_json::to_value(panel)?;
+                self.upsert(Table::Previews, &row)?;
+            }
+        }
+        Ok(())
+    }
+
     /// False when there is no such preview.
     pub fn delete_preview(&mut self, id: PreviewId) -> Result<bool> {
         self.delete(Table::Previews, &id)

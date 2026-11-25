@@ -244,6 +244,31 @@ pub fn calls(seen: &mut Vec<Name>) {
         answer(),
         seen,
     );
+    example::<call::PictureReview>(
+        Ref { id: id(22) },
+        Some(PicturePanel {
+            shown: PlacedPicture {
+                at: part.into(),
+                picture: picture.clone(),
+                terminal: Some(id(4)),
+                proposal: Some(id(15)),
+            },
+            waiting: vec![id(15)],
+        }),
+        seen,
+    );
+    example::<call::PictureDraw>(
+        DrawPicture {
+            project_id: project,
+            if_rev: rev(9),
+            drawing: id(15),
+            at: part.into(),
+            sentence: picture.sentence.clone(),
+            svg: "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".into(),
+        },
+        picture.clone(),
+        seen,
+    );
     example::<call::PicturePlace>(
         PlacePicture {
             project_id: None,

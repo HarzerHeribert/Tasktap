@@ -6,6 +6,7 @@
 // at the left. Return is the metal key, ⌘⌫ the destructive choice, Esc the way out, and so is a click on the dimmed
 // window. A sheet comes down plainly: a short drop from behind the bar. None sheds glyphs: a wake lies only where
 // there are no words (wake.ts), and a sheet is all words.
+import { Draw } from './draw.tsx';
 import type { ComponentChildren } from 'preact';
 import type { Runs } from '../../../core/proto/protocol.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -294,10 +295,11 @@ function Body() {
         } }))} />
       );
     }
+    case 'draw': return <Frame title="Draw" size="lg"><Draw project={d.project} intent={d.intent}/></Frame>;
     case 'capture':
       return (
         <Frame bare title="New task">
-          <Capture asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => showWelcome('voice')} />
+          <Capture draw={project => open({kind:'draw',project})} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => showWelcome('voice')} />
         </Frame>
       );
     case 'settings':
@@ -381,7 +383,7 @@ export function Sheets() {
     const trap = (e: KeyboardEvent) => {
       const sheet = document.querySelector<HTMLElement>('.sheet');
       if (e.key !== 'Tab' || !sheet) return;
-      const all = [...sheet.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]')].filter((x) => !x.hidden && x.tabIndex >= 0);
+      const all = [...sheet.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex="0"]')].filter((x) => !x.hidden && x.tabIndex >= 0);
       const at = all.indexOf(document.activeElement as HTMLElement);
       if (at === -1 || (e.shiftKey ? at === 0 : at === all.length - 1)) {
         e.preventDefault();

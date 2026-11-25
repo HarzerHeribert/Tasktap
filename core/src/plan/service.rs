@@ -229,6 +229,47 @@ pub(crate) fn settings(cx: &mut Cx, args: ProjectOptions) -> Result<ProjectSetti
     cx.core.plans.signal(p.id);
     Ok(set)
 }
+/// “The picture panel”: a person's strokes and their sentence become one
+/// plan edit. The window can name an element, never an output directory.
+pub(crate) fn draw(cx: &mut Cx, args: DrawPicture) -> Option<Control> {
+    write::<call::PictureDraw, _>(
+        cx,
+        Some(args.project_id),
+        Some(args.if_rev),
+        move |p| {
+            picture_fields(&args.at, &args.sentence)?;
+            p.element(&args.at)?;
+            if !args.svg.starts_with("<svg ") || !args.svg.trim_end().ends_with("</svg>") {
+                return Err(invalid("The scratch needs an SVG drawing."));
+            }
+            let hash = agreement::digest(args.svg.as_bytes());
+            let name = format!("scratch-{}.svg", args.drawing.uuid());
+            let file = format!("{DIR}/scratch/{hash}/{name}");
+            let picture = PlanPicture {
+                file,
+                sentence: args.sentence.trim().into(),
+            };
+            let path = files::path(&p.root, &picture.file)?;
+            let new = !path.exists();
+            if new {
+                files::atomic(&path, args.svg.as_bytes())?;
+            }
+            let edit = PlanEdit::Picture {
+                at: args.at,
+                picture: picture.clone(),
+            };
+            if let Err(e) = p.apply(&edit) {
+                if new {
+                    let _ = fs::remove_file(&path);
+                }
+                return Err(e);
+            }
+            Ok(picture)
+        },
+        |picture, _| picture,
+    )
+}
+
 pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
     let prepared = (|| {
         picture_fields(&args.at, &args.sentence)?;
@@ -315,16 +356,34 @@ pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
                     .unwrap_or_default()
                     .to_string_lossy()
                     .into_owned();
-                calls::opened(
-                    core,
-                    t,
-                    (
-                        PreviewKind::File,
-                        path.to_string_lossy().into_owned(),
-                        title,
-                    ),
-                    by,
-                )?;
+                // “The picture panel” shows one placement per terminal. Reuse
+                // its tab so a long review never runs out of ordinary previews.
+                let scratch = dest.join(DIR).join("scratch");
+                let now = core.seams.now();
+                effects::write(core, |tx| {
+                    let panel = tx
+                        .previews_of(t)
+                        .map_err(effects::stored)?
+                        .into_iter()
+                        .find(|p| Path::new(&p.target).starts_with(&scratch));
+                    let id = match panel {
+                        Some(p) => p.id,
+                        None => crate::state::fresh(now).map_err(effects::stored)?,
+                    };
+                    tx.put_picture_panel(
+                        &Preview {
+                            id,
+                            rev: Rev::ZERO,
+                            terminal_id: t,
+                            kind: PreviewKind::File,
+                            target: path.to_string_lossy().into_owned(),
+                            title,
+                            by,
+                        },
+                        &placed,
+                    )
+                    .map_err(effects::stored)
+                })?;
             }
             Ok(placed)
         },

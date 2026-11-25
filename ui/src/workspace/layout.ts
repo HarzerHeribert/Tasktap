@@ -248,7 +248,7 @@ export function reconcile(l: Layout, running: string[], known: Set<string>, id =
 }
 
 /** What is shown beside a terminal (the core's `previews`): its id, and its terminal's. */
-export type Beside = { id: string; of: string };
+export type Beside = { id: string; of: string; tab?: boolean };
 
 /** Keeps the previews in step with their terminals. A preview is a tab like a terminal's: one whose terminal is in no
  *  tab leaves, and one with no place yet gets one beside its terminal, as a tab among that terminal's other previews
@@ -256,7 +256,7 @@ export type Beside = { id: string; of: string };
  *  the terminal's: so a pane of terminals has one pane of previews, however many there are. It is the one shown
  *  there, and nothing else changes: the selected pane stays selected and focus mode stays on, so that a preview an agent opens takes nothing
  *  from the person. Returns the layout it was given when there is nothing to do. */
-export function beside(l: Layout, previews: Beside[], id = freshId): Layout {
+export function beside(l: Layout, previews: Beside[], id = freshId, widening = false): Layout {
   const of = new Map(previews.map((p) => [p.id, p.of]));
   let out = l;
   for (const t of tabs(out)) {
@@ -265,7 +265,23 @@ export function beside(l: Layout, previews: Beside[], id = freshId): Layout {
   }
   for (const p of previews) {
     const home = paneOf(out, p.of);
-    if (paneOf(out, p.id) || !home) continue;
+    if (!home) continue;
+    const previous = paneOf(out, p.id);
+    if (p.tab && previous?.id !== home.id) {
+      const selected = out.selected;
+      const joined = previous ? move(out, p.id, home.id) : open(out, p.id, home.id, id);
+      const active = previous && previous.id === selected && previous.active === p.id ? p.id : home.active;
+      out = { ...select(joined, home.id, active ?? p.of), selected: previous?.id === selected ? home.id : selected };
+      continue;
+    }
+    if (widening && p.tab === false && previous?.id === home.id) {
+      const separated = split(out, home.id, 'x', p.id, false, id);
+      const reading = home.active === p.id;
+      out = { ...select(separated, home.id, reading ? p.of : home.active ?? p.of),
+        selected: reading && home.id === out.selected ? separated.selected : out.selected, focus: out.focus };
+      continue;
+    }
+    if (previous) continue;
     const holds = (terminals: string[]) => panes(out).find((pane) => pane.tabs.some((t) => terminals.includes(of.get(t) ?? '')));
     const among = holds([p.of]) ?? holds(home.tabs);
     const { selected, focus } = out;

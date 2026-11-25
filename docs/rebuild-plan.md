@@ -129,6 +129,14 @@ A part opens into its own views: Flow, States, Looks, Decisions and Packages. Th
 
 **A part shows its picture** (the owner, 2026-11-25: "would each part get a graphical drawing of its topology or how it is gonna look in the ui?"). A part has up to two faces: how the part works (its structure, flow or decisions) and how the part looks (a screen part). The part's card on the Project page shows the agreed face above the part's name, and the part's page opens with that face. A part with no agreed picture shows an empty face with two keys: Draw opens the pad on that part, and Ask for a drawing has the agent draw the part from the part's purpose, steps, states, decisions and code. That drawing arrives as a draw-back to point at and agree. No agent draws a part before the person presses the key.
 
+**A project that starts with nothing** (the owner, 2026-11-25: "a user is not lost in an empty project"). The Project page never shows empty sections with a zero beside each name. A page with no purpose shows one thing: the question what the project is for, as a field in the page's own hand, with the ways to answer it as keys. A section appears when its first entry exists or when the step before it is done.
+
+- **A new, empty folder.** The page asks what the project is for. The person types the purpose, or presses Draw and sketches it. From that purpose the agent on the Composer's chip proposes the parts, dashed, to take or change one by one.
+- **A folder with code and no plan.** The page says what Tasktap found (the README, the number of source files, the top folders) and offers the first draft. With the helper on, the draft is there on opening: a purpose and parts, dashed, each naming the folders the part was read from. With the helper off, one key drafts the project with the agent on the chip, and the person can still type the purpose instead. Code counts as "no part yet" until parts exist, then the page offers to map that code.
+- **A folder that brings its plan.** A cloned project with `.tasktap/project/` opens on that plan.
+
+Opening a folder writes nothing into it. `.tasktap/project/` is created when the person takes or writes the first entry. The terminals of a project work from the first second, whether the project has a plan or not. Every view of a part, the package list, Look, the registry and Home has such a first state: one inviting surface with the next step on it, never an empty list.
+
 Both sides handle the same things. An agent's change is drawn dashed and carries the agent's mark until the person takes it.
 
 ## The project's folder

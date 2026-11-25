@@ -146,7 +146,7 @@ fn answer_schema(job: Name, input: &Value) -> Value {
     let mark = object(json!({"at":{"type":"string","enum":keys},"text":string}));
     let answer = match job {
         Name::HelperDraft => object(
-            json!({"purpose":string,"parts":array(object(json!({"name":string,"text":string})))}),
+            json!({"purpose":string,"parts":array(object(json!({"name":string,"text":string,"folders":array(string.clone())})))}),
         ),
         Name::HelperPart | Name::RegistrySuggest => {
             let path =
@@ -317,6 +317,57 @@ where
             .get("answer")
             .ok_or("The helper answer is missing.")?
             .clone();
+        if C::NAME == Name::HelperDraft
+            && (value["purpose"]
+                .as_str()
+                .is_none_or(|text| text.trim().is_empty())
+                || value["parts"].as_array().is_none_or(Vec::is_empty))
+        {
+            return Err("The helper returned no project draft.".into());
+        }
+        if C::NAME == Name::HelperDraft
+            && let Some(parts) = value["parts"].as_array_mut()
+        {
+            for part in parts {
+                let valid = |name: &&str| {
+                    *name == "."
+                        || input["folders"]
+                            .as_array()
+                            .is_some_and(|dirs| dirs.iter().any(|d| d.as_str() == Some(*name)))
+                };
+                let sources = part["folders"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .filter(valid)
+                    .map(|s| {
+                        if s == "." {
+                            "project root".to_owned()
+                        } else {
+                            format!("{s}/")
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                if sources.is_empty()
+                    && input["folders"]
+                        .as_array()
+                        .is_some_and(|dirs| !dirs.is_empty())
+                {
+                    return Err("The draft did not name a source folder for each part.".into());
+                }
+                if let Some(text) = part["text"].as_str() {
+                    part["text"] = json!(format!(
+                        "{text}\nRead from {}",
+                        if sources.is_empty() {
+                            "project root".into()
+                        } else {
+                            sources.join(", ")
+                        }
+                    ));
+                }
+            }
+        }
         if matches!(C::NAME, Name::HelperPart | Name::RegistrySuggest)
             && let Some(parts) = value.as_array_mut()
         {
@@ -391,26 +442,32 @@ fn safe_text(mut v: Value) -> String {
 fn context(value: Value) -> Result<Option<Input>, String> {
     Ok(Some(safe_text(value).into()))
 }
+pub fn folder_start(cx: &mut Cx, a: Ref<ProjectId>) -> Option<Control> {
+    let p = match crate::plan::project(cx, Some(a.id)) {
+        Ok(p) => p,
+        Err(e) => return Some(call::PlanStart::reply(cx.id, Err(e))),
+    };
+    calls::off_thread::<call::PlanStart, _>(
+        cx,
+        move || crate::registry::folder_start(Path::new(&p.folder)).map(|(facts, _)| facts),
+        |_, result| result,
+    )
+}
 pub fn draft(cx: &mut Cx, a: Ref<ProjectId>) -> Option<Control> {
     run::<call::HelperDraft, DraftProject>(
         cx,
         |j| j.first_draft,
-        r#"Read the README and layout. Propose one sentence of purpose and functional parts with human-readable names. A file such as README.md is evidence, never a proposed part. Return JSON {"answer":{"purpose":"...","parts":[{"name":"...","text":"..."}]}}."#,
+        r#"Read the README and layout. State what a person can do with this project in one short sentence. Use only capabilities and platforms explicitly supported by the README. Group related operations into functional parts with human-readable names. For each part list the exact top folders supporting it in folders, or "." for files at the project root. A file such as README.md is evidence, never a proposed part. Return JSON {"answer":{"purpose":"...","parts":[{"name":"...","text":"...","folders":["..."]}]}}."#,
         |tx| {
             let root = root(tx, a.id)?;
             Ok(Box::new(move |_| {
-                let mut layout = fs::read_dir(&root)
-                    .map_err(|e| e.to_string())?
-                    .flatten()
-                    .filter_map(|e| e.file_name().into_string().ok())
-                    .filter(|s| !s.starts_with('.'))
-                    .collect::<Vec<_>>();
-                layout.sort();
-                layout.truncate(150);
-                let readme = ["README.md", "README", "README.rst"]
-                    .iter()
-                    .find_map(|f| text(&root, f).ok());
-                context(json!({"layout":layout,"readme":readme}))
+                let (facts, layout) =
+                    crate::registry::folder_start(&root).map_err(|e| e.message)?;
+                if facts.sources == 0 && facts.readme.is_none() {
+                    return Ok(None);
+                }
+                let readme = facts.readme.as_ref().and_then(|f| text(&root, f).ok());
+                context(json!({"layout":layout,"folders":facts.folders,"readme":readme}))
             }))
         },
     )

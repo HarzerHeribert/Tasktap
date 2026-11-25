@@ -87,7 +87,7 @@ async function connectPage(page, core, url) {
         else if (cmd === 'bridge_send') await window.windowWire(Array.from(new Uint8Array(args)));
         else if (cmd === 'bridge_host') {
           const { id, name, args: a } = JSON.parse(args.frame);
-          const ok = name === 'host.window' && a.do === 'out' ? [] : null;
+          const ok = name === 'host.pick' ? window.testFolder : name === 'host.window' && a.do === 'out' ? [] : null;
           return JSON.stringify({ t: 'reply', id, ok });
         } else if (cmd === 'plugin:event|listen') return ++serial;
       },

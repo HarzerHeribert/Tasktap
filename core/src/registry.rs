@@ -21,6 +21,44 @@ use std::{
 use tasktap_proto::*;
 pub(crate) use watch::watch;
 
+pub(crate) fn folder_start(root: &Path) -> Result<(FolderStart, Vec<String>), Error> {
+    let files = inventory::files(root)?;
+    let readme = files
+        .iter()
+        .find(|f| {
+            matches!(
+                f.to_ascii_lowercase().as_str(),
+                "readme.md" | "readme" | "readme.rst" | "readme.txt"
+            )
+        })
+        .cloned();
+    let sources = files.iter().filter(|f| inventory::source(f)).count() as u32;
+    let folders = files
+        .iter()
+        .filter_map(|f| f.split_once('/').map(|(d, _)| d.to_owned()))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .take(150)
+        .collect();
+    let layout = files
+        .iter()
+        .filter_map(|p| p.split('/').next())
+        .filter(|p| !p.starts_with('.'))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .take(150)
+        .map(str::to_owned)
+        .collect();
+    Ok((
+        FolderStart {
+            readme,
+            sources,
+            folders,
+        },
+        layout,
+    ))
+}
+
 const FILE: &str = ".tasktap/project/code.json";
 const MISSING: &str = "missing";
 const PAGE: usize = 96;

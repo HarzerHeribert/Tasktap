@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { ScratchCanvas, line } from './scratch-canvas.tsx';
 import { drawingInstructions } from './drawing-request.ts';
+import { requestParts } from './project-start.tsx';
+import { askForDrawing } from './part-face.tsx';
 import { cap } from '../capture.tsx';
 import { call, records, redraw } from '../page.ts';
 import { Glyph, I } from '../ui.tsx';
@@ -58,6 +60,7 @@ export function Draw({ project }: { project: string }) {
       </div>
     );
   const { strokes, names, caption } = pad;
+  const firstPurpose = !page.items.some(i=>i.element.body.kind === 'purpose' || i.element.body.kind === 'part');
   const update = (patch: Partial<typeof pad>) => store.change({ ...store.value!, ...patch });
   const parts = page.items.filter((i) => i.element.body.kind === 'part');
   const at = parts.find((i) => i.element.key === pad.part)?.element.key;
@@ -102,6 +105,10 @@ export function Draw({ project }: { project: string }) {
         '</title>' +
         groups.join('') +
         '</svg>';
+      if (firstPurpose) {
+        await requestParts(page, undefined, 'Read this sketch and its caption as the project purpose. ' + caption + '\n' + svg);
+        return;
+      }
       const picture = at
         ? await call('picture.draw', {
             project_id: project,
@@ -183,7 +190,7 @@ export function Draw({ project }: { project: string }) {
         )}
         {sent ? (
           <span class="scratch-owner">{parts.find((i) => i.element.key === (answer?.at ?? route.part ?? at))?.element.name}</span>
-        ) : (
+        ) : parts.length > 0 && (
           <MenuChip
             name="Part"
             value={pad.part}
@@ -194,6 +201,7 @@ export function Draw({ project }: { project: string }) {
             choose={(part) => update({ part })}
           />
         )}
+        {!sent && at && <button class="btn" onClick={()=>void askForDrawing(parts.find(i=>i.element.key===at)!.element,page).catch(e=>say(String(e)))}>Ask for a drawing</button>}
         {sent && <button type="button" class="btn new-sketch" onClick={startAgain}>New sketch</button>}
         {!sent && (
           <div class="draw-palette">
@@ -290,13 +298,14 @@ export function Draw({ project }: { project: string }) {
               />
               {used.length > 0 && caption.trim() && !busy && (
                 <button class="key" onClick={() => void submit()}>
-                  {agent && <Glyph agent={agent} size={13} />}Ask for a draw-back
+                  {agent && <Glyph agent={agent} size={13} />}{firstPurpose ? 'Draft project from sketch' : 'Ask for a draw-back'}
                 </button>
               )}
             </div>
           )}
         </>
       )}
+      {firstPurpose && reader.agentRequest && <p role="status">Draft requested. Review proposals on the Project tab.</p>}
       {sent && !answer && (
         <div class="draw-wait changing" role="status">
           Waiting for the draw-back

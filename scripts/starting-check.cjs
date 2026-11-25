@@ -55,7 +55,7 @@ async function home(browser, url) {
   await welcome(page);
   const after = await until(() => rail(page), (v) => v !== 'Starting…');
   expect(after && after !== 'Starting…', `Home once the core has answered: the status line says "${after}"`);
-  expect(await until(() => page.evaluate(() => !!document.querySelector('.home .finish')), (v) => v), 'Home once the core has answered: the "Finish setup" line');
+  expect(await until(() => page.evaluate(() => !!document.querySelector('.home-first,.home-project')), (v) => v), 'Home once the core has answered shows its project action');
   expect(!(await chipHidden(page)), 'Home once the core has answered: the chip is not shown');
   const moved = await page.evaluate((b) => { const r = document.querySelector('.home #capture-input').getBoundingClientRect(); return Math.max(Math.abs(r.x - b.x), Math.abs(r.y - b.y), Math.abs(r.width - b.width)); }, before);
   expect(moved < 0.5, `Home, a first start: the Composer moved ${moved} px when the core answered`);

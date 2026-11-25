@@ -228,6 +228,7 @@ export function Packages({
       });
       await call('plan.agree', { project_id: page.project_id, if_rev: rev, at: element.key });
     });
+  if (!elements.length) return <div class="package-first">{add}</div>;
   return (
     <div class="package-browser">
       <nav aria-label="Packages">

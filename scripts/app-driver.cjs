@@ -31,7 +31,7 @@ const awake = () => (({ asleep, locked }) => !asleep && !locked)(screens());
  *  `display`: the refresh rate of the display the window opens on, the main one otherwise. The window is put where
  *  the fewest other windows are, since it opens behind those of the app in use and a covered window draws nothing
  *  (the app's remembered frame, written into its temporary data folder: nothing of the person's is moved). */
-async function launch({ exe = RELEASE, fixture = false, env = {}, display = 0, prefs = {}, front = process.argv.includes('--front') } = {}) {
+async function launch({ exe = RELEASE, fixture = false, isolated = false, env = {}, display = 0, prefs = {}, firstWindow = false, active = false, front = process.argv.includes('--front') } = {}) {
   if (!fs.existsSync(exe)) throw new Error(`Build the app first (host/scripts/build.sh): ${exe}`);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-measure-'));
   const project = path.join(tmp, 'project');
@@ -40,7 +40,7 @@ async function launch({ exe = RELEASE, fixture = false, env = {}, display = 0, p
   const before = webkit();
   const all = screens(), on = all.displays.find((d) => (display ? Math.round(d.hz) === Number(display) : d.main));
   if (display && !on) throw new Error(`No display refreshes at ${display} Hz`);
-  if (on) {
+  if (on && !firstWindow) {
     fs.mkdirSync(path.join(tmp, 'data'));
     const w = Math.min(1180, on.width - 40), h = Math.min(760, on.height - 80), under = (x, y) => {
       let n = 0;
@@ -56,20 +56,24 @@ async function launch({ exe = RELEASE, fixture = false, env = {}, display = 0, p
     fs.writeFileSync(path.join(tmp, 'data', 'host.json'), JSON.stringify({ frame: [...best, w, h] }));
   }
   const vars = { ...process.env, TASKTAP_DEBUG: '1', TASKTAP_PASSIVE: '1', TASKTAP_DATA: path.join(tmp, 'data'), TASKTAP_PICK: project, ...env };
-  if (fixture) {
-    const core = path.join(host, 'binaries/fixtures/tasktap');
-    if (!fs.existsSync(core)) throw new Error('Build the fixture core first: FIXTURES=1 host/scripts/build-core.sh');
-    fs.mkdirSync(path.join(tmp, 'agents'));
+  if (active) delete vars.TASKTAP_PASSIVE;
+  if (fixture || isolated) {
     // A first start is the same on every machine (as smoke.sh gives it): a home of its own with no projects in it, which
     // the welcome's first step searches by itself, and no agent's history. On a machine with projects in its home a
     // task left on Auto would be asked about (which of them?) instead of going to the one folder open.
     fs.mkdirSync(path.join(tmp, 'home'));
     fs.writeFileSync(path.join(tmp, 'home', '.zshrc'), '');
     Object.assign(vars, { HOME: path.join(tmp, 'home'), CLAUDE_CONFIG_DIR: path.join(tmp, 'no-history/claude'), CODEX_HOME: path.join(tmp, 'no-history/codex') });
-    for (const name of ['fixture-agent', 'fixture']) fs.linkSync(core, path.join(tmp, 'agents', name));
     fs.writeFileSync(path.join(tmp, 'gitconfig'), '[user]\n\tname = Measure\n\temail = measure@example.com\n[init]\n\tdefaultBranch = main\n');
-    Object.assign(vars, { PATH: `${path.join(tmp, 'agents')}:${process.env.PATH}`, GIT_CONFIG_GLOBAL: path.join(tmp, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
-      TASKTAP_CORE_EXE: core, TASKTAP_CORE_BUILD: fs.readFileSync(path.join(host, 'binaries/fixtures/build.txt'), 'utf8') });
+    Object.assign(vars, { GIT_CONFIG_GLOBAL: path.join(tmp, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' });
+    if (fixture) {
+      const core = path.join(host, 'binaries/fixtures/tasktap');
+      if (!fs.existsSync(core)) throw new Error('Build the fixture core first: FIXTURES=1 host/scripts/build-core.sh');
+      fs.mkdirSync(path.join(tmp, 'agents'));
+      for (const name of ['fixture-agent', 'fixture']) fs.linkSync(core, path.join(tmp, 'agents', name));
+      Object.assign(vars, { PATH: `${path.join(tmp, 'agents')}:${process.env.PATH}`,
+        TASKTAP_CORE_EXE: core, TASKTAP_CORE_BUILD: fs.readFileSync(path.join(host, 'binaries/fixtures/build.txt'), 'utf8') });
+    }
     fs.writeFileSync(path.join(project, 'README'), 'measure\n');
     const git = (...a) => execFileSync('git', ['-C', project, ...a], { env: vars, stdio: 'ignore' });
     git('init', '-q'), git('add', 'README'), git('commit', '-qm', 'Start');

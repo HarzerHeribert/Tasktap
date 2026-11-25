@@ -11,7 +11,7 @@ async function main() {
   const server = await serve(path.join(__dirname, '../ui/dist'));
   const browser = await engine.launch();
   try {
-    for (const [state, format] of [['ready', 'svg'], ['returned', 'svg'], ['returned', 'html']]) {
+    for (const [state, format] of [['ready', 'svg'], ['returned', 'svg'], ['returned', 'html'], ['returned','none']]) {
       const records = scene('busy', { changes: true });
       const project = records.ids.projects.cuegrid;
       const thought = records.thoughts.find(t => t.workdir);
@@ -24,8 +24,8 @@ async function main() {
       });
       const picture = '/fixture/package-pictures/saved/clock.' + format;
       records.reads = { [picture]: format === 'html' ? {kind: 'html', text: '<article>Agreed dial at send-off</article>'} : { kind: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg" width="27" height="12"/>' } };
-      const result = { ...returned, thought_id: thought.id, project_id: project };
-      const runs = state === 'ready' ? [] : [{ package: result.package, thought: thought.id, result: result.id, picture_path: picture, state }];
+      const result = { ...returned, ...(format === 'none' ? {agreed:null,matches_picture:null}:{}), thought_id: thought.id, project_id: project };
+      const runs = state === 'ready' ? [] : [{ package: result.package, thought: thought.id, result: result.id, picture_path: format === 'none' ? null : picture, state }];
       const calls = [];
       const page = await open(browser, { label: 'workspace', viewport: { width: 1560, height: 920 }, url: server.url, records, projectFixture: (name, args) => {
         calls.push({ name, args });
@@ -61,6 +61,13 @@ async function main() {
         assert.ok(build.attempt && build.agent);
       } else {
         const report = detail.getByRole('region', { name: 'Package result' });
+        if (format === 'none') {
+          assert.equal(await report.locator('.package-picture').count(),0);
+          await report.getByRole('button',{name:'Review the build changes'}).click();
+          await page.locator('.review').waitFor();
+          await page.context().close();
+          continue;
+        }
         for (const field of ['Built', 'Learned', 'Turned', 'Waits']) await report.getByText(field, { exact: true }).waitFor();
         const visual = format === 'svg' ? report.getByRole('img', { name: result.agreed.sentence }) : report.locator('.package-picture iframe');
         await visual.waitFor();

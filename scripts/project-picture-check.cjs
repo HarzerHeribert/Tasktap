@@ -635,7 +635,16 @@ async function main() {
         assert.match(tree.kind,/tree/i); assert.match(tree.view,/flow/i);
         assert.ok(tree.edges>=2 && ['All clear','Has marks'].every(l=>tree.labels.includes(l)));
         const dest=process.argv.indexOf('--pictures');
-        if(dest>=0) fs.writeFileSync(path.join(process.argv[dest+1],'ollama-tree.svg'),answer);
+        if(dest>=0) {
+          const folder = process.argv[dest+1];
+          fs.mkdirSync(folder,{recursive:true});
+          fs.writeFileSync(path.join(folder,'ollama-tree.svg'),answer);
+          const display = await browser.newPage({viewport:{width:1200,height:760},deviceScaleFactor:1});
+          await display.setContent('<style>body{margin:0;background:#17181b;display:grid;place-items:center;height:100vh}img{width:94vw;height:92vh;object-fit:contain}</style><img alt="Returned drawing">');
+          await display.locator('img').evaluate(async (img, svg) => {img.src='data:image/svg+xml;base64,'+svg;await img.decode();},Buffer.from(answer).toString('base64'));
+          await display.screenshot({path:path.join(folder,'draw-tree-ollama-after.png')});
+          await display.close();
+        }
         console.log('Ollama qwen3-coder:30b returned a decision tree with both conditions.');
       }
     }

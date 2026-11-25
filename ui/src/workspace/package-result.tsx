@@ -6,6 +6,7 @@ import {
   type PackageRun,
   type PlanPicture,
 } from '../../../core/proto/protocol.ts';
+import { open } from './model.ts';
 import { Picture } from './picture.tsx';
 import { call, fail, records } from '../page.ts';
 import { pending, running, settle, settling } from '../changes.tsx';
@@ -55,9 +56,10 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
   return (
     <section aria-label="Package result">
       {line && <p>{line}</p>}
+      {!result.agreed && <button class="first-action" onClick={()=>open({kind:'review',thought:run.thought})}><span>Review the build changes</span><span aria-hidden="true">›</span></button>}
       <div class="package-compare">
         <dl class="plan-fields">
-          {(['built', 'learned', 'turned', 'waits'] as const).map((field) => (
+          {(['built', 'learned', 'turned', 'waits'] as const).filter(field=>result.agreed || result[field].length).map((field) => (
             <div key={field}>
               <dt>{field[0]!.toUpperCase() + field.slice(1)}</dt>
               {field === 'turned'
@@ -96,6 +98,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
                     </dd>
                   ))
                 : result[field].map((s, i) => <dd key={i}>{s}</dd>)}
+
               {!result[field].length && <dd>{field === 'waits' ? 'Nothing waits for you' : 'None reported'}</dd>}
             </div>
           ))}
@@ -141,7 +144,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
               class="btn"
               onClick={() => void call('host.open', { target: thought.workdir!.path, reveal: true }).catch(fail)}
             >
-              Open
+              {result.agreed ? 'Open' : 'Inspect the build'}
             </button>
           )}
         </div>

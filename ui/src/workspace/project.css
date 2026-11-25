@@ -200,3 +200,30 @@
 .face-caption strong,.part-purpose .plan-status{flex:none;white-space:nowrap}
 
 .part-overview{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left}
+
+/* A first entry has the same ink, edge and key material as the filled plan. */
+.project-start{margin:var(--sp3) 0 var(--sp4)}
+.purpose-entry{background:var(--raised);border:1px solid var(--line2);box-shadow:inset 0 1px 0 var(--line);border-radius:var(--r3);padding:var(--sp5)}
+.purpose-entry h1{margin:0 0 var(--sp3)}
+.purpose-entry textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line2);border-radius:var(--r2);font:var(--f-text);padding:var(--sp3)}
+.purpose-entry textarea:focus{outline:1px solid var(--fg2)}
+.purpose-entry .plan-actions{margin-bottom:0}
+.purpose-entry .btn{display:inline-flex;align-items:center;gap:var(--sp1)}
+.folder-evidence{display:flex;flex-wrap:wrap;gap:var(--sp2);align-items:center;margin:var(--sp3) 0}
+.folder-evidence :is(span,code):not(:empty){background:var(--fill);border-radius:var(--r1);padding:var(--sp1) var(--sp2);font:var(--f-num);color:var(--fg2)}
+.first-action{display:flex;align-items:center;justify-content:space-between;gap:var(--sp3);width:100%;min-height:64px;padding:var(--sp4);background:var(--raised);border:1px solid var(--line2);border-radius:var(--r2);color:var(--fg);font:var(--f-title);text-align:left;box-shadow:inset 0 1px 0 var(--line)}
+.first-action:hover,.face-pad:hover{background:var(--hover);border-color:var(--fg3)}
+.part-card .face-pad{position:relative;z-index:1;width:100%;gap:var(--sp2);background:var(--bg);color:var(--fg2)}
+.face-pad .i{width:18px;height:18px}
+.face-pad:hover span{color:var(--fg)}
+.home-first{max-width:480px}
+.look-theme-column .plan-row{padding:var(--sp2) 0;border-top:1px solid var(--line)}
+.look-theme-column .plan-line{background:transparent;box-shadow:none;color:var(--fg);text-align:left}
+.look-theme-column .plan-line:hover{background:var(--hover)}
+
+.look-theme-column .plan-row.changing{background:transparent;animation:none}
+
+.unmapped-head,.unmapped-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,auto);align-items:center;gap:var(--sp3)}
+.unmapped-head{padding:var(--sp2) 0;font:var(--f-section);color:var(--fg2)}
+.unmapped-row .registry-columns{display:flex;min-width:0}
+.unmapped-row .registry-source{grid-column:1/-1}

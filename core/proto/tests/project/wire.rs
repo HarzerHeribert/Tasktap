@@ -34,6 +34,15 @@ where
 }
 
 pub fn calls(seen: &mut Vec<Name>) {
+    example::<call::PlanStart>(
+        Ref { id: id(1) },
+        FolderStart {
+            readme: Some("README.md".into()),
+            sources: 2,
+            folders: vec!["core".into()],
+        },
+        seen,
+    );
     example::<call::PlanFolder>(Empty {}, "/project".into(), seen);
     let project = id(2);
     example::<call::SessionPlanHook>(

@@ -164,14 +164,14 @@ export function Look({
   if (!expanded) return (
     <div class="project-look">
       <button type="button" class="plan-look" onClick={open} aria-label="Open Look">
-        <strong>{theme?.name ?? 'Look'}</strong>
-        {!theme && <span>{noTheme} Open Look to name the theme file.</span>}
+        <strong>{theme?.name ?? (looks.length ? 'Look' : 'Shape the look')}</strong>
+
         {theme?.body.kind === 'look' && theme.body.tokens &&
           <Theme project={project} file={theme.body.tokens} rev={page.rev} expanded={false} />}
         <span class="look-counts">
-          <span>{mood.length} mood {mood.length === 1 ? 'picture' : 'pictures'}</span>
-          <span>{rules.length} {rules.length === 1 ? 'rule' : 'rules'}</span>
-          <span>{previews.length} {previews.length === 1 ? 'preview' : 'previews'}</span>
+          {mood.length > 0 && <span>{mood.length} mood {mood.length === 1 ? 'picture' : 'pictures'}</span>}
+          {rules.length > 0 && <span>{rules.length} {rules.length === 1 ? 'rule' : 'rules'}</span>}
+          {previews.length > 0 && <span>{previews.length} {previews.length === 1 ? 'preview' : 'previews'}</span>}
         </span>
         <span aria-hidden="true">›</span>
       </button>
@@ -191,7 +191,7 @@ export function Look({
   }
   return (
     <div class="project-look expanded">
-      {!theme && <p>{noTheme} Choose Add look to name the theme file.</p>}
+
       <div class="look-theme-column">{looks.map(
         (e) =>
           e.body.kind === 'look' &&

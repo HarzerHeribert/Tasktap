@@ -759,7 +759,7 @@ fn an_empty_project_creates_its_first_files_and_keeps_its_local_settings() {
         );
         let empty = ok::<call::PlanRead>(&mut c, &read);
         assert!(empty.items.is_empty());
-        assert!(root.join("AGENTS.md").is_file());
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
         let write = EditPlan {
             project_id: Some(id),
             if_rev: Some(empty.rev),

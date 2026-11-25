@@ -1,4 +1,5 @@
 import type { DrawingView, PlanElement, PlanPage, PlanPicture } from '../../../core/proto/protocol.ts';
+import { I } from '../ui.tsx';
 import { cap } from '../capture.tsx';
 import { fail } from '../page.ts';
 import { drawingInstructions } from './drawing-request.ts';
@@ -39,7 +40,7 @@ export function facesFor(part: PlanElement, page: PlanPage) {
   }
   return [faces.get('looks'), faces.get('works')].filter(f => f !== undefined);
 }
-async function ask(part: PlanElement, page: PlanPage) {
+export async function askForDrawing(part: PlanElement, page: PlanPage) {
   const registry = await readRegistry(page.project_id, () => true);
   const content = page.items.map(i => i.element).filter(e => onPart(e, part.key, page.items) &&
     ['step','state','decision'].includes(e.body.kind));
@@ -56,12 +57,14 @@ async function ask(part: PlanElement, page: PlanPage) {
 
 export function PartFace({ part, page, card = false }: { part: PlanElement; page: PlanPage; card?: boolean }) {
   const faces = facesFor(part, page);
+  if (!faces.length && card) return <button type="button" class="face-empty face-pad" aria-label={'Draw ' + part.name} title={'Draw ' + part.name}
+    onClick={() => openPad(page.project_id, {...cap, face:{part:part.key}})}><I n="pad"/><span>Draw</span></button>;
   if (!faces.length) return <div class="face-empty" aria-label={'Empty face for ' + part.name}>
     <button type="button" class="btn" onClick={() => openPad(page.project_id, {...cap, face: {part: part.key}})}>Draw</button>
     <button type="button" class="btn" onClick={e => {
       const button = e.currentTarget;
       button.disabled = true;
-      void ask(part, page).catch(fail).finally(() => { button.disabled = false; });
+      void askForDrawing(part, page).catch(fail).finally(() => { button.disabled = false; });
     }}>Ask for a drawing</button>
   </div>;
   return <div class="part-faces">{(card ? faces.slice(0, 1) : faces).map(({picture, view}) =>

@@ -4,6 +4,7 @@
 
 ```text
 tasktap project read
+tasktap project propose purpose --says <sentence>
 tasktap project propose part <name> [--says <sentence>]
 tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
 tasktap project note --at <element> <sentence>

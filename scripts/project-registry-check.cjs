@@ -90,7 +90,7 @@ async function main() {
     const ownPage = await open(browser,{label:'workspace',records:next,url:web.url,query:'?project='+ownId+'&tab=project',projectFixture:await core.connect()});
     const loose = ownPage.getByRole('region',{name:'No part yet',exact:true});
     await loose.waitFor();
-    const count=Number(await loose.locator('header > span').innerText());
+    const count=Number((await loose.getByRole('button',{name:'Map code'}).innerText()).match(/Map (\d+) source/)[1]);
     assert.ok(count > 200);
     assert.equal((await core.rpc('registry.read',{project_id:ownId})).no_part_yet,count);
     await ownPage.locator('[data-part="part/core"]').click();

@@ -1,9 +1,9 @@
 // “Plan and page”: render complete revisions from the file service. The visible project
 // and its tab mark share one outstanding read even when the person switches panes.
-import type { PlanEdit, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import type { FolderStart, PlanEdit, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
 import { checkPictures } from './picture-marks.ts';
 import { CallError } from '../client.ts';
-import { call, redraw } from '../page.ts';
+import { call, redraw, serves } from '../page.ts';
 
 export const editKey = (edit: PlanEdit) => edit.kind === 'write' ? edit.element.key : edit.at;
 export const write = (element: PlanElement): PlanEdit => ({ kind: 'write', element, after: null });
@@ -21,25 +21,38 @@ export class PlanReader {
   review?: string;
   error = '';
   unread = false;
-  private opened = false;
+  facts?: FolderStart;
+  drafting = false;
+  draftError = '';
+  agentRequest = '';
+  draftTerminalPending = false;
+  // The principal workspace reads a restored folder on its first visit. A
+  // detached tab reads the same draft without starting another model call.
+  private opened = !new URLSearchParams(location.search).has('project');
+  private inspecting = false;
 
-  // “The helper”: one draft request for the folder-opening event. A later read,
-  // a tab switch or a second window must not independently ask for another.
   folderOpened() {
     this.opened = true;
+    this.facts = undefined;
     if (this.page) void this.offerDraft(this.page);
   }
   private async offerDraft(page: PlanPage) {
-    if (!this.opened) return;
-    this.opened = false;
-    if (page.items.length || page.proposals.length) return;
+    if (this.inspecting || this.facts || page.items.length || !serves('plan.start')) return;
+    this.inspecting = true;
     try {
+      this.facts = await call('plan.start', { id: this.project });
+      if (!this.facts || !this.opened || page.proposals.length || !(this.facts.sources || this.facts.readme)) return;
+      this.opened = false;
+      this.drafting = true;
+      redraw();
       const draft = await call('helper.draft', { id: this.project });
       if (draft) await call('plan.draft', { project_id: this.project, if_rev: page.rev, draft });
     } catch (e) {
-      // A person may have started the plan while the helper read the folder.
-      if (e instanceof CallError && (e.code === 'conflict' || e.code === 'unknown')) return;
-      this.error = e instanceof Error ? e.message : String(e);
+      if (!(e instanceof CallError && e.code === 'conflict'))
+        this.draftError = 'Could not draft the project. ' + (e instanceof Error ? e.message : String(e));
+    } finally {
+      this.inspecting = false;
+      this.drafting = false;
       redraw();
     }
   }

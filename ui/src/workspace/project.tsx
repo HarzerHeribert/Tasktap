@@ -116,22 +116,26 @@ export function ProjectPage({ project }: { project: string }) {
         <button class="btn" type="button" onClick={() => run(e.key, () => call('plan.agree', { project_id: project, at: e.key, if_rev: page!.rev }))}>Agree</button>}
     </div>;
   }
-  function row(e: PlanElement, pictures = true) {
+  function row(e: PlanElement, pictures = e.pictures, section?: string) {
     if (e.key === partKey && !get(partKey)) return null;
     const agreement = page!.items.find((i) => i.element.key === e.key)?.agreement;
     const current = selected === e.key || reader.review === e.key;
     const partHeading = part?.key === e.key;
+    const readsAsSentence = partHeading || (!!section && section.toLowerCase() === e.name.trim().toLowerCase());
+    const flowStep = !!part && e.body.kind === 'step';
     const pinned = e.body.kind === 'question' && records.questions.get(e.key.replace(/^open\//, ''));
-    return <div key={e.key} data-element={e.key} class={'plan-row' + (reader.changing.has(e.key) || busy === e.key ? ' changing' : '')}>
+    return <div key={e.key} data-element={e.key} class={'plan-row' + (flowStep ? ' step-card' : '') + (reader.changing.has(e.key) || busy === e.key ? ' changing' : '')}>
       <button type="button" class="plan-line" aria-expanded={current} onClick={() => { select(current ? '' : e.key); edit(null); }}>
-        {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : partHeading ? <span>{e.text}</span> : <strong>{e.name}</strong>}
+        {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : readsAsSentence ? <span>{e.text}</span> : flowStep ? (
+          <span class="step-copy"><strong>{e.name}</strong>{e.text !== e.name && <span>{e.text}</span>}</span>
+        ) : <strong>{e.name}</strong>}
         {agreement && agreement !== 'unagreed' && <span class="plan-status">{agreement === 'agreed' ? 'Agreed' : 'Agreement changed'}</span>}
       </button>
       {(current || !!part || look) && <>
-        {!partHeading && e.body.kind !== 'purpose' && e.body.kind !== 'package' && e.text !== e.name && <p>{e.text}</p>}
-        {e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
+        {!readsAsSentence && !flowStep && e.body.kind !== 'purpose' && e.body.kind !== 'package' && e.text !== e.name && <p>{e.text}</p>}
+        {!look && e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
         {e.body.kind === 'package' && <><h2>Outcome</h2><p>{e.text}</p><PackageBriefFields value={e.body.package} /></>}
-        {pictures && !(look && e.body.kind === 'look') && <Pictures project={project} at={e.key} rev={page!.rev} pictures={e.pictures} />}
+        {pictures.length > 0 && !(look && e.body.kind === 'look') && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures} />}
         {e.body.kind === 'question' && !pinned && <div class="plan-actions">{e.body.answers.map((answer) =>
           <button type="button" class="btn" key={answer} onClick={() => save({ power: 'Decide', original: e, name: e.name, text: answer, fresh: false, rev: page!.rev })}>{answer}</button>)}</div>}
         {pinned && pinned.state === 'open' && <Ask q={pinned} size="pane" who={agentName(records.sessions.get(pinned.session_id ?? '')?.agent)} />}
@@ -193,7 +197,7 @@ export function ProjectPage({ project }: { project: string }) {
       <RegistryRows page={page} registry={registry} changes />
     </>}</div>
     {editor && <form ref={editorForm} class="plan-editor" onSubmit={(e) => { e.preventDefault(); void save(editor); }}>
-      <h2>{editor.fresh ? 'Add ' + names[editor.original.body.kind] : editor.power + ' on ' + editor.original.name}</h2>
+      <h2>{editor.fresh ? 'Add ' + names[editor.original.body.kind] : editor.power === 'Change' ? 'Edit ' + names[editor.original.body.kind] : editor.power + ' on ' + editor.original.name}</h2>
       {editor.power !== 'Point' && editor.power !== 'Decide' && editor.original.body.kind !== 'purpose' &&
         <input aria-label="Name" placeholder="Name" class="edit-name" value={editor.name} onInput={(e) => edit({ ...editor, name: e.currentTarget.value })} />}
       <div class="editor-field"><h3>{fieldName}</h3><textarea aria-label={fieldName} value={editor.text} onInput={e=>edit({...editor,text:e.currentTarget.value})}/></div>

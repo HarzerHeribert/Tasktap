@@ -12,7 +12,7 @@ export const parentOf = (e: PlanElement) => 'part' in e.body ? e.body.part : 'at
 const views = { Flow: 'step', States: 'state', Looks: 'look', Decisions: 'decision', Packages: 'package' } as const;
 type View = keyof typeof views;
 export function Part({ part, page, registry, back, row, proposal, add }: {
-  part: PlanElement; page: PlanPage; registry: CodeRegistry; back: () => void; row: (e: PlanElement, pictures?: boolean) => ComponentChildren;
+  part: PlanElement; page: PlanPage; registry: CodeRegistry; back: () => void; row: (e: PlanElement, pictures?: PlanElement['pictures']) => ComponentChildren;
   proposal: (p: PlanProposal) => ComponentChildren; add: (body: ElementBody) => ComponentChildren;
 }) {
   const [view, select] = useState<View>('Flow');
@@ -31,6 +31,9 @@ export function Part({ part, page, registry, back, row, proposal, add }: {
     return false;
   };
   const active = elements.filter((e) => e.body.kind === kind && belongs(e));
+  // Board 08 puts the part's shared drawing below the flow. A step can still
+  // carry an illustration that belongs to that step alone.
+  const shared = new Set(part.pictures.map(picture => picture.file));
   const pins = (key: string) => elements.filter((e) => e.body.kind === 'question' && e.body.at === key).map(e=>row(e));
   const applicable = page.proposals.filter(({ edit }) => {
     const e = edit.kind === 'write' ? edit.element : get(edit.at);
@@ -51,9 +54,12 @@ export function Part({ part, page, registry, back, row, proposal, add }: {
       <div class="plan-views" aria-label="Part views">{(Object.keys(views) as View[]).map(v=>
         <button type="button" key={v} aria-pressed={v===view} onClick={()=>select(v)}>{v}</button>)}</div>
     </header>
-    {kind !== 'package' && <div class="part-purpose">{row(part,kind==='look')}</div>}
+    {kind !== 'package' && <div class="part-purpose">{row(part, kind === 'look' ? part.pictures : [])}</div>}
     <section aria-label={view} class={kind === 'step' ? 'plan-flow' : ''}>
-      {kind === 'package' ? <Packages page={page} elements={active} row={e => <>{row(e)}{pins(e.key)}</>} add={add(body())}/> : active.map((e) => <div key={e.key}>{row(e)}{pins(e.key)}</div>)}
+      {kind === 'package' ? <Packages page={page} elements={active} row={e => <>{row(e)}{pins(e.key)}</>} add={add(body())}/> : active.map((e) => <div key={e.key}>
+        {row(e, kind === 'step' ? e.pictures.filter(picture => !shared.has(picture.file)) : e.pictures)}
+        {pins(e.key)}
+      </div>)}
 
       {applicable.map(proposal)}
       {kind !== 'package' && get(part.key) && add(body())}

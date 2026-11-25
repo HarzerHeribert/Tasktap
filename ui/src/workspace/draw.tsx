@@ -234,6 +234,7 @@ export function Draw({ project }: { project: string }) {
             choose={(part) => update({ part })}
           />
         )}
+        {sent && <button type="button" class="btn new-sketch" onClick={startAgain}>New sketch</button>}
         {!sent && (
           <div class="draw-palette">
             {palette.map((c, i) => (
@@ -368,11 +369,6 @@ export function Draw({ project }: { project: string }) {
         <div class="draw-wait changing" role="status">
           Waiting for the draw-back
         </div>
-      )}
-      {sent && (
-        <button type="button" class="btn new-sketch" onClick={startAgain}>
-          New sketch
-        </button>
       )}
       {trouble && (
         <p role="alert">

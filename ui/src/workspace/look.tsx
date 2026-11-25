@@ -9,6 +9,36 @@ import { Picture } from './picture.tsx';
 
 const noTheme = 'This project has no theme file yet.';
 
+const radiusToken = (key: string) => /^--r(\d|-)/.test(key);
+type Token = [string, string];
+
+// Board 09 orders radii by their displayed size. Let CSS resolve rem, percent
+// and calc() in the same box as the specimen, once when the token file changes.
+function orderRadiusSamples(tokens: Token[]) {
+  const radii = tokens.filter(([key]) => radiusToken(key));
+  if (radii.length < 2) return tokens;
+  const ruler = document.createElement('div');
+  ruler.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;width:26px;height:26px;contain:strict;font:var(--f-num)';
+  const length = ruler.appendChild(document.createElement('div'));
+  document.body.append(ruler);
+  try {
+    const measured = radii.map(token => {
+      ruler.style.borderTopLeftRadius = '0px';
+      ruler.style.borderTopLeftRadius = token[1];
+      const radius = getComputedStyle(ruler).borderTopLeftRadius;
+      length.style.width = CSS.supports('width', radius) ? radius : radius.split(' ')[0]!;
+      return {token, pixels: length.getBoundingClientRect().width};
+    });
+    return [...tokens.filter(([key]) => !radiusToken(key)), ...measured.sort((a,b) => a.pixels - b.pixels).map(m => m.token)];
+  } finally {
+    ruler.remove();
+  }
+}
+
+const measures: Record<string, string> = {
+  '--side-w': 'Sidebar', '--bar-h': 'Bar', '--tab-h': 'Tab', '--row-h': 'Row', '--rail-h': 'Rail',
+};
+
 function Theme({ project, file, rev, expanded }: { project: string; file: string; rev: number; expanded: boolean }) {
   const [tokens, set] = useState<[string, string][]>([]),
     [error, say] = useState('');
@@ -24,7 +54,7 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
       for (const m of css.matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)) if (!seen.has(m[1]!)) seen.set(m[1]!, m[2]!.trim());
       if (live) {
         stamp.current = { path, value: meta.stamp };
-        set([...seen]);
+        set(orderRadiusSamples([...seen]));
         say('');
       }
     })().catch((e) => {
@@ -47,10 +77,13 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
   ];
   const used = new Set(groups.flatMap(([, list]) => list.map(([key]) => key)));
   groups.push(['Colours', colors.filter(([key]) => !used.has(key))]);
-  const values: [string, [string, string][]][] = [
-    ['Type', tokens.filter(([k]) => k.startsWith('--f-'))],
-    ['Radii', tokens.filter(([k]) => /^--r(\d|-)/.test(k))],
-    ['Measures', tokens.filter(([k]) => /-(w|h)$/.test(k))],
+  const type = tokens.filter(([key]) => key.startsWith('--f-'));
+  const typeSamples = type.filter(([key]) => ['--f-thought','--f-question','--f-text','--f-section'].includes(key));
+  const geometry = tokens.filter(([key]) => key in measures);
+  const values: [string, Token[]][] = [
+    ['Type', typeSamples.length ? typeSamples : type],
+    ['Radii', tokens.filter(([key]) => radiusToken(key))],
+    ['Measures', geometry.length ? geometry : tokens.filter(([key]) => /-(w|h)$/.test(key))],
   ];
   const materials = tokens.filter(
     ([k, v]) => ['--key', '--lit'].includes(k) && /^linear-gradient\([#\w.% ,/()-]+\)$/i.test(v) && !/(url|image|var)\(/i.test(v),
@@ -62,7 +95,7 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
   );
   return (
     <div class="look-theme">
-      {expanded && <><h3>Theme</h3><code>{file}</code></>}
+      {expanded && <header class="theme-heading"><h3>Theme</h3><code>{file}</code></header>}
       {error && <span>{error} {expanded ? 'Choose Change on the look to name its theme file.' : 'Open Look to name the theme file.'}</span>}
       {expanded ? (
         <div class="theme-groups">
@@ -77,7 +110,9 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
           {materials.map(([key, value]) => (
             <section key={key}>
               <h4>{key === '--key' ? 'Key' : 'Edge'}</h4>
-              <i class="token-material" style={{ backgroundImage: value }} />
+              <span class={'token-material ' + (key === '--key' ? 'key-sample' : 'edge-sample')} style={{ backgroundImage: value }}>
+                {key === '--key' && 'Start'}
+              </span>
             </section>
           ))}
           {values
@@ -85,12 +120,13 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
             .map(([name, list]) => (
               <section key={name}>
                 <h4>{name}</h4>
-                {name==='Type' ? <div class="type-specimens">{list.filter(([key])=>['--f-thought','--f-question','--f-text','--f-code'].includes(key)).map(([key,value])=>
-                  <span key={key} style={{font:value}} title={value}>{key.slice(4)[0]!.toUpperCase()+key.slice(5)}</span>)}
-                  {!list.some(([key])=>key==='--f-thought') && list.map(([key,value])=><span title={value} style={{font:value}}>{key.slice(4)}</span>)}</div>
-                  : name==='Radii' ? <div class="radius-specimens">{list.map(([key,value])=>
-                    <span key={key} title={key+' '+value} style={{borderRadius:value}}>{value}</span>)}</div> :
-                  <div class="measure-specimens">{list.map(([key,value])=><span key={key} title={key}>{key.slice(2)} {value}</span>)}</div>}
+                {name === 'Type' ? <div class="type-specimens">{list.map(([key,value]) =>
+                  <span key={key} style={{font:value}} title={value}>{key.slice(4,5).toUpperCase() + key.slice(5)}</span>
+                )}</div> : name === 'Radii' ? <div class="radius-specimens">{list.map(([key,value]) =>
+                  <span key={key} title={key + ' ' + value} style={{borderRadius:value}}>{value}</span>
+                )}</div> : <div class="measure-specimens">{list.map(([key,value]) =>
+                  <span key={key} title={key}>{measures[key] ?? key.slice(2)} {value}</span>
+                )}</div>}
 
               </section>
             ))}
@@ -114,7 +150,7 @@ export function Look({
   looks: PlanElement[];
   expanded?: boolean;
   open?: () => void;
-  row: (e: PlanElement) => ComponentChildren;
+  row: (e: PlanElement, pictures?: PlanElement['pictures'], section?: string) => ComponentChildren;
 }) {
   const keys = new Set(looks.map((e) => e.key)),
     all = entries(page).filter((e) => keys.has(e.at));
@@ -141,48 +177,34 @@ export function Look({
       </button>
     </div>
   );
+  function gallery(name: 'Mood' | 'Previews', pics: typeof all) {
+    return <section aria-label={name}>
+      <h3>{name}</h3>
+      {name === 'Mood' && looks.filter(e => mood.some(m => m.at === e.key)).map(e => row(e, [], name))}
+      <div class="look-gallery">
+        {pics.map(e => <div key={e.proposal?.id ?? e.at + e.picture.file} class={e.proposal ? 'plan-proposal' : ''}>
+          <Picture project={project} at={e.at} picture={e.picture} rev={page.rev}
+            proposal={e.proposal?.id} review={!!e.proposal}/>
+        </div>)}
+      </div>
+    </section>;
+  }
   return (
     <div class="project-look expanded">
       {!theme && <p>{noTheme} Choose Add look to name the theme file.</p>}
-      <div class="look-theme">{looks.map(
+      <div class="look-theme-column">{looks.map(
         (e) =>
           e.body.kind === 'look' &&
-          e.body.tokens && <div key={e.key}><Theme project={project} file={e.body.tokens} rev={page.rev} expanded={expanded} />{row(e)}</div>,
+          e.body.tokens && <div key={e.key}><Theme project={project} file={e.body.tokens} rev={page.rev} expanded={expanded} />{row(e, [], 'Theme')}</div>,
       )}</div>
-      {(
-        [
-          ['Mood', mood],
-          ['Previews', previews],
-        ] as const
-      ).map(
-        ([name, pics]) =>
-          !!pics.length && (
-            <section aria-label={name}>
-              <h3>{name}</h3>
-              {name==='Mood' && looks.filter(e=>mood.some(m=>m.at===e.key)).map(row)}
-              <div class="look-gallery">
-                {pics.map((e) => (
-                  <div class={e.proposal ? 'plan-proposal' : ''} key={e.proposal?.id ?? e.at + e.picture.file}>
-                    <Picture
-                      project={project}
-                      at={e.at}
-                      picture={e.picture}
-                      rev={page.rev}
-                      proposal={e.proposal?.id}
-                      review={expanded && !!e.proposal}
-                    />
-                  </div>
-                ))}
-              </div>
-            </section>
-          ),
-      )}
-      {(expanded || rules.length > 0) && (
+      {mood.length > 0 && gallery('Mood', mood)}
+      {rules.length > 0 && (
         <section aria-label="Rules">
           <h3>Rules</h3>
-          {expanded ? rules.map(row) : rules.map((e) => <p key={e.key}>{e.text}</p>)}
+          {rules.map(e => row(e, [], 'Rules'))}
         </section>
       )}
+      {previews.length > 0 && gallery('Previews', previews)}
     </div>
   );
 }

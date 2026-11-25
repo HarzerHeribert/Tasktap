@@ -76,7 +76,7 @@ figure.plan-picture.rendered {
    Give the drawing and its percentage pins the same visible rectangle. */
 figure[data-format="svg"] .picture-image { display:block; width:100%; }
 figure[data-format="svg"] .picture-image img { width:100%; height:auto; max-height:none; }
-.rendered canvas,
+.rendered canvas:not(.motion-canvas),
 .rendered iframe,
 .picture-frame,
 .rendered video {
@@ -86,7 +86,7 @@ figure[data-format="svg"] .picture-image img { width:100%; height:auto; max-heig
   background: var(--bg);
   border-radius: var(--r1);
 }
-.rendered canvas,
+.rendered canvas:not(.motion-canvas),
 .rendered iframe,
 .pv > .picture-frame {
   min-height: 150px;
@@ -236,7 +236,7 @@ button.ink,.draw-legend i{width:12px;height:12px;flex:none;border-radius:50%;pad
 .sketch-composer input{flex:1 1 160px;min-height:var(--ctl-l);font:var(--f-label)}
 .sketch-composer .key{margin-left:auto}
 .draw-wait{padding:var(--sp2) var(--sp3);color:var(--fg2);font:var(--f-small)}
-.new-sketch{align-self:flex-start}
+.scratch-head .new-sketch{margin-left:auto}
 .scratch-answer{flex:1;min-height:0;overflow:auto}
 .picture-panel>.pv-b{padding:var(--sp3)}
 .picture-by{margin:0 0 var(--sp3);color:var(--asks)}
@@ -259,12 +259,16 @@ figure.proposed-picture,.picture-panel figure.proposed-picture{border:1px dashed
 .rendered .picture-tools{justify-content:flex-end}
 .rendered .picture-tools .key{order:2}
 .project-look.expanded{display:grid;grid-template-columns:minmax(200px,.9fr) minmax(0,1.4fr);gap:var(--sp3) var(--sp5)}
-.expanded .look-theme{grid-column:1;grid-row:1/5}
+.expanded>.look-theme-column{grid-column:1;grid-row:1/5}
 .expanded>section{grid-column:2;min-width:0}
 .expanded>section[aria-label=Mood]{grid-row:1}
 .expanded>section[aria-label=Rules]{grid-row:2}
 .expanded>section[aria-label=Previews]{grid-row:3}
+.theme-heading{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp2)}
 .expanded .theme-groups{display:block}
+.expanded .plan-row .plan-line{min-height:var(--ctl-h);padding:0}
+.expanded .plan-row{border-bottom:0}
+.expanded>.look-theme-column .plan-row{margin-top:var(--sp3)}
 .expanded .token-colors{gap:var(--sp1)}
 .expanded .token-colors i{width:var(--sp5);height:var(--sp5)}
 .look-gallery{grid-template-columns:repeat(auto-fit,minmax(min(106px,100%),1fr))}
@@ -285,9 +289,12 @@ figure.proposed-picture,.picture-panel figure.proposed-picture{border:1px dashed
 .expanded .theme-groups h4,.expanded .token-colors{margin:0}
 .expanded .token-colors i{width:var(--sp4);height:var(--sp4)}
 .type-specimens,.measure-specimens{display:grid;gap:var(--sp1)}
+.token-material.key-sample{display:grid;place-items:center;width:max-content;padding-inline:var(--sp3);color:var(--ink);font:var(--f-title)}
+.token-material.edge-sample{height:2px;align-self:center}
+.measure-specimens{display:flex;flex-wrap:wrap;gap:var(--sp1) var(--sp3)}
 .measure-specimens,.radius-specimens{font:var(--f-num);color:var(--fg2)}
 .radius-specimens{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp1)}
-.radius-specimens span{padding:var(--sp1);border:1px solid var(--line2)}
+.radius-specimens span{display:grid;place-items:center;min-width:26px;min-height:26px;border:1px solid var(--line2)}
 figure[data-format="thumbnail"] .picture-image{background:var(--fg);border-radius:var(--r1)}
 .picture-grid section[data-frame="menu bar"]{border-radius:0;background:var(--raised)}
 .picture-grid iframe{min-height:84px;height:clamp(84px,15vh,154px)}

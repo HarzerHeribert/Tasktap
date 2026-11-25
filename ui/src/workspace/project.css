@@ -1,6 +1,6 @@
 /* “The project page”, boards 7 and 8. The reading column narrows with its
    pane, so a split on a wide screen works like a narrow Project window. */
-.project-page{flex:1;min-height:0;min-width:0;overflow:auto;background:var(--bg);color:var(--fg);container-type:inline-size;font:var(--f-text)}
+.project-page{flex:1;min-height:0;min-width:0;overflow:auto;scroll-padding-block-end:var(--ctl-l);background:var(--bg);color:var(--fg);container-type:inline-size;font:var(--f-text)}
 .project-page article{max-width:808px;margin:auto;padding:22px var(--sp5) var(--sp6);box-sizing:border-box}
 .project-page h1{font:var(--f-thought);letter-spacing:var(--ls-thought);margin:var(--sp4) 0}
 .project-page h2,.plan-group>header{font:var(--f-section);color:var(--fg2);margin:0}
@@ -99,7 +99,7 @@
 
 /* Boards 07 and 08. The purpose leads the reading column. Parts are the
    only tiles; questions, decisions and code keep the window's row rhythm. */
-.project-page article{max-width:980px;padding:var(--sp5) clamp(16px,4cqw,48px) var(--sp6)}
+.project-page article{max-width:980px;padding:var(--sp5) clamp(16px,4cqw,48px) max(var(--sp6),calc(var(--ctl-h) + 2 * var(--sp5)))}
 .project-page [hidden]{display:none}
 .project-page .plan-group>header{min-height:var(--row-h);margin-bottom:var(--sp1)}
 .project-page h2,.project-page h3,.project-page .plan-group>header{font:var(--f-section);color:var(--fg2)}
@@ -124,7 +124,10 @@
 .plan-flow>div{position:relative;min-width:0}
 .plan-flow>div:has(+div):after{content:'→';font:var(--f-small);color:var(--fg3);position:absolute;left:100%;width:var(--sp4);text-align:center;top:var(--sp4)}
 .plan-flow .plan-row{height:auto;background:transparent;border-bottom:none;padding:0}
-.plan-flow .plan-line{min-height:42px;background:var(--sel);border-radius:var(--r1);padding:var(--sp2) var(--sp3)}
+.plan-flow .step-card{background:var(--raised);border-radius:var(--r2);overflow:hidden}
+.plan-flow .step-card>.plan-line{align-items:flex-start;min-height:42px;padding:var(--sp3)}
+.step-copy{display:grid;gap:var(--sp1)}
+.step-copy>span{font:var(--f-small);color:var(--fg2)}
 .plan-flow .plan-row p{font:var(--f-small);color:var(--fg2);padding:var(--sp1)}
 .plan-flow>.plan-add{grid-column:1/-1}
 .part-heading~section[aria-label="States"],.part-heading~section[aria-label="Looks"]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:var(--sp3)}

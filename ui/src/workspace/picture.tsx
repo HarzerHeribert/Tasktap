@@ -229,6 +229,7 @@ export function Picture({
     [busy, wait] = useState(false),
     [typed, type] = useState<Record<number, string>>({});
   const [scratch, toggle] = useState(false);
+  const [editingPoint, editPoint] = useState<number | null>(null);
   const page = planFor(project).page,
     mark = !snapshot && pictureMark(project, at, picture);
   const owner = page?.items.find((i) => i.element.key === at);
@@ -269,7 +270,7 @@ export function Picture({
           after: null,
           element: { key: pointKey(i), name: points[i]!.question, text: answer, body: { kind: 'decision', at }, pictures: [] },
         },
-      }),
+      }).then(() => editPoint(null)),
     );
   const image = asset?.url && (
     <span class="picture-image">
@@ -368,8 +369,15 @@ export function Picture({
             <b>{i + 1}</b>
             <strong>{p.kind}</strong>
             <span>{p.question}</span>
-            {decision(i) && <output>{decision(i)}</output>}
-            <div class="point-answers">{p.answers.length ? (
+            <div class="point-answers">{decision(i) && editingPoint !== i ? (
+              <>
+                <output>{decision(i)}</output>
+                <button type="button" class="btn" onClick={() => {
+                  type({ ...typed, [i]: decision(i)! });
+                  editPoint(i);
+                }}>Change answer</button>
+              </>
+            ) : p.answers.length ? (
               p.answers.map((answer) => (
                 <button
                   type="button"

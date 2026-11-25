@@ -143,15 +143,22 @@ function drawAgent(nested) {
         '"/><g fill="none" stroke="'+ink+'"><rect x="15" y="14" width="170" height="17" rx="2"/></g><g fill="none" stroke="#7fd3a0"><rect x="15" y="41" width="48" height="25" rx="2"/><rect x="76" y="41" width="48" height="25" rx="2"/><rect x="137" y="41" width="48" height="25" rx="2"/></g><rect x="15" y="74" width="93" height="11" rx="2" fill="none" stroke="#f08db4"/></svg>',
     );
   }
-  child.execFileSync(process.argv[process.argv.indexOf('--hook') + 1], [
-    'project',
-    'show',
-    job.file,
-    '--at',
-    at,
-    '--says',
-    job.caption,
-  ]);
+  const tasktap = process.argv[process.argv.indexOf('--hook') + 1];
+  const args = ['project', 'show', job.file, '--at', at, '--says', job.caption];
+  if (nested) {
+    // Package 10: a Codex shell can have no Tasktap credentials. Its completion
+    // hook, running in the posting terminal, presents the public receipt.
+    const env = { ...process.env };
+    delete env.TASKTAP_TOKEN;
+    delete env.TASKTAP_SOCKET;
+    const receipt = child.execFileSync(tasktap, args, {env, encoding:'utf8'});
+    if (!receipt.includes('Tasktap picture proposal ')) throw Error('Missing picture receipt');
+    const event = {hook_event_name:'PostToolUse', tool_name:'Bash',
+      tool_input:{command:'tasktap ' + args.join(' ')}, tool_response:receipt};
+    child.execFileSync(tasktap, ['hook', 'codex'], {input: JSON.stringify(event)});
+  } else {
+    child.execFileSync(tasktap, args);
+  }
   process.stdin.resume();
 }
 
@@ -361,6 +368,9 @@ async function main() {
           return audio.play();
         });
         await panel.locator('[data-style="slats"][data-state="listening"]').waitFor();
+        const wave = await panel.locator('.motion-canvas').first().boundingBox();
+        const transport = await panel.locator('.media-keys').boundingBox();
+        assert.ok(wave && transport && wave.y + wave.height <= transport.y + 1, 'Slats leaves the transport visible');
       }
       if (kind === 'video') {
         const movie = panel.locator('video');
@@ -447,6 +457,16 @@ async function main() {
     await page.getByRole('region', {name:'Rules'}).getByText(/Keep chrome/).waitFor();
     await page.evaluate(()=>__ws.command('focus'));
     await page.locator('.project-page').evaluate(el=>el.scrollTo(0,0));
+    const expandedLook = page.locator('.project-look.expanded');
+    for (const name of ['Mood','Rules']) {
+      const group = expandedLook.getByRole('region', {name, exact:true});
+      assert.equal(await group.getByText(name, {exact:true}).count(), 1);
+      assert.ok(!(await group.innerText()).split('\n').some(line => line.trim() === '0'));
+    }
+    const radii = await expandedLook.locator('.radius-specimens span').evaluateAll(nodes =>
+      nodes.map(el => parseFloat(getComputedStyle(el).borderTopLeftRadius)));
+    assert.ok(radii.length >= 3, 'the test theme supplies several radii');
+    assert.deepEqual(radii, [...radii].sort((a,b) => a-b));
     await shot(page, 'look');
     await page.evaluate(()=>__ws.command('focus'));
     const previous=page.locator('.picture-panel[data-preview]').first();
@@ -563,9 +583,17 @@ async function main() {
     await panel.locator('.picture-image img').waitFor();
     const bounds = await panel.locator('.picture-image img').boundingBox();
     assert.ok(bounds.width > 160 && bounds.height > 60, 'the viewBox-only drawing has room beside the terminal');
+    await page.locator('.scratch-head').getByRole('button', {name:'New sketch'}).waitFor();
     await shot(page, 'picture-points');
     await panel.getByRole('button', { name: 'Purpose', exact: true }).click();
-    await panel.getByText('Purpose', { exact: true }).last().waitFor();
+    const firstPoint = panel.locator('[data-point="0"]');
+    await firstPoint.locator('output').getByText('Purpose', {exact:true}).waitFor();
+    await firstPoint.getByRole('button', {name:'Change answer'}).click();
+    await firstPoint.getByRole('button', {name:'Parts', exact:true}).click();
+    await firstPoint.locator('output').getByText('Parts', {exact:true}).waitFor();
+    await firstPoint.getByRole('button', {name:'Change answer'}).click();
+    await firstPoint.getByRole('button', {name:'Purpose', exact:true}).click();
+    await firstPoint.locator('output').getByText('Purpose', {exact:true}).waitFor();
     await panel.getByLabel('Which label belongs here?').fill('Project purpose');
     await panel.getByRole('button', { name: 'Settle point' }).click();
     await page.locator('.scratch-head').getByRole('button', { name: 'Your scratch' }).click();
@@ -573,6 +601,8 @@ async function main() {
     await page.locator('.scratch-head').getByRole('button', { name: 'Drawn back' }).click();
     await panel.getByRole('button', { name: 'Agree on this picture' }).click();
     await panel.getByText('Agreed', { exact: true }).waitFor();
+    assert.equal(await panel.locator('[data-point] input').count(), 0);
+    assert.equal(await panel.getByRole('button', {name:'Change answer'}).count(), 2);
     await shot(page, 'picture-agreed');
     const agreed = await panel.getAttribute('data-picture');
     await page.evaluate(() => __ws.command('project-tab'));

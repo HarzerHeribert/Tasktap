@@ -286,8 +286,8 @@ export function Home() {
                 }
               }}><span>Agents waiting on you</span><strong>{n.waiting_agents}</strong></button>
               <div><span>Matched their picture</span><strong>{n.matched_results}</strong></div>
-              <button type="button" onClick={() => show('earlier')}><span>Results kept</span><strong>{n.kept_results}</strong>
-                <span>Results discarded</span><strong>{n.discarded_results}</strong></button>
+              <button type="button" onClick={() => show('earlier')}><span>Results kept</span><strong>{n.kept_results}</strong></button>
+              <button type="button" onClick={() => show('earlier')}><span>Results discarded</span><strong>{n.discarded_results}</strong></button>
             </div>
           </section>}
           <section class="hsec" aria-label="For later"><h3><span>For later</span><i>{h.later.length}</i></h3>

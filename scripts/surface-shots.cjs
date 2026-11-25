@@ -73,6 +73,7 @@ async function main() {
   const browser = await (process.argv.includes('--webkit') ? webkit : chromium).launch();
   let page;
   const shot = async (name, subject = page) => {
+    await subject.locator('.project-page [aria-label="Reading picture"]:visible').first().waitFor({state: 'hidden'});
     await subject.evaluate(async () => {
       await document.fonts.ready;
       await Promise.all([...document.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
@@ -132,10 +133,24 @@ async function main() {
     const btn = (name, within = page) => within.getByRole('button', { name, exact: true });
     await page.locator('[data-workspace="' + id + '"] .name').click();
     await page.locator('[data-part="' + part + '"]').waitFor();
+    const scroller = page.locator('.project-page');
+    await scroller.evaluate(el => el.scrollTop = el.scrollHeight);
+    const lastRow = await scroller.locator('.plan-decisions .plan-row:visible').last().boundingBox();
+    const composer = await page.locator('.project-composer').boundingBox();
+    assert.ok(lastRow && composer && lastRow.y + lastRow.height < composer.y - 8, 'the last plan row clears the Composer');
+    await scroller.evaluate(el => el.scrollTop = 0);
     await shot('project');
     await page.locator('[data-part="' + part + '"]').click();
     for (const name of ['Flow', 'States', 'Looks', 'Decisions', 'Packages']) {
       await btn(name).click();
+      if (name === 'Flow') {
+        const art = scroller.locator('figure[data-picture=".tasktap/project/scratch/agreement.svg"]');
+        await art.locator('img').waitFor();
+        assert.equal(await art.count(), 1);
+        const step = scroller.locator('.step-card').first();
+        assert.equal(await step.locator('button .step-copy > span').count(), 1);
+      }
+      if (name === 'Looks') await scroller.locator('figure img').first().evaluate(image => image.decode());
       await shot('part-' + name.toLowerCase());
     }
     await page.locator('.package-detail').waitFor();

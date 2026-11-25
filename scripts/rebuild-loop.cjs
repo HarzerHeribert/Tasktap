@@ -214,7 +214,7 @@ async function record() {
     await button('Packages').click();
     await button('Add package').click();
     await page.getByLabel('Name', {exact:true}).fill('Project key');
-    await page.getByLabel('Outcome', {exact:true}).fill('Use pwd to locate your assigned worktree. Create project-key.svg there with the agreed violet Purpose box and green Parts box. Include the accessible description from the current plan. Return the file name under Built.');
+    await page.getByLabel('Outcome', {exact:true}).fill('Use pwd to locate your assigned worktree. Write a complete project-key.svg there in one file operation, with a closing </svg>, a violet Purpose box and a green Parts box as agreed. Include the accessible description from the current plan. Return the file name under Built.');
     await page.getByLabel('Not handling').fill('Changes to the Workspace window.');
     await page.getByLabel('Cleared first').fill('The green box shows the parts.');
     await page.getByLabel('Pieces to reuse').fill('The agreed Project surface drawing.');
@@ -279,6 +279,16 @@ async function record() {
     await report.waitFor();
     await report.locator('.package-picture img').waitFor();
     assert.equal(fs.existsSync(path.join(folder, 'project-key.svg')), false);
+    const worktrees = path.join(temp, 'data/worktrees');
+    const copies = fs.readdirSync(worktrees);
+    assert.equal(copies.length, 1);
+    const returnedDrawing = fs.readFileSync(path.join(worktrees, copies[0], 'project-key.svg'), 'utf8');
+    const isDrawing = await page.evaluate(source => {
+      const doc = new DOMParser().parseFromString(source, 'image/svg+xml');
+      return doc.documentElement.localName === 'svg' && !doc.querySelector('parsererror') &&
+        !!doc.querySelector('rect,path,polygon,polyline');
+    }, returnedDrawing);
+    assert.ok(isDrawing, 'Open the returned file and check that it is a complete SVG before Keep');
     await report.locator('.package-compare').evaluate(el => el.scrollIntoView({block:'start'}));
     await shot('result');
     await button('Keep', report).click();
@@ -287,13 +297,7 @@ async function record() {
     if (await confirm.isVisible()) await confirm.click();
     await page.waitForFunction(() => document.querySelector('.package-browser nav')?.textContent.includes('Kept'), null, {timeout:30000});
     const keptFile = path.join(folder,'project-key.svg');
-    const kept = fs.readFileSync(keptFile,'utf8');
-    const isDrawing = await page.evaluate(source => {
-      const doc = new DOMParser().parseFromString(source, 'image/svg+xml');
-      return doc.documentElement.localName === 'svg' && !doc.querySelector('parsererror') &&
-        !!doc.querySelector('rect,path,polygon,polyline');
-    }, kept);
-    assert.ok(isDrawing, 'The kept project file contains a complete SVG drawing');
+    assert.equal(fs.readFileSync(keptFile,'utf8'), returnedDrawing);
     fs.copyFileSync(keptFile,path.join(out,agent+'-kept.svg'));
     await shot('kept');
     finished = true;

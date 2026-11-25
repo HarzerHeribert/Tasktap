@@ -319,7 +319,7 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
         "host.frame" => {
             let Some((core, link)) = started(app) else { return reply_to(&id, Err(STARTING.into())) };
             let worktrees = core.data.join("worktrees");
-            frames::base(move || {
+            frames::base(core.data.join("package-pictures"), move || {
                 let mut roots: Vec<_> = link.folders.lock().unwrap().iter().map(|(_, folder)| folder.clone()).collect();
                 roots.push(worktrees.clone());
                 roots

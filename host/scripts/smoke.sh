@@ -323,15 +323,15 @@ js workspace "(document.querySelector('.home .finish')?.click(), 1)" >/dev/null
 until_has workspace "eval String(!!document.querySelector('.welcome .wc')) + ' ' + String(!document.querySelector('.home:not(.row)'))" 5 "true true" \
   && js workspace "(document.querySelector('.welcome .wc').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), 1)" >/dev/null \
   && until_has workspace "eval String(!document.querySelector('.welcome')) + ' ' + document.activeElement?.id + ' ' + document.querySelector('.home .finish')?.textContent" 5 "true capture-input Finish setup" \
-  && pass "Finish setup brings the welcome back at a step still open, and Escape leaves it for Home: the keyboard in the Composer, Finish setup still under it" || fail "Escape leaves the welcome for Home"
-edges="((c, f, h, x, s) => [Math.abs(c.left + c.width / 2 - (x.left + x.width / 2)) < 1 && Math.abs(x.left - Math.max((innerWidth - x.width) / 2, s + 36)) < 1, Math.abs(f.left + f.width / 2 - (c.left + c.width / 2)) < 2 && f.top >= c.bottom - 1, c.top + c.height / 2 < h.top + h.height / 2 && c.top > h.top + h.height * 0.2].join(' '))(document.querySelector('.home .cap').getBoundingClientRect(), document.querySelector('.home .finish').getBoundingClientRect(), document.querySelector('#main').getBoundingClientRect(), document.querySelector('.hx').getBoundingClientRect(), document.querySelector('.side')?.getBoundingClientRect().right ?? 0)"
+  && pass "Finish setup brings the welcome back at a step still open, and Escape leaves it for Home: the keyboard in the Composer, Finish setup still available" || fail "Escape leaves the welcome for Home"
+edges="((c, cols, h, x, s) => [Math.abs(c.left + c.width / 2 - (x.left + x.width / 2)) < 1 && Math.abs(x.left - Math.max((innerWidth - x.width) / 2, s + 36)) < 1, cols.height > 0 && cols.bottom <= c.top + 1, c.top > h.top + h.height / 2 && c.bottom <= h.bottom + 1].join(' '))(document.querySelector('.home .cap').getBoundingClientRect(), document.querySelector('.home .cols').getBoundingClientRect(), document.querySelector('#main').getBoundingClientRect(), document.querySelector('.hx').getBoundingClientRect(), document.querySelector('.side')?.getBoundingClientRect().right ?? 0)"
 metal="(k => /linear-gradient/.test(getComputedStyle(k).backgroundImage) && getComputedStyle(k).color === 'rgb(13, 13, 14)')(document.querySelector('.home .cap-row .key'))"
-until_has workspace "eval String(!__ws.ui.sheet && !!document.querySelector('.home .finish'))" 5 "true" && ! ask workspace "text .hx" | grep -q "Agents" \
+until_has workspace "eval String(!__ws.ui.sheet && !!document.querySelector('.home .finish'))" 5 "true" && [ "$(js workspace "[...document.querySelectorAll('.home .hsec')].map(s => s.getAttribute('aria-label')).join('|')")" = "Needs you|Projects|Numbers|For later" ] \
   && [ "$(js workspace "[...document.querySelectorAll('#dest-chip > b, #dest-chip > span')].map(e => e.textContent).join(' ')")"  = "For later" ] \
   && [ "$(js workspace "(b => b.textContent + ' ' + b.disabled)(document.querySelector('.home .cap-row .key'))")" = "Save for later true" ] && [ "$(js workspace "String($metal)")" = true ] \
-  && [ "$(js workspace "String(!document.querySelector('.hx.first > :not(.capture, .finish, .cols)'))")" = true ] \
+  && [ "$(js workspace "String(!!document.querySelector('.home .cols .finish') && !document.querySelector('.home .rings'))")" = true ] \
   && [ "$(js workspace "$edges")" = "true true true" ] \
-  && pass "after the welcome, Home is one composition: the Composer a little above the middle, centred on the window as far as the sidebar lets it, its place saying For later, its key the metal key that Return starts with; under it Finish setup, and nothing else loose" || fail "Home on first start" "$(js workspace "$edges")"
+  && pass "after the welcome, Home shows its four sections and Finish setup above the centred Composer, with For later selected and its metal Save key" || fail "Home on first start" "$(js workspace "$edges")"
 # The light: Home's chrome is drawn once and then nothing while nothing happens, the notch draws no form at all, and
 # the person's choice reaches both pages at once.
 # A Mac may ask for reduced motion (Accessibility, Reduce motion; GitHub's Mac runners have it on): then the light is
@@ -459,8 +459,8 @@ send "type notch Hello from the smoke" "key notch Enter"
 until_has notch "eval (t => t?.mode + ' ' + t?.placed)([...__records.thoughts.values()].find(t=>t.text==='Hello from the smoke'))" 5 "note kept" \
   && pass "an unassigned thought is saved directly in For later" || fail "an unassigned thought is saved"
 send "key notch Escape"
-until_has workspace "text .hx .hsec" 5 "Hello from the smoke" && ask workspace "text .hx .hsec" | grep -q "For later" && js workspace "document.querySelector('.hr.later').textContent" | grep -q "Send to a folder" \
-  && pass "it lands on Home in a For later line of its own, with Send to a folder on it" || fail "Home lists what was saved for later"
+until_has workspace "text .hsec[aria-label='For later']" 5 "Hello from the smoke" && js workspace "document.querySelector('.hr.later').textContent" | grep -q "Send to project" \
+  && pass "it lands on Home in a For later line of its own, with Send to project on it" || fail "Home lists what was saved for later"
 # Typed on Home instead, For later chosen in the chip's list: the Composer's key does something now, still the metal
 # one, and what is saved lands under it with its way on shown.
 js workspace "(document.querySelector('.home #capture-input').focus(), document.execCommand('insertText', false, 'Later, from Home'), document.querySelector('.home #dest-chip').click(), 1)" >/dev/null
@@ -469,11 +469,11 @@ until_has workspace "eval String(!!document.querySelector('.home .cap-list butto
 until_has workspace "eval document.querySelector('.home .cap-row .key').disabled + ' ' + $metal + ' ' + document.querySelector('.home .cap-row .key').textContent" 3 "false true Save for later" \
   && send "key workspace Enter" && until_has workspace "text .hr.later.new" 5 "Later, from Home" \
   && until_has workspace "eval getComputedStyle(document.querySelector('.hr.later.new .hr-a')).visibility" 3 "visible" \
-  && pass "typed on Home with For later chosen, Return saves it for later: the Composer's key is the metal key, the thought lands in For later with Send to a folder showing" || fail "save for later on Home"
+  && pass "typed on Home with For later chosen, Return saves it for later: the Composer's key is the metal key, the thought lands in For later with Send to project showing" || fail "save for later on Home"
 js workspace "([...document.querySelectorAll('.hr.later')].find(r=>r.textContent.includes('Later, from Home')).querySelectorAll('.btn')[1].click(), 1)" >/dev/null
 until_has workspace "eval String(document.querySelectorAll('.hr.later').length)" 3 "1" || fail "the thought saved on Home is dropped"
 ask workspace "click .hr.later .btn" >/dev/null
-until_has workspace "text .sheet" 3 "Open a folder" && pass "Send to a folder opens a sheet hanging from the title bar" || fail "the send sheet"
+until_has workspace "text .sheet" 3 "Open a folder" && pass "Send to project opens a sheet hanging from the title bar" || fail "the send sheet"
 shot send-sheet workspace
 press workspace ".sheet" o true >/dev/null
 until_has workspace "text #sidebar" 10 "project" && pass "choosing a folder there opens it as a workspace" || fail "the folder opens"
@@ -658,10 +658,10 @@ send "hover in"
 until_has notch "text #sheet" 5 "All green." && pass "the open notch shows the result's summary" || fail "the result shows"
 until_has notch "text #sheet .result" 5 "Open" && pass "the result offers Open" || fail "the result offers Open" "$(ask notch "text #sheet .result" | head -c 200)"
 shot result
-sleep 2
-send "key notch Escape"
-until_has notch "eval document.querySelector('.tab .wing.r')?.innerText || 'none'" 5 "none" \
-  && pass "a result seen in the notch is marked read and leaves the glance" || fail "seen results are marked read"
+until_has notch "eval String([...__records.thoughts.values()].find(t => t.text === 'Hello from the smoke')?.read)" 5 "true" \
+  && send "key notch Escape" \
+  && until_has notch "eval String(!document.querySelector('.tab .wing.r [data-s=ready]') && [...__records.thoughts.values()].some(t => t.text === 'Direct capture' && !t.read))" 5 "true" \
+  && pass "the result shown in the notch is read and leaves the ready count while the unseen failed result still waits" || fail "seen results are marked read"
 fi
 
 if part "The workspace"; then
@@ -728,19 +728,9 @@ loose=$(js workspace "__ws.current().id")
 until_has workspace "eval String(__ws.records.terminals.get('$loose')?.project_id)" 5 "null" \
   && until_has workspace "eval document.querySelector('.srow[data-id=\"$loose\"]')?.closest('.ws')?.querySelector('.name .lbl')?.textContent" 5 "Scratch" && pass "a sign-in terminal runs with no project and is listed in Scratch" || fail "a sign-in terminal"
 js workspace "(__ws.show('home'), 1)" >/dev/null
-until_has workspace "text .folds" 5 "Results" || fail "Home has its Results line"
-# With nothing running Home opens Results itself; the adopted agent may be at work, so start from it closed.
-js workspace "(document.querySelector('.fold-b') && document.querySelector('.folds .fold-h').click(), 1)" >/dev/null
-until_has workspace "eval String(!document.querySelector('.fold-b'))" 3 "true" || fail "the Results fold starts closed"
-ask workspace "click .folds .fold-h" >/dev/null
-until_has workspace "text .fold-b" 3 "Hello from the smoke" && ask workspace "text .fold-b" | grep -q "All results" \
-  && pass "a click on Results opens it in place, with the run and All results last" || fail "the Results fold opens"
-ask workspace "click .folds .fold-h" >/dev/null
-until_has workspace "eval String(!document.querySelector('.fold-b'))" 3 "true" && pass "a second click folds it away" || fail "the Results fold closes"
-ask workspace "click .folds .fold-h" >/dev/null
-ask workspace "click .fold-b .more" >/dev/null
-until_has workspace "text .bar" 3 "Earlier" && ask workspace "text .hx" | grep -q "Hello from the smoke" \
-  && pass "All results leads to Earlier, which lists the run by day" || fail "Earlier"
+until_has workspace "text .home .needs" 5 "Direct capture" && ask workspace "click .home .earlier-link" >/dev/null \
+  && until_has workspace "text .bar" 3 "Earlier" && ask workspace "text .hx" | grep -q "Hello from the smoke" \
+  && pass "Home keeps the unread result in Needs you and Earlier lists the seen result by day" || fail "Earlier from Home"
 press workspace "#find-thought" Escape >/dev/null
 until_has workspace "eval __ws.ui.view" 3 "home" && ! ask workspace "text .bar" | grep -q "Earlier" && pass "Escape goes back to Home" || fail "back from Earlier"
 js workspace "(document.querySelector('.home #capture-input').focus(), document.execCommand('insertText', false, 'A thought typed on Home that runs long enough to need a second line of the field, which grows to hold it'), 1)" >/dev/null
@@ -765,10 +755,11 @@ until_has workspace "text .home .cap-list" 3 "Open a folder" && [ "$(js workspac
   && pass "a press on Open a folder… in the chip's list keeps the keyboard, its click lands, and the folder the panel gives is where the thought goes" || fail "Open a folder… from the chip's list" "$(js workspace "document.querySelector('.home #dest-chip')?.textContent")"
 js workspace "(__speech.cap.dest = undefined, __motion.redraw(), 1)" >/dev/null
 js workspace "(document.execCommand('selectAll'), document.execCommand('delete'), 1)" >/dev/null
-js workspace "(document.querySelector('.fold-b') || document.querySelector('.folds .fold-h').click(), 1)" >/dev/null
-ask workspace "click .fold-b .hr" >/dev/null
-until_has workspace "$(screen)" 5 "fixture-agent --hook" && [ "$(js workspace "__ws.ui.view")" = "$project" ] \
-  && pass "a Home row opens its session's terminal" || fail "a Home row opens its terminal"
+ask workspace "click .home .earlier-link" >/dev/null
+seen_row="(document.querySelector('[data-thought=' + CSS.escape([...__ws.records.thoughts.values()].find(t => t.text === 'Hello from the smoke').id) + ']'))"
+until_has workspace "eval String(!!$seen_row)" 5 "true" && js workspace "($seen_row.click(), 1)" >/dev/null \
+  && until_has workspace "$(screen)" 5 "fixture-agent --hook" && [ "$(js workspace "__ws.ui.view")" = "$project" ] \
+  && pass "the seen result in Earlier opens its session's terminal" || fail "a result opens its terminal"
 js workspace "(__ws.command('new-task'), 1)" >/dev/null
 until_has workspace "eval document.querySelector('.sheet #dest-chip')?.textContent" 3 "project" \
   && pass "New task opens the capture line in a sheet, its destination this workspace" || fail "New task"

@@ -228,7 +228,7 @@ fn answer(head: &str, token: &str, host: &str, roots: &[PathBuf]) -> (&'static s
 /// One request on a connection, then the connection ends. A page it serves may load its own sibling files and
 /// nothing else (the policy in the reply), may be loaded by no page of another origin, and says to no one where it
 /// came from.
-fn serve(mut stream: TcpStream, token: &str, host: &str, roots: &[PathBuf]) {
+fn serve(mut stream: TcpStream, token: &str, host: &str, mut roots: Vec<PathBuf>, snapshots: PathBuf) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut head = Vec::new();
     let mut buf = [0u8; 2048];
@@ -240,13 +240,17 @@ fn serve(mut stream: TcpStream, token: &str, host: &str, roots: &[PathBuf]) {
     }
     let request = String::from_utf8_lossy(&head);
     let mode = request.split_whitespace().nth(1).and_then(|s| s.split_once('?')).and_then(|(_, q)| q.split('&').next());
+    // Frozen package pictures use the native viewers. Ordinary web frames still read only project files.
+    if matches!(mode, Some("media" | "thumbnail" | "pdf")) {
+        roots.push(snapshots);
+    }
     if matches!(mode, Some("media" | "thumbnail")) {
         let named = request
             .lines()
             .filter_map(|line| line.split_once(':'))
             .any(|(k, v)| k.eq_ignore_ascii_case("host") && v.trim() == host);
         if let Some(path) =
-            asked(&request, token).filter(|_| named).and_then(|p| inside(&p, roots).ok()).filter(|p| p.is_file())
+            asked(&request, token).filter(|_| named).and_then(|p| inside(&p, &roots).ok()).filter(|p| p.is_file())
         {
             if mode == Some("media") {
                 let _ = crate::picture::media(&mut stream, &request, &path);
@@ -261,7 +265,7 @@ fn serve(mut stream: TcpStream, token: &str, host: &str, roots: &[PathBuf]) {
         let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
         return;
     }
-    let (status, kind, body) = answer(&request, token, host, roots);
+    let (status, kind, body) = answer(&request, token, host, &roots);
     if mode == Some("pdf") && !body.starts_with(b"%PDF-") {
         let _ = stream.write_all(b"HTTP/1.1 415 Unsupported Media Type\r\nContent-Length: 0\r\n\r\n");
         return;
@@ -277,7 +281,7 @@ fn serve(mut stream: TcpStream, token: &str, host: &str, roots: &[PathBuf]) {
 
 /// Where frames load files from: `http://127.0.0.1:<port>/<token>`, to which a file's whole path is added. The server
 /// starts when the first frame needs it. `roots` says, at each request, which folders the person has opened.
-pub fn base(roots: impl Fn() -> Vec<PathBuf> + Send + 'static) -> Result<String, String> {
+pub fn base(snapshots: PathBuf, roots: impl Fn() -> Vec<PathBuf> + Send + 'static) -> Result<String, String> {
     static BASE: OnceLock<Result<String, String>> = OnceLock::new();
     BASE.get_or_init(|| {
         let listener =
@@ -290,7 +294,8 @@ pub fn base(roots: impl Fn() -> Vec<PathBuf> + Send + 'static) -> Result<String,
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let (token, host, roots) = (token.clone(), host.clone(), roots());
-                std::thread::spawn(move || serve(stream, &token, &host, &roots));
+                let snapshots = snapshots.clone();
+                std::thread::spawn(move || serve(stream, &token, &host, roots, snapshots));
             }
         });
         Ok(base)
@@ -462,7 +467,13 @@ mod tests {
         std::os::unix::fs::symlink(outside.join("secret.txt"), project.join("link.txt")).unwrap();
         let project = project.canonicalize().unwrap();
         let roots = vec![project.clone()];
-        let base = base(move || roots.clone()).unwrap();
+        let snapshots = dir.join("package-pictures");
+        fs::create_dir_all(&snapshots).unwrap();
+        fs::write(snapshots.join("agreed.pdf"), "%PDF-agreed").unwrap();
+        let saved = snapshots.join("agreed.pdf").canonicalize().unwrap();
+        let base = base(snapshots, move || roots.clone()).unwrap();
+        assert!(get(&base, &format!("{}?pdf", saved.display()), None).ends_with("%PDF-agreed"));
+        assert!(get(&base, &saved.to_string_lossy(), None).contains("403 Forbidden"));
         let at = |file: &str| format!("{}/{file}", project.display()).replace(' ', "%20");
 
         // A page, and a file beside it, each as what it is, with the policy that keeps it to its own files.

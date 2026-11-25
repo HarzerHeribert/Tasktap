@@ -509,6 +509,13 @@ async function native() {
       );
       await until("!!document.activeElement.closest('.xterm')");
     }
+    const saved = path.join(app.tmp, 'data', 'package-pictures', 'build-time', 'note.wav');
+    fs.mkdirSync(path.dirname(saved), { recursive: true });
+    fs.copyFileSync(path.join(app.project, 'note.wav'), saved);
+    const base = await ask("((await __ws.call('host.frame', {})).base)");
+    const media = base + saved.split(path.sep).map(encodeURIComponent).join('/') + '?media';
+    await ask('(window.savedPackageAudio = new Audio(' + JSON.stringify(media) + '), true)');
+    await until('window.savedPackageAudio.duration > 0');
     app.send('capture');
     assert.ok(await app.until('notch', "!!document.querySelector('#capture-input')", 'true'));
     await app.ask(
@@ -519,7 +526,7 @@ async function native() {
       "document.querySelector('.scratch-pad input[aria-label]')?.value === 'The blue area opens the project.' || [...document.querySelectorAll('.scratch-pad input')].some(f=>f.value==='The blue area opens the project.')",
     );
     console.log(
-      'Native pictures passed: SVG, isolated HTML, decoded MP4 and WAV, Slats, PDF, Quick Look, terminal focus and Draw from the notch.',
+      'Native pictures passed: SVG, isolated HTML, decoded MP4 and WAV, Slats, PDF, Quick Look, saved package audio, terminal focus and Draw from the notch.',
     );
   } finally {
     await app.quit();

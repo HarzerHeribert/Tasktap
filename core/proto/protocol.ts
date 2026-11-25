@@ -958,6 +958,8 @@ chunk: number,
  */
 marks?: Array<Offset>, };
 
+export type FolderStart = { readme: string | null, sources: number, folders: Array<string>, };
+
 /**
  * One project `projects.find` found.
  */
@@ -2454,6 +2456,7 @@ export type Calls = {
   "project.add": { args: AddProject; result: ProjectId; access: "device" };
   "project.scan": { args: Empty; result: null; access: "device" };
   "project.close": { args: CloseProject; result: null; access: "device" };
+  "plan.start": { args: Ref<ProjectId>; result: FolderStart; access: "device" };
   "plan.folder": { args: Empty; result: string; access: "session" };
   "session.plan_hook": { args: PlanHook; result: PlanHookAnswer; access: "session" };
   "plan.read": { args: ReadPlan; result: PlanPage; access: "either" };

@@ -86,14 +86,22 @@ Draw the next tide in `clock.rs`.",
         ),
     ];
     for (name, args, expected) in &samples {
-        respond(&json!({"answer":expected}));
+        let mut proposed = expected.clone();
+        if *name == "helper.draft" {
+            proposed["parts"][0]["folders"] = json!(["."]);
+        }
+        respond(&json!({"answer":proposed}));
         let outcome = w.raw(name, args.clone());
         let Outcome::Ok(answer) = outcome else {
             panic!("{name}: {outcome:?}")
         };
         assert!(!answer.is_null(), "{name}");
         if exact {
-            assert_eq!(&answer, expected, "{name}");
+            let mut expected = expected.clone();
+            if *name == "helper.draft" {
+                expected["parts"][0]["text"] = json!("Display the time.\nRead from project root");
+            }
+            assert_eq!(answer, expected, "{name}");
         } else {
             eprintln!("{name} {answer}");
             if *name == "helper.part" {

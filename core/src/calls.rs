@@ -168,6 +168,9 @@ fn handler(name: Name) -> Option<Handler> {
         Name::SessionPlanHook => {
             |cx, args| now::<call::SessionPlanHook>(cx, args, crate::plan_runs::answer)
         }
+        Name::PlanStart => {
+            |cx, args| later::<call::PlanStart>(cx, args, crate::helper::folder_start)
+        }
         Name::PlanDraft => |cx, args| later::<call::PlanDraft>(cx, args, crate::plan::draft),
         Name::PlanAmend => |cx, args| later::<call::PlanAmend>(cx, args, crate::plan::amend),
         Name::PackageBuild => {

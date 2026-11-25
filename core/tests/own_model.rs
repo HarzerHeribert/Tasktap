@@ -501,6 +501,7 @@ fn installed_ollama_answers_each_helper_job() {
 #[test]
 fn helper_credentials_stay_at_the_configured_address_on_a_redirect() {
     let mut p = Placing::new("helper-redirect");
+    std::fs::write(p.data.0.join("app/README.md"), "Read tide times.").unwrap();
     p.set_up(&p.server.address(), "tiny", Some(KEY));
     let other = Server::start();
     p.server

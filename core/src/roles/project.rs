@@ -15,6 +15,7 @@ use tasktap_proto::{
 
 pub const HELP: &str = "Usage:
   tasktap project read
+  tasktap project propose purpose --says <sentence>
   tasktap project propose part <name> [--says <sentence>]
   tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
   tasktap project note --at <element> <sentence>
@@ -43,6 +44,7 @@ pub enum Command {
         at: String,
         text: String,
     },
+    ProposePurpose(String),
     ProposePart {
         name: String,
         says: Option<String>,
@@ -92,6 +94,11 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
             text: (*sentence).into(),
         },
         ["read"] => Command::Read,
+        ["propose", "purpose"] => Command::ProposePurpose(
+            flags
+                .take("--says")
+                .ok_or_else(|| Fail(USAGE, "A purpose needs --says <sentence>.".into()))?,
+        ),
         ["propose", "part", name] => Command::ProposePart {
             name: (*name).into(),
             says: flags.take("--says"),
@@ -226,7 +233,10 @@ fn execute(command: Command) -> Result<(), Fail> {
     // The service owns every write and its lock. A terminal can read the plan
     // even when its sandbox gives it no writable shared temporary directory.
     let plan = if client.is_some() {
-        plan::Plan::load(&root)
+        plan::Plan::load_drafts(
+            &root,
+            std::env::var_os("TASKTAP_DATA").as_deref().map(Path::new),
+        )
     } else {
         plan::locked(&root, Ok)
     }
@@ -364,6 +374,13 @@ fn execute(command: Command) -> Result<(), Fail> {
                         "decided".into(),
                     )
                 }
+                Command::ProposePurpose(says) => (
+                    "Purpose".into(),
+                    Some(says),
+                    ElementBody::Purpose,
+                    None,
+                    String::new(),
+                ),
                 Command::ProposePart { name, says } => {
                     (name, says, ElementBody::Part, None, "part".into())
                 }
@@ -415,7 +432,11 @@ fn execute(command: Command) -> Result<(), Fail> {
             let text = plan::nonblank("sentence", says.as_deref().unwrap_or(&name))
                 .map_err(failure)?
                 .to_owned();
-            let key = plan::new_key(&prefix, &name, &elements, &plan.proposals);
+            let key = if body == ElementBody::Purpose {
+                "purpose".into()
+            } else {
+                plan::new_key(&prefix, &name, &elements, &plan.proposals)
+            };
             let edit = PlanEdit::Write {
                 element: PlanElement {
                     key,

@@ -68,10 +68,10 @@ impl Plans {
 // atomic save replaced the inode under the same name.
 fn paths(entry: &mut Entry, root: &Path, plan: Option<&Plan>) -> Result<(), Error> {
     let dir = files::path(root, ".tasktap")?;
-    if !dir.is_dir() {
-        fs::create_dir_all(&dir).map_err(files::write_err)?;
+    let mut wanted = HashMap::from([(root.to_owned(), RecursiveMode::NonRecursive)]);
+    if dir.is_dir() {
+        wanted.insert(dir.clone(), RecursiveMode::Recursive);
     }
-    let mut wanted = HashMap::from([(dir.clone(), RecursiveMode::Recursive)]);
     // “The plan follows the branch”: a checkout can replace several files in
     // one filesystem event. HEAD is installed when Git finishes the checkout.
     // Watch its directory so replacing HEAD itself keeps the watch alive.
@@ -135,7 +135,7 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
     if core.plans.entries.contains_key(&id) {
         return Ok(());
     }
-    fs::create_dir_all(files::path(root, DIR)?).map_err(files::write_err)?;
+    let data = core.terminals.data().to_owned();
     let wake = Arc::new(Notify::new());
     let signal = wake.clone();
     let git = root.join(".git");
@@ -178,6 +178,7 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
     let root = root.to_owned();
     let weak = Arc::downgrade(&wake);
     tokio::task::spawn_local(async move {
+        let mut previous = None;
         loop {
             let Some(wake) = weak.upgrade() else { return };
             wake.notified().await;
@@ -194,9 +195,12 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
             }
             let options = options.clone();
             let root = root.clone();
+            let data = data.clone();
             let result = tokio::task::spawn_blocking(move || {
-                locked(&root, |p| {
-                    p.sync_settings(&options.borrow())?;
+                locked_drafts(&root, Some(&data), |p| {
+                    if previous.is_some_and(|rev| rev != p.rev) {
+                        p.sync_settings(&options.borrow())?;
+                    }
                     Ok(p)
                 })
             })
@@ -211,7 +215,10 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
                 return;
             }
             match result.map_err(files::read_err).and_then(|r| r) {
-                Ok(plan) => publish(&mut core, id, &plan),
+                Ok(plan) => {
+                    previous = Some(plan.rev);
+                    publish(&mut core, id, &plan);
+                }
                 Err(e) => answer(&mut core, id, Err(e)),
             }
         }

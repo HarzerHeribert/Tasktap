@@ -12,7 +12,7 @@ const sample = require('../core/proto/samples/reply-plan.read.json').ok;
 
 // Only the shell and its terminal records are simulated. Each page has its own
 // device connection, as it would in a separate workspace window.
-async function planService(temp, programs, environment = process.env, executable, signedIn = false) {
+async function planService(temp, programs, environment = process.env, executable, signedIn = false, deviceKey) {
   const { spawn, execFileSync } = require('node:child_process');
   const { once } = require('node:events');
   const { randomBytes, createHash } = require('node:crypto');
@@ -36,7 +36,7 @@ async function planService(temp, programs, environment = process.env, executable
     : path.join(data, 'core.sock');
   const calls = [], clients = [];
   const hello = structuredClone(require('../core/proto/samples/hello.json'));
-  hello.auth.key = randomBytes(32).toString('hex');
+  hello.auth.key = deviceKey ?? randomBytes(32).toString('hex');
   async function connect(onChange) {
     const socket = net.createConnection(address);
     clients.push(socket);
@@ -71,14 +71,20 @@ async function planService(temp, programs, environment = process.env, executable
       return request({ t: 'call', id: next++, name, args });
     };
   }
-  const rpc = await connect();
-  return { rpc, connect, calls, exe, address, hello, async close() {
+  async function close() {
     for (const socket of clients) socket.destroy();
     if (child.exitCode !== null || child.signalCode !== null) return;
     const stopped = once(child, 'exit');
     child.kill();
     await stopped;
-  }};
+  }
+  try {
+    const rpc = await connect();
+    return { rpc, connect, calls, exe, address, hello, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }
 
 async function main() {
@@ -269,7 +275,7 @@ async function main() {
         await button('Choose a place…').click();
         await button('Create project').click();
       } else await page.getByRole('button', { name: /Open a folder/ }).click();
-      await button('Add purpose').waitFor();
+      await page.getByLabel('What is this project for?').waitFor();
       assert.equal(await page.locator('.xterm').count(), 0);
       assert.equal(await page.evaluate(() => window.__ws.records.projects.get(window.__ws.ui.view).name), create ? 'Fresh' : 'Folder');
       if (!create) {
@@ -277,12 +283,12 @@ async function main() {
         const first = core.calls.find((c) => c.name === 'plan.draft');
         assert.ok(first.args.draft.purpose && first.args.draft.parts.length);
         assert.ok(await page.locator('.plan-proposal').count() >= 2);
-        assert.ok(fs.readdirSync(path.join(records.pick, '.tasktap/project/proposals')).length >= 2);
+        assert.deepEqual(fs.readdirSync(records.pick), ['README.md']);
         assert.equal(fs.existsSync(path.join(records.pick, '.tasktap/project/purpose.md')), false);
         await core.rpc('own_model.remove', {});
       }
     }
-    await page.waitForFunction(() => window.__fake.calls.filter((name) => name === 'helper.draft').length === 2);
+    await page.waitForFunction(() => window.__fake.calls.filter((name) => name === 'helper.draft').length === 1);
     assert.equal(core.calls.filter((c) => c.name === 'plan.draft').length, 1);
     assert.deepEqual(page.errors, []);
     console.log('Project surface passed: paged plan, parts, powers, agreement, file edits, keyboard, split, windows, settings and both folder actions.');

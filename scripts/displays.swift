@@ -5,6 +5,7 @@
 // usage: swift scripts/displays.swift [pid]
 import CoreGraphics
 import Foundation
+import AppKit
 
 var ids = [CGDirectDisplayID](repeating: 0, count: 8)
 var count: UInt32 = 0
@@ -26,6 +27,7 @@ let frame = { (w: [String: Any]) -> CGRect in CGRect(dictionaryRepresentation: w
 out["others"] = all.filter { ($0[kCGWindowAlpha as String] as? Double ?? 1) > 0.05 && ($0[kCGWindowLayer as String] as? Int ?? 0) == 0 }.map(frame)
   .filter { $0.width >= 300 && $0.height >= 200 }.map { ["x": $0.minX, "y": $0.minY, "width": $0.width, "height": $0.height] }
 if CommandLine.arguments.count > 1, let pid = Int(CommandLine.arguments[1]) {
+  out["active"] = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid_t(pid)
   var windows: [[String: Any]] = []
   for (i, w) in all.enumerated() where (w[kCGWindowOwnerPID as String] as? Int) == pid {
     let r = frame(w)
@@ -37,7 +39,7 @@ if CommandLine.arguments.count > 1, let pid = Int(CommandLine.arguments[1]) {
       let p = CGPoint(x: r.minX + (CGFloat(x) + 0.5) * r.width / 16, y: r.minY + (CGFloat(y) + 0.5) * r.height / 16)
       if above.contains(where: { $0.contains(p) }) { under += 1 }
     } }
-    windows.append(["x": r.minX, "y": r.minY, "width": r.width, "height": r.height, "covered": Double(under) / 256])
+    windows.append(["number": w[kCGWindowNumber as String] ?? 0, "x": r.minX, "y": r.minY, "width": r.width, "height": r.height, "covered": Double(under) / 256])
   }
   out["windows"] = windows
 }

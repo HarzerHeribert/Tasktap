@@ -62,13 +62,14 @@ where
         return Some(C::reply(cx.id, Err(e)));
     }
     let options = cx.core.plans.options(p.id);
+    let data = cx.core.terminals.data().to_owned();
     calls::off_thread::<C, _>(
         cx,
         move || {
-            locked(&root, |before| {
+            locked_drafts(&root, Some(&data), |before| {
                 before.check(expected)?;
                 let result = op(&before)?;
-                let after = Plan::load(&root)?;
+                let after = Plan::load_drafts(&before.root, Some(&data))?;
                 after.sync_settings(&options.borrow())?;
                 Ok((result, before, after))
             })
@@ -108,7 +109,7 @@ pub(crate) fn amend(cx: &mut Cx, args: AmendProposal) -> Option<Control> {
         Some(args.project_id),
         Some(args.if_rev),
         move |p| {
-            let path = p.document(&proposal_file(args.proposal))?;
+            let path = p.proposal_path(args.proposal)?;
             let raw = files::optional(&path)?
                 .ok_or_else(|| Error::new(Code::Gone, "The proposal is gone."))?;
             let mut proposal: PlanProposal = serde_json::from_str(&raw).map_err(files::read_err)?;
@@ -200,9 +201,7 @@ pub(crate) fn leave(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |p| {
-            fs::remove_file(p.document(&proposal_file(args.proposal))?).map_err(files::write_err)
-        },
+        move |p| fs::remove_file(p.proposal_path(args.proposal)?).map_err(files::write_err),
         revision,
     )
 }

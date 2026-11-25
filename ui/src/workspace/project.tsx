@@ -10,6 +10,7 @@ import { Ask } from '../question.tsx';
 import { EditPackageFields, PackageBriefFields } from './packages.tsx';
 import { Pictures } from './picture.tsx';
 import { parentOf, PartFace } from './part-face.tsx';
+import { ProjectStart } from './project-start.tsx';
 import { Part } from './part.tsx';
 import { editKey, newKey, planFor, write } from './plan-reader.ts';
 import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
@@ -33,7 +34,7 @@ const keyFor = (page: PlanPage, body: ElementBody, name: string) => body.kind ==
   newKey([...page.items.map((i) => i.element), ...page.proposals.flatMap((p) => p.edit.kind === 'write' ? [p.edit.element] : [])], prefix(body), name);
 
 function Group({ name, count, children, action }: { name: string; count?: number; children: ComponentChildren; action?: ComponentChildren }) {
-  return <section class="plan-group" aria-label={name}><header><h2>{name}</h2>{count !== undefined && <span>{count}</span>}{action}</header>{children}</section>;
+  return <section class="plan-group" aria-label={name}><header><h2>{name}</h2>{!!count && <span>{count}</span>}{action}</header>{children}</section>;
 }
 
 export function ProjectPage({ project }: { project: string }) {
@@ -77,8 +78,8 @@ export function ProjectPage({ project }: { project: string }) {
     select(original.key);
     edit({ power, original, fresh, rev: page.rev, name: original.name, text: power === 'Point' || power === 'Decide' ? '' : original.text });
   };
-  const add = (body: ElementBody) => <button type="button" class="btn plan-add" onClick={() =>
-    begin('Change', { key: '', name: body.kind === 'purpose' ? 'Purpose' : '', text: '', body, pictures: [] }, true)}>Add {names[body.kind]}</button>;
+  const add = (body: ElementBody, invitation?: string) => <button type="button" aria-label={'Add ' + names[body.kind]} class={invitation ? 'first-action' : 'btn plan-add'} onClick={() =>
+    begin('Change', { key: '', name: body.kind === 'purpose' ? 'Purpose' : '', text: '', body, pictures: [] }, true)}>{invitation ? <><span>{invitation}</span><span aria-hidden="true">＋</span></> : 'Add ' + names[body.kind]}</button>;
 
   const remember = (key: string, rev: number) => {
     const original = get(key);
@@ -157,7 +158,7 @@ export function ProjectPage({ project }: { project: string }) {
     return <div class={'plan-proposal' + (busy === p.id || reader.changing.has(key) ? ' changing' : '')} key={p.id} data-proposal={p.id}>
       <div class="plan-by">{author.kind === 'agent' && <Glyph agent={author.agent} size={14} />}{who}
         {wanted.kind === 'write' && wanted.after && <span>After {get(wanted.after)?.name ?? wanted.after}</span>}</div>
-      <strong>{wanted.kind === 'write' ? wanted.element.name : wanted.kind === 'remove' ? 'Remove ' + (target?.name ?? key) : target?.name ?? key}</strong>
+      {!(wanted.kind === 'write' && wanted.element.body.kind === 'purpose' && !reader.review) && <strong>{wanted.kind === 'write' ? wanted.element.name : wanted.kind === 'remove' ? 'Remove ' + (target?.name ?? key) : target?.name ?? key}</strong>}
       {wanted.kind === 'write' && <><p>{wanted.element.text}</p><Pictures project={project} at={key} rev={page.rev} pictures={wanted.element.pictures} /></>}
       {wanted.kind === 'picture' && <Pictures project={project} at={key} rev={page.rev} review proposal={p.id} pictures={[wanted.picture]} />}
       {wanted.kind === 'write' && wanted.element.body.kind === 'part' && !part &&
@@ -170,6 +171,9 @@ export function ProjectPage({ project }: { project: string }) {
   const of = (kind: ElementBody['kind']) => elements.filter((e) => e.body.kind === kind);
   const proposals = (kind: ElementBody['kind']) => page.proposals.filter(({ edit }) => (edit.kind === 'write' ? edit.element : get(edit.at))?.body.kind === kind);
   const looks = of('look').filter((e) => !parentOf(e));
+  const purpose = of('purpose')[0];
+  const parts = of('part');
+  const has = (kind: ElementBody['kind']) => !!(of(kind).length || proposals(kind).length);
   const fieldName = editor?.power === 'Point' ? 'Question or mark' : editor?.power === 'Decide' ? 'Decision' : editor?.original.body.kind === 'package' ? 'Outcome' : 'Sentence';
   const undo = undoByProject.get(project);
   const back = () => { openPart(''); openLook(false); select(''); edit(null); };
@@ -184,10 +188,11 @@ export function ProjectPage({ project }: { project: string }) {
       {page.proposals.filter(p => p.id === reader.review).map(proposal)}
       {get(reader.review) && row(get(reader.review)!)}
     </> : part ? <Part key={part.key} part={part} page={page} registry={registry} back={back} row={row} proposal={proposal} add={add} /> : look ? <>
-      <button type="button" class="btn" onClick={back}>‹ Project</button><h1>Look</h1><Look project={project} page={page} looks={looks} expanded row={row}/>{add({ kind: 'look', at: null, tokens: null })}
+      <button type="button" class="btn" onClick={back}>‹ Project</button><h1>Look</h1><Look project={project} page={page} looks={looks} expanded row={row}/>{add({ kind: 'look', at: null, tokens: null }, looks.length ? undefined : 'Name the first look')}
     </> : <>
-      <Group name="Purpose">{of('purpose').map(e=>row(e))}{!of('purpose').length && add({ kind: 'purpose' })}{proposals('purpose').map(proposal)}</Group>
-      <Group name="Parts" count={of('part').length} action={add({ kind: 'part' })}><div class="plan-parts">
+      {!purpose && <ProjectStart page={page}/>}
+      {has('purpose') && <Group name="Purpose">{of('purpose').map(e=>row(e))}{proposals('purpose').map(proposal)}</Group>}
+      {(!!purpose || has('part')) && <Group name="Parts" count={of('part').length} action={add({ kind: 'part' })}><div class="plan-parts">
         {of('part').map(e => <div class="part-card" key={e.key}>
           <PartFace part={e} page={page} card/>
           <button type="button" class={'part-link' + (reader.changing.has(e.key) ? ' changing' : '')}
@@ -196,13 +201,13 @@ export function ProjectPage({ project }: { project: string }) {
             {ownedBy(registry.entries, page, e.key).some(r => r.ownership.kind === 'changed_outside') && <span class="plan-status">Changed outside Tasktap</span>}
             {page.items.find(i => i.element.key === e.key)?.agreement === 'changed' && <span class="plan-status">Agreement changed</span>}
             <span>{e.text}</span>
-          </button></div>)}{proposals('part').map(proposal)}</div></Group>
-      <Group name="Look"><Look project={project} page={page} looks={looks} open={() => openLook(true)} row={row}/>{proposals('look').filter(p => p.edit.kind !== 'picture').map(proposal)}</Group>
+          </button></div>)}{proposals('part').map(proposal)}</div>{purpose && !has('part') && <ProjectStart page={page} purpose={purpose.text}/>}</Group>}
+      {(!!parts.length || has('look')) && <Group name="Look"><Look project={project} page={page} looks={looks} open={() => openLook(true)} row={row}/>{proposals('look').filter(p => p.edit.kind !== 'picture').map(proposal)}</Group>}
       <div class="plan-decisions">
-      <Group name="Open questions" count={of('question').length} action={add({ kind: 'question', at: 'purpose', answers: [] })}>{of('question').map(e=>row(e))}{proposals('question').map(proposal)}</Group>
-      <Group name="Decided" count={of('decision').length} action={add({ kind: 'decision', at: null })}>{of('decision').map(e=>row(e))}{proposals('decision').map(proposal)}</Group>
+      {(looks.length > 0 || has('question')) && <Group name="Open questions" count={of('question').length} action={add({ kind: 'question', at: 'purpose', answers: [] })}>{of('question').map(e=>row(e))}{proposals('question').map(proposal)}</Group>}
+      {(has('question') || has('decision')) && <Group name="Decided" count={of('decision').length} action={add({ kind: 'decision', at: null })}>{of('decision').map(e=>row(e))}{proposals('decision').map(proposal)}</Group>}
       </div>
-      <RegistryRows page={page} registry={registry} />
+      {!!parts.length && <RegistryRows page={page} registry={registry} />}
       <RegistryRows page={page} registry={registry} changes />
     </>}</div>
     {editor && <form ref={editorForm} class="plan-editor" onSubmit={(e) => { e.preventDefault(); void save(editor); }}>
@@ -230,7 +235,7 @@ export function ProjectPage({ project }: { project: string }) {
             remember(key, result.rev); edit(null); select('');
           })}>Remove {names[editor.original.body.kind]}</button>}</div>
     </form>}
-    {undo?.rev === page.rev && <button class="btn plan-back" type="button" onClick={() => run(editKey(undo.inverse), async () => {
+    {!part && !look && !editor && undo?.rev === page.rev && <button class="btn plan-back" type="button" onClick={() => run(editKey(undo.inverse), async () => {
       await call('plan.change', { project_id: project, if_rev: page.rev, edit: undo.inverse }); undoByProject.delete(project);
     })}>Go back</button>}
   </article></div>;

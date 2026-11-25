@@ -454,6 +454,14 @@ pub struct PlanMark {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FolderStart {
+    pub readme: Option<String>,
+    pub sources: u32,
+    pub folders: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DraftProject {
     pub purpose: String,
     pub parts: Vec<DraftPart>,

@@ -108,6 +108,7 @@ table! {
     ProjectScan "project.scan" Device (Empty) -> ();
     ProjectClose "project.close" Device (CloseProject) -> ();
     // Rebuild plan 2, “The contract”. The device alone takes a proposal or seals an element.
+    PlanStart "plan.start" Device (Ref<ProjectId>) -> FolderStart;
     PlanFolder "plan.folder" Session (Empty) -> String;
     SessionPlanHook "session.plan_hook" Session (PlanHook) -> PlanHookAnswer;
     PlanRead "plan.read" Either (ReadPlan) -> PlanPage;

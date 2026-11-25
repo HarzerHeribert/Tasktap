@@ -182,7 +182,7 @@ function Picker() {
   };
   return creating ? (
     <Frame title="Create a project" acts={[{ k: '↩', label: 'Create project', do: make, kind: 'primary' }, cancel]}>
-      <label class="field">Folder name<input aria-label="Folder name" value={name} onInput={(e) => (setName(e.currentTarget.value), say(''))} /></label>
+      <label class="field"><input placeholder="Folder name" aria-label="Folder name" value={name} onInput={(e) => (setName(e.currentTarget.value), say(''))} /></label>
       <button type="button" class="line" onClick={choose}><I n="folder" />{parent ? shownPath(parent) : 'Choose a place…'}</button>
       {error && <p role="alert">{error}</p>}
     </Frame>

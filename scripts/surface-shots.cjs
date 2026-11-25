@@ -150,7 +150,7 @@ async function main() {
     const card = page.locator('.part-card').filter({has:page.locator('[data-part="'+part+'"]')});
     if (currentBuild) {
       assert.equal(await card.locator('.face-art').count(),0);
-      await btn('Draw',card).click();
+      await btn('Draw Project surface',card).click();
       await page.waitForFunction(()=>document.querySelector('.scratch-head [aria-label="Part"]')?.textContent.includes('Project surface'));
       await btn('Close Draw').click();
       await page.getByRole('tab',{name:'Project',exact:true}).click();
@@ -189,6 +189,7 @@ async function main() {
       await scroller.evaluate(el => el.scrollTo(0,0));
       await page.getByRole('tab',{name:'Project',exact:true}).click();
       await page.evaluate(()=>__ws.command('focus'));
+      await page.waitForFunction(()=>!document.querySelector('.project-page .changing'));
       await shot('project-faces-after');
     }
     await captureEnd(page, dest, 'project', scroller.locator('button:visible').last());

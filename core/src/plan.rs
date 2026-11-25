@@ -46,6 +46,8 @@ pub(crate) fn picture_fields(at: &str, says: &str) -> Result<(), Error> {
 
 pub(crate) struct Plan {
     root: PathBuf,
+    draft_root: Option<PathBuf>,
+    staged: HashSet<ProposalId>,
     docs: Vec<Doc>,
     pub proposals: Vec<PlanProposal>,
     seals: BTreeMap<String, String>,
@@ -70,7 +72,19 @@ pub(crate) fn brief_elements(root: &Path) -> Result<Vec<PlanElement>, Error> {
 
 impl Plan {
     pub fn load(root: &Path) -> Result<Self, Error> {
+        Self::load_drafts(root, None)
+    }
+
+    pub(crate) fn load_drafts(root: &Path, data: Option<&Path>) -> Result<Self, Error> {
         let observed = std::time::Instant::now();
+        let draft_root = data.map(|dir| {
+            dir.join("first-drafts").join(agreement::digest(
+                crate::terminal::folder(root.to_owned())
+                    .as_os_str()
+                    .as_encoded_bytes(),
+            ))
+        });
+        let mut staged = HashSet::new();
         if !root.is_dir() {
             return Err(files::read_err("project folder is missing"));
         }
@@ -116,19 +130,30 @@ impl Plan {
             docs.push(doc);
         }
         let mut proposals = vec![];
-        for file in files::listed(root, "proposals", "json")? {
-            let raw =
-                fs::read(files::path(root, &format!("{DIR}/{file}"))?).map_err(files::read_err)?;
-            let p: PlanProposal = serde_json::from_slice(&raw).map_err(files::read_err)?;
-            if file != proposal_file(p.id) {
-                return Err(files::read_err(format!("proposal ID differs in {file}")));
-            }
-            for picture in edit_pictures(&p.edit) {
-                if !assets.contains_key(&picture.file) {
-                    assets.insert(picture.file.clone(), agreement::asset(root, &picture.file)?);
+        let mut sources = vec![(root, false)];
+        if docs.is_empty()
+            && let Some(dir) = draft_root.as_deref()
+        {
+            sources.push((dir, true));
+        }
+        for (source, pending) in sources {
+            for file in files::listed(source, "proposals", "json")? {
+                let raw = fs::read(files::path(source, &format!("{DIR}/{file}"))?)
+                    .map_err(files::read_err)?;
+                let p: PlanProposal = serde_json::from_slice(&raw).map_err(files::read_err)?;
+                if file != proposal_file(p.id) {
+                    return Err(files::read_err(format!("proposal ID differs in {file}")));
                 }
+                for picture in edit_pictures(&p.edit) {
+                    if !assets.contains_key(&picture.file) {
+                        assets.insert(picture.file.clone(), agreement::asset(root, &picture.file)?);
+                    }
+                }
+                if pending {
+                    staged.insert(p.id);
+                }
+                proposals.push(p);
             }
-            proposals.push(p);
         }
         let seals = files::optional(&files::path(root, &format!("{DIR}/agreements.json"))?)?
             .map(|s| serde_json::from_str(&s))
@@ -143,6 +168,8 @@ impl Plan {
         let rev = Rev::new(u64::from_str_radix(&hash[..13], 16).unwrap()).unwrap();
         Ok(Self {
             root: root.into(),
+            draft_root,
+            staged,
             docs,
             proposals,
             seals,
@@ -223,6 +250,44 @@ impl Plan {
     }
     fn document(&self, file: &str) -> Result<PathBuf, Error> {
         files::path(&self.root, &format!("{DIR}/{file}"))
+    }
+    fn proposal_path(&self, id: ProposalId) -> Result<PathBuf, Error> {
+        let file = proposal_file(id);
+        let project_file = self.document(&file)?;
+        if let Some(root) = &self.draft_root
+            && (self.staged.contains(&id) || self.docs.is_empty() && !project_file.exists())
+        {
+            return files::path(root, &format!("{DIR}/{file}"));
+        }
+        Ok(project_file)
+    }
+
+    fn promote_drafts(
+        &self,
+        writes: &mut Vec<files::Replacement>,
+        taken: Option<ProposalId>,
+        replace_first_draft: bool,
+    ) -> Result<(), Error> {
+        for id in &self.staged {
+            if Some(*id) == taken {
+                continue;
+            }
+            let path = self.proposal_path(*id)?;
+            let raw = files::optional(&path)?.ok_or_else(conflict)?;
+            if !replace_first_draft {
+                writes.push(files::Replacement {
+                    path: self.document(&proposal_file(*id))?,
+                    before: None,
+                    after: Some(raw.clone()),
+                });
+            }
+            writes.push(files::Replacement {
+                path,
+                before: Some(raw),
+                after: None,
+            });
+        }
+        Ok(())
     }
     fn check_caption(
         &self,
@@ -406,7 +471,12 @@ impl Plan {
     }
     pub(crate) fn apply(&self, edit: &PlanEdit) -> Result<String, Error> {
         let (docs, key) = self.prepare(edit)?;
-        files::commit(&self.replacements(&docs)?)?;
+        let mut writes = self.replacements(&docs)?;
+        // A purpose written over the first draft asks for fresh parts.
+        let replaces_draft = key == "purpose" && self.proposals.iter().any(|p| self.staged.contains(&p.id)
+            && matches!(&p.edit, PlanEdit::Write { element, .. } if element.body == ElementBody::Purpose));
+        self.promote_drafts(&mut writes, None, replaces_draft)?;
+        files::commit(&writes)?;
         Ok(key)
     }
 
@@ -457,7 +527,8 @@ impl Plan {
             before: original,
             after: Some(changed),
         });
-        let path = self.document(&proposal_file(proposal.id))?;
+        self.promote_drafts(&mut writes, Some(proposal.id), false)?;
+        let path = self.proposal_path(proposal.id)?;
         let raw = files::optional(&path)?.ok_or_else(conflict)?;
         if serde_json::from_str::<PlanProposal>(&raw).map_err(files::read_err)? != *proposal {
             return Err(conflict());
@@ -482,7 +553,7 @@ impl Plan {
     ) -> Result<files::Replacement, Error> {
         self.prepare(&proposal.edit)?;
         Ok(files::Replacement {
-            path: self.document(&proposal_file(proposal.id))?,
+            path: self.proposal_path(proposal.id)?,
             before,
             after: Some(format!(
                 "{}\n",
@@ -525,6 +596,9 @@ impl Plan {
         self.json("agreements.json", &seals)
     }
     fn sync_settings(&self, set: &ProjectSettings) -> Result<(), Error> {
+        if self.docs.is_empty() {
+            return Ok(());
+        }
         self.sync_block(set.agents_md)?;
         files::managed(
             &self.root,
@@ -631,6 +705,14 @@ pub(crate) fn new_key(
 // All Tasktap writers, including a command outside the app, take the same
 // short OS lock. It releases even if a process dies and never enters git.
 pub(crate) fn locked<T>(root: &Path, f: impl FnOnce(Plan) -> Result<T, Error>) -> Result<T, Error> {
+    locked_drafts(root, None, f)
+}
+
+pub(crate) fn locked_drafts<T>(
+    root: &Path,
+    data: Option<&Path>,
+    f: impl FnOnce(Plan) -> Result<T, Error>,
+) -> Result<T, Error> {
     let root = crate::terminal::folder(fs::canonicalize(root).map_err(files::read_err)?);
     let name = agreement::digest(root.as_os_str().as_encoded_bytes());
     let lock = fs::OpenOptions::new()
@@ -640,7 +722,7 @@ pub(crate) fn locked<T>(root: &Path, f: impl FnOnce(Plan) -> Result<T, Error>) -
         .open(std::env::temp_dir().join(format!("tasktap-plan-{name}.lock")))
         .map_err(files::write_err)?;
     lock.lock().map_err(files::write_err)?;
-    f(Plan::load(&root)?)
+    f(Plan::load_drafts(&root, data)?)
 }
 
 pub(crate) fn pin(

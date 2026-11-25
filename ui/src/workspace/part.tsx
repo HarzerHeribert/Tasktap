@@ -14,7 +14,7 @@ const views = { Flow: 'step', States: 'state', Looks: 'look', Decisions: 'decisi
 type View = keyof typeof views;
 export function Part({ part, page, registry, back, row, proposal, add }: {
   part: PlanElement; page: PlanPage; registry: CodeRegistry; back: () => void; row: (e: PlanElement, pictures?: PlanElement['pictures']) => ComponentChildren;
-  proposal: (p: PlanProposal) => ComponentChildren; add: (body: ElementBody) => ComponentChildren;
+  proposal: (p: PlanProposal) => ComponentChildren; add: (body: ElementBody, invitation?: string) => ComponentChildren;
 }) {
   const [selectedView, select] = useState<View | null>(null);
   const view = selectedView ?? 'Flow';
@@ -39,6 +39,9 @@ export function Part({ part, page, registry, back, row, proposal, add }: {
       case 'package': return { kind, part: part.key, package: { state: 'draft', not_handling: [], cleared_first: [], pieces_to_reuse: [], depends_on: [] } };
     }
   };
+  const first = !active.length && !gallery.length && !applicable.length;
+  const invitation = {step:'Add the first step', state:'Describe the first state', look:'Describe the first look', decision:'Record the first decision', package:'Write the first package'};
+  const addEntry = add(body(), first ? invitation[kind] : undefined);
   return <>
     <header class="part-heading"><button type="button" class="part-back" onClick={back}>‹ Project</button>
       <h1>{selectedView ? <button type="button" class="part-overview" onClick={() => select(null)}>{part.name}</button> : part.name}</h1>
@@ -50,13 +53,13 @@ export function Part({ part, page, registry, back, row, proposal, add }: {
     <section aria-label={view}>
       {gallery.length > 0 && <Pictures project={page.project_id} at={part.key} rev={page.rev} pictures={gallery}/>}
       <div class={kind === 'step' ? 'plan-flow' : ''}>
-      {kind === 'package' ? <Packages page={page} elements={active} row={e => <>{row(e)}{pins(e.key)}</>} add={add(body())}/> : active.map((e) => <div key={e.key}>
+      {kind === 'package' ? <Packages page={page} elements={active} row={e => <>{row(e)}{pins(e.key)}</>} add={addEntry}/> : active.map((e) => <div key={e.key}>
         {row(e, e.pictures.filter(p => !faces.has(p.file) && !gallery.some(pic => pic.file === p.file)))}
         {pins(e.key)}
       </div>)}
 
       {applicable.map(proposal)}
-      {kind !== 'package' && get(part.key) && add(body())}
+      {kind !== 'package' && get(part.key) && addEntry}
       </div>
     </section>
     {pins(part.key)}

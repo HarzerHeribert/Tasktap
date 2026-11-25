@@ -242,12 +242,14 @@ export function Home() {
   const needs = needsCount();
   const light = useLight();
   useMinutes(h.running.length > 0);
+  const quiet = !needs && !h.running.length && !h.later.length && !h.results.length && !h.waiting.length && !(n?.usage.length || n?.kept_results || n?.discarded_results);
   return <div class="room" style={light.vars}>
     <Light load={needs ? 'asks' : h.running.length ? 'busy' : 'quiet'} />
     <div class="home dashboard" id="main" tabIndex={-1} onKeyDown={nav} onScroll={unpeek}>
       <div class="hx" style={{ '--pj': column(results) }}>
         <div class="cols"><div class="col">
-          <section class="hsec needs" aria-label="Needs you">
+          {!folders.length && <button type="button" class="first-action home-first" data-nav onClick={()=>open({kind:'open-workspace'})}><span>Open your first project</span><I n="plus"/></button>}
+          {needs > 0 && <section class="hsec needs" aria-label="Needs you">
             <h3><Mark s="asks" label="" /><span>Needs you</span><i>{needs}</i><button class="btn earlier-link" data-nav onClick={() => show('earlier')}>Earlier</button></h3>
             <div class="hrs">{questions.map(q => <QuestionRow key={q.id} q={q} open={q === shownQ}
               choose={() => { ui.homeQuestion = q.id; page.focus = `[data-question="${q.id}"]`; redraw(); }} />)}
@@ -256,8 +258,8 @@ export function Home() {
               {results.map(t => <ReturnedNeed key={t.id} thought={t} expanded={t.id === openResult}
                   choose={() => { setOpenResult(t.id); page.focus = `[data-thought="${t.id}"]`; redraw(); }} />)}
             </div>
-          </section>
-          <section class="hsec" aria-label="Projects"><h3><span>Projects</span><i>{folders.length}</i></h3>
+          </section>}
+          {folders.length > 0 && <section class="hsec" aria-label="Projects"><h3><span>Projects</span><i>{folders.length}</i></h3>
             <div class="home-projects">{folders.map(p => {
               const attention = questions.filter(q => questionProject(q) === p.id).length + plans.filter(n => n.project === p.id).length
                 + results.filter(t => projectOfResult(t) === p.id).length;
@@ -266,10 +268,10 @@ export function Home() {
               const ready = results.filter(t => projectOfResult(t) === p.id && t.status === 'done').length;
               return <button type="button" class="home-project" key={p.id} data-nav onClick={() => showTerminals(p.id)}>
                 <b>{p.name}</b><span>{attention > 0 && <em>{attention} {attention === 1 ? 'needs' : 'need'} you</em>}
-                {working > 0 && <span>{working} working</span>}{ready > 0 && <span>{ready} ready</span>}{!p.available ? 'Folder unavailable' : !attention && !working ? p.folder : ''}</span></button>;
+                {working > 0 && <span>{working} working</span>}{ready > 0 && <span>{ready} ready</span>}{!p.available ? 'Folder unavailable' : !attention && !working ? (quiet ? 'Open project' : p.folder) : ''}</span></button>;
             })}</div>
-          </section>
-          {n && <section class="hsec" aria-label="Numbers"><h3><span>Numbers</span></h3>
+          </section>}
+          {!quiet && n && <section class="hsec" aria-label="Numbers"><h3><span>Numbers</span></h3>
             <div class="home-numbers">
               {n.usage.length > 0 && <div class="home-usage" aria-label="Usage"><span>Usage</span>{n.usage.map(u =>
                 <div key={u.agent + '/' + u.plan}><b>{agentName(u.agent)}</b><span>{u.plan}</span><strong>{usageValue(u)}</strong>
@@ -290,10 +292,10 @@ export function Home() {
               <button type="button" onClick={() => show('earlier')}><span>Results discarded</span><strong>{n.discarded_results}</strong></button>
             </div>
           </section>}
-          <section class="hsec" aria-label="For later"><h3><span>For later</span><i>{h.later.length}</i></h3>
+          {h.later.length > 0 && <section class="hsec" aria-label="For later"><h3><span>For later</span><i>{h.later.length}</i></h3>
             <div class="hrs">{h.later.map(t => <LaterRow key={t.id} t={t} />)}</div>
-          </section>
-          <Finish />
+          </section>}
+          {!quiet && <Finish />}
         </div></div>
         <Capture draw={openPad} raised weights asks={ui.sheet?.kind !== 'capture'} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => showWelcome('voice')} />
       </div>

@@ -209,6 +209,14 @@ export function reconcile(widening?: boolean) {
     const source = route.terminal ?? [...records.sessions.values()].find(s=>s.thought_id===route.request)?.terminal_id;
     const fitted = widening === undefined ? arranged : L.fitDraw(arranged,source ?? undefined,ui.narrow);
     let next = L.beside(L.reconcile(fitted, incoming, known), beside, undefined, widening);
+    // A draft launches a real terminal, but its answer belongs on the surface
+    // the person is reading. An explicit terminal choice still selects its tab.
+    const reading = L.selectedPane(fitted);
+    const plan = planFor(project);
+    if (plan.draftTerminalPending && incoming.some(id => !L.paneOf(fitted,id) && records.terminals.get(id)?.kind === 'agent')) {
+      plan.draftTerminalPending = false;
+      if (reading?.active === L.PROJECT || reading?.active === L.DRAW) next = L.select(next,reading.id,reading.active);
+    }
     // “The picture panel”: two terminals can share one pane of preview tabs.
     // A later post reveals its own tab without selecting the pane or taking input.
     for (const p of beside) {
@@ -704,7 +712,10 @@ export function applyOut(out: string[], back?: string | null) {
   for (const project of wasOut) if (!ui.drawsOut.has(project) && back === 'draw-'+project) {
     const l = layout(project), previous = L.selectedPane(l);
     const returned = L.openDraw(l,drawRoute(project).terminal,ui.narrow);
-    setLayout(project,previous && !ui.narrow ? {...returned, selected:previous.id} : returned);
+    const terminal = drawRoute(project).terminal;
+    const pane = terminal && L.paneOf(returned,terminal);
+    setLayout(project,pane && terminal ? L.open(returned,terminal) : previous && !ui.narrow ? {...returned, selected:previous.id} : returned);
+    if (pane && terminal) focusTerminal(terminal);
   }
   out = out.filter((id) => !id.startsWith('plan-') && !id.startsWith('draw-'));
   ui.out = new Set(out.filter((p) => p !== ui.only));

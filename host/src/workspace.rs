@@ -372,15 +372,14 @@ fn focused(app: &AppHandle, label: &str, key: bool) {
 }
 
 /// The size of a window the first time it opens, before the person has given it a frame of their own: most of the
-/// main screen, since a project's terminals and its Project page need the room. Never smaller than the size the app
-/// was drawn at where the screen allows that, and not sprawling across a very wide screen.
+/// main screen, up to the maximum comfortable workspace size.
 fn first_size(app: &AppHandle) -> (f64, f64) {
     let screen = app.primary_monitor().ok().flatten().map(|m| {
         let s: LogicalSize<f64> = m.size().to_logical(m.scale_factor());
         (s.width, s.height)
     });
     match screen {
-        Some((w, h)) => ((w * 0.9).clamp(1180.0_f64.min(w), 1920.0), (h * 0.86).clamp(760.0_f64.min(h), 1200.0)),
+        Some((w, h)) => ((w * 0.9).min(1920.0), (h * 0.86).min(1200.0)),
         None => (1180.0, 760.0),
     }
 }
@@ -414,7 +413,7 @@ fn tell_out(app: &AppHandle, back: Option<&str>) {
 fn put_back(app: &AppHandle, project: &str) {
     with(|st| st.settings.windows.retain(|w| w.project != project));
     tell_out(app, Some(project));
-    if project.starts_with("plan-") || project.starts_with("draw-") {
+    if project.starts_with("plan-") || notch::NOTCH.lock().unwrap().passive {
         return;
     }
     if let Some(window) = app.get_webview_window(LABEL) {
@@ -461,7 +460,7 @@ pub fn ready(app: &AppHandle, label: &str, by: &str) {
         return;
     }
     let passive = notch::NOTCH.lock().unwrap().passive;
-    if detached_tab(label) {
+    if label.starts_with("ws-plan-") || passive && detached_tab(label) {
         // “The workspace”: showing the second screen preserves the terminal's keyboard.
         // The ordinary show operation can make a window key even without a set_focus call.
         #[cfg(target_os = "macos")]

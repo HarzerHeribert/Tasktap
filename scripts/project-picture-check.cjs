@@ -26,6 +26,7 @@ function assets(dir, address) {
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect x="10" y="10" width="140" height="80" fill="#927"/></svg>';
   const mock = '<style>.sample{color:rgb(112, 191, 152)}</style><section class="sample">Component sample</section>';
   fs.writeFileSync(path.join(dir, 'diagram.svg'), svg);
+  fs.writeFileSync(path.join(dir, 'bad-points.svg'), svg.replace('</svg>', '<metadata id="tasktap-points">1. Which component?</metadata></svg>'));
   fs.writeFileSync(path.join(dir, 'key.html'), mock);
   fs.writeFileSync(path.join(dir, 'live.url'), address + '/live');
   fs.writeFileSync(
@@ -382,6 +383,8 @@ async function main() {
     await page.waitForFunction(() => __fake.sent?.text.includes('tasktap-points'));
     const prompt = await page.evaluate(() => __fake.sent.text);
     assert.match(prompt, /first numbered point ask what the violet component means/);
+    const schema = /<metadata id="tasktap-points">(\[.*?\])<\/metadata>/.exec(prompt);
+    assert.equal(JSON.parse(schema[1])[0].kind, 'Misread');
     assert.match(prompt, /new file in the root of your working copy/);
     assert.match(prompt, /tasktap project show <your-new-file.svg>/);
     const sketch = /scratch at (\S+) on/.exec(prompt)[1];
@@ -417,6 +420,11 @@ async function main() {
     await row.getByRole('button', { name: 'Agree', exact: true }).click();
     await row.getByText('Agreed', { exact: true }).waitFor();
     await page.evaluate((t) => __ws.focusSession(t), terminal);
+    await show('bad-points.svg', 'The drawing has an unreadable question.');
+    const invalid = page.locator('.picture-panel figure').filter({hasText:'The drawing has an unreadable question.'}).first();
+    await invalid.locator('img').waitFor();
+    await invalid.getByRole('alert').getByText('The drawing’s numbered points could not be read.').waitFor();
+    assert.equal(await invalid.getByRole('button',{name:'Agree on this picture'}).isDisabled(), true);
     await show('terminal.log', 'The first terminal posts again.');
     await page.locator('.picture-panel figcaption').getByText('The first terminal posts again.').waitFor();
     await page.setViewportSize({ width: 570, height: 740 });

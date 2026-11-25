@@ -26,7 +26,7 @@ type Group = {
   kind: 'Before and after' | 'States' | 'Examples' | 'Sizes and themes';
   panels: { name: string; html?: string; input?: string; output?: string; frame?: string }[];
 };
-type Asset = { kind: string; url?: string; text?: string; points?: Point[]; hash?: string; group?: Group };
+type Asset = { kind: string; url?: string; text?: string; points?: Point[]; pointError?: string; hash?: string; group?: Group };
 const formats = ['Before and after', 'States', 'Examples', 'Sizes and themes'];
 function groupOf(source: string): Group {
   const g = JSON.parse(source);
@@ -106,13 +106,17 @@ function useAsset(project: string, picture: PlanPicture, rev?: number, snapshot?
         else if (file.kind === 'pdf') result = { kind: 'pdf', url: await url('pdf') };
         else if (['png', 'jpeg', 'webp', 'gif', 'svg'].includes(file.kind)) {
           const type = 'image/' + (file.kind === 'svg' ? 'svg+xml' : file.kind);
-          const points = file.kind === 'svg' ? pointsOf(await bytes.text()) : [];
+          let points: Point[] = [], pointError: string | undefined;
+          if (file.kind === 'svg') {
+            try { points = pointsOf(await bytes.text()); }
+            catch { pointError = 'The drawing’s numbered points could not be read.'; }
+          }
           const digest = points.length
             ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await bytes.arrayBuffer())), (b) =>
                 b.toString(16).padStart(2, '0'),
               ).join('')
             : '';
-          result = { kind: file.kind, points, hash: digest, url: URL.createObjectURL(bytes.slice(0, bytes.size, type)) };
+          result = { kind: file.kind, points, pointError, hash: digest, url: URL.createObjectURL(bytes.slice(0, bytes.size, type)) };
         } else {
           const text = new TextDecoder(file.encoding ?? 'utf-8').decode(await bytes.arrayBuffer());
           if (file.kind === 'html') result = { kind: 'html', text: sealedHTML(text) };
@@ -341,6 +345,7 @@ export function Picture({
           Helper — {mark}
         </p>
       )}
+      {asset?.pointError && <p role="alert">{asset.pointError}</p>}
       {review &&
         !!asset &&
         !error &&
@@ -387,7 +392,7 @@ export function Picture({
           {page && (pending || owner?.agreement !== 'agreed') && (
             <button
               class="key"
-              disabled={busy || readyAt !== rev || !!error || !asset || scratch || points.some((_, i) => !decision(i))}
+              disabled={busy || readyAt !== rev || !!error || !asset || !!asset.pointError || scratch || points.some((_, i) => !decision(i))}
               onClick={() =>
                 run(() =>
                   pending

@@ -49,10 +49,12 @@ export function Part({ part, page, registry, back, row, proposal, add }: {
     <h1>{part.name}</h1>
     <div class="plan-views" aria-label="Part views">{(Object.keys(views) as View[]).map((v) =>
       <button type="button" key={v} aria-pressed={v === view} onClick={() => select(v)}>{v}</button>)}</div>
-    {row(part)}
-    {pins(part.key)}
+    {/* “Packages, send-off and results”: the selected package leads with its
+        own fields or returned comparison. Flow and Looks show the part's drawings. */}
+    {kind !== 'package' && <>{row(part)}{pins(part.key)}</>}
     <section aria-label={view} class={kind === 'step' ? 'plan-flow' : ''}>
       {kind === 'package' ? <Packages page={page} elements={active} row={e => <>{row(e)}{pins(e.key)}</>} add={add(body())}/> : active.map((e) => <div key={e.key}>{row(e)}{pins(e.key)}</div>)}
+      {kind === 'package' && pins(part.key)}
       {applicable.map(proposal)}
       {kind !== 'package' && get(part.key) && add(body())}
     </section>

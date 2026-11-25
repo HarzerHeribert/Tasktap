@@ -19,6 +19,9 @@ async function main() {
       const pagePlan = structuredClone(plan);
       pagePlan.project_id = project;
       pagePlan.items.find(i => i.element.key === returned.package).element.body.package.state = 'ready';
+      pagePlan.items.find(i => i.element.key === 'part/core').element.pictures.push({
+        file:'old-scratch.svg', sentence:'The earlier scratch on the part.',
+      });
       const picture = '/fixture/package-pictures/saved/clock.' + format;
       records.reads = { [picture]: format === 'html' ? {kind: 'html', text: '<article>Agreed dial at send-off</article>'} : { kind: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg" width="27" height="12"/>' } };
       const result = { ...returned, thought_id: thought.id, project_id: project };
@@ -36,6 +39,9 @@ async function main() {
       await page.locator('[data-part="part/core"]').click();
       await page.getByRole('button', { name: 'Packages', exact: true }).click();
       const detail = page.locator('.package-detail');
+      assert.equal(await page.locator('.project-page figcaption').filter({hasText:'The earlier scratch on the part.'}).count(), 0);
+      const location = await detail.boundingBox();
+      assert.ok(location && location.y < 420, 'The selected package is visible directly below its part views');
       const shot = async name => {
         const index = process.argv.indexOf('--pictures');
         if (index < 0) return;

@@ -344,7 +344,7 @@ function Body() {
         void call('thought.update', { id: d.thought, project_id: project }).catch(fail);
       };
       return (
-        <Frame title={t ? `Send ${quote(title(t))} to` : 'Send to'} choices={folders.slice(0, 9).map((p, i) => ({ k: String(i + 1), label: p.name, do: () => to(p.id) }))} acts={[
+        <Frame title={t ? `Send ${quote(title(t))} to` : 'Send to'} choices={folders.map((p, i) => ({ k: i < 9 ? String(i + 1) : '', label: p.name, do: () => to(p.id) }))} acts={[
           { k: '⌘O', label: 'Open a folder…', do: async () => {
             const folder = await call('host.pick', { folder: true }).catch(fail);
             if (!folder) return;
@@ -352,7 +352,7 @@ function Body() {
             if (id) to(id);
           } },
           cancel,
-        ]}><p>It starts there with the agent you use, as a new task would.</p></Frame>
+        ]} />
       );
     }
   }

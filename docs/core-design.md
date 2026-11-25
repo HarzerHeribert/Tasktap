@@ -62,7 +62,7 @@ type Frame =                                   // kind 0: one JSON object
 
 Calls without a mark are built in Phase 1; (2) and (3) name the phase that added the rest; "not built" marks those no phase has added yet. The protocol crate's test checks this table against the call names in `core/proto/src/call.rs`. The rebuild contract registers typed handlers ahead of their packages. Those handlers answer valid calls with `failed` and the message “not built yet”.
 
-| Area | Core calls (100: 84 built, 1 contract only, 9 retired, 6 not built) |
+| Area | Core calls (102: 87 built, 0 contract only, 9 retired, 6 not built) |
 | --- | --- |
 | Records | `sub`, `put`, `delete`, `history` |
 | Thoughts | `thought.capture`, `thought.update`, `thought.start`, `thought.stop`, `thought.retry`, `thought.read`, `thought.settle` (3), `thought.changes` (3) |
@@ -76,7 +76,7 @@ Calls without a mark are built in Phase 1; (2) and (3) name the phase that added
 | Retired wire names | `look.add`, `projects.offer`, `projects.look`, `projects.find`, `route.guess`, `route.preview`, `route.terms`, `placings.count`, `placings.clear` |
 | Code registry | `registry.read`, `registry.map`, `registry.show`, `registry.watch`, `registry.suggest`, `registry.reconcile` |
 | Packages | `package.build`, `package.result`, `package.activity`, `package.report`, `package.dispatch`, `package.post`, `package.review`, `package.undo` |
-| Rebuild contract | `home.numbers` |
+| Home | `home.numbers`, `home.needs`, `session.usage` |
 | Files | `preview.open` (4: a file or a web address of this machine beside a terminal, §9 "Previews"), `file.read` (4: a file's bytes as a stream, §9 "Previews"), `result.export` (not built) |
 | Input and voice | `input` (affirm and deny now; hold in 3), `dictation.start` (3), `dictation.report` (3), `dictation.finish` (3), `dictation.cancel` (3), `speech.terms` (3: what a speech service is sent, §8) |
 | Agent and model connections | `route.hint` (open project names), `key.set` (3), `key.remove` (3: a server's key, §8), `connection.login` (not built), `connection.models` (not built), `agents.detect` (2), `agents.login` (not built), `chatgpt.sign_in` (3), `chatgpt.sign_out` (3: the sign-in with ChatGPT, §8), `own_model.set` (3), `own_model.remove` (3), `own_model.list` (3: the model at an address the person names, §8) |
@@ -109,6 +109,8 @@ The types in `core/proto/src/project.rs` and the request and reply pairs in `cor
 | `registry.watch` | A device reads the current generation and then waits with that value. A source or ownership change wakes the reader. The window rebuilds its list from a complete paged read. |
 | `registry.suggest`, `registry.reconcile` | The stop hook asks for likely parts for its own loose code. Reconcile asks the configured helper to read an element and its changed source, then leaves a proposal against the supplied plan revision. Both use the loose-code helper switch. |
 | `helper.draft`, `helper.part`, `helper.picture`, `helper.review`, `helper.result` | Ask on the event that needs the job. The core obtains project, code and result inputs from their references. A draft supplies purpose and parts, loose code gets suggested parts, picture checks return an optional mark, fresh eyes return marks, and a result gets one line. A null reply means there is nothing to show. The recipient can present or propose the answer. A helper call alone applies no edit. |
+| `home.needs` | Paged questions and proposals from one open project’s file watcher. A project revision change tells Home and the notch to read again. A live pin names its question record so both pages can use its answer controls. |
+| `session.usage` | A session may report a usage reading for its own agent. Repeated observations replace the same period. Stored on this machine only. |
 | `home.numbers` | Counts cover all open projects. A usage row names its reported plan or period, value and unit. An unreadable limit is null. An agent that reported no usage has no row. |
 | `settings.behaviour`, `settings.models`, `settings.project` | Omit set to read. Supply the section's writable values to update. Projects scopes both switches to one project. The Models reply includes the existing credential-free connection records. Sign-in, sign-out, local server and key changes still use the existing connection calls. The five job switches start on. The two Projects switches start on. Behaviour's first values are in its reply sample. |
 

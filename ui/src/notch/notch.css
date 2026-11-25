@@ -108,3 +108,8 @@ html,body{background:transparent!important}
   @starting-style{.sheet .view{opacity:0}}
   .sheet.retracting .view{opacity:0;transition:opacity 95ms ease}
 }
+/* “Home”: all waiting projects stay reachable in the notch's available height. */
+.rows.notch-needs{max-height:min(32vh,220px);overflow:auto}
+.rows.notch-needs:empty{display:none}
+.rows.notch-needs .row{grid-template-columns:minmax(64px,1fr) minmax(0,3fr);text-align:left}
+.notch-needs .row>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

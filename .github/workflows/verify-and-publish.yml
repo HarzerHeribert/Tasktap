@@ -151,6 +151,8 @@ jobs:
         run: node scripts/packages-check.cjs
       - name: Pictures beside a working terminal and the draw-back agreement
         run: node scripts/project-picture-check.cjs
+      - name: Home and the notch show needs across projects
+        run: node scripts/home-shots.cjs "$RUNNER_TEMP/pages/home"
       - name: Closing a terminal asks only when something runs
         run: node scripts/closing-check.cjs --pictures "$RUNNER_TEMP/pages/closing"
       - uses: actions/upload-artifact@v4

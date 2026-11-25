@@ -18,6 +18,7 @@ export function newKey(elements: PlanElement[], prefix: string, name: string) {
 
 export class PlanReader {
   page?: PlanPage;
+  review?: string;
   error = '';
   unread = false;
   private opened = false;

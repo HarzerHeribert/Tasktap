@@ -1,3 +1,4 @@
+import { needsCount } from '../home-data.ts';
 // The sidebar: Home, then each open workspace with its sessions under it, most urgent first. A row shows what runs;
 // it never starts or resumes anything. Its menus are the system's.
 import { agentStarts } from './deck.tsx';
@@ -6,7 +7,7 @@ import { Spark } from './light.tsx';
 import { command } from './main.tsx';
 import { type Item, popup } from './menu.ts';
 import {
-  LOOSE, closeTab, closeWorkspace, cue, details, focusSession, keepInBackground, label, layout, newTerminal, open, openQuestions, popOut, questionOf,
+  LOOSE, closeTab, closeWorkspace, cue, details, focusSession, keepInBackground, label, layout, newTerminal, open, popOut, questionOf,
   records, redraw, runs, sessionOf, show, showTerminals, thoughtOf, ui, workspaces,
 } from './model.ts';
 import { I, Seat, elapsed, madeAt, when } from '../ui.tsx';
@@ -91,7 +92,7 @@ function Workspace({ id, name, folder, loose = false }: { id: string; name: stri
 export function Sidebar() {
   const open_ = workspaces().filter((p) => p.kind === 'folder' || L.tabs(layout(p.id)).length + layout(p.id).background.length > 0);
   const scratch = [...records.projects.values()].find((p) => p.kind === 'scratch');
-  const need = openQuestions().length;
+  const need = needsCount();
   return (
     <aside class="side" id="sidebar" aria-label="Sidebar">
       <div class="side-top" data-tauri-drag-region>

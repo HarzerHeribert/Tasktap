@@ -91,6 +91,20 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     const old = welcome.earlier;
     if (old?.calls.includes(name)) return toCore({ t: 'reply', id, err: { code: 'unknown', message: `no call ${name}` } });
     if (old && name === 'put' && args.c === 'prefs' && old.prefs.includes(args.id)) return toCore({ t: 'reply', id, err: { code: 'invalid', message: `unknown variant \`${args.id}\`` } });
+    // “Home”: the windows share the core's per-project needs and machine-local figures.
+    if (name === 'home.needs') return reply(id, { needs: records.homeNeeds?.[args.project_id] || [], next: null });
+    if (name === 'home.numbers') return reply(id, records.homeNumbers || {
+      usage: [], waiting_agents: new Set((records.questions || []).filter(q => q.state === 'open' && q.session_id).map(q => q.session_id)).size,
+      matched_results: 0, kept_results: 0, discarded_results: 0,
+    });
+    if (name === 'thought.read') {
+      const row = records.thoughts?.find(t => t.id === args.id);
+      if (row && !row.read) {
+        Object.assign(row, { read: true, rev: ++rev });
+        push({ t: 'change', rev, sets: [{ c: 'thoughts', put: [row] }] });
+      }
+      return reply(id, null);
+    }
     if (window.__projectFixture && (/^registry\./.test(name) || name === 'helper.part')) return void window.__projectFixture(name,args).then(v => reply(id,v), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}));
     if (/^package\.|^plan\.|^picture\.(draw|review)$|^settings\.project$|^helper\.(draft|picture)$/.test(name)) {
       if (window.__projectFixture) return void window.__projectFixture(name, args).then((v) => reply(id, v),
@@ -631,11 +645,11 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
 }
 
-const CALLS = ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'plan.read', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
+const CALLS = ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'home.needs', 'home.numbers', 'plan.read', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
 /** What a core of 2.0.0 does not answer, and the preferences it refuses: the core an update keeps using while its
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {
-  calls: ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'plan.read', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
+  calls: ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'home.needs', 'home.numbers', 'plan.read', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
   prefs: ['show_target', 'agent_weights', 'agent_commands', 'chatgpt', 'own_model'],
 };
 /** Records as a core of 2.0.0 sends them: an agent names no program, no ladder and no failing command. */
@@ -692,11 +706,11 @@ const scaled = (px) => Math.round(px * SCALE);
 // caller names no size. `system: 'windows'`: the page is told it runs on Windows (ui/src/system.ts reads the browser's
 // own account of itself), so its keys and paths are Windows'.
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0';
-async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, projectFixture, query = '', earlier = false }) {
+async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, projectFixture, query = '', earlier = false, inContext }) {
   if (earlier) records = asEarlier(records);
   const size = viewport || (label === 'notch' ? { width: 560, height: 520 } : { width: Number(process.env.WIDTH) || 1180, height: 760 });
   if (TEXT !== 'default' && !(records.prefs || []).some((p) => p.id === 'text_size')) records = { ...records, prefs: [...(records.prefs || []), { id: 'text_size', value: TEXT, rev: 1 }] };
-  const context = await browser.newContext({ viewport: size, deviceScaleFactor: dpr, ...(video ? { recordVideo: video } : {}), ...(permissions ? { permissions } : {}), ...(system === 'windows' ? { userAgent: WINDOWS } : {}) });
+  const context = inContext || await browser.newContext({ viewport: size, deviceScaleFactor: dpr, ...(video ? { recordVideo: video } : {}), ...(permissions ? { permissions } : {}), ...(system === 'windows' ? { userAgent: WINDOWS } : {}) });
   const page = await context.newPage();
   if (projectFixture) await page.exposeFunction('__projectFixture', projectFixture);
   // CPU_THROTTLE: the page runs that many times slower, through Chromium's own protocol (a slow machine).

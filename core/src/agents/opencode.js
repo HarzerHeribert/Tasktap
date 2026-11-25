@@ -16,6 +16,7 @@ const TASKTAP = "@TASKTAP@";
 const HEARD = new Set([
   "session.inbox.enqueued",
   "session.execution.started",
+  "session.step.ended",
   "session.execution.succeeded",
   "session.execution.failed",
   "session.execution.interrupted",
@@ -92,7 +93,7 @@ export default {
         // What a person told it; what a sub-agent brings back is no prompt.
         if (type === "session.inbox.enqueued" && data.item?.type !== "user") return;
         if (!HEARD.has(type)) return;
-        const payload = { id, type, data };
+        const payload = type === "session.step.ended" ? { id, type, data: { tokens: data.tokens } } : { id, type, data };
         if (type === "session.tool.called") {
           payload.tool = tools.get(data.id);
           tools.delete(data.id);

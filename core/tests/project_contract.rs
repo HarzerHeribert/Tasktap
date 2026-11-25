@@ -5,9 +5,8 @@ mod common;
 
 use common::{Core, EXE, Folder, raw};
 use serde_json::json;
-use std::path::Path;
 use std::process::Command;
-use tasktap_proto::{Auth, Code, Control, Error, Outcome, Secret, VERSION, Versions};
+use tasktap_proto::{Auth, Code, Outcome, Secret, VERSION, Versions};
 
 #[test]
 fn help_and_the_guide_name_the_project_commands_before_a_project_exists() {
@@ -52,7 +51,7 @@ fn help_and_the_guide_name_the_project_commands_before_a_project_exists() {
 }
 
 #[test]
-fn registered_contract_calls_check_access_and_shape_then_report_the_stand_in() {
+fn registered_project_calls_check_access_and_shape() {
     let folder = Folder::new("tt-project-wire");
     let token = Secret([0x19; 32]);
     let hex = "19".repeat(32);
@@ -61,26 +60,6 @@ fn registered_contract_calls_check_access_and_shape_then_report_the_stand_in() {
     let mut session = core
         .hello_with(Versions(VERSION, VERSION), Some(Auth::Session { token }))
         .unwrap();
-    let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/samples");
-    // Each owner replaces their line with tests of the operation they build.
-    let groups: &[&[&str]] = &[&["home.numbers"]];
-    for &name in groups.iter().flat_map(|group| group.iter()) {
-        let sample = std::fs::read(samples.join(format!("call-{name}.json"))).unwrap();
-        let Control::Call(request) = serde_json::from_slice(&sample).unwrap() else {
-            panic!("{name}")
-        };
-        let caller = if name == "session.plan_changes" {
-            &mut session
-        } else {
-            &mut device
-        };
-        assert!(caller.welcome.calls.contains(&request.name));
-        assert_eq!(
-            raw(caller, name, request.args),
-            Outcome::Err(Error::new(Code::Failed, "not built yet")),
-            "{name}"
-        );
-    }
     assert!(
         matches!(raw(&mut device, "picture.place", json!({"at":"Core"})), Outcome::Err(e) if e.code == Code::Invalid)
     );

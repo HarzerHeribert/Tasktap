@@ -10,6 +10,7 @@ import '../way.css';
 import './consent.css';
 import '../scroll.ts';
 import { listen } from '@tauri-apps/api/event';
+import { useHomeData } from '../home-data.ts';
 import { render } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { cap, followSpeech, invite, takeDrawing } from '../capture.tsx';
@@ -36,7 +37,7 @@ import { burst, echo } from './measure.ts';
 import { choose, shown as menu } from './menu.ts';
 import {
   LOOSE, agentName, answerKey, applyOut, askGlobalKeys, call, client, closeTab, copy, core, current, details, dismiss, fail, focus, focusSession, heardWhere, layout, loadTerms, newTerminal, onRedraw,
-  open, openQuestions, page, paste, planWindow, popOut, switchProject, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, showTerminals, watchHeld, textSize, textSizeBy, title, ui, where,
+  open, openQuestions, page, paste, planWindow, popOut, switchProject, reviewNeed, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, showTerminals, watchHeld, textSize, textSizeBy, title, ui, where,
 } from './model.ts';
 import type { Where } from '../client.ts';
 import { SECTIONS, shown } from './settings.tsx';
@@ -223,8 +224,10 @@ function loadLook() {
 function Bar({ project }: { project: string | null }) {
   const p = project ? records.projects.get(project) : undefined;
   const side = ui.sidebar && !ui.narrow && !ui.slide;
+  const overview = ui.view === 'home' && ui.ready && !welcome.on;
+  const newTask = <button type="button" class="newt" title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><Brand />New task</span><Key k="⌘N" /></button>;
   return (
-    <header class={`bar${project || ui.view === 'earlier' ? '' : ' bare'}`} data-tauri-drag-region>
+    <header class={`bar${project || overview || ui.view === 'earlier' ? '' : ' bare'}`} data-tauri-drag-region>
       {/* Room for the window's buttons, and the way back to the sidebar: there while it is away, and on its way. */}
       {!side && <span class="lead">{!mac && <MenuButton run={command} />}{!ui.only && <button type="button" class="ib" title={tip('Show sidebar', '⌃⌘S')} aria-label="Show sidebar" onClick={() => command('sidebar')}><I n="sidebar" /></button>}</span>}
       {project ? (
@@ -236,13 +239,14 @@ function Bar({ project }: { project: string | null }) {
           <button type="button" class="back" title={tip('Back to Home', '⌘[')} onClick={() => show('home')}><I n="chev" /><span>Home</span></button>
           <b class="sub">Earlier</b>
         </span>
-      ) : <span class="crumb" data-tauri-drag-region>{!side && <b>Home</b>}</span>}
+      ) : <span class="crumb" data-tauri-drag-region>{(overview || !side) && <b>Home</b>}</span>}
       {where.place === 'line' && ui.active && <AsksLine />}
+      {overview && <span class="bar-r">{newTask}</span>}
       {project && !planWindow && (
         <span class="bar-r">
           <button type="button" class="ib" title={tip('Split right', '⌘D')} aria-label="Split right" onClick={() => command('split-right')}><I n="splitr" /></button>
           <button type="button" class="ib" title={tip('Split down', '⇧⌘D')} aria-label="Split down" onClick={() => command('split-down')}><I n="splitd" /></button>
-          <button type="button" class="newt" title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><Brand />New task</span><Key k="⌘N" /></button>
+          {newTask}
         </span>
       )}
       {titled && <Caps />}
@@ -304,6 +308,7 @@ function Rail() {
 
 let leaving = false;
 function App() {
+  useHomeData(!ui.only);
   const [, tick] = useState(0);
   onRedraw(() => tick((n) => n + 1));
   const project = ui.view === LOOSE || records.projects.get(ui.view)?.open ? ui.view : null;
@@ -387,7 +392,7 @@ function toQuestion(id: string) {
     return redraw();
   }
   show('home');
-  if (q) page.focus = `[data-question="${id}"]`;
+  if (q) { ui.homeQuestion = id; page.focus = `[data-question="${id}"]`; }
   redraw();
 }
 /** Where the host, or the notch through it, sends the window: a session's terminal, a part of Settings, a waiting
@@ -395,6 +400,10 @@ function toQuestion(id: string) {
 function arrive(at: string) {
   const section = SECTIONS.find(([id]) => at === `settings:${id}`)?.[0];
   if (section) open({ kind: 'settings', at: section });
+  else if (at.startsWith('review:')) {
+    const [project, ...key] = at.slice(7).split('/');
+    if (project && key.length) reviewNeed(project, key.join('/'));
+  }
   else if (at.startsWith('question:')) toQuestion(at.slice('question:'.length));
   // A task a model was torn about waits on Home's decision line: its keys are the empty field's.
   else if (at.startsWith('thought:')) (ui.sheet && dismiss(), show('home'), (page.focus = '#capture-input'), redraw());
@@ -427,6 +436,10 @@ function followWhere(w: Partial<Where>) {
   // In use only where it is the window that has the keyboard, or had it last: another of Tasktap's windows is not.
   const here = where.front && (!where.window || where.window === windowLabel);
   ui.active = here;
+  // “Home”: returning to a detached project window also visits that folder.
+  if (here && ui.only && records.projects.get(ui.only)?.kind === 'folder' && localStorage.getItem('tasktap.lastProject') !== ui.only) {
+    localStorage.setItem('tasktap.lastProject', ui.only);
+  }
   document.documentElement.classList.toggle('inactive', !here);
   redraw();
   if (here && !was) (greet(region || 'main'), refresh());

@@ -1054,7 +1054,20 @@ export type HistoryPage = { thoughts: Array<Thought>, questions: Array<Question>
  */
 after?: string, };
 
+export type HomeNeedKind = "question" | "picture" | "proposal";
+
+export type HomeNeedsPage = { needs: Array<HomePlanNeed>, next: string | null, };
+
 export type HomeNumbers = { usage: Array<PlanUsage>, waiting_agents: number, matched_results: number, kept_results: number, discarded_results: number, };
+
+/**
+ * “Home”: questions and proposed changes that need review in an open project.
+ */
+export type HomePlanNeed = { key: string, title: string, kind: HomeNeedKind, agent: string | null,
+/**
+ * A live pin already has answer controls in the questions collection.
+ */
+question: QuestionId | null, };
 
 /**
  * A question opened, or (`thought` in its place) a thought a model was
@@ -1792,6 +1805,8 @@ credit: number,
  */
 unless?: string | null, };
 
+export type ReadHomeNeeds = { project_id: ProjectId, cursor?: string | null, };
+
 /**
  * Read the first page immediately. With `since`, wait for a different plan
  * revision. Pass `next` back as `cursor` for the rest of the same revision.
@@ -2460,6 +2475,8 @@ export type Calls = {
   "helper.picture": { args: CheckPicture; result: PlanMark | null; access: "device" };
   "helper.review": { args: FreshEyes; result: Array<PlanMark> | null; access: "device" };
   "helper.result": { args: Ref<ResultId>; result: string | null; access: "device" };
+  "home.needs": { args: ReadHomeNeeds; result: HomeNeedsPage; access: "device" };
+  "session.usage": { args: PlanUsage; result: null; access: "session" };
   "home.numbers": { args: Empty; result: HomeNumbers; access: "device" };
   "settings.behaviour": { args: SettingsValues<BehaviourSettings>; result: BehaviourSettings; access: "device" };
   "settings.models": { args: SettingsValues<ModelChoices>; result: ModelSettings; access: "device" };

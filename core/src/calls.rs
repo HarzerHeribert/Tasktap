@@ -213,7 +213,9 @@ fn handler(name: Name) -> Option<Handler> {
         Name::HelperResult => {
             |cx, args| later::<call::HelperResult>(cx, args, crate::helper::result)
         }
-        Name::HomeNumbers => not_built::<call::HomeNumbers>,
+        Name::HomeNumbers => |cx, args| now::<call::HomeNumbers>(cx, args, crate::home::numbers),
+        Name::SessionUsage => |cx, args| now::<call::SessionUsage>(cx, args, crate::home::report),
+        Name::HomeNeeds => |cx, args| now::<call::HomeNeeds>(cx, args, crate::plan::watch::needs),
         Name::SettingsBehaviour => {
             |cx, args| now::<call::SettingsBehaviour>(cx, args, crate::behaviour::settings)
         }
@@ -313,14 +315,6 @@ pub fn call(core: &mut Core, link: &Rc<Link>, peer: Peer, request: Request) {
 fn refuse(id: CallId, code: Code, message: String) -> Control {
     let outcome = Outcome::Err(Error::new(code, message));
     Control::Reply(Reply { id, outcome })
-}
-
-/// Rebuild plan 2, “The contract”: decode the published shape even before
-/// its owner implements it. A valid call gets a plain answer until then.
-fn not_built<C: Call>(cx: &mut Cx, args: Value) -> Option<Control> {
-    now::<C>(cx, args, |_, _| {
-        Err(Error::new(Code::Failed, "not built yet"))
-    })
 }
 
 /// Runs a handler that answers at once.

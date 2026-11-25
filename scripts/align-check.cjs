@@ -637,8 +637,8 @@ async function main() {
             if (want !== null && m.mid !== null && Math.abs(m.mid - want) > 0.5) failures.push(`${at}, the sidebar ${state}: the Composer's centre is at ${m.mid.toFixed(1)}, not ${want.toFixed(1)}`);
             if (state === 'open' && m.left < 224 + 36 - 0.5) failures.push(`${at}, the sidebar open: the column starts at ${m.left.toFixed(1)}, under the sidebar or against it`);
             for (const row of m.rows) if (row.chars > ROOM) failures.push(`${at}, the sidebar ${state}: a row's first line has room for ${Math.round(row.chars)} characters ("${row.text}"), more than about ${ROOM}`);
-            // The Composer keeps the width the owner approved, 720 px (tokens.css --cap-w), whatever the column does.
-            if (m.capW !== null && Math.abs(m.capW - 720) > 0.5) failures.push(`${at}, the sidebar ${state}: the Composer is ${m.capW.toFixed(1)} px wide, not its 720`);
+            // The Composer keeps the 640 px width in board 6, whatever the column does.
+            if (m.capW !== null && Math.abs(m.capW - 640) > 0.5) failures.push(`${at}, the sidebar ${state}: the Composer is ${m.capW.toFixed(1)} px wide, not board 6's 640`);
             for (const edges of m.times) if (edges.length > 1) failures.push(`${at}, the sidebar ${state}: the rows of one column end their times at ${edges.join(', ')} px, not on one edge`);
             measured.add('every row\'s time on its column\'s edge');
           }

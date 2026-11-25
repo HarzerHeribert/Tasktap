@@ -7,6 +7,7 @@ import '../way.css';
 import '../scroll.ts';
 import '../motion/paced.ts';
 import { listen } from '@tauri-apps/api/event';
+import { needsCount, useHomeData } from '../home-data.ts';
 import { render } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Answer, FIRST } from './answer.tsx';
@@ -131,7 +132,8 @@ function Glance() {
   const right = useRef<HTMLSpanElement>(null);
   const q = openQuestions().find((x) => x.id === g?.question) ?? openQuestions()[0];
   const cutout = ui.geometry?.cutout === true;
-  const any = !!g && g.working + g.needs_you + g.done + g.failed > 0;
+  const need = needsCount();
+  const any = !!g && g.working + need + g.done + g.failed > 0;
   // Of what the core counts as done, the thoughts an agent of the plain tier ran have only ended (page.ts unheard):
   // they are counted apart, under the quiet mark, never as a result that is ready.
   const ended = Math.min(g?.done ?? 0, [...records.thoughts.values()].filter((x) => !x.read && unheard(x)).length);
@@ -157,7 +159,7 @@ function Glance() {
       <span class="wing l" ref={left}>{g.working > 0 && <><Mark s="working" label="" /><b>{g.working}</b></>}</span>
       {!cutout && (asks || (!any && <Brand />))}
       <span class="wing r" ref={right}>
-        {g.needs_you > 0 && <span class="n asks"><Mark s="asks" label="" /><b>{g.needs_you}</b></span>}
+        {need > 0 && <span class="n asks"><Mark s="asks" label="" /><b>{need}</b></span>}
         {g.done - ended > 0 && <span class="n"><Mark s="ready" label="" /><b>{g.done - ended}</b></span>}
         {ended > 0 && <span class="n"><Mark s="ended" label="" /><b>{ended}</b></span>}
         {g.failed > 0 && <span class="n fail"><Mark s="failed" label="" /><b>{g.failed}</b></span>}
@@ -170,11 +172,13 @@ function Glance() {
 function label() {
   const g = records.glance;
   if (!g) return 'Tasktap';
-  const parts = [g.needs_you && `${g.needs_you} need you`, g.working && `${g.working} working`, g.done && `${g.done} new`, g.failed && `${g.failed} failed`];
+  const need = needsCount();
+  const parts = [need && `${need} ${need === 1 ? 'needs' : 'need'} you`, g.working && `${g.working} working`, g.done && `${g.done} new`, g.failed && `${g.failed} failed`];
   return 'Tasktap: ' + (parts.filter(Boolean).join(', ') || 'nothing running');
 }
 
 function App() {
+  useHomeData();
   const [, tick] = useState(0);
   onRedraw(() => tick((n) => n + 1));
   const open = ui.mode !== 'closed';
@@ -184,8 +188,7 @@ function App() {
   // after it (typedPast): it shows once the field is empty again, so the keyboard stays in the field (the review's N1).
   const questions = openQuestions();
   // Whenever a question is open the notch shows it, never a line that only says one waits.
-  const answering = shown && questions.length > 0;
-  const g = records.glance;
+  const answering = shown && ui.view === 'answer' && questions.length > 0;
   // The sheet carries no chrome form; with Lumen on, the light behind the notch takes the motion's colours.
   const motion = lookOf(records.prefs);
   // The effects control, as in the window: at Still the glow is a picture and the marks of work hold a pose (parts.css,
@@ -211,7 +214,7 @@ function App() {
 
   return (
     <div onPointerDown={() => (touch(), ui.mode === 'hover' && (ui.mode = 'pinned'))}>
-      <Art glowing={!!g?.needs_you && fx !== 'off'} tint={motion.lumen ? stops(motion.palette, motion.hue) : undefined} />
+      <Art glowing={needsCount() > 0 && fx !== 'off'} tint={motion.lumen ? stops(motion.palette, motion.hue) : undefined} />
       <button id="tab" class="tab" type="button" aria-expanded={open} aria-label={label()}
         onClick={() => (open ? fold() : reveal('pinned', questions.length ? 'answer' : 'home'))}>
         {!open && <Glance />}

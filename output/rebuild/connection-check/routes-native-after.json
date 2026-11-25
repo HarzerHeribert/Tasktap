@@ -1,0 +1,703 @@
+{
+  "Horizontal": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M254.00 78.00 C343.28 78.00 350.72 78.00 440.00 78.00",
+        "from": "part/tea-picker",
+        "minRadius": null,
+        "ratio": 1,
+        "says": "",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      }
+    ]
+  },
+  "Vertical": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M267.00 76.00 C267.00 125.92 267.00 130.08 267.00 180.00",
+        "from": "part/tea-picker",
+        "minRadius": null,
+        "ratio": 1,
+        "says": "",
+        "sides": [
+          "bottom",
+          "top"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      }
+    ]
+  },
+  "Diagonal": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M254.00 38.00 C324.08 38.00 329.92 213.00 400.00 213.00",
+        "from": "part/tea-picker",
+        "minRadius": 39.13,
+        "ratio": 1.05516,
+        "says": "",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      }
+    ]
+  },
+  "Close": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M254.00 83.00 C262.05 83.25 261.95 85.75 270.00 86.00",
+        "from": "part/tea-picker",
+        "minRadius": 19.84,
+        "ratio": 1.00489,
+        "says": "",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      }
+    ]
+  },
+  "Far": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M254.00 48.00 C540.08 48.00 563.92 218.00 850.00 218.00",
+        "from": "part/tea-picker",
+        "minRadius": 471.05,
+        "ratio": 1.01349,
+        "says": "",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      }
+    ]
+  },
+  "Overlapping": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M63.50 76.00 C72.92 93.58 95.58 88.92 120.00 91.50",
+        "from": "part/tea-picker",
+        "minRadius": 21.85,
+        "ratio": 1.04751,
+        "says": "",
+        "sides": [
+          "bottom",
+          "left"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      }
+    ]
+  },
+  "Contained": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M163.00 0.00 C163.00 8.80 163.00 7.20 163.00 16.00",
+        "from": "purpose",
+        "minRadius": null,
+        "ratio": 1,
+        "says": "",
+        "sides": [
+          "top",
+          "top"
+        ],
+        "to": "pin/water",
+        "under": []
+      }
+    ]
+  },
+  "Three on a side": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M254.00 124.00 C381.68 124.00 392.32 -12.00 520.00 -12.00",
+        "from": "part/tea-picker",
+        "minRadius": 137.91,
+        "ratio": 1.03203,
+        "says": "",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      },
+      {
+        "d": "M254.00 138.00 C381.68 138.00 392.32 138.00 520.00 138.00",
+        "from": "part/tea-picker",
+        "minRadius": null,
+        "ratio": 1,
+        "says": "",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/steep-timer",
+        "under": []
+      },
+      {
+        "d": "M254.00 152.00 C381.68 152.00 392.32 297.00 520.00 297.00",
+        "from": "part/tea-picker",
+        "minRadius": 131.84,
+        "ratio": 1.03454,
+        "says": "",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/green-tea-card",
+        "under": []
+      }
+    ]
+  },
+  "Parallel": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M254.00 73.67 C357.68 73.67 366.32 78.67 470.00 78.67",
+        "from": "part/tea-picker",
+        "minRadius": 1824.21,
+        "ratio": 1.00011,
+        "says": "",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      },
+      {
+        "d": "M470.00 97.33 C366.32 97.33 357.68 92.33 254.00 92.33",
+        "from": "part/tea-list",
+        "minRadius": 1824.21,
+        "ratio": 1.00011,
+        "says": "",
+        "sides": [
+          "left",
+          "right"
+        ],
+        "to": "part/tea-picker",
+        "under": []
+      }
+    ]
+  },
+  "One obstacle": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M254.00 83.00 C279.65 83.00 297.11 112.82 322.00 119.00 C409.35 140.69 504.10 138.31 592.00 119.00 C619.97 112.86 641.36 83.00 670.00 83.00",
+        "from": "part/tea-picker",
+        "minRadius": 33.09,
+        "ratio": 1.05138,
+        "says": "",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      }
+    ]
+  },
+  "Staggered obstacles": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M254.00 98.00 C270.67 98.00 285.50 109.64 302.00 112.00 C391.10 124.73 485.27 136.02 572.00 112.00 C586.99 107.85 597.01 92.15 612.00 88.00 C698.73 63.98 793.68 70.67 882.00 88.00 C916.62 94.79 944.72 128.00 980.00 128.00",
+        "from": "part/tea-picker",
+        "minRadius": 29.13,
+        "ratio": 1.03016,
+        "says": "",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      }
+    ]
+  },
+  "Above left": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M430.00 213.00 C345.52 213.00 338.48 38.00 254.00 38.00",
+        "from": "part/tea-picker",
+        "minRadius": 55.32,
+        "ratio": 1.05363,
+        "says": "",
+        "sides": [
+          "left",
+          "right"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      }
+    ]
+  },
+  "Tea card dependencies": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M532.00 208.67 C398.56 208.67 387.44 176.20 254.00 176.20",
+        "from": "part/tea-list",
+        "minRadius": 478.51,
+        "ratio": 1.00259,
+        "says": "The picker chooses from the kept teas.",
+        "sides": [
+          "left",
+          "right"
+        ],
+        "to": "part/tea-picker",
+        "under": []
+      },
+      {
+        "d": "M254.00 209.80 C396.08 209.80 407.92 578.67 550.00 578.67",
+        "from": "part/tea-picker",
+        "minRadius": 76.71,
+        "ratio": 1.05512,
+        "says": "The chosen tea is shown on its card.",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-card",
+        "under": []
+      },
+      {
+        "d": "M254.00 198.60 C396.08 198.60 407.92 373.67 550.00 373.67",
+        "from": "part/tea-picker",
+        "minRadius": 138.5,
+        "ratio": 1.03775,
+        "says": "The chosen tea is timed.",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/steep-timer",
+        "under": []
+      },
+      {
+        "d": "M659.00 256.00 C659.00 298.72 677.00 302.28 677.00 345.00",
+        "from": "part/tea-list",
+        "minRadius": 93.18,
+        "ratio": 1.00734,
+        "says": "Steep times come from the list.",
+        "sides": [
+          "bottom",
+          "top"
+        ],
+        "to": "part/steep-timer",
+        "under": []
+      },
+      {
+        "d": "M254.00 597.00 C396.08 597.00 407.92 597.33 550.00 597.33",
+        "from": "part/green-tea-card",
+        "minRadius": 51840.59,
+        "ratio": 1,
+        "says": "A green tea card is a tea card.",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-card",
+        "under": []
+      },
+      {
+        "d": "M532.00 227.33 C398.56 227.33 387.44 187.40 254.00 187.40",
+        "from": "part/tea-list",
+        "minRadius": 394.74,
+        "ratio": 1.00386,
+        "says": "reads",
+        "sides": [
+          "left",
+          "right"
+        ],
+        "to": "part/tea-picker",
+        "under": []
+      },
+      {
+        "d": "M216.00 369.00 C376.32 369.00 389.68 392.33 550.00 392.33",
+        "from": "pin/water",
+        "minRadius": 943.8,
+        "ratio": 1.00094,
+        "says": "",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/steep-timer",
+        "under": []
+      }
+    ]
+  },
+  "Recorded Tea card": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M532.00 208.67 C398.56 208.67 387.44 179.00 254.00 179.00",
+        "from": "part/tea-list",
+        "minRadius": 521.21,
+        "ratio": 1.00217,
+        "says": "reads",
+        "sides": [
+          "left",
+          "right"
+        ],
+        "to": "part/tea-picker",
+        "under": []
+      },
+      {
+        "d": "M216.00 369.00 C376.32 369.00 389.68 392.33 550.00 392.33",
+        "from": "pin/water",
+        "minRadius": 943.8,
+        "ratio": 1.00094,
+        "says": "",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/steep-timer",
+        "under": []
+      },
+      {
+        "d": "M254.00 193.00 C387.44 193.00 398.56 227.33 532.00 227.33",
+        "from": "part/tea-picker",
+        "minRadius": 454.11,
+        "ratio": 1.00289,
+        "says": "reads",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      },
+      {
+        "d": "M677.00 345.00 C677.00 302.28 620.00 298.72 620.00 256.00",
+        "from": "part/steep-timer",
+        "minRadius": 39.33,
+        "ratio": 1.04084,
+        "says": "reads",
+        "sides": [
+          "top",
+          "bottom"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      },
+      {
+        "d": "M254.00 207.00 C396.08 207.00 407.92 373.67 550.00 373.67",
+        "from": "part/tea-picker",
+        "minRadius": 143.4,
+        "ratio": 1.03582,
+        "says": "starts",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/steep-timer",
+        "under": []
+      },
+      {
+        "d": "M677.00 550.00 C677.00 408.88 698.00 397.12 698.00 256.00",
+        "from": "part/tea-card",
+        "minRadius": 812.79,
+        "ratio": 1.00099,
+        "says": "reads",
+        "sides": [
+          "top",
+          "bottom"
+        ],
+        "to": "part/tea-list",
+        "under": [
+          "part/steep-timer"
+        ]
+      },
+      {
+        "d": "M254.00 597.00 C396.08 597.00 407.92 588.00 550.00 588.00",
+        "from": "part/green-tea-card",
+        "minRadius": 1904.87,
+        "ratio": 1.00018,
+        "says": "inherits",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-card",
+        "under": []
+      }
+    ],
+    "hand": {
+      "before": [
+        "M532.00 218.00 C398.56 218.00 387.44 193.00 254.00 193.00",
+        "M216.00 369.00 C376.32 369.00 389.68 383.00 550.00 383.00"
+      ],
+      "withFive": [
+        "M532.00 208.67 C398.56 208.67 387.44 179.00 254.00 179.00",
+        "M216.00 369.00 C376.32 369.00 389.68 392.33 550.00 392.33"
+      ],
+      "afterRemoval": [
+        "M532.00 218.00 C398.56 218.00 387.44 193.00 254.00 193.00",
+        "M216.00 369.00 C376.32 369.00 389.68 383.00 550.00 383.00"
+      ]
+    }
+  },
+  "Tea card with keys": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M532.00 208.67 C398.56 208.67 387.44 176.20 254.00 176.20",
+        "from": "part/tea-list",
+        "minRadius": 478.51,
+        "ratio": 1.00259,
+        "says": "reads",
+        "sides": [
+          "left",
+          "right"
+        ],
+        "to": "part/tea-picker",
+        "under": []
+      },
+      {
+        "d": "M254.00 209.80 C396.08 209.80 407.92 578.67 550.00 578.67",
+        "from": "part/tea-picker",
+        "minRadius": 76.71,
+        "ratio": 1.05512,
+        "says": "shows",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-card",
+        "under": []
+      },
+      {
+        "d": "M254.00 198.60 C396.08 198.60 407.92 373.67 550.00 373.67",
+        "from": "part/tea-picker",
+        "minRadius": 138.5,
+        "ratio": 1.03775,
+        "says": "starts",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/steep-timer",
+        "under": []
+      },
+      {
+        "d": "M659.00 256.00 C659.00 298.72 677.00 302.28 677.00 345.00",
+        "from": "part/tea-list",
+        "minRadius": 93.18,
+        "ratio": 1.00734,
+        "says": "reads time",
+        "sides": [
+          "bottom",
+          "top"
+        ],
+        "to": "part/steep-timer",
+        "under": []
+      },
+      {
+        "d": "M254.00 597.00 C396.08 597.00 407.92 597.33 550.00 597.33",
+        "from": "part/green-tea-card",
+        "minRadius": 51840.59,
+        "ratio": 1,
+        "says": "inherits",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-card",
+        "under": []
+      },
+      {
+        "d": "M532.00 227.33 C398.56 227.33 387.44 187.40 254.00 187.40",
+        "from": "part/tea-list",
+        "minRadius": 394.74,
+        "ratio": 1.00386,
+        "says": "reads",
+        "sides": [
+          "left",
+          "right"
+        ],
+        "to": "part/tea-picker",
+        "under": []
+      },
+      {
+        "d": "M216.00 369.00 C376.32 369.00 389.68 392.33 550.00 392.33",
+        "from": "pin/water",
+        "minRadius": 943.8,
+        "ratio": 1.00094,
+        "says": "",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/steep-timer",
+        "under": []
+      }
+    ]
+  },
+  "Nine verbs": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M254.00 179.00 C387.44 179.00 398.56 204.00 532.00 204.00",
+        "from": "part/tea-picker",
+        "minRadius": 614.31,
+        "ratio": 1.00155,
+        "says": "reads",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      },
+      {
+        "d": "M254.00 193.00 C396.08 193.00 407.92 369.00 550.00 369.00",
+        "from": "part/tea-picker",
+        "minRadius": 137.99,
+        "ratio": 1.03796,
+        "says": "starts",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/steep-timer",
+        "under": []
+      },
+      {
+        "d": "M254.00 207.00 C396.08 207.00 407.92 574.00 550.00 574.00",
+        "from": "part/tea-picker",
+        "minRadius": 77.04,
+        "ratio": 1.05513,
+        "says": "opens",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-card",
+        "under": []
+      },
+      {
+        "d": "M216.00 362.00 C367.68 362.00 380.32 218.00 532.00 218.00",
+        "from": "pin/water",
+        "minRadius": 177.51,
+        "ratio": 1.02766,
+        "says": "updates",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      },
+      {
+        "d": "M216.00 369.00 C376.32 369.00 389.68 383.00 550.00 383.00",
+        "from": "pin/water",
+        "minRadius": 1562.15,
+        "ratio": 1.00034,
+        "says": "sets",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/steep-timer",
+        "under": []
+      },
+      {
+        "d": "M216.00 376.00 C376.32 376.00 389.68 588.00 550.00 588.00",
+        "from": "pin/water",
+        "minRadius": 148.54,
+        "ratio": 1.04049,
+        "says": "uses",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-card",
+        "under": []
+      },
+      {
+        "d": "M254.00 578.50 C387.44 578.50 398.56 232.00 532.00 232.00",
+        "from": "part/green-tea-card",
+        "minRadius": 72.03,
+        "ratio": 1.05512,
+        "says": "shows",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-list",
+        "under": []
+      },
+      {
+        "d": "M254.00 597.00 C396.08 597.00 407.92 397.00 550.00 397.00",
+        "from": "part/green-tea-card",
+        "minRadius": 125.74,
+        "ratio": 1.04285,
+        "says": "times",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/steep-timer",
+        "under": []
+      },
+      {
+        "d": "M254.00 615.50 C396.08 615.50 407.92 602.00 550.00 602.00",
+        "from": "part/green-tea-card",
+        "minRadius": 1273.3,
+        "ratio": 1.00041,
+        "says": "names",
+        "sides": [
+          "right",
+          "left"
+        ],
+        "to": "part/tea-card",
+        "under": []
+      }
+    ]
+  },
+  "Wide barrier": {
+    "errors": [],
+    "strokes": [
+      {
+        "d": "M247.00 76.00 C247.00 128.32 247.00 132.68 247.00 185.00",
+        "from": "part/tea-picker",
+        "minRadius": null,
+        "ratio": 1,
+        "says": "",
+        "sides": [
+          "bottom",
+          "top"
+        ],
+        "to": "part/tea-list",
+        "under": [
+          "purpose"
+        ]
+      }
+    ]
+  }
+}

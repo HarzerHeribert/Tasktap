@@ -3,16 +3,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { BoardItem, ConnectionKind } from '../../../core/proto/protocol.ts';
 import { agentName } from '../page.ts';
 import { Glyph } from '../ui.tsx';
-import {
-  along,
-  normals,
-  routeBounds,
-  routes,
-  sides,
-  type Link,
-  type Route,
-  type Side,
-} from './connection-route.ts';
+import { along, normals, routeBounds, routes, sides, type Link, type Route } from './connection-route.ts';
 import { kinds, type useConnectionEdit } from './connection-edit.ts';
 import type { Box, XY } from './board-view.ts';
 import { touchesBox } from './board-selection.ts';
@@ -60,12 +51,11 @@ function Head({ kind }: { kind: ConnectionKind }) {
     />
   );
 }
-const angle: Record<Side, number> = { left: 0, top: 90, right: 180, bottom: -90 };
 function Shape({ r, kind }: { r: Route; kind: ConnectionKind }) {
   return (
     <>
       <path d={r.d} class="wire" stroke-dasharray={kind === 'refers-to' ? '6 5' : undefined} />
-      <g transform={'translate(' + r.to.x + ' ' + r.to.y + ') rotate(' + angle[r.endSide] + ')'}>
+      <g transform={'translate(' + r.to.x + ' ' + r.to.y + ') rotate(' + r.arrivalAngle + ')'}>
         <g class="connection-scale">
           <Head kind={kind} />
         </g>
@@ -120,6 +110,50 @@ export function edgesInBox(paths: Map<string, Route>, a: XY, b: XY) {
 function wrapped(text: string) {
   return text.match(/.{1,23}(?:\s+|$)|.{1,23}/gu)?.map((s) => s.trim()) ?? [];
 }
+// Split at extrema once. On a monotone run the two edges of a caption's
+// column give its entire blocked y interval, however many samples it contains.
+function strokeRuns(route: Route) {
+  const points = route.points,
+    runs: XY[][] = [];
+  let run = [points[0]!],
+    dx = 0,
+    dy = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!,
+      b = points[i]!,
+      x = Math.sign(b.x - a.x),
+      y = Math.sign(b.y - a.y);
+    if (run.length > 1 && (x !== dx || (y && dy && y !== dy))) {
+      runs.push(run);
+      run = [a];
+      dy = 0;
+    }
+    run.push(b);
+    dx = x;
+    dy = y || dy;
+  }
+  runs.push(run);
+  return runs.map((points) => {
+    if (points[0]!.x > points.at(-1)!.x) points.reverse();
+    const a = points[0]!,
+      b = points.at(-1)!;
+    return { points, left: a.x, right: b.x, top: Math.min(a.y, b.y), bottom: Math.max(a.y, b.y) };
+  });
+}
+function yAtX(points: XY[], x: number) {
+  let lo = 0,
+    hi = points.length - 1;
+  if (x <= points[lo]!.x) return points[lo]!.y;
+  if (x >= points[hi]!.x) return points[hi]!.y;
+  while (hi - lo > 1) {
+    const i = (hi + lo) >>> 1;
+    if (points[i]!.x < x) lo = i;
+    else hi = i;
+  }
+  const a = points[lo]!,
+    b = points[hi]!;
+  return a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
+}
 // For this x, collect forbidden caption centres as vertical intervals. Clipping
 // each nearby segment to the width of the words avoids treating a whole curve
 // as solid. Merging intervals finds the nearest free paper even at fit zoom.
@@ -128,26 +162,33 @@ function freePaperY(
   w: number,
   h: number,
   occupied: Box[],
-  strokes: { route: Route; bounds: Box }[],
+  strokes: { runs: ReturnType<typeof strokeRuns>; bounds: Box }[],
   min = -Infinity,
   max = Infinity,
+  searchDistance = Infinity,
 ) {
   const left = p.x - w / 2,
     right = p.x + w / 2,
     spans: [number, number][] = [];
-  for (const b of occupied) if (left < b.x + b.w && right > b.x) spans.push([b.y - h / 2, b.y + b.h + h / 2]);
-  for (const { route, bounds } of strokes) {
-    if (left > bounds.x + bounds.w || right < bounds.x) continue;
-    for (let i = 1; i < route.points.length; i++) {
-      const a = route.points[i - 1]!,
-        b = route.points[i]!;
-      if (Math.min(a.x, b.x) > right || Math.max(a.x, b.x) < left) continue;
-      const dx = b.x - a.x,
-        dy = b.y - a.y;
-      const yAt = (x: number) => a.y + dy * Math.min(1, Math.max(0, (x - a.x) / dx));
-      const y1 = dx ? yAt(left) : a.y,
-        y2 = dx ? yAt(right) : b.y;
-      spans.push([Math.min(y1, y2) - h / 2, Math.max(y1, y2) + h / 2]);
+  const top = p.y - h / 2 - searchDistance,
+    bottom = p.y + h / 2 + searchDistance;
+  for (const b of occupied)
+    if (left < b.x + b.w && right > b.x && top < b.y + b.h && bottom > b.y)
+      spans.push([b.y - h / 2, b.y + b.h + h / 2]);
+  for (const { runs, bounds } of strokes) {
+    if (left > bounds.x + bounds.w || right < bounds.x || top > bounds.y + bounds.h || bottom < bounds.y)
+      continue;
+    for (const run of runs) {
+      if (left > run.right || right < run.left || top > run.bottom || bottom < run.top) continue;
+      let lo = run.top,
+        hi = run.bottom;
+      if (run.left !== run.right && lo !== hi && (left > run.left || right < run.right)) {
+        const y1 = yAtX(run.points, left),
+          y2 = yAtX(run.points, right);
+        lo = Math.min(y1, y2);
+        hi = Math.max(y1, y2);
+      }
+      spans.push([lo - h / 2, hi + h / 2]);
     }
   }
   if (!spans.some(([lo, hi]) => lo < p.y && hi > p.y)) return p.y;
@@ -211,7 +252,11 @@ export function Connections({
   }, [paths, moving]);
   useLayoutEffect(() => {
     const layer = labels.current!.parentElement!;
-    const strokes = [...paths.values()].map((route) => ({ route, bounds: routeBounds(route) }));
+    const strokes = [...paths.values()].map((route) => ({
+      route,
+      runs: strokeRuns(route),
+      bounds: routeBounds(route),
+    }));
     const captions = [...layer.querySelectorAll<SVGGElement>('[data-caption]')].map((el) => {
       const route = paths.get(el.dataset.caption!)!,
         bounds = el.querySelector('g')!.getBBox();
@@ -224,6 +269,7 @@ export function Connections({
         el,
         width: 2 * Math.max(-bounds.x, bounds.x + bounds.width) + 8,
         height: 2 * Math.max(-bounds.y, bounds.y + bounds.height) + 6,
+        extent: routeBounds(route),
         others: strokes.filter((s) => s.route !== route),
         spots: Array.from({ length: 39 }, (_, i) =>
           along(route.points, 0.5 + ((i % 2 ? -1 : 1) * Math.ceil(i / 2)) / 40),
@@ -233,19 +279,42 @@ export function Connections({
     const positions = () => {
       const scale = Number(layer.style.getPropertyValue('--connection-scale')) || 1,
         occupied = [...boxes.values()];
-      for (const { el, width, height, spots, others } of captions) {
+      for (const { el, width, height, spots, others, extent } of captions) {
         const w = width * scale,
           h = height * scale;
-        let found = spots[0]!,
-          offset = Infinity;
-        for (const p of spots) {
-          const y = freePaperY(p, w, h, occupied, others),
-            shift = Math.abs(y - p.y);
-          if (shift < offset) {
-            found = { x: p.x, y };
-            offset = shift;
+        const middle = spots[0]!;
+        let found = { x: middle.x, y: freePaperY(middle, w, h, occupied, others) };
+        let offset = Math.abs(found.y - middle.y);
+        if (offset) {
+          // Only obstacles in this strip can improve on the middle position.
+          const left = extent.x - w / 2,
+            right = extent.x + extent.w + w / 2;
+          const top = extent.y - h / 2 - offset,
+            bottom = extent.y + extent.h + h / 2 + offset;
+          const nearby = (b: Box) => left <= b.x + b.w && b.x <= right && top <= b.y + b.h && b.y <= bottom;
+          const localBoxes = occupied.filter(nearby),
+            localStrokes = others.filter((s) => nearby(s.bounds));
+          for (let index = 1; index < spots.length; index++) {
+            const p = spots[index]!;
+            // This card alone forces at least the displacement we already have.
+            if (
+              localBoxes.some(
+                (b) =>
+                  p.x + w / 2 > b.x &&
+                  p.x - w / 2 < b.x + b.w &&
+                  p.y - offset >= b.y - h / 2 &&
+                  p.y + offset <= b.y + b.h + h / 2,
+              )
+            )
+              continue;
+            const y = freePaperY(p, w, h, localBoxes, localStrokes, -Infinity, Infinity, offset);
+            const shift = Math.abs(y - p.y);
+            if (shift < offset) {
+              found = { x: p.x, y };
+              offset = shift;
+            }
+            if (!offset) break;
           }
-          if (shift === 0) break;
         }
         const transform = 'translate(' + found.x + ' ' + found.y + ') scale(' + scale + ')';
         if (el.getAttribute('transform') !== transform) el.setAttribute('transform', transform);
@@ -396,7 +465,7 @@ function placeKeys(keys: HTMLElement, route: Route, paths: Map<string, Route>) {
       ...r,
       points: r.points.map((p) => ({ x: origin.x - view.x + p.x * zoom, y: origin.y - view.y + p.y * zoom })),
     };
-    return { route, bounds: routeBounds(route) };
+    return { runs: strokeRuns(route), bounds: routeBounds(route) };
   });
   let clear: XY | undefined,
     nearest = Infinity;

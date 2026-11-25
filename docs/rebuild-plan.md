@@ -146,6 +146,17 @@ Opening a folder writes nothing into it. `.tasktap/project/` is created when the
 
 Both sides handle the same things. An agent's change is drawn dashed and carries the agent's mark until the person takes it.
 
+**The Project page is a board** (the owner, 2026-11-25: "i dont see an endless canvas to pin and build things on like a project miro board which i would really want and i think it ties in nicely with the components"). The Project page is one endless board per project. The purpose and the parts stand on the board as cards, and the person and the agents pin things beside them.
+
+- **What stands on the board.** The purpose, each part with its picture, and pins. A pin is a picture (a dropped or pasted image, a mock an agent showed, an agreed drawing), a note of typed words, or a hand drawing. A line joins two things and follows them when they move.
+- **Moving around.** Two fingers pan, a pinch or Command with scrolling zooms, and one key fits everything into view. A board opens fitted to what it holds. A part's card opens the part as before.
+- **Building on the board.** Taking a draft puts the draft's parts on the board in a tidy first layout, and a new part lands beside the parts already there. A thing stays where the person puts it. A pin dropped on a part's card belongs to that part, moves with the card and shows on the part's page. Pasting or dropping an image pins the image where the pointer is. The pen draws on the board with the pad's own strokes, and a hand drawing on the board can ask for a draw-back as on the pad.
+- **The board and a task.** What the person has selected on the board goes with the task from the Composer: the task's brief names the selected parts and pins. A note or a drawing pinned on a part reaches an agent working at that part through `tasktap project read`, as words and a file path, never as a picture pressed into the brief.
+- **Agents on the board.** `tasktap project pin <file or words> --at <place> --says <sentence>` pins a picture or a note at a part or beside another pin. An agent's pin carries the agent's mark, is no proposal and does not count under Needs you. `tasktap project point` takes a place on the board, and following the pointer moves the board to that place.
+- **Kept with the plan.** The board lives in `.tasktap/project/board/`: the places of things, the pins and their files. The board is written with the first thing the person takes or pins, never on opening a folder.
+- **The board stays quiet.** At rest the board shows what stands on it, the page's one Add (part, note, picture, drawing) and the key that fits everything into view. A thing shows its own keys when the person selects it. There is no tool bar.
+- **Left out:** a second person's cursor, comments, templates, sticky-note colours, frames, voting and export. The board is the plan laid out, not a whiteboard product.
+
 ## The project's folder
 
 The content of the Project page lives in `.tasktap/project/` in the project folder (`purpose.md`, `parts.md`, `flow/<part>.md`, `decided.md`, `open.md`, `packages/<name>.md`, `scratch/`, `look/`). Agents use the content through one command: `tasktap project read`, `propose part`, `propose step`, `ask --at`, `show <file>`.

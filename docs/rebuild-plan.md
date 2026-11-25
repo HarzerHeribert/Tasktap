@@ -127,6 +127,8 @@ The project page is what an AGENTS.md says, visualized. It shows, top to bottom:
 
 A part opens into its own views: Flow, States, Looks, Decisions and Packages. The notation is loose (boxes, arrows, groups, sketches) with plain text underneath, so every agent can read and write it. The same views carry over to other kinds of work with different words.
 
+**A part shows its picture** (the owner, 2026-11-25: "would each part get a graphical drawing of its topology or how it is gonna look in the ui?"). A part has up to two faces: how the part works (its structure, flow or decisions) and how the part looks (a screen part). The part's card on the Project page shows the agreed face above the part's name, and the part's page opens with that face. A part with no agreed picture shows an empty face with two keys: Draw opens the pad on that part, and Ask for a drawing has the agent draw the part from the part's purpose, steps, states, decisions and code. That drawing arrives as a draw-back to point at and agree. No agent draws a part before the person presses the key.
+
 Both sides handle the same things. An agent's change is drawn dashed and carries the agent's mark until the person takes it.
 
 ## The project's folder
@@ -197,6 +199,8 @@ A change in the project reaches the plan by one of three routes:
 The panel shows one picture at a time: the person's scratch, an agent's draw-back, or a preview an agent posted.
 
 **The scratch pad.** The person draws roughly, with one color per component, to say where something goes. The agent draws the scratch back clean in the same colors, with numbered points to settle and an Agree key. A color with no name is the agent's first question.
+
+**A drawing is any kind of drawing** (the owner, 2026-11-25: "drawing is not just boxes maybe a human would like to draw how a app works with a decision tree or whatever"). The pad is for a screen, a flow, a decision tree, a sequence between actors, a structure or a metaphor. A color stands for whatever the person names: an area, a step, a choice, an actor. The pad never says "component". The person can type a label onto the drawing. The agent first says which kind of drawing the scratch is, then draws back in that kind: a tree stays a tree with the condition written on each branch, an arrow keeps its direction. A numbered point can sit on a branch, an arrow or a label. An agreed drawing is kept in the matching view of its part: a screen in Looks, a flow, tree or sequence in Flow, a set of states in States. The Agree key names that view.
 
 **Draw is a pane, never a sheet** (the owner, 2026-11-25: "i dont want it as a modal i want it embedded into the multiplexer"). Pressing Draw opens the scratch pad as a pane of the workspace: beside the terminal the person was in, as a tab on a narrow window, and movable, splittable and poppable like every other tab. Nothing covers the workspace, and the terminals stay usable while the pad is open. The same holds for everything else of the surface: a picture, a package, a result and a part open as panes or tabs, and a sheet is only for Settings and for a question that must be answered before anything else can happen.
 

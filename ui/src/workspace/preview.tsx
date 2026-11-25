@@ -317,11 +317,11 @@ function FilePreview({ p, project, select }: { p: Row; project: string; select: 
           <p>No server answers at {p.title}. It is asked again when this terminal has printed something and gone quiet, when you come back to this window, and with Reload; once one answers, it is shown here.</p>
           <div class="qa">{act('Reload', () => reload(p.id))}{act('Close', shut)}</div>
         </div>
-      ) : p.by === 'agent' && kind === 'html' && v.text !== undefined ? (
-        <SealedFrame html={v.text} title={p.title} />
+      ) : p.by === 'agent' && kind === 'html' ? (
+        <SealedFrame html={v.text ?? ''} title={p.title} />
       ) : framed && v.base ? (
         <iframe key={v.turn} ref={frame} class="pv-f" title={p.title} referrerpolicy="no-referrer" sandbox={kind === 'pdf' ? undefined : SANDBOX} onLoad={(e) => drawn(e.currentTarget)}
-          src={web ? p.target : v.base + encodeURI(asAddress(p.target)).replace(/[?#]/g, encodeURIComponent)} />
+          src={web ? p.target : v.base + encodeURI(asAddress(p.target)).replace(/[?#]/g, encodeURIComponent) + (kind === 'pdf' ? '?pdf' : '')} />
       ) : v.picture ? (
         <div class={`pv-b pv-p${v.real ? ' real' : ''}`} tabIndex={-1}>
           <img src={v.picture} alt={p.title} draggable={false} title={v.real ? 'Click to fit it' : 'Click for its real size'}

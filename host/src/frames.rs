@@ -475,6 +475,10 @@ mod tests {
         assert!(get(&base, &at("assets/chart.svg"), None).contains("Content-Type: image/svg+xml"));
         // A PDF by its first bytes is served as one whatever its name says, and a page named as a PDF is never a page.
         assert!(get(&base, &at("paper.html"), None).contains("Content-Type: application/pdf\r\n"));
+        // “The picture panel”: a file may change between classification and
+        // display. The unsandboxed PDF viewer accepts only verified PDF bytes.
+        assert!(get(&base, &format!("{}?pdf", at("report.html")), None).contains("415 Unsupported Media Type"));
+        assert!(get(&base, &format!("{}?pdf", at("paper.html")), None).contains("Content-Type: application/pdf"));
         let named = get(&base, &at("page.pdf"), None);
         assert!(
             named.contains("Content-Type: application/pdf\r\n") && named.contains("X-Content-Type-Options: nosniff")

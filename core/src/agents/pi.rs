@@ -28,11 +28,8 @@
 //! with a dialog; such a dialog is heard and shown, and answered in Pi's
 //! terminal, since nothing lets another extension answer it.
 //!
-//! It places no thought (`headless` is none). `pi -p` answers one question
-//! with no tools and nothing saved, but it has no flag that holds the answer
-//! to a schema and no model of its own: asked that way on DeepSeek's small
-//! model it was right in 13 of the evaluation's 14 thoughts, where the
-//! agents that place were right in all (design §8).
+//! “Agents on a local model”: the extension also registers the selected
+//! chat-completions provider in this process when this run asks for it.
 
 use std::ffi::OsString;
 use std::path::Path;

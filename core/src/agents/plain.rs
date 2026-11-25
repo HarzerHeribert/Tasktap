@@ -9,8 +9,7 @@
 //!
 //! The ones Tasktap brings are a table here; the ones a person adds are the
 //! `own_agents` preference, a name and a command line each. Neither has a
-//! shim, so one typed by hand in a Tasktap shell runs as typed, and neither
-//! places a thought.
+//! shim, so one typed by hand in a Tasktap shell runs as typed.
 
 use std::ffi::OsString;
 use std::path::Path;

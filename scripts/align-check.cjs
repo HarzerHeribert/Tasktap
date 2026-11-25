@@ -463,9 +463,9 @@ const trail = ([start, sel, axis, way, limit]) => new Promise((done) => {
 });
 
 async function main() {
-  const { chromium } = require('playwright');
+  const engine = require('./check-browser.cjs');
   const server = await serve(path.resolve(process.argv.includes('--dist') ? process.argv[process.argv.indexOf('--dist') + 1] : path.join(__dirname, '../ui/dist')));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await engine.launch({ headless: true });
   const failures = [], measured = new Set(), TWO = { two: true };
   /** Measures in the page with its animations settled first (settle). */
   const measure = (page, fn, arg) => page.evaluate(`(${settle})(), (${fn})(${arg === undefined ? '' : JSON.stringify(arg)})`);

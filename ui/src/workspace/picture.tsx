@@ -29,6 +29,17 @@ type Group = {
 };
 type Asset = { kind: string; url?: string; text?: string; points?: Point[]; pointError?: string; hash?: string; group?: Group };
 const formats = ['Before and after', 'States', 'Examples', 'Sizes and themes'];
+// WebKit can draw a PDF page as an image even on hosts where its embedded reader paints blank.
+function PdfPicture({ url, title }: { url: string; title: string }) {
+  const [preview, setPreview] = useState(mac);
+  const [reader, setReader] = useState(false);
+  if (!preview) return <iframe title={title} src={url} />;
+  return <div class="picture-pdf">
+    {reader ? <iframe title={title} src={url} /> :
+      <img alt={title} src={url} onError={() => setPreview(false)} />}
+    <button type="button" class="btn" onClick={() => setReader(!reader)}>{reader ? 'First page' : 'Read document'}</button>
+  </div>;
+}
 function groupOf(source: string): Group {
   const g = JSON.parse(source);
   if (
@@ -316,7 +327,7 @@ export function Picture({
         content = <AudioPicture url={asset.url!} />;
         break;
       case 'pdf':
-        content = <iframe title={picture.sentence} src={asset.url} />;
+        content = <PdfPicture key={asset.url} url={asset.url!} title={picture.sentence} />;
         break;
       case 'text':
         content = <Transcript text={asset.text!} />;

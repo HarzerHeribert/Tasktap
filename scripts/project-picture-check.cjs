@@ -316,7 +316,7 @@ async function main() {
         page.evaluate((c) => __fake.push(c), { t: 'change', rev: ++pub + 1000, sets }).catch(() => {});
     });
     await observer('sub', { collections: ['previews', 'terminals', 'sessions'] });
-    async function show(file, caption = file + ' in the plan.', at = 'part/core') {
+    async function show(file, caption, at = 'part/core') {
       const job = path.join(dir, 'post.json');
       fs.writeFileSync(job + '.tmp', JSON.stringify({ file, caption, at }));
       fs.renameSync(job + '.tmp', job);
@@ -331,33 +331,38 @@ async function main() {
     await page.evaluate(() => {
       window.pictureKeyboard = document.activeElement;
     });
-    for (const [file, kind] of [
-      ['diagram.svg', 'svg'],
-      ['key.html', 'html'],
-      ['still.jpg', 'jpeg'],
-      ['chrome.webp', 'webp'],
-      ['pixel.png', 'png'],
-      ['pixel.gif', 'gif'],
-      ['notes.pdf','pdf'],
-      ...(process.platform==='darwin' ? [['note.rtf','thumbnail']] : []),
-      ['motion.mp4', 'video'],
-      ['live.url', 'local'],
-      ['wave.frag', 'shader'],
-      ['note.wav', 'audio'],
-      ['terminal.log', 'text'],
-      ...['Before and after', 'States', 'Examples', 'Sizes and themes','Frames'].map((k) => [k + '.picture.json', 'group']),
+    for (const [file, kind, caption] of [
+      ['diagram.svg', 'svg', 'The dial and the time share one face.'],
+      ['key.html', 'html', 'The component uses the rehearsal colours.'],
+      ['still.jpg', 'jpeg', 'The ribbon spans the stage.'],
+      ['chrome.webp', 'webp', 'Light catches the edge of the mark.'],
+      ['pixel.png', 'png', 'The slats fit inside the app icon.'],
+      ['pixel.gif', 'gif', 'The ribbon turns through a loop.'],
+      ['notes.pdf', 'pdf', 'The cue sheet opens with the first rehearsal.'],
+      ...(process.platform === 'darwin' ? [['note.rtf', 'thumbnail', 'Start the timer at curtain rise.']] : []),
+      ['motion.mp4', 'video', 'Play the ribbon animation.'],
+      ['live.url', 'local', 'The running project stays interactive.'],
+      ['wave.frag', 'shader', 'Strength changes the colour of the render.'],
+      ['note.wav', 'audio', 'The slats follow the recorded tone.'],
+      ['terminal.log', 'text', 'The build finished successfully.'],
+      ['Before and after.picture.json', 'group', 'Starting the rehearsal advances the timer.'],
+      ['States.picture.json', 'group', 'The timer responds to the cue sheet.'],
+      ['Examples.picture.json', 'group', 'A failed rate request shows its outcome.'],
+      ['Sizes and themes.picture.json', 'group', 'Both timer layouts keep the next cue visible.'],
+      ['Frames.picture.json', 'group', 'Each surface shows the current cue.'],
     ]) {
-      const panel = await show(file);
-      await panel
-        .locator('figcaption')
-        .getByText(file + ' in the plan.', { exact: true })
-        .waitFor();
+      const panel = await show(file, caption);
+      await panel.locator('figcaption').getByText(caption, {exact: true}).waitFor();
       await page.waitForFunction((k) => document.querySelector('.picture-panel [data-format]')?.dataset.format === k, kind);
       if (['svg', 'jpeg', 'webp', 'png', 'gif'].includes(kind))
         await page.waitForFunction(() => document.querySelector('.picture-panel img')?.naturalWidth > 0);
       if(kind==='pdf') {
-        await panel.locator('iframe').waitFor();
-        await page.waitForTimeout(900); // The system PDF reader paints after its iframe loads.
+        if (process.platform === 'darwin' && process.argv.includes('--webkit')) {
+          await panel.locator('img').evaluate(img => img.decode());
+        } else {
+          await panel.locator('iframe').waitFor();
+          await page.waitForTimeout(900); // The system PDF reader paints after its iframe loads.
+        }
       }
       if (kind === 'thumbnail') await panel.locator('img').evaluate(img=>img.decode());
       if (kind === 'local') await page.frameLocator('.picture-panel iframe').getByText('Live project').waitFor();
@@ -389,8 +394,15 @@ async function main() {
       if (kind === 'group') await panel.getByRole('region', { name: file.startsWith('Frames') ? 'Sizes and themes' : file.replace('.picture.json', '') }).waitFor();
       assert.ok(await keyboard(), file + ' kept the terminal keyboard');
       await shot(page, 'picture-' + (kind === 'group' ? file.split('.')[0].toLowerCase().replaceAll(' ', '-') : kind));
+      if (kind === 'pdf' && process.platform === 'darwin' && process.argv.includes('--webkit')) {
+        await panel.getByRole('button', {name:'Read document'}).click();
+        await panel.locator('iframe').waitFor();
+        await panel.getByRole('button', {name:'First page'}).click();
+        await panel.locator('img').evaluate(img => img.decode());
+        await page.evaluate(() => window.pictureKeyboard.focus());
+      }
     }
-    const sealed = await show('sealed.html');
+    const sealed = await show('sealed.html', 'Only the component is shown.');
     await sealed.frameLocator('iframe').getByText('Component sample').waitFor();
     assert.equal(await sealed.locator('iframe').getAttribute('sandbox'), '');
     assert.equal(await sealed.frameLocator('iframe').locator('script,link,[src^=http]').count(), 0);
@@ -468,6 +480,9 @@ async function main() {
     assert.ok(radii.length >= 3, 'the test theme supplies several radii');
     assert.deepEqual(radii, [...radii].sort((a,b) => a-b));
     await shot(page, 'look');
+    const output = process.argv.indexOf('--pictures');
+    await require('./surface-end.cjs')(page, output < 0 ? null : process.argv[output + 1], 'look',
+      page.locator('.project-page:visible button:visible').last());
     await page.evaluate(()=>__ws.command('focus'));
     const previous=page.locator('.picture-panel[data-preview]').first();
     const previewId=await previous.getAttribute('data-preview');
@@ -723,7 +738,7 @@ async function native() {
         'note.wav',
         "document.querySelector('.picture-panel audio')?.duration > 0 && !!document.querySelector('.picture-audio [data-style=slats]')",
       ],
-      ['invoice.pdf', "document.querySelector('.picture-panel iframe')?.src.includes('?pdf&v=') === true"],
+      ['invoice.pdf', "!!document.querySelector('.picture-panel [data-format=pdf] :is(img,iframe)[src*=\"?pdf&v=\"]')"],
       ['note.rtf', "document.querySelector('.picture-panel [data-format=thumbnail] img')?.naturalWidth > 0"],
     ]) {
       const command = 'tasktap project show ' + file + ' --at part/core --says "Native ' + file + '"';

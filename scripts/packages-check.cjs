@@ -2,14 +2,14 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
-const { chromium } = require('playwright');
+const engine = require('./check-browser.cjs');
 const { open, serve, scene } = require('./motion-pages.cjs');
 const plan = require('../core/proto/samples/reply-plan.read.json').ok;
 const returned = require('../core/proto/samples/reply-package.result.json').ok;
 
 async function main() {
   const server = await serve(path.join(__dirname, '../ui/dist'));
-  const browser = await chromium.launch();
+  const browser = await engine.launch();
   try {
     for (const [state, format] of [['ready', 'svg'], ['returned', 'svg'], ['returned', 'html']]) {
       const records = scene('busy', { changes: true });
@@ -64,8 +64,16 @@ async function main() {
         for (const field of ['Built', 'Learned', 'Turned', 'Waits']) await report.getByText(field, { exact: true }).waitFor();
         const visual = format === 'svg' ? report.getByRole('img', { name: result.agreed.sentence }) : report.locator('.package-picture iframe');
         await visual.waitFor();
-        if (format === 'svg') await page.waitForFunction(() => document.querySelector('.package-picture img')?.naturalWidth === 27);
-        else {
+        if (format === 'svg') {
+          // WebKit scales an SVG's intrinsic dimensions to its laid-out image. Read the saved drawing itself.
+          const size = await visual.evaluate(async image => {
+            await image.decode();
+            const source = await (await fetch(image.src)).text();
+            const svg = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
+            return [svg.getAttribute('width'), svg.getAttribute('height')];
+          });
+          assert.deepEqual(size, ['27', '12']);
+        } else {
           assert.equal(await visual.getAttribute('sandbox'), '');
           await report.frameLocator('.package-picture iframe').getByText('Agreed dial at send-off').waitFor();
         }

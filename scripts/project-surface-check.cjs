@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const root = path.join(__dirname, '..');
@@ -111,7 +111,7 @@ async function main() {
     res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ answer }) } }] }));
   });
   await new Promise((ok) => provider.listen(0, '127.0.0.1', ok));
-  const browser = await chromium.launch();
+  const browser = await engine.launch();
   const openPage = (query = '') => planPage(records, query);
   try {
     const idle = structuredClone(records);

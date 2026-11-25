@@ -118,9 +118,9 @@ function words() {
 }
 
 async function main() {
-  const { chromium } = require('playwright');
+  const engine = require('./check-browser.cjs');
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await engine.launch({ headless: true });
   const failures = new Set();
   let seen = 0, helped = 0, sheets = 0;
   try {

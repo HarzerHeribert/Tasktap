@@ -5,7 +5,7 @@ const http = require('node:http');
 const { execFileSync } = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const engine = require('./check-browser.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const { open, serve } = require('./motion-pages.cjs');
 const { planService } = require('./project-surface-check.cjs');
@@ -42,7 +42,7 @@ async function main() {
   const address = 'http://127.0.0.1:' + provider.address().port + '/v1';
   const core = await planService(temp);
   const web = await serve(path.join(root,'ui/dist'));
-  const browser = await chromium.launch();
+  const browser = await engine.launch();
   let page;
   try {
     const records = scene('busy'), id = records.ids.projects.cuegrid;

@@ -10,6 +10,7 @@ const { planService } = require('./project-surface-check.cjs');
 const { serve, open, scene } = require('./motion-pages.cjs');
 const { connectPage } = require('./rebuild-loop.cjs');
 
+const captureEnd = require('./surface-end.cjs');
 const root = path.resolve(__dirname, '..');
 const id = '01930000-0000-7000-8000-000000000011';
 const size = { width: 1200, height: 760 };
@@ -82,6 +83,7 @@ async function main() {
     console.log(name);
   };
   try {
+    await core.rpc('agents.detect', {agents: ['fixture'], unchecked: false});
     await core.rpc('project.add', { id, folder });
     const read = () => core.rpc('plan.read', { project_id: id });
     const part = 'part/project-surface';
@@ -134,11 +136,7 @@ async function main() {
     await page.locator('[data-workspace="' + id + '"] .name').click();
     await page.locator('[data-part="' + part + '"]').waitFor();
     const scroller = page.locator('.project-page');
-    await scroller.evaluate(el => el.scrollTop = el.scrollHeight);
-    const lastRow = await scroller.locator('.plan-decisions .plan-row:visible').last().boundingBox();
-    const composer = await page.locator('.project-composer').boundingBox();
-    assert.ok(lastRow && composer && lastRow.y + lastRow.height < composer.y - 8, 'the last plan row clears the Composer');
-    await scroller.evaluate(el => el.scrollTop = 0);
+    await captureEnd(page, dest, 'project', scroller.locator('button:visible').last());
     await shot('project');
     await page.locator('[data-part="' + part + '"]').click();
     for (const name of ['Flow', 'States', 'Looks', 'Decisions', 'Packages']) {
@@ -152,14 +150,17 @@ async function main() {
       }
       if (name === 'Looks') await scroller.locator('figure img').first().evaluate(image => image.decode());
       await shot('part-' + name.toLowerCase());
+      if (name === 'Flow') await captureEnd(page, dest, 'part-flow', scroller.locator('button:visible').last());
     }
-    await page.locator('.package-detail').waitFor();
+    await page.getByRole('button', {name: 'Build agent'}).waitFor();
     await shot('package');
     await page.locator('.package-detail .plan-line').first().click();
     await btn('Change', page.locator('.package-detail')).click();
     await page.locator('.plan-editor').waitFor();
     await shot('package-editor');
+    await captureEnd(page, dest, 'package-editor', scroller.locator('.plan-editor .plan-actions'));
     await btn('Cancel').click();
+    await btn('Decisions', page.locator('.plan-views')).click();
     await btn('Show code').click();
     await btn('surface.ts').click();
     await page.locator('.registry-source pre').waitFor();

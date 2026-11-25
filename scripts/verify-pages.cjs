@@ -42,7 +42,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
     console.log('NOTE: ' + stale);
   } else if (args.includes('--stamp')) console.log('PASS: the site\'s pictures of the app are made from the app as it is');
   if (args.includes('--stamp')) return;
-  const { chromium } = require('playwright');
+  const engine = require('./check-browser.cjs');
   const server = createServer(async (req, res) => {
     const name = new URL(req.url, 'http://localhost').pathname;
     if (!name.startsWith(prefix)) return void res.writeHead(404).end();
@@ -60,7 +60,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
   if (shots) await fs.mkdir(shots, { recursive: true });
   let browser;
   try {
-    browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE || undefined });
+    browser = await engine.launch({ executablePath: engine.name() === 'chromium' ? process.env.BROWSER_EXECUTABLE : undefined });
     const errors = [], outside = [];
     const watch = (page) => {
       page.setDefaultTimeout(10000);
@@ -281,10 +281,10 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
 
     // ---- the live notch and its clock, in Chromium and in WebKit ----
     const { webkit } = require('playwright');
-    const other = await webkit.launch();
+    const other = engine === webkit ? null : await webkit.launch();
     try {
-      for (const engine of [browser, other]) {
-        const kind = engine === browser ? 'Chromium' : 'WebKit';
+      for (const engine of [browser, other].filter(Boolean)) {
+        const kind = engine.browserType().name();
         // ---- the live notch, held beside the story ----
         const moving = await engine.newContext({ viewport: { width: 1280, height: 900 } });
         const live = watch(await moving.newPage());
@@ -366,7 +366,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
         await timed.close();
       }
     } finally {
-      await other.close();
+      await other?.close();
     }
 
     assert.deepEqual(outside, [], 'nothing outside the site is requested');

@@ -2,13 +2,13 @@
 // Settings that a person uses. The host and the configured loopback server are fixtures.
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const engine = require('./check-browser.cjs');
 const { serve, open } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 
 async function check() {
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
-  const browser = await chromium.launch();
+  const browser = await engine.launch();
   try {
     const records = scene('normal');
     const model = process.env.TASKTAP_TEST_MODEL || 'qwen3:4b';

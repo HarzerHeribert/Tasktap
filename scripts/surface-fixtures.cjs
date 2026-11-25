@@ -64,7 +64,7 @@ function samples(dir, root) {
   // Quick Look's headless generator returns the same RTF thumbnail as the host.
   fs.writeFileSync(
     path.join(dir, 'note.rtf'),
-    '{\\rtf1\\ansi\\fs32 Rehearsal notes\\par\\fs24 Start the timer when the curtain rises.}',
+    '{\\rtf1\\ansi{\\colortbl;\\red100\\green153\\blue204;}\\cf1\\fs48 Rehearsal notes\\par\\fs36 Start the timer when the curtain rises.}',
   );
   const pages = [
     '<< /Type /Catalog /Pages 2 0 R >>',

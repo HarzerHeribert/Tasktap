@@ -122,19 +122,20 @@ export function ProjectPage({ project }: { project: string }) {
     const current = selected === e.key || reader.review === e.key;
     const partHeading = part?.key === e.key;
     const readsAsSentence = partHeading || (!!section && section.toLowerCase() === e.name.trim().toLowerCase());
+    const packageBrief = !!part && e.body.kind === 'package';
     const flowStep = !!part && e.body.kind === 'step';
     const pinned = e.body.kind === 'question' && records.questions.get(e.key.replace(/^open\//, ''));
     return <div key={e.key} data-element={e.key} class={'plan-row' + (flowStep ? ' step-card' : '') + (reader.changing.has(e.key) || busy === e.key ? ' changing' : '')}>
       <button type="button" class="plan-line" aria-expanded={current} onClick={() => { select(current ? '' : e.key); edit(null); }}>
         {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : readsAsSentence ? <span>{e.text}</span> : flowStep ? (
           <span class="step-copy"><strong>{e.name}</strong>{e.text !== e.name && <span>{e.text}</span>}</span>
-        ) : <strong>{e.name}</strong>}
+        ) : <strong>{packageBrief ? 'Outcome' : e.name}</strong>}
         {agreement && agreement !== 'unagreed' && <span class="plan-status">{agreement === 'agreed' ? 'Agreed' : 'Agreement changed'}</span>}
       </button>
       {(current || !!part || look) && <>
         {!readsAsSentence && !flowStep && e.body.kind !== 'purpose' && e.body.kind !== 'package' && e.text !== e.name && <p>{e.text}</p>}
         {!look && e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
-        {e.body.kind === 'package' && <><h2>Outcome</h2><p>{e.text}</p><PackageBriefFields value={e.body.package} /></>}
+        {e.body.kind === 'package' && <>{!packageBrief && <h2>Outcome</h2>}<p>{e.text}</p><PackageBriefFields value={e.body.package} /></>}
         {pictures.length > 0 && !(look && e.body.kind === 'look') && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures} />}
         {e.body.kind === 'question' && !pinned && <div class="plan-actions">{e.body.answers.map((answer) =>
           <button type="button" class="btn" key={answer} onClick={() => save({ power: 'Decide', original: e, name: e.name, text: answer, fresh: false, rev: page!.rev })}>{answer}</button>)}</div>}

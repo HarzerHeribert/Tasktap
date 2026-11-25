@@ -89,9 +89,9 @@ const NOTCH = [
 ];
 
 async function main() {
-  const { chromium } = require('playwright');
+  const engine = require('./check-browser.cjs');
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await engine.launch({ headless: true });
   const all = roles(), used = Object.fromEntries(all.map((r) => [r.name, new Set()])), failures = new Set();
   // The role a font is, for a key or for anything else: at the small text size a label (13 px times .92) comes to the
   // key's 12 px and weight, so where two roles compute alike a key is taken as the key's and the rest as the other's.

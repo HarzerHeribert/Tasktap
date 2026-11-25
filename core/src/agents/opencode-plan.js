@@ -27,6 +27,9 @@ export default {
       }
     });
     await ctx.session.hook("context", async event => {
+      if (process.env.TASKTAP_START_INSTRUCTIONS) {
+        event.system.push({ type: "text", text: process.env.TASKTAP_START_INSTRUCTIONS });
+      }
       const reply = await answer({ type: "plan.context" });
       if (reply.context) event.system.push({ type: "text", text: reply.context });
     });

@@ -128,11 +128,13 @@ fn a_run_is_the_direct_child_of_a_new_terminal_and_has_its_sessions_token() {
     assert_eq!(row.argv[1], "--hook");
     let canonical = |p: &str| std::fs::canonicalize(p).unwrap();
     assert_eq!(canonical(&row.argv[2]), canonical(EXE));
-    assert_eq!(row.argv.len(), 4);
-    assert!(row.argv[3].ends_with("\n\nTask\nfix the build"));
+    assert_eq!(row.argv.len(), 6);
+    assert_eq!(row.argv[3], "--instructions");
+    assert!(row.argv[4].contains("tasktap project read"));
+    assert_eq!(row.argv[5], "fix the build");
     // It runs, and its hooks reach its own session with its token.
     let mut agent = screen(&s, terminal);
-    agent.until("fixture-agent --hook");
+    agent.until("fix the build");
     agent.line("event:ready");
     s.w.until("the session is ready", |m| {
         m.session(session).state == SessionState::Idle
@@ -431,7 +433,7 @@ fn a_silent_agent_finishes_by_exiting_with_0_and_fails_otherwise() {
         brief(&mut s, &format!("exit:{code}"));
         let (t, session, terminal) = started(&mut s, "tidy up");
         // No hooks are attached to it.
-        assert_eq!(s.w.model.terminals[&terminal].argv.len(), 2);
+        assert_eq!(s.w.model.terminals[&terminal].argv.len(), 4);
         s.w.until("the session ends", |m| {
             m.session(session).state == SessionState::Ended
         });

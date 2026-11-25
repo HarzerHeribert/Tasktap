@@ -36,13 +36,13 @@ async function recordWindow(number, folder) {
     const input = path.join(folder,'frames.txt');
     fs.writeFileSync(input,list.join('\n')+'\n');
     await run('ffmpeg',['-loglevel','error','-y','-f','concat','-safe','0','-i',input,'-vf','pad=ceil(iw/2)*2:ceil(ih/2)*2','-fps_mode','vfr','-c:v','libx264','-pix_fmt','yuv420p',path.join(dest,'first-run.mov')]);
-    await run('ffmpeg',['-loglevel','error','-y','-i',path.join(dest,'first-run.mov'),'-vf','scale=960:-2','-fps_mode','vfr','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',path.join(dest,'first-run.mp4')]);
+    await run('ffmpeg',['-loglevel','error','-y','-i',path.join(dest,'first-run.mov'),'-vf',"scale='min(1280,iw)':-2",'-fps_mode','vfr','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',path.join(dest,'first-run.mp4')]);
   };
 }
 
 async function main() {
   fs.mkdirSync(dest,{recursive:true});
-  const app = await launch({exe:bundle,active:true,env:{DISABLE_AUTOUPDATER:'1',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1'},
+  const app = await launch({exe:bundle,active:true,width:1280,height:800,env:{DISABLE_AUTOUPDATER:'1',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1'},
     prefs:{setup_hidden:true,agent,agent_weights:['light','standard','heavy'].map(weight=>({agent,weight,model,effort:agent==='codex'?'low':''}))}});
   let stop, win;
   const ask = expr => app.ask('workspace',expr,undefined,6000);
@@ -65,10 +65,22 @@ async function main() {
       if (!folderTrusted && agent==='claude' && last.includes('Yes, I trust this folder') && last.replace(/\s+/g,'').includes(fs.realpathSync(app.project))) {
         const id = await ask(`[...__ws.engines.keys()].find(id=>__ws.text(id)?.includes('Yes, I trust this folder'))`);
         if(id) {
+          const open = await ask("document.querySelector('.project-start [role=alert]')?.textContent");
+          if (label === 'Parts draft') {
+            if (!open?.includes('trust this folder')) { await sleep(150); continue; }
+            console.log('Draft question:', open);
+            await sleep(1000);
+            await click('.project-start button.key');
+            await sleep(600);
+          }
           await ask(`__ws.engines.get(${JSON.stringify(id)}).term.input('\\x1b[A',true)`);
           await sleep(200);
           await ask(`__ws.engines.get(${JSON.stringify(id)}).term.input('\\r',true)`);
           folderTrusted = true;
+          if (label === 'Parts draft') {
+            await sleep(500);
+            await ask(`[...document.querySelectorAll('[role=tab]')].find(b=>b.textContent.trim()==='Project')?.click()`);
+          }
         }
       }
       if (/rate limit|out of extra usage|invalid model|model .*not available|not logged in|login required/i.test(last.slice(-600))) throw Error(label+' provider: '+last.slice(-500));
@@ -85,10 +97,12 @@ async function main() {
     await ask(`__ws.call('agents.detect',{agents:[${JSON.stringify(agent)}],unchecked:false})`);
     const folder = fs.realpathSync(app.project);
     assert.deepEqual(fs.readdirSync(folder),[]);
-    await ask("(__ws.command('open-workspace'),true)");
-    await until('!!document.querySelector(".sh-f .key")',8,'Folder chooser');
     const placesOnly = process.argv.includes('--places-only');
-    if (!placesOnly) stop = await recordWindow(win.number,app.tmp);
+    if (!placesOnly && agent === 'claude') stop = await recordWindow(win.number,app.tmp);
+    await until('!!document.querySelector(".home-first")',10,'Home first step');
+    await sleep(700);
+    await click('.home-first');
+    await until('!!document.querySelector(".sh-f .key")',8,'Folder chooser');
     await click('.sh-f .key');
     await until('!!document.querySelector(".purpose-entry")',10,'Empty project');
     if (placesOnly) {
@@ -100,23 +114,42 @@ async function main() {
       await require('./native-pointer-check.cjs')({app,ask,until,click});
       return;
     }
-    await sleep(1500);
-    await type('.purpose-entry textarea','Help me choose a tea and time its steep in a small web page.');
-    await sleep(1000);
-    await click('.purpose-entry .key');
-    await until(`document.querySelectorAll('.project-draft [data-proposal]').length>0 && [...__ws.records.thoughts.values()].some(t=>t.status==='done')`,120,'Parts draft');
-    await sleep(1800);
-    await click('.project-draft > .key');
+    assert.deepEqual(fs.readdirSync(folder),[]);
+    if (agent === 'codex') {
+      const project = await ask('__ws.ui.view');
+      for (const element of [
+        {key:'purpose',name:'Purpose',text:'Help me choose a tea and time its steep.',body:{kind:'purpose'}},
+        {key:'part/tea-card',name:'Tea card',text:'Show the tea and steep time.',body:{kind:'part'}},
+      ]) await ask('__ws.call("plan.change",'+JSON.stringify({project_id:project,edit:{kind:'write',after:null,element:{...element,pictures:[]}}})+')');
+    } else {
+      await sleep(1500);
+      await type('.purpose-entry textarea','Help me choose a tea and time its steep in a small web page.');
+      await sleep(1000);
+      await click('.purpose-entry .key');
+      await until(`document.querySelectorAll('.project-draft [data-proposal]').length>0 && [...__ws.records.thoughts.values()].some(t=>t.status==='done')`,120,'Parts draft');
+      await sleep(1800);
+      await click('.project-draft > .key');
+    }
     await until('!!document.querySelector("[data-part]")',10,'Taken draft');
     await sleep(1200);
     const part = await ask('document.querySelector("[data-part] strong").textContent');
-    await type('.project-composer textarea','For '+part+', build one small tea card in index.html with a name and a three-minute steep time.');
+    const sentence = 'For '+part+', build one small tea card in index.html with a name and a three-minute steep time.';
+    await type('.project-composer textarea',sentence);
     await sleep(1000);
     await click('.project-composer button[type=submit]');
+    await until(`[...__ws.records.terminals.values()].some(t=>t.argv.at(-1)===${JSON.stringify(sentence)})`,20,'Task alone in the message');
     await until(`[...document.querySelectorAll('button.key')].some(b=>b.offsetWidth && !b.disabled && b.textContent.includes('Agree'))`,150,'Picture before building');
     assert.ok(!fs.existsSync(path.join(app.project,'index.html')), 'The build must wait for the person');
     await sleep(1600);
+    assert.ok(!fs.existsSync(path.join(app.project,'index.html')), 'Still waiting just before Agree');
     await ask(`[...document.querySelectorAll('button.key')].find(b=>b.offsetWidth && !b.disabled && b.textContent.includes('Agree')).click()`);
+    if (agent === 'codex') {
+      const deadline = Date.now()+120000;
+      while (!fs.existsSync(path.join(app.project,'index.html')) && Date.now()<deadline) await sleep(250);
+      assert.ok(fs.existsSync(path.join(app.project,'index.html')));
+      console.log('Codex showed, waited, and built after Agree:',fs.statSync(path.join(app.project,'index.html')).size,'bytes.');
+      return;
+    }
     await until('!!document.querySelector(".project-pointer")',100,'Agent pointer');
     const pointer = await ask('[...__ws.records.sessions.values()].find(s=>s.pointer)?.pointer');
     console.log('Natural pointer',JSON.stringify(pointer));
@@ -133,7 +166,7 @@ async function main() {
     try { if (stop) await stop(); }
     finally {
       try {
-        if (!process.argv.includes('--places-only') && win && fs.existsSync(path.join(app.project,'.tasktap/project/parts.md'))) {
+        if (process.argv.includes('--verify-tree') && win && fs.existsSync(path.join(app.project,'.tasktap/project/parts.md'))) {
           await require('./native-tree.cjs')({app,ask,until,click,type,win,dest});
           if (process.argv.includes('--verify-places')) await require('./native-pointer-check.cjs')({app,ask,until,click});
         }

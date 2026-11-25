@@ -20,6 +20,7 @@ pub mod codex;
 pub mod copilot;
 pub mod cursor;
 pub mod dialect;
+pub(crate) mod instructions;
 pub mod opencode;
 pub mod pi;
 pub mod plain;

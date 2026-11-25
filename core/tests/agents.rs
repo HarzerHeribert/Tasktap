@@ -1462,7 +1462,7 @@ fn a_run_whose_agent_needs_a_check_starts_once_it_passed() {
         "the check's arguments follow the program: {argv:?}"
     );
     let mut screen = Screen::open(&s.core, terminal);
-    screen.until("fixture-agent --probed --hook");
+    screen.until("tidy up");
     screen.line("event:ready");
     s.w.until("its hooks report", |m| {
         m.session(session).state == tasktap_proto::SessionState::Idle

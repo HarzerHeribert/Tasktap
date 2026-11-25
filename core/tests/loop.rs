@@ -38,7 +38,7 @@ impl InTerminal {
         let terminal = s.w.model.session(session).terminal_id;
         let terminal = terminal.expect("the launch stored its terminal");
         let mut screen = Screen::open(&s.core, terminal);
-        screen.until("fixture-agent --hook");
+        screen.until("fixture-agent");
         InTerminal(screen)
     }
 

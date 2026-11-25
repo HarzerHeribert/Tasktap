@@ -89,22 +89,37 @@ pub fn named(program: &OsStr) -> bool {
 }
 
 pub fn run(args: Vec<OsString>) -> ExitCode {
-    let args: Vec<String> = (args.iter())
+    let mut args: Vec<String> = (args.iter())
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
-    println!("fixture-agent {}", args.join(" "));
+    let mut instructions = String::new();
+    if let Some(at) = args.iter().position(|arg| arg == "--instructions")
+        && at + 1 < args.len()
+    {
+        instructions = args.remove(at + 1);
+        args.remove(at);
+        if let Some(message) = args.last() {
+            println!("{message}");
+        }
+        println!("fixture-agent");
+    } else {
+        println!("fixture-agent {}", args.join(" "));
+    }
     let mut hook = None;
     let mut steps = Vec::new();
     let mut given = args.into_iter();
     while let Some(arg) = given.next() {
-        let arg = arg
-            .split_once("\n\nTask\n")
-            .map_or(arg.clone(), |(_, task)| task.to_owned());
         match arg.as_str() {
             "--hook" => hook = given.next().map(PathBuf::from),
             step if STEPS.contains(&step.split(':').next().unwrap_or_default()) => steps.push(arg),
             _ => {}
         }
+    }
+    if let Some((_, details)) =
+        instructions.split_once("\n\nTask details (follow the person’s message if these differ)\n")
+        && STEPS.contains(&details.split(':').next().unwrap_or_default())
+    {
+        steps.push(details.to_owned());
     }
     let mut input = io::stdin().lock();
     let scripted = !steps.is_empty();

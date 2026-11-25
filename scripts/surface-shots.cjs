@@ -22,7 +22,7 @@ function worker() {
   if (process.argv.at(-1).startsWith('print:')) return console.log(process.argv.at(-1).slice(6));
   const cli = process.argv[process.argv.indexOf('--hook') + 1];
   const send = (args, data) => require('node:child_process').execFileSync(cli, args, { input: JSON.stringify(data) });
-  const prompt = process.argv.at(-1);
+  const prompt = process.argv[process.argv.indexOf('--instructions') + 1];
   if (prompt.includes('Draw the part part/project-surface')) {
     const fs = require('node:fs');
     fs.writeFileSync('drawing-request.txt',prompt);

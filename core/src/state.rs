@@ -1172,12 +1172,11 @@ impl Machine<'_, '_> {
             };
             // A new run is named by the title a model gave the work.
             let title = t.route.as_ref().and_then(|r| r.title.clone());
-            let title = self
-                .tx
-                .package_job(t.id)?
-                .and_then(|_| t.text.lines().next().map(str::to_owned))
-                .or(title)
-                .filter(|_| target.is_none());
+            let package = self.tx.package_job(t.id)?.is_some();
+            let generated = (package || t.source == Source::Generated)
+                .then(|| t.text.lines().next().map(str::to_owned))
+                .flatten();
+            let title = generated.clone().or(title).filter(|_| target.is_none());
             let session = Session {
                 id: own_session(attempt)?,
                 rev: Rev::ZERO,
@@ -1213,8 +1212,12 @@ impl Machine<'_, '_> {
                 local_server,
                 model,
                 effort,
-                prompt: text,
-                words,
+                prompt: if generated.is_some() {
+                    t.text.clone()
+                } else {
+                    text
+                },
+                words: generated.or(words),
                 resume: target.and_then(|s| s.resume),
                 worktree,
             })

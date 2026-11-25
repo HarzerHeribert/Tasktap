@@ -191,7 +191,7 @@ words! {
 pub type Stroke = Vec<[f64; 2]>;
 
 words! {
-    pub enum Source { Typed, Voice, Terminal }
+    pub enum Source { Typed, Voice, Terminal, Generated }
 }
 
 words! {

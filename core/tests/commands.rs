@@ -533,9 +533,8 @@ fn a_run_starts_through_the_persons_program_and_the_agent_gets_its_task() {
         argv[..6],
         ["/usr/bin/env", "TASKTAP_WRAPPED=by env", "fixture-agent", "env:TASKTAP_WRAPPED", "wait", "--hook"]
     );
-    assert!(argv.last().unwrap().ends_with("\n\nTask\nfix the build"));
+    assert_eq!(argv.last().unwrap(), "fix the build");
     let mut screen = Screen::open(&s.core, terminal);
-    screen.until("fixture-agent env:TASKTAP_WRAPPED wait --hook");
     screen.until("fix the build");
     screen.until("TASKTAP_WRAPPED=by env");
 }

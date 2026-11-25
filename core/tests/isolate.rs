@@ -432,7 +432,8 @@ fn a_worker_gets_the_accepted_plan_from_the_main_folder() {
     );
     let session = s.w.model.thought(thought).session_id.unwrap();
     let terminal = s.w.model.session(session).terminal_id.unwrap();
-    let prompt = s.w.model.terminals[&terminal].argv.last().unwrap();
+    let argv = &s.w.model.terminals[&terminal].argv;
+    let prompt = &argv[argv.iter().position(|arg| arg == "--instructions").unwrap() + 1];
     assert!(prompt.contains("The purpose changed in the main folder."));
     assert!(!prompt.contains("Earlier purpose."));
 }

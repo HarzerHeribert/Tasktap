@@ -14,6 +14,7 @@ use tasktap_proto::{
     Offset, Rev, Secret, SessionState, Terminal, TerminalId, TerminalKind, TerminalState,
 };
 
+use crate::agents::instructions::Channel;
 use crate::agents::{self, Agent, Probe, Run};
 use crate::effects;
 use crate::serve::Core;
@@ -36,6 +37,7 @@ pub struct Prepared {
     pub(crate) local: Option<(crate::own::Own, crate::own::Connection)>,
     agent: &'static dyn Agent,
     argv: Vec<String>,
+    hook_instructions: Option<String>,
     /// The person's command for the agent, word by word, as it was when the
     /// run was prepared: a run keeps the command it was started with.
     command: Vec<String>,
@@ -66,14 +68,29 @@ pub fn prepare(
     }
     let hook =
         crate::roles::program().map_err(|e| format!("Tasktap cannot find its own program: {e}"))?;
-    let home = agents::home(data, agent);
+    let channel = Channel::of(agent);
+    let home = channel.home(agents::home(data, agent), l.session);
     let command = agents::command(agent);
-    let prompt = format!("{brief}\n\nTask\n{}", l.prompt);
+    let message = l.words.as_ref().unwrap_or(&l.prompt);
+    let instructions = match &l.words {
+        Some(_) => format!(
+            "{brief}\n\nTask details (follow the person’s message if these differ)\n{}",
+            l.prompt
+        ),
+        None => brief.to_owned(),
+    };
+    let combined;
+    let prompt = if channel == Channel::Message {
+        combined = format!("{message}\n\nTasktap instructions\n{instructions}");
+        &combined
+    } else {
+        message
+    };
     let run = Run {
         session: l.session,
         cwd: Path::new(&l.cwd),
-        prompt: &prompt,
-        words: l.words.as_deref(),
+        prompt,
+        words: None,
         // “Agents on a local model”: the provider supplies Pi and Aider's model argument.
         model: l
             .model
@@ -86,11 +103,14 @@ pub fn prepare(
         allowed,
         args: agents::theirs(agent.program(), &command),
     };
-    let argv = agent.launch(&run);
+    let mut argv = agent.launch(&run);
     let probe = agent.probe(&hook, Path::new(&l.cwd));
-    let (files, env) = (agent.files(&hook), agent.environment(&hook, &home));
+    let (mut files, mut env) = (agent.files(&hook), agent.environment(&hook, &home));
+    channel.configure(&instructions, &home, &mut argv, &mut files, &mut env);
+    let hook_instructions = (channel == Channel::Hook).then_some(instructions);
     Ok(Prepared {
         local: None,
+        hook_instructions,
         agent,
         argv,
         command,
@@ -161,7 +181,11 @@ pub fn start(
     command: CommandLine,
     token: &Secret,
 ) -> Result<Terminal, String> {
-    let Prepared { agent, .. } = prepared;
+    let Prepared {
+        agent,
+        hook_instructions,
+        ..
+    } = prepared;
     let CommandLine { argv, env } = command;
     let id = TerminalId::try_from(l.session.uuid()).map_err(|e| e.to_string())?;
     let (known, project) = effects::read(core, |tx| Ok((tx.terminal(id)?, tx.project(l.project)?)))
@@ -197,6 +221,9 @@ pub fn start(
         .map(|(key, value)| (key.to_owned(), value.into()));
     terminal::spawn_with(core, &t, token, env.collect())
         .map_err(|e| format!("cannot open a terminal: {e}"))?;
+    if let Some(instructions) = hook_instructions {
+        core.plan_runs.adopt(l.session, instructions);
+    }
     if let Some(watch) = agents::Watch::new(agent.prompts()) {
         terminal::watch(core, id, watch);
     }
@@ -274,4 +301,96 @@ pub fn kill(core: &mut Core, id: TerminalId) -> bool {
         terminal::stop(core, id);
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tasktap_proto::{AttemptId, ProjectId, SessionId, ThoughtId};
+
+    #[test]
+    fn every_launch_separates_the_message_and_its_instructions_where_supported() {
+        let note = "The plan says \"tea\".\nWait for agreement.";
+        let request = "Draft the parts\nPropose parts for a tea shop.";
+        let message = "Draft the parts";
+        for (agent, expected_message) in [
+            ("claude", message),
+            ("codex", message),
+            ("cursor-agent", message),
+            ("opencode", "--prompt=Draft the parts"),
+            ("pi", message),
+            ("qwen", "--prompt-interactive=Draft the parts"),
+            ("goose", "--text=Draft the parts"),
+            ("crush", message),
+            ("droid", message),
+            ("copilot", "--interactive=Draft the parts"),
+            ("aider", "--message=Draft the parts"),
+            ("agy", message),
+            ("fixture", message),
+            ("fixture-silent", message),
+            ("fixture-probed", message),
+        ] {
+            let l = Launch {
+                attempt: AttemptId::mint(),
+                thought: ThoughtId::mint(),
+                session: SessionId::mint(),
+                project: ProjectId::mint(),
+                cwd: "project".into(),
+                agent: agent.into(),
+                local_server: None,
+                model: None,
+                effort: None,
+                prompt: request.into(),
+                words: Some(message.into()),
+                resume: None,
+                worktree: None,
+            };
+            let p = prepare(&l, Path::new("data"), &[], note).unwrap();
+            let instructions = format!(
+                "{note}\n\nTask details (follow the person’s message if these differ)\n{request}"
+            );
+            let last = p.argv.last().unwrap();
+            if agent == "agy" {
+                assert_eq!(
+                    last,
+                    &format!("{message}\n\nTasktap instructions\n{instructions}")
+                );
+                continue;
+            }
+            assert_eq!(last, expected_message, "{agent}");
+            match agent {
+                "codex" | "copilot" | "crush" | "droid" => {
+                    assert_eq!(p.hook_instructions.as_ref(), Some(&instructions));
+                    assert!(!p.argv.iter().any(|s| s.contains(note)));
+                }
+                "opencode" => assert!(
+                    p.env
+                        .contains(&("TASKTAP_START_INSTRUCTIONS", instructions))
+                ),
+                "aider" | "cursor-agent" => {
+                    assert!(
+                        p.home.starts_with("data")
+                            && p.home.ends_with(l.session.uuid().to_string())
+                    );
+                    assert!(
+                        p.files
+                            .iter()
+                            .any(|(_, text)| text.ends_with(&instructions))
+                    );
+                    assert!(p.argv.iter().any(|arg| Path::new(arg).starts_with(&p.home)));
+                }
+                _ => {
+                    let flag = match agent {
+                        "goose" => "--system",
+                        "fixture" | "fixture-silent" | "fixture-probed" => "--instructions",
+                        _ => "--append-system-prompt",
+                    };
+                    assert!(
+                        p.argv.windows(2).any(|v| v == [flag, &instructions]),
+                        "{agent}"
+                    );
+                }
+            }
+        }
+    }
 }

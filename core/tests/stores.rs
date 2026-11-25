@@ -316,7 +316,13 @@ fn nothing_of_the_persons_home_changes_outside_the_cores_data_folder() {
 
     // Claude Code: launched, a whole turn with a question answered, and
     // its own exit.
-    let mut run = launch(&core, &mut w, project, "claude", "fake-claude --settings");
+    let mut run = launch(
+        &core,
+        &mut w,
+        project,
+        "claude",
+        "fake-claude --append-system-prompt",
+    );
     hook(&mut run.screen, "session-start");
     hook(&mut run.screen, "user-prompt-submit");
     let q = asked(&mut w, &mut run.screen, "permission-request-bash");
@@ -350,7 +356,13 @@ fn nothing_of_the_persons_home_changes_outside_the_cores_data_folder() {
     assert_eq!(w.model.session(session).state, SessionState::Ended);
 
     // The fixture agent, with its own hooks.
-    let mut run = launch(&core, &mut w, project, "fixture", "fixture-agent --hook");
+    let mut run = launch(
+        &core,
+        &mut w,
+        project,
+        "fixture",
+        "Fix the header of the shop",
+    );
     run.screen.line("event:ready");
     run.screen.line("event:turn_started");
     run.screen.line("event:turn_finished:Header fixed.");

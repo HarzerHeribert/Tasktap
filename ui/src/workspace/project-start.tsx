@@ -2,7 +2,8 @@ import { useState } from 'preact/hooks';
 import type { FolderStart, PlanPage } from '../../../core/proto/protocol.ts';
 import { cap } from '../capture.tsx';
 import { uuid7 } from '../client.ts';
-import { agentName, call, records, redraw, why } from '../page.ts';
+import { focusSession } from './model.ts';
+import { agentName, call, openQuestions, records, redraw, why } from '../page.ts';
 import { chosen } from '../rings.tsx';
 import { planFor, write } from './plan-reader.ts';
 
@@ -38,7 +39,7 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: st
       agent,
       ...cap.local,
       weight: cap.weight,
-      source: 'typed',
+      source: 'generated',
       strokes: [],
       text,
     });
@@ -67,6 +68,7 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
   const [busy, setBusy] = useState(false);
   const code = !!(facts?.sources || facts?.readme);
   const thought = records.thoughts.get(reader.agentRequest);
+  const question = thought?.session_id && openQuestions().find(q => q.session_id === thought.session_id && q.reply_via === 'terminal');
   const proposed = page.proposals.some((p) => p.edit.kind === 'write' && p.edit.element.body.kind === 'part');
   const working =
     !!reader.agentRequest && !proposed && (!thought || !['done', 'failed', 'needs_you'].includes(thought.status));
@@ -78,7 +80,7 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
       : thought.status === 'done'
         ? 'The agent returned without proposing parts.'
         : thought.status === 'needs_you'
-          ? 'The agent needs your answer in its terminal.'
+          ? (question && question.prompt) || 'The agent needs your answer in its terminal.'
           : '');
   const send = async (typed?: string) => {
     if (busy) return;
@@ -106,7 +108,7 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
       {code && !purpose && (
         <FolderEvidence facts={facts} />
       )}
-      {!purpose && (
+      {!purpose && thought?.status !== 'needs_you' && (
         <form
           class="purpose-entry"
           onSubmit={(e) => {
@@ -131,7 +133,7 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
           </div>
         </form>
       )}
-      {purpose && !working && !proposed && (
+      {purpose && !working && !proposed && thought?.status !== 'needs_you' && (
         <button class="key" disabled={busy} onClick={() => void send()}>
           Draft parts with {agent}
         </button>
@@ -140,6 +142,9 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
         <p role="status">{reader.drafting ? 'Reading the folder for a first draft…' : agent + ' is drafting parts…'}</p>
       )}
       {(reader.draftError || declined) && <p role="alert">{reader.draftError || declined}</p>}
+      {!proposed && thought?.status === 'needs_you' && thought.session_id && (
+        <button type="button" class="key" onClick={() => focusSession(thought.session_id!)}>Open terminal</button>
+      )}
     </div>
   );
 }

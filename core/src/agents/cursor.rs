@@ -45,7 +45,7 @@ use serde_json::{Value, json};
 use tasktap_proto::{Answer, Event, MAX_TEXT, SessionEvent};
 
 use super::rules::Rules;
-use super::{Agent, Caps, Detect, Heard, Payload, Prompt, Run, WORDS, activity, digest, fit, said};
+use super::{Agent, Caps, Detect, Heard, Payload, Prompt, Run, WORDS, Weights, activity, digest, fit, said};
 
 pub struct Cursor;
 
@@ -124,6 +124,14 @@ impl Agent for Cursor {
             permissions: None,
             questions: None,
         }
+    }
+
+    // “Runs that know the plan”: the selected model belongs to this run.
+    fn weights(&self) -> Option<Weights> {
+        Some(Weights {
+            model: &["--model"],
+            effort: &[],
+        })
     }
 
     fn launch(&self, run: &Run) -> Vec<String> {

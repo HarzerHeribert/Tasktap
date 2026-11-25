@@ -257,9 +257,9 @@ fn an_agent_the_person_added_is_listed_runs_its_command_and_goes_when_removed() 
         let session = s.w.model.thought(t).session_id.unwrap();
         let terminal = s.w.model.session(session).terminal_id.unwrap();
         let argv = &s.w.model.terminals[&terminal].argv;
-        // The brief, then the person's words, in the one argument it names.
+        // A custom command gets the person's words first in its one prompt.
         assert_eq!(argv.len(), 3, "{argv:?}");
-        assert!(argv[1].starts_with("print:") && argv[1].ends_with("\n\nTask\ntidy up"));
+        assert!(argv[1].starts_with("print:tidy up\n\nTasktap instructions\n"));
         assert_eq!(argv[2], exit);
         s.w.until("the session ends", |m| {
             m.session(session).state == SessionState::Ended

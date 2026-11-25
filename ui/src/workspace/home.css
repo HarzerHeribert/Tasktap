@@ -9,6 +9,8 @@
 @media(min-width:800px){
   .dashboard .hx{--at:max(min(78px,(100cqw - var(--cw)) / 2),var(--home-gutter),calc((100vw - var(--cw)) / 2 - (100vw - 100cqw)))}
 }
+.home-first{display:flex;align-items:center;justify-content:space-between;gap:var(--sp3);width:100%;min-height:64px;padding:var(--sp4);background:var(--raised);border:1px solid var(--line2);border-radius:var(--r2);color:var(--fg);font:var(--f-title);text-align:left;box-shadow:inset 0 1px 0 var(--line)}
+.home-first:hover{background:var(--hover);border-color:var(--fg3)}
 .first-home .cols{padding-inline:0;scrollbar-gutter:auto}
 .first-home .col>:first-child{margin-top:22px}
 .first-home .hsec[aria-label=Projects] h3{grid-template-columns:0 auto 1fr}
@@ -66,6 +68,5 @@
   .dashboard .capture.raised .cap:has(.cap-to) textarea{grid-column:1;padding:var(--sp2);font:var(--f-label);letter-spacing:normal}
   .dashboard .capture.raised .cap:has(.cap-to) .cap-row{grid-row:1;grid-column:2}
 }
-.first-home .home-first {margin:0;font:var(--f-title);color:var(--fg)}
 
 .later-title{border:0;background:transparent;text-align:left;color:var(--fg);font:inherit;cursor:pointer}

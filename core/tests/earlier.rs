@@ -70,7 +70,7 @@ fn screen(s: &mut Scene, t: ThoughtId) -> Screen {
     let session = s.w.model.thought(t).session_id.unwrap();
     let terminal = s.w.model.session(session).terminal_id.unwrap();
     let mut screen = Screen::open(&s.core, terminal);
-    screen.until("fixture-agent --hook");
+    screen.until("fixture-agent");
     screen
 }
 

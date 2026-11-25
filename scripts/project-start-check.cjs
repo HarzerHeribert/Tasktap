@@ -30,6 +30,9 @@ function worker() {
   const { execFileSync } = require('node:child_process');
   const prompt = process.argv.at(-1);
   if (prompt.startsWith('print:')) return console.log(prompt.slice(6));
+  const instructions = process.argv[process.argv.indexOf('--instructions') + 1];
+  if (prompt.includes('Just do it') || !instructions.includes('tasktap project read')) throw Error('Wrong instruction channel');
+  console.log(prompt);
   const cli = process.argv[process.argv.indexOf('--hook') + 1];
   execFileSync(cli, ['hook', 'fixture'], {
     input: JSON.stringify({ id: process.pid + '-start', kind: 'turn_started' }),
@@ -40,25 +43,29 @@ function worker() {
       input: JSON.stringify({ id: process.pid + '-finish', kind: 'turn_finished', answer }),
       stdio: ['pipe', 'pipe', 'pipe'],
     });
-  if (prompt.includes('Decline this draft')) return finish('I declined to draft parts.');
+  if (instructions.includes('Decline this draft')) return finish('I declined to draft parts.');
   const propose = (...args) => execFileSync(cli, ['project', 'propose', ...args], { stdio: 'pipe' });
   const firstTask = prompt.includes('Write a tide reader') || prompt.includes('Write a reader without a pointer');
+  if (prompt === 'Write a tide reader') {
+    const fs = require('node:fs'), end = Date.now()+45000;
+    while (!fs.existsSync('start-work') && Date.now()<end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,50);
+  }
   if (firstTask) {
-    if (!prompt.includes('missing purpose') || !prompt.includes('part for code')) throw Error('Missing start brief');
+    if (!instructions.includes('missing purpose') || !instructions.includes('part for code')) throw Error('Missing start brief');
     require('node:fs').writeFileSync('reader.js','export const read = value => value.trim();');
   }
-  if (firstTask || prompt.includes('Propose one purpose')) propose('purpose', '--says', 'Track the next tide at each harbour.');
+  if (firstTask || instructions.includes('Propose one purpose')) propose('purpose', '--says', 'Track the next tide at each harbour.');
   propose(
     'part',
     'Harbour list',
     '--says',
-    'Choose which harbours to follow.' + (prompt.includes('source folders') ? '\nRead from ports/' : ''),
+    'Choose which harbours to follow.' + (instructions.includes('source folders') ? '\nRead from ports/' : ''),
   );
   propose(
     'part',
     'Tide clock',
     '--says',
-    'Show when the water turns.' + (prompt.includes('source folders') ? '\nRead from clock/' : ''),
+    'Show when the water turns.' + (instructions.includes('source folders') ? '\nRead from clock/' : ''),
   );
   if (firstTask && !prompt.includes('without a pointer')) {
     const fs = require('node:fs');
@@ -168,7 +175,7 @@ async function main() {
     const address = live ? 'http://127.0.0.1:11434/v1' : 'http://127.0.0.1:' + provider.address().port + '/v1';
     const enable = () => rpc('own_model.set', { address, model, key: null });
     await connectPage(page, core, server.url);
-    await page.getByRole('heading', {name:'Home',exact:true}).waitFor();
+    await page.getByRole('button', {name:'Open your first project',exact:true}).waitFor();
     if (live) {
       const dir = folder(path.basename(live));
       const archive = execFileSync('git', ['-C', live, 'archive', '--format=tar', 'HEAD']);
@@ -196,6 +203,8 @@ async function main() {
       return;
     }
 
+    assert.equal(await page.locator('.hx h1').count(), 0);
+    await page.getByRole('button',{name:'Open your first project'}).waitFor();
     await homeBounds('.home-first');
     await shot('home-first-after');
     await enable();
@@ -209,6 +218,7 @@ async function main() {
     await shot('start-empty-after');
     await page.evaluate(() => __ws.show('home'));
     await page.locator('.home-project').filter({ hasText: 'Harbour clock' }).waitFor();
+    assert.equal(await page.locator('.hx h1, .home-first').count(), 0);
     await homeBounds('.hsec[aria-label=Projects]');
     await shot('home-one-empty-project-after');
     await page.locator('.home-project').click();
@@ -372,6 +382,10 @@ async function main() {
     const term = page.locator('.term:not([hidden]) .xterm-helper-textarea').first();
     await page.locator('.side .srow button.row').filter({hasText:'Write a tide reader'}).click();
     await term.evaluate(el=>el.focus());
+    await page.waitForFunction(() => [...__ws.engines.keys()].some(id => __ws.text(id)?.includes('Write a tide reader')));
+    assert.deepEqual(snapshot(work), []);
+    await shot('terminal-opens-with-task-after');
+    fs.writeFileSync(path.join(work,'start-work'),'');
     fs.writeFileSync(path.join(work,'point-now'),'');
     const pointer = page.locator('.pane .project-pointer');
     await pointer.waitFor();

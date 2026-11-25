@@ -118,7 +118,7 @@ export function RegistryRows({registry, page, part, all = false, changes = false
       ? 'Reconcile the plan element ' + JSON.stringify(at) + ' with the current code in ' + changed.map(r => name(r.code)).join(', ') + '. Read the plan, the current source in the main project folder ' + folder + ' and its uncommitted changes. Propose the revised text with tasktap project propose change <element> --says <sentence>.'
       : 'Read the project plan and run tasktap project unmapped. Map these files to their elements with tasktap project map <path> --at <element>. Map a shared folder with a trailing slash.';
     const task = at ? 'Reconcile ' + (page.items.find(i => i.element.key === at)?.element.name ?? at) : 'Map code to parts';
-    const start = (agent: string, local?: ReturnType<typeof localChoice>) => act('agent', () => call('thought.capture', {id:uuid7(), project_id:project, source:'typed', strokes:[], text:task + '\n' + prompt, agent, ...local}));
+    const start = (agent: string, local?: ReturnType<typeof localChoice>) => act('agent', () => call('thought.capture', {id:uuid7(), project_id:project, source:'generated', strokes:[], text:task + '\n' + prompt, agent, ...local}));
     const items: {text:string; do:()=>void}[] = [];
     if (at && helperOn()) items.push({text:'Helper', do:() => void act('helper', async () => {
       const result = await call('registry.reconcile', {project_id:project, at, if_rev:page.rev});

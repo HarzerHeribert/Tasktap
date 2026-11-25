@@ -31,7 +31,7 @@ const awake = () => (({ asleep, locked }) => !asleep && !locked)(screens());
  *  `display`: the refresh rate of the display the window opens on, the main one otherwise. The window is put where
  *  the fewest other windows are, since it opens behind those of the app in use and a covered window draws nothing
  *  (the app's remembered frame, written into its temporary data folder: nothing of the person's is moved). */
-async function launch({ exe = RELEASE, fixture = false, isolated = false, env = {}, display = 0, prefs = {}, firstWindow = false, active = false, front = process.argv.includes('--front') } = {}) {
+async function launch({ exe = RELEASE, fixture = false, isolated = false, env = {}, display = 0, width = 1180, height = 760, prefs = {}, firstWindow = false, active = false, front = process.argv.includes('--front') } = {}) {
   if (!fs.existsSync(exe)) throw new Error(`Build the app first (host/scripts/build.sh): ${exe}`);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-measure-'));
   const project = path.join(tmp, 'project');
@@ -42,7 +42,7 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, env = 
   if (display && !on) throw new Error(`No display refreshes at ${display} Hz`);
   if (on && !firstWindow) {
     fs.mkdirSync(path.join(tmp, 'data'));
-    const w = Math.min(1180, on.width - 40), h = Math.min(760, on.height - 80), under = (x, y) => {
+    const w = Math.min(width, on.width - 40), h = Math.min(height, on.height - 80), under = (x, y) => {
       let n = 0;
       for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) {
         const px = x + ((i + 0.5) * w) / 12, py = y + ((j + 0.5) * h) / 12;

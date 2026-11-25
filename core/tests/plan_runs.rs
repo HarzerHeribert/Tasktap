@@ -282,7 +282,8 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
             .session(s.w.model.thought(t).session_id.unwrap())
             .terminal_id
             .unwrap();
-    let prompt = s.w.model.terminals[&terminal].argv.last().unwrap();
+    let argv = &s.w.model.terminals[&terminal].argv;
+    let prompt = &argv[argv.iter().position(|arg| arg == "--instructions").unwrap() + 1];
     for expected in [
         "shared picture",
         "The project lasts",
@@ -310,7 +311,20 @@ fn adapter_start_prompt(agent: &str) -> String {
     // Replay the app-server trust probe. All regular invocations just wait for stdin.
     let hooks = include_str!("fixtures/agents/codex/hooks-list.json").replace("/tmp/tasktap", EXE);
     fs::write(bin.join("hooks.json"), hooks).unwrap();
-    fs::write(&program, "#!/bin/sh\ncase \" $* \" in *' app-server '*) cat \"$(dirname \"$0\")/hooks.json\";; *) read -r line;; esac\n").unwrap();
+    let script = format!(
+        r#"#!/bin/sh
+bin=$(dirname "$0")
+case " $* " in
+    *' app-server '*) cat "$bin/hooks.json" ;;
+    *)
+        if [ '{agent}' = codex ]; then
+            echo '{{"hook_event_name":"SessionStart","session_id":"test"}}' | '{EXE}' hook codex > "$bin/context.json"
+        fi
+        read -r line ;;
+esac
+"#
+    );
+    fs::write(&program, script).unwrap();
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
     let home = data.0.join("home");
     let own = home.join(if agent == "claude" {
@@ -346,19 +360,41 @@ fn adapter_start_prompt(agent: &str) -> String {
     let args = &s.w.model.terminals[&terminal].argv;
     assert_eq!(Path::new(&args[0]), program);
     let last = args.last().unwrap();
-    for expected in [
-        "Make the work visible.",
-        "Keep each worker in its own terminal.",
-        "Review the work",
-    ] {
-        assert!(last.contains(expected), "{agent}: {last}");
-    }
+    assert_eq!(last, "Review the work");
+    let instructions = if agent == "claude" {
+        args[args
+            .iter()
+            .position(|a| a == "--append-system-prompt")
+            .unwrap()
+            + 1]
+        .clone()
+    } else {
+        let file = bin.join("context.json");
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            if let Ok(bytes) = fs::read(&file)
+                && let Ok(reply) = serde_json::from_slice::<Value>(&bytes)
+            {
+                break reply["hookSpecificOutput"]["additionalContext"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+            }
+            assert!(
+                std::time::Instant::now() < end,
+                "start hook returned no context"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    assert!(instructions.contains("Make the work visible."));
+    assert!(instructions.contains("Keep each worker in its own terminal."));
     assert!(
         args.iter()
             .any(|arg| arg.contains(&format!("hook {agent}")))
     );
     assert_eq!(fs::read_to_string(&own).unwrap(), "Existing settings");
-    last.clone()
+    instructions
 }
 
 #[cfg(unix)]
@@ -520,6 +556,11 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
         let settings = root.join(format!("{agent}.json"));
         let prompt = home.join("prompt.txt");
         fs::write(&prompt, adapter_start_prompt(agent)).unwrap();
+        // This fixture creates a session without running the launcher. Give its
+        // real Codex hook a pending plan edit before the first model request.
+        if agent == "codex" {
+            s.w.ok::<call::PlanChange>(&edit(s.project, "Use the starting key."));
+        }
         let flags = tasktap_core::agents::find(agent)
             .unwrap()
             .attach(Path::new(EXE), &home);

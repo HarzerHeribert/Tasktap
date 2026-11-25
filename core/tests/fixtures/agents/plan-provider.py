@@ -150,7 +150,9 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
         args = [binary, *options, *(settings if attached else [])]
         if agent == "codex":
             args += ["exec", "--skip-git-repo-check", "--sandbox", "workspace-write"]
-        args += ["--", Path(prompt_file).read_text() if attached else "Review the work"]
+        if attached and agent == "claude":
+            args += ["--append-system-prompt", Path(prompt_file).read_text()]
+        args += ["--", "Review the work"]
         child_env = env.copy()
         if not attached:
             for key in ("TASKTAP_SOCKET", "TASKTAP_TOKEN"):
@@ -158,7 +160,8 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
         run = subprocess.run(args, cwd=project, env=child_env, stdin=subprocess.DEVNULL,
                              capture_output=True, text=True, timeout=40)
         assert run.returncode == 0 and len(requests) >= 3, run.stderr[-1200:]
-        for sentence in ("Make the work visible.", "Keep each worker in its own terminal."):
+        expected = ("Use the starting key.",) if agent == "codex" else ("Make the work visible.", "Keep each worker in its own terminal.")
+        for sentence in expected:
             assert (sentence in json.dumps(requests[0])) == attached, (agent, attached, "missing brief", sentence)
         assert ("Use the updated key." in json.dumps(requests[1])) == attached, (agent, attached, "missing live context")
         assert (reason in json.dumps(requests[2])) == attached, (agent, attached, run.stderr[-1600:])

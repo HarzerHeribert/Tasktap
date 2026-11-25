@@ -131,7 +131,7 @@ fn return_worker(
     let s = scene.w.model.session(t.session_id.unwrap());
     assert_eq!(s.name.as_deref(), Some(name));
     let mut screen = Screen::open(&scene.core, s.terminal_id.unwrap());
-    screen.until("fixture-agent --hook");
+    screen.until(name);
     screen.line("event:ready");
     screen.line("event:turn_started");
     if let Some(file) = new_file {

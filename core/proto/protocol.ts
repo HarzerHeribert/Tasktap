@@ -2214,7 +2214,7 @@ export type SignIn = "waiting" | "signed_in" | "failed" | "no_plan" | "no_model"
  */
 export type Size = [number, number];
 
-export type Source = "typed" | "voice" | "terminal";
+export type Source = "typed" | "voice" | "terminal" | "generated";
 
 /**
  * What the `speech_by` preference names: a server that speaks the

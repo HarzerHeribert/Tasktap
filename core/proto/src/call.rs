@@ -126,6 +126,8 @@ table! {
     PackageReport "package.report" Session (BuildReport) -> ();
     PackagePost "package.post" Session (PostMessage) -> ();
     PackageDispatch "package.dispatch" Session (DispatchPackage) -> ThoughtId;
+    PackageUndo "package.undo" Device (UndoPackageTurn) -> ();
+    PackageReview "package.review" Device (ReviewPackage) -> PackageCheck;
     PackageResult "package.result" Device (Ref<crate::ResultId>) -> crate::PackageResult;
     RegistryRead "registry.read" Device (ReadRegistry) -> RegistryPage;
     HelperDraft "helper.draft" Device (Ref<ProjectId>) -> Option<DraftProject>;

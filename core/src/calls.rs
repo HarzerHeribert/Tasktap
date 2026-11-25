@@ -163,6 +163,10 @@ fn handler(name: Name) -> Option<Handler> {
         Name::PackageBuild => {
             |cx, args| now::<call::PackageBuild>(cx, args, crate::packages::build)
         }
+        Name::PackageUndo => |cx, args| now::<call::PackageUndo>(cx, args, crate::packages::undo),
+        Name::PackageReview => {
+            |cx, args| later::<call::PackageReview>(cx, args, crate::helper::manual_review)
+        }
         Name::PackageResult => {
             |cx, args| now::<call::PackageResult>(cx, args, crate::packages::result)
         }

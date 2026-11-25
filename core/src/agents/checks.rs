@@ -430,6 +430,95 @@ fn end(child: &mut Child, tree: &crate::sys::Tree, theirs: bool) {
     let _ = child.wait();
 }
 
+/// “Fresh-eyes check”: one prompt, no continuation, in an empty working
+/// folder. Only the explicitly chosen reviewer's service receives the input.
+pub(crate) fn fresh_review(agent: &str, input: &str) -> Result<String, String> {
+    let adapter = super::find(agent).ok_or("The reviewer is unavailable.")?;
+    let start = super::started(adapter)?;
+    let folder = std::env::temp_dir().join(format!(
+        "tasktap-review-{}",
+        tasktap_proto::AttemptId::mint().uuid()
+    ));
+    std::fs::create_dir(&folder).map_err(|e| e.to_string())?;
+    let result = (|| {
+        let mut args = start.head.clone();
+        let flags = &match agent {
+            "claude" => vec![
+                "-p",
+                "--tools",
+                "",
+                "--no-session-persistence",
+                "--setting-sources",
+                "",
+                "--strict-mcp-config",
+                "--mcp-config",
+                "{\"mcpServers\":{}}",
+                "--output-format",
+                "text",
+            ],
+            "codex" => vec![
+                "exec",
+                "--ephemeral",
+                "--ignore-user-config",
+                "--skip-git-repo-check",
+                "--sandbox",
+                "read-only",
+                "--disable",
+                "shell_tool",
+                "--disable",
+                "unified_exec",
+                "--disable",
+                "apps",
+                "-c",
+                "web_search=\"disabled\"",
+                "-o",
+                "answer",
+                "-",
+            ],
+            _ => return Err("Choose Claude Code or Codex for the independent review.".into()),
+        };
+        args.extend(flags.iter().map(|s| s.to_string()));
+        // Keep large source excerpts off the command line; stdin is closed at
+        // the end of the prompt. A bounded child owns only its temporary folder.
+        let input_file = folder.join("prompt");
+        std::fs::write(&input_file, input).map_err(|e| e.to_string())?;
+        let stdin = std::fs::File::open(&input_file).map_err(|e| e.to_string())?;
+        let stdout = std::fs::File::create(folder.join("stdout")).map_err(|e| e.to_string())?;
+        let (mut child, tree) = crate::sys::Tree::spawn(
+            command(&start.program, &args, true)
+                .current_dir(&folder)
+                .stdin(stdin)
+                .stdout(stdout)
+                .stderr(Stdio::null()),
+        )
+        .map_err(|e| e.to_string())?;
+        let deadline = Instant::now() + Duration::from_secs(120);
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) if status.success() => break,
+                Ok(Some(status)) => {
+                    return Err(format!("{} review ended with {status}.", adapter.name()));
+                }
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(50))
+                }
+                _ => {
+                    end(&mut child, &tree, true);
+                    return Err(format!("{} review timed out.", adapter.name()));
+                }
+            }
+        }
+        let file = if agent == "codex" { "answer" } else { "stdout" };
+        let mut answer = String::new();
+        std::fs::File::open(folder.join(file))
+            .and_then(|f| f.take(MAX_OUTPUT).read_to_string(&mut answer))
+            .map_err(|e| e.to_string())?;
+        Ok(answer)
+    })();
+    let _ = std::fs::remove_dir_all(folder);
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

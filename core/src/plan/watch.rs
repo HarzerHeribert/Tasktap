@@ -251,8 +251,12 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
         for item in &current {
             let e = &item.element;
             let before = old.iter().find(|i| i.element.key == e.key);
-            if matches!(&e.body,ElementBody::Package{package,..} if package.state==PackageState::Ready)
-                && !before.is_some_and(|i|matches!(&i.element.body,ElementBody::Package{package,..} if package.state==PackageState::Ready)){
+            let ready_package = |e: &PlanElement| matches!(&e.body, ElementBody::Package { package, .. } if package.state == PackageState::Ready);
+            if ready_package(e)
+                && item.agreement != Agreement::Changed
+                && !before
+                    .is_some_and(|i| ready_package(&i.element) && i.agreement != Agreement::Changed)
+            {
                 ready.push(e.key.clone());
             }
             if before != Some(item) || hashes.get(&e.key) != plan.hashes.get(&e.key) {

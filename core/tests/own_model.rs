@@ -546,3 +546,101 @@ fn a_raster_picture_only_reaches_a_model_that_accepts_images() {
             .contains("data:image/png;base64,iVBORw==")
     );
 }
+
+/// A transition on the Project page starts independent readers. Its two
+/// prompts have no terminal or builder history, including after a build.
+fn ready_clock(p: &mut Placing) -> tasktap_proto::PackageCheck {
+    use tasktap_proto::*;
+    let root = p.data.0.join("app");
+    let folder = root.join(".tasktap/project");
+    std::fs::create_dir_all(folder.join("packages")).unwrap();
+    std::fs::write(
+        folder.join("parts.md"),
+        "# Parts\n\n## Harbour\nKey: part/harbour\n\nShow the harbour clock.\n",
+    )
+    .unwrap();
+    std::fs::write(folder.join("packages/clock.md"),"# Clock\nKey: package/clock\nAt: part/harbour\nState: draft\n\n## Outcome\n\nShow tide times. Which harbour to use is undecided.\n\n## Pieces to reuse\n\n`clock.rs`\n").unwrap();
+    std::fs::write(root.join("clock.rs"), "fn tide_time() {}").unwrap();
+    let page = p.w.ok::<call::PlanRead>(&ReadPlan {
+        project_id: Some(p.app),
+        since: None,
+        cursor: None,
+    });
+    let mut e = page
+        .items
+        .into_iter()
+        .find(|i| i.element.key == "package/clock")
+        .unwrap()
+        .element;
+    let ElementBody::Package { package, .. } = &mut e.body else {
+        panic!()
+    };
+    package.state = PackageState::Ready;
+    p.w.ok::<call::PlanChange>(&EditPlan {
+        project_id: Some(p.app),
+        if_rev: Some(page.rev),
+        edit: PlanEdit::Write {
+            element: e,
+            after: None,
+        },
+    });
+    let deadline = std::time::Instant::now() + Duration::from_secs(200);
+    loop {
+        let a = p.w.ok::<call::PackageActivity>(&Some(p.app));
+        assert!(
+            a.runs.is_empty(),
+            "review must never launch the working agent"
+        );
+        if let Some(c) = a.checks.into_iter().find(|c| c.at == "package/clock") {
+            return c;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the two readers return"
+        );
+        std::thread::sleep(Duration::from_millis(150));
+    }
+}
+#[test]
+fn marking_a_package_ready_uses_two_fresh_readers_and_no_worker() {
+    let mut p = Placing::new("pkg-readers");
+    p.set_up(&p.server.address(), "tiny", None);
+    for text in [
+        "Which harbour supplies the tide times?",
+        "What happens when the tide service is unavailable?",
+    ] {
+        p.server.says(Reply::Says(
+            json!({"answer":[{"at":"package/clock","text":text}]}).to_string(),
+        ));
+    }
+    let check = ready_clock(&mut p);
+    assert_eq!(check.readers, 2);
+    assert_eq!(check.marks.len(), 2);
+    assert_eq!(check.error, None);
+    let requests = p.server.asked();
+    assert_eq!(requests.len(), 2);
+    assert_ne!(
+        requests[0].body["messages"][0],
+        requests[1].body["messages"][0]
+    );
+    assert!(
+        requests
+            .iter()
+            .all(|r| r.body.to_string().contains("fn tide_time"))
+    );
+}
+#[test]
+#[ignore = "requires a loopback Ollama server with the specified model installed"]
+fn marking_ready_on_installed_ollama_returns_marks() {
+    let mut p = Placing::new("helper-ollama");
+    p.set_up(
+        &std::env::var("TASKTAP_TEST_OLLAMA").unwrap(),
+        &std::env::var("TASKTAP_TEST_MODEL").unwrap(),
+        None,
+    );
+    let check = ready_clock(&mut p);
+    eprintln!("Fresh readers: {}; marks: {:?}", check.readers, check.marks);
+    assert_eq!(check.error, None);
+    assert_eq!(check.readers, 2);
+    assert!((1..=5).contains(&check.marks.len()));
+}

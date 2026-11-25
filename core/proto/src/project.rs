@@ -517,6 +517,7 @@ pub struct AskAt {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PackageActivity {
+    pub choose_reviewer: bool,
     pub runs: Vec<PackageRun>,
     pub checks: Vec<PackageCheck>,
     pub messages: Vec<PackageMessage>,
@@ -575,4 +576,19 @@ pub struct PackageCheck {
     pub marks: Vec<PlanMark>,
     pub line: Option<String>,
     pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReviewPackage {
+    pub check: FreshEyes,
+    pub worker: String,
+    pub reviewer: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UndoPackageTurn {
+    pub result: ResultId,
+    pub turn: ResultTurn,
 }

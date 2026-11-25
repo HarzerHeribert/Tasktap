@@ -2000,6 +2000,23 @@ impl Machine<'_, '_> {
 
     /// Every thought is written here, so its status is always derived.
     fn save(&mut self, mut t: Thought) -> Result<()> {
+        // A silent exit still returns the submitted report or a Wait on its package.
+        if matches!(t.phase, P::Failed | P::Done)
+            && self.tx.package_job(t.id)?.is_some()
+            && self.tx.package_result_id(t.id)?.is_none()
+        {
+            let body = "## Waits\nThe worker ended without a build summary.";
+            let result = TurnResult {
+                id: self.mint(&[b"package-return", t.id.uuid().as_bytes()])?,
+                rev: Rev::ZERO,
+                thought_id: t.id,
+                session_id: t.session_id,
+                turn: None,
+                kind: ResultKind::Answer,
+                summary: summary(body),
+            };
+            self.tx.insert_result(&result, body)?;
+        }
         t.status = self.status(&t)?;
         t.updated = self.now;
         Ok(self.tx.update_thought(&t)?)

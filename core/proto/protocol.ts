@@ -1408,7 +1408,7 @@ model: string, };
 /**
  * Machine-local work on the package. The portable package stays in the plan.
  */
-export type PackageActivity = { runs: Array<PackageRun>, checks: Array<PackageCheck>, messages: Array<PackageMessage>, };
+export type PackageActivity = { choose_reviewer: boolean, runs: Array<PackageRun>, checks: Array<PackageCheck>, messages: Array<PackageMessage>, };
 
 export type PackageCheck = { at: string, result: ResultId | null, readers: number, marks: Array<PlanMark>, line: string | null, error: string | null, };
 
@@ -1857,6 +1857,8 @@ export type Retire = { when: When, };
  */
 export type Rev = number;
 
+export type ReviewPackage = { check: FreshEyes, worker: string, reviewer: string, };
+
 export type ReviewProposal = { project_id: ProjectId, proposal: ProposalId,
 /**
  * Take seals exactly the revision the person saw.
@@ -2302,6 +2304,8 @@ export type Time = number;
  */
 export type TurnResult = { id: ResultId, rev: Rev, thought_id: ThoughtId, session_id: SessionId | null, turn: number | null, kind: ResultKind, summary: string, };
 
+export type UndoPackageTurn = { result: ResultId, turn: ResultTurn, };
+
 /**
  * `[min, max]`, both inclusive.
  */
@@ -2418,6 +2422,8 @@ export type Calls = {
   "package.report": { args: BuildReport; result: null; access: "session" };
   "package.post": { args: PostMessage; result: null; access: "session" };
   "package.dispatch": { args: DispatchPackage; result: ThoughtId; access: "session" };
+  "package.undo": { args: UndoPackageTurn; result: null; access: "device" };
+  "package.review": { args: ReviewPackage; result: PackageCheck; access: "device" };
   "package.result": { args: Ref<ResultId>; result: PackageResult; access: "device" };
   "registry.read": { args: ReadRegistry; result: RegistryPage; access: "device" };
   "helper.draft": { args: Ref<ProjectId>; result: DraftProject | null; access: "device" };

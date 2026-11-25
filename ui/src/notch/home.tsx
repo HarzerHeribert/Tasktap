@@ -4,6 +4,7 @@
 import type { Thought } from '../../../core/proto/protocol.ts';
 import { useEffect, useState } from 'preact/hooks';
 import { Capture } from '../capture.tsx';
+import { usePackageActivity } from '../workspace/package-result.tsx';
 import { plain } from '../workspace/markdown.ts';
 import { talk } from '../speech/record.ts';
 import { lost, next, pending, running, settle, settling, Status, Told } from '../changes.tsx';
@@ -47,6 +48,8 @@ function Row({ t }: { t: Thought }) {
 /** A result: the thought, its summary, its changes, and what can be done with it. */
 function Result({ t }: { t: Thought }) {
   const [asking, ask] = useState<'' | 'keep' | 'discard'>('');
+  const activity = usePackageActivity(t.project_id ?? '');
+  const packageRun = activity.data?.runs.find(run => run.thought === t.id);
   const r = resultOf(t);
   const changes = pending(t) ? t : null;
   const s = settling.get(t.id);
@@ -72,11 +75,12 @@ function Result({ t }: { t: Thought }) {
     e.preventDefault();
     e.stopPropagation();
   };
+  const packageLine = packageRun?.result && activity.data?.checks.find(c => c.result === packageRun.result)?.line;
   return (
     <section class="result" tabIndex={-1} data-result={t.id} data-keys onKeyDown={keys}>
       <p class="ctx">{t.status === 'failed' ? 'Failed' : unheard(t) ? 'Ended' : 'Result'}</p>
-      <p class="qp">{title(t)}</p>
-      {(t.status === 'failed' || unheard(t) || r?.summary) && <p class="sum">{t.status === 'failed' ? `${why(t)}${r?.summary ? `: ${plain(r.summary)}` : ''}` : unheard(t) ? endedSays(t) : plain(r!.summary)}</p>}
+      <p class="qp">{(packageRun && records.sessions.get(t.session_id ?? '')?.name) || title(t)}</p>
+      {packageLine ? <p class="sum">{packageLine}</p> : (t.status === 'failed' || unheard(t) || r?.summary) && <p class="sum">{t.status === 'failed' ? `${why(t)}${r?.summary ? `: ${plain(r.summary)}` : ''}` : unheard(t) ? endedSays(t) : plain(r!.summary)}</p>}
       {t.workdir && t.workdir.changes !== 'none' && <p class="status"><Status t={{ ...t, workdir: t.workdir }} /></p>}
       {changes && <Told t={changes} />}
       {asking ? (

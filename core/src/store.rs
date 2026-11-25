@@ -1489,6 +1489,8 @@ impl Tx<'_> {
                 self.wrote.entry((table, child)).or_insert(before);
             }
         }
+        self.db
+            .execute("DELETE FROM package_runs WHERE thought=?1", [&key])?;
         self.delete(Table::Thoughts, &id)
     }
 
@@ -2041,6 +2043,27 @@ impl Tx<'_> {
 }
 
 impl Tx<'_> {
+    /// A later Ready replaces an earlier check. Only the reader that still
+    /// owns this row may publish marks for that version of the plan.
+    pub(crate) fn reserve_check(&self, project: ProjectId, event: &str) -> Result<i64> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO package_checks VALUES (?1,?2,'null')",
+            params![key(&project)?, event],
+        )?;
+        Ok(self.db.last_insert_rowid())
+    }
+
+    pub(crate) fn finish_check(
+        &self,
+        row: i64,
+        check: &tasktap_proto::PackageCheck,
+    ) -> Result<bool> {
+        Ok(self.db.execute(
+            "UPDATE package_checks SET data=?1 WHERE rowid=?2 AND data='null'",
+            params![serde_json::to_string(check)?, row],
+        )? == 1)
+    }
+
     pub(crate) fn put_package_check(
         &self,
         project: ProjectId,
@@ -2058,7 +2081,7 @@ impl Tx<'_> {
         project: ProjectId,
     ) -> Result<Vec<tasktap_proto::PackageCheck>> {
         let mut q = self.db.prepare_cached(
-            "SELECT data FROM package_checks WHERE project=?1 ORDER BY rowid DESC",
+            "SELECT data FROM package_checks WHERE project=?1 AND data<>'null' ORDER BY rowid DESC",
         )?;
         q.query_map([key(&project)?], |r| r.get::<_, String>(0))?
             .map(|r| Ok(serde_json::from_str(&r?)?))

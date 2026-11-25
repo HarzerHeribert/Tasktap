@@ -364,6 +364,7 @@ function AboutPane() {
       </Row>
       <h3>Licences</h3>
       <Licence name="Hack" what="The terminal's font, MIT and Bitstream Vera" file="Hack-3.003-LICENSE.md" />
+      <Licence name="Elephant-Goldfish Model" what="Fresh-eyes reviewer prompts, Apache 2.0" file="Elephant-Goldfish-LICENSE.txt" />
       <Licence name="Nerd Fonts symbols" what="Symbols in terminal prompts, MIT" file="NerdFonts-3.4.0-LICENSE.txt" />
       <Licence name="Whisper" what={`The model for speech on ${HERE}, MIT`} file="Whisper-model-LICENSE.txt" />
       <Licence name="whisper.cpp" what="What runs that model, MIT" file="whisper.cpp-1.9.5-LICENSE.txt" />

@@ -65,3 +65,19 @@
 .plan-tab-icon{width:16px;display:inline-grid;place-items:center}
 .part-card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}
 .part-card>span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+
+/* Boards 11 and 12 keep the list, the four fields and the agreement in view together. */
+.project-page article:has(.package-browser){max-width:1240px}
+.package-browser{display:grid;grid-template-columns:minmax(160px,26%) minmax(0,1fr);gap:var(--sp4)}
+.package-browser nav{border-right:1px solid var(--line);padding-right:var(--sp2)}
+.package-browser nav button{min-height:34px;padding-inline:var(--sp2)}
+.package-browser nav [aria-pressed=true]{background:var(--sel);box-shadow:inset 1px 0 var(--accent)}
+.package-detail{min-width:0}
+.package-detail select{font:var(--f-text);color:var(--fg);background:var(--fill);border:1px solid var(--line);border-radius:var(--r2);padding:var(--sp1)}
+.package-compare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp4)}
+.package-picture{margin:var(--sp2) 0;max-width:332px}
+.package-picture img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:var(--r2);margin:var(--sp2) 0}
+.package-picture figcaption{font:var(--f-small);color:var(--fg2)}
+@container(max-width:620px){.package-browser{grid-template-columns:1fr}.package-browser nav{border-right:0;border-bottom:1px solid var(--line)}}
+
+@container(max-width:380px){.package-compare{grid-template-columns:1fr}}

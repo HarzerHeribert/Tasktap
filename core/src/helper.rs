@@ -179,6 +179,7 @@ fn part_keys(input: &Value) -> Vec<&str> {
         .collect()
 }
 type Ask = Box<dyn FnOnce(&Prompt) -> Result<String, String> + Send>;
+#[derive(Clone)]
 struct Input {
     text: String,
     image: Option<String>,
@@ -474,9 +475,20 @@ fn review_input(tx: &Tx, a: FreshEyes) -> store::Result<ReadInput> {
                 plan.push(s)
             }
         }
-        let part = a.at.split('/').nth(1).unwrap_or("");
+        let leaf = a.at.split('/').nth(1).unwrap_or("");
+        let mut parent = None;
+        if a.at.starts_with("package/")
+            && let Ok(package) = text(&root, &format!(".tasktap/project/packages/{leaf}.md"))
+        {
+            parent = package
+                .lines()
+                .find_map(|s| s.strip_prefix("At: part/"))
+                .map(str::to_owned);
+            plan.push(package);
+        }
+        let part = parent.as_deref().unwrap_or(leaf);
         if !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
-            for section in ["flow", "states", "look", "packages"] {
+            for section in ["flow", "states", "look"] {
                 if let Ok(s) = text(&root, &format!(".tasktap/project/{section}/{part}.md")) {
                     plan.push(s)
                 }
@@ -552,18 +564,27 @@ pub fn result(cx: &mut Cx, a: Ref<ResultId>) -> Option<Control> {
 
 // “Fresh-eyes check”. Each reader starts with the same scoped material and
 // sees no other reader's answer. The package worker supplies no credentials.
+const READERS: [&str; 2] = [
+    "Read as someone new to this project. Reconstruct the outcome and its prerequisites. Write one short question per mark about an unclear decision. Before a build, the implementation is still to come. Compare the returned build to the agreed plan when present. Return JSON {\"answer\":[{\"at\":\"...\",\"text\":\"...\"}]} with at most two marks.",
+    "Read as the implementer with only the plan and named source. Ask one short question per undecided case. Before a build, review only decisions the plan leaves open. Include consequences for user data where relevant. On a return compare the supplied code to the plan. Return JSON {\"answer\":[{\"at\":\"...\",\"text\":\"...\"}]} with at most three marks.",
+];
+
 pub(crate) fn check_package(core: &mut crate::serve::Core, a: FreshEyes, event: String) {
-    let readers = [
-        "Read as someone new to this project. Reconstruct the outcome and its prerequisites. Mark only unclear decisions tied to a supplied element. Compare the returned build to the agreed plan when present. Return JSON {\"answer\":[{\"at\":\"...\",\"text\":\"...\"}]} with at most two marks.",
-        "Read as the implementer with only the plan and named source. Which cases remain undecided? Include consequences for user data where relevant. On a return compare the supplied code to the plan. Return JSON {\"answer\":[{\"at\":\"...\",\"text\":\"...\"}]} with at most three marks.",
-    ];
     let mut work = Vec::new();
-    for instruction in readers {
+    // Freeze the first read for both perspectives even if Keep removes the copy.
+    let material = std::sync::Arc::new(std::sync::OnceLock::new());
+    for instruction in READERS {
         let job = prepare::<call::HelperReview, Vec<PlanMark>>(
             core,
             |j| j.fresh_eyes,
             instruction,
-            |tx| review_input(tx, a.clone()),
+            |tx| {
+                let read = review_input(tx, a.clone())?;
+                let shared = material.clone();
+                Ok(Box::new(move |local| {
+                    shared.get_or_init(|| read(local)).clone()
+                }))
+            },
         );
         if let Ok(Some(job)) = job {
             work.push(job);
@@ -579,6 +600,11 @@ pub(crate) fn check_package(core: &mut crate::serve::Core, a: FreshEyes, event: 
         return;
     }
     let project = a.project_id;
+    let Ok(slot) = effects::write(core, |tx| {
+        tx.reserve_check(project, &event).map_err(effects::stored)
+    }) else {
+        return;
+    };
     calls::aside(
         core,
         move || {
@@ -611,8 +637,9 @@ pub(crate) fn check_package(core: &mut crate::serve::Core, a: FreshEyes, event: 
         move |core, r| {
             if let Some(check) = r {
                 let _ = effects::write(core, |tx| {
-                    tx.put_package_check(project, &event, &check)
-                        .map_err(effects::stored)?;
+                    if !tx.finish_check(slot, &check).map_err(effects::stored)? {
+                        return Ok(());
+                    }
                     if let Some(p) = tx.project(project).map_err(effects::stored)? {
                         tx.update_project(&p).map_err(effects::stored)?;
                     }
@@ -621,4 +648,117 @@ pub(crate) fn check_package(core: &mut crate::serve::Core, a: FreshEyes, event: 
             }
         },
     );
+}
+
+pub(crate) fn choose_reviewer(tx: &Tx) -> store::Result<bool> {
+    Ok(choices(tx)?.jobs.fresh_eyes && provider(tx, |j| j.fresh_eyes)?.is_none())
+}
+
+pub(crate) fn manual_review(cx: &mut Cx, a: ReviewPackage) -> Option<Control> {
+    let mut make = || -> Result<ReadInput, Error> {
+        if !matches!(a.reviewer.as_str(), "claude" | "codex") || a.worker == a.reviewer {
+            return Err(Error::new(
+                Code::Invalid,
+                "Choose a different agent for the fresh-eyes check.",
+            ));
+        }
+        let allowed = effects::read(cx.core, choose_reviewer)?;
+        if !allowed {
+            return Err(Error::new(
+                Code::Conflict,
+                "Fresh-eyes checks use the helper selected in Models.",
+            ));
+        }
+        let p = crate::plan::project(cx, Some(a.check.project_id))?;
+        if !crate::plan::Plan::load(Path::new(&p.folder))?
+            .elements()
+            .iter()
+            .any(|e| e.key == a.check.at && matches!(e.body, ElementBody::Package { .. }))
+        {
+            return Err(Error::new(
+                Code::Invalid,
+                "Choose a package in the project.",
+            ));
+        }
+        if let Some(id) = a.check.result {
+            let result = effects::read(cx.core, |tx| crate::packages::returned(tx, id))?
+                .filter(|r| r.package == a.check.at && r.project_id == p.id)
+                .ok_or_else(|| Error::new(Code::Gone, "The result belongs to another package."))?;
+            if effects::read(cx.core, |tx| tx.thought(result.thought_id))?
+                .and_then(|t| t.agent)
+                .as_ref()
+                == Some(&a.reviewer)
+            {
+                return Err(Error::new(
+                    Code::Invalid,
+                    "The worker cannot review its own build.",
+                ));
+            }
+        }
+        effects::read(cx.core, |tx| review_input(tx, a.check.clone()))
+    };
+    let input = match make() {
+        Ok(i) => i,
+        Err(e) => return Some(call::PackageReview::reply(cx.id, Err(e))),
+    };
+    let project = a.check.project_id;
+    let event = a
+        .check
+        .result
+        .map(|r| r.uuid().to_string())
+        .unwrap_or_else(|| format!("ready-{}", a.check.at));
+    calls::off_thread::<call::PackageReview, _>(
+        cx,
+        move || -> Result<PackageCheck, String> {
+            let text = input(None)?.ok_or("The reviewer needs a plan.")?.text;
+            let data: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+            let keys = part_keys(&data);
+            let mut marks = Vec::new();
+            for (index, instruction) in READERS.iter().enumerate() {
+                let response = crate::agents::checks::fresh_review(
+                    &a.reviewer,
+                    &format!("{instruction}\n\n{text}"),
+                )?;
+                let json = response
+                    .trim()
+                    .trim_start_matches("```json")
+                    .trim_end_matches("```");
+                let answer: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+                let findings: Vec<PlanMark> =
+                    serde_json::from_value(answer["answer"].clone()).map_err(|e| e.to_string())?;
+                for m in findings
+                    .into_iter()
+                    .filter(|m| {
+                        !m.text.trim().is_empty()
+                            && (m.at == a.check.at || keys.contains(&m.at.as_str()))
+                    })
+                    .take(2 + index)
+                {
+                    if !marks.contains(&m) {
+                        marks.push(m)
+                    }
+                }
+            }
+            Ok(PackageCheck {
+                at: a.check.at,
+                result: a.check.result,
+                readers: 2,
+                marks,
+                line: None,
+                error: None,
+            })
+        },
+        move |core, result| {
+            let check = result.map_err(|msg| Error::new(Code::Failed, msg))?;
+            effects::write(core, |tx| {
+                tx.put_package_check(project, &event, &check)
+                    .map_err(effects::stored)?;
+                if let Some(p) = tx.project(project).map_err(effects::stored)? {
+                    tx.update_project(&p).map_err(effects::stored)?
+                }
+                Ok(())
+            })?;
+            Ok(check)
+        },
+    )
 }

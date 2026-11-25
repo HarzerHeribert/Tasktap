@@ -1,0 +1,479 @@
+//! “Packages, send-off and results” through a real fixture terminal, a real
+//! worktree and the same device calls as the Project tab.
+mod common;
+use common::*;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+use tasktap_proto::*;
+
+fn git(root: &Path, args: &[&str]) {
+    let out = Command::new("git")
+        .current_dir(root)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", root.join("absent"))
+        .args([
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "commit.gpgSign=false",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+fn setup() -> (Scene, PathBuf) {
+    let data = Folder::new("pkg6");
+    let root = data.0.join("app");
+    let plan = root.join(".tasktap/project");
+    fs::create_dir_all(plan.join("packages")).unwrap();
+    fs::write(root.join(".gitignore"), "target/\n").unwrap();
+    fs::write(root.join("clock.rs"), "Original").unwrap();
+    fs::write(root.join("agreed.svg"), "<svg/>").unwrap();
+    fs::write(
+        plan.join("purpose.md"),
+        "# Purpose\n\nMake the clock readable.\n",
+    )
+    .unwrap();
+    fs::write(plan.join("parts.md"),"# Parts\n\n## Clock\nKey: part/clock\nPicture: agreed.svg | The clock shows hours.\n\nThe clock shows time.\n").unwrap();
+    for (name, key, dep) in [
+        ("Clock face", "face", ""),
+        ("Clock alarm", "alarm", "Depends: package/face\n"),
+    ] {
+        fs::write(plan.join(format!("packages/{key}.md")),format!("# {name}\nKey: package/{key}\nAt: part/clock\nState: ready\n{dep}\n## Outcome\n\nShow the hours.\n\n## Not handling\n\nMinutes\n\n## Cleared first\n\nClock agreed\n\n## Pieces to reuse\n\n`clock.rs`\n")).unwrap();
+    }
+    git(&root, &["init", "-q", "-b", "main"]);
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-qm", "Initial"]);
+    let path = path_with(&agents(&data.0));
+    let config = data.0.join("gitconfig");
+    let pause = data.0.join("pause");
+    fs::create_dir_all(&pause).unwrap();
+    let core = Core::start_env(
+        &data.0,
+        &[],
+        &[
+            ("PATH", &path),
+            ("TASKTAP_FIXTURE_PAUSE", pause.to_str().unwrap()),
+            ("GIT_CONFIG_GLOBAL", config.to_str().unwrap()),
+            ("GIT_CONFIG_NOSYSTEM", "1"),
+        ],
+    );
+    let mut scene = Scene::in_folder(core, data, &root, "fixture");
+    scene.w.ok::<call::Put>(&Put {
+        target: PutTarget::Projects {
+            id: scene.project,
+            patch: ProjectPatch {
+                isolate: Some(Isolate::Never),
+                ..Default::default()
+            },
+        },
+        if_rev: None,
+    });
+    let rev = scene
+        .w
+        .ok::<call::PlanRead>(&ReadPlan {
+            project_id: Some(scene.project),
+            since: None,
+            cursor: None,
+        })
+        .rev;
+    scene.w.ok::<call::PlanAgree>(&AgreeElement {
+        project_id: scene.project,
+        at: "part/clock".into(),
+        if_rev: rev,
+    });
+    (scene, root)
+}
+fn request(project_id: ProjectId, key: &str) -> BuildPackage {
+    BuildPackage {
+        project_id,
+        package: format!("package/{key}"),
+        agent: "fixture".into(),
+        local_model: None,
+        attempt: AttemptId::mint(),
+    }
+}
+fn returned(scene: &mut Scene, id: ThoughtId) -> (PathBuf, PackageResult) {
+    scene.w.until("the package worker gets a terminal", |m| {
+        m.thought(id)
+            .session_id
+            .and_then(|s| m.session(s).terminal_id)
+            .is_some()
+    });
+    let t = scene.w.model.thought(id).clone();
+    let copy = PathBuf::from(t.workdir.unwrap().path);
+    let s = scene.w.model.session(t.session_id.unwrap());
+    assert_eq!(s.name.as_deref(), Some("Clock face"));
+    let mut screen = Screen::open(&scene.core, s.terminal_id.unwrap());
+    screen.until("fixture-agent --hook");
+    screen.line("event:ready");
+    screen.line("event:turn_started");
+    screen.line("write:clock.rs:Built");
+    screen.line("write:target/product:temporary");
+    screen.line("event:turn_finished:## Built\\nHours appear.\\n## Learned\\nThe clock is local.\\n## Turned\\nThe dial uses 24 hours.");
+    scene.w.until("the worker returns its report", |m| {
+        m.status(id) == Status::Done
+    });
+    screen.line("exit:0");
+    scene.w.until("the returned worktree can be settled", |m| {
+        let t = m.thought(id);
+        t.phase == Phase::Done
+            && t.workdir
+                .as_ref()
+                .is_some_and(|w| w.changes == Changes::Pending)
+            && m.session(t.session_id.unwrap()).state == SessionState::Ended
+    });
+    let activity = scene.w.ok::<call::PackageActivity>(&Some(scene.project));
+    let run = activity.runs.iter().find(|r| r.thought == id).unwrap();
+    assert_eq!(run.state, PackageState::Returned);
+    let result = scene.w.ok::<call::PackageResult>(&Ref {
+        id: run.result.unwrap(),
+    });
+    assert_eq!(result.built, ["Hours appear."]);
+    assert_eq!(result.turned[0].text, "The dial uses 24 hours.");
+    assert_eq!(
+        fs::read_to_string(run.picture_path.as_ref().unwrap()).unwrap(),
+        "<svg/>"
+    );
+    (copy, result)
+}
+#[test]
+fn worker_and_ready_dependency_keep_code_and_plan_together() {
+    let (mut s, root) = setup();
+    let blocked = request(s.project, "alarm");
+    assert!(
+        s.w.refused::<call::PackageBuild>(&blocked)
+            .message
+            .contains("waits for Clock face")
+    );
+    let a = request(s.project, "face");
+    let id = s.w.ok::<call::PackageBuild>(&a);
+    assert_eq!(id, s.w.ok::<call::PackageBuild>(&a));
+    assert_eq!(
+        s.w.refused::<call::PackageBuild>(&request(s.project, "face"))
+            .code,
+        Code::Conflict
+    );
+    let (copy, r) = returned(&mut s, id);
+    assert_ne!(copy, root);
+    assert_eq!(
+        fs::read_to_string(root.join("clock.rs")).unwrap(),
+        "Original"
+    );
+    assert!(!root.join(".tasktap/project/decided.md").exists());
+    assert_eq!(r.agreed.unwrap().sentence, "The clock shows hours.");
+    fs::write(root.join("clock.rs"), "Person's edit").unwrap();
+    let keep = |id| Settle {
+        id,
+        attempt: AttemptId::mint(),
+        keep: true,
+    };
+    assert!(
+        !s.w.refused::<call::ThoughtSettle>(&keep(id))
+            .message
+            .is_empty()
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("clock.rs")).unwrap(),
+        "Person's edit"
+    );
+    assert!(!root.join(".tasktap/project/decided.md").exists());
+    fs::write(root.join("clock.rs"), "Original").unwrap();
+    s.w.ok::<call::ThoughtSettle>(&keep(id));
+    assert_eq!(fs::read_to_string(root.join("clock.rs")).unwrap(), "Built");
+    assert!(
+        fs::read_to_string(root.join(".tasktap/project/decided.md"))
+            .unwrap()
+            .contains("The dial uses 24 hours.")
+    );
+    assert!(!copy.exists());
+    assert!(!root.join("target").exists());
+    s.w.ok::<call::PackageBuild>(&blocked);
+}
+
+#[test]
+fn voice_uses_the_same_worker_and_discard_drops_the_turn() {
+    let (mut s, root) = setup();
+    let id = ThoughtId::mint();
+    s.w.ok::<call::ThoughtCapture>(&Capture {
+        project_id: Some(s.project),
+        source: Source::Voice,
+        agent: Some("fixture".into()),
+        ..typed(id, "Build the clock face.")
+    });
+    let (copy, r) = returned(&mut s, id);
+    let turn = UndoPackageTurn {
+        result: r.id,
+        turn: r.turned[0].clone(),
+    };
+    s.w.ok::<call::PackageUndo>(&turn);
+    s.w.ok::<call::PackageUndo>(&turn);
+    assert!(
+        s.w.ok::<call::PackageResult>(&Ref { id: r.id })
+            .turned
+            .is_empty()
+    );
+    s.w.ok::<call::ThoughtSettle>(&Settle {
+        id,
+        attempt: AttemptId::mint(),
+        keep: false,
+    });
+    assert!(!copy.exists());
+    assert_eq!(
+        fs::read_to_string(root.join("clock.rs")).unwrap(),
+        "Original"
+    );
+    assert!(!root.join(".tasktap/project/decided.md").exists());
+}
+
+#[test]
+fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package() {
+    let (mut s, root) = setup();
+    s.agent = None;
+    s.log();
+    let (_, _, mut agent) = s.launch("Read the clock plan");
+    for kind in [
+        MessageKind::Handoff,
+        MessageKind::HeadsUp,
+        MessageKind::Claim,
+    ] {
+        let msg = PostMessage {
+            package: "package/face".into(),
+            kind,
+            text: "The dial is ready.".into(),
+        };
+        agent.c.call::<call::PackagePost>(&msg).unwrap().unwrap();
+    }
+    let activity = agent
+        .c
+        .call::<call::PackageActivity>(&None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(activity.messages.len(), 3);
+    assert!(
+        activity
+            .messages
+            .iter()
+            .all(|m| m.message.package == "package/face")
+    );
+    let mut settings =
+        s.w.ok::<call::SettingsBehaviour>(&SettingsValues { set: None });
+    let send = DispatchPackage {
+        package: "package/face".into(),
+        agent: "fixture".into(),
+        attempt: AttemptId::mint(),
+    };
+    for policy in [SendOff::AgentsNever, SendOff::AgentsAskYou] {
+        settings.send_off = policy;
+        s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
+            set: Some(settings.clone()),
+        });
+        let refused = agent
+            .c
+            .call::<call::PackageDispatch>(&send)
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(refused.code, Code::Denied);
+    }
+    let request = format!("package-build-{}", send.attempt.uuid());
+    agent.ask(&request, "Build package/face with fixture?");
+    let id = s.shown();
+    s.w.ok::<call::QuestionAnswer>(&AnswerQuestion {
+        id,
+        response: Response::Affirm,
+    });
+    assert_eq!(agent.reply(&request).unwrap().response, Response::Affirm);
+    let build = agent
+        .c
+        .call::<call::PackageDispatch>(&send)
+        .unwrap()
+        .unwrap();
+    assert_eq!(build.uuid(), send.attempt.uuid());
+    settings.send_off = SendOff::AgentsDecide;
+    s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
+        set: Some(settings),
+    });
+    let blocked = DispatchPackage {
+        package: "package/alarm".into(),
+        attempt: AttemptId::mint(),
+        ..send
+    };
+    assert_eq!(
+        agent
+            .c
+            .call::<call::PackageDispatch>(&blocked)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    let note = Command::new(EXE)
+        .args([
+            "project",
+            "note",
+            "--at",
+            "Clock",
+            "The dial uses Roman numerals.",
+        ])
+        .env_remove("TASKTAP_SOCKET")
+        .env_remove("TASKTAP_TOKEN")
+        .env("HOME", s.data.0.join("home"))
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    assert!(
+        note.status.success(),
+        "{}",
+        String::from_utf8_lossy(&note.stderr)
+    );
+    let page = s.w.ok::<call::PlanRead>(&ReadPlan {
+        project_id: Some(s.project),
+        since: None,
+        cursor: None,
+    });
+    assert!(
+        page.proposals
+            .iter()
+            .any(|p| matches!(&p.edit, PlanEdit::Write {element, ..}
+        if matches!(&element.body, ElementBody::Decision { at: Some(at) } if at=="part/clock")
+        && element.text.contains("Roman numerals")))
+    );
+    assert!(!root.join(".tasktap/project/decided.md").exists());
+}
+
+#[test]
+#[ignore = "uses the installed Ollama model on a temporary loopback server"]
+fn returned_build_has_two_local_reviewers_and_one_result_line() {
+    let (mut s, _) = setup();
+    s.w.ok::<call::OwnModelSet>(&SetOwnModel {
+        address: std::env::var("TASKTAP_TEST_OLLAMA").unwrap(),
+        model: std::env::var("TASKTAP_TEST_MODEL").unwrap(),
+        key: None,
+    });
+    let id = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
+    let (_, result) = returned(&mut s, id);
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(160);
+    loop {
+        let activity = s.w.ok::<call::PackageActivity>(&Some(s.project));
+        assert_eq!(activity.runs.len(), 1);
+        if let Some(c) = activity.checks.iter().find(|c| c.result == Some(result.id)) {
+            assert_eq!(c.error, None);
+            assert_eq!(c.readers, 2);
+            assert!(c.marks.len() <= 5);
+            assert!(
+                c.line
+                    .as_ref()
+                    .is_some_and(|s| !s.trim().is_empty() && s.lines().count() == 1)
+            );
+            eprintln!("Returned build: {:?}, {:?}", c.marks, c.line);
+            break;
+        }
+        assert!(std::time::Instant::now() < end);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
+#[test]
+fn restarting_after_git_advanced_finishes_the_accepted_plan() {
+    let (mut s, root) = setup();
+    let id = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
+    let (copy, _) = returned(&mut s, id);
+    let pause = s.data.0.join("pause");
+    fs::write(pause.join("package-plan.wait"), "").unwrap();
+    s.w.send::<call::ThoughtSettle>(&Settle {
+        id,
+        attempt: AttemptId::mint(),
+        keep: true,
+    });
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !pause.join("package-plan.ready").exists() {
+        assert!(std::time::Instant::now() < end);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(fs::read_to_string(root.join("clock.rs")).unwrap(), "Built");
+    assert!(!root.join(".tasktap/project/decided.md").exists());
+    let Scene { core, data, w, .. } = s;
+    drop((w, core));
+    let core = Core::with_agents(&data.0);
+    let mut s = Scene::in_folder(core, data, &root, "fixture");
+    let journal = copy.with_extension("package-keep");
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(12);
+    while journal.exists() {
+        assert!(
+            std::time::Instant::now() < end,
+            "the start sweep finishes the plan"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(
+        fs::read_to_string(root.join(".tasktap/project/decided.md"))
+            .unwrap()
+            .contains("24 hours")
+    );
+    s.w.ok::<call::ThoughtSettle>(&Settle {
+        id,
+        attempt: AttemptId::mint(),
+        keep: true,
+    });
+    assert!(!copy.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_chosen_other_reviewer_gets_only_the_plan_and_named_code_in_two_fresh_processes() {
+    use std::os::unix::fs::PermissionsExt;
+    let (mut s, root) = setup();
+    let script = s.data.0.join("agents/claude");
+    // Only this fixture program is resolved on the temporary core's PATH.
+    fs::write(
+        &script,
+        r#"#!/bin/sh
+cat > "$HOME/prompt-$$"
+pwd > "$HOME/cwd-$$"
+printf '%s' '{"answer":[{"at":"package/face","text":"Which hours are shown?"}]}'
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(root.join("unrelated.rs"), "SHOULD_STAY_UNREAD").unwrap();
+    let mut a = ReviewPackage {
+        check: FreshEyes {
+            project_id: s.project,
+            at: "package/face".into(),
+            result: None,
+        },
+        worker: "claude".into(),
+        reviewer: "claude".into(),
+    };
+    assert_eq!(s.w.refused::<call::PackageReview>(&a).code, Code::Invalid);
+    a.worker = "codex".into();
+    let c = s.w.ok::<call::PackageReview>(&a);
+    assert_eq!(c.readers, 2);
+    assert_eq!(c.marks.len(), 1);
+    let home = s.data.0.join("home");
+    let prompts: Vec<_> = fs::read_dir(home)
+        .unwrap()
+        .flatten()
+        .filter(|f| f.file_name().to_string_lossy().starts_with("prompt-"))
+        .map(|f| fs::read_to_string(f.path()).unwrap())
+        .collect();
+    assert_eq!(prompts.len(), 2);
+    assert_ne!(prompts[0], prompts[1]);
+    assert!(
+        prompts
+            .iter()
+            .all(|p| p.contains("Original") && !p.contains("SHOULD_STAY_UNREAD"))
+    );
+}

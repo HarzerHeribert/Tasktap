@@ -3,6 +3,7 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { ElementBody, PlanElement, PlanPage, PlanPicture, PlanProposal } from '../../../core/proto/protocol.ts';
+import { Packages } from './packages.tsx';
 import { I } from '../ui.tsx';
 
 export function Pictures({ pictures }: { pictures: PlanPicture[] }) {
@@ -11,8 +12,8 @@ export function Pictures({ pictures }: { pictures: PlanPicture[] }) {
 export function PackageFields({ body }: { body: Extract<ElementBody, { kind: 'package' }> }) {
   const p = body.package;
   const fields: [string, string[]][] = [['Not handling', p.not_handling], ['Cleared first', p.cleared_first], ['Pieces to reuse', p.pieces_to_reuse], ['Depends on', p.depends_on]];
-  return <dl class="plan-fields"><dt>State</dt><dd>{p.state}</dd>{fields.filter(([, values]) => values.length).map(([label, values]) =>
-    <div key={label}><dt>{label}</dt>{values.map((text, i) => <dd key={i}>{text}</dd>)}</div>)}</dl>;
+  return <dl class="plan-fields">{fields.filter(([label, values]) => label !== 'Depends on' || values.length).map(([label, values]) =>
+    <div key={label}><dt>{label}</dt>{!values.length && <dd>None</dd>}{values.map((text, i) => <dd key={i}>{text}</dd>)}</div>)}</dl>;
 }
 export const parentOf = (e: PlanElement) => 'part' in e.body ? e.body.part : 'at' in e.body ? e.body.at : null;
 
@@ -60,7 +61,7 @@ export function Part({ part, page, back, row, proposal, add }: {
     {row(part)}
     {pins(part.key)}
     <section aria-label={view} class={kind === 'step' ? 'plan-flow' : ''}>
-      {active.map((e) => <div key={e.key}>{row(e)}{pins(e.key)}</div>)}
+      {kind === 'package' ? <Packages page={page} elements={active} row={e => <>{row(e)}{pins(e.key)}</>} add={add(body())}/> : active.map((e) => <div key={e.key}>{row(e)}{pins(e.key)}</div>)}
       {applicable.map(proposal)}
       {kind !== 'package' && get(part.key) && add(body())}
     </section>

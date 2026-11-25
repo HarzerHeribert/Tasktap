@@ -20,6 +20,8 @@ pub(crate) struct Job {
     agreed: Option<PlanPicture>,
     snapshot: Option<String>,
     report: Option<BuildReport>,
+    #[serde(default)]
+    undone: Vec<ResultTurn>,
 }
 fn invalid(text: impl Into<String>) -> Error {
     Error::new(Code::Invalid, text)
@@ -65,6 +67,7 @@ pub(crate) fn activity(cx: &mut Cx, project: Option<ProjectId>) -> Result<Packag
     let project = plan::project(cx, project)?.id;
     effects::read(cx.core, |tx| {
         Ok(PackageActivity {
+            choose_reviewer: crate::helper::choose_reviewer(tx)?,
             runs: runs(tx, project)?,
             checks: tx.package_checks(project)?,
             messages: tx.package_messages(project)?,
@@ -122,7 +125,9 @@ fn launch(core: &mut Core, a: BuildPackage) -> Result<ThoughtId, Error> {
     }
     for key in &package.depends_on {
         let dependency = items.iter().find(|i| i.element.key == *key);
-        let kept=dependency.is_some_and(|i|matches!(&i.element.body,ElementBody::Package{package,..} if package.state==PackageState::Kept));
+        let kept = dependency.is_some_and(|i| matches!(
+            &i.element.body, ElementBody::Package { package, .. } if package.state == PackageState::Kept
+        ));
         if !kept {
             return Err(conflict(format!(
                 "{} waits for {}.",
@@ -132,8 +137,23 @@ fn launch(core: &mut Core, a: BuildPackage) -> Result<ThoughtId, Error> {
         }
     }
     let parent = items.iter().find(|i| i.element.key == *part);
-    let agreed=std::iter::once(item).chain(parent).chain(items.iter().filter(|i|matches!(&i.element.body,ElementBody::Step{part:p}|ElementBody::State{part:p}|ElementBody::Look{at:Some(p),..} if p==part)))
-        .filter(|i| i.agreement==Agreement::Agreed).find_map(|i|i.element.pictures.first()).cloned();
+    let related = items.iter().filter(|i| {
+        matches!(
+            &i.element.body, ElementBody::Step { part: p } | ElementBody::State { part: p }
+            | ElementBody::Look { at: Some(p), .. } if p == part
+        )
+    });
+    let scope = std::iter::once(item).chain(parent).chain(related);
+    if let Some(changed) = scope.clone().find(|i| i.agreement == Agreement::Changed) {
+        return Err(conflict(format!(
+            "Agree to {} again before building.",
+            changed.element.name
+        )));
+    }
+    let agreed = scope
+        .filter(|i| i.agreement == Agreement::Agreed)
+        .find_map(|i| i.element.pictures.first())
+        .cloned();
     let mut brief = format!(
         "{}\n\nPart: {}\nOutcome: {}",
         element.name,
@@ -190,6 +210,7 @@ fn launch(core: &mut Core, a: BuildPackage) -> Result<ThoughtId, Error> {
             .transpose()?,
         agreed,
         report: None,
+        undone: vec![],
         build: a,
     };
     calls::capture_job(core, capture, Some(&job))?;
@@ -396,7 +417,16 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         return Ok(None);
     };
     let body = tx.result_body(id)?.unwrap_or_default();
-    let mut r = job.report.clone().unwrap_or_else(|| sections(&body));
+    let mut r = job.report.clone().unwrap_or_else(|| {
+        if turn.kind == ResultKind::Failure {
+            BuildReport {
+                waits: vec![body.clone()],
+                ..BuildReport::default()
+            }
+        } else {
+            sections(&body)
+        }
+    });
     if let Some(line) = body
         .lines()
         .find(|l| l.starts_with("The result differs from what you showed:"))
@@ -432,7 +462,23 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         });
         turn.undo = Some(PlanEdit::Remove { at: key });
     }
-    let mut package = job.element;
+    // Apply the person's reversals in the same transaction as the worker's edits.
+    for turn in &job.undone {
+        if let Some(edit) = &turn.undo {
+            changes.push(edit.clone());
+        }
+    }
+    r.turned.retain(|t| !job.undone.contains(t));
+    let mut package = changes
+        .iter()
+        .rev()
+        .find_map(|edit| match edit {
+            PlanEdit::Write { element, .. } if element.key == job.element.key => {
+                Some(element.clone())
+            }
+            _ => None,
+        })
+        .unwrap_or(job.element);
     if let ElementBody::Package { package, .. } = &mut package.body {
         package.state = PackageState::Kept
     }
@@ -457,6 +503,43 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
 pub(crate) fn result(cx: &mut Cx, a: Ref<ResultId>) -> Result<PackageResult, Error> {
     effects::read(cx.core, |tx| returned(tx, a.id))?
         .ok_or_else(|| Error::new(Code::Gone, "This result has no package."))
+}
+pub(crate) fn undo(cx: &mut Cx, a: UndoPackageTurn) -> Result<(), Error> {
+    effects::write(cx.core, |tx| {
+        let r = returned(tx, a.result)
+            .map_err(effects::stored)?
+            .ok_or_else(|| invalid("The package result is missing."))?;
+        let t = tx
+            .thought(r.thought_id)
+            .map_err(effects::stored)?
+            .ok_or_else(|| invalid("The worker is missing."))?;
+        if !matches!(t.phase, Phase::Done | Phase::Failed)
+            || !t
+                .workdir
+                .as_ref()
+                .is_some_and(|w| matches!(w.changes, Changes::Clean | Changes::Pending))
+            || tx
+                .settles(t.id)
+                .map_err(effects::stored)?
+                .iter()
+                .any(|a| a.outcome.is_none())
+        {
+            return Err(conflict("The result is already settling or settled."));
+        }
+        let mut job = tx
+            .package_job(t.id)
+            .map_err(effects::stored)?
+            .ok_or_else(|| invalid("The package is missing."))?;
+        if job.undone.contains(&a.turn) {
+            return Ok(());
+        }
+        if a.turn.undo.is_none() || !r.turned.contains(&a.turn) {
+            return Err(invalid("Choose a turn in this result."));
+        }
+        job.undone.push(a.turn);
+        tx.update_package_job(t.id, &job).map_err(effects::stored)?;
+        tx.update_thought(&t).map_err(effects::stored)
+    })
 }
 pub(crate) type PlanChangeset = (Vec<PlanElement>, Vec<PlanEdit>);
 pub(crate) fn settlement(tx: &Tx, id: ThoughtId) -> store::Result<Option<PlanChangeset>> {

@@ -149,6 +149,24 @@ fn a_stop_lists_only_changed_loose_code_and_releases_after_the_cli_places_it() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(hook(&mut agent, PlanHook::Stop).refuse, None);
     assert_eq!(read(&mut s).no_part_yet, 1);
+    pre(&mut agent, &["named.rs"]);
+    put(&root, "named.rs", "fn sample() {}\n");
+    assert!(
+        hook(&mut agent, PlanHook::Stop)
+            .refuse
+            .unwrap()
+            .contains("named.rs")
+    );
+    map(
+        &mut s,
+        CodePiece::Symbol {
+            path: "named.rs".into(),
+            name: "sample".into(),
+        },
+        "Core",
+    );
+    assert_eq!(hook(&mut agent, PlanHook::Stop).refuse, None);
+    assert_eq!(read(&mut s).no_part_yet, 1);
 }
 
 #[test]

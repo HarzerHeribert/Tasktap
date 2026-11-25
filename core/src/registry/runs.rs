@@ -169,7 +169,9 @@ pub(crate) fn observe(
                     && !ignored.contains(path_of(c))
                     && inventory::source_file(&src, path_of(c))
                     && src.join(path_of(c)).is_file()
-                    && book.stamp(&src, c).is_ok_and(|after| after != *before)
+                    && book
+                        .stamp(&src, c)
+                        .is_ok_and(|after| after != *before && !book.fully_named(c, &after))
             })
             .map(|(c, _)| c.clone())
             .collect();

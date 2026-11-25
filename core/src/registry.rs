@@ -152,6 +152,11 @@ impl Book {
             _ => None,
         })
     }
+    // Once named declarations account for the whole file, no file remainder needs a part.
+    fn fully_named(&self, code: &CodePiece, hash: &str) -> bool {
+        matches!(code, CodePiece::File { path } if self.symbols(path).next().is_some())
+            && hash == digest(b"")
+    }
     fn write(&self, root: &Path) -> Result<(), Error> {
         let mut bytes = serde_json::to_vec_pretty(self).map_err(failed)?;
         bytes.push(b'\n');
@@ -429,9 +434,10 @@ fn snapshot(root: &Path, credits: &Credits) -> Result<Vec<RegistryEntry>, Error>
                 }
             }
         } else {
-            if matches!(code, CodePiece::File { .. })
-                && book.symbols(path_of(&code)).next().is_some()
-                && book.stamp(root, &code).is_ok_and(|h| h == digest(b""))
+            if book.symbols(path_of(&code)).next().is_some()
+                && book
+                    .stamp(root, &code)
+                    .is_ok_and(|hash| book.fully_named(&code, &hash))
             {
                 continue;
             }

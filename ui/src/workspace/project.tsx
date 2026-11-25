@@ -195,6 +195,11 @@ export function ProjectPage({ project }: { project: string }) {
         <label>Name<input value={editor.name} onInput={(e) => edit({ ...editor, name: e.currentTarget.value })} /></label>}
       <label>{editor.power === 'Point' ? 'Question or mark' : editor.power === 'Decide' ? 'Decision' : editor.original.body.kind === 'package' ? 'Outcome' : 'Sentence'}
         <textarea value={editor.text} onInput={(e) => edit({ ...editor, text: e.currentTarget.value })} /></label>
+      {editor.original.body.kind === 'look' && editor.power === 'Change' && !editor.proposal &&
+        <label>Theme file<input placeholder="ui/src/tokens.css" value={editor.original.body.tokens ?? ''} onInput={(e) => {
+          const body = editor.original.body;
+          if (body.kind === 'look') edit({ ...editor, original: { ...editor.original, body: { ...body, tokens: e.currentTarget.value || null } } });
+        }} /></label>}
       {editor.original.body.kind==='package' && editor.power==='Change' && <EditPackageFields value={editor.original.body.package} change={p=>{
         const body=editor.original.body;
         if (body.kind==='package') edit({...editor,original:{...editor.original,body:{...body,package:p}}});

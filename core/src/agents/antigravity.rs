@@ -63,7 +63,12 @@ const QUESTION: &str = "ask_question";
 /// of two, Antigravity reads the last alone.
 fn settings(exe: &Path, trusted: Option<&Path>) -> String {
     let command = format!("{} hook agy", quoted(exe));
-    let mut settings = json!({ "title": { "type": "command", "command": command } });
+    // “How agents use the surface”: Enter normally queues a pasted edit for
+    // the next turn. Antigravity can read it after the current step instead.
+    let mut settings = json!({
+        "title": { "type": "command", "command": command },
+        "queuedMessages": "send-immediately",
+    });
     if let Some(folder) = trusted {
         settings["trustedWorkspaces"] = json!([folder.to_string_lossy()]);
     }

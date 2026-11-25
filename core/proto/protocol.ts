@@ -616,6 +616,8 @@ export type CodePiece = { "kind": "folder", path: string, } | { "kind": "file", 
 
 export type Collection = "thoughts" | "projects" | "sessions" | "terminals" | "questions" | "results" | "layouts" | "prefs" | "devices" | "previews" | "looks" | "cards" | "glance" | "agents" | "dictations";
 
+export type ConnectionKind = "joins" | "leads-to" | "refers-to" | "kind-of";
+
 /**
  * A kind 0 frame. Unknown fields are ignored, so a newer peer may add fields
  * without bumping the version.
@@ -1124,6 +1126,8 @@ export type Input = { action: Action, question: QuestionId, };
  */
 export type Isolate = "busy" | "always" | "never";
 
+export type JoinBoard = { from: string, to: string, relation: ConnectionKind, says: string, if_rev: Rev, };
+
 /**
  * A project's workspace layout; the tree is the UI's and opaque to the core.
  */
@@ -1512,7 +1516,7 @@ export type PicturePanel = { shown: PlacedPicture, waiting: Array<ProposalId>, }
 
 export type PinAt = { at: string, says: string, words: string, file: string | null, if_rev: Rev, };
 
-export type PinBody = { "kind": "note", words: string, } | { "kind": "picture", file: string, } | { "kind": "drawing", pad: ScratchPad, width: number, } | { "kind": "line", from: string, to: string, };
+export type PinBody = { "kind": "note", words: string, } | { "kind": "picture", file: string, } | { "kind": "drawing", pad: ScratchPad, width: number, } | { "kind": "line", from: string, to: string, relation: ConnectionKind, };
 
 /**
  * Where a thought goes: a new run in a project, or a follow-up to a session.
@@ -2483,6 +2487,7 @@ export type Calls = {
   "session.plan_hook": { args: PlanHook; result: PlanHookAnswer; access: "session" };
   "plan.read": { args: ReadPlan; result: PlanPage; access: "either" };
   "plan.board_edit": { args: EditBoard; result: Revision; access: "device" };
+  "plan.join": { args: JoinBoard; result: string; access: "session" };
   "plan.pin": { args: PinAt; result: string; access: "session" };
   "plan.board_upload": { args: BoardUpload; result: string; access: "device" };
   "plan.change": { args: EditPlan; result: Revision; access: "device" };

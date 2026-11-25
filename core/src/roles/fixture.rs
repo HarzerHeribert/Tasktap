@@ -57,7 +57,7 @@ pub const REAL: &str = "TASKTAP_FIXTURE_AGENT";
 /// Set by a test: a shim takes pipes for a terminal a person types in.
 pub const TTY: &str = "TASKTAP_FIXTURE_TTY";
 
-const STEPS: [&str; 20] = [
+const STEPS: [&str; 22] = [
     "print",
     "event",
     "ask",
@@ -75,6 +75,8 @@ const STEPS: [&str; 20] = [
     "emit",
     "raw",
     "pin",
+    "join",
+    "read",
     "point",
     "plan-hook",
     "report",
@@ -161,6 +163,29 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                     Ok(()) => println!("wrote:{}", path.display()),
                     Err(e) => println!("not written:{e}"),
                 }
+            }
+            "join" | "read" => {
+                let mut cmd = std::process::Command::new(
+                    hook.as_ref()
+                        .expect("project command needs the fixture hook"),
+                );
+                cmd.args(["project", verb]);
+                if verb == "join" {
+                    let fields: Vec<_> = rest.splitn(4, ':').collect();
+                    let [from, to, kind, words] = fields[..] else {
+                        panic!("join:from:to:kind:words");
+                    };
+                    cmd.args([from, to, "--as", kind, "--says", words]);
+                } else {
+                    cmd.args(["--at", rest]);
+                }
+                let result = cmd.output().unwrap();
+                assert!(
+                    result.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&result.stderr)
+                );
+                print!("{}", String::from_utf8_lossy(&result.stdout));
             }
             "pin" => {
                 let (at, words) = rest.split_once(':').expect("pin:place:words");

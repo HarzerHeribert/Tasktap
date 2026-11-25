@@ -700,6 +700,36 @@ fn task_points_to_project_places_without_adding_a_need() {
         })
         .unwrap()
         .unwrap();
+    let token = s
+        .log()
+        .launched
+        .into_iter()
+        .find(|l| l.session == session)
+        .unwrap()
+        .token;
+    let output = Command::new(EXE)
+        .env("TASKTAP_SOCKET", s.data.0.join("core.sock"))
+        .env(
+            "TASKTAP_TOKEN",
+            serde_json::to_value(&token).unwrap().as_str().unwrap(),
+        )
+        .args([
+            "fixture-agent",
+            "--hook",
+            EXE,
+            &format!("join:Workspace:{pin}:refers-to:reads"),
+            "read:Workspace",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("Workspace refers to Harbour view: reads")
+    );
     let p = |place: &str| ProjectPointer {
         place: place.into(),
         says: "Look here.".into(),

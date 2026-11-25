@@ -229,6 +229,17 @@ pub fn calls(seen: &mut Vec<Name>) {
         Revision { rev: rev(9) },
         seen,
     );
+    example::<call::BoardJoin>(
+        JoinBoard {
+            from: part.into(),
+            to: "pin/steep".into(),
+            relation: ConnectionKind::RefersTo,
+            says: "reads".into(),
+            if_rev: rev(9),
+        },
+        "pin/reads".into(),
+        seen,
+    );
     example::<call::BoardPinAt>(
         PinAt {
             at: part.into(),

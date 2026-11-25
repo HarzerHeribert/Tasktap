@@ -1,0 +1,484 @@
+// Run once per engine, against a disposable folder and a real plan service.
+const fs = require('node:fs'),
+  os = require('node:os'),
+  path = require('node:path'),
+  assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { planService } = require('./project-surface-check.cjs'),
+  { connectPage } = require('./rebuild-loop.cjs'),
+  { serve } = require('./motion-pages.cjs');
+const { setup, story, pk, parts, note, selector } = require('./connection-story.cjs');
+const root = path.resolve(__dirname, '..'),
+  engine = process.argv.includes('--webkit') ? 'webkit' : 'chromium';
+const dest = path.join(root, 'output/rebuild/surface', engine === 'webkit' ? 'webkit' : ''),
+  evidence = path.join(root, 'output/rebuild/connection-check');
+const edge = (id, from, to, relation = 'joins', says = '', agent = null) => ({
+  key: 'pin/' + id,
+  x: 0,
+  y: 0,
+  part: null,
+  pin: { says, agent, body: { kind: 'line', from, to, relation } },
+});
+function worker() {
+  const fs = require('node:fs'),
+    { execFileSync } = require('node:child_process');
+  if (!process.argv.includes('--hook')) return console.log('fixture-agent');
+  const cli = process.argv[process.argv.indexOf('--hook') + 1];
+  const out = execFileSync(
+    cli,
+    [
+      'fixture-agent',
+      '--hook',
+      cli,
+      'join:Tea picker:Tea list:refers-to:reads',
+      'join:Tea picker:Steep timer:leads-to:starts',
+      'join:Green tea card:Tea picker:kind-of:inherits',
+      'join:Tea card:Tea picker:joins:shares the selection',
+      'read:Tea picker',
+    ],
+    { encoding: 'utf8' },
+  );
+  fs.writeFileSync('fixture-read.txt', out.slice(out.indexOf('part/tea-picker —')));
+  process.stdin.resume();
+}
+const { measure, scenarios } = require('./connection-arrangements.cjs');
+async function main() {
+  fs.mkdirSync(dest, { recursive: true });
+  fs.mkdirSync(evidence, { recursive: true });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p19-connections-')),
+    folder = path.join(tmp, 'Tea card'),
+    programs = path.join(tmp, 'bin');
+  fs.mkdirSync(folder);
+  fs.mkdirSync(programs);
+  fs.writeFileSync(
+    path.join(programs, 'fixture-agent'),
+    '#!' + process.execPath + '\n(' + worker.toString() + ')();',
+    { mode: 0o755 },
+  );
+  const core = await planService(tmp, programs),
+    server = await serve(path.join(root, 'ui/dist')),
+    browser = await require('./check-browser.cjs').launch();
+  const page = await browser.newPage({ viewport: { width: 1200, height: 760 } }),
+    ask = (expr) => page.evaluate(expr),
+    until = (expr) => page.waitForFunction(expr, undefined, { timeout: 10000 }),
+    click = (sel) => ask('document.querySelector(' + JSON.stringify(sel) + ').click()');
+  const shot = async (name) => {
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: path.join(dest, name + '.png') });
+  };
+  const controls = () =>
+    page
+      .locator('.project-board')
+      .evaluate(
+        (n) =>
+          [...n.querySelectorAll('button,[role=button]')].filter(
+            (b) => b.getClientRects().length && !b.closest('[data-edge]'),
+          ).length,
+      );
+  const press = async (key) => {
+    await page.locator('.project-board').focus();
+    await page.keyboard.press(key);
+  };
+  const results = {};
+  try {
+    await core.rpc('put', { c: 'prefs', id: 'setup_hidden', patch: true });
+    await core.rpc('put', { c: 'prefs', id: 'agent', patch: 'fixture' });
+    await core.rpc('agents.detect', { agents: ['fixture'], unchecked: false });
+    await connectPage(page, core, server.url);
+    await page.evaluate((dir) => (window.testFolder = dir), folder);
+    await click('.home-first');
+    await page.getByRole('button', { name: 'Open a folder…' }).click();
+    await page.locator('.purpose-entry').waitFor();
+    const id = await ask('__ws.ui.view'),
+      read = await setup(core.rpc, id, click, until);
+    const edit = async (put, remove = []) => {
+      const rev = (await read()).rev;
+      await core.rpc('plan.board_edit', { project_id: id, if_rev: rev, put, remove });
+      await page.waitForFunction(
+        ({ put, remove }) =>
+          put.every((i) =>
+            i.pin?.body.kind === 'line'
+              ? document.querySelector('[data-edge="' + i.key + '"]')?.getAttribute('data-kind') ===
+                i.pin.body.relation
+              : document.querySelector('[data-board-key="' + i.key + '"]')?.offsetLeft === i.x &&
+                document.querySelector('[data-board-key="' + i.key + '"]')?.offsetTop === i.y,
+          ) &&
+          remove
+            .filter((k) => !put.some((i) => i.key === k))
+            .every((k) => !document.querySelector('[data-edge="' + k + '"],[data-board-key="' + k + '"]')),
+        { put, remove },
+      );
+    };
+    const edges = async () => (await read()).board.filter((i) => i.pin?.body.kind === 'line');
+    const original = (await read()).board,
+      base = parts.map(([name]) => pk(name));
+    results.restBefore = await controls();
+    await story({ ask, until, click, shot });
+    // Undo the conversion with its original ink, then remove the drawing.
+    await press('Meta+z');
+    await page.locator('.board-thing.drawing').waitFor();
+    assert.equal((await edges()).length, 1);
+    await press('Delete');
+    await until('!document.querySelector(".board-thing.drawing")');
+    await press('Meta+z');
+    await page.locator('.board-thing.drawing').waitFor();
+    await press('Delete');
+    const first = (await edges())[0];
+    await page.locator('.board-thing.drawing').waitFor({ state: 'detached' });
+    await page.locator('[data-edge]').focus();
+    assert.equal(await ask('document.activeElement.hasAttribute("data-edge")'), true);
+    await page.keyboard.press('Enter');
+    for (const kind of ['is a kind of', 'leads to', 'joins']) {
+      await page.getByRole('button', { name: kind, exact: true }).click();
+      await until(
+        'document.querySelector("[data-edge]").getAttribute("aria-label").includes(' +
+          JSON.stringify(' ' + kind + ' ') +
+          ')',
+      );
+      await press('Meta+z');
+      await until('document.querySelector("[data-edge]").dataset.kind==="refers-to"');
+    }
+    await click('[title="Turn around"]');
+    await until('document.querySelector("[data-edge]").getAttribute("aria-label").startsWith("Tea picker")');
+    await press('Meta+z');
+    await until('document.querySelector("[data-edge]").getAttribute("aria-label").startsWith("Tea list")');
+    await page.getByLabel('Line words').fill('fetches');
+    await page.getByLabel('Line words').press('Enter');
+    await until('document.querySelector("[data-edge]").textContent==="fetches"');
+    await press('Meta+z');
+    await until('document.querySelector("[data-edge]").textContent==="reads"');
+    for (const [end, k] of [
+      ['start', base[2]],
+      ['end', note],
+    ]) {
+      const h = await page.getByLabel('Move ' + end + ' of connection').boundingBox(),
+        b = await page.locator(selector(k)).boundingBox();
+      await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 7 });
+      await page.mouse.up();
+      await page.waitForFunction(
+        ([key, text]) =>
+          document
+            .querySelector('[data-edge="' + key + '"]')
+            .getAttribute('aria-label')
+            .includes(text),
+        [first.key, k === note ? 'Use fresh water.' : 'Steep timer'],
+      );
+    }
+    await press('Escape');
+    // A gesture over empty paper cancels. A connected starting card remembers
+    // the last kind chosen on this board, including after another part was used.
+    const dragFrom = async (source, target) => {
+      const a = await source.boundingBox(),
+        b = await target.boundingBox();
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 7 });
+      await page.mouse.up();
+    };
+    await click(selector(base[2]) + ' .board-card');
+    const handle = page.locator(selector(base[2]) + ' .connection-handle.left');
+    const h = await handle.boundingBox(),
+      v = await page.locator('.project-board').boundingBox();
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(v.x + 15, v.y + 72, { steps: 6 });
+    await page.mouse.up();
+    assert.equal((await edges()).length, 1);
+    await dragFrom(handle, page.locator(selector(base[4]) + ' .board-card'));
+    await until('document.querySelectorAll("[data-edge]").length===2');
+    const remembered = (await edges()).find((e) => e.key !== first.key);
+    assert.equal(remembered.pin.body.relation, 'joins');
+    await click('.connection-keys [title="refers to"]');
+    await until('document.querySelector("[data-edge].chosen").dataset.kind==="refers-to"');
+    await click(selector(base[2]) + ' .board-card');
+    await dragFrom(handle, page.locator(selector(base[1]) + ' .board-card'));
+    await until('document.querySelectorAll("[data-edge]").length===3');
+    assert.equal((await edges()).filter((i) => i.pin.body.relation === 'refers-to').length, 3);
+    await edit(
+      [],
+      (await edges()).filter((i) => i.key !== first.key).map((i) => i.key),
+    );
+    // Attach the note through the same plan service as a drop. Drag its owner
+    // with the mouse and check the wire during the move and after persistence.
+    const beforeAttach = (await read()).board.find((i) => i.key === note);
+    await edit([{ ...beforeAttach, part: base[0] }]);
+    const signature = () => page.locator('[data-edge] > .wire').first().getAttribute('d');
+    const startPath = await signature(),
+      card = await page.locator(selector(base[0])).boundingBox();
+    const x = card.x + card.width / 2,
+      y = card.y + card.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 28, y + 17, { steps: 6 });
+    assert.notEqual(await signature(), startPath);
+    await page.mouse.up();
+    await page.waitForFunction(
+      ({ k, x }) => document.querySelector('[data-board-key="' + k + '"]').offsetLeft !== x,
+      { k: note, x: beforeAttach.x },
+    );
+    await press('Escape');
+    // Draw a single arrow with a folded head between two different parts.
+    await click('.board-add .surface-chip');
+    await page.getByRole('menuitemradio', { name: 'Add drawing' }).click();
+    const from = await page.locator(selector(base[3])).boundingBox(),
+      to = await page.locator(selector(base[4])).boundingBox();
+    const ax = from.x + from.width / 2,
+      ay = from.y + from.height / 2,
+      bx = to.x + to.width / 2,
+      by = to.y + to.height / 2;
+    await page.mouse.move(ax, ay);
+    await page.mouse.down();
+    await page.mouse.move(bx, by, { steps: 15 });
+    await page.mouse.move(bx - 15, by - 9);
+    await page.mouse.move(bx, by);
+    await page.mouse.move(bx - 15, by + 9);
+    await page.mouse.up();
+    await until('!!document.querySelector(\'[data-kind="leads-to"]\')');
+    await press('Meta+z');
+    await page.locator('.board-thing.drawing').waitFor();
+    const ink = (await read()).board.find((i) => i.pin?.body.kind === 'drawing');
+    assert.ok(ink.pin.body.pad.strokes[0].points.length >= 15);
+    await press('Delete');
+    await page.locator('.board-thing.drawing').waitFor({ state: 'detached' });
+    await press('Escape');
+    const kinds = [
+      edge('join', base[0], note),
+      edge('leads', base[1], base[2], 'leads-to', 'starts'),
+      edge('refers', base[0], base[1], 'refers-to', 'reads'),
+      edge('inherits', base[3], base[4], 'kind-of'),
+    ];
+    await edit([...original, ...kinds], [first.key]);
+    await click('.board-fit');
+    results.restAfter = await controls();
+    assert.equal(results.restBefore, results.restAfter);
+    await shot('connections-kinds-after');
+    assert.deepEqual(await page.evaluate(measure, kinds), []);
+    const camera = async (x, y, z, fraction = 0.5) =>
+      page.evaluate(
+        ({ x, y, z, fraction }) => {
+          const board = document.querySelector('.project-board'),
+            plane = document.querySelector('.board-plane'),
+            v = board.getBoundingClientRect();
+          const wheel = (dx, dy, meta) =>
+            board.dispatchEvent(
+              new WheelEvent('wheel', {
+                bubbles: true,
+                cancelable: true,
+                clientX: v.left,
+                clientY: v.top,
+                deltaX: dx,
+                deltaY: dy,
+                metaKey: meta,
+              }),
+            );
+          wheel(0, -Math.log(z / Number(plane.dataset.zoom)) / 0.009, true);
+          const m = new DOMMatrix(getComputedStyle(plane).transform);
+          wheel(m.e + x * z - v.width * fraction, m.f + y * z - v.height / 2, false);
+        },
+        { x, y, z, fraction },
+      );
+    const reopened = await browser.newPage({ viewport: { width: 1200, height: 760 } });
+    try {
+      await connectPage(reopened, core, server.url, '?project=' + id + '&tab=project');
+      await reopened.locator('[data-kind="kind-of"]').waitFor();
+      assert.equal(await reopened.locator('[data-edge]').count(), 4);
+    } finally {
+      await reopened.close();
+    }
+    const headShots = [];
+    for (const [z, suffix] of [
+      [0.5, 'out'],
+      [1, 'normal'],
+      [2, 'in'],
+    ]) {
+      await camera(410, 300, z);
+      if (z !== 1) await shot('connections-zoomed-' + suffix + '-after');
+      for (const k of kinds) {
+        const q = await page.locator('[data-edge="' + k.key + '"] .wire').evaluate((n) => {
+          const p = n.getPointAtLength(n.getTotalLength());
+          return { x: p.x, y: p.y };
+        });
+        await camera(q.x, q.y, z);
+        const clip = await page.locator('.project-board').boundingBox(),
+          file = path.join(tmp, 'head-' + suffix + k.pin.body.relation + '.png');
+        await page.screenshot({
+          path: file,
+          clip: {
+            x: Math.round(clip.x + clip.width / 2 - 55),
+            y: Math.round(clip.y + clip.height / 2 - 32),
+            width: 110,
+            height: 64,
+          },
+        });
+        headShots.push(file);
+      }
+    }
+    execFileSync('magick', [
+      'montage',
+      ...headShots,
+      '-tile',
+      '4x3',
+      '-geometry',
+      '+2+2',
+      path.join(evidence, engine + '-heads.png'),
+    ]);
+    await edit(
+      [],
+      kinds.map((i) => i.key),
+    );
+    await click('.board-fit');
+    await page.locator('.project-composer textarea').fill('Show the dependencies.');
+    await page.locator('.project-composer button[type=submit]').click();
+    await page.waitForFunction(() => document.querySelector('.xterm'), undefined, { timeout: 15000 });
+    await page.getByRole('tab', { name: 'Project', exact: true }).click();
+    await until('document.querySelectorAll("[data-caption] .amark").length===4');
+    await shot('connections-agent-after');
+    const words = fs.readFileSync(path.join(folder, 'fixture-read.txt'), 'utf8');
+    assert.match(words, /Tea picker refers to Tea list: reads/);
+    fs.writeFileSync(path.join(evidence, 'scoped-read.txt'), words);
+    let previous = await edges();
+    const tiles = [];
+    for (const [n, [name, places, pairs, custom]] of scenarios.entries()) {
+      const keys = custom ?? base;
+      const put = original.map((i, j) => {
+        const p = places[keys.indexOf(i.key)] ?? [4000 + j * 370, 2000];
+        return { ...i, x: p[0], y: p[1] };
+      });
+      const wires = pairs.map(([a, b], i) =>
+        edge('case-' + n + '-' + i, keys[a], keys[b], i % 2 ? 'refers-to' : 'leads-to'),
+      );
+      await edit(
+        [...put, ...wires],
+        previous.map((i) => i.key),
+      );
+      previous = wires;
+      const errors = await page.evaluate(measure, wires);
+      assert.deepEqual(errors, [], name);
+      const bounds = await page.evaluate(
+        (keys) => {
+          const els = keys.map((k) => document.querySelector('[data-board-key="' + k + '"]'));
+          return [
+            Math.min(...els.map((n) => n.offsetLeft)),
+            Math.min(...els.map((n) => n.offsetTop)),
+            Math.max(...els.map((n) => n.offsetLeft + n.offsetWidth)),
+            Math.max(...els.map((n) => n.offsetTop + n.offsetHeight)),
+          ];
+        },
+        keys.slice(0, places.length),
+      );
+      const [x, y, r, b] = bounds;
+      await camera((x + r) / 2, (y + b) / 2, Math.min(650 / (r - x + 40), 290 / (b - y + 40), 1.5));
+      const port = await page.locator('.project-board').boundingBox(),
+        file = path.join(tmp, 'case-' + n + '.png');
+      await page.screenshot({
+        path: file,
+        clip: {
+          x: Math.round(port.x + port.width / 2 - 330),
+          y: Math.round(port.y + port.height / 2 - 153),
+          width: 660,
+          height: 306,
+        },
+      });
+      tiles.push(file);
+    }
+    execFileSync('magick', [
+      'montage',
+      ...tiles,
+      '-tile',
+      '3x4',
+      '-geometry',
+      '396x184+2+3',
+      '-background',
+      '#201f23',
+      path.join(dest, 'connections-arrangements-after.png'),
+    ]);
+    const notes = Array.from({ length: 193 }, (_, n) => ({
+      key: 'pin/perf-' + n,
+      x: (n % 15) * 340,
+      y: 850 + Math.floor(n / 15) * 180,
+      part: null,
+      pin: { agent: null, says: 'Note ' + n, body: { kind: 'note', words: 'Board frame sample ' + n } },
+    }));
+    const many = Array.from({ length: 150 }, (_, n) =>
+      edge(
+        'perf-edge-' + n,
+        notes[n].key,
+        notes[n + 1].key,
+        ['joins', 'leads-to', 'kind-of', 'refers-to'][n % 4],
+        n % 5 === 0 ? 'reads' : '',
+        n % 15 === 0 ? 'fixture' : null,
+      ),
+    );
+    await edit(
+      [...original, ...notes],
+      previous.map((i) => i.key),
+    );
+    await click('.board-fit');
+    const measureFrames = () =>
+      page.evaluate(async () => {
+        const board = document.querySelector('.project-board'),
+          b = board.getBoundingClientRect(),
+          times = [];
+        await new Promise((resolve) => {
+          let last;
+          function tick(t) {
+            if (last) times.push(t - last);
+            last = t;
+            board.dispatchEvent(
+              new WheelEvent('wheel', {
+                bubbles: true,
+                cancelable: true,
+                deltaX: 2,
+                deltaY: times.length % 60 < 30 ? 2 : -2,
+                metaKey: times.length % 2 === 0,
+                clientX: b.x + 80,
+                clientY: b.y + 80,
+              }),
+            );
+            if (times.length < 180) requestAnimationFrame(tick);
+            else resolve();
+          }
+          requestAnimationFrame(tick);
+        });
+        const sorted = times.slice(10).sort((a, b) => a - b);
+        let changes = 0;
+        const obs = new MutationObserver((rs) => (changes += rs.length));
+        obs.observe(board, { attributes: true, subtree: true });
+        await new Promise((r) => setTimeout(r, 300));
+        obs.disconnect();
+        return {
+          things: board.querySelectorAll('[data-board-key]').length,
+          connections: board.querySelectorAll('[data-edge]').length,
+          n: sorted.length,
+          p50: sorted[85],
+          p95: sorted[161],
+          max: sorted.at(-1),
+          idle: changes,
+        };
+      });
+    results.control = await measureFrames();
+    await edit(many);
+    await click('.board-fit');
+    results.frames = await measureFrames();
+    assert.equal(results.control.connections, 0);
+    assert.equal(results.frames.idle, 0);
+    assert.equal(results.frames.things, 200);
+    assert.equal(results.frames.connections, 150);
+    fs.writeFileSync(path.join(evidence, engine + '.json'), JSON.stringify(results, null, 2) + '\n');
+    console.log(engine, results);
+  } catch (e) {
+    console.error((await page.locator('.project-page').allTextContents()).join('').slice(-900));
+    throw e;
+  } finally {
+    await browser.close();
+    await core.close();
+    await server.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

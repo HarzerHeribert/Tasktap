@@ -663,6 +663,16 @@ pub(crate) fn edit_board(cx: &mut Cx, args: EditBoard) -> Option<Control> {
         revision,
     )
 }
+pub(crate) fn join(cx: &mut Cx, args: JoinBoard) -> Option<Control> {
+    let who = author(cx);
+    write::<call::BoardJoin, _>(
+        cx,
+        None,
+        Some(args.if_rev),
+        move |p| p.join(args, who?),
+        |key, _| key,
+    )
+}
 pub(crate) fn pin_at(cx: &mut Cx, args: PinAt) -> Option<Control> {
     let who = author(cx);
     write::<call::BoardPinAt, _>(

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import type {
   BoardItem,
@@ -10,11 +10,12 @@ import type {
 import { uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
 import { BoardPinView } from './board-pin.tsx';
-import { selection, selectBoard, isLine, touchesBox } from './board-selection.ts';
-import { useBoardView, wire, type XY } from './board-view.ts';
+import { selection, selectBoard, isLine } from './board-selection.ts';
+import { useBoardView, type XY } from './board-view.ts';
 import { MenuChip } from './form.tsx';
 import { openPad } from './model.ts';
-import { blankPad } from './pad-store.ts';
+import { drawing, inkKind, useBoardHistory, useConnectionEdit } from './connection-edit.ts';
+import { Connections, ConnectionKeys, Ends, Handles, connectionLayout, edgesInBox } from './connections.tsx';
 import { facesFor, PartFace } from './part-face.tsx';
 import { planFor } from './plan-reader.ts';
 import { uploadBoardFile } from './board-file.ts';
@@ -28,7 +29,7 @@ const newPin = (body: PinBody, says: string, p: XY, part: string | null): BoardI
   pin: { says, body, agent: null },
 });
 type Drag = {
-  mode: 'pan' | 'move' | 'box' | 'link' | 'ink';
+  mode: 'pan' | 'move' | 'box' | 'ink';
   start: XY;
   here: XY;
   key: string;
@@ -78,7 +79,9 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
   const [preview, move] = useState<{ drag: Drag; dx: number; dy: number }>();
   const file = useRef<HTMLInputElement>(null),
     editing = useRef<HTMLTextAreaElement>(null);
-  const history = useRef<BoardItem[][]>([]);
+  const history = useBoardHistory(project, select);
+  const connections = useConnectionEdit(page, select, history, say);
+  const selectedLine = selected.length === 1 ? lines.find((i) => i.key === selected[0]) : undefined;
   const busy = useRef(false);
   const nudges = useRef(Promise.resolve());
   const [sizes, measure] = useState<Record<string, XY>>({});
@@ -169,26 +172,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
       setInk(null);
       return;
     }
-    const pts = ink.flatMap((s) => s.points);
-    const x = Math.min(...pts.map((p) => p[0])) - 6,
-      y = Math.min(...pts.map((p) => p[1])) - 6;
-    const w = Math.max(...pts.map((p) => p[0])) - x + 6,
-      h = Math.max(...pts.map((p) => p[1])) - y + 6;
-    const width = Math.max(20, w, h * 1.6),
-      scale = 640 / width;
-    const pad = {
-      ...blankPad('Hand drawing'),
-      part: selPart ?? '',
-      names: [...colors],
-      strokes: ink.map((s) => ({
-        ...s,
-        points: s.points.map(([px, py]): [number, number] => [
-          Math.round((px - x) * scale),
-          Math.round((py - y) * scale),
-        ]),
-      })),
-    };
-    create(newPin({ kind: 'drawing', pad, width: Math.ceil(width) }, pad.caption, { x, y }, selPart));
+    create(drawing(ink, selPart));
     setInk(null);
   };
   const moving = (keys: string[]) =>
@@ -207,18 +191,12 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
         [],
         removed.map((i) => i.key),
       );
-      history.current.push(removed);
+      history.remember(
+        removed,
+        [],
+        removed.map((i) => i.key),
+      );
       select(selected.filter((k) => !removed.some((i) => i.key === k)));
-    });
-  const undo = () =>
-    attempt(async () => {
-      const last = history.current.at(-1);
-      if (!last) return;
-      // Rebase an undo across unrelated changes, preserving any newer pin with the same key.
-      if (last.some((i) => byKey.has(i.key))) throw Error('A removed pin already exists.');
-      await write(last, [], page.rev);
-      history.current.pop();
-      select(last.map((i) => i.key));
     });
   const open = (key: string) => {
     const i = byKey.get(key);
@@ -232,16 +210,20 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
         fresh: false,
       });
   };
-  const anchor = (i: BoardItem) => {
-    const p = pos(i),
-      s = size(i.key);
-    return { x: p.x + s.x / 2, y: p.y + s.y / 2 };
-  };
   const box = (i: BoardItem) => {
     const p = pos(i),
       s = size(i.key);
     return { x: p.x, y: p.y, w: s.x, h: s.y };
   };
+  const boxes = useMemo(() => new Map(items.map((i) => [i.key, box(i)])), [page.board, sizes, preview]);
+  const paths = useMemo(
+    () => connectionLayout(new Map(boxes), lines, connections, plane.current),
+    [boxes, connections.drag],
+  );
+  const names = new Map([
+    ...ordered.map((e) => [e.key, e.name] as const),
+    ...pins.map((i) => [i.key, i.pin!.says] as const),
+  ]);
   const runKey = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
     if (target.closest('input,textarea,[contenteditable=true],.xterm,.capture,.sheet,[popover]:popover-open'))
@@ -253,12 +235,14 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
         !target.closest('.pane:has(.project-board)'))
     )
       return;
+    if (target.closest('.connection-keys') && e.key !== 'Escape' && !e.metaKey && !e.ctrlKey) return;
     if (e.code === 'Space') {
       space.current = true;
       e.preventDefault();
       return;
     }
     if (e.key === 'Escape') {
+      connections.cancel();
       setInk(null);
       setEdit(undefined);
       select([]);
@@ -276,12 +260,13 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
-      undo();
+      connections.undo();
       return;
     }
     if (['Delete', 'Backspace'].includes(e.key)) {
       e.preventDefault();
-      erase();
+      if (selectedLine) connections.erase(selectedLine.key);
+      else erase();
       return;
     }
     const deltas: Record<string, XY> = {
@@ -370,21 +355,13 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
       e.altKey ||
       e.button !== 0 ||
       (e.target as Element).closest(
-        'textarea,input,.board-actions button:not(.link-handle),.board-add,.board-fit,.board-ink-tools,.board-feedback',
+        'textarea,input,.board-actions button,.board-add,.board-fit,.board-ink-tools,.board-feedback',
       )
     )
       return;
     const key = (e.target as Element).closest<HTMLElement>('[data-board-key],[data-edge]')?.dataset;
     const id = key?.boardKey ?? key?.edge ?? '';
-    const mode = space.current
-      ? 'pan'
-      : ink !== null
-        ? 'ink'
-        : (e.target as Element).closest('.link-handle')
-          ? 'link'
-          : id
-            ? 'move'
-            : 'box';
+    const mode = space.current ? 'pan' : ink !== null ? 'ink' : id ? 'move' : 'box';
     const start = local(e.clientX, e.clientY);
     let keys = selected;
     if (mode === 'move') {
@@ -413,6 +390,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
   const motion = (e: TargetedPointerEvent<HTMLDivElement>) => {
     const here = local(e.clientX, e.clientY);
     last.current = world(here);
+    if (connections.active.current && connections.track(e, last.current, hit(e.clientX, e.clientY))) return;
     const d = drag.current;
     if (!d) return;
     const dx = here.x - d.start.x,
@@ -438,6 +416,11 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
     d.here = here;
   };
   const release = (e: TargetedPointerEvent<HTMLDivElement>) => {
+    if (
+      connections.active.current &&
+      connections.track(e, world(local(e.clientX, e.clientY)), hit(e.clientX, e.clientY), true)
+    )
+      return;
     const d = drag.current;
     drag.current = null;
     move(undefined);
@@ -462,9 +445,19 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
       );
     } else if (d.mode === 'move' && !d.shifted) {
       select([d.key]);
-    } else if (d.mode === 'link') {
-      const to = hit(e.clientX, e.clientY, false, d.key);
-      if (to && to !== d.key) create(newPin({ kind: 'line', from: d.key, to }, '', { x: 0, y: 0 }, null));
+    } else if (d.mode === 'ink' && ink?.length) {
+      const to = hit(e.clientX, e.clientY);
+      if (d.key && to && d.key !== to && byKey.has(d.key)) {
+        const p = world(local(e.clientX, e.clientY)),
+          last = ink.at(-1)!;
+        const stroke = { ...last, points: [...last.points, [p.x, p.y] as [number, number]] };
+        connections.make(d.key, to, inkKind(stroke), d.rev, drawing([stroke], selPart), () => {
+          setInk((current) => {
+            const rest = current?.filter((s) => s !== last);
+            return rest?.length ? rest : null;
+          });
+        });
+      }
     } else if (d.mode === 'box' && d.moved) {
       const a = world(d.start),
         b = world(d.here);
@@ -477,14 +470,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
           i.y + s.y >= Math.min(a.y, b.y)
         );
       });
-      const edges = lines.filter((i) => {
-        const body = i.pin!.body;
-        if (body.kind !== 'line') return false;
-        const from = byKey.get(body.from),
-          to = byKey.get(body.to);
-        return from && to && touchesBox(anchor(from), anchor(to), a, b);
-      });
-      select([...(d.shifted ? d.initial : []), ...[...touched, ...edges].map((i) => i.key)]);
+      select([...(d.shifted ? d.initial : []), ...touched.map((i) => i.key), ...edgesInBox(paths, a, b)]);
     }
   };
   const boardItems = edit?.fresh ? [...items, edit.item] : items;
@@ -510,6 +496,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
       onPointerUp={release}
       onPointerCancel={() => {
         drag.current = null;
+        connections.cancel();
         move(undefined);
       }}
       onPointerLeave={() => {
@@ -567,6 +554,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
               data-board-key={i.key}
               data-element={e?.key}
               data-owned-by={i.part ?? undefined}
+              data-connect-target={connections.drag?.target === i.key || undefined}
               class={'board-thing ' + (body?.kind ?? e?.body.kind) + (chosen ? ' selected' : '')}
               style={{
                 left: p.x + 'px',
@@ -639,6 +627,9 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
                   }}
                 />
               )}
+              {chosen && selected.length === 1 && !edit && ink === null && (
+                <Handles id={i.key} box={box(i)} edit={connections} />
+              )}
               {i.key === groupHost && selectedPins.length > 0 && !edit && ink === null && (
                 <div class="board-actions">
                   <button type="button" class="btn" onClick={erase}>
@@ -683,55 +674,21 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
                         Project details
                       </button>
                     )}
-                  <button class="btn link-handle" aria-label="Drag to connect" title="Drag to connect">
-                    ↗
-                  </button>
                 </div>
               )}
             </div>
           );
         })}
-        <svg class="board-wires" aria-label="Connections">
-          {lines.map((i) => {
-            const body = i.pin!.body;
-            if (body.kind !== 'line') return null;
-            const from = byKey.get(body.from),
-              to = byKey.get(body.to);
-            if (!from || !to) return null;
-            const w = wire(box(from), box(to));
-            return (
-              <g
-                key={i.key}
-                data-edge={i.key}
-                tabIndex={0}
-                role="button"
-                aria-label={i.pin!.says || 'Connection'}
-                class={selected.includes(i.key) ? 'chosen' : undefined}
-                onKeyDown={boardButton(i.key)}
-                onClick={(e) => select(e.shiftKey ? [...selected, i.key] : [i.key])}
-              >
-                <path d={w.d} class="wire" />
-                <circle cx={w.from.x} cy={w.from.y} r="2.5" class="wire-end" />
-                <circle cx={w.to.x} cy={w.to.y} r="2.5" class="wire-end" />
-                <path d={w.d} class="wire-hit" />
-                {i.pin!.says && (
-                  <text x={w.mid.x} y={w.mid.y}>
-                    {i.pin!.says}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-          {preview?.drag.mode === 'link' &&
-            (() => {
-              const here = world(preview.drag.here);
-              const w = wire(box(byKey.get(preview.drag.key)!), { x: here.x, y: here.y, w: 0, h: 0 }, 0);
-              return (
-                <g class="chosen">
-                  <path d={w.d} class="wire" />
-                </g>
-              );
-            })()}
+        <Connections
+          lines={lines}
+          paths={paths}
+          boxes={boxes}
+          names={names}
+          selected={selected}
+          select={select}
+          edit={connections}
+          moving={preview?.drag.mode === 'move'}
+        >
           {ink?.map((s, i) => (
             <path
               key={i}
@@ -743,7 +700,10 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
               stroke-linejoin="round"
             />
           ))}
-        </svg>
+        </Connections>
+        {selectedLine && ink === null && (
+          <Ends item={selectedLine} r={paths.get(selectedLine.key)} edit={connections} />
+        )}
       </div>
       {preview?.drag.mode === 'box' && (
         <div
@@ -756,24 +716,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
           }}
         />
       )}
-      {selected.length === 1 && byKey.get(selected[0]!)?.pin?.body.kind === 'line' && (
-        <div class="board-feedback">
-          <input
-            aria-label="Line words"
-            key={String(selected[0]) + page.rev}
-            defaultValue={byKey.get(selected[0]!)!.pin!.says}
-            placeholder="Line words"
-            onBlur={(e) => {
-              const i = byKey.get(selected[0]!)!,
-                says = e.currentTarget.value;
-              if (says !== i.pin!.says) attempt(() => write([{ ...i, pin: { ...i.pin!, says } }]));
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
-          />
-        </div>
-      )}
+      {selectedLine && ink === null && <ConnectionKeys item={selectedLine} edit={connections} />}
       {ink !== null && (
         <div class="board-ink-tools">
           <MenuChip

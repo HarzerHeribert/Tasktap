@@ -122,8 +122,10 @@ async function boardStory(ask, until, part, native, capture) {
   const from = await readBox('.board-thing.note'),
     to = await readBox(p);
   await choose('drawing');
-  const a = { x: from.x - 32, y: from.y - 21 },
-    b = { x: to.x - 32, y: to.y + 17 };
+  // Start on the paper so this remains a hand drawing.
+  const a = { x: from.x - 32, y: from.y - 21 };
+  while (await evalPage(p=>!!document.elementFromPoint(p.x,p.y)?.closest("[data-board-key]"),a)) a.x -= 6;
+  const b = { x: to.x - 32, y: to.y + 17 };
   await pointer('pointerdown', a.x, a.y);
   for (const [dx, dy] of [
     [0.2, 0.24],
@@ -198,10 +200,15 @@ async function boardStory(ask, until, part, native, capture) {
   await pause(650);
   await click('.board-fit');
   await capture?.();
+  await evalPage(()=>document.querySelector('.project-board').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
   for (const [i, sel] of [p, '.board-thing.note', '.board-thing.picture'].entries()) {
     const box = await evalPage((sel) => {
       const r = document.querySelector(sel).getBoundingClientRect();
-      return { x: r.left + Math.min(22, r.width / 3), y: r.top + Math.min(20, r.height / 3) };
+      for(const dy of [0.25,0.5,0.75]) for(const dx of [0.25,0.6,0.85]){
+        const x=r.left+r.width*dx,y=r.top+r.height*dy;
+        if(document.elementFromPoint(x,y)?.closest(sel)) return {x,y};
+      }
+      throw Error('No exposed point on '+sel);
     }, sel);
     await pointer('pointerdown', box.x, box.y, i > 0);
     await pointer('pointerup', box.x, box.y, i > 0);

@@ -346,13 +346,14 @@ elif [ "$(js workspace "String(document.hidden)")" = true ]; then
 else
   fail "Home's light draws" "$(js workspace "[document.hidden, __motion.stats.frames, !!document.querySelector('.light .motion'), document.querySelector('.light .motion')?.hasAttribute('data-small')].join(' ')")"
 fi
-# Allow the initial paint and the window's resize to settle before measuring rest.
+# Closing Welcome can start a focus pulse. The renderer finishes that pulse in 7.2 seconds
+# (BEAT * PULSE in motion/engine.ts). Then require two full seconds with no drawing.
 until_has workspace "eval String(document.querySelector('.light')?.dataset.moves === 'false')" 5 "true" >/dev/null
 stable=false
-for _ in 1 2 3; do
+for _ in 1 2 3 4 5 6; do
   frames=$(js workspace "__motion.stats.frames")
   sleep 2
-  if [ "$(js workspace "__motion.stats.frames")" = "$frames" ]; then stable=true; break; fi
+  if [ -n "$frames" ] && [ "$(js workspace "__motion.stats.frames")" = "$frames" ]; then stable=true; break; fi
 done
 [ "$stable" = true ] && [ "$(js notch "document.querySelectorAll('canvas').length")" = 0 ] \
   && [ "$(js workspace "document.querySelector('.light')?.dataset.moves")" = false ] \

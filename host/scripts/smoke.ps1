@@ -138,6 +138,13 @@ function Has($expr, $want, $seconds = 10, $page = 'workspace') {
 # element (the strip's and a sheet's keys act on what has the keyboard); a field of the thought with these words.
 function Text($selector) { "(document.querySelector('$selector')?.innerText ?? '')" }
 function Line($line) { $null = Js "(__ws.type('$line'), 1)"; Start-Sleep -Milliseconds 400 }
+# A long project brief can scroll the first banner out of ConPTY's buffer. Wait for the task at
+# the end of the brief, then ask the fixture for a reply that differs from its echoed input.
+function FixtureReady($task) {
+    if (-not (Has '__ws.text()' $task 10)) { return $false }
+    Line 'env:TASKTAP_PASSIVE'
+    Has '__ws.text()' 'TASKTAP_PASSIVE=' 10
+}
 function Press($selector, $key, $control = 'false') { $null = Js "(t => (t?.focus(), t?.dispatchEvent(new KeyboardEvent('keydown', { key: '$key', bubbles: true, cancelable: true, ctrlKey: $control })), !!t))(document.querySelector('$selector'))" }
 function Thought($words, $field) { "String([...__ws.records.thoughts.values()].find(t => t.text === '$words')?.$field)" }
 function Call($name, $json) { Send "call $name $json"; $null = Until "`"event`":`"reply`",`"name`":`"$name`"" 5 }
@@ -246,9 +253,9 @@ try {
             $pop = "document.querySelector('.plan-tab button.x')"
             $null = Js "($pop.click(), 1)"
             $planWindow = "ws-plan-$project"
-            if (Has "!!document.querySelector('.project-page')" 'true' 12 $planWindow) {
+            if (Has "String(!!document.querySelector('.project-page'))" 'true' 12 $planWindow) {
                 Send "eval $planWindow __ws.call('host.window',{do:'close'})"
-                if (Has "!!document.querySelector('.tab[data-id=project]') && document.activeElement === __ws.engines.get('$terminal').term.textarea" 'true' 12) {
+                if (Has "String(!!document.querySelector('.tab[data-id=project]') && document.activeElement === __ws.engines.get('$terminal')?.term.textarea)" 'true' 12) {
                     Line 'set /a 11*7'
                     if (Has "(__ws.text().match(/^77/m) ?? ['no'])[0]" '77' 6) { Pass 'Project folds back from its own window and the same terminal accepts typing' } else { Fail 'typing after folding Project' $last }
                 } else { Fail 'folded Project and terminal focus' $last }
@@ -287,7 +294,7 @@ try {
         if (Has (Thought 'Hello from the smoke' 'phase') 'working' 20) { Pass 'a thought typed on Home starts in its selected project' } else { Fail 'a thought typed on Home starts in its project' "its phase: $last; the field: $(Js "$field.value" 2); under it: $(Js (Text '.home .cap-said') 2)" }
         $session = Js "[...__ws.records.thoughts.values()].find(t => t.text === 'Hello from the smoke')?.session_id ?? ''" 2
         $null = Has "String(__ws.focusSession('$session'))" 'true' 10
-        if (Has '__ws.text()' 'fixture-agent' 10) { Pass 'the fixture agent runs in a terminal of the workspace, which shows it' } else { Fail 'the agent''s terminal shows' (Js '__ws.text()' 2) }
+        if (FixtureReady 'Hello from the smoke') { Pass 'the fixture agent runs in a terminal of the workspace, which shows its reply' } else { Fail 'the agent''s terminal shows' (Js '__ws.text()' 2) }
         # The fixture agent, like Claude Code in a folder it does not trust yet, asks in its terminal first.
         Line 'print:Do you trust the files in this folder?'
         if (Has (Text '.strip') 'asks in its terminal' 10) { Pass 'a folder-trust prompt in a starting agent''s terminal shows in its pane''s strip' } else { Fail 'the trust prompt shows in its pane' $last }
@@ -321,7 +328,7 @@ try {
         if (-not (Has (Thought 'Write a scratch file' 'phase') 'working' 20)) { Fail 'the second run starts' $last }
         $session = Js "[...__ws.records.thoughts.values()].find(t => t.text === 'Write a scratch file')?.session_id ?? ''" 2
         $null = Has "String(__ws.focusSession('$session'))" 'true' 10
-        if (-not (Has '__ws.text()' 'fixture-agent' 10)) { Fail 'the second run''s agent shows' }
+        if (-not (FixtureReady 'Write a scratch file')) { Fail 'the second run''s agent shows' (Js '__ws.text()' 2) }
         Line 'event:ready'
         Line 'event:turn_started'
         Line 'write:dropped.txt:bye'

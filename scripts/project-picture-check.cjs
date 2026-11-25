@@ -264,7 +264,7 @@ async function main() {
       localStorage.setItem(key, JSON.stringify({ project: id, intent: { draft: 'Caption from the notch.', current: null } }));
     }, { key, id });
     await page.waitForFunction(() => [...document.querySelectorAll('.scratch-pad input')].some(f => f.value === 'Caption from the notch.'));
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.locator('.sheet').getByRole('button', { name: /Close/ }).click();
     await notch.close();
     await page.evaluate((t) => __ws.focusSession(t), terminal);
     await page.waitForFunction(() => document.activeElement?.closest('.xterm'));

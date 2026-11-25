@@ -460,7 +460,7 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
             </button>
             <AgentControl session={session} />
             {weights && <WeightControl session={session} />}
-            {serves('picture.draw') && <button type="button" class="cap-draw" title="Draw" onClick={() => draw(folder(w), hooks)}>Draw</button>}
+            {(!core.in || serves('picture.draw')) && <button type="button" class="cap-draw" data-starting={!core.in || undefined} disabled={!core.in} title="Draw" onClick={() => draw(folder(w), hooks)}>Draw</button>}
             <button type="button" class="mic" data-off={(core.in && !service) || undefined} aria-label="Talk"
               title={!core.in ? undefined : service ? `Hold to talk, or hold ${keyName(talkKey())}. A click keeps it on until the next` : 'Voice needs setting up first'}
               onPointerDown={(e) => control.down(e, area.current)} onClick={(e) => control.key(e, area.current)}>

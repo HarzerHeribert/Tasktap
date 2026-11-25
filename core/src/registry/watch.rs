@@ -76,7 +76,7 @@ impl Registry {
         }
         Ok(())
     }
-    pub(super) fn signal(&mut self, id: ProjectId) {
+    pub(crate) fn signal(&mut self, id: ProjectId) {
         if let Some(w) = self.watches.get_mut(&id) {
             w.generation += 1;
             for (link, call) in w.waiting.drain(..) {
@@ -119,13 +119,11 @@ pub(crate) fn watch(cx: &mut Cx, a: WatchCode) -> Option<Control> {
                         !matches!(e.kind, notify::EventKind::Access(_))
                             && e.paths.iter().any(|path| {
                                 relative(&folder, path).is_some_and(|p| {
-                                    p == FILE
+                                    p.starts_with(".tasktap/project/")
+                                        || p == ".tasktap/project"
                                         || p.ends_with(".gitignore")
                                         || p.ends_with(".git/index")
-                                        || (!inventory::reserved(&p)
-                                            && !p
-                                                .split('/')
-                                                .any(|x| matches!(x, "target" | "node_modules")))
+                                        || !inventory::reserved(&p)
                                 })
                             })
                     }) {

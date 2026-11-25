@@ -65,3 +65,11 @@
 .plan-tab-icon{width:16px;display:inline-grid;place-items:center}
 .part-card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}
 .part-card>span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+
+.registry-path{overflow-wrap:anywhere;text-align:left}
+.registry-source pre{max-height:22rem;overflow:auto;background:var(--raised);padding:var(--sp2)}
+
+.registry-columns{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr);gap:var(--sp3);align-items:center;min-height:var(--sp6);font:var(--f-small)}
+.registry-head{font:var(--f-section);color:var(--fg2)}
+.registry-path{font:var(--f-num);justify-self:start}
+.registry-source pre{font:var(--f-code)}

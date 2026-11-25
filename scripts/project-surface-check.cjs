@@ -341,4 +341,5 @@ async function nativeWindows() {
     console.log('Native host passed: opened folder, switched to the last terminal from the detached Project window, folded it back with terminal focus, took a reworded terminal proposal and reopened its agreement, created folder opened on Project.');
   } finally { await app.quit(); }
 }
-(process.argv.includes('--native') ? nativeWindows() : main()).catch((e) => { console.error(e); process.exitCode = 1; });
+module.exports = { planService };
+if (require.main === module) (process.argv.includes('--native') ? nativeWindows() : main()).catch((e) => { console.error(e); process.exitCode = 1; });

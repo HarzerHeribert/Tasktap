@@ -8,6 +8,7 @@ import { Glyph, I } from '../ui.tsx';
 import { Ask } from '../question.tsx';
 import { PackageFields, parentOf, Part, Pictures } from './part.tsx';
 import { editKey, newKey, planFor, write } from './plan-reader.ts';
+import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
 import './project.css';
 
 type Power = 'Change' | 'Point' | 'Decide' | 'Try';
@@ -34,6 +35,7 @@ function Group({ name, count, children, action }: { name: string; count?: number
 export function ProjectPage({ project }: { project: string }) {
   const reader = planFor(project);
   const page = reader.page;
+  const registry = useRegistry(project, !!page);
   const [partKey, openPart] = useState('');
   const [look, openLook] = useState(false);
   const [selected, select] = useState('');
@@ -160,15 +162,17 @@ export function ProjectPage({ project }: { project: string }) {
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
   }}><article>
     {issue && <p role="alert">{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</p>}
-    {part ? <Part key={part.key} part={part} page={page} back={back} row={row} proposal={proposal} add={add} /> : look ? <>
+    {part ? <Part key={part.key} part={part} page={page} registry={registry} back={back} row={row} proposal={proposal} add={add} /> : look ? <>
       <button type="button" class="btn" onClick={back}>‹ Project</button><h1>Look</h1>{looks.map(row)}{add({ kind: 'look', at: null, tokens: null })}
     </> : <>
       <Group name="Purpose">{of('purpose').map(row)}{!of('purpose').length && add({ kind: 'purpose' })}{proposals('purpose').map(proposal)}</Group>
       <Group name="Parts" count={of('part').length} action={add({ kind: 'part' })}><div class="plan-parts">
         {of('part').map((e) => <button type="button" key={e.key} data-part={e.key} class={'part-card' + (reader.changing.has(e.key) ? ' changing' : '')} onClick={() => { openPart(e.key); select(''); edit(null); }}>
-          <strong>{e.name}</strong>{page.items.find((i) => i.element.key === e.key)?.agreement === 'changed' && <span class="plan-status">Agreement changed</span>}<span>{e.text}</span></button>)}{proposals('part').map(proposal)}</div></Group>
+          <strong>{e.name}</strong>{ownedBy(registry.entries, page, e.key).some(r => r.ownership.kind === 'changed_outside') && <span class="plan-status">Changed outside Tasktap</span>}{page.items.find((i) => i.element.key === e.key)?.agreement === 'changed' && <span class="plan-status">Agreement changed</span>}<span>{e.text}</span></button>)}{proposals('part').map(proposal)}</div></Group>
       <Group name="Look"><button type="button" class="plan-look" onClick={() => openLook(true)}><I n="view" /><strong>{looks.map((e) => e.name).join(', ') || 'Project look'}</strong><I n="chev" /></button>{proposals('look').map(proposal)}</Group>
       <Group name="Open questions" count={of('question').length} action={add({ kind: 'question', at: 'purpose', answers: [] })}>{of('question').map(row)}{proposals('question').map(proposal)}</Group>
+      <RegistryRows page={page} registry={registry} />
+      <RegistryRows page={page} registry={registry} changes />
       <Group name="Decided" count={of('decision').length} action={add({ kind: 'decision', at: null })}>{of('decision').map(row)}{proposals('decision').map(proposal)}</Group>
     </>}
     {editor && <form ref={editorForm} class="plan-editor" onSubmit={(e) => { e.preventDefault(); void save(editor); }}>

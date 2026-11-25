@@ -174,9 +174,11 @@
 .project-composer{container:workspace-composer/inline-size}
 .project-composer .key:disabled{display:none}
 @container workspace-composer (min-width:660px){
-  .project-composer .capture.raised .cap:has(.cap-to){grid-template-columns:minmax(100px,1fr) auto;padding:var(--sp1) var(--sp2);border-radius:var(--r3)}
+  .project-composer .capture.raised .cap:has(.cap-to){grid-template-columns:minmax(140px,1fr) minmax(0,auto);padding:var(--sp1) var(--sp2);border-radius:var(--r3)}
   .project-composer .capture.raised .cap:has(.cap-to) textarea{grid-column:1;font:var(--f-label);letter-spacing:normal;align-self:center;padding:var(--sp2);max-height:6em}
   .project-composer .capture.raised .cap:has(.cap-to) .cap-row{grid-column:2;grid-row:1}
+  /* The empty field's line stays one line: the row gives up its key hints before the line is cut (capture.tsx `room`). */
+  .project-composer .capture.raised .cap:has(.cap-to) textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 
 .part-card{padding:0;gap:0;overflow:hidden}

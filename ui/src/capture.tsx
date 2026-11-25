@@ -32,7 +32,7 @@ const dictating = () => talk.asking || [...records.dictations.values()].some((x)
 /** Whether the line rolls in field `el` (the one with the keyboard, by default) now: never before the core has
  *  answered (the person's effects are not known yet), nor while the page is not shown (a display asleep). */
 export const rollsHere = (el = document.activeElement) =>
-  core.in && el instanceof HTMLTextAreaElement && el.id === 'capture-input'
+  core.in && el instanceof HTMLTextAreaElement && el.id === 'capture-input' && el.hasAttribute('data-lines')
   && rolls({ empty: !cap.draft, held: document.activeElement === el, front: inFront(), shown: document.visibilityState === 'visible', dictating: dictating(), composing, effects: effectsOf(pref('motion_ambient')) });
 
 // “Routing”: the field, its project and the agent chosen for this one thought.
@@ -316,7 +316,8 @@ function Failed({ d }: { d: Dictation }) {
   );
 }
 
-export function Capture({ raised = false, asks = false, weights = false, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean }) {
+/** `line`: the one line the empty field shows where the Composer is a project's (it does not roll there). */
+export function Capture({ raised = false, asks = false, weights = false, line, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean; line?: string }) {
   // The Composer that owns the microphone opens its voice settings.
   useEffect(() => {
     if (talk.said === 'service' && hooks.speech) {
@@ -424,7 +425,7 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
       }}>
       <div class="cap" onPointerDown={(e) => e.target === e.currentTarget && (e.preventDefault(), focus('#capture-input'))}>
         {!raised && (hearing && d?.phase === 'recording' ? <Level size={28} l={d.level / 100} /> : <Brand size={28} live={cap.sending > 0} />)}
-        <textarea id="capture-input" ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" placeholder={said ? hears(d) : invite.line} data-lines={said ? undefined : ''}
+        <textarea id="capture-input" ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" placeholder={said ? hears(d) : line ?? invite.line} data-lines={said || line ? undefined : ''}
           value={cap.draft}
           onFocus={sync} onBlur={sync}
           onCompositionStart={() => ((composing = true), sync())} onCompositionEnd={() => ((composing = false), sync())}

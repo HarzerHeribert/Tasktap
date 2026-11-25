@@ -357,7 +357,7 @@ function App() {
       <main class="main">
         <Bar project={project} />
         {project && drawWindow ? <Draw project={project} /> : project && planWindow ? <ProjectPage key={project} project={project} /> : project ? <Deck key={project} project={project} /> : ui.view === 'earlier' ? <Earlier /> : welcome.on ? <Welcome /> : <Home />}
-        {project && !drawWindow && !ui.sheet && <div class="project-composer"><Capture raised weights
+        {project && !drawWindow && !ui.sheet && <div class="project-composer"><Capture raised weights line="Hand off a task"
           draw={openPad}
           agents={() => open({kind:'settings',at:'agents'})} speech={() => open({kind:'settings',at:'voice'})} /></div>}
       </main>

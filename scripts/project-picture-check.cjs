@@ -384,7 +384,9 @@ async function main() {
     const prompt = await page.evaluate(() => __fake.sent.text);
     assert.match(prompt, /first numbered point ask what the violet component means/);
     const schema = /<metadata id="tasktap-points">(\[.*?\])<\/metadata>/.exec(prompt);
-    assert.equal(JSON.parse(schema[1])[0].kind, 'Misread');
+    const example = JSON.parse(schema[1])[0];
+    assert.equal(example.kind, 'Misread');
+    assert.match(example.question, /violet component/);
     assert.match(prompt, /new file in the root of your working copy/);
     assert.match(prompt, /tasktap project show <your-new-file.svg>/);
     const sketch = /scratch at (\S+) on/.exec(prompt)[1];

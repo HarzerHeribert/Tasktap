@@ -155,6 +155,15 @@ function Scratch({ project, intent }: { project: string; intent: DrawIntent }) {
       }
       if (send) {
         const unnamed = used.filter((i) => !names[i]?.trim()).map(component);
+        // “The picture panel”: the format example points at the first unnamed
+        // colour in this scratch, so copying the example still asks about that component.
+        const anchor = strokes.find(s => component(s.color) === unnamed[0])?.points[0];
+        const pointExample = {
+          kind: 'Misread', x: anchor ? Math.round(anchor[0] / 6.4) : 50,
+          y: anchor ? Math.round(anchor[1] / 4) : 50,
+          question: unnamed.length ? 'What does the ' + unnamed[0] + ' component mean?' : 'Which label belongs here?',
+          answers: [],
+        };
         const text = [
           'Draw back the scratch at ' + sketch.picture.file + ' on ' + sketch.at + '. ' + sketch.picture.sentence,
           'Original scratch file: ' + JSON.stringify(assetPath(project, sketch.picture.file)),
@@ -162,7 +171,7 @@ function Scratch({ project, intent }: { project: string; intent: DrawIntent }) {
           unnamed.length ? 'Make the first numbered point ask what the ' + unnamed.join(', ') + ' component means.' : '',
           'Write the clean SVG to a new file in the root of your working copy. The original scratch and .tasktap/project are read-only for agents.',
           'Run tasktap project show <your-new-file.svg> --at ' + sketch.at + ' --says "<what the drawing shows>" to post the drawing beside this terminal.',
-          'Example of the required SVG markup: <metadata id="tasktap-points">[{"kind":"Misread","x":50,"y":50,"question":"What does this component mean?","answers":[]}]</metadata>. Place the point on the actual component and use its colour in the question.',
+          'Example of the required SVG markup: <metadata id="tasktap-points">' + JSON.stringify([pointExample]) + '</metadata>. Place each point on its component in the new drawing.',
           'Use <metadata id="tasktap-points"> inside the SVG, with a JSON array of numbered points as its text. Each point has kind ("Misread", "Made up" or "Left out"), x and y as percentages of the drawing, question, and answers (an array of choices, or [] for free text). Wait for agreement.',
         ]
           .filter(Boolean)

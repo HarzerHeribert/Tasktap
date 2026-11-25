@@ -1,101 +1,22 @@
 // Capture only this Review window. Its core, project, terminals and frames belong to app.tmp.
 const fs = require('node:fs'),
   path = require('node:path'),
-  os = require('node:os'),
-  crypto = require('node:crypto');
+  os = require('node:os');
 const { execFile } = require('node:child_process'),
   run = require('node:util').promisify(execFile);
 const assert = require('node:assert/strict');
-const { launch, screens, root } = require('./app-driver.cjs');
+const { launch, root } = require('./app-driver.cjs');
 const { story, setup, sleep } = require('./connection-story.cjs');
 const dest = path.join(root, 'output/rebuild'),
   evidence = path.join(dest, 'connection-check');
+const measureOnly = process.argv.includes('--measure-only');
+const arrangements = process.argv.includes('--arrangements');
 const signed = process.argv.includes('--signed-in'),
   take = Number(process.argv.find((s) => /^--take=/.test(s))?.slice(7) ?? 1);
 const text = 'Show on the board how the parts depend on each other';
-function checksums(when) {
-  const files = fs
-    .readFileSync(path.join(dest, 'first-run-check/package-17-before.sha256'), 'utf8')
-    .trim()
-    .split('\n')
-    .map((l) => l.slice(65));
-  const lines = files.map((name) => {
-    const file = path.join(os.homedir(), name);
-    return (
-      (fs.existsSync(file)
-        ? crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
-        : 'missing') +
-      ' ' +
-      name
-    );
-  });
-  fs.writeFileSync(path.join(evidence, 'take-' + take + '-' + when + '.sha256'), lines.join('\n') + '\n');
-}
-async function recording(window, tmp) {
-  let stopping = false;
-  const frames = [];
-  const capture = (async () => {
-    while (!stopping) {
-      const file = String(frames.length).padStart(6, '0') + '.jpg',
-        t = Date.now();
-      await run('screencapture', ['-x', '-o', '-t', 'jpg', '-l', String(window), path.join(tmp, file)]);
-      frames.push({ file, t });
-      await sleep(50);
-    }
-  })();
-  capture.catch(() => {});
-  return async () => {
-    stopping = true;
-    await capture;
-    assert.ok(frames.length);
-    const input = path.join(tmp, 'frames.txt');
-    fs.writeFileSync(
-      input,
-      frames
-        .map(({ file, t }, i) => `file '${file}'\nduration ${((frames[i + 1]?.t ?? Date.now()) - t) / 1000}`)
-        .join('\n') +
-        "\nfile '" +
-        frames.at(-1).file +
-        "'\n",
-    );
-    const movie = path.join(dest, 'connections.mov'),
-      phone = path.join(dest, 'connections.mp4');
-    await run('ffmpeg', [
-      '-v',
-      'error',
-      '-y',
-      '-f',
-      'concat',
-      '-safe',
-      '0',
-      '-i',
-      input,
-      '-vf',
-      "scale='min(1280,iw)':-2",
-      '-fps_mode',
-      'vfr',
-      '-c:v',
-      'libx264',
-      '-pix_fmt',
-      'yuv420p',
-      movie,
-    ]);
-    await run('ffmpeg', ['-v', 'error', '-y', '-i', movie, '-c', 'copy', '-movflags', '+faststart', phone]);
-    const rows = Math.max(1, Math.ceil(Math.round((frames.at(-1).t - frames[0].t) / 4000) / 4));
-    await run('ffmpeg', [
-      '-v',
-      'error',
-      '-y',
-      '-i',
-      movie,
-      '-vf',
-      `fps=1/4,scale=320:-2,tile=4x${rows}`,
-      '-frames:v',
-      '1',
-      path.join(evidence, 'contact-sheet.jpg'),
-    ]);
-  };
-}
+const checksums = (when) =>
+  require('./agent-checksums.cjs')(path.join(evidence, 'take-' + take + '-' + when + '.sha256'));
+const { captureSource, recordWindow, contentOnly } = require('./native-recording.cjs');
 async function main() {
   fs.mkdirSync(evidence, { recursive: true });
   fs.mkdirSync(path.join(dest, 'surface'), { recursive: true });
@@ -105,7 +26,7 @@ async function main() {
     exe,
     width: 1280,
     height: 800,
-    active: true,
+    active: !arrangements && !measureOnly && !contentOnly,
     isolated: !signed,
     env: { DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
     prefs: {
@@ -119,7 +40,8 @@ async function main() {
       })),
     },
   });
-  let stop,
+  let complete = false,
+    stop,
     commands = [],
     joined = 0;
   const ask = (expr) => app.ask('workspace', expr, undefined, 6000),
@@ -141,20 +63,18 @@ async function main() {
   try {
     app.send('show');
     await until('!!window.__ws && __ws.ui.ready');
-    const display = screens(app.pid),
-      win = display.windows.find((w) => w.width >= 1000 && w.height >= 650);
-    assert.ok(!display.asleep && !display.locked && win, 'Review window on an awake display');
     const id = await ask('__ws.uuid7()');
     await rpc('project.add', { id, folder: app.project });
     await until('!!document.querySelector(\'[data-workspace="' + id + '"] .name\')');
     await click('[data-workspace="' + id + '"] .name');
     const read = await setup(rpc, id, click, until);
-    if (process.argv.includes('--arrangements')) {
+    if (arrangements) {
       await require('./connection-arrangements.cjs').nativeArrangements({ ask, rpc, id, read, until });
       return;
     }
     if (signed) await rpc('agents.detect', { agents: ['claude'], unchecked: false });
-    stop = await recording(win.number, app.tmp);
+    const capture = measureOnly ? undefined : captureSource(app);
+    if (capture) stop = recordWindow(capture, app.tmp, dest, 'connections');
     await sleep(900);
     await story({ ask, click, until, pace: 70 });
     console.log('Gestures 1–4 completed');
@@ -208,6 +128,10 @@ async function main() {
           break;
         await sleep(600);
       }
+      const brief = await ask(
+        `[...__ws.records.terminals.values()].map(t=>t.argv).find(a=>a.includes('--append-system-prompt'))?.find((_,i,a)=>a[i-1]==='--append-system-prompt')`,
+      );
+      if (brief) fs.writeFileSync(path.join(evidence, 'take-' + take + '-brief.txt'), brief);
       const dir = path.join(os.homedir(), '.claude/projects', folder.replace(/[^a-zA-Z0-9]/g, '-'));
       if (fs.existsSync(dir))
         for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.jsonl'))) {
@@ -231,9 +155,26 @@ async function main() {
       );
     }
     await click('.board-fit');
+    if (signed) {
+      const links = (await read()).board.filter((i) => i.pin?.agent && i.pin.body.kind === 'line');
+      console.log('Saved words', JSON.stringify(links.map((i) => i.pin.says)));
+      assert.ok(links.length, 'Haiku drew dependencies');
+      const el = '[data-edge="' + links[0].key + '"]';
+      await ask(
+        'document.querySelector(' +
+          JSON.stringify(el) +
+          ').dispatchEvent(new MouseEvent("click",{bubbles:true}))',
+      );
+      await until('!!document.querySelector(".connection-author")');
+      await sleep(2600);
+      await ask(
+        'document.querySelector(".project-board").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))',
+      );
+    }
+    if (measureOnly) return;
     await sleep(1400);
     const screenshot = path.join(app.tmp, 'native.png');
-    await run('screencapture', ['-x', '-o', '-l', String(win.number), screenshot]);
+    await capture(screenshot);
     await run('ffmpeg', [
       '-v',
       'error',
@@ -244,9 +185,10 @@ async function main() {
       'scale=1200:760:force_original_aspect_ratio=decrease,pad=1200:760:(ow-iw)/2:(oh-ih)/2',
       path.join(dest, 'surface/native-connections.png'),
     ]);
+    complete = true;
   } finally {
     try {
-      if (stop) await stop();
+      if (stop) await stop(complete);
     } finally {
       await app.quit();
       if (signed) checksums('after');

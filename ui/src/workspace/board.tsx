@@ -721,7 +721,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
           }}
         />
       )}
-      {selectedLine && ink === null && <ConnectionKeys item={selectedLine} edit={connections} />}
+      {selectedLine && paths.has(selectedLine.key) && ink === null && <ConnectionKeys item={selectedLine} edit={connections} paths={paths} />}
       {ink !== null && (
         <div class="board-ink-tools">
           <MenuChip

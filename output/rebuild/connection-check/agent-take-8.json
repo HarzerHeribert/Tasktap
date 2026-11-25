@@ -1,0 +1,11 @@
+{
+  "model": "claude-haiku-5-5",
+  "task": "Show on the board how the parts depend on each other",
+  "trusted": true,
+  "joined": 5,
+  "commands": [
+    "cd \"/private/var/folders/gc/y14vjq1j3wq6_gj1zt10t7j40000gn/T/tasktap-measure-dpMaaJ/Tea card\" && echo \"== read ==\" && tasktap project read; echo \"== join help ==\" && tasktap project join --help; echo \"== project help ==\" && tasktap project --help",
+    "cd \"/private/var/folders/gc/y14vjq1j3wq6_gj1zt10t7j40000gn/T/tasktap-measure-dpMaaJ/Tea card\" && tasktap project join part/tea-picker part/tea-list --as refers-to --says reads; tasktap project join part/steep-timer part/tea-list --as refers-to --says reads; tasktap project join part/tea-picker part/steep-timer --as leads-to --says starts; tasktap project join part/tea-card part/tea-list --as refers-to --says reads; tasktap project join part/green-tea-card part/tea-card --as kind-of --says inherits; echo \"== after ==\"; tasktap project read",
+    "cd \"/private/var/folders/gc/y14vjq1j3wq6_gj1zt10t7j40000gn/T/tasktap-measure-dpMaaJ/Tea card\" && for p in tea-picker steep-timer tea-card green-tea-card tea-list; do echo \"== $p\"; tasktap project read --at part/$p; done"
+  ]
+}

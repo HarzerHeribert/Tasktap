@@ -1,8 +1,18 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { BoardItem, ConnectionKind } from '../../../core/proto/protocol.ts';
+import { agentName } from '../page.ts';
 import { Glyph } from '../ui.tsx';
-import { along, normals, routes, sides, type Link, type Route, type Side } from './connection-route.ts';
+import {
+  along,
+  normals,
+  routeBounds,
+  routes,
+  sides,
+  type Link,
+  type Route,
+  type Side,
+} from './connection-route.ts';
 import { kinds, type useConnectionEdit } from './connection-edit.ts';
 import type { Box, XY } from './board-view.ts';
 import { touchesBox } from './board-selection.ts';
@@ -110,6 +120,50 @@ export function edgesInBox(paths: Map<string, Route>, a: XY, b: XY) {
 function wrapped(text: string) {
   return text.match(/.{1,23}(?:\s+|$)|.{1,23}/gu)?.map((s) => s.trim()) ?? [];
 }
+// For this x, collect forbidden caption centres as vertical intervals. Clipping
+// each nearby segment to the width of the words avoids treating a whole curve
+// as solid. Merging intervals finds the nearest free paper even at fit zoom.
+function freePaperY(
+  p: XY,
+  w: number,
+  h: number,
+  occupied: Box[],
+  strokes: { route: Route; bounds: Box }[],
+  min = -Infinity,
+  max = Infinity,
+) {
+  const left = p.x - w / 2,
+    right = p.x + w / 2,
+    spans: [number, number][] = [];
+  for (const b of occupied) if (left < b.x + b.w && right > b.x) spans.push([b.y - h / 2, b.y + b.h + h / 2]);
+  for (const { route, bounds } of strokes) {
+    if (left > bounds.x + bounds.w || right < bounds.x) continue;
+    for (let i = 1; i < route.points.length; i++) {
+      const a = route.points[i - 1]!,
+        b = route.points[i]!;
+      if (Math.min(a.x, b.x) > right || Math.max(a.x, b.x) < left) continue;
+      const dx = b.x - a.x,
+        dy = b.y - a.y;
+      const yAt = (x: number) => a.y + dy * Math.min(1, Math.max(0, (x - a.x) / dx));
+      const y1 = dx ? yAt(left) : a.y,
+        y2 = dx ? yAt(right) : b.y;
+      spans.push([Math.min(y1, y2) - h / 2, Math.max(y1, y2) + h / 2]);
+    }
+  }
+  if (!spans.some(([lo, hi]) => lo < p.y && hi > p.y)) return p.y;
+  let start = Infinity,
+    end = -Infinity;
+  for (const [lo, hi] of spans.sort((a, b) => a[0] - b[0])) {
+    if (lo > end) {
+      if (end >= p.y) break;
+      start = lo;
+    }
+    end = Math.max(end, hi);
+  }
+  if (start < min) return end;
+  if (end > max) return start;
+  return p.y - start < end - p.y ? start : end;
+}
 export function Connections({
   lines,
   paths,
@@ -157,39 +211,41 @@ export function Connections({
   }, [paths, moving]);
   useLayoutEffect(() => {
     const layer = labels.current!.parentElement!;
+    const strokes = [...paths.values()].map((route) => ({ route, bounds: routeBounds(route) }));
     const captions = [...layer.querySelectorAll<SVGGElement>('[data-caption]')].map((el) => {
       const route = paths.get(el.dataset.caption!)!,
-        bounds = el.getBBox();
+        bounds = el.querySelector('g')!.getBBox();
+      const pad = el.querySelector('rect')!;
+      pad.setAttribute('x', String(bounds.x - 4));
+      pad.setAttribute('y', String(bounds.y - 2));
+      pad.setAttribute('width', String(bounds.width + 8));
+      pad.setAttribute('height', String(bounds.height + 4));
       return {
         el,
         width: 2 * Math.max(-bounds.x, bounds.x + bounds.width) + 8,
         height: 2 * Math.max(-bounds.y, bounds.y + bounds.height) + 6,
-        spots: [0.5, 0.38, 0.62, 0.25, 0.75, 0.12, 0.88].map((t) => along(route.points, t)),
+        others: strokes.filter((s) => s.route !== route),
+        spots: Array.from({ length: 39 }, (_, i) =>
+          along(route.points, 0.5 + ((i % 2 ? -1 : 1) * Math.ceil(i / 2)) / 40),
+        ),
       };
     });
     const positions = () => {
       const scale = Number(layer.style.getPropertyValue('--connection-scale')) || 1,
         occupied = [...boxes.values()];
-      for (const { el, width, height, spots } of captions) {
+      for (const { el, width, height, spots, others } of captions) {
         const w = width * scale,
           h = height * scale;
-        let found: XY | undefined;
-        for (let n = 0; !found; n++) {
-          for (const p of spots) {
-            for (const sign of n ? [1, -1] : [0]) {
-              const y = p.y + n * sign * (h / 2 + 5);
-              if (
-                !occupied.some(
-                  (b) =>
-                    p.x + w / 2 > b.x && p.x - w / 2 < b.x + b.w && y + h / 2 > b.y && y - h / 2 < b.y + b.h,
-                )
-              ) {
-                found = { x: p.x, y };
-                break;
-              }
-            }
-            if (found) break;
+        let found = spots[0]!,
+          offset = Infinity;
+        for (const p of spots) {
+          const y = freePaperY(p, w, h, occupied, others),
+            shift = Math.abs(y - p.y);
+          if (shift < offset) {
+            found = { x: p.x, y };
+            offset = shift;
           }
+          if (shift === 0) break;
         }
         const transform = 'translate(' + found.x + ' ' + found.y + ') scale(' + scale + ')';
         if (el.getAttribute('transform') !== transform) el.setAttribute('transform', transform);
@@ -208,8 +264,7 @@ export function Connections({
       r = paths.get(i.key);
     if (!r || b.kind !== 'line') return null;
     const relation = b.relation ?? 'joins',
-      words = wrapped(pin.says),
-      mark = pin.agent;
+      words = wrapped(pin.says);
     const chosen = selected.includes(i.key),
       name =
         (names.get(b.from) ?? b.from) +
@@ -217,8 +272,8 @@ export function Connections({
         kinds[relation] +
         ' ' +
         (names.get(b.to) ?? b.to) +
-        (pin.says ? ', ' + pin.says : '');
-    const labelWidth = Math.max(0, ...words.map((s) => s.length * 6.8)) + (mark ? 19 : 0);
+        (pin.says ? ', ' + pin.says : '') +
+        (pin.agent ? '. Drawn by ' + agentName(pin.agent) + '.' : '');
     return (
       <g
         key={i.key}
@@ -241,18 +296,14 @@ export function Connections({
       >
         <Shape r={r} kind={relation} />
         <path d={r.d} class="wire-hit" />
-        {(pin.says || mark) && (
+        {words.length > 0 && (
           <g data-caption={i.key}>
-            {words.map((s, n) => (
-              <text x={mark ? 9 : 0} y={(n - (words.length - 1) / 2) * 15}>
-                {s}
-              </text>
-            ))}
-            {mark && (
-              <svg x={-labelWidth / 2} y={-7} width="14" height="14" viewBox="0 0 14 14">
-                <Glyph agent={mark} size={14} />
-              </svg>
-            )}
+            <rect fill="var(--bg)" />
+            <g>
+              {words.map((s, n) => (
+                <text y={(n - (words.length - 1) / 2) * 15}>{s}</text>
+              ))}
+            </g>
           </g>
         )}
       </g>
@@ -298,12 +349,135 @@ export function Ends({ item, r, edit }: { item: BoardItem; r?: Route; edit: Edit
     </>
   );
 }
-export function ConnectionKeys({ item, edit }: { item: BoardItem; edit: Editor }) {
+// In viewport pixels the keys keep their type size as the paper moves. A nearest
+// free rectangle either touches the preferred point, an obstacle or the viewport.
+function placeKeys(keys: HTMLElement, route: Route, paths: Map<string, Route>) {
+  const board = keys.parentElement!,
+    view = board.getBoundingClientRect();
+  const plane = board.querySelector<HTMLElement>('.board-plane')!;
+  const origin = plane.getBoundingClientRect(),
+    zoom = Number(plane.dataset.zoom);
+  const mid = along(route.points, 0.5),
+    w = keys.offsetWidth,
+    h = keys.offsetHeight,
+    gap = 6;
+  const target = { x: origin.x - view.x + mid.x * zoom - w / 2, y: origin.y - view.y + mid.y * zoom - h / 2 };
+  const clamp = (n: number, max: number) => Math.max(0, Math.min(n, max));
+  const maxX = view.width - w,
+    maxY = view.height - h;
+  const xs = new Set([clamp(target.x, maxX)]),
+    ys = new Set([clamp(target.y, maxY)]);
+  const obstacles = [
+    ...board.querySelectorAll('[data-board-key], [data-caption], .board-add, .board-fit'),
+  ].map((el) => {
+    const r = el.getBoundingClientRect();
+    const box = {
+      left: r.left - view.left - gap,
+      right: r.right - view.left + gap,
+      top: r.top - view.top - gap,
+      bottom: r.bottom - view.top + gap,
+    };
+    xs.add(clamp(box.left - w, maxX));
+    xs.add(clamp(box.right, maxX));
+    ys.add(clamp(box.top - h, maxY));
+    ys.add(clamp(box.bottom, maxY));
+    return box;
+  });
+  // Slanted strokes can also leave a gap between two obstacle boundaries.
+  for (let x = gap; x < maxX; x += 16) xs.add(x);
+  const paperBoxes = obstacles.map((b) => ({
+    x: b.left + gap,
+    y: b.top + gap,
+    w: b.right - b.left - 2 * gap,
+    h: b.bottom - b.top - 2 * gap,
+  }));
+  const strokes = [...paths.values()].map((r) => {
+    const route = {
+      ...r,
+      points: r.points.map((p) => ({ x: origin.x - view.x + p.x * zoom, y: origin.y - view.y + p.y * zoom })),
+    };
+    return { route, bounds: routeBounds(route) };
+  });
+  let clear: XY | undefined,
+    nearest = Infinity;
+  for (const x of xs) {
+    const y =
+      freePaperY(
+        { x: x + w / 2, y: clamp(target.y, maxY) + h / 2 },
+        w + 2 * gap,
+        h + 2 * gap,
+        paperBoxes,
+        strokes,
+        h / 2,
+        view.height - h / 2,
+      ) -
+      h / 2;
+    if (y < 0 || y > maxY) continue;
+    const distance = Math.hypot(x - target.x, y - target.y);
+    if (distance < nearest) {
+      clear = { x, y };
+      nearest = distance;
+    }
+  }
+  if (clear) {
+    keys.style.left = clear.x + 'px';
+    keys.style.top = clear.y + 'px';
+    return;
+  }
+  // A full viewport may leave only a gap across a wire, or part of a card.
+  let bestOverlap = Infinity,
+    bestDistance = Infinity;
+  let best = target;
+  for (const x of xs)
+    for (const y of ys) {
+      const distance = Math.hypot(x - target.x, y - target.y);
+      if (bestOverlap === 0 && distance >= bestDistance) continue;
+      const overlap = obstacles.reduce(
+        (sum, b) =>
+          sum +
+          Math.max(0, Math.min(x + w, b.right) - Math.max(x, b.left)) *
+            Math.max(0, Math.min(y + h, b.bottom) - Math.max(y, b.top)),
+        0,
+      );
+      if (overlap < bestOverlap || (overlap === bestOverlap && distance < bestDistance)) {
+        bestOverlap = overlap;
+        bestDistance = distance;
+        best = { x, y };
+      }
+    }
+  keys.style.left = best.x + 'px';
+  keys.style.top = best.y + 'px';
+}
+export function ConnectionKeys({
+  item,
+  edit,
+  paths,
+}: {
+  item: BoardItem;
+  edit: Editor;
+  paths: Map<string, Route>;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const keys = ref.current!,
+      board = keys.parentElement!;
+    const update = () => placeKeys(keys, paths.get(item.key)!, paths);
+    update();
+    const resize = new ResizeObserver(update);
+    resize.observe(board);
+    resize.observe(keys);
+    board.addEventListener('boardview', update);
+    return () => {
+      resize.disconnect();
+      board.removeEventListener('boardview', update);
+    };
+  }, [paths, item]);
   const pin = item.pin!,
     b = pin.body;
   if (b.kind !== 'line') return null;
   return (
     <div
+      ref={ref}
       class="connection-keys"
       role="group"
       aria-label="Selected connection"
@@ -342,24 +516,32 @@ export function ConnectionKeys({ item, edit }: { item: BoardItem; edit: Editor }
           Delete
         </button>
       </div>
-      <input
-        key={item.key + pin.says}
-        aria-label="Line words"
-        placeholder="Connection words"
-        defaultValue={pin.says}
-        onBlur={(e) => {
-          const says = e.currentTarget.value.trim();
-          if (says !== pin.says)
-            edit.change(item.key, (_, current) => {
-              if (current.says !== pin.says)
-                throw Error('The connection words changed while you were writing.');
-              return { says };
-            });
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-        }}
-      />
+      <div class="connection-description">
+        <input
+          key={item.key + pin.says}
+          aria-label="Line words"
+          placeholder="Connection words"
+          defaultValue={pin.says}
+          onBlur={(e) => {
+            const says = e.currentTarget.value.trim();
+            if (says !== pin.says)
+              edit.change(item.key, (_, current) => {
+                if (current.says !== pin.says)
+                  throw Error('The connection words changed while you were writing.');
+                return { says };
+              });
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+          }}
+        />
+        {pin.agent && (
+          <span class="connection-author">
+            <Glyph agent={pin.agent} size={14} />
+            {agentName(pin.agent)}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

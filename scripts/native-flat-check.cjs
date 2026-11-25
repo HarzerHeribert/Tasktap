@@ -78,7 +78,7 @@ async function main() {
     await click('.project-draft > .key');
     await until('!!document.querySelector("[data-part]")');
     await shot('board');
-    await boardStory(ask, until, part, true);
+    await boardStory(ask, until, part, true, undefined, shot);
     await shot('board-pins');
     const bodies = [
       ['flow/tea-picker/choose', { kind: 'step', part }, 'Choose the tea'],

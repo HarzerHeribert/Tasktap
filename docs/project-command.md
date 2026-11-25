@@ -4,7 +4,7 @@
 
 ```text
 tasktap project read [--at <part>]
-tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency between parts or pins.
+tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
 tasktap project pin <file or words> --at <part or pin> --says <sentence>
 tasktap project propose purpose --says <sentence>
 tasktap project propose part <name> [--says <sentence>]
@@ -22,7 +22,7 @@ tasktap project map <path> [--symbol <name>] --at <element>
 tasktap project propose change <element> --says <sentence>
 ```
 
-Use `read --at` to see the part’s pinned words, drawing files and pictures, followed by its connections. Connections to an attached pin belong to the part’s read as well. For example, `tasktap project join "Tea picker" "Tea list" --as refers-to --says reads` adds “Tea picker refers to Tea list: reads” to both parts. Use a part’s name or key, or the pin key printed by `read --at`. The connection appears on the board with the agent’s mark. A successful `pin` prints a pin key. Pass that key to `point` to bring the pin into view beside the terminal.
+Use `read --at` to see the part’s pinned words, drawing files and pictures, followed by its connections. Connections to an attached pin belong to the part’s read as well. For example, `tasktap project join "Tea picker" "Tea list" --as refers-to --says reads` adds “Tea picker refers to Tea list: reads” to both parts. Use a part’s name or key, or the pin key printed by `read --at`. Use a word or two for the label, such as “reads” or “starts”. Selecting the connection shows its author. A successful `pin` prints a pin key. Pass that key to `point` to bring the pin into view beside the terminal.
 
 ## The folder and the words
 

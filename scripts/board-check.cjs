@@ -135,12 +135,18 @@ async function main() {
     await selected.click();
     assert.equal(await selected.count(), 0);
     await page.locator('.board-thing.note .board-card').click();
+    await shot('board-selected-handles');
     const handle = await page.getByRole('button', { name: 'Connect from right' }).boundingBox(),
       card = await el(part).boundingBox();
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
     await page.mouse.move(card.x + card.width * 0.8, card.y + card.height / 2, { steps: 7 });
+    await page.locator('[data-connect-target]').waitFor();
+    await shot('board-dragging-connection');
     await page.mouse.up();
+    await page.locator('.connection-keys').waitFor();
+    await shot('board-selected-connection');
+    assert.match(await selected.innerText(), /1 connection/);
     await page.getByLabel('Line words', { exact: true }).fill('Brew time');
     await page.getByLabel('Line words', { exact: true }).press('Enter');
     await page.locator('.board-wires text').filter({ hasText: 'Brew time' }).waitFor();
@@ -308,6 +314,7 @@ async function main() {
     await page.mouse.up();
     assert.ok((await page.locator('.board-thing.selected').count()) >= 7);
     assert.equal(await page.locator('[data-edge].chosen').count(), 1);
+    assert.match(await selected.innerText(), /pins and 1 connection/);
     await press('Escape');
     const plan = await read();
     const put = [];

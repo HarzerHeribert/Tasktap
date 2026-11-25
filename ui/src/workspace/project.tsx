@@ -63,7 +63,7 @@ export function ProjectPage({ project }: { project: string }) {
     if (destination) { openPart('');openLook(false);edit(null); }
   }, [destination]);
   const editorForm = useRef<HTMLFormElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (editor) editorForm.current?.querySelector<HTMLElement>('input, textarea')?.focus();
   }, [editor?.original.key, editor?.power]);
   const [error, say] = useState('');

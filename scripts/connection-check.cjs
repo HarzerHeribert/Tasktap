@@ -41,7 +41,26 @@ function worker() {
   fs.writeFileSync('fixture-read.txt', out.slice(out.indexOf('part/tea-picker —')));
   process.stdin.resume();
 }
-const { measure, scenarios } = require('./connection-arrangements.cjs');
+const { measure, scenarios, teaArrangement, teaWords, teaLabels, teaKinds } = require('./connection-arrangements.cjs');
+function captionCollisions() {
+  const labels = [...document.querySelectorAll('[data-caption]')].map((el) => ({
+    key: el.dataset.caption,
+    rect: el.querySelector('g').getBoundingClientRect(),
+  }));
+  const errors = [];
+  for (const path of document.querySelectorAll('[data-edge] > .wire')) {
+    const key = path.parentElement.dataset.edge,
+      matrix = path.getScreenCTM(),
+      length = path.getTotalLength();
+    for (let d = 0; d < length; d += 2) {
+      const { x, y } = path.getPointAtLength(d).matrixTransform(matrix);
+      for (const { key: label, rect: r } of labels)
+        if (key !== label && x > r.left && x < r.right && y > r.top && y < r.bottom)
+          errors.push([key, label]);
+    }
+  }
+  return errors;
+}
 async function main() {
   fs.mkdirSync(dest, { recursive: true });
   fs.mkdirSync(evidence, { recursive: true });
@@ -112,6 +131,102 @@ async function main() {
     const edges = async () => (await read()).board.filter((i) => i.pin?.body.kind === 'line');
     const original = (await read()).board,
       base = parts.map(([name]) => pk(name));
+    const baseline = process.argv.includes('--before');
+    const stage = baseline ? 'before' : 'after';
+    const [, places, pairs, keys] = teaArrangement;
+    const tea = pairs.map(([a, b], i) =>
+      edge('tea-' + i, keys[a], keys[b], teaKinds[i], teaWords[i], i < 5 ? 'claude' : null),
+    );
+    await edit([
+      ...original.map((i) => {
+        const [x, y] = places[keys.indexOf(i.key)];
+        return { ...i, x, y };
+      }),
+      ...tea,
+    ]);
+    await click('.board-fit');
+    if (!baseline) {
+      assert.deepEqual(await page.evaluate(captionCollisions), []);
+      await edit(tea.map((item, i) => ({ ...item, pin: { ...item.pin, says: teaLabels[i] } })));
+      await page.waitForFunction(() => document.querySelector('[data-caption="pin/tea-4"] text')?.textContent === 'inherits');
+    }
+    await shot('connections-agent-' + stage);
+
+    const assertKeysClear = async () => {
+      const errors = await page.evaluate(() => {
+        const rect = document.querySelector('.connection-keys').getBoundingClientRect();
+        const board = document.querySelector('.project-board').getBoundingClientRect();
+        const hit = [...document.querySelectorAll('[data-board-key]')]
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return rect.left < r.right && rect.right > r.left && rect.top < r.bottom && rect.bottom > r.top;
+          })
+          .map((el) => el.dataset.boardKey);
+        if (
+          rect.left < board.left ||
+          rect.right > board.right ||
+          rect.top < board.top ||
+          rect.bottom > board.bottom
+        )
+          hit.push('viewport');
+        return hit;
+      });
+      assert.deepEqual(errors, []);
+    };
+    const keyShots = [];
+    for (const index of [4, 0]) {
+      await page.locator('[data-edge="pin/tea-' + index + '"]').dispatchEvent('click');
+      await page.locator('.connection-keys').waitFor();
+      if (!baseline) {
+        await assertKeysClear();
+        assert.match(await page.locator('.board-task-chip').innerText(), /1 connection/);
+        const distance = await page.evaluate((index) => {
+          const line = document.querySelector('[data-edge="pin/tea-' + index + '"] .wire');
+          const mid = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(line.getScreenCTM());
+          const keys = document.querySelector('.connection-keys').getBoundingClientRect();
+          return Math.hypot(Math.max(0, keys.left-mid.x, mid.x-keys.right), Math.max(0, keys.top-mid.y, mid.y-keys.bottom));
+        }, index);
+        assert.ok(distance < 90, 'Selected connection keys are ' + Math.round(distance) + ' px from its middle');
+      }
+      const file = path.join(tmp, 'keys-' + index + '.png');
+      await page.screenshot({ path: file });
+      keyShots.push(file);
+    }
+    execFileSync('magick', [...keyShots, '-append', path.join(dest, 'connection-keys-' + stage + '.png')]);
+    if (baseline) return;
+    const boardCenter = await page.locator('.project-board').boundingBox();
+    await page.mouse.move(boardCenter.x + boardCenter.width / 2, boardCenter.y + boardCenter.height / 2);
+    await page.mouse.wheel(93, -46);
+    await assertKeysClear();
+    await page.keyboard.down('Meta');
+    await page.mouse.wheel(0, -25);
+    await page.keyboard.up('Meta');
+    await assertKeysClear();
+    await press('Escape');
+    await page.locator('.board-thing.note .board-card').click();
+    await page.locator('[data-edge="pin/tea-0"]').dispatchEvent('click', { shiftKey: true });
+    assert.match(await page.locator('.board-task-chip').innerText(), /1 pin and 1 connection/);
+    await press('Escape');
+    // Connecting all three things on one side to all three on the other
+    // guarantees a crossing, even when the router finds alternative sides.
+    const left = [base[0], note, base[3]],
+      right = [base[1], base[2], base[4]];
+    const verbs = ['reads', 'starts', 'opens', 'updates', 'sets', 'uses', 'shows', 'times', 'names'];
+    const crossed = left.flatMap((a, row) =>
+      right.map((b, col) => edge('cross-' + row + '-' + col, a, b, 'leads-to', verbs[row * 3 + col])),
+    );
+    await edit(
+      crossed,
+      tea.map((i) => i.key),
+    );
+    await click('.board-fit');
+    assert.deepEqual(await page.evaluate(captionCollisions), []);
+    await shot('connections-words-after');
+    await edit(
+      original,
+      crossed.map((i) => i.key),
+    );
+    await click('.board-fit');
     results.restBefore = await controls();
     await story({ ask, until, click, shot });
     // Undo the conversion with its original ink, then remove the drawing.
@@ -333,8 +448,13 @@ async function main() {
     await page.locator('.project-composer button[type=submit]').click();
     await page.waitForFunction(() => document.querySelector('.xterm'), undefined, { timeout: 15000 });
     await page.getByRole('tab', { name: 'Project', exact: true }).click();
-    await until('document.querySelectorAll("[data-caption] .amark").length===4');
-    await shot('connections-agent-after');
+    await until('document.querySelectorAll("[data-edge]").length===4');
+
+    assert.equal(await page.locator('[data-caption] .amark').count(), 0);
+    await page.locator('[data-edge]').first().dispatchEvent('click');
+    await page.locator('.connection-author').waitFor();
+    assert.match(await page.locator('[data-edge]').first().getAttribute('aria-label'), /Drawn by/);
+    await press('Escape');
     const words = fs.readFileSync(path.join(folder, 'fixture-read.txt'), 'utf8');
     assert.match(words, /Tea picker refers to Tea list: reads/);
     fs.writeFileSync(path.join(evidence, 'scoped-read.txt'), words);
@@ -347,7 +467,14 @@ async function main() {
         return { ...i, x: p[0], y: p[1] };
       });
       const wires = pairs.map(([a, b], i) =>
-        edge('case-' + n + '-' + i, keys[a], keys[b], i % 2 ? 'refers-to' : 'leads-to'),
+        edge(
+          'case-' + n + '-' + i,
+          keys[a],
+          keys[b],
+          custom === teaArrangement[3] ? teaKinds[i] : i % 2 ? 'refers-to' : 'leads-to',
+          custom === teaArrangement[3] ? teaLabels[i] : '',
+          custom === teaArrangement[3] && i < 5 ? 'claude' : null,
+        ),
       );
       await edit(
         [...put, ...wires],
@@ -387,7 +514,7 @@ async function main() {
       'montage',
       ...tiles,
       '-tile',
-      '3x4',
+      '3x',
       '-geometry',
       '396x184+2+3',
       '-background',

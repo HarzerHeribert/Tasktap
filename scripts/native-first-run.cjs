@@ -12,39 +12,13 @@ const model = agent === 'claude' ? 'claude-haiku-5-5' : 'gpt-5.6-luna';
 const dest = path.resolve(process.argv[3]);
 const bundle = path.join(root,'host/target/debug/bundle/macos/Tasktap Review.app/Contents/MacOS/tasktap-app');
 
-async function recordWindow(number, folder) {
-  let stopping = false;
-  const frames = [];
-  const capture = async () => {
-    while (!stopping) {
-      const name = String(frames.length).padStart(5,'0') + '.jpg';
-      const now = Date.now();
-      await run('screencapture',['-x','-o','-t','jpg','-l',String(number),path.join(folder,name)]);
-      frames.push([name,now]);
-      await sleep(160);
-    }
-  };
-  const writing = capture();
-  writing.catch(()=>{});
-  return async () => {
-    stopping = true;
-    await writing;
-    const end = Date.now();
-    assert.ok(frames.length);
-    const list = frames.map(([name,t],i) => "file '" + name + "'\nduration " + ((frames[i+1]?.[1] ?? end)-t)/1000);
-    list.push("file '" + frames.at(-1)[0] + "'");
-    const input = path.join(folder,'frames.txt');
-    fs.writeFileSync(input,list.join('\n')+'\n');
-    await run('ffmpeg',['-loglevel','error','-y','-f','concat','-safe','0','-i',input,'-vf','pad=ceil(iw/2)*2:ceil(ih/2)*2','-fps_mode','vfr','-c:v','libx264','-pix_fmt','yuv420p',path.join(dest,'first-run.mov')]);
-    await run('ffmpeg',['-loglevel','error','-y','-i',path.join(dest,'first-run.mov'),'-vf',"scale='min(1280,iw)':-2",'-fps_mode','vfr','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',path.join(dest,'first-run.mp4')]);
-  };
-}
+const {captureSource,recordWindow,contentOnly}=require('./native-recording.cjs');
 
 async function main() {
   fs.mkdirSync(dest,{recursive:true});
-  const app = await launch({exe:bundle,active:true,width:1280,height:800,env:{DISABLE_AUTOUPDATER:'1',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1'},
+  const app = await launch({exe:bundle,active:!contentOnly,width:1280,height:800,env:{DISABLE_AUTOUPDATER:'1',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1'},
     prefs:{setup_hidden:true,agent,agent_weights:['light','standard','heavy'].map(weight=>({agent,weight,model,effort:agent==='codex'?'low':''}))}});
-  let stop, win;
+  let stop, win, complete=false;
   const ask = expr => app.ask('workspace',expr,undefined,6000);
   const click = selector => ask('document.querySelector('+JSON.stringify(selector)+').click()');
   const type = async (selector,value) => {
@@ -91,8 +65,8 @@ async function main() {
   try {
     app.send('show');
     await until('!!window.__ws && __ws.ui.ready',10,'Window');
-    const display = screens(app.pid);
-    assert.ok(!display.locked && !display.asleep && (win=display.windows[0]));
+    const capture = captureSource(app);
+    if (process.argv.includes('--verify-tree')) win=screens(app.pid).windows[0];
     console.log('Disposable window and project',app.pid,app.project);
     await ask(`__ws.call('agents.detect',{agents:[${JSON.stringify(agent)}],unchecked:false})`);
     const folder = fs.realpathSync(app.project);
@@ -108,13 +82,13 @@ async function main() {
     const nativeShot = async name => {
       fs.mkdirSync(path.join(dest,'surface'),{recursive:true});
       const raw = path.join(app.tmp, name+'.png');
-      await run('screencapture',['-x','-o','-l',String(win.number),raw]);
+      await capture(raw);
       await run('ffmpeg',['-loglevel','error','-y','-i',raw,'-vf',
         'scale=1200:760:force_original_aspect_ratio=decrease,pad=1200:760:(ow-iw)/2:(oh-ih)/2',
         '-frames:v','1',path.join(dest,'surface',name+'.png')]);
     };
     if (!placesOnly && agent==='claude') {
-      stop = await recordWindow(win.number,app.tmp);
+      stop = recordWindow(capture,app.tmp,dest,'first-run');
       await nativeShot('native-start-question');
     }
     if (placesOnly) {
@@ -149,7 +123,7 @@ async function main() {
     assert.ok(key,'The draft has a Tea picker part');
     const part = await ask('document.querySelector('+JSON.stringify('[data-part="'+key+'"] strong')+').textContent');
     if(agent==='claude')await require('./board-story.cjs').boardStory(ask,until,key,true,()=>nativeShot('native-board'));
-    const sentence = 'For '+part+', build one small tea card in index.html with a name and a three-minute steep time.';
+    const sentence = 'For '+part+', use the selected pins for one small tea card in index.html with a name and a three-minute steep time. Show me the mock and wait for my agreement before building. Then pin the finished page and point me to that pin.';
     await type('.project-composer textarea',sentence);
     await sleep(1000);
     await click('.project-composer button[type=submit]');
@@ -184,13 +158,14 @@ async function main() {
         document.querySelector('.project-composer')?.closest('.pane')===document.querySelector('.project-board').closest('.pane');
     })()`,6,'Pin centred above the board Composer');
     await sleep(5000);
+    complete=true;
     console.log('Followed pointer. Built index.html:',fs.existsSync(path.join(app.project,'index.html')));
   } catch(e) {
     console.error(String(e));
     process.exitCode=1;
   } finally {
     try {
-      if(stop)await stop();
+      if(stop)await stop(complete);
       if(agent==='claude'){
         const rows=[];
         const dir=path.join(require('node:os').homedir(),'.claude/projects',fs.realpathSync(app.project).replace(/[^a-zA-Z0-9]/g,'-'));
@@ -216,4 +191,7 @@ async function main() {
     }
   }
 }
-main().catch(e=>{console.error(e);process.exitCode=1;});
+const checksums = when => require('./agent-checksums.cjs')(path.join(dest,'connection-check','first-run-'+when+'.sha256'));
+fs.mkdirSync(path.join(dest,'connection-check'),{recursive:true});
+checksums('before');
+main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>checksums('after'));

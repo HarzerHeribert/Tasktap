@@ -272,6 +272,32 @@ function containedRoute(outer: Box, inner: Box, reverse: boolean, boxes: Box[], 
   });
   return { ...candidates.sort((a, b) => a.cost - b.cost)[0]!.r, above: true };
 }
+export function routeBounds(route: Route): Box {
+  const xs = route.points.map((p) => p.x),
+    ys = route.points.map((p) => p.y);
+  const x = Math.min(...xs),
+    y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+export const overlapsBox = (a: Box, b: Box) =>
+  a.x <= b.x + b.w && a.x + a.w >= b.x && a.y <= b.y + b.h && a.y + a.h >= b.y;
+// Compare a candidate against the shorter links already placed. Testing the
+// two polylines includes crossings on detours around intervening cards.
+function intersects(first: Route, second: Route) {
+  function turn(a: XY, b: XY, c: XY) {
+    return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  }
+  return first.points.some(
+    (b, i) =>
+      i > 0 &&
+      second.points.some((d, j) => {
+        if (!j) return false;
+        const a = first.points[i - 1]!,
+          c = second.points[j - 1]!;
+        return turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
+      }),
+  );
+}
 export function routes(
   things: Map<string, Box>,
   links: Link[],
@@ -280,7 +306,14 @@ export function routes(
   const boxes = [...things.values()],
     groups = new Map<string, End[]>(),
     edges = new Map<string, [End, End]>();
-  for (const l of links) {
+  const placed: { route: Route; bounds: Box; link: Link }[] = [];
+  const detours = new Map<string, Box[]>();
+  const span = (l: Link) => {
+    const a = things.get(l.from),
+      b = things.get(l.to);
+    return a && b ? distance(center(a), center(b)) : Infinity;
+  };
+  for (const l of [...links].sort((a, b) => span(a) - span(b))) {
     const a = things.get(l.from),
       b = things.get(l.to);
     if (!a || !b) continue;
@@ -288,36 +321,67 @@ export function routes(
       end(l.key, l.from, a, b, boxes, l.startSide),
       end(l.key, l.to, b, a, boxes, l.endSide),
     ];
-    if (
-      !l.startSide &&
-      !l.endSide &&
-      a.x < b.x + b.w &&
-      b.x < a.x + a.w &&
-      a.y < b.y + b.h &&
-      b.y < a.y + a.h &&
-      !contains(a, b) &&
-      !contains(b, a)
-    ) {
-      // At an overlap the two exposed sides closest to one another can be
-      // perpendicular. Prefer a short elbow around the exposed intersection.
-      let best = Infinity;
-      for (const s of sides)
-        for (const t of sides) {
+    if (!l.startSide && !l.endSide && !contains(a, b) && !contains(b, a)) {
+      const overlaps = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      let best = Infinity,
+        chosen: Route | undefined;
+      let barriers: Box[] = [];
+      // Links between the same two cards share a pair of sides. They get
+      // separate, consistently ordered ports below, including reversed links.
+      const neighbours = placed.filter(
+        ({ link }) =>
+          !(link.from === l.from && link.to === l.to) && !(link.from === l.to && link.to === l.from),
+      );
+      // Try the facing sides first. Straight-line distance bounds the cost
+      // before constructing a curve or searching around obstacles.
+      for (const s of [pair[0].side, ...sides.filter((side) => side !== pair[0].side)])
+        for (const t of [pair[1].side, ...sides.filter((side) => side !== pair[1].side)]) {
           const from = end(l.key, l.from, a, b, boxes, s),
             to = end(l.key, l.to, b, a, boxes, t);
           const p = port(a, s, from.fraction),
             q = port(b, t, to.fraction);
-          if (boxes.some((box) => inside(p, box) || inside(q, box))) continue;
-          const r = wire(p, q, s, t, boxes);
-          const length = r.points.slice(1).reduce((total, v, i) => total + distance(v, r.points[i]!), 0);
-          if (
-            length < best &&
-            !boxes.some((box) => r.points.some((v, i) => i > 0 && crosses(r.points[i - 1]!, v, box)))
-          ) {
-            best = length;
-            pair = [from, to];
+          if (distance(p, q) >= best || (overlaps && boxes.some((box) => inside(p, box) || inside(q, box))))
+            continue;
+          const crowded = (e: End) => (groups.get(e.key + ' ' + e.side)?.length ?? 0) ** 2 * 9;
+          const direct = wire(p, q, s, t, boxes);
+          const extent = routeBounds(direct);
+          const nearby = neighbours.filter(
+            (o) => overlapsBox(extent, o.bounds) && intersects(direct, o.route),
+          );
+          const walls = nearby
+            .filter((o) => ![l.from, l.to].some((k) => k === o.link.from || k === o.link.to))
+            .map((o) => expand(o.bounds, 3));
+          for (const extra of walls.length ? [[], walls] : [[]]) {
+            const r = extra.length ? wire(p, q, s, t, [...boxes, ...extra]) : direct;
+            let cost =
+              crowded(from) +
+              crowded(to) +
+              r.points.slice(1).reduce((sum, v, i) => sum + distance(v, r.points[i]!), 0);
+            if (
+              cost >= best ||
+              boxes.some((box) => r.points.some((v, i) => i > 0 && crosses(r.points[i - 1]!, v, box)))
+            )
+              continue;
+            const region = routeBounds(r);
+            cost +=
+              (extra.length
+                ? neighbours.filter((o) => overlapsBox(region, o.bounds) && intersects(r, o.route))
+                : nearby
+              ).length *
+              2 *
+              (a.w + b.w);
+            if (cost < best) {
+              best = cost;
+              pair = [from, to];
+              chosen = r;
+              barriers = extra;
+            }
           }
         }
+      if (chosen) {
+        placed.push({ route: chosen, bounds: routeBounds(chosen), link: l });
+        if (barriers.length) detours.set(l.key, barriers);
+      }
     }
     edges.set(l.key, pair);
     for (const e of pair) {
@@ -356,7 +420,13 @@ export function routes(
     } else
       result.set(
         id,
-        wire(port(source, a.side, a.fraction), port(target, b.side, b.fraction), a.side, b.side, boxes),
+        wire(
+          port(source, a.side, a.fraction),
+          port(target, b.side, b.fraction),
+          a.side,
+          b.side,
+          detours.has(id) ? [...boxes, ...detours.get(id)!] : boxes,
+        ),
       );
   }
   return result;

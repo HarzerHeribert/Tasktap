@@ -531,6 +531,13 @@ async function main() {
         const page = await open(browser, { label: 'workspace', records: kind ? flow(scene(state), kind, opts) : scene(state), url: server.url, dpr: 1, viewport: { width, height } });
         if (act) await page.evaluate(`${helpers}; (${act})(window); window.__motion.redraw()`);
         await page.waitForTimeout(500);
+        // Finishing a transition can resize the Composer. Its ResizeObserver fits
+        // the labels on the next frame, so measure after that layout has painted.
+        await page.evaluate(settle);
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
         const r = await measure(page, audit, [LISTS, KEY]);
         if (kind) measured.add(`flow: ${kind}`);
         if (!act && !kind && RINGS[state] && width !== 720) {

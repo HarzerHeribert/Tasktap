@@ -148,7 +148,7 @@ fn answer_schema(job: Name, input: &Value) -> Value {
         Name::HelperDraft => object(
             json!({"purpose":string,"parts":array(object(json!({"name":string,"text":string})))}),
         ),
-        Name::HelperPart => {
+        Name::HelperPart | Name::RegistrySuggest => {
             let path =
                 object(json!({"kind":{"type":"string","enum":["file","folder"]},"path":string}));
             let symbol = object(
@@ -164,7 +164,7 @@ fn answer_schema(job: Name, input: &Value) -> Value {
         }
         Name::HelperPicture => json!({"anyOf":[mark,{"type":"null"}]}),
         Name::HelperReview => array(mark),
-        Name::HelperResult => string,
+        Name::HelperResult | Name::RegistryReconcile => string,
         _ => unreachable!("only the five helper calls generate answers"),
     };
     object(json!({"answer":answer}))
@@ -201,6 +201,23 @@ where
     C: Call<Result = Option<T>>,
     T: serde::de::DeserializeOwned + serde::Serialize + Send + 'static,
 {
+    generate::<C, T, T>(cx, enabled, instruction, input, None, Ok)
+}
+
+// Registry reconciliation turns a helper answer into a pending proposal under the plan lock.
+fn generate<C, T, R>(
+    cx: &mut Cx,
+    enabled: fn(&HelperJobs) -> bool,
+    instruction: &'static str,
+    input: impl FnOnce(&Tx) -> store::Result<ReadInput>,
+    hints: Option<crate::registry::HintCache>,
+    finish: impl FnOnce(T) -> Result<R, String> + Send + 'static,
+) -> Option<Control>
+where
+    C: Call<Result = Option<R>>,
+    T: serde::de::DeserializeOwned + Send + 'static,
+    R: serde::Serialize + Send + 'static,
+{
     let result = effects::read(cx.core, |tx| match provider(tx, enabled)? {
         Some(p) => Ok(Some((p, input(tx)?))),
         None => Ok(None),
@@ -210,6 +227,10 @@ where
         Ok(None) => return Some(C::reply(cx.id, Ok(None))),
         Err(e) => return Some(C::reply(cx.id, Err(e))),
     };
+    let model_key = hints.as_ref().map(|_| match &p {
+        Provider::Chat(model) => format!("chatgpt/{model}"),
+        Provider::Local(c) => format!("{}/{}", c.address, c.model),
+    });
     let (ask, local): (Ask, _) = match p {
         Provider::Chat(model) => {
             let (give, token) = mpsc::channel();
@@ -245,12 +266,25 @@ where
             };
             let input: Value =
                 serde_json::from_str(&data.text).map_err(|_| "The helper input is invalid.")?;
-            let answer = ask(&Prompt {
+            let prompt = Prompt {
                 instruction,
                 schema: answer_schema(C::NAME, &input),
                 text: data.text,
                 image: data.image,
-            })?;
+            };
+            let answer = if let (Some(hints), Some(model)) = (hints, model_key) {
+                let key = crate::agents::digest(&[model.as_bytes(), prompt.text.as_bytes()]);
+                let mut answers = hints.lock().map_err(|_| "The helper cache closed.")?;
+                if let Some(answer) = answers.get(&key) {
+                    answer.clone()
+                } else {
+                    let answer = ask(&prompt)?;
+                    answers.insert(key, answer.clone());
+                    answer
+                }
+            } else {
+                ask(&prompt)?
+            };
             let answer = answer.trim();
             let answer = answer
                 .strip_prefix("```json")
@@ -262,7 +296,7 @@ where
                 .get("answer")
                 .ok_or("The helper answer is missing.")?
                 .clone();
-            if C::NAME == Name::HelperPart
+            if matches!(C::NAME, Name::HelperPart | Name::RegistrySuggest)
                 && let Some(parts) = value.as_array_mut()
             {
                 let keys = part_keys(&input);
@@ -292,9 +326,11 @@ where
                 marks.truncate(5);
             }
             serde_json::from_value::<Option<T>>(value)
-                .map_err(|_| "The helper answer has the wrong shape.".into())
+                .map_err(|_| "The helper answer has the wrong shape.".to_string())?
+                .map(finish)
+                .transpose()
         },
-        |_, r: Result<Option<T>, String>| r.map_err(|e| Error::new(Code::Failed, e)),
+        |_, r: Result<Option<R>, String>| r.map_err(|e| Error::new(Code::Failed, e)),
     )
 }
 
@@ -364,7 +400,20 @@ pub fn draft(cx: &mut Cx, a: Ref<ProjectId>) -> Option<Control> {
     )
 }
 pub fn part(cx: &mut Cx, a: LooseCode) -> Option<Control> {
-    run::<call::HelperPart, Vec<LikelyPart>>(
+    parts_for::<call::HelperPart>(cx, a)
+}
+pub(crate) fn parts_for<C: Call<Result = Option<Vec<LikelyPart>>>>(
+    cx: &mut Cx,
+    a: LooseCode,
+) -> Option<Control> {
+    let cache = cx
+        .core
+        .registry
+        .hints
+        .entry(a.project_id)
+        .or_default()
+        .clone();
+    generate::<C, Vec<LikelyPart>, Vec<LikelyPart>>(
         cx,
         |j| j.loose_code,
         r#"For each matching code piece copy its code object exactly. Set part to a literal identifier from keys. Return a JSON object whose answer is an array of these code and part pairs. Omit pieces with no likely part."#,
@@ -383,6 +432,8 @@ pub fn part(cx: &mut Cx, a: LooseCode) -> Option<Control> {
                 context(json!({"parts":parts,"keys":keys,"pieces":a.pieces}))
             }))
         },
+        Some(cache),
+        Ok,
     )
 }
 pub fn picture(cx: &mut Cx, a: CheckPicture) -> Option<Control> {
@@ -517,5 +568,20 @@ pub fn result(cx: &mut Cx, a: Ref<ResultId>) -> Option<Control> {
                 context(json!({"result":result.chars().take(16000).collect::<String>()}))
             }))
         },
+    )
+}
+
+pub(crate) fn reconcile(
+    cx: &mut Cx,
+    input: impl FnOnce() -> Result<Value, String> + Send + 'static,
+    finish: impl FnOnce(String) -> Result<ProposalId, String> + Send + 'static,
+) -> Option<Control> {
+    generate::<call::RegistryReconcile, String, ProposalId>(
+        cx,
+        |jobs| jobs.loose_code,
+        "A person is reconciling an existing plan element with code changed outside Tasktap. Use the current source as evidence. Identify the concrete behaviour that changed, including meaningful values and names. Rewrite the old text to describe what the code does now. Keep other facts that still hold. Return the revised plan sentence as the answer string.",
+        |_| Ok(Box::new(move |_| context(input()?))),
+        None,
+        finish,
     )
 }

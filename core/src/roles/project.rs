@@ -19,12 +19,25 @@ pub const HELP: &str = "Usage:
   tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
   tasktap project ask --at <element> <question> [--answer <choice>]...
   tasktap project show <file> --at <element> --says <sentence>
+  tasktap project unmapped
+  tasktap project map <path> [--symbol <name>] --at <element>
+  tasktap project propose change <element> --says <sentence>
 
 A step needs a part or a preceding step. An element can be named by its heading or its key.";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
     Read,
+    Unmapped,
+    Map {
+        path: String,
+        symbol: Option<String>,
+        at: String,
+    },
+    ProposeChange {
+        at: String,
+        says: String,
+    },
     ProposePart {
         name: String,
         says: Option<String>,
@@ -53,6 +66,20 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
     let words = std::mem::take(&mut flags.words);
     let words: Vec<_> = words.iter().map(String::as_str).collect();
     let command = match words.as_slice() {
+        ["unmapped"] => Command::Unmapped,
+        ["map", path] => Command::Map {
+            path: (*path).into(),
+            symbol: flags.take("--symbol"),
+            at: flags
+                .take("--at")
+                .ok_or_else(|| Fail(USAGE, "Code needs --at <element>.".into()))?,
+        },
+        ["propose", "change", at] => Command::ProposeChange {
+            at: (*at).into(),
+            says: flags
+                .take("--says")
+                .ok_or_else(|| Fail(USAGE, "A change needs --says <sentence>.".into()))?,
+        },
         ["read"] => Command::Read,
         ["propose", "part", name] => Command::ProposePart {
             name: (*name).into(),
@@ -174,6 +201,57 @@ fn execute(command: Command) -> Result<(), Fail> {
         agent: "external".into(),
     };
     match command {
+        Command::Unmapped => {
+            for p in crate::registry::unmapped(&root).map_err(failure)? {
+                println!("{p}");
+            }
+        }
+        Command::Map { path, symbol, at } => {
+            let code = match symbol {
+                Some(name) => proto::CodePiece::Symbol { path, name },
+                None if path.ends_with('/') => proto::CodePiece::Folder { path },
+                None => proto::CodePiece::File { path },
+            };
+            let at = resolve(&at)?.key.clone();
+            if let Some(c) = &mut client {
+                rpc::<call::RegistryMap>(
+                    c,
+                    &proto::MapCode {
+                        project_id: None,
+                        code,
+                        at: at.clone(),
+                    },
+                )?;
+            } else {
+                crate::registry::assign(&root, &root, code, &at).map_err(failure)?;
+            }
+            println!("Mapped code to {at}.");
+        }
+        Command::ProposeChange { at, says } => {
+            let mut element = resolve(&at)?.clone();
+            element.text = plan::nonblank("sentence", &says).map_err(failure)?.into();
+            let edit = PlanEdit::Write {
+                element,
+                after: None,
+            };
+            let id = if let Some(c) = &mut client {
+                rpc::<call::PlanPropose>(
+                    c,
+                    &proto::EditPlan {
+                        project_id: None,
+                        if_rev: Some(plan.rev),
+                        edit,
+                    },
+                )?
+            } else {
+                plan::locked(&root, |p| {
+                    p.check(Some(plan.rev))?;
+                    p.propose(edit, author)
+                })
+                .map_err(failure)?
+            };
+            println!("Proposed {at} ({}).", id.uuid());
+        }
         Command::Read => print!("{}", plan.markdown()),
         Command::Show { file, at, says } => {
             let at = resolve(&at.unwrap_or_default())?.key.clone();

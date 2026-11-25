@@ -226,6 +226,7 @@ pub(super) fn written(core: &mut Core, id: ProjectId, before: &Plan, after: &Pla
     {
         entry.last = Some((before.rev, before.items(), before.hashes.clone()));
     }
+    core.registry.signal(id);
     publish(core, id, after);
     core.plans.signal(id);
 }

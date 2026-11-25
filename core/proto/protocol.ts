@@ -589,6 +589,8 @@ export type CloseWhy = "done" | "overflow" | "gone" | "denied";
 
 export type Code = "unknown" | "invalid" | "denied" | "conflict" | "gone" | "failed";
 
+export type CodeExcerpt = { first_line: number, text: string, };
+
 export type CodeOwnership = { "kind": "with_part", at: string, agreed_hash: string | null, last_session: SessionId | null, } | { "kind": "changed_outside", at: string, agreed_hash: string | null, } | { "kind": "no_part_yet" };
 
 /**
@@ -1189,6 +1191,8 @@ ms: number, };
 
 export type LooseCode = { project_id: ProjectId, pieces: Array<CodePiece>, };
 
+export type MapCode = { project_id: ProjectId | null, code: CodePiece, at: string, };
+
 /**
  * Something that happened at byte offset `at` of stream `s`.
  */
@@ -1532,7 +1536,7 @@ text: string, body: ElementBody, pictures: Array<PlanPicture>, };
 /**
  * What an answering hook observed. The caller's token identifies the run and project.
  */
-export type PlanHook = { "kind": "start" } | { "kind": "prompt" } | { "kind": "check_write", cwd: string | null, writes: Array<string>, } | { "kind": "tool", cwd: string | null, writes: Array<string>, } | { "kind": "stop" };
+export type PlanHook = { "kind": "start" } | { "kind": "prompt" } | { "kind": "check_write", cwd: string | null, writes: Array<string>, } | { "kind": "tool", cwd: string | null, writes: Array<string>, } | { "kind": "wrote", cwd: string | null, writes: Array<string>, failed: boolean, } | { "kind": "stop" };
 
 export type PlanHookAnswer = { context: string | null, refuse: string | null, };
 
@@ -1770,6 +1774,8 @@ export type ReadRegistry = { project_id: ProjectId, cursor?: string | null, };
  * Why a thought failed.
  */
 export type Reason = "launch" | "turn_failed" | "interrupted" | "exited" | "stopped";
+
+export type ReconcileCode = { project_id: ProjectId, at: string, if_rev: Rev, };
 
 /**
  * Arguments that name one record.
@@ -2122,6 +2128,8 @@ alt: boolean, shift: boolean,
  */
 meta: boolean, code: string, };
 
+export type ShowCode = { project_id: ProjectId, code: CodePiece, };
+
 /**
  * `waiting`: for the person, in their browser. `no_plan`: signed in,
  * but the use of the person's ChatGPT plan was not allowed, so nothing
@@ -2285,6 +2293,8 @@ export type TurnResult = { id: ResultId, rev: Rev, thought_id: ThoughtId, sessio
  */
 export type Versions = [number, number];
 
+export type WatchCode = { project_id: ProjectId, since: string | null, };
+
 /**
  * How heavy a task is, as the person says it when they start it.
  */
@@ -2394,6 +2404,11 @@ export type Calls = {
   "package.build": { args: BuildPackage; result: ThoughtId; access: "device" };
   "package.result": { args: Ref<ResultId>; result: PackageResult; access: "device" };
   "registry.read": { args: ReadRegistry; result: RegistryPage; access: "device" };
+  "registry.map": { args: MapCode; result: null; access: "either" };
+  "registry.show": { args: ShowCode; result: CodeExcerpt; access: "device" };
+  "registry.watch": { args: WatchCode; result: string; access: "device" };
+  "registry.suggest": { args: Empty; result: Array<LikelyPart> | null; access: "session" };
+  "registry.reconcile": { args: ReconcileCode; result: ProposalId | null; access: "device" };
   "helper.draft": { args: Ref<ProjectId>; result: DraftProject | null; access: "device" };
   "helper.part": { args: LooseCode; result: Array<LikelyPart> | null; access: "device" };
   "helper.picture": { args: CheckPicture; result: PlanMark | null; access: "device" };

@@ -26,6 +26,7 @@ mod plan;
 pub mod plan_runs;
 mod questions;
 mod records;
+pub(crate) mod registry;
 pub mod relocate;
 pub mod roles;
 pub mod route;

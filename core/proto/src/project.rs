@@ -262,6 +262,12 @@ pub enum PlanHook {
         cwd: Option<String>,
         writes: Vec<String>,
     },
+    /// A completed tool has a definite outcome even when several tools ran in parallel.
+    Wrote {
+        cwd: Option<String>,
+        writes: Vec<String>,
+        failed: bool,
+    },
     Stop,
 }
 
@@ -331,6 +337,43 @@ pub struct RegistryPage {
     pub entries: Vec<RegistryEntry>,
     pub no_part_yet: u32,
     pub next: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct MapCode {
+    pub project_id: Option<ProjectId>,
+    pub code: CodePiece,
+    pub at: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ShowCode {
+    pub project_id: ProjectId,
+    pub code: CodePiece,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CodeExcerpt {
+    pub first_line: u32,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct WatchCode {
+    pub project_id: ProjectId,
+    pub since: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReconcileCode {
+    pub project_id: ProjectId,
+    pub at: String,
+    pub if_rev: Rev,
 }
 
 /// “The helper”: five separate calls keep each job's input and answer small.

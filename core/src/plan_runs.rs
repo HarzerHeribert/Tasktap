@@ -125,7 +125,7 @@ pub fn brief(core: &mut Core, project: ProjectId, task: &str) -> Result<String, 
         .join("\n\n"))
 }
 
-fn session(cx: &mut Cx) -> Result<Session, Error> {
+pub(crate) fn session(cx: &mut Cx) -> Result<Session, Error> {
     let Caller::Session(terminal) = cx.who else {
         return Err(Error::new(Code::Denied, "The hook needs a session token."));
     };
@@ -281,7 +281,7 @@ pub fn changes(cx: &mut Cx, _: Empty) -> Result<PlanChanges, Error> {
 }
 
 /// Follow links in existing directories while retaining missing children of a new file.
-fn resolved(path: &Path) -> PathBuf {
+pub(crate) fn resolved(path: &Path) -> PathBuf {
     let mut result = PathBuf::new();
     for part in path.components() {
         match part {
@@ -333,6 +333,9 @@ pub fn answer(cx: &mut Cx, hook: PlanHook) -> Result<PlanHookAnswer, Error> {
                 reply.refuse = Some(DIRECT_WRITE.into());
             }
         }
+    }
+    if reply.refuse.is_none() {
+        reply.refuse = crate::registry::observe(core, &s, &hook)?;
     }
     if reply.refuse.is_some() || matches!(hook, PlanHook::CheckWrite { .. }) {
         return Ok(reply);
@@ -400,9 +403,26 @@ fn departure(core: &mut Core, id: SessionId) -> Option<String> {
 }
 
 pub fn result_note(core: &mut Core, id: SessionId) -> Option<String> {
-    different(core.plan_runs.shown.get_mut(&id)?, false)
+    let picture = core
+        .plan_runs
+        .shown
+        .get_mut(&id)
+        .and_then(|shown| different(shown, false));
+    let code = effects::read(core, |tx| tx.session(id))
+        .ok()
+        .flatten()
+        .and_then(|s| {
+            crate::registry::observe(core, &s, &PlanHook::Stop)
+                .ok()
+                .flatten()
+        });
+    match (picture, code) {
+        (Some(a), Some(b)) => Some(format!("{a}\n\n{b}")),
+        (a, b) => a.or(b),
+    }
 }
 
 pub fn finished(core: &mut Core, id: SessionId) {
+    core.registry.end_turn(id);
     core.plan_runs.shown.remove(&id);
 }

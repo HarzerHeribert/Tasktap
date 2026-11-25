@@ -105,6 +105,7 @@ export default function (pi) {
     if (reply.context) pi.sendMessage({ customType: "tasktap-plan", content: reply.context, display: false }, { deliverAs: "steer" });
     if (reply.refuse) return { block: true, reason: reply.refuse };
   });
+  pi.on("tool_result", (event, ctx) => tell("tool_result", ctx, { tool: event.toolName, input: event.input, isError: event.isError, cwd: ctx.cwd }));
   pi.on("ui_prompt_start", (event, ctx) => tell("ui_prompt_start", ctx, { kind: event.kind, title: event.title }));
   pi.on("ui_prompt_end", (_event, ctx) => tell("ui_prompt_end", ctx));
   // The last thing it said in this run, and how that ended.

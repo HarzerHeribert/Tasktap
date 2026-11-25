@@ -162,7 +162,22 @@ fn handler(name: Name) -> Option<Handler> {
         Name::PlanAmend => |cx, args| later::<call::PlanAmend>(cx, args, crate::plan::amend),
         Name::PackageBuild => not_built::<call::PackageBuild>,
         Name::PackageResult => not_built::<call::PackageResult>,
-        Name::RegistryRead => not_built::<call::RegistryRead>,
+        Name::RegistryRead => {
+            |cx, args| later::<call::RegistryRead>(cx, args, crate::registry::read)
+        }
+        Name::RegistryMap => |cx, args| later::<call::RegistryMap>(cx, args, crate::registry::map),
+        Name::RegistryShow => {
+            |cx, args| later::<call::RegistryShow>(cx, args, crate::registry::show)
+        }
+        Name::RegistryWatch => {
+            |cx, args| later::<call::RegistryWatch>(cx, args, crate::registry::watch)
+        }
+        Name::RegistrySuggest => {
+            |cx, args| later::<call::RegistrySuggest>(cx, args, crate::registry::suggest)
+        }
+        Name::RegistryReconcile => {
+            |cx, args| later::<call::RegistryReconcile>(cx, args, crate::registry::reconcile)
+        }
         Name::HelperDraft => |cx, args| later::<call::HelperDraft>(cx, args, crate::helper::draft),
         Name::HelperPart => |cx, args| later::<call::HelperPart>(cx, args, crate::helper::part),
         Name::HelperPicture => {

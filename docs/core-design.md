@@ -62,7 +62,7 @@ type Frame =                                   // kind 0: one JSON object
 
 Calls without a mark are built in Phase 1; (2) and (3) name the phase that added the rest; "not built" marks those no phase has added yet. The protocol crate's test checks this table against the call names in `core/proto/src/call.rs`. The rebuild contract registers typed handlers ahead of their packages. Those handlers answer valid calls with `failed` and the message “not built yet”.
 
-| Area | Core calls (87: 68 built, 4 contract only, 9 retired, 6 not built) |
+| Area | Core calls (92: 74 built, 3 contract only, 9 retired, 6 not built) |
 | --- | --- |
 | Records | `sub`, `put`, `delete`, `history` |
 | Thoughts | `thought.capture`, `thought.update`, `thought.start`, `thought.stop`, `thought.retry`, `thought.read`, `thought.settle` (3), `thought.changes` (3) |
@@ -74,7 +74,8 @@ Calls without a mark are built in Phase 1; (2) and (3) name the phase that added
 | Runs and Behaviour | `session.plan_hook`, `session.plan_changes`, `settings.behaviour` |
 | Models | `helper.draft`, `helper.part`, `helper.picture`, `helper.review`, `helper.result`, `settings.models`, `models.agents` |
 | Retired wire names | `look.add`, `projects.offer`, `projects.look`, `projects.find`, `route.guess`, `route.preview`, `route.terms`, `placings.count`, `placings.clear` |
-| Rebuild contract | `package.build`, `package.result`, `registry.read`, `home.numbers` |
+| Code registry | `registry.read`, `registry.map`, `registry.show`, `registry.watch`, `registry.suggest`, `registry.reconcile` |
+| Rebuild contract | `package.build`, `package.result`, `home.numbers` |
 | Files | `preview.open` (4: a file or a web address of this machine beside a terminal, §9 "Previews"), `file.read` (4: a file's bytes as a stream, §9 "Previews"), `result.export` (not built) |
 | Input and voice | `input` (affirm and deny now; hold in 3), `dictation.start` (3), `dictation.report` (3), `dictation.finish` (3), `dictation.cancel` (3), `speech.terms` (3: what a speech service is sent, §8) |
 | Agent and model connections | `route.hint` (open project names), `key.set` (3), `key.remove` (3: a server's key, §8), `connection.login` (not built), `connection.models` (not built), `agents.detect` (2), `agents.login` (not built), `chatgpt.sign_in` (3), `chatgpt.sign_out` (3: the sign-in with ChatGPT, §8), `own_model.set` (3), `own_model.remove` (3), `own_model.list` (3: the model at an address the person names, §8) |
@@ -101,6 +102,9 @@ The types in `core/proto/src/project.rs` and the request and reply pairs in `cor
 | `session.plan_changes` | An answering hook receives its own terminal's pending batch. Queue accepted changes for every agent in that project, including workers. With an empty batch say nothing. Otherwise send each element's name, change and new sentence, followed once by “Follow the plan as changed. Give an opinion only when asked.” Use the same batch for an active terminal without an answering hook, or with the person's next message for a waiting session. |
 | `package.build`, `package.result` | Package elements arrive in the plan. Build names the package and a fresh attempt ID, returning its thought ID. Read a returned result using the result ID in the existing results collection. Open uses the thought's copy. Keep or Discard uses `thought.settle` on the returned thought ID. Keep includes the result's plan edits. |
 | `registry.read` | Read all pages for the project. A named symbol carries its path and name. A mapped entry has one owner. An outside change carries that owner. An unmapped entry has no owner. The total unmapped count covers the whole project. |
+| `registry.map`, `registry.show` | Place a folder, file or declaration on one element. A session can place code only in its own project. Show resolves the named piece and returns its current first line and a text excerpt. |
+| `registry.watch` | A device reads the current generation and then waits with that value. A source or ownership change wakes the reader. The window rebuilds its list from a complete paged read. |
+| `registry.suggest`, `registry.reconcile` | The stop hook asks for likely parts for its own loose code. Reconcile asks the configured helper to read an element and its changed source, then leaves a proposal against the supplied plan revision. Both use the loose-code helper switch. |
 | `helper.draft`, `helper.part`, `helper.picture`, `helper.review`, `helper.result` | Ask on the event that needs the job. The core obtains project, code and result inputs from their references. A draft supplies purpose and parts, loose code gets suggested parts, picture checks return an optional mark, fresh eyes return marks, and a result gets one line. A null reply means there is nothing to show. The recipient can present or propose the answer. A helper call alone applies no edit. |
 | `home.numbers` | Counts cover all open projects. A usage row names its reported plan or period, value and unit. An unreadable limit is null. An agent that reported no usage has no row. |
 | `settings.behaviour`, `settings.models`, `settings.project` | Omit set to read. Supply the section's writable values to update. Projects scopes both switches to one project. The Models reply includes the existing credential-free connection records. Sign-in, sign-out, local server and key changes still use the existing connection calls. The five job switches start on. The two Projects switches start on. Behaviour's first values are in its reply sample. |

@@ -5,6 +5,8 @@ import { useState } from 'preact/hooks';
 import type { ElementBody, PlanElement, PlanPage, PlanPicture, PlanProposal } from '../../../core/proto/protocol.ts';
 import { I } from '../ui.tsx';
 
+import { RegistryRows, type CodeRegistry } from './registry.tsx';
+
 export function Pictures({ pictures }: { pictures: PlanPicture[] }) {
   return <>{pictures.map((p) => <figure key={p.file} class="plan-picture"><I n="view" /><b>{p.file.split('/').at(-1)}</b><figcaption>{p.sentence}</figcaption></figure>)}</>;
 }
@@ -18,8 +20,8 @@ export const parentOf = (e: PlanElement) => 'part' in e.body ? e.body.part : 'at
 
 const views = { Flow: 'step', States: 'state', Looks: 'look', Decisions: 'decision', Packages: 'package' } as const;
 type View = keyof typeof views;
-export function Part({ part, page, back, row, proposal, add }: {
-  part: PlanElement; page: PlanPage; back: () => void; row: (e: PlanElement) => ComponentChildren;
+export function Part({ part, page, registry, back, row, proposal, add }: {
+  part: PlanElement; page: PlanPage; registry: CodeRegistry; back: () => void; row: (e: PlanElement) => ComponentChildren;
   proposal: (p: PlanProposal) => ComponentChildren; add: (body: ElementBody) => ComponentChildren;
 }) {
   const [view, select] = useState<View>('Flow');
@@ -64,6 +66,6 @@ export function Part({ part, page, back, row, proposal, add }: {
       {applicable.map(proposal)}
       {kind !== 'package' && get(part.key) && add(body())}
     </section>
-    <div data-registry-part={part.key} />
+    <RegistryRows part={part} page={page} registry={registry} />
   </>;
 }

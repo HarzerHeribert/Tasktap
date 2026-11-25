@@ -28,7 +28,7 @@ const root = path.resolve(process.env.TASKTAP_PAGES || path.join(__dirname, '../
 const prefix = '/Tasktap/';
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' };
 // True of 1.2 and not of this app (docs/rebuild-plan.md, "Repository cutover"): none of it may come back.
-const RETIRED = /Python|Notebook|Activity view|Session history|review[- ]first|themes?\b|appcast|Sparkle|notariz|Homebrew|agents are not supported/i;
+const RETIRED = /Python|Notebook|Activity view|Session history|review[- ]first|change the app theme|app themes\b|appcast|Sparkle|notariz|Homebrew|agents are not supported/i;
 const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [640, 450]];
 
 (async () => {
@@ -168,6 +168,8 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
     assert.equal(await copy.textContent(), 'Copied');
     // At the top, Windows' line, and its Copy copies that line.
     await win.evaluate(() => navigator.clipboard.writeText(''));
+    await win.evaluate(() => scrollTo({top: 0, behavior: 'instant'}));
+    await win.waitForFunction(() => !document.querySelector('#stage')?.classList.contains('gone'));
     await win.locator('.top .copy').click();
     assert.equal(await win.evaluate(() => navigator.clipboard.readText()), WIN, 'the top\'s Copy on Windows copies the PowerShell line');
     if (shots) await win.locator('#install').screenshot({ path: path.join(shots, 'install-windows-1440.png') });
@@ -253,7 +255,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
     if (shots) await bare.screenshot({ path: path.join(shots, 'home-noscript-390.png'), fullPage: true });
     await bare.goto(url + 'docs/');
     assert.ok(await bare.locator('.contents a[href="#results"]').isVisible());
-    assert.equal(await bare.locator('article section:visible').count(), 11);
+    assert.equal(await bare.locator('article section:visible').count(), 12);
     await plain.close();
 
     // ---- no graphics card: the chrome's stills stand for the chrome, never larger than they were drawn ----

@@ -23,7 +23,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 /** What the site's part of the app is made from: the app's pages and their dependencies, the stand-in for the host and
  *  the core with its records, the protocol, the fixtures and this recipe. One hash of every file's path and bytes, in
  *  order; tests left out. When it differs from the one in site/app/SOURCE, something here would make other pictures. */
-const INPUTS = ['ui/src', 'ui/public', 'ui/notch.html', 'ui/workspace.html', 'ui/vite.config.ts', 'ui/package-lock.json', 'site/src', 'site/site.css', 'site/index.html',
+const INPUTS = ['.tasktap/project', 'scripts/project-surface-check.cjs', 'ui/src', 'ui/public', 'ui/notch.html', 'ui/workspace.html', 'ui/vite.config.ts', 'ui/package-lock.json', 'site/src', 'site/site.css', 'site/index.html',
   'scripts/render-site.cjs', 'scripts/motion-pages.cjs', 'scripts/instrument-fixtures.cjs', 'core/proto/protocol.ts'];
 function inputs(base = root) {
   // The files git keeps, so a stray local file counts for nothing, read as they are in the working tree.
@@ -124,6 +124,7 @@ async function shots(only) {
   const site = await serve(path.join(root, 'site')), app = await serve(dist);
   const browser = await chromium.launch({ headless: true });
   const sizes = {};
+  let projectCore, projectTemp;
   // Words and lines are kept exactly; the chrome, which has neither, as near as the eye can tell.
   const save = async (page, name, dpr, opts, soft = false) => {
     const png = path.join(dir, `${name}.png`), webp = path.join(dir, `${name}${dpr > 1 ? `@${dpr}x` : ''}.webp`);
@@ -184,25 +185,35 @@ async function shots(only) {
     }
     await metal.close();
     const { scene } = require('./instrument-fixtures.cjs');
+    const template = scene('workspace');
+    if (WINDOWS.some(([name]) => !only || only.includes(name))) {
+      projectTemp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tasktap-site-project-'));
+      const folder = path.join(projectTemp, 'Tasktap');
+      fs.cpSync(path.join(root, '.tasktap/project'), path.join(folder, '.tasktap/project'), {recursive: true});
+      projectCore = await require('./project-surface-check.cjs').planService(projectTemp);
+      await projectCore.rpc('project.add', {id: template.ids.projects.cuegrid, folder});
+    }
     for (const [name, w, h] of WINDOWS) {
       if (only && !only.includes(name)) continue;
       for (const dpr of [1, 2]) {
-        const records = scene('workspace');
-        const page = await open(browser, { label: 'workspace', records, url: app.url, dpr, viewport: { width: w, height: h }, fixed: NINE_41() });
+        const records = structuredClone(template);
+        const id = records.ids.projects.cuegrid;
+        records.terminals = records.terminals.filter(t => t.project_id !== id);
+        records.layouts = records.layouts.filter(l => l.id !== id);
+        records.sessions = records.sessions.filter(s => s.project_id !== id);
+        records.thoughts = records.thoughts.filter(t => t.project_id !== id);
+        const project = records.projects.find(p => p.id === id);
+        project.name = 'Tasktap';
+        project.folder = '/Users/example/projects/Tasktap';
+        records.reads = { [project.folder + '/ui/src/tokens.css']: {kind: 'text', text: read('ui/src/tokens.css')} };
+        const page = await open(browser, { label: 'workspace', records, url: app.url, dpr, viewport: { width: w, height: h },
+          fixed: NINE_41(), projectFixture: await projectCore.connect() });
         await page.addStyleTag({ content: TRAFFIC });
-        await page.evaluate((id) => window.__ws.show(id), records.ids.projects.cuegrid);
-        // As a click puts it there: no focus ring, which only the keyboard's way there draws, and nothing scrolled.
-        await page.waitForSelector('.ask-pane[data-question]');
-        // Its answers' caps show while the page sees the keyboard there (page.ts markHeld): given the keyboard again
-        // until they still show after the page has settled.
-        const focus = () => page.evaluate(() => document.querySelector('.ask-pane[data-question]').focus({ focusVisible: false, preventScroll: true }));
-        for (let i = 0; i < 6; i++) {
-          await focus();
-          await page.waitForTimeout(900);
-          if (await page.evaluate(() => !!document.querySelector('.ask-pane[data-held]'))) break;
-        }
+        await page.evaluate(id => window.__ws.show(id), id);
+        await page.getByRole('tab', {name: 'Project', exact: true}).click();
+        await page.locator('[data-part="part/core"]').waitFor();
+        await page.locator('.look-theme .token-colors i').first().waitFor();
         await page.evaluate(() => document.fonts.ready);
-        if (!(await page.evaluate(() => !!document.querySelector('.ask-pane[data-held]')))) throw new Error(`${name}: the question's keys did not show`);
         sizes[name] = [w, h];
         await save(page, name, dpr, {});
         for (const e of page.errors) console.error(`${name}: ${e}`);
@@ -210,6 +221,8 @@ async function shots(only) {
       }
     }
   } finally {
+    if (projectCore) await projectCore.close();
+    if (projectTemp) fs.rmSync(projectTemp, {recursive: true, force: true});
     await browser.close();
     await site.close();
     await app.close();

@@ -38,7 +38,6 @@
     ],
     agents: [agent('claude', '2.1.326'), agent('codex', '0.169.0'), agent('opencode', '1.4.2')],
     prefs: [
-      { id: 'route_by', value: { agents: [{ agent: 'claude', model: 'haiku', on: true }], terms: 3 }, rev: 2 },
       { id: 'speech_by', value: { server: 'https://api.openai.com', model: 'gpt-transcribe' }, rev: 2 },
       { id: 'keys', value: ['https://api.openai.com'], rev: 2 },
       { id: 'speech_languages', value: ['en'], rev: 2 },
@@ -57,7 +56,6 @@
   const ASK = 'The digits fit on one line if the lap list moves below them on phones. Move the list, or shrink the digits further?';
   const CHOICES = ['Move the list below', 'Shrink the digits further'];
   const SUMMARY = 'The digits scale with the screen and stay on one line down to 320 px. The lap list sits below them on phones. The desktop layout is unchanged.';
-  const ROUTE = { by: 'claude', model: 'haiku', pending: false, fallback: null, quote: null, title: null, ms: 1900 };
 
   // ---- the story's records: one task said and followed, and two that join it, by fixed ids ----
   const T = {
@@ -84,8 +82,8 @@
   const workdir = (k, changes) => ({ path: `/Users/example/Library/Application Support/Tasktap/worktrees/${k === 'main' ? 'cuegrid-timer-digits' : 'fieldnotes-markdown-export'}`,
     branch: k === 'main' ? 'tasktap/cuegrid-timer-digits' : 'tasktap/fieldnotes-markdown-export', destination: 'main', base: '4f2a91c', left_out: false, changes,
     ...(k === 'main' ? { files: 3, insertions: 21, deletions: 6 } : { files: 4, insertions: 88, deletions: 3 }) });
-  const running = (k, o) => thought(k, { phase: 'working', status: 'working', live: true, project_id: where(k), session_id: T[k].session, brief: brief(k), route: ROUTE, placed: 'model', ...o });
-  const finished = (k) => thought(k, { phase: 'done', status: 'done', project_id: where(k), session_id: T[k].session, brief: brief(k), route: ROUTE, placed: 'model', workdir: workdir(k, 'pending'), updated: t0 - 5e3 });
+  const running = (k, o) => thought(k, { phase: 'working', status: 'working', live: true, project_id: where(k), session_id: T[k].session, brief: brief(k), placed: 'picked', ...o });
+  const finished = (k) => thought(k, { phase: 'done', status: 'done', project_id: where(k), session_id: T[k].session, brief: brief(k), placed: 'picked', workdir: workdir(k, 'pending'), updated: t0 - 5e3 });
 
   /** What the core holds at a place in the story (`p`, 0 to 1, how far into its chapter), and how the notch is open:
    *  folded; opened by the shortcut on the capture line; opened by the pointer resting on it; or by a question. */
@@ -104,11 +102,11 @@
       s.heard = step === 'rest' ? FIRST : Math.max(FIRST, Math.min(WORDS.length, FIRST + Math.round(((p - 0.04) / 0.36) * (WORDS.length - FIRST))));
       s.dictations.push({ id: dictation(), rev: 0, phase: 'recording', text: WORDS.slice(0, s.heard).join(' '), level: s.heard ? 38 : 12, target: { kind: 'thought' }, error: null });
     } else if (step === 'place') {
-      // Sent: placed by a small model while the place reads Auto, then where it goes by name, with Undo.
-      s.open = 'capture';
-      s.thoughts.push(p < 0.2
-        ? thought('main', { route: { ...ROUTE, pending: true, ms: null } })
-        : thought('main', { phase: 'routed', status: 'routed', project_id: P.cuegrid, brief: TEXT, route: ROUTE, placed: 'model' }));
+      // “Routing”: sending the task starts work immediately in the chosen project.
+      s.open = 'hover';
+      s.thoughts.push(running('main'));
+      s.sessions.push(session('main', 'working', ['Reading the agreed picture']));
+      s.glance = { working: 1 };
     } else if (step === 'work') {
       // The agent works on it; a second and a third task join, each its agent's ring.
       s.open = 'hover';

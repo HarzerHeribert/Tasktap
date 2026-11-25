@@ -30,6 +30,7 @@ fn main() -> ExitCode {
         Some("event") => return roles::event(args.collect()),
         Some("hook") => return roles::hook(args.collect()),
         Some("ask") => return roles::ask(args.collect()),
+        Some(role @ ("message" | "package")) => return roles::message::run(role, args.collect()),
         Some("project") => return roles::project::run(args.collect()),
         Some("preview") => return roles::preview(args.collect()),
         Some("move-data") => return move_data(args),

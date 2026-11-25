@@ -555,3 +555,83 @@ pub struct AskAt {
     pub prompt: String,
     pub answers: Vec<String>,
 }
+
+/// Machine-local work on the package. The portable package stays in the plan.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PackageActivity {
+    pub choose_reviewer: bool,
+    pub runs: Vec<PackageRun>,
+    pub checks: Vec<PackageCheck>,
+    pub messages: Vec<PackageMessage>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PackageRun {
+    pub picture_path: Option<String>,
+    pub package: String,
+    pub thought: crate::ThoughtId,
+    pub result: Option<ResultId>,
+    pub state: PackageState,
+}
+words! { pub enum MessageKind { Handoff, HeadsUp, Claim } }
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PostMessage {
+    pub package: String,
+    pub kind: MessageKind,
+    pub text: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PackageMessage {
+    pub session: SessionId,
+    pub agent: String,
+    pub message: PostMessage,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DispatchPackage {
+    pub package: String,
+    pub agent: String,
+    pub attempt: AttemptId,
+}
+
+/// A worker supplies its findings. The authenticated session supplies their identity.
+#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BuildReport {
+    pub built: Vec<String>,
+    pub learned: Vec<String>,
+    pub turned: Vec<ResultTurn>,
+    pub waits: Vec<String>,
+    pub plan_changes: Vec<PlanEdit>,
+    pub matches_picture: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PackageCheck {
+    pub at: String,
+    pub result: Option<ResultId>,
+    pub readers: u32,
+    pub marks: Vec<PlanMark>,
+    pub line: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReviewPackage {
+    pub check: FreshEyes,
+    pub worker: String,
+    pub reviewer: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UndoPackageTurn {
+    pub result: ResultId,
+    pub turn: ResultTurn,
+}

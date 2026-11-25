@@ -80,6 +80,7 @@ pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
 /// A Take can touch a Markdown file, a seal and a proposal. On a failed
 /// write, restore the files already changed, provided the editor has not
 /// changed them again in the meantime.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Replacement {
     pub path: PathBuf,
     pub before: Option<String>,

@@ -286,6 +286,73 @@ pub fn calls(seen: &mut Vec<Name>) {
         id(1),
         seen,
     );
+    example::<call::PackageActivity>(
+        Some(project),
+        PackageActivity {
+            choose_reviewer: true,
+            runs: vec![],
+            checks: vec![],
+            messages: vec![],
+        },
+        seen,
+    );
+    example::<call::PackageReport>(
+        BuildReport {
+            built: vec!["The command is ready.".into()],
+            ..Default::default()
+        },
+        (),
+        seen,
+    );
+    example::<call::PackagePost>(
+        PostMessage {
+            package: "package/the-contract".into(),
+            kind: MessageKind::Handoff,
+            text: "The command is ready.".into(),
+        },
+        (),
+        seen,
+    );
+    example::<call::PackageDispatch>(
+        DispatchPackage {
+            package: "package/the-contract".into(),
+            agent: "codex".into(),
+            attempt: id(7),
+        },
+        id(1),
+        seen,
+    );
+    example::<call::PackageUndo>(
+        UndoPackageTurn {
+            result: id(6),
+            turn: ResultTurn {
+                text: "Use hours.".into(),
+                undo: None,
+            },
+        },
+        (),
+        seen,
+    );
+    example::<call::PackageReview>(
+        ReviewPackage {
+            check: FreshEyes {
+                project_id: project,
+                at: "package/the-contract".into(),
+                result: None,
+            },
+            worker: "codex".into(),
+            reviewer: "claude".into(),
+        },
+        PackageCheck {
+            at: "package/the-contract".into(),
+            result: None,
+            readers: 2,
+            marks: vec![],
+            line: None,
+            error: None,
+        },
+        seen,
+    );
     example::<call::PackageResult>(
         Ref { id: id(6) },
         PackageResult {

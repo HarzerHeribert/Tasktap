@@ -147,6 +147,8 @@ jobs:
         run: node scripts/project-surface-check.cjs
       - name: Map code and reconcile an outside edit on its part
         run: node scripts/project-registry-check.cjs
+      - name: Build a package and inspect its returned picture
+        run: node scripts/packages-check.cjs
       - name: Closing a terminal asks only when something runs
         run: node scripts/closing-check.cjs --pictures "$RUNNER_TEMP/pages/closing"
       - uses: actions/upload-artifact@v4

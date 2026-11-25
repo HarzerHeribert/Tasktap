@@ -166,6 +166,25 @@ impl Plan {
             })
             .collect()
     }
+    pub(crate) fn snapshot_picture(
+        &self,
+        pic: &PlanPicture,
+        folder: &Path,
+    ) -> Result<String, Error> {
+        fs::create_dir_all(folder).map_err(files::write_err)?;
+        let source = files::path(&self.root, &pic.file)?;
+        let staged = files::Staged::copy(&source, folder).map_err(files::read_err)?;
+        if self.assets.get(&pic.file).and_then(Option::as_ref) != Some(&staged.digest) {
+            return Err(conflict());
+        }
+        let path = folder
+            .join(&staged.digest)
+            .join(source.file_name().ok_or_else(conflict)?);
+        if !path.is_file() {
+            staged.keep(&path)?
+        }
+        Ok(path.to_string_lossy().into_owned())
+    }
     pub fn markdown(&self) -> String {
         let mut sections: Vec<_> = self
             .docs
@@ -365,7 +384,7 @@ impl Plan {
             })
             .collect()
     }
-    fn apply(&self, edit: &PlanEdit) -> Result<String, Error> {
+    pub(crate) fn apply(&self, edit: &PlanEdit) -> Result<String, Error> {
         let (docs, key) = self.prepare(edit)?;
         files::commit(&self.replacements(&docs)?)?;
         Ok(key)
@@ -733,4 +752,100 @@ pub(crate) fn wait_for_pin(root: &Path, key: &str) -> Result<String, Error> {
         }
         events.recv().map_err(files::read_err)?;
     }
+}
+
+/// “Packages, send-off and results”: record the plan edits before advancing
+/// Git. After a restart the destination commit determines whether to finish
+/// them. Checking each original file protects later edits by an outside editor.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PendingKeep {
+    destination: String,
+    target: String,
+    writes: Vec<files::Replacement>,
+}
+
+pub(crate) fn recover_package(
+    root: &Path,
+    journal: &Path,
+    advanced: impl FnOnce(&str, &str) -> Result<bool, String>,
+) -> Result<(), String> {
+    if !journal.try_exists().map_err(|e| e.to_string())? {
+        return Ok(());
+    }
+    locked(root, |plan| {
+        let saved = fs::read(journal).map_err(files::read_err)?;
+        let pending: PendingKeep = serde_json::from_slice(&saved).map_err(files::read_err)?;
+        if advanced(&pending.destination, &pending.target).map_err(files::read_err)? {
+            let mut remaining = Vec::new();
+            for mut edit in pending.writes {
+                let rel = edit
+                    .path
+                    .to_str()
+                    .ok_or_else(|| invalid("Invalid pending plan path."))?;
+                edit.path = plan.document(&rel.replace(std::path::MAIN_SEPARATOR, "/"))?;
+                if files::optional(&edit.path)? != edit.after {
+                    remaining.push(edit);
+                }
+            }
+            files::commit(&remaining)?;
+        }
+        fs::remove_file(journal).map_err(files::write_err)
+    })
+    .map_err(|e| e.message)
+}
+
+pub(crate) fn keep_package(
+    root: &Path,
+    baseline: &[PlanElement],
+    edits: &[PlanEdit],
+    journal: &Path,
+    destination: &str,
+    target: &str,
+    advance: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    locked(root, |mut plan| {
+        let original = plan.docs.clone();
+        let current = plan.elements();
+        let mut touched = HashSet::new();
+        for edit in edits {
+            let key = match edit {
+                PlanEdit::Write { element, .. } => &element.key,
+                PlanEdit::Remove { at } | PlanEdit::Picture { at, .. } => at,
+            };
+            let existing = current.iter().find(|e| e.key == *key);
+            let was = baseline.iter().find(|e| e.key == *key);
+            if touched.insert(key) && existing != was {
+                let applied = match edit {
+                    PlanEdit::Write {element,..} => existing == Some(element),
+                    PlanEdit::Remove {..} => existing.is_none(),
+                    PlanEdit::Picture {picture,..} => existing.is_some_and(|e|e.pictures.contains(picture)),
+                };
+                if applied { continue; }
+                return Err(Error::new(Code::Conflict, format!("{key} changed after the build started. Review the result before keeping it.")));
+            }
+            let (docs, _) = plan.prepare(edit)?;
+            for doc in docs {
+                if let Some(previous) = plan.docs.iter_mut().find(|d| d.file == doc.file) {
+                    *previous = doc;
+                } else {
+                    plan.docs.push(doc);
+                }
+            }
+        }
+        let final_docs = std::mem::replace(&mut plan.docs, original);
+        let mut writes = plan.replacements(&final_docs)?;
+        writes.retain(|w| w.before != w.after);
+        let dir = plan.root.join(files::DIR);
+        for w in &mut writes {
+            if files::optional(&w.path)? != w.before { return Err(conflict()); }
+            w.path = w.path.strip_prefix(&dir).map_err(files::write_err)?.to_owned();
+        }
+        let pending = PendingKeep { destination: destination.into(), target: target.into(), writes };
+        files::atomic(journal, &serde_json::to_vec(&pending).map_err(files::write_err)?)?;
+        advance().map_err(|reason| Error::new(Code::Conflict,reason))?;
+        let mut writes = pending.writes;
+        for w in &mut writes { w.path = dir.join(&w.path); }
+        files::commit(&writes)?;
+        fs::remove_file(journal).map_err(files::write_err)
+    }).map_err(|e| e.message)
 }

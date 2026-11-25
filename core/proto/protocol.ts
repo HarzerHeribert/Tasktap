@@ -332,6 +332,11 @@ export type BuildPackage = { project_id: ProjectId, package: string, agent: stri
 local_model?: string | null, attempt: AttemptId, };
 
 /**
+ * A worker supplies its findings. The authenticated session supplies their identity.
+ */
+export type BuildReport = { built: Array<string>, learned: Array<string>, turned: Array<ResultTurn>, waits: Array<string>, plan_changes: Array<PlanEdit>, matches_picture: boolean | null, };
+
+/**
  * A call id, unique among the caller's pending calls.
  */
 export type CallId = number;
@@ -720,6 +725,8 @@ size: number,
  * The stream ends before the diff does.
  */
 cut: boolean, };
+
+export type DispatchPackage = { package: string, agent: string, attempt: AttemptId, };
 
 export type DraftPart = { name: string, text: string, };
 
@@ -1217,6 +1224,8 @@ from?: Offset | null,
  */
 exit?: number | null, };
 
+export type MessageKind = "handoff" | "heads_up" | "claim";
+
 export type Mode = "ask" | "nudge" | "note";
 
 export type ModelChoices = {
@@ -1401,16 +1410,27 @@ address: string,
 model: string, };
 
 /**
+ * Machine-local work on the package. The portable package stays in the plan.
+ */
+export type PackageActivity = { choose_reviewer: boolean, runs: Array<PackageRun>, checks: Array<PackageCheck>, messages: Array<PackageMessage>, };
+
+export type PackageCheck = { at: string, result: ResultId | null, readers: number, marks: Array<PlanMark>, line: string | null, error: string | null, };
+
+/**
  * “Packages, send-off and results”: the outcome is the element's text.
  * Dependencies are package keys in this project.
  */
 export type PackageFields = { not_handling: Array<string>, cleared_first: Array<string>, pieces_to_reuse: Array<string>, depends_on: Array<string>, state: PackageState, };
+
+export type PackageMessage = { session: SessionId, agent: string, message: PostMessage, };
 
 export type PackageResult = { id: ResultId, thought_id: ThoughtId, project_id: ProjectId, package: string, built: Array<string>, learned: Array<string>, turned: Array<ResultTurn>, waits: Array<string>,
 /**
  * The copy of the agreed picture captured for this build.
  */
 agreed: PlanPicture | null, matches_picture: boolean | null, plan_changes: Array<PlanEdit>, };
+
+export type PackageRun = { picture_path: string | null, package: string, thought: ThoughtId, result: ResultId | null, state: PackageState, };
 
 export type PackageState = "draft" | "ready" | "changed" | "building" | "returned" | "kept" | "discarded";
 
@@ -1563,6 +1583,8 @@ export type PlanProposal = { id: ProposalId, author: ProposalAuthor, edit: PlanE
  * The unit and the reporting period belong to the agent's own plan.
  */
 export type PlanUsage = { agent: string, plan: string, unit: string, used: number, limit: number | null, resets: Time | null, };
+
+export type PostMessage = { package: string, kind: MessageKind, text: string, };
 
 /**
  * A preference row: `{id, value, rev}`, where the key fixes the value's type.
@@ -1840,6 +1862,8 @@ export type Retire = { when: When, };
  * Orders committed changes within one run of the core.
  */
 export type Rev = number;
+
+export type ReviewPackage = { check: FreshEyes, worker: string, reviewer: string, };
 
 export type ReviewProposal = { project_id: ProjectId, proposal: ProposalId,
 /**
@@ -2288,6 +2312,8 @@ export type Time = number;
  */
 export type TurnResult = { id: ResultId, rev: Rev, thought_id: ThoughtId, session_id: SessionId | null, turn: number | null, kind: ResultKind, summary: string, };
 
+export type UndoPackageTurn = { result: ResultId, turn: ResultTurn, };
+
 /**
  * `[min, max]`, both inclusive.
  */
@@ -2402,6 +2428,12 @@ export type Calls = {
   "picture.place": { args: PlacePicture; result: PlacedPicture; access: "either" };
   "session.plan_changes": { args: Empty; result: PlanChanges; access: "session" };
   "package.build": { args: BuildPackage; result: ThoughtId; access: "device" };
+  "package.activity": { args: ProjectId | null; result: PackageActivity; access: "either" };
+  "package.report": { args: BuildReport; result: null; access: "session" };
+  "package.post": { args: PostMessage; result: null; access: "session" };
+  "package.dispatch": { args: DispatchPackage; result: ThoughtId; access: "session" };
+  "package.undo": { args: UndoPackageTurn; result: null; access: "device" };
+  "package.review": { args: ReviewPackage; result: PackageCheck; access: "device" };
   "package.result": { args: Ref<ResultId>; result: PackageResult; access: "device" };
   "registry.read": { args: ReadRegistry; result: RegistryPage; access: "device" };
   "registry.map": { args: MapCode; result: null; access: "either" };

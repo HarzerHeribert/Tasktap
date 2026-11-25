@@ -6,6 +6,7 @@ import type { ElementBody, PlanEdit, PlanElement, PlanPage, PlanProposal } from 
 import { agentName, call, records } from '../page.ts';
 import { Glyph, I } from '../ui.tsx';
 import { Ask } from '../question.tsx';
+import { EditPackageFields } from './packages.tsx';
 import { PackageFields, parentOf, Part, Pictures } from './part.tsx';
 import { editKey, newKey, planFor, write } from './plan-reader.ts';
 import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
@@ -81,6 +82,11 @@ export function ProjectPage({ project }: { project: string }) {
   const save = (form: Editor) => run(form.original.key || 'new', async () => {
     const { power, original } = form;
     let body = original.body;
+    if (body.kind === 'package') {
+      const p=body.package;
+      const lines=(v:string[])=>v.map(s=>s.trim()).filter(Boolean);
+      body={...body,package:{...p, not_handling:lines(p.not_handling),cleared_first:lines(p.cleared_first),pieces_to_reuse:lines(p.pieces_to_reuse),depends_on:lines(p.depends_on)}};
+    }
     let name = form.name.trim();
     const text = form.text.trim();
     if (power === 'Point' || power === 'Decide') {
@@ -118,9 +124,9 @@ export function ProjectPage({ project }: { project: string }) {
         {agreement && agreement !== 'unagreed' && <span class="plan-status">{agreement === 'agreed' ? 'Agreed' : 'Agreement changed'}</span>}
       </button>
       {(current || !!part || look) && <>
-        {!partHeading && e.body.kind !== 'purpose' && e.text !== e.name && <p>{e.text}</p>}
+        {!partHeading && e.body.kind !== 'purpose' && e.body.kind !== 'package' && e.text !== e.name && <p>{e.text}</p>}
         {e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
-        {e.body.kind === 'package' && <PackageFields body={e.body} />}
+        {e.body.kind === 'package' && <><h2>Outcome</h2><p>{e.text}</p><PackageFields body={e.body} /></>}
         <Pictures pictures={e.pictures} />
         {e.body.kind === 'question' && !pinned && <div class="plan-actions">{e.body.answers.map((answer) =>
           <button type="button" class="btn" key={answer} onClick={() => save({ power: 'Decide', original: e, name: e.name, text: answer, fresh: false, rev: page!.rev })}>{answer}</button>)}</div>}
@@ -179,8 +185,12 @@ export function ProjectPage({ project }: { project: string }) {
       <h2>{editor.fresh ? 'Add ' + names[editor.original.body.kind] : editor.power + ' on ' + editor.original.name}</h2>
       {editor.power !== 'Point' && editor.power !== 'Decide' && editor.original.body.kind !== 'purpose' &&
         <label>Name<input value={editor.name} onInput={(e) => edit({ ...editor, name: e.currentTarget.value })} /></label>}
-      <label>{editor.power === 'Point' ? 'Question or mark' : editor.power === 'Decide' ? 'Decision' : 'Sentence'}
+      <label>{editor.power === 'Point' ? 'Question or mark' : editor.power === 'Decide' ? 'Decision' : editor.original.body.kind === 'package' ? 'Outcome' : 'Sentence'}
         <textarea value={editor.text} onInput={(e) => edit({ ...editor, text: e.currentTarget.value })} /></label>
+      {editor.original.body.kind==='package' && editor.power==='Change' && <EditPackageFields value={editor.original.body.package} change={p=>{
+        const body=editor.original.body;
+        if (body.kind==='package') edit({...editor,original:{...editor.original,body:{...body,package:p}}});
+      }}/>}
       {editor.rev !== page.rev && <p role="status">The plan changed. Review the current element before saving.
         <button type="button" class="btn" onClick={() => edit({ ...editor, rev: page.rev, original: get(editor.original.key) ?? editor.original })}>Use this revision</button></p>}
       <div class="plan-actions"><button class="key" disabled={!!busy || editor.rev !== page.rev}>{editor.power === 'Try' ? 'Propose draft' : editor.power === 'Point' ? 'Pin' : 'Save'}</button>

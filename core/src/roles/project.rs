@@ -17,6 +17,7 @@ pub const HELP: &str = "Usage:
   tasktap project read
   tasktap project propose part <name> [--says <sentence>]
   tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
+  tasktap project note --at <element> <sentence>
   tasktap project ask --at <element> <question> [--answer <choice>]...
   tasktap project show <file> --at <element> --says <sentence>
   tasktap project unmapped
@@ -37,6 +38,10 @@ pub enum Command {
     ProposeChange {
         at: String,
         says: String,
+    },
+    Note {
+        at: String,
+        text: String,
     },
     ProposePart {
         name: String,
@@ -79,6 +84,12 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
             says: flags
                 .take("--says")
                 .ok_or_else(|| Fail(USAGE, "A change needs --says <sentence>.".into()))?,
+        },
+        ["note", sentence] => Command::Note {
+            at: flags
+                .take("--at")
+                .ok_or_else(|| Fail(USAGE, "A note needs --at <element>.".into()))?,
+            text: (*sentence).into(),
         },
         ["read"] => Command::Read,
         ["propose", "part", name] => Command::ProposePart {
@@ -311,6 +322,16 @@ fn execute(command: Command) -> Result<(), Fail> {
         }
         command => {
             let (name, says, body, after, prefix) = match command {
+                Command::Note { at, text } => {
+                    let at = resolve(&at)?.key.clone();
+                    (
+                        text,
+                        None,
+                        ElementBody::Decision { at: Some(at) },
+                        None,
+                        "decided".into(),
+                    )
+                }
                 Command::ProposePart { name, says } => {
                     (name, says, ElementBody::Part, None, "part".into())
                 }

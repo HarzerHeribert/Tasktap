@@ -56,6 +56,7 @@ pub const MIGRATIONS: &[&str] = &[
     SCHEMA_V6,
     "CREATE TABLE code_changes (project TEXT NOT NULL, piece TEXT NOT NULL, digest TEXT NOT NULL,
      location TEXT NOT NULL, session TEXT NOT NULL, PRIMARY KEY(project, piece, location));",
+    SCHEMA_PACKAGES,
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
@@ -1525,6 +1526,8 @@ impl Tx<'_> {
                 self.wrote.entry((table, child)).or_insert(before);
             }
         }
+        self.db
+            .execute("DELETE FROM package_runs WHERE thought=?1", [&key])?;
         self.delete(Table::Thoughts, &id)
     }
 
@@ -1997,3 +2000,128 @@ CREATE TABLE seeds (
 "#;
 
 const SCHEMA_V6: &str = "CREATE TABLE plan_options (project TEXT PRIMARY KEY, in_git INTEGER NOT NULL, agents_md INTEGER NOT NULL) STRICT;";
+
+// “The project's folder”: work records and messages belong to this machine.
+const SCHEMA_PACKAGES: &str = "
+CREATE TABLE package_runs (
+    thought TEXT PRIMARY KEY, project TEXT NOT NULL, package TEXT NOT NULL, data TEXT NOT NULL
+) STRICT;
+CREATE INDEX package_project ON package_runs(project, package);
+CREATE TABLE package_messages (project TEXT NOT NULL, data TEXT NOT NULL) STRICT;
+CREATE TABLE package_checks(project TEXT NOT NULL,event TEXT NOT NULL,data TEXT NOT NULL, PRIMARY KEY(project,event)) STRICT;
+CREATE INDEX package_messages_project ON package_messages(project);
+";
+impl Tx<'_> {
+    pub(crate) fn package_job(&self, thought: ThoughtId) -> Result<Option<crate::packages::Job>> {
+        self.value::<String>("SELECT data FROM package_runs WHERE thought=?1", &thought)?
+            .map(|s| Ok(serde_json::from_str(&s)?))
+            .transpose()
+    }
+    pub(crate) fn put_package_job(&self, id: ThoughtId, job: &crate::packages::Job) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO package_runs VALUES (?1,?2,?3,?4)",
+            params![
+                key(&id)?,
+                key(&job.build.project_id)?,
+                job.build.package,
+                serde_json::to_string(job)?
+            ],
+        )?;
+        Ok(())
+    }
+    pub(crate) fn update_package_job(
+        &self,
+        id: ThoughtId,
+        job: &crate::packages::Job,
+    ) -> Result<()> {
+        self.db.execute(
+            "UPDATE package_runs SET data=?1 WHERE thought=?2",
+            params![serde_json::to_string(job)?, key(&id)?],
+        )?;
+        Ok(())
+    }
+    pub(crate) fn package_jobs(&self, project: ProjectId) -> Result<Vec<ThoughtId>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT thought FROM package_runs WHERE project=?1 ORDER BY rowid DESC",
+        )?;
+        q.query_map([key(&project)?], |r| r.get::<_, String>(0))?
+            .map(|r| parse(&r?))
+            .collect()
+    }
+    pub(crate) fn turn_result(&self, id: ResultId) -> Result<Option<TurnResult>> {
+        self.get(Table::Results, &id)
+    }
+    pub(crate) fn package_result_id(&self, thought: ThoughtId) -> Result<Option<ResultId>> {
+        let raw: Option<String> = self.value("SELECT id FROM results WHERE thought_id=?1 ORDER BY (data->>'kind'='answer') DESC,rev DESC LIMIT 1",&thought)?;
+        raw.map(|s| parse(&s)).transpose()
+    }
+    pub(crate) fn post_package_message(
+        &self,
+        project: ProjectId,
+        message: &tasktap_proto::PackageMessage,
+    ) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO package_messages VALUES (?1,?2)",
+            params![key(&project)?, serde_json::to_string(message)?],
+        )?;
+        Ok(())
+    }
+    pub(crate) fn package_messages(
+        &self,
+        project: ProjectId,
+    ) -> Result<Vec<tasktap_proto::PackageMessage>> {
+        let mut q = self
+            .db
+            .prepare_cached("SELECT data FROM package_messages WHERE project=?1 ORDER BY rowid")?;
+        q.query_map([key(&project)?], |r| r.get::<_, String>(0))?
+            .map(|r| Ok(serde_json::from_str(&r?)?))
+            .collect()
+    }
+}
+
+impl Tx<'_> {
+    /// A later Ready replaces an earlier check. Only the reader that still
+    /// owns this row may publish marks for that version of the plan.
+    pub(crate) fn reserve_check(&self, project: ProjectId, event: &str) -> Result<i64> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO package_checks VALUES (?1,?2,'null')",
+            params![key(&project)?, event],
+        )?;
+        Ok(self.db.last_insert_rowid())
+    }
+
+    pub(crate) fn finish_check(
+        &self,
+        row: i64,
+        check: &tasktap_proto::PackageCheck,
+    ) -> Result<bool> {
+        Ok(self.db.execute(
+            "UPDATE package_checks SET data=?1 WHERE rowid=?2 AND data='null'",
+            params![serde_json::to_string(check)?, row],
+        )? == 1)
+    }
+
+    pub(crate) fn put_package_check(
+        &self,
+        project: ProjectId,
+        event: &str,
+        c: &tasktap_proto::PackageCheck,
+    ) -> Result<()> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO package_checks VALUES (?1,?2,?3)",
+            params![key(&project)?, event, serde_json::to_string(c)?],
+        )?;
+        Ok(())
+    }
+    pub(crate) fn package_checks(
+        &self,
+        project: ProjectId,
+    ) -> Result<Vec<tasktap_proto::PackageCheck>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT data FROM package_checks WHERE project=?1 AND data<>'null' ORDER BY rowid DESC",
+        )?;
+        q.query_map([key(&project)?], |r| r.get::<_, String>(0))?
+            .map(|r| Ok(serde_json::from_str(&r?)?))
+            .collect()
+    }
+}

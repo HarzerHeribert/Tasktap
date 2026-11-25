@@ -206,7 +206,16 @@ pub fn run(core: &mut Core, event: Event) -> Result<Option<Outcome>, Refusal> {
 /// A device's call that is one event: it answers as the event went, or
 /// with the outcome of what the event started.
 pub fn call(core: &mut Core, name: &str, event: Event) -> Result<(), Error> {
-    match run(core, event) {
+    call_with(core, name, event, |_| Ok(()))
+}
+
+pub(crate) fn call_with(
+    core: &mut Core,
+    name: &str,
+    event: Event,
+    first: impl FnOnce(&mut Tx) -> store::Result<()>,
+) -> Result<(), Error> {
+    match commit(core, event, first).map(|effects| carry(core, effects)) {
         Ok(Some(Outcome::Err(e))) => Err(e),
         Ok(_) => Ok(()),
         Err(r) => refusal(name, r).map_or(Ok(()), Err),
@@ -302,6 +311,7 @@ pub fn published(core: &mut Core, change: Option<Change>) {
     let Some(change) = change else {
         return;
     };
+    crate::packages::review_return(core, &change);
     let withdrawn = questions::absorb(core, &change);
     core.publish(Some(change));
     questions::release(core, &withdrawn);
@@ -741,9 +751,21 @@ fn settle(core: &mut Core, attempt: AttemptId, thought: ThoughtId, keep: bool) -
         let gone = "the task's copy is gone".to_owned();
         return Some(settled(core, attempt, Err(gone)));
     };
+    let plan = if keep {
+        match read(core, |tx| crate::packages::settlement(tx, thought)) {
+            Ok(changes) => changes,
+            Err(e) => return Some(settled(core, attempt, Err(e.message))),
+        }
+    } else {
+        None
+    };
     // A discard that finds all of it kept already reports it kept.
     let work = move |git: &Git| match keep {
-        true => git.keep(&repo, &workdir, &title).map(|()| true),
+        true => match &plan {
+            Some(_) => git.keep_with_plan(&repo, &workdir, &title, plan.as_ref()),
+            None => git.keep(&repo, &workdir, &title),
+        }
+        .map(|()| true),
         false => git.discard(&repo, &workdir),
     };
     git(core, work, move |core, done| {

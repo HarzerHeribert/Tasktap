@@ -1490,3 +1490,95 @@ fn picker_local_agent_finishes_in_its_own_temporary_home() {
         "{result}"
     );
 }
+
+/// Real package dispatch through the local provider uses exactly the ordinary
+/// Build request. The deliverable here is copy that belongs in the report.
+#[test]
+#[ignore = "requires installed Codex and an explicitly selected loopback Ollama model"]
+fn codex_builds_a_ready_package_on_ollama_in_a_temporary_home() {
+    use tasktap_proto::{AttemptId, BuildPackage, PackageState, SetOwnModel};
+    let address = std::env::var("TASKTAP_TEST_OLLAMA").unwrap();
+    assert!(address.starts_with("http://127.0.0.1:"));
+    let model = std::env::var("TASKTAP_TEST_MODEL").unwrap();
+    let data = Folder::new("package-local");
+    let project = repository(data.0.join("labels"));
+    let folder = project.join(".tasktap/project");
+    std::fs::create_dir_all(folder.join("packages")).unwrap();
+    std::fs::write(
+        folder.join("parts.md"),
+        "# Parts\n\n## Label\nKey: part/label\n\nThe label names a flower.\n",
+    )
+    .unwrap();
+    std::fs::write(folder.join("packages/label.md"), "# Flower label\nKey: package/label\nAt: part/label\nState: ready\n\n## Outcome\n\nWrite a two-word flower label using INDIGO and MARIGOLD. Deliver the label under Built in your final answer.\n\n## Not handling\n\nFile changes and tools. The label is the complete deliverable.\n").unwrap();
+    let git = |args: &[&str]| {
+        assert!(
+            std::process::Command::new("git")
+                .current_dir(&project)
+                .env("GIT_CONFIG_GLOBAL", data.0.join("gitconfig"))
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .args([
+                    "-c",
+                    "user.name=Fixture",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    "-c",
+                    "commit.gpgSign=false"
+                ])
+                .args(args)
+                .status()
+                .unwrap()
+                .success()
+        )
+    };
+    git(&["add", "."]);
+    git(&["commit", "-qm", "Flower plan"]);
+    let home = data.0.join("home");
+    let codex = home.join(".codex");
+    std::fs::create_dir_all(&codex).unwrap();
+    let env = [
+        ("CODEX_HOME", codex.to_str().unwrap()),
+        ("XDG_CONFIG_HOME", home.to_str().unwrap()),
+        ("XDG_CACHE_HOME", home.to_str().unwrap()),
+        ("XDG_DATA_HOME", home.to_str().unwrap()),
+        ("OPENAI_API_KEY", ""),
+        ("ANTHROPIC_API_KEY", ""),
+        ("CLAUDE_CODE_OAUTH_TOKEN", ""),
+        ("DISABLE_AUTOUPDATER", "1"),
+    ];
+    let core = Core::start_patient(&data.0, &[], &env, Duration::from_secs(240));
+    let mut s = Live::on(core, data, project.clone());
+    s.w.ok::<call::OwnModelSet>(&SetOwnModel {
+        address: address.clone(),
+        model: model.clone(),
+        key: None,
+    });
+    let id = s.w.ok::<call::PackageBuild>(&BuildPackage {
+        project_id: s.project,
+        package: "package/label".into(),
+        agent: "codex".into(),
+        local_model: Some(model),
+        attempt: AttemptId::mint(),
+    });
+    let (session, tty) = s.started(id);
+    let copy = s.w.model.thought(id).workdir.clone().unwrap();
+    assert_ne!(PathBuf::from(&copy.path), project);
+    assert_eq!(
+        s.w.model.session(session).local_server.as_deref(),
+        Some(address.as_str())
+    );
+    s.done(id, &tty);
+    let activity = s.w.ok::<call::PackageActivity>(&Some(s.project));
+    let run = activity.runs.iter().find(|r| r.thought == id).unwrap();
+    assert_eq!(run.state, PackageState::Returned);
+    let result = s.w.ok::<call::PackageResult>(&Ref {
+        id: run.result.unwrap(),
+    });
+    let label = result.built.join(" ").to_uppercase();
+    assert!(
+        label.contains("INDIGO") && label.contains("MARIGOLD"),
+        "{result:?}"
+    );
+    s.end(session, &tty);
+}

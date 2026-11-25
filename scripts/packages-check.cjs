@@ -1,0 +1,68 @@
+// “Packages, send-off and results”: use the built window's Project tab and file stream.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const { open, serve, scene } = require('./motion-pages.cjs');
+const plan = require('../core/proto/samples/reply-plan.read.json').ok;
+const returned = require('../core/proto/samples/reply-package.result.json').ok;
+
+async function main() {
+  const server = await serve(path.join(__dirname, '../ui/dist'));
+  const browser = await chromium.launch();
+  try {
+    for (const state of ['ready', 'returned']) {
+      const records = scene('busy', { changes: true });
+      const project = records.ids.projects.cuegrid;
+      const thought = records.thoughts.find(t => t.workdir);
+      const pagePlan = structuredClone(plan);
+      pagePlan.project_id = project;
+      pagePlan.items.find(i => i.element.key === returned.package).element.body.package.state = 'ready';
+      const picture = '/fixture/package-pictures/saved/clock.svg';
+      records.reads = { [picture]: { kind: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg" width="27" height="12"/>' } };
+      const result = { ...returned, thought_id: thought.id, project_id: project };
+      const runs = state === 'ready' ? [] : [{ package: result.package, thought: thought.id, result: result.id, picture_path: picture, state }];
+      const calls = [];
+      const page = await open(browser, { label: 'workspace', viewport: { width: 1560, height: 920 }, url: server.url, records, projectFixture: (name, args) => {
+        calls.push({ name, args });
+        if (name === 'plan.read') return args.since == null ? pagePlan : new Promise(() => {});
+        if (name === 'package.activity') return { runs, messages: [], checks: [], choose_reviewer: false };
+        if (name === 'package.result') return result;
+        return null;
+      }});
+      await page.locator(`[data-workspace="${project}"] .name`).click();
+      await page.getByRole('tab', { name: 'Project', exact: true }).click();
+      await page.locator('[data-part="part/core"]').click();
+      await page.getByRole('button', { name: 'Packages', exact: true }).click();
+      const detail = page.locator('.package-detail');
+      if (state === 'ready') {
+        for (const field of ['Outcome', 'Not handling', 'Cleared first', 'Pieces to reuse'])
+          await detail.getByText(field, { exact: true }).waitFor();
+        await detail.getByRole('button', { name: 'Build', exact: true }).click();
+        await page.waitForTimeout(80);
+        const build = calls.find(c => c.name === 'package.build')?.args;
+        assert.equal(build?.package, returned.package);
+        assert.equal(build.project_id, project);
+        assert.ok(build.attempt && build.agent);
+      } else {
+        const report = detail.getByRole('region', { name: 'Package result' });
+        for (const field of ['Built', 'Learned', 'Turned', 'Waits']) await report.getByText(field, { exact: true }).waitFor();
+        const img = report.getByRole('img', { name: result.agreed.sentence });
+        await img.waitFor();
+        await page.waitForFunction(() => document.querySelector('.package-picture img')?.naturalWidth === 27);
+        const [text, image] = await Promise.all([report.locator('dl').boundingBox(), img.boundingBox()]);
+        assert.ok(image.x >= text.x + text.width - 1, `The agreed picture is beside the result: ${JSON.stringify({text,image})}`);
+        await report.getByRole('button', { name: 'Keep', exact: true }).waitFor();
+        await report.getByRole('button', { name: 'Open', exact: true }).click();
+        await report.getByRole('button', { name: 'Discard', exact: true }).click();
+        await report.getByRole('button', { name: 'Discard copy', exact: true }).waitFor();
+        await report.getByRole('button', { name: 'Cancel', exact: true }).click();
+      }
+      await page.context().close();
+    }
+    console.log('Package fields, Build, returned report, saved picture and settlement controls passed.');
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+main().catch(e => { console.error(e); process.exitCode = 1; });

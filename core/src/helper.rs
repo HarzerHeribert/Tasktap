@@ -179,6 +179,7 @@ fn part_keys(input: &Value) -> Vec<&str> {
         .collect()
 }
 type Ask = Box<dyn FnOnce(&Prompt) -> Result<String, String> + Send>;
+#[derive(Clone)]
 struct Input {
     text: String,
     image: Option<String>,
@@ -218,14 +219,36 @@ where
     T: serde::de::DeserializeOwned + Send + 'static,
     R: serde::Serialize + Send + 'static,
 {
-    let result = effects::read(cx.core, |tx| match provider(tx, enabled)? {
+    match prepare::<C, T>(cx.core, enabled, instruction, input, hints) {
+        Ok(Some(work)) => calls::off_thread::<C, _>(
+            cx,
+            move || work()?.map(finish).transpose(),
+            |_, r| r.map_err(|e| Error::new(Code::Failed, e)),
+        ),
+        Ok(None) => Some(C::reply(cx.id, Ok(None))),
+        Err(e) => Some(C::reply(cx.id, Err(e))),
+    }
+}
+type HelperWork<T> = Box<dyn FnOnce() -> Result<Option<T>, String> + Send>;
+fn prepare<C, T>(
+    core: &mut crate::serve::Core,
+    enabled: fn(&HelperJobs) -> bool,
+    instruction: &'static str,
+    input: impl FnOnce(&Tx) -> store::Result<ReadInput>,
+    hints: Option<crate::registry::HintCache>,
+) -> Result<Option<HelperWork<T>>, Error>
+where
+    C: Call,
+    T: serde::de::DeserializeOwned + Send + 'static,
+{
+    let result = effects::read(core, |tx| match provider(tx, enabled)? {
         Some(p) => Ok(Some((p, input(tx)?))),
         None => Ok(None),
     });
     let (p, read) = match result {
         Ok(Some(x)) => x,
-        Ok(None) => return Some(C::reply(cx.id, Ok(None))),
-        Err(e) => return Some(C::reply(cx.id, Err(e))),
+        Ok(None) => return Ok(None),
+        Err(e) => return Err(e),
     };
     let model_key = hints.as_ref().map(|_| match &p {
         Provider::Chat(model) => format!("chatgpt/{model}"),
@@ -234,8 +257,8 @@ where
     let (ask, local): (Ask, _) = match p {
         Provider::Chat(model) => {
             let (give, token) = mpsc::channel();
-            chatgpt::renew(cx.core, give);
-            let service = cx.core.chatgpt.asking();
+            chatgpt::renew(core, give);
+            let service = core.chatgpt.asking();
             (
                 Box::new(move |prompt| {
                     service
@@ -249,7 +272,7 @@ where
             )
         }
         Provider::Local(to) => {
-            let service = cx.core.own.clone();
+            let service = core.own.clone();
             let caps = service.clone();
             let connection = to.clone();
             (
@@ -258,80 +281,73 @@ where
             )
         }
     };
-    calls::off_thread::<C, _>(
-        cx,
-        move || {
-            let Some(data) = read(local.as_ref())? else {
-                return Ok(None);
-            };
-            let input: Value =
-                serde_json::from_str(&data.text).map_err(|_| "The helper input is invalid.")?;
-            let prompt = Prompt {
-                instruction,
-                schema: answer_schema(C::NAME, &input),
-                text: data.text,
-                image: data.image,
-            };
-            let answer = if let (Some(hints), Some(model)) = (hints, model_key) {
-                let key = crate::agents::digest(&[model.as_bytes(), prompt.text.as_bytes()]);
-                let mut answers = hints.lock().map_err(|_| "The helper cache closed.")?;
-                if let Some(answer) = answers.get(&key) {
-                    answer.clone()
-                } else {
-                    let answer = ask(&prompt)?;
-                    answers.insert(key, answer.clone());
-                    answer
-                }
+    Ok(Some(Box::new(move || {
+        let Some(data) = read(local.as_ref())? else {
+            return Ok(None);
+        };
+        let input: Value =
+            serde_json::from_str(&data.text).map_err(|_| "The helper input is invalid.")?;
+        let prompt = Prompt {
+            instruction,
+            schema: answer_schema(C::NAME, &input),
+            text: data.text,
+            image: data.image,
+        };
+        let answer = if let (Some(hints), Some(model)) = (hints, model_key) {
+            let key = crate::agents::digest(&[model.as_bytes(), prompt.text.as_bytes()]);
+            let mut answers = hints.lock().map_err(|_| "The helper cache closed.")?;
+            if let Some(answer) = answers.get(&key) {
+                answer.clone()
             } else {
-                ask(&prompt)?
-            };
-            let answer = answer.trim();
-            let answer = answer
-                .strip_prefix("```json")
-                .and_then(|s| s.strip_suffix("```"))
-                .unwrap_or(answer);
-            let value: Value =
-                serde_json::from_str(answer).map_err(|_| "The helper returned unreadable JSON.")?;
-            let mut value = value
-                .get("answer")
-                .ok_or("The helper answer is missing.")?
-                .clone();
-            if matches!(C::NAME, Name::HelperPart | Name::RegistrySuggest)
-                && let Some(parts) = value.as_array_mut()
-            {
-                let keys = part_keys(&input);
-                parts.retain(|p| {
-                    p["part"].as_str().is_some_and(|k| keys.contains(&k))
-                        && input["pieces"]
-                            .as_array()
-                            .is_some_and(|pieces| pieces.contains(&p["code"]))
-                });
+                let answer = ask(&prompt)?;
+                answers.insert(key, answer.clone());
+                answer
             }
-            if C::NAME == Name::HelperPicture && !value.is_null() && value["at"] != input["at"] {
-                return Err("The picture mark names another element.".into());
-            }
-            if C::NAME == Name::HelperResult
-                && let Some(line) = value.as_str()
-            {
-                value = json!(line.split_whitespace().collect::<Vec<_>>().join(" "));
-            }
-            if C::NAME == Name::HelperReview
-                && let Some(marks) = value.as_array_mut()
-            {
-                let keys = part_keys(&input);
-                marks.retain(|m| {
-                    m["at"] == input["at"]
-                        || m["at"].as_str().is_some_and(|key| keys.contains(&key))
-                });
-                marks.truncate(5);
-            }
-            serde_json::from_value::<Option<T>>(value)
-                .map_err(|_| "The helper answer has the wrong shape.".to_string())?
-                .map(finish)
-                .transpose()
-        },
-        |_, r: Result<Option<R>, String>| r.map_err(|e| Error::new(Code::Failed, e)),
-    )
+        } else {
+            ask(&prompt)?
+        };
+        let answer = answer.trim();
+        let answer = answer
+            .strip_prefix("```json")
+            .and_then(|s| s.strip_suffix("```"))
+            .unwrap_or(answer);
+        let value: Value =
+            serde_json::from_str(answer).map_err(|_| "The helper returned unreadable JSON.")?;
+        let mut value = value
+            .get("answer")
+            .ok_or("The helper answer is missing.")?
+            .clone();
+        if matches!(C::NAME, Name::HelperPart | Name::RegistrySuggest)
+            && let Some(parts) = value.as_array_mut()
+        {
+            let keys = part_keys(&input);
+            parts.retain(|p| {
+                p["part"].as_str().is_some_and(|k| keys.contains(&k))
+                    && input["pieces"]
+                        .as_array()
+                        .is_some_and(|pieces| pieces.contains(&p["code"]))
+            });
+        }
+        if C::NAME == Name::HelperPicture && !value.is_null() && value["at"] != input["at"] {
+            return Err("The picture mark names another element.".into());
+        }
+        if C::NAME == Name::HelperResult
+            && let Some(line) = value.as_str()
+        {
+            value = json!(line.split_whitespace().collect::<Vec<_>>().join(" "));
+        }
+        if C::NAME == Name::HelperReview
+            && let Some(marks) = value.as_array_mut()
+        {
+            let keys = part_keys(&input);
+            marks.retain(|m| {
+                m["at"] == input["at"] || m["at"].as_str().is_some_and(|key| keys.contains(&key))
+            });
+            marks.truncate(5);
+        }
+        serde_json::from_value::<Option<T>>(value)
+            .map_err(|_| "The helper answer has the wrong shape.".to_string())
+    })))
 }
 
 fn root(tx: &Tx, id: ProjectId) -> store::Result<PathBuf> {
@@ -483,80 +499,116 @@ pub fn review(cx: &mut Cx, a: FreshEyes) -> Option<Control> {
         cx,
         |j| j.fresh_eyes,
         r#"Review the plan from the builder's and the user's perspectives. If a result is given, compare it to the plan. Mark only specific unclear decisions, uncovered cases (at most three) or user-data concerns. Use supplied element keys. Return JSON {"answer":[{"at":"...","text":"..."}]} with at most five marks."#,
-        |tx| {
-            let root = root(tx, a.project_id)?;
-            let result = a.result.map(|r| tx.result_body(r)).transpose()?.flatten();
-            Ok(Box::new(move |_| {
-                let mut plan = Vec::new();
-                for f in ["purpose.md", "parts.md", "decided.md", "open.md"] {
-                    if let Ok(s) = text(&root, &format!(".tasktap/project/{f}")) {
-                        plan.push(s)
-                    }
-                }
-                let part = a.at.split('/').nth(1).unwrap_or("");
-                if !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
-                    for section in ["flow", "states", "look", "packages"] {
-                        if let Ok(s) = text(&root, &format!(".tasktap/project/{section}/{part}.md"))
-                        {
-                            plan.push(s)
-                        }
-                    }
-                }
-                // “Fresh eyes”: only open source files explicitly named in the plan.
-                let keys: Vec<_> = plan
-                    .iter()
-                    .flat_map(|s| s.lines())
-                    .filter_map(|s| s.strip_prefix("Key: "))
-                    .map(str::trim)
-                    .collect();
-                let mut code = serde_json::Map::new();
-                for path in plan.iter().flat_map(|s| s.split('`').skip(1).step_by(2)) {
-                    let relative = Path::new(path);
-                    if code.len() >= 8 {
-                        break;
-                    }
-                    if relative
-                        .components()
-                        .any(|c| !matches!(c, std::path::Component::Normal(_)))
-                        || path.split('/').any(|s| s.starts_with('.'))
-                        || !matches!(
-                            relative.extension().and_then(|x| x.to_str()),
-                            Some(
-                                "rs" | "ts"
-                                    | "tsx"
-                                    | "js"
-                                    | "jsx"
-                                    | "py"
-                                    | "go"
-                                    | "c"
-                                    | "cpp"
-                                    | "h"
-                                    | "swift"
-                                    | "css"
-                                    | "html"
-                                    | "java"
-                                    | "kt"
-                                    | "rb"
-                                    | "sh"
-                                    | "cs"
-                                    | "vue"
-                                    | "svelte"
-                                    | "zig"
-                                    | "toml"
-                            )
-                        )
-                    {
-                        continue;
-                    }
-                    if let Ok(source) = bytes(&root, path, 4096) {
-                        code.insert(path.to_owned(), json!(String::from_utf8_lossy(&source)));
-                    }
-                }
-                context(json!({"at":a.at,"keys":keys,"plan":plan,"code":code,"result":result}))
-            }))
-        },
+        |tx| review_input(tx, a),
     )
 }
+fn review_input(tx: &Tx, a: FreshEyes) -> store::Result<ReadInput> {
+    let root = root(tx, a.project_id)?;
+    if let Some(id) = a.result {
+        let owner = tx
+            .turn_result(id)?
+            .and_then(|r| tx.thought(r.thought_id).transpose())
+            .transpose()?;
+        if owner.and_then(|t| t.project_id) != Some(a.project_id) {
+            return Err(store::Error::NotFound);
+        }
+    }
+    let returned = a
+        .result
+        .map(|id| crate::packages::returned(tx, id))
+        .transpose()?
+        .flatten();
+    let result = match &returned {
+        Some(r) => Some(serde_json::to_string(r)?),
+        None => a.result.map(|r| tx.result_body(r)).transpose()?.flatten(),
+    };
+    let code_root = returned
+        .map(|r| tx.thought(r.thought_id))
+        .transpose()?
+        .flatten()
+        .and_then(|t| t.workdir)
+        .map(|w| PathBuf::from(w.path))
+        .unwrap_or_else(|| root.clone());
+    Ok(Box::new(move |_| {
+        let mut plan = Vec::new();
+        for f in ["purpose.md", "parts.md", "decided.md", "open.md"] {
+            if let Ok(s) = text(&root, &format!(".tasktap/project/{f}")) {
+                plan.push(s)
+            }
+        }
+        let leaf = a.at.split('/').nth(1).unwrap_or("");
+        let mut parent = None;
+        if a.at.starts_with("package/")
+            && let Ok(package) = text(&root, &format!(".tasktap/project/packages/{leaf}.md"))
+        {
+            parent = package
+                .lines()
+                .find_map(|s| s.strip_prefix("At: part/"))
+                .map(str::to_owned);
+            plan.push(package);
+        }
+        let part = parent.as_deref().unwrap_or(leaf);
+        if !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            for section in ["flow", "states", "look"] {
+                if let Ok(s) = text(&root, &format!(".tasktap/project/{section}/{part}.md")) {
+                    plan.push(s)
+                }
+            }
+        }
+        // “Fresh eyes”: only open source files explicitly named in the plan.
+        let keys: Vec<_> = plan
+            .iter()
+            .flat_map(|s| s.lines())
+            .filter_map(|s| s.strip_prefix("Key: "))
+            .map(str::trim)
+            .collect();
+        let mut code = serde_json::Map::new();
+        for path in plan.iter().flat_map(|s| s.split('`').skip(1).step_by(2)) {
+            let relative = Path::new(path);
+            if code.len() >= 8 {
+                break;
+            }
+            if relative
+                .components()
+                .any(|c| !matches!(c, std::path::Component::Normal(_)))
+                || path.split('/').any(|s| s.starts_with('.'))
+                || !matches!(
+                    relative.extension().and_then(|x| x.to_str()),
+                    Some(
+                        "rs" | "ts"
+                            | "tsx"
+                            | "js"
+                            | "jsx"
+                            | "py"
+                            | "go"
+                            | "c"
+                            | "cpp"
+                            | "h"
+                            | "swift"
+                            | "css"
+                            | "html"
+                            | "java"
+                            | "kt"
+                            | "rb"
+                            | "sh"
+                            | "cs"
+                            | "vue"
+                            | "svelte"
+                            | "zig"
+                            | "toml"
+                    )
+                )
+            {
+                continue;
+            }
+            if let Ok(source) = bytes(&code_root, path, 4096) {
+                code.insert(path.to_owned(), json!(String::from_utf8_lossy(&source)));
+            }
+        }
+        context(json!({"at":a.at,"keys":keys,"plan":plan,"code":code,"result":result}))
+    }))
+}
+
 pub fn result(cx: &mut Cx, a: Ref<ResultId>) -> Option<Control> {
     run::<call::HelperResult, String>(
         cx,
@@ -583,5 +635,207 @@ pub(crate) fn reconcile(
         |_| Ok(Box::new(move |_| context(input()?))),
         None,
         finish,
+    )
+}
+
+// “Fresh-eyes check”. Each reader starts with the same scoped material and
+// sees no other reader's answer. The package worker supplies no credentials.
+const READERS: [&str; 2] = [
+    "Read as someone new to this project. Reconstruct the outcome and its prerequisites. Write one short question per mark about an unclear decision. Before a build, the implementation is still to come. Compare the returned build to the agreed plan when present. Return JSON {\"answer\":[{\"at\":\"...\",\"text\":\"...\"}]} with at most two marks.",
+    "Read as the implementer with only the plan and named source. Ask one short question per undecided case. Before a build, review only decisions the plan leaves open. Include consequences for user data where relevant. On a return compare the supplied code to the plan. Return JSON {\"answer\":[{\"at\":\"...\",\"text\":\"...\"}]} with at most three marks.",
+];
+
+pub(crate) fn check_package(core: &mut crate::serve::Core, a: FreshEyes, event: String) {
+    let mut work = Vec::new();
+    // Freeze the first read for both perspectives even if Keep removes the copy.
+    let material = std::sync::Arc::new(std::sync::OnceLock::new());
+    for instruction in READERS {
+        let job = prepare::<call::HelperReview, Vec<PlanMark>>(
+            core,
+            |j| j.fresh_eyes,
+            instruction,
+            |tx| {
+                let read = review_input(tx, a.clone())?;
+                let shared = material.clone();
+                Ok(Box::new(move |local| {
+                    shared.get_or_init(|| read(local)).clone()
+                }))
+            },
+            None,
+        );
+        if let Ok(Some(job)) = job {
+            work.push(job);
+        }
+    }
+    let line=a.result.and_then(|id|prepare::<call::HelperResult,String>(core,|j|j.result_line,
+        "Summarize what was built and what waits in one line. Return JSON with a string named answer.",
+        |tx|{
+            let r=crate::packages::returned(tx,id)?.ok_or(store::Error::NotFound)?;
+            Ok(Box::new(move |_|context(json!({"built":r.built,"waits":r.waits}))))
+        },None).ok().flatten());
+    if work.is_empty() && line.is_none() {
+        return;
+    }
+    let project = a.project_id;
+    let Ok(slot) = effects::write(core, |tx| {
+        tx.reserve_check(project, &event).map_err(effects::stored)
+    }) else {
+        return;
+    };
+    calls::aside(
+        core,
+        move || {
+            let mut marks = Vec::new();
+            let mut completed = 0;
+            let mut error = None;
+            for (index, job) in work.into_iter().enumerate() {
+                match job() {
+                    Ok(Some(findings)) => {
+                        completed += 1;
+                        for m in findings.into_iter().take(if index == 0 { 2 } else { 3 }) {
+                            if !m.text.trim().is_empty() && !marks.contains(&m) {
+                                marks.push(m)
+                            }
+                        }
+                    }
+                    Err(why) => error = Some(why),
+                    _ => (),
+                }
+            }
+            PackageCheck {
+                at: a.at,
+                result: a.result,
+                readers: completed,
+                marks,
+                line: line.and_then(|job| job().ok().flatten()),
+                error,
+            }
+        },
+        move |core, r| {
+            if let Some(check) = r {
+                let _ = effects::write(core, |tx| {
+                    if !tx.finish_check(slot, &check).map_err(effects::stored)? {
+                        return Ok(());
+                    }
+                    if let Some(p) = tx.project(project).map_err(effects::stored)? {
+                        tx.update_project(&p).map_err(effects::stored)?;
+                    }
+                    Ok(())
+                });
+            }
+        },
+    );
+}
+
+pub(crate) fn choose_reviewer(tx: &Tx) -> store::Result<bool> {
+    Ok(choices(tx)?.jobs.fresh_eyes && provider(tx, |j| j.fresh_eyes)?.is_none())
+}
+
+pub(crate) fn manual_review(cx: &mut Cx, a: ReviewPackage) -> Option<Control> {
+    let mut make = || -> Result<ReadInput, Error> {
+        if !matches!(a.reviewer.as_str(), "claude" | "codex") || a.worker == a.reviewer {
+            return Err(Error::new(
+                Code::Invalid,
+                "Choose a different agent for the fresh-eyes check.",
+            ));
+        }
+        let allowed = effects::read(cx.core, choose_reviewer)?;
+        if !allowed {
+            return Err(Error::new(
+                Code::Conflict,
+                "Fresh-eyes checks use the helper selected in Models.",
+            ));
+        }
+        let p = crate::plan::project(cx, Some(a.check.project_id))?;
+        if !crate::plan::Plan::load(Path::new(&p.folder))?
+            .elements()
+            .iter()
+            .any(|e| e.key == a.check.at && matches!(e.body, ElementBody::Package { .. }))
+        {
+            return Err(Error::new(
+                Code::Invalid,
+                "Choose a package in the project.",
+            ));
+        }
+        if let Some(id) = a.check.result {
+            let result = effects::read(cx.core, |tx| crate::packages::returned(tx, id))?
+                .filter(|r| r.package == a.check.at && r.project_id == p.id)
+                .ok_or_else(|| Error::new(Code::Gone, "The result belongs to another package."))?;
+            if effects::read(cx.core, |tx| tx.thought(result.thought_id))?
+                .and_then(|t| t.agent)
+                .as_ref()
+                == Some(&a.reviewer)
+            {
+                return Err(Error::new(
+                    Code::Invalid,
+                    "The worker cannot review its own build.",
+                ));
+            }
+        }
+        effects::read(cx.core, |tx| review_input(tx, a.check.clone()))
+    };
+    let input = match make() {
+        Ok(i) => i,
+        Err(e) => return Some(call::PackageReview::reply(cx.id, Err(e))),
+    };
+    let project = a.check.project_id;
+    let event = a
+        .check
+        .result
+        .map(|r| r.uuid().to_string())
+        .unwrap_or_else(|| format!("ready-{}", a.check.at));
+    calls::off_thread::<call::PackageReview, _>(
+        cx,
+        move || -> Result<PackageCheck, String> {
+            let text = input(None)?.ok_or("The reviewer needs a plan.")?.text;
+            let data: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+            let keys = part_keys(&data);
+            let mut marks = Vec::new();
+            for (index, instruction) in READERS.iter().enumerate() {
+                let response = crate::agents::checks::fresh_review(
+                    &a.reviewer,
+                    &format!("{instruction}\n\n{text}"),
+                )?;
+                let json = response
+                    .trim()
+                    .trim_start_matches("```json")
+                    .trim_end_matches("```");
+                let answer: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+                let findings: Vec<PlanMark> =
+                    serde_json::from_value(answer["answer"].clone()).map_err(|e| e.to_string())?;
+                for m in findings
+                    .into_iter()
+                    .filter(|m| {
+                        !m.text.trim().is_empty()
+                            && (m.at == a.check.at || keys.contains(&m.at.as_str()))
+                    })
+                    .take(2 + index)
+                {
+                    if !marks.contains(&m) {
+                        marks.push(m)
+                    }
+                }
+            }
+            Ok(PackageCheck {
+                at: a.check.at,
+                result: a.check.result,
+                readers: 2,
+                marks,
+                line: None,
+                error: None,
+            })
+        },
+        move |core, result| {
+            let check = result.map_err(|msg| Error::new(Code::Failed, msg))?;
+            effects::write(core, |tx| {
+                tx.put_package_check(project, &event, &check)
+                    .map_err(effects::stored)?;
+                if let Some(p) = tx.project(project).map_err(effects::stored)? {
+                    tx.update_project(&p).map_err(effects::stored)?
+                }
+                Ok(())
+            })?;
+            Ok(check)
+        },
     )
 }

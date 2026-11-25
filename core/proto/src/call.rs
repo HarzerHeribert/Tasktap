@@ -122,6 +122,12 @@ table! {
     PicturePlace "picture.place" Either (PlacePicture) -> PlacedPicture;
     SessionPlanChanges "session.plan_changes" Session (Empty) -> PlanChanges;
     PackageBuild "package.build" Device (BuildPackage) -> ThoughtId;
+    PackageActivity "package.activity" Either (Option<ProjectId>) -> crate::PackageActivity;
+    PackageReport "package.report" Session (BuildReport) -> ();
+    PackagePost "package.post" Session (PostMessage) -> ();
+    PackageDispatch "package.dispatch" Session (DispatchPackage) -> ThoughtId;
+    PackageUndo "package.undo" Device (UndoPackageTurn) -> ();
+    PackageReview "package.review" Device (ReviewPackage) -> PackageCheck;
     PackageResult "package.result" Device (Ref<crate::ResultId>) -> crate::PackageResult;
     RegistryRead "registry.read" Device (ReadRegistry) -> RegistryPage;
     RegistryMap "registry.map" Either (MapCode) -> ();

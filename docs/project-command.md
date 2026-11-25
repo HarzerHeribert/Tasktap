@@ -6,6 +6,7 @@
 tasktap project read
 tasktap project propose part <name> [--says <sentence>]
 tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
+tasktap project note --at <element> <sentence>
 tasktap project ask --at <element> <question> [--answer <choice>]...
 tasktap project show <file> --at <element> --says <sentence>
 tasktap project unmapped
@@ -103,3 +104,11 @@ The nearest mapped folder supplies the default owner. A file can have its own ow
 `code.json` holds a list named `bindings`. Each binding has a wire-format `code` piece, its element key `at`, and `samples` keyed by project-relative path. Each sample records the digest at mapping and the digest at agreement, if one exists. A missing piece has the value `missing`. A folder records its files individually so the changed file is visible. The local database associates observed output digests with sessions and working copies.
 
 `tasktap project propose change <element> --says <sentence>` submits new text for an existing element. Its name, key, links and position stay with it. The person can review and take the proposal on Project.
+
+## Work on a package
+
+`tasktap project note --at <element> <sentence>` proposes a decision pinned to the element. Take or Leave it on the Project page.
+
+A session can run `tasktap package build <package-key> <agent>`. Sending off work in Behaviour determines whether the core declines, asks the person or starts the worker. A worker can pipe its build report to `tasktap package report`. The JSON fields are `built`, `learned`, `turned`, `waits`, `plan_changes` and `matches_picture`. Each turn has text and an optional undo edit. Package results also accept those four headings in the final answer.
+
+Use `tasktap message handoff <package-key> <text>`, `heads-up` or `claim` to post on a package. Use `tasktap message read <package-key>` to read its messages. Bring disagreements to the person under Waits.

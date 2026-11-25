@@ -351,7 +351,24 @@ impl Git {
     /// and lines; whether removing it would lose nothing; and whether the
     /// folder and the branch are both gone.
     pub fn survey(&self, repo: &Path, w: &Workdir) -> Result<Found, String> {
-        self.look(repo, w, &self.own(w)?)
+        let own = self.own(w)?;
+        self.recover_plan(repo, &own)?;
+        self.look(repo, w, &own)
+    }
+
+    fn journal(&self, own: &Own) -> PathBuf {
+        own.path.with_extension("package-keep")
+    }
+
+    fn recover_plan(&self, repo: &Path, own: &Own) -> Result<(), String> {
+        crate::plan::recover_package(repo, &self.journal(own), |dst, target| {
+            if self.line(repo, &["symbolic-ref", "HEAD"])? != dst {
+                return Err(format!(
+                    "Switch the project to {dst} to finish its pending Keep."
+                ));
+            }
+            self.contains(repo, dst, target)
+        })
     }
 
     fn look(&self, repo: &Path, w: &Workdir, own: &Own) -> Result<Found, String> {
@@ -552,7 +569,18 @@ impl Git {
     /// reply says what is where, and the next Keep or Discard goes on from
     /// there.
     pub fn keep(&self, repo: &Path, w: &Workdir, title: &str) -> Result<(), String> {
+        self.keep_with_plan(repo, w, title, None)
+    }
+
+    pub(crate) fn keep_with_plan(
+        &self,
+        repo: &Path,
+        w: &Workdir,
+        title: &str,
+        plan: Option<&crate::packages::PlanChangeset>,
+    ) -> Result<(), String> {
         let own = self.own(w)?;
+        self.recover_plan(repo, &own)?;
         if !repo.is_dir() {
             return Err(format!(
                 "the folder {} is not there, so nothing can be kept into it",
@@ -602,8 +630,47 @@ impl Git {
                 format!("{to} has moved since this run started, and {why}. {by_hand}")
             })?
         };
-        if target != head {
-            self.advance(repo, to, &head, &target, &by_hand)?;
+        let advance = || {
+            if target == head {
+                Ok(())
+            } else {
+                self.advance(repo, to, &head, &target, &by_hand)
+            }
+        };
+        if let Some((baseline, edits)) = plan {
+            // The changing plan belongs to the checked-out project branch.
+            if self.line(repo, &["symbolic-ref", "HEAD"])? != destination {
+                return Err(format!(
+                    "Switch the project back to {to} to keep its plan and code together."
+                ));
+            }
+            if target != head {
+                let diff = self.run(
+                    repo,
+                    &["diff", "--quiet", &head, &target, "--", ".tasktap/project"],
+                    LOOK,
+                    &[],
+                    ERRORS,
+                )?;
+                if diff.code != Some(0) {
+                    return Err("The worker changed plan files directly. Submit the edits in the package report before keeping this build.".into());
+                }
+            }
+            crate::plan::keep_package(
+                repo,
+                baseline,
+                edits,
+                &self.journal(&own),
+                &destination,
+                &target,
+                || {
+                    advance()?;
+                    pause("package-plan");
+                    Ok(())
+                },
+            )?;
+        } else {
+            advance()?;
         }
         // Kept. The worktree goes only as git lets it: with something new
         // in it, or a process working there, it stays and is said to.
@@ -799,6 +866,7 @@ impl Git {
     /// its destination already, which is then a Keep that only tidied up.
     pub fn discard(&self, repo: &Path, w: &Workdir) -> Result<bool, String> {
         let own = self.own(w)?;
+        self.recover_plan(repo, &own)?;
         let tip = match repo.is_dir() {
             true => self.tip(repo, &own)?,
             false => None,

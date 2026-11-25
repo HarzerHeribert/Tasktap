@@ -1,0 +1,312 @@
+// “The premise”: record the built Workspace talking to the real service. Only
+// the native window is substituted. Terminal bytes, agent tools, proposals,
+// drawings, workers and the final Keep all travel over the ordinary protocol.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const net = require('node:net');
+const { once } = require('node:events');
+const { execFileSync } = require('node:child_process');
+const { chromium } = require('playwright');
+const { serve } = require('./motion-pages.cjs');
+const { planService } = require('./project-surface-check.cjs');
+
+const root = path.resolve(__dirname, '..');
+const out = path.join(root, 'output/rebuild');
+const agent = process.argv[2];
+if (require.main === module) assert.ok(['claude', 'codex'].includes(agent), 'Usage: node scripts/rebuild-loop.cjs claude|codex');
+const address = process.env.TASKTAP_TEST_OLLAMA || 'http://127.0.0.1:11434/v1';
+assert.equal(new URL(address).hostname, '127.0.0.1');
+const model = process.env.TASKTAP_TEST_MODEL || 'qwen3-coder:30b';
+const agentTimeout = Number(process.env.TASKTAP_LOOP_TIMEOUT_MS || 720000);
+const pause = ms => new Promise(done => setTimeout(done, ms));
+const id = '01930000-0000-7000-8000-000000000109';
+
+// “Runs that know the plan”: make the outside edit after the isolated worker's
+// first tool call. Both installed clients keep their transcript in the test home.
+function workerUsedTool(home, worktrees) {
+  const logs = path.join(home, agent === 'claude' ? '.claude/projects' : '.codex/sessions');
+  if (!fs.existsSync(logs)) return false;
+  for (const name of fs.readdirSync(logs, { recursive: true })) {
+    if (!name.endsWith('.jsonl')) continue;
+    const content = fs.readFileSync(path.join(logs, name), 'utf8');
+    if (!content.includes(worktrees)) continue;
+    let worker = false, tool = false;
+    for (const line of content.trim().split('\n')) {
+      let event;
+      try { event = JSON.parse(line); } catch { continue; } // The last record may still be arriving.
+      const cwd = event.cwd || (event.type === 'session_meta' && event.payload?.cwd);
+      if (typeof cwd === 'string' && cwd.startsWith(worktrees + path.sep)) worker = true;
+      if (event.payload?.type === 'function_call' || (Array.isArray(event.message?.content) &&
+          event.message.content.some(block => block.type === 'tool_use'))) tool = true;
+    }
+    if (worker && tool) return true;
+  }
+  return false;
+}
+
+// Expose the byte connection only to the workspace document. A shown picture
+// and any frame it contains have no device connection.
+async function connectPage(page, core, url) {
+  const socket = net.createConnection(core.address);
+  await once(socket, 'connect');
+  await page.exposeBinding('windowWire', ({ frame }, bytes) => {
+    assert.equal(frame, page.mainFrame());
+    assert.equal(frame.url(), url + '/workspace.html');
+    socket.write(Buffer.from(bytes));
+  });
+  await page.exposeBinding('windowReady', ({ frame }) => {
+    assert.equal(frame, page.mainFrame());
+    assert.equal(frame.url(), url + '/workspace.html');
+    const payload = Buffer.from(JSON.stringify({ ...core.hello, role: 'page', abilities: [] }));
+    const header = Buffer.alloc(5);
+    header.writeUInt32LE(payload.length + 1);
+    socket.write(Buffer.concat([header, payload]));
+  });
+  let delivery = Promise.resolve();
+  socket.on('data', bytes => {
+    delivery = delivery.then(() => page.evaluate(bytes => window.deliver(bytes), Array.from(bytes))).catch(() => socket.destroy());
+  });
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    const callbacks = new Map();
+    let serial = 0, channel, index = 0;
+    window.deliver = bytes => callbacks.get(channel)({ index: index++, message: new Uint8Array(bytes).buffer });
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'workspace' }, currentWebview: { label: 'workspace', windowLabel: 'workspace' } },
+      transformCallback(cb) { callbacks.set(++serial, cb); return serial; },
+      unregisterCallback(id) { callbacks.delete(id); },
+      convertFileSrc(p) { return p; },
+      async invoke(cmd, args) {
+        if (cmd === 'bridge_open') { channel = args.frames.id; await window.windowReady(); }
+        else if (cmd === 'bridge_send') await window.windowWire(Array.from(new Uint8Array(args)));
+        else if (cmd === 'bridge_host') {
+          const { id, name, args: a } = JSON.parse(args.frame);
+          const ok = name === 'host.window' && a.do === 'out' ? [] : null;
+          return JSON.stringify({ t: 'reply', id, ok });
+        } else if (cmd === 'plugin:event|listen') return ++serial;
+      },
+    };
+  });
+  page.once('close', () => socket.destroy());
+  await page.goto(url + '/workspace.html');
+}
+
+async function record() {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-loop-')));
+  const home = path.join(temp, 'home'), project = path.join(temp, 'Tasktap');
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
+  fs.mkdirSync(out, { recursive: true });
+  const env = {
+    PATH: process.env.PATH, HOME: home, TMPDIR: temp, SHELL: '/bin/sh', LANG: 'en_US.UTF-8',
+    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(temp, 'gitconfig'),
+    XDG_CONFIG_HOME: path.join(home, 'config'), XDG_DATA_HOME: path.join(home, 'data'), XDG_CACHE_HOME: path.join(home, 'cache'),
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1',
+  };
+  fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '[user]\n name = Tasktap Check\n email = check@example.invalid\n');
+  const git = (...args) => execFileSync('git', args, { env, stdio: 'pipe' });
+  let core, server, browser, context, page, finished = false;
+  try {
+    git('clone', '--no-local', '--quiet', root, project);
+    const folder = fs.realpathSync(project);
+    const setup = JSON.stringify({ hasCompletedOnboarding: true, numStartups: 3, theme: 'dark', projects: { [folder]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } });
+    for (const name of ['.claude.json', '.claude/.claude.json']) fs.writeFileSync(path.join(home, name), setup);
+    // The temporary user permits just the two selected deliverables and the read/show commands.
+    // Claude asks in the working surface about any other tool action.
+    fs.writeFileSync(path.join(home, '.claude/settings.json'), JSON.stringify({permissions: {allow: [
+      'Read(./**)', 'Read(/' + path.join(temp,'data/package-pictures') + '/**)', 'Write(./draw-back.svg)', 'Write(./project-key.svg)',
+      'Edit(./draw-back.svg)', 'Edit(./project-key.svg)', 'Bash(pwd)', 'Bash(tasktap project show *)', 'Bash(tasktap project read*)',
+    ]}}));
+    // Codex's temporary workspace can call this one authenticated service socket.
+    // All other sockets and network destinations keep their sandbox restrictions.
+    const socket = path.join(fs.realpathSync(temp), 'data', 'core.sock');
+    fs.writeFileSync(path.join(home, '.codex/config.toml'), [
+      'default_permissions = "project"', '[features.network_proxy]', 'enabled = true',
+      '[permissions.project.filesystem]',
+      '":root" = "read"', '":workspace_roots" = "write"', '":tmpdir" = "write"',
+      '[permissions.project.network]', 'enabled = true', 'mode = "limited"',
+      '[permissions.project.network.unix_sockets]', JSON.stringify(socket) + ' = "allow"',
+      '[projects.' + JSON.stringify(folder) + ']', 'trust_level = "trusted"', '',
+    ].join('\n'));
+    const binary = process.env.TASKTAP_CORE_EXE || path.join(root, 'host/target/release/bundle/macos/Tasktap.app/Contents/MacOS/tasktap');
+    assert.ok(fs.existsSync(binary), 'Build the app with host/scripts/build.sh or set TASKTAP_CORE_EXE to a production core');
+    core = await planService(temp, undefined, env, binary);
+    await core.rpc('project.add', { id, folder });
+    await core.rpc('own_model.set', { address, model, key: null });
+    await core.rpc('put', { c: 'projects', id, patch: { isolate: 'never' } });
+    server = await serve(path.join(root, 'ui/dist'));
+    browser = await chromium.launch();
+    const viewport = { width: 1400, height: 900 };
+    context = await browser.newContext({ viewport, recordVideo: { dir: temp, size: viewport } });
+    page = await context.newPage();
+    page.setDefaultTimeout(18000);
+    await connectPage(page, core, server.url);
+    const button = (name, scope = page) => scope.getByRole('button', { name, exact: true });
+    const shot = async name => {
+      console.log(agent, model, name);
+      await page.screenshot({path: path.join(out, agent + '-' + name + '.png')});
+    };
+    await page.locator('[data-workspace="' + id + '"] .name').click();
+    await page.locator('[data-part="part/project-surface"]').waitFor();
+    await shot('project');
+    await page.locator('.cap-agent').first().click();
+    await page.locator('button[data-agent="' + agent + '"][data-model]').first().click();
+    await button('Draw').click();
+    await page.getByLabel('Part', { exact: true }).selectOption('part/project-surface');
+    const pad = page.getByLabel('Scratch pad');
+    const projectPoint = (x,y) => pad.evaluate((el, xy) => {
+      const p = new DOMPoint(...xy).matrixTransform(el.getScreenCTM());
+      return {x:p.x, y:p.y};
+    }, [x,y]);
+    const stroke = async (x, y, w, h) => {
+      const start = await projectPoint(x,y);
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      for (const [dx,dy] of [[w,0],[w,h],[0,h],[0,0]]) {
+        const point = await projectPoint(x+dx,y+dy);
+        await page.mouse.move(point.x, point.y, {steps:6});
+      }
+      await page.mouse.up();
+    };
+    await stroke(100,70,165,80);
+    await page.getByLabel('Name the violet component').fill('Purpose');
+    await button('Draw in green').click();
+    await stroke(310,70,110,80);
+    await page.getByLabel('What the sketch shows').fill('The violet box shows Purpose. Leave the green box unnamed. Write draw-back.svg in one file operation and post it with the caption Two boxes on the Project page.');
+    await shot('scratch');
+    await button('Ask for a draw-back').click();
+    const panel = page.locator('.picture-panel').first();
+    await button('Agree on this picture', panel).waitFor({ timeout:agentTimeout });
+    await panel.waitFor({ timeout: agentTimeout });
+    const points = panel.locator('[data-point]');
+    try {
+      await points.first().waitFor({timeout:10000});
+    } catch {
+      // Ask the same agent to repair its file when a real drawing has no readable point.
+      await page.locator('.srow .row.s').first().click();
+      const terminal = page.locator('.xterm-helper-textarea:visible').first();
+      await terminal.focus();
+      const correction = 'The green question is missing in the drawing. In draw-back.svg, put this exact XML before </svg>, replacing any old metadata: <metadata id="tasktap-points">[{"kind":"Misread","x":58,"y":27,"question":"What does the green box show?","answers":[]}]</metadata>. Then post it again: tasktap project show draw-back.svg --at part/project-surface --says "Two boxes with a question on the green box."';
+      await terminal.pressSequentially(correction);
+      await terminal.press('Enter');
+      await points.first().waitFor({timeout:agentTimeout});
+    }
+    assert.match(await points.first().innerText(), /green|unnamed/i);
+    const drawing = path.join(folder, 'draw-back.svg');
+    if (fs.existsSync(drawing)) fs.copyFileSync(drawing, path.join(out, agent + '-drawing.svg'));
+    await shot('draw-back');
+    for (const point of await points.all()) {
+      const field = point.locator('input');
+      if (await field.count()) {
+        await field.fill('The green box shows the parts.');
+        await button('Settle point', point).click();
+      } else await point.getByRole('button', {name: /part/i}).first().click();
+      await point.locator('output').waitFor();
+    }
+    await button('Agree on this picture', panel).click();
+    await panel.getByText('Agreed', { exact: true }).waitFor();
+    await shot('agreed');
+    await page.locator('[role=tab][data-id=project]').click();
+    await page.locator('[data-part="part/project-surface"]').click();
+    await button('Packages').click();
+    await button('Add package').click();
+    await page.getByLabel('Name', {exact:true}).fill('Project key');
+    await page.getByLabel('Outcome', {exact:true}).fill('Use pwd to locate your assigned worktree. Create project-key.svg there with the agreed violet Purpose box and green Parts box. Include the accessible description from the current plan. Return the file name under Built.');
+    await page.getByLabel('Not handling').fill('Changes to the Workspace window.');
+    await page.getByLabel('Cleared first').fill('The green box shows the parts.');
+    await page.getByLabel('Pieces to reuse').fill('The agreed Project surface drawing.');
+    await button('Save').click();
+    await button('Mark ready').click();
+    await page.getByLabel('Build agent').selectOption(agent + '/local');
+    await shot('package');
+    await button('Build').click();
+    const report = page.getByRole('region', {name:'Package result'});
+    // The worker runs in its own terminal. A real worker may ask again for the
+    // name of the green box. Answer that specific question through Home.
+    const worker = page.locator('.srow .row.s').filter({hasText:'Project key'});
+    await worker.waitFor({timeout:agentTimeout});
+    const until = Date.now() + agentTimeout;
+    const decision = '\n## Project key description\nKey: decided/project-key-description\nAt: part/project-surface\n\nGive project-key.svg the accessible description “Purpose and parts of Tasktap”.\n';
+    await worker.click();
+    let returned = false, edited = false;
+    while (Date.now() < until) {
+      if (!edited && workerUsedTool(home, path.join(temp, 'data/worktrees'))) {
+        fs.appendFileSync(path.join(folder, '.tasktap/project/decided.md'), decision);
+        edited = true;
+        console.log(agent, 'changed the plan after the worker started using tools');
+      }
+      const activity = await core.rpc('package.activity', id);
+      if (activity.runs.some(r => r.state === 'returned')) {
+        returned = true;
+        break;
+      }
+      if (await worker.getAttribute('data-s') === 'asks') {
+        await page.locator('nav .row.home').click();
+        const question = page.locator('.needs .hq.open [data-question]').first();
+        const prompt = await question.locator('.qp').innerText();
+        if (/green box/i.test(prompt) && await question.getByRole('button',{name:/Parts/i}).count()) {
+          await question.getByRole('button',{name:/Parts/i}).first().click();
+        } else {
+          const read = prompt.match(/^Claude Code asks to use Read: (.+)$/);
+          if (read && fs.existsSync(read[1]) && path.basename(read[1]) === 'draw-back.svg' &&
+              fs.realpathSync(read[1]).startsWith(path.join(temp,'data/package-pictures') + path.sep)) {
+            await question.getByRole('button',{name:/Yes/i}).click();
+          } else {
+            // A local model may guess an absolute checkout path. Give it the
+            // actual directory without granting that guessed tool call.
+            const copies = fs.readdirSync(path.join(temp,'data/worktrees'));
+            assert.equal(copies.length,1,'There is one worker in this disposable project');
+            const dir = path.join(temp,'data/worktrees',copies[0]);
+            const field = question.getByRole('textbox',{name:'Reply'});
+            await field.fill('Use only your assigned working copy, '+dir+'. Read the project with tasktap project read in your current directory. Write '+path.join(dir,'project-key.svg')+'.');
+            await field.press('Enter');
+          }
+        }
+        await worker.click();
+      }
+      await pause(1500);
+    }
+    assert.ok(returned,'The selected worker returned a package');
+    assert.ok(edited, 'The plan changed between worker actions');
+    await page.locator('[role=tab][data-id=project]').click();
+    if (await page.locator('[data-part="part/project-surface"]').isVisible())
+      await page.locator('[data-part="part/project-surface"]').click();
+    await button('Packages').click();
+    await page.locator('.package-browser nav button').filter({hasText:'Project key'}).click();
+    await report.waitFor();
+    await report.locator('.package-picture img').waitFor();
+    assert.equal(fs.existsSync(path.join(folder, 'project-key.svg')), false);
+    await report.locator('.package-compare').evaluate(el => el.scrollIntoView({block:'start'}));
+    await shot('result');
+    await button('Keep', report).click();
+    const confirm = report.getByRole('button', {name:'Stop and keep', exact:true});
+    await Promise.race([confirm.waitFor(), page.getByText('Kept', {exact:true}).first().waitFor()]);
+    if (await confirm.isVisible()) await confirm.click();
+    await page.waitForFunction(() => document.querySelector('.package-browser nav')?.textContent.includes('Kept'), null, {timeout:30000});
+    const keptFile = path.join(folder,'project-key.svg');
+    assert.match(fs.readFileSync(keptFile,'utf8'), /<svg/);
+    fs.copyFileSync(keptFile,path.join(out,agent+'-kept.svg'));
+    await shot('kept');
+    finished = true;
+  } catch (error) {
+    console.error(error.message);
+    if (page) {
+      await page.screenshot({path:path.join(out,agent+'-stopped.png')}).catch(() => {});
+      console.error((await page.locator('body').innerText().catch(() => '')).slice(-3500));
+    }
+    throw error;
+  } finally {
+    const video = page?.video();
+    if (context) await context.close();
+    if (video) await video.saveAs(path.join(out,agent+(finished?'-whole-loop':'-attempt')+'.webm'));
+    if (browser) await browser.close();
+    if (server) await server.close();
+    if (core) await core.close();
+    fs.rmSync(temp,{recursive:true,force:true});
+  }
+}
+if (require.main === module) record().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { connectPage };

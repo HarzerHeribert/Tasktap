@@ -32,7 +32,12 @@ export function followPointer(s: Session) {
     else if (current && current.id !== pane.id) next = L.select(next,current.id,target);
     else if (neighbor) next = current ? L.move(next,target,neighbor.id) : L.open(next,target,neighbor.id);
     else next = L.split(next,pane.id,'x',target);
-    if (target === L.PROJECT) planFor(project).review = place;
+    if (target === L.PROJECT) {
+      const reader = planFor(project);
+      if (place.startsWith('pin/') || place.startsWith('part/') || place==='purpose') {
+        reader.review=undefined; reader.boardPoint=place;
+      } else reader.review=place;
+    }
     setLayout(project,next);
     if (place === 'pad') openPad(project, {...cap, current:s.id, agent:s.agent, draft:'', question:says});
   }

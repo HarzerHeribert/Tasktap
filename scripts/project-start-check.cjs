@@ -153,8 +153,8 @@ async function main() {
     assert.deepEqual([row.x, row.y, row.width], [302, 60, 820]);
   };
   const folder = (name) => {
-    const dir = path.join(temp, name);
-    fs.mkdirSync(dir);
+    const dir = path.join(temp, name, 'Tea card');
+    fs.mkdirSync(dir,{recursive:true});
     return dir;
   };
   const codeFolder = (name) => {
@@ -217,7 +217,7 @@ async function main() {
     assert.ok(await page.getByRole('button',{name:'Set purpose and draft parts'}).isVisible());
     await shot('start-empty-after');
     await page.evaluate(() => __ws.show('home'));
-    await page.locator('.home-project').filter({ hasText: 'Harbour clock' }).waitFor();
+    await page.locator('.home-project').filter({ hasText: 'Tea card' }).waitFor();
     assert.equal(await page.locator('.hx h1, .home-first').count(), 0);
     await homeBounds('.hsec[aria-label=Projects]');
     await shot('home-one-empty-project-after');
@@ -267,7 +267,7 @@ async function main() {
 
     await taskName('Draft from folder');
     await take.click();
-    await page.locator('[data-part="part/tide-clock"]').click();
+    await page.locator('[data-part="part/tide-clock"]').dblclick();
     assert.equal(await page.locator('.plan-views button').count(),0);
     await shot('part-bare-after');
     await click('Add');
@@ -302,14 +302,17 @@ async function main() {
     assert.ok(fs.existsSync(path.join(helper, '.tasktap/project/purpose.md')));
     const part = page.locator('[data-part="part/tide-clock"]');
     await part.waitFor();
-    await shot('start-code-taken-after');
+    await shot('board-code-taken-after');
+    await page.locator('[data-element="purpose"] .board-card').click();
+    await click('Project details');
     const registry = page.getByRole('region', { name: 'No part yet' });
     await registry.getByRole('heading',{name:'No part yet'}).waitFor();
     await click('Map code', registry);
     await registry.getByText('clock/index.js', { exact: true }).waitFor();
     await registry.scrollIntoViewIfNeeded();
     await shot('registry-unmapped-after');
-    await part.click();
+    await click('‹ Project');
+    await part.dblclick();
     for (const kind of ['step','state','look','decision','package']) {
       assert.equal(await page.locator('.plan-views button').count(),0);
       await click('Add');
@@ -423,7 +426,7 @@ async function main() {
     const placed = await rpc('picture.place',{...projectArgs,at:'part/tide-clock',file:'dial.svg',cwd:work,sentence:'The tide dial.'});
     if (placed.proposal) await rpc('plan.take',{...projectArgs,proposal:placed.proposal,if_rev:(await rpc('plan.read',projectArgs)).rev});
     const places = [
-      ['purpose','[data-element="purpose"]'],['part/tide-clock','.part-heading h1'],[placed.picture.file,'figure[data-picture]'],
+      ['purpose','[data-element="purpose"]'],['part/tide-clock','[data-board-key="part/tide-clock"].selected'],[placed.picture.file,'figure[data-picture]'],
       [packageKey,'.package-detail'],['registry','.registry'],['settings/models','#set-tab-models[aria-selected=true]'],['result','.result-pane']
     ];
     fs.writeFileSync(path.join(work,'places.json'),JSON.stringify(places.map(([place])=>place)));

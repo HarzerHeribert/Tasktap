@@ -62,7 +62,7 @@ async function main() {
       }
       // Package 10's fresh-folder trust question belongs to the CLI. Restrict
       // the answer to this exact disposable folder and the CLI's named option.
-      if (!folderTrusted && agent==='claude' && last.includes('Yes, I trust this folder') && last.replace(/\s+/g,'').includes(fs.realpathSync(app.project))) {
+      if (!folderTrusted && agent==='claude' && last.includes('Yes, I trust this folder') && last.replace(/\s+/g,'').includes(fs.realpathSync(app.project).replace(/\s+/g,''))) {
         const id = await ask(`[...__ws.engines.keys()].find(id=>__ws.text(id)?.includes('Yes, I trust this folder'))`);
         if(id) {
           const open = await ask("document.querySelector('.project-start [role=alert]')?.textContent");
@@ -123,7 +123,7 @@ async function main() {
       ]) await ask('__ws.call("plan.change",'+JSON.stringify({project_id:project,edit:{kind:'write',after:null,element:{...element,pictures:[]}}})+')');
     } else {
       await sleep(1500);
-      await type('.purpose-entry textarea','Help me choose a tea and time its steep in a small web page.');
+      await type('.purpose-entry textarea','Make a small web page with a Tea picker for choosing a tea and a steep timer for brewing it.');
       await sleep(1000);
       await click('.purpose-entry .key');
       await until(`document.querySelectorAll('.project-draft [data-proposal]').length>0 && [...__ws.records.thoughts.values()].some(t=>t.status==='done')`,120,'Parts draft');
@@ -132,7 +132,13 @@ async function main() {
     }
     await until('!!document.querySelector("[data-part]")',10,'Taken draft');
     await sleep(1200);
-    const part = await ask('document.querySelector("[data-part] strong").textContent');
+    assert.equal(path.basename(app.project),'Tea card');
+    const key = await ask(`([...document.querySelectorAll('[data-part]')].find(n=>/^tea picker$/i.test(n.querySelector('strong')?.textContent||''))||document.querySelector('[data-part]')).dataset.part`);
+    const part = await ask('document.querySelector('+JSON.stringify('[data-part="'+key+'"] strong')+').textContent');
+    if(agent==='claude')await require('./board-story.cjs').boardStory(ask,until,key,true,async()=>{
+      fs.mkdirSync(path.join(dest,'surface'),{recursive:true});
+      await run('screencapture',['-x','-o','-l',String(win.number),path.join(dest,'surface/native-board.png')]);
+    });
     const sentence = 'For '+part+', build one small tea card in index.html with a name and a three-minute steep time.';
     await type('.project-composer textarea',sentence);
     await sleep(1000);
@@ -157,13 +163,31 @@ async function main() {
     await click('.project-pointer');
     await until(`!document.querySelector('.project-pointer')`,8,'Pointer followed');
     await until('document.querySelectorAll(".pane").length >= 2',6,'Pane beside terminal');
-    await sleep(4000);
+    await until('!!document.querySelector('+JSON.stringify('[data-board-key="'+pointer.place+'"].selected')+')',10,'Board destination in pane');
+    assert.ok(pointer.place.startsWith('pin/'),'Agent pointed at '+pointer.place);
+    await sleep(3000);
     console.log('Followed pointer. Built index.html:',fs.existsSync(path.join(app.project,'index.html')));
   } catch(e) {
     console.error(String(e));
     process.exitCode=1;
   } finally {
-    try { if (stop) await stop(); }
+    try {
+      if(stop)await stop();
+      if(agent==='claude'){
+        const rows=[];
+        const dir=path.join(require('node:os').homedir(),'.claude/projects',fs.realpathSync(app.project).replace(/[^a-zA-Z0-9]/g,'-'));
+        if(fs.existsSync(dir))for(const name of fs.readdirSync(dir).filter(n=>n.endsWith('.jsonl'))){
+          for(const line of fs.readFileSync(path.join(dir,name),'utf8').trim().split('\n')){
+            const r=JSON.parse(line);
+            for(const c of Array.isArray(r.message?.content)?r.message.content:[])if(c.type==='tool_use'&&c.name==='Bash'){
+              const cmd=c.input?.command??'';
+              if(/project (?:read|pin|point|show|wait)\b/.test(cmd))rows.push(cmd.slice(0,1000));
+            }
+          }
+        }
+        console.log('Tools used in disposable project',JSON.stringify(rows));
+      }
+    }
     finally {
       try {
         if (process.argv.includes('--verify-tree') && win && fs.existsSync(path.join(app.project,'.tasktap/project/parts.md'))) {

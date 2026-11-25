@@ -2,6 +2,7 @@
 // Keep one write in flight per project and send later edits against its reply.
 import type { ScratchPad } from '../../../core/proto/protocol.ts';
 import { call, redraw } from '../page.ts';
+import { planFor } from './plan-reader.ts';
 import { uuid7 } from '../client.ts';
 
 export const blankPad = (caption = '', version = 0): ScratchPad => ({
@@ -31,21 +32,28 @@ class PadStore {
   private timer?: number;
 
   readonly project: string;
-  constructor(project: string) {
+  readonly pin?: string;
+  constructor(project: string,pin?:string) {
+    this.pin=pin;
     this.project = project;
   }
 
   load(caption = '') {
     return (this.loading ??= (async () => {
       await this.flush();
-      const pad = await call('picture.pad', { project_id: this.project });
+      let pad;
+      if(this.pin){
+        const item=planFor(this.project).page?.board?.find(i=>i.key===this.pin);
+        if(item?.pin?.body.kind!=='drawing')return;
+        pad={...item.pin.body.pad,part:item.part??''};
+      }else pad=await call('picture.pad', { project_id: this.project });
       if (this.value !== this.saved) return;
       this.saved = pad ?? blankPad();
       this.value = this.saved;
       this.error = '';
       // Closing the native window can destroy its connection before an async
       // save returns. Recover its last edit only against the revision it saw.
-      const key = recoveryKey(this.project);
+      const key = recoveryKey(this.project+(this.pin??''));
       const raw = localStorage.getItem(key);
       if (raw) {
         const record: Recovery | ScratchPad = JSON.parse(raw);
@@ -81,7 +89,15 @@ class PadStore {
       while (this.value && this.value !== this.saved) {
         const next = this.value;
         this.writing = next;
-        const result = await call('picture.pad', {
+        let result;
+        if(this.pin){
+          const page=planFor(this.project).page;
+          const item=page?.board?.find(i=>i.key===this.pin);
+          if (!page||item?.pin?.body.kind!=='drawing'||item.pin.body.pad.version!==this.saved?.version)
+            throw Error('The board drawing changed. Read the saved scratch.');
+          result={...next,version:item.pin.body.pad.version+1};
+          await planFor(this.project).editBoard([{...item,part:result.part||null,pin:{...item.pin,says:result.caption,body:{...item.pin.body,pad:result}}}],[],page.rev);
+        }else result = await call('picture.pad', {
           project_id: this.project,
           set: { ...next, version: this.saved?.version ?? 0 },
         });
@@ -106,7 +122,7 @@ class PadStore {
     if (this.value && this.value !== this.saved) {
       const draft = { ...this.value, version: this.saved?.version ?? 0 };
       const writing = this.writing && this.value !== this.writing ? content(this.writing) : undefined;
-      localStorage.setItem(recoveryKey(this.project), JSON.stringify({ draft, writing }));
+      localStorage.setItem(recoveryKey(this.project+(this.pin??'')), JSON.stringify({ draft, writing }));
     }
   }
 
@@ -117,9 +133,10 @@ class PadStore {
   }
 }
 const pads = new Map<string, PadStore>();
-export function padFor(project: string) {
-  let pad = pads.get(project);
-  if (!pad) pads.set(project, (pad = new PadStore(project)));
+export function padFor(project: string,pin?:string) {
+  const key=project+(pin??'');
+  let pad = pads.get(key);
+  if (!pad) pads.set(key, (pad = new PadStore(project,pin)));
   return pad;
 }
 addEventListener('pagehide', () => {

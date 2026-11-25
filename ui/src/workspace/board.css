@@ -1,0 +1,307 @@
+.project-page.board-page {
+  overflow: hidden;
+}
+.project-page.board-page > article,
+.board-page > article > div:not([hidden]) {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+}
+.project-board {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: none;
+  overscroll-behavior: contain;
+  outline: none;
+  background-color: var(--bg);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--fg3) 38%, transparent) 0.8px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+}
+.board-plane {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+.board-add,
+.board-fit,
+.board-ink-tools,
+.board-feedback {
+  position: absolute;
+  z-index: 5;
+}
+.board-add {
+  top: 14px;
+  left: 16px;
+}
+.board-fit {
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.board-fit kbd {
+  font: var(--f-small);
+  color: var(--fg3);
+}
+.board-add .surface-chip,
+.board-fit,
+.board-actions,
+.board-ink-tools,
+.board-task-chip {
+  background: var(--raised);
+  border: 1px solid var(--line2);
+  border-radius: var(--r2);
+}
+.board-thing {
+  position: absolute;
+  width: 254px;
+  box-sizing: border-box;
+}
+.board-thing.purpose {
+  width: 398px;
+}
+.board-card {
+  position: relative;
+  box-sizing: border-box;
+  background: var(--raised);
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  color: var(--fg);
+  text-align: left;
+  cursor: grab;
+  user-select: text;
+  -webkit-user-select: text;
+  box-shadow: 0 2px 7px #0002;
+}
+.board-thing.selected {
+  z-index: 2;
+}
+.board-thing.selected .board-card,
+.board-card:focus-visible {
+  outline: 2px solid var(--sketch-violet);
+  outline-offset: 3px;
+}
+.board-copy, .board-note-words, .board-caption {
+  overflow-wrap: anywhere;
+}
+.board-copy {
+  display: grid;
+  gap: 6px;
+  padding: 15px 17px;
+}
+.board-copy > strong {
+  font: var(--f-title);
+  letter-spacing: -0.02em;
+}
+.board-copy > span:not(.board-label),
+.board-caption,
+.board-author {
+  color: var(--fg2);
+  font: var(--f-label);
+}
+.board-copy .board-label,
+.board-author {
+  font: var(--f-small);
+}
+.board-label {
+  color: var(--sketch-violet);
+}
+.board-copy strong.purpose {
+  font: var(--f-thought);
+  letter-spacing: var(--ls-thought);
+}
+.board-thing.purpose .board-card {
+  border-left: 3px solid var(--sketch-violet);
+}
+.board-thing.note,
+.board-thing.picture {
+  width: 216px;
+}
+.board-thing.note .board-card,
+.part-pin {
+  padding: 14px;
+}
+.board-note-words {
+  display: block;
+  white-space: pre-wrap;
+  font: var(--f-text);
+}
+.board-caption,
+.board-author {
+  display: block;
+  margin-top: 6px;
+}
+.board-author {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+}
+.board-thing.picture .board-caption,
+.board-thing.picture .board-author {
+  padding: 0 12px 9px;
+}
+.board-thing.picture .board-card {
+  overflow: hidden;
+}
+.board-card .face-art {
+  height: 108px;
+  margin: 0;
+}
+.board-thing.drawing .board-card {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.board-sketch {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.board-thing.drawing .board-caption {
+  display: none;
+}
+.board-actions {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 7px);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  white-space: nowrap;
+}
+.board-actions .plan-actions {
+  margin: 0;
+  flex-wrap: nowrap;
+}
+.board-thing.purpose .board-actions {
+  bottom: auto;
+  top: calc(100% + 7px);
+}
+.board-writing,
+.board-feedback input {
+  width: 100%;
+  min-height: 66px;
+  box-sizing: border-box;
+  padding: 12px;
+  color: var(--fg);
+  background: var(--raised);
+  border: 1px solid var(--sketch-violet);
+  border-radius: var(--r2);
+  font: var(--f-text);
+}
+.board-thing:has(.board-writing) .board-card {
+  display: none;
+}
+.board-wires {
+  position: absolute;
+  z-index: -1;
+  overflow: visible;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.board-wires g {
+  pointer-events: stroke;
+}
+.board-wires .wire {
+  stroke: var(--fg3);
+  stroke-width: 2;
+}
+.board-wires .chosen {
+  stroke: var(--sketch-violet);
+}
+.board-wires .wire-hit {
+  stroke: transparent;
+  stroke-width: 14;
+}
+.board-wires text {
+  fill: var(--fg);
+  font: var(--f-small);
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 4px;
+}
+.board-rectangle {
+  position: absolute;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--sketch-violet) 12%, transparent);
+  border: 1px solid var(--sketch-violet);
+}
+.board-ink-tools {
+  left: 78px;
+  top: 14px;
+  display: flex;
+  gap: 3px;
+  padding: 2px;
+}
+.project-board.inking,
+.project-board.inking .board-card {
+  cursor: crosshair;
+}
+.board-feedback {
+  left: 16px;
+  bottom: 12px;
+  max-width: 75%;
+  background: var(--bg);
+}
+.board-feedback .project-start {
+  padding: 0;
+  margin: 0;
+}
+.board-feedback:empty {
+  display: none;
+}
+.part-pins > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.part-pin {
+  width: 210px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--raised);
+}
+.board-task-chip {
+  align-self: flex-start;
+  margin: 0 0 5px;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.board-page .plan-back {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 6;
+}
+
+/* A sketch can cross a card. Only ink receives the pointer in that area. */
+.board-thing.drawing,
+.board-thing.drawing .board-card {
+  pointer-events: none;
+}
+.board-sketch path,
+.board-sketch text {
+  pointer-events: visiblePainted;
+}
+.board-thing.drawing .board-actions {
+  pointer-events: auto;
+}

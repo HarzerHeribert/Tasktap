@@ -5,12 +5,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ElementBody, PlanEdit, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
 import { agentName, call, records, redraw } from '../page.ts';
 import { MenuChip } from './form.tsx';
+import { selectBoard } from './board-selection.ts';
+import { ProjectBoard } from './board.tsx';
 import { Look } from './look.tsx';
 import { Glyph } from '../ui.tsx';
 import { Ask } from '../question.tsx';
 import { EditPackageFields, PackageBriefFields } from './packages.tsx';
 import { Pictures } from './picture.tsx';
-import { parentOf, PartFace } from './part-face.tsx';
+import { parentOf } from './part-face.tsx';
 import { FolderEvidence, ProjectStart } from './project-start.tsx';
 import { Part } from './part.tsx';
 import { editKey, newKey, planFor, write } from './plan-reader.ts';
@@ -54,6 +56,10 @@ export function ProjectPage({ project }: { project: string }) {
     if (pointed) pointed.scrollIntoView({block:'nearest'});
     else scroller.current?.scrollTo(0,0);
   }, [partKey,look,reader.review]);
+  const destination = reader.boardPoint;
+  useLayoutEffect(() => {
+    if (destination) { openPart('');openLook(false);edit(null); }
+  }, [destination]);
   const editorForm = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (editor) editorForm.current?.querySelector<HTMLElement>('input, textarea')?.focus();
@@ -79,8 +85,8 @@ export function ProjectPage({ project }: { project: string }) {
   const proposedPart = page.proposals.find((p) => p.edit.kind === 'write' && p.edit.element.key === partKey);
   const pointed = reader.review && get(reader.review);
   const pointedPart = pointed && (pointed.body.kind === 'part' ? pointed.key : pointed.body.kind === 'package' ? pointed.body.part : '');
-  const showLook = reader.review === 'look' || (!reader.review && look);
-  const part = reader.review ? get(pointedPart || '') : get(partKey) ?? (proposedPart?.edit.kind === 'write' ? proposedPart.edit.element : undefined);
+  const showLook = !destination && (reader.review === 'look' || (!reader.review && look));
+  const part = reader.boardPoint ? undefined : reader.review ? get(pointedPart || '') : get(partKey) ?? (proposedPart?.edit.kind === 'write' ? proposedPart.edit.element : undefined);
   const begin = (power: Power, original: PlanElement, fresh = false) => {
     say('');
     select(original.key);
@@ -190,8 +196,9 @@ export function ProjectPage({ project }: { project: string }) {
   const has = (kind: ElementBody['kind']) => !!(of(kind).length || proposals(kind).length);
   const fieldName = editor?.power === 'Point' ? 'Question or mark' : editor?.power === 'Decide' ? 'Decision' : editor?.original.body.kind === 'package' ? 'Outcome' : 'Sentence';
   const undo = undoByProject.get(project);
+  const onBoard = !part && !showLook && !reader.review && !draft.length && (!!purpose || parts.length > 0 || !!page.board?.length);
   const back = () => { reader.review = undefined; redraw(); openPart(''); openLook(false); select(''); edit(null); };
-  return <div ref={scroller} class="project-page" role="tabpanel" aria-label="Project" onMouseDown={(e) => {
+  return <div ref={scroller} class={'project-page'+(onBoard&&!editor?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
     // A pointer can review the plan beside a shell without ending typing there.
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
@@ -211,7 +218,7 @@ export function ProjectPage({ project }: { project: string }) {
       {page.proposals.filter(p => p.id === reader.review).map(p=>proposal(p))}
       {get(reader.review) && row(get(reader.review)!)}
     </> : part ? <Part key={reader.review || part.key} initialPackage={pointed && pointed.body.kind === 'package' ? pointed.key : undefined} part={part} page={page} registry={registry} back={back} row={row} proposal={proposal} add={add} /> : <>
-      {!purpose && !draft.length && <ProjectStart page={page}/>}
+      {!onBoard && !purpose && !draft.length && <ProjectStart page={page}/>}
       {!!draft.length && <section class="project-draft" aria-label="Project draft"><header><h2>Project draft</h2>{draft.every(p=>JSON.stringify(p.author)===JSON.stringify(draft[0]!.author)) &&
           <span class="plan-by">{draft[0]!.author.kind === 'agent' ? <><Glyph agent={draft[0]!.author.agent} size={14}/>{agentName(draft[0]!.author.agent)}</> : 'Helper'}</span>}</header>
         {!purpose && <FolderEvidence facts={reader.facts}/>}
@@ -223,27 +230,22 @@ export function ProjectPage({ project }: { project: string }) {
           if (request) localStorage.setItem('tasktap.taken-draft.'+project,request);
           select(''); reader.review=undefined;
         })}>Take draft</button></section>}
-      {!draft.length && !!page.items.length && !['working','starting'].includes(records.thoughts.get(reader.agentRequest)?.status ?? '') && <header class="project-tools">{add([{kind:'part'},{kind:'look',at:null,tokens:null},
-        {kind:'question',at:purpose?.key ?? parts[0]?.key ?? 'purpose',answers:[]},{kind:'decision',at:null}])}</header>}
-      {!draft.length && has('purpose') && <Group name="Purpose">{of('purpose').map(e=>row(e))}{proposals('purpose').map(p=>proposal(p))}</Group>}
-      {has('part') && <Group name="Parts" count={of('part').length}><div class="plan-parts">
-        {of('part').map(e => <div class="part-card" key={e.key}>
-          <PartFace part={e} page={page} card/>
-          <button type="button" class={'part-link' + (reader.changing.has(e.key) ? ' changing' : '')}
-            data-part={e.key} onClick={() => { openPart(e.key); select(''); edit(null); }}>
-            <strong>{e.name}</strong>
-            {ownedBy(registry.entries, page, e.key).some(r => r.ownership.kind === 'changed_outside') && <span class="plan-status">Changed outside Tasktap</span>}
-            {page.items.find(i => i.element.key === e.key)?.agreement === 'changed' && <span class="plan-status">Agreement changed</span>}
-            <span>{e.text}</span>
-          </button></div>)}{proposals('part').map(p=>proposal(p))}</div></Group>}
-      {purpose && !draft.length && !has('part') && <ProjectStart page={page} purpose={purpose.text}/>}
-      {(looks.length > 0 || proposals('look').length > 0) && <Group name="Look"><Look project={project} page={page} looks={looks} open={() => openLook(true)} row={row}/>{proposals('look').filter(p => p.edit.kind !== 'picture').map(p=>proposal(p))}</Group>}
+      {onBoard && <ProjectBoard key={project} page={page} openPart={key=>{openPart(key); select(''); edit(null);}}
+        addPart={()=>begin('Change',{key:'',name:'',text:'',body:{kind:'part'},pictures:[]},true)} actions={controls}
+        details={()=>{reader.review='details';selectBoard(project,[]);}}
+        status={key=>ownedBy(registry.entries,page,key).some(r=>r.ownership.kind==='changed_outside')?'Changed outside Tasktap':page.items.find(i=>i.element.key===key)?.agreement==='changed'?'Agreement changed':undefined}>
+        {purpose && !parts.length && <ProjectStart page={page} purpose={purpose.text}/>}
+      </ProjectBoard>}
+      {reader.review==='details' && <><header class="part-heading"><button class="btn" onClick={back}>‹ Project</button><h1>Project details</h1>
+        {add([{kind:'look',at:null,tokens:null},{kind:'question',at:purpose?.key??parts[0]?.key??'purpose',answers:[]},{kind:'decision',at:null}])}</header>
+      {proposals('purpose').map(p=>proposal(p))}{proposals('part').map(p=>proposal(p))}
+      {(looks.length > 0 || proposals('look').length > 0) && <Group name="Look"><Look project={project} page={page} looks={looks} open={() => {reader.review='look';redraw();}} row={row}/>{proposals('look').filter(p => p.edit.kind !== 'picture').map(p=>proposal(p))}</Group>}
       <div class="plan-decisions">
       {has('question') && <Group name="Open questions" count={of('question').length}>{of('question').map(e=>row(e))}{proposals('question').map(p=>proposal(p))}</Group>}
       {has('decision') && <Group name="Decided" count={of('decision').length}>{of('decision').map(e=>row(e))}{proposals('decision').map(p=>proposal(p))}</Group>}
       </div>
       {!!parts.length && <RegistryRows page={page} registry={registry} />}
-      <RegistryRows page={page} registry={registry} changes />
+      <RegistryRows page={page} registry={registry} changes /></>}
     </>}</div>
     {editor && <form ref={editorForm} class="plan-editor" onSubmit={(e) => { e.preventDefault(); void save(editor); }}>
       <h2>{editor.fresh ? 'Add ' + names[editor.original.body.kind] : editor.power === 'Change' ? 'Edit ' + names[editor.original.body.kind] : editor.power + ' on ' + editor.original.name}</h2>

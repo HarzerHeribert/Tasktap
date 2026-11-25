@@ -722,14 +722,14 @@ async function main() {
 
     // The app as a person runs it, on folders of the round's own (`tmp`), with the core that has the fixture agent.
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-gpu-'));
-    for (const d of ['data', 'project', 'home', 'agents', 'no-history/claude', 'no-history/codex']) fs.mkdirSync(path.join(tmp, d), { recursive: true });
+    for (const d of ['data', 'Tea card', 'home', 'agents', 'no-history/claude', 'no-history/codex']) fs.mkdirSync(path.join(tmp, d), { recursive: true });
     fs.writeFileSync(path.join(tmp, 'home/.zshrc'), '');
     fs.writeFileSync(path.join(tmp, 'data/host.json'), JSON.stringify({ frame }));
     fs.writeFileSync(path.join(tmp, 'gitconfig'), '[user]\n\tname = Round\n\temail = round@example.com\n');
     fs.writeFileSync(path.join(tmp, 'opener'), `#!/bin/sh\necho "$@" >> '${tmp}/opened'\n`, { mode: 0o755 });
     for (const name of ['fixture-agent', 'fixture']) { try { fs.linkSync(core, path.join(tmp, 'agents', name)); } catch { fs.copyFileSync(core, path.join(tmp, 'agents', name)); fs.chmodSync(path.join(tmp, 'agents', name), 0o755); } }
     const env = { ...process.env, HOME: path.join(tmp, 'home'), PATH: `${path.join(tmp, 'agents')}:${process.env.PATH}`,
-      TASKTAP_DEBUG: '1', TASKTAP_DATA: path.join(tmp, 'data'), TASKTAP_PICK: path.join(tmp, 'project'), TASKTAP_OPEN: path.join(tmp, 'opener'),
+      TASKTAP_DEBUG: '1', TASKTAP_DATA: path.join(tmp, 'data'), TASKTAP_PICK: path.join(tmp, 'Tea card'), TASKTAP_OPEN: path.join(tmp, 'opener'),
       CLAUDE_CONFIG_DIR: path.join(tmp, 'no-history/claude'), CODEX_HOME: path.join(tmp, 'no-history/codex'),
       GIT_CONFIG_GLOBAL: path.join(tmp, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
       TASKTAP_CORE_EXE: core, TASKTAP_CORE_BUILD: fs.readFileSync(path.join(path.dirname(core), 'build.txt'), 'utf8').trim() };
@@ -757,7 +757,7 @@ async function main() {
     say('INFO', "the microphone is taken away from both of the app's pages: asking for it fails there before the system is asked");
     await call('put', { c: 'prefs', id: 'agent', patch: 'fixture' });
     await call('agents.detect', {});
-    await js(`(__ws.call('project.add', { id: __ws.uuid7(), folder: ${JSON.stringify(path.join(tmp, 'project'))} }), 1)`);
+    await js(`(__ws.call('project.add', { id: __ws.uuid7(), folder: ${JSON.stringify(path.join(tmp, 'Tea card'))} }), 1)`);
     for (let i = 0; i < 20 && !project; i++) { project = String((await js("[...__ws.records.projects.values()].find(p => p.kind === 'folder')?.id ?? ''")) ?? ''); if (!project) await sleep(300); }
     if (!project) throw new Error("the round's folder does not become a workspace");
     await up();

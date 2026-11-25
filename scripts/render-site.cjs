@@ -188,7 +188,7 @@ async function shots(only) {
     const template = scene('workspace');
     if (WINDOWS.some(([name]) => !only || only.includes(name))) {
       projectTemp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tasktap-site-project-'));
-      const folder = path.join(projectTemp, 'Tasktap');
+      const folder = path.join(projectTemp, 'Tea card');
       fs.cpSync(path.join(root, '.tasktap/project'), path.join(folder, '.tasktap/project'), {recursive: true});
       projectCore = await require('./project-surface-check.cjs').planService(projectTemp);
       await projectCore.rpc('project.add', {id: template.ids.projects.cuegrid, folder});
@@ -203,8 +203,8 @@ async function shots(only) {
         records.sessions = records.sessions.filter(s => s.project_id !== id);
         records.thoughts = records.thoughts.filter(t => t.project_id !== id);
         const project = records.projects.find(p => p.id === id);
-        project.name = 'Tasktap';
-        project.folder = '/Users/example/projects/Tasktap';
+        project.name = 'Tea card';
+        project.folder = '/Users/example/projects/Tea card';
         records.reads = { [project.folder + '/ui/src/tokens.css']: {kind: 'text', text: read('ui/src/tokens.css')} };
         const page = await open(browser, { label: 'workspace', records, url: app.url, dpr, viewport: { width: w, height: h },
           fixed: NINE_41(), projectFixture: await projectCore.connect() });
@@ -212,7 +212,7 @@ async function shots(only) {
         await page.evaluate(id => window.__ws.show(id), id);
         await page.getByRole('tab', {name: 'Project', exact: true}).click();
         await page.locator('[data-part="part/core"]').waitFor();
-        await page.locator('.look-theme .token-colors i').first().waitFor();
+        await page.getByRole('button',{name:'Fit board'}).click();
         await page.evaluate(() => document.fonts.ready);
         sizes[name] = [w, h];
         await save(page, name, dpr, {});

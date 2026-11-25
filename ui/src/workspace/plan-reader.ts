@@ -1,6 +1,6 @@
 // “Plan and page”: render complete revisions from the file service. The visible project
 // and its tab mark share one outstanding read even when the person switches panes.
-import type { FolderStart, PlanEdit, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import type { BoardItem, FolderStart, PlanEdit, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
 import { checkPictures } from './picture-marks.ts';
 import { CallError } from '../client.ts';
 import { call, redraw, serves } from '../page.ts';
@@ -19,6 +19,7 @@ export function newKey(elements: PlanElement[], prefix: string, name: string) {
 export class PlanReader {
   page?: PlanPage;
   review?: string;
+  boardPoint?: string;
   error = '';
   unread = false;
   facts?: FolderStart;
@@ -79,6 +80,19 @@ export class PlanReader {
       }
     };
   }
+  async editBoard(put: BoardItem[], remove: string[], rev: number) {
+    const result = await call('plan.board_edit',{project_id:this.project,if_rev:rev,put,remove});
+    // The reply can precede the watched page. A second keystroke or pen stroke
+    // may build on our own acknowledged write, while foreign revisions win.
+    if(this.page?.rev===rev) {
+      const items=new Map(this.page.board?.map(i=>[i.key,i]));
+      for(const key of remove)items.delete(key);
+      for(const item of put)items.set(item.key,item);
+      this.page={...this.page,rev:result.rev,board:[...items.values()]};
+      redraw();
+    }
+    return result;
+  }
   async read() {
     if (this.waiting || !this.readers) return;
     const generation = ++this.generation;
@@ -90,13 +104,14 @@ export class PlanReader {
         let first = await call('plan.read', { project_id: this.project, since });
         if (this.generation !== generation) return;
         if (!first || first.project_id !== this.project) throw new Error('The project plan could not be read.');
-        const items = [...first.items], proposals = [...first.proposals];
+        const items = [...first.items], proposals = [...first.proposals], board = [...first.board ?? []];
         while (first.next) {
           const more = await call('plan.read', { project_id: this.project, cursor: first.next });
           if (this.generation !== generation) return;
           if (first.rev !== more.rev || more.project_id !== this.project) throw new CallError('conflict', 'The plan changed during the read.');
           items.push(...more.items);
           proposals.push(...more.proposals);
+          board.push(...more.board ?? []);
           first = more;
         }
         if (this.page) {
@@ -108,7 +123,7 @@ export class PlanReader {
           clearTimeout(this.timer);
           this.timer = window.setTimeout(() => { this.changing.clear(); redraw(); }, 800);
         }
-        this.page = { ...first, items, proposals };
+        this.page = { ...first, items, proposals, board };
         checkPictures(this.page, since === undefined);
         void this.offerDraft(this.page);
         redraw();

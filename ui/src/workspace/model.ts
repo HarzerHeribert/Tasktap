@@ -348,7 +348,7 @@ export function openPad(target?: string, provided: DrawIntent = cap) {
   const project = (provided.face || provided.question ? folder(target) : undefined) ?? folder(ui.view) ?? folder(target) ?? folder(localStorage.getItem('tasktap.lastProject')) ?? workspaces().find(p=>p.kind==='folder')?.id;
   if (!project) return open({kind:'open-workspace', drawing:{draft,agent,local,weight,current:from}});
   if (ui.sheet) dismiss();
-  const intent = { draft, agent, local, weight, current: from, face: provided.face, question: provided.question };
+  const intent = { draft, agent, local, weight, current: from, face: provided.face, boardPin: provided.boardPin, question: provided.question };
   const out = ui.drawsOut.has(project);
   if (!drawWindow && (out || ui.out.has(project) || planWindow)) {
     const key = 'tasktap.draw.' + uuid7();
@@ -360,12 +360,12 @@ export function openPad(target?: string, provided: DrawIntent = cap) {
   const route = drawRoute(project);
   const terminal = (from && records.sessions.get(from)?.project_id === project && records.sessions.get(from)?.terminal_id) ||
     (drawWindow ? route.terminal : terminalTab(project));
-  if (!route.request || intent.face || intent.question) {
+  if (!route.request || intent.face || intent.question || intent.boardPin) {
     if (provided !== cap) Object.assign(cap, { agent, local, weight });
     rememberRoute(project, { terminal, intent });
   }
   if (!drawWindow) {
-    setLayout(project,L.openDraw(layout(project),terminal,ui.narrow));
+    setLayout(project,L.openDraw(layout(project),intent.boardPin ? L.PROJECT : terminal,ui.narrow));
     show(project);
   }
   const face = intent.face;
@@ -695,7 +695,7 @@ export async function popOut(project: string, tab?: 'project' | 'draw') {
       const terminal=L.drawNeighbor(layout(project),route.terminal,new Set(records.terminals.keys()));
       rememberRoute(project, { ...route, terminal, intent: { ...route.intent, agent: cap.agent, local: cap.local, weight: cap.weight } });
     }
-    try { await padFor(project).flush(); } catch (e) { return fail(e); }
+    try { await padFor(project,route.intent.boardPin).flush(); } catch (e) { return fail(e); }
   }
   void call('host.window', { do: 'pop', project, tab, w: Math.round(innerWidth - side), h: Math.round(innerHeight) }).catch(fail);
 }

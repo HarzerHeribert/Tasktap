@@ -14,7 +14,8 @@ use tasktap_proto::{
 };
 
 pub const HELP: &str = "Usage:
-  tasktap project read
+  tasktap project read [--at <part>]
+  tasktap project pin <file or words> --at <part or pin> --says <sentence>
   tasktap project propose purpose --says <sentence>
   tasktap project propose part <name> [--says <sentence>]
   tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
@@ -35,6 +36,12 @@ A step needs a part or a preceding step. An element can be named by its heading 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
     Read,
+    ReadAt(String),
+    Pin {
+        value: String,
+        at: String,
+        says: String,
+    },
     Wait {
         file: String,
         at: String,
@@ -115,7 +122,16 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 .ok_or_else(|| Fail(USAGE, "A note needs --at <element>.".into()))?,
             text: (*sentence).into(),
         },
-        ["read"] => Command::Read,
+        ["read"] => flags.take("--at").map_or(Command::Read, Command::ReadAt),
+        ["pin", value] => Command::Pin {
+            value: (*value).into(),
+            at: flags
+                .take("--at")
+                .ok_or_else(|| Fail(USAGE, "Pin needs --at <part or pin>.".into()))?,
+            says: flags
+                .take("--says")
+                .ok_or_else(|| Fail(USAGE, "Pin needs --says <sentence>.".into()))?,
+        },
         ["propose", "purpose"] => Command::ProposePurpose(
             flags
                 .take("--says")
@@ -378,6 +394,22 @@ fn execute(command: Command) -> Result<(), Fail> {
                 .map_err(failure)?
             };
             println!("Proposed {at} ({}).", id.uuid());
+        }
+        Command::ReadAt(at) => println!("{}", plan.pins_text(&at).map_err(failure)?),
+        Command::Pin { value, at, says } => {
+            let path = cwd.join(&value);
+            let args = proto::PinAt {
+                file: path.is_file().then(|| path.to_string_lossy().into_owned()),
+                words: value,
+                at,
+                says,
+                if_rev: plan.rev,
+            };
+            let key = match &mut client {
+                Some(c) => rpc::<call::BoardPinAt>(c, &args)?,
+                None => plan::locked(&root, |p| p.pin_at(args, author)).map_err(failure)?,
+            };
+            println!("{key}");
         }
         Command::Read => print!("{}", plan.markdown()),
         Command::Show { file, at, says } => {

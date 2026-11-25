@@ -25,6 +25,7 @@ import { COMMANDS, commands, hit, keyName, recorder, tip, watchLayout } from '..
 import { mac, shownPath, titled } from '../system.ts';
 import { Caps, MenuButton, heard as captionSaid, openMenu } from './chrome.tsx';
 import { apply, fontsReady, look } from './appearance.ts';
+import { drawRoute } from './draw-route.ts';
 import { padFor } from './pad-store.ts';
 import { Draw } from './draw.tsx';
 import { ProjectPage } from './project.tsx';
@@ -61,7 +62,7 @@ export function command(id: string) {
   if (ui.only && (id === 'open-workspace' || id === 'settings')) return void call('host.window', { do: 'menu', id }).catch(fail);
   if ((planWindow || drawWindow) && ['new-terminal', 'split-right', 'split-down', 'focus', 'pop-out'].includes(id)) return;
   if ((planWindow || drawWindow) && id === 'close-tab' && !ui.sheet) {
-    const saved = drawWindow && ui.only ? padFor(ui.only).flush() : Promise.resolve();
+    const saved = drawWindow && ui.only ? padFor(ui.only,drawRoute(ui.only).intent.boardPin).flush() : Promise.resolve();
     return void saved.then(()=>call('host.window',{do:'close'})).catch(fail);
   }
   switch (id) {

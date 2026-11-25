@@ -1,7 +1,8 @@
 // “The picture panel”, boards 03 and 10. The pad and the drawing it gets back
 // occupy one movable tab. Its terminal remains available for the whole exchange.
 import { useEffect, useState } from 'preact/hooks';
-import { ScratchCanvas, line } from './scratch-canvas.tsx';
+import { uploadBoardFile } from './board-file.ts';
+import { ScratchCanvas, inkColors as colors, line } from './scratch-canvas.tsx';
 import { drawingInstructions } from './drawing-request.ts';
 import { requestParts } from './project-start.tsx';
 import { askForDrawing } from './part-face.tsx';
@@ -16,25 +17,24 @@ import { drawRoute, rememberRoute, answersPad } from './draw-route.ts';
 import { padFor, blankPad } from './pad-store.ts';
 import { drawingTarget, sendDrawing, sessionOf } from './model.ts';
 
-const colors = ['violet', 'green', 'pink', 'blue'];
 const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 export function Draw({ project }: { project: string }) {
-  const reader = planFor(project),
-    store = padFor(project);
   const route = drawRoute(project);
+  const reader=planFor(project), store=padFor(project,route.intent.boardPin);
   const [color, ink] = useState(0),
     [custom, customize] = useState('');
   const [choosingColor, chooseColor] = useState(false);
   const [busy, wait] = useState(false),
     [error, say] = useState(''),
     [seeScratch, showScratch] = useState(false);
+  const canLoad = !route.intent.boardPin || !!reader.page;
   useEffect(() => reader.listen(), [reader]);
   useEffect(() => {
-    void store.load(route.intent.draft);
+    if(canLoad)void store.load(route.intent.draft);
     return () => {
       void store.flush().catch(() => {});
     };
-  }, [store]);
+  }, [store,canLoad]);
   const pad = store.value,
     page = reader.page;
   const trouble = error || store.error || reader.error;
@@ -109,7 +109,9 @@ export function Draw({ project }: { project: string }) {
         await requestParts(page, undefined, 'Read this sketch and its caption as the project purpose. ' + caption + '\n' + svg);
         return;
       }
-      const picture = at
+      const picture = intent.boardPin ? {
+        file:await uploadBoardFile(project,new File([svg],'board-sketch.svg',{type:'image/svg+xml'})),sentence:caption.trim()
+      } : at
         ? await call('picture.draw', {
             project_id: project,
             if_rev: page.rev,
@@ -165,9 +167,9 @@ export function Draw({ project }: { project: string }) {
       request: undefined,
       before: undefined,
       answer: undefined,
-      intent: { ...intent, draft: '', face: undefined },
+      intent: { ...intent, draft: '', face: undefined, boardPin:undefined },
     });
-    store.change(blankPad('', pad.version));
+    if(!intent.boardPin)store.change(blankPad('', pad.version));
     showScratch(false);
     ink(0);
   };
@@ -257,7 +259,7 @@ export function Draw({ project }: { project: string }) {
             at={answer.at}
             rev={page.rev}
             picture={answer.picture}
-            inPad
+            inPad boardPin={route.intent.boardPin}
             review
             proposal={answer.proposal}
             agent={backAgent || undefined}

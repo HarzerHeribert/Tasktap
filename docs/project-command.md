@@ -3,7 +3,8 @@
 `tasktap project --help` prints these arguments on stdout and exits 0 in any folder.
 
 ```text
-tasktap project read
+tasktap project read [--at <part>]
+tasktap project pin <file or words> --at <part or pin> --says <sentence>
 tasktap project propose purpose --says <sentence>
 tasktap project propose part <name> [--says <sentence>]
 tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
@@ -20,7 +21,7 @@ tasktap project map <path> [--symbol <name>] --at <element>
 tasktap project propose change <element> --says <sentence>
 ```
 
-The service and local command use the same plan files and refusal wording.
+Use `read --at` to see the part’s pinned words, drawing files and pictures. A successful `pin` prints a pin key. Pass that key to `point` to bring the pin into view beside the terminal.
 
 ## The folder and the words
 
@@ -86,6 +87,9 @@ The checked-in example is [Tasktap's project](../.tasktap/project/). Files use U
 | `scratch/`, `look/mood/`, `look/previews/` | Assets referenced by an element's `Picture: <path> \| <sentence>` line. Split at the first spaced bar. An asset first appears on the page when an entry names it. |
 | `proposals/<uuid-v7>.json` | One pending edit as the wire type `PlanProposal`. Take applies the edit and removes the proposal. Leave removes the proposal. |
 | `agreements.json` | Map from element key to its last agreed SHA-256 fingerprint. A missing key means unagreed. Package 1 owns the fingerprint procedure. |
+| `board/places.jsonl` | One sorted line per board item. Attached pins use coordinates relative to their part. |
+| `board/pins/<id>.json` | One note, image reference, drawing with pad strokes, or labelled connection. Agent pins include their author. |
+| `board/files/` | Content-addressed media shared by pins. Undo reuses the original file. |
 | `code.json` | Package 7's portable code-to-element mappings and agreed fingerprints. Session provenance stays in the local store. |
 
 An `At: <key>` pins a question or decision to an element. Each `Answer: <choice>` gives a choice. A step or state gets its parent from its part's filename. A scoped look or decision uses At. A key's first segment names its kind, as in `part/core`, `flow/project-surface/agree` and `open/usage`. Mint a lowercase dash-separated key when creating an element and retain it when renaming the heading. Pick a numeric suffix for a collision. Metadata ends at the blank line. Missing optional folders and files represent empty lists. Project `AGENTS.md` and the per-project git option belong to package 1.

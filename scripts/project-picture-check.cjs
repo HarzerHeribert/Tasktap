@@ -119,7 +119,8 @@ function agent() {
 function drawAgent(nested) {
   const fs = require('node:fs'),
     child = require('node:child_process');
-  const prompt = process.argv.at(-1);
+  const words = process.argv.at(-1);
+  const prompt = words.startsWith('print:') ? words : process.argv[process.argv.indexOf('--instructions')+1];
   if (prompt.startsWith('print:')) {
     console.log(prompt.slice(6));
     return;
@@ -163,7 +164,7 @@ function drawAgent(nested) {
 
 async function main() {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-picture-'))),
-    dir = path.join(tmp, 'Project');
+    dir = path.join(tmp, 'Tea card');
   fs.mkdirSync(dir);
   fs.cpSync(path.join(root, '.tasktap/project'), path.join(dir, '.tasktap/project'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'ui/src'), { recursive: true });
@@ -260,7 +261,7 @@ async function main() {
     arrange(records,id,terminal);
     const project = records.projects.find((p) => p.id === id);
     project.folder = dir;
-    project.name = 'Tasktap';
+    project.name = path.basename(dir);
     records.frames = address;
     records.pictureFiles = true;
     records.prefs.push({ id: 'own_model', rev: 1, value: { address: address + '/v1', model: 'fixture' } });
@@ -428,6 +429,8 @@ async function main() {
     const look = await show('key.html', 'The key uses the project colours.', 'look/theme');
     await look.getByText('The key uses the project colours.').waitFor();
     await page.evaluate(() => __ws.command('project-tab'));
+    await page.locator('[data-element="purpose"] .board-card').click();
+    await page.getByRole('button',{name:'Project details'}).click();
     const strip = page.getByRole('region', { name: 'Look', exact: true });
     await strip.getByText(/1 preview/).waitFor();
     assert.equal(await strip.locator('.look-gallery').count(), 0, 'the strip loads its galleries only when opened');
@@ -703,7 +706,9 @@ async function main() {
     await shot(page, 'picture-agreed');
     const agreed = await panel.getAttribute('data-picture');
     await page.evaluate(() => __ws.command('project-tab'));
-    await page.locator('[data-part="part/core"]').click();
+    const backToBoard = page.getByRole('button',{name:'‹ Project',exact:true});
+    if (await backToBoard.isVisible()) await backToBoard.click();
+    await page.locator('[data-part="part/core"]').dblclick();
     const row = page.locator('[data-element="part/core"]');
     await page.locator('.project-page .part-face[data-view="states"] img').waitFor();
     assert.match(fs.readFileSync(path.join(dir,'.tasktap/project/parts.md'),'utf8'),/States picture: .*draw-back.svg/);

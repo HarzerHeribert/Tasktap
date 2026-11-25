@@ -207,6 +207,7 @@ fn every_call_round_trips() {
         seen,
     );
     let capture = Capture {
+        board_context: None,
         local_server: None,
         id: id(1),
         text: "Note to self".into(),
@@ -608,6 +609,7 @@ fn every_call_round_trips() {
         );
     }
     let spoken = Capture {
+        board_context: None,
         local_server: None,
         id: id(1),
         text: String::new(),
@@ -781,7 +783,7 @@ fn every_call_round_trips() {
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 108);
+    assert_eq!(Name::ALL.len(), 111);
 }
 
 #[test]
@@ -816,6 +818,7 @@ fn access_follows_the_authorization_table() {
             "session.adopt",
             "plan.folder",
             "session.plan_hook",
+            "plan.pin",
             "project.point",
             "picture.posted",
             "session.plan_changes",
@@ -828,7 +831,7 @@ fn access_follows_the_authorization_table() {
     );
     assert!(by(Access::Device).contains(&"plan.draft"));
     assert!(by(Access::Device).contains(&"home.needs"));
-    assert_eq!(by(Access::Device).len(), 83);
+    assert_eq!(by(Access::Device).len(), 85);
     // An agent shows a preview beside its own terminal, as a device does beside any.
     assert_eq!(
         by(Access::Either),

@@ -1,6 +1,7 @@
 //! “The project's folder” and “Plan and page”. The disk snapshot is shared
 //! by the command and service. Only the authenticated device handlers seal it.
 mod agreement;
+mod board;
 pub(crate) mod files;
 mod service;
 pub(crate) mod watch;
@@ -54,6 +55,7 @@ pub(crate) struct Plan {
     seals: BTreeMap<String, String>,
     assets: BTreeMap<String, Option<String>>,
     hashes: BTreeMap<String, String>,
+    board: board::Board,
     pub rev: Rev,
     observed: std::time::Instant,
 }
@@ -161,7 +163,8 @@ impl Plan {
             .transpose()
             .map_err(files::read_err)?
             .unwrap_or_default();
-        let bytes = serde_json::to_vec(&(&contents, &assets, &proposals, &seals))
+        let board = board::Board::load(root, &docs)?;
+        let bytes = serde_json::to_vec(&(&contents, &assets, &proposals, &seals, &board.items))
             .map_err(files::read_err)?;
         let hash = agreement::digest(&bytes);
         // Thirteen hex digits fit every window's JSON integer. A content
@@ -178,6 +181,7 @@ impl Plan {
             hashes,
             rev,
             observed,
+            board,
         })
     }
     fn blocks(&self) -> impl Iterator<Item = &Block> {
@@ -460,7 +464,17 @@ impl Plan {
         Ok((docs, key.clone()))
     }
     fn replacements(&self, docs: &[Doc]) -> Result<Vec<files::Replacement>, Error> {
-        docs.iter()
+        let mut writes = Vec::new();
+        let mut board = self.board.clone();
+        board.sync_cards(
+            self.docs
+                .iter()
+                .filter(|old| !docs.iter().any(|d| d.file == old.file))
+                .chain(docs),
+        );
+        self.board.replacements(&self.root, &board, &mut writes)?;
+        let documents: Result<Vec<_>, Error> = docs
+            .iter()
             .map(|doc| {
                 Ok(files::Replacement {
                     path: self.document(&doc.file)?,
@@ -468,7 +482,9 @@ impl Plan {
                     after: (!doc.blocks.is_empty() || !doc.head.is_empty()).then(|| doc.raw()),
                 })
             })
-            .collect()
+            .collect();
+        writes.extend(documents?);
+        Ok(writes)
     }
     pub(crate) fn apply(&self, edit: &PlanEdit) -> Result<String, Error> {
         let (docs, key) = self.prepare(edit)?;
@@ -565,7 +581,12 @@ impl Plan {
         files::commit(&writes)
     }
 
-    fn take(&self, proposal: &PlanProposal, view: Option<DrawingView>) -> Result<(), Error> {
+    fn take(
+        &self,
+        proposal: &PlanProposal,
+        view: Option<DrawingView>,
+        board_pin: Option<&str>,
+    ) -> Result<(), Error> {
         let mut edit = proposal.edit.clone();
         if let Some(view) = view {
             match &mut edit {
@@ -579,6 +600,31 @@ impl Plan {
         }
         let (docs, key) = self.prepare(&edit)?;
         let mut writes = self.replacements(&docs)?;
+        if let Some(pin) = board_pin {
+            let PlanEdit::Picture { at, picture } = &edit else {
+                return Err(invalid("A board drawing needs a picture."));
+            };
+            let mut board = self.board.clone();
+            let item = board.items.get_mut(pin).ok_or_else(|| missing(pin))?;
+            if !matches!(
+                item.pin.as_ref().map(|p| &p.body),
+                Some(PinBody::Drawing { .. })
+            ) {
+                return Err(invalid("The board sketch has changed."));
+            }
+            item.pin = Some(BoardPin {
+                body: PinBody::Picture {
+                    file: picture.file.clone(),
+                },
+                says: picture.sentence.clone(),
+                agent: match &proposal.author {
+                    ProposalAuthor::Agent { agent } => Some(agent.clone()),
+                    _ => None,
+                },
+            });
+            item.part = Some(at.clone());
+            self.board.replacements(&self.root, &board, &mut writes)?;
+        }
         let mut seals = self.seals.clone();
         let block = docs
             .iter()

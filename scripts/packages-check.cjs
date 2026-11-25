@@ -14,6 +14,8 @@ async function main() {
     for (const [state, format] of [['ready', 'svg'], ['returned', 'svg'], ['returned', 'html'], ['returned','none']]) {
       const records = scene('busy', { changes: true });
       const project = records.ids.projects.cuegrid;
+      const folder=records.projects.find(p=>p.id===project);
+      folder.name='Tea card';folder.folder='/fixture/Tea card';
       const thought = records.thoughts.find(t => t.workdir);
       records.files = { ...records.files, [thought.workdir.path]: thought.workdir.path };
       const pagePlan = structuredClone(plan);
@@ -36,7 +38,7 @@ async function main() {
       }});
       await page.locator(`[data-workspace="${project}"] .name`).click();
       await page.getByRole('tab', { name: 'Project', exact: true }).click();
-      await page.locator('[data-part="part/core"]').click();
+      await page.locator('[data-part="part/core"]').dblclick();
       await page.getByRole('button', { name: 'Packages', exact: true }).click();
       const detail = page.locator('.package-detail');
       assert.equal(await page.locator('.project-page figcaption').filter({hasText:'The earlier scratch on the part.'}).count(), 0);

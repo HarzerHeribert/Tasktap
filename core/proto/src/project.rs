@@ -25,7 +25,68 @@ pub struct PlanPage {
     pub rev: Rev,
     pub items: Vec<PlanItem>,
     pub proposals: Vec<PlanProposal>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<BoardItem>>", optional))]
+    pub board: Vec<BoardItem>,
     pub next: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BoardItem {
+    pub key: String,
+    pub x: i32,
+    pub y: i32,
+    pub part: Option<String>,
+    pub pin: Option<BoardPin>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BoardPin {
+    pub says: String,
+    pub agent: Option<String>,
+    pub body: PinBody,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum PinBody {
+    Note { words: String },
+    Picture { file: String },
+    Drawing { pad: ScratchPad, width: u32 },
+    Line { from: String, to: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct EditBoard {
+    pub project_id: ProjectId,
+    pub if_rev: Rev,
+    pub put: Vec<BoardItem>,
+    pub remove: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PinAt {
+    pub at: String,
+    pub says: String,
+    pub words: String,
+    pub file: Option<String>,
+    pub if_rev: Rev,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BoardUpload {
+    pub project_id: ProjectId,
+    pub id: ProposalId,
+    pub extension: String,
+    pub offset: u32,
+    pub bytes: Vec<u8>,
+    pub last: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,6 +204,9 @@ pub enum ProposalAuthor {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ReviewProposal {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub board_pin: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub view: Option<DrawingView>,

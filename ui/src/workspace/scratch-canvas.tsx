@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ScratchLabel, ScratchPad, ScratchStroke } from '../../../core/proto/protocol.ts';
 
+export const inkColors = ['violet', 'green', 'pink', 'blue'];
 export const line = (s: ScratchStroke) =>
   s.points.map(([x, y], i) => (i ? 'L' : 'M') + x + ' ' + y).join(' ') + (s.points.length === 1 ? 'l0.1 0' : '');
 

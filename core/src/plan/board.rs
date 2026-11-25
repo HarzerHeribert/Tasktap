@@ -1,0 +1,455 @@
+//! Board positions use sorted JSON lines. A pin's words and strokes have their
+//! own file; moving a pin never rewrites its drawing or its image.
+use super::*;
+use std::collections::BTreeSet;
+
+const PLACES: &str = "board/places.jsonl";
+
+#[derive(Clone, Default)]
+pub(super) struct Board {
+    pub items: BTreeMap<String, BoardItem>,
+    card_sizes: BTreeMap<String, (i32, i32)>,
+    places: Option<String>,
+    pins: BTreeMap<String, String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Place {
+    key: String,
+    x: i32,
+    y: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    part: Option<String>,
+}
+
+fn pin_file(key: &str) -> Result<String, Error> {
+    let leaf = key
+        .strip_prefix("pin/")
+        .filter(|k| files::slug(k) == *k)
+        .ok_or_else(|| invalid("A pin needs a pin key."))?;
+    Ok(format!("board/pins/{leaf}.json"))
+}
+fn extension(s: &str) -> Result<&str, Error> {
+    match s {
+        "png" | "jpeg" | "jpg" | "webp" | "gif" | "svg" | "avif" | "html" | "htm" => Ok(s),
+        _ => Err(invalid("Choose an image or a self-contained mock.")),
+    }
+}
+pub(super) fn keep_image(root: &Path, source: &Path, ext: &str) -> Result<String, Error> {
+    let ext = extension(ext)?;
+    let dir = files::path(root, &format!("{DIR}/board/files"))?;
+    fs::create_dir_all(&dir).map_err(files::write_err)?;
+    let staged = files::Staged::copy(source, &dir).map_err(files::read_err)?;
+    let file = format!("{DIR}/board/files/{}.{ext}", staged.digest);
+    let dest = files::path(root, &file)?;
+    if !dest.is_file() {
+        staged.keep(&dest)?;
+    }
+    Ok(file)
+}
+
+// Reserve space for wrapped text even when the window that accepts the draft
+// has not rendered the cards. Existing places never require another layout.
+fn text_height(text: &str, columns: usize) -> i32 {
+    text.lines()
+        .map(|line| (line.chars().count().max(1).div_ceil(columns) as i32) * 22)
+        .sum()
+}
+
+impl Board {
+    pub fn load(root: &Path, docs: &[Doc]) -> Result<Self, Error> {
+        let places = files::document(root, PLACES)?;
+        let mut board = Self {
+            places,
+            ..Self::default()
+        };
+        for line in board.places.as_deref().unwrap_or_default().lines() {
+            let p: Place = serde_json::from_str(line).map_err(files::read_err)?;
+            let pin = if p.key.starts_with("pin/") {
+                let raw =
+                    files::document(root, &pin_file(&p.key)?)?.ok_or_else(|| missing(&p.key))?;
+                let body = serde_json::from_str(&raw).map_err(files::read_err)?;
+                board.pins.insert(p.key.clone(), raw);
+                Some(body)
+            } else {
+                None
+            };
+            let item = BoardItem {
+                key: p.key.clone(),
+                x: p.x,
+                y: p.y,
+                part: p.part,
+                pin,
+            };
+            if board.items.insert(p.key, item).is_some() {
+                return Err(invalid("Duplicate board place."));
+            }
+        }
+        let cards: BTreeMap<_, _> = board
+            .items
+            .values()
+            .filter(|i| i.pin.is_none())
+            .map(|i| (i.key.clone(), (i.x, i.y)))
+            .collect();
+        for pin in board.items.values_mut() {
+            if let Some((x, y)) = pin.part.as_ref().and_then(|part| cards.get(part)) {
+                pin.x = pin.x.saturating_add(*x);
+                pin.y = pin.y.saturating_add(*y);
+            }
+        }
+        board.sync_cards(docs);
+        Ok(board)
+    }
+
+    fn size(&self, item: &BoardItem) -> (i32, i32) {
+        if let Some(pin) = &item.pin {
+            let credit = if pin.agent.is_some() { 24 } else { 0 };
+            return match &pin.body {
+                PinBody::Note { words } => (
+                    216,
+                    38 + credit
+                        + text_height(words, 17)
+                        + if *words != pin.says {
+                            text_height(&pin.says, 17)
+                        } else {
+                            0
+                        },
+                ),
+                PinBody::Picture { .. } => (216, 132 + credit + text_height(&pin.says, 17)),
+                PinBody::Drawing { width, .. } => {
+                    let w = *width as i32;
+                    (w, w.saturating_mul(5) / 8)
+                }
+                PinBody::Line { .. } => (0, 0),
+            };
+        }
+        self.card_sizes
+            .get(&item.key)
+            .copied()
+            .unwrap_or((254, 128))
+    }
+    fn free(&self, x: i32, y: i32, width: i32, height: i32) -> bool {
+        self.items.values().all(|item| {
+            let (w, h) = self.size(item);
+            w == 0
+                || x >= item.x + w + 16
+                || y >= item.y + h + 16
+                || item.x >= x + width + 16
+                || item.y >= y + height + 16
+        })
+    }
+    pub fn beside(&self, at: &BoardItem) -> (i32, i32) {
+        let (w, h) = self.size(at);
+        for (x, y) in [
+            (at.x + w + 26, at.y),
+            (at.x, at.y + h + 26),
+            (at.x - 242, at.y),
+            (at.x, at.y - 210),
+        ] {
+            if self.free(x, y, 216, 180) {
+                return (x, y);
+            }
+        }
+        (0..)
+            .map(|n| (at.x + (n / 3) * 290, at.y + h + 26 + (n % 3) * 225))
+            .find(|&(x, y)| self.free(x, y, 216, 180))
+            .unwrap()
+    }
+    pub fn sync_cards<'a>(&mut self, docs: impl IntoIterator<Item = &'a Doc>) {
+        let keys: Vec<_> = docs
+            .into_iter()
+            .flat_map(|d| &d.blocks)
+            .filter(|b| matches!(b.element.body, ElementBody::Purpose | ElementBody::Part))
+            .map(|b| {
+                let e = &b.element;
+                let size = if e.body == ElementBody::Purpose {
+                    (398, 58 + text_height(&e.text, 25))
+                } else {
+                    (
+                        254,
+                        40 + text_height(&e.name, 18)
+                            + text_height(&e.text, 19)
+                            + if e.pictures.is_empty() { 0 } else { 108 },
+                    )
+                };
+                self.card_sizes.insert(e.key.clone(), size);
+                e.key.clone()
+            })
+            .collect();
+        let old: BTreeSet<_> = self
+            .items
+            .keys()
+            .filter(|k| !k.starts_with("pin/") && !keys.contains(k))
+            .cloned()
+            .collect();
+        self.items.retain(|k,i| !old.contains(k) && !matches!(i.pin.as_ref().map(|p| &p.body),Some(PinBody::Line{from,to}) if old.contains(from)||old.contains(to)));
+        for i in self.items.values_mut() {
+            if i.part.as_ref().is_some_and(|p| old.contains(p)) {
+                i.part = None;
+            }
+        }
+        let origin = keys
+            .iter()
+            .filter(|k| k.starts_with("part/"))
+            .find_map(|key| self.items.get(key))
+            .map(|part| (part.x, part.y))
+            .or_else(|| self.items.get("purpose").map(|p| (p.x, p.y + 225)))
+            .unwrap_or_default();
+        for key in keys {
+            if self.items.contains_key(&key) {
+                continue;
+            }
+            let (w, h) = self.card_sizes[&key];
+            let (x, y) = if key == "purpose" {
+                (0..)
+                    .map(|n| (origin.0, origin.1 - 225 - n * 265))
+                    .find(|&(x, y)| self.free(x, y, w, h))
+                    .unwrap()
+            } else {
+                (0..)
+                    .map(|n| (origin.0 + (n % 3) * 290, origin.1 + (n / 3) * 265))
+                    .find(|&(x, y)| self.free(x, y, w, h))
+                    .unwrap()
+            };
+            self.items.insert(
+                key.clone(),
+                BoardItem {
+                    key,
+                    x,
+                    y,
+                    part: None,
+                    pin: None,
+                },
+            );
+        }
+    }
+    pub fn replacements(
+        &self,
+        root: &Path,
+        next: &Self,
+        writes: &mut Vec<files::Replacement>,
+    ) -> Result<(), Error> {
+        let mut places = String::new();
+        for i in next.items.values() {
+            let parent = i.part.as_ref().and_then(|key| next.items.get(key));
+            places.push_str(
+                &serde_json::to_string(&Place {
+                    key: i.key.clone(),
+                    x: i.x - parent.map_or(0, |p| p.x),
+                    y: i.y - parent.map_or(0, |p| p.y),
+                    part: i.part.clone(),
+                })
+                .map_err(files::write_err)?,
+            );
+            places.push('\n');
+        }
+        let after = (!places.is_empty()).then_some(places);
+        if after != self.places {
+            writes.push(files::Replacement {
+                path: files::path(root, &format!("{DIR}/{PLACES}"))?,
+                before: self.places.clone(),
+                after,
+            });
+        }
+        for key in self
+            .pins
+            .keys()
+            .chain(next.items.keys())
+            .filter(|k| k.starts_with("pin/"))
+            .collect::<BTreeSet<_>>()
+        {
+            let pin = next.items.get(key).and_then(|i| i.pin.as_ref());
+            if self.items.get(key).and_then(|i| i.pin.as_ref()) == pin
+                && (pin.is_some() || !self.pins.contains_key(key))
+            {
+                continue;
+            }
+            let after = pin
+                .map(|p| serde_json::to_string_pretty(p).map(|s| s + "\n"))
+                .transpose()
+                .map_err(files::write_err)?;
+            writes.push(files::Replacement {
+                path: files::path(root, &format!("{DIR}/{}", pin_file(key)?))?,
+                before: self.pins.get(key).cloned(),
+                after,
+            });
+        }
+        Ok(())
+    }
+}
+
+impl Plan {
+    pub(crate) fn board_place(&self, at: &str) -> Result<&BoardItem, Error> {
+        if let Some(item) = self.board.items.get(at) {
+            return Ok(item);
+        }
+        let elements = self.elements();
+        let part = resolve(&elements, at)?;
+        self.board.items.get(&part.key).ok_or_else(|| missing(at))
+    }
+    pub(crate) fn pins_text(&self, at: &str) -> Result<String, Error> {
+        let place = self.board_place(at)?;
+        let mut lines = vec![format!(
+            "{} — {}",
+            place.key,
+            self.element(&place.key)?.text
+        )];
+        for i in self
+            .board
+            .items
+            .values()
+            .filter(|i| i.part.as_deref() == Some(&place.key))
+        {
+            if let Some(pin) = &i.pin {
+                let detail = match &pin.body {
+                    PinBody::Note { words } => words.clone(),
+                    PinBody::Picture { file } => file.clone(),
+                    PinBody::Drawing { pad, .. } => format!(
+                        "Drawing: {} {}",
+                        pad.names.join(", "),
+                        pad.labels
+                            .iter()
+                            .map(|l| l.text.as_str())
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    ),
+                    PinBody::Line { from, to } => format!("{from} to {to}"),
+                };
+                lines.push(format!(
+                    "{} — {} — {} ({DIR}/{})",
+                    i.key,
+                    pin.says,
+                    detail,
+                    pin_file(&i.key)?
+                ));
+            }
+        }
+        for pic in &self.element(&place.key)?.pictures {
+            lines.push(format!("{} ({})", pic.sentence, pic.file));
+        }
+        Ok(lines.join("\n"))
+    }
+    pub(crate) fn pin_at(&self, args: PinAt, who: ProposalAuthor) -> Result<String, Error> {
+        self.check(Some(args.if_rev))?;
+        nonblank("sentence", &args.says)?;
+        let at = self.board_place(&args.at)?;
+        let (x, y) = self.board.beside(at);
+        let key = format!("pin/{}", ProposalId::mint().uuid());
+        let body = if let Some(file) = args.file {
+            let src = Path::new(&file);
+            let ext = src
+                .extension()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_lowercase();
+            PinBody::Picture {
+                file: keep_image(&self.root, src, &ext)?,
+            }
+        } else {
+            PinBody::Note {
+                words: nonblank("note", &args.words)?.into(),
+            }
+        };
+        let part = if at.key.starts_with("part/") {
+            Some(at.key.clone())
+        } else {
+            at.part.clone()
+        };
+        let agent = match who {
+            ProposalAuthor::Agent { agent } => Some(agent),
+            _ => None,
+        };
+        self.edit_board(
+            vec![BoardItem {
+                key: key.clone(),
+                x,
+                y,
+                part,
+                pin: Some(BoardPin {
+                    says: args.says,
+                    agent,
+                    body,
+                }),
+            }],
+            vec![],
+        )?;
+        Ok(key)
+    }
+    pub(super) fn edit_board(&self, put: Vec<BoardItem>, remove: Vec<String>) -> Result<(), Error> {
+        let mut next = self.board.clone();
+        for key in remove {
+            pin_file(&key)?;
+            next.items.remove(&key);
+        }
+        let explicit: BTreeSet<_> = put.iter().map(|i| i.key.clone()).collect();
+        for card in put.iter().filter(|i| i.pin.is_none()) {
+            if let Some(old) = self.board.items.get(&card.key) {
+                for child in next
+                    .items
+                    .values_mut()
+                    .filter(|i| i.part.as_ref() == Some(&card.key) && !explicit.contains(&i.key))
+                {
+                    child.x = child.x.saturating_add(card.x.saturating_sub(old.x));
+                    child.y = child.y.saturating_add(card.y.saturating_sub(old.y));
+                }
+            }
+        }
+        for i in put {
+            if i.x.unsigned_abs() > 10_000_000 || i.y.unsigned_abs() > 10_000_000 {
+                return Err(invalid("Board position is out of range."));
+            }
+            if let Some(p) = &i.pin {
+                pin_file(&i.key)?;
+                if let PinBody::Picture { file } = &p.body {
+                    let path = files::path(&self.root, file)?;
+                    if !path.is_file() {
+                        return Err(missing(file));
+                    }
+                }
+                if let PinBody::Drawing { width, .. } = &p.body
+                    && !(1..=10_000_000).contains(width)
+                {
+                    return Err(invalid("The drawing needs a board width."));
+                }
+                if let PinBody::Note { words } = &p.body {
+                    nonblank("note", words)?;
+                }
+            } else if !matches!(
+                self.element(&i.key)?.body,
+                ElementBody::Purpose | ElementBody::Part
+            ) || i.part.is_some()
+            {
+                return Err(invalid("Only a part or purpose has a board card."));
+            }
+            if let Some(part) = &i.part
+                && self.element(part)?.body != ElementBody::Part
+            {
+                return Err(invalid("Attach a pin to a part."));
+            }
+            next.items.insert(i.key.clone(), i);
+        }
+        let ends: BTreeSet<_> = next
+            .items
+            .values()
+            .filter(|i| !matches!(i.pin.as_ref().map(|p| &p.body), Some(PinBody::Line { .. })))
+            .map(|i| i.key.clone())
+            .collect();
+        for key in &explicit {
+            if let Some(PinBody::Line { from, to }) = next
+                .items
+                .get(key)
+                .and_then(|i| i.pin.as_ref())
+                .map(|p| &p.body)
+                && (!ends.contains(from) || !ends.contains(to) || from == to)
+            {
+                return Err(invalid(
+                    "A connection needs two different things on the board.",
+                ));
+            }
+        }
+        next.items.retain(|_,i|!matches!(i.pin.as_ref().map(|p|&p.body),Some(PinBody::Line{from,to}) if !ends.contains(from)||!ends.contains(to)||from==to));
+        let mut writes = vec![];
+        self.board.replacements(&self.root, &next, &mut writes)?;
+        files::commit(&writes)
+    }
+}

@@ -684,6 +684,22 @@ fn task_points_to_project_places_without_adding_a_need() {
         },
     });
     let (_, session, mut agent) = s.launch("Show the tide");
+    let page = s.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
+        project_id: Some(s.project),
+        cursor: None,
+        since: None,
+    });
+    let pin = agent
+        .c
+        .call::<call::BoardPinAt>(&tasktap_proto::PinAt {
+            at: "part/workspace".into(),
+            if_rev: page.rev,
+            words: "Keep the harbour visible".into(),
+            file: None,
+            says: "Harbour view".into(),
+        })
+        .unwrap()
+        .unwrap();
     let p = |place: &str| ProjectPointer {
         place: place.into(),
         says: "Look here.".into(),
@@ -693,6 +709,7 @@ fn task_points_to_project_places_without_adding_a_need() {
         "Purpose",
         "Workspace",
         "part/workspace",
+        &pin,
         &package_key,
         picture,
         "pad",

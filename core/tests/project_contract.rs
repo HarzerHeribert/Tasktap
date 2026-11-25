@@ -40,7 +40,7 @@ fn help_and_the_guide_name_the_project_commands_before_a_project_exists() {
         vec!["read", "another-project"],
         vec!["ask", "Which model?"],
         vec!["propose", "step", "Agree"],
-        vec!["read", "--at", "Core"],
+        vec!["pin", "words", "--says", "Needs a place"],
     ] {
         let result = run(&args);
         assert_eq!(result.status.code(), Some(64), "{args:?}");

@@ -279,6 +279,7 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
             control(call::ThoughtCapture::request(
                 CallId(3),
                 &Capture {
+                    board_context: None,
                     local_server: None,
                     id: id(1),
                     text: "Fix the login redirect".into(),

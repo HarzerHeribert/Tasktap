@@ -362,6 +362,14 @@ pub struct HistoryPage {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct Capture {
+    /// Words and paths explicitly selected in the project Composer.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::within::<MAX_TEXT, _, _>"
+    )]
+    #[cfg_attr(test, ts(optional))]
+    pub board_context: Option<String>,
     pub id: ThoughtId,
     #[serde(deserialize_with = "crate::within::<MAX_TEXT, _, _>")]
     pub text: String,

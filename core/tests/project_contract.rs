@@ -94,6 +94,7 @@ fn registered_contract_calls_check_access_and_shape_then_report_the_stand_in() {
         "plan.draft",
         "plan.amend",
         "picture.draw",
+        "picture.review",
         "plan.take",
         "settings.behaviour",
         "settings.models",

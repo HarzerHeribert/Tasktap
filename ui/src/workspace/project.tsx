@@ -4,7 +4,8 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ElementBody, PlanEdit, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
 import { agentName, call, records } from '../page.ts';
-import { Glyph, I } from '../ui.tsx';
+import { Look } from './look.tsx';
+import { Glyph } from '../ui.tsx';
 import { Ask } from '../question.tsx';
 import { PackageFields, parentOf, Part, Pictures } from './part.tsx';
 import { editKey, newKey, planFor, write } from './plan-reader.ts';
@@ -119,7 +120,7 @@ export function ProjectPage({ project }: { project: string }) {
         {!partHeading && e.body.kind !== 'purpose' && e.text !== e.name && <p>{e.text}</p>}
         {e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
         {e.body.kind === 'package' && <PackageFields body={e.body} />}
-        <Pictures pictures={e.pictures} />
+        {!(look && e.body.kind === 'look') && <Pictures project={project} at={e.key} rev={page!.rev} pictures={e.pictures} />}
         {e.body.kind === 'question' && !pinned && <div class="plan-actions">{e.body.answers.map((answer) =>
           <button type="button" class="btn" key={answer} onClick={() => save({ power: 'Decide', original: e, name: e.name, text: answer, fresh: false, rev: page!.rev })}>{answer}</button>)}</div>}
         {pinned && pinned.state === 'open' && <Ask q={pinned} size="pane" who={agentName(records.sessions.get(pinned.session_id ?? '')?.agent)} />}
@@ -140,11 +141,11 @@ export function ProjectPage({ project }: { project: string }) {
       <div class="plan-by">{author.kind === 'agent' && <Glyph agent={author.agent} size={14} />}{who}
         {wanted.kind === 'write' && wanted.after && <span>After {get(wanted.after)?.name ?? wanted.after}</span>}</div>
       <strong>{wanted.kind === 'write' ? wanted.element.name : wanted.kind === 'remove' ? 'Remove ' + (target?.name ?? key) : target?.name ?? key}</strong>
-      {wanted.kind === 'write' && <><p>{wanted.element.text}</p><Pictures pictures={wanted.element.pictures} /></>}
-      {wanted.kind === 'picture' && <Pictures pictures={[wanted.picture]} />}
+      {wanted.kind === 'write' && <><p>{wanted.element.text}</p><Pictures project={project} at={key} rev={page.rev} pictures={wanted.element.pictures} /></>}
+      {wanted.kind === 'picture' && <Pictures project={project} at={key} rev={page.rev} review pictures={[wanted.picture]} />}
       {wanted.kind === 'write' && wanted.element.body.kind === 'part' && !part &&
         <button type="button" class="btn" onClick={() => { openPart(key); edit(null); }}>Open part</button>}
-      <div class="plan-actions"><button class="key" disabled={!!busy} onClick={() => review(true)}>Take</button><button class="btn" disabled={!!busy} onClick={() => review(false)}>Leave</button>
+      <div class="plan-actions">{wanted.kind !== 'picture' && <button class="key" disabled={!!busy} onClick={() => review(true)}>Take</button>}<button class="btn" disabled={!!busy} onClick={() => review(false)}>Leave</button>
         {wanted.kind === 'write' && <button class="btn" onClick={() => edit({ power: 'Change', original: wanted.element, name: wanted.element.name, text: wanted.element.text,
           rev: page.rev, fresh: false, proposal: p.id })}>Change proposal</button>}</div>
     </div>;
@@ -161,13 +162,13 @@ export function ProjectPage({ project }: { project: string }) {
   }}><article>
     {issue && <p role="alert">{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</p>}
     {part ? <Part key={part.key} part={part} page={page} back={back} row={row} proposal={proposal} add={add} /> : look ? <>
-      <button type="button" class="btn" onClick={back}>‹ Project</button><h1>Look</h1>{looks.map(row)}{add({ kind: 'look', at: null, tokens: null })}
+      <button type="button" class="btn" onClick={back}>‹ Project</button><h1>Look</h1><Look project={project} page={page} looks={looks} expanded row={row}/>{add({ kind: 'look', at: null, tokens: null })}
     </> : <>
       <Group name="Purpose">{of('purpose').map(row)}{!of('purpose').length && add({ kind: 'purpose' })}{proposals('purpose').map(proposal)}</Group>
       <Group name="Parts" count={of('part').length} action={add({ kind: 'part' })}><div class="plan-parts">
         {of('part').map((e) => <button type="button" key={e.key} data-part={e.key} class={'part-card' + (reader.changing.has(e.key) ? ' changing' : '')} onClick={() => { openPart(e.key); select(''); edit(null); }}>
           <strong>{e.name}</strong>{page.items.find((i) => i.element.key === e.key)?.agreement === 'changed' && <span class="plan-status">Agreement changed</span>}<span>{e.text}</span></button>)}{proposals('part').map(proposal)}</div></Group>
-      <Group name="Look"><button type="button" class="plan-look" onClick={() => openLook(true)}><I n="view" /><strong>{looks.map((e) => e.name).join(', ') || 'Project look'}</strong><I n="chev" /></button>{proposals('look').map(proposal)}</Group>
+      <Group name="Look"><Look project={project} page={page} looks={looks} open={() => openLook(true)} row={row}/>{proposals('look').filter(p => p.edit.kind !== 'picture').map(proposal)}</Group>
       <Group name="Open questions" count={of('question').length} action={add({ kind: 'question', at: 'purpose', answers: [] })}>{of('question').map(row)}{proposals('question').map(proposal)}</Group>
       <Group name="Decided" count={of('decision').length} action={add({ kind: 'decision', at: null })}>{of('decision').map(row)}{proposals('decision').map(proposal)}</Group>
     </>}

@@ -95,3 +95,5 @@
 }
 :root[data-text=small]{--ts:.92}
 :root[data-text=large]{--ts:1.15}
+/* The picture panel, board 10. These inks identify the person's components. */
+:root{--sketch-violet:#b79cf2;--sketch-green:#7fd3a0;--sketch-pink:#f08db4;--sketch-blue:#7fb4f5}

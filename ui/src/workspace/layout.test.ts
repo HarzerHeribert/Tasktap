@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   type Layout, background, beside, close, empty, geometry, move, normalize, open, paneOf, panes, ratioAt, reconcile, resize, select,
-  PROJECT, withProject, split, tabs, textSize, toggleFocus,
+  selectedPane, PROJECT, withProject, split, tabs, textSize, toggleFocus,
 } from './layout.ts';
 
 /** Ids in order, so a test can name the panes and splits it makes. */
@@ -204,4 +204,21 @@ test('a folder keeps Project first without changing the active terminal, includi
   assert.deepEqual(tabs(back), [PROJECT, 'shell']);
   assert.equal(paneOf(back, 'shell')?.active, 'shell');
   assert.equal(withProject(back, true), back);
+});
+
+test('a posted picture joins a narrow terminal without changing the visible tab or keyboard', () => {
+  const terminal = open(empty(), 'term');
+  const picture = { id: 'map', of: 'term', tab: true };
+  const joined = beside(terminal, [picture]);
+  assert.equal(panes(joined).length, 1);
+  assert.deepEqual(selectedPane(joined)?.tabs, ['term', 'map']);
+  assert.equal(selectedPane(joined)?.active, 'term');
+  const wide = beside(terminal, [{ ...picture, tab: false }]);
+  assert.equal(panes(wide).length, 2);
+  const folded = beside(wide, [picture]);
+  assert.equal(panes(folded).length, 1);
+  assert.equal(selectedPane(folded)?.active, 'term');
+  const widened = beside(folded, [{ ...picture, tab: false }], undefined, true);
+  assert.equal(panes(widened).length, 2);
+  assert.equal(selectedPane(widened)?.active, 'term');
 });

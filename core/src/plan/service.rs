@@ -356,16 +356,34 @@ pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
                     .unwrap_or_default()
                     .to_string_lossy()
                     .into_owned();
-                calls::opened(
-                    core,
-                    t,
-                    (
-                        PreviewKind::File,
-                        path.to_string_lossy().into_owned(),
-                        title,
-                    ),
-                    by,
-                )?;
+                // “The picture panel” shows one placement per terminal. Reuse
+                // its tab so a long review never runs out of ordinary previews.
+                let scratch = dest.join(DIR).join("scratch");
+                let now = core.seams.now();
+                effects::write(core, |tx| {
+                    let panel = tx
+                        .previews_of(t)
+                        .map_err(effects::stored)?
+                        .into_iter()
+                        .find(|p| Path::new(&p.target).starts_with(&scratch));
+                    let id = match panel {
+                        Some(p) => p.id,
+                        None => crate::state::fresh(now).map_err(effects::stored)?,
+                    };
+                    tx.put_picture_panel(
+                        &Preview {
+                            id,
+                            rev: Rev::ZERO,
+                            terminal_id: t,
+                            kind: PreviewKind::File,
+                            target: path.to_string_lossy().into_owned(),
+                            title,
+                            by,
+                        },
+                        &placed,
+                    )
+                    .map_err(effects::stored)
+                })?;
             }
             Ok(placed)
         },

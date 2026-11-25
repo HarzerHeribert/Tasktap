@@ -6,6 +6,7 @@ import { cap } from '../capture.tsx';
 import { CallError, uuid7 } from '../client.ts';
 import { agentName, call, endedSays, fail, focus, openQuestions, page, records, redraw, sentence, serves, title, unheard, why } from '../page.ts';
 import type { State } from '../ui.tsx';
+import { placedFile, reviewPlacement } from './picture-data.ts';
 import { planFor } from './plan-reader.ts';
 import { snap } from './appearance.ts';
 import * as L from './layout.ts';
@@ -23,6 +24,7 @@ export type Sheet =
   | { kind: 'open-workspace' }
   | { kind: 'find'; id: string }
   | { kind: 'move'; project: string; id: string }
+  | { kind: 'draw'; project?: string }
   | { kind: 'capture' }
   | { kind: 'reply'; question: string }
   | { kind: 'settings'; at?: 'thoughts' | 'behaviour' | 'models' | 'projects' | 'voice' | 'agents' | 'appearance' | 'terminal' | 'about' }
@@ -117,7 +119,7 @@ export function layout(project: string): L.Layout {
 
 /** A workspace's previews, each with its terminal: they have their places in its layout as its terminals do. */
 const previewsOf = (project: string): L.Beside[] =>
-  [...records.previews.values()].filter((p) => projectOf(p.terminal_id) === project).map((p) => ({ id: p.id, of: p.terminal_id }));
+  [...records.previews.values()].filter((p) => projectOf(p.terminal_id) === project).map((p) => ({ id: p.id, of: p.terminal_id, tab: placedFile(project, p) ? ui.narrow : undefined }));
 
 const hasProjectTab = (project: string) => serves('plan.read') && records.projects.get(project)?.kind === 'folder';
 
@@ -165,7 +167,7 @@ const running = (project: string) =>
 
 /** Brings every open workspace's layout in step with the core's terminals (layout.reconcile),
  *  and follows a layout another device wrote. */
-export function reconcile() {
+export function reconcile(widening = false) {
   if (!ui.ready || planWindow) return;
   for (const [id, row] of records.layouts) {
     if (seen.get(id) === row.rev) continue;
@@ -181,7 +183,7 @@ export function reconcile() {
     for (const p of beside) known.add(p.id);
     if (hasProjectTab(project)) known.add(L.PROJECT);
     const l = layout(project);
-    const next = L.beside(L.reconcile(l, running(project).map((t) => t.id), known), beside);
+    const next = L.beside(L.reconcile(l, running(project).map((t) => t.id), known), beside, undefined, widening);
     setLayout(project, next);
   }
   for (const [id, e] of engines) {
@@ -212,6 +214,15 @@ export function cue(id: string): Cue {
   const s = sessionOf(id);
   const q = questionOf(s);
   if (q) return { s: 'asks', words: q.reply_via === 'terminal' ? 'Asks in its terminal' : q.source === 'permission' ? 'Asks permission' : 'Needs your answer', activity: q.prompt };
+  const project = t?.project_id;
+  if (project && [...records.previews.values()].some(p => {
+    if (p.terminal_id !== id || p.by !== 'agent') return false;
+    const file = placedFile(project, p), plan = planFor(project).page;
+    if (!file) return false;
+    const placed = reviewPlacement(p);
+    if (placed) return !!placed.proposal && (!plan || plan.proposals.some(proposal => proposal.id === placed.proposal));
+    return !plan || plan.proposals.some(({ edit }) => edit.kind === 'picture' && edit.picture.file === file);
+  })) return { s: 'asks', words: 'Picture waiting' };
   const th = thoughtOf(s);
   if (th && !th.read && th.status === 'failed') return { s: 'failed', words: 'Failed', activity: why(th) };
   // What an agent of the plain tier ran has ended: nothing says whether the work was done, so it is no result.

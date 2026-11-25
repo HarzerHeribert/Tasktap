@@ -12,7 +12,7 @@ import { AGENT_KEY, AgentControl, AgentList, chosen, open as openAgents } from '
 import { WEIGHT_KEY, WeightControl, WeightList, open as openWeights, shows as weighs } from './weights.tsx';
 import { cancel, control, end, follow, mine, needs, place, setAim, talk, voiced } from './speech/record.ts';
 import { Brand, I, Key, Level, Mark, madeAt } from './ui.tsx';
-import { call, core, coreIn, fail, focus, page, placeArgs, pref, projectName, projects, records, redraw, sentence, sessionName } from './page.ts';
+import { call, core, coreIn, fail, focus, page, placeArgs, pref, projectName, projects, serves, records, redraw, sentence, sessionName } from './page.ts';
 import { clock } from './way.ts';
 
 /** The line in the empty field (lines.ts), one for every Composer of the page, and the one owner of its timer: the
@@ -54,6 +54,7 @@ function switchProject(id:string){
 }
 
 type Hooks = {
+  draw?: (project?: string) => void;
   /** After the folder panel: the notch takes the keyboard back. */
   picked?: () => void;
   /** The sent thought started; the page may put the capture away. */
@@ -429,6 +430,8 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
             </button>
             <AgentControl session={session} />
             {weights && <WeightControl session={session} />}
+            {serves('picture.draw') && <button type="button" class="cap-draw" title="Draw" onClick={() => hooks.draw ? hooks.draw(folder(w)) :
+              void call('host.show', {surface:'workspace',at:'draw:'+(folder(w) ?? '')}).catch(fail)}>Draw</button>}
             <button type="button" class="mic" data-off={(core.in && !service) || undefined} aria-label="Talk"
               title={!core.in ? undefined : service ? `Hold to talk, or hold ${keyName(talkKey())}. A click keeps it on until the next` : 'Voice needs setting up first'}
               onPointerDown={(e) => control.down(e, area.current)} onClick={(e) => control.key(e, area.current)}>

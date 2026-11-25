@@ -3,10 +3,10 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { ElementBody, PlanElement, PlanPage, PlanPicture, PlanProposal } from '../../../core/proto/protocol.ts';
-import { I } from '../ui.tsx';
+import { Picture } from './picture.tsx';
 
-export function Pictures({ pictures }: { pictures: PlanPicture[] }) {
-  return <>{pictures.map((p) => <figure key={p.file} class="plan-picture"><I n="view" /><b>{p.file.split('/').at(-1)}</b><figcaption>{p.sentence}</figcaption></figure>)}</>;
+export function Pictures({ pictures, project, at, rev, review }: { pictures: PlanPicture[]; project: string; at: string; rev: number; review?: boolean }) {
+  return <>{pictures.map(p => <Picture key={p.file} project={project} at={at} rev={rev} picture={p} review={review}/>)}</>;
 }
 export function PackageFields({ body }: { body: Extract<ElementBody, { kind: 'package' }> }) {
   const p = body.package;

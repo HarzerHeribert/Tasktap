@@ -25,6 +25,8 @@ import * as L from './layout.ts';
 import { type Block, type Inline, parse } from './markdown.ts';
 import { type Item } from './menu.ts';
 import { agentName, call, client, closeTab, current, fail, focus, focusTerminal, layout, projectOf, records, redraw, sentence, sessionOf, setLayout, ui } from './model.ts';
+import { PlacedPanel, SealedFrame } from './picture.tsx';
+import { placedFile, sealedHTML } from './picture-data.ts';
 import { hooks } from './terminal.ts';
 
 /** What a ⌘-click previews, by its name: a person can tell before they click. Everything else on disk is the
@@ -71,6 +73,7 @@ export async function load(id: string, again = false) {
   for (const [old, v] of views) if (!records.previews.has(old)) (v.picture && URL.revokeObjectURL(v.picture), views.delete(old));
   const p = records.previews.get(id), v = view(id);
   if (!p || v.busy || (p.kind === 'web' && v.listens && !again)) return;
+  if (placedFile(projectOf(p.terminal_id), p)) return;
   v.busy = true;
   try {
     if (p.kind === 'web') {
@@ -89,7 +92,7 @@ export async function load(id: string, again = false) {
         onclose: ended,
       });
       if (stream || file.kind === 'other' || file.stamp !== v.file?.stamp) {
-        if (file.kind === 'html' || file.kind === 'pdf') {
+        if (file.kind === 'pdf' || (file.kind === 'html' && p.by !== 'agent')) {
           // A frame loads the file itself: its bytes are not wanted here.
           stream?.close();
           v.file = file;
@@ -102,6 +105,7 @@ export async function load(id: string, again = false) {
             v.picture = URL.createObjectURL(new Blob(chunks as BlobPart[], { type: PICTURES[file.kind]! }));
           } else v.text = new TextDecoder(file.encoding ?? 'utf-8').decode(await new Blob(chunks as BlobPart[]).arrayBuffer());
         }
+        if (p.by === 'agent' && file.kind === 'html' && v.text !== undefined) v.text = sealedHTML(v.text);
         v.file = file;
       }
     }
@@ -249,6 +253,10 @@ function Blocks({ blocks, to }: { blocks: Block[]; to: (target: string, e: Mouse
 
 /** A preview in its pane: under the tabs, what it shows and what can be done with it; then the thing itself. */
 export function Preview({ p, project, select }: { p: Row; project: string; select: () => void }) {
+  if (placedFile(project, p)) return <PlacedPanel project={project} p={p} />;
+  return <FilePreview p={p} project={project} select={select} />;
+}
+function FilePreview({ p, project, select }: { p: Row; project: string; select: () => void }) {
   const v = view(p.id), frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => void load(p.id), [p.id]);
   // A click into a frame is not this page's to see: the frame having the keyboard says the pane is in use.
@@ -309,6 +317,8 @@ export function Preview({ p, project, select }: { p: Row; project: string; selec
           <p>No server answers at {p.title}. It is asked again when this terminal has printed something and gone quiet, when you come back to this window, and with Reload; once one answers, it is shown here.</p>
           <div class="qa">{act('Reload', () => reload(p.id))}{act('Close', shut)}</div>
         </div>
+      ) : p.by === 'agent' && kind === 'html' && v.text !== undefined ? (
+        <SealedFrame html={v.text} title={p.title} />
       ) : framed && v.base ? (
         <iframe key={v.turn} ref={frame} class="pv-f" title={p.title} referrerpolicy="no-referrer" sandbox={kind === 'pdf' ? undefined : SANDBOX} onLoad={(e) => drawn(e.currentTarget)}
           src={web ? p.target : v.base + encodeURI(asAddress(p.target)).replace(/[?#]/g, encodeURIComponent)} />

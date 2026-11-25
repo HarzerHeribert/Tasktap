@@ -238,7 +238,34 @@ fn serve(mut stream: TcpStream, token: &str, host: &str, roots: &[PathBuf]) {
             _ => return,
         }
     }
-    let (status, kind, body) = answer(&String::from_utf8_lossy(&head), token, host, roots);
+    let request = String::from_utf8_lossy(&head);
+    let mode = request.split_whitespace().nth(1).and_then(|s| s.split_once('?')).map(|(_, q)| q);
+    if matches!(mode, Some("media" | "thumbnail")) {
+        let named = request
+            .lines()
+            .filter_map(|line| line.split_once(':'))
+            .any(|(k, v)| k.eq_ignore_ascii_case("host") && v.trim() == host);
+        if let Some(path) =
+            asked(&request, token).filter(|_| named).and_then(|p| inside(&p, roots).ok()).filter(|p| p.is_file())
+        {
+            if mode == Some("media") {
+                let _ = crate::picture::media(&mut stream, &request, &path);
+                return;
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let _ = crate::picture::thumbnail(&mut stream, &path);
+                return;
+            }
+        }
+        let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+        return;
+    }
+    let (status, kind, body) = answer(&request, token, host, roots);
+    if mode == Some("pdf") && !body.starts_with(b"%PDF-") {
+        let _ = stream.write_all(b"HTTP/1.1 415 Unsupported Media Type\r\nContent-Length: 0\r\n\r\n");
+        return;
+    }
     let head = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\
          X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\n\

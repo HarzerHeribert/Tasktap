@@ -82,6 +82,7 @@ export type HostCalls = {
   /** What a preview's frame is given (host/src/frames.rs): `base`, the address of this machine a file's whole path
    *  is added to for a frame to load it; and with `listens`, a local web address, whether anything answers there
    *  now. Refused, in a sentence, by a host that cannot hold a frame to this machine. */
+  'host.picture_power': { args: {}; result: number | null };
   'host.frame': { args: { listens?: string }; result: { base: string; listens?: boolean } };
   /** New versions (host/src/update.rs): where things stand; with `look`, a look begins (About is shown); with
    *  `install`, the version found is downloaded and installed, which the person asked for. The host says every change

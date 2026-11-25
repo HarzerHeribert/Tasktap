@@ -1,0 +1,419 @@
+// “The picture panel”: the preview and the Project page read the same asset.
+// Only the person's Agree or Take records a seal at the revision on screen.
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { PlanPicture, Preview } from '../../../core/proto/protocol.ts';
+import { call } from '../page.ts';
+import { mac } from '../system.ts';
+import {
+  assetPath,
+  entries,
+  filename,
+  framePath,
+  localAddress,
+  placedFile,
+  reviewPlacement,
+  readAsset,
+  scratchPicture,
+  sealedHTML,
+} from './picture-data.ts';
+import { AudioPicture, LocalProject, Shader } from './picture-live.tsx';
+import { pictureMark } from './picture-marks.ts';
+import { planFor } from './plan-reader.ts';
+import './picture.css';
+
+type Point = { kind: 'Misread' | 'Made up' | 'Left out'; x: number; y: number; question: string; answers: string[] };
+type Group = {
+  kind: 'Before and after' | 'States' | 'Examples' | 'Sizes and themes';
+  panels: { name: string; html?: string; input?: string; output?: string; frame?: string }[];
+};
+type Asset = { kind: string; url?: string; text?: string; points?: Point[]; hash?: string; group?: Group };
+const formats = ['Before and after', 'States', 'Examples', 'Sizes and themes'];
+function groupOf(source: string): Group {
+  const g = JSON.parse(source);
+  if (
+    !formats.includes(g.kind) ||
+    !Array.isArray(g.panels) ||
+    !g.panels.length ||
+    !g.panels.every(
+      (p: Group['panels'][number]) =>
+        p &&
+        typeof p.name === 'string' &&
+        (typeof p.html === 'string' || (typeof p.input === 'string' && typeof p.output === 'string')),
+    )
+  )
+    throw new Error('The picture needs named panels with HTML or an input and output.');
+  return {
+    ...g,
+    panels: g.panels.map((p: Group['panels'][number]) => ({ ...p, html: p.html === undefined ? undefined : sealedHTML(p.html) })),
+  };
+}
+function pointsOf(svg: string): Point[] {
+  const text = new DOMParser().parseFromString(svg, 'image/svg+xml').getElementById('tasktap-points')?.textContent;
+  if (!text) return [];
+  const points = JSON.parse(text);
+  if (
+    !Array.isArray(points) ||
+    !points.every(
+      (p) =>
+        p &&
+        ['Misread', 'Made up', 'Left out'].includes(p.kind) &&
+        [p.x, p.y].every((n) => typeof n === 'number' && n >= 0 && n <= 100) &&
+        typeof p.question === 'string' &&
+        p.question.trim() &&
+        Array.isArray(p.answers) &&
+        p.answers.every((a: unknown) => typeof a === 'string' && a.trim()),
+    )
+  )
+    throw new Error('The numbered points in this drawing could not be read.');
+  return points;
+}
+function useAsset(project: string, picture: PlanPicture, rev?: number) {
+  const [readyAt, ready] = useState<number>(),
+    [asset, set] = useState<Asset>(),
+    [error, say] = useState('');
+  const previous = useRef<{ path?: string; stamp?: string; url?: string }>({});
+  useEffect(() => {
+    let live = true;
+    const read = async () => {
+      const path = assetPath(project, picture.file),
+        ext = filename(path).split('.').pop()?.toLowerCase();
+      if (previous.current.path !== path) {
+        set(undefined);
+        say('');
+      }
+      const url = async (mode: string) => framePath((await call('host.frame', {})).base, path) + '?' + mode;
+      let result: Asset, stamp: string | undefined;
+      if (['mp4', 'mov', 'webm', 'm4v', 'mp3', 'wav', 'm4a', 'flac', 'ogg'].includes(ext ?? '')) {
+        result = { kind: ['mp4', 'mov', 'webm', 'm4v'].includes(ext!) ? 'video' : 'audio', url: await url('media') };
+      } else {
+        const { file, bytes } = await readAsset(path, previous.current.path === path ? previous.current.stamp : undefined);
+        if (!live) return;
+        if (!bytes && previous.current.path === path && previous.current.stamp === file.stamp) {
+          ready(rev);
+          return;
+        }
+        stamp = file.stamp;
+        if (file.cut) throw new Error('The picture exceeds the text preview limit.');
+        if (file.kind === 'other' || (mac && ['rtf', 'obj', 'dae', 'usdz'].includes(ext ?? '')))
+          result = mac ? { kind: 'thumbnail', url: await url('thumbnail') } : { kind: 'unsupported' };
+        else if (!bytes) throw new Error('The picture could not be read.');
+        else if (file.kind === 'pdf') result = { kind: 'pdf', url: await url('pdf') };
+        else if (['png', 'jpeg', 'webp', 'gif', 'svg'].includes(file.kind)) {
+          const type = 'image/' + (file.kind === 'svg' ? 'svg+xml' : file.kind);
+          const points = file.kind === 'svg' ? pointsOf(await bytes.text()) : [];
+          const digest = points.length
+            ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await bytes.arrayBuffer())), (b) =>
+                b.toString(16).padStart(2, '0'),
+              ).join('')
+            : '';
+          result = { kind: file.kind, points, hash: digest, url: URL.createObjectURL(bytes.slice(0, bytes.size, type)) };
+        } else {
+          const text = new TextDecoder(file.encoding ?? 'utf-8').decode(await bytes.arrayBuffer());
+          if (file.kind === 'html') result = { kind: 'html', text: sealedHTML(text) };
+          else if (ext === 'url') result = { kind: 'local', url: localAddress(text) };
+          else if (ext === 'frag' || ext === 'glsl') result = { kind: 'shader', text };
+          else if (path.endsWith('.picture.json')) result = { kind: 'group', group: groupOf(text) };
+          else result = { kind: 'text', text };
+        }
+      }
+      if (!live) {
+        if (result.url?.startsWith('blob:')) URL.revokeObjectURL(result.url);
+        return;
+      }
+      if (previous.current.url?.startsWith('blob:')) URL.revokeObjectURL(previous.current.url);
+      previous.current = { path, stamp, url: result.url };
+      say('');
+      set(result);
+      ready(rev);
+    };
+    read().catch((e) => {
+      if (live) {
+        say(e.message);
+        set(undefined);
+        previous.current.stamp = undefined;
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [project, picture.file, rev]);
+  useEffect(
+    () => () => {
+      if (previous.current.url?.startsWith('blob:')) URL.revokeObjectURL(previous.current.url);
+    },
+    [],
+  );
+  return { asset, error, readyAt };
+}
+
+export function SealedFrame({ html, title }: { html: string; title: string }) {
+  return <iframe class="picture-frame" title={title} sandbox="" referrerpolicy="no-referrer" srcDoc={html} />;
+}
+
+function Transcript({ text }: { text: string }) {
+  let color = '',
+    bold = false;
+  return (
+    <pre>
+      {text.split(/(\x1b\[[\d;]*m)/).map((s, i) => {
+        if (!s.startsWith('\x1b['))
+          return (
+            <span key={i} style={{ color, fontWeight: bold ? 'bold' : undefined }}>
+              {s}
+            </span>
+          );
+        for (const n of s.slice(2, -1).split(';').map(Number)) {
+          if (!n || n === 39) color = '';
+          if (!n || n === 22) bold = false;
+          if (n === 1) bold = true;
+          if (n >= 30 && n <= 37)
+            color = [
+              'var(--fg3)',
+              'var(--fail)',
+              'var(--sketch-green)',
+              'var(--asks)',
+              'var(--sketch-blue)',
+              'var(--sketch-pink)',
+              'var(--accent)',
+              'var(--fg)',
+            ][n - 30]!;
+        }
+        return null;
+      })}
+    </pre>
+  );
+}
+
+export function Picture({
+  project,
+  at,
+  picture,
+  rev,
+  review = false,
+}: {
+  project: string;
+  at: string;
+  picture: PlanPicture;
+  rev?: number;
+  review?: boolean;
+}) {
+  const { asset, error, readyAt } = useAsset(project, picture, rev);
+  const [failure, say] = useState(''),
+    [busy, wait] = useState(false),
+    [typed, type] = useState<Record<number, string>>({});
+  const [scratch, toggle] = useState(false);
+  const page = planFor(project).page,
+    mark = pictureMark(project, at, picture);
+  const owner = page?.items.find((i) => i.element.key === at);
+  const pending = page?.proposals.find(
+    (p) =>
+      p.edit.kind === 'picture' &&
+      p.edit.at === at &&
+      p.edit.picture.file === picture.file &&
+      p.edit.picture.sentence === picture.sentence,
+  );
+  const points = asset?.points ?? [];
+  const pointKey = (i: number) => 'decided/' + at.replaceAll('/', '-') + '-' + asset?.hash + '-' + (i + 1);
+  const decision = (i: number) => page?.items.find((p) => p.element.key === pointKey(i))?.element.text;
+  const original = owner?.element.pictures.filter(scratchPicture).at(-1);
+  const run = async (fn: () => Promise<unknown>) => {
+    if (busy) return;
+    wait(true);
+    say('');
+    try {
+      await fn();
+    } catch (e) {
+      say(String(e));
+    } finally {
+      wait(false);
+    }
+  };
+  const settle = (i: number, answer: string) =>
+    page &&
+    run(() =>
+      call('plan.change', {
+        project_id: project,
+        if_rev: page.rev,
+        edit: {
+          kind: 'write',
+          after: null,
+          element: { key: pointKey(i), name: points[i]!.question, text: answer, body: { kind: 'decision', at }, pictures: [] },
+        },
+      }),
+    );
+  const image = asset?.url && (
+    <span class="picture-image">
+      <img src={asset.url} alt={picture.sentence} onError={() => say('The picture could not be displayed.')} />
+      {review &&
+        points.map((p, i) => (
+          <a
+            href={'#point-' + i}
+            class="picture-pin"
+            style={{ left: p.x + '%', top: p.y + '%' }}
+            onClick={(e) => {
+              e.preventDefault();
+              e.currentTarget
+                .closest('figure')
+                ?.querySelector<HTMLElement>(`[data-point="${i}"] button, [data-point="${i}"] input`)
+                ?.focus();
+            }}
+          >
+            {i + 1}
+          </a>
+        ))}
+    </span>
+  );
+  let content;
+  if (scratch && original) content = <Picture project={project} at={at} rev={rev} picture={original} />;
+  else if (!asset)
+    content = error ? <p role="alert">{error}</p> : <div class="plan-skeleton" role="status" aria-label="Reading picture" />;
+  else
+    switch (asset.kind) {
+      case 'html':
+        content = <SealedFrame html={asset.text!} title={picture.sentence} />;
+        break;
+      case 'local':
+        content = <LocalProject address={asset.url!} />;
+        break;
+      case 'shader':
+        content = <Shader source={asset.text!} />;
+        break;
+      case 'video':
+        content = <video controls preload="metadata" src={asset.url} />;
+        break;
+      case 'audio':
+        content = <AudioPicture url={asset.url!} />;
+        break;
+      case 'pdf':
+        content = <iframe title={picture.sentence} src={asset.url} />;
+        break;
+      case 'text':
+        content = <Transcript text={asset.text!} />;
+        break;
+      case 'unsupported':
+        content = <p>No preview for {filename(picture.file)}.</p>;
+        break;
+      case 'group':
+        content = (
+          <section aria-label={asset.group!.kind} class="picture-grid">
+            {asset.group!.panels.map((p, i) => (
+              <section key={i} data-frame={p.frame}>
+                <h4>{p.name}</h4>
+                {p.html !== undefined ? (
+                  <SealedFrame title={p.name} html={p.html} />
+                ) : (
+                  <dl>
+                    <dt>Input</dt>
+                    <dd>{p.input}</dd>
+                    <dt>Output</dt>
+                    <dd>{p.output}</dd>
+                  </dl>
+                )}
+              </section>
+            ))}
+          </section>
+        );
+        break;
+      default:
+        content = image;
+    }
+  return (
+    <figure class="plan-picture rendered" data-picture={picture.file} data-format={asset?.kind}>
+      {content}
+      <figcaption>{picture.sentence}</figcaption>
+      {mark && (
+        <p class="picture-mark" role="note">
+          Helper — {mark}
+        </p>
+      )}
+      {review &&
+        !!asset &&
+        !error &&
+        !scratch &&
+        points.map((p, i) => (
+          <div class="picture-point" data-point={i} key={i}>
+            <b>{i + 1}</b>
+            <strong>{p.kind}</strong>
+            <span>{p.question}</span>
+            {decision(i) && <output>{decision(i)}</output>}
+            {p.answers.length ? (
+              p.answers.map((answer) => (
+                <button
+                  type="button"
+                  class="btn"
+                  aria-pressed={decision(i) === answer}
+                  disabled={busy}
+                  onClick={() => settle(i, answer)}
+                >
+                  {answer}
+                </button>
+              ))
+            ) : (
+              <>
+                <input
+                  aria-label={p.question}
+                  value={typed[i] ?? ''}
+                  onInput={(e) => type({ ...typed, [i]: e.currentTarget.value })}
+                />
+                <button class="btn" disabled={busy || !typed[i]?.trim()} onClick={() => settle(i, typed[i]!.trim())}>
+                  Settle point
+                </button>
+              </>
+            )}
+          </div>
+        ))}
+      {review && (
+        <div class="picture-tools">
+          {original && original.file !== picture.file && (
+            <button class="btn" onClick={() => toggle(!scratch)}>
+              {scratch ? 'Drawn back' : 'Your scratch'}
+            </button>
+          )}
+          {page && (pending || owner?.agreement !== 'agreed') && (
+            <button
+              class="key"
+              disabled={busy || readyAt !== rev || !!error || !asset || scratch || points.some((_, i) => !decision(i))}
+              onClick={() =>
+                run(() =>
+                  pending
+                    ? call('plan.take', { project_id: project, proposal: pending.id, if_rev: page.rev })
+                    : call('plan.agree', { project_id: project, at, if_rev: page.rev }),
+                )
+              }
+            >
+              Agree on this picture
+            </button>
+          )}
+          {!pending && owner?.agreement === 'agreed' && <span>Agreed</span>}
+        </div>
+      )}
+      {failure && <p role="alert">{failure}</p>}
+    </figure>
+  );
+}
+
+export function PlacedPanel({ p, project }: { p: Preview; project: string }) {
+  const reader = planFor(project);
+  useEffect(() => reader.listen(), [reader]);
+  const file = placedFile(project, p);
+  const placed = reviewPlacement(p);
+  const entry =
+    placed !== undefined &&
+    entries(reader.page).find(
+      (e) => e.picture.file === file && (!placed || (e.at === placed.at && (!e.proposal || e.proposal.id === placed.proposal))),
+    );
+  return (
+    <div class="picture-panel pv" data-preview={p.id} role="tabpanel" aria-label={p.title}>
+      <header>{p.title}</header>
+      <div class="pv-b" tabIndex={-1}>
+        {entry ? (
+          <Picture key={file + entry.at} project={project} rev={reader.page?.rev} picture={entry.picture} at={entry.at} review />
+        ) : reader.page && placed !== undefined ? (
+          <p>This picture has no entry in the current plan.</p>
+        ) : (
+          <div class="plan-skeleton" />
+        )}
+      </div>
+    </div>
+  );
+}

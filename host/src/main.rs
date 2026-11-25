@@ -15,6 +15,7 @@ mod edge;
 mod frames;
 mod geometry;
 mod keys;
+mod picture;
 // Opening Tasktap when the computer starts: the system's own login item, or Run entry on Windows.
 mod login;
 #[cfg_attr(windows, path = "windows.rs")]
@@ -314,6 +315,7 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
         "host.frame" if !workspace::CONFINED.load(std::sync::atomic::Ordering::Relaxed) => {
             Err("Showing a page here is not ready yet".into())
         }
+        "host.picture_power" => Ok(json!(picture::watts())),
         "host.frame" => {
             let Some((core, link)) = started(app) else { return reply_to(&id, Err(STARTING.into())) };
             let worktrees = core.data.join("worktrees");

@@ -399,6 +399,7 @@ function arrive(at: string) {
   // A task a model was torn about waits on Home's decision line: its keys are the empty field's.
   else if (at.startsWith('thought:')) (ui.sheet && dismiss(), show('home'), (page.focus = '#capture-input'), redraw());
   else if (at.startsWith('capture:')) captureKey();
+  else if (at.startsWith('draw:')) open({kind:'draw', project: at.slice(5) || undefined});
   else if (at.startsWith('project:') && records.projects.get(at.slice(8))?.open) {dismiss(); showTerminals(at.slice(8));}
   else if (records.projects.has(at)) showTerminals(at);
   else focusSession(at);
@@ -456,7 +457,7 @@ watchLayout(() => call('host.layout', {}), redraw);
 void call('host.power', {}).then((low) => ((power.low = !!low), redraw()), () => {});
 const narrow = () => {
   const n = innerWidth < NARROW;
-  if (n !== ui.narrow) (ui.narrow = n), redraw();
+  if (n !== ui.narrow) { ui.narrow = n; reconcile(!n); redraw(); }
 };
 addEventListener('resize', narrow);
 narrow();

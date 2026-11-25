@@ -322,6 +322,14 @@ impl Plan {
                 })?;
                 if let Ok(old) = self.element(&e.key) {
                     for previous in &old.pictures {
+                        // “The picture panel”: the person can re-agree an in-place
+                        // edit. Keeping that same entry while posting another
+                        // picture must not demand a new caption for the old one.
+                        if previous == p
+                            && !matches!(edit, PlanEdit::Picture { picture, .. } if picture == p)
+                        {
+                            continue;
+                        }
                         self.check_caption(previous, p, &digest)?;
                     }
                 }

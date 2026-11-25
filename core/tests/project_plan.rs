@@ -754,7 +754,10 @@ fn scratch_and_caption_survive_reopening_and_a_stale_scratch_cannot_replace_them
         fs::read_to_string(b.root.join(&pic.file)).unwrap(),
         draw.svg
     );
-    assert_eq!(item(&b.read(), "part/core").element.pictures, [pic.clone()]);
+    assert_eq!(
+        item(&b.read(), "part/core").element.pictures.as_slice(),
+        std::slice::from_ref(&pic)
+    );
     draw.svg = draw.svg.replace("20", "25");
     assert_eq!(
         b.device

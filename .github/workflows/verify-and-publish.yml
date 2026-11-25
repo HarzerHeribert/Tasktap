@@ -145,6 +145,8 @@ jobs:
         run: node scripts/windows-check.cjs "$RUNNER_TEMP/pages/windows"
       - name: The Project surface reads files and keeps terminal focus
         run: node scripts/project-surface-check.cjs
+      - name: Pictures beside a working terminal and the draw-back agreement
+        run: node scripts/project-picture-check.cjs
       - name: Closing a terminal asks only when something runs
         run: node scripts/closing-check.cjs --pictures "$RUNNER_TEMP/pages/closing"
       - uses: actions/upload-artifact@v4

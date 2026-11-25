@@ -1318,6 +1318,30 @@ impl Tx<'_> {
         self.insert(Table::Previews, p)
     }
 
+    /// “The picture panel”: preserve the panel tab when its terminal shows a new picture.
+    pub fn put_picture_panel(
+        &mut self,
+        preview: &Preview,
+        placement: &tasktap_proto::PlacedPicture,
+    ) -> Result<()> {
+        let mut record = serde_json::to_value(preview)?;
+        record["placement"] = serde_json::to_value(placement)?;
+        self.upsert(Table::Previews, &record)
+    }
+
+    pub fn picture_placement(&self, id: PreviewId) -> Result<Option<tasktap_proto::PlacedPicture>> {
+        let raw: Option<String> = self
+            .db
+            .query_row(
+                "SELECT json_extract(data, '$.placement') FROM previews WHERE id=?1",
+                [key(&id)?],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten();
+        Ok(raw.map(|v| serde_json::from_str(&v)).transpose()?)
+    }
+
     /// False when there is no such preview.
     pub fn delete_preview(&mut self, id: PreviewId) -> Result<bool> {
         self.delete(Table::Previews, &id)

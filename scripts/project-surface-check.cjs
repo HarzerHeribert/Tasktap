@@ -37,7 +37,7 @@ async function planService(temp) {
   const calls = [], clients = [];
   const hello = structuredClone(require('../core/proto/samples/hello.json'));
   hello.auth.key = randomBytes(32).toString('hex');
-  async function connect() {
+  async function connect(onChange) {
     const socket = net.createConnection(address);
     clients.push(socket);
     const pending = new Map();
@@ -53,6 +53,7 @@ async function planService(temp) {
       while (rest.length >= 5 && rest.length >= 4 + rest.readUInt32LE()) {
         const end = rest.readUInt32LE() + 4, frame = JSON.parse(rest.toString('utf8', 5, end));
         rest = rest.subarray(end);
+        if (frame.t === 'change') onChange?.(frame);
         const id = frame.id ?? 0, reply = pending.get(id);
         if (!reply) continue;
         pending.delete(id);
@@ -71,7 +72,7 @@ async function planService(temp) {
     };
   }
   const rpc = await connect();
-  return { rpc, connect, calls, async close() {
+  return { rpc, connect, calls, exe, async close() {
     const stopped = once(child, 'exit');
     for (const socket of clients) socket.destroy();
     child.kill();
@@ -341,4 +342,5 @@ async function nativeWindows() {
     console.log('Native host passed: opened folder, switched to the last terminal from the detached Project window, folded it back with terminal focus, took a reworded terminal proposal and reopened its agreement, created folder opened on Project.');
   } finally { await app.quit(); }
 }
-(process.argv.includes('--native') ? nativeWindows() : main()).catch((e) => { console.error(e); process.exitCode = 1; });
+module.exports = { planService };
+if (require.main === module) (process.argv.includes('--native') ? nativeWindows() : main()).catch((e) => { console.error(e); process.exitCode = 1; });

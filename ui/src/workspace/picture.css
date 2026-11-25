@@ -1,0 +1,259 @@
+/* “The picture panel”, boards 3, 5, 9 and 10. The drawing has the width of
+   its pane. Captions and points stay with it as the window gets narrower. */
+.picture-panel {
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+}
+.picture-panel > header {
+  min-height: var(--tab-h);
+  padding: var(--sp1) var(--sp3);
+  border-bottom: 1px solid var(--line);
+  font: var(--f-label);
+}
+.picture-panel > .pv-b {
+  display: block;
+  overflow: auto;
+  padding: var(--sp3);
+}
+figure.plan-picture.rendered {
+  display: block;
+  background: var(--bg);
+  margin: var(--sp2) 0;
+  padding: var(--sp2);
+  min-width: 0;
+  text-align: left;
+}
+.picture-panel figure.rendered {
+  border: 0;
+  padding: 0;
+}
+.picture-tools,
+.picture-point,
+.draw-legend,
+.draw-legend label,
+.draw-palette {
+  display: flex;
+  align-items: center;
+  gap: var(--sp2);
+  flex-wrap: wrap;
+}
+.picture-tools,
+.picture-point {
+  margin-block: var(--sp2);
+}
+.picture-point strong,
+.picture-mark {
+  color: var(--asks);
+}
+.picture-point b,
+.picture-pin {
+  background: var(--key);
+  box-shadow: var(--key-edge);
+  color: var(--ink);
+  font: var(--f-num);
+  border-radius: var(--r1);
+  padding: 1px 4px;
+}
+.picture-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  text-decoration: none;
+}
+.picture-image {
+  display: inline-block;
+  position: relative;
+  max-width: 100%;
+  vertical-align: top;
+}
+.picture-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 58vh;
+  object-fit: contain;
+}
+.rendered canvas,
+.rendered iframe,
+.picture-frame,
+.rendered video {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: var(--bg);
+  border-radius: var(--r1);
+}
+.rendered canvas,
+.rendered iframe,
+.pv > .picture-frame {
+  min-height: 150px;
+  height: clamp(160px, 32vh, 420px);
+}
+.pv > .picture-frame {
+  flex: 1;
+}
+.rendered pre,
+.rendered dd {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.picture-cost {
+  font: var(--f-num);
+  white-space: pre-wrap;
+}
+.picture-audio .motion {
+  display: block;
+  height: 96px;
+  width: 100%;
+  position: relative;
+}
+.picture-audio audio {
+  width: 100%;
+}
+.picture-grid,
+.look-gallery,
+.draw-legend {
+  display: grid;
+  gap: var(--sp2);
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+}
+.picture-grid section[data-frame] {
+  border: 1px solid var(--line2);
+  border-radius: var(--r2);
+  padding: var(--sp2);
+}
+.picture-grid section[data-frame='notch'] {
+  background: var(--sheet);
+  border-radius: 0 0 var(--r4) var(--r4);
+}
+.picture-grid section[data-frame='banner'] {
+  background: var(--raised);
+  border-radius: var(--r3);
+}
+.picture-grid section[data-frame='menu'] {
+  border-block-color: var(--line);
+  border-radius: 0;
+}
+.picture-grid h4,
+.project-look h3 {
+  font: var(--f-section);
+  margin: var(--sp2) 0;
+}
+.project-look .plan-look {
+  justify-content: space-between;
+}
+.project-look .look-theme {
+  padding: var(--sp2) 0;
+}
+.token-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp1);
+  margin-top: var(--sp2);
+}
+.token-colors span {
+  font: var(--f-num);
+  display: flex;
+  gap: var(--sp1);
+  align-items: center;
+}
+.token-colors i {
+  display: inline-block;
+  width: 24px;
+  height: 16px;
+  border-radius: var(--r1);
+  border: 1px solid var(--line2);
+}
+.expanded .token-colors {
+  gap: var(--sp2) var(--sp4);
+}
+.token-values {
+  max-height: 200px;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+}
+.token-values div {
+  display: grid;
+  grid-template-columns: minmax(70px, 1fr) 3fr;
+  gap: var(--sp2);
+  padding: var(--sp1);
+  font: var(--f-code);
+}
+.token-values dd,
+.picture-grid dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.scratch-ink {
+  width: 100%;
+  max-height: 40vh;
+  touch-action: none;
+  display: block;
+  border: 1px solid var(--line2);
+  border-radius: var(--r2);
+  background: var(--bg);
+  cursor: crosshair;
+}
+.draw-field,
+.draw-legend label {
+  margin: var(--sp2) 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp2);
+  font: var(--f-small);
+}
+.draw-field select,
+.draw-field input,
+.draw-legend input,
+.picture-point input {
+  font: var(--f-text);
+  color: var(--fg);
+  background: var(--fill);
+  border-radius: var(--r1);
+  border: 1px solid var(--line2);
+  padding: var(--sp1);
+  min-width: 0;
+}
+.draw-field input,
+.draw-legend input {
+  flex: 1;
+}
+.draw-palette {
+  margin-left: auto;
+}
+.ink,
+.ink-add,
+.draw-legend i {
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  display: inline-block;
+}
+button.ink {
+  padding: 0;
+  border: 0;
+}
+.ink[aria-pressed='true'] {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+.ink-add {
+  position: relative;
+  cursor: pointer;
+  text-align: center;
+  line-height: 14px;
+  border: 1px dashed var(--fg3);
+}
+.ink-add input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.cap-draw {
+  font: var(--f-small);
+  color: var(--fg-field);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}

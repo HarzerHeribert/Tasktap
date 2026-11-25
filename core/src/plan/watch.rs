@@ -72,6 +72,13 @@ fn paths(entry: &mut Entry, root: &Path, plan: Option<&Plan>) -> Result<(), Erro
         fs::create_dir_all(&dir).map_err(files::write_err)?;
     }
     let mut wanted = HashMap::from([(dir.clone(), RecursiveMode::Recursive)]);
+    // “The plan follows the branch”: a checkout can replace several files in
+    // one filesystem event. HEAD is installed when Git finishes the checkout.
+    // Watch its directory so replacing HEAD itself keeps the watch alive.
+    let git = root.join(".git");
+    if fs::symlink_metadata(&git).is_ok_and(|m| m.is_dir()) {
+        wanted.insert(git, RecursiveMode::NonRecursive);
+    }
     if let Some(plan) = plan {
         for asset in plan.assets.keys() {
             let asset = files::path(root, asset)?;
@@ -131,17 +138,25 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
     fs::create_dir_all(files::path(root, DIR)?).map_err(files::write_err)?;
     let wake = Arc::new(Notify::new());
     let signal = wake.clone();
+    let git = root.join(".git");
+    let head = git.join("HEAD");
     let watcher = RecommendedWatcher::new(
         move |event: notify::Result<notify::Event>| {
-            if !matches!(
-                event,
-                Ok(notify::Event {
-                    kind: notify::EventKind::Access(_),
-                    ..
-                })
-            ) {
-                signal.notify_one();
+            if let Ok(event) = &event {
+                if matches!(event.kind, notify::EventKind::Access(_)) {
+                    return;
+                }
+                // Index locks and object writes do not change the plan.
+                if !event.paths.is_empty()
+                    && event
+                        .paths
+                        .iter()
+                        .all(|path| path.starts_with(&git) && path != &git && path != &head)
+                {
+                    return;
+                }
             }
+            signal.notify_one();
         },
         notify::Config::default().with_follow_symlinks(false),
     )

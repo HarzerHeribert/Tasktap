@@ -413,14 +413,18 @@ fn git_options_preserve_personal_files_and_the_plan_follows_checkout() {
     git(&b.root, &["commit", "-m", "Second"]);
     let page = b.read();
     assert_eq!(item(&page, "purpose").element.text, "Second branch.");
-    b.wait(page.rev);
-    git(&b.root, &["switch", "main"]);
-    assert!(
-        item(&b.updated(), "purpose")
-            .element
-            .text
-            .starts_with("Tasktap gives")
-    );
+    let mut revision = page.rev;
+    for (branch, purpose) in [
+        ("main", "Tasktap gives"),
+        ("second", "Second branch."),
+        ("main", "Tasktap gives"),
+    ] {
+        b.wait(revision);
+        git(&b.root, &["switch", branch]);
+        let updated = b.updated();
+        assert!(item(&updated, "purpose").element.text.starts_with(purpose));
+        revision = updated.rev;
+    }
 }
 
 #[test]

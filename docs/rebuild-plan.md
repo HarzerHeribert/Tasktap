@@ -1,6 +1,6 @@
 # Tasktap rebuild plan 2
 
-Written 2026-11-24. This plan replaces the first rebuild plan of 2026-11-17. The first plan's last text is in git: `git show 284694c:docs/rebuild-plan.md`. Source comments in `ui/src` that cite a section by name ("Where Tasktap shows itself", "Keys on Windows", "design decision 9") mean that text.
+Written 2026-11-24. This plan replaces the first rebuild plan of 2026-11-17. The first plan's last text is in git: `git show 284694c:docs/rebuild-plan.md`.
 
 **Starting point.** Tasktap 2.1.0 is released and `main` is the branch this plan is built on. The app as released is taken as sound. This plan takes parts of it apart; fine-tuning comes after the rebuild, not before.
 

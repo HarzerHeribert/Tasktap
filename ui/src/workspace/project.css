@@ -88,3 +88,10 @@
 @container(max-width:620px){.package-browser{grid-template-columns:1fr}.package-browser nav{border-right:0;border-bottom:1px solid var(--line)}}
 
 @container(max-width:380px){.package-compare{grid-template-columns:1fr}}
+
+/* Boards 3 and 7 leave the Composer within reach of both the plan and its terminal. */
+.project-composer{flex:none;padding:0 var(--sp3);background:var(--bg);max-height:45%;overflow:auto}
+.project-composer .capture.raised{margin:var(--sp2) auto}
+.plan-decisions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp5);margin-top:var(--sp4)}
+.plan-decisions>.plan-group{margin:0}
+@container(max-width:580px){.plan-decisions{grid-template-columns:1fr;gap:var(--sp3)}}

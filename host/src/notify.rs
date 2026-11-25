@@ -1,9 +1,6 @@
-//! The one notification Tasktap sends (plan, "Where Tasktap shows itself", rule 6): a question, or a task a model
-//! was torn about that waits for the person's key, while a full-screen app or a presentation is in front and nothing
-//! of Tasktap's can be seen. The core says that a question opened or a task waits (`host.notify`, design §12); the
-//! rule (presence.rs) says whether it is shown; a click on it brings the window forward at that question, or at Home,
-//! where the waiting task's decision is. On the Mac the system is asked for permission when the first such question comes,
-//! never at start; on Windows it is a notification of the icon in the notification area, which needs no installer.
+//! “Home”: while a full-screen app covers Tasktap, show the waiting question or task as a system
+//! notification. Clicking it brings the Workspace to the question or Home. The Mac asks permission
+//! at the first notification. Windows uses its notification-area icon.
 use serde_json::{json, Value};
 use std::sync::Mutex;
 use tauri::AppHandle;

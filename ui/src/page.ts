@@ -53,7 +53,7 @@ export const fail = (e: unknown) => {
   redraw();
 };
 
-/** Where Tasktap shows itself (docs/rebuild-plan.md, "Where Tasktap shows itself"), as the host last said it to both
+/** Where Tasktap shows itself (host presence rules), as the host last said it to both
  *  pages at once (the `ui` event `where`, and the reply to `host.where`). Until it has said, the notch is where
  *  Tasktap is, as it is with the window behind. */
 export const where: Where = { front: false, full: false, notch: true, place: null, question: null, window: '' };
@@ -73,7 +73,7 @@ export const asksHere = (here: 'notch' | 'window') => (here === 'window' ? where
 /** The core's words, shown as they are, as a sentence: begun with a capital and ended with a stop. */
 export const sentence = (s: string) => s.replace(/^./, (c) => c.toUpperCase()).replace(/([^.!?…])$/, '$1.');
 
-/** A focus move made by script never shows the keyboard ring (rebuild plan, Phase 0 findings). A sheet of the window
+/** A focus move made by script never shows the keyboard ring. A sheet of the window
  *  is over all else and holds the keyboard: what is named is the one in it (the New Task sheet's field, not Home's
  *  behind it), and nothing behind it is given the keyboard by name while it is up. */
 export function focus(target: string | HTMLElement | null | undefined) {

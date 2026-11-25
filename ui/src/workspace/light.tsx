@@ -2,7 +2,7 @@
 // capture field and around one low band of chrome, as if a large chrome form were just out of focus behind the page;
 // at the sidebar's foot, the same light with a few large chrome glyphs. The pools are plain gradients the system
 // composites, dithered against banding; the chrome is the motion engine's; each glyph is a picture drawn once.
-// The rule (docs/rebuild-plan.md, design decision 9): at rest the ambient layer is still, and costs nothing. While
+// At rest the ambient layer is still, and costs nothing. While
 // something goes on (agents thinking or working, a question waiting, the voice) it is a loop that runs for as long as
 // that lasts: the pools breathe and the glyphs sway by opacity and transform, which the compositor carries, and the
 // chrome moves in its shader, all at one tempo (tokens.css --t-ambient). A change of state blends one loop into the

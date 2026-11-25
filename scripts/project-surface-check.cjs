@@ -12,21 +12,21 @@ const sample = require('../core/proto/samples/reply-plan.read.json').ok;
 
 // Only the shell and its terminal records are simulated. Each page has its own
 // device connection, as it would in a separate workspace window.
-async function planService(temp, programs) {
+async function planService(temp, programs, environment = process.env, executable) {
   const { spawn, execFileSync } = require('node:child_process');
   const { once } = require('node:events');
   const { randomBytes, createHash } = require('node:crypto');
   const net = require('node:net');
   const data = path.join(temp, 'data'), home = path.join(temp, 'home');
-  fs.mkdirSync(home);
+  fs.mkdirSync(home, { recursive: true });
   const manifest = path.join(root, 'core/Cargo.toml');
-  const build = execFileSync('cargo', ['build', '--locked', '--features', 'fixtures', '--manifest-path', manifest,
+  const build = !executable && execFileSync('cargo', ['build', '--locked', '--features', 'fixtures', '--manifest-path', manifest,
     '--message-format=json-render-diagnostics'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
-  const exe = build.trim().split('\n').map((line) => JSON.parse(line))
+  const exe = executable || build.trim().split('\n').map((line) => JSON.parse(line))
     .find((event) => event.target?.name === 'tasktap' && event.executable)?.executable;
   assert.ok(exe, 'Cargo produced the tasktap binary');
-  const child = spawn(exe, ['serve', '--data', data, '--idle-ms', '600000'], {
-    env: { ...process.env, ...(programs ? { PATH: programs + path.delimiter + process.env.PATH } : {}), HOME: home, USERPROFILE: home, CODEX_HOME: path.join(home, '.codex'), CLAUDE_CONFIG_DIR: path.join(home, '.claude') },
+  const child = spawn(exe, ['serve', '--data', data, ...(executable ? [] : ['--idle-ms', '600000'])], {
+    env: { ...environment, ...(programs ? { PATH: programs + path.delimiter + environment.PATH } : {}), HOME: home, USERPROFILE: home, CODEX_HOME: path.join(home, '.codex'), CLAUDE_CONFIG_DIR: path.join(home, '.claude') },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const ready = await Promise.race([once(child.stdout, 'data'), once(child, 'exit')]);
@@ -72,7 +72,7 @@ async function planService(temp, programs) {
     };
   }
   const rpc = await connect();
-  return { rpc, connect, calls, exe, async close() {
+  return { rpc, connect, calls, exe, address, hello, async close() {
     const stopped = once(child, 'exit');
     for (const socket of clients) socket.destroy();
     child.kill();

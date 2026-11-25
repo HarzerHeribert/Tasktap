@@ -23,7 +23,7 @@ mod native;
 mod notch;
 mod notify;
 mod open;
-// Where Tasktap shows itself: the notch, or the window, or a system notification (plan, "Notch").
+// Where Tasktap shows itself: the notch, or the window, or a system notification (the plan’s “Home”).
 mod presence;
 mod speech;
 mod takeover;
@@ -414,7 +414,7 @@ pub(crate) fn capture(app: &AppHandle) {
     pressed(app, presence::Key::Capture);
 }
 
-/// A key from any app, where the rule sends it (plan, "Where Tasktap shows itself"): with the window in front the
+/// A key from any app, where the rule sends it (host presence rules): with the window in front the
 /// caret goes to Home's field or New Task opens over what shows, and ⌃⌥J goes to the question in the window; from
 /// another app the notch opens with the keyboard; a question only its terminal answers brings the window to that
 /// terminal on J, Y and N alike; Yes and No are the core's to carry out otherwise, which never answers for the person.

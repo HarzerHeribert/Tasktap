@@ -1,4 +1,4 @@
-//! The notification-area icon on Windows (plan, "The notch on Windows"): the anchor that is always there, also
+//! The notification-area icon on Windows (the Windows host): the anchor that is always there, also
 //! while the tab is hidden or switched off. Windows keeps a new icon in the overflow until the person drags it
 //! out, so it is not the glance by itself: its picture says what waits, its tooltip the counts, a click opens the
 //! sheet, and a right click a small menu the system draws. The picture is Tasktap's mark, the chrome slab the pages

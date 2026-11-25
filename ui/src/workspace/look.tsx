@@ -58,8 +58,7 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
   );
   return (
     <div class="look-theme">
-      <h3>Theme</h3>
-      <code>{file}</code>
+      {expanded && <><h3>Theme</h3><code>{file}</code></>}
       {error && <p role="alert">{error}</p>}
       {expanded ? (
         <div class="theme-groups">
@@ -122,14 +121,24 @@ export function Look({
   const previews = all.filter((e) => !mood.includes(e));
   const rules = looks.filter((e) => e.body.kind === 'look' && !e.body.tokens && !mood.some((pic) => pic.at === e.key));
 
+  const theme = looks.find(e => e.body.kind === 'look' && e.body.tokens);
+  if (!expanded) return (
+    <div class="project-look">
+      <button type="button" class="plan-look" onClick={open} aria-label="Open Look">
+        <strong>{theme?.name ?? 'Look'}</strong>
+        {theme?.body.kind === 'look' && theme.body.tokens &&
+          <Theme project={project} file={theme.body.tokens} rev={page.rev} expanded={false} />}
+        <span class="look-counts">
+          <span>{mood.length} mood {mood.length === 1 ? 'picture' : 'pictures'}</span>
+          <span>{rules.length} {rules.length === 1 ? 'rule' : 'rules'}</span>
+          <span>{previews.length} {previews.length === 1 ? 'preview' : 'previews'}</span>
+        </span>
+        <span aria-hidden="true">›</span>
+      </button>
+    </div>
+  );
   return (
-    <div class={'project-look' + (expanded ? ' expanded' : '')}>
-      {!expanded && (
-        <button class="plan-look" onClick={open}>
-          <strong>{looks.find((l) => l.body.kind === 'look' && l.body.tokens)?.name ?? 'Project look'}</strong>
-          <span>Open Look ›</span>
-        </button>
-      )}
+    <div class="project-look expanded">
       {looks.map(
         (e) =>
           e.body.kind === 'look' &&

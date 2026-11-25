@@ -267,3 +267,10 @@ button.ink {
   height: var(--ctl-h);
   border-radius: var(--r1);
 }
+
+.plan-look .look-theme{padding:0;min-width:0;overflow:hidden}
+.plan-look .token-colors{flex-wrap:nowrap;margin:0}
+.plan-look .token-colors i{width:var(--sp3);height:var(--sp3);display:block}
+.look-counts{margin-left:auto;font:var(--f-num);color:var(--fg2)}
+
+.look-counts{display:inline-flex;gap:var(--sp2);flex-wrap:wrap}

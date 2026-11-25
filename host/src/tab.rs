@@ -1,4 +1,4 @@
-//! Where the tab sits on a Windows display (plan, "The notch on Windows"). Windows has no camera
+//! Where the tab sits on a Windows display (the Windows host). Windows has no camera
 //! housing, so every display is the Mac's display without one: the tab hangs from the top edge,
 //! centred, and opens into the same sheet. This is only the arithmetic between what Windows says
 //! about a display (pixels, origin at the primary display's top-left corner, y downwards) and

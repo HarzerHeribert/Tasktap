@@ -1,6 +1,7 @@
 // “Packages, send-off and results”: use the built window's Project tab and file stream.
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { open, serve, scene } = require('./motion-pages.cjs');
 const plan = require('../core/proto/samples/reply-plan.read.json').ok;
@@ -35,9 +36,17 @@ async function main() {
       await page.locator('[data-part="part/core"]').click();
       await page.getByRole('button', { name: 'Packages', exact: true }).click();
       const detail = page.locator('.package-detail');
+      const shot = async name => {
+        const index = process.argv.indexOf('--pictures');
+        if (index < 0) return;
+        const dir = process.argv[index + 1];
+        fs.mkdirSync(dir, {recursive: true});
+        await page.screenshot({path: path.join(dir, name + '.png')});
+      };
       if (state === 'ready') {
         for (const field of ['Outcome', 'Not handling', 'Cleared first', 'Pieces to reuse'])
           await detail.getByText(field, { exact: true }).waitFor();
+        await shot('package-ready');
         await detail.getByRole('button', { name: 'Build', exact: true }).click();
         await page.waitForTimeout(80);
         const build = calls.find(c => c.name === 'package.build')?.args;
@@ -56,6 +65,7 @@ async function main() {
         }
         const [text, image] = await Promise.all([report.locator('dl').boundingBox(), visual.boundingBox()]);
         assert.ok(image.x >= text.x + text.width - 1, `The agreed picture is beside the result: ${JSON.stringify({text,image})}`);
+        await shot('package-result-' + format);
         await report.getByRole('button', { name: 'Open', exact: true }).click();
         await page.waitForFunction(path => window.__fake.opened.some(o => o.target === path && o.reveal), thought.workdir.path);
         await report.getByRole('button', { name: 'Discard', exact: true }).click();

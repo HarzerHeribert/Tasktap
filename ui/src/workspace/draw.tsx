@@ -35,6 +35,7 @@ export function Draw({ project: first, intent = cap }: { project?: string; inten
       <label class="draw-field">
         Project
         <select
+          aria-label="Project"
           value={project}
           onChange={(e) => {
             const id = e.currentTarget.value;
@@ -159,7 +160,8 @@ function Scratch({ project, intent }: { project: string; intent: DrawIntent }) {
           'Original scratch file: ' + JSON.stringify(assetPath(project, sketch.picture.file)),
           'Read the SVG paths and component titles. Keep each component’s colour.',
           unnamed.length ? 'Make the first numbered point ask what the ' + unnamed.join(', ') + ' component means.' : '',
-          'Show a clean SVG with tasktap project show <file> --at ' + sketch.at + ' --says <sentence>.',
+          'Write the clean SVG to a new file in the root of your working copy. The original scratch and .tasktap/project are read-only for agents.',
+          'Run tasktap project show <your-new-file.svg> --at ' + sketch.at + ' --says "<what the drawing shows>" to post the drawing beside this terminal.',
           'Put numbered points in SVG metadata with id="tasktap-points", as a JSON array. Each point has kind ("Misread", "Made up" or "Left out"), x and y as percentages of the drawing, question, and answers (an array of choices, or [] for free text). Wait for agreement.',
         ]
           .filter(Boolean)
@@ -190,7 +192,7 @@ function Scratch({ project, intent }: { project: string; intent: DrawIntent }) {
       <label class="draw-field">
         Part
         {parts.length ? (
-          <select value={at} disabled={!!saved} onChange={(e) => select(e.currentTarget.value)}>
+          <select aria-label="Part" value={at} disabled={!!saved} onChange={(e) => select(e.currentTarget.value)}>
             {parts.map((i) => (
               <option value={i.element.key}>{i.element.name}</option>
             ))}

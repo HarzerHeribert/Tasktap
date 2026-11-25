@@ -1,4 +1,4 @@
-//! Where Tasktap shows itself (plan, "Notch", "Where Tasktap shows itself"): in one place at a time, where the
+//! Where Tasktap shows itself (the plan’s “Home”): in one place at a time, where the
 //! person is. The rule is a pure function of the situation (`Situation`), tested below on both systems; the rest of
 //! this file keeps the situation as the system and the pages tell it, and sends the verdict to both pages at once,
 //! so that the notch's page and the window's never disagree about where Tasktap is.

@@ -2,7 +2,7 @@
 // different element, reopening Look and taking a picture do not ask again.
 import type { PlanPage, PlanPicture } from '../../../core/proto/protocol.ts';
 import { call, client, pref, redraw, serves } from '../page.ts';
-import { assetPath, entries } from './picture-data.ts';
+import { assetPath, entries, readPictureFile } from './picture-data.ts';
 
 const seen = new Map<string, { stamp: string; sentence: string; mark: string }>();
 const identity = (project: string, at: string, p: PlanPicture) => JSON.stringify([project, at, p.file, p.sentence]);
@@ -34,8 +34,11 @@ export function checkPictures(page: PlanPage, first: boolean) {
     const key = identity(project, at, picture);
     void (async () => {
       const previous = seen.get(key);
-      const { file, stream } = await client.read({ path: assetPath(project, picture.file), unless: previous?.stamp, credit: 1 }, {});
-      stream?.close();
+      const file = await readPictureFile(async () => {
+        const { file, stream } = await client.read({ path: assetPath(project, picture.file), unless: previous?.stamp, credit: 1 }, {});
+        stream?.close();
+        return file;
+      });
       if (generation.get(project) !== page.rev || (previous?.stamp === file.stamp && previous.sentence === picture.sentence)) return;
       const event = { stamp: file.stamp, sentence: picture.sentence, mark: '' };
       seen.set(key, event);

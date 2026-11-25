@@ -12,6 +12,13 @@ const { open, serve } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const { planService } = require('./project-surface-check.cjs');
 const root = path.resolve(__dirname, '..');
+const shot = async (page, name) => {
+  const at = process.argv.indexOf('--pictures');
+  if (at < 0) return;
+  const dir = process.argv[at + 1];
+  fs.mkdirSync(dir, {recursive: true});
+  await page.screenshot({path: path.join(dir, name + '.png')});
+};
 const delay = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 function assets(dir, address) {
@@ -344,11 +351,8 @@ async function main() {
     await look.getByText('The key uses the project colours.').waitFor();
     await page.evaluate(() => __ws.command('project-tab'));
     const strip = page.getByRole('region', { name: 'Look', exact: true });
-    await strip.getByText('The key uses the project colours.').first().waitFor();
-    await strip
-      .getByRole('region', { name: 'Rules' })
-      .getByText(/Keep chrome/)
-      .waitFor();
+    await strip.getByText(/1 preview/).waitFor();
+    assert.equal(await strip.locator('.look-gallery').count(), 0, 'the strip loads its galleries only when opened');
     await strip.locator('.token-colors i').first().waitFor();
     assert.equal(
       await strip
@@ -357,6 +361,10 @@ async function main() {
         .evaluate((el) => getComputedStyle(el).backgroundColor),
       'rgb(10, 10, 11)',
     );
+    await strip.getByRole('button', {name:'Open Look'}).click();
+    await page.getByRole('region', {name:'Previews'}).getByText('The key uses the project colours.').waitFor();
+    await page.getByRole('region', {name:'Rules'}).getByText(/Keep chrome/).waitFor();
+    await shot(page, 'look');
     await page.evaluate(() => __ws.command('new-task'));
     await page.evaluate(() => {
       __speech.cap.agent = 'fixture';
@@ -373,6 +381,8 @@ async function main() {
     await page.waitForFunction(() => __fake.sent?.text.includes('tasktap-points'));
     const prompt = await page.evaluate(() => __fake.sent.text);
     assert.match(prompt, /first numbered point ask what the violet component means/);
+    assert.match(prompt, /new file in the root of your working copy/);
+    assert.match(prompt, /tasktap project show <your-new-file.svg>/);
     const sketch = /scratch at (\S+) on/.exec(prompt)[1];
     assert.match(fs.readFileSync(path.join(dir, sketch), 'utf8'), /Unnamed violet component/);
     const panel = page
@@ -381,6 +391,7 @@ async function main() {
       .first();
     await panel.waitFor();
     assert.ok(core.calls.some((c) => c.name === 'thought.capture' && c.args.agent === 'fixture' && c.args.text === prompt));
+    await shot(page, 'picture-points');
     await panel.getByRole('button', { name: 'Purpose', exact: true }).click();
     await panel.getByText('Purpose', { exact: true }).last().waitFor();
     await panel.getByLabel('Which label belongs here?').fill('Project purpose');
@@ -390,6 +401,7 @@ async function main() {
     await panel.getByRole('button', { name: 'Drawn back' }).click();
     await panel.getByRole('button', { name: 'Agree on this picture' }).click();
     await panel.getByText('Agreed', { exact: true }).waitFor();
+    await shot(page, 'picture-agreed');
     const agreed = await panel.getAttribute('data-picture');
     await page.evaluate(() => __ws.command('project-tab'));
     await page.locator('[data-part="part/core"]').click();

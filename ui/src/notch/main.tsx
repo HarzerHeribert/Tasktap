@@ -23,8 +23,7 @@ import { fold, reveal } from './panel.ts';
 import { watchLayout } from '../keys.ts';
 import type { Where } from '../client.ts';
 
-/** How long a notch that opened by itself for a question stays open untouched before it folds (docs/rebuild-plan.md,
- *  "Where Tasktap shows itself", rule 4). The pointer over it holds it; a click or a key makes it the person's. Its
+/** How long a notch that opened by itself for a question stays open untouched before it folds (host presence rules). The pointer over it holds it; a click or a key makes it the person's. Its
  *  amber glow stays until the question is answered. */
 const UNTOUCHED = 10_000;
 let idle = 0;

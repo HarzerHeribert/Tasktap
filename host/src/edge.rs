@@ -1,4 +1,4 @@
-//! The tab on Windows: what `native.rs` is to the Mac's notch panel (plan, "The notch on Windows"). The same page
+//! The tab on Windows: what `native.rs` is to the Mac's notch panel (the Windows host). The same page
 //! (`notch.html`) in a window of Tauri's that hangs from the top edge of a display, placed by the same `notch.rs`
 //! through the arithmetic of `tab.rs`. What Windows needs that the Mac does not:
 //!

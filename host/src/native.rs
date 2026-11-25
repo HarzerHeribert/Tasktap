@@ -45,7 +45,7 @@ pub fn make_panel(webview: usize) -> usize {
         p.setFloatingPanel(true);
         p.setHidesOnDeactivate(false);
         p.setLevel(NSStatusWindowLevel + 1);
-        // On every space, and not on a full-screen app's (plan, "Where Tasktap shows itself", rule 6): there it shows
+        // On every space, and not on a full-screen app's (host presence rules): there it shows
         // only while the person has opened it (`over_full_screen`).
         p.setCollectionBehavior(Behavior::CanJoinAllSpaces);
         p.setBackgroundColor(Some(&NSColor::clearColor()));

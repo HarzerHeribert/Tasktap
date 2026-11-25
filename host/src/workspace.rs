@@ -141,7 +141,7 @@ fn keyed(app: &AppHandle) -> String {
     }
 }
 
-/// The capture key, for the workspace's page to carry out (plan, "Where Tasktap shows itself"): the window that has
+/// The capture key, for the workspace's page to carry out (host presence rules): the window that has
 /// the keyboard comes in front, and the page puts the caret in Home's own field or New Task's (`to` "field"), or opens
 /// New Task over what it shows ("new-task"). A window made for it is told so as it opens.
 pub fn capture(app: &AppHandle, to: &str) {

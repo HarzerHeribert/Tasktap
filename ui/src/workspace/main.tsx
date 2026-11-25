@@ -13,7 +13,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useHomeData } from '../home-data.ts';
 import { render } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
-import { cap, followSpeech, invite, takeDrawing } from '../capture.tsx';
+import { Capture, cap, followSpeech, invite, takeDrawing } from '../capture.tsx';
 import { AGENT_KEY, open as openAgents } from '../rings.tsx';
 import { WEIGHT_KEY, open as openWeights } from '../weights.tsx';
 import { type HostUpdate, uuid7 } from '../client.ts';
@@ -255,7 +255,7 @@ function Bar({ project }: { project: string | null }) {
 }
 
 /** A question waits and the window shows neither Home nor the terminal it is asked in: one quiet line in the title
- *  bar leads to it (docs/rebuild-plan.md, "Where Tasktap shows itself", rule 1). Who asks and what, cut to fit, how
+ *  bar leads to it (host presence rules). Who asks and what, cut to fit, how
  *  many more wait, and the key that goes there from anywhere. It is no key of metal: what the view is for keeps that. */
 function AsksLine() {
   const q = where.question ? records.questions.get(where.question) : undefined;
@@ -319,6 +319,16 @@ function App() {
     settleFocus();
     tellShows(project);
   });
+  // “The workspace”: the Composer starts work in the visible project and
+  // leaves the terminal caret alone until the person clicks the field.
+  useLayoutEffect(() => {
+    if (!project) return;
+    cap.usual = records.projects.get(project)?.kind === 'folder' ? project : undefined;
+    cap.dest = undefined;
+    cap.current = null;
+    cap.hint = null;
+    redraw();
+  }, [project]);
   // A workspace's own window is named for its workspace, and goes when the workspace is closed.
   const name = ui.only ? records.projects.get(ui.only)?.name : undefined;
   useLayoutEffect(() => void (name && call('host.window', { do: 'title', text: name }).catch(() => {})), [name]);
@@ -341,6 +351,9 @@ function App() {
       <main class="main">
         <Bar project={project} />
         {project && planWindow ? <ProjectPage key={project} project={project} /> : project ? <Deck key={project} project={project} /> : ui.view === 'earlier' ? <Earlier /> : welcome.on ? <Welcome /> : <Home />}
+        {project && !ui.sheet && <div class="project-composer"><Capture raised weights
+          draw={target => open({kind:'draw', project:target})}
+          agents={() => open({kind:'settings',at:'agents'})} speech={() => open({kind:'settings',at:'voice'})} /></div>}
       </main>
       <Rail />
       <Sheets />
@@ -363,8 +376,7 @@ records.onchange = () => {
   reconcile();
   redraw();
 };
-/** The capture key while this window is in front, or brought there for it (docs/rebuild-plan.md, "Where Tasktap
- *  shows itself", rule 1). Home has a field for a thought already, and so has New Task while it is open: the caret
+/** The capture key while this window is in front, or brought there for it (host presence rules). Home has a field for a thought already, and so has New Task while it is open: the caret
  *  goes there. Anywhere else New Task opens over what the window shows: also over the first start's welcome, which
  *  stands in Home's place and has no field. The host chose the same by the same rule from
  *  what this page told it the window shows (`tellShows`); what the page shows now decides a race between the two. */

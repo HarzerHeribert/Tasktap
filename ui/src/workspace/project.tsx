@@ -182,10 +182,12 @@ export function ProjectPage({ project }: { project: string }) {
         {of('part').map((e) => <button type="button" key={e.key} data-part={e.key} class={'part-card' + (reader.changing.has(e.key) ? ' changing' : '')} onClick={() => { openPart(e.key); select(''); edit(null); }}>
           <strong>{e.name}</strong>{ownedBy(registry.entries, page, e.key).some(r => r.ownership.kind === 'changed_outside') && <span class="plan-status">Changed outside Tasktap</span>}{page.items.find((i) => i.element.key === e.key)?.agreement === 'changed' && <span class="plan-status">Agreement changed</span>}<span>{e.text}</span></button>)}{proposals('part').map(proposal)}</div></Group>
       <Group name="Look"><Look project={project} page={page} looks={looks} open={() => openLook(true)} row={row}/>{proposals('look').filter(p => p.edit.kind !== 'picture').map(proposal)}</Group>
+      <div class="plan-decisions">
       <Group name="Open questions" count={of('question').length} action={add({ kind: 'question', at: 'purpose', answers: [] })}>{of('question').map(row)}{proposals('question').map(proposal)}</Group>
+      <Group name="Decided" count={of('decision').length} action={add({ kind: 'decision', at: null })}>{of('decision').map(row)}{proposals('decision').map(proposal)}</Group>
+      </div>
       <RegistryRows page={page} registry={registry} />
       <RegistryRows page={page} registry={registry} changes />
-      <Group name="Decided" count={of('decision').length} action={add({ kind: 'decision', at: null })}>{of('decision').map(row)}{proposals('decision').map(proposal)}</Group>
     </>}
     {editor && <form ref={editorForm} class="plan-editor" onSubmit={(e) => { e.preventDefault(); void save(editor); }}>
       <h2>{editor.fresh ? 'Add ' + names[editor.original.body.kind] : editor.power + ' on ' + editor.original.name}</h2>

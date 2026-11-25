@@ -51,7 +51,7 @@ export type HostCalls = {
       | { do: 'front'; project: string; tab?: 'project'; at?: string };
     result: string[] | null;
   };
-  /** Where Tasktap shows itself (docs/rebuild-plan.md, "Where Tasktap shows itself"), as the host decides it for both
+  /** Where Tasktap shows itself (host presence rules), as the host decides it for both
    *  pages at once; the host says it again whenever it changes (the `ui` event `where`). With `shows`, the workspace
    *  says what its window shows: Home with no sheet, the New Task sheet, a workspace's terminals (the sessions shown),
    *  or anything else. */

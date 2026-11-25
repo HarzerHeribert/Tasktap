@@ -74,7 +74,7 @@
 .way.failed .way-h .btn{margin-left:auto}
 .way.failed .way-h .btn+.act{margin-left:0}
 .cap-said i{font-style:normal;color:var(--fg3)}
-.cap-said i::before{content:"·";margin:0 var(--sp2)}
+.cap-said i{margin-left:var(--sp2)}
 .cap-said>span{min-width:0;text-wrap:pretty}
 .cap-said .btn{flex:none;margin-left:auto}
 .cap-said .btn+.act{margin-left:0}

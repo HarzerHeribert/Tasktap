@@ -1,7 +1,7 @@
 // Keys, in one place: how a key is named, which keys a command has, and whether a key press is one of them.
 //
 // The code writes a key as the Mac has it ("⌘T", "⇧⌘D", "⌃⌘S", "⌘⌫", "⌥Space", "esc", "↩"), and `local` gives the
-// key this system has for it. On a Mac that is the same key. On Windows (docs/rebuild-plan.md, "Keys on Windows"):
+// key this system has for it. On a Mac that is the same key. On Windows (see host/src/keys.rs):
 //   1. Control stands where the Mac has Command.
 //   2. With a letter, Shift is held too (⌘T is Ctrl+Shift+T), wherever the keyboard is: Control with a letter alone
 //      belongs to the program in the terminal (Ctrl+C, Ctrl+D, Ctrl+R), and one command has one key.

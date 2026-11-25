@@ -34,6 +34,7 @@
 
   <div class="doc-in">
     <nav class="contents" aria-label="On this page">
+      <a href="#first-package">From a sketch to Keep</a>
       <a href="#capture">Capture</a>
       <a href="#models">Projects and models</a>
       <a href="#questions">Questions</a>
@@ -48,6 +49,19 @@
     </nav>
 
     <article>
+      <section id="first-package" aria-labelledby="first-package-h">
+        <h2 id="first-package-h">From a sketch to Keep</h2>
+        <ol>
+          <li>Open a folder with New project. On Project, add the purpose and the part you want to change.</li>
+          <li>Pick the agent in the Composer. Choose Draw, select the part and sketch the components in different colours. Name what you know and choose Ask for a draw-back.</li>
+          <li>Open the picture beside the agent’s terminal. Compare Your scratch with the drawing and answer the numbered questions.</li>
+          <li>Choose Agree on this picture when the drawing says what you mean. Open the part’s Packages and add a package with its outcome, exclusions, decisions and pieces to reuse.</li>
+          <li>Mark the package ready. Read the reviewers’ marks, choose the build agent and select Build. The worker gets its own working copy.</li>
+          <li>Open the returned result. Compare Built, Learned, Turned and Waits with the agreed picture beside them.</li>
+          <li>Choose Keep to bring the code and proposed plan changes into your project. Discard removes the worker’s changes.</li>
+        </ol>
+      </section>
+
       <section id="capture" aria-labelledby="capture-h">
         <h2 id="capture-h">Capture</h2>
         <p>Press <kbd>⌃⌥Space</kbd> in any app. The notch opens on one line: type the task and press <kbd>↩</kbd>. Or hold <kbd>⌥Space</kbd> in that line and talk, and let go to send it.</p>
@@ -68,7 +82,7 @@
         <p>After updating, an unsent task that was waiting for a project or a start is in For later with its original words.</p>
         <p>Settings › Models connects ChatGPT or a local server. Choose which one the helper uses, or choose Off. Switch its jobs on individually for a first draft, suggestions for loose code, a picture check, a fresh-eyes check and one line for a result. The helper reads only the material each request needs and returns suggestions for review. A text picture can be read by any helper model. An image needs a model that reads images.</p>
         <p>Signing in with ChatGPT permits Tasktap to send helper requests to OpenAI. A local helper sends requests to your configured local server. Tasktap filters secrets from the text for either provider.</p>
-        <p>Choose a model for local agent runs and enable the agents you want. The agent menu offers each enabled agent again with the model’s name when the server speaks that agent’s API. Choose that entry for one run. The ordinary entry uses the agent’s own service. The sidebar names a local session’s model.</p>
+        <p>Choose a model for local agent runs and enable the agents you want. The agent menu offers each enabled agent again with the model’s name when the server speaks that agent’s API. Choose that entry for one run. Claude Code, Codex, OpenCode, Copilot, Pi and Aider support a compatible local endpoint. The ordinary entry uses the agent’s own service. The sidebar names a local session’s model.</p>
       </section>
 
       <section id="questions" aria-labelledby="questions-h">
@@ -111,8 +125,8 @@
           <div><dt><kbd>⌘,</kbd></dt><dd>Settings</dd></div>
         </dl>
         <p>Drag a divider to resize panes. Drag a tab onto a terminal to share its space, or onto tabs to join them. A tab’s right-click menu has the rest, including Keep running in background: the session leaves the panes, stays in the sidebar, and a click brings its terminal back where it left off.</p>
-        <p>Project is the first tab. Read the purpose, open a part, expand Look, or select an open question or decision. Each part has Flow, States, Looks, Decisions and Packages. Open a row to see its text, pictures and agreement.</p>
-        <p>Draw in the Composer opens a scratch pad with the sentence and agent you chose. Choose the part, draw each component in its own colour and give the sketch a sentence. Ask for a draw-back to save the sketch on its part and send it to the agent.</p>
+        <p>The Look strip shows theme colours and counts. Open Look for mood pictures, rules and previews. Project is the first tab. Read the purpose, open a part, expand Look, or select an open question or decision. Each part has Flow, States, Looks, Decisions and Packages. Open a row to see its text, pictures and agreement.</p>
+        <p>The Composer sits below the Project tab and terminals. Draw opens a scratch pad with the sentence and agent you chose. Choose the part, draw each component in its own colour and give the sketch a sentence. Ask for a draw-back to save the sketch on its part. The agent makes a new drawing and posts it beside its terminal.</p>
         <p>An agent’s picture opens beside its terminal. A narrow window keeps the terminal active and adds a picture tab. The session stays amber until you agree on or leave its last waiting picture. Choose Your scratch to compare the original with the draw-back. Settle the numbered points and choose Agree on this picture. The part keeps the drawing and the decisions.</p>
         <p>The picture panel shows SVG sketches, self-contained HTML and CSS, stills, recordings, PDFs, terminal output and local web addresses. It also shows component states, before and after, example inputs and outputs, and comparisons across screen sizes and colour schemes. HTML pictures run in a sealed frame. Audio plays with Slats. A live shader shows its frame rate and adjustable parameters. On a Mac with battery telemetry the power reading covers the whole system.</p>
         <p>Look reads colours, type, radii and measures from the project’s token file. The strip shows mood references, rules and posted previews. A helper mark beside a picture flags a possible caption mismatch.</p>
@@ -129,7 +143,7 @@
 
       <section id="agents" aria-labelledby="agents-h">
         <h2 id="agents-h">Agents</h2>
-        <p>Tasktap starts eleven agents: Claude Code, Codex, Antigravity, OpenCode, Pi, Qwen Code, Goose, Crush, Droid, Copilot and Aider. You install each and sign in to it yourself, on your own subscription; Settings › Agents shows which are installed and signed in, and, at New tasks start with, which agent runs new tasks. Any other agent that runs from a command line can be added there by its command, such as <code>goose run -t {prompt}</code>. To start one of Tasktap’s agents your own way, such as <code>caffeinate -i claude</code>, write that command in the Start command field of the agent’s details, which the chevron on the agent’s row opens in Settings › Agents; with the field empty, Tasktap starts the agent as always. For Claude Code, Codex, Copilot, Pi and Antigravity, the same details have a row each for Light, Standard and Heavy, where a model and, except for Antigravity, an effort can be written; a field left empty uses the agent’s own, and a start command of yours that names a model or an effort wins over these rows.</p>
+        <p>Tasktap offers Claude Code, Codex, Cursor, Antigravity, OpenCode, Pi, Qwen Code, Goose, Crush, Droid, Copilot and Aider. You install each and sign in to it yourself, on your own subscription; Settings › Agents shows which are installed and signed in, and, at New tasks start with, which agent runs new tasks. Any other agent that runs from a command line can be added there by its command, such as <code>goose run -t {prompt}</code>. To start one of Tasktap’s agents your own way, such as <code>caffeinate -i claude</code>, write that command in the Start command field of the agent’s details, which the chevron on the agent’s row opens in Settings › Agents; with the field empty, Tasktap starts the agent as always. For Claude Code, Codex, Copilot, Pi and Antigravity, the same details have a row each for Light, Standard and Heavy, where a model and, except for Antigravity, an effort can be written; a field left empty uses the agent’s own, and a start command of yours that names a model or an effort wins over these rows.</p>
         <dl class="rows">
           <div><dt>Claude Code, OpenCode</dt><dd>Questions, and requests to run a command or change a file, are answered from the notch, Home or the workspace.</dd></div>
           <div><dt>Codex, Copilot</dt><dd>Their requests are answered there too; their questions in their terminal.</dd></div>

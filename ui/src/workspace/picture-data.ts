@@ -65,7 +65,18 @@ export function localAddress(text: string): string {
   }
   return url.href;
 }
-export async function readAsset(path: string, unless?: string) {
+// A gallery can contain more pictures than the core can stream at once.
+// Read one at a time in this window, leaving capacity for other windows.
+let nextRead = Promise.resolve();
+export function readPictureFile<T>(operation: () => Promise<T>) {
+  const read = nextRead.then(operation);
+  nextRead = read.then(() => {}, () => {});
+  return read;
+}
+export function readAsset(path: string, unless?: string) {
+  return readPictureFile(() => readFile(path, unless));
+}
+async function readFile(path: string, unless?: string) {
   const chunks: Uint8Array[] = [];
   let finish!: (why: string | null) => void;
   const closed = new Promise<string | null>((resolve) => {

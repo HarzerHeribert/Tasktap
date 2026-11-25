@@ -114,6 +114,20 @@ fn soon(mut ready: impl FnMut() -> bool) -> bool {
 
 // event
 
+#[cfg(unix)]
+#[test]
+fn a_terminal_can_report_to_the_running_core_with_a_read_only_startup_gate() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut s = Scene::new("read-only-gate");
+    let (_, _, token) = started(&mut s, "Read the project");
+    let gate = s.data.0.join("start.lock");
+    let prior = std::fs::metadata(&gate).unwrap().permissions();
+    std::fs::set_permissions(&gate, std::fs::Permissions::from_mode(0o400)).unwrap();
+    let result = run(role(&s.data.0, &token, &["event", "ready"]), "");
+    std::fs::set_permissions(gate, prior).unwrap();
+    assert!(result.status.success(), "{}", text(&result.stderr));
+}
+
 #[test]
 fn event_reports_to_the_session_of_its_terminal() {
     let mut s = Scene::new("re");

@@ -654,14 +654,17 @@ until_has workspace "eval document.querySelector('.tabw.on .st')?.dataset.s + ' 
   && pass "the tab and the sidebar row mark the unread result" || fail "the result marks"
 shot collapsed-done
 shot pane-result workspace
+# “Home”: an earlier hover can already have shown this failed result. Opening
+# the new result must preserve the other result's actual read state.
+prior_read=$(js notch "String([...__records.thoughts.values()].find(t=>t.text==='Direct capture')?.read)")
 send "hover in"
 until_has notch "text #sheet" 5 "All green." && pass "the open notch shows the result's summary" || fail "the result shows"
 until_has notch "text #sheet .result" 5 "Open" && pass "the result offers Open" || fail "the result offers Open" "$(ask notch "text #sheet .result" | head -c 200)"
 shot result
 until_has notch "eval String([...__records.thoughts.values()].find(t => t.text === 'Hello from the smoke')?.read)" 5 "true" \
   && send "key notch Escape" \
-  && until_has notch "eval String(!document.querySelector('.tab .wing.r [data-s=ready]') && [...__records.thoughts.values()].some(t => t.text === 'Direct capture' && !t.read))" 5 "true" \
-  && pass "the result shown in the notch is read and leaves the ready count while the unseen failed result still waits" || fail "seen results are marked read"
+  && until_has notch "eval String(!document.querySelector('.tab .wing.r [data-s=ready]') && [...__records.thoughts.values()].some(t => t.text === 'Direct capture' && String(t.read) === '$prior_read'))" 5 "true" \
+  && pass "the result shown in the notch is read and leaves the ready count while the other result keeps its read state" || fail "seen results are marked read"
 fi
 
 if part "The workspace"; then
@@ -728,9 +731,9 @@ loose=$(js workspace "__ws.current().id")
 until_has workspace "eval String(__ws.records.terminals.get('$loose')?.project_id)" 5 "null" \
   && until_has workspace "eval document.querySelector('.srow[data-id=\"$loose\"]')?.closest('.ws')?.querySelector('.name .lbl')?.textContent" 5 "Scratch" && pass "a sign-in terminal runs with no project and is listed in Scratch" || fail "a sign-in terminal"
 js workspace "(__ws.show('home'), 1)" >/dev/null
-until_has workspace "text .home .needs" 5 "Direct capture" && ask workspace "click .home .earlier-link" >/dev/null \
+until_has workspace "eval String(document.querySelector('.home .needs')?.textContent.includes('Direct capture') === ![...__ws.records.thoughts.values()].find(t=>t.text==='Direct capture')?.read)" 5 "true" && ask workspace "click .home .earlier-link" >/dev/null \
   && until_has workspace "text .bar" 3 "Earlier" && ask workspace "text .hx" | grep -q "Hello from the smoke" \
-  && pass "Home keeps the unread result in Needs you and Earlier lists the seen result by day" || fail "Earlier from Home"
+  && pass "Home shows the failed result when unread and Earlier lists the seen result by day" || fail "Earlier from Home"
 press workspace "#find-thought" Escape >/dev/null
 until_has workspace "eval __ws.ui.view" 3 "home" && ! ask workspace "text .bar" | grep -q "Earlier" && pass "Escape goes back to Home" || fail "back from Earlier"
 js workspace "(document.querySelector('.home #capture-input').focus(), document.execCommand('insertText', false, 'A thought typed on Home that runs long enough to need a second line of the field, which grows to hold it'), 1)" >/dev/null

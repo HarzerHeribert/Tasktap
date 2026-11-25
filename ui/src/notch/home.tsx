@@ -104,7 +104,9 @@ function Result({ t }: { t: Thought }) {
 export function Home() {
   const [selected, select] = useState('');
   const results = resultNeeds();
-  const top = records.thoughts.get(selected) ?? results[0];
+  // A retry can turn a selected result back into running work (“Home”).
+  const picked = records.thoughts.get(selected);
+  const top = picked && (picked.status === 'done' || picked.status === 'failed') ? picked : results[0];
   const first = ui.capturing || !!talk.id || talk.asking;
   const shown = !first ? top : undefined;
   // Mark only the result actually shown. Other projects may have returned while

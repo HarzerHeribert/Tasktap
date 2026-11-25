@@ -306,7 +306,15 @@ pub fn session(role: &str, abilities: Vec<String>) -> Result<Client, Fail> {
         auth: Some(Auth::Session { token }),
         abilities,
     };
-    match client::admit(serve, data, hello) {
+    // “Agents on a local model”: the session token admits a terminal to the
+    // running service. A sandbox may allow that socket and read-only access
+    // to the service folder. Only starting a service needs its startup lock.
+    let joined = match client::connect(data) {
+        Ok(stream) => Client::hello(stream, hello),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Err(e),
+        Err(_) => client::admit(serve, data, hello),
+    };
+    match joined {
         Ok(Ok(c)) => Ok(c),
         Ok(Err(_)) => Err(Fail(
             REFUSED,

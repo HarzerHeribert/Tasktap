@@ -162,7 +162,7 @@ function Scratch({ project, intent }: { project: string; intent: DrawIntent }) {
           unnamed.length ? 'Make the first numbered point ask what the ' + unnamed.join(', ') + ' component means.' : '',
           'Write the clean SVG to a new file in the root of your working copy. The original scratch and .tasktap/project are read-only for agents.',
           'Run tasktap project show <your-new-file.svg> --at ' + sketch.at + ' --says "<what the drawing shows>" to post the drawing beside this terminal.',
-          'Put numbered points in SVG metadata with id="tasktap-points", as a JSON array. Each point has kind ("Misread", "Made up" or "Left out"), x and y as percentages of the drawing, question, and answers (an array of choices, or [] for free text). Wait for agreement.',
+          'Use <metadata id="tasktap-points"> inside the SVG, with a JSON array of numbered points as its text. Each point has kind ("Misread", "Made up" or "Left out"), x and y as percentages of the drawing, question, and answers (an array of choices, or [] for free text). Wait for agreement.',
         ]
           .filter(Boolean)
           .join('\n');

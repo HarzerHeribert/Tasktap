@@ -98,7 +98,7 @@ function agent() {
 // Like the repository's fixture-agent, this executable receives the real
 // startup brief and --hook executable in a temporary home. It answers Draw
 // itself and publishes its answer using its own session token.
-function drawAgent() {
+function drawAgent(nested) {
   const fs = require('node:fs'),
     child = require('node:child_process');
   const prompt = process.argv.at(-1);
@@ -119,9 +119,10 @@ function drawAgent() {
     ];
     fs.writeFileSync(
       job.file,
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><metadata id="tasktap-points">' +
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">' +
+        (nested ? '<metadata><tasktap-points>' : '<metadata id="tasktap-points">') +
         JSON.stringify(pts) +
-        '</metadata><rect x="5" y="5" width="190" height="90" rx="5" fill="none" stroke="' +
+        (nested ? '</tasktap-points></metadata>' : '</metadata>') + '<rect x="5" y="5" width="190" height="90" rx="5" fill="none" stroke="' +
         ink +
         '"/></svg>',
     );
@@ -208,7 +209,7 @@ async function main() {
   assets(dir, address);
   const programs = path.join(tmp, 'agents');
   fs.mkdirSync(programs);
-  fs.writeFileSync(path.join(programs, 'fixture-agent'), '#!' + process.execPath + '\n(' + drawAgent.toString() + ')()', {
+  fs.writeFileSync(path.join(programs, 'fixture-agent'), '#!' + process.execPath + '\n(' + drawAgent.toString() + ') (' + JSON.stringify(process.argv.includes('--webkit')) + ')', {
     mode: 0o755,
   });
   const core = await planService(tmp, programs),
@@ -391,6 +392,9 @@ async function main() {
       .first();
     await panel.waitFor();
     assert.ok(core.calls.some((c) => c.name === 'thought.capture' && c.args.agent === 'fixture' && c.args.text === prompt));
+    await panel.locator('.picture-image img').waitFor();
+    const bounds = await panel.locator('.picture-image img').boundingBox();
+    assert.ok(bounds.width > 160 && bounds.height > 60, 'the viewBox-only drawing has room beside the terminal');
     await shot(page, 'picture-points');
     await panel.getByRole('button', { name: 'Purpose', exact: true }).click();
     await panel.getByText('Purpose', { exact: true }).last().waitFor();

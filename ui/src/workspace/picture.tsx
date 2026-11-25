@@ -48,7 +48,10 @@ function groupOf(source: string): Group {
   };
 }
 function pointsOf(svg: string): Point[] {
-  const text = new DOMParser().parseFromString(svg, 'image/svg+xml').getElementById('tasktap-points')?.textContent;
+  // “The picture panel”: agents use an id on SVG metadata or a named child inside it.
+  // Both carry the same numbered questions and must pass the same schema.
+  const xml = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  const text = (xml.getElementById('tasktap-points') ?? xml.querySelector('metadata > tasktap-points'))?.textContent;
   if (!text) return [];
   const points = JSON.parse(text);
   if (

@@ -238,7 +238,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   const name = shows ? shows.title : label(id);
   return (
     <div class={`tabw${active ? ' on' : ''}${plan ? ' plan-tab' : c.s === 'shell' && !shows ? ' shl' : ''}`}>
-      <button type="button" role="tab" class="tab" data-id={id} aria-selected={active} tabIndex={active ? 0 : -1}
+      <button type="button" role="tab" class="tab" aria-label={plan ? name : undefined} data-id={id} aria-selected={active} tabIndex={active ? 0 : -1}
         title={[name, c.words].filter(Boolean).join('\n')} aria-description="Drag onto a terminal to share its space, onto tabs to join them. Right-click for its commands"
         onPointerDown={(e) => grab(e, project, pane.id, id)}
         onClick={() => {

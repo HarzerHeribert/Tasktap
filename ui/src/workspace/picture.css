@@ -72,6 +72,10 @@ figure.plan-picture.rendered {
   max-height: 58vh;
   object-fit: contain;
 }
+/* A viewBox-only SVG has no natural width in an inline shrink-to-fit box.
+   Give the drawing and its percentage pins the same visible rectangle. */
+figure[data-format="svg"] .picture-image { display:block; width:100%; }
+figure[data-format="svg"] .picture-image img { width:100%; height:auto; max-height:none; }
 .rendered canvas,
 .rendered iframe,
 .picture-frame,

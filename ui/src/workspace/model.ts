@@ -91,13 +91,13 @@ export const open = (d: Sheet) => {
   ui.sheet = d;
   redraw();
 };
-/** Puts the sheet away. A thought begun in a session's pane was a follow-up to that session, and one begun in a
- *  workspace went to its folder, only while its sheet was up. */
+/** “The workspace”: closing a sheet returns the Composer to its visible project. */
 export const dismiss = () => {
   if (ui.sheet && opener instanceof HTMLElement && opener !== document.body && opener.isConnected) focus(opener);
   opener = null;
   ui.sheet = null;
-  Object.assign(cap, { current: null, usual: ui.view === 'home' ? localStorage.getItem('tasktap.lastProject') ?? undefined : undefined });
+  const usual = ui.view === 'home' ? localStorage.getItem('tasktap.lastProject') : ui.view;
+  Object.assign(cap, { current: null, usual: usual && records.projects.get(usual)?.kind === 'folder' ? usual : undefined });
   redraw();
 };
 

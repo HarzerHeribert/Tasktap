@@ -73,8 +73,9 @@ async function planService(temp, programs, environment = process.env, executable
   }
   const rpc = await connect();
   return { rpc, connect, calls, exe, address, hello, async close() {
-    const stopped = once(child, 'exit');
     for (const socket of clients) socket.destroy();
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    const stopped = once(child, 'exit');
     child.kill();
     await stopped;
   }};
@@ -121,6 +122,16 @@ async function main() {
     await resting.locator('[data-part="part/core"]').waitFor();
     assert.equal(await resting.locator('.tab').count(), 1);
     assert.equal(await resting.locator('.xterm').count(), 0);
+    const visibleComposer = await resting.locator('.project-composer').evaluate(el => {
+      const key = el.querySelector('.cap-draw').getBoundingClientRect();
+      const bounds = el.getBoundingClientRect();
+      return key.top >= bounds.top && key.bottom <= bounds.bottom;
+    });
+    assert.ok(visibleComposer, 'the project Composer shows Draw without scrolling');
+    await resting.getByRole('button', {name:'Draw', exact:true}).click();
+    await resting.getByLabel('Scratch pad').waitFor();
+    await resting.keyboard.press('Escape');
+    assert.match(await resting.locator('.project-composer #dest-chip').innerText(), /Tasktap/);
     assert.equal(await resting.locator('[data-element^="open/"]').count(), 5);
     const page = await openPage();
     const output = process.argv.indexOf('--pictures');

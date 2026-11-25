@@ -366,9 +366,15 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
       if (row.querySelector('.key .k-in') && (cut(place) || over())) row.setAttribute('data-tight', '');
     };
     room();
-    const watch = new ResizeObserver(room);
+    // The chips can resize their own row. Measure on the next frame so WebKit
+    // can finish delivering the current resize before the labels change.
+    let frame = 0;
+    const watch = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(room);
+    });
     watch.observe(row);
-    return () => watch.disconnect();
+    return () => { watch.disconnect(); cancelAnimationFrame(frame); };
   }, [chip.name, does, busy, hearing, cap.choosing, cap.agents, cap.weights, runs, weighed]);
   // The line rolls while this field may (lines.ts `rolls`): told on every render, as the field gains or loses the
   // keyboard, as the window does, and as Reduce Motion changes; the field gone, its roll goes with it.
@@ -390,11 +396,17 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
     };
   }, []);
   useLayoutEffect(() => {
-    const watch = new ResizeObserver(([e]) => fit(e!.contentRect.width));
+    let frame = 0;
+    const watch = new ResizeObserver(([e]) => {
+      const width = e!.contentRect.width;
+      if (width === fitted.current.width) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => fit(width));
+    });
     watch.observe(area.current!);
     const sized = new MutationObserver(() => fit());
     sized.observe(document.documentElement, { attributes: true, attributeFilter: ['data-text'] });
-    return () => (watch.disconnect(), sized.disconnect());
+    return () => (watch.disconnect(), sized.disconnect(), cancelAnimationFrame(frame));
   }, []);
   return (
     <form class={`capture${raised ? ' raised' : ''}${cap.draft ? ' has' : ''}`} aria-busy={cap.sending > 0} data-keys

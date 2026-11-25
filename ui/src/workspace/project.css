@@ -2,7 +2,7 @@
    pane, so a split on a wide screen works like a narrow Project window. */
 .project-page{flex:1;min-height:0;min-width:0;overflow:auto;background:var(--bg);color:var(--fg);container-type:inline-size;font:var(--f-text)}
 .project-page article{max-width:808px;margin:auto;padding:22px var(--sp5) var(--sp6);box-sizing:border-box}
-.project-page h1{font:var(--f-thought);margin:var(--sp4) 0}
+.project-page h1{font:var(--f-thought);letter-spacing:var(--ls-thought);margin:var(--sp4) 0}
 .project-page h2,.plan-group>header{font:var(--f-section);color:var(--fg2);margin:0}
 .plan-group+.plan-group{margin-top:22px}
 .plan-group>header,.plan-by,.plan-actions,.plan-views,.plan-look{display:flex;align-items:center;gap:var(--sp2)}
@@ -113,7 +113,7 @@
 .plan-decisions .plan-line{padding:var(--sp1) 0}
 .plan-decisions .plan-line strong{font:var(--f-text)}
 .part-heading{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2) var(--sp3);margin-bottom:var(--sp1)}
-.part-heading h1{font:var(--f-question);margin:0}
+.part-heading h1{font:var(--f-question);letter-spacing:var(--ls-question);margin:0}
 .part-back{border-radius:var(--r1);padding:var(--sp1)}
 .part-heading .plan-views{border:0;margin:0 0 0 auto;gap:var(--sp1)}
 .plan-views button{font:var(--f-small);border-radius:var(--r1);padding:var(--sp1) var(--sp2);color:var(--fg3)}
@@ -137,7 +137,7 @@
 .package-browser nav .plan-line{border-radius:var(--r1)}
 .package-detail .plan-row{border:0}
 .package-detail .plan-line{padding:0}
-.package-detail .plan-line strong,.package-result-title{font:var(--f-question);color:var(--fg)}
+.package-detail .plan-line strong,.package-result-title{font:var(--f-question);letter-spacing:var(--ls-question);color:var(--fg)}
 .plan-fields{margin:var(--sp3) 0}
 .plan-fields dt{margin:var(--sp3) 0 var(--sp1)}
 .plan-fields dd,.package-detail .plan-row p{font:var(--f-text);color:var(--fg)}
@@ -147,12 +147,12 @@
 .package-result-title{margin:0 0 var(--sp3)}
 .project-page article:has(.plan-editor){max-width:760px}
 .project-page .plan-editor{background:none;border:0;padding:0;margin:0}
-.plan-editor h2{font:var(--f-question);color:var(--fg);margin-bottom:var(--sp4)}
+.plan-editor h2{font:var(--f-question);letter-spacing:var(--ls-question);color:var(--fg);margin-bottom:var(--sp4)}
 .editor-field{margin:var(--sp3) 0}
 .editor-field h3{margin:0 0 var(--sp1)}
 .plan-editor :is(input,textarea){background:var(--raised);border:0;border-bottom:1px solid var(--line2);border-radius:var(--r1);padding:var(--sp2);font:var(--f-text);color:var(--fg)}
 .plan-editor textarea{display:block;min-height:var(--ctl-l);field-sizing:content;resize:vertical}
-.plan-editor input.edit-name{font:var(--f-question)}
+.plan-editor input.edit-name{font:var(--f-question);letter-spacing:var(--ls-question)}
 .registry{margin-top:var(--sp5);border-top:1px solid var(--line);padding-top:var(--sp2)}
 .registry .registry-path{box-shadow:none;padding:0;color:var(--fg)}
 .registry .registry-source pre{border-radius:var(--r1);padding:var(--sp3)}
@@ -160,7 +160,7 @@
 .registry .plan-actions:empty{display:none}
 .result-pane{flex:1;min-height:0;overflow:auto;padding:var(--sp5)}
 .result-pane>header{display:flex;align-items:center;gap:var(--sp3)}
-.result-pane h1{font:var(--f-question)}
+.result-pane h1{font:var(--f-question);letter-spacing:var(--ls-question)}
 :is(.project-page,.picture-panel,.scratch-pad) button:is(.key,.btn):disabled{display:none}
 @container(max-width:620px){.package-browser{grid-template-columns:1fr;gap:var(--sp3)}.part-heading .plan-views{margin-left:0}}
 @container(max-width:380px){.package-compare:has(.package-picture){grid-template-columns:1fr}}
@@ -171,6 +171,6 @@
 .project-composer .key:disabled{display:none}
 @container workspace-composer (min-width:660px){
   .project-composer .capture.raised .cap:has(.cap-to){grid-template-columns:minmax(100px,1fr) auto;padding:var(--sp1) var(--sp2);border-radius:var(--r3)}
-  .project-composer .capture.raised .cap:has(.cap-to) textarea{grid-column:1;font:var(--f-label);align-self:center;padding:var(--sp2);max-height:6em}
+  .project-composer .capture.raised .cap:has(.cap-to) textarea{grid-column:1;font:var(--f-label);letter-spacing:normal;align-self:center;padding:var(--sp2);max-height:6em}
   .project-composer .capture.raised .cap:has(.cap-to) .cap-row{grid-column:2;grid-row:1}
 }

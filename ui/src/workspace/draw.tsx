@@ -84,8 +84,10 @@ export function Draw({ project }: { project: string }) {
     route.request || drawWindow
       ? route.terminal
       : drawNeighbor(layout(project), route.terminal, new Set(records.terminals.keys()));
-  const session = source ? sessionOf(source) : undefined;
-  const agent = session ? session.agent : intent.agent;
+  const current = source ? sessionOf(source) : undefined;
+  const session = current?.state === 'ended' ? undefined : current;
+  const choice = drawWindow || route.request ? intent : cap;
+  const agent = session?.agent ?? choice.agent;
   const submit = async () => {
     if (busy || !strokes.length || !caption.trim()) return;
     wait(true);
@@ -157,7 +159,7 @@ export function Draw({ project }: { project: string }) {
         ...route,
         terminal: source,
         part: at,
-        intent: { ...intent, current: session && session.state !== 'ended' ? session.id : null },
+        intent: { ...intent, agent: choice.agent, local: choice.local, weight: choice.weight, current: session?.id ?? null },
         request,
         before: Object.fromEntries([...records.previews.values()].map((p) => [p.id, p.rev])),
       });
@@ -168,9 +170,9 @@ export function Draw({ project }: { project: string }) {
           source: 'typed',
           strokes: [],
           project_id: project,
-          ...(session && session.state !== 'ended'
+          ...(session
             ? { session_id: session.id }
-            : { agent: intent.agent, ...intent.local, weight: intent.weight }),
+            : { agent: choice.agent, ...choice.local, weight: choice.weight }),
         });
       } catch (e) {
         rememberRoute(project, route);

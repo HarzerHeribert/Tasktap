@@ -266,7 +266,9 @@ function ChangeReview({ t }: {t:Thought}) {
           </>
         )}
       </div>
-      <footer class="plan-actions">{acts.map(a=><Answer k={a.k} label={a.label} primary={a.kind==='primary'} onClick={a.do}/>)}</footer>
+      <footer class="plan-actions">
+        {acts.map((action) => <button type="button" class={action.kind === 'primary' ? 'key' : 'btn'} onClick={action.do}>{action.label}</button>)}
+      </footer>
     </>
   );
 }

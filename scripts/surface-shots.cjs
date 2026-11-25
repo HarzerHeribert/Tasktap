@@ -186,6 +186,8 @@ async function main() {
       await page.locator('.home-need').filter({ hasText: 'The contract' }).click();
       const result = page.getByRole('tabpanel', { name: 'Result', exact: true });
       await result.getByRole('region', { name: 'Package result' }).waitFor();
+      await result.locator('.package-picture img').evaluate(img => img.decode());
+      await shot('result');
       await result.getByRole('button', { name: 'Changes', exact: true }).click();
       await result.locator('.files').waitFor();
       assert.equal(await page.getByRole('dialog').count(), 0);

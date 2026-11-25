@@ -163,7 +163,7 @@ export function SealedFrame({ html, title }: { html: string; title: string }) {
 
 function Recording({url}: {url:string}) {
   const video=useRef<HTMLVideoElement>(null);
-  return <div class="picture-recording"><video ref={video} preload="metadata" playsInline src={url}/>
+  return <div class="picture-recording"><video ref={video} preload="auto" playsInline src={url}/>
     <MediaKeys media={video} kind="video"/></div>;
 }
 
@@ -240,6 +240,7 @@ export function Picture({
       p.edit.picture.file === picture.file &&
       p.edit.picture.sentence === picture.sentence,
   );
+  const onPart = owner?.element.pictures.some((p) => p.file === picture.file && p.sentence === picture.sentence);
   const points = asset?.points ?? [];
   const pointKey = (i: number) => 'decided/' + at.replaceAll('/', '-') + '-' + asset?.hash + '-' + (i + 1);
   const decision = (i: number) => page?.items.find((p) => p.element.key === pointKey(i))?.element.text;
@@ -358,6 +359,7 @@ export function Picture({
       )}
       {asset?.pointError && <p role="alert">{asset.pointError}</p>}
       {review &&
+        (pending || onPart) &&
         !!asset &&
         !error &&
         !scratch &&
@@ -400,7 +402,7 @@ export function Picture({
               {scratch ? 'Drawn back' : 'Your scratch'}
             </button>
           )}
-          {page && (pending || owner?.agreement !== 'agreed') && (
+          {page && (pending || (onPart && owner?.agreement !== 'agreed')) && (
             <button
               class="key"
               disabled={busy || readyAt !== rev || !!error || !asset || !!asset.pointError || scratch || points.some((_, i) => !decision(i))}
@@ -424,7 +426,8 @@ export function Picture({
               Leave
             </button>
           )}
-          {!pending && owner?.agreement === 'agreed' && <span>Agreed</span>}
+          {page && !pending && !onPart && <span>Picture left</span>}
+          {!pending && onPart && owner?.agreement === 'agreed' && <span>Agreed</span>}
         </div>
       )}
       {failure && <p role="alert">{failure}</p>}

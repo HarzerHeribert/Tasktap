@@ -49,7 +49,9 @@ export function answersPad(project: string, preview: Preview) {
     : [...records.sessions.values()].find((s) => s.thought_id === route.request);
   if (!session?.terminal_id || session.terminal_id !== preview.terminal_id || !placedFile(project, preview).endsWith('.svg'))
     return false;
-  const placed = reviewPlacement(preview)?.shown;
+  const panel = reviewPlacement(preview);
+  if (panel === null || (panel && !panel.shown)) return false;
+  const placed = panel?.shown;
   if (placed && (route.part ? placed.at !== route.part : !placed.at.startsWith('part/'))) return false;
   if (placed) rememberRoute(project, { ...route, answer: { ...placed, id: preview.id, rev: preview.rev } });
   return true;

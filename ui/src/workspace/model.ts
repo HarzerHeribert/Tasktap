@@ -351,7 +351,10 @@ export function openPad(target?: string, provided: DrawIntent = cap) {
   const terminal = (from && records.sessions.get(from)?.project_id === project && records.sessions.get(from)?.terminal_id) || terminalTab(project);
   const session = terminal && sessionOf(terminal);
   const route = drawRoute(project);
-  if (!route.request) rememberRoute(project,{terminal,intent:{draft,agent,local,weight,current:session && session.state !== 'ended' ? session.id : null}});
+  if (!route.request) {
+    if (provided !== cap) Object.assign(cap, { agent, local, weight });
+    rememberRoute(project, { terminal, intent: { draft, agent, local, weight, current: session && session.state !== 'ended' ? session.id : null } });
+  }
   if (drawWindow) return redraw();
   setLayout(project,L.openDraw(layout(project),terminal,ui.narrow));
   show(project);
@@ -641,7 +644,7 @@ export async function popOut(project: string, tab?: 'project' | 'draw') {
     const route=drawRoute(project);
     if (!route.request) {
       const terminal=L.drawNeighbor(layout(project),route.terminal,new Set(records.terminals.keys()));
-      rememberRoute(project,{...route,terminal});
+      rememberRoute(project, { ...route, terminal, intent: { ...route.intent, agent: cap.agent, local: cap.local, weight: cap.weight } });
     }
     try { await padFor(project).flush(); } catch (e) { return fail(e); }
   }

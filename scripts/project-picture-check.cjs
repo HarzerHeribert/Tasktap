@@ -18,6 +18,19 @@ const shot = async (page, name) => {
   const dir = process.argv[at + 1];
   fs.mkdirSync(dir, {recursive: true});
   await page.screenshot({path: path.join(dir, name + '.png'), scale: 'css'});
+  if (process.argv.includes('--guide') && (name === 'draw' || name === 'picture-points')) {
+    // The guide shows the workspace at its own size, without the temporary folder path.
+    const file = name === 'draw' ? 'workspace-draw.webp' : 'workspace-draw-back.webp';
+    const crop = path.join(dir, name + '-guide.png');
+    await page.locator('.deck').screenshot({path: crop, scale: 'css'});
+    try {
+      require('node:child_process').execFileSync('cwebp', [
+        '-quiet', '-lossless', '-exact', crop, '-o', path.join(root, 'site/assets/product', file),
+      ]);
+    } finally {
+      fs.unlinkSync(crop);
+    }
+  }
 };
 const { arrange, samples } = require('./surface-fixtures.cjs');
 const delay = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -349,7 +362,16 @@ async function main() {
         });
         await panel.locator('[data-style="slats"][data-state="listening"]').waitFor();
       }
-      if (kind === 'video') await panel.locator('video').waitFor();
+      if (kind === 'video') {
+        const movie = panel.locator('video');
+        await page.waitForFunction(() => document.querySelector('.picture-panel video')?.readyState >= 2);
+        await movie.evaluate(async (el) => {
+          el.muted = true;
+          await el.play();
+        });
+        await page.waitForFunction(() => document.querySelector('.picture-panel video')?.currentTime > .12);
+        await movie.evaluate(el => el.pause());
+      }
       if (kind === 'shader') {
         await panel.getByRole('slider').waitFor();
         await panel.locator('output').getByText(/fps/).waitFor();
@@ -416,7 +438,7 @@ async function main() {
     }
     await page.evaluate(() => __ws.command('new-task'));
     await page.evaluate(() => {
-      __speech.cap.agent = 'fixture';
+      __speech.cap.agent = 'unselected-agent';
     });
     await page.getByRole('button', { name: 'Draw', exact: true }).click();
     await page.getByRole('button',{name:'Part',exact:true}).click();
@@ -451,10 +473,18 @@ async function main() {
     // Closing and returning is a disk round trip. The unfinished scratch has
     // no proposal and the terminal stays usable with the pad open beside it.
     await page.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
+    // The closing renderer sent its penultimate write before it disappeared.
+    // The reopened pad must also recover the edit made while that write ran.
+    await page.evaluate(({id,ink}) => {
+      const writing = JSON.stringify([ink.drawing,ink.part,ink.caption,ink.names,ink.colors,ink.strokes.map(s=>[s.color,s.points])]);
+      const draft = {...ink,caption:'Recovered caption',version:ink.version-1};
+      localStorage.setItem('tasktap.unsaved-pad.'+id,JSON.stringify({draft,writing}));
+    },{id,ink});
     if(shell) await page.evaluate(t=>__ws.focusSession(t),shell.id);
     await page.locator('.project-composer .cap-draw').click();
     await page.getByRole('button',{name:'Ask for a draw-back'}).waitFor();
-    assert.equal(await page.getByLabel('What the sketch shows').inputValue(),ink.caption);
+    await page.waitForFunction(()=>document.querySelector('[aria-label="What the sketch shows"]')?.value==='Recovered caption');
+    await page.getByLabel('What the sketch shows').fill(ink.caption);
     const drawTab=page.locator('.tab[data-id=draw]');
     await page.setViewportSize({width:560,height:760});
     await page.waitForFunction(()=>__ws.ui.narrow && document.querySelector('.tab[data-id=draw]')?.closest('.tabs')?.querySelectorAll('.tab').length>1);
@@ -480,6 +510,8 @@ async function main() {
     await page.evaluate(id=>__fake.emit({do:'windows',out:[],back:'draw-'+id}),id);
     await page.waitForFunction(()=>document.querySelector('[aria-label="Name the green component"]')?.value==='Project parts');
     assert.ok(await termCaret.evaluate(el=>document.activeElement===el),'return kept the terminal keyboard');
+    // The Composer choice can be changed while Draw stays open.
+    await page.evaluate(()=>{__speech.cap.agent='fixture';});
     const requestedPane = await pad.locator('xpath=ancestor::section[@data-pane]').getAttribute('data-pane');
     assert.ok(drawPane && requestedPane);
     await page.getByRole('button', { name: 'Ask for a draw-back' }).click();

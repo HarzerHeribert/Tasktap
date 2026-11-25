@@ -41,8 +41,8 @@
 .dashboard .home-numbers{align-items:stretch;gap:var(--sp2)}
 .dashboard .home-projects{gap:var(--sp2)}
 .dashboard .home-numbers .home-usage{min-height:0}
-.dashboard .home-numbers strong{font:var(--f-question)}
-.dashboard .home-usage strong{font:var(--f-num)}
+.dashboard .home-numbers strong{font:var(--f-question);letter-spacing:var(--ls-question)}
+.dashboard .home-usage strong{font:var(--f-num);letter-spacing:normal}
 .dashboard .home-numbers button:disabled{color:var(--fg);opacity:1}
 .dashboard .hsec{margin-top:var(--sp4)}
 .dashboard .home-project span span:empty{display:none}
@@ -51,6 +51,6 @@
 .dashboard .home-numbers span:not(:first-child){margin-top:var(--sp1)}
 @media(min-width:960px){
   .dashboard .capture.raised .cap:has(.cap-to){grid-template-columns:minmax(110px,1fr) auto;padding:var(--sp2);border-radius:var(--r3)}
-  .dashboard .capture.raised .cap:has(.cap-to) textarea{grid-column:1;padding:var(--sp2);font:var(--f-label)}
+  .dashboard .capture.raised .cap:has(.cap-to) textarea{grid-column:1;padding:var(--sp2);font:var(--f-label);letter-spacing:normal}
   .dashboard .capture.raised .cap:has(.cap-to) .cap-row{grid-row:1;grid-column:2}
 }

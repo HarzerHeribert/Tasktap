@@ -14,11 +14,17 @@ export const blankPad = (caption = '', version = 0): ScratchPad => ({
   strokes: [],
 });
 const recoveryKey = (project: string) => 'tasktap.unsaved-pad.' + project;
+// Compare the content of a write independently of the version the core assigned.
+const content = (pad: ScratchPad) => JSON.stringify([
+  pad.drawing, pad.part, pad.caption, pad.names, pad.colors, pad.strokes.map((s) => [s.color, s.points]),
+]);
+type Recovery = { draft: ScratchPad; writing?: string };
 class PadStore {
   value?: ScratchPad;
   error = '';
   private pending?: Promise<void>;
   private saved?: ScratchPad;
+  private writing?: ScratchPad;
   private loading?: Promise<void>;
   private timer?: number;
 
@@ -40,8 +46,10 @@ class PadStore {
       const key = recoveryKey(this.project);
       const raw = localStorage.getItem(key);
       if (raw) {
-        const draft: ScratchPad = JSON.parse(raw);
-        if (draft.version === this.saved.version) this.change(draft);
+        const record: Recovery | ScratchPad = JSON.parse(raw);
+        const draft = 'draft' in record ? record.draft : record;
+        const followsWrite = 'draft' in record && draft.version + 1 === this.saved.version && record.writing === content(this.saved);
+        if (draft.version === this.saved.version || followsWrite) this.change(draft);
         localStorage.removeItem(key);
       }
       if (caption && !this.value.caption) this.change({ ...this.value, caption });
@@ -70,6 +78,7 @@ class PadStore {
     this.pending = (async () => {
       while (this.value && this.value !== this.saved) {
         const next = this.value;
+        this.writing = next;
         const result = await call('picture.pad', {
           project_id: this.project,
           set: { ...next, version: this.saved?.version ?? 0 },
@@ -85,6 +94,7 @@ class PadStore {
       })
       .finally(() => {
         this.pending = undefined;
+        this.writing = undefined;
         redraw();
       });
     return this.pending;
@@ -92,7 +102,9 @@ class PadStore {
 
   beforeClose() {
     if (this.value && this.value !== this.saved) {
-      localStorage.setItem(recoveryKey(this.project), JSON.stringify({ ...this.value, version: this.saved?.version ?? 0 }));
+      const draft = { ...this.value, version: this.saved?.version ?? 0 };
+      const writing = this.writing && this.value !== this.writing ? content(this.writing) : undefined;
+      localStorage.setItem(recoveryKey(this.project), JSON.stringify({ draft, writing }));
     }
   }
 

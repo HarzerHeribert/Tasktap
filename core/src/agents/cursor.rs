@@ -194,9 +194,10 @@ impl Agent for Cursor {
     }
 
     /// Its sign-in is in the system's keyring; a key signs in the one who
-    /// set it.
+    /// set it. Keep the configuration and session directories the person chose
+    /// when starting Tasktap, just as Cursor does outside it.
     fn variables(&self) -> &'static [&'static str] {
-        &["CURSOR_API_KEY"]
+        &["CURSOR_API_KEY", "CURSOR_CONFIG_DIR", "CURSOR_DATA_DIR"]
     }
 
     /// What it stops at before any hook runs. Signed out, its first screen

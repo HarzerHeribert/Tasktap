@@ -278,7 +278,10 @@ fn it_runs_with_tasktaps_plugin_and_the_persons_own_policy() {
             .environment(Path::new("/opt/tasktap/tasktap"), home)
             .is_empty()
     );
-    assert_eq!(cursor().variables(), ["CURSOR_API_KEY"]);
+    assert_eq!(
+        cursor().variables(),
+        ["CURSOR_API_KEY", "CURSOR_CONFIG_DIR", "CURSOR_DATA_DIR"]
+    );
 }
 
 #[test]

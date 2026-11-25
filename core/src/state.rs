@@ -1175,7 +1175,7 @@ impl Machine<'_, '_> {
             let title = self
                 .tx
                 .package_job(t.id)?
-                .map(|job| job.element.name)
+                .and_then(|_| t.text.lines().next().map(str::to_owned))
                 .or(title)
                 .filter(|_| target.is_none());
             let session = Session {

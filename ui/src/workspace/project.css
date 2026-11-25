@@ -216,10 +216,13 @@
 .part-card .face-pad{position:relative;z-index:1;width:100%;gap:var(--sp2);background:var(--bg);color:var(--fg2)}
 .face-pad .i{width:18px;height:18px}
 .face-pad:hover span{color:var(--fg)}
-.home-first{max-width:480px}
 .look-theme-column .plan-row{padding:var(--sp2) 0;border-top:1px solid var(--line)}
 .look-theme-column .plan-line{background:transparent;box-shadow:none;color:var(--fg);text-align:left}
 .look-theme-column .plan-line:hover{background:var(--hover)}
+.look-theme-column .plan-line strong{font:var(--f-section)}
+.look-theme-column .plan-row p{font:var(--f-text);color:var(--fg2);margin:var(--sp1) 0 var(--sp2)}
+.look-theme-column .plan-actions{gap:var(--sp1);margin:0}
+.look-theme-column .plan-actions .btn{font:var(--f-small);padding-inline:var(--sp2)}
 
 .look-theme-column .plan-row.changing{background:transparent;animation:none}
 

@@ -87,10 +87,15 @@ pub(crate) fn activity(cx: &mut Cx, project: Option<ProjectId>) -> Result<Packag
 }
 
 pub(crate) fn build(cx: &mut Cx, a: BuildPackage) -> Result<ThoughtId, Error> {
-    launch(cx.core, a, Source::Typed)
+    launch(cx.core, a, Source::Typed, None)
 }
 
-fn launch(core: &mut Core, a: BuildPackage, source: Source) -> Result<ThoughtId, Error> {
+fn launch(
+    core: &mut Core,
+    a: BuildPackage,
+    source: Source,
+    words: Option<&str>,
+) -> Result<ThoughtId, Error> {
     let id = ThoughtId::try_from(a.attempt.uuid()).expect("attempts are v7");
     if let Some(job) = effects::read(core, |tx| tx.package_job(id))? {
         return if job.build == a {
@@ -165,9 +170,9 @@ fn launch(core: &mut Core, a: BuildPackage, source: Source) -> Result<ThoughtId,
         .filter(|i| i.agreement == Agreement::Agreed)
         .find_map(|i| i.element.pictures.last())
         .cloned();
+    let task = words.map_or_else(|| format!("Build {}", element.name), str::to_owned);
     let mut brief = format!(
-        "{}\n\nPart: {}\nOutcome: {}",
-        element.name,
+        "{task}\n\nPart: {}\nOutcome: {}",
         parent.map_or(part, |i| &i.element.name),
         element.text
     );
@@ -284,6 +289,7 @@ pub(crate) fn spoken(core: &mut Core, c: &Capture) -> Option<Result<(), Error>> 
                 attempt: AttemptId::try_from(c.id.uuid()).unwrap(),
             },
             c.source,
+            Some(&c.text),
         )
         .map(drop),
     )
@@ -330,6 +336,7 @@ pub(crate) fn dispatch(cx: &mut Cx, a: DispatchPackage) -> Result<ThoughtId, Err
             local_model: None,
         },
         Source::Typed,
+        None,
     )
 }
 pub(crate) fn send_request(a: &DispatchPackage) -> String {

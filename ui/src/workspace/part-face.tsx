@@ -45,6 +45,7 @@ export async function askForDrawing(part: PlanElement, page: PlanPage) {
   const content = page.items.map(i => i.element).filter(e => onPart(e, part.key, page.items) &&
     ['step','state','decision'].includes(e.body.kind));
   const brief = [
+    'Draw ' + part.name,
     'Draw the part ' + part.key + ' from its plan and registered code. Choose the kind that best explains it.',
     part.name + ' — ' + part.text,
     ...content.map(e => e.body.kind + ': ' + e.name + ' — ' + e.text),

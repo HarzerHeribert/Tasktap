@@ -261,7 +261,10 @@ figure.proposed-picture,.picture-panel figure.proposed-picture{border:1px dashed
 .rendered pre{background:var(--raised);font:var(--f-code);padding:var(--sp3);border-radius:var(--r1)}
 .rendered .picture-tools{justify-content:flex-end}
 .rendered .picture-tools .key{order:2}
-.project-look.expanded{display:grid;grid-template-columns:minmax(200px,.9fr) minmax(0,1.4fr);gap:var(--sp3) var(--sp5)}
+.project-look.expanded{display:grid;grid-template-columns:min(280px,42%) minmax(0,1fr);gap:var(--sp3) 36px}
+.project-page article:has(.project-look.expanded){padding-inline:clamp(16px,3cqw,28px)}
+.expanded .look-theme{padding:0}
+.expanded .theme-groups>section:last-child{margin-bottom:0}
 .expanded>.look-theme-column{grid-column:1;grid-row:1/5}
 .expanded>section{grid-column:2;min-width:0}
 .expanded>section[aria-label=Mood]{grid-row:1}

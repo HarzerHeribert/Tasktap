@@ -111,7 +111,7 @@ fn request(project_id: ProjectId, key: &str) -> BuildPackage {
     }
 }
 fn returned(scene: &mut Scene, id: ThoughtId) -> (PathBuf, PackageResult) {
-    return_worker(scene, id, "Clock face", None)
+    return_worker(scene, id, "Build Clock face", None)
 }
 
 fn return_worker(
@@ -156,7 +156,7 @@ fn return_worker(
                 text: "The dial uses 24 hours.".into(),
                 undo: None,
             }],
-            matches_picture: Some(name == "Clock face"),
+            matches_picture: Some(name == "Build Clock face"),
             ..Default::default()
         };
         screen.line(&format!(
@@ -212,7 +212,7 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
             .code,
         Code::Conflict
     );
-    let (copy, r) = return_worker(&mut s, id, "Clock face", Some("hours.rs"));
+    let (copy, r) = return_worker(&mut s, id, "Build Clock face", Some("hours.rs"));
     assert!(!root.join("hours.rs").exists());
     assert!(!root.join(".tasktap/project/code.json").exists());
     assert_ne!(copy, root);
@@ -268,7 +268,7 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
     assert!(registry.entries.iter().any(|row| matches!(&row.code, CodePiece::File {path} if path == "hours.rs")
         && matches!(&row.ownership, CodeOwnership::WithPart {at, last_session:Some(writer), ..} if at == "part/clock" && *writer == session)));
     let second = s.w.ok::<call::PackageBuild>(&blocked);
-    let (copy, _) = return_worker(&mut s, second, "Clock alarm", Some("alarm.rs"));
+    let (copy, _) = return_worker(&mut s, second, "Build Clock alarm", Some("alarm.rs"));
     s.w.ok::<call::ThoughtSettle>(&Settle {
         id: second,
         attempt: AttemptId::mint(),
@@ -315,7 +315,7 @@ fn voice_uses_the_same_worker_and_discard_drops_the_turn() {
         agent: Some("fixture".into()),
         ..typed(id, "Build the clock face.")
     });
-    let (copy, r) = returned(&mut s, id);
+    let (copy, r) = return_worker(&mut s, id, "Build the clock face.", None);
     let turn = UndoPackageTurn {
         result: r.id,
         turn: r.turned[0].clone(),

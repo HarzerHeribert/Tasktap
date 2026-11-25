@@ -188,7 +188,7 @@ export function ProjectPage({ project }: { project: string }) {
       {page.proposals.filter(p => p.id === reader.review).map(proposal)}
       {get(reader.review) && row(get(reader.review)!)}
     </> : part ? <Part key={part.key} part={part} page={page} registry={registry} back={back} row={row} proposal={proposal} add={add} /> : look ? <>
-      <button type="button" class="btn" onClick={back}>‹ Project</button><h1>Look</h1><Look project={project} page={page} looks={looks} expanded row={row}/>{add({ kind: 'look', at: null, tokens: null }, looks.length ? undefined : 'Name the first look')}
+      <header class="part-heading"><button type="button" class="btn part-back" onClick={back}>‹ Project</button><h1>Look</h1></header><Look project={project} page={page} looks={looks} expanded row={row}/>{add({ kind: 'look', at: null, tokens: null }, looks.length ? undefined : 'Name the first look')}
     </> : <>
       {!purpose && <ProjectStart page={page}/>}
       {has('purpose') && <Group name="Purpose">{of('purpose').map(e=>row(e))}{proposals('purpose').map(proposal)}</Group>}

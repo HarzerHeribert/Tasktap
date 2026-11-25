@@ -287,7 +287,13 @@ async function record() {
     if (await confirm.isVisible()) await confirm.click();
     await page.waitForFunction(() => document.querySelector('.package-browser nav')?.textContent.includes('Kept'), null, {timeout:30000});
     const keptFile = path.join(folder,'project-key.svg');
-    assert.match(fs.readFileSync(keptFile,'utf8'), /<svg/);
+    const kept = fs.readFileSync(keptFile,'utf8');
+    const isDrawing = await page.evaluate(source => {
+      const doc = new DOMParser().parseFromString(source, 'image/svg+xml');
+      return doc.documentElement.localName === 'svg' && !doc.querySelector('parsererror') &&
+        !!doc.querySelector('rect,path,polygon,polyline');
+    }, kept);
+    assert.ok(isDrawing, 'The kept project file contains a complete SVG drawing');
     fs.copyFileSync(keptFile,path.join(out,agent+'-kept.svg'));
     await shot('kept');
     finished = true;

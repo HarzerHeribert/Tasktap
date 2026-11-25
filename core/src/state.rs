@@ -909,6 +909,9 @@ impl Machine<'_, '_> {
             project.map(Destination::New)
         };
         let mode = if to.is_none() { Mode::Note } else { Mode::Ask };
+        let brief = c
+            .board_context
+            .map(|details| format!("{}\n\nSelected on the board\n{details}", c.text));
         let t = Thought {
             id: c.id,
             rev: Rev::ZERO,
@@ -923,7 +926,7 @@ impl Machine<'_, '_> {
             project_id: c.project_id,
             card_id: None,
             session_id: None,
-            brief: None,
+            brief,
             route: None,
             // Saved for later by the person: nobody is asked about a note.
             placed: (mode == Mode::Note).then_some(Placed::Kept),

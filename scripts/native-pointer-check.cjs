@@ -14,7 +14,7 @@ module.exports = async ({app,ask,until,click}) => {
     body:{kind:'package',part:part.key,package:{state:'draft',not_handling:[],cleared_first:[],pieces_to_reuse:[],depends_on:[]}},pictures:[]};
   await rpc('plan.change',{project_id:project,if_rev:plan.rev,edit:{kind:'write',after:null,element:pkg}});
   const places = [
-    [part.key,'.part-heading h1'],[part.pictures[0].file,'.project-page [data-picture]'],
+    [part.key,'[data-board-key="'+part.key+'"].selected'],[part.pictures[0].file,'.project-page [data-picture]'],
     [pkg.key,'.package-detail'],['look','.project-page .part-heading h1'],['registry','.registry'],
     ['pad','.scratch-pad .pad-question'],['settings/models','#set-tab-models[aria-selected=true]'],['result','.result-pane']
   ];

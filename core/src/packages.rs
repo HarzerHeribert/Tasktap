@@ -204,6 +204,7 @@ fn launch(
         None
     };
     let capture = Capture {
+        board_context: None,
         id,
         text: brief,
         agent: Some(a.agent.clone()),

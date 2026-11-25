@@ -34,7 +34,7 @@ const awake = () => (({ asleep, locked }) => !asleep && !locked)(screens());
 async function launch({ exe = RELEASE, fixture = false, isolated = false, env = {}, display = 0, width = 1180, height = 760, prefs = {}, firstWindow = false, active = false, front = process.argv.includes('--front') } = {}) {
   if (!fs.existsSync(exe)) throw new Error(`Build the app first (host/scripts/build.sh): ${exe}`);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-measure-'));
-  const project = path.join(tmp, 'project');
+  const project = path.join(tmp, 'Tea card');
   fs.mkdirSync(project);
   const webkit = () => { try { return execFileSync('pgrep', ['-f', 'com.apple.WebKit'], { encoding: 'utf8' }).split('\n').filter(Boolean); } catch { return []; } };
   const before = webkit();

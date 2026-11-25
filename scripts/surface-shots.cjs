@@ -46,7 +46,7 @@ function worker() {
 }
 async function main() {
   const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-surface-')));
-  const folder = path.join(temp, 'Tasktap'),
+  const folder = path.join(temp, 'Tea card'),
     programs = path.join(temp, 'bin');
   const plan = path.join(folder, '.tasktap/project');
   const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(temp, 'gitconfig') };
@@ -148,11 +148,11 @@ async function main() {
     await page.locator('[data-workspace="' + id + '"] .name').click();
     await page.locator('[data-part="' + part + '"]').waitFor();
     const scroller = page.locator('.project-page');
-    const card = page.locator('.part-card').filter({has:page.locator('[data-part="'+part+'"]')});
+    const card = page.locator('.board-thing.part').filter({has:page.locator('[data-part="'+part+'"]')});
     if (currentBuild) {
       assert.equal(await card.locator('.face-art').count(),0);
       assert.equal(await card.getByRole('button').count(), 1);
-      await page.locator('[data-part="'+part+'"]').click();
+      await page.locator('[data-part="'+part+'"]').dblclick();
       assert.equal(await scroller.locator('.face-empty').count(), 0);
       assert.equal(fs.existsSync(path.join(folder,'drawing-request.txt')),false);
       await page.evaluate(()=>{__speech.cap.agent='fixture';__speech.cap.current=null;});
@@ -188,15 +188,26 @@ async function main() {
     if (currentBuild) {
       await card.locator('.part-face[data-view="looks"] img').evaluate(i=>i.decode());
       assert.equal(await card.locator('.part-face').count(),1);
+      const cover=await card.locator('figure').getAttribute('data-picture');
+      await card.locator('.board-card').click();
+      await btn('Next picture',card).click();
+      assert.notEqual(await card.locator('figure').getAttribute('data-picture'),cover);
+      // Returning to the primary face does not create another board pin or file.
+      for(let i=0;i<12 && await card.locator('figure').getAttribute('data-picture')!==cover;i++)await btn('Next picture',card).click();
+      assert.equal(await card.locator('figure').getAttribute('data-picture'),cover);
+      await card.locator('.part-face img').evaluate(i=>i.decode());
       await scroller.evaluate(el => el.scrollTo(0,0));
       await page.getByRole('tab',{name:'Project',exact:true}).click();
       await page.evaluate(()=>__ws.command('focus'));
       await page.waitForFunction(()=>!document.querySelector('.project-page .changing'));
+      await page.locator('.project-board').focus();
+      await page.keyboard.press('Escape');
+      await btn('Fit board').click();
       await shot('project-faces-after');
+      await shot('board-full-after');
     }
-    await captureEnd(page, dest, 'project', scroller.locator('button:visible').last());
-    await shot('project');
-    await page.locator('[data-part="' + part + '"]').click();
+    if (!currentBuild) { await captureEnd(page, dest, 'project', scroller.locator('button:visible').last()); await shot('project'); }
+    await page.locator('[data-part="' + part + '"]').dblclick();
     if (currentBuild) {
       await scroller.locator('.part-face[data-view="flow"] img').evaluate(i=>i.decode());
       assert.equal(await scroller.locator('.part-face').count(),2);
@@ -247,7 +258,7 @@ async function main() {
     });
     await page.waitForFunction(() => [...__ws.records.results.values()].length > 0);
     await page.getByRole('tab', { name: 'Project', exact: true }).click();
-    if (await page.locator('[data-part="' + part + '"]').count()) await page.locator('[data-part="' + part + '"]').click();
+    if (await page.locator('[data-part="' + part + '"]').count()) await page.locator('[data-part="' + part + '"]').dblclick();
     await btn('Packages').click();
     await page.getByRole('region', { name: 'Package result' }).waitFor();
     await page.locator('.package-compare').evaluate((el) => el.scrollIntoView({ block: 'start' }));

@@ -132,6 +132,7 @@ impl Bench {
         ok::<call::PlanTake>(
             &mut self.device,
             &ReviewProposal {
+                board_pin: None,
                 view: None,
                 project_id: self.id,
                 proposal: page.proposals[index].id,
@@ -357,6 +358,7 @@ fn proposals_keep_keys_anchors_and_order_and_can_be_left() {
     ok::<call::PlanLeave>(
         &mut b.device,
         &ReviewProposal {
+            board_pin: None,
             view: None,
             project_id: b.id,
             proposal: page.proposals[0].id,
@@ -916,6 +918,7 @@ fn taking_two_faces_with_the_same_export_name_keeps_both_views() {
         ok::<call::PlanTake>(
             &mut b.device,
             &ReviewProposal {
+                board_pin: None,
                 project_id: b.id,
                 proposal: page.proposals[0].id,
                 if_rev: page.rev,
@@ -940,4 +943,164 @@ fn token_file_save_wakes_the_look_strip() {
     b.wait(rev);
     fs::write(file, ":root{--ink:#111}").unwrap();
     assert_ne!(b.updated().rev, rev);
+}
+
+#[test]
+fn board_edits_share_the_plan_revision_and_pins_are_readable_without_a_proposal() {
+    let mut b = Bench::new();
+    let before = b.read();
+    assert!(!b.root.join(".tasktap/project/board").exists());
+    let out = stdout(cli(
+        &b.root,
+        &[
+            "pin",
+            "Keep the label",
+            "--at",
+            "Core",
+            "--says",
+            "Review the label",
+        ],
+    ));
+    let key = out.trim();
+    assert!(key.starts_with("pin/"));
+    let after = b.read();
+    assert_ne!(before.rev, after.rev);
+    assert_eq!(before.proposals, after.proposals);
+    let pin = after.board.iter().find(|i| i.key == key).unwrap();
+    assert_eq!(pin.part.as_deref(), Some("part/core"));
+    assert_eq!(pin.pin.as_ref().unwrap().agent.as_deref(), Some("external"));
+    let words = stdout(cli(&b.root, &["read", "--at", "part/core"]));
+    assert!(words.contains("Keep the label") && words.contains("board/pins/"));
+    let mut edit = EditBoard {
+        project_id: b.id,
+        if_rev: before.rev,
+        put: vec![],
+        remove: vec![key.into()],
+    };
+    assert_eq!(
+        b.device
+            .call::<call::BoardEdit>(&edit)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    edit.if_rev = after.rev;
+    let removed = ok::<call::BoardEdit>(&mut b.device, &edit);
+    assert!(!b.read().board.iter().any(|i| i.key == key));
+    edit.if_rev = removed.rev;
+    edit.put = vec![pin.clone()];
+    edit.remove.clear();
+    ok::<call::BoardEdit>(&mut b.device, &edit);
+    assert_eq!(b.read().board, after.board);
+    edit.if_rev = b.read().rev;
+    edit.remove = vec!["part/core".into()];
+    assert_eq!(
+        b.device
+            .call::<call::BoardEdit>(&edit)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Invalid
+    );
+}
+
+#[test]
+fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
+    let mut b = Bench::new();
+    let rev = b.read().rev;
+    let key = "pin/tea-sketch";
+    let sketch = BoardItem {
+        key: key.into(),
+        x: 612,
+        y: 318,
+        part: Some("part/core".into()),
+        pin: Some(BoardPin {
+            agent: None,
+            says: "The connection".into(),
+            body: PinBody::Drawing {
+                width: 180,
+                pad: ScratchPad {
+                    drawing: ProposalId::mint(),
+                    part: "part/core".into(),
+                    version: 0,
+                    caption: "The connection".into(),
+                    labels: vec![],
+                    colors: vec![],
+                    names: vec!["Review".into()],
+                    strokes: vec![ScratchStroke {
+                        color: 0,
+                        points: vec![(10, 10), (15, 20)],
+                    }],
+                },
+            },
+        }),
+    };
+    ok::<call::BoardEdit>(
+        &mut b.device,
+        &EditBoard {
+            project_id: b.id,
+            if_rev: rev,
+            put: vec![sketch.clone()],
+            remove: vec![],
+        },
+    );
+    fs::write(b.root.join("clean.svg"), "<svg><title>Review</title></svg>").unwrap();
+    stdout(cli(
+        &b.root,
+        &[
+            "show",
+            "clean.svg",
+            "--at",
+            "part/core",
+            "--says",
+            "Review the drawing",
+        ],
+    ));
+    let page = b.read();
+    ok::<call::PlanTake>(
+        &mut b.device,
+        &ReviewProposal {
+            project_id: b.id,
+            proposal: page.proposals[0].id,
+            if_rev: page.rev,
+            board_pin: Some(key.into()),
+            view: Some(DrawingView::Flow),
+        },
+    );
+    let after = b.read();
+    let agreed = after.board.iter().find(|i| i.key == key).unwrap();
+    assert_eq!(
+        (agreed.x, agreed.y, agreed.part.as_ref()),
+        (sketch.x, sketch.y, sketch.part.as_ref())
+    );
+    let pics = &item(&after, "part/core").element.pictures;
+    assert_eq!(pics.len(), 1);
+    assert_eq!(pics[0].view, Some(DrawingView::Flow));
+    assert_eq!(
+        agreed.pin.as_ref().unwrap().body,
+        PinBody::Picture {
+            file: pics[0].file.clone()
+        }
+    );
+    let mut card = after
+        .board
+        .iter()
+        .find(|i| i.key == "part/core")
+        .unwrap()
+        .clone();
+    card.x += 77;
+    ok::<call::BoardEdit>(
+        &mut b.device,
+        &EditBoard {
+            project_id: b.id,
+            if_rev: after.rev,
+            put: vec![card],
+            remove: vec![],
+        },
+    );
+    assert_eq!(
+        b.read().board.iter().find(|i| i.key == key).unwrap().x,
+        sketch.x + 77
+    );
 }

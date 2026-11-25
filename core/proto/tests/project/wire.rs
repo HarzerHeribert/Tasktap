@@ -182,11 +182,32 @@ pub fn calls(seen: &mut Vec<Name>) {
             agreement: Agreement::Unagreed,
         },
     ]);
+    let board = items
+        .iter()
+        .filter(|i| matches!(i.element.body, ElementBody::Purpose | ElementBody::Part))
+        .enumerate()
+        .map(|(n, i)| {
+            let index = n as i32 - 1;
+            let (x, y) = if index < 0 {
+                (0, -225)
+            } else {
+                ((index % 3) * 290, (index / 3) * 265)
+            };
+            BoardItem {
+                key: i.element.key.clone(),
+                x,
+                y,
+                part: None,
+                pin: None,
+            }
+        })
+        .collect();
     let page = PlanPage {
         project_id: project,
         rev: rev(9),
         next: None,
         items,
+        board,
         proposals: vec![proposal],
     };
     example::<call::PlanRead>(
@@ -196,6 +217,39 @@ pub fn calls(seen: &mut Vec<Name>) {
             cursor: None,
         },
         page,
+        seen,
+    );
+    example::<call::BoardEdit>(
+        EditBoard {
+            project_id: project,
+            if_rev: rev(9),
+            put: vec![],
+            remove: vec![],
+        },
+        Revision { rev: rev(9) },
+        seen,
+    );
+    example::<call::BoardPinAt>(
+        PinAt {
+            at: part.into(),
+            says: "Steep time".into(),
+            words: "Three minutes".into(),
+            file: None,
+            if_rev: rev(9),
+        },
+        "pin/steep".into(),
+        seen,
+    );
+    example::<call::BoardUploadFile>(
+        BoardUpload {
+            project_id: project,
+            id: id(15),
+            extension: "png".into(),
+            bytes: vec![1],
+            offset: 0,
+            last: false,
+        },
+        String::new(),
         seen,
     );
     let change = EditPlan {
@@ -229,6 +283,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         seen,
     );
     let review = ReviewProposal {
+        board_pin: None,
         view: None,
         project_id: project,
         proposal: id(15),

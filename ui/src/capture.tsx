@@ -1,3 +1,5 @@
+import { selectBoard, selectionBrief } from './workspace/board-selection.ts';
+import { planFor } from './workspace/plan-reader.ts';
 import { useSessionHint } from './session-hint.ts';
 import type { Dictation, DictationTarget, Route, Weight } from '../../core/proto/protocol.ts';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
@@ -53,7 +55,7 @@ function switchProject(id:string){
   void call('host.show',{surface:'workspace',at:'project:'+id}).catch(fail);
 }
 
-export type DrawIntent = Pick<typeof cap, 'draft' | 'current' | 'agent' | 'local' | 'weight'> & { question?: string; face?: { part: string; brief?: string } };
+export type DrawIntent = Pick<typeof cap, 'draft' | 'current' | 'agent' | 'local' | 'weight'> & { boardPin?:string; question?: string; face?: { part: string; brief?: string } };
 
 // “The picture panel”: Draw on the notch opens the pad in the window. Carry
 // the sentence and the agent chosen in this Composer, including on first open.
@@ -112,7 +114,7 @@ async function addProject(hooks: Hooks): Promise<string | undefined> {
   return folder(cap.dest);
 }
 
-async function send(e:Event,hooks:Hooks,session?:string){
+async function send(e:Event,hooks:Hooks,board?:{project:string;details:string},session?:string){
   e.preventDefault();
   const text=cap.draft.trim();
   if(!text) return;
@@ -126,7 +128,10 @@ async function send(e:Event,hooks:Hooks,session?:string){
     const named=namedProject(match);
     const to=dest === 'later' ? 'later' : folder(dest) ?? named ?? folder(usual);
     if(!(named && match?.confidence==='clear' && !match.brief)){
-      await call('thought.capture',{id,text,strokes:[],source:'typed',...(session?{session_id:session}:to && to!=='later'?{project_id:to}:{mode:'note'}),agent,weight,...local});
+      const target = session ? records.sessions.get(session)?.project_id : to;
+      const context = board?.project === target ? board : undefined;
+      await call('thought.capture',{id,text,...(context?{board_context:context.details}:{}),strokes:[],source:'typed',...(session?{session_id:session}:to && to!=='later'?{project_id:to}:{mode:'note'}),agent,weight,...local});
+      if(context)selectBoard(context.project,[]);
       cap.sent={id,to:to??'later'};
     }
     if(named && (!dest || match?.confidence==='clear' && !match.brief)) switchProject(named);
@@ -326,6 +331,8 @@ export function Capture({ raised = false, asks = false, weights = false, line, .
     }
   });
   const w=where(),later=w==='later',session=undefined;
+  const board = line && !later ? selectionBrief(planFor(w).page) : undefined;
+  const context=board?{project:w,details:board.details}:undefined;
   const chip={name:later?'For later':projectName(w),mark:(later?'later':'folder') as Icon};
   const has=!!cap.draft.trim(),busy=!has&&cap.sending>0;
   const d=mine(),service=voiced(),hearing=here()&&(talk.asking||d?.phase==='recording'||d?.phase==='transcribing'),said=hearing&&!raised&&!cap.draft;
@@ -411,7 +418,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, .
   }, []);
   return (
     <form class={`capture${raised ? ' raised' : ''}${cap.draft ? ' has' : ''}`} aria-busy={cap.sending > 0} data-keys
-      onSubmit={(e) => void send(e,hooks)}
+      onSubmit={(e) => void send(e,hooks,context)}
       onKeyDown={(e) => {
         if (hit(AGENT_KEY, e) && !chosen(session).fixed && !hearing) {
           // Who runs it, from anywhere in the Composer (the agent control's key).
@@ -423,6 +430,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, .
           openWeights(!cap.weights);
         }
       }}>
+      {board&&<button type="button" class="btn board-task-chip" title="Remove board selection from task" onClick={()=>selectBoard(w,[])}>{board.label} <span aria-hidden="true">×</span></button>}
       <div class="cap" onPointerDown={(e) => e.target === e.currentTarget && (e.preventDefault(), focus('#capture-input'))}>
         {!raised && (hearing && d?.phase === 'recording' ? <Level size={28} l={d.level / 100} /> : <Brand size={28} live={cap.sending > 0} />)}
         <textarea id="capture-input" ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" placeholder={said ? hears(d) : line ?? invite.line} data-lines={said || line ? undefined : ''}
@@ -445,7 +453,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, .
             // Return sends, once however long it is held, and Shift-Return starts a new line; or, as the person set it
             // (`return_sends`), Return starts a new line and Command-Return sends (Control-Return off the Mac).
             const sends = e.key === 'Enter' && !e.isComposing && (pref('return_sends') ? !e.shiftKey : e.metaKey || e.ctrlKey);
-            if (sends) e.repeat ? e.preventDefault() : void send(e, hooks);
+            if (sends) e.repeat ? e.preventDefault() : void send(e, hooks, context);
             else if (hit('⌘K', e)) {
               // The list, from the field: where it goes, chosen without the pointer.
               e.preventDefault();
@@ -484,7 +492,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, .
           </div>
         )}
       </div>
-      {related && <button class="btn" type="button" onClick={e=>void send(e,hooks,related.id)}>Send to {related.name ?? sessionName(related.id)}</button>}
+      {related && <button class="btn" type="button" onClick={e=>void send(e,hooks,context,related.id)}>Send to {related.name ?? sessionName(related.id)}</button>}
       {talk.said && (talk.said !== 'service' || !hooks.speech) &&
         <p role="alert">{talk.said === 'service' ? needs() : talk.said}</p>}
       {cap.refused && <p role="alert">{cap.refused}</p>}

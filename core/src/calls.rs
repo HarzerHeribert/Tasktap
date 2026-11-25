@@ -142,6 +142,11 @@ fn handler(name: Name) -> Option<Handler> {
             |cx, args| now::<call::ProjectClose>(cx, args, terminal::close_project)
         }
         Name::PlanFolder => |cx, args| now::<call::PlanFolder>(cx, args, crate::plan::folder),
+        Name::BoardEdit => |cx, args| later::<call::BoardEdit>(cx, args, crate::plan::edit_board),
+        Name::BoardPinAt => |cx, args| later::<call::BoardPinAt>(cx, args, crate::plan::pin_at),
+        Name::BoardUploadFile => {
+            |cx, args| now::<call::BoardUploadFile>(cx, args, crate::plan::upload_board_file)
+        }
         Name::PlanRead => |cx, args| later::<call::PlanRead>(cx, args, crate::plan::read),
         Name::PlanChange => |cx, args| later::<call::PlanChange>(cx, args, crate::plan::change),
         Name::PlanPropose => |cx, args| later::<call::PlanPropose>(cx, args, crate::plan::propose),

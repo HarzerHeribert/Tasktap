@@ -241,7 +241,7 @@ export function Picture({
   rev,
   review = false,
   snapshot,
-  proposal, agent, inPad,
+  proposal, agent, inPad, boardPin,
 }: {
   project: string;
   at: string;
@@ -252,6 +252,7 @@ export function Picture({
   proposal?: string | null;
   agent?: string;
   inPad?: boolean;
+  boardPin?: string;
 }) {
   const { asset, error, readyAt } = useAsset(project, picture, rev, snapshot);
   const [failure, say] = useState(''),
@@ -454,7 +455,7 @@ export function Picture({
               onClick={() =>
                 run(() =>
                   pending
-                    ? call('plan.take', { project_id: project, proposal: pending.id, if_rev: page.rev, ...(classify ? {view} : {}) })
+                    ? call('plan.take', { project_id: project, proposal: pending.id, if_rev: page.rev, board_pin:boardPin, ...(classify ? {view} : {}) })
                     : call('plan.agree', { project_id: project, at, if_rev: page.rev }),
                 )
               }

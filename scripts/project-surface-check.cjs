@@ -89,12 +89,12 @@ async function planService(temp, programs, environment = process.env, executable
 
 async function main() {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-project-surface-'));
-  const projectRoot = path.join(temp, 'Tasktap');
+  const projectRoot = path.join(temp, 'Tea card');
   const folder = path.join(projectRoot, '.tasktap/project');
   fs.cpSync(path.join(root, '.tasktap/project'), folder, { recursive: true });
   const records = scene('busy'), id = records.ids.projects.cuegrid;
   const project = records.projects.find((p) => p.id === id);
-  project.name = 'Tasktap'; project.folder = projectRoot;
+  project.name = 'Tea card'; project.folder = projectRoot;
   records.pick = temp + '/Folder';
   const core = await planService(temp);
   fs.mkdirSync(records.pick);
@@ -137,8 +137,8 @@ async function main() {
     await resting.locator('.project-composer').getByRole('button', {name:'Draw', exact:true}).click();
     await resting.getByLabel('Scratch pad').waitFor();
     await resting.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
-    assert.match(await resting.locator('.project-composer #dest-chip').innerText(), /Tasktap/);
-    assert.equal(await resting.locator('[data-element^="open/"]').count(), 5);
+    assert.equal((await resting.locator('.project-composer #dest-chip').innerText()).trim(), 'Tea card');
+    assert.equal(await resting.locator('[data-board-key]').count(), 8);
     const page = await openPage();
     const output = process.argv.indexOf('--pictures');
     const picture = async (name, surface = page) => {
@@ -162,11 +162,11 @@ async function main() {
     const projectTab = page.getByRole('tab', { name: 'Project', exact: true });
     assert.equal(await page.locator('.tab').first().getAttribute('data-id'), 'project');
     await pressed('u');
-    await page.getByRole('region', { name: 'Parts', exact: true }).waitFor();
+    await page.getByRole('region', { name: 'Project board', exact: true }).waitFor();
     const purpose = fs.readFileSync(path.join(folder, 'purpose.md'), 'utf8').split('\n\n')[1].trim();
     await page.getByText(purpose, { exact: true }).waitFor();
     assert.equal(await page.locator('[data-part]').count(), 7);
-    assert.equal(await page.locator('[data-element^="open/"]').count(), 5);
+    assert.equal(await page.locator('[data-board-key]').count(), 8);
     await pressed('u');
     await page.waitForFunction(() => document.activeElement?.closest('.xterm'));
     const purposeFile = path.join(folder, 'purpose.md'), originalPurpose = fs.readFileSync(purposeFile, 'utf8');
@@ -179,11 +179,11 @@ async function main() {
     await page.getByText(purpose, { exact: true }).waitFor();
     await picture('project', resting);
     await resting.context().close();
-    await page.locator('[data-part="part/core"]').click();
+    await page.locator('[data-part="part/core"]').dblclick();
     await button('Packages').click();
     await page.getByText(/Four workers can start the first wave/).first().waitFor();
     await button('‹ Project').click();
-    await page.locator('[data-part="part/project-surface"]').click();
+    await page.locator('[data-part="part/project-surface"]').dblclick();
     const proposal = page.locator('.plan-proposal');
     assert.equal(await proposal.evaluate((el) => getComputedStyle(el).borderTopStyle), 'dashed');
     assert.match(await proposal.innerText(), /Codex/);
@@ -207,7 +207,7 @@ async function main() {
     await page.locator('.face-caption').first().waitFor();
     for (const tab of await page.locator('.plan-views button').all()) await tab.click();
     await button('‹ Project').click();
-    await page.locator('[data-element="purpose"] .plan-line').click();
+    await page.locator('[data-element="purpose"] .board-card').click();
     await button('Change').click();
     await page.getByLabel('Sentence', { exact: true }).fill('A plan edited in the Project tab.');
     fs.writeFileSync(purposeFile, originalPurpose.replace(purpose, 'A newer sentence from another editor.'));
@@ -220,20 +220,26 @@ async function main() {
     assert.match(fs.readFileSync(path.join(folder, 'purpose.md'), 'utf8'), /edited in the Project tab/);
     await button('Go back').click();
     await page.getByText('A newer sentence from another editor.', { exact: true }).waitFor();
-    await page.locator('[data-element="purpose"] .plan-line').press('Enter');
+    await page.locator('[data-element="purpose"] .board-card').press('Enter');
     await button('Try').click();
     await page.getByLabel('Sentence', { exact: true }).fill('A draft for discussion.');
     await button('Propose draft').click();
+    await page.locator('[data-element="purpose"] .board-card').click();
+    await button('Project details').click();
     await page.locator('.plan-proposal').getByText('A draft for discussion.').waitFor();
     assert.ok(fs.readFileSync(purposeFile, 'utf8').includes('A newer sentence from another editor.'));
     await page.locator('.plan-proposal .proposal-entry').press('Enter');
     await button('Leave').click();
+    await button('‹ Project').click();
     for (const [power, label, action] of [['Point','Question or mark','Pin'], ['Decide','Decision','Save']]) {
-      await page.locator('[data-element="purpose"] .plan-line').evaluate((el) => { if (el.getAttribute('aria-expanded') === 'false') el.click(); });
+      await page.locator('[data-element="purpose"] .board-card').click();
       await button(power).click();
       await page.getByLabel(label, { exact: true }).fill(power + ' from the page.');
       await button(action).click();
+      await page.locator('[data-element="purpose"] .board-card').click();
+      await button('Project details').click();
       await page.getByText(power + ' from the page.', { exact: true }).first().waitFor();
+      await button('‹ Project').click();
     }
 
     // Drag Project onto its terminal. An external file write must reach the
@@ -248,7 +254,7 @@ async function main() {
     await page.evaluate(() => window.__fake.emit({ do: 'where', front: false, window: 'workspace' }));
     fs.appendFileSync(path.join(folder, 'parts.md'), '\n## Delivery\nKey: part/delivery\n\nDelivery publishes the result.\n');
     await page.locator('[data-part="part/delivery"]').waitFor();
-    assert.equal(await page.locator('[data-part="part/delivery"]').evaluate((el) => getComputedStyle(el).animationName), 'plan-shimmer');
+    assert.equal(await page.locator('[data-part="part/delivery"] .board-copy').evaluate((el) => getComputedStyle(el).animationName), 'plan-shimmer');
     assert.equal(await page.locator('.rail').evaluate((el) => getComputedStyle(el).animationPlayState), 'paused');
     assert.ok(await focused(), 'file change kept the terminal keyboard');
     await projectTab.hover();

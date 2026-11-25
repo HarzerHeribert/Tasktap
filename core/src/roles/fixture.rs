@@ -21,7 +21,8 @@
 //! | `report:JSON` | submits a package report for this worker |
 //! | `ask:PROMPT` | asks through a hook that waits, and prints `answer:` and what it printed |
 //! | `wait` | reads a line of standard input and prints `read:` and the line |
-//! | `point:PLACE:SENTENCE` | points from the current task |
+//! | `pin:PLACE:WORDS` | pins the words through the project CLI and prints the resulting key |
+//! | `point:PLACE:SENTENCE` | points from the current task; `last-pin` uses its last returned key |
 //! | `sleep:MS` | sleeps |
 //! | `nohup` | ignores hang-up from then on |
 //! | `detach:MS` | prints `detaching`, lets go of its terminal (its standard input, output and error become the null device) and sleeps; Mac and Linux |
@@ -56,7 +57,7 @@ pub const REAL: &str = "TASKTAP_FIXTURE_AGENT";
 /// Set by a test: a shim takes pipes for a terminal a person types in.
 pub const TTY: &str = "TASKTAP_FIXTURE_TTY";
 
-const STEPS: [&str; 19] = [
+const STEPS: [&str; 20] = [
     "print",
     "event",
     "ask",
@@ -73,6 +74,7 @@ const STEPS: [&str; 19] = [
     "env",
     "emit",
     "raw",
+    "pin",
     "point",
     "plan-hook",
     "report",
@@ -121,6 +123,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     {
         steps.push(details.to_owned());
     }
+    let mut last_pin = String::new();
     let mut input = io::stdin().lock();
     let scripted = !steps.is_empty();
     let mut steps = std::collections::VecDeque::from(steps);
@@ -159,13 +162,34 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                     Err(e) => println!("not written:{e}"),
                 }
             }
+            "pin" => {
+                let (at, words) = rest.split_once(':').expect("pin:place:words");
+                let output = std::process::Command::new(
+                    hook.as_ref()
+                        .expect("pin needs the fixture hook executable"),
+                )
+                .args(["project", "pin", words, "--at", at, "--says", words])
+                .output()
+                .unwrap();
+                assert!(
+                    output.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                last_pin = String::from_utf8(output.stdout).unwrap().trim().to_owned();
+                println!("{last_pin}");
+            }
             "point" => {
                 let (place, says) = rest.split_once(':').expect("point:place:sentence");
                 let mut client = super::session("fixture-agent", vec![])
                     .unwrap_or_else(|e| panic!("fixture session: {}", e.1));
                 client
                     .call::<tasktap_proto::call::ProjectPoint>(&tasktap_proto::ProjectPointer {
-                        place: place.into(),
+                        place: if place == "last-pin" {
+                            last_pin.clone()
+                        } else {
+                            place.into()
+                        },
                         says: says.into(),
                     })
                     .unwrap()

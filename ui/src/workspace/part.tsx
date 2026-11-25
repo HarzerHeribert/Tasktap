@@ -4,6 +4,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { ElementBody, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
 import { Pictures } from './picture.tsx';
+import { BoardPinView } from './board-pin.tsx';
 import { Packages } from './packages.tsx';
 import { RegistryRows, type CodeRegistry } from './registry.tsx';
 
@@ -64,6 +65,7 @@ export function Part({ initialPackage, part, page, registry, back, row, proposal
       {applicable.map(proposal)}
       </div>
     </section>}
+    {page.board?.some(i=>i.part===part.key&&i.pin?.body.kind!=='line') && <section class="part-pins" aria-label="Pins"><h2>Pinned here</h2><div>{page.board.filter(i=>i.part===part.key&&i.pin&&i.pin.body.kind!=='line').map(i=><div key={i.key} class="part-pin"><BoardPinView item={i} page={page}/></div>)}</div></section>}
     {pins(part.key)}
     <RegistryRows part={part} page={page} registry={registry} />
   </>;

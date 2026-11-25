@@ -37,6 +37,12 @@ fn author(cx: &mut Cx) -> Result<ProposalAuthor, Error> {
 }
 fn pointer_place(plan: &Plan, place: &str) -> Result<String, Error> {
     let place = place.trim();
+    if place.starts_with("pin/") || place.starts_with("board/") {
+        return Ok(plan
+            .board_place(place.strip_prefix("board/").unwrap_or(place))?
+            .key
+            .clone());
+    }
     if matches!(
         place,
         "pad"
@@ -296,7 +302,7 @@ pub(crate) fn take(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
                 .iter()
                 .find(|x| x.id == args.proposal)
                 .ok_or_else(|| Error::new(Code::Gone, "The proposal is gone."))?;
-            p.take(proposal, args.view)
+            p.take(proposal, args.view, args.board_pin.as_deref())
         },
         revision,
     )
@@ -646,4 +652,46 @@ pub(super) fn question_row(
         create: None,
         answers: None,
     })
+}
+
+pub(crate) fn edit_board(cx: &mut Cx, args: EditBoard) -> Option<Control> {
+    write::<call::BoardEdit, _>(
+        cx,
+        Some(args.project_id),
+        Some(args.if_rev),
+        move |p| p.edit_board(args.put, args.remove),
+        revision,
+    )
+}
+pub(crate) fn pin_at(cx: &mut Cx, args: PinAt) -> Option<Control> {
+    let who = author(cx);
+    write::<call::BoardPinAt, _>(
+        cx,
+        None,
+        Some(args.if_rev),
+        move |p| p.pin_at(args, who?),
+        |key, _| key,
+    )
+}
+// Images travel in bounded frames. Only the completed image enters the project.
+pub(crate) fn upload_board_file(cx: &mut Cx, args: BoardUpload) -> Result<String, Error> {
+    use std::io::Write;
+    let project = project(cx, Some(args.project_id))?;
+    let directory = cx.core.terminals.data().join("board-uploads");
+    fs::create_dir_all(&directory).map_err(files::write_err)?;
+    let path = directory.join(format!("{}-{}", project.id.uuid(), args.id.uuid()));
+    let mut options = fs::OpenOptions::new();
+    options.append(true).create_new(args.offset == 0);
+    let mut file = options.open(&path).map_err(files::write_err)?;
+    if file.metadata().map_err(files::read_err)?.len() != u64::from(args.offset) {
+        return Err(conflict());
+    }
+    file.write_all(&args.bytes).map_err(files::write_err)?;
+    if !args.last {
+        return Ok(String::new());
+    }
+    drop(file);
+    let result = board::keep_image(Path::new(&project.folder), &path, &args.extension);
+    let _ = fs::remove_file(path);
+    result
 }

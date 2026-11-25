@@ -323,6 +323,12 @@ register?: Register | null, } | { token: Secret, };
  */
 export type BehaviourSettings = { unclear: TaskLevel, send_off: SendOff, departure: Departure, sentences: Array<BriefSentence>, };
 
+export type BoardItem = { key: string, x: number, y: number, part: string | null, pin: BoardPin | null, };
+
+export type BoardPin = { says: string, agent: string | null, body: PinBody, };
+
+export type BoardUpload = { project_id: ProjectId, id: ProposalId, extension: string, offset: number, bytes: Array<number>, last: boolean, };
+
 export type BriefSentence = { text: string, enabled: boolean, };
 
 export type BuildPackage = { project_id: ProjectId, package: string, agent: string,
@@ -354,7 +360,11 @@ why: string, };
  * `thought.capture`. A project or session given here is the person's own
  * pick, which routes the thought without asking the router.
  */
-export type Capture = { id: ThoughtId, text: string, strokes: Array<Array<[number, number]>>, source: Source, mode?: Mode | null, project_id?: ProjectId | null,
+export type Capture = {
+/**
+ * Words and paths explicitly selected in the project Composer.
+ */
+board_context?: string, id: ThoughtId, text: string, strokes: Array<Array<[number, number]>>, source: Source, mode?: Mode | null, project_id?: ProjectId | null,
 /**
  * A project Tasktap knows that is not open, picked by the person: it
  * opens when the thought starts there, not before.
@@ -739,6 +749,8 @@ export type DrawPicture = { project_id: ProjectId, if_rev: Rev, drawing: Proposa
 svg: string, };
 
 export type DrawingView = "flow" | "states" | "looks";
+
+export type EditBoard = { project_id: ProjectId, if_rev: Rev, put: Array<BoardItem>, remove: Array<string>, };
 
 export type EditPad = { project_id: ProjectId, set?: ScratchPad | null, };
 
@@ -1498,6 +1510,10 @@ export type Phase = "captured" | "routed" | "working" | "done" | "failed";
  */
 export type PicturePanel = { shown: PlacedPicture, waiting: Array<ProposalId>, };
 
+export type PinAt = { at: string, says: string, words: string, file: string | null, if_rev: Rev, };
+
+export type PinBody = { "kind": "note", words: string, } | { "kind": "picture", file: string, } | { "kind": "drawing", pad: ScratchPad, width: number, } | { "kind": "line", from: string, to: string, };
+
 /**
  * Where a thought goes: a new run in a project, or a follow-up to a session.
  */
@@ -1601,7 +1617,7 @@ export type PlanItem = { element: PlanElement, agreement: Agreement, };
  */
 export type PlanMark = { at: string, text: string, };
 
-export type PlanPage = { project_id: ProjectId, rev: Rev, items: Array<PlanItem>, proposals: Array<PlanProposal>, next: string | null, };
+export type PlanPage = { project_id: ProjectId, rev: Rev, items: Array<PlanItem>, proposals: Array<PlanProposal>, board?: Array<BoardItem>, next: string | null, };
 
 /**
  * A file path relative to the project root and the sentence in the plan.
@@ -1902,7 +1918,7 @@ export type Rev = number;
 
 export type ReviewPackage = { check: FreshEyes, worker: string, reviewer: string, };
 
-export type ReviewProposal = { view?: DrawingView, project_id: ProjectId, proposal: ProposalId,
+export type ReviewProposal = { board_pin?: string, view?: DrawingView, project_id: ProjectId, proposal: ProposalId,
 /**
  * Take seals exactly the revision the person saw.
  */
@@ -2466,6 +2482,9 @@ export type Calls = {
   "plan.folder": { args: Empty; result: string; access: "session" };
   "session.plan_hook": { args: PlanHook; result: PlanHookAnswer; access: "session" };
   "plan.read": { args: ReadPlan; result: PlanPage; access: "either" };
+  "plan.board_edit": { args: EditBoard; result: Revision; access: "device" };
+  "plan.pin": { args: PinAt; result: string; access: "session" };
+  "plan.board_upload": { args: BoardUpload; result: string; access: "device" };
   "plan.change": { args: EditPlan; result: Revision; access: "device" };
   "plan.propose": { args: EditPlan; result: ProposalId; access: "either" };
   "plan.draft": { args: ProposeDraft; result: Revision; access: "device" };

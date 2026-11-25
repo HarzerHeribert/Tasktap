@@ -51,17 +51,18 @@ function workerUsedTool(home, worktrees) {
 
 // Expose the byte connection only to the workspace document. A shown picture
 // and any frame it contains have no device connection.
-async function connectPage(page, core, url) {
+async function connectPage(page, core, url, query = '') {
+  const address = url + '/workspace.html' + query;
   const socket = net.createConnection(core.address);
   await once(socket, 'connect');
   await page.exposeBinding('windowWire', ({ frame }, bytes) => {
     assert.equal(frame, page.mainFrame());
-    assert.equal(frame.url(), url + '/workspace.html');
+    assert.equal(frame.url(), address);
     socket.write(Buffer.from(bytes));
   });
   await page.exposeBinding('windowReady', ({ frame }) => {
     assert.equal(frame, page.mainFrame());
-    assert.equal(frame.url(), url + '/workspace.html');
+    assert.equal(frame.url(), address);
     const payload = Buffer.from(JSON.stringify({ ...core.hello, role: 'page', abilities: [] }));
     const header = Buffer.alloc(5);
     header.writeUInt32LE(payload.length + 1);
@@ -94,7 +95,7 @@ async function connectPage(page, core, url) {
     };
   });
   page.once('close', () => socket.destroy());
-  await page.goto(url + '/workspace.html');
+  await page.goto(address);
 }
 
 // Both the fresh clone and its isolated worker can have a terminal trust prompt.
@@ -110,7 +111,7 @@ async function acceptClaudeFolder(page) {
 async function record() {
   const temporaryRoot = hosted && process.platform === 'darwin' ? '/private/tmp' : os.tmpdir();
   const temp = fs.realpathSync(fs.mkdtempSync(path.join(temporaryRoot, 'tasktap-loop-')));
-  const home = path.join(temp, 'home'), project = path.join(temp, 'Tasktap');
+  const home = path.join(temp, 'home'), project = path.join(temp, 'Tea card');
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
   fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
   fs.mkdirSync(out, { recursive: true });

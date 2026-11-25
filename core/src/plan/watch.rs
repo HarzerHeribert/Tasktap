@@ -393,7 +393,9 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
         index = pos.parse().map_err(|_| conflict())?;
     }
     let items = plan.items();
-    let total = items.len() + plan.proposals.len();
+    let end_proposals = items.len() + plan.proposals.len();
+    let board: Vec<_> = plan.board.items.values().collect();
+    let total = end_proposals + board.len();
     if index > total {
         return Err(conflict());
     }
@@ -402,12 +404,15 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
         rev: plan.rev,
         items: vec![],
         proposals: vec![],
+        board: vec![],
         next: None,
     };
     let mut bytes = 256;
     for i in index..total {
         let size = if i < items.len() {
             json_len(&items[i])
+        } else if i >= end_proposals {
+            json_len(board[i - end_proposals])
         } else {
             json_len(&plan.proposals[i - items.len()])
         };
@@ -421,6 +426,8 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
         bytes += size + 1;
         if i < items.len() {
             page.items.push(items[i].clone());
+        } else if i >= end_proposals {
+            page.board.push(board[i - end_proposals].clone());
         } else {
             page.proposals.push(plan.proposals[i - items.len()].clone());
         }

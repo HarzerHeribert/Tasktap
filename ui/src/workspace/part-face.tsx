@@ -24,7 +24,8 @@ export function pictureView(pic: PlanPicture, kind: PlanElement['body']['kind'])
   return pic.view ?? (kind === 'state' ? 'states' : kind === 'look' ||
     (kind === 'part' && !pic.file.toLowerCase().endsWith('.svg')) ? 'looks' : 'flow');
 }
-export function facesFor(part: PlanElement, page: PlanPage) {
+export function facesFor(part: PlanElement, page: PlanPage, all = false) {
+  const gallery = new Map<string, {picture:PlanPicture; view:DrawingView}>();
   const faces = new Map<'looks' | 'works', { picture: PlanPicture; view: DrawingView }>();
   // A picture explicitly kept on the part takes precedence over a step illustration.
   const sources = page.items.filter(i => i.agreement === 'agreed' && ['step', 'state', 'look'].includes(i.element.body.kind)
@@ -35,8 +36,11 @@ export function facesFor(part: PlanElement, page: PlanPage) {
     if (scratchPicture(picture) || !/\.(svg|png|webp|jpe?g|gif|html?)$/i.test(picture.file)) continue;
     const view = pictureView(picture, element.body.kind);
     faces.set(view === 'looks' ? 'looks' : 'works', {picture, view});
+    if(all)gallery.set(picture.file,{picture,view});
   }
-  return [faces.get('looks'), faces.get('works')].filter(f => f !== undefined);
+  const cover=[faces.get('looks'), faces.get('works')].filter(f => f !== undefined);
+  for (const face of cover) gallery.delete(face.picture.file);
+  return all ? [...cover,...gallery.values()] : cover;
 }
 export async function askForDrawing(part: PlanElement, page: PlanPage) {
   const registry = await readRegistry(page.project_id, () => true);
@@ -54,10 +58,10 @@ export async function askForDrawing(part: PlanElement, page: PlanPage) {
   openPad(page.project_id, {...cap, face: {part: part.key, brief}});
 }
 
-export function PartFace({ part, page, card = false }: { part: PlanElement; page: PlanPage; card?: boolean }) {
-  const faces = facesFor(part, page);
+export function PartFace({ part, page, card = false, index = 0 }: { part: PlanElement; page: PlanPage; card?: boolean; index?: number }) {
+  const faces = facesFor(part, page, card && index > 0);
   if (!faces.length) return null;
-  return <div class="part-faces">{(card ? faces.slice(0, 1) : faces).map(({picture, view}) =>
+  return <div class="part-faces">{(card ? [faces[index % faces.length]!] : faces).map(({picture, view}) =>
     <div key={picture.file} class="part-face" data-view={view}>
       <FacePicture project={page.project_id} picture={picture} rev={page.rev}/>
       {!card && <div class="face-caption"><strong>{viewNames[view]}</strong><span>{picture.sentence}</span></div>}

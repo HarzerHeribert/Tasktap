@@ -112,6 +112,9 @@ table! {
     PlanFolder "plan.folder" Session (Empty) -> String;
     SessionPlanHook "session.plan_hook" Session (PlanHook) -> PlanHookAnswer;
     PlanRead "plan.read" Either (ReadPlan) -> PlanPage;
+    BoardEdit "plan.board_edit" Device (EditBoard) -> Revision;
+    BoardPinAt "plan.pin" Session (PinAt) -> String;
+    BoardUploadFile "plan.board_upload" Device (BoardUpload) -> String;
     PlanChange "plan.change" Device (EditPlan) -> Revision;
     PlanPropose "plan.propose" Either (EditPlan) -> crate::ProposalId;
     PlanDraft "plan.draft" Device (ProposeDraft) -> Revision;

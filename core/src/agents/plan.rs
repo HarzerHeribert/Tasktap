@@ -34,6 +34,8 @@ fn paths(tool: &str, input: &Value) -> Vec<String> {
                 .as_str()
                 .or_else(|| input["command"].as_str())
                 .or_else(|| input["patchText"].as_str())
+                .or_else(|| input["patch"].as_str())
+                .or_else(|| input["input"].as_str())
                 .unwrap_or("");
             patch_paths(patch)
         }
@@ -45,7 +47,8 @@ fn paths(tool: &str, input: &Value) -> Vec<String> {
             shell::paths(command)
         }
         "write" | "edit" | "multiedit" | "notebookedit" | "write_file" | "create" | "replace"
-        | "strreplace" | "delete" | "delete_file" | "edit_notebook" => [
+        | "edit_file" | "create_file" | "str_replace_editor" | "strreplace" | "delete"
+        | "delete_file" | "edit_notebook" => [
             "file_path",
             "filePath",
             "path",

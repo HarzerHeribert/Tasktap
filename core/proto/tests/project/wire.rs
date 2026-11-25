@@ -347,6 +347,44 @@ pub fn calls(seen: &mut Vec<Name>) {
         registry,
         seen,
     );
+    example::<call::RegistryMap>(
+        MapCode {
+            project_id: Some(project),
+            code: code.clone(),
+            at: part.into(),
+        },
+        (),
+        seen,
+    );
+    example::<call::RegistryShow>(
+        ShowCode {
+            project_id: project,
+            code: code.clone(),
+        },
+        CodeExcerpt {
+            first_line: 1,
+            text: "export function Sidebar() {}".into(),
+        },
+        seen,
+    );
+    example::<call::RegistryWatch>(
+        WatchCode {
+            project_id: project,
+            since: None,
+        },
+        "1".into(),
+        seen,
+    );
+    example::<call::RegistrySuggest>(Empty {}, None, seen);
+    example::<call::RegistryReconcile>(
+        ReconcileCode {
+            project_id: project,
+            at: part.into(),
+            if_rev: rev(1),
+        },
+        Some(id(6)),
+        seen,
+    );
     example::<call::HelperDraft>(
         Ref { id: project },
         Some(DraftProject {

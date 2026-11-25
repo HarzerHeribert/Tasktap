@@ -16,7 +16,7 @@ pub(super) fn write_err(e: impl std::fmt::Display) -> Error {
 
 // A plan file can name a project file. No file it names can take an operation
 // through a link outside the project (including a link in a parent directory).
-pub(super) fn path(root: &Path, rel: &str) -> Result<PathBuf, Error> {
+pub(crate) fn path(root: &Path, rel: &str) -> Result<PathBuf, Error> {
     if rel.is_empty()
         || rel.contains(['\\', '\0'])
         || rel
@@ -53,7 +53,7 @@ pub(super) fn optional(path: &Path) -> Result<Option<String>, Error> {
     }
 }
 
-pub(super) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     let parent = path.parent().ok_or_else(|| write_err("missing folder"))?;
     fs::create_dir_all(parent).map_err(write_err)?;
     let tmp = parent.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid()));
@@ -75,7 +75,7 @@ pub(super) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
 /// A Take can touch a Markdown file, a seal and a proposal. On a failed
 /// write, restore the files already changed, provided the editor has not
 /// changed them again in the meantime.
-pub(super) struct Replacement {
+pub(crate) struct Replacement {
     pub path: PathBuf,
     pub before: Option<String>,
     pub after: Option<String>,
@@ -94,7 +94,7 @@ impl Replacement {
         }
     }
 }
-pub(super) fn commit(edits: &[Replacement]) -> Result<(), Error> {
+pub(crate) fn commit(edits: &[Replacement]) -> Result<(), Error> {
     for (i, edit) in edits.iter().enumerate() {
         if let Err(e) = edit.replace(&edit.before, &edit.after) {
             for prev in edits[..i].iter().rev() {

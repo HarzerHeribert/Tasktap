@@ -109,7 +109,7 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
             .ok_or_else(|| Fail(USAGE, format!("no agent is called {agent}")))?;
         // Its agent writes the payload and closes the pipe; one that does
         // not is bounded like everything else.
-        let bound = Bound::new(UNREACHABLE.into());
+        let mut bound = Some(Bound::new(UNREACHABLE.into()));
         let mut payload = Vec::new();
         let read = io::stdin().take(MAX_PAYLOAD + 1).read_to_end(&mut payload);
         let malformed = |why: String| Fail(MALFORMED, format!("{} hook: {why}", agent.id()));
@@ -131,6 +131,27 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
                 .call::<call::SessionPlanHook>(&boundary.hook)
                 .ok()
                 .and_then(Result::ok);
+            let mut answer = answer;
+            if boundary.hook == tasktap_proto::PlanHook::Stop
+                && let Some(reason) = answer.as_mut().and_then(|a| a.refuse.as_mut())
+                && reason.starts_with("Changed code has no part yet:")
+            {
+                // A model may take longer than the core connection deadline.
+                drop(bound.take());
+                if let Ok(Ok(Some(hints))) =
+                    client.call::<call::RegistrySuggest>(&tasktap_proto::Empty {})
+                {
+                    let mut lines = reason.lines().map(str::to_owned).collect::<Vec<_>>();
+                    for hint in hints {
+                        if let tasktap_proto::CodePiece::File { path } = hint.code
+                            && let Some(line) = lines.iter_mut().find(|l| **l == path)
+                        {
+                            line.push_str(&format!(" (likely {})", hint.part));
+                        }
+                    }
+                    *reason = lines.join("\n");
+                }
+            }
             if let Some(answer) = answer
                 && let Some(output) = boundary.output(agent.id(), &answer)
             {

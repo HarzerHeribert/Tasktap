@@ -1,7 +1,7 @@
 //! “The project's folder” and “Plan and page”. The disk snapshot is shared
 //! by the command and service. Only the authenticated device handlers seal it.
 mod agreement;
-mod files;
+pub(crate) mod files;
 mod service;
 pub(crate) mod watch;
 pub(crate) use agreement::file_digest;
@@ -379,6 +379,9 @@ impl Plan {
             .iter()
             .flat_map(|d| &d.blocks)
             .find(|b| b.element.key == key);
+        if let Some(code) = crate::registry::seal(&self.root, &key, block.is_none())? {
+            writes.push(code);
+        }
         if let Some(block) = block {
             // Fingerprint the revision the person saw, even if an external
             // editor saves a picture between the revision check and rename.
@@ -454,6 +457,21 @@ impl Plan {
         }
         let mut seals = self.seals.clone();
         seals.insert(key.into(), self.hashes[key].clone());
+        if let Some(code) = crate::registry::seal(&self.root, key, false)? {
+            let path = self.document("agreements.json")?;
+            let before = files::optional(&path)?;
+            return files::commit(&[
+                code,
+                files::Replacement {
+                    path,
+                    before,
+                    after: Some(format!(
+                        "{}\n",
+                        serde_json::to_string_pretty(&seals).map_err(files::write_err)?
+                    )),
+                },
+            ]);
+        }
         self.json("agreements.json", &seals)
     }
     fn sync_settings(&self, set: &ProjectSettings) -> Result<(), Error> {

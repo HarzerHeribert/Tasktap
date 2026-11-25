@@ -6,7 +6,7 @@ use crate::{
     effects, questions,
 };
 
-fn project(cx: &mut Cx, named: Option<ProjectId>) -> Result<Project, Error> {
+pub(crate) fn project(cx: &mut Cx, named: Option<ProjectId>) -> Result<Project, Error> {
     let id = match cx.who {
         Caller::Session(t) => {
             let id = effects::read(cx.core, |tx| tx.terminal(t))?.and_then(|t| t.project_id);

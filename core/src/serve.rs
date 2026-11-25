@@ -80,6 +80,7 @@ pub struct Core {
     /// data folder (`Core::put_agents`).
     pub said: crate::agents::checks::ToKeep,
     pub terminals: crate::terminal::Terminals,
+    pub(crate) registry: crate::registry::Registry,
     pub plan_runs: crate::plan_runs::Runs,
     /// The agents adopted by shims, each with the connection it belongs to.
     pub shims: crate::shim::Shims,
@@ -129,6 +130,7 @@ impl Core {
                         .chain(&rows.del)
                     {
                         self.plan_runs.forget(*id);
+                        self.registry.forget(*id);
                     }
                 }
             }
@@ -141,6 +143,7 @@ impl Core {
     pub fn remove(&mut self, link: &Rc<Link>) {
         self.links.retain(|l| !Rc::ptr_eq(l, link));
         self.plans.left(link);
+        self.registry.left(link);
         crate::questions::left(self, link);
         crate::shim::left(self, link);
         crate::speech::left(self, link);
@@ -220,6 +223,7 @@ async fn serve(opts: Options) -> io::Result<()> {
             looks: opts.detect,
             said: Default::default(),
             terminals,
+            registry: Default::default(),
             plan_runs: Default::default(),
             shims: Default::default(),
             diffs: Default::default(),

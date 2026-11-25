@@ -1,0 +1,249 @@
+//! “The code registry”: drive a real core and its CLI through project and session calls.
+mod common;
+use common::{Agent, EXE, Scene};
+use std::{fs, path::Path, process::Command};
+use tasktap_proto::*;
+
+fn file(path: &str) -> CodePiece {
+    CodePiece::File { path: path.into() }
+}
+fn put(root: &Path, path: &str, body: &str) {
+    let path = root.join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, body).unwrap();
+}
+fn plan(root: &Path) {
+    put(
+        root,
+        ".tasktap/project/parts.md",
+        include_str!("../../.tasktap/project/parts.md"),
+    );
+}
+fn map(s: &mut Scene, code: CodePiece, at: &str) {
+    s.w.ok::<call::RegistryMap>(&MapCode {
+        project_id: Some(s.project),
+        code,
+        at: at.into(),
+    });
+}
+fn read(s: &mut Scene) -> RegistryPage {
+    s.w.ok::<call::RegistryRead>(&ReadRegistry {
+        project_id: s.project,
+        cursor: None,
+    })
+}
+fn hook(agent: &mut Agent, hook: PlanHook) -> PlanHookAnswer {
+    agent
+        .c
+        .call::<call::SessionPlanHook>(&hook)
+        .unwrap()
+        .unwrap()
+}
+fn pre(agent: &mut Agent, paths: &[&str]) {
+    assert!(
+        hook(
+            agent,
+            PlanHook::Tool {
+                cwd: None,
+                writes: paths.iter().map(|p| p.to_string()).collect()
+            }
+        )
+        .refuse
+        .is_none()
+    );
+}
+fn agree(s: &mut Scene, at: &str) {
+    let rev =
+        s.w.ok::<call::PlanRead>(&ReadPlan {
+            project_id: Some(s.project),
+            cursor: None,
+            since: None,
+        })
+        .rev;
+    s.w.ok::<call::PlanAgree>(&AgreeElement {
+        project_id: s.project,
+        at: at.into(),
+        if_rev: rev,
+    });
+}
+
+#[test]
+fn a_single_tool_across_three_parts_inherits_without_naming_and_outside_edits_remain_visible() {
+    let mut s = Scene::new("tt-registry");
+    let root = s.data.0.join("app");
+    plan(&root);
+    for path in ["core/src.rs", "ui/tab.tsx", "speech.py", "old.rs"] {
+        put(&root, path, "// original");
+    }
+    map(
+        &mut s,
+        CodePiece::Folder {
+            path: "core/".into(),
+        },
+        "Core",
+    );
+    map(
+        &mut s,
+        CodePiece::Folder { path: "ui/".into() },
+        "Workspace window",
+    );
+    map(&mut s, file("speech.py"), "Speech");
+    agree(&mut s, "part/speech");
+    let (_, session, mut agent) = s.launch("Edit three parts");
+    pre(
+        &mut agent,
+        &["core/new.rs", "ui/tab.tsx", "speech.py", "old.rs"],
+    );
+    for path in ["core/new.rs", "ui/tab.tsx", "speech.py"] {
+        put(&root, path, "// changed in session");
+    }
+    assert_eq!(hook(&mut agent, PlanHook::Stop).refuse, None);
+    let rows = read(&mut s);
+    for (path, owner) in [
+        ("core/new.rs", "part/core"),
+        ("ui/tab.tsx", "part/workspace-window"),
+        ("speech.py", "part/speech"),
+    ] {
+        let row = rows.entries.iter().find(|r| r.code == file(path)).unwrap();
+        assert!(
+            matches!(&row.ownership, CodeOwnership::WithPart{at,last_session:Some(id),..} if at==owner && *id==session),
+            "{row:?}"
+        );
+    }
+    assert_eq!(rows.no_part_yet, 1);
+    put(&root, "speech.py", "external = True");
+    assert!(read(&mut s).entries.iter().any(|r|matches!(&r.ownership,CodeOwnership::ChangedOutside{at,agreed_hash:Some(h)} if at=="part/speech" && h.len()==64)));
+    agree(&mut s, "part/speech");
+    assert!(
+        read(&mut s)
+            .entries
+            .iter()
+            .all(|r| !matches!(r.ownership, CodeOwnership::ChangedOutside { .. }))
+    );
+    let portable = fs::read_to_string(root.join(".tasktap/project/code.json")).unwrap();
+    assert!(!portable.contains(&session.uuid().to_string()) && !portable.contains("last_session"));
+}
+
+#[test]
+fn a_stop_lists_only_changed_loose_code_and_releases_after_the_cli_places_it() {
+    let mut s = Scene::new("tt-registry-stop");
+    let root = s.data.0.join("app");
+    plan(&root);
+    put(&root, "existing.rs", "fn old() {}");
+    let (_, _, mut agent) = s.launch("Add loose code");
+    pre(&mut agent, &["new file.rs", "existing.rs"]);
+    put(&root, "new file.rs", "fn new() {}");
+    for _ in 0..2 {
+        let reason = hook(&mut agent, PlanHook::Stop).refuse.unwrap();
+        assert!(
+            reason.contains("new file.rs")
+                && reason.contains("tasktap project map")
+                && !reason.contains("existing.rs")
+        );
+    }
+    let output = Command::new(EXE)
+        .current_dir(&root)
+        .args(["project", "map", "new file.rs", "--at", "Core"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(hook(&mut agent, PlanHook::Stop).refuse, None);
+    assert_eq!(read(&mut s).no_part_yet, 1);
+}
+
+#[test]
+fn symbols_follow_their_declaration_and_an_edit_marks_only_its_owner() {
+    let mut s = Scene::new("tt-registry-symbol");
+    let root = s.data.0.join("app");
+    plan(&root);
+    let body = "struct Clock;\nimpl Clock {\n    fn tick() {\n        println!(\"}\");\n    }\n}\nfn other() {}\n";
+    put(&root, "clock.rs", body);
+    map(&mut s, file("clock.rs"), "Core");
+    let code = CodePiece::Symbol {
+        path: "clock.rs".into(),
+        name: "Clock::tick".into(),
+    };
+    map(&mut s, code.clone(), "Speech");
+    agree(&mut s, "part/core");
+    agree(&mut s, "part/speech");
+    put(
+        &root,
+        "clock.rs",
+        &format!("// extra line\n{}", body.replace("println!", "print!")),
+    );
+    let excerpt = s.w.ok::<call::RegistryShow>(&ShowCode {
+        project_id: s.project,
+        code: code.clone(),
+    });
+    assert_eq!(excerpt.first_line, 4);
+    assert!(excerpt.text.contains("print!") && !excerpt.text.contains("other"));
+    put(&root, "clock.rs", &body.replace("println!", "print!"));
+    let rows = read(&mut s);
+    assert!(
+        rows.entries
+            .iter()
+            .any(|r| r.code == code && matches!(r.ownership, CodeOwnership::ChangedOutside { .. }))
+    );
+    assert!(rows.entries.iter().any(
+        |r| r.code == file("clock.rs") && matches!(r.ownership, CodeOwnership::WithPart { .. })
+    ));
+}
+
+#[test]
+fn git_ignores_stay_out_and_tasktaps_own_unmapped_sources_are_counted_without_writing_a_map() {
+    let mut s = Scene::new("tt-registry-open");
+    let root = s.data.0.join("app");
+    plan(&root);
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    // Use a disposable copy of exactly the source files Git lists in this checkout.
+    let git = Command::new("git")
+        .current_dir(repo)
+        .args(["ls-files", "-z"])
+        .output()
+        .unwrap();
+    assert!(git.status.success());
+    let mut minimum = 0;
+    for path in git
+        .stdout
+        .split(|c| *c == 0)
+        .filter_map(|p| std::str::from_utf8(p).ok())
+    {
+        if path.ends_with(".rs") || path.ends_with(".tsx") || path.ends_with(".ts") {
+            put(&root, path, "");
+            minimum += 1;
+        }
+    }
+    assert!(minimum > 100);
+    assert!(
+        Command::new("git")
+            .current_dir(&root)
+            .args(["init", "-q"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    put(&root, "core/.gitignore", "/target/\n");
+    put(&root, "core/target/build.rs", "ignored");
+    let first = read(&mut s);
+    assert_eq!(first.no_part_yet, minimum);
+    let mut total = first.entries.len();
+    let mut next = first.next;
+    while next.is_some() {
+        let page = s.w.ok::<call::RegistryRead>(&ReadRegistry {
+            project_id: s.project,
+            cursor: next,
+        });
+        assert_eq!(page.no_part_yet, minimum);
+        assert!(
+            page.entries
+                .iter()
+                .all(|r| r.code != file("core/target/build.rs"))
+        );
+        total += page.entries.len();
+        next = page.next;
+    }
+    assert_eq!(total, minimum as usize);
+    assert!(!root.join(".tasktap/project/code.json").exists());
+    let (_, _, mut agent) = s.launch("Read the plan");
+    assert_eq!(hook(&mut agent, PlanHook::Stop).refuse, None);
+}

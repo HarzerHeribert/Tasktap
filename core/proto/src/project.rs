@@ -333,6 +333,43 @@ pub struct RegistryPage {
     pub next: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct MapCode {
+    pub project_id: Option<ProjectId>,
+    pub code: CodePiece,
+    pub at: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ShowCode {
+    pub project_id: ProjectId,
+    pub code: CodePiece,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CodeExcerpt {
+    pub first_line: u32,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct WatchCode {
+    pub project_id: ProjectId,
+    pub since: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReconcileCode {
+    pub project_id: ProjectId,
+    pub at: String,
+    pub if_rev: Rev,
+}
+
 /// “The helper”: five separate calls keep each job's input and answer small.
 /// A null answer means the helper or job is off. A mark points into the plan.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -124,6 +124,11 @@ table! {
     PackageBuild "package.build" Device (BuildPackage) -> ThoughtId;
     PackageResult "package.result" Device (Ref<crate::ResultId>) -> crate::PackageResult;
     RegistryRead "registry.read" Device (ReadRegistry) -> RegistryPage;
+    RegistryMap "registry.map" Either (MapCode) -> ();
+    RegistryShow "registry.show" Device (ShowCode) -> CodeExcerpt;
+    RegistryWatch "registry.watch" Device (WatchCode) -> String;
+    RegistrySuggest "registry.suggest" Session (Empty) -> Option<Vec<LikelyPart>>;
+    RegistryReconcile "registry.reconcile" Device (ReconcileCode) -> Option<crate::ProposalId>;
     HelperDraft "helper.draft" Device (Ref<ProjectId>) -> Option<DraftProject>;
     HelperPart "helper.part" Device (LooseCode) -> Option<Vec<LikelyPart>>;
     HelperPicture "helper.picture" Device (CheckPicture) -> Option<PlanMark>;

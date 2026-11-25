@@ -48,7 +48,14 @@ pub const LIVE_FINISHED: u32 = 200;
 
 /// The schema, oldest first: entry `n` brings `user_version` from `n` to `n + 1`.
 pub const MIGRATIONS: &[&str] = &[
-    SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6,
+    SCHEMA_V1,
+    SCHEMA_V2,
+    SCHEMA_V3,
+    SCHEMA_V4,
+    SCHEMA_V5,
+    SCHEMA_V6,
+    "CREATE TABLE code_changes (project TEXT NOT NULL, piece TEXT NOT NULL, digest TEXT NOT NULL,
+     location TEXT NOT NULL, session TEXT NOT NULL, PRIMARY KEY(project, piece, location));",
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
@@ -861,6 +868,41 @@ impl<'s> Tx<'s> {
             exchanges.push((t, summary));
         }
         Ok(exchanges)
+    }
+
+    /// “The code registry”: exact bytes let a worker's change be recognized after Keep.
+    pub(crate) fn code_changes(
+        &self,
+        project: ProjectId,
+    ) -> Result<Vec<(String, String, SessionId)>> {
+        let mut q = self.db.prepare(
+            "SELECT piece, digest, session FROM code_changes WHERE project=?1 ORDER BY rowid",
+        )?;
+        let rows = q.query_map([key(&project)?], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?))
+        })?;
+        rows.map(|row| {
+            let (piece, digest, session) = row?;
+            Ok((
+                piece,
+                digest,
+                serde_json::from_value(Value::String(session))
+                    .map_err(|e| Error::Corrupt(e.to_string()))?,
+            ))
+        })
+        .collect()
+    }
+    pub(crate) fn record_code(
+        &self,
+        project: ProjectId,
+        piece: &str,
+        digest: &str,
+        location: &str,
+        session: SessionId,
+    ) -> Result<()> {
+        self.db.execute("INSERT OR REPLACE INTO code_changes(project,piece,digest,location,session) VALUES (?1,?2,?3,?4,?5)",
+            params![key(&project)?,piece,digest,location,key(&session)?])?;
+        Ok(())
     }
 
     pub fn project(&self, id: ProjectId) -> Result<Option<Project>> {

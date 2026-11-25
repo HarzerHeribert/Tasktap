@@ -8,6 +8,9 @@ tasktap project propose part <name> [--says <sentence>]
 tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
 tasktap project ask --at <element> <question> [--answer <choice>]...
 tasktap project show <file> --at <element> --says <sentence>
+tasktap project unmapped
+tasktap project map <path> [--symbol <name>] --at <element>
+tasktap project propose change <element> --says <sentence>
 ```
 
 The service and local command use the same plan files and refusal wording.

@@ -125,7 +125,7 @@ pub fn brief(core: &mut Core, project: ProjectId, task: &str) -> Result<String, 
         .join("\n\n"))
 }
 
-fn session(cx: &mut Cx) -> Result<Session, Error> {
+pub(crate) fn session(cx: &mut Cx) -> Result<Session, Error> {
     let Caller::Session(terminal) = cx.who else {
         return Err(Error::new(Code::Denied, "The hook needs a session token."));
     };
@@ -333,6 +333,9 @@ pub fn answer(cx: &mut Cx, hook: PlanHook) -> Result<PlanHookAnswer, Error> {
                 reply.refuse = Some(DIRECT_WRITE.into());
             }
         }
+    }
+    if reply.refuse.is_none() {
+        reply.refuse = crate::registry::observe(core, &s, &hook)?;
     }
     if reply.refuse.is_some() || matches!(hook, PlanHook::CheckWrite { .. }) {
         return Ok(reply);

@@ -148,7 +148,7 @@ fn answer_schema(job: Name, input: &Value) -> Value {
         Name::HelperDraft => object(
             json!({"purpose":string,"parts":array(object(json!({"name":string,"text":string})))}),
         ),
-        Name::HelperPart => {
+        Name::HelperPart | Name::RegistrySuggest => {
             let path =
                 object(json!({"kind":{"type":"string","enum":["file","folder"]},"path":string}));
             let symbol = object(
@@ -164,7 +164,7 @@ fn answer_schema(job: Name, input: &Value) -> Value {
         }
         Name::HelperPicture => json!({"anyOf":[mark,{"type":"null"}]}),
         Name::HelperReview => array(mark),
-        Name::HelperResult => string,
+        Name::HelperResult | Name::RegistryReconcile => string,
         _ => unreachable!("only the five helper calls generate answers"),
     };
     object(json!({"answer":answer}))
@@ -200,6 +200,22 @@ fn run<C, T>(
 where
     C: Call<Result = Option<T>>,
     T: serde::de::DeserializeOwned + serde::Serialize + Send + 'static,
+{
+    generate::<C, T, T>(cx, enabled, instruction, input, Ok)
+}
+
+// Registry reconciliation turns a helper answer into a pending proposal under the plan lock.
+fn generate<C, T, R>(
+    cx: &mut Cx,
+    enabled: fn(&HelperJobs) -> bool,
+    instruction: &'static str,
+    input: impl FnOnce(&Tx) -> store::Result<ReadInput>,
+    finish: impl FnOnce(T) -> Result<R, String> + Send + 'static,
+) -> Option<Control>
+where
+    C: Call<Result = Option<R>>,
+    T: serde::de::DeserializeOwned + Send + 'static,
+    R: serde::Serialize + Send + 'static,
 {
     let result = effects::read(cx.core, |tx| match provider(tx, enabled)? {
         Some(p) => Ok(Some((p, input(tx)?))),
@@ -262,7 +278,7 @@ where
                 .get("answer")
                 .ok_or("The helper answer is missing.")?
                 .clone();
-            if C::NAME == Name::HelperPart
+            if matches!(C::NAME, Name::HelperPart | Name::RegistrySuggest)
                 && let Some(parts) = value.as_array_mut()
             {
                 let keys = part_keys(&input);
@@ -292,9 +308,11 @@ where
                 marks.truncate(5);
             }
             serde_json::from_value::<Option<T>>(value)
-                .map_err(|_| "The helper answer has the wrong shape.".into())
+                .map_err(|_| "The helper answer has the wrong shape.".to_string())?
+                .map(finish)
+                .transpose()
         },
-        |_, r: Result<Option<T>, String>| r.map_err(|e| Error::new(Code::Failed, e)),
+        |_, r: Result<Option<R>, String>| r.map_err(|e| Error::new(Code::Failed, e)),
     )
 }
 
@@ -364,7 +382,13 @@ pub fn draft(cx: &mut Cx, a: Ref<ProjectId>) -> Option<Control> {
     )
 }
 pub fn part(cx: &mut Cx, a: LooseCode) -> Option<Control> {
-    run::<call::HelperPart, Vec<LikelyPart>>(
+    parts_for::<call::HelperPart>(cx, a)
+}
+pub(crate) fn parts_for<C: Call<Result = Option<Vec<LikelyPart>>>>(
+    cx: &mut Cx,
+    a: LooseCode,
+) -> Option<Control> {
+    run::<C, Vec<LikelyPart>>(
         cx,
         |j| j.loose_code,
         r#"For each matching code piece copy its code object exactly. Set part to a literal identifier from keys. Return a JSON object whose answer is an array of these code and part pairs. Omit pieces with no likely part."#,
@@ -517,5 +541,19 @@ pub fn result(cx: &mut Cx, a: Ref<ResultId>) -> Option<Control> {
                 context(json!({"result":result.chars().take(16000).collect::<String>()}))
             }))
         },
+    )
+}
+
+pub(crate) fn reconcile(
+    cx: &mut Cx,
+    input: impl FnOnce() -> Result<Value, String> + Send + 'static,
+    finish: impl FnOnce(String) -> Result<ProposalId, String> + Send + 'static,
+) -> Option<Control> {
+    generate::<call::RegistryReconcile, String, ProposalId>(
+        cx,
+        |jobs| jobs.loose_code,
+        "Read the plan element and its changed source. Write its revised plan text, preserving the scope and everything that still holds. Return the revised text as the answer string.",
+        |_| Ok(Box::new(move |_| context(input()?))),
+        finish,
     )
 }

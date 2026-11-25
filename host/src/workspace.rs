@@ -262,7 +262,10 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
     }
     builder = match frame {
         Some([x, y, w, h]) => builder.position(x, y).inner_size(w, h),
-        None => builder.inner_size(1180.0, 760.0).center(),
+        None => {
+            let (w, h) = first_size(app);
+            builder.inner_size(w, h).center()
+        }
     };
     let label = label.to_owned();
     let window = builder.build()?;
@@ -359,6 +362,20 @@ fn focused(app: &AppHandle, label: &str, key: bool) {
             crate::presence::told(&inner, None, Some(has.as_ref().map(|(l, _)| l.as_str())));
         });
     });
+}
+
+/// The size of a window the first time it opens, before the person has given it a frame of their own: most of the
+/// main screen, since a project's terminals and its Project page need the room. Never smaller than the size the app
+/// was drawn at where the screen allows that, and not sprawling across a very wide screen.
+fn first_size(app: &AppHandle) -> (f64, f64) {
+    let screen = app.primary_monitor().ok().flatten().map(|m| {
+        let s: LogicalSize<f64> = m.size().to_logical(m.scale_factor());
+        (s.width, s.height)
+    });
+    match screen {
+        Some((w, h)) => ((w * 0.9).clamp(1180.0_f64.min(w), 1920.0), (h * 0.86).clamp(760.0_f64.min(h), 1200.0)),
+        None => (1180.0, 760.0),
+    }
 }
 
 /// Where a window of its own stood, or where the main window did.

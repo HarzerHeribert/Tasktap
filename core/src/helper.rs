@@ -456,7 +456,7 @@ pub fn picture(cx: &mut Cx, a: CheckPicture) -> Option<Control> {
     run::<call::HelperPicture, PlanMark>(
         cx,
         |j| j.sentence_picture,
-        r#"Compare the supplied picture to its caption. If they disagree quote the conflicting words or describe both visible differences. Return a JSON object with answer containing at and text. Copy the supplied at key. If they agree return {"answer":null}."#,
+        r#"Compare the supplied picture to its caption. Read the visible words and shapes in the picture itself. If a detail contradicts the caption, state both observations in text: "The picture shows [actual detail]. The caption says [claimed detail]." Use the exact visible words when lettering differs. Return {"answer":{"at":"<supplied at key>","text":"<observations>"}}. When the caption agrees with the picture, return {"answer":null}."#,
         |tx| {
             let root = root(tx, a.project_id)?;
             Ok(Box::new(move |local| {

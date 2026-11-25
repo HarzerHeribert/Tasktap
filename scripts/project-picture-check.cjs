@@ -349,6 +349,19 @@ async function main() {
       .getByRole('note')
       .getByText(/rectangle/)
       .waitFor();
+    const live = process.env.TASKTAP_TEST_OLLAMA;
+    if (live) {
+      await core.rpc('own_model.set', {address: live, model: process.env.TASKTAP_TEST_MODEL, key: null});
+      fs.writeFileSync(path.join(dir, 'tide.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="purple"/><text x="20" y="55" fill="white">LOW TIDE</text></svg>');
+      const mismatch = await show('tide.svg', 'The sign reads HIGH TIDE.');
+      const note = mismatch.getByRole('note');
+      await note.waitFor({timeout: 90000});
+      const finding = await note.innerText();
+      console.log('Local picture mark:', finding);
+      assert.match(finding, /low tide/i);
+      await shot(page, 'picture-local-mark');
+      await core.rpc('own_model.set', {address: address + '/v1', model: 'fixture', key: null});
+    }
     const look = await show('key.html', 'The key uses the project colours.', 'look/theme');
     await look.getByText('The key uses the project colours.').waitFor();
     await page.evaluate(() => __ws.command('project-tab'));

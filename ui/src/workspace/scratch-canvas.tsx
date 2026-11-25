@@ -3,8 +3,17 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ScratchLabel, ScratchPad, ScratchStroke } from '../../../core/proto/protocol.ts';
 
 export const inkColors = ['violet', 'green', 'pink', 'blue'];
-export const line = (s: ScratchStroke) =>
-  s.points.map(([x, y], i) => (i ? 'L' : 'M') + x + ' ' + y).join(' ') + (s.points.length === 1 ? 'l0.1 0' : '');
+/** A stroke as one curve: each point bends the line toward itself and the line passes through the middle between two
+ *  points, so a hand's corners come out round. */
+export const line = (s: ScratchStroke) => {
+  const p = s.points, n = p.length, at = (i: number) => p[i]![0] + ' ' + p[i]![1];
+  if (n === 1) return 'M' + at(0) + 'l0.1 0';
+  if (n === 2) return 'M' + at(0) + 'L' + at(1);
+  let d = 'M' + at(0);
+  for (let i = 1; i < n - 1; i++)
+    d += 'Q' + at(i) + ' ' + (p[i]![0] + p[i + 1]![0]) / 2 + ' ' + (p[i]![1] + p[i + 1]![1]) / 2;
+  return d + 'L' + at(n - 1);
+};
 
 export function ScratchCanvas({ pad, palette, color, locked, update }: {
   pad: ScratchPad; palette: string[]; color: number; locked: boolean;

@@ -11,7 +11,7 @@ import { uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
 import { BoardPinView } from './board-pin.tsx';
 import { selection, selectBoard, isLine, touchesBox } from './board-selection.ts';
-import { useBoardView, type XY } from './board-view.ts';
+import { useBoardView, wire, type XY } from './board-view.ts';
 import { MenuChip } from './form.tsx';
 import { openPad } from './model.ts';
 import { blankPad } from './pad-store.ts';
@@ -236,6 +236,11 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
     const p = pos(i),
       s = size(i.key);
     return { x: p.x + s.x / 2, y: p.y + s.y / 2 };
+  };
+  const box = (i: BoardItem) => {
+    const p = pos(i),
+      s = size(i.key);
+    return { x: p.x, y: p.y, w: s.x, h: s.y };
   };
   const runKey = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
@@ -693,15 +698,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
             const from = byKey.get(body.from),
               to = byKey.get(body.to);
             if (!from || !to) return null;
-            const centerA = anchor(from),
-              centerB = anchor(to);
-            const dx = centerB.x - centerA.x,
-              dy = centerB.y - centerA.y;
-            const border = (key: string) =>
-              Math.min(0.5, Math.abs(size(key).x / (2 * dx)), Math.abs(size(key).y / (2 * dy)));
-            const a = { x: centerA.x + dx * border(from.key), y: centerA.y + dy * border(from.key) };
-            const b = { x: centerB.x - dx * border(to.key), y: centerB.y - dy * border(to.key) };
-            const vertical = Math.abs(dy) > Math.abs(dx);
+            const w = wire(box(from), box(to));
             return (
               <g
                 key={i.key}
@@ -709,23 +706,16 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
                 tabIndex={0}
                 role="button"
                 aria-label={i.pin!.says || 'Connection'}
+                class={selected.includes(i.key) ? 'chosen' : undefined}
                 onKeyDown={boardButton(i.key)}
                 onClick={(e) => select(e.shiftKey ? [...selected, i.key] : [i.key])}
               >
-                <line
-                  x1={a.x}
-                  y1={a.y}
-                  x2={b.x}
-                  y2={b.y}
-                  class={'wire' + (selected.includes(i.key) ? ' chosen' : '')}
-                />
-                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} class="wire-hit" />
+                <path d={w.d} class="wire" />
+                <circle cx={w.from.x} cy={w.from.y} r="2.5" class="wire-end" />
+                <circle cx={w.to.x} cy={w.to.y} r="2.5" class="wire-end" />
+                <path d={w.d} class="wire-hit" />
                 {i.pin!.says && (
-                  <text
-                    style={{ textAnchor: vertical ? 'start' : 'middle' }}
-                    x={(a.x + b.x) / 2 + (vertical ? 8 : 0)}
-                    y={(a.y + b.y) / 2 + (vertical ? 4 : -5)}
-                  >
+                  <text x={w.mid.x} y={w.mid.y}>
                     {i.pin!.says}
                   </text>
                 )}
@@ -734,9 +724,13 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
           })}
           {preview?.drag.mode === 'link' &&
             (() => {
-              const a = anchor(byKey.get(preview.drag.key)!),
-                b = world(preview.drag.here);
-              return <line class="wire chosen" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
+              const here = world(preview.drag.here);
+              const w = wire(box(byKey.get(preview.drag.key)!), { x: here.x, y: here.y, w: 0, h: 0 }, 0);
+              return (
+                <g class="chosen">
+                  <path d={w.d} class="wire" />
+                </g>
+              );
             })()}
           {ink?.map((s, i) => (
             <path
@@ -746,6 +740,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
               stroke={'var(--sketch-' + colors[s.color] + ')'}
               stroke-width="3"
               stroke-linecap="round"
+              stroke-linejoin="round"
             />
           ))}
         </svg>

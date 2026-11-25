@@ -3,6 +3,22 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
 export type XY = { x: number; y: number };
+export type Box = { x: number; y: number; w: number; h: number };
+/** A connection leaves the middle of the side that faces the other thing, at a right angle to that side, and bends
+ *  into the other thing the same way. The words of a line stand on its middle. */
+export function wire(a: Box, b: Box, gap = 7) {
+  const ax = a.x + a.w / 2, ay = a.y + a.h / 2, bx = b.x + b.w / 2, by = b.y + b.h / 2;
+  const sx = bx < ax ? -1 : 1, sy = by < ay ? -1 : 1;
+  const across = Math.abs(bx - ax) - (a.w + b.w) / 2 >= Math.abs(by - ay) - (a.h + b.h) / 2;
+  const p = across ? { x: ax + sx * (a.w / 2 + gap), y: ay } : { x: ax, y: ay + sy * (a.h / 2 + gap) };
+  const q = across ? { x: bx - sx * (b.w / 2 + gap), y: by } : { x: bx, y: by - sy * (b.h / 2 + gap) };
+  const k = Math.max(12, (across ? Math.abs(q.x - p.x) : Math.abs(q.y - p.y)) / 2);
+  const c1 = across ? { x: p.x + sx * k, y: p.y } : { x: p.x, y: p.y + sy * k };
+  const c2 = across ? { x: q.x - sx * k, y: q.y } : { x: q.x, y: q.y - sy * k };
+  const n = (v: number) => Math.round(v * 10) / 10;
+  const d = 'M' + n(p.x) + ' ' + n(p.y) + 'C' + [c1, c2, q].map((c) => n(c.x) + ' ' + n(c.y)).join(' ');
+  return { d, from: p, to: q, mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } };
+}
 export function useBoardView(project: string) {
   const port = useRef<HTMLDivElement>(null),
     plane = useRef<HTMLDivElement>(null);

@@ -60,7 +60,7 @@ type Frame =                                   // kind 0: one JSON object
 
 **Plain data and effects.** `put {c, id, patch, if_rev?}` and `delete {c, id}` write the collections that are plain data (`prefs`, `layouts`, the editable fields of `projects`, and the text of a thought that is captured and was never launched: a note, an idea, or one undone before it started, which `delete` also removes, so a person who undoes and retypes leaves nothing behind; `state::plain` decides). `delete` also removes two things `put` cannot write: a terminal that is not running, with its history, and a preview, which `preview.open` writes under its rule (§9). Everything with an effect is a named call. Fields the state machine owns are refused by `put`.
 
-Calls without a mark are built in Phase 1; (2) and (3) name the phase that added the rest; "not built" marks those no phase has added yet. The protocol crate's test checks this table against the call names in `core/proto/src/call.rs`. The rebuild contract registers typed handlers ahead of their packages. Those handlers answer valid calls with `failed` and the message “not built yet”.
+Calls without a mark are built in Phase 1; (2) and (3) name the phase that added the rest; "not built" marks those no phase has added yet. The protocol crate's test checks this table against the call names in `core/proto/src/call.rs`. The rebuild calls use the typed contract in `core/proto/src/project.rs`. Their implementations are listed below.
 
 | Area | Core calls (102: 87 built, 0 contract only, 9 retired, 6 not built) |
 | --- | --- |

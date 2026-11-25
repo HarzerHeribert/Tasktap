@@ -738,6 +738,8 @@ export type DrawPicture = { project_id: ProjectId, if_rev: Rev, drawing: Proposa
  */
 svg: string, };
 
+export type EditPad = { project_id: ProjectId, set?: ScratchPad | null, };
+
 /**
  * Agents can propose this edit. Only the device can apply it directly.
  */
@@ -2050,6 +2052,13 @@ what: Array<string>,
 session: SessionId | null, };
 
 /**
+ * “The picture panel”: unfinished ink can be saved before it has a caption or a part.
+ */
+export type ScratchPad = { drawing: ProposalId, part: string, caption: string, names: Array<string>, colors: Array<string>, strokes: Array<ScratchStroke>, version: number, };
+
+export type ScratchStroke = { color: number, points: Array<[number, number]>, };
+
+/**
  * 32 random bytes as 64 hex digits: a device key or a session token.
  */
 export type Secret = string;
@@ -2453,6 +2462,7 @@ export type Calls = {
   "plan.agree": { args: AgreeElement; result: Revision; access: "device" };
   "plan.ask": { args: AskAt; result: Answer; access: "either" };
   "picture.review": { args: Ref<PreviewId>; result: PicturePanel | null; access: "device" };
+  "picture.pad": { args: EditPad; result: ScratchPad | null; access: "device" };
   "picture.draw": { args: DrawPicture; result: PlanPicture; access: "device" };
   "picture.place": { args: PlacePicture; result: PlacedPicture; access: "either" };
   "picture.posted": { args: Ref<ProposalId>; result: null; access: "session" };

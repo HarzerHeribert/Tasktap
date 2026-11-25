@@ -197,7 +197,8 @@ async function record() {
     await page.locator('.cap-agent').first().click();
     await page.locator('[role=option][data-agent="' + agent + '"]' + (hosted ? ':not([data-model])' : '[data-model]')).click();
     await button('Draw').click();
-    await page.getByLabel('Part', { exact: true }).selectOption('part/project-surface');
+    await button('Part').click();
+    await page.getByRole('menuitemradio',{name:'Project surface',exact:true}).click();
     const pad = page.getByLabel('Scratch pad');
     const projectPoint = (x,y) => pad.evaluate((el, xy) => {
       const p = new DOMPoint(...xy).matrixTransform(el.getScreenCTM());
@@ -220,12 +221,12 @@ async function record() {
     await page.getByLabel('What the sketch shows').fill('The violet box shows Purpose. Leave the green box unnamed. Write draw-back.svg in one file operation and post it with the caption Two boxes on the Project page.');
     await shot('scratch');
     await button('Ask for a draw-back').click();
-    const panel = page.locator('.picture-panel').first();
+    const panel = page.locator('.scratch-answer');
     if (hosted && agent === 'claude') {
       // The installed CLI can ask about the new clone before it reads the sketch.
       await page.locator('.srow .row.s').first().click();
       const until = Date.now() + agentTimeout;
-      while (Date.now() < until && !(await button('Agree on this picture', panel).isVisible())) {
+      while (Date.now() < until && !(await panel.locator('.picture-image img').isVisible())) {
         const text = (await page.locator('.xterm-rows').allTextContents()).join(' ').replace(/\s+/g, ' ');
         if (/Yes, I trust this folder/i.test(text)) {
           await acceptClaudeFolder(page);
@@ -234,7 +235,7 @@ async function record() {
         await pause(400);
       }
     }
-    await button('Agree on this picture', panel).waitFor({ timeout: agentTimeout });
+    await panel.locator('.picture-image img').waitFor({timeout:agentTimeout});
     await panel.waitFor({ timeout: agentTimeout });
     const points = panel.locator('[data-point]');
     try {
@@ -276,7 +277,10 @@ async function record() {
     await page.getByLabel('Pieces to reuse').fill('The agreed Project surface drawing.');
     await button('Save').click();
     await button('Mark ready').click();
-    await page.getByLabel('Build agent').selectOption(hosted ? agent : agent + '/local');
+    await button('Build agent').click();
+    const agentName = agent === 'claude' ? 'Claude Code' : 'Codex';
+    const buildChoice = hosted ? {name: agentName, exact: true} : {name: new RegExp('^' + agentName + ' on ')};
+    await page.getByRole('menuitemradio', buildChoice).click();
     await shot('package');
     await button('Build').click();
     const report = page.getByRole('region', {name:'Package result'});

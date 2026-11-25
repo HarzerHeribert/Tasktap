@@ -6,9 +6,12 @@
 // at the left. Return is the metal key, ⌘⌫ the destructive choice, Esc the way out, and so is a click on the dimmed
 // window. A sheet comes down plainly: a short drop from behind the bar. None sheds glyphs: a wake lies only where
 // there are no words (wake.ts), and a sheet is all words.
-import { Draw } from './draw.tsx';
+import { ResultDetail } from './package-result.tsx';
+import { usePackageReturn } from './package-activity.ts';
+import { planFor } from './plan-reader.ts';
+import { openPad, reportViews } from './model.ts';
 import type { ComponentChildren } from 'preact';
-import type { Runs } from '../../../core/proto/protocol.ts';
+import type { Runs, Thought } from '../../../core/proto/protocol.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Capture, cap } from '../capture.tsx';
 import { newProjectRow } from '../place.ts';
@@ -21,7 +24,7 @@ import { mac, plain, shownPath } from '../system.ts';
 import * as L from './layout.ts';
 import {
   agentName, call, dismiss, fail, finishClose, focus, focusTerminal, keepInBackground, label, layout, open, openWorkspace,
-  pickFolder, projectName, projects, QUIET, byPerson, records, setLayout, stop, title, ui,
+  pickFolder, projectName, projects, QUIET, byPerson, records, redraw, setLayout, stop, title, ui,
 } from './model.ts';
 import { SpeechSheet } from './consent.tsx';
 import { SessionSheet } from './session.tsx';
@@ -175,7 +178,7 @@ function Picker() {
     if (!leaf || leaf === '.' || leaf === '..' || /[\/\\\x00]/.test(leaf)) return say('Choose a name for one folder.');
     if (!parent) return void choose();
     const sep = parent.includes('\\') ? '\\' : '/';
-    void openWorkspace(parent.replace(/[\/\\]$/, '') + sep + leaf, true);
+    void openWorkspace(parent.replace(/[\/\\]$/, '') + sep + leaf, true, ui.sheet?.kind === 'open-workspace' ? ui.sheet.drawing : undefined);
   };
   return creating ? (
     <Frame title="Create a project" acts={[{ k: '↩', label: 'Create project', do: make, kind: 'primary' }, cancel]}>
@@ -192,12 +195,29 @@ function Picker() {
 }
 
 /** The changes of a thought: its files, then the diff, each line marked by its sign as well as its shade. */
-function ReviewSheet({ id }: { id: string }) {
-  const t = records.thoughts.get(id);
+export function ResultPane({ id }: { id: string }) {
+  const thought = records.thoughts.get(id);
+  return thought ? <ResultContents thought={thought}/> : null;
+}
+
+function ResultContents({thought}: {thought:Thought}) {
+  const {run,line}=usePackageReturn(thought);
+  const project=thought.project_id;
+  const report=reportViews.get(thought.id) ?? true;
+  useEffect(()=> project && run ? planFor(project).listen() : undefined,[project,run?.package]);
+  const select=(value:boolean)=>{reportViews.set(thought.id,value);redraw();};
+  return <section class="result-pane" role="tabpanel" aria-label="Result">
+    <header><h1>{title(thought)}</h1>
+      {run?.result && <div class="seg" aria-label="Result view"><button aria-pressed={report} onClick={()=>select(true)}>Result</button><button aria-pressed={!report} onClick={()=>select(false)}>Changes</button></div>}
+      {thought.workdir && <Diffstat w={thought.workdir}/>}</header>
+    {report && run?.result && project ? <ResultDetail run={run} project={project} line={line}/> : <ChangeReview t={thought}/>}
+  </section>;
+}
+function ChangeReview({ t }: {t:Thought}) {
+  const id=t.id;
   const [r, setR] = useState<Review | null>(null);
   const [error, setError] = useState('');
   useEffect(() => void review(id, setR).catch((e) => setError(e instanceof Error ? e.message : String(e))), [id]);
-  if (!t) return null;
   const changes = pending(t) ? t : null;
   const go = (path: string) => document.getElementById(`diff-${path}`)?.scrollIntoView({ block: 'start' });
   const main = changes && next(changes);
@@ -205,10 +225,9 @@ function ReviewSheet({ id }: { id: string }) {
   const acts: Act[] = [
     ...(main ? [{ k: '↩', label: main.label, kind: 'primary' as const, do: () => (!main.keep ? discard() : running(changes) ? open({ kind: 'settle', thought: id, keep: true }) : (dismiss(), void settle(changes, true))) }] : []),
     ...(main?.keep ? [{ k: 'D', label: 'Discard', do: discard }] : []),
-    { k: 'esc', label: 'Close', do: dismiss },
   ];
   return (
-    <Frame size="lg" title={title(t)} aside={changes && <Diffstat w={changes.workdir} />} acts={acts}>
+    <>
       <div class="review">
         {changes && <Told t={changes} />}
         {error && <p class="said">{error}</p>}
@@ -247,7 +266,10 @@ function ReviewSheet({ id }: { id: string }) {
           </>
         )}
       </div>
-    </Frame>
+      <footer class="plan-actions">
+        {acts.map((action) => <button type="button" class={action.kind === 'primary' ? 'key' : 'btn'} onClick={action.do}>{action.label}</button>)}
+      </footer>
+    </>
   );
 }
 
@@ -295,11 +317,10 @@ function Body() {
         } }))} />
       );
     }
-    case 'draw': return <Frame title="Draw" size="lg"><Draw project={d.project} intent={d.intent}/></Frame>;
     case 'capture':
       return (
         <Frame bare title="New task">
-          <Capture draw={project => open({kind:'draw',project})} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => showWelcome('voice')} />
+          <Capture draw={openPad} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => showWelcome('voice')} />
         </Frame>
       );
     case 'settings':
@@ -316,8 +337,6 @@ function Body() {
         </Frame>
       );
     }
-    case 'review':
-      return <ReviewSheet id={d.thought} />;
     case 'session':
       return <SessionSheet id={d.id} />;
     case 'settle': {

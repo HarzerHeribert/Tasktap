@@ -344,3 +344,53 @@ export function withProject(l: Layout, visible: boolean): Layout {
   pane.tabs = [PROJECT, ...pane.tabs.filter((tab) => tab !== PROJECT)];
   return next;
 }
+
+// “The picture panel”: Draw opens beside the source terminal, or joins its
+// tab row when narrow. Reopening a moved pad respects the person's arrangement.
+export const DRAW = 'draw';
+export function openDraw(l: Layout, terminal: string | undefined, narrow: boolean, newId = freshId) {
+  const source = terminal && paneOf(l, terminal);
+  if (paneOf(l, DRAW) || !source || narrow) return open(l, DRAW, source ? source.id : undefined, newId);
+  return split(select(l,source.id,terminal), source.id, 'x', DRAW, false, newId);
+}
+
+// An agent started from a pad with no terminal arrives asynchronously. Put
+// its terminal beside the pad without replacing the tab the person is reading.
+export function placeDrawTerminals(l: Layout, running: string[], narrow: boolean) {
+  const pad = paneOf(l,DRAW);
+  if (!pad) return l;
+  let out = l;
+  for (const id of running) {
+    if (paneOf(out,id) || out.background.includes(id)) continue;
+    const neighbor = panes(out).find(p=>p.id !== pad.id);
+    const next = neighbor || narrow ? open(out,id,neighbor?.id ?? pad.id) : split(out,pad.id,'x',id,true);
+    out = {...next,selected:out.selected};
+    if (!neighbor && narrow && pad.active) out=select(out,pad.id,pad.active);
+  }
+  return out;
+}
+
+// “The picture panel”: crossing the narrow breakpoint changes the pad's seat.
+// An ordinary update leaves a tab where the person dragged it.
+export function fitDraw(l: Layout, terminal: string | undefined, narrow: boolean) {
+  if (!terminal || !paneOf(l,DRAW) || !paneOf(l,terminal)) return l;
+  return beside(l,[{id:DRAW,of:terminal,tab:narrow}],freshId,!narrow);
+}
+
+// The active terminal sharing an edge with the pad owns its next request.
+// When two share an edge, keep the terminal that originally opened the pad.
+export function drawNeighbor(l: Layout, source: string | undefined, terminals: Set<string>) {
+  const pad = paneOf(l,DRAW);
+  if (!pad) return source;
+  if (source && pad.tabs.includes(source)) return source;
+  const areas = geometry({...l,focus:false},1000,1000).panes;
+  const box = areas.get(pad.id)!;
+  const adjacent = panes(l).filter(p => {
+    if (!p.active || !terminals.has(p.active)) return false;
+    const r = areas.get(p.id)!;
+    const overlapX = Math.min(r.x+r.w,box.x+box.w)-Math.max(r.x,box.x);
+    const overlapY = Math.min(r.y+r.h,box.y+box.h)-Math.max(r.y,box.y);
+    return (overlapX>0 && Math.abs(overlapY+SEAM)<0.001) || (overlapY>0 && Math.abs(overlapX+SEAM)<0.001);
+  });
+  return (adjacent.find(p=>p.active===source) ?? adjacent[0])?.active ?? pad.tabs.find(t=>terminals.has(t));
+}

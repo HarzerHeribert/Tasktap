@@ -43,7 +43,7 @@ async function pixel(page, x, y) {
 const light = ([r, g, b]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 
 async function main(out) {
-  const { chromium } = require('playwright');
+  const engine = require('./check-browser.cjs');
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
   const pages = http.createServer((req, res) => {
     const p = PAGES[req.url.split('?')[0]];
@@ -53,7 +53,7 @@ async function main(out) {
   await new Promise((ok) => pages.listen(0, '127.0.0.1', ok));
   const at = `http://127.0.0.1:${pages.address().port}`;
   // Bars drawn as a browser draws them where nothing hides them.
-  const browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
+  const browser = await engine.launch({ headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
   const failures = [], seen = [];
   const shown = async (target) => {
     const records = flow(scene('workspace'), 'preview-web');
@@ -124,4 +124,5 @@ async function main(out) {
   console.log(failures.length ? `FAIL  frames: ${failures.length} things wrong` : 'PASS  a page in a preview\'s frame waits on the dark ground until it is there, then shows; its scrollers show no bar, and a page that draws its own keeps it');
   process.exitCode = failures.length ? 1 : 0;
 }
-main(process.argv[2] && path.resolve(process.argv[2])).catch((e) => (console.error(e), process.exit(1)));
+const output = process.argv.slice(2).find(arg => arg !== '--webkit');
+main(output && path.resolve(output)).catch((e) => (console.error(e), process.exit(1)));

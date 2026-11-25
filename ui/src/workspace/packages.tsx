@@ -6,6 +6,8 @@ import type { PackageCheck, PackageFields, PlanElement, PlanPage } from '../../.
 import { uuid7 } from '../client.ts';
 import { agent, call, records } from '../page.ts';
 import { localChoice } from '../model-options.ts';
+import { MenuChip } from './form.tsx';
+import { Glyph } from '../ui.tsx';
 import { usePackageActivity } from './package-activity.ts';
 import { AgreedPicture, ResultDetail } from './package-result.tsx';
 import { write, newKey } from './plan-reader.ts';
@@ -40,13 +42,13 @@ export function EditPackageFields({ value, change }: { value: PackageFields; cha
   return (
     <>
       {fields.map(([key, label]) => (
-        <label key={key}>
-          {label}
-          <textarea
+        <div class="editor-field" key={key}>
+          <h3>{label}</h3>
+          <textarea aria-label={label}
             value={value[key].join('\n')}
             onInput={(e) => change({ ...value, [key]: e.currentTarget.value.split('\n') })}
           />
-        </label>
+        </div>
       ))}
     </>
   );
@@ -97,9 +99,9 @@ function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
                   void save(m.at, m.text);
                 }}
               >
-                <label>
-                  Decision <input value={answer} onInput={(e) => setAnswer(e.currentTarget.value)} />
-                </label>
+                <div>
+                  <input aria-label="Decision" placeholder="Decision" value={answer} onInput={(e) => setAnswer(e.currentTarget.value)} />
+                </div>
                 <button class="key" disabled={!answer.trim()}>
                   Decide
                 </button>
@@ -258,7 +260,7 @@ export function Packages({
         {add}
       </nav>
       {current && field && (
-        <div class="package-detail">
+        <div class={'package-detail' + (busy ? ' changing' : '')}>
           {run?.result ? (
             <ResultDetail project={page.project_id} run={run} line={check?.line} />
           ) : (
@@ -271,17 +273,8 @@ export function Packages({
           )}
           {data?.choose_reviewer && !check?.readers && reader && (ready || run?.result) && (
             <div class="plan-actions">
-              <select
-                aria-label="Fresh reviewer"
-                value={reader.agent}
-                onChange={(e) => setReviewer(e.currentTarget.value)}
-              >
-                {reviewers.map((o) => (
-                  <option key={o.value} value={o.agent}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
+              <MenuChip name="Fresh reviewer" value={reader.agent} options={reviewers.map(o=>({value:o.agent,label:o.label}))}
+                mark={<Glyph agent={reader.agent} size={14}/>} choose={setReviewer} />
               <button
                 class="btn"
                 disabled={busy}
@@ -320,17 +313,8 @@ export function Packages({
                 </button>
               ) : (
                 <>
-                  <select
-                    aria-label="Build agent"
-                    value={choice?.value ?? ''}
-                    onChange={(e) => pick(e.currentTarget.value)}
-                  >
-                    {choices.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
+                  {choice && <MenuChip name="Build agent" value={choice.value} options={choices}
+                    mark={<Glyph agent={choice.agent} size={14}/>} choose={pick} />}
                   <button
                     class="key"
                     disabled={busy || !choice || !!dependency}

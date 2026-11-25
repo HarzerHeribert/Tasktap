@@ -1,7 +1,7 @@
 // “Powers over the plan”: only the person's actions write. A revision arriving
 // from a file or another window redraws in place and never requests focus.
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ElementBody, PlanEdit, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
 import { agentName, call, records, redraw } from '../page.ts';
 import { Look } from './look.tsx';
@@ -45,6 +45,8 @@ export function ProjectPage({ project }: { project: string }) {
   const [editor, edit] = useState<Editor | null>(null);
   const [busy, setBusy] = useState('');
   const locked = useRef(false);
+  const scroller=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{scroller.current?.scrollTo(0,0);},[partKey,look,reader.review]);
   const editorForm = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (editor) editorForm.current?.querySelector<HTMLElement>('input, textarea')?.focus();
@@ -114,22 +116,27 @@ export function ProjectPage({ project }: { project: string }) {
         <button class="btn" type="button" onClick={() => run(e.key, () => call('plan.agree', { project_id: project, at: e.key, if_rev: page!.rev }))}>Agree</button>}
     </div>;
   }
-  function row(e: PlanElement) {
+  function row(e: PlanElement, pictures = e.pictures, section?: string) {
     if (e.key === partKey && !get(partKey)) return null;
     const agreement = page!.items.find((i) => i.element.key === e.key)?.agreement;
     const current = selected === e.key || reader.review === e.key;
     const partHeading = part?.key === e.key;
+    const readsAsSentence = partHeading || (!!section && section.toLowerCase() === e.name.trim().toLowerCase());
+    const packageBrief = !!part && e.body.kind === 'package';
+    const flowStep = !!part && e.body.kind === 'step';
     const pinned = e.body.kind === 'question' && records.questions.get(e.key.replace(/^open\//, ''));
-    return <div key={e.key} data-element={e.key} class={'plan-row' + (reader.changing.has(e.key) || busy === e.key ? ' changing' : '')}>
+    return <div key={e.key} data-element={e.key} class={'plan-row' + (flowStep ? ' step-card' : '') + (reader.changing.has(e.key) || busy === e.key ? ' changing' : '')}>
       <button type="button" class="plan-line" aria-expanded={current} onClick={() => { select(current ? '' : e.key); edit(null); }}>
-        {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : partHeading ? <span>{e.text}</span> : <strong>{e.name}</strong>}
+        {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : readsAsSentence ? <span>{e.text}</span> : flowStep ? (
+          <span class="step-copy"><strong>{e.name}</strong>{e.text !== e.name && <span>{e.text}</span>}</span>
+        ) : <strong>{packageBrief ? 'Outcome' : e.name}</strong>}
         {agreement && agreement !== 'unagreed' && <span class="plan-status">{agreement === 'agreed' ? 'Agreed' : 'Agreement changed'}</span>}
       </button>
       {(current || !!part || look) && <>
-        {!partHeading && e.body.kind !== 'purpose' && e.body.kind !== 'package' && e.text !== e.name && <p>{e.text}</p>}
-        {e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
-        {e.body.kind === 'package' && <><h2>Outcome</h2><p>{e.text}</p><PackageBriefFields value={e.body.package} /></>}
-        {!(look && e.body.kind === 'look') && <Pictures project={project} at={e.key} rev={page!.rev} pictures={e.pictures} />}
+        {!readsAsSentence && !flowStep && e.body.kind !== 'purpose' && e.body.kind !== 'package' && e.text !== e.name && <p>{e.text}</p>}
+        {!look && e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
+        {e.body.kind === 'package' && <>{!packageBrief && <h2>Outcome</h2>}<p>{e.text}</p><PackageBriefFields value={e.body.package} /></>}
+        {pictures.length > 0 && !(look && e.body.kind === 'look') && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures} />}
         {e.body.kind === 'question' && !pinned && <div class="plan-actions">{e.body.answers.map((answer) =>
           <button type="button" class="btn" key={answer} onClick={() => save({ power: 'Decide', original: e, name: e.name, text: answer, fresh: false, rev: page!.rev })}>{answer}</button>)}</div>}
         {pinned && pinned.state === 'open' && <Ask q={pinned} size="pane" who={agentName(records.sessions.get(pinned.session_id ?? '')?.agent)} />}
@@ -162,51 +169,51 @@ export function ProjectPage({ project }: { project: string }) {
   const of = (kind: ElementBody['kind']) => elements.filter((e) => e.body.kind === kind);
   const proposals = (kind: ElementBody['kind']) => page.proposals.filter(({ edit }) => (edit.kind === 'write' ? edit.element : get(edit.at))?.body.kind === kind);
   const looks = of('look').filter((e) => !parentOf(e));
+  const fieldName = editor?.power === 'Point' ? 'Question or mark' : editor?.power === 'Decide' ? 'Decision' : editor?.original.body.kind === 'package' ? 'Outcome' : 'Sentence';
   const undo = undoByProject.get(project);
   const back = () => { openPart(''); openLook(false); select(''); edit(null); };
-  return <div class="project-page" role="tabpanel" aria-label="Project" onMouseDown={(e) => {
+  return <div ref={scroller} class="project-page" role="tabpanel" aria-label="Project" onMouseDown={(e) => {
     // A pointer can review the plan beside a shell without ending typing there.
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
   }}><article>
     {issue && <p role="alert">{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</p>}
-    {reader.review && (page.proposals.some(p => p.id === reader.review) || get(reader.review)) ? <>
+    <div hidden={!!editor}>{reader.review && (page.proposals.some(p => p.id === reader.review) || get(reader.review)) ? <>
       <button class="btn" onClick={() => { reader.review = undefined; back(); redraw(); }}>‹ Project</button>
       {page.proposals.filter(p => p.id === reader.review).map(proposal)}
       {get(reader.review) && row(get(reader.review)!)}
     </> : part ? <Part key={part.key} part={part} page={page} registry={registry} back={back} row={row} proposal={proposal} add={add} /> : look ? <>
       <button type="button" class="btn" onClick={back}>‹ Project</button><h1>Look</h1><Look project={project} page={page} looks={looks} expanded row={row}/>{add({ kind: 'look', at: null, tokens: null })}
     </> : <>
-      <Group name="Purpose">{of('purpose').map(row)}{!of('purpose').length && add({ kind: 'purpose' })}{proposals('purpose').map(proposal)}</Group>
+      <Group name="Purpose">{of('purpose').map(e=>row(e))}{!of('purpose').length && add({ kind: 'purpose' })}{proposals('purpose').map(proposal)}</Group>
       <Group name="Parts" count={of('part').length} action={add({ kind: 'part' })}><div class="plan-parts">
         {of('part').map((e) => <button type="button" key={e.key} data-part={e.key} class={'part-card' + (reader.changing.has(e.key) ? ' changing' : '')} onClick={() => { openPart(e.key); select(''); edit(null); }}>
           <strong>{e.name}</strong>{ownedBy(registry.entries, page, e.key).some(r => r.ownership.kind === 'changed_outside') && <span class="plan-status">Changed outside Tasktap</span>}{page.items.find((i) => i.element.key === e.key)?.agreement === 'changed' && <span class="plan-status">Agreement changed</span>}<span>{e.text}</span></button>)}{proposals('part').map(proposal)}</div></Group>
       <Group name="Look"><Look project={project} page={page} looks={looks} open={() => openLook(true)} row={row}/>{proposals('look').filter(p => p.edit.kind !== 'picture').map(proposal)}</Group>
       <div class="plan-decisions">
-      <Group name="Open questions" count={of('question').length} action={add({ kind: 'question', at: 'purpose', answers: [] })}>{of('question').map(row)}{proposals('question').map(proposal)}</Group>
-      <Group name="Decided" count={of('decision').length} action={add({ kind: 'decision', at: null })}>{of('decision').map(row)}{proposals('decision').map(proposal)}</Group>
+      <Group name="Open questions" count={of('question').length} action={add({ kind: 'question', at: 'purpose', answers: [] })}>{of('question').map(e=>row(e))}{proposals('question').map(proposal)}</Group>
+      <Group name="Decided" count={of('decision').length} action={add({ kind: 'decision', at: null })}>{of('decision').map(e=>row(e))}{proposals('decision').map(proposal)}</Group>
       </div>
       <RegistryRows page={page} registry={registry} />
       <RegistryRows page={page} registry={registry} changes />
-    </>}
+    </>}</div>
     {editor && <form ref={editorForm} class="plan-editor" onSubmit={(e) => { e.preventDefault(); void save(editor); }}>
-      <h2>{editor.fresh ? 'Add ' + names[editor.original.body.kind] : editor.power + ' on ' + editor.original.name}</h2>
+      <h2>{editor.fresh ? 'Add ' + names[editor.original.body.kind] : editor.power === 'Change' ? 'Edit ' + names[editor.original.body.kind] : editor.power + ' on ' + editor.original.name}</h2>
       {editor.power !== 'Point' && editor.power !== 'Decide' && editor.original.body.kind !== 'purpose' &&
-        <label>Name<input value={editor.name} onInput={(e) => edit({ ...editor, name: e.currentTarget.value })} /></label>}
-      <label>{editor.power === 'Point' ? 'Question or mark' : editor.power === 'Decide' ? 'Decision' : editor.original.body.kind === 'package' ? 'Outcome' : 'Sentence'}
-        <textarea value={editor.text} onInput={(e) => edit({ ...editor, text: e.currentTarget.value })} /></label>
+        <input aria-label="Name" placeholder="Name" class="edit-name" value={editor.name} onInput={(e) => edit({ ...editor, name: e.currentTarget.value })} />}
+      <div class="editor-field"><h3>{fieldName}</h3><textarea aria-label={fieldName} value={editor.text} onInput={e=>edit({...editor,text:e.currentTarget.value})}/></div>
       {editor.original.body.kind === 'look' && editor.power === 'Change' && !editor.proposal &&
-        <label>Theme file<input placeholder="ui/src/tokens.css" value={editor.original.body.tokens ?? ''} onInput={(e) => {
+        <div class="editor-field"><h3>Theme file</h3><input aria-label="Theme file" placeholder="ui/src/tokens.css" value={editor.original.body.tokens ?? ''} onInput={(e) => {
           const body = editor.original.body;
           if (body.kind === 'look') edit({ ...editor, original: { ...editor.original, body: { ...body, tokens: e.currentTarget.value || null } } });
-        }} /></label>}
+        }} /></div>}
       {editor.original.body.kind==='package' && editor.power==='Change' && <EditPackageFields value={editor.original.body.package} change={p=>{
         const body=editor.original.body;
         if (body.kind==='package') edit({...editor,original:{...editor.original,body:{...body,package:p}}});
       }}/>}
       {editor.rev !== page.rev && <p role="status">The plan changed. Review the current element before saving.
         <button type="button" class="btn" onClick={() => edit({ ...editor, rev: page.rev, original: get(editor.original.key) ?? editor.original })}>Use this revision</button></p>}
-      <div class="plan-actions"><button class="key" disabled={!!busy || editor.rev !== page.rev}>{editor.power === 'Try' ? 'Propose draft' : editor.power === 'Point' ? 'Pin' : 'Save'}</button>
+      <div class="plan-actions"><button class="key" disabled={!!busy || !editor.text.trim() || !editor.name.trim() || editor.rev !== page.rev}>{editor.power === 'Try' ? 'Propose draft' : editor.power === 'Point' ? 'Pin' : 'Save'}</button>
         <button class="btn" type="button" onClick={() => edit(null)}>Cancel</button>
         {editor.power === 'Change' && !editor.fresh && !editor.proposal && <button class="btn" type="button" disabled={!!busy || editor.rev !== page.rev}
           onClick={() => run(editor.original.key, async () => {

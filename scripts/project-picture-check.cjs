@@ -17,8 +17,22 @@ const shot = async (page, name) => {
   if (at < 0) return;
   const dir = process.argv[at + 1];
   fs.mkdirSync(dir, {recursive: true});
-  await page.screenshot({path: path.join(dir, name + '.png')});
+  await page.screenshot({path: path.join(dir, name + '.png'), scale: 'css'});
+  if (process.argv.includes('--guide') && (name === 'draw' || name === 'picture-points')) {
+    // The guide shows the workspace at its own size, without the temporary folder path.
+    const file = name === 'draw' ? 'workspace-draw.webp' : 'workspace-draw-back.webp';
+    const crop = path.join(dir, name + '-guide.png');
+    await page.locator('.deck').screenshot({path: crop, scale: 'css'});
+    try {
+      require('node:child_process').execFileSync('cwebp', [
+        '-quiet', '-lossless', '-exact', crop, '-o', path.join(root, 'site/assets/product', file),
+      ]);
+    } finally {
+      fs.unlinkSync(crop);
+    }
+  }
 };
+const { arrange, samples } = require('./surface-fixtures.cjs');
 const delay = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 function assets(dir, address) {
@@ -92,7 +106,8 @@ function agent() {
     const out = child.spawnSync(process.argv[2], ['project', 'show', job.file, '--at', job.at, '--says', job.caption], {
       encoding: 'utf8',
     });
-    fs.writeFileSync('posted.json', JSON.stringify({ status: out.status, text: out.stdout + out.stderr }));
+    fs.writeFileSync('posted.tmp', JSON.stringify({ status: out.status, text: out.stdout + out.stderr }));
+    fs.renameSync('posted.tmp','posted.json');
   }, 35);
 }
 
@@ -125,18 +140,25 @@ function drawAgent(nested) {
         JSON.stringify(pts) +
         (nested ? '</tasktap-points></metadata>' : '</metadata>') + '<rect x="5" y="5" width="190" height="90" rx="5" fill="none" stroke="' +
         ink +
-        '"/></svg>',
+        '"/><g fill="none" stroke="'+ink+'"><rect x="15" y="14" width="170" height="17" rx="2"/></g><g fill="none" stroke="#7fd3a0"><rect x="15" y="41" width="48" height="25" rx="2"/><rect x="76" y="41" width="48" height="25" rx="2"/><rect x="137" y="41" width="48" height="25" rx="2"/></g><rect x="15" y="74" width="93" height="11" rx="2" fill="none" stroke="#f08db4"/></svg>',
     );
   }
-  child.execFileSync(process.argv[process.argv.indexOf('--hook') + 1], [
-    'project',
-    'show',
-    job.file,
-    '--at',
-    at,
-    '--says',
-    job.caption,
-  ]);
+  const tasktap = process.argv[process.argv.indexOf('--hook') + 1];
+  const args = ['project', 'show', job.file, '--at', at, '--says', job.caption];
+  if (nested) {
+    // Package 10: a Codex shell can have no Tasktap credentials. Its completion
+    // hook, running in the posting terminal, presents the public receipt.
+    const env = { ...process.env };
+    delete env.TASKTAP_TOKEN;
+    delete env.TASKTAP_SOCKET;
+    const receipt = child.execFileSync(tasktap, args, {env, encoding:'utf8'});
+    if (!receipt.includes('Tasktap picture proposal ')) throw Error('Missing picture receipt');
+    const event = {hook_event_name:'PostToolUse', tool_name:'Bash',
+      tool_input:{command:'tasktap ' + args.join(' ')}, tool_response:receipt};
+    child.execFileSync(tasktap, ['hook', 'codex'], {input: JSON.stringify(event)});
+  } else {
+    child.execFileSync(tasktap, args);
+  }
   process.stdin.resume();
 }
 
@@ -185,6 +207,13 @@ async function main() {
         }),
       );
     }
+    if (u.searchParams.has('pdf') || u.searchParams.has('thumbnail')) {
+      const file = fs.realpathSync(decodeURIComponent(u.pathname));
+      assert.ok(file.startsWith(dir + path.sep));
+      const pdf=u.searchParams.has('pdf');
+      res.setHeader('Content-Type',pdf ? 'application/pdf' : 'image/png');
+      return fs.createReadStream(pdf ? file : path.join(dir,path.basename(file)+'.png')).pipe(res);
+    }
     if (u.searchParams.has('media')) {
       const file = fs.realpathSync(decodeURIComponent(u.pathname));
       assert.ok(file.startsWith(dir + path.sep));
@@ -208,6 +237,7 @@ async function main() {
   await once(local, 'listening');
   const address = 'http://127.0.0.1:' + local.address().port;
   assets(dir, address);
+  samples(dir, root);
   const programs = path.join(tmp, 'agents');
   fs.mkdirSync(programs);
   fs.writeFileSync(path.join(programs, 'fixture-agent'), '#!' + process.execPath + '\n(' + drawAgent.toString() + ') (' + JSON.stringify(process.argv.includes('--webkit')) + ')', {
@@ -228,6 +258,7 @@ async function main() {
             (s) => s.terminal_id === t.id && records.questions.some((q) => q.session_id === s.id && q.state === 'open'),
           ),
       ).id;
+    arrange(records,id,terminal);
     const project = records.projects.find((p) => p.id === id);
     project.folder = dir;
     project.name = 'Tasktap';
@@ -251,18 +282,18 @@ async function main() {
       const ext = path.extname(file).slice(1),
         bytes = fs.readFileSync(file);
       return {
-        kind: { html: 'html', svg: 'svg', gif: 'gif', jpg: 'jpeg', webp: 'webp', png: 'png' }[ext] ?? 'text',
+        kind: { pdf:'pdf', rtf:'other', html: 'html', svg: 'svg', gif: 'gif', jpg: 'jpeg', webp: 'webp', png: 'png' }[ext] ?? 'text',
         b64: bytes.toString('base64'),
         stamp: require('node:crypto').createHash('sha256').update(bytes).digest('hex'),
       };
     };
-    browser = await (process.argv.includes('--webkit') ? webkit : chromium).launch();
+    browser = process.argv.includes('--webkit') ? await webkit.launch() : await chromium.launch(process.argv.includes('--pictures') ? {channel:'chromium'} : {});
     page = await open(browser, {
       label: 'workspace',
       records,
       url: server.url,
       projectFixture: fixture,
-      viewport: { width: 1180, height: 760 },
+      viewport: { width: 1200, height: 760 },
     });
     page.setDefaultTimeout(9000);
     await page.locator(`[data-workspace="${id}"] .name`).click();
@@ -273,7 +304,8 @@ async function main() {
       localStorage.setItem(key, JSON.stringify({ project: id, intent: { draft: 'Caption from the notch.', current: null } }));
     }, { key, id });
     await page.waitForFunction(() => [...document.querySelectorAll('.scratch-pad input')].some(f => f.value === 'Caption from the notch.'));
-    await page.locator('.sheet').getByRole('button', { name: /Close/ }).click();
+    assert.equal(await page.getByRole('dialog').count(),0);
+    await page.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
     await notch.close();
     await page.evaluate((t) => __ws.focusSession(t), terminal);
     await page.waitForFunction(() => document.activeElement?.closest('.xterm'));
@@ -284,7 +316,7 @@ async function main() {
         page.evaluate((c) => __fake.push(c), { t: 'change', rev: ++pub + 1000, sets }).catch(() => {});
     });
     await observer('sub', { collections: ['previews', 'terminals', 'sessions'] });
-    async function show(file, caption = file + ' in the plan.', at = 'part/core') {
+    async function show(file, caption, at = 'part/core') {
       const job = path.join(dir, 'post.json');
       fs.writeFileSync(job + '.tmp', JSON.stringify({ file, caption, at }));
       fs.renameSync(job + '.tmp', job);
@@ -299,28 +331,40 @@ async function main() {
     await page.evaluate(() => {
       window.pictureKeyboard = document.activeElement;
     });
-    for (const [file, kind] of [
-      ['diagram.svg', 'svg'],
-      ['key.html', 'html'],
-      ['still.jpg', 'jpeg'],
-      ['chrome.webp', 'webp'],
-      ['pixel.png', 'png'],
-      ['pixel.gif', 'gif'],
-      ['motion.mp4', 'video'],
-      ['live.url', 'local'],
-      ['wave.frag', 'shader'],
-      ['note.wav', 'audio'],
-      ['terminal.log', 'text'],
-      ...['Before and after', 'States', 'Examples', 'Sizes and themes'].map((k) => [k + '.picture.json', 'group']),
+    for (const [file, kind, caption] of [
+      ['diagram.svg', 'svg', 'The dial and the time share one face.'],
+      ['key.html', 'html', 'The component uses the rehearsal colours.'],
+      ['still.jpg', 'jpeg', 'The ribbon spans the stage.'],
+      ['chrome.webp', 'webp', 'Light catches the edge of the mark.'],
+      ['pixel.png', 'png', 'The slats fit inside the app icon.'],
+      ['pixel.gif', 'gif', 'The ribbon turns through a loop.'],
+      ['notes.pdf', 'pdf', 'The cue sheet opens with the first rehearsal.'],
+      ...(process.platform === 'darwin' ? [['note.rtf', 'thumbnail', 'Start the timer at curtain rise.']] : []),
+      ['motion.mp4', 'video', 'Play the ribbon animation.'],
+      ['live.url', 'local', 'The running project stays interactive.'],
+      ['wave.frag', 'shader', 'Strength changes the colour of the render.'],
+      ['note.wav', 'audio', 'The slats follow the recorded tone.'],
+      ['terminal.log', 'text', 'The build finished successfully.'],
+      ['Before and after.picture.json', 'group', 'Starting the rehearsal advances the timer.'],
+      ['States.picture.json', 'group', 'The timer responds to the cue sheet.'],
+      ['Examples.picture.json', 'group', 'A failed rate request shows its outcome.'],
+      ['Sizes and themes.picture.json', 'group', 'Both timer layouts keep the next cue visible.'],
+      ['Frames.picture.json', 'group', 'Each surface shows the current cue.'],
     ]) {
-      const panel = await show(file);
-      await panel
-        .locator('figcaption')
-        .getByText(file + ' in the plan.', { exact: true })
-        .waitFor();
+      const panel = await show(file, caption);
+      await panel.locator('figcaption').getByText(caption, {exact: true}).waitFor();
       await page.waitForFunction((k) => document.querySelector('.picture-panel [data-format]')?.dataset.format === k, kind);
       if (['svg', 'jpeg', 'webp', 'png', 'gif'].includes(kind))
         await page.waitForFunction(() => document.querySelector('.picture-panel img')?.naturalWidth > 0);
+      if(kind==='pdf') {
+        if (process.platform === 'darwin' && process.argv.includes('--webkit')) {
+          await panel.locator('img').evaluate(img => img.decode());
+        } else {
+          await panel.locator('iframe').waitFor();
+          await page.waitForTimeout(900); // The system PDF reader paints after its iframe loads.
+        }
+      }
+      if (kind === 'thumbnail') await panel.locator('img').evaluate(img=>img.decode());
       if (kind === 'local') await page.frameLocator('.picture-panel iframe').getByText('Live project').waitFor();
       if (kind === 'audio') {
         await page.waitForFunction(() => document.querySelector('.picture-panel audio')?.duration > 0);
@@ -329,16 +373,36 @@ async function main() {
           return audio.play();
         });
         await panel.locator('[data-style="slats"][data-state="listening"]').waitFor();
+        const wave = await panel.locator('.motion-canvas').first().boundingBox();
+        const transport = await panel.locator('.media-keys').boundingBox();
+        assert.ok(wave && transport && wave.y + wave.height <= transport.y + 1, 'Slats leaves the transport visible');
       }
-      if (kind === 'video') await panel.locator('video').waitFor();
+      if (kind === 'video') {
+        const movie = panel.locator('video');
+        await page.waitForFunction(() => document.querySelector('.picture-panel video')?.readyState >= 2);
+        await movie.evaluate(async (el) => {
+          el.muted = true;
+          await el.play();
+        });
+        await page.waitForFunction(() => document.querySelector('.picture-panel video')?.currentTime > .12);
+        await movie.evaluate(el => el.pause());
+      }
       if (kind === 'shader') {
         await panel.getByRole('slider').waitFor();
         await panel.locator('output').getByText(/fps/).waitFor();
       }
-      if (kind === 'group') await panel.getByRole('region', { name: file.replace('.picture.json', '') }).waitFor();
+      if (kind === 'group') await panel.getByRole('region', { name: file.startsWith('Frames') ? 'Sizes and themes' : file.replace('.picture.json', '') }).waitFor();
       assert.ok(await keyboard(), file + ' kept the terminal keyboard');
+      await shot(page, 'picture-' + (kind === 'group' ? file.split('.')[0].toLowerCase().replaceAll(' ', '-') : kind));
+      if (kind === 'pdf' && process.platform === 'darwin' && process.argv.includes('--webkit')) {
+        await panel.getByRole('button', {name:'Read document'}).click();
+        await panel.locator('iframe').waitFor();
+        await panel.getByRole('button', {name:'First page'}).click();
+        await panel.locator('img').evaluate(img => img.decode());
+        await page.evaluate(() => window.pictureKeyboard.focus());
+      }
     }
-    const sealed = await show('sealed.html');
+    const sealed = await show('sealed.html', 'Only the component is shown.');
     await sealed.frameLocator('iframe').getByText('Component sample').waitFor();
     assert.equal(await sealed.locator('iframe').getAttribute('sandbox'), '');
     assert.equal(await sealed.frameLocator('iframe').locator('script,link,[src^=http]').count(), 0);
@@ -403,22 +467,118 @@ async function main() {
     assert.match(fs.readFileSync(themePath, 'utf8'), /Tokens: ui\/src\/tokens.css/);
     await page.getByRole('region', {name:'Previews'}).getByText('The key uses the project colours.').waitFor();
     await page.getByRole('region', {name:'Rules'}).getByText(/Keep chrome/).waitFor();
+    await page.evaluate(()=>__ws.command('focus'));
+    await page.locator('.project-page').evaluate(el=>el.scrollTo(0,0));
+    const expandedLook = page.locator('.project-look.expanded');
+    for (const name of ['Mood','Rules']) {
+      const group = expandedLook.getByRole('region', {name, exact:true});
+      assert.equal(await group.getByText(name, {exact:true}).count(), 1);
+      assert.ok(!(await group.innerText()).split('\n').some(line => line.trim() === '0'));
+    }
+    const radii = await expandedLook.locator('.radius-specimens span').evaluateAll(nodes =>
+      nodes.map(el => parseFloat(getComputedStyle(el).borderTopLeftRadius)));
+    assert.ok(radii.length >= 3, 'the test theme supplies several radii');
+    assert.deepEqual(radii, [...radii].sort((a,b) => a-b));
     await shot(page, 'look');
+    const output = process.argv.indexOf('--pictures');
+    await require('./surface-end.cjs')(page, output < 0 ? null : process.argv[output + 1], 'look',
+      page.locator('.project-page:visible button:visible').last());
+    await page.evaluate(()=>__ws.command('focus'));
+    const previous=page.locator('.picture-panel[data-preview]').first();
+    const previewId=await previous.getAttribute('data-preview');
+    await page.locator('.tabw').filter({has:page.locator('[data-id="'+previewId+'"]')}).locator('.x').click();
+    await previous.waitFor({state:'detached'});
+    // A plain shell has no agent to receive strokes, so the Composer supplies one.
+    const shell = records.terminals.find(t=>t.project_id===id && !records.sessions.some(s=>s.terminal_id===t.id));
+    if (shell) await page.evaluate(t=>__ws.focusSession(t),shell.id);
+    else {
+      await page.evaluate(()=>__ws.command('new-terminal'));
+      await page.waitForFunction(()=>__ws.current()?.id && ![...__ws.records.sessions.values()].some(s=>s.terminal_id===__ws.current().id));
+    }
     await page.evaluate(() => __ws.command('new-task'));
     await page.evaluate(() => {
-      __speech.cap.agent = 'fixture';
+      __speech.cap.agent = 'unselected-agent';
     });
     await page.getByRole('button', { name: 'Draw', exact: true }).click();
+    await page.getByRole('button',{name:'Part',exact:true}).click();
+    await page.getByRole('menuitemradio',{name:'Core',exact:true}).click();
     const pad = page.getByLabel('Scratch pad'),
       box = await pad.boundingBox();
-    await page.mouse.move(box.x + 90, box.y + 60);
-    await page.mouse.down();
-    await page.mouse.move(box.x + 160, box.y + 100, { steps: 6 });
-    await page.mouse.up();
+    const stroke = async (color,points) => {
+      await page.getByRole('button',{name:'Draw in '+color,exact:true}).click();
+      const coords=await pad.evaluate((el,points)=>points.map(([x,y])=>{
+        const p=new DOMPoint(x,y).matrixTransform(el.getScreenCTM());return [p.x,p.y];}),points);
+      await page.mouse.move(...coords[0]);await page.mouse.down();
+      for(const p of coords.slice(1)) await page.mouse.move(...p,{steps:3});
+      await page.mouse.up();
+    };
+    await stroke('violet',[[48,65],[301,59],[576,62],[573,137],[51,141],[48,65]]);
+    await stroke('green',[[51,180],[203,178],[201,254],[54,258],[51,180]]);
+    await stroke('green',[[244,181],[394,178],[391,252],[248,255],[244,181]]);
+    await stroke('green',[[432,177],[578,181],[574,254],[436,254],[432,177]]);
+    await stroke('pink',[[55,302],[259,299],[259,345],[58,348],[55,302]]);
+    await page.getByLabel('Name the green component').fill('Parts');
+    await page.getByLabel('Name the pink component').fill('Open questions');
     await page.getByLabel('What the sketch shows').fill('The violet area contains the purpose.');
+    await page.waitForFunction(()=>document.querySelector('.scratch-ink path'));
+    const diskPad = path.join(dir,'.tasktap/project/scratch/pad.json');
+    for(let i=0;i<100 && (!fs.existsSync(diskPad) || JSON.parse(fs.readFileSync(diskPad)).caption !== 'The violet area contains the purpose.');i++) await delay(50);
+    const ink = JSON.parse(fs.readFileSync(diskPad));
+    assert.equal(ink.part,'part/core');
+    assert.ok(ink.strokes[0].points.length>1);
+    assert.equal(await page.locator('.side [data-id=draw]').count(),0);
+    const drawPane = await pad.locator('xpath=ancestor::section[@data-pane]').getAttribute('data-pane');
+    await shot(page, 'draw');
+    // Closing and returning is a disk round trip. The unfinished scratch has
+    // no proposal and the terminal stays usable with the pad open beside it.
+    await page.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
+    // The closing renderer sent its penultimate write before it disappeared.
+    // The reopened pad must also recover the edit made while that write ran.
+    await page.evaluate(({id,ink}) => {
+      const writing = JSON.stringify([ink.drawing,ink.part,ink.caption,ink.names,ink.colors,ink.strokes.map(s=>[s.color,s.points])]);
+      const draft = {...ink,caption:'Recovered caption',version:ink.version-1};
+      localStorage.setItem('tasktap.unsaved-pad.'+id,JSON.stringify({draft,writing}));
+    },{id,ink});
+    if(shell) await page.evaluate(t=>__ws.focusSession(t),shell.id);
+    await page.locator('.project-composer .cap-draw').click();
+    await page.getByRole('button',{name:'Ask for a draw-back'}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('[aria-label="What the sketch shows"]')?.value==='Recovered caption');
+    await page.getByLabel('What the sketch shows').fill(ink.caption);
+    const drawTab=page.locator('.tab[data-id=draw]');
+    await page.setViewportSize({width:560,height:760});
+    await page.waitForFunction(()=>__ws.ui.narrow && document.querySelector('.tab[data-id=draw]')?.closest('.tabs')?.querySelectorAll('.tab').length>1);
+    await page.setViewportSize({width:1200,height:760});
+    await page.waitForFunction(()=>!__ws.ui.narrow && document.querySelector('.tab[data-id=draw]')?.closest('.tabs')?.querySelectorAll('.tab').length===1);
+    await page.evaluate(()=>{__ws.menu.dry=true});
+    await drawTab.click({button:'right'});
+    await page.evaluate(()=>__ws.choose('Open Draw in new window'));
+    await page.waitForFunction(id=>__fake.windows.some(w=>w.do==='pop' && w.tab==='draw' && w.project===id),id);
+    await page.evaluate(id=>__fake.emit({do:'windows',out:['draw-'+id]}),id);
+    await drawTab.waitFor({state:'detached'});
+    const termCaret=page.locator('.xterm-helper-textarea:visible').first();
+    await termCaret.focus();
+    const detached=await open(browser,{label:'workspace',records,url:server.url,projectFixture:fixture,inContext:page.context(),query:'?project='+id+'&tab=draw'});
+    await detached.getByLabel('What the sketch shows').waitFor();
+    assert.equal(await detached.getByLabel('What the sketch shows').inputValue(),ink.caption);
+    assert.equal(await detached.locator('.side,.xterm,.sheet').count(),0);
+    // Fold back immediately after an edit. A native close may race the deferred write.
+    await detached.getByLabel('Name the green component').fill('Project parts');
+    await detached.evaluate(()=>__ws.command('close-tab'));
+    await detached.waitForFunction(()=>__fake.windows.some(w=>w.do==='close'));
+    await detached.close();
+    await page.evaluate(id=>__fake.emit({do:'windows',out:[],back:'draw-'+id}),id);
+    await page.waitForFunction(()=>document.querySelector('[aria-label="Name the green component"]')?.value==='Project parts');
+    assert.ok(await termCaret.evaluate(el=>document.activeElement===el),'return kept the terminal keyboard');
+    // The Composer choice can be changed while Draw stays open.
+    await page.evaluate(()=>{__speech.cap.agent='fixture';});
+    const requestedPane = await pad.locator('xpath=ancestor::section[@data-pane]').getAttribute('data-pane');
+    assert.ok(drawPane && requestedPane);
     await page.getByRole('button', { name: 'Ask for a draw-back' }).click();
     await page.waitForFunction(() => __fake.sent?.text.includes('tasktap-points'));
-    const prompt = await page.evaluate(() => __fake.sent.text);
+    const sent=await page.evaluate(()=>__fake.sent);
+    assert.equal(sent.session_id,undefined,JSON.stringify(sent));
+    assert.equal(sent.agent,'fixture');
+    const prompt=sent.text;
     assert.match(prompt, /first numbered point ask what the violet component means/);
     const schema = /<metadata id="tasktap-points">(\[.*?\])<\/metadata>/.exec(prompt);
     const example = JSON.parse(schema[1])[0];
@@ -433,37 +593,49 @@ async function main() {
       .filter({ has: page.locator('figcaption', { hasText: 'The purpose occupies the violet box.' }) })
       .first();
     await panel.waitFor();
+    assert.equal(await panel.locator('xpath=ancestor::section[@data-pane]').getAttribute('data-pane'),requestedPane);
     assert.ok(core.calls.some((c) => c.name === 'thought.capture' && c.args.agent === 'fixture' && c.args.text === prompt));
     await panel.locator('.picture-image img').waitFor();
     const bounds = await panel.locator('.picture-image img').boundingBox();
     assert.ok(bounds.width > 160 && bounds.height > 60, 'the viewBox-only drawing has room beside the terminal');
+    await page.locator('.scratch-head').getByRole('button', {name:'New sketch'}).waitFor();
     await shot(page, 'picture-points');
     await panel.getByRole('button', { name: 'Purpose', exact: true }).click();
-    await panel.getByText('Purpose', { exact: true }).last().waitFor();
+    const firstPoint = panel.locator('[data-point="0"]');
+    await firstPoint.locator('output').getByText('Purpose', {exact:true}).waitFor();
+    await firstPoint.getByRole('button', {name:'Change answer'}).click();
+    await firstPoint.getByRole('button', {name:'Parts', exact:true}).click();
+    await firstPoint.locator('output').getByText('Parts', {exact:true}).waitFor();
+    await firstPoint.getByRole('button', {name:'Change answer'}).click();
+    await firstPoint.getByRole('button', {name:'Purpose', exact:true}).click();
+    await firstPoint.locator('output').getByText('Purpose', {exact:true}).waitFor();
     await panel.getByLabel('Which label belongs here?').fill('Project purpose');
     await panel.getByRole('button', { name: 'Settle point' }).click();
-    await panel.getByRole('button', { name: 'Your scratch' }).click();
-    await panel.getByText('The violet area contains the purpose.').waitFor();
-    await panel.getByRole('button', { name: 'Drawn back' }).click();
+    await page.locator('.scratch-head').getByRole('button', { name: 'Your scratch' }).click();
+    await page.locator('.sketch-caption').getByText('The violet area contains the purpose.').waitFor();
+    await page.locator('.scratch-head').getByRole('button', { name: 'Drawn back' }).click();
     await panel.getByRole('button', { name: 'Agree on this picture' }).click();
     await panel.getByText('Agreed', { exact: true }).waitFor();
+    assert.equal(await panel.locator('[data-point] input').count(), 0);
+    assert.equal(await panel.getByRole('button', {name:'Change answer'}).count(), 2);
     await shot(page, 'picture-agreed');
     const agreed = await panel.getAttribute('data-picture');
     await page.evaluate(() => __ws.command('project-tab'));
     await page.locator('[data-part="part/core"]').click();
     const row = page.locator('[data-element="part/core"]');
-    await row.locator('[data-format="svg"]').filter({ hasText: 'The purpose occupies the violet box.' }).waitFor();
+    await page.locator('.project-page').locator('[data-format="svg"]').filter({ hasText: 'The purpose occupies the violet box.' }).waitFor();
     fs.appendFileSync(path.join(dir, agreed), '\n<!-- revised -->');
     await row.getByText('Agreement changed').waitFor();
     await row.locator('.plan-line').click();
     await row.getByRole('button', { name: 'Agree', exact: true }).click();
     await row.getByText('Agreed', { exact: true }).waitFor();
+    await page.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
     await page.evaluate((t) => __ws.focusSession(t), terminal);
     await show('bad-points.svg', 'The drawing has an unreadable question.');
     const invalid = page.locator('.picture-panel figure').filter({hasText:'The drawing has an unreadable question.'}).first();
     await invalid.locator('img').waitFor();
     await invalid.getByRole('alert').getByText('The drawing’s numbered points could not be read.').waitFor();
-    assert.equal(await invalid.getByRole('button',{name:'Agree on this picture'}).isDisabled(), true);
+    assert.equal(await invalid.getByRole('button',{name:'Agree on this picture'}).count(), 0);
     await show('terminal.log', 'The first terminal posts again.');
     await page.locator('.picture-panel figcaption').getByText('The first terminal posts again.').waitFor();
     await page.setViewportSize({ width: 570, height: 740 });
@@ -489,6 +661,20 @@ async function main() {
     assert.deepEqual((await rpc('picture.review', { id: panelId })).waiting, []);
     assert.deepEqual(blocked, []);
     assert.equal(checked.filter((request) => request.includes('Conflicting caption names a circle.')).length, 1);
+    // A live terminal owns the pad even when the Composer names another agent.
+    // The host fixture displays this session; inspect the actual device request.
+    await page.setViewportSize({width:1200,height:760});
+    await page.evaluate(t=>{__ws.focusSession(t);__speech.cap.agent='fixture';},terminal);
+    await page.locator('.project-composer .cap-draw').click();
+    await page.getByRole('button',{name:'New sketch'}).click();
+    await stroke('blue',[[20,20],[230,100]]);
+    await page.getByLabel('What the sketch shows').fill('Choose a part for the blue timer.');
+    await page.getByRole('button',{name:'Ask for a draw-back'}).click();
+    await page.waitForFunction(()=>__fake.sent?.text.includes('blue timer'));
+    const follow=core.calls.filter(c=>c.name==='thought.capture').at(-1).args;
+    assert.equal(follow.session_id,records.sessions.find(s=>s.terminal_id===terminal).id);
+    assert.equal(follow.agent,undefined);
+    assert.match(follow.text,/propose it and wait for Take/);
     console.log(
       'Pictures passed: real CLI posts, keyboard, formats, sealed HTML, Look, helper mark, scratch, numbered decisions, Agree, external edit and narrow tab.',
     );
@@ -552,7 +738,7 @@ async function native() {
         'note.wav',
         "document.querySelector('.picture-panel audio')?.duration > 0 && !!document.querySelector('.picture-audio [data-style=slats]')",
       ],
-      ['invoice.pdf', "document.querySelector('.picture-panel iframe')?.src.includes('?pdf&v=') === true"],
+      ['invoice.pdf', "!!document.querySelector('.picture-panel [data-format=pdf] :is(img,iframe)[src*=\"?pdf&v=\"]')"],
       ['note.rtf', "document.querySelector('.picture-panel [data-format=thumbnail] img')?.naturalWidth > 0"],
     ]) {
       const command = 'tasktap project show ' + file + ' --at part/core --says "Native ' + file + '"';

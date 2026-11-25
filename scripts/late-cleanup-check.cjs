@@ -25,7 +25,7 @@ const expect = (ok, what) => (console.log(`${ok ? 'ok  ' : 'FAIL'} [${ENGINE}] $
 const RENDERED = 'await new Promise((done) => queueMicrotask(done));';
 const settled = (page, ms = 450) => page.waitForTimeout(ms);
 const done = async (page, at) => {
-  for (const e of page.errors) failures.push(`[${ENGINE}] ${at}: page: ${e}`);
+  for (const e of page.errors) expect(false, `${at}: page: ${e}`);
   await page.context().close();
 };
 

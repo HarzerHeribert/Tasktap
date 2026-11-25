@@ -1,0 +1,125 @@
+// “The picture panel”: a tab can go away while a stroke is being written.
+// Keep one write in flight per project and send later edits against its reply.
+import type { ScratchPad } from '../../../core/proto/protocol.ts';
+import { call, redraw } from '../page.ts';
+import { uuid7 } from '../client.ts';
+
+export const blankPad = (caption = '', version = 0): ScratchPad => ({
+  drawing: uuid7(),
+  version,
+  part: '',
+  caption,
+  names: [],
+  colors: [],
+  strokes: [],
+});
+const recoveryKey = (project: string) => 'tasktap.unsaved-pad.' + project;
+// Compare the content of a write independently of the version the core assigned.
+const content = (pad: ScratchPad) => JSON.stringify([
+  pad.drawing, pad.part, pad.caption, pad.names, pad.colors, pad.strokes.map((s) => [s.color, s.points]),
+]);
+type Recovery = { draft: ScratchPad; writing?: string };
+class PadStore {
+  value?: ScratchPad;
+  error = '';
+  private pending?: Promise<void>;
+  private saved?: ScratchPad;
+  private writing?: ScratchPad;
+  private loading?: Promise<void>;
+  private timer?: number;
+
+  readonly project: string;
+  constructor(project: string) {
+    this.project = project;
+  }
+
+  load(caption = '') {
+    return (this.loading ??= (async () => {
+      await this.flush();
+      const pad = await call('picture.pad', { project_id: this.project });
+      if (this.value !== this.saved) return;
+      this.saved = pad ?? blankPad();
+      this.value = this.saved;
+      this.error = '';
+      // Closing the native window can destroy its connection before an async
+      // save returns. Recover its last edit only against the revision it saw.
+      const key = recoveryKey(this.project);
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const record: Recovery | ScratchPad = JSON.parse(raw);
+        const draft = 'draft' in record ? record.draft : record;
+        const followsWrite = 'draft' in record && draft.version + 1 === this.saved.version && record.writing === content(this.saved);
+        if (draft.version === this.saved.version || followsWrite) this.change(draft);
+        localStorage.removeItem(key);
+      }
+      if (caption && !this.value.caption) this.change({ ...this.value, caption });
+    })()
+      .catch((e) => {
+        this.error = String(e);
+      })
+      .finally(() => {
+        this.loading = undefined;
+        redraw();
+      }));
+  }
+
+  change(next: ScratchPad) {
+    this.value = next;
+    this.error = '';
+    clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => void this.flush().catch(() => {}), 180);
+    redraw();
+  }
+
+  flush(): Promise<void> {
+    if (this.pending) return this.pending;
+    if (this.value === this.saved || !this.value) return Promise.resolve();
+    clearTimeout(this.timer);
+    this.pending = (async () => {
+      while (this.value && this.value !== this.saved) {
+        const next = this.value;
+        this.writing = next;
+        const result = await call('picture.pad', {
+          project_id: this.project,
+          set: { ...next, version: this.saved?.version ?? 0 },
+        });
+        if (!result) throw new Error('Tasktap could not save the scratch.');
+        this.saved = result;
+        if (this.value === next) this.value = result;
+      }
+    })()
+      .catch((e) => {
+        this.error = String(e);
+        throw e;
+      })
+      .finally(() => {
+        this.pending = undefined;
+        this.writing = undefined;
+        redraw();
+      });
+    return this.pending;
+  }
+
+  beforeClose() {
+    if (this.value && this.value !== this.saved) {
+      const draft = { ...this.value, version: this.saved?.version ?? 0 };
+      const writing = this.writing && this.value !== this.writing ? content(this.writing) : undefined;
+      localStorage.setItem(recoveryKey(this.project), JSON.stringify({ draft, writing }));
+    }
+  }
+
+  async reread() {
+    if (this.pending) await this.pending.catch(() => {});
+    this.value = this.saved;
+    await this.load();
+  }
+}
+const pads = new Map<string, PadStore>();
+export function padFor(project: string) {
+  let pad = pads.get(project);
+  if (!pad) pads.set(project, (pad = new PadStore(project)));
+  return pad;
+}
+addEventListener('pagehide', () => {
+  for (const pad of pads.values()) pad.beforeClose();
+});

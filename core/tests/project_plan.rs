@@ -806,6 +806,44 @@ fn an_empty_project_creates_its_first_files_and_keeps_its_local_settings() {
 }
 
 #[test]
+fn unfinished_ink_is_in_the_project_and_an_old_window_cannot_overwrite_it() {
+    let mut b = Bench::new();
+    let request = EditPad {
+        project_id: b.id,
+        set: None,
+    };
+    assert!(ok::<call::PicturePad>(&mut b.device, &request).is_none());
+    let edit = EditPad {
+        project_id: b.id,
+        set: Some(ScratchPad {
+            drawing: ProposalId::mint(),
+            part: String::new(),
+            caption: String::new(),
+            colors: vec![],
+            names: vec![],
+            strokes: vec![ScratchStroke {
+                color: 0,
+                points: vec![(12, 35)],
+            }],
+            version: 0,
+        }),
+    };
+    let saved = ok::<call::PicturePad>(&mut b.device, &edit).unwrap();
+    assert_eq!(saved.version, 1);
+    assert_eq!(
+        b.device
+            .call::<call::PicturePad>(&edit)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    assert_eq!(ok::<call::PicturePad>(&mut b.device, &request), Some(saved));
+    assert!(b.root.join(".tasktap/project/scratch/pad.json").is_file());
+    assert!(item(&b.read(), "part/core").element.pictures.is_empty());
+}
+
+#[test]
 fn scratch_and_caption_survive_reopening_and_a_stale_scratch_cannot_replace_them() {
     let mut b = Bench::new();
     let mut draw = DrawPicture {

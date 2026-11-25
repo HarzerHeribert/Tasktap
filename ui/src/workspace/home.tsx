@@ -17,7 +17,7 @@ import { Finish, showWelcome } from './welcome.tsx';
 import { older, past } from './past.ts';
 import {
   agentName, call, details, endedSays, fail, focusSession, open, openQuestions, page, projectName, projects, records, redraw, resultOf, show,
-  title, ui, unheard, why, showTerminals, reviewNeed,
+  title, ui, unheard, why, openPad, showTerminals, reviewNeed,
 } from './model.ts';
 
 /** The rows Home draws, from the records: one pass. */
@@ -46,10 +46,10 @@ function NeedRow({ project, agent, text, action, choose, thought }: {
 }
 
 function ReturnedNeed({ thought, expanded, choose }: { thought: Thought; expanded: boolean; choose: () => void }) {
-  const { line } = usePackageReturn(thought);
+  const { run, line } = usePackageReturn(thought);
   return expanded ? <Row t={thought} kind="res" card summary={line ?? undefined} /> :
     <NeedRow thought={thought.id} project={projectName(projectOfResult(thought))} agent={thought.agent}
-      text={line || title(thought)} action="Result" choose={choose} />;
+      text={line || title(thought)} action="Result" choose={run?.result ? () => open({kind:'review',thought:thought.id,report:true}) : choose} />;
 }
 
 /** A question: open, in full with its answers; or a row that opens it, the question where a thought's row has its
@@ -286,8 +286,8 @@ export function Home() {
                 }
               }}><span>Agents waiting on you</span><strong>{n.waiting_agents}</strong></button>
               <div><span>Matched their picture</span><strong>{n.matched_results}</strong></div>
-              <button type="button" onClick={() => show('earlier')}><span>Results kept</span><strong>{n.kept_results}</strong>
-                <span>Results discarded</span><strong>{n.discarded_results}</strong></button>
+              <button type="button" onClick={() => show('earlier')}><span>Results kept</span><strong>{n.kept_results}</strong></button>
+              <button type="button" onClick={() => show('earlier')}><span>Results discarded</span><strong>{n.discarded_results}</strong></button>
             </div>
           </section>}
           <section class="hsec" aria-label="For later"><h3><span>For later</span><i>{h.later.length}</i></h3>
@@ -295,7 +295,7 @@ export function Home() {
           </section>
           <Finish />
         </div></div>
-        <Capture raised weights asks={ui.sheet?.kind !== 'capture'} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => showWelcome('voice')} />
+        <Capture draw={openPad} raised weights asks={ui.sheet?.kind !== 'capture'} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => showWelcome('voice')} />
       </div>
     </div><Peek />
   </div>;

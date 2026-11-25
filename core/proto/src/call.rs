@@ -120,6 +120,7 @@ table! {
     PlanAgree "plan.agree" Device (AgreeElement) -> Revision;
     PlanAsk "plan.ask" Either (AskAt) -> Answer;
     PictureReview "picture.review" Device (Ref<crate::PreviewId>) -> Option<PicturePanel>;
+    PicturePad "picture.pad" Device (EditPad) -> Option<ScratchPad>;
     PictureDraw "picture.draw" Device (DrawPicture) -> PlanPicture;
     PicturePlace "picture.place" Either (PlacePicture) -> PlacedPicture;
     PicturePosted "picture.posted" Session (Ref<crate::ProposalId>) -> ();

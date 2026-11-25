@@ -279,8 +279,25 @@ function weights() {
       else if (Math.abs(img.naturalWidth - 2 * w) > 0.5 || img.naturalWidth !== img.naturalHeight) bad.push(`the mark in ${name(mark)} is shown ${w.toFixed(1)} px wide, its picture drawn for ${img.naturalWidth / 2}`);
     }
   }
-  // Where an element's first words stand: their baseline (their box's top and the face's ascent, in whole pixels as the
-  // page lays text out), the middle of their capital letters, and their right edge.
+  // Calibrate the distance from a DOM text range to its baseline for each face.
+  // WebKit lays these ranges out at fractional pixels; a rounded canvas ascent can miss by a pixel.
+  const offsets = new Map();
+  function baselineOffset(font) {
+    if (offsets.has(font)) return offsets.get(font);
+    const line = document.createElement('span');
+    line.style.cssText = 'position:fixed;visibility:hidden;white-space:nowrap;top:0;left:0';
+    line.style.font = font;
+    const glyph = line.appendChild(document.createTextNode('H'));
+    const marker = line.appendChild(document.createElement('span'));
+    marker.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+    document.body.append(line);
+    const range = document.createRange();
+    range.selectNodeContents(glyph);
+    const offset = marker.getBoundingClientRect().top - range.getBoundingClientRect().top;
+    line.remove();
+    offsets.set(font, offset);
+    return offset;
+  }
   const pen = document.createElement('canvas').getContext('2d');
   const words = (el) => {
     if (!shown(el)) return null;
@@ -293,7 +310,7 @@ function weights() {
     range.selectNodeContents(n);
     const first = range.getClientRects()[0], m = pen.measureText('H');
     if (!first) return null;
-    const base = first.top + Math.round(m.fontBoundingBoxAscent);
+    const base = first.top + baselineOffset(pen.font);
     return { base, mid: base - m.actualBoundingBoxAscent / 2, right: range.getBoundingClientRect().right, size: parseFloat(s.fontSize), mono: /mono|Menlo|Consolas/i.test(s.fontFamily) || /tabular/.test(s.fontVariantNumeric) };
   };
   // One centre line: what leads a row, on the capital letters of the words it leads.
@@ -463,9 +480,9 @@ const trail = ([start, sel, axis, way, limit]) => new Promise((done) => {
 });
 
 async function main() {
-  const { chromium } = require('playwright');
+  const engine = require('./check-browser.cjs');
   const server = await serve(path.resolve(process.argv.includes('--dist') ? process.argv[process.argv.indexOf('--dist') + 1] : path.join(__dirname, '../ui/dist')));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await engine.launch({ headless: true });
   const failures = [], measured = new Set(), TWO = { two: true };
   /** Measures in the page with its animations settled first (settle). */
   const measure = (page, fn, arg) => page.evaluate(`(${settle})(), (${fn})(${arg === undefined ? '' : JSON.stringify(arg)})`);
@@ -485,7 +502,7 @@ async function main() {
     ['busy', (w) => (w.__ws.ui.sheet = { kind: 'reply', question: [...w.__ws.records.questions.values()].find((q) => q.state === 'open' && q.kind === 'choice').id }), '', TWO], ['busy', (w) => (w.__ws.ui.sheet = { kind: 'capture' }), '', TWO],
     ['workspace', (w) => (w.__ws.show(w.__fake.records.ids.projects.cuegrid), (w.__ws.ui.sheet = { kind: 'find', id: w.__fake.records.ids.export.terminal })), '', TWO],
     ['workspace', (w) => (w.__ws.show(w.__fake.records.ids.projects.cuegrid), (w.__ws.ui.sheet = { kind: 'settle', thought: [...w.__ws.records.thoughts.values()].find((t) => t.workdir?.changes === 'pending').id, keep: false })), '', TWO],
-    ['workspace', (w) => (w.__ws.ui.sheet = { kind: 'review', thought: [...w.__ws.records.thoughts.values()].find((t) => t.workdir?.changes === 'pending').id })],
+    ['workspace', (w) => (w.__ws.open({ kind: 'review', thought: [...w.__ws.records.thoughts.values()].find((t) => t.workdir?.changes === 'pending').id }))],
     // A session's details: its two lines of facts and its turns, one of them read from the core's history.
     ['busy', (w) => (w.__ws.ui.sheet = { kind: 'session', id: [...w.__ws.records.sessions.values()].find((s) => s.turn > 1).id }), 'session'],
     // The routing and speech flows: a thought on its way (also two, a long German one, one typed under while it waits),
@@ -514,6 +531,13 @@ async function main() {
         const page = await open(browser, { label: 'workspace', records: kind ? flow(scene(state), kind, opts) : scene(state), url: server.url, dpr: 1, viewport: { width, height } });
         if (act) await page.evaluate(`${helpers}; (${act})(window); window.__motion.redraw()`);
         await page.waitForTimeout(500);
+        // Finishing a transition can resize the Composer. Its ResizeObserver fits
+        // the labels on the next frame, so measure after that layout has painted.
+        await page.evaluate(settle);
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
         const r = await measure(page, audit, [LISTS, KEY]);
         if (kind) measured.add(`flow: ${kind}`);
         if (!act && !kind && RINGS[state] && width !== 720) {
@@ -564,7 +588,7 @@ async function main() {
       ['a decision', 'workspace', 'off', `(__ws.show(${P}), __ws.ui.sheet = { kind: 'close-tab', project: ${P}, id: __fake.records.ids.export.terminal, runs: { state: 'running', what: ['Claude Code'], session: __fake.records.ids.export.session } })`],
       ['the Composer', 'busy', 'off', `(__ws.ui.sheet = { kind: 'capture' })`], ['a form', 'normal', 'off', `(__ws.ui.sheet = { kind: 'speech' })`],
       ['a session', 'busy', 'session', `(__ws.ui.sheet = { kind: 'session', id: [...__ws.records.sessions.values()].find((s) => s.turn > 1).id })`],
-      ['a review', 'workspace', 'off', `(__ws.show(${P}), __ws.ui.sheet = { kind: 'review', thought: [...__ws.records.thoughts.values()].find((t) => t.workdir?.changes === 'pending').id })`],
+      ['a review', 'workspace', 'off', `(__ws.show(${P}), __ws.open({ kind: 'review', thought: [...__ws.records.thoughts.values()].find((t) => t.workdir?.changes === 'pending').id }))`],
       ['Settings', 'busy', 'plain', `(__ws.ui.sheet = { kind: 'settings', at: 'appearance' })`],
     ])
       for (const [width, height] of [[720, 540], [1180, 760], [1480, 900], [1800, 1100]]) {
@@ -574,6 +598,12 @@ async function main() {
         const before = await page.evaluate(`document.querySelector('.light, .spark')?.dataset.moves`);
         await page.evaluate(`${sheet}; __motion.redraw()`);
         await page.waitForTimeout(400);
+        if (name==='a review') {
+          const inside=await page.locator('.pane .result-pane:visible').count();
+          if (inside!==1 || await page.getByRole('dialog').count()) failures.push('Review changes must open inside its pane at '+width+'px');
+          measured.add('result review in a workspace tab');
+          await page.context().close();continue;
+        }
         const after = await page.evaluate(`[...document.querySelectorAll('.light, .spark')].map((e) => e.dataset.moves).join()`);
         if (before === 'true') measured.add('the ambient layer rests behind a sheet');
         if (after.includes('true')) failures.push(`${name}, ${width}px: the ambient layer moves behind the sheet`);

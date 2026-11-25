@@ -29,7 +29,7 @@ function shots() {
     'ws': ws(S('workspace'), show('cuegrid')),
     'ws-dialog': ws(S('workspace'), both(show('cuegrid'), sheet((r) => ({ kind: 'close-tab', project: r.ids.projects.cuegrid, id: r.ids.export.terminal, runs: { state: 'running', what: ['Claude Code'], session: r.ids.export.session } })))),
     'ws-capture': ws(S('workspace'), both(show('cuegrid'), sheet({ kind: 'capture' }))),
-    'ws-review': ws(S('workspace'), both(show('cuegrid'), sheet((r) => ({ kind: 'review', thought: r.ids.pdf.thought })))),
+    'ws-review': ws(S('workspace'), both(show('cuegrid'), (p,r) => p.evaluate(id=>__ws.open({kind:'review',thought:id}),r.ids.pdf.thought))),
     'ws-discard': ws(S('workspace'), both(show('cuegrid'), sheet((r) => ({ kind: 'settle', thought: r.ids.pdf.thought, keep: false })))),
     'ws-keep-running': ws(S('workspace'), both(show('cuegrid'), sheet((r) => ({ kind: 'settle', thought: r.ids.pdf.thought, keep: true })))),
     'ws-result': ws(S('workspace'), both(show('cuegrid'), (p, r) => p.evaluate((id) => {

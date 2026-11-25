@@ -1,6 +1,7 @@
 // “The picture panel”: animation belongs to a visible preview. Frame timing
 // is measured here. Watts, where available, are the whole machine's reading.
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Row } from './form.tsx';
 import { call, records } from '../page.ts';
 import { Motion, lookOf } from '../motion/motion.tsx';
 import { LevelVoice } from '../speech/level.ts';
@@ -196,9 +197,9 @@ export function Shader({ source }: { source: string }) {
             {cost}
           </div>
           {params.map((name) => (
-            <label key={name}>
-              {name}
+            <Row key={name} name={name}>
               <input
+                aria-label={name}
                 type="range"
                 min="0"
                 max="1"
@@ -209,12 +210,38 @@ export function Shader({ source }: { source: string }) {
                   draw?.(performance.now());
                 }}
               />
-            </label>
+            </Row>
           ))}
         </>
       )}
     </div>
   );
+}
+
+// Board 05 keeps the recording and its transport in one pane. Native media
+// elements decode the file; the app supplies the keys and the timeline.
+export function MediaKeys({ media, kind }: { media: {current: HTMLMediaElement|null}; kind:'audio'|'video' }) {
+  const [playing,play]=useState(false), [at,seek]=useState(0), [length,duration]=useState(0);
+  const [muted,mute]=useState(false), [error,say]=useState('');
+  useEffect(()=>{
+    const el=media.current;
+    if (!el) return;
+    const sync=()=>{
+      play(!el.paused && !el.ended);
+      seek(el.currentTime);duration(Number.isFinite(el.duration)?el.duration:0);mute(el.muted);
+    };
+    const events=['timeupdate','loadedmetadata','durationchange','volumechange','play','pause','ended'];
+    for(const name of events) el.addEventListener(name,sync);
+    sync();
+    return ()=>{for(const name of events)el.removeEventListener(name,sync);};
+  },[media]);
+  return <div class="media-keys">
+    <button type="button" class="btn" onClick={()=>playing ? media.current?.pause() : void media.current?.play().catch(e=>say(String(e)))}>{playing?'Pause':'Play'} {kind}</button>
+    {length>0 && <input class="picture-range" type="range" aria-label={'Position in '+kind} min={0} max={length} step=".05" value={at} onInput={e=>{if(media.current)media.current.currentTime=e.currentTarget.valueAsNumber;}}/>}
+    <button type="button" class="btn" aria-pressed={muted} onClick={()=>{if(media.current)media.current.muted=!muted;}}>{muted?'Unmute':'Mute'}</button>
+    {kind==='video' && document.fullscreenEnabled && <button class="btn" onClick={()=>void media.current?.parentElement?.requestFullscreen().catch(e=>say(String(e)))}>Full screen</button>}
+    {error && <span role="alert">{error}</span>}
+  </div>;
 }
 
 export function AudioPicture({ url }: { url: string }) {
@@ -255,10 +282,10 @@ export function AudioPicture({ url }: { url: string }) {
         min={[32, 20]}
         pace={playing ? 'live' : 'still'}
       />
+      <MediaKeys media={audio} kind="audio"/>
       <audio
         ref={audio}
         src={url}
-        controls
         crossOrigin="anonymous"
         preload="metadata"
         onPlay={start}

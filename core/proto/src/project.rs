@@ -179,6 +179,33 @@ pub struct PlacePicture {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ScratchStroke {
+    pub color: u16,
+    pub points: Vec<(u16, u16)>,
+}
+
+/// “The picture panel”: unfinished ink can be saved before it has a caption or a part.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ScratchPad {
+    pub drawing: ProposalId,
+    pub part: String,
+    pub caption: String,
+    pub names: Vec<String>,
+    pub colors: Vec<String>,
+    pub strokes: Vec<ScratchStroke>,
+    pub version: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct EditPad {
+    pub project_id: ProjectId,
+    pub set: Option<ScratchPad>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DrawPicture {
     pub project_id: ProjectId,
     pub if_rev: Rev,

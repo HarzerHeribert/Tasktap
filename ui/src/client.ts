@@ -47,8 +47,8 @@ export type HostCalls = {
       | { do: 'minimize' | 'maximize' | 'close' | 'quit' | 'out' }
       | { do: 'title'; text: string }
       | { do: 'menu'; id: string }
-      | { do: 'pop'; project: string; tab?: 'project'; w: number; h: number }
-      | { do: 'front'; project: string; tab?: 'project'; at?: string };
+      | { do: 'pop'; project: string; tab?: 'project' | 'draw'; w: number; h: number }
+      | { do: 'front'; project: string; tab?: 'project' | 'draw'; at?: string };
     result: string[] | null;
   };
   /** Where Tasktap shows itself (host presence rules), as the host decides it for both

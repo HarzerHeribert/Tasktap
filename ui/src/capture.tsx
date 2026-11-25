@@ -366,9 +366,15 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
       if (row.querySelector('.key .k-in') && (cut(place) || over())) row.setAttribute('data-tight', '');
     };
     room();
-    const watch = new ResizeObserver(room);
+    // The chips can resize their own row. Measure on the next frame so WebKit
+    // can finish delivering the current resize before the labels change.
+    let frame = 0;
+    const watch = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(room);
+    });
     watch.observe(row);
-    return () => watch.disconnect();
+    return () => { watch.disconnect(); cancelAnimationFrame(frame); };
   }, [chip.name, does, busy, hearing, cap.choosing, cap.agents, cap.weights, runs, weighed]);
   // The line rolls while this field may (lines.ts `rolls`): told on every render, as the field gains or loses the
   // keyboard, as the window does, and as Reduce Motion changes; the field gone, its roll goes with it.
@@ -390,11 +396,17 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
     };
   }, []);
   useLayoutEffect(() => {
-    const watch = new ResizeObserver(([e]) => fit(e!.contentRect.width));
+    let frame = 0;
+    const watch = new ResizeObserver(([e]) => {
+      const width = e!.contentRect.width;
+      if (width === fitted.current.width) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => fit(width));
+    });
     watch.observe(area.current!);
     const sized = new MutationObserver(() => fit());
     sized.observe(document.documentElement, { attributes: true, attributeFilter: ['data-text'] });
-    return () => (watch.disconnect(), sized.disconnect());
+    return () => (watch.disconnect(), sized.disconnect(), cancelAnimationFrame(frame));
   }, []);
   return (
     <form class={`capture${raised ? ' raised' : ''}${cap.draft ? ' has' : ''}`} aria-busy={cap.sending > 0} data-keys
@@ -457,14 +469,14 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
             </button>
             <AgentControl session={session} />
             {weights && <WeightControl session={session} />}
-            {(!core.in || serves('picture.draw')) && <button type="button" class="cap-draw" data-starting={!core.in || undefined} disabled={!core.in} title="Draw" onClick={() => draw(folder(w), hooks)}>Draw</button>}
+            {(!core.in || serves('picture.pad')) && <button type="button" class="cap-draw" data-starting={!core.in || undefined} disabled={!core.in} title="Draw" onClick={() => draw(folder(w), hooks)}>Draw</button>}
             <button type="button" class="mic" data-off={(core.in && !service) || undefined} aria-label="Talk"
               title={!core.in ? undefined : service ? `Hold to talk, or hold ${keyName(talkKey())}. A click keeps it on until the next` : 'Voice needs setting up first'}
               onPointerDown={(e) => control.down(e, area.current)} onClick={(e) => control.key(e, area.current)}>
               <span><I n="mic" /></span><Key k={keyName(talkKey())} />
             </button>
-            {/* The Composer keeps its Start or Save key in place while the field is empty. */}
-            <button type="submit" class={`key${raised ? ' lg' : ''}`} disabled={!has} aria-busy={busy || undefined}>
+            {/* The dashboard and project line reveal their key when a thought is ready. */}
+            <button type="submit" class={`key${raised ? ' lg' : ''}`} disabled={!has} data-empty={core.in && !has && !busy || undefined} aria-busy={busy || undefined}>
               {busy ? <Mark s="working" label="" /> : <i class="key-ret">{!pref('return_sends') && spell('⌘↩').replace('↩', '')}<I n="ret" /></i>}
               <span class="capture-action">{does}</span>
             </button>

@@ -2,7 +2,8 @@
 // Only the person's Agree or Take records a seal at the revision on screen.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PlanPicture, Preview } from '../../../core/proto/protocol.ts';
-import { call } from '../page.ts';
+import { Glyph } from '../ui.tsx';
+import { agentName, call } from '../page.ts';
 import { mac } from '../system.ts';
 import {
   assetPath,
@@ -16,7 +17,7 @@ import {
   scratchPicture,
   sealedHTML,
 } from './picture-data.ts';
-import { AudioPicture, LocalProject, Shader } from './picture-live.tsx';
+import { MediaKeys, AudioPicture, LocalProject, Shader } from './picture-live.tsx';
 import { pictureMark } from './picture-marks.ts';
 import { planFor } from './plan-reader.ts';
 import './picture.css';
@@ -28,6 +29,17 @@ type Group = {
 };
 type Asset = { kind: string; url?: string; text?: string; points?: Point[]; pointError?: string; hash?: string; group?: Group };
 const formats = ['Before and after', 'States', 'Examples', 'Sizes and themes'];
+// WebKit can draw a PDF page as an image even on hosts where its embedded reader paints blank.
+function PdfPicture({ url, title }: { url: string; title: string }) {
+  const [preview, setPreview] = useState(mac);
+  const [reader, setReader] = useState(false);
+  if (!preview) return <iframe title={title} src={url} />;
+  return <div class="picture-pdf">
+    {reader ? <iframe title={title} src={url} /> :
+      <img alt={title} src={url} onError={() => setPreview(false)} />}
+    <button type="button" class="btn" onClick={() => setReader(!reader)}>{reader ? 'First page' : 'Read document'}</button>
+  </div>;
+}
 function groupOf(source: string): Group {
   const g = JSON.parse(source);
   if (
@@ -160,6 +172,12 @@ export function SealedFrame({ html, title }: { html: string; title: string }) {
   return <iframe class="picture-frame" title={title} sandbox="" referrerpolicy="no-referrer" srcDoc={html} />;
 }
 
+function Recording({url}: {url:string}) {
+  const video=useRef<HTMLVideoElement>(null);
+  return <div class="picture-recording"><video ref={video} preload="auto" playsInline src={url}/>
+    <MediaKeys media={video} kind="video"/></div>;
+}
+
 function Transcript({ text }: { text: string }) {
   let color = '',
     bold = false;
@@ -205,7 +223,7 @@ export function Picture({
   rev,
   review = false,
   snapshot,
-  proposal,
+  proposal, agent, inPad,
 }: {
   project: string;
   at: string;
@@ -214,12 +232,15 @@ export function Picture({
   snapshot?: string;
   review?: boolean;
   proposal?: string | null;
+  agent?: string;
+  inPad?: boolean;
 }) {
   const { asset, error, readyAt } = useAsset(project, picture, rev, snapshot);
   const [failure, say] = useState(''),
     [busy, wait] = useState(false),
     [typed, type] = useState<Record<number, string>>({});
   const [scratch, toggle] = useState(false);
+  const [editingPoint, editPoint] = useState<number | null>(null);
   const page = planFor(project).page,
     mark = !snapshot && pictureMark(project, at, picture);
   const owner = page?.items.find((i) => i.element.key === at);
@@ -231,9 +252,11 @@ export function Picture({
       p.edit.picture.file === picture.file &&
       p.edit.picture.sentence === picture.sentence,
   );
+  const onPart = owner?.element.pictures.some((p) => p.file === picture.file && p.sentence === picture.sentence);
   const points = asset?.points ?? [];
   const pointKey = (i: number) => 'decided/' + at.replaceAll('/', '-') + '-' + asset?.hash + '-' + (i + 1);
   const decision = (i: number) => page?.items.find((p) => p.element.key === pointKey(i))?.element.text;
+  const author = pending?.author.kind === 'agent' ? pending.author.agent : agent;
   const original = owner?.element.pictures.filter(scratchPicture).at(-1);
   const run = async (fn: () => Promise<unknown>) => {
     if (busy) return;
@@ -258,7 +281,7 @@ export function Picture({
           after: null,
           element: { key: pointKey(i), name: points[i]!.question, text: answer, body: { kind: 'decision', at }, pictures: [] },
         },
-      }),
+      }).then(() => editPoint(null)),
     );
   const image = asset?.url && (
     <span class="picture-image">
@@ -298,13 +321,13 @@ export function Picture({
         content = <Shader source={asset.text!} />;
         break;
       case 'video':
-        content = <video controls preload="metadata" src={asset.url} />;
+        content = <Recording url={asset.url!} />;
         break;
       case 'audio':
         content = <AudioPicture url={asset.url!} />;
         break;
       case 'pdf':
-        content = <iframe title={picture.sentence} src={asset.url} />;
+        content = <PdfPicture key={asset.url} url={asset.url!} title={picture.sentence} />;
         break;
       case 'text':
         content = <Transcript text={asset.text!} />;
@@ -337,7 +360,8 @@ export function Picture({
         content = image;
     }
   return (
-    <figure class="plan-picture rendered" data-picture={picture.file} data-format={asset?.kind}>
+    <figure class={'plan-picture rendered'+(review && pending ? ' proposed-picture' : '')+(busy ? ' changing' : '')} data-picture={picture.file} data-format={asset?.kind}>
+      {review && pending && <div class="picture-by">{author && <Glyph agent={author} size={14}/>}<span>{author ? agentName(author) : 'Helper'}</span></div>}
       {content}
       <figcaption>{picture.sentence}</figcaption>
       {mark && (
@@ -347,6 +371,7 @@ export function Picture({
       )}
       {asset?.pointError && <p role="alert">{asset.pointError}</p>}
       {review &&
+        (pending || onPart) &&
         !!asset &&
         !error &&
         !scratch &&
@@ -355,8 +380,15 @@ export function Picture({
             <b>{i + 1}</b>
             <strong>{p.kind}</strong>
             <span>{p.question}</span>
-            {decision(i) && <output>{decision(i)}</output>}
-            {p.answers.length ? (
+            <div class="point-answers">{decision(i) && editingPoint !== i ? (
+              <>
+                <output>{decision(i)}</output>
+                <button type="button" class="btn" onClick={() => {
+                  type({ ...typed, [i]: decision(i)! });
+                  editPoint(i);
+                }}>Change answer</button>
+              </>
+            ) : p.answers.length ? (
               p.answers.map((answer) => (
                 <button
                   type="button"
@@ -370,7 +402,7 @@ export function Picture({
               ))
             ) : (
               <>
-                <input
+                <input class="scratch-field" placeholder="Your answer"
                   aria-label={p.question}
                   value={typed[i] ?? ''}
                   onInput={(e) => type({ ...typed, [i]: e.currentTarget.value })}
@@ -379,17 +411,17 @@ export function Picture({
                   Settle point
                 </button>
               </>
-            )}
+            )}</div>
           </div>
         ))}
       {review && (
         <div class="picture-tools">
-          {original && original.file !== picture.file && (
+          {!inPad && !agent && original && original.file !== picture.file && (
             <button class="btn" onClick={() => toggle(!scratch)}>
               {scratch ? 'Drawn back' : 'Your scratch'}
             </button>
           )}
-          {page && (pending || owner?.agreement !== 'agreed') && (
+          {page && (pending || (onPart && owner?.agreement !== 'agreed')) && (
             <button
               class="key"
               disabled={busy || readyAt !== rev || !!error || !asset || !!asset.pointError || scratch || points.some((_, i) => !decision(i))}
@@ -413,7 +445,8 @@ export function Picture({
               Leave
             </button>
           )}
-          {!pending && owner?.agreement === 'agreed' && <span>Agreed</span>}
+          {page && !pending && !onPart && <span>Picture left</span>}
+          {!pending && onPart && owner?.agreement === 'agreed' && <span>Agreed</span>}
         </div>
       )}
       {failure && <p role="alert">{failure}</p>}
@@ -433,7 +466,7 @@ export function PlacedPanel({ p, project }: { p: Preview; project: string }) {
     );
   return (
     <div class="picture-panel pv" data-preview={p.id} role="tabpanel" aria-label={p.title}>
-      <header>{p.title}</header>
+
       <div class="pv-b" tabIndex={-1}>
         {entry ? (
           <Picture

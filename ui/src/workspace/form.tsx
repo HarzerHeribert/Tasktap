@@ -120,3 +120,43 @@ export function setPref(p: PrefPatch) {
     if (next) setPref(next);
   });
 }
+
+// “The picture panel”: the same compact choice as the Composer, with the
+// menu in the top layer so a short pane or a scrolling row cannot clip it.
+export function MenuChip({ name, value, options, choose, mark }: {
+  name: string; value: string; options: { value: string; label: string }[];
+  choose: (value: string) => void; mark?: ComponentChildren;
+}) {
+  const button = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
+  const [expanded, expand] = useState(false);
+  const [menuId] = useState(() => 'choices-' + crypto.randomUUID());
+  const hide = () => panel.current?.hidePopover();
+  const items = () => Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]') ?? []);
+  const reveal = () => {
+    const menu = panel.current!, anchor = button.current!.getBoundingClientRect();
+    if (menu.matches(':popover-open')) return hide();
+    menu.showPopover();
+    const box = menu.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(anchor.left, innerWidth - box.width - 4)) + 'px';
+    menu.style.top = (anchor.bottom + box.height < innerHeight ? anchor.bottom : Math.max(4, anchor.top - box.height)) + 'px';
+    (items().find(b => b.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus();
+  };
+  return <>
+    <button type="button" ref={button} class="surface-chip" aria-label={name} aria-haspopup="menu" aria-expanded={expanded}
+      aria-controls={menuId} onClick={reveal} onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();reveal();}}}>
+      {mark}{options.find(o=>o.value===value)?.label ?? value}<span aria-hidden="true">⌄</span>
+    </button>
+    <div id={menuId} ref={panel} popover="auto" class="surface-menu" role="menu" aria-label={name}
+      onToggle={e=>expand(e.newState==='open')} onKeyDown={e=>{
+        const rows = items(), index = rows.indexOf(document.activeElement as HTMLButtonElement);
+        const target = e.key==='ArrowDown' ? (index+1)%rows.length : e.key==='ArrowUp' ? (index+rows.length-1)%rows.length :
+          e.key==='Home' ? 0 : e.key==='End' ? rows.length-1 : -1;
+        if(target>=0){e.preventDefault();rows[target]?.focus();}
+        if(e.key==='Escape'){e.preventDefault();e.stopPropagation();hide();button.current?.focus();}
+        if(e.key==='Tab') hide();
+      }}>
+      {options.map(o=><button type="button" role="menuitemradio" key={o.value} aria-checked={o.value===value}
+        onClick={()=>{hide();button.current?.focus();choose(o.value);}}>{o.label}</button>)}
+    </div>
+  </>;
+}

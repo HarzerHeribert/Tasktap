@@ -64,7 +64,12 @@ async function main() {
     assert.match(await home.locator('.home-usage').innerText(), /143 tokens/);
     assert.equal(await home.getByRole('button', {name:/Agents waiting on you/}).locator('strong').textContent(), '2');
     assert.equal(await home.getByText('Matched their picture').locator('..').locator('strong').textContent(), '1');
-    assert.deepEqual(await home.getByRole('button', {name:/Results kept/}).locator('strong').allTextContents(), ['1','1']);
+    const totals = home.getByRole('region', {name:'Numbers'});
+    for (const name of ['Results kept', 'Results discarded'])
+      assert.deepEqual(await totals.getByRole('button', {name:new RegExp(name)}).locator('strong').allTextContents(), ['1']);
+    const kept = await totals.getByRole('button', {name:/Results kept/}).boundingBox();
+    const discarded = await totals.getByRole('button', {name:/Results discarded/}).boundingBox();
+    assert.ok(kept.height < 70 && kept.y === discarded.y, 'both result counts have compact cells on one row');
     assert.match(await home.locator('.cap-to').innerText(), new RegExp(second.name));
     // A project visited in another window changes the default while Home stays mounted.
     const other = await open(browser, {label:'workspace', records, url:server.url, query:'?project=' + first.id, inContext:page.context()});

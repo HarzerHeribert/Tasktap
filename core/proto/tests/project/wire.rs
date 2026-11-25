@@ -257,6 +257,14 @@ pub fn calls(seen: &mut Vec<Name>) {
         }),
         seen,
     );
+    example::<call::PicturePad>(
+        EditPad {
+            project_id: project,
+            set: None,
+        },
+        None,
+        seen,
+    );
     example::<call::PictureDraw>(
         DrawPicture {
             project_id: project,

@@ -16,7 +16,7 @@
 //   - what it shows of the app (site/app) is made from the app as it is: the sources scripts/render-site.cjs makes it
 //     from hash as they did when it was made (site/app/SOURCE). Stale pictures are a NOTE, so work on the interface
 //     goes on; with --fresh they fail the run, as where the site is published or a release made (the workflows).
-// usage: node scripts/verify-pages.cjs [--fresh] [--stamp]   (--stamp: that last check alone, with no build or browser)
+// usage: node scripts/verify-pages.cjs [--fresh] [--stamp] [--webkit]   (--stamp: that last check alone, with no build or browser)
 // TASKTAP_SCREENSHOTS=<dir> keeps pictures of what was checked.
 const assert = require('node:assert/strict');
 const { createServer } = require('node:http');
@@ -42,7 +42,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
     console.log('NOTE: ' + stale);
   } else if (args.includes('--stamp')) console.log('PASS: the site\'s pictures of the app are made from the app as it is');
   if (args.includes('--stamp')) return;
-  const { chromium } = require('playwright');
+  const engine = require('./check-browser.cjs');
   const server = createServer(async (req, res) => {
     const name = new URL(req.url, 'http://localhost').pathname;
     if (!name.startsWith(prefix)) return void res.writeHead(404).end();
@@ -60,7 +60,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
   if (shots) await fs.mkdir(shots, { recursive: true });
   let browser;
   try {
-    browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE || undefined });
+    browser = await engine.launch({ executablePath: engine.name() === 'chromium' ? process.env.BROWSER_EXECUTABLE : undefined });
     const errors = [], outside = [];
     const watch = (page) => {
       page.setDefaultTimeout(10000);
@@ -89,6 +89,9 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
         await page.goto(url + suffix);
         assert.equal(await page.locator('h1').count(), 1, `${name} has one headline`);
         await page.keyboard.press('Tab');
+        // macOS WebKit uses Option+Tab for links when full keyboard navigation is off.
+        if (engine.name() === 'webkit' && await page.evaluate(() => document.activeElement === document.body))
+          await page.keyboard.press('Alt+Tab');
         assert.equal(await page.locator(':focus').textContent(), 'Skip to content', `${name}: the skip link is first`);
         assert.ok(await fits(page), `${name} fits ${width}px`);
         // Every picture is there, and is shown at its own size (the browser gives a picture's width in CSS pixels,
@@ -158,7 +161,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
     assert.equal((await page.request.get(url + 'appcast.xml')).status(), 404, '1.2\'s appcast.xml is no longer published');
     // On Windows, the line first; Copy puts it on the clipboard and says so.
     const windows = await browser.newContext({ viewport: { width: 1440, height: 1000 }, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' });
-    await windows.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+    await windows.grantPermissions(engine.name() === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write'], { origin });
     const win = watch(await windows.newPage());
     await win.goto(url);
     assert.deepEqual(await offered(win), [WIN, 'Tasktap_x64-setup.exe', 'Tasktap_aarch64.dmg', MAC]);
@@ -167,7 +170,8 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
     assert.equal(await win.evaluate(() => navigator.clipboard.readText()), WIN, 'Copy puts the line on the clipboard');
     assert.equal(await copy.textContent(), 'Copied');
     // At the top, Windows' line, and its Copy copies that line.
-    await win.evaluate(() => navigator.clipboard.writeText(''));
+    await win.locator('#install .copy').last().click();
+    assert.equal(await win.evaluate(() => navigator.clipboard.readText()), MAC);
     await win.evaluate(() => scrollTo({top: 0, behavior: 'instant'}));
     await win.waitForFunction(() => !document.querySelector('#stage')?.classList.contains('gone'));
     await win.locator('.top .copy').click();
@@ -281,10 +285,10 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
 
     // ---- the live notch and its clock, in Chromium and in WebKit ----
     const { webkit } = require('playwright');
-    const other = await webkit.launch();
+    const other = engine === webkit ? null : await webkit.launch();
     try {
-      for (const engine of [browser, other]) {
-        const kind = engine === browser ? 'Chromium' : 'WebKit';
+      for (const engine of [browser, other].filter(Boolean)) {
+        const kind = engine.browserType().name();
         // ---- the live notch, held beside the story ----
         const moving = await engine.newContext({ viewport: { width: 1280, height: 900 } });
         const live = watch(await moving.newPage());
@@ -366,12 +370,12 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
         await timed.close();
       }
     } finally {
-      await other.close();
+      await other?.close();
     }
 
     assert.deepEqual(outside, [], 'nothing outside the site is requested');
     assert.deepEqual(errors, []);
-    console.log('PASS: the product page and the guide at six sizes (one headline, skip link, no sideways scroll, every picture after a full scroll present and never larger than drawn at 1x and 2x, links and anchors); the words (nothing of 1.2, no 1.2 feed, downloads by fixed names, both systems with the visitor first, each in its order, with Copy and its fallback, the install scripts as published, one key in view, 4.5 : 1); without a graphics card (the stills of the chrome in its place, never larger than drawn, their words as text); scripts off (every chapter with its still); Reduce Motion (nothing held, nothing moving); the live notch held beside the story in Chromium and WebKit (each chapter its state, keeps out of the keyboard under Tab and a digit, rests out of sight, holds its question open on a virtual clock); nothing requested from outside; no browser errors.');
+    console.log('PASS: the product page and the guide in ' + engine.name() + ' at six sizes (one headline, skip link, no sideways scroll, every picture after a full scroll present and never larger than drawn at 1x and 2x, links and anchors); the words (nothing of 1.2, no 1.2 feed, downloads by fixed names, both systems with the visitor first, each in its order, with Copy and its fallback, the install scripts as published, one key in view, 4.5 : 1); without a graphics card (the stills of the chrome in its place, never larger than drawn, their words as text); scripts off (every chapter with its still); Reduce Motion (nothing held, nothing moving); the live notch held beside the story in ' + (other ? 'Chromium and WebKit' : 'WebKit') + ' (each chapter its state, keeps out of the keyboard under Tab and a digit, rests out of sight, holds its question open on a virtual clock); nothing requested from outside; no browser errors.');
   } finally {
     if (browser) await browser.close();
     server.close();

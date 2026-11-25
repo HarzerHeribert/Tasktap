@@ -19,6 +19,8 @@ import {
   endedSays, readSoon, records, redraw, resultOf, runs, sessionOf, setLayout, show, store, textSize, textSizeBy, thoughtOf, ui, unheard,
 } from './model.ts';
 import { planFor } from './plan-reader.ts';
+import { ResultPane } from './sheets.tsx';
+import { Draw } from './draw.tsx';
 import { ProjectPage } from './project.tsx';
 import { Preview, focusPreview, openedBy, previewMenu } from './preview.tsx';
 import { engine, engines, flushFits, queueFit } from './terminal.ts';
@@ -52,6 +54,12 @@ const starts = (project: string, into?: string): Item[] => [
 function tabMenu(project: string, id: string): Item[] {
   const t = records.terminals.get(id), shows = records.previews.get(id);
   const several = L.panes(layout(project)).length > 1;
+  if (id.startsWith('result:')) return [{text:'Close result',do:()=>closeTab(project,id)}];
+  if (id === L.DRAW) return [
+    {text:'Open Draw in new window',do:()=>popOut(project,'draw')},
+    ...(several ? [{text:'Move Tab To…',do:()=>open({kind:'move',project,id})}] : []),
+    {text:'Close Draw',do:()=>closeTab(project,id)},
+  ];
   if (id === L.PROJECT) return [
     { text: 'Open Project tab in new window', do: () => popOut(project, 'project') },
     ...(several ? [{ text: 'Move Tab To…', do: () => open({ kind: 'move', project, id }) }] : []),
@@ -122,7 +130,7 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
       if (owner && !pane.tabs.includes(owner)) el.remove();
     }
     for (const tab of pane.tabs) {
-      if (tab === L.PROJECT || records.previews.has(tab)) continue;
+      if (tab === L.PROJECT || tab === L.DRAW || tab.startsWith('result:') || records.previews.has(tab)) continue;
       const e = engine(tab);
       if (e.element.parentElement !== surface.current) surface.current!.append(e.element);
       e.element.hidden = tab !== pane.active;
@@ -156,7 +164,9 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
           <I n="plus" />
         </button>
       </div>
-      <div class="surface" ref={surface} role="tabpanel" hidden={!!shows || id === L.PROJECT} />
+      <div class="surface" ref={surface} role="tabpanel" hidden={!!shows || id === L.PROJECT || id === L.DRAW || id?.startsWith('result:')} />
+      {id?.startsWith('result:') && <ResultPane key={id} id={id.slice(7)}/>}
+      {id === L.DRAW && <Draw project={project} />}
       {id === L.PROJECT && <ProjectPage project={project} />}
       {shows && <Preview key={shows.id} p={shows} project={project} select={select} />}
       {refused && id ? (
@@ -234,7 +244,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   // A preview's tab says what it shows, and by its mark who opened it: the agent's own mark when the agent did.
   const shows = records.previews.get(id);
   const plan = id === L.PROJECT;
-  const c = plan ? { s: 'shell' as const, words: tip('Switch Project and terminal', '⌘U') } : shows ? { s: 'shell' as const, words: [shows.kind === 'web' ? shows.target : shownPath(shows.target), openedBy(shows)].filter(Boolean).join('\n') } : cue(id);
+  const c = id === L.DRAW ? {s:'shell' as const,words:'Scratch pad'} : plan ? { s: 'shell' as const, words: tip('Switch Project and terminal', '⌘U') } : shows ? { s: 'shell' as const, words: [shows.kind === 'web' ? shows.target : shownPath(shows.target), openedBy(shows)].filter(Boolean).join('\n') } : cue(id);
   const name = shows ? shows.title : label(id);
   return (
     <div class={`tabw${active ? ' on' : ''}${plan ? ' plan-tab' : c.s === 'shell' && !shows ? ' shl' : ''}`}>
@@ -257,7 +267,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
           setLayout(project, L.select(layout(project), pane.id, next));
           requestAnimationFrame(() => document.querySelector<HTMLElement>(`.tab[data-id="${next}"]`)?.focus());
         }}>
-        {plan ? <i class="st plan-tab-icon" aria-hidden="true"><i class="plan-mark" /></i> : shows ? <i class="st by" data-by={shows.by} role="img" aria-label={openedBy(shows) || 'Preview'}>{shows.by !== 'agent' ? <I n="view" /> : sessionOf(shows.terminal_id) ? <Glyph agent={sessionOf(shows.terminal_id)!.agent} size={14} /> : <I n="term" />}</i>
+        {id === L.DRAW ? <I n="pad" /> : plan ? <i class="st plan-tab-icon" aria-hidden="true"><i class="plan-mark" /></i> : shows ? <i class="st by" data-by={shows.by} role="img" aria-label={openedBy(shows) || 'Preview'}>{shows.by !== 'agent' ? <I n="view" /> : sessionOf(shows.terminal_id) ? <Glyph agent={sessionOf(shows.terminal_id)!.agent} size={14} /> : <I n="term" />}</i>
           : <Seat agent={sessionOf(id)?.agent} s={c.s} label={c.words} />}<span class="lbl">{name}</span>{plan && !active && planFor(project).unread && <i class="plan-unread" aria-label="Plan changed" />}
       </button>
       {plan ? <button type="button" class="x" title="Open Project tab in new window" aria-label="Open Project tab in new window" onMouseDown={(e) => e.preventDefault()} onClick={() => popOut(project, 'project')}><I n="window" /></button>

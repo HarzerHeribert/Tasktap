@@ -1,6 +1,6 @@
 // The welcome (ui/src/workspace/welcome.tsx), the lean Placing section and the marks, as pictures and as checks, from ui/dist
 // in headless Chromium on fixture records, dark, at 2x, no host: the welcome shows by itself on a first start and not on
-// a later one, nor for a person who comes from 2.0.0 with projects of their own (Home then has one quiet line, "Finish setup", that comes back to the first open step); each of its four
+// a later one, nor for a person who comes from 2.0.0 with projects of their own; each of its four
 // steps, the first with nothing found, the third with "What is sent" open (the full list is one action away, and not
 // there before); Return takes the primary action and Escape leaves it; a step skipped stays open; after the last step Home
 // has the cursor in the Composer; Settings › Placing is lean; Settings › Agents with the agents' own marks;
@@ -82,18 +82,19 @@ async function main() {
     expect(s.title === 'Talk instead of typing', `Skip goes on: "${s.title}"`);
     await shot(page, '4-voice');
     expect(await page.locator('.wc-d dd').first().textContent() !== '' && /Not downloaded|Ready|Downloading/.test(await page.locator('.wc-d').innerText()), 'step 4 shows the key and the state of speech recognition as data');
-    // Esc leaves: Home, with the cursor in the Composer, and one quiet line to finish.
+    // Esc leaves: Home, with the cursor in the Composer. Settings can reopen the welcome.
     await page.locator('.wc').focus();
     await page.keyboard.press('Escape');
     await settle(page, 500);
     s = await state(page);
     expect(!s.welcome && s.home && s.focus === 'capture-input', `Escape leaves the welcome: Home with the cursor in the Composer (${s.focus})`);
-    expect(s.finish.length === 1 && s.finish[0] === 'Finish setup', `a step left open: one quiet line "${s.finish[0]}"`);
-    await shot(page, '6-home-finish-setup');
-    await page.locator('.finish').click();
+    expect(s.finish.length === 0, 'Home has no setup invitation');
+    await shot(page,'6-home');
+    await page.evaluate(()=>__ws.open({kind:'settings',at:'about'}));
+    await page.getByRole('button',{name:'Show again'}).click();
     await settle(page, 400);
     s = await state(page);
-    expect(s.welcome && s.title !== '', `"Finish setup" comes back to the first open step ("${s.title}")`);
+    expect(s.welcome && s.title !== '', `Settings reopens the welcome ("${s.title}")`);
     await page.context().close();
 
     // ——— Step 1 with 59 projects found ———

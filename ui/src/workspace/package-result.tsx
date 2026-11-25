@@ -24,12 +24,14 @@ export function AgreedPicture({ picture, project, at, path }: { picture: PlanPic
 export function ResultDetail({ run, project, line }: { run: PackageRun; project: string; line?: string | null }) {
   const [result, setResult] = useState<PackageResult>();
   const [error, say] = useState('');
+  const [details, expand] = useState(false);
   const [confirm, ask] = useState<'keep' | 'discard' | null>(null);
   useEffect(() => {
     let active = true;
     setResult(undefined);
     say('');
     ask(null);
+    expand(false);
     if (run.result)
       void call('package.result', { id: run.result }).then(
         (r) => {
@@ -53,20 +55,22 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
     if (thought) await settle(thought, keep);
   };
   if (!result) return error ? <p role="alert">{error}</p> : null;
+  const fields = (['built', 'learned', 'turned', 'waits'] as const).filter(field => result[field].length);
   return (
     <section aria-label="Package result">
       {line && <p>{line}</p>}
-      {!result.agreed && <button class="first-action" onClick={()=>open({kind:'review',thought:run.thought})}><span>Review the build changes</span><span aria-hidden="true">›</span></button>}
       <div class="package-compare">
         <dl class="plan-fields">
-          {(['built', 'learned', 'turned', 'waits'] as const).filter(field=>result.agreed || result[field].length).map((field) => (
+          {fields.map((field) => (
             <div key={field}>
-              <dt>{field[0]!.toUpperCase() + field.slice(1)}</dt>
+              <dt>{field === fields[0]
+                ? <button class="plan-line" aria-label="Result details" aria-expanded={details} onClick={()=>expand(!details)}>{field[0]!.toUpperCase() + field.slice(1)} <span aria-hidden="true">⌄</span></button>
+                : field[0]!.toUpperCase() + field.slice(1)}</dt>
               {field === 'turned'
                 ? result.turned.map((t, i) => (
                     <dd key={i}>
                       {t.text}{' '}
-                      {t.undo && run.state === 'returned' && (
+                      {details && t.undo && run.state === 'returned' && (
                         <button
                           class="btn"
                           disabled={busy}
@@ -75,7 +79,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
                           Undo this turn
                         </button>
                       )}{' '}
-                      {t.undo &&
+                      {details && t.undo &&
                         run.state === 'kept' &&
                         page &&
                         (() => {
@@ -99,7 +103,6 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
                   ))
                 : result[field].map((s, i) => <dd key={i}>{s}</dd>)}
 
-              {!result[field].length && <dd>{field === 'waits' ? 'Nothing waits for you' : 'None reported'}</dd>}
             </div>
           ))}
         </dl>
@@ -112,6 +115,8 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
             : 'The build differs from its agreed picture.'}
         </p>
       )}
+      {!fields.length && <button class="btn" aria-expanded={details} onClick={()=>expand(!details)}>Result details</button>}
+      {details && !result.agreed && thought?.workdir && <button class="btn" onClick={()=>open({kind:'review',thought:run.thought})}>Review the build changes</button>}
       {state?.step === 'said' && <p role="alert">{state.why}</p>}
       {confirm ? (
         <div class="plan-actions">
@@ -134,12 +139,12 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
               <button class="key" disabled={busy} onClick={() => (running(thought) ? ask('keep') : void apply(true))}>
                 Keep
               </button>
-              <button class="btn" disabled={busy} onClick={() => ask('discard')}>
+              {details && <button class="btn" disabled={busy} onClick={() => ask('discard')}>
                 Discard
-              </button>
+              </button>}
             </>
           )}
-          {thought?.workdir && ['building', 'returned'].includes(run.state) && (
+          {details && thought?.workdir && ['building', 'returned'].includes(run.state) && (
             <button
               class="btn"
               onClick={() => void call('host.open', { target: thought.workdir!.path, reveal: true }).catch(fail)}

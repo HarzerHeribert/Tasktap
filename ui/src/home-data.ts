@@ -14,7 +14,13 @@ export function questionProject(q: Question) {
 }
 export const planNeeds = () => projects().flatMap(p => (plans.get(p.id)?.rows ?? [])
   .filter(n => !n.question).map(row => ({ project: p.id, row })));
+export function draftResult(t: Thought) {
+  const project = t.project_id;
+  if (!project || t.status !== 'done' || pending(t) || t.id !== localStorage.getItem('tasktap.draft-request.' + project)) return false;
+  return plans.get(project)?.rows.some(n => n.key === 'draft') || localStorage.getItem('tasktap.taken-draft.' + project) === t.id;
+}
 export const resultNeeds = () => [...records.thoughts.values()]
+  .filter(t => !draftResult(t))
   .filter(t => t.mode !== 'note' && (pending(t) || (!t.read && !unheard(t) && (t.status === 'done' || t.status === 'failed'))))
   .sort((a,b) => Number(pending(b)) - Number(pending(a)) || b.updated - a.updated);
 export const needsCount = () => openQuestions().length + planNeeds().length + resultNeeds().length;

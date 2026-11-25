@@ -313,3 +313,5 @@ figure[data-format="thumbnail"] .picture-image{background:var(--fg);border-radiu
 .scratch-ink text{font:20px system-ui,sans-serif;cursor:move;user-select:none}
 .scratch-ink text.selected{text-decoration:underline}
 .label-editor{background:var(--bg);border:1px solid var(--line);border-radius:var(--r1);padding:3px 6px;font:20px system-ui,sans-serif;width:100%}
+.picture-caption {font:inherit;color:var(--fg);text-align:left;background:transparent;border:0;border-radius:var(--r2);padding:3px 5px;cursor:pointer}
+.picture-caption:hover,.picture-caption:focus-visible {background:var(--hover)}

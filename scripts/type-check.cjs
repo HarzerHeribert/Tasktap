@@ -71,7 +71,7 @@ const VIEWS = [
   ['workspace', `(w) => (w.__ws.open({ kind: 'review', thought: [...w.__ws.records.thoughts.values()].find((t) => t.workdir?.changes === 'pending').id }))`],
   ['busy', `(w) => (w.__ws.ui.sheet = { kind: 'send', thought: [...w.__ws.records.thoughts.values()].find((t) => t.mode === 'note').id })`], ['busy', `(w) => w.document.querySelector('#dest-chip').click()`],
   // “Settings › Models”: the agent picker, the first-start welcome and the helper choices.
-  ['busy', `(w) => w.document.querySelector('.cap-agent').click()`], ['normal', `(w) => w.document.querySelector('.finish').click()`], ['normal', sheet({ kind: 'settings', at: 'models' })],
+  ['busy', `(w) => w.document.querySelector('.cap-agent').click()`], ['normal', `(w) => (w.__ws.open({kind:'settings',at:'about'}), w.requestAnimationFrame(()=>[...w.document.querySelectorAll('.settings button')].find(b=>b.textContent.trim()==='Show again')?.click()))`], ['normal', sheet({ kind: 'settings', at: 'models' })],
   ['normal', '', 'held'], ['normal', '', 'two'], ['normal', '', 'placing'], ['normal', '', 'gone'], ['busy', '', 'asked'], ['normal', `(w) => (w.__ws.ui.fold = 'later')`, 'later-gone'],
   ['normal', mine, 'recording'], ['normal', mine, 'writing'], ['normal', mine, 'failed-heard'], ['normal', `(w) => (w.__speech.talk.said = 'service')`, 'no-service', { voice: false }],
   ['busy', `(w) => (w.__ws.ui.sheet = { kind: 'session', id: [...w.__ws.records.sessions.values()].find((s) => s.turn > 1).id })`, 'session'],

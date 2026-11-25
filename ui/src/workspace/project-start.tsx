@@ -1,11 +1,9 @@
 import { useState } from 'preact/hooks';
-import type { PlanPage } from '../../../core/proto/protocol.ts';
+import type { FolderStart, PlanPage } from '../../../core/proto/protocol.ts';
 import { cap } from '../capture.tsx';
 import { uuid7 } from '../client.ts';
 import { agentName, call, records, redraw, why } from '../page.ts';
 import { chosen } from '../rings.tsx';
-import { I } from '../ui.tsx';
-import { openPad } from './model.ts';
 import { planFor, write } from './plan-reader.ts';
 
 export async function requestParts(page: PlanPage, purpose?: string, sketch?: string) {
@@ -30,6 +28,7 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: st
   const id = uuid7();
   reader.draftError = '';
   reader.agentRequest = id;
+  localStorage.setItem('tasktap.draft-request.' + page.project_id, id);
   reader.draftTerminalPending = true;
   redraw();
   try {
@@ -45,16 +44,26 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: st
     });
   } catch (error) {
     reader.agentRequest = '';
+    if (localStorage.getItem('tasktap.draft-request.' + page.project_id) === id) localStorage.removeItem('tasktap.draft-request.' + page.project_id);
     reader.draftTerminalPending = false;
     throw error;
   }
+}
+
+export function FolderEvidence({ facts }: { facts?: FolderStart }) {
+  if (!facts || (!facts.readme && !facts.sources)) return null;
+  return <div class="folder-evidence">
+    <strong>Found in this folder</strong>
+    {facts.readme && <span>{facts.readme}</span>}
+    {!!facts.sources && <span>{facts.sources} source {facts.sources === 1 ? 'file' : 'files'}</span>}
+    {facts.folders.slice(0, 8).map(dir => <code key={dir}>{dir}/</code>)}
+  </div>;
 }
 
 export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: string }) {
   const reader = planFor(page.project_id);
   const facts = reader.facts;
   const [value, type] = useState('');
-  const [manual, setManual] = useState(false);
   const [busy, setBusy] = useState(false);
   const code = !!(facts?.sources || facts?.readme);
   const thought = records.thoughts.get(reader.agentRequest);
@@ -92,32 +101,17 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
     }
   };
   const agent = agentName(chosen().a?.id);
-  const pendingPurpose = page.proposals.some((p) => p.edit.kind === 'write' && p.edit.element.body.kind === 'purpose');
   return (
     <div class="project-start">
       {code && !purpose && (
-        <div class="folder-evidence">
-          <strong>Found in this folder</strong>
-          <span>{facts?.readme}</span>
-          <span>
-            {facts!.sources} source {facts!.sources === 1 ? 'file' : 'files'}
-          </span>
-          {facts!.folders.slice(0, 8).map((dir) => (
-            <code key={dir}>{dir}/</code>
-          ))}
-        </div>
+        <FolderEvidence facts={facts} />
       )}
-      {!purpose && pendingPurpose && !manual && (
-        <button class="btn" onClick={() => setManual(true)}>
-          Write your own purpose
-        </button>
-      )}
-      {!purpose && (!pendingPurpose || manual) && (
+      {!purpose && (
         <form
           class="purpose-entry"
           onSubmit={(e) => {
             e.preventDefault();
-            if (value.trim()) void send(value.trim());
+            if (value.trim() || code) void send(value.trim() || undefined);
           }}
         >
           <h1>
@@ -131,18 +125,8 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
             onInput={(e) => type(e.currentTarget.value)}
           />
           <div class="plan-actions">
-            {value.trim() && (
-              <button class="key" disabled={busy}>
-                Set purpose and draft parts
-              </button>
-            )}
-            {code && !value.trim() && !pendingPurpose && !reader.drafting && !working && (
-              <button type="button" class="key" onClick={() => void send()}>
-                Draft with {agent}
-              </button>
-            )}
-            <button type="button" class="btn" onClick={() => openPad(page.project_id, { ...cap, draft: value })}>
-              <I n="pad" /> Draw
+            <button class="key" disabled={busy || working || reader.drafting || (!code && !value.trim())}>
+              {value.trim() || !code ? 'Set purpose and draft parts' : 'Draft with ' + agent}
             </button>
           </div>
         </form>

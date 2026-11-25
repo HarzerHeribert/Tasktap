@@ -21,6 +21,11 @@ pub const HELP: &str = "Usage:
   tasktap project note --at <element> <sentence>
   tasktap project ask --at <element> <question> [--answer <choice>]...
   tasktap project show <file> --at <element> --says <sentence>
+  tasktap project wait <placed-file> --at <element>
+  tasktap project point <place> --says <sentence>
+    Places: an element key or heading, package key, picture file, result, pad, look, registry,
+    settings/tasks, settings/agents, settings/behaviour, settings/models, settings/projects,
+    settings/voice, settings/appearance, settings/terminal, settings/about
   tasktap project unmapped
   tasktap project map <path> [--symbol <name>] --at <element>
   tasktap project propose change <element> --says <sentence>
@@ -30,6 +35,11 @@ A step needs a part or a preceding step. An element can be named by its heading 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
     Read,
+    Wait {
+        file: String,
+        at: String,
+    },
+    Point(proto::ProjectPointer),
     Unmapped,
     Map {
         path: String,
@@ -73,6 +83,18 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
     let words = std::mem::take(&mut flags.words);
     let words: Vec<_> = words.iter().map(String::as_str).collect();
     let command = match words.as_slice() {
+        ["wait", file] => Command::Wait {
+            file: (*file).into(),
+            at: flags
+                .take("--at")
+                .ok_or_else(|| Fail(USAGE, "Waiting for a picture needs --at <element>.".into()))?,
+        },
+        ["point", place] => Command::Point(proto::ProjectPointer {
+            place: (*place).into(),
+            says: flags
+                .take("--says")
+                .ok_or_else(|| Fail(USAGE, "A pointer needs --says <sentence>.".into()))?,
+        }),
         ["unmapped"] => Command::Unmapped,
         ["map", path] => Command::Map {
             path: (*path).into(),
@@ -171,6 +193,44 @@ pub(super) fn posted_picture(payload: &[u8]) -> Option<proto::ProposalId> {
     proto::Uuid::parse_str(id).ok()?.try_into().ok()
 }
 
+// A sandboxed Codex shell may not inherit a session token. Its authenticated
+// PostToolUse hook delivers the pointer to the same task, without touching the project.
+const POINTER_RECEIPT: &str = "Tasktap pointer for this task: ";
+pub(super) fn posted_pointer(payload: &[u8]) -> Option<proto::ProjectPointer> {
+    use serde_json::Value;
+    fn receipt(value: &Value) -> Option<proto::ProjectPointer> {
+        match value {
+            Value::String(s) => {
+                let last = s
+                    .lines()
+                    .find_map(|line| line.trim().strip_prefix(POINTER_RECEIPT));
+                last.and_then(|json| serde_json::from_str(json).ok())
+                    .or_else(|| {
+                        serde_json::from_str::<Value>(s)
+                            .ok()
+                            .and_then(|v| receipt(&v))
+                    })
+            }
+            Value::Array(blocks) => blocks.iter().find_map(receipt),
+            Value::Object(block) => block
+                .get("text")
+                .or_else(|| block.get("output"))
+                .and_then(receipt),
+            _ => None,
+        }
+    }
+    let event: Value = serde_json::from_slice(payload).ok()?;
+    if event["hook_event_name"] != "PostToolUse"
+        || !event["agent_id"].is_null()
+        || !event["tool_input"]
+            .to_string()
+            .contains("tasktap project point ")
+    {
+        return None;
+    }
+    receipt(event.get("tool_response")?)
+}
+
 fn failure(e: proto::Error) -> Fail {
     let code = if e.message == plan::NO_PROJECT {
         OUTSIDE
@@ -217,6 +277,21 @@ fn execute(command: Command) -> Result<(), Fail> {
     } else {
         None
     };
+    if let Command::Point(pointer) = command {
+        if let Some(client) = &mut client {
+            return rpc::<call::ProjectPoint>(client, &pointer).map(drop);
+        }
+        if std::env::var_os("CODEX_THREAD_ID").is_some()
+            || std::env::var_os("CODEX_SANDBOX").is_some()
+        {
+            println!(
+                "{POINTER_RECEIPT}{}",
+                serde_json::to_string(&pointer).map_err(|e| Fail(FAILED, e.to_string()))?
+            );
+            return Ok(());
+        }
+        return Err(Fail(OUTSIDE, "Point from a Tasktap task.".into()));
+    }
     let cwd = std::env::current_dir().map_err(|e| failure(plan::read_error(e)))?;
     if let Command::Show { at, says, .. } = &command {
         plan::picture_fields(
@@ -247,6 +322,12 @@ fn execute(command: Command) -> Result<(), Fail> {
         agent: "external".into(),
     };
     match command {
+        Command::Wait { file, at } => {
+            let key = resolve(&at)?.key.clone();
+            drop(bound);
+            plan::wait_for_picture(&root, &key, &file).map_err(failure)?;
+            println!("Agreed.");
+        }
         Command::Unmapped => {
             for p in crate::registry::unmapped(&root).map_err(failure)? {
                 println!("{p}");

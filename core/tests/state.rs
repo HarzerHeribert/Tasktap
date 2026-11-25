@@ -1472,6 +1472,7 @@ fn session_in(
         cwd: FOLDER.into(),
         exit: Some(0),
         error: None,
+        pointer: None,
         activity: Vec::new(),
     };
     tx.insert_session(&s).unwrap();

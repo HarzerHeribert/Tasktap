@@ -234,6 +234,27 @@ pub fn calls(seen: &mut Vec<Name>) {
         proposal: id(15),
         if_rev: rev(9),
     };
+    example::<call::PlanTakeDraft>(
+        TakeDraft {
+            project_id: project,
+            if_rev: rev(9),
+        },
+        Revision { rev: rev(10) },
+        seen,
+    );
+    let pointer = ProjectPointer {
+        place: "pad".into(),
+        says: "Sketch the turn.".into(),
+    };
+    example::<call::ProjectPoint>(pointer.clone(), Empty {}, seen);
+    example::<call::ProjectFollow>(
+        FollowPointer {
+            session: id(4),
+            pointer,
+        },
+        Empty {},
+        seen,
+    );
     example::<call::PlanTake>(review.clone(), Revision { rev: rev(10) }, seen);
     example::<call::PlanLeave>(review, Revision { rev: rev(10) }, seen);
     example::<call::PlanAgree>(

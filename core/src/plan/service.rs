@@ -35,6 +35,102 @@ fn author(cx: &mut Cx) -> Result<ProposalAuthor, Error> {
         _ => Ok(ProposalAuthor::Person),
     }
 }
+fn pointer_place(plan: &Plan, place: &str) -> Result<String, Error> {
+    let place = place.trim();
+    if matches!(
+        place,
+        "pad"
+            | "look"
+            | "registry"
+            | "settings/tasks"
+            | "settings/agents"
+            | "settings/behaviour"
+            | "settings/models"
+            | "settings/projects"
+            | "settings/voice"
+            | "settings/appearance"
+            | "settings/terminal"
+            | "settings/about"
+    ) {
+        return Ok(place.into());
+    }
+    if let Some(p) = plan
+        .proposals
+        .iter()
+        .find(|p| p.id.uuid().to_string() == place)
+    {
+        return Ok(p.id.uuid().to_string());
+    }
+    for p in &plan.proposals {
+        if let PlanEdit::Picture { picture, .. } = &p.edit
+            && picture.file == place
+        {
+            return Ok(p.id.uuid().to_string());
+        }
+    }
+    for b in plan.blocks() {
+        if b.element.pictures.iter().any(|p| p.file == place) {
+            return Ok(format!("picture/{place}"));
+        }
+    }
+    let elements = plan.elements();
+    match resolve(&elements, place) {
+        Ok(element) => Ok(element.key.clone()),
+        Err(error) => {
+            let mut pending = plan.proposals.iter().filter(|p| {
+                matches!(&p.edit, PlanEdit::Write {element,..}
+                if element.key == place || element.name.eq_ignore_ascii_case(place))
+            });
+            match (pending.next(), pending.next()) {
+                (Some(p), None) => Ok(p.id.uuid().to_string()),
+                _ => Err(error),
+            }
+        }
+    }
+}
+
+pub(crate) fn point(cx: &mut Cx, mut pointer: ProjectPointer) -> Result<Empty, Error> {
+    let mut session = crate::plan_runs::session(cx)?;
+    if session.state != SessionState::Working || session.thought_id.is_none() {
+        return Err(invalid("Point from a working task."));
+    }
+    pointer.says = nonblank("sentence", &pointer.says)?
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let p = project(cx, None)?;
+    let plan = Plan::load_drafts(Path::new(&p.folder), Some(cx.core.terminals.data()))?;
+    pointer.place = if pointer.place == "result" {
+        format!(
+            "result:{}",
+            session
+                .thought_id
+                .ok_or_else(|| invalid("This session has no task result."))?
+                .uuid()
+        )
+    } else {
+        pointer_place(&plan, &pointer.place)?
+    };
+    session.pointer = Some(pointer);
+    effects::write(cx.core, |tx| {
+        tx.update_session(&session).map_err(effects::stored)
+    })?;
+    Ok(Empty {})
+}
+
+pub(crate) fn follow(cx: &mut Cx, args: FollowPointer) -> Result<Empty, Error> {
+    effects::write(cx.core, |tx| {
+        if let Some(mut s) = tx.session(args.session).map_err(effects::stored)?
+            && s.pointer.as_ref() == Some(&args.pointer)
+        {
+            s.pointer = None;
+            tx.update_session(&s).map_err(effects::stored)?;
+        }
+        Ok(())
+    })?;
+    Ok(Empty {})
+}
+
 pub(crate) fn folder(cx: &mut Cx, _: Empty) -> Result<String, Error> {
     Ok(project(cx, None)?.folder)
 }
@@ -177,6 +273,15 @@ pub(crate) fn agree(cx: &mut Cx, args: AgreeElement) -> Option<Control> {
         Some(args.project_id),
         Some(args.if_rev),
         move |p| p.seal(&args.at),
+        revision,
+    )
+}
+pub(crate) fn take_draft(cx: &mut Cx, args: TakeDraft) -> Option<Control> {
+    write::<call::PlanTakeDraft, _>(
+        cx,
+        Some(args.project_id),
+        Some(args.if_rev),
+        Plan::accept_draft,
         revision,
     )
 }

@@ -6,6 +6,7 @@
 // at the left. Return is the metal key, ⌘⌫ the destructive choice, Esc the way out, and so is a click on the dimmed
 // window. A sheet comes down plainly: a short drop from behind the bar. None sheds glyphs: a wake lies only where
 // there are no words (wake.ts), and a sheet is all words.
+import { resultOf } from '../page.ts';
 import { ResultDetail } from './package-result.tsx';
 import { usePackageReturn } from './package-activity.ts';
 import { planFor } from './plan-reader.ts';
@@ -210,7 +211,8 @@ function ResultContents({thought}: {thought:Thought}) {
     <header><h1>{title(thought)}</h1>
       {run?.result && <div class="seg" aria-label="Result view"><button aria-pressed={report} onClick={()=>select(true)}>Result</button><button aria-pressed={!report} onClick={()=>select(false)}>Changes</button></div>}
       {thought.workdir && <Diffstat w={thought.workdir}/>}</header>
-    {report && run?.result && project ? <ResultDetail run={run} project={project} line={line}/> : <ChangeReview t={thought}/>}
+    {report && run?.result && project ? <ResultDetail run={run} project={project} line={line}/> : thought.workdir ? <ChangeReview t={thought}/> :
+      <p class="task-result">{resultOf(thought)?.summary ?? records.sessions.get(thought.session_id ?? '')?.activity.at(-1)}</p>}
   </section>;
 }
 function ChangeReview({ t }: {t:Thought}) {

@@ -1,3 +1,4 @@
+import { Pointer } from './pointer.tsx';
 import { needsCount } from '../home-data.ts';
 // The sidebar: Home, then each open workspace with its sessions under it, most urgent first. A row shows what runs;
 // it never starts or resumes anything. Its menus are the system's.
@@ -39,7 +40,7 @@ function Session({ project, id, bg }: { project: string; id: string; bg: boolean
   // The cross stands in the row's trailing place, over its time, on hover and focus: a sibling of the row's button,
   // so neither holds the other, and the row's words and mark stay where they are.
   return (
-    <div class="srow" data-id={id}>
+    <><div class="srow" data-id={id}>
       <button type="button" class={`row s${selected ? ' sel' : ''}${bg ? ' bg' : ''}${shell ? ' shl' : ''}`} data-s={c.s} data-local={s?.local_server ? true : undefined} data-id={id} onClick={() => focusSession(id)}
         onContextMenu={(e) => popup(e, menu)} onKeyDown={(e) => e.key.toLowerCase() === 'i' && !e.metaKey && !e.ctrlKey && details(id) && e.preventDefault()}>
         <Seat agent={s?.agent} s={c.s} bg={bg} label={`${c.words}${bg ? ', in background' : ''}`} />
@@ -50,7 +51,7 @@ function Session({ project, id, bg }: { project: string; id: string; bg: boolean
         {time && <span class="meta">{time}</span>}
       </button>
       <button type="button" class="x" title={shut} aria-label={`Close ${name}`} onClick={() => closeTab(project, id)}><I n="x" /></button>
-    </div>
+    </div><Pointer session={s}/></>
   );
 }
 

@@ -145,6 +145,11 @@ fn handler(name: Name) -> Option<Handler> {
         Name::PlanRead => |cx, args| later::<call::PlanRead>(cx, args, crate::plan::read),
         Name::PlanChange => |cx, args| later::<call::PlanChange>(cx, args, crate::plan::change),
         Name::PlanPropose => |cx, args| later::<call::PlanPropose>(cx, args, crate::plan::propose),
+        Name::PlanTakeDraft => {
+            |cx, args| later::<call::PlanTakeDraft>(cx, args, crate::plan::take_draft)
+        }
+        Name::ProjectPoint => |cx, args| now::<call::ProjectPoint>(cx, args, crate::plan::point),
+        Name::ProjectFollow => |cx, args| now::<call::ProjectFollow>(cx, args, crate::plan::follow),
         Name::PlanTake => |cx, args| later::<call::PlanTake>(cx, args, crate::plan::take),
         Name::PlanLeave => |cx, args| later::<call::PlanLeave>(cx, args, crate::plan::leave),
         Name::PlanAgree => |cx, args| later::<call::PlanAgree>(cx, args, crate::plan::agree),

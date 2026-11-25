@@ -1,5 +1,6 @@
 // “Home”: the people and projects that need attention come before the Composer.
 import type { Question, Thought } from '../../../core/proto/protocol.ts';
+import { draftResult } from '../home-data.ts';
 import { homeFigures, needsCount, planNeeds, projectOfResult, questionProject, resultNeeds, usageValue } from '../home-data.ts';
 import './home.css';
 import { usePackageReturn } from './package-activity.ts';
@@ -13,7 +14,7 @@ import { middle } from '../way.ts';
 import { Light, useLight } from './light.tsx';
 import { firstLine } from './markdown.ts';
 import { popup } from './menu.ts';
-import { Finish, showWelcome } from './welcome.tsx';
+import { showWelcome } from './welcome.tsx';
 import { older, past } from './past.ts';
 import {
   agentName, call, details, endedSays, fail, focusSession, open, openQuestions, page, projectName, projects, records, redraw, resultOf, show,
@@ -173,20 +174,18 @@ export function ChangeActs({ t }: { t: Changed }) {
   );
 }
 
-/** A thought saved for later: why it waits, and the way on. The one just saved shows its actions without being asked. */
+/** A saved thought opens its own actions by touch or keyboard. */
 function LaterRow({ t }: { t: Thought }) {
-  const send = () => open({ kind: 'send', thought: t.id });
-  return (
-    <div data-thought={t.id} class={`hr later${t.id === cap.sent?.id ? ' new' : ''}`} data-nav tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && (e.preventDefault(), send())}>
-      <Mark s="later" />
-      <span class="hr-t">{title(t)}</span>
-      <time>{when(t.created)}</time>
-      <div class="hr-a">
-        <button type="button" class="btn" onClick={send}>Send to project…</button>
-        <button type="button" class="btn" onClick={() => void call('delete', { c: 'thoughts', id: t.id }).catch(fail)}>Drop</button>
-      </div>
-    </div>
-  );
+  const [expanded, expand] = useState(false);
+  return <div data-thought={t.id} class={`hr later${t.id === cap.sent?.id ? ' new' : ''}`}>
+    <Mark s="later" />
+    <button class="hr-t later-title" type="button" data-nav aria-expanded={expanded} onClick={() => expand(!expanded)}>{title(t)}</button>
+    <time>{when(t.created)}</time>
+    {expanded && <div class="hr-a">
+      <button type="button" class="btn" onClick={() => open({ kind: 'send', thought: t.id })}>Send to project…</button>
+      <button type="button" class="btn" onClick={() => void call('delete', { c: 'thoughts', id: t.id }).catch(fail)}>Drop</button>
+    </div>}
+  </div>;
 }
 
 /** The width of the project column, in characters: that of the longest name shown, at most what a name is cut to. */
@@ -248,7 +247,7 @@ export function Home() {
     <div class={'home dashboard' + (quiet && folders.length <= 1 ? ' first-home' : '')} id="main" tabIndex={-1} onKeyDown={nav} onScroll={unpeek}>
       <div class="hx" style={{ '--pj': column(results) }}>
         <div class="cols"><div class="col">
-          {!folders.length && <button type="button" class="first-action home-first" data-nav onClick={()=>open({kind:'open-workspace'})}><span>Open your first project</span><I n="plus"/></button>}
+          {!folders.length && quiet && <h1 class="home-first">Home</h1>}
           {needs > 0 && <section class="hsec needs" aria-label="Needs you">
             <h3><Mark s="asks" label="" /><span>Needs you</span><i>{needs}</i><button class="btn earlier-link" data-nav onClick={() => show('earlier')}>Earlier</button></h3>
             <div class="hrs">{questions.map(q => <QuestionRow key={q.id} q={q} open={q === shownQ}
@@ -268,16 +267,16 @@ export function Home() {
               const ready = results.filter(t => projectOfResult(t) === p.id && t.status === 'done').length;
               return <button type="button" class="home-project" key={p.id} data-nav onClick={() => showTerminals(p.id)}>
                 <b>{p.name}</b><span>{attention > 0 && <em>{attention} {attention === 1 ? 'needs' : 'need'} you</em>}
-                {working > 0 && <span>{working} working</span>}{ready > 0 && <span>{ready} ready</span>}{!p.available ? 'Folder unavailable' : !attention && !working ? (quiet ? 'Open project' : p.folder) : ''}</span></button>;
+                {working > 0 && <span>{working} working</span>}{ready > 0 && <span>{ready} ready</span>}{!p.available ? 'Folder unavailable' : !attention && !working ? p.folder : ''}</span></button>;
             })}</div>
           </section>}
-          {!quiet && n && <section class="hsec" aria-label="Numbers"><h3><span>Numbers</span></h3>
+          {n && !!(n.usage.length || n.waiting_agents || n.matched_results || n.kept_results || n.discarded_results) && <section class="hsec" aria-label="Numbers"><h3><span>Numbers</span></h3>
             <div class="home-numbers">
               {n.usage.length > 0 && <div class="home-usage" aria-label="Usage"><span>Usage</span>{n.usage.map(u =>
                 <div key={u.agent + '/' + u.plan}><b>{agentName(u.agent)}</b><span>{u.plan}</span><strong>{usageValue(u)}</strong>
                 {u.resets !== null && <time dateTime={new Date(u.resets).toISOString()}>Resets {new Date(u.resets).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time>}
                 </div>)}</div>}
-              <button type="button" disabled={!n.waiting_agents} onClick={() => {
+              {n.waiting_agents > 0 && <button type="button" onClick={() => {
                 const q = questions.find(q => q.session_id);
                 if (q) {
                   ui.homeQuestion = q.id;
@@ -286,16 +285,15 @@ export function Home() {
                   redraw();
                   requestAnimationFrame(() => document.querySelector(target)?.scrollIntoView({block: 'nearest'}));
                 }
-              }}><span>Agents waiting on you</span><strong>{n.waiting_agents}</strong></button>
-              <div><span>Matched their picture</span><strong>{n.matched_results}</strong></div>
-              <button type="button" onClick={() => show('earlier')}><span>Results kept</span><strong>{n.kept_results}</strong></button>
-              <button type="button" onClick={() => show('earlier')}><span>Results discarded</span><strong>{n.discarded_results}</strong></button>
+              }}><span>Agents waiting on you</span><strong>{n.waiting_agents}</strong></button>}
+              {n.matched_results > 0 && <div><span>Matched their picture</span><strong>{n.matched_results}</strong></div>}
+              {n.kept_results > 0 && <button type="button" onClick={() => show('earlier')}><span>Results kept</span><strong>{n.kept_results}</strong></button>}
+              {n.discarded_results > 0 && <button type="button" onClick={() => show('earlier')}><span>Results discarded</span><strong>{n.discarded_results}</strong></button>}
             </div>
           </section>}
           {h.later.length > 0 && <section class="hsec" aria-label="For later"><h3><span>For later</span><i>{h.later.length}</i></h3>
             <div class="hrs">{h.later.map(t => <LaterRow key={t.id} t={t} />)}</div>
           </section>}
-          {!quiet && <Finish />}
         </div></div>
         <Capture draw={openPad} raised weights asks={ui.sheet?.kind !== 'capture'} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => showWelcome('voice')} />
       </div>
@@ -365,6 +363,6 @@ export function Earlier() {
 
 export const homeCounts = () => {
   const h = home();
-  const fresh = h.results.filter((t) => !t.read);
+  const fresh = h.results.filter((t) => !t.read && !draftResult(t));
   return { needs: needsCount(), working: h.running.length, fresh: fresh.length + h.waiting.length, waiting: h.waiting.length, ended: fresh.filter(unheard).length };
 };

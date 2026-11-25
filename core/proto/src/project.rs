@@ -737,3 +737,24 @@ pub struct UndoPackageTurn {
     pub result: ResultId,
     pub turn: ResultTurn,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct TakeDraft {
+    pub project_id: ProjectId,
+    pub if_rev: Rev,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProjectPointer {
+    pub place: String,
+    pub says: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FollowPointer {
+    pub session: SessionId,
+    pub pointer: ProjectPointer,
+}

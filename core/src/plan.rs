@@ -44,6 +44,7 @@ pub(crate) fn picture_fields(at: &str, says: &str) -> Result<(), Error> {
     Err(invalid(why))
 }
 
+#[derive(Clone)]
 pub(crate) struct Plan {
     root: PathBuf,
     draft_root: Option<PathBuf>,
@@ -265,11 +266,11 @@ impl Plan {
     fn promote_drafts(
         &self,
         writes: &mut Vec<files::Replacement>,
-        taken: Option<ProposalId>,
+        taken: &[ProposalId],
         replace_first_draft: bool,
     ) -> Result<(), Error> {
         for id in &self.staged {
-            if Some(*id) == taken {
+            if taken.contains(id) {
                 continue;
             }
             let path = self.proposal_path(*id)?;
@@ -475,9 +476,93 @@ impl Plan {
         // A purpose written over the first draft asks for fresh parts.
         let replaces_draft = key == "purpose" && self.proposals.iter().any(|p| self.staged.contains(&p.id)
             && matches!(&p.edit, PlanEdit::Write { element, .. } if element.body == ElementBody::Purpose));
-        self.promote_drafts(&mut writes, None, replaces_draft)?;
+        self.promote_drafts(&mut writes, &[], replaces_draft)?;
         files::commit(&writes)?;
         Ok(key)
+    }
+
+    fn initial_draft(&self) -> Vec<&PlanProposal> {
+        if self.blocks().any(|b| b.element.body == ElementBody::Part) {
+            return vec![];
+        }
+        self.proposals
+            .iter()
+            .filter(|p| {
+                p.author != ProposalAuthor::Person
+                    && matches!(&p.edit, PlanEdit::Write {element, ..} if
+                matches!(element.body, ElementBody::Purpose | ElementBody::Part)
+                && self.element(&element.key).is_err())
+            })
+            .collect()
+    }
+
+    fn accept_draft(&self) -> Result<(), Error> {
+        let draft = self.initial_draft();
+        if draft.is_empty() {
+            return Err(conflict());
+        }
+        let mut next = self.clone();
+        let mut files = HashSet::new();
+        let mut writes = Vec::new();
+        let mut taken = Vec::new();
+        for proposal in draft {
+            let (docs, key) = next.prepare(&proposal.edit)?;
+            if next.element(&key).is_ok() {
+                return Err(invalid(
+                    "Two draft entries have the same key. Leave one before taking the draft.",
+                ));
+            }
+            for doc in docs {
+                files.insert(doc.file.clone());
+                next.docs.retain(|old| old.file != doc.file);
+                next.docs.push(doc);
+            }
+            let block = next
+                .blocks()
+                .find(|b| b.element.key == key)
+                .ok_or_else(conflict)?;
+            let hash = agreement::fingerprint(&block.raw, &block.element.pictures, &self.assets);
+            next.seals.insert(key, hash);
+            let path = self.proposal_path(proposal.id)?;
+            let raw = files::optional(&path)?.ok_or_else(conflict)?;
+            if serde_json::from_str::<PlanProposal>(&raw).map_err(files::read_err)? != *proposal {
+                return Err(conflict());
+            }
+            writes.push(files::Replacement {
+                path,
+                before: Some(raw),
+                after: None,
+            });
+            taken.push(proposal.id);
+        }
+        let docs: Vec<_> = next
+            .docs
+            .into_iter()
+            .filter(|d| files.contains(&d.file))
+            .collect();
+        writes.extend(self.replacements(&docs)?);
+        let path = self.document("agreements.json")?;
+        let before = files::optional(&path)?;
+        if before
+            .as_deref()
+            .map(serde_json::from_str::<BTreeMap<String, String>>)
+            .transpose()
+            .map_err(files::read_err)?
+            .unwrap_or_default()
+            != self.seals
+        {
+            return Err(conflict());
+        }
+        writes.push(files::Replacement {
+            path,
+            before,
+            after: Some(format!(
+                "{}\n",
+                serde_json::to_string_pretty(&next.seals).unwrap()
+            )),
+        });
+        self.promote_drafts(&mut writes, &taken, false)?;
+        files::commit(&writes)
     }
 
     fn take(&self, proposal: &PlanProposal, view: Option<DrawingView>) -> Result<(), Error> {
@@ -527,7 +612,7 @@ impl Plan {
             before: original,
             after: Some(changed),
         });
-        self.promote_drafts(&mut writes, Some(proposal.id), false)?;
+        self.promote_drafts(&mut writes, &[proposal.id], false)?;
         let path = self.proposal_path(proposal.id)?;
         let raw = files::optional(&path)?.ok_or_else(conflict)?;
         if serde_json::from_str::<PlanProposal>(&raw).map_err(files::read_err)? != *proposal {
@@ -836,6 +921,40 @@ pub(crate) fn read_error(e: io::Error) -> Error {
 // A question without a live session remains a portable pin. Its body takes
 // the person's answer and removing the pin withdraws it.
 pub(crate) fn wait_for_pin(root: &Path, key: &str) -> Result<String, Error> {
+    wait_for_plan(root, |plan| {
+        let e = plan
+            .element(key)
+            .map_err(|_| Error::new(Code::Gone, NO_ANSWER))?;
+        Ok((!e.text.is_empty()).then(|| e.text.clone()))
+    })
+}
+
+/// A separate wait lets a credential-free shell's completion hook publish the
+/// picture before the agent sleeps. No idle model turn is needed for agreement.
+pub(crate) fn wait_for_picture(root: &Path, key: &str, file: &str) -> Result<(), Error> {
+    wait_for_plan(root, |plan| {
+        if plan.proposals.iter().any(
+            |p| matches!(&p.edit, PlanEdit::Picture {at,picture} if at==key && picture.file==file),
+        ) {
+            return Ok(None);
+        }
+        if plan.items().iter().any(|i| {
+            i.element.key == key
+                && i.agreement == Agreement::Agreed
+                && i.element.pictures.iter().any(|p| p.file == file)
+        }) {
+            return Ok(Some(()));
+        }
+        Err(Error::new(
+            Code::Gone,
+            "That picture has no pending proposal or agreement.",
+        ))
+    })
+}
+fn wait_for_plan<T>(
+    root: &Path,
+    check: impl Fn(&Plan) -> Result<Option<T>, Error>,
+) -> Result<T, Error> {
     use notify::Watcher;
     let (changed, events) = std::sync::mpsc::sync_channel(1);
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -857,12 +976,8 @@ pub(crate) fn wait_for_pin(root: &Path, key: &str) -> Result<String, Error> {
         )
         .map_err(files::read_err)?;
     loop {
-        let plan = Plan::load(root)?;
-        let e = plan
-            .element(key)
-            .map_err(|_| Error::new(Code::Gone, NO_ANSWER))?;
-        if !e.text.is_empty() {
-            return Ok(e.text.clone());
+        if let Some(answer) = locked(root, |plan| check(&plan))? {
+            return Ok(answer);
         }
         events.recv().map_err(files::read_err)?;
     }

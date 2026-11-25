@@ -89,6 +89,7 @@ async function main() {
     assert.match(await home.locator('.cap-to').innerText(), new RegExp(second.name));
     await page.setViewportSize({ width: 720, height: 550 });
     const late = home.getByRole('region', {name:'For later'});
+    await late.locator('[data-thought="' + note.id + '"]').locator('.later-title').press('Enter');
     await late.locator('[data-thought="' + note.id + '"]').getByRole('button', {name:'Send to project…'}).click();
     await page.getByRole('dialog').getByRole('button', {name:new RegExp(second.name)}).click();
     await page.waitForFunction(id => window.__fake.updated?.project_id === id, second.id);
@@ -107,6 +108,7 @@ async function main() {
     const large = await open(browser, {label:'workspace', records:many, url:server.url});
     const saved = large.getByRole('region', {name:'For later'});
     assert.equal(await saved.locator('[data-thought]').count(), 11);
+    await saved.locator('[data-thought="saved-9"]').locator('.later-title').press('Enter');
     await saved.locator('[data-thought="saved-9"]').getByRole('button', {name:'Send to project…'}).click();
     await large.getByRole('dialog').getByRole('button', {name:'Workshop 9'}).click();
     await large.waitForFunction(() => window.__fake.updated?.project_id === 'folder-9');

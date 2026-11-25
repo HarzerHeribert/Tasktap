@@ -573,7 +573,23 @@ fn publish_needs(core: &mut Core, id: ProjectId, plan: &Plan) {
             question,
         });
     }
+    let draft = plan.initial_draft();
+    if let Some(first) = draft.first() {
+        needs.push(HomePlanNeed {
+            key: "draft".into(),
+            title: "Project draft".into(),
+            kind: HomeNeedKind::Proposal,
+            agent: match &first.author {
+                ProposalAuthor::Agent { agent } => Some(agent.clone()),
+                _ => Some("Helper".into()),
+            },
+            question: None,
+        });
+    }
     for p in &plan.proposals {
+        if draft.iter().any(|entry| entry.id == p.id) {
+            continue;
+        }
         let agent = match &p.author {
             ProposalAuthor::Agent { agent } => Some(agent.clone()),
             ProposalAuthor::Helper => Some("Helper".into()),

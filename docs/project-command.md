@@ -10,6 +10,11 @@ tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sent
 tasktap project note --at <element> <sentence>
 tasktap project ask --at <element> <question> [--answer <choice>]...
 tasktap project show <file> --at <element> --says <sentence>
+tasktap project wait <placed-file> --at <element>
+tasktap project point <place> --says <sentence>
+  Places: an element key or heading, package key, picture file, result, pad, look, registry,
+  settings/tasks, settings/agents, settings/behaviour, settings/models, settings/projects,
+  settings/voice, settings/appearance, settings/terminal, settings/about
 tasktap project unmapped
 tasktap project map <path> [--symbol <name>] --at <element>
 tasktap project propose change <element> --says <sentence>

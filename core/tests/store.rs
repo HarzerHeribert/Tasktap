@@ -166,6 +166,7 @@ fn session(
         cwd: "/work".into(),
         exit: None,
         error: None,
+        pointer: None,
         activity: Vec::new(),
     }
 }
@@ -1332,6 +1333,7 @@ fn documents_read_across_builds_without_a_migration() {
     let p = project("/work/documents");
     let t = thought(Some(p.id), Phase::Captured);
     let s = Session {
+        pointer: None,
         activity: vec!["memory only".into()],
         ..session(p.id, None, None, SessionState::Idle)
     };

@@ -475,6 +475,9 @@ pub struct Session {
     pub cwd: String,
     pub exit: Option<u32>,
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub pointer: Option<crate::ProjectPointer>,
     /// The last 40 activity lines, oldest first; kept in memory only.
     pub activity: Vec<String>,
 }

@@ -66,3 +66,6 @@
   .dashboard .capture.raised .cap:has(.cap-to) textarea{grid-column:1;padding:var(--sp2);font:var(--f-label);letter-spacing:normal}
   .dashboard .capture.raised .cap:has(.cap-to) .cap-row{grid-row:1;grid-column:2}
 }
+.first-home .home-first {margin:0;font:var(--f-title);color:var(--fg)}
+
+.later-title{border:0;background:transparent;text-align:left;color:var(--fg);font:inherit;cursor:pointer}

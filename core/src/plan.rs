@@ -95,6 +95,13 @@ impl Plan {
                 if !keys.insert(e.key.clone()) {
                     return Err(files::read_err(format!("duplicate key {}", e.key)));
                 }
+                if let ElementBody::Look {
+                    tokens: Some(file), ..
+                } = &e.body
+                    && !assets.contains_key(file)
+                {
+                    assets.insert(file.clone(), agreement::asset(root, file)?);
+                }
                 for p in &e.pictures {
                     if !assets.contains_key(&p.file) {
                         assets.insert(p.file.clone(), agreement::asset(root, &p.file)?);

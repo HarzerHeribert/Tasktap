@@ -723,6 +723,12 @@ export type DraftPart = { name: string, text: string, };
 
 export type DraftProject = { purpose: string, parts: Array<DraftPart>, };
 
+export type DrawPicture = { project_id: ProjectId, if_rev: Rev, drawing: ProposalId, at: string, sentence: string,
+/**
+ * The scratch pad exports one standalone SVG. It is always displayed as an image.
+ */
+svg: string, };
+
 /**
  * Agents can propose this edit. Only the device can apply it directly.
  */
@@ -2389,6 +2395,7 @@ export type Calls = {
   "plan.leave": { args: ReviewProposal; result: Revision; access: "device" };
   "plan.agree": { args: AgreeElement; result: Revision; access: "device" };
   "plan.ask": { args: AskAt; result: Answer; access: "either" };
+  "picture.draw": { args: DrawPicture; result: PlanPicture; access: "device" };
   "picture.place": { args: PlacePicture; result: PlacedPicture; access: "either" };
   "session.plan_changes": { args: Empty; result: PlanChanges; access: "session" };
   "package.build": { args: BuildPackage; result: ThoughtId; access: "device" };

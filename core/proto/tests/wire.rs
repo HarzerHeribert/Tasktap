@@ -781,7 +781,7 @@ fn every_call_round_trips() {
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 87);
+    assert_eq!(Name::ALL.len(), 88);
 }
 
 #[test]
@@ -820,7 +820,7 @@ fn access_follows_the_authorization_table() {
         ]
     );
     assert!(by(Access::Device).contains(&"plan.draft"));
-    assert_eq!(by(Access::Device).len(), 71);
+    assert_eq!(by(Access::Device).len(), 72);
     // An agent shows a preview beside its own terminal, as a device does beside any.
     assert_eq!(
         by(Access::Either),

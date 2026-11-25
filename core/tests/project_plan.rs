@@ -736,3 +736,57 @@ fn an_empty_project_creates_its_first_files_and_keeps_its_local_settings() {
     assert!(!root.join(".git").exists() && !root.join("AGENTS.md").exists());
     assert!(stdout(cli(&root, &["read"])).contains("Read a new project."));
 }
+
+#[test]
+fn scratch_and_caption_survive_reopening_and_a_stale_scratch_cannot_replace_them() {
+    let mut b = Bench::new();
+    let mut draw = DrawPicture {
+        project_id: b.id,
+        drawing: ProposalId::mint(),
+        if_rev: b.read().rev,
+        at: "part/core".into(),
+        sentence: "The violet box is the service.".into(),
+        svg: r#"<svg xmlns="http://www.w3.org/2000/svg"><rect width="20" height="10"/></svg>"#
+            .into(),
+    };
+    let pic = ok::<call::PictureDraw>(&mut b.device, &draw);
+    assert_eq!(
+        fs::read_to_string(b.root.join(&pic.file)).unwrap(),
+        draw.svg
+    );
+    assert_eq!(item(&b.read(), "part/core").element.pictures, [pic.clone()]);
+    draw.svg = draw.svg.replace("20", "25");
+    assert_eq!(
+        b.device
+            .call::<call::PictureDraw>(&draw)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    draw.if_rev = b.read().rev;
+    assert_eq!(
+        b.device
+            .call::<call::PictureDraw>(&draw)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Invalid
+    );
+    draw.sentence = "The violet service is wider.".into();
+    let revised = ok::<call::PictureDraw>(&mut b.device, &draw);
+    assert_ne!(pic.file, revised.file);
+    assert_eq!(item(&b.read(), "part/core").element.pictures, [revised]);
+}
+
+#[test]
+fn token_file_save_wakes_the_look_strip() {
+    let mut b = Bench::new();
+    let file = b.root.join("ui/src/tokens.css");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, ":root{--ink:#000}").unwrap();
+    let rev = b.read().rev;
+    b.wait(rev);
+    fs::write(file, ":root{--ink:#111}").unwrap();
+    assert_ne!(b.updated().rev, rev);
+}

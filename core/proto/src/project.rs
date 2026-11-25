@@ -179,6 +179,18 @@ pub struct PlacePicture {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DrawPicture {
+    pub project_id: ProjectId,
+    pub if_rev: Rev,
+    pub drawing: ProposalId,
+    pub at: String,
+    pub sentence: String,
+    /// The scratch pad exports one standalone SVG. It is always displayed as an image.
+    pub svg: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PlacedPicture {
     pub at: String,
     pub picture: PlanPicture,

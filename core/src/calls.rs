@@ -149,6 +149,7 @@ fn handler(name: Name) -> Option<Handler> {
         Name::PlanLeave => |cx, args| later::<call::PlanLeave>(cx, args, crate::plan::leave),
         Name::PlanAgree => |cx, args| later::<call::PlanAgree>(cx, args, crate::plan::agree),
         Name::PlanAsk => |cx, args| later::<call::PlanAsk>(cx, args, crate::plan::ask),
+        Name::PictureDraw => |cx, args| later::<call::PictureDraw>(cx, args, crate::plan::draw),
         Name::PicturePlace => {
             |cx, args| later::<call::PicturePlace>(cx, args, crate::plan::picture)
         }

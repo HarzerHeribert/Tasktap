@@ -229,6 +229,47 @@ pub(crate) fn settings(cx: &mut Cx, args: ProjectOptions) -> Result<ProjectSetti
     cx.core.plans.signal(p.id);
     Ok(set)
 }
+/// “The picture panel”: a person's strokes and their sentence become one
+/// plan edit. The window can name an element, never an output directory.
+pub(crate) fn draw(cx: &mut Cx, args: DrawPicture) -> Option<Control> {
+    write::<call::PictureDraw, _>(
+        cx,
+        Some(args.project_id),
+        Some(args.if_rev),
+        move |p| {
+            picture_fields(&args.at, &args.sentence)?;
+            p.element(&args.at)?;
+            if !args.svg.starts_with("<svg ") || !args.svg.trim_end().ends_with("</svg>") {
+                return Err(invalid("The scratch needs an SVG drawing."));
+            }
+            let hash = agreement::digest(args.svg.as_bytes());
+            let name = format!("scratch-{}.svg", args.drawing.uuid());
+            let file = format!("{DIR}/scratch/{hash}/{name}");
+            let picture = PlanPicture {
+                file,
+                sentence: args.sentence.trim().into(),
+            };
+            let path = files::path(&p.root, &picture.file)?;
+            let new = !path.exists();
+            if new {
+                files::atomic(&path, args.svg.as_bytes())?;
+            }
+            let edit = PlanEdit::Picture {
+                at: args.at,
+                picture: picture.clone(),
+            };
+            if let Err(e) = p.apply(&edit) {
+                if new {
+                    let _ = fs::remove_file(&path);
+                }
+                return Err(e);
+            }
+            Ok(picture)
+        },
+        |picture, _| picture,
+    )
+}
+
 pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
     let prepared = (|| {
         picture_fields(&args.at, &args.sentence)?;

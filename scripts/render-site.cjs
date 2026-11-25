@@ -7,8 +7,8 @@
 //   shots   the notch from that embed in each state of the story, at the sizes the site shows them and at 1x and 2x,
 //           never scaled: the first screen's frame, and the stills that stand in each chapter where nothing is held
 //           (Reduce Motion, a phone, no scripts); the chrome's form in each chapter, and the mark, drawn by that
-//           chrome with the seats the page lays by it; and the workspace with its terminals, on fixture records
-//           (instrument-fixtures.cjs), the one picture of Tasktap's window the page shows
+//           chrome with the seats the page lays by it; and the Workspace open on Tasktap's own Project page,
+//           read from its plan by a temporary core. Sidebar sessions come from instrument-fixtures.cjs.
 //   stamp   what it was all made from (`inputs`), into site/app/SOURCE, which verify-pages.cjs holds the pictures to
 // Run on a Mac, where the system face is the app's: (cd ui && npm run build) && node scripts/render-site.cjs
 // usage: node scripts/render-site.cjs [embed] [shots] [stamp] [--only name,name]   (with no step: all three)

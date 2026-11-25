@@ -38,7 +38,6 @@
     ],
     agents: [agent('claude', '2.1.326'), agent('codex', '0.169.0'), agent('opencode', '1.4.2')],
     prefs: [
-      { id: 'route_by', value: { agents: [{ agent: 'claude', model: 'haiku', on: true }], terms: 3 }, rev: 2 },
       { id: 'speech_by', value: { server: 'https://api.openai.com', model: 'gpt-transcribe' }, rev: 2 },
       { id: 'keys', value: ['https://api.openai.com'], rev: 2 },
       { id: 'speech_languages', value: ['en'], rev: 2 },
@@ -98,10 +97,12 @@
     if (said.error) return row({ ...d, phase: 'failed', level: 0, text: said.text || '', error: said.error });
     if (d.target.kind === 'text') return row({ ...d, phase: 'heard', level: 0, text: said.text });
     row(d, true);
-    const now = Date.now();
-    push({ t: 'change', rev: ++rev, sets: [{ c: 'thoughts', put: [{ id: d.target.id, rev, text: said.text, strokes: [], source: 'voice', mode: 'ask', phase: 'routed', status: 'routed', reason: null, live: false,
-      project_id: d.target.project_id || ((records.projects || [])[0] || {}).id || null, session_id: null, brief: said.brief || said.text, route: said.route || null, placed: said.placed || (d.target.project_id ? 'picked' : 'name'), agent: d.target.agent || 'claude', model: null, workdir: null,
-      hold_until: now + 5000, read: false, created: now, updated: now }] }] });
+    const now = Date.now(), project = d.target.mode === 'note' ? null : d.target.project_id || d.target.view || null;
+    const state = project ? 'working' : 'captured';
+    push({ t: 'change', rev: ++rev, sets: [{ c: 'thoughts', put: [{ id: d.target.id, rev, text: said.text, strokes: [], source: 'voice',
+      mode: project ? 'ask' : 'note', phase: state, status: state, reason: null, live: !!project, project_id: project, session_id: null,
+      brief: said.text, route: null, placed: project ? 'picked' : null, agent: d.target.agent || 'claude', model: null, workdir: null,
+      hold_until: null, read: false, created: now, updated: now }] }] });
   };
   const answer = (call) => {
     const { id, name, args } = call;
@@ -111,6 +112,30 @@
     const old = welcome.earlier;
     if (old?.calls.includes(name)) return toCore({ t: 'reply', id, err: { code: 'unknown', message: `no call ${name}` } });
     if (old && name === 'put' && args.c === 'prefs' && old.prefs.includes(args.id)) return toCore({ t: 'reply', id, err: { code: 'invalid', message: `unknown variant \`${args.id}\`` } });
+    // “Home”: the windows share the core's per-project needs and machine-local figures.
+    if (name === 'home.needs') return reply(id, { needs: records.homeNeeds?.[args.project_id] || [], next: null });
+    if (name === 'home.numbers') return reply(id, records.homeNumbers || {
+      usage: [], waiting_agents: new Set((records.questions || []).filter(q => q.state === 'open' && q.session_id).map(q => q.session_id)).size,
+      matched_results: 0, kept_results: 0, discarded_results: 0,
+    });
+    if (name === 'thought.read') {
+      const row = records.thoughts?.find(t => t.id === args.id);
+      if (row && !row.read) {
+        Object.assign(row, { read: true, rev: ++rev });
+        push({ t: 'change', rev, sets: [{ c: 'thoughts', put: [row] }] });
+      }
+      return reply(id, null);
+    }
+    if (window.__projectFixture && (/^registry\./.test(name) || name === 'helper.part')) return void window.__projectFixture(name,args).then(v => reply(id,v), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}));
+    if (/^package\.|^plan\.|^picture\.(draw|review)$|^settings\.project$|^helper\.(draft|picture)$/.test(name)) {
+      if (window.__projectFixture) return void window.__projectFixture(name, args).then((v) => reply(id, v),
+        (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: String(e) } }));
+      if (name === 'plan.read' && args.since != null) return;
+      if (name === 'plan.read') return reply(id, { project_id: args.project_id, rev: 1, items: [], proposals: [], next: null });
+      if (name === 'settings.project') return reply(id, args.set || { plan_in_git: true, agents_md: true });
+      if (name === 'package.activity') return reply(id, { runs: [], checks: [], messages: [], choose_reviewer: false });
+      if (name === 'helper.draft' || name === 'helper.picture') return reply(id, null);
+    }
     if (name === 'terminal.open' || name === 'terminal.resize') sizes.push({ call: name, id: args.id, cols: args.cols, rows: args.rows });
     // A terminal's screen from `screens`, a diff from `diffs`; the page's own history call gets an empty page.
     if (name === 'terminal.open') {
@@ -144,7 +169,7 @@
     }
     if (name === 'delete' && args.c === 'previews') return push({ t: 'change', rev: ++rev, sets: [{ c: 'previews', del: [args.id] }] }), reply(id, null);
     if (name === 'file.read') {
-      const f = (records.reads || {})[args.path];
+      const sendFile = (f) => {
       if (!f) return refuse('gone', `${args.path} does not exist`);
       if (f.err) return refuse(f.err.code, f.err.message);
       const bytes = f.b64 ? Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0)) : enc.encode(f.text || ''), stamp = f.stamp || '1-' + bytes.length;
@@ -153,10 +178,17 @@
       const s = nextStream++;
       reply(id, { ...said, stream: { s, credit: 0 } });
       return void setTimeout(() => (toStream(s, bytes), toCore({ t: 'close', s, why: 'done' })), f.ms || 0);
+      };
+      if (records.pictureFiles) return void window.__projectFixture('fixture.file', args).then(sendFile, () => sendFile(null));
+      return sendFile((records.reads || {})[args.path]);
     }
     // The history the scene has (`history`), as one page; then, or with none, the empty page that is its end.
     if (name === 'history') return reply(id, (!args.before && records.history) || { thoughts: [], questions: [], results: [] });
     // What a model that places thoughts and a speech service are sent, as the core says it.
+    if (name === 'settings.behaviour') {
+      if (args.set) records.behaviour = args.set;
+      return reply(id, records.behaviour ?? terms.behaviour);
+    }
     if (name === 'route.terms') {
       const mine = (records.prefs || []).find((p) => p.id === 'own_model')?.value;
       return reply(id, { ...terms.route, tools: records.tools || [...terms.route.tools, ...(mine ? [{ agent: 'own', model: mine.model, pays: 'plan', ms: null }] : [])] });
@@ -260,9 +292,19 @@
       return void setTimeout(() => ((window.__fake.previewedAt ??= []).push(performance.now()), reply(id, { choices: p ? p.choices : [], whole: !(unfinished && key) })), p?.ms || 0);
     }
     // `hints`: where the router would send a text typed, by the text; else nothing is said.
+    if (name === 'models.agents') return reply(id, records.localAgents || []);
+    if (name === 'settings.models') {
+      const defaults = {helper:null, jobs:{first_draft:true,loose_code:true,sentence_picture:true,fresh_eyes:true,result_line:true},agents_model:null,disabled_agents:[]};
+      if (args.set) pref('model_choices',args.set);
+      const value = key => (records.prefs || []).find(p=>p.id===key)?.value;
+      return reply(id,{choices:args.set || value('model_choices') || defaults, local:value('own_model') || null, chatgpt:value('chatgpt') || null});
+    }
+    if (name === 'registry.watch') { if (args.since == null) reply(id,'1'); return; }
+    if (name === 'registry.read') return reply(id, {entries: records.registry || [], next: null, no_part_yet: 0});
     if (name === 'route.hint') return reply(id, (records.hints || {})[args.text] ?? null);
     // `hold`: a capture is never answered, so the field stays as it is while a thought is on its way.
     if (name === 'thought.capture') window.__fake.sent = args;
+    if (name === 'thought.capture' && records.pictureFiles) return void window.__projectFixture(name, args).then(v => reply(id, v), e => refuse('failed', String(e)));
     if (name === 'thought.capture' && records.hold) return;
     // `slow`: a capture is answered that many milliseconds later, as a core that is far away or busy answers;
     // `refuse`: with that refusal.
@@ -272,8 +314,13 @@
     if (name === 'thought.update') window.__fake.updated = args;
     // A folder the person chose in the panel becomes a workspace, as the core makes one: open, named by its folder.
     if (name === 'project.add' && !(records.projects || []).some((p) => p.folder === args.folder)) {
-      push({ t: 'change', rev: ++rev, sets: [{ c: 'projects', put: [{ id: args.id, rev, name: args.folder.split('/').pop(), folder: args.folder, kind: 'folder', color: '#7aa2f7', aliases: [], git: true, isolate: 'busy', open: true, available: true }] }] });
-      return reply(id, args.id);
+      const added = () => {
+        push({ t: 'change', rev: ++rev, sets: [{ c: 'projects', put: [{ id: args.id, rev, name: args.folder.split('/').pop(), folder: args.folder, kind: 'folder', color: '#7aa2f7', aliases: [], git: true, isolate: 'busy', open: true, available: true }] }] });
+        return reply(id, args.id);
+      };
+      if (window.__projectFixture) return void window.__projectFixture(name, args).then(added,
+        (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: String(e) } }));
+      return added();
     }
     if (name === 'thought.capture' && (args.mode === 'note' || (records.keep && !args.project_id))) {
       rev++;
@@ -342,20 +389,9 @@
     }
     if (name === 'projects.find') {
       if ((records.finds || {})[args.text]) return reply(id, { found: records.finds[args.text].slice(0, args.limit || 3) });
-      // Asked of the core's own code (core/examples/find.rs), with the projects a request gives it: the open folders
-      // with their cards' names and lines, then the projects known and not open. Nothing without it.
-      if (!window.__coreFind) return reply(id, { found: [] });
-      const cards = records.cards || [], short = (f) => f.replace(/^\/Users\/[^/]+/, '~');
-      const open = (records.projects || []).filter((p) => p.open && p.kind === 'folder' && p.available !== false).map((p) => {
-        const c = cards.find((x) => x.project_id === p.id || x.folder === p.folder);
-        return { to: { project: p.id }, name: p.name, aliases: [...(p.aliases || []), ...((c && c.names) || []).filter((n) => n !== p.name)], about: (c && c.about) || '', folder: short(p.folder), used: (c && c.used) || null };
-      });
-      const known = cards.filter((c) => !c.copy_of && !c.inside && !c.hidden && c.available !== false && !open.some((o) => o.to.project === c.project_id || o.folder === short(c.folder)))
-        .map((c) => ({ to: { card: c.id }, name: c.name, aliases: c.names || [], about: c.about || '', folder: short(c.folder), used: c.used || null }));
-      return void window.__coreFind(JSON.stringify({ text: args.text, limit: args.limit, thought: !!args.thought, projects: [...open, ...known] }))
-        .then((answer) => reply(id, JSON.parse(answer)));
+      return reply(id, {found: []});
     }
-    if (name === 'put' && (args.c === 'cards' || args.c === 'looks')) {
+    if (name === 'put' && (args.c === 'projects' || args.c === 'cards' || args.c === 'looks')) {
       const row = (records[args.c] || []).find((r) => r.id === args.id);
       if (!row) return toCore({ t: 'reply', id, err: { code: 'gone', message: `no row "${args.id}"` } });
       const next = { ...row, ...Object.fromEntries(Object.entries(args.patch).filter(([, v]) => v !== null && v !== undefined)), rev: ++rev };
@@ -503,6 +539,11 @@
   };
   const hostValue = (name, a) => {
     // The page's word that it has drawn, which shows the window: when, and what its status line said then.
+    if (name === 'host.show') {
+      window.__fake.shown = a;
+      if (label === 'workspace' && a.at) window.__fake.emit({do:'focus', at:a.at});
+      return null;
+    }
     if (name === 'host.ready') return ((window.__fake.ready ??= { at: performance.now(), rail: document.querySelector('.rail-l')?.textContent ?? null }), null);
     // What the page asked of its window (host.window): kept in order; `out`, the workspaces that are out, as the records say.
     if (name === 'host.window') return ((window.__fake.windows ??= []).push(a), a.do === 'out' ? (records.out ?? []) : null);
@@ -623,7 +664,7 @@
       return null;
     },
   };
-})({ label: 'notch', records, welcome: { v: 1, calls: ['sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'] }, terms: { route: { instructions: '', sends: [], terms: 3, tools: [{ agent: 'claude', model: 'haiku', pays: 'plan', ms: 3700 }] }, speech: { sent: [], path: '/v1/audio/transcriptions', seconds: 300 } } });
+})({ label: 'notch', records, welcome: { v: 1, calls: ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'home.needs', 'home.numbers', 'plan.read', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'] }, terms: { route: { instructions: '', sends: [], terms: 3, tools: [{ agent: 'claude', model: 'haiku', pays: 'plan', ms: 3700 }] }, speech: { sent: [], path: '/v1/audio/transcriptions', seconds: 300 } } });
 
   const fake = window.__fake;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -634,7 +675,6 @@
   const ASK = 'The digits fit on one line if the lap list moves below them on phones. Move the list, or shrink the digits further?';
   const CHOICES = ['Move the list below', 'Shrink the digits further'];
   const SUMMARY = 'The digits scale with the screen and stay on one line down to 320 px. The lap list sits below them on phones. The desktop layout is unchanged.';
-  const ROUTE = { by: 'claude', model: 'haiku', pending: false, fallback: null, quote: null, title: null, ms: 1900 };
 
   // ---- the story's records: one task said and followed, and two that join it, by fixed ids ----
   const T = {
@@ -661,8 +701,8 @@
   const workdir = (k, changes) => ({ path: `/Users/example/Library/Application Support/Tasktap/worktrees/${k === 'main' ? 'cuegrid-timer-digits' : 'fieldnotes-markdown-export'}`,
     branch: k === 'main' ? 'tasktap/cuegrid-timer-digits' : 'tasktap/fieldnotes-markdown-export', destination: 'main', base: '4f2a91c', left_out: false, changes,
     ...(k === 'main' ? { files: 3, insertions: 21, deletions: 6 } : { files: 4, insertions: 88, deletions: 3 }) });
-  const running = (k, o) => thought(k, { phase: 'working', status: 'working', live: true, project_id: where(k), session_id: T[k].session, brief: brief(k), route: ROUTE, placed: 'model', ...o });
-  const finished = (k) => thought(k, { phase: 'done', status: 'done', project_id: where(k), session_id: T[k].session, brief: brief(k), route: ROUTE, placed: 'model', workdir: workdir(k, 'pending'), updated: t0 - 5e3 });
+  const running = (k, o) => thought(k, { phase: 'working', status: 'working', live: true, project_id: where(k), session_id: T[k].session, brief: brief(k), placed: 'picked', ...o });
+  const finished = (k) => thought(k, { phase: 'done', status: 'done', project_id: where(k), session_id: T[k].session, brief: brief(k), placed: 'picked', workdir: workdir(k, 'pending'), updated: t0 - 5e3 });
 
   /** What the core holds at a place in the story (`p`, 0 to 1, how far into its chapter), and how the notch is open:
    *  folded; opened by the shortcut on the capture line; opened by the pointer resting on it; or by a question. */
@@ -681,11 +721,11 @@
       s.heard = step === 'rest' ? FIRST : Math.max(FIRST, Math.min(WORDS.length, FIRST + Math.round(((p - 0.04) / 0.36) * (WORDS.length - FIRST))));
       s.dictations.push({ id: dictation(), rev: 0, phase: 'recording', text: WORDS.slice(0, s.heard).join(' '), level: s.heard ? 38 : 12, target: { kind: 'thought' }, error: null });
     } else if (step === 'place') {
-      // Sent: placed by a small model while the place reads Auto, then where it goes by name, with Undo.
-      s.open = 'capture';
-      s.thoughts.push(p < 0.2
-        ? thought('main', { route: { ...ROUTE, pending: true, ms: null } })
-        : thought('main', { phase: 'routed', status: 'routed', project_id: P.cuegrid, brief: TEXT, route: ROUTE, placed: 'model' }));
+      // “Routing”: sending the task starts work immediately in the chosen project.
+      s.open = 'hover';
+      s.thoughts.push(running('main'));
+      s.sessions.push(session('main', 'working', ['Reading the agreed picture']));
+      s.glance = { working: 1 };
     } else if (step === 'work') {
       // The agent works on it; a second and a third task join, each its agent's ring.
       s.open = 'hover';

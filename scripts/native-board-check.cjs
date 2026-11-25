@@ -54,12 +54,12 @@ async function main() {
     const positions =
       '[...document.querySelectorAll("[data-board-key]")].map(e=>[e.dataset.boardKey,e.offsetLeft,e.offsetTop])';
     const before = await ask(positions);
-    assert.equal(before.length, 7);
+    assert.equal(before.length, 6);
     await rpc('host.window', { do: 'pop', project, tab: 'project', w: 920, h: 660 });
     const label = 'ws-plan-' + project;
-    assert.ok(await app.until(label, 'document.querySelectorAll("[data-board-key]").length', '7', 10));
+    assert.ok(await app.until(label, 'document.querySelectorAll("[data-board-key]").length', '6', 10));
     assert.deepEqual(await app.ask(label, positions), before);
-    console.log('Native zoom out and in, seven persisted positions in a detached Project window.');
+    console.log('Native zoom out and in, six persisted positions in a detached Project window.');
   } finally {
     await app.quit();
   }

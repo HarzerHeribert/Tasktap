@@ -13,6 +13,12 @@ async function check(engine, url) {
     records.registry = [{code:{kind:'file',path:'clock.rs'},ownership:{kind:'with_part',at:'part/tide-clock',last_session:session.id,agreed_hash:null}}];
     records.hints = { [project.name]: {confidence:'clear', to:{project:project.id}, brief:'', said:null} };
     const page = await open(browser, {label:'workspace', records, url});
+    const newTask = page.locator('.bar .newt');
+    await newTask.press('ArrowDown');
+    assert.ok(await page.locator('.home [data-nav]:focus,.home [data-question]:focus').count());
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement?.matches('.bar .newt'));
+    await newTask.press('Enter');
     const input = page.locator('#capture-input');
     const send = async text => { await input.fill(text); await input.press('Enter'); };
     await send('Consider the next tide');
@@ -32,6 +38,7 @@ async function check(engine, url) {
     assert.deepEqual(page.errors, []);
     console.log(engine.name() + ' passed For later, project switching and direct capture.');
     const refused = await open(browser, {label:'workspace', records:{...scene('normal'),refuse:'The project closed.'}, url});
+    await refused.getByRole('button', {name: /New task/}).first().click();
     const retry = refused.locator('#capture-input');
     await retry.fill('Keep my words');
     await retry.press('Enter');

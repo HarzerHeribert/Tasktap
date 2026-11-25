@@ -26,7 +26,9 @@ export function useBoardView(project: string) {
     const c = camera.current;
     return { x: Math.round((p.x - c.x) / c.z), y: Math.round((p.y - c.y) / c.z) };
   };
+  const stopFollowing = () => { focusedPlace.current = undefined; };
   const zoom = (point: XY, scale: number) => {
+    stopFollowing();
     const c = camera.current,
       z = Math.max(1e-7, Math.min(5, scale)),
       ratio = z / c.z;
@@ -101,5 +103,9 @@ export function useBoardView(project: string) {
       names.forEach((n) => el.removeEventListener(n, gesture));
     };
   }, [project]);
-  return { port, plane, camera, draw, local, world, fit };
+  const resized = (entries: ResizeObserverEntry[]) => {
+    const key = focusedPlace.current;
+    if (key && entries.some(e => (e.target as HTMLElement).dataset.boardKey === key)) fit(key);
+  };
+  return { port, plane, camera, draw, local, world, fit, resized, stopFollowing };
 }

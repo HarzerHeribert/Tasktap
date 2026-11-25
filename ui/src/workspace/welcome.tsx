@@ -43,7 +43,7 @@ export function showWelcome(step?: Step) {
 function leave() {
   stopTrial();
   welcome.on = false;
-  page.focus = '#capture-input';
+  page.focus = '.bar .newt';
   redraw();
 }
 function next() {

@@ -5,7 +5,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 module.exports = async ({app,ask,until,click,type,win,dest}) => {
-  await click('.project-composer .cap-draw');
+  await click('.bar [title=Draw]');
   await until('!!document.querySelector(".scratch-ink")',8,'Pad');
   const byText = (text,scope='document') => ask(`[...${scope}.querySelectorAll('button')].find(b=>b.offsetWidth && b.textContent.trim()===${JSON.stringify(text)}).click()`);
   if (await ask('!!document.querySelector(".new-sketch")')) await click('.new-sketch');

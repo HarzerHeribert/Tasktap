@@ -54,6 +54,7 @@ async function main() {
   const read = () => core.rpc('plan.read', { project_id: id });
   const shot = async (name) => {
     await page.evaluate(() => document.fonts.ready);
+    await require('./flat-check.cjs').checkpoint(page,name);
     await page.screenshot({ path: path.join(dest, name + '.png'), scale: 'css' });
   };
   const el = (k) => page.locator('[data-board-key="' + k + '"]');
@@ -252,6 +253,18 @@ async function main() {
       viewport = await page.locator('.project-board').boundingBox();
     assert.ok(Math.abs(reported.x + reported.width / 2 - viewport.x - viewport.width / 2) < 10);
     assert.ok(Math.abs(reported.y + reported.height / 2 - viewport.y - viewport.height / 2) < 15);
+    const composer = page.locator('.project-composer');
+    assert.ok(await composer.evaluate(n => n.closest('.pane') === document.querySelector('.project-board').closest('.pane')));
+    const beforeFocus = await composer.boundingBox();
+    const terminal = page.locator('.xterm-helper-textarea:visible').first();
+    await terminal.focus();
+    assert.ok(await terminal.evaluate(n => !n.closest('.pane').querySelector('.project-composer')));
+    assert.deepEqual(await composer.boundingBox(), beforeFocus);
+    assert.ok(await composer.evaluate(n => {
+      const field = n.querySelector('textarea').getBoundingClientRect();
+      const row = n.querySelector('.cap-row').getBoundingClientRect();
+      return Math.min(field.bottom, row.bottom) > Math.max(field.top, row.top);
+    }), 'Writing line and choices share one row');
     await shot('board-pointer-followed-after');
     await zoom(29);
     await panToPart(0.41, 0.47);

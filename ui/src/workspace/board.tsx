@@ -51,7 +51,7 @@ type Props = {
 export function ProjectBoard({ page, openPart, addPart, actions, details, status, children }: Props) {
   const project = page.project_id,
     reader = planFor(project);
-  const { port, plane, camera, draw, local, world, fit } = useBoardView(project);
+  const { port, plane, camera, draw, local, world, fit, resized, stopFollowing } = useBoardView(project);
   const ordered = page.items
     .map((i) => i.element)
     .filter((e) => e.body.kind === 'purpose' || e.body.kind === 'part');
@@ -111,9 +111,12 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
   const attachedPlace = (part: string | null, p: XY) => {
     const card = part && byKey.get(part);
     if (!card) return p;
-    let x = card.x,
-      y = card.y + size(card.key).y + 26;
-    while (items.some((i) => Math.abs(i.x - x) < 250 && Math.abs(i.y - y) < 80)) x += 256;
+    // The first agreed face grows above the part's words. Leave that room
+    // when placing an attached pin, so its stored position can stay put.
+    const face = plane.current?.querySelector('[data-part="'+CSS.escape(card.key)+'"] .face-art');
+    let x = card.x, y = card.y + size(card.key).y + (face ? 0 : 108) + 26;
+    while (items.some(i => !isLine(i) && x < i.x + size(i.key).x + 12 && x + 216 + 12 > i.x &&
+      y < i.y + size(i.key).y + 12 && y + 96 + 12 > i.y)) x += 256;
     return { x, y };
   };
   const create = (item: BoardItem) =>
@@ -340,6 +343,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
   }, [edit?.item.key]);
   useLayoutEffect(() => {
     const obs = new ResizeObserver((entries) => {
+      resized(entries);
       measure((prev) => {
         const next = { ...prev };
         for (const e of entries) {
@@ -380,6 +384,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
           : id
             ? 'move'
             : 'box';
+    stopFollowing();
     const start = local(e.clientX, e.clientY);
     let keys = selected;
     if (mode === 'move') {

@@ -14,6 +14,9 @@ async function main() {
     for (const state of ['empty','draft','full']) {
       const records = scene('busy');
       const id = records.ids.projects.cuegrid;
+      const project = records.projects.find(p => p.id === id);
+      project.name = 'Tea card';
+      project.folder = '/fixture/Tea card';
       const part = structuredClone(sample.items.find(item=>item.element.body.kind==='part').element);
       const draft = {...sample.proposals[0],edit:{kind:'write',after:null,element:part}};
       const plan = {...sample,project_id:id,items:state==='full' ? sample.items : [],proposals:state==='draft' ? [draft] : []};

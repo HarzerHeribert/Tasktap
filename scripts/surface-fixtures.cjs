@@ -17,7 +17,7 @@ function samples(dir, root) {
     '<rect x="1" y="1" width="398" height="218" rx="12" fill="#111113" stroke="#33343a"/><circle cx="110" cy="110" r="64" fill="none" stroke="#7fb4f5" stroke-width="3"/><path d="M110 64v46l32 22" fill="none" stroke="#f2f2f3" stroke-width="4" stroke-linecap="round"/><g fill="#a3a4aa" font-family="system-ui"><text x="216" y="87" font-size="14">REHEARSAL</text><text x="212" y="135" font-size="40" fill="#f2f2f3">04:32</text></g>',
   );
   const mock =
-    '<style>body{background:#111113;color:#f2f2f3;font:16px system-ui;padding:20px}small{color:#a3a4aa}strong{display:block;font-size:32px;margin:12px 0}.sample{color:#7fd3a0}</style><small>Rehearsal timer</small><strong>04:32</strong><span class="sample">Component sample</span>';
+    '<style>body{background:#111113;color:#f2f2f3;font:16px system-ui;padding:20px}small{color:#a3a4aa}strong{display:block;font-size:32px;margin:12px 0}.sample{color:#7fd3a0}</style><small>Rehearsal timer</small><strong>04:32</strong><span class="sample">Part sample</span>';
   fs.writeFileSync(path.join(dir, 'diagram.svg'), clock);
   fs.writeFileSync(path.join(dir, 'key.html'), mock);
   fs.copyFileSync(path.join(root, 'site/assets/apple-touch-icon.png'), path.join(dir, 'pixel.png'));

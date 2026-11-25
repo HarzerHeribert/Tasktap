@@ -156,7 +156,7 @@ async function main() {
       assert.equal(await scroller.locator('.face-empty').count(), 0);
       assert.equal(fs.existsSync(path.join(folder,'drawing-request.txt')),false);
       await page.evaluate(()=>{__speech.cap.agent='fixture';__speech.cap.current=null;});
-      await page.locator('.project-composer .cap-draw').click();
+      await page.locator('.bar [aria-label="Draw"]').click();
       await btn('Part').click();
       await page.getByRole('menuitemradio',{name:'Project surface',exact:true}).click();
       await btn('Ask for a drawing').click();
@@ -263,7 +263,7 @@ async function main() {
     await page.getByRole('region', { name: 'Package result' }).waitFor();
     await page.locator('.package-compare').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.locator('.package-picture img').waitFor();
-    await shot('result');
+    await shot('package-result');
     for (const at of ['behaviour', 'models', 'projects']) {
       await page.evaluate((at) => __ws.open({ kind: 'settings', at }), at);
       await page.locator('.set-pane .set').first().waitFor();

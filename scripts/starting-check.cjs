@@ -43,31 +43,32 @@ const captures = (p) => p.evaluate(() => window.__fake.calls.filter((c) => c ===
 const welcome = (p) => p.evaluate(() => window.__fake.welcome());
 
 async function home(browser, url) {
-  // 1 and 2: the status line, and nothing claimed, on a first start (whose Home stays empty): the Composer stays put.
+  // 1 and 2: the status line, and nothing claimed, on a first start (whose Home stays empty): the New task key stays put.
   let page = await open(browser, { label: 'workspace', records: { ...projects('first-agents'), prefs: [{ id: 'setup_hidden', value: false, rev: 9 }], holdWelcome: true }, url, dpr: 1 });
-  await page.waitForSelector('#capture-input');
+  await page.waitForSelector('.bar .newt');
   expect((await rail(page)) === 'Starting…', `Home while the core has not answered: the status line says "${await rail(page)}", not "Starting…"`);
   const said = await claims(page);
   expect(!said, `Home while the core has not answered says "${said}", which it does not know yet`);
   expect(await chipHidden(page), 'Home while the core has not answered: the chip shows');
   expect(!(await page.evaluate(() => !!document.querySelector('.home .finish, .welcome'))), 'Home while the core has not answered: the welcome or its "Finish setup" line is there');
-  const before = await page.evaluate(() => document.querySelector('.home #capture-input').getBoundingClientRect().toJSON());
+  const before = await page.evaluate(() => document.querySelector('.bar .newt').getBoundingClientRect().toJSON());
   await welcome(page);
   const after = await until(() => rail(page), (v) => v !== 'Starting…');
   expect(after && after !== 'Starting…', `Home once the core has answered: the status line says "${after}"`);
   expect(await until(() => page.evaluate(() => !!document.querySelector('.home-first,.home-project')), (v) => v), 'Home once the core has answered shows its heading or project');
-  expect(!(await chipHidden(page)), 'Home once the core has answered: the chip is not shown');
-  const moved = await page.evaluate((b) => { const r = document.querySelector('.home #capture-input').getBoundingClientRect(); return Math.max(Math.abs(r.x - b.x), Math.abs(r.y - b.y), Math.abs(r.width - b.width)); }, before);
-  expect(moved < 0.5, `Home, a first start: the Composer moved ${moved} px when the core answered`);
+  expect(await page.locator('.home .capture').count() === 0, 'Home has its New task key in the top bar');
+  const moved = await page.evaluate((b) => { const r = document.querySelector('.bar .newt').getBoundingClientRect(); return Math.max(Math.abs(r.x - b.x), Math.abs(r.y - b.y), Math.abs(r.width - b.width)); }, before);
+  expect(moved < 0.5, `Home, a first start: the New task key moved ${moved} px when the core answered`);
   for (const e of page.errors) failures.push(`[${ENGINE}] Home, a first start: page: ${e}`);
   await page.context().close();
 
   // 4: a task started while the core has not answered, on Home: shown as being placed, then sent once, and placed.
   page = await open(browser, { label: 'workspace', records: { ...scene('normal'), holdWelcome: true }, url, dpr: 1 });
+  await page.locator('.bar .newt').click();
   await page.focus('#capture-input');
   await page.keyboard.type('fix the export in ledger-api');
   await page.keyboard.press('Enter');
-  const meanwhile = await page.evaluate(() => [document.querySelector('#capture-input').value, document.querySelector('.home form.capture').getAttribute('aria-busy')].join(' | '));
+  const meanwhile = await page.evaluate(() => [document.querySelector('#capture-input').value, document.querySelector('.sheet form.capture').getAttribute('aria-busy')].join(' | '));
   expect(meanwhile === ' | true', `Home, Start while the core has not answered: the field and the Composer say "${meanwhile}", not empty and being placed`);
   await page.waitForTimeout(600);
   expect((await captures(page)) === 0 && !(await claims(page)), `Home, Start while the core has not answered: ${await captures(page)} captures went out, or the page says "${await claims(page)}"`);
@@ -125,7 +126,7 @@ async function home(browser, url) {
   for (const label of ['workspace', 'notch']) {
     page = await open(browser, { label, records: { ...scene('normal'), holdWelcome: true }, url, dpr: 1 });
     if (label === 'notch') (await page.evaluate((g) => window.__fake.emit(g), GEO), await page.evaluate(() => window.__fake.emit({ do: 'capture' })));
-    else await page.evaluate(() => window.__fake.emit({ do: 'where', front: true, notch: false }));
+    else { await page.evaluate(() => window.__fake.emit({ do: 'where', front: true, notch: false })); await page.locator('.bar .newt').click(); }
     await page.waitForSelector('#capture-input');
     await page.focus('#capture-input');
     const quiet = await page.evaluate(() => new Promise((done) => {
@@ -155,16 +156,18 @@ async function home(browser, url) {
 
   // A task held for records that never come is given back to the field, and nothing stays busy.
   page = await open(browser, { label: 'workspace', records: { ...scene('normal'), holdWelcome: true, subRefuse: 'the store is locked' }, url, dpr: 1 });
+  await page.locator('.bar .newt').click();
   await page.focus('#capture-input');
   await page.keyboard.type('fix the export in ledger-api');
   await page.keyboard.press('Enter');
   await welcome(page);
-  const back = await until(() => page.evaluate(() => [document.querySelector('#capture-input').value, document.querySelector('.home form.capture').getAttribute('aria-busy')].join(' | ')), (v) => v.startsWith('fix the export'));
+  const back = await until(() => page.evaluate(() => [document.querySelector('#capture-input').value, document.querySelector('.sheet form.capture').getAttribute('aria-busy')].join(' | ')), (v) => v.startsWith('fix the export'));
   expect(back === 'fix the export in ledger-api | false' && (await captures(page)) === 0, `the core's records refused with a task held: the field and the Composer say "${back}", ${await captures(page)} captures`);
   await page.context().close();
 
   // Start pressed twice during the wait sends the task once; the words typed meanwhile are asked about once.
   page = await open(browser, { label: 'workspace', records: { ...scene('normal'), holdWelcome: true }, url, dpr: 1 });
+  await page.locator('.bar .newt').click();
   await page.focus('#capture-input');
   await page.keyboard.type('fix the export in ledger-api');
   await page.keyboard.press('Enter');

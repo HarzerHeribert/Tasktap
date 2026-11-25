@@ -911,7 +911,7 @@ impl Machine<'_, '_> {
         let mode = if to.is_none() { Mode::Note } else { Mode::Ask };
         let brief = c
             .board_context
-            .map(|details| format!("{}\n\nSelected on the board\n{details}", c.text));
+            .map(|details| format!("{}\n\nSelected on the board\n{details}\n\nRead selected pin files first, then after building run tasktap project map <built-file> --at <part>, tasktap project pin <built-file> --at <part> --says <caption> and tasktap project point <returned-pin-key> --says <sentence>.", c.text));
         let t = Thought {
             id: c.id,
             rev: Rev::ZERO,

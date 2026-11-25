@@ -177,8 +177,8 @@ function useAsset(project: string, picture: PlanPicture, rev?: number, snapshot?
   return { asset, error, readyAt };
 }
 
-export function SealedFrame({ html, title }: { html: string; title: string }) {
-  return <iframe class="picture-frame" title={title} sandbox="" referrerpolicy="no-referrer" srcDoc={html} />;
+export function SealedFrame({ html, title, thumbnail }: { html: string; title: string; thumbnail?:boolean }) {
+  return <iframe class="picture-frame" title={title} scrolling={thumbnail ? "no" : undefined} sandbox="" referrerpolicy="no-referrer" srcDoc={html} />;
 }
 
 function Recording({url}: {url:string}) {
@@ -225,7 +225,7 @@ export function FacePicture({ project, picture, rev }: { project: string; pictur
   const { asset, error } = useAsset(project, picture, rev);
   return <figure class="face-art" data-picture={picture.file} data-format={asset?.kind}>
     {error ? <span role="alert">{error}</span> : !asset ? <div class="plan-skeleton"/> :
-      asset.kind === 'html' ? <div inert><SealedFrame html={asset.text!} title={picture.sentence}/></div> :
+      asset.kind === 'html' ? <div inert><SealedFrame thumbnail html={asset.text!} title={picture.sentence}/></div> :
       <img alt={picture.sentence} src={asset.url}/>}
   </figure>;
 }

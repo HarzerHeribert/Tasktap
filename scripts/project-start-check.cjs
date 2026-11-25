@@ -337,7 +337,7 @@ async function main() {
     // The first drawing is itself a user entry. Opening the pad is read-only.
     const sketch = folder('Harbour sketch');
     await open(sketch);
-    await page.locator('.project-composer .cap-draw').click();
+    await page.locator('.bar [aria-label="Draw"]').click();
     const paper = page.getByLabel('Scratch pad');
     await paper.waitFor();
     assert.deepEqual(snapshot(sketch), []);
@@ -379,7 +379,8 @@ async function main() {
     const work = folder('Tide reader');
     await rpc('own_model.remove',{});
     const workId = await open(work);
-    const input = page.locator('.project-composer #capture-input');
+    await page.locator('.newt').click();
+    const input = page.locator('.sheet #capture-input');
     await input.fill('Write a tide reader');
     await input.press('Enter');
     const term = page.locator('.term:not([hidden]) .xterm-helper-textarea').first();
@@ -387,6 +388,7 @@ async function main() {
     await term.evaluate(el=>el.focus());
     await page.waitForFunction(() => [...__ws.engines.keys()].some(id => __ws.text(id)?.includes('Write a tide reader')));
     assert.deepEqual(snapshot(work), []);
+    assert.equal(await page.locator('.project-composer').count(),0);
     await shot('terminal-opens-with-task-after');
     fs.writeFileSync(path.join(work,'start-work'),'');
     fs.writeFileSync(path.join(work,'point-now'),'');
@@ -441,6 +443,7 @@ async function main() {
     fs.writeFileSync(path.join(work,'finish-now'),'');
     const standalone = folder('First ordinary task');
     const standaloneId = await open(standalone);
+    await page.locator('.newt').click();
     await input.fill('Write a reader without a pointer');
     await input.press('Enter');
     await page.waitForFunction(id=>[...__ws.records.thoughts.values()].some(t=>t.project_id===id && t.status==='done'),standaloneId);

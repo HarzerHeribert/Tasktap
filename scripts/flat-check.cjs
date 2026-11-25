@@ -1,0 +1,281 @@
+// The surface drivers visit real entries, editors and panes. Audit those same
+// checkpoints, including scrolled content. A floating popover paints in the
+// top layer and starts a new ancestry there.
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { execFileSync } = require('node:child_process');
+
+function inspect() {
+  // Exemptions: keys and chips (a pressable card is still a card), pictures
+  // and their pixels, the window frame, and the terminal's own screen.
+  const keys =
+    'button:not(.part-card):not(.home-first),kbd,[role=switch],.surface-chip,.folder-evidence :is(code,span),.plan-status';
+  const pictures = 'img,video,canvas,iframe,svg,.ring-o,.glyph,.wmark,.sw,.st,.brand,.plan-mark';
+  const frame = '.win,.main,.side,.bar,.rail,.deck,.pane,.surface,.tabs,.tabw,.scrim';
+  const root = document.querySelector('[role=dialog]') || document.body;
+  const boxes = new Set(),
+    nested = [];
+  const name = (el) => el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].join('.') : '');
+  const ink = (color) => color !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(color);
+  const all = [root, ...root.querySelectorAll('*')];
+  for (const el of all) {
+    if (!(el instanceof HTMLElement) || el.closest('.xterm,[hidden],[inert]') || !el.getClientRects().length)
+      continue;
+    if (el.closest(keys) || el.closest(pictures) || el.matches(frame)) continue;
+    const s = getComputedStyle(el);
+    if (s.visibility !== 'visible' || +s.opacity === 0) continue;
+    const edged = ['Top', 'Right', 'Bottom', 'Left'].every(
+      (side) => parseFloat(s['border' + side + 'Width']) > 0 && ink(s['border' + side + 'Color']),
+    );
+    const fill = ink(s.backgroundColor) || s.backgroundImage !== 'none';
+    const rounded = ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].some(
+      (k) => parseFloat(s['border' + k + 'Radius']) > 0,
+    );
+    // A solid inset underline is a hairline. A drop shadow or inset frame is a box.
+    const underline = /^rgba?\([^)]+\) 0px -?[12]px 0px 0px(?: inset)?$/.test(s.boxShadow);
+    if (!(
+      edged ||
+      (fill && rounded) ||
+      (s.boxShadow !== 'none' && !underline) ||
+      (fill && el.matches('.face-art')) ||
+      el.matches('[role=dialog]')
+    ))
+      continue;
+    boxes.add(el);
+    if (edged && s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 && parseFloat(s.outlineOffset) >= 0)
+      nested.push([name(el), 'second selection frame']);
+    for (let p = el; p !== root && p.parentElement && !p.matches(':popover-open');) {
+      p = p.parentElement;
+      if (boxes.has(p)) {
+        nested.push([name(p), name(el)]);
+        break;
+      }
+    }
+  }
+  // Count resting keys only where a person can see the key in the window.
+  const buttons = [...root.querySelectorAll('button')].filter((el) => {
+    const r = el.getBoundingClientRect();
+    if (
+      !r.width ||
+      !r.height ||
+      el.disabled ||
+      el.closest('[inert]') ||
+      getComputedStyle(el).visibility !== 'visible'
+    )
+      return false;
+    for (let p = el; p; p = p.parentElement) if (+getComputedStyle(p).opacity === 0) return false;
+    const x = Math.min(innerWidth, r.right) - Math.max(0, r.left);
+    const y = Math.min(innerHeight, r.bottom) - Math.max(0, r.top);
+    return x > 0 && y > 0;
+  });
+  return { nested, buttons: buttons.map((b) => b.getAttribute('aria-label') || b.title || b.textContent.trim()) };
+}
+
+async function checkpoint(page, name) {
+  if (!process.env.TASKTAP_FLAT_LOG || name.startsWith('notch')) return;
+  const engine = page.context().browser().browserType().name();
+  const width = page.viewportSize().width;
+  const write = async (size) => {
+    const result = await page.evaluate(inspect);
+    fs.appendFileSync(process.env.TASKTAP_FLAT_LOG, JSON.stringify({ engine, name, size, ...result }) + '\n');
+    const folder = process.env.TASKTAP_FLAT_PICTURES;
+    if (folder) {
+      const out = path.join(folder, engine, size);
+      fs.mkdirSync(out, { recursive: true });
+      await page.screenshot({ path: path.join(out, name + '.png'), scale: 'css', animations: 'disabled' });
+    }
+  };
+  await write('window');
+  if (process.env.TASKTAP_FLAT_NARROW && width > 600) {
+    // Constrain the actual pane without asking the multiplexer to fold its tabs
+    // into a new window arrangement. The active terminal and its pad stay paired.
+    const constraint = await page.addStyleTag({
+      content:
+        '.pane,.welcome,.main>.project-page,.main>.project-composer,.home,.sheet,.result-pane {max-width:480px!important}',
+    });
+    try {
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await write('narrow');
+    } finally {
+      await constraint.evaluate((el) => el.remove());
+    }
+  }
+}
+
+function sheetStates(ids) {
+  return [
+    ...['thoughts', 'agents', 'behaviour', 'models', 'projects', 'voice', 'appearance', 'terminal', 'about'].map(
+      (at) => ({ kind: 'settings', at }),
+    ),
+    ...[
+      'capture',
+      'open-workspace',
+      'find',
+      'move',
+      'reply',
+      'session',
+      'settle',
+      'send',
+      'speech',
+      'close-tab',
+      'stop',
+      'close-workspace',
+    ].map((kind) => ({
+      kind,
+      ...ids,
+      runs: { state: 'known', what: ['Shell'], session: true },
+      busy: [],
+      keep: false,
+    })),
+  ];
+}
+
+async function sheets() {
+  const { open, serve, scene } = require('./motion-pages.cjs');
+  const server = await serve(path.join(__dirname, '../ui/dist'));
+  const browser = await require('./check-browser.cjs').launch();
+  try {
+    const records = scene('busy');
+    const terminal = records.terminals[0],
+      project = records.projects.find((p) => p.id === terminal.project_id);
+    project.name = 'Tea card';
+    project.folder = '/Users/example/projects/Tea card';
+    records.prefs.push(
+      { id: 'agent', value: 'claude', rev: 1 },
+      {
+        id: 'agent_weights',
+        value: [{ agent: 'claude', weight: 'standard', model: '', effort: 'medium' }],
+        rev: 1,
+      },
+    );
+    const page = await open(browser, {
+      label: 'workspace',
+      records,
+      url: server.url,
+      viewport: { width: 1200, height: 760 },
+      dpr: 1,
+    });
+    await page.waitForFunction(() => window.__ws?.ui.ready);
+    await page.evaluate(() => __ws.show('earlier'));
+    await page.getByRole('searchbox', { name: 'Find a task' }).waitFor();
+    await checkpoint(page, 'home-earlier');
+    await page.evaluate((id) => __ws.focusSession(id), terminal.id);
+    await page.locator('.xterm-helper-textarea:visible').first().focus();
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => __ws.command('focus'));
+    await page.waitForFunction(
+      () => document.querySelectorAll('.pane:not([hidden]) .xterm-helper-textarea').length > 0,
+    );
+    await checkpoint(page, 'terminal-no-composer-after');
+    await page.evaluate(() => __ws.command('focus'));
+    const ids = await page.evaluate(() => ({
+      project: [...__ws.records.projects.keys()][0],
+      id: [...__ws.records.terminals.keys()][0],
+      thought:
+        [...__ws.records.thoughts.values()].find((t) => t.workdir)?.id || [...__ws.records.thoughts.keys()][0],
+      session: [...__ws.records.sessions.keys()][0],
+      question: [...__ws.records.questions.keys()][0],
+    }));
+    await page.evaluate(() => __ws.open({ kind: 'settings', at: 'about' }));
+    await page.getByRole('button', { name: 'Show again' }).click();
+    for (const step of ['projects', 'agents', 'voice']) {
+      await page.locator('.wc').waitFor();
+      await page.waitForTimeout(250);
+      await checkpoint(page, 'welcome-' + step);
+      await page.locator('.wc-skip').click();
+    }
+    await page.evaluate((id) => __ws.focusSession(id), terminal.id);
+    const list = sheetStates(ids);
+    for (const sheet of list) {
+      await page.evaluate(
+        (s) =>
+          s.kind === 'capture'
+            ? __ws.command('new-task')
+            : __ws.open(s.kind === 'session' ? { ...s, id: s.session } : s),
+        sheet,
+      );
+      await page.locator('.sheet').waitFor();
+      await page.waitForTimeout(250);
+      await checkpoint(
+        page,
+        sheet.at
+          ? 'settings-' + (sheet.at === 'thoughts' ? 'tasks' : sheet.at) + '-after'
+          : sheet.kind === 'capture'
+            ? 'new-task-after'
+            : 'sheet-' + sheet.kind,
+      );
+      if (sheet.at === 'agents') {
+        await page.locator('.ag button[aria-expanded=false]').first().click();
+        await checkpoint(page, 'settings-agent-details');
+        await page.getByRole('button', { name: 'Add your own agent' }).click();
+        await checkpoint(page, 'settings-agent-editor');
+      }
+      if (sheet.kind === 'capture') {
+        for (const [key, list] of [
+          ['.cap-to', 'project'],
+          ['.cap-agent:not(.cap-weight)', 'agent'],
+          ['.cap-weight', 'weight'],
+        ]) {
+          const button = page.locator('.sheet ' + key);
+          await button.click();
+          await checkpoint(page, 'new-task-' + list);
+          await page.keyboard.press('Escape');
+        }
+      }
+      if (sheet.kind === 'open-workspace') {
+        await page.getByRole('button', { name: /create a folder/i }).click();
+        await checkpoint(page, 'sheet-create-folder');
+      }
+      await page.evaluate(() => __ws.dismiss());
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+
+function suite() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flat-check-'));
+  const log = process.env.TASKTAP_FLAT_LOG || path.join(dir, 'boxes.jsonl');
+  // Only records produced by this invocation belong to its verdict.
+  const offset = fs.existsSync(log) ? fs.statSync(log).size : 0;
+  try {
+    const env = { ...process.env, TASKTAP_FLAT_LOG: log, TASKTAP_FLAT_NARROW: '1' };
+    for (const engine of ['chromium', 'webkit']) {
+      const out = path.join(dir, engine);
+      const drivers = [
+        ['flat-check', '--sheets'],
+        ['project-start-check', '--pictures', out],
+        ['board-check', out],
+        ['project-picture-check', '--pictures', out],
+        ['surface-shots', out],
+        ['project-surface-check', '--pictures', out],
+        ['surface-matrix'],
+      ];
+      for (const [file, ...args] of drivers)
+        execFileSync(
+          process.execPath,
+          [path.join(__dirname, file + '.cjs'), ...args, ...(engine === 'webkit' ? ['--webkit'] : [])],
+          { env, stdio: 'inherit' },
+        );
+    }
+    const rows = fs.readFileSync(log).subarray(offset).toString('utf8').trim().split('\n').map(JSON.parse);
+    const failed = rows.filter((r) => r.nested.length);
+    if (failed.length)
+      throw Error(
+        failed.map((r) => r.engine + ' ' + r.name + ' ' + r.size + ': ' + JSON.stringify(r.nested)).join('\n'),
+      );
+    console.log(rows.length + ' flat surface checks passed.');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+module.exports = { checkpoint, inspect, sheetStates };
+if (require.main === module)
+  Promise.resolve()
+    .then(() => (process.argv.includes('--sheets') ? sheets() : suite()))
+    .catch((e) => {
+      console.error(e);
+      process.exitCode = 1;
+    });

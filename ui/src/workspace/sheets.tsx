@@ -30,7 +30,6 @@ import {
 import { SpeechSheet } from './consent.tsx';
 import { SessionSheet } from './session.tsx';
 import { footing } from './form.tsx';
-import { showWelcome } from './welcome.tsx';
 import { Settings } from './settings.tsx';
 
 /** A sheet replaced by another (Review, then Discard) is not dropped again. */
@@ -322,7 +321,7 @@ function Body() {
     case 'capture':
       return (
         <Frame bare title="New task">
-          <Capture draw={openPad} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => showWelcome('voice')} />
+          <Capture draw={openPad} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => open({ kind: 'settings', at: 'voice' })} />
         </Frame>
       );
     case 'settings':

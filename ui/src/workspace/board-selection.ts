@@ -7,9 +7,9 @@ export function selectBoard(project: string, keys: string[]) {
   choices.set(project, [...new Set(keys)]);
   redraw();
 }
-export function selectionBrief(page?: PlanPage) {
+export function selectionBrief(page?: PlanPage, selected?: string[]) {
   if (!page) return;
-  const keys = selection(page.project_id);
+  const keys = selected ?? selection(page.project_id);
   const parts: string[] = [],
     details: string[] = [];
   let pins = 0;

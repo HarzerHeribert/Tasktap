@@ -2,7 +2,7 @@ import { selectBoard, selectionBrief } from './workspace/board-selection.ts';
 import { planFor } from './workspace/plan-reader.ts';
 import { useSessionHint } from './session-hint.ts';
 import type { Dictation, DictationTarget, Route, Weight } from '../../core/proto/protocol.ts';
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState, useRef } from 'preact/hooks';
 import { uuid7 } from './client.ts';
 import { hit, keyName, spell } from './keys.ts';
 import { type Icon, rows } from './place.ts';
@@ -257,8 +257,9 @@ const icon = (m: Icon) => (m === 'later' ? <Mark s="later" label="" /> : <I n={m
 setAim((field):DictationTarget=>{
   if(field?.id!=='capture-input'||field.value.trim()) return {kind:'text'};
   const id=uuid7(),{agent,weight,local,dest,usual}=cap;
+  const board_context = field.dataset.boardContext;
   cap.spoken=id;
-  return {kind:'thought',id,text:'',strokes:[],source:'voice',agent,weight,...local,
+  return {kind:'thought',id,text:'',strokes:[],source:'voice',agent,weight,...local,...(board_context?{board_context}:{}),
     ...(dest==='later'?{mode:'note'}:folder(dest)?{project_id:dest}:{view:folder(usual)})};
 });
 export function followSpeech(){
@@ -322,7 +323,7 @@ function Failed({ d }: { d: Dictation }) {
 }
 
 /** `line`: the one line the empty field shows where the Composer is a project's (it does not roll there). */
-export function Capture({ raised = false, asks = false, weights = false, line, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean; line?: string }) {
+export function Capture({ raised = false, asks = false, weights = false, line, part, project, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean; line?: string; part?: string; project?: string }) {
   // The Composer that owns the microphone opens its voice settings.
   useEffect(() => {
     if (talk.said === 'service' && hooks.speech) {
@@ -331,7 +332,8 @@ export function Capture({ raised = false, asks = false, weights = false, line, .
     }
   });
   const w=where(),later=w==='later',session=undefined;
-  const board = line && !later ? selectionBrief(planFor(w).page) : undefined;
+  const [removed, remove] = useState(false);
+  const board = project === w && !later ? selectionBrief(planFor(w).page, part ? (removed ? [] : [part]) : undefined) : undefined;
   const context=board?{project:w,details:board.details}:undefined;
   const chip={name:later?'For later':projectName(w),mark:(later?'later':'folder') as Icon};
   const has=!!cap.draft.trim(),busy=!has&&cap.sending>0;
@@ -430,10 +432,10 @@ export function Capture({ raised = false, asks = false, weights = false, line, .
           openWeights(!cap.weights);
         }
       }}>
-      {board&&<button type="button" class="btn board-task-chip" title="Remove board selection from task" onClick={()=>selectBoard(w,[])}>{board.label} <span aria-hidden="true">×</span></button>}
+
       <div class="cap" onPointerDown={(e) => e.target === e.currentTarget && (e.preventDefault(), focus('#capture-input'))}>
         {!raised && (hearing && d?.phase === 'recording' ? <Level size={28} l={d.level / 100} /> : <Brand size={28} live={cap.sending > 0} />)}
-        <textarea id="capture-input" ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" placeholder={said ? hears(d) : line ?? invite.line} data-lines={said || line ? undefined : ''}
+        <textarea id="capture-input" ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" data-board-context={context?.details} placeholder={said ? hears(d) : line ?? invite.line} data-lines={said || line ? undefined : ''}
           value={cap.draft}
           onFocus={sync} onBlur={sync}
           onCompositionStart={() => ((composing = true), sync())} onCompositionEnd={() => ((composing = false), sync())}
@@ -470,6 +472,8 @@ export function Capture({ raised = false, asks = false, weights = false, line, .
         ) : cap.agents ? <AgentList signIn={hooks.agents} /> : cap.weights && weighed ? <WeightList session={session} /> : hearing ? <Hearing d={d} raised={raised} said={said} /> : (
           // The foot: where it goes, who runs it, the microphone, and the key that says what Return does, in that order.
           <div key="foot" class="cap-row" ref={foot}>
+            {board && <button type="button" class="btn board-task-chip" title="Remove board selection from task"
+              onClick={() => part ? remove(true) : selectBoard(w, [])}>{board.label} <span aria-hidden="true">×</span></button>}
             <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={false} data-starting={!core.in || undefined}
               title="Choose a project" onClick={() => choose(true)}
               onKeyDown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), choose(true))}>
@@ -478,7 +482,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, .
             </button>
             <AgentControl session={session} />
             {weights && <WeightControl session={session} />}
-            {(!core.in || serves('picture.pad')) && <button type="button" class="cap-draw" data-starting={!core.in || undefined} disabled={!core.in} title="Draw" onClick={() => draw(folder(w), hooks)}>Draw</button>}
+            {!line && (!core.in || serves('picture.pad')) && <button type="button" class="cap-draw" data-starting={!core.in || undefined} disabled={!core.in} title="Draw" onClick={() => draw(folder(w), hooks)}>Draw</button>}
             <button type="button" class="mic" data-off={(core.in && !service) || undefined} aria-label="Talk"
               title={!core.in ? undefined : service ? `Hold to talk, or hold ${keyName(talkKey())}. A click keeps it on until the next` : 'Voice needs setting up first'}
               onPointerDown={(e) => control.down(e, area.current)} onClick={(e) => control.key(e, area.current)}>

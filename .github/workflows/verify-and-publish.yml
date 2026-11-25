@@ -143,24 +143,14 @@ jobs:
         run: node scripts/models-check.cjs
       - name: A workspace in a window of its own, its row and its page
         run: node scripts/windows-check.cjs "$RUNNER_TEMP/pages/windows"
-      - name: The Project surface reads files and keeps terminal focus
-        run: |
-          node scripts/project-surface-check.cjs
-          node scripts/project-surface-check.cjs --webkit
-          node scripts/project-start-check.cjs
-          node scripts/project-start-check.cjs --webkit
+      - name: The board, project starts, pictures and all Workspace pages stay flat in both engines
+        run: node scripts/flat-check.cjs
       - name: Map code and reconcile an outside edit on its part
         run: node scripts/project-registry-check.cjs
       - name: Build a package and inspect its returned picture
         run: |
           node scripts/packages-check.cjs
           node scripts/packages-check.cjs --webkit
-      - name: Part faces, labelled scratches and draw-back agreement in both engines
-        run: |
-          node scripts/project-picture-check.cjs
-          node scripts/project-picture-check.cjs --webkit
-          node scripts/surface-shots.cjs "$RUNNER_TEMP/pages/part-faces" --faces
-          node scripts/surface-shots.cjs "$RUNNER_TEMP/pages/part-faces-webkit" --faces --webkit
       - name: Home and the notch show needs across projects
         run: node scripts/home-shots.cjs "$RUNNER_TEMP/pages/home"
       - name: Closing a terminal asks only when something runs

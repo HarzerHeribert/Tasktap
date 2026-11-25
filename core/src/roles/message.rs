@@ -8,7 +8,9 @@ const MESSAGE: &str = "tasktap message <handoff|heads-up|claim> <package-key> <t
 const PACKAGE: &str = "tasktap package build <package-key> <agent>\ntasktap package report\nRead one JSON object from standard input with built, learned, turned, waits, plan_changes and matches_picture. Built, learned and waits are lists of sentences. Each turn has text and an optional undo plan edit. Omitted lists are empty.";
 pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
     let help = if role == "message" { MESSAGE } else { PACKAGE };
-    if args.as_slice() == ["--help"] {
+    if args.as_slice() == ["--help"]
+        || (role == "package" && args.as_slice() == ["build", "--help"])
+    {
         println!("{help}");
         return ExitCode::SUCCESS;
     }

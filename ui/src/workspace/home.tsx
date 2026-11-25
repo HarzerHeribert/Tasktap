@@ -5,7 +5,7 @@ import { homeFigures, needsCount, planNeeds, projectOfResult, questionProject, r
 import './home.css';
 import { usePackageReturn } from './package-activity.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { Capture, cap } from '../capture.tsx';
+import { cap } from '../capture.tsx';
 import { Body, Peek, glance, unpeek, useSettle } from './card.tsx';
 import { next, pending, running, settle, Status, Told } from '../changes.tsx';
 import { Ask } from '../question.tsx';
@@ -14,11 +14,10 @@ import { middle } from '../way.ts';
 import { Light, useLight } from './light.tsx';
 import { firstLine } from './markdown.ts';
 import { popup } from './menu.ts';
-import { showWelcome } from './welcome.tsx';
 import { older, past } from './past.ts';
 import {
   agentName, call, details, endedSays, fail, focusSession, open, openQuestions, page, projectName, projects, records, redraw, resultOf, show,
-  title, ui, unheard, why, openPad, showTerminals, reviewNeed,
+  title, ui, unheard, why, showTerminals, reviewNeed,
 } from './model.ts';
 
 /** The rows Home draws, from the records: one pass. */
@@ -200,20 +199,17 @@ function useMinutes(on: boolean) {
   }, [on]);
 }
 
-/** ↓ and ↑ move through the capture line, the questions, the rows and the fold lines; Escape steps out one level. */
-function nav(e: KeyboardEvent) {
+/** ↓ and ↑ move through the questions, the rows and the fold lines; Escape steps out one level. */
+export function homeKeys(e: KeyboardEvent) {
   const typing = (e.target as HTMLElement).matches('input, textarea');
   if (e.key === 'Escape') {
     if (ui.fold) (ui.fold = ''), redraw();
-    page.focus = '#capture-input';
+    page.focus = '.bar .newt';
     redraw();
     return e.preventDefault();
   }
-  if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.metaKey || (typing && (e.target as HTMLElement).id !== 'capture-input')) return;
-  // A thought of several lines keeps ↑ and ↓ for its own lines until the caret is at its start or end.
-  const field = e.target as HTMLTextAreaElement;
-  if (field.id === 'capture-input' && field.clientHeight > 44 && field.selectionStart !== (e.key === 'ArrowDown' ? field.value.length : 0)) return;
-  const items = [...document.querySelectorAll<HTMLElement>('.hx #capture-input, .hx [data-question], .hx [data-nav]')];
+  if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.metaKey || typing) return;
+  const items = [...document.querySelectorAll<HTMLElement>('.hx [data-question], .hx [data-nav]')];
   const at = items.findIndex((x) => x === document.activeElement || x.contains(document.activeElement));
   const next = items[Math.max(0, Math.min(items.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))];
   if (next) (e.preventDefault(), next.focus({ focusVisible: true }));
@@ -244,7 +240,7 @@ export function Home() {
   const quiet = !needs && !h.running.length && !h.later.length && !h.results.length && !h.waiting.length && !(n?.usage.length || n?.kept_results || n?.discarded_results);
   return <div class="room" style={light.vars}>
     <Light load={needs ? 'asks' : h.running.length ? 'busy' : 'quiet'} />
-    <div class={'home dashboard' + (quiet && folders.length <= 1 ? ' first-home' : '')} id="main" tabIndex={-1} onKeyDown={nav} onScroll={unpeek}>
+    <div class={'home dashboard' + (quiet && folders.length <= 1 ? ' first-home' : '')} id="main" tabIndex={-1} onKeyDown={homeKeys} onScroll={unpeek}>
       <div class="hx" style={{ '--pj': column(results) }}>
         <div class="cols"><div class="col">
           {!folders.length && <button type="button" class="first-action home-first" data-nav onClick={() => open({kind: 'open-workspace'})}><span>Open your first project</span><I n="plus" /></button>}
@@ -295,7 +291,6 @@ export function Home() {
             <div class="hrs">{h.later.map(t => <LaterRow key={t.id} t={t} />)}</div>
           </section>}
         </div></div>
-        <Capture draw={openPad} raised weights asks={ui.sheet?.kind !== 'capture'} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => showWelcome('voice')} />
       </div>
     </div><Peek />
   </div>;
@@ -332,7 +327,7 @@ export function Earlier() {
     <div class="home paged" id="main" tabIndex={-1} onScroll={unpeek}>
       <div class="hx" style={{ '--pj': column(rows) }} onKeyDown={(e) => {
         if (e.key === 'Escape') (e.preventDefault(), show('home'));
-        else nav(e);
+        else homeKeys(e);
       }}>
         <label class="find"><I n="search" />
           <input id="find-thought" type="search" placeholder="Find a task" aria-label="Find a task" autocomplete="off" spellcheck={false}

@@ -197,7 +197,7 @@ async function record() {
     await shot('project');
     await page.locator('.cap-agent').first().click();
     await page.locator('[role=option][data-agent="' + agent + '"]' + (hosted ? ':not([data-model])' : '[data-model]')).click();
-    await page.locator('.project-composer .cap-draw').click();
+    await page.locator('.bar [title=Draw]').click();
     await button('Part').click();
     await page.getByRole('menuitemradio',{name:'Project surface',exact:true}).click();
     const pad = page.getByLabel('Scratch pad');

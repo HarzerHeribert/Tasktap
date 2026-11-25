@@ -2,7 +2,7 @@
 // is the core's. Each workspace's arrangement is its project's `layouts` record: kept here as a
 // copy that changes at once and is written back a moment later, never as the page's own data.
 import type { Runs, Session, StartTerminal, Thought } from '../../../core/proto/protocol.ts';
-import { cap } from '../capture.tsx';
+import { cap, type DrawIntent } from '../capture.tsx';
 import { CallError, uuid7 } from '../client.ts';
 import { agentName, call, endedSays, fail, focus, openQuestions, page, records, redraw, sentence, serves, title, unheard, why } from '../page.ts';
 import type { State } from '../ui.tsx';
@@ -24,7 +24,7 @@ export type Sheet =
   | { kind: 'open-workspace' }
   | { kind: 'find'; id: string }
   | { kind: 'move'; project: string; id: string }
-  | { kind: 'draw'; project?: string }
+  | { kind: 'draw'; project?: string; intent?: DrawIntent }
   | { kind: 'capture' }
   | { kind: 'reply'; question: string }
   | { kind: 'settings'; at?: 'thoughts' | 'behaviour' | 'models' | 'projects' | 'voice' | 'agents' | 'appearance' | 'terminal' | 'about' }
@@ -165,6 +165,8 @@ export function workspaces() {
 const running = (project: string) =>
   [...records.terminals.values()].filter((t) => (t.project_id ?? LOOSE) === project && t.state === 'running' && !ui.stopping.has(t.id));
 
+const pictureRevisions = new Map<string, number>();
+
 /** Brings every open workspace's layout in step with the core's terminals (layout.reconcile),
  *  and follows a layout another device wrote. */
 export function reconcile(widening = false) {
@@ -183,9 +185,21 @@ export function reconcile(widening = false) {
     for (const p of beside) known.add(p.id);
     if (hasProjectTab(project)) known.add(L.PROJECT);
     const l = layout(project);
-    const next = L.beside(L.reconcile(l, running(project).map((t) => t.id), known), beside, undefined, widening);
+    let next = L.beside(L.reconcile(l, running(project).map((t) => t.id), known), beside, undefined, widening);
+    // “The picture panel”: two terminals can share one pane of preview tabs.
+    // A later post reveals its own tab without selecting the pane or taking input.
+    for (const p of beside) {
+      if (p.tab === undefined) continue;
+      const revision = records.previews.get(p.id)!.rev, old = pictureRevisions.get(p.id);
+      pictureRevisions.set(p.id, revision);
+      const pane = L.paneOf(next, p.id);
+      if (old !== undefined && old !== revision && !ui.narrow && pane && pane.active !== p.id && pane.id !== next.selected && pane.id !== L.paneOf(next,p.of)?.id) {
+        next = { ...L.select(next,pane.id,p.id), selected:next.selected };
+      }
+    }
     setLayout(project, next);
   }
+  for (const id of pictureRevisions.keys()) if (!records.previews.has(id)) pictureRevisions.delete(id);
   for (const [id, e] of engines) {
     if (records.terminals.has(id) || ui.starting.has(id)) continue;
     e.dispose();

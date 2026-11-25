@@ -35,30 +35,66 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
   }, [project, file, rev]);
   const isColor = (v: string) => !v.includes('var(') && CSS.supports('color', v);
   const colors = tokens.filter(([, v]) => isColor(v));
+  const groups: [string, [string, string][]][] = [
+    ['Surfaces', colors.filter(([k]) => /^--(bg|raised|sheet|hover|sel|fill|seam|scrim)/.test(k))],
+    ['Text', colors.filter(([k]) => /^--(fg|ink)/.test(k))],
+    ['Meaning', colors.filter(([k]) => /^--(asks|fail|accent|add|del)/.test(k))],
+  ];
+  const used = new Set(groups.flatMap(([, list]) => list.map(([key]) => key)));
+  groups.push(['Colours', colors.filter(([key]) => !used.has(key))]);
+  const values: [string, [string, string][]][] = [
+    ['Type', tokens.filter(([k]) => k.startsWith('--f-'))],
+    ['Radii', tokens.filter(([k]) => /^--r(\d|-)/.test(k))],
+    ['Measures', tokens.filter(([k]) => /-(w|h)$/.test(k))],
+  ];
+  const materials = tokens.filter(
+    ([k, v]) => ['--key', '--lit'].includes(k) && /^linear-gradient\([#\w.% ,/()-]+\)$/i.test(v) && !/(url|image|var)\(/i.test(v),
+  );
+  const swatch = ([key, value]: [string, string]) => (
+    <span key={key} title={key + ' ' + value}>
+      <i style={{ backgroundColor: value }} />
+      {expanded && key.slice(2)}
+    </span>
+  );
   return (
     <div class="look-theme">
       <h3>Theme</h3>
       <code>{file}</code>
       {error && <p role="alert">{error}</p>}
-      <div class="token-colors">
-        {(expanded ? colors : colors.slice(0, 12)).map(([k, v]) => (
-          <span title={k + ' ' + v}>
-            <i style={{ backgroundColor: v }} />
-            {expanded && k.slice(2)}
-          </span>
-        ))}
-      </div>
-      {expanded && (
-        <dl class="token-values">
-          {tokens
-            .filter(([, v]) => !isColor(v))
-            .map(([k, v]) => (
-              <div key={k}>
-                <dt>{k.slice(2)}</dt>
-                <dd>{v}</dd>
-              </div>
+      {expanded ? (
+        <div class="theme-groups">
+          {groups
+            .filter(([, list]) => list.length)
+            .map(([name, list]) => (
+              <section key={name}>
+                <h4>{name}</h4>
+                <div class="token-colors">{list.map(swatch)}</div>
+              </section>
             ))}
-        </dl>
+          {materials.map(([key, value]) => (
+            <section key={key}>
+              <h4>{key === '--key' ? 'Key' : 'Edge'}</h4>
+              <i class="token-material" style={{ backgroundImage: value }} />
+            </section>
+          ))}
+          {values
+            .filter(([, list]) => list.length)
+            .map(([name, list]) => (
+              <section key={name}>
+                <h4>{name}</h4>
+                <dl class="token-values">
+                  {list.map(([key, value]) => (
+                    <div key={key}>
+                      <dt>{key.slice(2)}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ))}
+        </div>
+      ) : (
+        <div class="token-colors">{colors.slice(0, 12).map(swatch)}</div>
       )}
     </div>
   );
@@ -84,6 +120,8 @@ export function Look({
     (e) => e.picture.file.includes('/look/mood/') || /mood/i.test(looks.find((l) => l.key === e.at)?.name ?? ''),
   );
   const previews = all.filter((e) => !mood.includes(e));
+  const rules = looks.filter((e) => e.body.kind === 'look' && !e.body.tokens && !mood.some((pic) => pic.at === e.key));
+
   return (
     <div class={'project-look' + (expanded ? ' expanded' : '')}>
       {!expanded && (
@@ -110,17 +148,24 @@ export function Look({
               <div class="look-gallery">
                 {pics.map((e) => (
                   <div class={e.proposal ? 'plan-proposal' : ''} key={e.proposal?.id ?? e.at + e.picture.file}>
-                    <Picture project={project} at={e.at} picture={e.picture} rev={page.rev} review={expanded && !!e.proposal} />
+                    <Picture
+                      project={project}
+                      at={e.at}
+                      picture={e.picture}
+                      rev={page.rev}
+                      proposal={e.proposal?.id}
+                      review={expanded && !!e.proposal}
+                    />
                   </div>
                 ))}
               </div>
             </section>
           ),
       )}
-      {expanded && (
+      {(expanded || rules.length > 0) && (
         <section aria-label="Rules">
           <h3>Rules</h3>
-          {looks.map(row)}
+          {expanded ? looks.map(row) : rules.map((e) => <p key={e.key}>{e.text}</p>)}
         </section>
       )}
     </div>

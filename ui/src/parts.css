@@ -307,3 +307,12 @@ kbd .i{width:12px;height:12px}
 /* The row Return takes while the field has the keyboard: the first, or where the arrows moved it. */
 .cap-ask[data-held] .qa.rows>.ans.on{background:var(--sel);color:var(--fg)}
 .capture.asks .cap::after{--edge:linear-gradient(90deg,var(--asks),#f3d3a6 40%,var(--asks));opacity:.9}
+
+/* “The picture panel”: Draw accompanies the Composer in the notch and window. */
+.cap-draw {
+  font: var(--f-small);
+  color: var(--fg-field);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}

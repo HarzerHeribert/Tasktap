@@ -447,8 +447,8 @@ fi
 # the microphone and the key, pressed as the keyboard presses Tab there (`tabkey`).
 js workspace "(document.querySelector('.home #capture-input').focus(), document.execCommand('insertText', false, 'Tab through the foot'), 1)" >/dev/null
 order=""
-for _ in 1 2 3 4; do send "tabkey workspace"; sleep 0.4; order="$order $(js workspace "(a => a.id || String(a.className).split(' ')[0] || a.tagName)(document.activeElement)")"; done
-[ "$order" = " dest-chip cap-agent mic key" ] && pass "Tab from the field reaches the chip, the agent control, the microphone and the key in the app's own web view" || fail "Tab through the Composer's foot" "$order"
+for _ in 1 2 3 4 5; do send "tabkey workspace"; sleep 0.4; order="$order $(js workspace "(a => a.id || String(a.className).split(' ')[0] || a.tagName)(document.activeElement)")"; done
+[ "$order" = " dest-chip cap-agent cap-draw mic key" ] && pass "Tab from the field reaches the chip, the agent control, Draw, the microphone and the key in the app's own web view" || fail "Tab through the Composer's foot" "$order"
 js workspace "(document.querySelector('.home #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('delete'), 1)" >/dev/null
 
 if part "A thought saved for later before a folder is open, then sent to one"; then

@@ -266,6 +266,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     if (name === 'route.hint') return reply(id, (records.hints || {})[args.text] ?? null);
     // `hold`: a capture is never answered, so the field stays as it is while a thought is on its way.
     if (name === 'thought.capture') window.__fake.sent = args;
+    if (name === 'thought.capture' && records.pictureFiles) return void window.__projectFixture(name, args).then(v => reply(id, v), e => refuse('failed', String(e)));
     if (name === 'thought.capture' && records.hold) return;
     // `slow`: a capture is answered that many milliseconds later, as a core that is far away or busy answers;
     // `refuse`: with that refusal.

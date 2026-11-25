@@ -17,7 +17,7 @@ export function placedFile(project: string, p: Preview) {
   const prefix = records.projects.get(project)?.folder.replaceAll('\\', '/').replace(/\/$/, '') + '/';
   const target = p.target.replaceAll('\\', '/');
   const rel = target.startsWith(prefix) ? target.slice(prefix.length) : '';
-  return rel.startsWith('.tasktap/project/') ? rel : '';
+  return rel.startsWith('.tasktap/project/scratch/') ? rel : '';
 }
 // Multiple parts can use the same file. The terminal mark and panel both
 // follow the placement that actually opened this row, once per revision.

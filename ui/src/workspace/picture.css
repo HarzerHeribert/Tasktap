@@ -250,10 +250,20 @@ button.ink {
   width: 100%;
   cursor: pointer;
 }
-.cap-draw {
-  font: var(--f-small);
-  color: var(--fg-field);
-  background: none;
-  border: 0;
-  cursor: pointer;
+
+
+.theme-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: var(--sp3);
+}
+.theme-groups h4 {
+  font: var(--f-section);
+  margin: var(--sp3) 0 var(--sp1);
+}
+.token-material {
+  display: block;
+  width: 72px;
+  height: var(--ctl-h);
+  border-radius: var(--r1);
 }

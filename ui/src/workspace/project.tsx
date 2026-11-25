@@ -142,10 +142,10 @@ export function ProjectPage({ project }: { project: string }) {
         {wanted.kind === 'write' && wanted.after && <span>After {get(wanted.after)?.name ?? wanted.after}</span>}</div>
       <strong>{wanted.kind === 'write' ? wanted.element.name : wanted.kind === 'remove' ? 'Remove ' + (target?.name ?? key) : target?.name ?? key}</strong>
       {wanted.kind === 'write' && <><p>{wanted.element.text}</p><Pictures project={project} at={key} rev={page.rev} pictures={wanted.element.pictures} /></>}
-      {wanted.kind === 'picture' && <Pictures project={project} at={key} rev={page.rev} review pictures={[wanted.picture]} />}
+      {wanted.kind === 'picture' && <Pictures project={project} at={key} rev={page.rev} review proposal={p.id} pictures={[wanted.picture]} />}
       {wanted.kind === 'write' && wanted.element.body.kind === 'part' && !part &&
         <button type="button" class="btn" onClick={() => { openPart(key); edit(null); }}>Open part</button>}
-      <div class="plan-actions">{wanted.kind !== 'picture' && <button class="key" disabled={!!busy} onClick={() => review(true)}>Take</button>}<button class="btn" disabled={!!busy} onClick={() => review(false)}>Leave</button>
+      <div class="plan-actions">{wanted.kind !== 'picture' && <button class="key" disabled={!!busy} onClick={() => review(true)}>Take</button>}{wanted.kind !== 'picture' && <button class="btn" disabled={!!busy} onClick={() => review(false)}>Leave</button>}
         {wanted.kind === 'write' && <button class="btn" onClick={() => edit({ power: 'Change', original: wanted.element, name: wanted.element.name, text: wanted.element.text,
           rev: page.rev, fresh: false, proposal: p.id })}>Change proposal</button>}</div>
     </div>;

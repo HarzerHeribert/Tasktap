@@ -239,7 +239,7 @@ fn serve(mut stream: TcpStream, token: &str, host: &str, roots: &[PathBuf]) {
         }
     }
     let request = String::from_utf8_lossy(&head);
-    let mode = request.split_whitespace().nth(1).and_then(|s| s.split_once('?')).map(|(_, q)| q);
+    let mode = request.split_whitespace().nth(1).and_then(|s| s.split_once('?')).and_then(|(_, q)| q.split('&').next());
     if matches!(mode, Some("media" | "thumbnail")) {
         let named = request
             .lines()

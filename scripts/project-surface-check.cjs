@@ -12,7 +12,7 @@ const sample = require('../core/proto/samples/reply-plan.read.json').ok;
 
 // Only the shell and its terminal records are simulated. Each page has its own
 // device connection, as it would in a separate workspace window.
-async function planService(temp) {
+async function planService(temp, programs) {
   const { spawn, execFileSync } = require('node:child_process');
   const { once } = require('node:events');
   const { randomBytes, createHash } = require('node:crypto');
@@ -26,7 +26,7 @@ async function planService(temp) {
     .find((event) => event.target?.name === 'tasktap' && event.executable)?.executable;
   assert.ok(exe, 'Cargo produced the tasktap binary');
   const child = spawn(exe, ['serve', '--data', data, '--idle-ms', '600000'], {
-    env: { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: path.join(home, '.codex'), CLAUDE_CONFIG_DIR: path.join(home, '.claude') },
+    env: { ...process.env, ...(programs ? { PATH: programs + path.delimiter + process.env.PATH } : {}), HOME: home, USERPROFILE: home, CODEX_HOME: path.join(home, '.codex'), CLAUDE_CONFIG_DIR: path.join(home, '.claude') },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const ready = await Promise.race([once(child.stdout, 'data'), once(child, 'exit')]);

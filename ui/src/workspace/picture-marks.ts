@@ -5,16 +5,28 @@ import { call, client, pref, redraw, serves } from '../page.ts';
 import { assetPath, entries } from './picture-data.ts';
 
 const seen = new Map<string, { stamp: string; sentence: string; mark: string }>();
-const identity = (project: string, at: string, p: PlanPicture) => JSON.stringify([project, at, p.file]);
-export const pictureMark = (project: string, at: string, p: PlanPicture) => {
+const identity = (project: string, at: string, p: PlanPicture) => JSON.stringify([project, at, p.file, p.sentence]);
+function checksCaptions() {
   const choices = pref('model_choices');
-  return choices && (choices.helper?.kind === 'off' || !choices.jobs.sentence_picture)
-    ? undefined
-    : seen.get(identity(project, at, p))?.mark;
-};
+  if (choices && !choices.jobs.sentence_picture) return false;
+  const signed = pref('chatgpt')?.state === 'signed_in',
+    local = !!pref('own_model');
+  switch (choices?.helper?.kind) {
+    case 'off':
+      return false;
+    case 'chatgpt':
+      return signed;
+    case 'local':
+      return local;
+    default:
+      return signed || local;
+  }
+}
+export const pictureMark = (project: string, at: string, p: PlanPicture) =>
+  checksCaptions() ? seen.get(identity(project, at, p))?.mark : undefined;
 const generation = new Map<string, number>();
 export function checkPictures(page: PlanPage, first: boolean) {
-  if (!serves('helper.picture')) return;
+  if (!serves('helper.picture') || !checksCaptions()) return;
   const project = page.project_id;
   generation.set(project, page.rev);
   for (const { at, picture, proposal } of entries(page)) {

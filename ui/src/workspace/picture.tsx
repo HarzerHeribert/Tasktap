@@ -81,18 +81,21 @@ function useAsset(project: string, picture: PlanPicture, rev?: number) {
         set(undefined);
         say('');
       }
-      const url = async (mode: string) => framePath((await call('host.frame', {})).base, path) + '?' + mode;
-      let result: Asset, stamp: string | undefined;
+      const { file, bytes } = await readAsset(path, previous.current.path === path ? previous.current.stamp : undefined);
+      if (!live) return;
+      if (!bytes && previous.current.path === path && previous.current.stamp === file.stamp) {
+        ready(rev);
+        return;
+      }
+      const stamp = file.stamp;
+      // An in-place edit has the same filename. Give the system viewer its new
+      // version too, without restarting a recording on unrelated plan edits.
+      const url = async (mode: string) =>
+        framePath((await call('host.frame', {})).base, path) + '?' + mode + '&v=' + encodeURIComponent(stamp);
+      let result: Asset;
       if (['mp4', 'mov', 'webm', 'm4v', 'mp3', 'wav', 'm4a', 'flac', 'ogg'].includes(ext ?? '')) {
         result = { kind: ['mp4', 'mov', 'webm', 'm4v'].includes(ext!) ? 'video' : 'audio', url: await url('media') };
       } else {
-        const { file, bytes } = await readAsset(path, previous.current.path === path ? previous.current.stamp : undefined);
-        if (!live) return;
-        if (!bytes && previous.current.path === path && previous.current.stamp === file.stamp) {
-          ready(rev);
-          return;
-        }
-        stamp = file.stamp;
         if (file.cut) throw new Error('The picture exceeds the text preview limit.');
         if (file.kind === 'other' || (mac && ['rtf', 'obj', 'dae', 'usdz'].includes(ext ?? '')))
           result = mac ? { kind: 'thumbnail', url: await url('thumbnail') } : { kind: 'unsupported' };
@@ -190,12 +193,14 @@ export function Picture({
   picture,
   rev,
   review = false,
+  proposal,
 }: {
   project: string;
   at: string;
   picture: PlanPicture;
   rev?: number;
   review?: boolean;
+  proposal?: string | null;
 }) {
   const { asset, error, readyAt } = useAsset(project, picture, rev);
   const [failure, say] = useState(''),
@@ -207,6 +212,7 @@ export function Picture({
   const owner = page?.items.find((i) => i.element.key === at);
   const pending = page?.proposals.find(
     (p) =>
+      (proposal === undefined || p.id === proposal) &&
       p.edit.kind === 'picture' &&
       p.edit.at === at &&
       p.edit.picture.file === picture.file &&
@@ -384,6 +390,15 @@ export function Picture({
               Agree on this picture
             </button>
           )}
+          {page && pending && (
+            <button
+              class="btn"
+              disabled={busy}
+              onClick={() => run(() => call('plan.leave', { project_id: project, proposal: pending.id, if_rev: page.rev }))}
+            >
+              Leave
+            </button>
+          )}
           {!pending && owner?.agreement === 'agreed' && <span>Agreed</span>}
         </div>
       )}
@@ -407,7 +422,15 @@ export function PlacedPanel({ p, project }: { p: Preview; project: string }) {
       <header>{p.title}</header>
       <div class="pv-b" tabIndex={-1}>
         {entry ? (
-          <Picture key={file + entry.at} project={project} rev={reader.page?.rev} picture={entry.picture} at={entry.at} review />
+          <Picture
+            key={file + entry.at}
+            project={project}
+            rev={reader.page?.rev}
+            picture={entry.picture}
+            at={entry.at}
+            proposal={entry.proposal?.id ?? null}
+            review
+          />
         ) : reader.page && placed !== undefined ? (
           <p>This picture has no entry in the current plan.</p>
         ) : (

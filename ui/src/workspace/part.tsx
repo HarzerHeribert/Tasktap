@@ -5,8 +5,8 @@ import { useState } from 'preact/hooks';
 import type { ElementBody, PlanElement, PlanPage, PlanPicture, PlanProposal } from '../../../core/proto/protocol.ts';
 import { Picture } from './picture.tsx';
 
-export function Pictures({ pictures, project, at, rev, review }: { pictures: PlanPicture[]; project: string; at: string; rev: number; review?: boolean }) {
-  return <>{pictures.map(p => <Picture key={p.file} project={project} at={at} rev={rev} picture={p} review={review}/>)}</>;
+export function Pictures({ pictures, project, at, rev, review, proposal }: { pictures: PlanPicture[]; project: string; at: string; rev: number; review?: boolean; proposal?: string }) {
+  return <>{pictures.map(p => <Picture key={p.file} project={project} at={at} rev={rev} picture={p} review={review} proposal={proposal}/>)}</>;
 }
 export function PackageFields({ body }: { body: Extract<ElementBody, { kind: 'package' }> }) {
   const p = body.package;

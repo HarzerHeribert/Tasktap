@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PlanPicture } from '../../../core/proto/protocol.ts';
 import { uuid7 } from '../client.ts';
-import { cap } from '../capture.tsx';
+import { cap, type DrawIntent } from '../capture.tsx';
 import { call, records } from '../page.ts';
 import { dismiss, open, show, ui } from './model.ts';
+import { assetPath } from './picture-data.ts';
 import { newKey, planFor } from './plan-reader.ts';
 
 const colors = ['violet', 'green', 'pink', 'blue'] as const;
@@ -14,9 +15,15 @@ const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
 const line = (s: Stroke) =>
   s.points.map(([x, y], i) => (i ? 'L' : 'M') + x + ' ' + y).join(' ') + (s.points.length === 1 ? 'l0.1 0' : '');
 
-export function Draw({ project: first }: { project?: string }) {
+export function Draw({ project: first, intent = cap }: { project?: string; intent?: DrawIntent }) {
   const projects = [...records.projects.values()].filter((p) => p.kind === 'folder' && p.open && (!ui.only || ui.only === p.id));
-  const [project, choose] = useState(first || projects[0]?.id || '');
+  const [project, choose] = useState(
+    projects.find((p) => p.id === first)?.id ?? projects.find((p) => p.id === ui.view)?.id ?? projects[0]?.id ?? '',
+  );
+  useEffect(() => {
+    // The visible project owns the single plan subscription on this connection.
+    if (project && records.projects.has(ui.view) && ui.view !== project) show(ui.out.has(project) ? 'home' : project);
+  }, [project]);
   if (!project)
     return (
       <button class="btn" onClick={() => open({ kind: 'open-workspace' })}>
@@ -31,7 +38,6 @@ export function Draw({ project: first }: { project?: string }) {
           value={project}
           onChange={(e) => {
             const id = e.currentTarget.value;
-            show(id);
             choose(id);
           }}
         >
@@ -40,12 +46,12 @@ export function Draw({ project: first }: { project?: string }) {
           ))}
         </select>
       </label>
-      <Scratch key={project} project={project} />
+      <Scratch key={project} project={project} intent={intent} />
     </>
   );
 }
 
-function Scratch({ project }: { project: string }) {
+function Scratch({ project, intent }: { project: string; intent: DrawIntent }) {
   const reader = planFor(project);
   useEffect(() => reader.listen(), [reader]);
   const page = reader.page,
@@ -68,7 +74,7 @@ function Scratch({ project }: { project: string }) {
   const pointer = useRef<number | undefined>(undefined),
     [drawing] = useState(uuid7),
     [thought] = useState(uuid7);
-  const [caption, describe] = useState(cap.draft),
+  const [caption, describe] = useState(intent.draft),
     [busy, wait] = useState(false),
     [error, say] = useState('');
   const [saved, keep] = useState<{ picture: PlanPicture; at: string }>();
@@ -150,6 +156,7 @@ function Scratch({ project }: { project: string }) {
         const unnamed = used.filter((i) => !names[i]?.trim()).map(component);
         const text = [
           'Draw back the scratch at ' + sketch.picture.file + ' on ' + sketch.at + '. ' + sketch.picture.sentence,
+          'Original scratch file: ' + JSON.stringify(assetPath(project, sketch.picture.file)),
           'Read the SVG paths and component titles. Keep each component’s colour.',
           unnamed.length ? 'Make the first numbered point ask what the ' + unnamed.join(', ') + ' component means.' : '',
           'Show a clean SVG with tasktap project show <file> --at ' + sketch.at + ' --says <sentence>.',
@@ -157,19 +164,19 @@ function Scratch({ project }: { project: string }) {
         ]
           .filter(Boolean)
           .join('\n');
-        const session = cap.current && records.sessions.get(cap.current);
+        const session = intent.current && records.sessions.get(intent.current);
         await call('thought.capture', {
           id: thought,
           text,
           source: 'typed',
           strokes: [],
           project_id: project,
-          ...(session && session.project_id === project && !cap.agent
+          ...(session && session.project_id === project && !intent.agent
             ? { session_id: session.id }
-            : { agent: cap.agent, ...cap.local, weight: cap.weight }),
+            : { agent: intent.agent, ...intent.local, weight: intent.weight }),
         });
       }
-      if (cap.draft === caption) cap.draft = '';
+      if (intent === cap && cap.draft === caption) cap.draft = '';
       dismiss();
       show(project);
     } catch (e) {

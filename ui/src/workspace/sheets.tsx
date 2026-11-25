@@ -295,7 +295,7 @@ function Body() {
         } }))} />
       );
     }
-    case 'draw': return <Frame title="Draw" size="lg"><Draw project={d.project}/></Frame>;
+    case 'draw': return <Frame title="Draw" size="lg"><Draw project={d.project} intent={d.intent}/></Frame>;
     case 'capture':
       return (
         <Frame bare title="New task">

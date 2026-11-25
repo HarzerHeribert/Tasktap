@@ -524,6 +524,58 @@ fn a_real_terminal_uses_its_project_and_publishes_its_picture() {
     assert!(item(&page, "part/core").element.pictures.is_empty());
 }
 
+// “The picture panel”: Codex may keep Tasktap credentials out of its shell.
+// Only its authenticated hook sees the terminal. The CLI's receipt is public.
+#[cfg(unix)]
+#[test]
+fn a_codex_hook_opens_the_existing_external_picture_in_its_own_terminal() {
+    let mut b = Bench::new();
+    fs::write(b.root.join("key.svg"), "<svg/>").unwrap();
+    let output = stdout(cli(
+        &b.root,
+        &["show", "key.svg", "--at", "Core", "--says", "A key."],
+    ));
+    assert!(output.contains("Tasktap picture proposal "));
+    let event = serde_json::json!({
+        "hook_event_name":"PostToolUse", "tool_name":"Bash",
+        "tool_input":{"command":"tasktap project show key.svg --at Core --says 'A key.'"},
+        "tool_response":output
+    });
+    fs::write(b.root.join("posted.json"), event.to_string()).unwrap();
+    let terminal = TerminalId::mint();
+    let mut screen = common::Screen::start(
+        &b._core,
+        terminal,
+        Some(StartTerminal {
+            project: Some(b.id),
+            argv: vec![
+                "/bin/sh".into(),
+                "-c".into(),
+                r#""$1" hook codex < posted.json"#.into(),
+                "hook".into(),
+                EXE.into(),
+            ],
+            title: None,
+        }),
+    );
+    screen.ended();
+    let mut view = b._core.watch();
+    view.until("the posted drawing belongs beside this terminal", |m| {
+        m.previews.values().any(|p| p.terminal_id == terminal)
+    });
+    let preview = view
+        .model
+        .previews
+        .values()
+        .find(|p| p.terminal_id == terminal)
+        .unwrap();
+    let panel = ok::<call::PictureReview>(&mut b.device, &Ref { id: preview.id }).unwrap();
+    let page = b.read();
+    assert_eq!(page.proposals.len(), 1);
+    assert_eq!(panel.waiting, [page.proposals[0].id]);
+    assert_eq!(panel.shown.at, "part/core");
+}
+
 #[test]
 fn page_cursors_cover_the_whole_revision_and_a_new_read_replaces_the_wait() {
     let mut b = Bench::new();

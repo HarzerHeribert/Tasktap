@@ -3,30 +3,35 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import { CallError } from '../client.ts';
 import { assetPath, entries, readAsset } from './picture-data.ts';
 import { Picture } from './picture.tsx';
+
+const noTheme = 'This project has no theme file yet.';
 
 function Theme({ project, file, rev, expanded }: { project: string; file: string; rev: number; expanded: boolean }) {
   const [tokens, set] = useState<[string, string][]>([]),
     [error, say] = useState('');
-  const stamp = useRef<string | undefined>(undefined);
+  const stamp = useRef<{ path: string; value: string } | undefined>(undefined);
   useEffect(() => {
     let live = true;
     (async () => {
-      const { bytes, file: meta } = await readAsset(assetPath(project, file), stamp.current);
+      const path = assetPath(project, file);
+      const { bytes, file: meta } = await readAsset(path, stamp.current?.path === path ? stamp.current.value : undefined);
       if (!bytes || !live) return;
       const css = (await bytes.text()).replace(/\/\*[\s\S]*?\*\//g, '');
       const seen = new Map<string, string>();
       for (const m of css.matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)) if (!seen.has(m[1]!)) seen.set(m[1]!, m[2]!.trim());
       if (live) {
-        stamp.current = meta.stamp;
+        stamp.current = { path, value: meta.stamp };
         set([...seen]);
         say('');
       }
     })().catch((e) => {
       if (live) {
+        stamp.current = undefined;
         set([]);
-        say(String(e));
+        say(e instanceof CallError && e.code === 'gone' ? noTheme : 'Tasktap could not read the theme file.');
       }
     });
     return () => {
@@ -59,7 +64,7 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
   return (
     <div class="look-theme">
       {expanded && <><h3>Theme</h3><code>{file}</code></>}
-      {error && <p role="alert">{error}</p>}
+      {error && <span>{error} {expanded ? 'Choose Change on the look to name its theme file.' : 'Open Look to name the theme file.'}</span>}
       {expanded ? (
         <div class="theme-groups">
           {groups
@@ -126,6 +131,7 @@ export function Look({
     <div class="project-look">
       <button type="button" class="plan-look" onClick={open} aria-label="Open Look">
         <strong>{theme?.name ?? 'Look'}</strong>
+        {!theme && <span>{noTheme} Open Look to name the theme file.</span>}
         {theme?.body.kind === 'look' && theme.body.tokens &&
           <Theme project={project} file={theme.body.tokens} rev={page.rev} expanded={false} />}
         <span class="look-counts">
@@ -139,6 +145,7 @@ export function Look({
   );
   return (
     <div class="project-look expanded">
+      {!theme && <p>{noTheme} Choose Add look to name the theme file.</p>}
       {looks.map(
         (e) =>
           e.body.kind === 'look' &&

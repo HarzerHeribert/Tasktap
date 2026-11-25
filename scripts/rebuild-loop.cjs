@@ -13,12 +13,15 @@ const { serve } = require('./motion-pages.cjs');
 const { planService } = require('./project-surface-check.cjs');
 
 const root = path.resolve(__dirname, '..');
-const out = path.join(root, 'output/rebuild');
+const hosted = process.argv.includes('--signed-in');
+const usual = hosted && process.argv.includes('--usual');
+const out = path.join(root, 'output/rebuild', hosted ? (usual ? 'signed-in/usual' : 'signed-in') : '');
 const agent = process.argv[2];
-if (require.main === module) assert.ok(['claude', 'codex'].includes(agent), 'Usage: node scripts/rebuild-loop.cjs claude|codex');
+if (require.main === module) assert.ok(['claude', 'codex'].includes(agent), 'Usage: node scripts/rebuild-loop.cjs claude|codex [--signed-in [--usual]]');
 const address = process.env.TASKTAP_TEST_OLLAMA || 'http://127.0.0.1:11434/v1';
 assert.equal(new URL(address).hostname, '127.0.0.1');
-const model = process.env.TASKTAP_TEST_MODEL || 'qwen3-coder:30b';
+const localModel = process.env.TASKTAP_TEST_MODEL || 'qwen3-coder:30b';
+const model = hosted ? (usual ? 'usual' : agent === 'claude' ? 'claude-haiku-5-5' : 'gpt-5.6-luna') : localModel;
 const agentTimeout = Number(process.env.TASKTAP_LOOP_TIMEOUT_MS || 720000);
 const pause = ms => new Promise(done => setTimeout(done, ms));
 const id = '01930000-0000-7000-8000-000000000109';
@@ -94,8 +97,19 @@ async function connectPage(page, core, url) {
   await page.goto(url + '/workspace.html');
 }
 
+// Both the fresh clone and its isolated worker can have a terminal trust prompt.
+async function acceptClaudeFolder(page) {
+  const line = page.locator('.xterm-helper-textarea:visible').first();
+  await line.focus();
+  await pause(400);
+  await line.press('ArrowUp');
+  await pause(180);
+  await line.press('Enter');
+}
+
 async function record() {
-  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-loop-')));
+  const temporaryRoot = hosted && process.platform === 'darwin' ? '/private/tmp' : os.tmpdir();
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(temporaryRoot, 'tasktap-loop-')));
   const home = path.join(temp, 'home'), project = path.join(temp, 'Tasktap');
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
   fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
@@ -112,30 +126,56 @@ async function record() {
   try {
     git('clone', '--no-local', '--quiet', root, project);
     const folder = fs.realpathSync(project);
-    const setup = JSON.stringify({ hasCompletedOnboarding: true, numStartups: 3, theme: 'dark', projects: { [folder]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } });
-    for (const name of ['.claude.json', '.claude/.claude.json']) fs.writeFileSync(path.join(home, name), setup);
-    // The temporary user permits just the two selected deliverables and the read/show commands.
-    // Claude asks in the working surface about any other tool action.
-    fs.writeFileSync(path.join(home, '.claude/settings.json'), JSON.stringify({permissions: {allow: [
-      'Read(./**)', 'Read(/' + path.join(temp,'data/package-pictures') + '/**)', 'Write(./draw-back.svg)', 'Write(./project-key.svg)',
-      'Edit(./draw-back.svg)', 'Edit(./project-key.svg)', 'Bash(pwd)', 'Bash(tasktap project show *)', 'Bash(tasktap project read*)',
-    ]}}));
-    // Codex's temporary workspace can call this one authenticated service socket.
-    // All other sockets and network destinations keep their sandbox restrictions.
-    const socket = path.join(fs.realpathSync(temp), 'data', 'core.sock');
-    fs.writeFileSync(path.join(home, '.codex/config.toml'), [
-      'default_permissions = "project"', '[features.network_proxy]', 'enabled = true',
-      '[permissions.project.filesystem]',
-      '":root" = "read"', '":workspace_roots" = "write"', '":tmpdir" = "write"',
-      '[permissions.project.network]', 'enabled = true', 'mode = "limited"',
-      '[permissions.project.network.unix_sockets]', JSON.stringify(socket) + ' = "allow"',
-      '[projects.' + JSON.stringify(folder) + ']', 'trust_level = "trusted"', '',
-    ].join('\n'));
+    if (!hosted) {
+      const setup = JSON.stringify({ hasCompletedOnboarding: true, numStartups: 3, theme: 'dark', projects: { [folder]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } });
+      for (const name of ['.claude.json', '.claude/.claude.json']) fs.writeFileSync(path.join(home, name), setup);
+      // The temporary user permits just the two selected deliverables and the read/show commands.
+      // Claude asks in the working surface about any other tool action.
+      fs.writeFileSync(path.join(home, '.claude/settings.json'), JSON.stringify({permissions: {allow: [
+        'Read(./**)', 'Read(/' + path.join(temp,'data/package-pictures') + '/**)', 'Write(./draw-back.svg)', 'Write(./project-key.svg)',
+        'Edit(./draw-back.svg)', 'Edit(./project-key.svg)', 'Bash(pwd)', 'Bash(tasktap project show *)', 'Bash(tasktap project read*)',
+      ]}}));
+      // Codex's temporary workspace can call this one authenticated service socket.
+      // All other sockets and network destinations keep their sandbox restrictions.
+      const socket = path.join(fs.realpathSync(temp), 'data', 'core.sock');
+      fs.writeFileSync(path.join(home, '.codex/config.toml'), [
+        'default_permissions = "project"', '[features.network_proxy]', 'enabled = true',
+        '[permissions.project.filesystem]',
+        '":root" = "read"', '":workspace_roots" = "write"', '":tmpdir" = "write"',
+        '[permissions.project.network]', 'enabled = true', 'mode = "limited"',
+        '[permissions.project.network.unix_sockets]', JSON.stringify(socket) + ' = "allow"',
+        '[projects.' + JSON.stringify(folder) + ']', 'trust_level = "trusted"', '',
+      ].join('\n'));
+    } else {
+      env.HOME = os.homedir();
+      env.USER = os.userInfo().username;
+      env.LOGNAME = env.USER;
+      for (const key of ['XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_CACHE_HOME']) delete env[key];
+    }
     const binary = process.env.TASKTAP_CORE_EXE || path.join(root, 'host/target/release/bundle/macos/Tasktap.app/Contents/MacOS/tasktap');
     assert.ok(fs.existsSync(binary), 'Build the app with host/scripts/build.sh or set TASKTAP_CORE_EXE to a production core');
-    core = await planService(temp, undefined, env, binary);
+    core = await planService(temp, undefined, env, binary, hosted);
     await core.rpc('project.add', { id, folder });
-    await core.rpc('own_model.set', { address, model, key: null });
+    await core.rpc('own_model.set', { address, model: localModel, key: null });
+    let activeWorker = false;
+    if (hosted) {
+      const settings = await core.rpc('settings.models', { set: null });
+      await core.rpc('settings.models', { set: { ...settings.choices, helper: { kind: 'off' } } });
+      if (!usual) {
+        const weights = ['light', 'standard', 'heavy'].map(weight => ({
+          agent, weight, model, effort: agent === 'codex' ? 'low' : '',
+        }));
+        await core.rpc('put', { c: 'prefs', id: 'agent_weights', patch: weights });
+      }
+      const observer = await core.connect(change => {
+        for (const set of change.sets) {
+          if (set.c !== 'sessions') continue;
+          if (set.put?.some(session => session.cwd.startsWith(path.join(temp, 'data/worktrees') + path.sep) &&
+              session.activity.length)) activeWorker = true;
+        }
+      });
+      await observer('sub', { collections: ['sessions'] });
+    }
     await core.rpc('put', { c: 'projects', id, patch: { isolate: 'never' } });
     server = await serve(path.join(root, 'ui/dist'));
     browser = await chromium.launch();
@@ -144,6 +184,8 @@ async function record() {
     page = await context.newPage();
     page.setDefaultTimeout(18000);
     await connectPage(page, core, server.url);
+    // Record the app and its pictures without recording the signed-in CLI's account details.
+    if (hosted) await page.addStyleTag({content:'.xterm-screen::after{content:"";position:absolute;inset:0;background:var(--bg);z-index:100;pointer-events:none}'});
     const button = (name, scope = page) => scope.getByRole('button', { name, exact: true });
     const shot = async name => {
       console.log(agent, model, name);
@@ -153,7 +195,7 @@ async function record() {
     await page.locator('[data-part="part/project-surface"]').waitFor();
     await shot('project');
     await page.locator('.cap-agent').first().click();
-    await page.locator('button[data-agent="' + agent + '"][data-model]').first().click();
+    await page.locator('[role=option][data-agent="' + agent + '"]' + (hosted ? ':not([data-model])' : '[data-model]')).click();
     await button('Draw').click();
     await page.getByLabel('Part', { exact: true }).selectOption('part/project-surface');
     const pad = page.getByLabel('Scratch pad');
@@ -179,7 +221,20 @@ async function record() {
     await shot('scratch');
     await button('Ask for a draw-back').click();
     const panel = page.locator('.picture-panel').first();
-    await button('Agree on this picture', panel).waitFor({ timeout:agentTimeout });
+    if (hosted && agent === 'claude') {
+      // The installed CLI can ask about the new clone before it reads the sketch.
+      await page.locator('.srow .row.s').first().click();
+      const until = Date.now() + agentTimeout;
+      while (Date.now() < until && !(await button('Agree on this picture', panel).isVisible())) {
+        const text = (await page.locator('.xterm-rows').allTextContents()).join(' ').replace(/\s+/g, ' ');
+        if (/Yes, I trust this folder/i.test(text)) {
+          await acceptClaudeFolder(page);
+          break;
+        }
+        await pause(400);
+      }
+    }
+    await button('Agree on this picture', panel).waitFor({ timeout: agentTimeout });
     await panel.waitFor({ timeout: agentTimeout });
     const points = panel.locator('[data-point]');
     try {
@@ -190,7 +245,8 @@ async function record() {
       const terminal = page.locator('.xterm-helper-textarea:visible').first();
       await terminal.focus();
       const correction = 'The green question is missing in the drawing. In draw-back.svg, put this exact XML before </svg>, replacing any old metadata: <metadata id="tasktap-points">[{"kind":"Misread","x":58,"y":27,"question":"What does the green box show?","answers":[]}]</metadata>. Then post it again: tasktap project show draw-back.svg --at part/project-surface --says "Two boxes with a question on the green box."';
-      await terminal.pressSequentially(correction);
+      await terminal.pressSequentially(correction,{delay:8});
+      await pause(600);
       await terminal.press('Enter');
       await points.first().waitFor({timeout:agentTimeout});
     }
@@ -220,7 +276,7 @@ async function record() {
     await page.getByLabel('Pieces to reuse').fill('The agreed Project surface drawing.');
     await button('Save').click();
     await button('Mark ready').click();
-    await page.getByLabel('Build agent').selectOption(agent + '/local');
+    await page.getByLabel('Build agent').selectOption(hosted ? agent : agent + '/local');
     await shot('package');
     await button('Build').click();
     const report = page.getByRole('region', {name:'Package result'});
@@ -231,9 +287,9 @@ async function record() {
     const until = Date.now() + agentTimeout;
     const decision = '\n## Project key description\nKey: decided/project-key-description\nAt: part/project-surface\n\nGive project-key.svg the accessible description “Purpose and parts of Tasktap”.\n';
     await worker.click();
-    let returned = false, edited = false;
+    let returned = false, edited = false, workerTrusted = false;
     while (Date.now() < until) {
-      if (!edited && workerUsedTool(home, path.join(temp, 'data/worktrees'))) {
+      if (!edited && (hosted ? activeWorker : workerUsedTool(home, path.join(temp, 'data/worktrees')))) {
         fs.appendFileSync(path.join(folder, '.tasktap/project/decided.md'), decision);
         edited = true;
         console.log(agent, 'changed the plan after the worker started using tools');
@@ -247,6 +303,12 @@ async function record() {
         await page.locator('nav .row.home').click();
         const question = page.locator('.needs .hq.open [data-question]').first();
         const prompt = await question.locator('.qp').innerText();
+        if (hosted && agent === 'claude' && !workerTrusted && /whether to trust this folder/.test(prompt)) {
+          await worker.click();
+          await acceptClaudeFolder(page);
+          workerTrusted = true;
+          continue;
+        }
         if (/green box/i.test(prompt) && await question.getByRole('button',{name:/Parts/i}).count()) {
           await question.getByRole('button',{name:/Parts/i}).first().click();
         } else {
@@ -303,9 +365,12 @@ async function record() {
     finished = true;
   } catch (error) {
     console.error(error.message);
+    if (hosted && fs.existsSync(path.join(project, 'draw-back.svg'))) {
+      fs.copyFileSync(path.join(project, 'draw-back.svg'), path.join(out, agent + '-attempt-drawing.svg'));
+    }
     if (page) {
       await page.screenshot({path:path.join(out,agent+'-stopped.png')}).catch(() => {});
-      console.error((await page.locator('body').innerText().catch(() => '')).slice(-3500));
+      if (!hosted) console.error((await page.locator('body').innerText().catch(() => '')).slice(-3500));
     }
     throw error;
   } finally {

@@ -376,7 +376,31 @@ async function main() {
         .evaluate((el) => getComputedStyle(el).backgroundColor),
       'rgb(10, 10, 11)',
     );
-    await strip.getByRole('button', {name:'Open Look'}).click();
+    // “The project page”: a missing stylesheet can be named from the same Look.
+    const themePath = path.join(dir, '.tasktap/project/look/theme.md');
+    const source = fs.readFileSync(themePath, 'utf8');
+    fs.writeFileSync(themePath, source.replace('Tokens: ui/src/tokens.css', 'Tokens: absent.css'));
+    await strip.getByText(/This project has no theme file yet/).waitFor();
+    assert.ok(!(await strip.innerText()).includes(dir));
+    const stripButton = strip.getByRole('button', {name:'Open Look'});
+    await stripButton.evaluate(el => el.style.width = '270px');
+    assert.equal(await strip.locator('strong').evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length;
+    }), 1, 'Instrument fits on one line in a narrow Look strip');
+    await strip.scrollIntoViewIfNeeded();
+    await shot(page, 'look-missing');
+    await stripButton.click();
+    const themeRow = page.locator('[data-element="look/theme"]');
+    const themeButton = themeRow.locator('.plan-line');
+    await themeButton.waitFor();
+    if (await themeButton.getAttribute('aria-expanded') !== 'true') await themeButton.press('Enter');
+    await themeRow.getByRole('button', {name: 'Change', exact: true}).click();
+    await page.getByLabel('Theme file', {exact:true}).fill('ui/src/tokens.css');
+    await page.getByRole('button', {name:'Save',exact:true}).click();
+    await page.locator('.theme-groups .token-colors i').first().waitFor();
+    assert.match(fs.readFileSync(themePath, 'utf8'), /Tokens: ui\/src\/tokens.css/);
     await page.getByRole('region', {name:'Previews'}).getByText('The key uses the project colours.').waitFor();
     await page.getByRole('region', {name:'Rules'}).getByText(/Keep chrome/).waitFor();
     await shot(page, 'look');

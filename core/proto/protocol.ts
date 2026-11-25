@@ -2455,6 +2455,7 @@ export type Calls = {
   "picture.review": { args: Ref<PreviewId>; result: PicturePanel | null; access: "device" };
   "picture.draw": { args: DrawPicture; result: PlanPicture; access: "device" };
   "picture.place": { args: PlacePicture; result: PlacedPicture; access: "either" };
+  "picture.posted": { args: Ref<ProposalId>; result: null; access: "session" };
   "session.plan_changes": { args: Empty; result: PlanChanges; access: "session" };
   "package.build": { args: BuildPackage; result: ThoughtId; access: "device" };
   "package.activity": { args: ProjectId | null; result: PackageActivity; access: "either" };

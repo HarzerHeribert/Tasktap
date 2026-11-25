@@ -70,6 +70,7 @@ pub(crate) fn brief_elements(root: &Path) -> Result<Vec<PlanElement>, Error> {
 
 impl Plan {
     pub fn load(root: &Path) -> Result<Self, Error> {
+        let observed = std::time::Instant::now();
         if !root.is_dir() {
             return Err(files::read_err("project folder is missing"));
         }
@@ -148,7 +149,7 @@ impl Plan {
             assets,
             hashes,
             rev,
-            observed: std::time::Instant::now(),
+            observed,
         })
     }
     fn blocks(&self) -> impl Iterator<Item = &Block> {

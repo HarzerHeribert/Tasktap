@@ -367,6 +367,7 @@ fn proposals_keep_keys_anchors_and_order_and_can_be_left() {
 #[test]
 fn git_options_preserve_personal_files_and_the_plan_follows_checkout() {
     let mut b = Bench::new();
+    b.read();
     git(&b.root, &["init", "-b", "main"]);
     fs::write(b.root.join("AGENTS.md"), "Keep my words.\n").unwrap();
     fs::write(b.root.join(".gitignore"), "mine\n").unwrap();

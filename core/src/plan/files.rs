@@ -451,7 +451,8 @@ pub(super) fn managed(
     content: Option<String>,
 ) -> Result<(), Error> {
     let dest = path(root, file)?;
-    let original = optional(&dest)?.unwrap_or_default();
+    let before = optional(&dest)?;
+    let original = before.as_deref().unwrap_or_default();
     let nl = if original.contains("\r\n") {
         "\r\n"
     } else {
@@ -472,7 +473,7 @@ pub(super) fn managed(
     let block = content
         .map(|s| format!("{start}\n{s}\n{end}\n").replace('\n', nl))
         .unwrap_or_default();
-    let mut out = original.clone();
+    let mut out = original.to_owned();
     match (begin, finish) {
         (Some(a), Some(b)) if b > a => out.replace_range(a..b, &block),
         (None, None) if !block.is_empty() => {
@@ -486,11 +487,13 @@ pub(super) fn managed(
         _ => return Err(write_err(format!("incomplete Tasktap block in {file}"))),
     }
     if out != original {
-        if out.is_empty() {
-            fs::remove_file(dest).map_err(write_err)?;
-        } else {
-            atomic(&dest, out.as_bytes())?;
-        }
+        // “AGENTS.md”: an editor can save after we read the owner's lines.
+        // Use the same old-value check as a plan edit before replacing them.
+        commit(&[Replacement {
+            path: dest,
+            before,
+            after: (!out.is_empty()).then_some(out),
+        }])?;
     }
     Ok(())
 }

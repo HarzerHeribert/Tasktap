@@ -22,6 +22,7 @@ struct Entry {
     last: Option<(Rev, Vec<PlanItem>, BTreeMap<String, String>)>,
 }
 struct Wait {
+    requested: std::time::Instant,
     project: ProjectId,
     call: CallId,
     link: Rc<Link>,
@@ -104,8 +105,7 @@ fn paths(entry: &mut Entry, root: &Path, plan: Option<&Plan>) -> Result<(), Erro
 }
 
 // Opening an existing plan also keeps its block current when the person's
-// terminal is the only visible tab. An empty folder stays available for the
-// released app's Undo until someone opens its plan.
+// terminal is the only visible tab. Its first read opens an empty project.
 pub(crate) fn existing(core: &mut Core, p: &Project) {
     let root = Path::new(&p.folder);
     if p.open
@@ -205,7 +205,10 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
 }
 fn answer(core: &mut Core, id: ProjectId, plan: Result<&Plan, Error>) {
     core.plans.waits.retain(|w| {
+        // “Plan and page”: a read requested after an editor save must not be
+        // answered by a snapshot which was already in progress at the time.
         if w.project != id
+            || plan.as_ref().is_ok_and(|p| p.observed < w.requested)
             || plan
                 .as_ref()
                 .is_ok_and(|p| w.args.since == Some(p.rev) && w.args.cursor.is_none())
@@ -349,6 +352,7 @@ pub(super) fn read(cx: &mut Cx, p: Project, args: ReadPlan) -> Result<(), Error>
         }
     });
     cx.core.plans.waits.push(Wait {
+        requested: std::time::Instant::now(),
         project: id,
         link: cx.link.clone(),
         call: cx.id,

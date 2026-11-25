@@ -119,7 +119,7 @@ table! {
     PlanLeave "plan.leave" Device (ReviewProposal) -> Revision;
     PlanAgree "plan.agree" Device (AgreeElement) -> Revision;
     PlanAsk "plan.ask" Either (AskAt) -> Answer;
-    PictureReview "picture.review" Device (Ref<crate::PreviewId>) -> Option<PlacedPicture>;
+    PictureReview "picture.review" Device (Ref<crate::PreviewId>) -> Option<PicturePanel>;
     PictureDraw "picture.draw" Device (DrawPicture) -> PlanPicture;
     PicturePlace "picture.place" Either (PlacePicture) -> PlacedPicture;
     SessionPlanChanges "session.plan_changes" Session (Empty) -> PlanChanges;

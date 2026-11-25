@@ -230,12 +230,12 @@ export function cue(id: string): Cue {
   if (q) return { s: 'asks', words: q.reply_via === 'terminal' ? 'Asks in its terminal' : q.source === 'permission' ? 'Asks permission' : 'Needs your answer', activity: q.prompt };
   const project = t?.project_id;
   if (project && [...records.previews.values()].some(p => {
-    if (p.terminal_id !== id || p.by !== 'agent') return false;
+    if (p.terminal_id !== id) return false;
     const file = placedFile(project, p), plan = planFor(project).page;
     if (!file) return false;
     const placed = reviewPlacement(p);
-    if (placed) return !!placed.proposal && (!plan || plan.proposals.some(proposal => proposal.id === placed.proposal));
-    return !plan || plan.proposals.some(({ edit }) => edit.kind === 'picture' && edit.picture.file === file);
+    if (placed) return placed.waiting.length > 0;
+    return p.by === 'agent' && (!plan || plan.proposals.some(({ edit }) => edit.kind === 'picture' && edit.picture.file === file));
   })) return { s: 'asks', words: 'Picture waiting' };
   const th = thoughtOf(s);
   if (th && !th.read && th.status === 'failed') return { s: 'failed', words: 'Failed', activity: why(th) };

@@ -1448,6 +1448,12 @@ export type Pays = "plan" | "billed";
 export type Phase = "captured" | "routed" | "working" | "done" | "failed";
 
 /**
+ * “The picture panel”: show the latest picture and keep the session amber
+ * while any of its picture proposals still awaits the person.
+ */
+export type PicturePanel = { shown: PlacedPicture, waiting: Array<ProposalId>, };
+
+/**
  * Where a thought goes: a new run in a project, or a follow-up to a session.
  */
 export type Place = { "project": ProjectId } | { "session": SessionId } | { "card": CardId };
@@ -2395,7 +2401,7 @@ export type Calls = {
   "plan.leave": { args: ReviewProposal; result: Revision; access: "device" };
   "plan.agree": { args: AgreeElement; result: Revision; access: "device" };
   "plan.ask": { args: AskAt; result: Answer; access: "either" };
-  "picture.review": { args: Ref<PreviewId>; result: PlacedPicture | null; access: "device" };
+  "picture.review": { args: Ref<PreviewId>; result: PicturePanel | null; access: "device" };
   "picture.draw": { args: DrawPicture; result: PlanPicture; access: "device" };
   "picture.place": { args: PlacePicture; result: PlacedPicture; access: "either" };
   "session.plan_changes": { args: Empty; result: PlanChanges; access: "session" };

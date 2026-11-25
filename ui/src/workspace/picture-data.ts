@@ -1,6 +1,6 @@
 // “The picture panel”: paths in the plan belong to this project. Only an
 // explicit local-address file opens a running server. Every other URL is inert.
-import type { PlacedPicture, PlanPage, PlanPicture, Preview } from '../../../core/proto/protocol.ts';
+import type { PicturePanel, PlanPage, PlanPicture, Preview } from '../../../core/proto/protocol.ts';
 import type { Stream } from '../client.ts';
 import { call, client, records, redraw, serves } from '../page.ts';
 import { asAddress } from '../system.ts';
@@ -21,13 +21,13 @@ export function placedFile(project: string, p: Preview) {
 }
 // Multiple parts can use the same file. The terminal mark and panel both
 // follow the placement that actually opened this row, once per revision.
-const placements = new Map<string, { rev: number; value?: PlacedPicture | null }>();
+const placements = new Map<string, { rev: number; value?: PicturePanel | null }>();
 export function reviewPlacement(p: Preview) {
   if (!serves('picture.review')) return null;
   const stored = placements.get(p.id);
   if (stored?.rev === p.rev) return stored.value;
   for (const id of placements.keys()) if (!records.previews.has(id)) placements.delete(id);
-  const entry: { rev: number; value?: PlacedPicture | null } = { rev: p.rev };
+  const entry: { rev: number; value?: PicturePanel | null } = { rev: p.rev };
   placements.set(p.id, entry);
   void call('picture.review', { id: p.id }).then(
     (value) => {

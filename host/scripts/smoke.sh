@@ -209,6 +209,7 @@ shot() {
   mkdir -p "$SHOTS"; send "snapshot ${2:-notch} $SHOTS/$1.png"; sleep 0.5
 }
 # A line typed into the workspace's shown terminal.
+hstate() { send state; sleep 0.5; grep '"event":"state"' "$log" | tail -1 | python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 term_line() { js workspace "__ws.type('$1')" >/dev/null; sleep 0.4; }
 screen() { echo "eval __ws.text()"; }
 # A key pressed on the element `$2` of page $1 (the strip's or a sheet's keys act on what has the keyboard).
@@ -404,7 +405,7 @@ until_has workspace "eval document.documentElement.dataset.effects + ' ' + docum
   && send 'call put {"c":"prefs","id":"motion_ambient","patch":"off"}' \
   && until_has workspace "eval String(!document.querySelector('.light') && !document.querySelector('.spark .glyph') && !document.querySelector('.room canvas'))" 3 "true" \
   && send 'call delete {"c":"prefs","id":"motion_ambient"}' \
-  && until_has workspace "eval String(!!document.querySelector('.light') && Object.keys(localStorage).every(k => k === 'tasktap.lastProject')) + ' ' + document.documentElement.dataset.effects" 3 "true $usual" \
+  && until_has workspace "eval String(!!document.querySelector('.light') && Object.keys(localStorage).every(k => k === 'tasktap.lastProject' || k.startsWith('tasktap.picture.') || k.startsWith('tasktap.draw.'))) + ' ' + document.documentElement.dataset.effects" 3 "true $usual" \
   && js workspace "(__motion.debug.saving = true, __motion.redraw(), 1)" >/dev/null \
   && until_has workspace "eval document.documentElement.dataset.effects + ' ' + document.querySelector('.light')?.dataset.moves" 3 "still false" \
   && pass "the effects are the core's preference: at Still the light is a picture while agents work, Off takes the light and the glyphs away at once, Low Power Mode holds Full at Still, and no effects preference is kept in the page (with none chosen: $usual)" || fail "the effects preference"
@@ -583,7 +584,6 @@ if part "Where Tasktap shows itself: the window or the notch, one place at a tim
 # The system never puts a passive run's window in front, so the check says where it is as the system would
 # (`where front|behind`, `where full on|off`); nothing here needs the window drawn, so it stays where it is, behind,
 # and the keyboard stays where it is throughout. `hotkey` is a key from any app as the system tells of it.
-hstate() { send state; sleep 0.5; grep '"event":"state"' "$log" | tail -1 | python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 closed="String(document.querySelector('#sheet').inert)"
 glows="String(!!document.querySelector('#notch-art .glow-set'))"
 open_q() { echo "eval [...__records.questions.values()].filter(q=>q.state==='open'&&q.prompt==='$1').length"; }

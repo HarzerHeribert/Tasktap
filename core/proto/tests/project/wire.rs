@@ -246,11 +246,14 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     example::<call::PictureReview>(
         Ref { id: id(22) },
-        Some(PlacedPicture {
-            at: part.into(),
-            picture: picture.clone(),
-            terminal: Some(id(4)),
-            proposal: Some(id(15)),
+        Some(PicturePanel {
+            shown: PlacedPicture {
+                at: part.into(),
+                picture: picture.clone(),
+                terminal: Some(id(4)),
+                proposal: Some(id(15)),
+            },
+            waiting: vec![id(15)],
         }),
         seen,
     );

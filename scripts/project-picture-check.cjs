@@ -404,6 +404,17 @@ async function main() {
     const pane = page.locator('.pane').filter({ has: page.locator(`.tab[data-id="${terminal}"]`) });
     await pane.getByRole('tab', { name: 'key.html' }).click();
     await page.getByText('A new picture in a narrow window.').first().waitFor();
+    const latest = page.locator('.picture-panel').filter({ hasText: 'A new picture in a narrow window.' });
+    await latest.getByRole('button', { name: 'Agree on this picture' }).click();
+    await latest.getByText('Agreed', { exact: true }).waitFor();
+    const panelId = await latest.getAttribute('data-preview');
+    const remaining = await rpc('picture.review', { id: panelId });
+    assert.ok(remaining.waiting.length > 0, 'Earlier posts still need their person');
+    await page.locator(`.tab[data-id="${terminal}"][title*="Picture waiting"]`).waitFor();
+    let revision = (await rpc('plan.read', { project_id: id })).rev;
+    for (const proposal of remaining.waiting) revision = (await rpc('plan.leave', { project_id: id, proposal, if_rev: revision })).rev;
+    await page.waitForFunction((t) => !document.querySelector(`.tab[data-id="${t}"]`)?.title.includes('Picture waiting'), terminal);
+    assert.deepEqual((await rpc('picture.review', { id: panelId })).waiting, []);
     assert.deepEqual(blocked, []);
     assert.equal(checked.filter((request) => request.includes('Conflicting caption names a circle.')).length, 1);
     console.log(

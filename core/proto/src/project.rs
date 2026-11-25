@@ -199,6 +199,15 @@ pub struct PlacedPicture {
     pub proposal: Option<ProposalId>,
 }
 
+/// “The picture panel”: show the latest picture and keep the session amber
+/// while any of its picture proposals still awaits the person.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PicturePanel {
+    pub shown: PlacedPicture,
+    pub waiting: Vec<ProposalId>,
+}
+
 /// “Packages, send-off and results”: the outcome is the element's text.
 /// Dependencies are package keys in this project.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

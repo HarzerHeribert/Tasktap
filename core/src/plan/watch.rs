@@ -280,6 +280,20 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
             }
         }
     }
+    if entry
+        .last
+        .as_ref()
+        .is_none_or(|(rev, _, _)| *rev != plan.rev)
+    {
+        let pending = plan.proposals.iter().map(|proposal| proposal.id).collect();
+        if let Err(error) = crate::effects::write(core, |tx| {
+            tx.settle_picture_marks(id, &pending)
+                .map_err(crate::effects::stored)
+        }) {
+            answer(core, id, Err(error));
+            return;
+        }
+    }
     if !changes.is_empty() {
         let batch = PlanChanges {
             project_id: id,

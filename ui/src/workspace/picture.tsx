@@ -411,9 +411,9 @@ export function PlacedPanel({ p, project }: { p: Preview; project: string }) {
   const reader = planFor(project);
   useEffect(() => reader.listen(), [reader]);
   const file = placedFile(project, p);
-  const placed = reviewPlacement(p);
+  const panel = reviewPlacement(p), placed = panel?.shown;
   const entry =
-    placed !== undefined &&
+    panel !== undefined &&
     entries(reader.page).find(
       (e) => e.picture.file === file && (!placed || (e.at === placed.at && (!e.proposal || e.proposal.id === placed.proposal))),
     );
@@ -431,7 +431,7 @@ export function PlacedPanel({ p, project }: { p: Preview; project: string }) {
             proposal={entry.proposal?.id ?? null}
             review
           />
-        ) : reader.page && placed !== undefined ? (
+        ) : reader.page && panel !== undefined ? (
           <p>This picture has no entry in the current plan.</p>
         ) : (
           <div class="plan-skeleton" />

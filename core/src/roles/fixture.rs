@@ -17,6 +17,8 @@
 //! | `script:PATH` | runs the steps the file at `PATH` in its working folder holds, one per line, before any that follow; without the file it prints `error:` and why, and exits with 1 |
 //! | `write:PATH:TEXT` | writes the text, `\n` in it a line break, to the file at `PATH` in its working folder, making its folders; prints `wrote:` and the path |
 //! | `event:KIND[:TEXT]` | reports the event, the text in the field its kind has; `\n` in it is a line break |
+//! | `plan-hook:JSON` | reports a tool or stop through the session hook and prints its answer |
+//! | `report:JSON` | submits a package report for this worker |
 //! | `ask:PROMPT` | asks through a hook that waits, and prints `answer:` and what it printed |
 //! | `wait` | reads a line of standard input and prints `read:` and the line |
 //! | `sleep:MS` | sleeps |
@@ -53,9 +55,25 @@ pub const REAL: &str = "TASKTAP_FIXTURE_AGENT";
 /// Set by a test: a shim takes pipes for a terminal a person types in.
 pub const TTY: &str = "TASKTAP_FIXTURE_TTY";
 
-const STEPS: [&str; 16] = [
-    "print", "event", "ask", "wait", "sleep", "nohup", "detach", "stall", "query", "write", "exit",
-    "keep", "script", "env", "emit", "raw",
+const STEPS: [&str; 18] = [
+    "print",
+    "event",
+    "ask",
+    "wait",
+    "sleep",
+    "nohup",
+    "detach",
+    "stall",
+    "query",
+    "write",
+    "exit",
+    "keep",
+    "script",
+    "env",
+    "emit",
+    "raw",
+    "plan-hook",
+    "report",
 ];
 /// What `query` asks: primary and secondary device attributes, the cursor
 /// position, and the foreground and background colors, one ended with ST
@@ -122,6 +140,29 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                 match made.and_then(|()| std::fs::write(path, text.replace("\\n", "\n"))) {
                     Ok(()) => println!("wrote:{}", path.display()),
                     Err(e) => println!("not written:{e}"),
+                }
+            }
+            "plan-hook" | "report" => {
+                use tasktap_proto::call;
+                let mut client = super::session("fixture-agent", vec![])
+                    .unwrap_or_else(|e| panic!("fixture session: {}", e.1));
+                if verb == "plan-hook" {
+                    let hook = serde_json::from_str(rest).expect("fixture hook");
+                    let answer = client
+                        .call::<call::SessionPlanHook>(&hook)
+                        .unwrap()
+                        .unwrap();
+                    println!(
+                        "hook answer:{}",
+                        answer.refuse.as_deref().unwrap_or("allowed")
+                    );
+                } else {
+                    let report = serde_json::from_str(rest).expect("fixture package report");
+                    client
+                        .call::<call::PackageReport>(&report)
+                        .unwrap()
+                        .unwrap();
+                    println!("report accepted");
                 }
             }
             "event" => {

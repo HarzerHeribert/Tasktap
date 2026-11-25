@@ -6,7 +6,8 @@ import type { PackageCheck, PackageFields, PlanElement, PlanPage } from '../../.
 import { uuid7 } from '../client.ts';
 import { agent, call, records } from '../page.ts';
 import { localChoice } from '../model-options.ts';
-import { AgreedPicture, ResultDetail, usePackageActivity } from './package-result.tsx';
+import { usePackageActivity } from './package-activity.ts';
+import { AgreedPicture, ResultDetail } from './package-result.tsx';
 import { write, newKey } from './plan-reader.ts';
 
 const labels = {
@@ -24,6 +25,16 @@ const fields = [
   ['pieces_to_reuse', 'Pieces to reuse'],
   ['depends_on', 'Depends on'],
 ] as const;
+
+export function PackageBriefFields({ value }: { value: PackageFields }) {
+  return <dl class="plan-fields">{fields.map(([key, label]) => {
+    const lines = value[key];
+    if (!lines.length && key === 'depends_on') return null;
+    return <div key={key}><dt>{label}</dt>
+      {lines.length ? lines.map((text, i) => <dd key={i}>{text}</dd>) : <dd>None</dd>}
+    </div>;
+  })}</dl>;
+}
 
 export function EditPackageFields({ value, change }: { value: PackageFields; change: (p: PackageFields) => void }) {
   return (
@@ -254,7 +265,7 @@ export function Packages({
             <div class={pic ? 'package-compare' : ''}>
               {row(current)}
               {pic && (
-                <AgreedPicture picture={pic} path={records.projects.get(page.project_id)?.folder + '/' + pic.file} />
+                <AgreedPicture project={page.project_id} at={agreed!.element.key} picture={pic} />
               )}
             </div>
           )}

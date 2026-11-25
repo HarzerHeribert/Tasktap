@@ -10,15 +10,15 @@ async function main() {
   const server = await serve(path.join(__dirname, '../ui/dist'));
   const browser = await chromium.launch();
   try {
-    for (const state of ['ready', 'returned']) {
+    for (const [state, format] of [['ready', 'svg'], ['returned', 'svg'], ['returned', 'html']]) {
       const records = scene('busy', { changes: true });
       const project = records.ids.projects.cuegrid;
       const thought = records.thoughts.find(t => t.workdir);
       const pagePlan = structuredClone(plan);
       pagePlan.project_id = project;
       pagePlan.items.find(i => i.element.key === returned.package).element.body.package.state = 'ready';
-      const picture = '/fixture/package-pictures/saved/clock.svg';
-      records.reads = { [picture]: { kind: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg" width="27" height="12"/>' } };
+      const picture = '/fixture/package-pictures/saved/clock.' + format;
+      records.reads = { [picture]: format === 'html' ? {kind: 'html', text: '<article>Agreed dial at send-off</article>'} : { kind: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg" width="27" height="12"/>' } };
       const result = { ...returned, thought_id: thought.id, project_id: project };
       const runs = state === 'ready' ? [] : [{ package: result.package, thought: thought.id, result: result.id, picture_path: picture, state }];
       const calls = [];
@@ -46,10 +46,14 @@ async function main() {
       } else {
         const report = detail.getByRole('region', { name: 'Package result' });
         for (const field of ['Built', 'Learned', 'Turned', 'Waits']) await report.getByText(field, { exact: true }).waitFor();
-        const img = report.getByRole('img', { name: result.agreed.sentence });
-        await img.waitFor();
-        await page.waitForFunction(() => document.querySelector('.package-picture img')?.naturalWidth === 27);
-        const [text, image] = await Promise.all([report.locator('dl').boundingBox(), img.boundingBox()]);
+        const visual = format === 'svg' ? report.getByRole('img', { name: result.agreed.sentence }) : report.locator('.package-picture iframe');
+        await visual.waitFor();
+        if (format === 'svg') await page.waitForFunction(() => document.querySelector('.package-picture img')?.naturalWidth === 27);
+        else {
+          assert.equal(await visual.getAttribute('sandbox'), '');
+          await report.frameLocator('.package-picture iframe').getByText('Agreed dial at send-off').waitFor();
+        }
+        const [text, image] = await Promise.all([report.locator('dl').boundingBox(), visual.boundingBox()]);
         assert.ok(image.x >= text.x + text.width - 1, `The agreed picture is beside the result: ${JSON.stringify({text,image})}`);
         await report.getByRole('button', { name: 'Keep', exact: true }).waitFor();
         await report.getByRole('button', { name: 'Open', exact: true }).click();

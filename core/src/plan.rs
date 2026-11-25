@@ -811,8 +811,8 @@ pub(crate) fn recover_package(
 
 pub(crate) fn keep_package(
     root: &Path,
-    baseline: &[PlanElement],
-    edits: &[PlanEdit],
+    worker: &Path,
+    changes: &crate::packages::PlanChangeset,
     journal: &Path,
     destination: &str,
     target: &str,
@@ -822,13 +822,13 @@ pub(crate) fn keep_package(
         let original = plan.docs.clone();
         let current = plan.elements();
         let mut touched = HashSet::new();
-        for edit in edits {
+        for edit in &changes.edits {
             let key = match edit {
                 PlanEdit::Write { element, .. } => &element.key,
                 PlanEdit::Remove { at } | PlanEdit::Picture { at, .. } => at,
             };
             let existing = current.iter().find(|e| e.key == *key);
-            let was = baseline.iter().find(|e| e.key == *key);
+            let was = changes.baseline.iter().find(|e| e.key == *key);
             if touched.insert(key) && existing != was {
                 let applied = match edit {
                     PlanEdit::Write {element,..} => existing == Some(element),
@@ -847,8 +847,12 @@ pub(crate) fn keep_package(
                 }
             }
         }
+        let part_exists = plan.blocks().any(|b| b.element.key == changes.part);
         let final_docs = std::mem::replace(&mut plan.docs, original);
         let mut writes = plan.replacements(&final_docs)?;
+        if part_exists {
+            writes.extend(crate::registry::keep_inherited(root, worker, changes)?);
+        }
         writes.retain(|w| w.before != w.after);
         let dir = plan.root.join(files::DIR);
         for w in &mut writes {

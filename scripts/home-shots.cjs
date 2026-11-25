@@ -24,7 +24,8 @@ async function main() {
     [second.id]: [{ key: question.key, title: question.name, kind: 'question', agent: null, question: null }],
   };
   records.homeNeeds = needs;
-  records.homeNumbers = { waiting_agents: 2, matched_results: 0, kept_results: 0, discarded_results: 0, usage: [
+  records.reads = { [first.folder + '/pictures/timer.svg']: {kind:'svg', text:'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12"/>'} };
+  records.homeNumbers = { waiting_agents: 2, matched_results: 1, kept_results: 1, discarded_results: 1, usage: [
     { agent: 'codex', plan: 'Weekly', used: 0, limit: 100, unit: 'percent', resets: Date.now() + 86400000 },
     { agent: 'claude', plan: 'Last request', used: 143, limit: null, unit: 'tokens', resets: null },
   ] };
@@ -35,7 +36,10 @@ async function main() {
     await page.screenshot({path: path.join(out, name + '-' + engine + '.png'), animations: 'disabled'});
   };
   try {
+    const build = records.thoughts.find(t => t.workdir);
+    const resultLine = 'The dial shows hours. Choose the minute hand.';
     const projectFixture = (name, args) => {
+      if (name === 'package.activity') return {runs:[{thought:build.id, result:'clock-result'}], checks:[{result:'clock-result', line:resultLine}], messages:[], choose_reviewer:false};
       if (name === 'plan.read' && args.since != null) return new Promise(() => {});
       if (name === 'plan.read') return { ...sample, proposals: [proposal], project_id: args.project_id };
       if (name === 'settings.project') return { plan_in_git: true, agents_md: true };
@@ -50,6 +54,7 @@ async function main() {
     const section = home.getByRole('region', {name:'Needs you', exact:true});
     const results = await section.locator('[data-thought]').count();
     assert.ok(results > 0);
+    await section.getByText(resultLine, {exact:true}).waitFor();
     const expected = qs.length + 2 + results;
     assert.equal(await section.locator('h3 > i:not(.st)').textContent(), String(expected));
     for (const q of qs) assert.ok((await section.innerText()).includes(q.prompt));
@@ -58,6 +63,8 @@ async function main() {
     assert.match(await home.locator('.home-usage').innerText(), /0 \/ 100%/);
     assert.match(await home.locator('.home-usage').innerText(), /143 tokens/);
     assert.equal(await home.getByRole('button', {name:/Agents waiting on you/}).locator('strong').textContent(), '2');
+    assert.equal(await home.getByText('Matched their picture').locator('..').locator('strong').textContent(), '1');
+    assert.deepEqual(await home.getByRole('button', {name:/Results kept/}).locator('strong').allTextContents(), ['1','1']);
     assert.match(await home.locator('.cap-to').innerText(), new RegExp(second.name));
     // A project visited in another window changes the default while Home stays mounted.
     const other = await open(browser, {label:'workspace', records, url:server.url, query:'?project=' + first.id, inContext:page.context()});
@@ -69,7 +76,7 @@ async function main() {
     await home.getByRole('region', {name:'Numbers'}).scrollIntoViewIfNeeded();
     await shot(page, 'home-numbers');
     await home.getByText(picture, {exact:true}).click();
-    await page.locator('[data-proposal="' + proposal.id + '"]').getByRole('button', {name:'Take'}).waitFor();
+    await page.locator('[data-proposal="' + proposal.id + '"]').getByRole('button', {name:'Agree on this picture'}).waitFor();
     await page.locator('.row.home').click();
     await home.getByText(question.name, {exact:true}).click();
     await page.locator('.project-page').getByText(question.name, {exact:true}).first().waitFor();

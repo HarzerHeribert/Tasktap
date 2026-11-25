@@ -2,6 +2,7 @@
 import type { Question, Thought } from '../../../core/proto/protocol.ts';
 import { homeFigures, needsCount, planNeeds, projectOfResult, questionProject, resultNeeds, usageValue } from '../home-data.ts';
 import './home.css';
+import { usePackageReturn } from './package-activity.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Capture, cap } from '../capture.tsx';
 import { Body, Peek, glance, unpeek, useSettle } from './card.tsx';
@@ -44,6 +45,13 @@ function NeedRow({ project, agent, text, action, choose, thought }: {
   </button>;
 }
 
+function ReturnedNeed({ thought, expanded, choose }: { thought: Thought; expanded: boolean; choose: () => void }) {
+  const { line } = usePackageReturn(thought);
+  return expanded ? <Row t={thought} kind="res" card summary={line ?? undefined} /> :
+    <NeedRow thought={thought.id} project={projectName(projectOfResult(thought))} agent={thought.agent}
+      text={line || title(thought)} action="Result" choose={choose} />;
+}
+
 /** A question: open, in full with its answers; or a row that opens it, the question where a thought's row has its
  *  title. Its seat is the agent that asks, in the attention colour. */
 function QuestionRow({ q, open: isOpen, choose }: { q: Question; open: boolean; choose: () => void }) {
@@ -70,7 +78,7 @@ function QuestionRow({ q, open: isOpen, choose }: { q: Question; open: boolean; 
  *  there is something to say, how it failed or the first line of the answer. Who works on it is in the mark's name. The
  *  row opens its terminal; a result not yet opened is a card (card.tsx) that says more and opens the same way. While the
  *  keyboard is on a row, or the pointer rests on it, a peek shows what its card would. */
-function Row({ t, kind, bg, card }: { t: Thought; kind: 'run' | 'res'; bg?: boolean; card?: boolean }) {
+function Row({ t, kind, bg, card, summary }: { summary?: string; t: Thought; kind: 'run' | 'res'; bg?: boolean; card?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useSettle(ref, !!card);
   const s = t.session_id ? records.sessions.get(t.session_id) : undefined;
@@ -124,7 +132,7 @@ function Row({ t, kind, bg, card }: { t: Thought; kind: 'run' | 'res'; bg?: bool
       }}>
       {card ? (
         <>
-          <Body t={t} kind={kind} />
+          <Body t={t} kind={kind} summary={summary} />
           <div class="hr-a">
             <button type="button" class="btn pri" onClick={go}>{t.session_id && s ? 'Open' : 'Mark read'}</button>
             {failed && <button type="button" class="btn" onClick={retry}>Try again</button>}
@@ -244,9 +252,8 @@ export function Home() {
               choose={() => { ui.homeQuestion = q.id; page.focus = `[data-question="${q.id}"]`; redraw(); }} />)}
               {plans.map(({ project, row }) => <NeedRow key={project + row.key} project={projectName(project)}
                 agent={row.agent} text={row.title} action={row.kind === 'question' ? 'Answer' : 'Look'} choose={() => reviewNeed(project, row.key)} />)}
-              {results.map(t => t.id === openResult ? <Row key={t.id} t={t} kind="res" card /> :
-                <NeedRow key={t.id} thought={t.id} project={projectName(projectOfResult(t))} agent={t.agent}
-                  text={title(t)} action="Result" choose={() => { setOpenResult(t.id); page.focus = `[data-thought="${t.id}"]`; redraw(); }} />)}
+              {results.map(t => <ReturnedNeed key={t.id} thought={t} expanded={t.id === openResult}
+                  choose={() => { setOpenResult(t.id); page.focus = `[data-thought="${t.id}"]`; redraw(); }} />)}
             </div>
           </section>
           <section class="hsec" aria-label="Projects"><h3><span>Projects</span><i>{folders.length}</i></h3>

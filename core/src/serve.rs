@@ -130,7 +130,7 @@ impl Core {
                         .chain(&rows.del)
                     {
                         self.plan_runs.forget(*id);
-                        self.registry.forget(*id);
+                        self.registry.end_turn(*id);
                     }
                 }
             }

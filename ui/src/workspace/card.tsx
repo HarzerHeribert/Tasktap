@@ -62,9 +62,9 @@ function says(t: Thought, kind: 'run' | 'res') {
 }
 
 /** The content of a card and of a peek. */
-export function Body({ t, kind }: { t: Thought; kind: 'run' | 'res' }) {
+export function Body({ t, kind, summary }: { summary?: string; t: Thought; kind: 'run' | 'res' }) {
   const s = records.sessions.get(t.session_id ?? ''), agent = s?.agent ?? t.agent;
-  const a = says(t, kind), w = t.workdir;
+  const a = summary ? { text: summary, md: false, fail: false } : says(t, kind), w = t.workdir;
   return (
     <div class="cd">
       <p class="cd-t"><Clamp key={t.text} text={t.text.trim()} n={3} /></p>

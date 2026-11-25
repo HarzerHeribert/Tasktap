@@ -65,7 +65,7 @@ pub(crate) fn observe(
     }
     let completed = matches!(hook, PlanHook::Wrote { .. });
     let failed_write = matches!(hook, PlanHook::Wrote { failed: true, .. });
-    let mut book = Book::load(root)?;
+    let book = Book::load(root)?;
     let mut state = core.registry.runs.remove(&s.id).unwrap_or_default();
     state.source.clone_from(&src);
     let outcome = (|| {
@@ -94,18 +94,25 @@ pub(crate) fn observe(
                     tx.record_code(p.id, key, hash, &src.to_string_lossy(), s.id)
                         .map_err(effects::stored)?;
                 }
+                if let Some(id) = s.thought_id
+                    && let Some(mut job) = tx.package_job(id).map_err(effects::stored)?
+                {
+                    let count = job.inherited.len();
+                    for (_, _, code, before) in &changes {
+                        if before == MISSING
+                            && matches!(code, CodePiece::File { .. })
+                            && book.owner(code).is_none()
+                            && inventory::source_file(&src, path_of(code))
+                        {
+                            job.inherited.insert(path_of(code).to_owned());
+                        }
+                    }
+                    if job.inherited.len() != count {
+                        tx.update_package_job(id, &job).map_err(effects::stored)?;
+                    }
+                }
                 Ok(())
             })?;
-            if let Some(package) = core.registry.packages.get(&s.id) {
-                let fresh = changes
-                    .iter()
-                    .filter(|(_, _, code, before)| before == MISSING && book.owner(code).is_none())
-                    .map(|(_, _, code, _)| code.clone())
-                    .collect::<Vec<_>>();
-                if !fresh.is_empty() {
-                    book = inherit(root, &src, package, &fresh)?;
-                }
-            }
             for (key, after, code, before) in changes {
                 // Another session may already be poised to edit the same file.
                 // Its pending write now starts from the bytes this run produced.
@@ -148,6 +155,13 @@ pub(crate) fn observe(
             return Ok(None);
         }
         let parts = plan::Plan::load(root)?.elements();
+        let inherited = match s.thought_id {
+            Some(id) => effects::read(core, |tx| tx.package_job(id))?
+                .filter(|j| parts.iter().any(|e| e.key == j.part()))
+                .map(|j| j.inherited)
+                .unwrap_or_default(),
+            None => Default::default(),
+        };
         let candidates = state
             .changed
             .values()
@@ -166,6 +180,7 @@ pub(crate) fn observe(
                 !book
                     .owner(c)
                     .is_some_and(|b| parts.iter().any(|e| e.key == b.at))
+                    && !inherited.contains(path_of(c))
                     && !ignored.contains(path_of(c))
                     && inventory::source_file(&src, path_of(c))
                     && src.join(path_of(c)).is_file()
@@ -195,26 +210,6 @@ pub(crate) fn observe(
     outcome
 }
 
-// All new files from a package share a lock and one portable update. The
-// existing owner is checked again inside the lock in case another worker mapped it.
-fn inherit(root: &Path, source: &Path, package: &str, fresh: &[CodePiece]) -> Result<Book, Error> {
-    plan::locked(root, |p| {
-        let mut book = Book::load(root)?;
-        let elements = p.elements();
-        if let Some(ElementBody::Package { part, .. }) =
-            elements.iter().find(|e| e.key == package).map(|e| &e.body)
-        {
-            for code in fresh {
-                if book.owner(code).is_none() && inventory::source_file(source, path_of(code)) {
-                    book.assign(root, source, code.clone(), part.clone())?;
-                }
-            }
-            book.write(root)?;
-        }
-        Ok(book)
-    })
-}
-
 pub(crate) fn suggest(cx: &mut Cx, _: Empty) -> Option<Control> {
     let s = match crate::plan_runs::session(cx) {
         Ok(s) => s,
@@ -237,57 +232,4 @@ pub(crate) fn suggest(cx: &mut Cx, _: Empty) -> Option<Control> {
             pieces,
         },
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn worker_inherits_only_unowned_new_files_from_its_package() {
-        let tmp = std::env::temp_dir().join(format!(
-            "tasktap-registry-worker-{}",
-            ProposalId::mint().uuid()
-        ));
-        let root = tmp.join("main");
-        let source = tmp.join("worker");
-        fs::create_dir_all(root.join(".tasktap/project/packages")).unwrap();
-        fs::create_dir_all(&source).unwrap();
-        fs::write(
-            root.join(".tasktap/project/parts.md"),
-            include_str!("../../../.tasktap/project/parts.md"),
-        )
-        .unwrap();
-        fs::write(
-            root.join(".tasktap/project/packages/the-contract.md"),
-            include_str!("../../../.tasktap/project/packages/the-contract.md"),
-        )
-        .unwrap();
-        fs::write(source.join("new.rs"), "fn worker() {}").unwrap();
-        fs::write(source.join("window.rs"), "fn window() {}").unwrap();
-        assign(&root, &source, file("window.rs"), "Workspace window").unwrap();
-        let book = inherit(
-            &root,
-            &source,
-            "package/the-contract",
-            &[file("new.rs"), file("window.rs")],
-        )
-        .unwrap();
-        assert_eq!(book.owner(&file("new.rs")).unwrap().at, "part/core");
-        assert_eq!(
-            book.owner(&file("window.rs")).unwrap().at,
-            "part/workspace-window"
-        );
-        assert!(!root.join("new.rs").exists());
-        assert!(snapshot(&root, &Credits::new()).unwrap().is_empty());
-        let session = SessionId::mint();
-        let code = file("new.rs");
-        let credits = Credits::from([(
-            (piece_key(&code), book.stamp(&source, &code).unwrap()),
-            session,
-        )]);
-        fs::copy(source.join("new.rs"), root.join("new.rs")).unwrap();
-        assert!(snapshot(&root, &credits).unwrap().iter().any(|row|
-            row.code == code && matches!(&row.ownership, CodeOwnership::WithPart { at, last_session:Some(s), .. } if at == "part/core" && *s == session)));
-        fs::remove_dir_all(tmp).unwrap();
-    }
 }

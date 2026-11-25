@@ -67,7 +67,7 @@ function pointsOf(svg: string): Point[] {
     throw new Error('The numbered points in this drawing could not be read.');
   return points;
 }
-function useAsset(project: string, picture: PlanPicture, rev?: number) {
+function useAsset(project: string, picture: PlanPicture, rev?: number, snapshot?: string) {
   const [readyAt, ready] = useState<number>(),
     [asset, set] = useState<Asset>(),
     [error, say] = useState('');
@@ -75,7 +75,7 @@ function useAsset(project: string, picture: PlanPicture, rev?: number) {
   useEffect(() => {
     let live = true;
     const read = async () => {
-      const path = assetPath(project, picture.file),
+      const path = snapshot ?? assetPath(project, picture.file),
         ext = filename(path).split('.').pop()?.toLowerCase();
       if (previous.current.path !== path) {
         set(undefined);
@@ -139,7 +139,7 @@ function useAsset(project: string, picture: PlanPicture, rev?: number) {
     return () => {
       live = false;
     };
-  }, [project, picture.file, rev]);
+  }, [project, picture.file, rev, snapshot]);
   useEffect(
     () => () => {
       if (previous.current.url?.startsWith('blob:')) URL.revokeObjectURL(previous.current.url);
@@ -187,28 +187,34 @@ function Transcript({ text }: { text: string }) {
   );
 }
 
+export function Pictures({ pictures, project, at, rev, review, proposal }: { pictures: PlanPicture[]; project: string; at: string; rev: number; review?: boolean; proposal?: string }) {
+  return <>{pictures.map(p => <Picture key={p.file} project={project} at={at} rev={rev} picture={p} review={review} proposal={proposal}/>)}</>;
+}
+
 export function Picture({
   project,
   at,
   picture,
   rev,
   review = false,
+  snapshot,
   proposal,
 }: {
   project: string;
   at: string;
   picture: PlanPicture;
   rev?: number;
+  snapshot?: string;
   review?: boolean;
   proposal?: string | null;
 }) {
-  const { asset, error, readyAt } = useAsset(project, picture, rev);
+  const { asset, error, readyAt } = useAsset(project, picture, rev, snapshot);
   const [failure, say] = useState(''),
     [busy, wait] = useState(false),
     [typed, type] = useState<Record<number, string>>({});
   const [scratch, toggle] = useState(false);
   const page = planFor(project).page,
-    mark = pictureMark(project, at, picture);
+    mark = !snapshot && pictureMark(project, at, picture);
   const owner = page?.items.find((i) => i.element.key === at);
   const pending = page?.proposals.find(
     (p) =>

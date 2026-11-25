@@ -333,6 +333,42 @@ impl Book {
     }
 }
 
+/// Prepare new package ownership under the same plan lock and Keep receipt as its other edits.
+pub(crate) fn keep_inherited(
+    root: &Path,
+    source: &Path,
+    changes: &crate::packages::PlanChangeset,
+) -> Result<Option<plan::files::Replacement>, Error> {
+    if changes.inherited.is_empty() {
+        return Ok(None);
+    }
+    let path = plan::files::path(root, FILE)?;
+    let before = plan::files::optional(&path)?;
+    let mut book = Book::load(root)?;
+    let original = book.bindings.len();
+    for name in &changes.inherited {
+        let code = file(name);
+        if book.owner(&code).is_none()
+            && source.join(name).is_file()
+            && !inventory::ignored(source, name)
+        {
+            book.assign(source, source, code, changes.part.clone())?;
+        }
+    }
+    if book.bindings.len() == original {
+        return Ok(None);
+    }
+    let after = Some(format!(
+        "{}\n",
+        serde_json::to_string_pretty(&book).map_err(failed)?
+    ));
+    Ok(Some(plan::files::Replacement {
+        path,
+        before,
+        after,
+    }))
+}
+
 // Take and Agree include this replacement in the plan writer's rollback group.
 pub(crate) fn seal(
     root: &Path,
@@ -482,20 +518,11 @@ pub(crate) struct Registry {
     pages: HashMap<ProjectId, (String, Vec<RegistryEntry>)>,
     runs: HashMap<SessionId, runs::Writes>,
     watches: HashMap<ProjectId, watch::Changes>,
-    // Package 6 sets the package key when sending off its worker.
-    packages: HashMap<SessionId, String>,
 }
+
 impl Registry {
     pub(crate) fn end_turn(&mut self, id: SessionId) {
         self.runs.remove(&id);
-    }
-    pub fn forget(&mut self, id: SessionId) {
-        self.runs.remove(&id);
-        self.packages.remove(&id);
-    }
-    #[allow(dead_code)]
-    pub(crate) fn sent_off(&mut self, id: SessionId, package: String) {
-        self.packages.insert(id, package);
     }
     fn page(&self, id: ProjectId, version: &str, start: usize) -> Result<RegistryPage, Error> {
         let (_, all) = self

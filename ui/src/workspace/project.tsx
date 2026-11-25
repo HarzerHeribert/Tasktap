@@ -7,8 +7,9 @@ import { agentName, call, records, redraw } from '../page.ts';
 import { Look } from './look.tsx';
 import { Glyph } from '../ui.tsx';
 import { Ask } from '../question.tsx';
-import { EditPackageFields } from './packages.tsx';
-import { PackageFields, parentOf, Part, Pictures } from './part.tsx';
+import { EditPackageFields, PackageBriefFields } from './packages.tsx';
+import { Pictures } from './picture.tsx';
+import { parentOf, Part } from './part.tsx';
 import { editKey, newKey, planFor, write } from './plan-reader.ts';
 import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
 import './project.css';
@@ -127,7 +128,7 @@ export function ProjectPage({ project }: { project: string }) {
       {(current || !!part || look) && <>
         {!partHeading && e.body.kind !== 'purpose' && e.body.kind !== 'package' && e.text !== e.name && <p>{e.text}</p>}
         {e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
-        {e.body.kind === 'package' && <><h2>Outcome</h2><p>{e.text}</p><PackageFields body={e.body} /></>}
+        {e.body.kind === 'package' && <><h2>Outcome</h2><p>{e.text}</p><PackageBriefFields value={e.body.package} /></>}
         {!(look && e.body.kind === 'look') && <Pictures project={project} at={e.key} rev={page!.rev} pictures={e.pictures} />}
         {e.body.kind === 'question' && !pinned && <div class="plan-actions">{e.body.answers.map((answer) =>
           <button type="button" class="btn" key={answer} onClick={() => save({ power: 'Decide', original: e, name: e.name, text: answer, fresh: false, rev: page!.rev })}>{answer}</button>)}</div>}
@@ -173,7 +174,7 @@ export function ProjectPage({ project }: { project: string }) {
       <button class="btn" onClick={() => { reader.review = undefined; back(); redraw(); }}>‹ Project</button>
       {page.proposals.filter(p => p.id === reader.review).map(proposal)}
       {get(reader.review) && row(get(reader.review)!)}
-        </> : part ? <Part key={part.key} part={part} page={page} registry={registry} back={back} row={row} proposal={proposal} add={add} /> : look ? <>
+    </> : part ? <Part key={part.key} part={part} page={page} registry={registry} back={back} row={row} proposal={proposal} add={add} /> : look ? <>
       <button type="button" class="btn" onClick={back}>‹ Project</button><h1>Look</h1><Look project={project} page={page} looks={looks} expanded row={row}/>{add({ kind: 'look', at: null, tokens: null })}
     </> : <>
       <Group name="Purpose">{of('purpose').map(row)}{!of('purpose').length && add({ kind: 'purpose' })}{proposals('purpose').map(proposal)}</Group>

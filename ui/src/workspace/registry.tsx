@@ -1,7 +1,8 @@
 // “The code registry”. The page watches local changes. Only opening the project or
 // choosing a helper action asks a model. A suggestion always waits for a choice.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { CodeExcerpt, CodePiece, PlanElement, PlanPage, RegistryEntry, RegistryPage } from '../../../core/proto/protocol.ts';
+import type { CodeExcerpt, CodePiece, PlanElement, PlanPage, RegistryEntry } from '../../../core/proto/protocol.ts';
+import { readRegistry } from './registry-data.ts';
 import { uuid7 } from '../client.ts';
 import { agentName, call, pref, records, runs, serves } from '../page.ts';
 import { localChoice } from '../model-options.ts';
@@ -32,14 +33,8 @@ export function useRegistry(project: string, ready: boolean) {
     setEntries([]); setHints(new Map()); setError('');
     if (!ready || !serves('registry.map')) return;
     const load = async () => {
-      const rows: RegistryEntry[] = [];
-      let cursor: string | null = null;
-      do {
-        const result: RegistryPage = await call('registry.read', { project_id: project, cursor });
-        if (!current) return;
-        rows.push(...result.entries);
-        cursor = result.next;
-      } while (cursor);
+      const rows = await readRegistry(project, () => current);
+      if (!rows) return;
       setEntries(rows);
       if (asked.current === project) return;
       asked.current = project;

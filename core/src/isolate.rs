@@ -637,7 +637,7 @@ impl Git {
                 self.advance(repo, to, &head, &target, &by_hand)
             }
         };
-        if let Some((baseline, edits)) = plan {
+        if let Some(changes) = plan {
             // The changing plan belongs to the checked-out project branch.
             if self.line(repo, &["symbolic-ref", "HEAD"])? != destination {
                 return Err(format!(
@@ -658,8 +658,8 @@ impl Git {
             }
             crate::plan::keep_package(
                 repo,
-                baseline,
-                edits,
+                &own.path,
+                changes,
                 &self.journal(&own),
                 &destination,
                 &target,

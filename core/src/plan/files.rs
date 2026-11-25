@@ -49,7 +49,7 @@ pub(super) fn document(root: &Path, file: &str) -> Result<Option<String>, Error>
     optional(&path(root, &format!("{DIR}/{file}"))?)
 }
 
-pub(super) fn optional(path: &Path) -> Result<Option<String>, Error> {
+pub(crate) fn optional(path: &Path) -> Result<Option<String>, Error> {
     match fs::metadata(path) {
         Ok(m) if !m.is_file() => Err(read_err(format!("{} is not a file", path.display()))),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),

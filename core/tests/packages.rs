@@ -110,6 +110,15 @@ fn request(project_id: ProjectId, key: &str) -> BuildPackage {
     }
 }
 fn returned(scene: &mut Scene, id: ThoughtId) -> (PathBuf, PackageResult) {
+    return_worker(scene, id, "Clock face", None)
+}
+
+fn return_worker(
+    scene: &mut Scene,
+    id: ThoughtId,
+    name: &str,
+    new_file: Option<&str>,
+) -> (PathBuf, PackageResult) {
     scene.w.until("the package worker gets a terminal", |m| {
         m.thought(id)
             .session_id
@@ -119,11 +128,43 @@ fn returned(scene: &mut Scene, id: ThoughtId) -> (PathBuf, PackageResult) {
     let t = scene.w.model.thought(id).clone();
     let copy = PathBuf::from(t.workdir.unwrap().path);
     let s = scene.w.model.session(t.session_id.unwrap());
-    assert_eq!(s.name.as_deref(), Some("Clock face"));
+    assert_eq!(s.name.as_deref(), Some(name));
     let mut screen = Screen::open(&scene.core, s.terminal_id.unwrap());
     screen.until("fixture-agent --hook");
     screen.line("event:ready");
     screen.line("event:turn_started");
+    if let Some(file) = new_file {
+        screen.line(&format!(
+            "plan-hook:{}",
+            serde_json::to_string(&PlanHook::Tool {
+                cwd: None,
+                writes: vec![file.into()]
+            })
+            .unwrap()
+        ));
+        screen.until("hook answer:allowed");
+        screen.line(&format!("write:{file}:fn show_hours() {{}}"));
+        screen.until(&format!("wrote:{file}"));
+        screen.line(&format!(
+            "plan-hook:{}",
+            serde_json::to_string(&PlanHook::Stop).unwrap()
+        ));
+        let report = BuildReport {
+            built: vec!["Hours appear.".into()],
+            turned: vec![ResultTurn {
+                text: "The dial uses 24 hours.".into(),
+                undo: None,
+            }],
+            matches_picture: Some(name == "Clock face"),
+            ..Default::default()
+        };
+        screen.line(&format!(
+            "report:{}",
+            serde_json::to_string(&report).unwrap()
+        ));
+        screen.until("report accepted");
+        assert_eq!(screen.text().matches("hook answer:allowed").count(), 2);
+    }
     screen.line("write:clock.rs:Built");
     screen.line("write:target/product:temporary");
     screen.line("event:turn_finished:## Built\\nHours appear.\\n## Learned\\nThe clock is local.\\n## Turned\\nThe dial uses 24 hours.");
@@ -170,7 +211,9 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
             .code,
         Code::Conflict
     );
-    let (copy, r) = returned(&mut s, id);
+    let (copy, r) = return_worker(&mut s, id, "Clock face", Some("hours.rs"));
+    assert!(!root.join("hours.rs").exists());
+    assert!(!root.join(".tasktap/project/code.json").exists());
     assert_ne!(copy, root);
     assert_eq!(
         fs::read_to_string(root.join("clock.rs")).unwrap(),
@@ -216,7 +259,49 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
     );
     assert!(!copy.exists());
     assert!(!root.join("target").exists());
-    s.w.ok::<call::PackageBuild>(&blocked);
+    let session = s.w.model.thought(id).session_id.unwrap();
+    let registry = s.w.ok::<call::RegistryRead>(&ReadRegistry {
+        project_id: s.project,
+        cursor: None,
+    });
+    assert!(registry.entries.iter().any(|row| matches!(&row.code, CodePiece::File {path} if path == "hours.rs")
+        && matches!(&row.ownership, CodeOwnership::WithPart {at, last_session:Some(writer), ..} if at == "part/clock" && *writer == session)));
+    let second = s.w.ok::<call::PackageBuild>(&blocked);
+    let (copy, _) = return_worker(&mut s, second, "Clock alarm", Some("alarm.rs"));
+    s.w.ok::<call::ThoughtSettle>(&Settle {
+        id: second,
+        attempt: AttemptId::mint(),
+        keep: false,
+    });
+    assert!(!copy.exists());
+    assert!(!root.join("alarm.rs").exists());
+    assert!(
+        !fs::read_to_string(root.join(".tasktap/project/code.json"))
+            .unwrap()
+            .contains("alarm.rs")
+    );
+    let counts = s.w.ok::<call::HomeNumbers>(&Empty {});
+    assert_eq!(
+        (
+            counts.matched_results,
+            counts.kept_results,
+            counts.discarded_results
+        ),
+        (1, 1, 1)
+    );
+    s.w.ok::<call::ProjectClose>(&CloseProject {
+        id: s.project,
+        stop: true,
+    });
+    let closed = s.w.ok::<call::HomeNumbers>(&Empty {});
+    assert_eq!(
+        (
+            closed.matched_results,
+            closed.kept_results,
+            closed.discarded_results
+        ),
+        (0, 0, 0)
+    );
 }
 
 #[test]

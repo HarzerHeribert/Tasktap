@@ -5,7 +5,7 @@ import type { Thought } from '../../../core/proto/protocol.ts';
 import { homeFigures, needsCount, planNeeds, projectOfResult, questionProject, resultNeeds } from '../home-data.ts';
 import { useEffect, useState } from 'preact/hooks';
 import { Capture } from '../capture.tsx';
-import { usePackageActivity } from '../workspace/package-result.tsx';
+import { usePackageReturn } from '../workspace/package-activity.ts';
 import { plain } from '../workspace/markdown.ts';
 import { talk } from '../speech/record.ts';
 import { lost, next, pending, running, settle, settling, Status, Told } from '../changes.tsx';
@@ -49,8 +49,7 @@ function Row({ t }: { t: Thought }) {
 /** A result: the thought, its summary, its changes, and what can be done with it. */
 function Result({ t }: { t: Thought }) {
   const [asking, ask] = useState<'' | 'keep' | 'discard'>('');
-  const activity = usePackageActivity(t.project_id ?? '');
-  const packageRun = activity.data?.runs.find(run => run.thought === t.id);
+  const { run: packageRun, line: packageLine } = usePackageReturn(t);
   const r = resultOf(t);
   const changes = pending(t) ? t : null;
   const s = settling.get(t.id);
@@ -76,7 +75,6 @@ function Result({ t }: { t: Thought }) {
     e.preventDefault();
     e.stopPropagation();
   };
-  const packageLine = packageRun?.result && activity.data?.checks.find(c => c.result === packageRun.result)?.line;
   return (
     <section class="result" tabIndex={-1} data-result={t.id} data-keys onKeyDown={keys}>
       <p class="ctx">{t.status === 'failed' ? 'Failed' : unheard(t) ? 'Ended' : 'Result'}</p>

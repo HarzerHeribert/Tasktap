@@ -22,7 +22,18 @@ pub(crate) struct Job {
     report: Option<BuildReport>,
     #[serde(default)]
     undone: Vec<ResultTurn>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub inherited: std::collections::BTreeSet<String>,
 }
+impl Job {
+    pub(crate) fn part(&self) -> &str {
+        match &self.element.body {
+            ElementBody::Package { part, .. } => part,
+            _ => unreachable!("a build is launched from a package"),
+        }
+    }
+}
+
 fn invalid(text: impl Into<String>) -> Error {
     Error::new(Code::Invalid, text)
 }
@@ -212,6 +223,7 @@ fn launch(core: &mut Core, a: BuildPackage, source: Source) -> Result<ThoughtId,
         agreed,
         report: None,
         undone: vec![],
+        inherited: Default::default(),
         build: a,
     };
     calls::capture_job(core, capture, Some(&job))?;
@@ -412,6 +424,8 @@ fn push(r: &mut BuildReport, section: &str, line: &str) {
     }
 }
 
+pub(crate) const PICTURE_DIFFERENCE: &str = "The result differs from what you showed:";
+
 pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageResult>> {
     let Some(turn) = tx.turn_result(id)? else {
         return Ok(None);
@@ -430,20 +444,14 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
             sections(&body)
         }
     });
-    if let Some(line) = body
-        .lines()
-        .find(|l| l.starts_with("The result differs from what you showed:"))
-    {
+    if let Some(line) = body.lines().find(|l| l.starts_with(PICTURE_DIFFERENCE)) {
         r.matches_picture = Some(false);
         if !r.waits.iter().any(|s| s == line) {
             r.waits.push(line.to_owned())
         }
     }
     let mut changes = r.plan_changes;
-    let at = match &job.element.body {
-        ElementBody::Package { part, .. } => part.clone(),
-        _ => unreachable!(),
-    };
+    let at = job.part().to_owned();
     for (i, turn) in r
         .turned
         .iter_mut()
@@ -544,7 +552,12 @@ pub(crate) fn undo(cx: &mut Cx, a: UndoPackageTurn) -> Result<(), Error> {
         tx.update_thought(&t).map_err(effects::stored)
     })
 }
-pub(crate) type PlanChangeset = (Vec<PlanElement>, Vec<PlanEdit>);
+pub(crate) struct PlanChangeset {
+    pub baseline: Vec<PlanElement>,
+    pub edits: Vec<PlanEdit>,
+    pub part: String,
+    pub inherited: std::collections::BTreeSet<String>,
+}
 pub(crate) fn settlement(tx: &Tx, id: ThoughtId) -> store::Result<Option<PlanChangeset>> {
     let Some(job) = tx.package_job(id)? else {
         return Ok(None);
@@ -553,10 +566,12 @@ pub(crate) fn settlement(tx: &Tx, id: ThoughtId) -> store::Result<Option<PlanCha
         .package_result_id(id)?
         .and_then(|r| returned(tx, r).transpose())
         .transpose()?;
-    Ok(Some((
-        job.baseline,
-        result.ok_or(store::Error::NotFound)?.plan_changes,
-    )))
+    Ok(Some(PlanChangeset {
+        part: job.part().to_owned(),
+        inherited: job.inherited,
+        baseline: job.baseline,
+        edits: result.ok_or(store::Error::NotFound)?.plan_changes,
+    }))
 }
 
 /// A store change can re-publish an old result when its thought changes.

@@ -2,108 +2,21 @@
 // after the live plan changes. Read the snapshot through the core's file stream.
 import { useEffect, useState } from 'preact/hooks';
 import {
-  MAX_CREDIT,
-  type PackageActivity,
   type PackageResult,
   type PackageRun,
   type PlanPicture,
 } from '../../../core/proto/protocol.ts';
-import { type Stream } from '../client.ts';
-import { call, client, fail, records, serves } from '../page.ts';
+import { Picture } from './picture.tsx';
+import { call, fail, records } from '../page.ts';
 import { pending, running, settle, settling } from '../changes.tsx';
 import { editKey, planFor } from './plan-reader.ts';
 
-export function usePackageActivity(project: string) {
-  const [data, setData] = useState<PackageActivity>();
-  const [error, setError] = useState('');
-  const stamp = [
-    records.projects.get(project)?.rev,
-    ...[...records.thoughts.values()].filter((t) => t.project_id === project).map((t) => t.rev),
-    ...[...records.sessions.values()].filter((s) => s.project_id === project).map((s) => s.rev),
-  ].join(',');
-  useEffect(() => {
-    let active = true;
-    if (project && serves('package.activity'))
-      void call('package.activity', project).then(
-        (next) => {
-          if (active) {
-            setData(next);
-            setError('');
-          }
-        },
-        (e) => {
-          if (active) setError(String(e));
-        },
-      );
-    return () => {
-      active = false;
-    };
-  }, [project, stamp]);
-  return { data, error };
-}
-
-export function AgreedPicture({ picture, path }: { picture: PlanPicture; path: string }) {
-  const [url, show] = useState('');
-  const [error, say] = useState('');
-  useEffect(() => {
-    let active = true,
-      blob = '',
-      stream: Stream | null = null;
-    const chunks: BlobPart[] = [];
-    show('');
-    say('');
-    // Other formats use package 5's named tile at this seam.
-    if (/\.(svg|png|jpe?g|webp|gif)$/i.test(path))
-      void (async () => {
-        let finish = () => {};
-        const ended = new Promise<void>((done) => {
-          finish = done;
-        });
-        const read = await client.read(
-          { path, credit: MAX_CREDIT },
-          {
-            ondata(this: Stream, bytes: Uint8Array) {
-              chunks.push(new Uint8Array(bytes).buffer);
-              this.consumed(bytes.length);
-            },
-            onclose: () => finish(),
-          },
-        );
-        stream = read.stream;
-        if (!active) {
-          stream?.close();
-          return;
-        }
-        if (!stream) return;
-        await ended;
-        if (!active) return;
-        const mime = {
-          svg: 'image/svg+xml',
-          png: 'image/png',
-          jpeg: 'image/jpeg',
-          webp: 'image/webp',
-          gif: 'image/gif',
-        }[read.file.kind as 'svg' | 'png' | 'jpeg' | 'webp' | 'gif'];
-        if (mime) {
-          blob = URL.createObjectURL(new Blob(chunks, { type: mime }));
-          show(blob);
-        }
-      })().catch((e) => {
-        if (active) say(String(e));
-      });
-    return () => {
-      active = false;
-      stream?.close();
-      if (blob) URL.revokeObjectURL(blob);
-    };
-  }, [path]);
+export function AgreedPicture({ picture, project, at, path }: { picture: PlanPicture; project: string; at: string; path?: string }) {
   return (
-    <figure class="package-picture">
+    <section class="package-picture">
       <h2>Agreed picture</h2>
-      {url ? <img src={url} alt={picture.sentence} /> : <b>{picture.file.split('/').at(-1)}</b>}
-      <figcaption>{picture.sentence}</figcaption>
-      {error && <p role="alert">{error}</p>}
-    </figure>
+      <Picture project={project} at={at} picture={picture} snapshot={path} />
+    </section>
   );
 }
 
@@ -187,7 +100,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
             </div>
           ))}
         </dl>
-        {result.agreed && run.picture_path && <AgreedPicture picture={result.agreed} path={run.picture_path} />}
+        {result.agreed && run.picture_path && <AgreedPicture project={project} at={result.package} picture={result.agreed} path={run.picture_path} />}
       </div>
       {result.matches_picture !== null && (
         <p>

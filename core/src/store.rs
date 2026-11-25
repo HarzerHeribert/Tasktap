@@ -1024,6 +1024,26 @@ impl<'s> Tx<'s> {
         rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
     }
 
+    /// Each package counts once, with the same returned turn and picture comparison as its result.
+    pub(crate) fn package_totals(&self) -> Result<(u32, u32, u32)> {
+        let sql = format!(
+            "SELECT count(*) FILTER (WHERE j.data->>'agreed' IS NOT NULL
+                     AND j.data->>'$.report.matches_picture' = 1
+                     AND instr(char(10) || r.body, char(10) || ?1) = 0),
+                    count(*) FILTER (WHERE t.data->>'$.workdir.changes' = 'kept'),
+                    count(*) FILTER (WHERE t.data->>'$.workdir.changes' = 'discarded')
+             FROM package_runs j JOIN thoughts t ON t.id=j.thought
+             JOIN projects p ON p.id=j.project AND p.data->>'open'
+             JOIN results r ON r.id=(SELECT id FROM results WHERE thought_id=j.thought {PACKAGE_RESULT_ORDER})"
+        );
+        Ok(self
+            .db
+            .prepare_cached(&sql)?
+            .query_row([crate::packages::PICTURE_DIFFERENCE], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })?)
+    }
+
     /// Several unanswered questions from one agent still wait on one session (“Home”).
     pub fn waiting_agents(&self) -> Result<u32> {
         Ok(self.db.query_row(
@@ -2095,6 +2115,8 @@ CREATE TABLE seeds (
 const SCHEMA_V6: &str = "CREATE TABLE plan_options (project TEXT PRIMARY KEY, in_git INTEGER NOT NULL, agents_md INTEGER NOT NULL) STRICT;";
 
 // “The project's folder”: work records and messages belong to this machine.
+const PACKAGE_RESULT_ORDER: &str = "ORDER BY (data->>'kind'='answer') DESC,rev DESC LIMIT 1";
+
 const SCHEMA_PACKAGES: &str = "
 CREATE TABLE package_runs (
     thought TEXT PRIMARY KEY, project TEXT NOT NULL, package TEXT NOT NULL, data TEXT NOT NULL
@@ -2145,7 +2167,10 @@ impl Tx<'_> {
         self.get(Table::Results, &id)
     }
     pub(crate) fn package_result_id(&self, thought: ThoughtId) -> Result<Option<ResultId>> {
-        let raw: Option<String> = self.value("SELECT id FROM results WHERE thought_id=?1 ORDER BY (data->>'kind'='answer') DESC,rev DESC LIMIT 1",&thought)?;
+        let raw: Option<String> = self.value(
+            &format!("SELECT id FROM results WHERE thought_id=?1 {PACKAGE_RESULT_ORDER}"),
+            &thought,
+        )?;
         raw.map(|s| parse(&s)).transpose()
     }
     pub(crate) fn post_package_message(

@@ -385,7 +385,8 @@ fn different(shown: &mut [Shown], hold: bool) -> Option<String> {
         return None;
     }
     Some(format!(
-        "The result differs from what you showed: {}.",
+        "{} {}.",
+        crate::packages::PICTURE_DIFFERENCE,
         different.join(", ")
     ))
 }

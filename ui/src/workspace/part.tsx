@@ -2,21 +2,10 @@
 // question on a flow step stays with that step when the person renames it.
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import type { ElementBody, PlanElement, PlanPage, PlanPicture, PlanProposal } from '../../../core/proto/protocol.ts';
+import type { ElementBody, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
 import { Packages } from './packages.tsx';
-import { Picture } from './picture.tsx';
-
 import { RegistryRows, type CodeRegistry } from './registry.tsx';
 
-export function Pictures({ pictures, project, at, rev, review, proposal }: { pictures: PlanPicture[]; project: string; at: string; rev: number; review?: boolean; proposal?: string }) {
-  return <>{pictures.map(p => <Picture key={p.file} project={project} at={at} rev={rev} picture={p} review={review} proposal={proposal}/>)}</>;
-}
-export function PackageFields({ body }: { body: Extract<ElementBody, { kind: 'package' }> }) {
-  const p = body.package;
-  const fields: [string, string[]][] = [['Not handling', p.not_handling], ['Cleared first', p.cleared_first], ['Pieces to reuse', p.pieces_to_reuse], ['Depends on', p.depends_on]];
-  return <dl class="plan-fields">{fields.filter(([label, values]) => label !== 'Depends on' || values.length).map(([label, values]) =>
-    <div key={label}><dt>{label}</dt>{!values.length && <dd>None</dd>}{values.map((text, i) => <dd key={i}>{text}</dd>)}</div>)}</dl>;
-}
 export const parentOf = (e: PlanElement) => 'part' in e.body ? e.body.part : 'at' in e.body ? e.body.at : null;
 
 const views = { Flow: 'step', States: 'state', Looks: 'look', Decisions: 'decision', Packages: 'package' } as const;

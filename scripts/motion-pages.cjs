@@ -106,7 +106,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       return reply(id, null);
     }
     if (window.__projectFixture && (/^registry\./.test(name) || name === 'helper.part')) return void window.__projectFixture(name,args).then(v => reply(id,v), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}));
-    if (/^package\.|^plan\.|^picture\.(draw|review)$|^settings\.project$|^helper\.(draft|picture)$/.test(name)) {
+    if (/^package\.|^plan\.|^picture\.(pad|draw|review)$|^settings\.project$|^helper\.(draft|picture)$/.test(name)) {
       if (window.__projectFixture) return void window.__projectFixture(name, args).then((v) => reply(id, v),
         (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: String(e) } }));
       if (name === 'plan.read' && args.since != null) return;
@@ -645,11 +645,11 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
 }
 
-const CALLS = ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'home.needs', 'home.numbers', 'plan.read', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
+const CALLS = ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.read', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
 /** What a core of 2.0.0 does not answer, and the preferences it refuses: the core an update keeps using while its
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {
-  calls: ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'home.needs', 'home.numbers', 'plan.read', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
+  calls: ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.read', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
   prefs: ['show_target', 'agent_weights', 'agent_commands', 'chatgpt', 'own_model'],
 };
 /** Records as a core of 2.0.0 sends them: an agent names no program, no ladder and no failing command. */

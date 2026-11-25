@@ -229,6 +229,30 @@ pub(crate) fn settings(cx: &mut Cx, args: ProjectOptions) -> Result<ProjectSetti
     cx.core.plans.signal(p.id);
     Ok(set)
 }
+/// “The picture panel”: the editable pad lives with the project. Compare its own version
+/// so a late write from a closing window cannot replace ink drawn in the new window.
+pub(crate) fn pad(cx: &mut Cx, args: EditPad) -> Result<Option<ScratchPad>, Error> {
+    let project = project(cx, Some(args.project_id))?;
+    let root = Path::new(&project.folder);
+    let path = files::path(root, &format!("{DIR}/scratch/pad.json"))?;
+    let read = || -> Result<Option<ScratchPad>, Error> {
+        files::optional(&path)?
+            .map(|s| serde_json::from_str(&s).map_err(files::read_err))
+            .transpose()
+    };
+    let Some(mut next) = args.set else {
+        return read();
+    };
+    locked(root, |_| {
+        if next.version != read()?.map_or(0, |pad| pad.version) {
+            return Err(conflict());
+        }
+        next.version = next.version.checked_add(1).ok_or_else(conflict)?;
+        files::atomic(&path, &serde_json::to_vec(&next).map_err(files::write_err)?)?;
+        Ok(Some(next))
+    })
+}
+
 /// “The picture panel”: a person's strokes and their sentence become one
 /// plan edit. The window can name an element, never an output directory.
 pub(crate) fn draw(cx: &mut Cx, args: DrawPicture) -> Option<Control> {

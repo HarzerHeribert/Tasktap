@@ -17,7 +17,7 @@ const shot = async (page, name) => {
   if (at < 0) return;
   const dir = process.argv[at + 1];
   fs.mkdirSync(dir, {recursive: true});
-  await page.screenshot({path: path.join(dir, name + '.png')});
+  await page.screenshot({path: path.join(dir, name + '.png'), scale: 'css'});
 };
 const delay = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -262,7 +262,7 @@ async function main() {
       records,
       url: server.url,
       projectFixture: fixture,
-      viewport: { width: 1180, height: 760 },
+      viewport: { width: 1200, height: 760 },
     });
     page.setDefaultTimeout(9000);
     await page.locator(`[data-workspace="${id}"] .name`).click();
@@ -337,6 +337,7 @@ async function main() {
       }
       if (kind === 'group') await panel.getByRole('region', { name: file.replace('.picture.json', '') }).waitFor();
       assert.ok(await keyboard(), file + ' kept the terminal keyboard');
+      await shot(page, 'picture-' + (kind === 'group' ? file.split('.')[0].toLowerCase().replaceAll(' ', '-') : kind));
     }
     const sealed = await show('sealed.html');
     await sealed.frameLocator('iframe').getByText('Component sample').waitFor();
@@ -392,6 +393,7 @@ async function main() {
     await page.mouse.move(box.x + 160, box.y + 100, { steps: 6 });
     await page.mouse.up();
     await page.getByLabel('What the sketch shows').fill('The violet area contains the purpose.');
+    await shot(page, 'draw');
     await page.getByRole('button', { name: 'Ask for a draw-back' }).click();
     await page.waitForFunction(() => __fake.sent?.text.includes('tasktap-points'));
     const prompt = await page.evaluate(() => __fake.sent.text);

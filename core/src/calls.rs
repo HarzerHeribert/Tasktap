@@ -154,6 +154,7 @@ fn handler(name: Name) -> Option<Handler> {
                 effects::read(cx.core, |tx| tx.picture_placement(a.id))
             })
         },
+        Name::PicturePad => |cx, args| now::<call::PicturePad>(cx, args, crate::plan::pad),
         Name::PictureDraw => |cx, args| later::<call::PictureDraw>(cx, args, crate::plan::draw),
         Name::PicturePlace => {
             |cx, args| later::<call::PicturePlace>(cx, args, crate::plan::picture)

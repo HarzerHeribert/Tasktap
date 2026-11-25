@@ -253,12 +253,10 @@ impl Plan {
             }
             PlanEdit::Picture { at, picture } => {
                 let mut e = self.element(at)?.clone();
-                let slot = e.pictures.iter_mut().find(|p| same_picture(p, picture));
-                if let Some(slot) = slot {
-                    *slot = picture.clone();
-                } else {
-                    e.pictures.push(picture.clone());
-                }
+                // “The picture panel”: the last placement is the one just reviewed.
+                // Keep the earlier scratch for comparison when its draw-back is taken.
+                e.pictures.retain(|p| !same_picture(p, picture));
+                e.pictures.push(picture.clone());
                 (at, Some(e), None)
             }
             PlanEdit::Remove { at } => {

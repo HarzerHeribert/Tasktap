@@ -163,7 +163,7 @@ fn launch(core: &mut Core, a: BuildPackage, source: Source) -> Result<ThoughtId,
     }
     let agreed = scope
         .filter(|i| i.agreement == Agreement::Agreed)
-        .find_map(|i| i.element.pictures.first())
+        .find_map(|i| i.element.pictures.last())
         .cloned();
     let mut brief = format!(
         "{}\n\nPart: {}\nOutcome: {}",

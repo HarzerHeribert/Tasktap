@@ -43,13 +43,14 @@ fn setup_with_patience(seconds: u64) -> (Scene, PathBuf) {
     fs::create_dir_all(plan.join("packages")).unwrap();
     fs::write(root.join(".gitignore"), "target/\n").unwrap();
     fs::write(root.join("clock.rs"), "Original").unwrap();
+    fs::write(root.join("scratch.svg"), "<svg>rough sketch</svg>").unwrap();
     fs::write(root.join("agreed.svg"), "<svg/>").unwrap();
     fs::write(
         plan.join("purpose.md"),
         "# Purpose\n\nMake the clock readable.\n",
     )
     .unwrap();
-    fs::write(plan.join("parts.md"),"# Parts\n\n## Clock\nKey: part/clock\nPicture: agreed.svg | The clock shows hours.\n\nThe clock shows time.\n").unwrap();
+    fs::write(plan.join("parts.md"),"# Parts\n\n## Clock\nKey: part/clock\nPicture: scratch.svg | The rough clock sketch.\nPicture: agreed.svg | The clock shows hours.\n\nThe clock shows time.\n").unwrap();
     for (name, key, dep) in [
         ("Clock face", "face", ""),
         ("Clock alarm", "alarm", "Depends: package/face\n"),

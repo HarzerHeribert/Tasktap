@@ -211,7 +211,7 @@ export function Packages({
           ('part' in i.element.body && i.element.body.part === current.body.part)) &&
         i.element.pictures.length,
     );
-  const pic = agreed?.element.pictures[0];
+  const pic = agreed?.element.pictures.at(-1);
   const markReady = () =>
     act(async () => {
       if (!current || current.body.kind !== 'package') return;

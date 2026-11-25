@@ -147,6 +147,23 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     exit(parse(args).and_then(execute))
 }
 
+/// A Codex tool can return plain terminal output or a JSON-wrapped text block.
+pub(super) fn posted_picture(payload: &[u8]) -> Option<proto::ProposalId> {
+    let event: serde_json::Value = serde_json::from_slice(payload).ok()?;
+    if event["hook_event_name"] != "PostToolUse"
+        || !event["agent_id"].is_null()
+        || !event["tool_input"]
+            .to_string()
+            .contains("tasktap project show ")
+    {
+        return None;
+    }
+    let output = event.get("tool_response")?.to_string();
+    let (_, receipt) = output.split_once("Tasktap picture proposal ")?;
+    let id = receipt.get(..36)?;
+    proto::Uuid::parse_str(id).ok()?.try_into().ok()
+}
+
 fn failure(e: proto::Error) -> Fail {
     let code = if e.message == plan::NO_PROJECT {
         OUTSIDE
@@ -290,6 +307,13 @@ fn execute(command: Command) -> Result<(), Fail> {
                 .map_err(failure)?,
             };
             println!("Placed {} on {}.", placed.picture.file, placed.at);
+            // “The picture panel”: a shell may keep only its core environment.
+            // Its authenticated tool hook can open this existing project proposal.
+            if client.is_none()
+                && let Some(id) = placed.proposal
+            {
+                println!("Tasktap picture proposal {}", id.uuid());
+            }
         }
         Command::Ask {
             at,

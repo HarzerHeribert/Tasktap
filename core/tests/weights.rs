@@ -80,6 +80,7 @@ fn each_agent_is_started_with_its_weights_model_and_effort() {
         ("pi", Some(["--thinking", "low"])),
         ("copilot", Some(["--reasoning-effort", "low"])),
         ("agy", None),
+        ("cursor-agent", None),
     ] {
         let a = agent(id);
         let light = argv(a, Weight::Light, &ladder(id), None);

@@ -294,6 +294,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         },
         seen,
     );
+    example::<call::PicturePosted>(Ref { id: id(15) }, (), seen);
     example::<call::SessionPlanChanges>(
         Empty {},
         PlanChanges {

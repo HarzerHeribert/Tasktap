@@ -374,44 +374,96 @@ pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
                 {
                     crate::plan_runs::shown(core, id, &source, hash.clone());
                 }
-                let path = dest.join(&placed.picture.file);
-                let title = path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned();
-                // “The picture panel” shows one placement per terminal. Reuse
-                // its tab so a long review never runs out of ordinary previews.
-                let scratch = dest.join(DIR).join("scratch");
-                let now = core.seams.now();
-                effects::write(core, |tx| {
-                    let panel = tx
-                        .previews_of(t)
-                        .map_err(effects::stored)?
-                        .into_iter()
-                        .find(|p| Path::new(&p.target).starts_with(&scratch));
-                    let id = match panel {
-                        Some(p) => p.id,
-                        None => crate::state::fresh(now).map_err(effects::stored)?,
-                    };
-                    tx.put_picture_panel(
-                        &Preview {
-                            id,
-                            rev: Rev::ZERO,
-                            terminal_id: t,
-                            kind: PreviewKind::File,
-                            target: path.to_string_lossy().into_owned(),
-                            title,
-                            by,
-                        },
-                        &placed,
-                    )
-                    .map_err(effects::stored)
-                })?;
+                show_panel(core, &dest, t, by, &placed)?;
             }
             Ok(placed)
         },
     )
+}
+
+/// “The picture panel”: a completed tool may have posted from a shell without
+/// Tasktap's session environment. The hook carries only the public proposal ID.
+/// Look up the picture inside this terminal's project, even if tool output was forged.
+pub(crate) fn posted(cx: &mut Cx, args: Ref<ProposalId>) -> Option<Control> {
+    let Caller::Session(terminal) = cx.who else {
+        return Some(call::PicturePosted::reply(cx.id, Err(invalid(NO_PROJECT))));
+    };
+    let project = match project(cx, None) {
+        Ok(project) => project,
+        Err(e) => return Some(call::PicturePosted::reply(cx.id, Err(e))),
+    };
+    let root = PathBuf::from(project.folder);
+    let dest = root.clone();
+    calls::off_thread::<call::PicturePosted, _>(
+        cx,
+        move || {
+            let plan = Plan::load(&root)?;
+            let proposal = plan
+                .proposals
+                .iter()
+                .find(|p| p.id == args.id)
+                .ok_or_else(|| invalid("The picture proposal is no longer here."))?;
+            let PlanEdit::Picture { at, picture } = &proposal.edit else {
+                return Err(invalid("The proposal has no picture."));
+            };
+            if !matches!(&proposal.author, ProposalAuthor::Agent {agent} if agent == "external")
+                || !Path::new(&picture.file).starts_with(Path::new(DIR).join("scratch"))
+                || !files::path(&root, &picture.file)?.is_file()
+            {
+                return Err(invalid("The proposed picture is unavailable."));
+            }
+            Ok(PlacedPicture {
+                at: at.clone(),
+                picture: picture.clone(),
+                terminal: Some(terminal),
+                proposal: Some(args.id),
+            })
+        },
+        move |core, placed| show_panel(core, &dest, terminal, PreviewBy::Agent, &placed?),
+    )
+}
+
+fn show_panel(
+    core: &mut crate::serve::Core,
+    root: &Path,
+    t: TerminalId,
+    by: PreviewBy,
+    placed: &PlacedPicture,
+) -> Result<(), Error> {
+    let path = root.join(&placed.picture.file);
+    let title = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    // “The picture panel” shows one placement per terminal. Reuse
+    // its tab so a long review never runs out of ordinary previews.
+    let scratch = root.join(DIR).join("scratch");
+    let now = core.seams.now();
+    effects::write(core, |tx| {
+        let panel = tx
+            .previews_of(t)
+            .map_err(effects::stored)?
+            .into_iter()
+            .find(|p| Path::new(&p.target).starts_with(&scratch));
+        let id = match panel {
+            Some(p) => p.id,
+            None => crate::state::fresh(now).map_err(effects::stored)?,
+        };
+        tx.put_picture_panel(
+            &Preview {
+                id,
+                rev: Rev::ZERO,
+                terminal_id: t,
+                kind: PreviewKind::File,
+                target: path.to_string_lossy().into_owned(),
+                title,
+                by,
+            },
+            placed,
+        )
+        .map_err(effects::stored)
+    })
 }
 
 pub(crate) fn ask(cx: &mut Cx, args: AskAt) -> Option<Control> {

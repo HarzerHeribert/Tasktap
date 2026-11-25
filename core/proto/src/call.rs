@@ -123,6 +123,7 @@ table! {
     PicturePad "picture.pad" Device (EditPad) -> Option<ScratchPad>;
     PictureDraw "picture.draw" Device (DrawPicture) -> PlanPicture;
     PicturePlace "picture.place" Either (PlacePicture) -> PlacedPicture;
+    PicturePosted "picture.posted" Session (Ref<crate::ProposalId>) -> ();
     SessionPlanChanges "session.plan_changes" Session (Empty) -> PlanChanges;
     PackageBuild "package.build" Device (BuildPackage) -> ThoughtId;
     PackageActivity "package.activity" Either (Option<ProjectId>) -> crate::PackageActivity;

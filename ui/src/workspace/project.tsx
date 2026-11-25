@@ -197,6 +197,11 @@ export function ProjectPage({ project }: { project: string }) {
       {editor.power !== 'Point' && editor.power !== 'Decide' && editor.original.body.kind !== 'purpose' &&
         <input aria-label="Name" placeholder="Name" class="edit-name" value={editor.name} onInput={(e) => edit({ ...editor, name: e.currentTarget.value })} />}
       <div class="editor-field"><h3>{fieldName}</h3><textarea aria-label={fieldName} value={editor.text} onInput={e=>edit({...editor,text:e.currentTarget.value})}/></div>
+      {editor.original.body.kind === 'look' && editor.power === 'Change' && !editor.proposal &&
+        <div class="editor-field"><h3>Theme file</h3><input aria-label="Theme file" placeholder="ui/src/tokens.css" value={editor.original.body.tokens ?? ''} onInput={(e) => {
+          const body = editor.original.body;
+          if (body.kind === 'look') edit({ ...editor, original: { ...editor.original, body: { ...body, tokens: e.currentTarget.value || null } } });
+        }} /></div>}
       {editor.original.body.kind==='package' && editor.power==='Change' && <EditPackageFields value={editor.original.body.package} change={p=>{
         const body=editor.original.body;
         if (body.kind==='package') edit({...editor,original:{...editor.original,body:{...body,package:p}}});

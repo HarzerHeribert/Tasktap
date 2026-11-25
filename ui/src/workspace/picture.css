@@ -203,6 +203,7 @@ figure[data-format="svg"] .picture-image img { width:100%; height:auto; max-heig
   border-radius: var(--r1);
 }
 
+.project-page .plan-look > strong{overflow-wrap:normal;flex-shrink:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .plan-look .look-theme{padding:0;min-width:0;overflow:hidden}
 .plan-look .token-colors{flex-wrap:nowrap;margin:0}
 .plan-look .token-colors i{width:var(--sp3);height:var(--sp3);display:block}

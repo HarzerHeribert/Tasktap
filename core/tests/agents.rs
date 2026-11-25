@@ -770,16 +770,16 @@ fn antigravity_runs_trusted_with_its_title_script_and_no_policy_of_ours() {
     assert_eq!(rest[5..], ["--prompt-interactive", "Fix it"]);
     // One flag holds the script and the trust: of two it reads the last alone.
     let settings: Value = serde_json::from_str(&argv[4]).unwrap();
+    assert_eq!(settings["queuedMessages"], "send-immediately");
     assert_eq!(settings["title"]["type"], "command");
     assert_eq!(
         settings["title"]["command"],
         format!("{} hook agy", quoted("/opt/tasktap/tasktap"))
     );
     assert_eq!(settings["trustedWorkspaces"], json!(["/tmp/project"]));
-    assert_eq!(
-        settings.as_object().unwrap().len(),
-        2,
-        "and no hooks: it refuses them there"
+    assert!(
+        settings.get("hooks").is_none(),
+        "per-run settings cannot carry hooks"
     );
     // A resumed run continues the conversation, and is told its model
     // again: by itself Antigravity would take the person's usual one.
@@ -794,15 +794,16 @@ fn antigravity_runs_trusted_with_its_title_script_and_no_policy_of_ours() {
         rest[3..],
         ["--conversation", "abc", "--prompt-interactive", "Go on"]
     );
-    // Typed by hand it is given the script alone: the folder's trust is the
-    // person's to give, and its mode theirs to choose.
+    // A session typed in a Tasktap shell hears plan edits too. The person
+    // decides whether to trust its folder.
     let attached = agy.attach(
         Path::new("/opt/tasktap/tasktap"),
         Path::new("/data/agents/agy"),
     );
     assert_eq!(attached[0], "--settings");
     let settings: Value = serde_json::from_str(attached[1].to_str().unwrap()).unwrap();
-    assert_eq!(settings.as_object().unwrap().len(), 1);
+    assert!(settings.get("trustedWorkspaces").is_none());
+    assert_eq!(settings["queuedMessages"], "send-immediately");
     assert!(settings["title"]["command"].is_string());
     assert!(agy.probe(Path::new("/x"), Path::new("/y")).is_none());
     let caps = agy.caps();

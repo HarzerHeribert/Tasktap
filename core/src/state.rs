@@ -1172,7 +1172,12 @@ impl Machine<'_, '_> {
             };
             // A new run is named by the title a model gave the work.
             let title = t.route.as_ref().and_then(|r| r.title.clone());
-            let title = title.filter(|_| target.is_none());
+            let title = self
+                .tx
+                .package_job(t.id)?
+                .map(|job| job.element.name)
+                .or(title)
+                .filter(|_| target.is_none());
             let session = Session {
                 id: own_session(attempt)?,
                 rev: Rev::ZERO,
@@ -1662,6 +1667,12 @@ impl Machine<'_, '_> {
         let mut t = thought.filter(|t| t.phase == P::Working && t.session_id == Some(id));
         match ending {
             Ending::Finished(answer) => {
+                let answer = match (&t, answer) {
+                    (Some(t), None) if self.tx.package_job(t.id)?.is_some() => {
+                        Some("## Waits\nThe worker returned without a build summary.".to_owned())
+                    }
+                    (_, answer) => answer,
+                };
                 if let (Some(t), Some(body)) = (&mut t, answer) {
                     let result = TurnResult {
                         id: self.mint(&[
@@ -1817,13 +1828,15 @@ impl Machine<'_, '_> {
         {
             return Ok(again(owner.id, w));
         }
-        let isolated = p.git
-            && p.kind == ProjectKind::Folder
-            && match p.isolate {
-                Isolate::Never => false,
-                Isolate::Always => true,
-                Isolate::Busy => self.tx.busy(p.id)?,
-            };
+        let package = self.tx.package_job(t.id)?.is_some();
+        let isolated = package
+            || p.git
+                && p.kind == ProjectKind::Folder
+                && match p.isolate {
+                    Isolate::Never => false,
+                    Isolate::Always => true,
+                    Isolate::Busy => self.tx.busy(p.id)?,
+                };
         let hex = attempt.uuid().simple().to_string();
         let name = hex[hex.len() - NAME..].to_owned();
         Ok((p.folder.clone(), isolated.then_some(Worktree::New { name })))
@@ -1877,6 +1890,7 @@ impl Machine<'_, '_> {
         w.changes = match () {
             () if keep && found.gone => Changes::Kept,
             () if discard && found.gone => Changes::Discarded,
+            () if !found.gone && self.tx.package_job(t.id)?.is_some() => Changes::Pending,
             () if found.gone || found.spare => Changes::Clean,
             () => Changes::Pending,
         };

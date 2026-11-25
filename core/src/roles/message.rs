@@ -1,0 +1,99 @@
+//! “Packages, send-off and results”: the session token identifies the speaker.
+//! A confirmation is read back by the core before the worker can start.
+use super::{FAILED, Fail, USAGE, ended, exit, session, waited, words};
+use std::{ffi::OsString, io::Read, process::ExitCode};
+use tasktap_proto::*;
+
+const MESSAGE: &str = "tasktap message <handoff|heads-up|claim> <package-key> <text>\ntasktap message read <package-key>";
+const PACKAGE: &str = "tasktap package build <package-key> <agent>\ntasktap package report\nRead one JSON object from standard input with built, learned, turned, waits, plan_changes and matches_picture. Built, learned and waits are lists of sentences. Each turn has text and an optional undo plan edit. Omitted lists are empty.";
+pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
+    let help = if role == "message" { MESSAGE } else { PACKAGE };
+    if args.as_slice() == ["--help"] {
+        println!("{help}");
+        return ExitCode::SUCCESS;
+    }
+    exit((|| {
+        let args = words(args)?;
+        let args: Vec<_> = args.iter().map(String::as_str).collect();
+        let mut c = session(role, vec![])?;
+        let refused = |e: Error| Fail(FAILED, e.message);
+        match (role, args.as_slice()) {
+            ("message", ["read", key]) => {
+                let page = c
+                    .call::<call::PackageActivity>(&None)
+                    .map_err(ended)?
+                    .map_err(refused)?;
+                for m in page
+                    .messages
+                    .into_iter()
+                    .filter(|m| m.message.package == *key)
+                {
+                    println!(
+                        "{} {}: {}",
+                        m.agent,
+                        match m.message.kind {
+                            MessageKind::Claim => "Claim",
+                            MessageKind::Handoff => "Handoff",
+                            MessageKind::HeadsUp => "Heads-up",
+                        },
+                        m.message.text
+                    );
+                }
+            }
+            ("message", [kind, key, text]) => {
+                let kind = match *kind {
+                    "handoff" => MessageKind::Handoff,
+                    "heads-up" => MessageKind::HeadsUp,
+                    "claim" => MessageKind::Claim,
+                    _ => return Err(Fail(USAGE, help.into())),
+                };
+                c.call::<call::PackagePost>(&PostMessage {
+                    kind,
+                    package: (*key).into(),
+                    text: (*text).into(),
+                })
+                .map_err(ended)?
+                .map_err(refused)?;
+            }
+            ("package", ["report"]) => {
+                let report = serde_json::from_reader(std::io::stdin().take(MAX_TEXT as u64 + 1))
+                    .map_err(|e| Fail(USAGE, e.to_string()))?;
+                c.call::<call::PackageReport>(&report)
+                    .map_err(ended)?
+                    .map_err(refused)?;
+            }
+            ("package", ["build", key, agent]) => {
+                let a = DispatchPackage {
+                    package: (*key).into(),
+                    agent: (*agent).into(),
+                    attempt: AttemptId::mint(),
+                };
+                let reply = c.call::<call::PackageDispatch>(&a).map_err(ended)?;
+                let id = match reply {
+                    Err(e)
+                        if e.code == Code::Denied
+                            && e.message == "Ask the person before sending off this package." =>
+                    {
+                        let ask = Ask {
+                            request: crate::packages::send_request(&a),
+                            kind: QuestionKind::Confirm,
+                            prompt: crate::packages::send_prompt(&a),
+                            detail: None,
+                            source: None,
+                        };
+                        if waited(&mut c, &ask)?.response != Response::Affirm {
+                            return Err(Fail(FAILED, "The person declined the build.".into()));
+                        }
+                        c.call::<call::PackageDispatch>(&a)
+                            .map_err(ended)?
+                            .map_err(refused)?
+                    }
+                    other => other.map_err(refused)?,
+                };
+                println!("{}", id.uuid());
+            }
+            _ => return Err(Fail(USAGE, help.into())),
+        }
+        Ok(())
+    })())
+}

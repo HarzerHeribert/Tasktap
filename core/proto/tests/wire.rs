@@ -781,7 +781,7 @@ fn every_call_round_trips() {
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 87);
+    assert_eq!(Name::ALL.len(), 91);
 }
 
 #[test]
@@ -816,7 +816,10 @@ fn access_follows_the_authorization_table() {
             "session.adopt",
             "plan.folder",
             "session.plan_hook",
-            "session.plan_changes"
+            "session.plan_changes",
+            "package.report",
+            "package.post",
+            "package.dispatch"
         ]
     );
     assert!(by(Access::Device).contains(&"plan.draft"));
@@ -829,6 +832,7 @@ fn access_follows_the_authorization_table() {
             "plan.propose",
             "plan.ask",
             "picture.place",
+            "package.activity",
             "preview.open"
         ]
     );

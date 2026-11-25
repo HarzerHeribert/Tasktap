@@ -552,6 +552,16 @@ impl Git {
     /// reply says what is where, and the next Keep or Discard goes on from
     /// there.
     pub fn keep(&self, repo: &Path, w: &Workdir, title: &str) -> Result<(), String> {
+        self.keep_with_plan(repo, w, title, None)
+    }
+
+    pub(crate) fn keep_with_plan(
+        &self,
+        repo: &Path,
+        w: &Workdir,
+        title: &str,
+        plan: Option<&crate::packages::PlanChangeset>,
+    ) -> Result<(), String> {
         let own = self.own(w)?;
         if !repo.is_dir() {
             return Err(format!(
@@ -602,8 +612,23 @@ impl Git {
                 format!("{to} has moved since this run started, and {why}. {by_hand}")
             })?
         };
-        if target != head {
-            self.advance(repo, to, &head, &target, &by_hand)?;
+        let advance = || {
+            if target == head {
+                Ok(())
+            } else {
+                self.advance(repo, to, &head, &target, &by_hand)
+            }
+        };
+        if let Some((baseline, edits)) = plan {
+            // The changing plan belongs to the checked-out project branch.
+            if self.line(repo, &["symbolic-ref", "HEAD"])? != destination {
+                return Err(format!(
+                    "Switch the project back to {to} to keep its plan and code together."
+                ));
+            }
+            crate::plan::keep_package(repo, baseline, edits, advance)?;
+        } else {
+            advance()?;
         }
         // Kept. The worktree goes only as git lets it: with something new
         // in it, or a process working there, it stays and is said to.

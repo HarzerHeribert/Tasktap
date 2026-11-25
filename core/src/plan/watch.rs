@@ -244,12 +244,17 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
     }
     let current = plan.items();
     let mut changes = vec![];
+    let mut ready = Vec::new();
     if let Some((rev, old, hashes)) = &entry.last
         && *rev != plan.rev
     {
         for item in &current {
             let e = &item.element;
             let before = old.iter().find(|i| i.element.key == e.key);
+            if matches!(&e.body,ElementBody::Package{package,..} if package.state==PackageState::Ready)
+                && !before.is_some_and(|i|matches!(&i.element.body,ElementBody::Package{package,..} if package.state==PackageState::Ready)){
+                ready.push(e.key.clone());
+            }
             if before != Some(item) || hashes.get(&e.key) != plan.hashes.get(&e.key) {
                 let change = if before.is_none() {
                     "added"
@@ -293,6 +298,17 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
         }
     }
     core.plans.entries.get_mut(&id).unwrap().last = Some((plan.rev, current, plan.hashes.clone()));
+    for at in ready {
+        crate::helper::check_package(
+            core,
+            FreshEyes {
+                project_id: id,
+                at: at.clone(),
+                result: None,
+            },
+            format!("ready-{at}"),
+        );
+    }
     pins(core, id, plan);
     answer(core, id, Ok(plan));
 }

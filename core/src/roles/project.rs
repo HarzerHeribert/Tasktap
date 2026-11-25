@@ -17,6 +17,7 @@ pub const HELP: &str = "Usage:
   tasktap project read
   tasktap project propose part <name> [--says <sentence>]
   tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
+  tasktap project note --at <element> <sentence>
   tasktap project ask --at <element> <question> [--answer <choice>]...
   tasktap project show <file> --at <element> --says <sentence>
 
@@ -25,6 +26,10 @@ A step needs a part or a preceding step. An element can be named by its heading 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
     Read,
+    Note {
+        at: String,
+        text: String,
+    },
     ProposePart {
         name: String,
         says: Option<String>,
@@ -53,6 +58,12 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
     let words = std::mem::take(&mut flags.words);
     let words: Vec<_> = words.iter().map(String::as_str).collect();
     let command = match words.as_slice() {
+        ["note", sentence] => Command::Note {
+            at: flags
+                .take("--at")
+                .ok_or_else(|| Fail(USAGE, "A note needs --at <element>.".into()))?,
+            text: (*sentence).into(),
+        },
         ["read"] => Command::Read,
         ["propose", "part", name] => Command::ProposePart {
             name: (*name).into(),
@@ -233,6 +244,16 @@ fn execute(command: Command) -> Result<(), Fail> {
         }
         command => {
             let (name, says, body, after, prefix) = match command {
+                Command::Note { at, text } => {
+                    let at = resolve(&at)?.key.clone();
+                    (
+                        text,
+                        None,
+                        ElementBody::Decision { at: Some(at) },
+                        None,
+                        "decided".into(),
+                    )
+                }
                 Command::ProposePart { name, says } => {
                     (name, says, ElementBody::Part, None, "part".into())
                 }

@@ -166,6 +166,25 @@ impl Plan {
             })
             .collect()
     }
+    pub(crate) fn snapshot_picture(
+        &self,
+        pic: &PlanPicture,
+        folder: &Path,
+    ) -> Result<String, Error> {
+        fs::create_dir_all(folder).map_err(files::write_err)?;
+        let source = files::path(&self.root, &pic.file)?;
+        let staged = files::Staged::copy(&source, folder).map_err(files::read_err)?;
+        if self.assets.get(&pic.file).and_then(Option::as_ref) != Some(&staged.digest) {
+            return Err(conflict());
+        }
+        let path = folder
+            .join(&staged.digest)
+            .join(source.file_name().ok_or_else(conflict)?);
+        if !path.is_file() {
+            staged.keep(&path)?
+        }
+        Ok(path.to_string_lossy().into_owned())
+    }
     pub fn markdown(&self) -> String {
         let mut sections: Vec<_> = self
             .docs
@@ -365,7 +384,7 @@ impl Plan {
             })
             .collect()
     }
-    fn apply(&self, edit: &PlanEdit) -> Result<String, Error> {
+    pub(crate) fn apply(&self, edit: &PlanEdit) -> Result<String, Error> {
         let (docs, key) = self.prepare(edit)?;
         files::commit(&self.replacements(&docs)?)?;
         Ok(key)
@@ -715,4 +734,52 @@ pub(crate) fn wait_for_pin(root: &Path, key: &str) -> Result<String, Error> {
         }
         events.recv().map_err(files::read_err)?;
     }
+}
+
+/// “Packages, send-off and results”: validate every returned edit against the
+/// element the worker saw. Assemble all changed documents in memory first.
+pub(crate) fn keep_package(
+    root: &Path,
+    baseline: &[PlanElement],
+    edits: &[PlanEdit],
+    advance: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    locked(root, |mut plan| {
+        let original = plan.docs.clone();
+        let current = plan.elements();
+        let mut touched = HashSet::new();
+        for edit in edits {
+            let key = match edit {
+                PlanEdit::Write { element, .. } => &element.key,
+                PlanEdit::Remove { at } | PlanEdit::Picture { at, .. } => at,
+            };
+            let existing = current.iter().find(|e| e.key == *key);
+            let was = baseline.iter().find(|e|e.key == *key);
+            if touched.insert(key) && existing != was {
+                // A Keep interrupted after writing the plan can finish its Git step.
+                let applied = match edit {
+                    PlanEdit::Write{element,..} => existing == Some(element),
+                    PlanEdit::Remove{..} => existing.is_none(),
+                    PlanEdit::Picture{picture,..} => existing.is_some_and(|e|e.pictures.contains(picture)),
+                };
+                if applied { continue; }
+                return Err(Error::new(Code::Conflict, format!("{key} changed after the build started. Review the result before keeping it.")));
+            }
+            let (docs, _) = plan.prepare(edit)?;
+            for doc in docs {
+                if let Some(previous)=plan.docs.iter_mut().find(|d|d.file==doc.file) { *previous=doc; }
+                else {plan.docs.push(doc)}
+            }
+        }
+        let final_docs = std::mem::replace(&mut plan.docs,original);
+        let mut writes=plan.replacements(&final_docs)?;
+        writes.retain(|w|w.before!=w.after);
+        files::commit(&writes)?;
+        if let Err(reason)=advance(){
+            for w in &mut writes {std::mem::swap(&mut w.before,&mut w.after)}
+            files::commit(&writes)?;
+            return Err(Error::new(Code::Conflict,reason));
+        }
+        Ok(())
+    }).map_err(|e|e.message)
 }

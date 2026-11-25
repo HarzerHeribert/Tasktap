@@ -6,6 +6,7 @@
 tasktap project read
 tasktap project propose part <name> [--says <sentence>]
 tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
+tasktap project note --at <element> <sentence>
 tasktap project ask --at <element> <question> [--answer <choice>]...
 tasktap project show <file> --at <element> --says <sentence>
 ```
@@ -90,3 +91,11 @@ The revision is a content identifier for the checked-out files, proposals, seals
 A live question has an `open/<uuid>` key. Its choices are `Answer:` lines. The existing question actions deliver the chosen text and save it in the pin’s body. An outside command can wait without a running agent session. Editing the pin’s body also supplies its answer. Removing a waiting pin withdraws the question.
 
 The two project switches are local settings. Switching off the plan in git writes a marked ignore rule inside `.tasktap/.gitignore`. Git continues tracking files already in its index until the person removes them from the index. Switching off `AGENTS.md` removes Tasktap’s marked block. A file containing only that block goes away. Tasktap preserves the surrounding text and the project’s root ignore file.
+
+## Work on a package
+
+`tasktap project note --at <element> <sentence>` proposes a decision pinned to the element. Take or Leave it on the Project page.
+
+A session can run `tasktap package build <package-key> <agent>`. Sending off work in Behaviour determines whether the core declines, asks the person or starts the worker. A worker can pipe its build report to `tasktap package report`. The JSON fields are `built`, `learned`, `turned`, `waits`, `plan_changes` and `matches_picture`. Each turn has text and an optional undo edit. Package results also accept those four headings in the final answer.
+
+Use `tasktap message handoff <package-key> <text>`, `heads-up` or `claim` to post on a package. Use `tasktap message read <package-key>` to read its messages. Bring disagreements to the person under Waits.

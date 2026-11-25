@@ -160,8 +160,22 @@ fn handler(name: Name) -> Option<Handler> {
         }
         Name::PlanDraft => |cx, args| later::<call::PlanDraft>(cx, args, crate::plan::draft),
         Name::PlanAmend => |cx, args| later::<call::PlanAmend>(cx, args, crate::plan::amend),
-        Name::PackageBuild => not_built::<call::PackageBuild>,
-        Name::PackageResult => not_built::<call::PackageResult>,
+        Name::PackageBuild => {
+            |cx, args| now::<call::PackageBuild>(cx, args, crate::packages::build)
+        }
+        Name::PackageResult => {
+            |cx, args| now::<call::PackageResult>(cx, args, crate::packages::result)
+        }
+        Name::PackageActivity => {
+            |cx, args| now::<call::PackageActivity>(cx, args, crate::packages::activity)
+        }
+        Name::PackageReport => {
+            |cx, args| now::<call::PackageReport>(cx, args, crate::packages::report)
+        }
+        Name::PackagePost => |cx, args| now::<call::PackagePost>(cx, args, crate::packages::post),
+        Name::PackageDispatch => {
+            |cx, args| now::<call::PackageDispatch>(cx, args, crate::packages::dispatch)
+        }
         Name::RegistryRead => not_built::<call::RegistryRead>,
         Name::HelperDraft => |cx, args| later::<call::HelperDraft>(cx, args, crate::helper::draft),
         Name::HelperPart => |cx, args| later::<call::HelperPart>(cx, args, crate::helper::part),
@@ -366,6 +380,17 @@ pub fn aside<T: Send + 'static>(
 /// A preference naming an agent this build lacks is passed over. A
 /// dictation's transcript is captured here too (design §8).
 pub fn capture(core: &mut Core, capture: tasktap_proto::Capture) -> Result<(), Error> {
+    if let Some(result) = crate::packages::spoken(core, &capture) {
+        return result;
+    }
+    capture_job(core, capture, None)
+}
+
+pub(crate) fn capture_job(
+    core: &mut Core,
+    capture: tasktap_proto::Capture,
+    job: Option<&crate::packages::Job>,
+) -> Result<(), Error> {
     check(core, &capture)?;
     if let Some(address) = &capture.local_server {
         let agent = capture.agent.as_deref().unwrap_or("");
@@ -406,7 +431,18 @@ pub fn capture(core: &mut Core, capture: tasktap_proto::Capture) -> Result<(), E
     if capture.local_server.is_none() {
         look(core, &agent);
     }
-    effects::call(core, "thought.capture", Event::Capture { capture, agent })
+    let id = capture.id;
+    effects::call_with(
+        core,
+        "thought.capture",
+        Event::Capture { capture, agent },
+        |tx| {
+            if let Some(job) = job {
+                tx.put_package_job(id, job)?;
+            }
+            Ok(())
+        },
+    )
 }
 
 /// Whether a capture names an agent this core has, which is neither
@@ -719,6 +755,8 @@ fn read_file(cx: &mut Cx, args: tasktap_proto::ReadFile) -> Option<Control> {
     let files = cx.core.files.clone();
     files.set(files.get() + 1);
     let (link, credit) = (cx.link.clone(), args.credit);
+    let mut roots = roots;
+    roots.push(cx.core.terminals.data().join("package-pictures"));
     let look = move || crate::files::read(&args.path, &roots, args.unless.as_deref());
     let refused = off_thread::<call::FileRead, _>(cx, look, move |core, found| {
         // The read is over: from here its stream counts what it holds.

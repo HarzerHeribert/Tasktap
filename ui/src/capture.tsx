@@ -307,7 +307,7 @@ function Failed({ d }: { d: Dictation }) {
   const dismiss = () => (d.id === talk.id ? cancel() : void call('dictation.cancel', { id: d.id }).catch(fail));
   return (
     <section class="way failed" role="alert" data-dictation={d.id}>
-      <p class="way-h"><Mark s="failed" label="" /><b>{d.error ?? 'It could not be written down'}</b>
+      <p class="way-h"><Mark s="failed" label="" /><b>{d.error ?? 'The recording could not be transcribed.'}</b>
         {d.text && <button type="button" class="btn" onClick={() => (place(d.text), dismiss())}>Use these words</button>}
         <button type="button" class="act" onClick={dismiss}><Key k="esc" cap /><span>Dismiss</span></button>
       </p>
@@ -317,7 +317,7 @@ function Failed({ d }: { d: Dictation }) {
 }
 
 export function Capture({ raised = false, asks = false, weights = false, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean }) {
-  // Removing the placing receipt leaves voice setup with the Composer that owns the microphone.
+  // The Composer that owns the microphone opens its voice settings.
   useEffect(() => {
     if (talk.said === 'service' && hooks.speech) {
       talk.said = '';
@@ -343,11 +343,8 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
   };
   useLayoutEffect(() => fit());
 
-  // The foot where it is short of room, in this order (NOTES §13): the chip's "Auto" after a place gives way first, by
-  // itself (parts.css); then the microphone's key hint is dropped, once that word is gone and only where that gives the
-  // names room; then the names are cut short, the place's and the agent's. Nothing wraps; the key never moves.
-  // Measured when the foot's width or what the chip, the agent and the key say change, and on no other render.
-  // The weight control stands in the foot where the agent has a ladder (weights.tsx): the notch has none.
+  // “The workspace”: keep the project, agent and action on one line. Hide
+  // secondary hints before shortening names when the Composer gets narrow.
   const foot = useRef<HTMLDivElement>(null), runs = chosen(session).a?.id, weighed = weights && weighs(session) ? cap.weight ?? 'standard' : '';
   useLayoutEffect(() => {
     const row = foot.current;
@@ -360,7 +357,7 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
       row.removeAttribute('data-short');
       row.removeAttribute('data-bare');
       row.removeAttribute('data-tight');
-      // The word is whole or not there: one that would be cut ("Au…") goes, whole (the review's R8).
+      // Drop the secondary chip text as a unit when it would be clipped.
       if (!cut(reason) && !cut(place) && !over()) return;
       row.setAttribute('data-bare', '');
       // Then the key hints, the microphone's and the agent control's, where a name is still cut without them.
@@ -466,9 +463,7 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
               onPointerDown={(e) => control.down(e, area.current)} onClick={(e) => control.key(e, area.current)}>
               <span><I n="mic" /></span><Key k={keyName(talkKey())} />
             </button>
-            {/* The metal key always, also with nothing to do (NOTES §13): Home's one key, and the Composer's in the notch
-                and the capture sheet. Its arrow is in the key's own ink (its class was `sends` once, which the placing
-                sheet's list of what it sends also is, and took that list's pale colour). */}
+            {/* The Composer keeps its Start or Save key in place while the field is empty. */}
             <button type="submit" class={`key${raised ? ' lg' : ''}`} disabled={!has} aria-busy={busy || undefined}>
               {busy ? <Mark s="working" label="" /> : <i class="key-ret">{!pref('return_sends') && spell('⌘↩').replace('↩', '')}<I n="ret" /></i>}
               <span class="capture-action">{does}</span>

@@ -205,7 +205,15 @@ fn execute(command: Command) -> Result<(), Fail> {
         Some(c) => PathBuf::from(rpc::<call::PlanFolder>(c, &proto::Empty {})?),
         None => outside(&cwd)?,
     };
-    let plan = plan::locked(&root, Ok).map_err(failure)?;
+    // “The project's folder”: a terminal reads the snapshot to resolve names.
+    // The service owns every write and its lock. A terminal can read the plan
+    // even when its sandbox gives it no writable shared temporary directory.
+    let plan = if client.is_some() {
+        plan::Plan::load(&root)
+    } else {
+        plan::locked(&root, Ok)
+    }
+    .map_err(failure)?;
     let elements = plan.elements();
     let resolve = |name: &str| plan::resolve(&elements, name).map_err(failure);
     let author = ProposalAuthor::Agent {

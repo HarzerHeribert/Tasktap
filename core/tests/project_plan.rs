@@ -470,9 +470,20 @@ fn a_real_terminal_uses_its_project_and_publishes_its_picture() {
     let mut b = Bench::new();
     let terminal = TerminalId::mint();
     let start = |args: &[&str]| {
+        // The terminal has no shared temporary folder in which to open a
+        // writer lock. It can still ask the service to place its picture.
+        #[cfg(unix)]
+        let prefix = vec![
+            "/usr/bin/env".into(),
+            format!("TMPDIR={}", b.root.join("absent-temp-folder").display()),
+        ];
+        #[cfg(not(unix))]
+        let prefix = Vec::<String>::new();
         Some(StartTerminal {
             project: Some(b.id),
-            argv: std::iter::once(EXE.to_owned())
+            argv: prefix
+                .into_iter()
+                .chain(std::iter::once(EXE.to_owned()))
                 .chain(args.iter().map(|s| s.to_string()))
                 .collect(),
             title: None,

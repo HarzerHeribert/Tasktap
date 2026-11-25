@@ -142,8 +142,7 @@ export function agent(): AgentHealth | undefined {
 /** The name of an agent the person added, also of one they have removed since: their `own_agents` preference keeps
  *  it, so what such an agent ran still says who ran it. */
 export const ownName = (id: string | null | undefined) => pref('own_agents').find((o) => o.id === id)?.name;
-/** ChatGPT's id where an agreement and a thought's route name who placed it (core chatgpt.rs): one of placing's rows,
- *  which starts no agent. */
+/** “The helper”: ChatGPT and a configured model have names in Settings and past records. */
 export const CHATGPT = 'chatgpt';
 /** The own model's id likewise (core own.rs): the model at an address the person names. */
 export const OWN = 'own';

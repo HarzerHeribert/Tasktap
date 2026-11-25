@@ -36,7 +36,7 @@ export function fold() {
   end();
   cap.choosing = false;
   page.error = '';
-  // A receipt whose hold is over is done; one still holding keeps its Undo for the next open.
+  // The next opening starts with a fresh Composer receipt.
   cap.sent = null;
   void call('host.notch', { open: false }).catch(fail);
   redraw();

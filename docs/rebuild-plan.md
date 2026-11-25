@@ -198,6 +198,14 @@ The panel shows one picture at a time: the person's scratch, an agent's draw-bac
 
 **The scratch pad.** The person draws roughly, with one color per component, to say where something goes. The agent draws the scratch back clean in the same colors, with numbered points to settle and an Agree key. A color with no name is the agent's first question.
 
+**Draw is a pane, never a sheet** (the owner, 2026-11-25: "i dont want it as a modal i want it embedded into the multiplexer"). Pressing Draw opens the scratch pad as a pane of the workspace: beside the terminal the person was in, as a tab on a narrow window, and movable, splittable and poppable like every other tab. Nothing covers the workspace, and the terminals stay usable while the pad is open. The same holds for everything else of the surface: a picture, a package, a result and a part open as panes or tabs, and a sheet is only for Settings and for a question that must be answered before anything else can happen.
+
+- The pad belongs to the project whose workspace it is in, so it has no project picker. The part is a chip on the pad, set by the person or proposed by the agent with its draw-back.
+- The scratch goes to the agent of the terminal the pad sits beside. With no terminal, the scratch goes to the agent on the Composer's chip.
+- The scratch saves itself. The pad has one field for what the scratch shows and one key to ask for the draw-back.
+- The draw-back arrives in the same pane, and the person switches between their scratch and the draw-back there.
+- No control of the system's own make (a native menu, a form label beside a field): the pad is built from the app's keys, chips, menus and rows.
+
 **Made of:**
 
 | Renders | Made of | Used for |

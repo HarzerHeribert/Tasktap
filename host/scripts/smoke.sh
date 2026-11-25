@@ -1338,13 +1338,18 @@ else
   fail "a session's details" "no session with a terminal"
 fi
 
-# One more view than a terminal allows: the pane says so in the core's words, and nothing is asked for again by itself.
-js workspace "(__ws.focusSession('$shell') || __ws.show('$project'), 1)" >/dev/null
-# (The eight are the host's own: it holds their streams open and reads nothing from them.)
+# “The workspace”: park the page on Home while the host takes eight views.
+# A visible terminal would reattach on a redraw and win one of those slots.
+js workspace "(__ws.show('home'), 1)" >/dev/null
+until_has workspace "eval String(!document.querySelector('.pane'))" 5 "true" || fail "the terminal page is parked on Home"
 js workspace "(__ws.engines.get('$shell').detach(), 1)" >/dev/null
+opened=$(grep -c '"name":"terminal.open","outcome":{"ok"' "$log")
 for _ in 1 2 3 4 5 6 7 8; do send "call terminal.open {\"id\":\"$shell\",\"cols\":80,\"rows\":24,\"credit\":0}"; done
-sleep 0.5
-js workspace "(__motion.redraw(), 1)" >/dev/null
+for _ in $(seq 1 50); do
+  [ "$(grep -c '"name":"terminal.open","outcome":{"ok"' "$log")" -ge "$((opened + 8))" ] && break
+  sleep 0.1
+done
+js workspace "(__ws.focusSession('$shell'), 1)" >/dev/null
 until_has workspace "text .pane .strip[data-full]" 5 "This terminal is open in 8 places already." \
   && pass "a terminal that is open in 8 places says so, in the core's words, in the pane where a ninth view would open" || fail "a terminal open in 8 places" "$(js workspace "JSON.stringify([...__ws.ui.full])")"
 shot terminal-full workspace

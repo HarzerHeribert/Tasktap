@@ -14,7 +14,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useHomeData } from '../home-data.ts';
 import { render } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
-import { Capture, cap, followSpeech, invite, takeDrawing } from '../capture.tsx';
+import { cap, followSpeech, invite, takeDrawing } from '../capture.tsx';
 import { AGENT_KEY, open as openAgents } from '../rings.tsx';
 import { WEIGHT_KEY, open as openWeights } from '../weights.tsx';
 import { type HostUpdate, uuid7 } from '../client.ts';
@@ -31,7 +31,7 @@ import { Draw } from './draw.tsx';
 import { ProjectPage } from './project.tsx';
 import { Deck, startAgent } from './deck.tsx';
 import { follow, refresh, reload, stop, swap } from './preview.tsx';
-import { Earlier, Home, homeCounts } from './home.tsx';
+import { Earlier, Home, homeCounts, homeKeys } from './home.tsx';
 import { Welcome, firstStart, welcome } from './welcome.tsx';
 import { effects, power, wakeLook } from './light.tsx';
 import { setVoice, stats } from '../motion/engine.ts';
@@ -41,7 +41,7 @@ import { burst, echo } from './measure.ts';
 import { choose, shown as menu } from './menu.ts';
 import {
   LOOSE, agentName, answerKey, applyOut, askGlobalKeys, call, client, closeTab, copy, core, current, details, dismiss, fail, focus, focusSession, heardWhere, layout, loadTerms, newTerminal, onRedraw,
-  open, openPad, drawWindow, openQuestions, page, paste, planWindow, popOut, switchProject, reviewNeed, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, showTerminals, watchHeld, textSize, textSizeBy, title, ui, where,
+  open, openPad, serves, drawWindow, openQuestions, page, paste, planWindow, popOut, switchProject, reviewNeed, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, showTerminals, watchHeld, textSize, textSizeBy, title, ui, where,
 } from './model.ts';
 import type { Where } from '../client.ts';
 import { SECTIONS, shown } from './settings.tsx';
@@ -172,11 +172,12 @@ document.addEventListener('keydown', (e) => {
   if (e.isComposing || ui.sheet) return;
   // The Mac's menu has the keys held with Control (⌃⌘S).
   if (mac && e.ctrlKey) return;
-  // ⌘J on Home, wherever its keyboard is: who runs the thought, the list open in the Composer (the review's N4). In
-  // the Composer its form takes it (and closes the list with it).
-  if (ui.view === 'home' && hit(AGENT_KEY, e) && !(e.target as HTMLElement).closest?.('.home form.capture') && document.querySelector('.home .cap-agent:not([aria-disabled])')) return (e.preventDefault(), openAgents(true));
-  // ⌘L the same for how heavy it is, where the Composer has the control.
-  if (ui.view === 'home' && hit(WEIGHT_KEY, e) && !(e.target as HTMLElement).closest?.('.home form.capture') && document.querySelector('.home .cap-weight')) return (e.preventDefault(), openWeights(true));
+  if (ui.view === 'home' && (hit(AGENT_KEY,e) || hit(WEIGHT_KEY,e))) {
+    e.preventDefault();
+    command('new-task');
+    if (hit(AGENT_KEY,e)) openAgents(true); else openWeights(true);
+    return;
+  }
   const inTerminal = !!(e.target as HTMLElement).closest?.('.xterm');
   const id = current()?.id, term = inTerminal && id ? engines.get(id)?.term : undefined;
   // ⌘↓ returns a terminal scrolled back to its end.
@@ -231,8 +232,8 @@ function loadLook() {
 function Bar({ project }: { project: string | null }) {
   const p = project ? records.projects.get(project) : undefined;
   const side = ui.sidebar && !ui.narrow && !ui.slide;
-  const overview = ui.view === 'home' && ui.ready && !welcome.on;
-  const newTask = <button type="button" class="newt" title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><Brand />New task</span><Key k="⌘N" /></button>;
+  const overview = ui.view === 'home' && !welcome.on;
+  const newTask = <button type="button" class="newt" onKeyDown={overview ? homeKeys : undefined} title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><Brand />New task</span><Key k="⌘N" /></button>;
   return (
     <header class={`bar${project || overview || ui.view === 'earlier' ? '' : ' bare'}`} data-tauri-drag-region>
       {/* Room for the window's buttons, and the way back to the sidebar: there while it is away, and on its way. */}
@@ -248,11 +249,12 @@ function Bar({ project }: { project: string | null }) {
         </span>
       ) : <span class="crumb" data-tauri-drag-region>{(overview || !side) && <b>Home</b>}</span>}
       {where.place === 'line' && ui.active && <AsksLine />}
-      {overview && <span class="bar-r">{newTask}</span>}
-      {project && !planWindow && !drawWindow && (
+
+      {(overview || project) && (
         <span class="bar-r">
-          <button type="button" class="ib" title={tip('Split right', '⌘D')} aria-label="Split right" onClick={() => command('split-right')}><I n="splitr" /></button>
-          <button type="button" class="ib" title={tip('Split down', '⇧⌘D')} aria-label="Split down" onClick={() => command('split-down')}><I n="splitd" /></button>
+          {serves('picture.pad') && !drawWindow && <button type="button" class="ib" title="Draw" aria-label="Draw" onClick={() => openPad(project ?? undefined)}><I n="pad" /></button>}
+          {project && !planWindow && !drawWindow && <><button type="button" class="ib" title={tip('Split right', '⌘D')} aria-label="Split right" onClick={() => command('split-right')}><I n="splitr" /></button>
+          <button type="button" class="ib" title={tip('Split down', '⇧⌘D')} aria-label="Split down" onClick={() => command('split-down')}><I n="splitd" /></button></>}
           {newTask}
         </span>
       )}
@@ -358,9 +360,6 @@ function App() {
       <main class="main">
         <Bar project={project} />
         {project && drawWindow ? <Draw project={project} /> : project && planWindow ? <ProjectPage key={project} project={project} /> : project ? <Deck key={project} project={project} /> : ui.view === 'earlier' ? <Earlier /> : welcome.on ? <Welcome /> : <Home />}
-        {project && !drawWindow && !ui.sheet && <div class="project-composer"><Capture raised weights line="Hand off a task"
-          draw={openPad}
-          agents={() => open({kind:'settings',at:'agents'})} speech={() => open({kind:'settings',at:'voice'})} /></div>}
       </main>
       <Rail />
       <Sheets />
@@ -383,12 +382,9 @@ records.onchange = () => {
   reconcile();
   redraw();
 };
-/** The capture key while this window is in front, or brought there for it (host presence rules). Home has a field for a thought already, and so has New Task while it is open: the caret
- *  goes there. Anywhere else New Task opens over what the window shows: also over the first start's welcome, which
- *  stands in Home's place and has no field. The host chose the same by the same rule from
- *  what this page told it the window shows (`tellShows`); what the page shows now decides a race between the two. */
+/** The global capture key opens New task over the current page, or focuses the sheet already open. */
 function captureKey() {
-  if (ui.sheet?.kind === 'capture' || (ui.view === 'home' && !ui.sheet && !welcome.on)) {
+  if (ui.sheet?.kind === 'capture') {
     page.focus = '#capture-input';
     return redraw();
   }
@@ -430,7 +426,7 @@ function arrive(at: string) {
   else if ((at.startsWith('result:') || at.startsWith('report:'))) open({kind:'review',thought:at.slice(7),report:at.startsWith('report:')});
   else if (at.startsWith('question:')) toQuestion(at.slice('question:'.length));
   // A task a model was torn about waits on Home's decision line: its keys are the empty field's.
-  else if (at.startsWith('thought:')) (ui.sheet && dismiss(), show('home'), (page.focus = '#capture-input'), redraw());
+  else if (at.startsWith('thought:')) { show('home'); command('new-task'); }
   else if (at.startsWith('capture:')) captureKey();
   else if (at.startsWith('draw:tasktap.draw.')) void takeDrawing(at.slice(5)).then(drawing => openPad(drawing.project, drawing.intent), fail);
   else if (at.startsWith('project:') && records.projects.get(at.slice(8))?.open) {dismiss(); showTerminals(at.slice(8));}

@@ -51,7 +51,7 @@ async function main() {
     assert.ok(Math.abs(workspace.width - Math.min(1920, 0.9 * display.width)) <= 2);
     assert.ok(Math.abs(workspace.height - Math.min(1200, 0.86 * display.height)) <= 2);
     await nativeShot('native-first-window', workspace);
-    const dir = path.join(app.project, 'Harbour clock');
+    const dir = path.join(app.project, 'Tea card');
     await ask("(__ws.command('open-workspace'),true)");
     await until('!!document.querySelector(".sheet .sh-f .key")');
     await ask(
@@ -59,7 +59,7 @@ async function main() {
     );
     await until(`!!document.querySelector('[aria-label="Folder name"]')`);
     await ask(
-      `(() => { const f=document.querySelector('[aria-label="Folder name"]');f.value='Harbour clock';f.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.sheet .line').click();return true; })()`,
+      `(() => { const f=document.querySelector('[aria-label="Folder name"]');f.value='Tea card';f.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.sheet .line').click();return true; })()`,
     );
     await until("document.querySelector('.sheet .line')?.textContent.includes('project')");
     app.send('click workspace .sheet .sh-f .key');
@@ -71,8 +71,8 @@ async function main() {
     await until('!!document.activeElement?.closest(".xterm") && [...__ws.engines.values()].some(e=>e.attached)');
     const term = await ask('__ws.current().id');
     await ask('(__ws.type("pwd"),true)');
-    await until('__ws.text().includes("/Harbour clock")');
-    await ask("(document.querySelector('.project-composer .cap-draw').click(),true)");
+    await until('__ws.text().includes("/Tea card")');
+    await ask("(document.querySelector('.bar [title=Draw]').click(),true)");
     await until('!!document.querySelector(".scratch-pad") && !!document.querySelector(".xterm")');
     assert.ok(
       await ask(

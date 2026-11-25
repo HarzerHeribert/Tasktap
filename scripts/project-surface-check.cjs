@@ -104,7 +104,7 @@ async function main() {
   fs.writeFileSync(path.join(folder, 'proposals', proposal.id + '.json'), JSON.stringify(proposal));
   await core.rpc('project.add', { id, folder: projectRoot });
   const planPage = async (state, query = '') => open(browser, {
-    label: 'workspace', records: state, url: server.url, projectFixture: await core.connect(), query,
+    label: 'workspace', viewport:{width:1200,height:760}, dpr:1, records: state, url: server.url, projectFixture: await core.connect(), query,
   });
   const server = await serve(path.join(root, 'ui/dist'));
   const provider = require('node:http').createServer(async (req, res) => {
@@ -128,13 +128,7 @@ async function main() {
     await resting.locator('[data-part="part/core"]').waitFor();
     assert.equal(await resting.locator('.tab').count(), 1);
     assert.equal(await resting.locator('.xterm').count(), 0);
-    const visibleComposer = await resting.locator('.project-composer').evaluate(el => {
-      const key = el.querySelector('.cap-draw').getBoundingClientRect();
-      const bounds = el.getBoundingClientRect();
-      return key.top >= bounds.top && key.bottom <= bounds.bottom;
-    });
-    assert.ok(visibleComposer, 'the project Composer shows Draw without scrolling');
-    await resting.locator('.project-composer').getByRole('button', {name:'Draw', exact:true}).click();
+    await resting.locator('.bar').getByRole('button', {name:'Draw',exact:true}).click();
     await resting.getByLabel('Scratch pad').waitFor();
     await resting.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
     assert.equal((await resting.locator('.project-composer #dest-chip').innerText()).trim(), 'Tea card');
@@ -145,6 +139,7 @@ async function main() {
       if (output < 0) return;
       const dir = process.argv[output + 1];
       fs.mkdirSync(dir, { recursive: true });
+      await require('./flat-check.cjs').checkpoint(surface,name);
       await surface.screenshot({ path: path.join(dir, name + '.png') });
     };
     const button = (name, scope = page) => scope.getByRole('button', { name, exact: true });

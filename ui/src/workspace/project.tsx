@@ -5,6 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ElementBody, PlanEdit, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
 import { agentName, call, records, redraw } from '../page.ts';
 import { MenuChip } from './form.tsx';
+import { Capture } from '../capture.tsx';
+import { ui, open } from './model.ts';
 import { selectBoard } from './board-selection.ts';
 import { ProjectBoard } from './board.tsx';
 import { Look } from './look.tsx';
@@ -198,7 +200,7 @@ export function ProjectPage({ project }: { project: string }) {
   const undo = undoByProject.get(project);
   const onBoard = !part && !showLook && !reader.review && !draft.length && (!!purpose || parts.length > 0 || !!page.board?.length);
   const back = () => { reader.review = undefined; redraw(); openPart(''); openLook(false); select(''); edit(null); };
-  return <div ref={scroller} class={'project-page'+(onBoard&&!editor?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
+  return <><div ref={scroller} class={'project-page'+(onBoard&&!editor?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
     // A pointer can review the plan beside a shell without ending typing there.
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
@@ -275,5 +277,9 @@ export function ProjectPage({ project }: { project: string }) {
     {!reader.review && !part && !showLook && !editor && undo?.rev === page.rev && <button class="btn plan-back" type="button" onClick={() => run(editKey(undo.inverse), async () => {
       await call('plan.change', { project_id: project, if_rev: page.rev, edit: undo.inverse }); undoByProject.delete(project);
     })}>Go back</button>}
-  </article></div>;
+  </article></div>
+    {(onBoard || part) && !editor && !ui.sheet && <div class="project-composer">
+      <Capture key={part?.key ?? 'board'} raised weights line="Hand off a task" part={part?.key} project={project}
+        agents={() => open({ kind:'settings', at:'agents' })} speech={() => open({ kind:'settings', at:'voice' })} />
+    </div>}</>;
 }

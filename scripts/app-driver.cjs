@@ -218,11 +218,11 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, env = 
     await ask('workspace', `(__ws.show('home'), 1)`);
     // A first start (this data folder is new) stands the welcome in Home's place until it is left, as a person leaves it.
     await ask('workspace', `(document.querySelector('.welcome .wc')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), 1)`);
-    if (!(await until('workspace', `String(!document.querySelector('.welcome') && !!document.querySelector('.home #capture-input'))`, 'true', 8))) throw new Error('Home did not show: the welcome is still there');
+    if (!(await until('workspace', `String(!document.querySelector('.welcome') && !!document.querySelector('.home.dashboard'))`, 'true', 8))) throw new Error('Home did not show: the welcome is still there');
   };
   /** Home at rest again: the Composer empty and every result read (a result is a thought that finished; one still going has none to read). */
   const rest = async () => {
-    await ask('workspace', `(document.querySelector('.home #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('delete'), Promise.all([...__ws.records.thoughts.values()].filter(t => !t.read && (t.status === 'done' || t.status === 'failed')).map(t => __ws.call('thought.read', { id: t.id }).catch(() => 0))).then(() => 1))`);
+    await ask('workspace', `(__speech.cap.draft='', document.querySelector('.bar .newt').focus(), Promise.all([...__ws.records.thoughts.values()].filter(t => !t.read && (t.status === 'done' || t.status === 'failed')).map(t => __ws.call('thought.read', { id: t.id }).catch(() => 0))).then(() => 1))`);
     await until('workspace', "document.querySelector('.light')?.dataset.state ?? 'idle'", 'idle', 8);
   };
   try {

@@ -98,13 +98,25 @@ async function main() {
     const folder = fs.realpathSync(app.project);
     assert.deepEqual(fs.readdirSync(folder),[]);
     const placesOnly = process.argv.includes('--places-only');
-    if (!placesOnly && agent === 'claude') stop = await recordWindow(win.number,app.tmp);
+
     await until('!!document.querySelector(".home-first")',10,'Home first step');
     await sleep(700);
     await click('.home-first');
     await until('!!document.querySelector(".sh-f .key")',8,'Folder chooser');
     await click('.sh-f .key');
     await until('!!document.querySelector(".purpose-entry")',10,'Empty project');
+    const nativeShot = async name => {
+      fs.mkdirSync(path.join(dest,'surface'),{recursive:true});
+      const raw = path.join(app.tmp, name+'.png');
+      await run('screencapture',['-x','-o','-l',String(win.number),raw]);
+      await run('ffmpeg',['-loglevel','error','-y','-i',raw,'-vf',
+        'scale=1200:760:force_original_aspect_ratio=decrease,pad=1200:760:(ow-iw)/2:(oh-ih)/2',
+        '-frames:v','1',path.join(dest,'surface',name+'.png')]);
+    };
+    if (!placesOnly && agent==='claude') {
+      stop = await recordWindow(win.number,app.tmp);
+      await nativeShot('native-start-question');
+    }
     if (placesOnly) {
       fs.writeFileSync(path.join(app.project,'dial.html'),'<p>Three minutes.</p>');
       const project = await ask('__ws.ui.view');
@@ -133,17 +145,17 @@ async function main() {
     await until('!!document.querySelector("[data-part]")',10,'Taken draft');
     await sleep(1200);
     assert.equal(path.basename(app.project),'Tea card');
-    const key = await ask(`([...document.querySelectorAll('[data-part]')].find(n=>/^tea picker$/i.test(n.querySelector('strong')?.textContent||''))||document.querySelector('[data-part]')).dataset.part`);
+    const key = await ask(`([...document.querySelectorAll('[data-part]')].find(n=>/^tea picker$/i.test(n.querySelector('strong')?.textContent||''))||(${agent==='codex'} && document.querySelector('[data-part]')))?.dataset.part`);
+    assert.ok(key,'The draft has a Tea picker part');
     const part = await ask('document.querySelector('+JSON.stringify('[data-part="'+key+'"] strong')+').textContent');
-    if(agent==='claude')await require('./board-story.cjs').boardStory(ask,until,key,true,async()=>{
-      fs.mkdirSync(path.join(dest,'surface'),{recursive:true});
-      await run('screencapture',['-x','-o','-l',String(win.number),path.join(dest,'surface/native-board.png')]);
-    });
+    if(agent==='claude')await require('./board-story.cjs').boardStory(ask,until,key,true,()=>nativeShot('native-board'));
     const sentence = 'For '+part+', build one small tea card in index.html with a name and a three-minute steep time.';
     await type('.project-composer textarea',sentence);
     await sleep(1000);
     await click('.project-composer button[type=submit]');
     await until(`[...__ws.records.terminals.values()].some(t=>t.argv.at(-1)===${JSON.stringify(sentence)})`,20,'Task alone in the message');
+    await until('!!document.querySelector(".pane .term:not([hidden])") && !document.querySelector(".project-composer")',12,'Terminal owns its pane');
+    await nativeShot('native-terminal');
     await until(`[...document.querySelectorAll('button.key')].some(b=>b.offsetWidth && !b.disabled && b.textContent.includes('Agree'))`,150,'Picture before building');
     assert.ok(!fs.existsSync(path.join(app.project,'index.html')), 'The build must wait for the person');
     await sleep(1600);
@@ -165,7 +177,13 @@ async function main() {
     await until('document.querySelectorAll(".pane").length >= 2',6,'Pane beside terminal');
     await until('!!document.querySelector('+JSON.stringify('[data-board-key="'+pointer.place+'"].selected')+')',10,'Board destination in pane');
     assert.ok(pointer.place.startsWith('pin/'),'Agent pointed at '+pointer.place);
-    await sleep(3000);
+    await until(`(() => {
+      const port=document.querySelector('.project-board').getBoundingClientRect();
+      const pin=document.querySelector('.board-thing.selected').getBoundingClientRect();
+      return Math.abs(pin.x+pin.width/2-port.x-port.width/2)<12 && Math.abs(pin.y+pin.height/2-port.y-port.height/2)<15 &&
+        document.querySelector('.project-composer')?.closest('.pane')===document.querySelector('.project-board').closest('.pane');
+    })()`,6,'Pin centred above the board Composer');
+    await sleep(5000);
     console.log('Followed pointer. Built index.html:',fs.existsSync(path.join(app.project,'index.html')));
   } catch(e) {
     console.error(String(e));

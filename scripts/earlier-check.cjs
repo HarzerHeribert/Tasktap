@@ -21,6 +21,7 @@ const text = (page) => page.evaluate(() => document.querySelector('.settings')?.
 async function run(browser, url, earlier) {
   const of = earlier ? '2.0.0' : 'this build';
   const page = await at(browser, url, earlier);
+  await page.locator('.bar .newt').click();
   await page.locator('#capture-input').fill('fix the flaky export');
   await page.waitForTimeout(350);
   expect(!(await asked(page)).length, `${of}: typing never requests model placing`);

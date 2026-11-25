@@ -121,23 +121,39 @@ async function boardStory(ask, until, part, native, capture) {
   await pause(450);
   const from = await readBox('.board-thing.note'),
     to = await readBox(p);
-  await choose('drawing');
-  const a = { x: from.x - 32, y: from.y - 21 },
-    b = { x: to.x - 32, y: to.y + 17 };
-  await pointer('pointerdown', a.x, a.y);
-  for (const [dx, dy] of [
-    [0.2, 0.24],
-    [0.35, 0.5],
-    [0.65, 0.75],
-    [1, 1],
-  ])
-    await pointer('pointermove', a.x + (b.x - a.x) * dx, a.y + (b.y - a.y) * dy);
-  await pointer('pointermove', b.x - 6, b.y + 14);
-  await pointer('pointermove', b.x, b.y);
-  await pointer('pointermove', b.x + 9, b.y + 12);
-  await pointer('pointerup', b.x + 9, b.y + 12);
-  await click('.board-ink-tools .btn');
-  await until('!!document.querySelector(".board-sketch path")', 8, 'Arrow strokes');
+  if (native) {
+    await pointer('pointerdown', from.x, from.y);
+    await pointer('pointerup', from.x, from.y);
+    const handle = await readBox('.link-handle');
+    await pointer('pointerdown', handle.x, handle.y);
+    await pointer('pointermove', to.x, to.y);
+    await pointer('pointerup', to.x, to.y);
+    await until('!!document.querySelector(".board-feedback input")', 5, 'Connection caption');
+    await evalPage(() => document.querySelector('.board-feedback input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})));
+    await until('!!document.querySelector(".board-wires [data-edge]")', 6, 'Note connected to its part');
+  } else {
+    await choose('drawing');
+    const gap = await evalPage((part) => {
+      const card = document.querySelector(part).getBoundingClientRect();
+      const note = document.querySelector('.board-thing.note').getBoundingClientRect();
+      return {x:note.left + 20, top:card.bottom, bottom:note.top};
+    }, p);
+    const a = {x:gap.x+22,y:gap.bottom-3}, b = {x:gap.x+4,y:gap.top+3};
+    await pointer('pointerdown', a.x, a.y);
+    for (const [dx, dy] of [
+      [0.2, 0.24],
+      [0.35, 0.5],
+      [0.65, 0.75],
+      [1, 1],
+    ])
+      await pointer('pointermove', a.x + (b.x - a.x) * dx, a.y + (b.y - a.y) * dy);
+    await pointer('pointermove', b.x, b.y + 6);
+    await pointer('pointermove', b.x, b.y);
+    await pointer('pointermove', b.x + 8, b.y + 2);
+    await pointer('pointerup', b.x + 8, b.y + 2);
+    await click('.board-ink-tools .btn');
+    await until('!!document.querySelector(".board-sketch path")', 8, 'Arrow strokes');
+  }
   const zoom = () => ask('Number(document.querySelector(".board-plane").dataset.zoom)');
   const before = await zoom();
   if (native) {

@@ -40,9 +40,9 @@ const delay = (ms) => new Promise((ok) => setTimeout(ok, ms));
 function assets(dir, address) {
   const svg =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect x="10" y="10" width="140" height="80" fill="#927"/></svg>';
-  const mock = '<style>.sample{color:rgb(112, 191, 152)}</style><section class="sample">Component sample</section>';
+  const mock = '<style>.sample{color:rgb(112, 191, 152)}</style><section class="sample">Part sample</section>';
   fs.writeFileSync(path.join(dir, 'diagram.svg'), svg);
-  fs.writeFileSync(path.join(dir, 'bad-points.svg'), svg.replace('</svg>', '<metadata id="tasktap-points">1. Which component?</metadata></svg>'));
+  fs.writeFileSync(path.join(dir, 'bad-points.svg'), svg.replace('</svg>', '<metadata id="tasktap-points">1. Which part?</metadata></svg>'));
   fs.writeFileSync(path.join(dir, 'key.html'), mock);
   fs.writeFileSync(path.join(dir, 'live.url'), address + '/live');
   fs.writeFileSync(
@@ -333,7 +333,7 @@ async function main() {
     });
     for (const [file, kind, caption] of [
       ['diagram.svg', 'svg', 'The dial and the time share one face.'],
-      ['key.html', 'html', 'The component uses the rehearsal colours.'],
+      ['key.html', 'html', 'The part uses the rehearsal colours.'],
       ['still.jpg', 'jpeg', 'The ribbon spans the stage.'],
       ['chrome.webp', 'webp', 'Light catches the edge of the mark.'],
       ['pixel.png', 'png', 'The slats fit inside the app icon.'],
@@ -402,8 +402,8 @@ async function main() {
         await page.evaluate(() => window.pictureKeyboard.focus());
       }
     }
-    const sealed = await show('sealed.html', 'Only the component is shown.');
-    await sealed.frameLocator('iframe').getByText('Component sample').waitFor();
+    const sealed = await show('sealed.html', 'Only the part is shown.');
+    await sealed.frameLocator('iframe').getByText('Part sample').waitFor();
     assert.equal(await sealed.locator('iframe').getAttribute('sandbox'), '');
     assert.equal(await sealed.frameLocator('iframe').locator('script,link,[src^=http]').count(), 0);
     assert.deepEqual(blocked, []);
@@ -488,8 +488,8 @@ async function main() {
     await page.waitForFunction(() => !document.querySelector('.look-theme-column .changing'));
     await page.locator('.project-page').evaluate(el => el.scrollTo(0,0));
     const keys = await themeRow.locator('.plan-actions').boundingBox();
-    const composer = await page.locator('.project-composer').boundingBox();
-    assert.ok(keys.y + keys.height <= composer.y, 'All named look actions fit above the Composer');
+    const lookBounds = await page.locator('.project-page').boundingBox();
+    assert.ok(keys.y + keys.height <= lookBounds.y + lookBounds.height, 'Named look actions fit inside their pane');
     assert.deepEqual(await themeRow.locator('.plan-actions button').allTextContents(), ['Point','Change','Decide','Try','Agree']);
     await shot(page, 'look-named-after');
     const output = process.argv.indexOf('--pictures');
@@ -581,7 +581,7 @@ async function main() {
       localStorage.setItem('tasktap.unsaved-pad.'+id,JSON.stringify({draft,writing}));
     },{id,ink});
     if(shell) await page.evaluate(t=>__ws.focusSession(t),shell.id);
-    await page.locator('.project-composer .cap-draw').click();
+    await page.locator('.bar [aria-label="Draw"]').click();
     await page.getByRole('button',{name:'Ask for a draw-back'}).waitFor();
     await page.waitForFunction(()=>document.querySelector('[aria-label="What the sketch shows"]')?.value==='Recovered caption');
     await page.getByLabel('What the sketch shows').fill(ink.caption);
@@ -756,7 +756,7 @@ async function main() {
     // The host fixture displays this session; inspect the actual device request.
     await page.setViewportSize({width:1200,height:760});
     await page.evaluate(t=>{__ws.focusSession(t);__speech.cap.agent='fixture';},terminal);
-    await page.locator('.project-composer .cap-draw').click();
+    await page.locator('.bar [aria-label="Draw"]').click();
     await page.getByRole('button',{name:'New sketch'}).click();
     for (const [x, word] of [[45,'Sketch'],[256,'Review'],[465,'Build']]) {
       await stroke('blue',[[x,148],[x+128,146],[x+130,211],[x,214],[x,148]]);
@@ -866,6 +866,10 @@ async function native() {
     const media = base + saved.split(path.sep).map(encodeURIComponent).join('/') + '?media';
     await ask('(window.savedPackageAudio = new Audio(' + JSON.stringify(media) + '), true)');
     await until('window.savedPackageAudio.duration > 0');
+    if (process.argv.includes('--workspace-only')) {
+      console.log('Native Workspace pictures passed: SVG, sealed HTML, video, audio, PDF, Quick Look and terminal focus.');
+      return;
+    }
     app.send('capture');
     assert.ok(await app.until('notch', "!!document.querySelector('#capture-input')", 'true'));
     await app.ask(

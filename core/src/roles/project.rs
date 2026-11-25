@@ -31,6 +31,7 @@ pub const HELP: &str = "Usage:
   tasktap project map <path> [--symbol <name>] --at <element>
   tasktap project propose change <element> --says <sentence>
 
+Create the mock in your project or worker folder. show copies it into the plan and prints the placed file for wait. Keep that copy after agreement.
 A step needs a part or a preceding step. An element can be named by its heading or its key.";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -104,7 +105,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
         }),
         ["unmapped"] => Command::Unmapped,
         ["map", path] => Command::Map {
-            path: (*path).into(),
+            path: path.trim_start_matches("./").into(),
             symbol: flags.take("--symbol"),
             at: flags
                 .take("--at")

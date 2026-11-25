@@ -803,3 +803,31 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .row.w.out .name{grid-template-columns:minmax(0,1fr) auto auto}
 .row.w .mark{display:inline-grid;place-items:center;align-self:center;margin-left:8px;color:var(--fg2)}
 .row.w .mark .i{width:12px;height:12px}
+
+/* The sheet supplies the frame. Its writing surfaces use the same two
+   hairlines as the Project's first question. */
+.sheet :is(input.text,textarea.text,.fld .text),.sheet .field{
+  background:transparent;border:0;border-block:1px solid var(--line);border-radius:0;box-shadow:none
+}
+.sheet :is(input.text,textarea.text,.fld .text):focus,.sheet .field:focus-within{outline:0;border-bottom-color:var(--fg2)}
+.sheet.bare .sh-h{display:flex}
+.sheet .capture:not(.raised) .cap{border:0;border-block:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none;padding:0}
+.sheet .capture:not(.raised) .cap::after{display:none}
+.sheet .capture .cap:focus-within{border-bottom-color:var(--fg2)}
+.sheet .capture .cap-row{padding-block:var(--sp2)}
+.sheet .cap-find,.project-composer .cap-find{border-radius:0;border-block:1px solid var(--line);background:transparent}
+.sheet .cap-find:focus-within,.project-composer .cap-find:focus-within{border-bottom-color:var(--fg2)}
+
+.sheet.lg{container:settings-sheet/inline-size}
+@container settings-sheet (max-width:660px){
+  .settings{grid-template-columns:minmax(88px,22%) minmax(0,1fr)}
+  .set-nav button{padding-inline:var(--sp2)}
+  .set-nav kbd{display:none}
+  .set{grid-template-columns:minmax(0,1fr);row-gap:var(--sp1);padding-inline:var(--sp3)}
+  .set .text,.set .fld{max-width:100%}
+  .settings .line.ag{grid-template-columns:20px minmax(68px,1fr) minmax(0,1fr) auto 28px;padding-inline:var(--sp2)}
+  .settings button.line.pj{grid-template-columns:20px minmax(75px,1fr) minmax(0,1fr);padding-inline:var(--sp2)}
+  .settings button.line.pj time{display:none}
+  .settings .pj-c{padding-inline:var(--sp3)}
+  .settings .pj-k{grid-template-columns:minmax(0,1fr);row-gap:var(--sp1)}
+}

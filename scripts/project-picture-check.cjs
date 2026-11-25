@@ -257,6 +257,15 @@ async function main() {
     });
     page.setDefaultTimeout(9000);
     await page.locator(`[data-workspace="${id}"] .name`).click();
+    const notch = await open(browser, { label: 'notch', records, url: server.url, inContext: page.context() });
+    const key = 'tasktap.draw.delayed';
+    await page.evaluate((key) => __fake.emit({ do: 'focus', at: 'draw:' + key }), key);
+    await notch.evaluate(({ key, id }) => {
+      localStorage.setItem(key, JSON.stringify({ project: id, intent: { draft: 'Caption from the notch.', current: null } }));
+    }, { key, id });
+    await page.waitForFunction(() => [...document.querySelectorAll('.scratch-pad input')].some(f => f.value === 'Caption from the notch.'));
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await notch.close();
     await page.evaluate((t) => __ws.focusSession(t), terminal);
     await page.waitForFunction(() => document.activeElement?.closest('.xterm'));
     let pub = 0;

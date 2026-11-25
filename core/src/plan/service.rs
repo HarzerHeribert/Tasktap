@@ -395,13 +395,14 @@ pub(crate) fn ask(cx: &mut Cx, args: AskAt) -> Option<Control> {
         let p = project(cx, args.project_id)?;
         let root = Path::new(&p.folder);
         watch::open(cx.core, p.id, root)?;
-        let key = locked(root, |plan| {
-            pin(
-                &plan,
+        let (key, before, after) = locked(root, |before| {
+            let key = pin(
+                &before,
                 args.at.clone(),
                 args.prompt.clone(),
                 args.answers.clone(),
-            )
+            )?;
+            Ok((key, before, Plan::load(root)?))
         })?;
         let session = match cx.who {
             Caller::Session(t) => effects::read(cx.core, |tx| tx.terminal_session(t))?,
@@ -415,7 +416,8 @@ pub(crate) fn ask(cx: &mut Cx, args: AskAt) -> Option<Control> {
             return Err(e);
         }
         cx.core.plans.bind(id, p.id, root, &key);
-        cx.core.plans.signal(p.id);
+        // A watcher may already hold a snapshot taken before this pin existed.
+        watch::written(cx.core, p.id, &before, &after);
         Ok(())
     })();
     result.err().map(|e| call::PlanAsk::reply(cx.id, Err(e)))

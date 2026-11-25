@@ -408,7 +408,7 @@ function arrive(at: string) {
   // A task a model was torn about waits on Home's decision line: its keys are the empty field's.
   else if (at.startsWith('thought:')) (ui.sheet && dismiss(), show('home'), (page.focus = '#capture-input'), redraw());
   else if (at.startsWith('capture:')) captureKey();
-  else if (at.startsWith('draw:tasktap.draw.')) open({kind:'draw', ...takeDrawing(at.slice(5))});
+  else if (at.startsWith('draw:tasktap.draw.')) void takeDrawing(at.slice(5)).then(drawing => open({kind:'draw', ...drawing}), fail);
   else if (at.startsWith('project:') && records.projects.get(at.slice(8))?.open) {dismiss(); showTerminals(at.slice(8));}
   else if (records.projects.has(at)) showTerminals(at);
   else focusSession(at);

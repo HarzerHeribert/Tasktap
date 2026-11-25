@@ -64,10 +64,23 @@ function draw(project: string | undefined, hooks: Hooks) {
   localStorage.setItem(key, JSON.stringify({project, intent: { draft, current, agent, local, weight }}));
   void call('host.show', { surface:'workspace', at:'draw:'+key }).catch(error => { localStorage.removeItem(key); fail(error); });
 }
-export function takeDrawing(key: string): {project?: string; intent?: DrawIntent} {
-  const stored = localStorage.getItem(key);
+export async function takeDrawing(key: string): Promise<{project?: string; intent: DrawIntent}> {
+  // The host can raise the other web view before WebKit delivers its storage change.
+  const stored = localStorage.getItem(key) ?? await new Promise<string>((resolve, reject) => {
+    const changed = (event: StorageEvent) => {
+      if (event.key !== key || event.newValue === null) return;
+      clearTimeout(timer);
+      removeEventListener('storage', changed);
+      resolve(event.newValue);
+    };
+    const timer = setTimeout(() => {
+      removeEventListener('storage', changed);
+      reject(new Error('The drawing draft could not be opened.'));
+    }, 10000);
+    addEventListener('storage', changed);
+  });
   localStorage.removeItem(key);
-  return stored ? JSON.parse(stored) : {};
+  return JSON.parse(stored);
 }
 
 type Hooks = {

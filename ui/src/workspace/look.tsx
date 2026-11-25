@@ -96,7 +96,7 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
   return (
     <div class="look-theme">
       {expanded && <header class="theme-heading"><h3>Theme</h3><code>{file}</code></header>}
-      {error && <span>{error} {expanded ? 'Choose Change on the look to name its theme file.' : 'Open Look to name the theme file.'}</span>}
+      {error && <span>{error}</span>}
       {expanded ? (
         <div class="theme-groups">
           {groups
@@ -164,7 +164,7 @@ export function Look({
   if (!expanded) return (
     <div class="project-look">
       <button type="button" class="plan-look" onClick={open} aria-label="Open Look">
-        <strong>{theme?.name ?? (looks.length ? 'Look' : 'Shape the look')}</strong>
+        <strong>{theme?.name ?? 'Look'}</strong>
 
         {theme?.body.kind === 'look' && theme.body.tokens &&
           <Theme project={project} file={theme.body.tokens} rev={page.rev} expanded={false} />}

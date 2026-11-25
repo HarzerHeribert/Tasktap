@@ -258,6 +258,7 @@ export function Picture({
     [busy, wait] = useState(false),
     [typed, type] = useState<Record<number, string>>({});
   const [pickedView, pickView] = useState<DrawingView>();
+  const [details, showDetails] = useState(false);
   const [scratch, toggle] = useState(false);
   const [editingPoint, editPoint] = useState<number | null>(null);
   const page = planFor(project).page,
@@ -385,7 +386,7 @@ export function Picture({
       {review && pending && <div class="picture-by">{author && <Glyph agent={author} size={14}/>}<span>{author ? agentName(author) : 'Helper'}</span></div>}
       {inPad && asset?.drawingKind && <strong class="drawing-kind">{asset.drawingKind}</strong>}
       {content}
-      <figcaption>{picture.sentence}</figcaption>
+      <figcaption>{review && pending ? <button type="button" class="picture-caption" aria-expanded={details} onClick={()=>showDetails(!details)}>{picture.sentence}</button> : picture.sentence}</figcaption>
       {mark && (
         <p class="picture-mark" role="note">
           Helper — {mark}
@@ -461,7 +462,7 @@ export function Picture({
               {classify ? 'Agree in ' + viewNames[view] + ' on ' + owner.element.name : 'Agree on this picture'}
             </button>
           )}
-          {page && pending && (
+          {page && pending && details && (
             <button
               class="btn"
               disabled={busy}

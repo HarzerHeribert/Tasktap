@@ -687,6 +687,7 @@ impl<'s> Tx<'s> {
         for s in self.all::<Session>(Table::Sessions, orphaned, [])? {
             self.update_session(&Session {
                 state: SessionState::Ended,
+                pointer: None,
                 ..s
             })?;
         }

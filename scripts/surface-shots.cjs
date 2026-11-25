@@ -89,6 +89,7 @@ async function main() {
       await document.fonts.ready;
       await Promise.all([...document.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
     });
+    await require('./surface-inventory.cjs')(subject,name);
     await subject.screenshot({ path: path.join(dest, name + '.png'), scale: 'css', animations: 'disabled' });
     console.log(name);
   };
@@ -150,16 +151,15 @@ async function main() {
     const card = page.locator('.part-card').filter({has:page.locator('[data-part="'+part+'"]')});
     if (currentBuild) {
       assert.equal(await card.locator('.face-art').count(),0);
-      await btn('Draw Project surface',card).click();
-      await page.waitForFunction(()=>document.querySelector('.scratch-head [aria-label="Part"]')?.textContent.includes('Project surface'));
-      await btn('Close Draw').click();
-      await page.getByRole('tab',{name:'Project',exact:true}).click();
+      assert.equal(await card.getByRole('button').count(), 1);
       await page.locator('[data-part="'+part+'"]').click();
-      await page.getByRole('button',{name:'Ask for a drawing',exact:true}).waitFor();
-      await shot('part-empty-face-after');
+      assert.equal(await scroller.locator('.face-empty').count(), 0);
       assert.equal(fs.existsSync(path.join(folder,'drawing-request.txt')),false);
       await page.evaluate(()=>{__speech.cap.agent='fixture';__speech.cap.current=null;});
-      await btn('Ask for a drawing',scroller).click();
+      await page.locator('.project-composer .cap-draw').click();
+      await btn('Part').click();
+      await page.getByRole('menuitemradio',{name:'Project surface',exact:true}).click();
+      await btn('Ask for a drawing').click();
       const pad = page.getByRole('tabpanel',{name:'Draw',exact:true});
       await btn('Agree in Looks on Project surface',pad).click();
       await pad.getByText('Agreed',{exact:true}).waitFor();

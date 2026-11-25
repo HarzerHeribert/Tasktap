@@ -42,7 +42,12 @@ function worker() {
     });
   if (prompt.includes('Decline this draft')) return finish('I declined to draft parts.');
   const propose = (...args) => execFileSync(cli, ['project', 'propose', ...args], { stdio: 'pipe' });
-  if (prompt.includes('Propose one purpose')) propose('purpose', '--says', 'Track the next tide at each harbour.');
+  const firstTask = prompt.includes('Write a tide reader') || prompt.includes('Write a reader without a pointer');
+  if (firstTask) {
+    if (!prompt.includes('missing purpose') || !prompt.includes('part for code')) throw Error('Missing start brief');
+    require('node:fs').writeFileSync('reader.js','export const read = value => value.trim();');
+  }
+  if (firstTask || prompt.includes('Propose one purpose')) propose('purpose', '--says', 'Track the next tide at each harbour.');
   propose(
     'part',
     'Harbour list',
@@ -55,6 +60,25 @@ function worker() {
     '--says',
     'Show when the water turns.' + (prompt.includes('source folders') ? '\nRead from clock/' : ''),
   );
+  if (firstTask && !prompt.includes('without a pointer')) {
+    const fs = require('node:fs');
+    const wait = name => {const end=Date.now()+45000; while (!fs.existsSync(name) && Date.now()<end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,50);};
+    const point = (place,says) => execFileSync(cli,['project','point',place,'--says',says],{stdio:'pipe'});
+    console.log('Wrote reader.js. Proposed the purpose, Harbour list and Tide clock.');
+    wait('point-now');
+    point('look','See the colours.');
+    wait('point-again');
+    point('pad','Sketch the harbour entrance.');
+    wait('point-draft');
+    point('Tide clock','Check the timing part.');
+    wait('places.json');
+    const places = JSON.parse(fs.readFileSync('places.json','utf8'));
+    for (const [i,place] of places.entries()) {
+      point(place,'Destination '+(i+1));
+      wait('followed-'+i);
+    }
+    wait('finish-now');
+  }
   finish('Proposed both parts.');
 }
 async function main() {
@@ -107,6 +131,7 @@ async function main() {
     fs.mkdirSync(dest, { recursive: true });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForFunction(() => !document.querySelector('.project-page .changing'));
+    await require('./surface-inventory.cjs')(page,name);
     await page.screenshot({ path: path.join(dest, name + '.png'), animations: 'disabled', scale: 'css' });
   };
   const taskName = async name => {
@@ -143,7 +168,7 @@ async function main() {
     const address = live ? 'http://127.0.0.1:11434/v1' : 'http://127.0.0.1:' + provider.address().port + '/v1';
     const enable = () => rpc('own_model.set', { address, model, key: null });
     await connectPage(page, core, server.url);
-    await page.getByRole('button', { name: 'Open your first project' }).waitFor();
+    await page.getByRole('heading', {name:'Home',exact:true}).waitFor();
     if (live) {
       const dir = folder(path.basename(live));
       const archive = execFileSync('git', ['-C', live, 'archive', '--format=tar', 'HEAD']);
@@ -151,7 +176,7 @@ async function main() {
       const before = snapshot(dir);
       await enable();
       const id = await open(dir);
-      await page.locator('.plan-parts .plan-proposal').first().waitFor({ timeout: 120000 });
+      await page.locator('.project-draft .plan-proposal').first().waitFor({ timeout: 120000 });
       const plan = await rpc('plan.read', { project_id: id });
       assert.deepEqual(snapshot(dir), before);
       console.log(
@@ -180,6 +205,7 @@ async function main() {
     const field = page.getByLabel('What is this project for?');
     await field.waitFor();
     assert.deepEqual(snapshot(empty), untouched);
+    assert.ok(await page.getByRole('button',{name:'Set purpose and draft parts'}).isVisible());
     await shot('start-empty-after');
     await page.evaluate(() => __ws.show('home'));
     await page.locator('.home-project').filter({ hasText: 'Harbour clock' }).waitFor();
@@ -187,8 +213,9 @@ async function main() {
     await shot('home-one-empty-project-after');
     await page.locator('.home-project').click();
     await field.fill('Show the next tide for my favourite harbours.');
+    await require('./surface-inventory.cjs')(page,'start-empty-typed');
     await click('Set purpose and draft parts');
-    const proposals = page.locator('.plan-parts .plan-proposal');
+    const proposals = page.locator('.project-draft .plan-proposal');
     await proposals.nth(1).waitFor();
     assert.equal(calls.length, 0);
     assert.deepEqual(
@@ -196,7 +223,24 @@ async function main() {
       ['fixture', 'fixture'],
     );
     await taskName('Draft the parts');
-    await shot('start-empty-purpose-after');
+    await shot('start-empty-draft-after');
+    const take = page.getByRole('button',{name:'Take draft',exact:true});
+    assert.equal(await page.locator('.project-draft .key').count(),1);
+    const entries = page.locator('.project-draft .proposal-entry');
+    await entries.first().focus();
+    await page.keyboard.press('Tab');
+    assert.ok(await entries.nth(1).evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Tab');
+    assert.ok(await take.evaluate(el=>el===document.activeElement));
+    await page.waitForFunction(() => document.querySelector('.row.home .cnt')?.textContent==='1' && document.querySelector('.rail-l b')?.textContent==='1 needs you');
+    await page.locator('.row.home').press('Enter');
+    const needs = page.getByRole('region',{name:'Needs you'});
+    assert.equal(await needs.locator('h3 i:not(.st)').innerText(),'1');
+    await require('./surface-inventory.cjs')(page,'home-draft');
+    await needs.getByRole('button').filter({hasText:'Project draft'}).press('Enter');
+    await take.waitFor();
+    await take.press('Enter');
+    await page.locator('[data-part="part/tide-clock"]').waitFor();
     const code = codeFolder('Harbour stations'),
       before = snapshot(code);
     await rpc('own_model.remove', {});
@@ -212,10 +256,17 @@ async function main() {
     assert.equal(calls.length, 0);
 
     await taskName('Draft from folder');
-    await click('Take', proposals.filter({hasText:'Tide clock'}));
+    await take.click();
     await page.locator('[data-part="part/tide-clock"]').click();
+    assert.equal(await page.locator('.plan-views button').count(),0);
+    await shot('part-bare-after');
+    await click('Add');
+    await page.getByRole('menuitemradio',{name:'Add step'}).press('Enter');
+    await page.getByLabel('Name',{exact:true}).fill('Read the tide');
+    await page.getByLabel('Sentence').fill('Read the next tide from the clock.');
+    await click('Save');
     await click('Flow');
-    await page.getByRole('button', {name:'Add step'}).waitFor();
+    await page.locator('.step-card').waitFor();
     await shot('part-first-flow-after');
 
     const helper = codeFolder('Tide atlas'),
@@ -228,47 +279,32 @@ async function main() {
     assert.equal(calls.length, 1);
     for (const name of ['clock', 'ports']) await proposals.getByText(new RegExp('Read from ' + name + '/')).waitFor();
     await shot('start-code-helper-after');
-    const first = page.locator('[aria-label="Purpose"] .plan-proposal');
+    const first = proposals.filter({hasText:'Track the next tide'});
+    await first.locator('.proposal-entry').press('Enter');
     await click('Change proposal', first);
     await page.getByLabel('Sentence').fill('Read the tide before leaving the harbour.');
     await click('Save');
-    await first.getByText('Read the tide before leaving the harbour.').waitFor();
+    await proposals.getByText('Read the tide before leaving the harbour.').waitFor();
     assert.deepEqual(snapshot(helper), original);
-    await click('Take', first);
+    assert.equal((await rpc('home.needs',{project_id:planned})).needs.length,1);
+    await take.press('Enter');
     await page.locator('[data-element="purpose"]').waitFor();
     assert.ok(fs.existsSync(path.join(helper, '.tasktap/project/purpose.md')));
-    while (await proposals.count()) {
-      const proposal = proposals.first(),
-        key = await proposal.getAttribute('data-proposal');
-      await click('Take', proposal);
-      await page.locator('[data-proposal="' + key + '"]').waitFor({ state: 'detached' });
-    }
     const part = page.locator('[data-part="part/tide-clock"]');
     await part.waitFor();
     await shot('start-code-taken-after');
     const registry = page.getByRole('region', { name: 'No part yet' });
-    await registry.getByText('Map 2 source files to parts').waitFor();
+    await registry.getByRole('heading',{name:'No part yet'}).waitFor();
     await click('Map code', registry);
     await registry.getByText('clock/index.js', { exact: true }).waitFor();
     await registry.scrollIntoViewIfNeeded();
     await shot('registry-unmapped-after');
-    await click('Open Look');
-    await page.getByRole('button', { name: 'Add look' }).waitFor();
-    await shot('look-first-after');
-    await click('‹ Project');
     await part.click();
-    for (const [view, action] of [
-      ['Flow', 'Add step'],
-      ['States', 'Add state'],
-      ['Looks', 'Add look'],
-      ['Decisions', 'Add decision'],
-      ['Packages', 'Add package'],
-    ]) {
-      await click(view);
-      await page.getByRole('button', { name: action }).waitFor();
-      if (view !== 'Flow') await shot('part-first-' + view.toLowerCase() + '-after');
-      await click(action);
-      await page.getByLabel('Name', { exact: true }).waitFor();
+    for (const kind of ['step','state','look','decision','package']) {
+      assert.equal(await page.locator('.plan-views button').count(),0);
+      await click('Add');
+      await page.getByRole('menuitemradio',{name:'Add '+kind}).click();
+      await page.getByLabel('Name',{exact:true}).waitFor();
       await click('Cancel');
     }
     assert.equal((await rpc('plan.read', { project_id: planned })).items.length, 3);
@@ -282,14 +318,17 @@ async function main() {
     await field.fill('Decline this draft and let me write the parts.');
     await click('Set purpose and draft parts');
     await page.getByRole('alert').filter({ hasText: 'without proposing parts' }).waitFor();
-    await page.getByRole('button', { name: 'Add part' }).waitFor();
+    await click('Add');
+    await page.getByRole('menuitemradio',{name:'Add part'}).waitFor();
+    await page.keyboard.press('Escape');
     // The first drawing is itself a user entry. Opening the pad is read-only.
     const sketch = folder('Harbour sketch');
     await open(sketch);
-    await click('Draw', page.locator('.purpose-entry'));
+    await page.locator('.project-composer .cap-draw').click();
     const paper = page.getByLabel('Scratch pad');
     await paper.waitFor();
     assert.deepEqual(snapshot(sketch), []);
+    await require('./surface-inventory.cjs')(page,'pad-empty');
     const box = await paper.boundingBox();
     await page.mouse.move(box.x + 35, box.y + 48);
     await page.mouse.down();
@@ -323,6 +362,79 @@ async function main() {
         .some((line) => line.trim() === '63'),
     );
     assert.deepEqual(snapshot(shellFolder), []);
+    // A normal first Composer task fills the plan and can guide the person while it runs.
+    const work = folder('Tide reader');
+    await rpc('own_model.remove',{});
+    const workId = await open(work);
+    const input = page.locator('.project-composer #capture-input');
+    await input.fill('Write a tide reader');
+    await input.press('Enter');
+    const term = page.locator('.term:not([hidden]) .xterm-helper-textarea').first();
+    await page.locator('.side .srow button.row').filter({hasText:'Write a tide reader'}).click();
+    await term.evaluate(el=>el.focus());
+    fs.writeFileSync(path.join(work,'point-now'),'');
+    const pointer = page.locator('.pane .project-pointer');
+    await pointer.waitFor();
+    assert.equal(await page.locator('.tree .project-pointer').innerText(),await pointer.innerText());
+    assert.equal(await page.locator('.project-page:visible').count(),0);
+    assert.ok(await term.evaluate(el=>el===document.activeElement));
+    await shot('pointer-after');
+    await pointer.press('Enter');
+    await page.getByRole('heading',{name:'Look',exact:true}).waitFor();
+    assert.equal(await page.locator('.pane:has(.project-page) .xterm:visible').count(),0);
+    await shot('pointer-followed-after');
+    await shot('look-first-after');
+    await pointer.waitFor({state:'detached'});
+    fs.writeFileSync(path.join(work,'point-again'),'');
+    await page.locator('.tree .project-pointer').click();
+    await page.locator('.pad-question').getByText('Sketch the harbour entrance.').waitFor();
+    await shot('pointer-pad-after');
+    fs.writeFileSync(path.join(work,'point-draft'),'');
+    await page.locator('.tree .project-pointer').filter({hasText:'Check the timing part.'}).press('Enter');
+    await page.locator('.project-draft [data-pointed-entry]').getByText('Tide clock',{exact:true}).waitFor();
+    await proposals.nth(2).waitFor();
+    assert.ok(fs.existsSync(path.join(work,'reader.js')));
+    const firstPlan = await rpc('plan.read',{project_id:workId});
+    assert.deepEqual(firstPlan.proposals.map(p=>p.author.agent),['fixture','fixture','fixture']);
+    assert.equal((await rpc('home.needs',{project_id:workId})).needs.length,1);
+    assert.equal(await page.locator('.project-draft .key').count(),1);
+    await take.press('Enter');
+    await part.waitFor();
+    const projectArgs = {project_id:workId};
+    const packageKey = 'package/reader';
+    const packageElement = {key:packageKey,name:'Reader package',text:'Return the reader.',pictures:[],
+      body:{kind:'package',part:'part/tide-clock',package:{state:'draft',not_handling:[],cleared_first:[],pieces_to_reuse:[],depends_on:[]}}};
+    await rpc('plan.change',{...projectArgs,edit:{kind:'write',element:packageElement,after:null}});
+    fs.writeFileSync(path.join(work,'dial.svg'),'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>');
+    const placed = await rpc('picture.place',{...projectArgs,at:'part/tide-clock',file:'dial.svg',cwd:work,sentence:'The tide dial.'});
+    if (placed.proposal) await rpc('plan.take',{...projectArgs,proposal:placed.proposal,if_rev:(await rpc('plan.read',projectArgs)).rev});
+    const places = [
+      ['purpose','[data-element="purpose"]'],['part/tide-clock','.part-heading h1'],[placed.picture.file,'figure[data-picture]'],
+      [packageKey,'.package-detail'],['registry','.registry'],['settings/models','#set-tab-models[aria-selected=true]'],['result','.result-pane']
+    ];
+    fs.writeFileSync(path.join(work,'places.json'),JSON.stringify(places.map(([place])=>place)));
+    for (const [i,[place,selector]] of places.entries()) {
+      const line = page.locator('.tree .project-pointer').filter({hasText:'Destination '+(i+1)});
+      await line.press('Enter');
+      await page.locator(selector+':visible').first().waitFor();
+      if (place.startsWith('settings/')) await page.keyboard.press('Escape');
+      await line.waitFor({state:'detached'});
+      fs.writeFileSync(path.join(work,'followed-'+i),'');
+    }
+    fs.writeFileSync(path.join(work,'finish-now'),'');
+    const standalone = folder('First ordinary task');
+    const standaloneId = await open(standalone);
+    await input.fill('Write a reader without a pointer');
+    await input.press('Enter');
+    await page.waitForFunction(id=>[...__ws.records.thoughts.values()].some(t=>t.project_id===id && t.status==='done'),standaloneId);
+    const singleRun = await page.evaluate(id=>[...__ws.records.thoughts.values()].filter(t=>t.project_id===id).length,standaloneId);
+    assert.equal(singleRun,1);
+    assert.ok(fs.existsSync(path.join(standalone,'reader.js')));
+    await page.getByRole('tab',{name:'Project',exact:true}).click();
+    assert.equal(await page.locator('.project-draft .key').count(),1);
+    const complete = await rpc('plan.read',{project_id:standaloneId});
+    assert.deepEqual(complete.proposals.map(p=>p.edit.element.body.kind).sort(),['part','part','purpose']);
+    await enable();
     refuse = false;
     const partial = codeFolder('Empty plan directory');
     fs.mkdirSync(path.join(partial, '.tasktap/project'), { recursive: true });

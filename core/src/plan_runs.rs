@@ -14,8 +14,8 @@ use tasktap_proto::{
 
 pub const DIRECT_WRITE: &str =
     "Change the project plan through tasktap project. Run tasktap project --help for its commands.";
-const LEVELS: &str = "Just do it when the task changes nothing a person would want to see first.\nDo it and note it when you take a small turn. Propose the note with tasktap project note --at <element> <sentence>.\nShow first when you add or remove a part, change how parts work together or what the person sees, touch a decision, money, user data, secrets or a public interface, or would have to invent a rule or fallback.";
-const COMMAND: &str = "Read the plan with tasktap project read. Use tasktap project propose part, propose step, ask --at or show <file> --at <element> --says <sentence>. Run tasktap project --help for the arguments. Send a ready package with tasktap package build <package-key> <agent>.\nChange the plan only through tasktap project, which refuses a change without its text.";
+const LEVELS: &str = "Just do it for invisible changes. Do it and note it for small turns (tasktap project note --at <element> <sentence>). Show first for parts, interactions, visible changes, decisions, money, user data, secrets, public interfaces or invented rules.";
+const COMMAND: &str = "Read with tasktap project read. Change plans only through tasktap project; text is required. Propose a missing purpose from this task and a missing part for code you touch. Before a visible change, make a separate mock, run tasktap project show <file> --at <element> --says <sentence>, then tasktap project wait <placed-file> --at <element>; build after it returns Agreed. Use tasktap project point <place> --says <sentence> to direct attention to your result before finishing, or to pad when a sketch answers faster than words. See tasktap project --help. Send ready work with tasktap package build <package-key> <agent>.";
 
 #[derive(Default)]
 pub struct Runs {

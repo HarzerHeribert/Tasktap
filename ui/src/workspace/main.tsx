@@ -1,5 +1,6 @@
 // The workspace window: the sidebar, the title bar, Home or Earlier or a workspace's panes, the rail at its foot, and
 // the sheet that hangs from the title bar. Instrument (design/ui-directions/NOTES.md §6).
+import { followPointer } from './pointer.tsx';
 import '../tokens.css';
 import '../parts.css';
 import '@xterm/xterm/css/xterm.css';
@@ -417,6 +418,10 @@ function toQuestion(id: string) {
 function arrive(at: string) {
   const section = SECTIONS.find(([id]) => at === `settings:${id}`)?.[0];
   if (section) open({ kind: 'settings', at: section });
+  else if (at.startsWith('pointer:')) {
+    const session = records.sessions.get(at.slice(8));
+    if (session) followPointer(session);
+  }
   else if (at.startsWith('review:')) {
     const [project, ...key] = at.slice(7).split('/');
     if (project && key.length) reviewNeed(project, key.join('/'));

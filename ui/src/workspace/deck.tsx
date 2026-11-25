@@ -1,3 +1,4 @@
+import { Pointer } from './pointer.tsx';
 import { localChoice } from '../model-options.ts';
 import { uuid7 } from '../client.ts';
 // A workspace on screen: panes placed from the layout tree, each a tab bar over its terminal, with the question or
@@ -164,6 +165,7 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
           <I n="plus" />
         </button>
       </div>
+      <Pointer session={s}/>
       <div class="surface" ref={surface} role="tabpanel" hidden={!!shows || id === L.PROJECT || id === L.DRAW || id?.startsWith('result:')} />
       {id?.startsWith('result:') && <ResultPane key={id} id={id.slice(7)}/>}
       {id === L.DRAW && <Draw project={project} />}

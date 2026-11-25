@@ -31,9 +31,9 @@ const fields = [
 export function PackageBriefFields({ value }: { value: PackageFields }) {
   return <dl class="plan-fields">{fields.map(([key, label]) => {
     const lines = value[key];
-    if (!lines.length && key === 'depends_on') return null;
+    if (!lines.length) return null;
     return <div key={key}><dt>{label}</dt>
-      {lines.length ? lines.map((text, i) => <dd key={i}>{text}</dd>) : <dd>None</dd>}
+      {lines.map((text, i) => <dd key={i}>{text}</dd>)}
     </div>;
   })}</dl>;
 }
@@ -129,14 +129,15 @@ export function Packages({
   page,
   elements,
   row,
-  add,
+  initial,
 }: {
   page: PlanPage;
   elements: PlanElement[];
   row: (e: PlanElement) => ComponentChildren;
-  add: ComponentChildren;
+  initial?: string;
 }) {
-  const [key, select] = useState('');
+  const [expanded, expand] = useState('');
+  const [key, select] = useState(initial ?? '');
   const [reviewer, setReviewer] = useState('');
   const [picked, pick] = useState('');
   const [busy, wait] = useState(false);
@@ -228,7 +229,7 @@ export function Packages({
       });
       await call('plan.agree', { project_id: page.project_id, if_rev: rev, at: element.key });
     });
-  if (!elements.length) return <div class="package-first">{add}</div>;
+  if (!elements.length) return null;
   return (
     <div class="package-browser">
       <nav aria-label="Packages">
@@ -238,7 +239,9 @@ export function Packages({
             type="button"
             key={e.key}
             aria-pressed={current?.key === e.key}
+            aria-expanded={expanded === e.key}
             onClick={() => {
+              expand(expanded === e.key ? '' : e.key);
               select(e.key);
               say('');
             }}
@@ -258,7 +261,6 @@ export function Packages({
             </span>
           </button>
         ))}
-        {add}
       </nav>
       {current && field && (
         <div class={'package-detail' + (busy ? ' changing' : '')}>
@@ -272,7 +274,7 @@ export function Packages({
               )}
             </div>
           )}
-          {data?.choose_reviewer && !check?.readers && reader && (ready || run?.result) && (
+          {expanded === current.key && data?.choose_reviewer && !check?.readers && reader && (ready || run?.result) && (
             <div class="plan-actions">
               <MenuChip name="Fresh reviewer" value={reader.agent} options={reviewers.map(o=>({value:o.agent,label:o.label}))}
                 mark={<Glyph agent={reader.agent} size={14}/>} choose={setReviewer} />

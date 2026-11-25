@@ -53,7 +53,7 @@ function switchProject(id:string){
   void call('host.show',{surface:'workspace',at:'project:'+id}).catch(fail);
 }
 
-export type DrawIntent = Pick<typeof cap, 'draft' | 'current' | 'agent' | 'local' | 'weight'> & { face?: { part: string; brief?: string } };
+export type DrawIntent = Pick<typeof cap, 'draft' | 'current' | 'agent' | 'local' | 'weight'> & { question?: string; face?: { part: string; brief?: string } };
 
 // “The picture panel”: Draw on the notch opens the pad in the window. Carry
 // the sentence and the agent chosen in this Composer, including on first open.

@@ -189,6 +189,13 @@ async function main() {
     assert.match(await proposal.innerText(), /Codex/);
     await proposal.locator('svg').first().waitFor({ state: 'attached' });
     await picture('flow');
+    await require('./surface-inventory.cjs')(page, 'full-proposal');
+    assert.equal(await button('Change proposal', proposal).count(),0);
+    await proposal.locator('.proposal-entry').focus();
+    await page.keyboard.press('Tab');
+    assert.ok(await button('Take',proposal).evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Shift+Tab');
+    await proposal.locator('.proposal-entry').press('Enter');
     await button('Change proposal', proposal).click();
     await page.getByLabel('Sentence', { exact: true }).fill('Keep the agreed picture on its part.');
     await button('Save').click();
@@ -198,7 +205,7 @@ async function main() {
     await proposal.waitFor({ state: 'detached' });
     await page.locator('[data-element="flow/project-surface/agree"]').getByText('Agreed', { exact: true }).waitFor();
     await page.locator('.face-caption').first().waitFor();
-    for (const view of ['States', 'Looks', 'Decisions', 'Flow']) await button(view).click();
+    for (const tab of await page.locator('.plan-views button').all()) await tab.click();
     await button('‹ Project').click();
     await page.locator('[data-element="purpose"] .plan-line').click();
     await button('Change').click();
@@ -213,11 +220,13 @@ async function main() {
     assert.match(fs.readFileSync(path.join(folder, 'purpose.md'), 'utf8'), /edited in the Project tab/);
     await button('Go back').click();
     await page.getByText('A newer sentence from another editor.', { exact: true }).waitFor();
+    await page.locator('[data-element="purpose"] .plan-line').press('Enter');
     await button('Try').click();
     await page.getByLabel('Sentence', { exact: true }).fill('A draft for discussion.');
     await button('Propose draft').click();
     await page.locator('.plan-proposal').getByText('A draft for discussion.').waitFor();
     assert.ok(fs.readFileSync(purposeFile, 'utf8').includes('A newer sentence from another editor.'));
+    await page.locator('.plan-proposal .proposal-entry').press('Enter');
     await button('Leave').click();
     for (const [power, label, action] of [['Point','Question or mark','Pin'], ['Decide','Decision','Save']]) {
       await page.locator('[data-element="purpose"] .plan-line').evaluate((el) => { if (el.getAttribute('aria-expanded') === 'false') el.click(); });
@@ -275,7 +284,8 @@ async function main() {
         await button('Choose a place…').click();
         await button('Create project').click();
       } else await page.getByRole('button', { name: /Open a folder/ }).click();
-      await page.getByLabel('What is this project for?').waitFor();
+      await page.waitForFunction(name => __ws.records.projects.get(__ws.ui.view)?.name === name, create ? 'Fresh' : 'Folder');
+      if (create) await page.getByLabel('What is this project for?').waitFor();
       assert.equal(await page.locator('.xterm').count(), 0);
       assert.equal(await page.evaluate(() => window.__ws.records.projects.get(window.__ws.ui.view).name), create ? 'Fresh' : 'Folder');
       if (!create) {
@@ -334,6 +344,7 @@ async function nativeWindows() {
     assert.ok(await app.until(label, `!!(${proposed})`, 'true'), await ask('__ws.text()'));
     assert.ok(await ask(`document.activeElement === __ws.engines.get('${last}').term.textarea`));
     const press = (scope, name) => app.ask(label, `[...(${scope}).querySelectorAll('button')].find(b => b.textContent === '${name}').click()`);
+    await app.ask(label, `(${proposed}).querySelector('.proposal-entry').click()`);
     await press(proposed, 'Change proposal');
     await app.ask(label, `(() => { const f = document.querySelector('.plan-editor textarea'); f.value = 'Delivery ships the reviewed result.'; f.dispatchEvent(new Event('input', {bubbles:true})); })()`);
     await press("document.querySelector('.plan-editor')", 'Save');

@@ -18,6 +18,7 @@ const shot = async (page, name) => {
   if (at < 0) return;
   const dir = process.argv[at + 1];
   fs.mkdirSync(dir, {recursive: true});
+  await require('./surface-inventory.cjs')(page,name);
   await page.screenshot({path: path.join(dir, name + '.png'), scale: 'css'});
   if (process.argv.includes('--guide') && (name === 'draw' || name === 'picture-points')) {
     // The guide shows the workspace at its own size, without the temporary folder path.
@@ -708,8 +709,7 @@ async function main() {
     assert.match(fs.readFileSync(path.join(dir,'.tasktap/project/parts.md'),'utf8'),/States picture: .*draw-back.svg/);
     await page.getByRole('button',{name:'States',exact:true}).click();
     await page.getByRole('region',{name:'States',exact:true}).locator('figure[data-picture$="draw-back.svg"] img').waitFor();
-    await page.getByRole('button',{name:'Flow',exact:true}).click();
-    assert.equal(await page.getByRole('region',{name:'Flow',exact:true}).locator('figure[data-picture$="draw-back.svg"]').count(),0);
+    assert.equal(await page.getByRole('button',{name:'Flow',exact:true}).count(),0);
     fs.appendFileSync(path.join(dir, agreed), '\n<!-- revised -->');
     await row.getByText('Agreement changed').waitFor();
     await row.locator('.plan-line').click();

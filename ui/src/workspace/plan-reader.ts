@@ -63,7 +63,10 @@ export class PlanReader {
   private timer?: number;
 
   readonly project: string;
-  constructor(project: string) { this.project = project; }
+  constructor(project: string) {
+    this.project = project;
+    this.agentRequest = localStorage.getItem('tasktap.draft-request.' + project) ?? '';
+  }
   listen() {
     this.readers++;
     void this.read();

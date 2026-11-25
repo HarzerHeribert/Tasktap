@@ -1198,6 +1198,7 @@ impl Machine<'_, '_> {
                 cwd,
                 exit: None,
                 error: None,
+                pointer: None,
                 activity: Vec::new(),
             };
             self.tx.insert_session(&session)?;
@@ -1423,6 +1424,7 @@ impl Machine<'_, '_> {
             cwd,
             exit: None,
             error: None,
+            pointer: None,
             activity: Vec::new(),
         };
         Ok(self.tx.insert_session(&session)?)
@@ -1430,6 +1432,7 @@ impl Machine<'_, '_> {
 
     fn ready(&mut self, mut s: Session) -> Result<()> {
         self.went_on(&s)?;
+        s.pointer = None;
         s.state = S::Idle;
         Ok(self.tx.update_session(&s)?)
     }
@@ -1663,6 +1666,7 @@ impl Machine<'_, '_> {
             |q| q.session_id == Some(id) && q.turn == Some(turn),
             Q::Withdrawn,
         )?;
+        s.pointer = None;
         s.state = S::Idle;
         let mut t = thought.filter(|t| t.phase == P::Working && t.session_id == Some(id));
         match ending {
@@ -1954,6 +1958,7 @@ impl Machine<'_, '_> {
     }
 
     fn end(&mut self, mut s: Session, exit: Option<u32>, error: Option<String>) -> Result<()> {
+        s.pointer = None;
         s.state = S::Ended;
         s.exit = exit.or(s.exit);
         s.error = error.or(s.error);

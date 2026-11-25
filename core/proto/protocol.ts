@@ -960,6 +960,8 @@ marks?: Array<Offset>, };
 
 export type FolderStart = { readme: string | null, sources: number, folders: Array<string>, };
 
+export type FollowPointer = { session: SessionId, pointer: ProjectPointer, };
+
 /**
  * One project `projects.find` found.
  */
@@ -1710,6 +1712,8 @@ export type ProjectOptions = { project_id: ProjectId, set?: ProjectSettings | nu
  */
 export type ProjectPatch = { name?: string | null, color?: string | null, aliases?: Array<string> | null, isolate?: Isolate | null, };
 
+export type ProjectPointer = { place: string, says: string, };
+
 export type ProjectSettings = { plan_in_git: boolean, agents_md: boolean, };
 
 export type ProposalAuthor = { "kind": "person" } | { "kind": "agent", agent: string, } | { "kind": "helper" };
@@ -2097,7 +2101,7 @@ effort?: string | null,
  * The weight its run was started on, when the person's ladder gave it
  * a model or an effort.
  */
-weight?: Weight | null, cwd: string, exit: number | null, error: string | null,
+weight?: Weight | null, cwd: string, exit: number | null, error: string | null, pointer?: ProjectPointer,
 /**
  * The last 40 activity lines, oldest first; kept in memory only.
  */
@@ -2291,6 +2295,8 @@ export type StreamId = number;
  */
 export type Subscribe = { collections: Array<Collection>, };
 
+export type TakeDraft = { project_id: ProjectId, if_rev: Rev, };
+
 export type TaskLevel = "just_do_it" | "do_it_and_note_it" | "show_first";
 
 export type Terminal = { id: TerminalId, rev: Rev, project_id: ProjectId | null, kind: TerminalKind, title: string, cwd: string, argv: Array<string>, cols: number, rows: number, state: TerminalState, exit: number | null,
@@ -2464,6 +2470,9 @@ export type Calls = {
   "plan.propose": { args: EditPlan; result: ProposalId; access: "either" };
   "plan.draft": { args: ProposeDraft; result: Revision; access: "device" };
   "plan.amend": { args: AmendProposal; result: Revision; access: "device" };
+  "plan.take_draft": { args: TakeDraft; result: Revision; access: "device" };
+  "project.point": { args: ProjectPointer; result: Empty; access: "session" };
+  "project.follow": { args: FollowPointer; result: Empty; access: "device" };
   "plan.take": { args: ReviewProposal; result: Revision; access: "device" };
   "plan.leave": { args: ReviewProposal; result: Revision; access: "device" };
   "plan.agree": { args: AgreeElement; result: Revision; access: "device" };

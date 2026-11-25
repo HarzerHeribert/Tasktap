@@ -62,13 +62,18 @@ async function main() {
       } else {
         const report = detail.getByRole('region', { name: 'Package result' });
         if (format === 'none') {
+          await report.getByRole('button',{name:'Result details'}).click();
           assert.equal(await report.locator('.package-picture').count(),0);
           await report.getByRole('button',{name:'Review the build changes'}).click();
           await page.locator('.review').waitFor();
           await page.context().close();
           continue;
         }
-        for (const field of ['Built', 'Learned', 'Turned', 'Waits']) await report.getByText(field, { exact: true }).waitFor();
+        for (const field of ['Built', 'Learned', 'Turned', 'Waits']) {
+          const heading = report.locator('dt').filter({hasText:field});
+          if (result[field.toLowerCase()].length) await heading.waitFor();
+          else assert.equal(await heading.count(), 0);
+        }
         const visual = format === 'svg' ? report.getByRole('img', { name: result.agreed.sentence }) : report.locator('.package-picture iframe');
         await visual.waitFor();
         if (format === 'svg') {
@@ -87,6 +92,7 @@ async function main() {
         const [text, image] = await Promise.all([report.locator('dl').boundingBox(), visual.boundingBox()]);
         assert.ok(image.x >= text.x + text.width - 1, `The agreed picture is beside the result: ${JSON.stringify({text,image})}`);
         await shot('package-result-' + format);
+        await report.getByRole('button',{name:'Result details'}).press('Enter');
         await report.getByRole('button', { name: 'Open', exact: true }).click();
         await page.waitForFunction(path => window.__fake.opened.some(o => o.target === path && o.reveal), thought.workdir.path);
         await report.getByRole('button', { name: 'Discard', exact: true }).click();

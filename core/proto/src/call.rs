@@ -116,6 +116,9 @@ table! {
     PlanPropose "plan.propose" Either (EditPlan) -> crate::ProposalId;
     PlanDraft "plan.draft" Device (ProposeDraft) -> Revision;
     PlanAmend "plan.amend" Device (AmendProposal) -> Revision;
+    PlanTakeDraft "plan.take_draft" Device (TakeDraft) -> Revision;
+    ProjectPoint "project.point" Session (ProjectPointer) -> Empty;
+    ProjectFollow "project.follow" Device (FollowPointer) -> Empty;
     PlanTake "plan.take" Device (ReviewProposal) -> Revision;
     PlanLeave "plan.leave" Device (ReviewProposal) -> Revision;
     PlanAgree "plan.agree" Device (AgreeElement) -> Revision;

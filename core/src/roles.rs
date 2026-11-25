@@ -172,6 +172,18 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
             let _ = client.call::<call::PicturePosted>(&tasktap_proto::Ref { id });
             connected = Some(client);
         }
+        if agent.id() == "codex"
+            && let Some(pointer) = project::posted_pointer(&payload)
+            && let Ok(mut client) = connected
+                .take()
+                .map_or_else(|| session("hook", Vec::new()), Ok)
+        {
+            client
+                .call::<call::ProjectPoint>(&pointer)
+                .map_err(ended)?
+                .map_err(|e| Fail(FAILED, e.message))?;
+            connected = Some(client);
+        }
         // “Home”: forward only measured numbers. A missing reading or a core without
         // this call must never change the answer an agent gets from its hook.
         let usage = crate::home::from_hook(agent.id(), &payload);

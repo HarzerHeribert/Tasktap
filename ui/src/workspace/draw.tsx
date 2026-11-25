@@ -105,7 +105,7 @@ export function Draw({ project }: { project: string }) {
         '</title>' +
         groups.join('') +
         '</svg>';
-      if (firstPurpose) {
+      if (firstPurpose && !intent.question) {
         await requestParts(page, undefined, 'Read this sketch and its caption as the project purpose. ' + caption + '\n' + svg);
         return;
       }
@@ -133,6 +133,7 @@ export function Draw({ project }: { project: string }) {
       };
       const text = [
         'Draw back the sketch',
+        intent.question ? 'Your question to the person: ' + intent.question : '',
         'Draw back the scratch at ' + picture.file + ' on ' + (at ?? 'the part you propose') + '. ' + picture.sentence,
         !at
           ? 'Choose its part and post the draw-back there. If the part is new, propose it and wait for Take before posting. The original SVG follows.'
@@ -173,6 +174,7 @@ export function Draw({ project }: { project: string }) {
   const backAgent = answer && ((route.terminal && sessionOf(route.terminal)?.agent) || agent);
   return (
     <div class="scratch-pad" role="tabpanel" aria-label="Draw">
+      {intent.question && <p class="pad-question"><Glyph agent={agent ?? ''} size={16}/>{intent.question}</p>}
       <header class="scratch-head">
         {answer && !intent.face?.brief ? (
           <div class="seg" role="group" aria-label="Drawing">
@@ -202,7 +204,7 @@ export function Draw({ project }: { project: string }) {
             choose={(part) => update({ part })}
           />
         )}
-        {!sent && at && <button class="btn" onClick={()=>void askForDrawing(parts.find(i=>i.element.key===at)!.element,page).catch(e=>say(String(e)))}>Ask for a drawing</button>}
+        {!sent && at && !used.length && !intent.question && <button class="btn" onClick={()=>void askForDrawing(parts.find(i=>i.element.key===at)!.element,page).catch(e=>say(String(e)))}>Ask for a drawing</button>}
         {sent && <button type="button" class="btn new-sketch" onClick={startAgain}>New sketch</button>}
         {!sent && (
           <div class="draw-palette">
@@ -299,7 +301,7 @@ export function Draw({ project }: { project: string }) {
               />
               {used.length > 0 && caption.trim() && !busy && (
                 <button class="key" onClick={() => void submit()}>
-                  {agent && <Glyph agent={agent} size={13} />}{firstPurpose ? 'Draft project from sketch' : 'Ask for a draw-back'}
+                  {agent && <Glyph agent={agent} size={13} />}{firstPurpose && !intent.question ? 'Draft project from sketch' : 'Ask for a draw-back'}
                 </button>
               )}
             </div>

@@ -155,7 +155,7 @@ function audit([LISTS, KEY]) {
   if (first && cap) {
     const c = box(cap), h = box(home), at = (c.top + c.height / 2 - h.top) / h.height;
     if (h.height >= 500 && (at < 0.3 || at > 0.5)) bad.push(`first run: the Composer's middle is at ${at.toFixed(2)} of the content's height`);
-    // Nothing else stands loose under the Composer but the quiet "Finish setup" line.
+    // The saved rows line up with the Composer.
     for (const row of first.querySelectorAll('.hsec')) if (Math.abs(box(row).left - c.left) > 0.5 || Math.abs(box(row).right - c.right) > 0.5) bad.push('first run: For later is not on the Composer\'s edges');
   }
   // A key's label on its face: 7 : 1 or better against every stop of the face.
@@ -489,10 +489,10 @@ async function main() {
   const views = [
     ['busy', null], ['busy', (w) => (w.__ws.ui.fold = 'results')], ['busy', (w) => (w.__ws.ui.fold = 'later')], ['normal', null], ['quiet', null], ['first', null],
     ['busy', (w) => w.__ws.show('earlier')], ['busy', (w) => (w.__ws.ui.sheet = { kind: 'close-tab', project: '', id: '', runs: { state: 'running', what: ['npm run dev'], session: null } })], ['busy', (w) => w.document.querySelector('#dest-chip').click()],
-    // Who runs the thought, its list open; the welcome from "Finish setup" and the placing sheet; a question asked at the Composer, with the keyboard and
+    // Who runs the thought, its list open; the welcome from Settings and the placing sheet; a question asked at the Composer, with the keyboard and
     // given back to the field (NOTES §13).
     ['busy', (w) => w.document.querySelector('.cap-agent').click()], ['first', (w) => w.document.querySelector('.cap-agent').click()],
-    ['normal', (w) => w.document.querySelector('.finish').click()], ['normal', (w) => (w.__ws.ui.sheet = { kind: 'settings', at: 'models' })],
+    ['normal', (w) => (w.__ws.open({kind:'settings',at:'about'}), w.requestAnimationFrame(()=>[...w.document.querySelectorAll('.settings button')].find(b=>b.textContent.trim()==='Show again')?.click()))], ['normal', (w) => (w.__ws.ui.sheet = { kind: 'settings', at: 'models' })],
     ['normal', (w) => (w.__speech.cap.sent = { id: [...w.__ws.records.questions.values()].find((q) => q.source === 'router').thought_id, text: '', to: '' }), 'asked'],
     ['normal', (w) => (w.__speech.cap.sent = { id: [...w.__ws.records.questions.values()].find((q) => q.source === 'router').thought_id, text: '', to: '' }, w.document.querySelector('#capture-input').focus(), w.document.execCommand('insertText', false, 'the next one')), 'asked'],
     // Settings, section by section, and the sheets that are a list of answers, a field, or the Composer.

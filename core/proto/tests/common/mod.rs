@@ -138,6 +138,7 @@ pub fn change() -> Change {
         cwd: "/Users/someone/tasktap".into(),
         exit: None,
         error: None,
+        pointer: None,
         activity: vec!["Reading src/login.ts".into()],
     };
     let terminal = Terminal {

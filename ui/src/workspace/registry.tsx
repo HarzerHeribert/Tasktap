@@ -90,10 +90,10 @@ function Source({project, code, entries}: {project:string; code: CodePiece; entr
   return <div class="registry-source">{code.kind === 'symbol' && <b>Line {value.first_line}</b>}<pre>{value.text}</pre></div>;
 }
 
-export function RegistryRows({registry, page, part, changes = false}: {registry: CodeRegistry; page: PlanPage; part?: PlanElement; changes?: boolean}) {
+export function RegistryRows({registry, page, part, all = false, changes = false}: {registry: CodeRegistry; page: PlanPage; part?: PlanElement; all?: boolean; changes?: boolean}) {
   const {entries, hints} = registry;
   const project = page.project_id;
-  const [expanded, open] = useState(false);
+  const [expanded, open] = useState(all);
   const [limit, more] = useState(30);
   const [excerpt, read] = useState('');
   const [issue, say] = useState('');
@@ -106,8 +106,8 @@ export function RegistryRows({registry, page, part, changes = false}: {registry:
     finally { lock.current = false; setBusy(''); }
   };
   const loose = !part && !changes;
-  const heading = part ? 'Code' : changes ? 'Changed outside Tasktap' : 'No part yet';
-  const rows = part ? ownedBy(entries, page, part.key) : entries.filter(e => changes ? e.ownership.kind === 'changed_outside' : !owner(e));
+  const heading = all ? 'Files' : part ? 'Code' : changes ? 'Changed outside Tasktap' : 'No part yet';
+  const rows = all ? entries : part ? ownedBy(entries, page, part.key) : entries.filter(e => changes ? e.ownership.kind === 'changed_outside' : !owner(e));
   const outside = rows.filter(r => r.ownership.kind === 'changed_outside');
   const parts = page.items.map(i => i.element).filter(e => e.body.kind === 'part');
   const map = (code: CodePiece, at: string) => act(key(code), () => call('registry.map', {project_id: project, code, at}));
@@ -136,20 +136,17 @@ export function RegistryRows({registry, page, part, changes = false}: {registry:
   };
   if (!rows.length && (!registry.error || changes)) return null;
   const owners = [...new Set(outside.map(owner))];
-  const allUnmapped = loose && rows.length > 0 && rows.length === entries.length;
+  const allUnmapped = loose && rows.length > 0 && rows.every(row => !owner(row));
   return <section class={'plan-group registry' + (busy ? ' changing' : '')} aria-label={heading} data-registry-part={part?.key}>
-    {allUnmapped && !expanded ? <button type="button" class="first-action" aria-label="Map code" aria-expanded={false}
-      onClick={() => { open(true); void registry.suggest(); }}>
-      <span>Map {rows.length} source {rows.length === 1 ? 'file' : 'files'} to parts</span><span aria-hidden="true">›</span>
-    </button> : <header><h2>{heading}</h2>{rows.length > 0 && <span>{rows.length}</span>}
+    <header><h2>{heading}</h2>{rows.length > 0 && <span>{rows.length}</span>}
       <button class="btn" aria-expanded={expanded} onClick={() => { open(!expanded); if (!expanded && loose) void registry.suggest(); }}>{expanded ? 'Hide code' : loose ? 'Map code' : 'Show code'}</button>
-    </header>}
+    </header>
     {owners.map(at => <div key={at} class="plan-actions">{!changes && <span class="plan-status">Changed outside Tasktap</span>}
       {!busy && agentMenu(owners.length > 1 ? 'Reconcile ' + (page.items.find(i=>i.element.key===at)?.element.name ?? at) : 'Reconcile',at)}</div>)}
     {registry.error && <p role="alert">{registry.error} <button class="btn" onClick={registry.again}>Read code again</button></p>}
     {issue && <p role="alert">{issue}</p>}
     {expanded && <>
-      {loose && agentMenu('Map with agent')}
+      {loose && parts.length > 0 && agentMenu('Map with agent')}
       {allUnmapped ? <div class="unmapped-head"><span>Source file</span><span>Part</span></div> : <div class="registry-columns registry-head"><span>Path</span><span>Part</span><span>Last change</span></div>}
       {rows.slice(0,limit).map(({code,ownership}) => {
         const id = key(code), likely = hints.get(id);
@@ -161,7 +158,7 @@ export function RegistryRows({registry, page, part, changes = false}: {registry:
             : ownership.kind === 'with_part' && ownership.last_session ? (records.sessions.has(ownership.last_session) ? 'By ' + agentName(records.sessions.get(ownership.last_session)!.agent) : 'In Tasktap')
             : ownership.kind === 'with_part' && ownership.agreed_hash ? 'As agreed' : ''}</span></>}</div>
           <div class="plan-actions">
-          {loose && <>{likely && title && <button class="key" disabled={!!busy} onClick={() => void map(code,likely)}>Use {title}</button>}
+          {loose && !owner({code,ownership}) && <>{likely && title && <button class="key" disabled={!!busy} onClick={() => void map(code,likely)}>Use {title}</button>}
             {!busy && parts.length>0 && <MenuChip name="Choose part" value="Choose part" options={parts.map(p=>({value:p.key,label:p.name}))} choose={at=>void map(code,at)}/>}</>}
           </div>
           {excerpt === id && <Source project={project} code={code} entries={entries} />}

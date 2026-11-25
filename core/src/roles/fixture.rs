@@ -21,6 +21,7 @@
 //! | `report:JSON` | submits a package report for this worker |
 //! | `ask:PROMPT` | asks through a hook that waits, and prints `answer:` and what it printed |
 //! | `wait` | reads a line of standard input and prints `read:` and the line |
+//! | `point:PLACE:SENTENCE` | points from the current task |
 //! | `sleep:MS` | sleeps |
 //! | `nohup` | ignores hang-up from then on |
 //! | `detach:MS` | prints `detaching`, lets go of its terminal (its standard input, output and error become the null device) and sleeps; Mac and Linux |
@@ -55,7 +56,7 @@ pub const REAL: &str = "TASKTAP_FIXTURE_AGENT";
 /// Set by a test: a shim takes pipes for a terminal a person types in.
 pub const TTY: &str = "TASKTAP_FIXTURE_TTY";
 
-const STEPS: [&str; 18] = [
+const STEPS: [&str; 19] = [
     "print",
     "event",
     "ask",
@@ -72,6 +73,7 @@ const STEPS: [&str; 18] = [
     "env",
     "emit",
     "raw",
+    "point",
     "plan-hook",
     "report",
 ];
@@ -141,6 +143,18 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                     Ok(()) => println!("wrote:{}", path.display()),
                     Err(e) => println!("not written:{e}"),
                 }
+            }
+            "point" => {
+                let (place, says) = rest.split_once(':').expect("point:place:sentence");
+                let mut client = super::session("fixture-agent", vec![])
+                    .unwrap_or_else(|e| panic!("fixture session: {}", e.1));
+                client
+                    .call::<tasktap_proto::call::ProjectPoint>(&tasktap_proto::ProjectPointer {
+                        place: place.into(),
+                        says: says.into(),
+                    })
+                    .unwrap()
+                    .unwrap();
             }
             "plan-hook" | "report" => {
                 use tasktap_proto::call;

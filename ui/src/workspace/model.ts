@@ -345,10 +345,10 @@ function terminalTab(project: string) {
 export function openPad(target?: string, provided: DrawIntent = cap) {
   const { draft, agent, local, weight, current: from } = provided;
   const folder = (id?: string | null) => id && records.projects.get(id)?.kind === 'folder' && records.projects.get(id)?.open ? id : undefined;
-  const project = (provided.face ? folder(target) : undefined) ?? folder(ui.view) ?? folder(target) ?? folder(localStorage.getItem('tasktap.lastProject')) ?? workspaces().find(p=>p.kind==='folder')?.id;
+  const project = (provided.face || provided.question ? folder(target) : undefined) ?? folder(ui.view) ?? folder(target) ?? folder(localStorage.getItem('tasktap.lastProject')) ?? workspaces().find(p=>p.kind==='folder')?.id;
   if (!project) return open({kind:'open-workspace', drawing:{draft,agent,local,weight,current:from}});
   if (ui.sheet) dismiss();
-  const intent = { draft, agent, local, weight, current: from, face: provided.face };
+  const intent = { draft, agent, local, weight, current: from, face: provided.face, question: provided.question };
   const out = ui.drawsOut.has(project);
   if (!drawWindow && (out || ui.out.has(project) || planWindow)) {
     const key = 'tasktap.draw.' + uuid7();
@@ -360,7 +360,7 @@ export function openPad(target?: string, provided: DrawIntent = cap) {
   const route = drawRoute(project);
   const terminal = (from && records.sessions.get(from)?.project_id === project && records.sessions.get(from)?.terminal_id) ||
     (drawWindow ? route.terminal : terminalTab(project));
-  if (!route.request || intent.face) {
+  if (!route.request || intent.face || intent.question) {
     if (provided !== cap) Object.assign(cap, { agent, local, weight });
     rememberRoute(project, { terminal, intent });
   }
@@ -382,7 +382,7 @@ export function openPad(target?: string, provided: DrawIntent = cap) {
 
 export function drawingTarget(project: string) {
   const route = drawRoute(project);
-  const terminal = drawWindow || route.request ? route.terminal :
+  const terminal = drawWindow || route.request || route.intent.question ? route.terminal :
     L.drawNeighbor(layout(project), route.terminal, new Set(records.terminals.keys()));
   const current = terminal ? sessionOf(terminal) : undefined;
   const session = current?.state === 'ended' ? undefined : current;

@@ -594,3 +594,148 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
         }
     }
 }
+
+#[test]
+fn task_points_to_project_places_without_adding_a_need() {
+    use tasktap_proto::{FollowPointer, ProjectPointer, ReadHomeNeeds};
+    let mut s = Scene::new("tt-point");
+    let root = s.data.0.join("app/.tasktap/project");
+    fs::create_dir_all(root.join("packages")).unwrap();
+    fs::write(root.join("purpose.md"), "# Purpose\n\nRead the tide.\n").unwrap();
+    s.w.ok::<call::PlanChange>(&edit(s.project, "Read from the harbour."));
+    let sample: Value =
+        serde_json::from_str(include_str!("../proto/samples/reply-plan.read.json")).unwrap();
+    let mut package: PlanElement = serde_json::from_value(
+        sample["ok"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| &r["element"])
+            .find(|e| e["body"]["kind"] == "package")
+            .unwrap()
+            .clone(),
+    )
+    .unwrap();
+    if let ElementBody::Package { part, .. } = &mut package.body {
+        *part = "part/workspace".into();
+    }
+    let package_key = package.key.clone();
+    s.w.ok::<call::PlanChange>(&EditPlan {
+        project_id: Some(s.project),
+        if_rev: None,
+        edit: PlanEdit::Write {
+            element: package,
+            after: None,
+        },
+    });
+    fs::write(root.join("dial.svg"), "<svg/>").unwrap();
+    let picture = ".tasktap/project/dial.svg";
+    s.w.ok::<call::PlanChange>(&EditPlan {
+        project_id: Some(s.project),
+        if_rev: None,
+        edit: PlanEdit::Picture {
+            at: "part/workspace".into(),
+            picture: tasktap_proto::PlanPicture {
+                view: None,
+                file: picture.into(),
+                sentence: "A tide dial.".into(),
+            },
+        },
+    });
+    let (_, session, mut agent) = s.launch("Show the tide");
+    let p = |place: &str| ProjectPointer {
+        place: place.into(),
+        says: "Look here.".into(),
+    };
+    for target in [
+        "purpose",
+        "Purpose",
+        "Workspace",
+        "part/workspace",
+        &package_key,
+        picture,
+        "pad",
+        "registry",
+        "look",
+        "settings/tasks",
+        "settings/agents",
+        "settings/models",
+        "settings/behaviour",
+        "settings/projects",
+        "settings/voice",
+        "settings/appearance",
+        "settings/terminal",
+        "settings/about",
+        "result",
+    ] {
+        agent
+            .c
+            .call::<call::ProjectPoint>(&p(target))
+            .unwrap()
+            .unwrap();
+    }
+    assert!(
+        agent
+            .c
+            .call::<call::ProjectPoint>(&p("settings/unknown"))
+            .unwrap()
+            .is_err()
+    );
+    agent
+        .c
+        .call::<call::ProjectPoint>(&p("pad"))
+        .unwrap()
+        .unwrap();
+    s.w.ok::<call::ProjectFollow>(&FollowPointer {
+        session,
+        pointer: p("look"),
+    });
+    s.w.sync();
+    assert_eq!(s.w.model.session(session).pointer, Some(p("pad")));
+    assert!(
+        s.w.ok::<call::HomeNeeds>(&ReadHomeNeeds {
+            project_id: s.project,
+            cursor: None
+        })
+        .needs
+        .is_empty()
+    );
+    s.w.ok::<call::ProjectFollow>(&FollowPointer {
+        session,
+        pointer: p("pad"),
+    });
+    s.w.sync();
+    assert!(s.w.model.session(session).pointer.is_none());
+    agent
+        .c
+        .call::<call::ProjectPoint>(&p("look"))
+        .unwrap()
+        .unwrap();
+    let receipt = Command::new(EXE)
+        .env_clear()
+        .env("CODEX_THREAD_ID", "test-session")
+        .args([
+            "project",
+            "point",
+            "registry",
+            "--says",
+            "Read the registry.",
+        ])
+        .output()
+        .unwrap();
+    assert!(receipt.status.success());
+    let output = String::from_utf8(receipt.stdout).unwrap();
+    let event = json!({"hook_event_name":"PostToolUse","tool_name":"Bash",
+        "tool_input":{"command":"tasktap project point registry --says 'Read the registry.'"},
+        "tool_response":json!([{"type":"text","text":output}]).to_string()});
+    let token = s.log().launched[0].token.clone();
+    hook(&s.data.0, &token, "codex", event);
+    s.w.sync();
+    assert_eq!(
+        s.w.model.session(session).pointer.as_ref().unwrap().place,
+        "registry"
+    );
+    agent.finish("Done");
+    s.w.sync();
+    assert!(s.w.model.session(session).pointer.is_none());
+}

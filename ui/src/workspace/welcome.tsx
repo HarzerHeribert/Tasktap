@@ -12,7 +12,7 @@ import { canSignIn, signInTo } from './agents.tsx';
 import { serviceName } from './consent.tsx';
 import { Choice, Row, setPref } from './form.tsx';
 import { Light, useLight } from './light.tsx';
-import { agent, call, core, dismiss, fail, page, pref, records, redraw, runs, ui } from './model.ts';
+import { agent, call, dismiss, fail, page, pref, records, redraw, runs, ui } from './model.ts';
 import { pickFolder } from './model.ts';
 const seen=()=>records.thoughts.size>0||records.prefs.has('setup_hidden')||[...records.projects.values()].some(p=>p.kind==='folder'&&p.open);
 import './welcome.css';
@@ -68,12 +68,6 @@ export function firstStart() {
   welcome.on = true;
   welcome.step = 'projects';
   void call('put', { c: 'prefs', id: 'setup_hidden', patch: false }).catch(fail);
-}
-
-/** On Home, one quiet line while a step is open: it comes back to the first. */
-export function Finish() {
-  if (!core.in || welcome.on || !openSteps().length) return null;
-  return <button type="button" class="finish" data-nav onClick={() => showWelcome()}>Finish setup</button>;
 }
 
 /** Settings › About: the welcome again, from the first step. */

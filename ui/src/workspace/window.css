@@ -133,6 +133,7 @@ button.row:active{background:var(--sel)}
 .deck{position:relative;min-width:0;min-height:0}
 .deck-empty{position:absolute;inset:0;display:grid;place-items:center;background:var(--bg)}
 .pane{position:absolute;display:grid;grid-template-rows:var(--tab-h) minmax(0,1fr) auto;min-width:0;min-height:0;background:var(--bg)}
+.pane:has(> .project-pointer){grid-template-rows:var(--tab-h) auto minmax(0,1fr) auto}
 .tabs{display:flex;align-items:stretch;min-width:0;overflow-x:auto;background:var(--bg);border-bottom:1px solid var(--line)}
 .tabw{position:relative;display:flex;flex:0 1 auto;min-width:72px;max-width:232px;overflow:hidden;border-right:1px solid var(--line)}
 .tab{display:flex;align-items:center;gap:var(--sp2);width:100%;min-width:0;padding:0 14px 0 var(--sp3);font:var(--f-small);color:var(--fg2);white-space:nowrap}

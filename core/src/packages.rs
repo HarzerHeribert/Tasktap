@@ -76,10 +76,10 @@ pub(crate) fn activity(cx: &mut Cx, project: Option<ProjectId>) -> Result<Packag
 }
 
 pub(crate) fn build(cx: &mut Cx, a: BuildPackage) -> Result<ThoughtId, Error> {
-    launch(cx.core, a)
+    launch(cx.core, a, Source::Typed)
 }
 
-fn launch(core: &mut Core, a: BuildPackage) -> Result<ThoughtId, Error> {
+fn launch(core: &mut Core, a: BuildPackage, source: Source) -> Result<ThoughtId, Error> {
     let id = ThoughtId::try_from(a.attempt.uuid()).expect("attempts are v7");
     if let Some(job) = effects::read(core, |tx| tx.package_job(id))? {
         return if job.build == a {
@@ -167,9 +167,13 @@ fn launch(core: &mut Core, a: BuildPackage) -> Result<ThoughtId, Error> {
     ] {
         brief.push_str(&format!("\n{field}: {}", lines.join("\n")));
     }
-    if let Some(pic) = &agreed {
+    let snapshot = agreed
+        .as_ref()
+        .map(|pic| plan.snapshot_picture(pic, &core.terminals.data().join("package-pictures")))
+        .transpose()?;
+    if let Some((pic, path)) = agreed.as_ref().zip(snapshot.as_ref()) {
         brief.push_str(&format!(
-            "\nAgreed picture: {} — {}",
+            "\nAgreed picture: {} — {}\nSaved copy: {path}",
             pic.file, pic.sentence
         ));
     }
@@ -190,7 +194,7 @@ fn launch(core: &mut Core, a: BuildPackage) -> Result<ThoughtId, Error> {
         model: a.local_model.clone(),
         local_server,
         project_id: Some(p.id),
-        source: Source::Typed,
+        source,
         strokes: vec![],
         mode: None,
         session_id: None,
@@ -204,10 +208,7 @@ fn launch(core: &mut Core, a: BuildPackage) -> Result<ThoughtId, Error> {
     let job = Job {
         element: element.clone(),
         baseline: plan.elements(),
-        snapshot: agreed
-            .as_ref()
-            .map(|p| plan.snapshot_picture(p, &core.terminals.data().join("package-pictures")))
-            .transpose()?,
+        snapshot,
         agreed,
         report: None,
         undone: vec![],
@@ -270,6 +271,7 @@ pub(crate) fn spoken(core: &mut Core, c: &Capture) -> Option<Result<(), Error>> 
                 local_model: c.local_server.as_ref().and(c.model.clone()),
                 attempt: AttemptId::try_from(c.id.uuid()).unwrap(),
             },
+            c.source,
         )
         .map(drop),
     )
@@ -315,6 +317,7 @@ pub(crate) fn dispatch(cx: &mut Cx, a: DispatchPackage) -> Result<ThoughtId, Err
             attempt: a.attempt,
             local_model: None,
         },
+        Source::Typed,
     )
 }
 pub(crate) fn send_request(a: &DispatchPackage) -> String {

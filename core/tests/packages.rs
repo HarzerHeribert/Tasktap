@@ -34,6 +34,9 @@ fn git(root: &Path, args: &[&str]) {
     );
 }
 fn setup() -> (Scene, PathBuf) {
+    setup_with_patience(60)
+}
+fn setup_with_patience(seconds: u64) -> (Scene, PathBuf) {
     let data = Folder::new("pkg6");
     let root = data.0.join("app");
     let plan = root.join(".tasktap/project");
@@ -60,7 +63,7 @@ fn setup() -> (Scene, PathBuf) {
     let config = data.0.join("gitconfig");
     let pause = data.0.join("pause");
     fs::create_dir_all(&pause).unwrap();
-    let core = Core::start_env(
+    let core = Core::start_patient(
         &data.0,
         &[],
         &[
@@ -69,6 +72,7 @@ fn setup() -> (Scene, PathBuf) {
             ("GIT_CONFIG_GLOBAL", config.to_str().unwrap()),
             ("GIT_CONFIG_NOSYSTEM", "1"),
         ],
+        std::time::Duration::from_secs(seconds),
     );
     let mut scene = Scene::in_folder(core, data, &root, "fixture");
     scene.w.ok::<call::Put>(&Put {
@@ -174,6 +178,18 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
     );
     assert!(!root.join(".tasktap/project/decided.md").exists());
     assert_eq!(r.agreed.unwrap().sentence, "The clock shows hours.");
+    fs::write(root.join("agreed.svg"), "<svg>later</svg>").unwrap();
+    let run =
+        s.w.ok::<call::PackageActivity>(&Some(s.project))
+            .runs
+            .into_iter()
+            .find(|r| r.thought == id)
+            .unwrap();
+    assert_eq!(
+        fs::read_to_string(run.picture_path.unwrap()).unwrap(),
+        "<svg/>"
+    );
+    fs::write(root.join("agreed.svg"), "<svg/>").unwrap();
     fs::write(root.join("clock.rs"), "Person's edit").unwrap();
     let keep = |id| Settle {
         id,
@@ -301,6 +317,44 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
         .unwrap()
         .unwrap();
     assert_eq!(build.uuid(), send.attempt.uuid());
+    s.w.sync();
+    let session = s.w.model.thought(build).session_id.unwrap();
+    let mut worker = s.agent(session);
+    worker.ready();
+    worker.begin();
+    let report = BuildReport {
+        built: vec!["The dial shows Roman numerals.".into()],
+        plan_changes: vec![PlanEdit::Write {
+            after: None,
+            element: PlanElement {
+                key: "decided/numerals".into(),
+                name: "Numerals".into(),
+                text: "Use Roman numerals.".into(),
+                pictures: vec![],
+                body: ElementBody::Decision {
+                    at: Some("part/clock".into()),
+                },
+            },
+        }],
+        ..Default::default()
+    };
+    worker
+        .c
+        .call::<call::PackageReport>(&report)
+        .unwrap()
+        .unwrap();
+    worker.finish("Clock done.");
+    let run =
+        s.w.ok::<call::PackageActivity>(&Some(s.project))
+            .runs
+            .into_iter()
+            .find(|r| r.thought == build)
+            .unwrap();
+    let result = s.w.ok::<call::PackageResult>(&Ref {
+        id: run.result.unwrap(),
+    });
+    assert_eq!(result.built, report.built);
+    assert!(result.plan_changes.contains(&report.plan_changes[0]));
     settings.send_off = SendOff::AgentsDecide;
     s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
         set: Some(settings),
@@ -356,7 +410,7 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
 #[test]
 #[ignore = "uses the installed Ollama model on a temporary loopback server"]
 fn returned_build_has_two_local_reviewers_and_one_result_line() {
-    let (mut s, _) = setup();
+    let (mut s, _) = setup_with_patience(200);
     s.w.ok::<call::OwnModelSet>(&SetOwnModel {
         address: std::env::var("TASKTAP_TEST_OLLAMA").unwrap(),
         model: std::env::var("TASKTAP_TEST_MODEL").unwrap(),

@@ -452,6 +452,15 @@ pub fn review(cx: &mut Cx, a: FreshEyes) -> Option<Control> {
 }
 fn review_input(tx: &Tx, a: FreshEyes) -> store::Result<ReadInput> {
     let root = root(tx, a.project_id)?;
+    if let Some(id) = a.result {
+        let owner = tx
+            .turn_result(id)?
+            .and_then(|r| tx.thought(r.thought_id).transpose())
+            .transpose()?;
+        if owner.and_then(|t| t.project_id) != Some(a.project_id) {
+            return Err(store::Error::NotFound);
+        }
+    }
     let returned = a
         .result
         .map(|id| crate::packages::returned(tx, id))

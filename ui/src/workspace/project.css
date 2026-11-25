@@ -204,10 +204,12 @@
 
 /* A first entry has the same ink, edge and key material as the filled plan. */
 .project-start{margin:var(--sp3) 0 var(--sp4)}
-.purpose-entry{background:var(--raised);border:1px solid var(--line2);box-shadow:inset 0 1px 0 var(--line);border-radius:var(--r3);padding:var(--sp5)}
-.purpose-entry h1{margin:0 0 var(--sp3)}
-.purpose-entry textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line2);border-radius:var(--r2);font:var(--f-text);padding:var(--sp3)}
-.purpose-entry textarea:focus{outline:1px solid var(--fg2)}
+/* The start question lies flat on the page, as the draft's rows do (the owner, 2026-11-25: no card in a card in a
+   text field): the question, the sentence between two hairlines, one key. The lower hairline is lit with the keyboard. */
+.purpose-entry{max-width:720px}
+.purpose-entry h1{margin:var(--sp3) 0}
+.purpose-entry textarea{display:block;box-sizing:border-box;width:100%;resize:none;field-sizing:content;background:transparent;color:var(--fg);border:0;border-block:1px solid var(--line);border-radius:0;font:var(--f-text);padding:var(--sp3) var(--sp2)}
+.purpose-entry textarea:focus{outline:0;border-bottom-color:var(--fg2)}
 .purpose-entry .plan-actions{margin-bottom:0}
 .purpose-entry .btn{display:inline-flex;align-items:center;gap:var(--sp1)}
 .folder-evidence{display:flex;flex-wrap:wrap;gap:var(--sp2);align-items:center;margin:var(--sp3) 0}

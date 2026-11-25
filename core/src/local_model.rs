@@ -7,7 +7,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::{sync::mpsc, time::Duration};
-pub const AGENTS: &[&str] = &["codex", "claude", "opencode", "copilot"];
+pub const AGENTS: &[&str] = &["codex", "claude", "opencode", "copilot", "pi", "aider"];
 
 pub fn local(address: &str) -> bool {
     speech::server(address).is_ok_and(|s| s.here || s.near)
@@ -90,7 +90,10 @@ pub fn eligible(to: &Connection, service: &Own) -> Result<Vec<String>, String> {
     for (path, ids) in [
         ("responses", &["codex"][..]),
         ("messages", &["claude"][..]),
-        ("chat/completions", &["opencode", "copilot"][..]),
+        (
+            "chat/completions",
+            &["opencode", "copilot", "pi", "aider"][..],
+        ),
     ] {
         if speaks(to, path, key.as_deref()) {
             agents.extend(ids.iter().map(|s| s.to_string()))
@@ -112,7 +115,7 @@ pub fn configure(
     let path = match id {
         "codex" => "responses",
         "claude" => "messages",
-        "copilot" | "opencode" => "chat/completions",
+        "copilot" | "opencode" | "pi" | "aider" => "chat/completions",
         _ => return Err("This agent cannot use the local server.".into()),
     };
     if !speaks(to, path, key.as_deref()) {
@@ -122,6 +125,14 @@ pub fn configure(
     let mut args = vec![];
     match id {
         "codex" => {
+            // “Agents on a local model”: keep the user's sandbox profile and ask them for approval.
+            // The hosted auto-review preset also selects a different sandbox.
+            if let Some(index) = argv.iter().position(|word| word == "--approve-for-me") {
+                argv.splice(
+                    index..=index,
+                    ["--ask-for-approval".into(), "on-request".into()],
+                );
+            }
             for setting in [
                 "model_provider=\"tasktap\"".into(),
                 "model_providers.tasktap.name=\"Local\"".into(),
@@ -134,23 +145,54 @@ pub fn configure(
             }
             env.push(("TASKTAP_MODEL_KEY", key));
         }
-        "claude" => env.extend([
-            (
-                "ANTHROPIC_BASE_URL",
-                to.address.trim_end_matches("/v1").into(),
-            ),
-            ("ANTHROPIC_AUTH_TOKEN", key),
-            ("ANTHROPIC_API_KEY", String::new()),
-            ("ANTHROPIC_MODEL", to.model.clone()),
-            ("ANTHROPIC_DEFAULT_HAIKU_MODEL", to.model.clone()),
-            ("ANTHROPIC_DEFAULT_SONNET_MODEL", to.model.clone()),
-            ("ANTHROPIC_DEFAULT_OPUS_MODEL", to.model.clone()),
-            ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1".into()),
-        ]),
+        "claude" => {
+            // “Agents on a local model”: Claude's auto classifier needs its hosted service.
+            // Ask the person about tools locally. A policy in their start command takes precedence.
+            if let Some(index) = argv
+                .windows(2)
+                .position(|args| args == ["--permission-mode", "auto"])
+            {
+                argv[index + 1] = "default".into();
+            }
+            env.extend([
+                (
+                    "ANTHROPIC_BASE_URL",
+                    to.address.trim_end_matches("/v1").into(),
+                ),
+                ("ANTHROPIC_AUTH_TOKEN", key),
+                ("ANTHROPIC_API_KEY", String::new()),
+                ("ANTHROPIC_MODEL", to.model.clone()),
+                ("ANTHROPIC_DEFAULT_HAIKU_MODEL", to.model.clone()),
+                ("ANTHROPIC_DEFAULT_SONNET_MODEL", to.model.clone()),
+                ("ANTHROPIC_DEFAULT_OPUS_MODEL", to.model.clone()),
+                ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1".into()),
+            ]);
+        }
         "opencode" => {
             let config = json!({"provider":{"tasktap":{"npm":"@ai-sdk/openai-compatible","options":{"baseURL":to.address,"apiKey":key},"models":{&to.model:{"name":to.model}}}}});
             env.push(("OPENCODE_CONFIG_CONTENT", config.to_string()));
             args.extend(["--model".into(), format!("tasktap/{}", to.model)]);
+        }
+        "pi" => {
+            args.extend([
+                "--provider".into(),
+                "tasktap".into(),
+                "--model".into(),
+                to.model.clone(),
+            ]);
+            env.extend([
+                ("TASKTAP_PI_URL", to.address.clone()),
+                ("TASKTAP_PI_MODEL", to.model.clone()),
+                ("TASKTAP_MODEL_KEY", key),
+            ]);
+        }
+        "aider" => {
+            args.extend(["--model".into(), format!("openai/{}", to.model)]);
+            env.extend([
+                ("OPENAI_API_BASE", to.address.clone()),
+                ("OPENAI_API_KEY", key),
+                ("LITELLM_LOCAL_MODEL_COST_MAP", "True".into()),
+            ]);
         }
         "copilot" => env.extend([
             ("COPILOT_PROVIDER_BASE_URL", to.address.clone()),

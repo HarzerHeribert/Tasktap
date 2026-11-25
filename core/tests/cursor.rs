@@ -19,10 +19,8 @@ const ID: &str = "cursor-agent";
 const CHAT: &str = "5d0c7c1e-1c64-4c7b-9f0a-6f2a3b1d9e01";
 const TURN: &str = "9a4e2f77-0b1d-4e55-8c3a-1e7d5b6c2f02";
 
-/// The adapter, which is not in the registry: Cursor is not offered until a
-/// run signed in has shown that it can be heard (design §7).
 fn cursor() -> &'static dyn Agent {
-    &agents::cursor::Cursor
+    agents::find(ID).expect("Cursor in the agent picker")
 }
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -409,6 +407,5 @@ fn every_sentence_names_it_as_people_know_it() {
         );
     }
     assert_eq!(cfg!(windows), !cursor().supported());
-    // Not offered: no agent of the registry is it.
-    assert!(agents::find(ID).is_none());
+    assert!(agents::all().iter().any(|agent| agent.id() == ID));
 }

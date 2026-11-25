@@ -75,6 +75,15 @@ import { spawn } from "node:child_process";
 const BORN = Date.now().toString(36);
 
 export default function (pi) {
+  // “Agents on a local model”: register this provider only in the selected run.
+  const model = process.env.TASKTAP_PI_MODEL;
+  if (model && process.env.TASKTAP_PI_URL) {
+    pi.registerProvider("tasktap", {
+      baseUrl: process.env.TASKTAP_PI_URL, apiKey: "$TASKTAP_MODEL_KEY", api: "openai-completions",
+      models: [{ id: model, name: model, reasoning: false, input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32768, maxTokens: 4096 }],
+    });
+  }
   let sent = Promise.resolve();
   let count = 0;
   let said = {};

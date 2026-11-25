@@ -32,6 +32,7 @@ pub struct Rules {
 /// Every agent a shim is named after.
 const RULES: &[&Rules] = &[
     &super::codex::RULES,
+    &super::cursor::RULES,
     &super::claude::RULES,
     &super::antigravity::RULES,
     &super::pi::RULES,
@@ -213,8 +214,8 @@ mod tests {
 
     /// An agent's rules, whether or not it runs on this system.
     fn rules(agent: &str) -> &'static Rules {
-        // Cursor is not offered yet (design §7); its rules are kept and tested.
-        let all = RULES.iter().copied().chain([&super::super::cursor::RULES]);
+        // Cover the flags of every registered shell adapter.
+        let all = RULES.iter().copied();
         all.into_iter().find(|r| r.agent == agent).unwrap()
     }
 
@@ -350,7 +351,7 @@ mod tests {
             &["--model", "opus", "mcp"], &["-c", "model=o3", "resume"], &["--", "-p"], &["-pwork"],
             &["--json"], &["--help"], &["-i", "fix the bug"], &["--prompt=hi"], &["-vfoo"],
         ];
-        let all = RULES.iter().copied().chain([&super::super::cursor::RULES]);
+        let all = RULES.iter().copied();
         for rules in all {
             for args in cases {
                 let args = words(args);
@@ -366,9 +367,7 @@ mod tests {
 
     #[test]
     fn only_an_agent_with_an_adapter_has_a_shim() {
-        for agent in ["cursor-agent", "aider"] {
-            assert!(named(OsStr::new(agent)).is_none(), "{agent}");
-        }
+        assert!(named(OsStr::new("aider")).is_none());
         for agent in shimmed() {
             assert!(crate::agents::find(agent).is_some(), "{agent}");
         }

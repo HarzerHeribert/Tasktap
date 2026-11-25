@@ -400,16 +400,6 @@ pub fn find(id: &str) -> Option<&'static dyn Agent> {
     all.find(|agent| agent.id() == id)
 }
 
-/// The installed Cursor plugin can answer in a temporary signed-in test before its
-/// full set of turn events is verified and Cursor is offered in the picker.
-pub(crate) fn hook_adapter(id: &str) -> Option<&'static dyn Agent> {
-    if id == "cursor-agent" {
-        Some(&cursor::Cursor)
-    } else {
-        find(id)
-    }
-}
-
 /// The agent named `id`, when this core has it now: not one the person
 /// removed.
 pub fn live(id: &str) -> Option<&'static dyn Agent> {
@@ -863,6 +853,7 @@ pub fn variables() -> Vec<&'static str> {
 const AGENTS: &[&dyn Agent] = &[
     &claude::Claude,
     &codex::Codex,
+    &cursor::Cursor,
     &antigravity::Antigravity,
     &pi::Pi,
     &opencode::OpenCode,

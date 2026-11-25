@@ -1399,10 +1399,13 @@ fn the_loop_on_claude() {
 /// “Agents on a local model”: the same capture the Composer sends, through the
 /// real launcher, terminal and completion hook. All CLI state belongs to this test.
 #[test]
-#[ignore = "requires local Codex and Claude Code and an explicitly selected Ollama"]
+#[ignore = "requires the selected installed CLI and a loopback Ollama model"]
 fn picker_local_agent_finishes_in_its_own_temporary_home() {
     let agent = std::env::var("TASKTAP_TEST_AGENT").unwrap();
-    assert!(matches!(agent.as_str(), "codex" | "claude"));
+    assert!(matches!(
+        agent.as_str(),
+        "codex" | "claude" | "pi" | "aider"
+    ));
     let address = std::env::var("TASKTAP_TEST_OLLAMA").unwrap();
     let model = std::env::var("TASKTAP_TEST_MODEL").unwrap();
     let data = Folder::new("picker-local");
@@ -1476,6 +1479,10 @@ fn picker_local_agent_finishes_in_its_own_temporary_home() {
     // The browser fixture's folder is replaced by this test's real disposable repository.
     capture.project_id = Some(s.project);
     let id = capture.id;
+    if agent == "aider" {
+        // Aider reports its response only in its terminal. Keep the expected phrase out of its prompt.
+        capture.text = "Answer with the decided colour, a slash, then the flower, in uppercase. Use only the project brief. Do not edit files.".into();
+    }
     s.w.ok::<call::ThoughtCapture>(&capture);
     let (session, tty) = s.started(id);
     assert_eq!(
@@ -1483,6 +1490,35 @@ fn picker_local_agent_finishes_in_its_own_temporary_home() {
         Some(&address)
     );
     assert_eq!(s.w.model.session(session).model.as_ref(), Some(&model));
+    let terminal_id = s.w.model.session(session).terminal_id.unwrap();
+    let args = &s.w.model.terminals[&terminal_id].argv;
+    if agent == "codex" {
+        assert!(
+            args.windows(2)
+                .any(|p| p == ["--ask-for-approval", "on-request"])
+        );
+        assert!(!args.iter().any(|a| a == "--approve-for-me"));
+    }
+    if agent == "claude" {
+        assert!(
+            args.windows(2)
+                .any(|p| p == ["--permission-mode", "default"])
+        );
+    }
+    if agent == "aider" {
+        until(
+            &s.core,
+            &mut s.w,
+            Some(&tty),
+            "Aider exited",
+            Duration::from_secs(150),
+            |m| matches!(m.status(id), Status::Done | Status::Failed),
+        );
+        assert_eq!(s.w.model.status(id), Status::Done);
+        let terminal = plain(&tty.seen.lock().unwrap());
+        assert!(terminal.contains("INDIGO/MARIGOLD"), "{terminal}");
+        return;
+    }
     let result = s.done(id, &tty);
     let reply = result.to_uppercase();
     assert!(

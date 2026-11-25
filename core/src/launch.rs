@@ -74,7 +74,11 @@ pub fn prepare(
         cwd: Path::new(&l.cwd),
         prompt: &prompt,
         words: l.words.as_deref(),
-        model: l.model.as_deref(),
+        // “Agents on a local model”: the provider supplies Pi and Aider's model argument.
+        model: l
+            .model
+            .as_deref()
+            .filter(|_| l.local_server.is_none() || !matches!(agent.id(), "pi" | "aider")),
         effort: l.effort.as_deref(),
         resume: l.resume.as_deref(),
         hook: &hook,

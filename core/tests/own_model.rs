@@ -485,7 +485,7 @@ fn installed_ollama_answers_each_helper_job() {
         .set_read_timeout(Some(Duration::from_secs(75)))
         .unwrap();
     let agents = p.w.ok::<call::LocalAgents>(&Empty {});
-    for id in ["codex", "claude", "opencode", "copilot"] {
+    for id in ["codex", "claude", "opencode", "copilot", "pi", "aider"] {
         assert!(agents.contains(&id.to_owned()), "{agents:?}");
     }
     helper_jobs::exercise(

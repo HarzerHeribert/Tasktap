@@ -106,7 +106,7 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
         let Some((agent, args)) = args.split_first() else {
             return Err(usage("hook <agent>"));
         };
-        let agent = agents::hook_adapter(agent)
+        let agent = agents::find(agent)
             .ok_or_else(|| Fail(USAGE, format!("no agent is called {agent}")))?;
         // Its agent writes the payload and closes the pipe; one that does
         // not is bounded like everything else.
@@ -311,6 +311,13 @@ pub fn session(role: &str, abilities: Vec<String>) -> Result<Client, Fail> {
         Ok(Err(_)) => Err(Fail(
             REFUSED,
             "the core refused this terminal's session token".into(),
+        )),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Err(Fail(
+            UNREACHABLE,
+            format!(
+                "Permission to connect to Tasktap at {} was denied. Request approval for this Tasktap command and run it again.",
+                data.display()
+            ),
         )),
         Err(e) => Err(Fail(
             UNREACHABLE,

@@ -54,6 +54,12 @@ button.row:active{background:var(--sel)}
 .row.w.on .name{color:var(--fg)}
 .row.s{padding-left:31px}
 .row.s>.st{width:16px;height:16px;--ring-px:16}
+/* “Agents on a local model”: the model and session share the flexible name
+   column. A long model name cannot cover the session or its time. */
+.row.s[data-local]{height:auto;min-height:var(--row-h);padding-block:var(--sp1);align-items:center}
+.row.s[data-local] .lbl{display:grid;line-height:1.3}
+.row.s .session-name,.row.s .model-name{overflow:hidden;text-overflow:ellipsis}
+.row.s .model-name{font:var(--f-num);color:var(--fg3)}
 .row.s .meta{font:var(--f-num);color:var(--fg3)}
 .row.s[data-s=ended]{color:var(--fg3)}
 .row.s.bg .lbl{color:var(--fg3)}
@@ -64,6 +70,7 @@ button.row:active{background:var(--sel)}
    they start; nothing moves. The row's own target is everything left of it, 8 px off. */
 .srow{position:relative}
 .srow>.x{position:absolute;right:8px;top:calc((var(--row-h) - 20px) / 2);display:inline-grid;place-items:center;width:20px;height:20px;border-radius:2px;color:var(--fg2);opacity:0;pointer-events:none}
+.srow:has(>.row[data-local])>.x{top:50%;transform:translateY(-50%)}
 .srow>.x .i{width:12px;height:12px}
 .srow:is(:hover,:focus-within)>.x{opacity:.75;pointer-events:auto}
 .srow>.x:hover{opacity:1;background:var(--line2);color:var(--fg)}

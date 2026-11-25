@@ -15,7 +15,14 @@ async function check() {
     const address = process.env.TASKTAP_TEST_OLLAMA || 'http://127.0.0.1:11434/v1';
     records.prefs = [...records.prefs.filter(p => p.id !== 'own_model'), {id:'own_model',value:{model,address},rev:1}];
     records.localAgents = ['codex', 'claude'];
+    const localSession = records.sessions[0];
+    Object.assign(localSession, {local_server:address, model:'qwen3-coder:30b-with-a-long-name',name:'Project key'});
     const page = await open(browser, { label:'workspace', records, url:server.url });
+    const sidebarRow = page.locator('.srow .row[data-id="' + localSession.terminal_id + '"]');
+    const bounds = await sidebarRow.locator('.lbl .session-name').boundingBox();
+    const modelBounds = await sidebarRow.locator('.lbl .model-name').boundingBox();
+    assert.ok(bounds && modelBounds && bounds.y + bounds.height <= modelBounds.y + 1, 'The session and local model have separate visible lines');
+    assert.ok(modelBounds.width > 30, 'The local model beside its agent mark has room');
     await page.evaluate(() => window.__ws.open({kind:'settings', at:'models'}));
     const pane = page.locator('.settings');
     for (const name of ['ChatGPT', 'Local model', 'The helper runs on', 'The helper does', 'Agents on the local model']) {

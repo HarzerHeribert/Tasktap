@@ -279,8 +279,25 @@ function weights() {
       else if (Math.abs(img.naturalWidth - 2 * w) > 0.5 || img.naturalWidth !== img.naturalHeight) bad.push(`the mark in ${name(mark)} is shown ${w.toFixed(1)} px wide, its picture drawn for ${img.naturalWidth / 2}`);
     }
   }
-  // Where an element's first words stand: their baseline (their box's top and the face's ascent, in whole pixels as the
-  // page lays text out), the middle of their capital letters, and their right edge.
+  // Calibrate the distance from a DOM text range to its baseline for each face.
+  // WebKit lays these ranges out at fractional pixels; a rounded canvas ascent can miss by a pixel.
+  const offsets = new Map();
+  function baselineOffset(font) {
+    if (offsets.has(font)) return offsets.get(font);
+    const line = document.createElement('span');
+    line.style.cssText = 'position:fixed;visibility:hidden;white-space:nowrap;top:0;left:0';
+    line.style.font = font;
+    const glyph = line.appendChild(document.createTextNode('H'));
+    const marker = line.appendChild(document.createElement('span'));
+    marker.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+    document.body.append(line);
+    const range = document.createRange();
+    range.selectNodeContents(glyph);
+    const offset = marker.getBoundingClientRect().top - range.getBoundingClientRect().top;
+    line.remove();
+    offsets.set(font, offset);
+    return offset;
+  }
   const pen = document.createElement('canvas').getContext('2d');
   const words = (el) => {
     if (!shown(el)) return null;
@@ -293,7 +310,7 @@ function weights() {
     range.selectNodeContents(n);
     const first = range.getClientRects()[0], m = pen.measureText('H');
     if (!first) return null;
-    const base = first.top + Math.round(m.fontBoundingBoxAscent);
+    const base = first.top + baselineOffset(pen.font);
     return { base, mid: base - m.actualBoundingBoxAscent / 2, right: range.getBoundingClientRect().right, size: parseFloat(s.fontSize), mono: /mono|Menlo|Consolas/i.test(s.fontFamily) || /tabular/.test(s.fontVariantNumeric) };
   };
   // One centre line: what leads a row, on the capital letters of the words it leads.

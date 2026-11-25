@@ -63,13 +63,30 @@ async function main() {
   try {
     app.send('show');
     await until('!!window.__ws && __ws.ui.ready');
+    if (contentOnly) {
+      app.send('resize workspace 1280 800');
+      await until('innerWidth===1280 && innerHeight===800');
+    }
     const id = await ask('__ws.uuid7()');
     await rpc('project.add', { id, folder: app.project });
     await until('!!document.querySelector(\'[data-workspace="' + id + '"] .name\')');
     await click('[data-workspace="' + id + '"] .name');
     const read = await setup(rpc, id, click, until);
     if (arrangements) {
-      await require('./connection-arrangements.cjs').nativeArrangements({ ask, rpc, id, read, until });
+      const stage = process.argv.includes('--before') ? 'before' : 'after';
+      await require('./connection-arrangements.cjs').nativeArrangements({
+        ask,
+        rpc,
+        id,
+        read,
+        until,
+        stage,
+        save: (rows) =>
+          fs.writeFileSync(
+            path.join(evidence, 'routes-native-' + stage + '.json'),
+            JSON.stringify(rows, null, 2) + '\n',
+          ),
+      });
       return;
     }
     if (signed) await rpc('agents.detect', { agents: ['claude'], unchecked: false });
@@ -78,6 +95,21 @@ async function main() {
     await sleep(900);
     await story({ ask, click, until, pace: 70 });
     console.log('Gestures 1–4 completed');
+    const measureBoard = async () => {
+      const lines = (await read()).board
+        .filter((i) => i.pin?.body.kind === 'line')
+        .sort((a, b) => Number(!!a.pin.agent) - Number(!!b.pin.agent) || a.key.localeCompare(b.key));
+      return ask(
+        '(' +
+          require('./connection-arrangements.cjs')
+            .measure.toString()
+            .replace(/^\s*\/\/.*$/gm, '') +
+          ')(' +
+          JSON.stringify(lines) +
+          ')',
+      );
+    };
+    const hand = signed ? await measureBoard() : undefined;
     if (signed) {
       await ask(
         `(()=>{const f=document.querySelector('.project-composer textarea');f.focus();f.value=${JSON.stringify(text)};f.dispatchEvent(new Event('input',{bubbles:true}));})()`,
@@ -120,7 +152,7 @@ async function main() {
           lastCount = joined;
         }
         if (
-          (joined >= 3 && Date.now() - lastJoin > 8000) ||
+          (joined >= 5 && Date.now() - lastJoin > 8000) ||
           (seenRun && state.tasks.includes('done')) ||
           Date.now() > end ||
           /invalid model|out of extra usage|not logged in/i.test(lastTerminal)
@@ -158,7 +190,15 @@ async function main() {
     if (signed) {
       const links = (await read()).board.filter((i) => i.pin?.agent && i.pin.body.kind === 'line');
       console.log('Saved words', JSON.stringify(links.map((i) => i.pin.says)));
-      assert.ok(links.length, 'Haiku drew dependencies');
+      assert.ok(links.length >= 5, 'Haiku drew at least five dependencies');
+      const final = await measureBoard();
+      fs.writeFileSync(
+        path.join(evidence, 'routes-take-' + take + '.json'),
+        JSON.stringify({ hand, final }, null, 2) + '\n',
+      );
+      assert.deepEqual(hand.errors, []);
+      assert.deepEqual(final.errors, []);
+      require('./connection-arrangements.cjs').assertSpacing(hand.strokes, final.strokes);
       const el = '[data-edge="' + links[0].key + '"]';
       await ask(
         'document.querySelector(' +

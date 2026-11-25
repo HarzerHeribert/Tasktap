@@ -485,6 +485,13 @@ fn command(app: &AppHandle, line: &str) {
         "deny" => input(app, "answer.deny"),
         "hover" => notch::tell(app, json!({"do": if rest == "in" { "hover-enter" } else { "hover-exit" }})),
         "show" => drop(workspace::show(app, (!rest.is_empty()).then_some(rest))),
+        // Size the disposable Review window even when macOS has no active display for restoring its frame.
+        "resize" if REVIEW => {
+            let size = arg.split_once(' ').and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)));
+            if let (Some((width, height)), Some(window)) = (size, app.get_webview_window(label)) {
+                let _ = window.set_size(tauri::LogicalSize::new(width, height));
+            }
+        }
         // `front`: the workspace window in front of every other, with the keyboard left where it is: a measurement
         // needs the window seen, and a passive one opens behind the app in use.
         #[cfg(target_os = "macos")]

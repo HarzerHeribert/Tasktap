@@ -1,79 +1,3 @@
-// Sample the painted SVG path itself in board units, including both ends.
-function measure(lines) {
-  const boxes = new Map(
-    [...document.querySelectorAll('[data-board-key]')].map((el) => [
-      el.dataset.boardKey,
-      { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight },
-    ]),
-  );
-  const errors = [];
-  for (const {
-    key,
-    pin: {
-      body: { from, to },
-    },
-  } of lines) {
-    const wire = document.querySelector('[data-edge="' + key + '"] .wire'),
-      length = wire.getTotalLength();
-    for (const [t, k] of [
-      [0, from],
-      [length, to],
-    ]) {
-      const p = wire.getPointAtLength(t),
-        b = boxes.get(k);
-      const dx = Math.min(Math.abs(p.x - b.x), Math.abs(p.x - b.x - b.w)),
-        dy = Math.min(Math.abs(p.y - b.y), Math.abs(p.y - b.y - b.h));
-      const inset = Math.min(8, b.w / 4, b.h / 4);
-      const onVertical = dx < 0.5 && p.y >= b.y + inset && p.y <= b.y + b.h - inset;
-      const onHorizontal = dy < 0.5 && p.x >= b.x + inset && p.x <= b.x + b.w - inset;
-      if (!onVertical && !onHorizontal) errors.push([key, 'end', k, p.x, p.y, b]);
-    }
-    const plane = document.querySelector('.board-plane').getBoundingClientRect(),
-      scale = Number(document.querySelector('.board-plane').dataset.zoom);
-    const words = [];
-    for (const el of document.querySelectorAll('.board-card')) {
-      const range = document.createRange(),
-        walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      while (walk.nextNode()) {
-        range.selectNodeContents(walk.currentNode);
-        for (const r of range.getClientRects())
-          words.push({
-            x: (r.x - plane.x) / scale,
-            y: (r.y - plane.y) / scale,
-            w: r.width / scale,
-            h: r.height / scale,
-          });
-      }
-    }
-    for (let d = 1; d < length; d += 1.5) {
-      const p = wire.getPointAtLength(d);
-      if (
-        words.some(
-          (b) => p.x > b.x + 0.5 && p.x < b.x + b.w - 0.5 && p.y > b.y + 0.5 && p.y < b.y + b.h - 0.5,
-        )
-      ) {
-        errors.push([key, 'words', p.x, p.y]);
-        break;
-      }
-      for (const [k, b] of boxes) {
-        if (p.x <= b.x + 0.5 || p.x >= b.x + b.w - 0.5 || p.y <= b.y + 0.5 || p.y >= b.y + b.h - 0.5)
-          continue;
-        // When one endpoint is entirely inside the other, reaching the outside
-        // requires traversing the containing card. Its words are still checked above.
-        const nested = [from, to].some((id) => {
-          const o = boxes.get(id);
-          return id !== k && o.x >= b.x && o.y >= b.y && o.x + o.w <= b.x + b.w && o.y + o.h <= b.y + b.h;
-        });
-        if (!nested) {
-          errors.push([key, 'interior', k, p.x, p.y]);
-          break;
-        }
-      }
-      if (errors.length) break;
-    }
-  }
-  return errors;
-}
 const scenarios = [
   [
     'Horizontal',
@@ -224,48 +148,377 @@ const teaWords = [
 ];
 const teaLabels = ['reads', 'shows', 'starts', 'reads time', 'inherits', 'reads', ''];
 const teaKinds = ['leads-to', 'leads-to', 'leads-to', 'refers-to', 'kind-of', 'refers-to', 'joins'];
-const teaArrangement = ['Tea card dependencies', teaPlaces, teaPairs, teaKeys];
+const teaArrangement = ['Tea card dependencies', teaPlaces, teaPairs, teaKeys, teaWords, teaKinds];
 scenarios.push(teaArrangement);
-async function nativeArrangements({ ask, rpc, id, read, until }) {
-  const { parts, pk } = require('./connection-story.cjs');
-  const assert = require('node:assert/strict'),
-    base = parts.map(([name]) => pk(name));
-  const original = (await read()).board;
-  let remove = [];
-  for (const [n, [name, places, pairs, custom]] of scenarios.entries()) {
-    const keys = custom ?? base;
-    const put = original.map((i, j) => {
-      const p = places[keys.indexOf(i.key)] ?? [4000 + j * 370, 2000];
-      return { ...i, x: p[0], y: p[1] };
-    });
-    const wires = pairs.map(([a, b], i) => ({
-      key: 'pin/native-' + n + '-' + i,
-      x: 0,
-      y: 0,
-      part: null,
-      pin: {
-        says: keys === teaKeys ? teaLabels[i] : '',
-        agent: keys === teaKeys && i < 5 ? 'claude' : null,
-        body: {
-          kind: 'line',
-          from: keys[a],
-          to: keys[b],
-          relation: keys === teaKeys ? teaKinds[i] : 'leads-to',
-        },
-      },
-    }));
-    await rpc('plan.board_edit', {
-      project_id: id,
-      if_rev: (await read()).rev,
-      put: [...put, ...wires],
-      remove,
-    });
-    await until('!!document.querySelector(' + JSON.stringify('[data-edge="' + wires[0].key + '"]') + ')');
-    const expression =
-      '(' + measure.toString().replace(/^\s*\/\/.*$/gm, '') + ')(' + JSON.stringify(wires) + ')';
-    assert.deepEqual(await ask(expression), [], name);
-    remove = wires.map((i) => i.key);
+const recorded = require('../output/rebuild/connection-check/agent-take-8.json');
+const joins = recorded.commands.flatMap((command) => [
+  ...command.matchAll(/tasktap project join (part\/[\w-]+) (part\/[\w-]+) --as ([\w-]+) --says (\w+)/g),
+]);
+require('node:assert/strict').equal(joins.length, recorded.joined);
+const agentBoard = [
+  'Recorded Tea card',
+  teaPlaces,
+  [[1, 0], [6, 2], ...joins.map(([, a, b]) => [teaKeys.indexOf(a), teaKeys.indexOf(b)])],
+  teaKeys,
+  ['reads', '', ...joins.map((m) => m[4])],
+  ['refers-to', 'joins', ...joins.map((m) => m[3])],
+  'agent',
+];
+const keysBoard = ['Tea card with keys', teaPlaces, teaPairs, teaKeys, teaLabels, teaKinds, 'keys'];
+const nineBoard = [
+  'Nine verbs',
+  teaPlaces,
+  [0, 6, 3].flatMap((a) => [1, 2, 4].map((b) => [a, b])),
+  teaKeys,
+  ['reads', 'starts', 'opens', 'updates', 'sets', 'uses', 'shows', 'times', 'names'],
+  Array(9).fill('leads-to'),
+  'nine',
+];
+scenarios.push(agentBoard, keysBoard, nineBoard, [
+  'Wide barrier',
+  [
+    [120, 0],
+    [120, 185],
+    [42, 91],
+  ],
+  [[0, 1]],
+  ['part/tea-picker', 'part/tea-list', 'purpose'],
+]);
+
+// Read the painted path independently of the router. Derivatives measure the radius
+// in board units, including at a join where positional samples can smooth over a kink.
+function measure(lines) {
+  const boxes = new Map(
+    [...document.querySelectorAll('[data-board-key]')].map((el) => [
+      el.dataset.boardKey,
+      { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight },
+    ]),
+  );
+  const errors = [],
+    strokes = [];
+  const contains = (a, b) => a.x <= b.x && a.y <= b.y && a.x + a.w >= b.x + b.w && a.y + a.h >= b.y + b.h;
+  const inside = (p, b) =>
+    p.x > b.x + 0.5 && p.y > b.y + 0.5 && p.x < b.x + b.w - 0.5 && p.y < b.y + b.h - 0.5;
+  const normal = { top: [0, -1], right: [1, 0], bottom: [0, 1], left: [-1, 0] };
+  const sub = (b, a) => [b[0] - a[0], b[1] - a[1]];
+  const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  const plane = document.querySelector('.board-plane'),
+    origin = plane.getBoundingClientRect(),
+    z = +plane.dataset.zoom;
+  const world = (r) => ({
+    x: (r.left - origin.left) / z,
+    y: (r.top - origin.top) / z,
+    w: r.width / z,
+    h: r.height / z,
+  });
+  const captions = [...document.querySelectorAll('[data-caption]')].map((el) => {
+    const label = world(el.querySelector('g').getBoundingClientRect()),
+      pad = el.querySelector('rect');
+    const rect = world(pad.getBoundingClientRect());
+    if (
+      !contains(rect, label) ||
+      ['none', 'transparent', 'rgba(0, 0, 0, 0)'].includes(getComputedStyle(pad).fill)
+    )
+      errors.push([el.dataset.caption, 'caption backing']);
+    return { key: el.dataset.caption, box: label };
+  });
+  const words = [];
+  for (const card of document.querySelectorAll('.board-card')) {
+    const range = document.createRange(),
+      walk = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      range.selectNodeContents(walk.currentNode);
+      for (const r of range.getClientRects())
+        words.push({ x: (r.x - origin.x) / z, y: (r.y - origin.y) / z, w: r.width / z, h: r.height / z });
+    }
   }
-  console.log(scenarios.length + ' real WKWebView arrangements passed.');
+  for (const {
+    key,
+    pin: {
+      body: { from, to },
+      says,
+    },
+  } of lines) {
+    const wire = document.querySelector('[data-edge="' + key + '"] > .wire'),
+      length = wire.getTotalLength();
+    const a = boxes.get(from),
+      b = boxes.get(to),
+      nested = contains(a, b) || contains(b, a);
+    const ends = [wire.getPointAtLength(0), wire.getPointAtLength(length)];
+    const sides = ends.map((p, i) => {
+      const box = i ? b : a,
+        dest = i ? a : b;
+      const sides = ['top', 'right', 'bottom', 'left'];
+      const gaps = [p.y - box.y, box.x + box.w - p.x, box.y + box.h - p.y, p.x - box.x].map(Math.abs);
+      const side = sides[gaps.indexOf(Math.min(...gaps))],
+        n = normal[side];
+      const along = n[0] ? p.y - box.y : p.x - box.x,
+        span = n[0] ? box.h : box.w;
+      if (Math.min(...gaps) > 0.5 || Math.min(along, span - along) < Math.min(8, span / 4) - 0.01)
+        errors.push([key, 'end', side]);
+      const dx = dest.x + dest.w / 2 - box.x - box.w / 2,
+        dy = dest.y + dest.h / 2 - box.y - box.h / 2;
+      const xGap = Math.abs(dx) - (box.w + dest.w) / 2,
+        yGap = Math.abs(dy) - (box.h + dest.h) / 2;
+      if (
+        !nested &&
+        (dot(n, [dx, dy]) <= 0 || (xGap < 0 && yGap >= 0 && n[0]) || (yGap < 0 && xGap >= 0 && n[1]))
+      )
+        errors.push([key, 'facing', side]);
+      return side;
+    });
+    const interiorEnd = nested ? (contains(a, b) ? 0 : 1) : -1;
+    if (nested && sides[0] !== sides[1]) errors.push([key, 'contained ports']);
+    for (const i of [0, 1]) {
+      const near = wire.getPointAtLength(i ? length - Math.min(0.5, length / 2) : Math.min(0.5, length / 2));
+      const n = normal[sides[i]],
+        delta = [near.x - ends[i].x, near.y - ends[i].y];
+      if (dot(n, delta) * (i === interiorEnd ? -1 : 1) < -0.01)
+        errors.push([key, 'backwards tangent', sides[i]]);
+    }
+    const chord = Math.hypot(ends[0].x - ends[1].x, ends[0].y - ends[1].y);
+    const ratio = length / chord;
+    if (!(ratio <= 1.35)) errors.push([key, 'length', ratio]);
+    let radius = Infinity,
+      last,
+      v;
+    for (const [, op, args] of wire.getAttribute('d').matchAll(/([MLQC])([^MLQC]*)/g)) {
+      const numbers = args.trim().split(/[ ,]+/).map(Number);
+      const pts = Array.from({ length: numbers.length / 2 }, (_, i) => numbers.slice(i * 2, i * 2 + 2));
+      if (op === 'M') {
+        last = pts[0];
+        continue;
+      }
+      pts.unshift(last);
+      const deg = pts.length - 1;
+      const d = pts.slice(1).map((p, i) => sub(p, pts[i]).map((x) => x * deg));
+      const dd = d.slice(1).map((p, i) => sub(p, d[i]).map((x) => x * (deg - 1)));
+      const at = (p, t) =>
+        p.length < 2
+          ? (p[0] ?? [0, 0])
+          : at(
+              p.slice(1).map((b, i) => b.map((n, k) => p[i][k] * (1 - t) + n * t)),
+              t,
+            );
+      if (
+        v &&
+        Math.hypot(...d[0]) &&
+        Math.hypot(...v) &&
+        Math.abs(Math.atan2(cross(v, d[0]), dot(v, d[0]))) > 0.02
+      )
+        radius = 0;
+      for (let k = 0; k <= 96; k++) {
+        const speed = at(d, k / 96),
+          turn = Math.abs(cross(speed, at(dd, k / 96)));
+        if (turn > 1e-9) radius = Math.min(radius, Math.hypot(...speed) ** 3 / turn);
+      }
+      v = d.at(-1);
+      last = pts.at(-1);
+    }
+    if (radius < 16) errors.push([key, 'bend radius', radius]);
+    const behind = +getComputedStyle(wire.closest('svg')).zIndex < 0;
+    const covered = new Set();
+    for (let t = 1; t < length; t += 2) {
+      const p = wire.getPointAtLength(t);
+      const foreign = captions.find((c) => c.key !== key && inside(p, c.box));
+      if (foreign) {
+        errors.push([key, 'crosses caption', foreign.key]);
+        break;
+      }
+      for (const [k, box] of boxes)
+        if (inside(p, box)) {
+          if (k !== from && k !== to && behind) covered.add(k);
+          else if (!(nested && contains(box, box === a ? b : a))) {
+            errors.push([key, 'card', k]);
+            break;
+          }
+        }
+      if (!behind && words.some((w) => inside(p, w))) {
+        errors.push([key, 'words']);
+        break;
+      }
+      if (errors.at(-1)?.[0] === key && errors.at(-1)?.[1] === 'card') break;
+    }
+    strokes.push({
+      from,
+      to,
+      says,
+      sides,
+      ratio: +ratio.toFixed(5),
+      minRadius: Number.isFinite(radius) ? +radius.toFixed(2) : null,
+      under: [...covered],
+      d: wire.getAttribute('d'),
+    });
+  }
+  return { strokes, errors };
 }
-module.exports = { measure, scenarios, nativeArrangements, teaArrangement, teaWords, teaLabels, teaKinds };
+function arrangement(original, scenario, n) {
+  const { parts, pk } = require('./connection-story.cjs');
+  const [name, places, pairs, keys = parts.map(([name]) => pk(name)), words = [], kinds = [], picture] =
+    scenario;
+  const put = original.map((i, j) => {
+    const [x, y] = places[keys.indexOf(i.key)] ?? [4000 + j * 370, 2000];
+    return { ...i, x, y };
+  });
+  const wires = pairs.map(([a, b], i) => ({
+    key: 'pin/case-' + n + '-' + i,
+    x: 0,
+    y: 0,
+    part: null,
+    pin: {
+      says: words[i] ?? '',
+      agent: (picture === 'agent' ? i >= 2 : keys === teaKeys && picture !== 'nine' && i < 5)
+        ? 'claude'
+        : null,
+      body: {
+        kind: 'line',
+        from: keys[a],
+        to: keys[b],
+        relation: kinds[i] ?? (i % 2 ? 'refers-to' : 'leads-to'),
+      },
+    },
+  }));
+  return { name, places, keys, put, wires, picture };
+}
+module.exports = { measure, scenarios, arrangement, teaArrangement, teaWords, teaLabels, teaKinds };
+
+function assertSpacing(before, withNeighbours) {
+  const assert = require('node:assert/strict');
+  for (const [i, old] of before.entries()) {
+    const next = withNeighbours[i];
+    assert.deepEqual(old.sides, next.sides, 'adding changed sides');
+    assert.deepEqual(old.d.match(/[A-Z]/g), next.d.match(/[A-Z]/g), 'adding changed the bends');
+    const coords = (s) => s.d.match(/-?[\d.]+/g).map(Number);
+    const p = coords(old),
+      q = coords(next);
+    const deltas = [0, p.length - 2].map((k, j) => {
+      const key = j ? old.to : old.from,
+        side = old.sides[j];
+      const shared = withNeighbours
+        .slice(before.length)
+        .some((s) => (s.from === key && s.sides[0] === side) || (s.to === key && s.sides[1] === side));
+      if (!shared) assert.deepEqual(q.slice(k, k + 2), p.slice(k, k + 2), 'unshared end moved');
+      const axis = ['top', 'bottom'].includes(side) ? 1 : 0;
+      assert.equal(q[k + axis], p[k + axis], 'end moved off its side');
+      return [q[k] - p[k], q[k + 1] - p[k + 1]];
+    });
+    for (let j = 0; j < p.length; j++) {
+      const expected = j < 4 ? deltas[0][j % 2] : j >= p.length - 4 ? deltas[1][j % 2] : 0;
+      assert.ok(
+        Math.abs(q[j] - p[j] - expected) < 0.025,
+        'shoulders stay fixed and handles move with their own port',
+      );
+    }
+  }
+}
+// Use the same camera and saved edits in each browser and in Tasktap Review.
+async function checkArrangements({ original, edit, ask, picture, stage = 'after', save }) {
+  const assert = require('node:assert/strict');
+  const invoke = (fn, arg) =>
+    ask('(' + fn.toString().replace(/^\s*\/\/.*$/gm, '') + ')(' + JSON.stringify(arg) + ')');
+  const read = (wires) => invoke(measure, wires);
+  const results = {};
+  let previous = [];
+  for (const [n, scenario] of scenarios.entries()) {
+    const { name, keys, places, put, wires, picture: slug } = arrangement(original, scenario, n);
+    await edit([...put, ...wires], previous);
+    previous = wires.map((w) => w.key);
+    if (keys === teaKeys) await ask("document.querySelector('.board-fit').click()");
+    const report = await read(wires);
+    results[name] = report;
+    if (stage === 'after') {
+      assert.deepEqual(report.errors, [], name + ' ' + JSON.stringify(report.errors));
+      if (name === 'One obstacle' || name === 'Staggered obstacles') {
+        assert.deepEqual(report.strokes[0].under, []);
+        assert.ok(report.strokes[0].ratio > 1, 'a short clear way around the obstacle');
+      } else {
+        for (const s of report.strokes)
+          assert.deepEqual(s.d.match(/[A-Z]/g), ['M', 'C'], name + ' takes one curve');
+      }
+      if (name === 'Wide barrier') assert.deepEqual(report.strokes[0].under, ['purpose']);
+    }
+    if (name === 'One obstacle' && stage === 'after') {
+      const first = wires[0];
+      const neighbour = {
+        ...first,
+        key: 'pin/neighbour',
+        pin: { ...first.pin, body: { ...first.pin.body, to: keys[2] } },
+      };
+      await edit([neighbour], []);
+      const withNeighbour = await read([first, neighbour]);
+      assert.deepEqual(withNeighbour.errors, []);
+      assertSpacing(report.strokes, withNeighbour.strokes);
+      await edit([], [neighbour.key]);
+    }
+    if (slug === 'agent') {
+      await edit(
+        [],
+        wires.slice(2).map((w) => w.key),
+      );
+      const hand = (await read(wires.slice(0, 2))).strokes;
+      await edit(wires.slice(2), []);
+      const added = (await read(wires)).strokes;
+      await edit(
+        [{ ...wires[2], pin: { ...wires[2].pin, body: { ...wires[2].pin.body, relation: 'joins' } } }],
+        [],
+      );
+      const retyped = (await read(wires)).strokes;
+      await edit(
+        [],
+        wires.slice(2).map((w) => w.key),
+      );
+      const removed = (await read(wires.slice(0, 2))).strokes;
+      report.hand = {
+        before: hand.map((s) => s.d),
+        withFive: added.slice(0, 2).map((s) => s.d),
+        afterRemoval: removed.map((s) => s.d),
+      };
+      if (stage === 'after') {
+        assert.deepEqual(
+          added.map((s) => s.d),
+          retyped.map((s) => s.d),
+          'retyping moved a stroke',
+        );
+        assert.deepEqual(removed, hand, 'removal did not restore the hand strokes');
+        assertSpacing(hand, added);
+      }
+      await edit(wires.slice(2), []);
+    }
+    await picture?.({ name, n, slug, keys: keys.slice(0, places.length), wires });
+  }
+  await save(results);
+  await edit(original, previous);
+}
+module.exports.checkArrangements = checkArrangements;
+module.exports.assertSpacing = assertSpacing;
+async function nativeArrangements({ ask, rpc, id, read, until, stage = 'after', save }) {
+  const original = (await read()).board;
+  const edit = async (put, remove = []) => {
+    await rpc('plan.board_edit', { project_id: id, if_rev: (await read()).rev, put, remove });
+    const wanted = put.map((i) => [
+      i.key,
+      i.pin?.body.kind === 'line' ? i.pin.body.relation : null,
+      i.x,
+      i.y,
+    ]);
+    const gone = remove.filter((k) => !put.some((i) => i.key === k));
+    await until(
+      '(' +
+        ((want, gone) =>
+          want.every(([k, kind, x, y]) => {
+            if (kind) return document.querySelector('[data-edge="' + k + '"]')?.dataset.kind === kind;
+            const el = document.querySelector('[data-board-key="' + k + '"]');
+            return el?.offsetLeft === x && el.offsetTop === y;
+          }) && gone.every((k) => !document.querySelector('[data-edge="' + k + '"]'))).toString() +
+        ')(' +
+        JSON.stringify(wanted) +
+        ',' +
+        JSON.stringify(gone) +
+        ')',
+    );
+  };
+  await checkArrangements({ original, edit, ask, stage, save });
+  console.log(scenarios.length + ' real WKWebView arrangements measured.');
+}
+module.exports.nativeArrangements = nativeArrangements;

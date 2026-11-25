@@ -41,7 +41,14 @@ function worker() {
   fs.writeFileSync('fixture-read.txt', out.slice(out.indexOf('part/tea-picker —')));
   process.stdin.resume();
 }
-const { measure, scenarios, teaArrangement, teaWords, teaLabels, teaKinds } = require('./connection-arrangements.cjs');
+const {
+  measure,
+  checkArrangements,
+  teaArrangement,
+  teaWords,
+  teaLabels,
+  teaKinds,
+} = require('./connection-arrangements.cjs');
 function captionCollisions() {
   const labels = [...document.querySelectorAll('[data-caption]')].map((el) => ({
     key: el.dataset.caption,
@@ -61,6 +68,81 @@ function captionCollisions() {
   }
   return errors;
 }
+async function benchmark(page, original, previous, edit, click) {
+  const notes = Array.from({ length: 193 }, (_, n) => ({
+    key: 'pin/perf-' + n,
+    x: (n % 15) * 340,
+    y: 850 + Math.floor(n / 15) * 180,
+    part: null,
+    pin: { agent: null, says: 'Note ' + n, body: { kind: 'note', words: 'Board frame sample ' + n } },
+  }));
+  const many = Array.from({ length: 150 }, (_, n) =>
+    edge(
+      'perf-edge-' + n,
+      notes[n].key,
+      notes[n + 1].key,
+      ['joins', 'leads-to', 'kind-of', 'refers-to'][n % 4],
+      n % 5 === 0 ? 'reads' : '',
+      n % 15 === 0 ? 'fixture' : null,
+    ),
+  );
+  await edit(
+    [...original, ...notes],
+    previous.map((i) => i.key),
+  );
+  await click('.board-fit');
+  const measureFrames = () =>
+    page.evaluate(async () => {
+      const board = document.querySelector('.project-board'),
+        b = board.getBoundingClientRect(),
+        times = [];
+      await new Promise((resolve) => {
+        let last;
+        function tick(t) {
+          if (last) times.push(t - last);
+          last = t;
+          board.dispatchEvent(
+            new WheelEvent('wheel', {
+              bubbles: true,
+              cancelable: true,
+              deltaX: 2,
+              deltaY: times.length % 60 < 30 ? 2 : -2,
+              metaKey: times.length % 2 === 0,
+              clientX: b.x + 80,
+              clientY: b.y + 80,
+            }),
+          );
+          if (times.length < 180) requestAnimationFrame(tick);
+          else resolve();
+        }
+        requestAnimationFrame(tick);
+      });
+      const sorted = times.slice(10).sort((a, b) => a - b);
+      let changes = 0;
+      const obs = new MutationObserver((rs) => (changes += rs.length));
+      obs.observe(board, { attributes: true, subtree: true });
+      await new Promise((r) => setTimeout(r, 300));
+      obs.disconnect();
+      return {
+        things: board.querySelectorAll('[data-board-key]').length,
+        connections: board.querySelectorAll('[data-edge]').length,
+        n: sorted.length,
+        p50: sorted[85],
+        p95: sorted[161],
+        max: sorted.at(-1),
+        idle: changes,
+      };
+    });
+  const control = await measureFrames();
+  await edit(many);
+  await click('.board-fit');
+  const frames = await measureFrames();
+  assert.equal(control.connections, 0);
+  assert.equal(frames.idle, 0);
+  assert.equal(frames.things, 200);
+  assert.equal(frames.connections, 150);
+  return { control, frames };
+}
 async function main() {
   fs.mkdirSync(dest, { recursive: true });
   fs.mkdirSync(evidence, { recursive: true });
@@ -75,7 +157,7 @@ async function main() {
     { mode: 0o755 },
   );
   const core = await planService(tmp, programs),
-    server = await serve(path.join(root, 'ui/dist')),
+    server = await serve(process.env.TASKTAP_CHECK_UI || path.join(root, 'ui/dist')),
     browser = await require('./check-browser.cjs').launch();
   const page = await browser.newPage({ viewport: { width: 1200, height: 760 } }),
     ask = (expr) => page.evaluate(expr),
@@ -131,8 +213,109 @@ async function main() {
     const edges = async () => (await read()).board.filter((i) => i.pin?.body.kind === 'line');
     const original = (await read()).board,
       base = parts.map(([name]) => pk(name));
+    if (process.argv.includes('--frames-only')) {
+      console.log(JSON.stringify(await benchmark(page, original, [], edit, click)));
+      return;
+    }
     const baseline = process.argv.includes('--before');
     const stage = baseline ? 'before' : 'after';
+    const camera = async (x, y, z, fraction = 0.5) =>
+      page.evaluate(
+        ({ x, y, z, fraction }) => {
+          const board = document.querySelector('.project-board'),
+            plane = document.querySelector('.board-plane'),
+            v = board.getBoundingClientRect();
+          const wheel = (dx, dy, meta) =>
+            board.dispatchEvent(
+              new WheelEvent('wheel', {
+                bubbles: true,
+                cancelable: true,
+                clientX: v.left,
+                clientY: v.top,
+                deltaX: dx,
+                deltaY: dy,
+                metaKey: meta,
+              }),
+            );
+          wheel(0, -Math.log(z / Number(plane.dataset.zoom)) / 0.009, true);
+          const m = new DOMMatrix(getComputedStyle(plane).transform);
+          wheel(m.e + x * z - v.width * fraction, m.f + y * z - v.height / 2, false);
+        },
+        { x, y, z, fraction },
+      );
+    const tiles = [];
+    const captureArrangement = async ({ n, slug, keys, wires, name }) => {
+      if (slug && engine === (slug === 'agent' ? 'webkit' : 'chromium')) {
+        if (slug === 'keys') {
+          await page.locator('[data-edge="' + wires[4].key + '"]').dispatchEvent('click');
+          await page.locator('.connection-keys').waitFor();
+        }
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({
+          path: path.join(root, 'output/rebuild/surface', 'route-' + slug + '-' + stage + '.png'),
+        });
+        if (slug === 'keys') await press('Escape');
+      }
+      if (baseline || engine !== 'chromium') return;
+      const bounds = await page.evaluate((keys) => {
+        const els = keys.map((k) => document.querySelector('[data-board-key="' + k + '"]'));
+        return [
+          Math.min(...els.map((n) => n.offsetLeft)),
+          Math.min(...els.map((n) => n.offsetTop)),
+          Math.max(...els.map((n) => n.offsetLeft + n.offsetWidth)),
+          Math.max(...els.map((n) => n.offsetTop + n.offsetHeight)),
+        ];
+      }, keys);
+      const [x, y, r, b] = bounds;
+      await camera((x + r) / 2, (y + b) / 2, Math.min(890 / (r - x + 75), 490 / (b - y + 100), 1.5));
+      const port = await page.locator('.project-board').boundingBox(),
+        file = path.join(tmp, 'case-' + n + '.png');
+      await page.screenshot({
+        path: file,
+        clip: {
+          x: Math.round(port.x + port.width / 2 - 455),
+          y: Math.round(port.y + port.height / 2 - 255),
+          width: 910,
+          height: 510,
+        },
+      });
+      tiles.push({ name, file });
+    };
+
+    await checkArrangements({
+      original,
+      edit,
+      ask,
+      stage,
+      picture: captureArrangement,
+      save: (rows) =>
+        fs.writeFileSync(
+          path.join(evidence, 'routes-' + engine + '-' + stage + '.json'),
+          JSON.stringify(rows, null, 2) + '\n',
+        ),
+    });
+    if (!baseline && engine === 'chromium') {
+      const gallery = await browser.newPage({ viewport: { width: 1458, height: 900 }, deviceScaleFactor: 1 });
+      await gallery.setContent(
+        `<style>*{box-sizing:border-box}body{margin:0;padding:6px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#201f23;color:#f2eef5;font:14px system-ui}figure{margin:0;background:#0b0b0d}img{width:100%;display:block}figcaption{padding:5px 12px 9px}</style>` +
+          tiles
+            .map(
+              ({ name, file }) =>
+                '<figure><img src="data:image/png;base64,' +
+                fs.readFileSync(file).toString('base64') +
+                '"><figcaption>' +
+                name +
+                '</figcaption></figure>',
+            )
+            .join(''),
+      );
+      await gallery.screenshot({
+        path: path.join(dest, 'connections-arrangements-after.png'),
+        fullPage: true,
+      });
+      await gallery.close();
+    }
+    if (baseline || process.argv.includes('--routes-only')) return;
     const [, places, pairs, keys] = teaArrangement;
     const tea = pairs.map(([a, b], i) =>
       edge('tea-' + i, keys[a], keys[b], teaKinds[i], teaWords[i], i < 5 ? 'claude' : null),
@@ -145,11 +328,11 @@ async function main() {
       ...tea,
     ]);
     await click('.board-fit');
-    if (!baseline) {
-      assert.deepEqual(await page.evaluate(captionCollisions), []);
-      await edit(tea.map((item, i) => ({ ...item, pin: { ...item.pin, says: teaLabels[i] } })));
-      await page.waitForFunction(() => document.querySelector('[data-caption="pin/tea-4"] text')?.textContent === 'inherits');
-    }
+    assert.deepEqual(await page.evaluate(captionCollisions), []);
+    await edit(tea.map((item, i) => ({ ...item, pin: { ...item.pin, says: teaLabels[i] } })));
+    await page.waitForFunction(
+      () => document.querySelector('[data-caption="pin/tea-4"] text')?.textContent === 'inherits',
+    );
     await shot('connections-agent-' + stage);
 
     const assertKeysClear = async () => {
@@ -177,23 +360,26 @@ async function main() {
     for (const index of [4, 0]) {
       await page.locator('[data-edge="pin/tea-' + index + '"]').dispatchEvent('click');
       await page.locator('.connection-keys').waitFor();
-      if (!baseline) {
-        await assertKeysClear();
-        assert.match(await page.locator('.board-task-chip').innerText(), /1 connection/);
-        const distance = await page.evaluate((index) => {
-          const line = document.querySelector('[data-edge="pin/tea-' + index + '"] .wire');
-          const mid = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(line.getScreenCTM());
-          const keys = document.querySelector('.connection-keys').getBoundingClientRect();
-          return Math.hypot(Math.max(0, keys.left-mid.x, mid.x-keys.right), Math.max(0, keys.top-mid.y, mid.y-keys.bottom));
-        }, index);
-        assert.ok(distance < 90, 'Selected connection keys are ' + Math.round(distance) + ' px from its middle');
-      }
+      await assertKeysClear();
+      assert.match(await page.locator('.board-task-chip').innerText(), /1 connection/);
+      const distance = await page.evaluate((index) => {
+        const line = document.querySelector('[data-edge="pin/tea-' + index + '"] .wire');
+        const mid = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(line.getScreenCTM());
+        const keys = document.querySelector('.connection-keys').getBoundingClientRect();
+        return Math.hypot(
+          Math.max(0, keys.left - mid.x, mid.x - keys.right),
+          Math.max(0, keys.top - mid.y, mid.y - keys.bottom),
+        );
+      }, index);
+      assert.ok(
+        distance < 90,
+        'Selected connection keys are ' + Math.round(distance) + ' px from its middle',
+      );
       const file = path.join(tmp, 'keys-' + index + '.png');
       await page.screenshot({ path: file });
       keyShots.push(file);
     }
     execFileSync('magick', [...keyShots, '-append', path.join(dest, 'connection-keys-' + stage + '.png')]);
-    if (baseline) return;
     const boardCenter = await page.locator('.project-board').boundingBox();
     await page.mouse.move(boardCenter.x + boardCenter.width / 2, boardCenter.y + boardCenter.height / 2);
     await page.mouse.wheel(93, -46);
@@ -369,31 +555,7 @@ async function main() {
     results.restAfter = await controls();
     assert.equal(results.restBefore, results.restAfter);
     await shot('connections-kinds-after');
-    assert.deepEqual(await page.evaluate(measure, kinds), []);
-    const camera = async (x, y, z, fraction = 0.5) =>
-      page.evaluate(
-        ({ x, y, z, fraction }) => {
-          const board = document.querySelector('.project-board'),
-            plane = document.querySelector('.board-plane'),
-            v = board.getBoundingClientRect();
-          const wheel = (dx, dy, meta) =>
-            board.dispatchEvent(
-              new WheelEvent('wheel', {
-                bubbles: true,
-                cancelable: true,
-                clientX: v.left,
-                clientY: v.top,
-                deltaX: dx,
-                deltaY: dy,
-                metaKey: meta,
-              }),
-            );
-          wheel(0, -Math.log(z / Number(plane.dataset.zoom)) / 0.009, true);
-          const m = new DOMMatrix(getComputedStyle(plane).transform);
-          wheel(m.e + x * z - v.width * fraction, m.f + y * z - v.height / 2, false);
-        },
-        { x, y, z, fraction },
-      );
+    assert.deepEqual((await page.evaluate(measure, kinds)).errors, []);
     const reopened = await browser.newPage({ viewport: { width: 1200, height: 760 } });
     try {
       await connectPage(reopened, core, server.url, '?project=' + id + '&tab=project');
@@ -458,141 +620,8 @@ async function main() {
     const words = fs.readFileSync(path.join(folder, 'fixture-read.txt'), 'utf8');
     assert.match(words, /Tea picker refers to Tea list: reads/);
     fs.writeFileSync(path.join(evidence, 'scoped-read.txt'), words);
-    let previous = await edges();
-    const tiles = [];
-    for (const [n, [name, places, pairs, custom]] of scenarios.entries()) {
-      const keys = custom ?? base;
-      const put = original.map((i, j) => {
-        const p = places[keys.indexOf(i.key)] ?? [4000 + j * 370, 2000];
-        return { ...i, x: p[0], y: p[1] };
-      });
-      const wires = pairs.map(([a, b], i) =>
-        edge(
-          'case-' + n + '-' + i,
-          keys[a],
-          keys[b],
-          custom === teaArrangement[3] ? teaKinds[i] : i % 2 ? 'refers-to' : 'leads-to',
-          custom === teaArrangement[3] ? teaLabels[i] : '',
-          custom === teaArrangement[3] && i < 5 ? 'claude' : null,
-        ),
-      );
-      await edit(
-        [...put, ...wires],
-        previous.map((i) => i.key),
-      );
-      previous = wires;
-      const errors = await page.evaluate(measure, wires);
-      assert.deepEqual(errors, [], name);
-      const bounds = await page.evaluate(
-        (keys) => {
-          const els = keys.map((k) => document.querySelector('[data-board-key="' + k + '"]'));
-          return [
-            Math.min(...els.map((n) => n.offsetLeft)),
-            Math.min(...els.map((n) => n.offsetTop)),
-            Math.max(...els.map((n) => n.offsetLeft + n.offsetWidth)),
-            Math.max(...els.map((n) => n.offsetTop + n.offsetHeight)),
-          ];
-        },
-        keys.slice(0, places.length),
-      );
-      const [x, y, r, b] = bounds;
-      await camera((x + r) / 2, (y + b) / 2, Math.min(650 / (r - x + 40), 290 / (b - y + 40), 1.5));
-      const port = await page.locator('.project-board').boundingBox(),
-        file = path.join(tmp, 'case-' + n + '.png');
-      await page.screenshot({
-        path: file,
-        clip: {
-          x: Math.round(port.x + port.width / 2 - 330),
-          y: Math.round(port.y + port.height / 2 - 153),
-          width: 660,
-          height: 306,
-        },
-      });
-      tiles.push(file);
-    }
-    execFileSync('magick', [
-      'montage',
-      ...tiles,
-      '-tile',
-      '3x',
-      '-geometry',
-      '396x184+2+3',
-      '-background',
-      '#201f23',
-      path.join(dest, 'connections-arrangements-after.png'),
-    ]);
-    const notes = Array.from({ length: 193 }, (_, n) => ({
-      key: 'pin/perf-' + n,
-      x: (n % 15) * 340,
-      y: 850 + Math.floor(n / 15) * 180,
-      part: null,
-      pin: { agent: null, says: 'Note ' + n, body: { kind: 'note', words: 'Board frame sample ' + n } },
-    }));
-    const many = Array.from({ length: 150 }, (_, n) =>
-      edge(
-        'perf-edge-' + n,
-        notes[n].key,
-        notes[n + 1].key,
-        ['joins', 'leads-to', 'kind-of', 'refers-to'][n % 4],
-        n % 5 === 0 ? 'reads' : '',
-        n % 15 === 0 ? 'fixture' : null,
-      ),
-    );
-    await edit(
-      [...original, ...notes],
-      previous.map((i) => i.key),
-    );
-    await click('.board-fit');
-    const measureFrames = () =>
-      page.evaluate(async () => {
-        const board = document.querySelector('.project-board'),
-          b = board.getBoundingClientRect(),
-          times = [];
-        await new Promise((resolve) => {
-          let last;
-          function tick(t) {
-            if (last) times.push(t - last);
-            last = t;
-            board.dispatchEvent(
-              new WheelEvent('wheel', {
-                bubbles: true,
-                cancelable: true,
-                deltaX: 2,
-                deltaY: times.length % 60 < 30 ? 2 : -2,
-                metaKey: times.length % 2 === 0,
-                clientX: b.x + 80,
-                clientY: b.y + 80,
-              }),
-            );
-            if (times.length < 180) requestAnimationFrame(tick);
-            else resolve();
-          }
-          requestAnimationFrame(tick);
-        });
-        const sorted = times.slice(10).sort((a, b) => a - b);
-        let changes = 0;
-        const obs = new MutationObserver((rs) => (changes += rs.length));
-        obs.observe(board, { attributes: true, subtree: true });
-        await new Promise((r) => setTimeout(r, 300));
-        obs.disconnect();
-        return {
-          things: board.querySelectorAll('[data-board-key]').length,
-          connections: board.querySelectorAll('[data-edge]').length,
-          n: sorted.length,
-          p50: sorted[85],
-          p95: sorted[161],
-          max: sorted.at(-1),
-          idle: changes,
-        };
-      });
-    results.control = await measureFrames();
-    await edit(many);
-    await click('.board-fit');
-    results.frames = await measureFrames();
-    assert.equal(results.control.connections, 0);
-    assert.equal(results.frames.idle, 0);
-    assert.equal(results.frames.things, 200);
-    assert.equal(results.frames.connections, 150);
+    const previous = await edges();
+    Object.assign(results, await benchmark(page, original, previous, edit, click));
     fs.writeFileSync(path.join(evidence, engine + '.json'), JSON.stringify(results, null, 2) + '\n');
     console.log(engine, results);
   } catch (e) {

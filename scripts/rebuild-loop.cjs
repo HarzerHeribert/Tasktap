@@ -185,7 +185,7 @@ async function record() {
     page.setDefaultTimeout(18000);
     await connectPage(page, core, server.url);
     // Record the app and its pictures without recording the signed-in CLI's account details.
-    if (hosted) await page.addStyleTag({content:'.xterm-screen::after{content:"";position:absolute;inset:0;background:#151519;z-index:100;pointer-events:none}'});
+    if (hosted) await page.addStyleTag({content:'.xterm-screen::after{content:"";position:absolute;inset:0;background:var(--bg);z-index:100;pointer-events:none}'});
     const button = (name, scope = page) => scope.getByRole('button', { name, exact: true });
     const shot = async name => {
       console.log(agent, model, name);

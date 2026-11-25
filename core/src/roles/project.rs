@@ -15,6 +15,7 @@ use tasktap_proto::{
 
 pub const HELP: &str = "Usage:
   tasktap project read [--at <part>]
+  tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency between parts or pins.
   tasktap project pin <file or words> --at <part or pin> --says <sentence>
   tasktap project propose purpose --says <sentence>
   tasktap project propose part <name> [--says <sentence>]
@@ -38,6 +39,12 @@ A step needs a part or a preceding step. An element can be named by its heading 
 pub enum Command {
     Read,
     ReadAt(String),
+    Join {
+        from: String,
+        to: String,
+        relation: proto::ConnectionKind,
+        says: String,
+    },
     Pin {
         value: String,
         at: String,
@@ -124,6 +131,34 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
             text: (*sentence).into(),
         },
         ["read"] => flags.take("--at").map_or(Command::Read, Command::ReadAt),
+        ["join", from, to, extra @ ..] => {
+            let usage = || {
+                Fail(
+                    USAGE,
+                    format!(
+                        "Use tasktap project join '{from}' '{to}' --as <joins|leads-to|refers-to|kind-of> --says '<words>'."
+                    ),
+                )
+            };
+            let mut kind = flags.take("--as").ok_or_else(usage)?;
+            for word in extra.iter() {
+                kind.push(' ');
+                kind.push_str(word);
+            }
+            let relation = match kind.replace(' ', "-").as_str() {
+                "joins" => proto::ConnectionKind::Joins,
+                "leads-to" => proto::ConnectionKind::LeadsTo,
+                "refers-to" => proto::ConnectionKind::RefersTo,
+                "kind-of" | "is-a-kind-of" => proto::ConnectionKind::KindOf,
+                _ => return Err(usage()),
+            };
+            Command::Join {
+                from: (*from).into(),
+                to: (*to).into(),
+                relation,
+                says: flags.take("--says").ok_or_else(usage)?,
+            }
+        }
         ["pin", value] => Command::Pin {
             value: (*value).into(),
             at: flags
@@ -186,6 +221,16 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
 }
 
 pub fn run(args: Vec<OsString>) -> ExitCode {
+    if args.as_slice() == ["join", "--help"] {
+        println!(
+            "{}",
+            HELP.lines()
+                .find(|l| l.trim_start().starts_with("tasktap project join "))
+                .unwrap()
+                .trim()
+        );
+        return ExitCode::SUCCESS;
+    }
     if args.as_slice() == ["--help"] {
         println!("{HELP}");
         return ExitCode::SUCCESS;
@@ -397,6 +442,25 @@ fn execute(command: Command) -> Result<(), Fail> {
             println!("Proposed {at} ({}).", id.uuid());
         }
         Command::ReadAt(at) => println!("{}", plan.pins_text(&at).map_err(failure)?),
+        Command::Join {
+            from,
+            to,
+            relation,
+            says,
+        } => {
+            let args = proto::JoinBoard {
+                from,
+                to,
+                relation,
+                says,
+                if_rev: plan.rev,
+            };
+            let key = match &mut client {
+                Some(c) => rpc::<call::BoardJoin>(c, &args)?,
+                None => plan::locked(&root, |p| p.join(args, author)).map_err(failure)?,
+            };
+            println!("{key}");
+        }
         Command::Pin { value, at, says } => {
             let path = cwd.join(&value);
             let args = proto::PinAt {

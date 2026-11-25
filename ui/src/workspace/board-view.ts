@@ -4,32 +4,36 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 
 export type XY = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
-/** A connection leaves the middle of the side that faces the other thing, at a right angle to that side, and bends
- *  into the other thing the same way. The words of a line stand on its middle. */
-export function wire(a: Box, b: Box, gap = 7) {
-  const ax = a.x + a.w / 2, ay = a.y + a.h / 2, bx = b.x + b.w / 2, by = b.y + b.h / 2;
-  const sx = bx < ax ? -1 : 1, sy = by < ay ? -1 : 1;
-  const across = Math.abs(bx - ax) - (a.w + b.w) / 2 >= Math.abs(by - ay) - (a.h + b.h) / 2;
-  const p = across ? { x: ax + sx * (a.w / 2 + gap), y: ay } : { x: ax, y: ay + sy * (a.h / 2 + gap) };
-  const q = across ? { x: bx - sx * (b.w / 2 + gap), y: by } : { x: bx, y: by - sy * (b.h / 2 + gap) };
-  const k = Math.max(12, (across ? Math.abs(q.x - p.x) : Math.abs(q.y - p.y)) / 2);
-  const c1 = across ? { x: p.x + sx * k, y: p.y } : { x: p.x, y: p.y + sy * k };
-  const c2 = across ? { x: q.x - sx * k, y: q.y } : { x: q.x, y: q.y - sy * k };
-  const n = (v: number) => Math.round(v * 10) / 10;
-  const d = 'M' + n(p.x) + ' ' + n(p.y) + 'C' + [c1, c2, q].map((c) => n(c.x) + ' ' + n(c.y)).join(' ');
-  return { d, from: p, to: q, mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } };
-}
 export function useBoardView(project: string) {
   const port = useRef<HTMLDivElement>(null),
     plane = useRef<HTMLDivElement>(null);
   const focusedPlace = useRef<string | undefined>(undefined);
   const camera = useRef({ x: 0, y: 0, z: 1 });
-  const draw = () => {
+  const detailZoom = useRef<number | undefined>(undefined);
+  const draw = (fitted = false) => {
     const { x, y, z } = camera.current;
     const el = plane.current;
     if (!el) return;
     el.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')';
-    el.dataset.zoom = String(z);
+    if (el.dataset.zoom !== String(z) || fitted) {
+      el.dataset.zoom = String(z);
+      // Let the plane carry small pinch movements. Repainting every caption
+      // at every notch of a wheel costs a frame in WKWebView.
+      const ratio = z / (detailZoom.current ?? z);
+      const log = Math.log2(z);
+      if (
+        detailZoom.current !== z &&
+        (fitted ||
+          !detailZoom.current ||
+          ratio < 0.85 ||
+          ratio > 1.18 ||
+          Math.abs(log - Math.round(log)) < 0.0001)
+      ) {
+        detailZoom.current = z;
+        el.style.setProperty('--connection-scale', String(1 / z));
+        el.dispatchEvent(new Event('boardzoom'));
+      }
+    }
     port.current!.style.backgroundPosition = x + 'px ' + y + 'px';
     const spacing = 24 * z * Math.pow(2, -Math.round(Math.log2(z)));
     port.current!.style.backgroundSize = spacing + 'px ' + spacing + 'px';
@@ -71,7 +75,7 @@ export function useBoardView(project: string) {
       Math.max(1, h - 100) / Math.max(1, height),
     );
     camera.current = { z, x: (w - width * z) / 2 - left * z, y: (h - height * z) / 2 - top * z + 5 };
-    draw();
+    draw(true);
   };
   useLayoutEffect(() => {
     const el = port.current!;

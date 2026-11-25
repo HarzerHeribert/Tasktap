@@ -113,6 +113,7 @@ table! {
     SessionPlanHook "session.plan_hook" Session (PlanHook) -> PlanHookAnswer;
     PlanRead "plan.read" Either (ReadPlan) -> PlanPage;
     BoardEdit "plan.board_edit" Device (EditBoard) -> Revision;
+    BoardJoin "plan.join" Session (JoinBoard) -> String;
     BoardPinAt "plan.pin" Session (PinAt) -> String;
     BoardUploadFile "plan.board_upload" Device (BoardUpload) -> String;
     PlanChange "plan.change" Device (EditPlan) -> Revision;

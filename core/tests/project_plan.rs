@@ -1104,3 +1104,69 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
         sketch.x + 77
     );
 }
+
+#[test]
+fn connections_survive_reopen_and_scoped_reads_include_attached_ends() {
+    let mut b = Bench::new();
+    let pin = stdout(cli(
+        &b.root,
+        &["pin", "Timer note", "--at", "Core", "--says", "Timer note"],
+    ));
+    let before = b.read();
+    let key = stdout(cli(
+        &b.root,
+        &[
+            "join",
+            "Workspace window",
+            pin.trim(),
+            "--as",
+            "refers",
+            "to",
+            "--says",
+            "reads",
+        ],
+    ));
+    b._core.stop();
+    b._core = Core::start(&b._data);
+    b.device = b._core.device();
+    let line = b
+        .read()
+        .board
+        .into_iter()
+        .find(|i| i.key == key.trim())
+        .unwrap();
+    assert_eq!(
+        line.pin.as_ref().unwrap().agent.as_deref(),
+        Some("external")
+    );
+    assert_eq!(before.proposals, b.read().proposals);
+    for part in ["Core", "Workspace window"] {
+        let words = stdout(cli(&b.root, &["read", "--at", part]));
+        assert!(
+            words
+                .trim_end()
+                .ends_with("Workspace window refers to Timer note: reads"),
+            "{words}"
+        );
+    }
+    let file = b.root.join(format!(
+        ".tasktap/project/board/pins/{}.json",
+        key.trim().strip_prefix("pin/").unwrap()
+    ));
+    let mut old: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    old["body"].as_object_mut().unwrap().remove("relation");
+    fs::write(file, serde_json::to_vec(&old).unwrap()).unwrap();
+    assert!(
+        stdout(cli(&b.root, &["read", "--at", "Core"]))
+            .trim_end()
+            .ends_with("Workspace window joins Timer note: reads")
+    );
+    assert!(
+        !cli(
+            &b.root,
+            &["join", "Core", "Core", "--as", "joins", "--says", "self"]
+        )
+        .status
+        .success()
+    );
+}

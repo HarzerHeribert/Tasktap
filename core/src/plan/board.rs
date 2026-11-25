@@ -182,7 +182,7 @@ impl Board {
             .filter(|k| !k.starts_with("pin/") && !keys.contains(k))
             .cloned()
             .collect();
-        self.items.retain(|k,i| !old.contains(k) && !matches!(i.pin.as_ref().map(|p| &p.body),Some(PinBody::Line{from,to}) if old.contains(from)||old.contains(to)));
+        self.items.retain(|k,i| !old.contains(k) && !matches!(i.pin.as_ref().map(|p| &p.body),Some(PinBody::Line{from,to,..}) if old.contains(from)||old.contains(to)));
         for i in self.items.values_mut() {
             if i.part.as_ref().is_some_and(|p| old.contains(p)) {
                 i.part = None;
@@ -313,7 +313,7 @@ impl Plan {
                             .collect::<Vec<_>>()
                             .join(" ")
                     ),
-                    PinBody::Line { from, to } => format!("{from} to {to}"),
+                    PinBody::Line { from, to, .. } => format!("{from} to {to}"),
                 };
                 lines.push(format!(
                     "{} — {} — {} ({DIR}/{})",
@@ -327,14 +327,47 @@ impl Plan {
         for pic in &self.element(&place.key)?.pictures {
             lines.push(format!("{} ({})", pic.sentence, pic.file));
         }
+        let belongs = |key: &str| {
+            key == place.key
+                || self.board.items.get(key).and_then(|i| i.part.as_deref()) == Some(&place.key)
+        };
+        let name = |key: &str| {
+            self.board
+                .items
+                .get(key)
+                .and_then(|i| i.pin.as_ref())
+                .map(|p| p.says.clone())
+                .or_else(|| self.element(key).ok().map(|e| e.name.clone()))
+                .unwrap_or_else(|| key.into())
+        };
+        for pin in self.board.items.values().filter_map(|i| i.pin.as_ref()) {
+            if let PinBody::Line { from, to, relation } = &pin.body
+                && (belongs(from) || belongs(to))
+            {
+                let mut sentence = format!("{} {} {}", name(from), relation.words(), name(to));
+                if !pin.says.is_empty() {
+                    sentence.push_str(": ");
+                    sentence.push_str(&pin.says);
+                }
+                lines.push(sentence);
+            }
+        }
         Ok(lines.join("\n"))
+    }
+    pub(crate) fn join(&self, args: JoinBoard, who: ProposalAuthor) -> Result<String, Error> {
+        self.check(Some(args.if_rev))?;
+        let body = PinBody::Line {
+            from: self.board_place(&args.from)?.key.clone(),
+            to: self.board_place(&args.to)?.key.clone(),
+            relation: args.relation,
+        };
+        self.add_pin(body, args.says, who, (0, 0), None)
     }
     pub(crate) fn pin_at(&self, args: PinAt, who: ProposalAuthor) -> Result<String, Error> {
         self.check(Some(args.if_rev))?;
         nonblank("sentence", &args.says)?;
         let at = self.board_place(&args.at)?;
         let (x, y) = self.board.beside(at);
-        let key = format!("pin/{}", ProposalId::mint().uuid());
         let body = if let Some(file) = args.file {
             let src = Path::new(&file);
             let ext = src
@@ -355,6 +388,17 @@ impl Plan {
         } else {
             at.part.clone()
         };
+        self.add_pin(body, args.says, who, (x, y), part)
+    }
+    fn add_pin(
+        &self,
+        body: PinBody,
+        says: String,
+        who: ProposalAuthor,
+        (x, y): (i32, i32),
+        part: Option<String>,
+    ) -> Result<String, Error> {
+        let key = format!("pin/{}", ProposalId::mint().uuid());
         let agent = match who {
             ProposalAuthor::Agent { agent } => Some(agent),
             _ => None,
@@ -365,11 +409,7 @@ impl Plan {
                 x,
                 y,
                 part,
-                pin: Some(BoardPin {
-                    says: args.says,
-                    agent,
-                    body,
-                }),
+                pin: Some(BoardPin { says, agent, body }),
             }],
             vec![],
         )?;
@@ -435,7 +475,7 @@ impl Plan {
             .map(|i| i.key.clone())
             .collect();
         for key in &explicit {
-            if let Some(PinBody::Line { from, to }) = next
+            if let Some(PinBody::Line { from, to, .. }) = next
                 .items
                 .get(key)
                 .and_then(|i| i.pin.as_ref())
@@ -447,7 +487,7 @@ impl Plan {
                 ));
             }
         }
-        next.items.retain(|_,i|!matches!(i.pin.as_ref().map(|p|&p.body),Some(PinBody::Line{from,to}) if !ends.contains(from)||!ends.contains(to)||from==to));
+        next.items.retain(|_,i|!matches!(i.pin.as_ref().map(|p|&p.body),Some(PinBody::Line{from,to,..}) if !ends.contains(from)||!ends.contains(to)||from==to));
         let mut writes = vec![];
         self.board.replacements(&self.root, &next, &mut writes)?;
         files::commit(&writes)

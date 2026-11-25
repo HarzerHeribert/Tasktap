@@ -53,10 +53,22 @@ pub struct BoardPin {
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub enum PinBody {
-    Note { words: String },
-    Picture { file: String },
-    Drawing { pad: ScratchPad, width: u32 },
-    Line { from: String, to: String },
+    Note {
+        words: String,
+    },
+    Picture {
+        file: String,
+    },
+    Drawing {
+        pad: ScratchPad,
+        width: u32,
+    },
+    Line {
+        from: String,
+        to: String,
+        #[serde(default)]
+        relation: ConnectionKind,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,6 +78,38 @@ pub struct EditBoard {
     pub if_rev: Rev,
     pub put: Vec<BoardItem>,
     pub remove: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct JoinBoard {
+    pub from: String,
+    pub to: String,
+    pub relation: ConnectionKind,
+    pub says: String,
+    pub if_rev: Rev,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum ConnectionKind {
+    #[default]
+    Joins,
+    LeadsTo,
+    RefersTo,
+    KindOf,
+}
+
+impl ConnectionKind {
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Joins => "joins",
+            Self::LeadsTo => "leads to",
+            Self::RefersTo => "refers to",
+            Self::KindOf => "is a kind of",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,0 +1,158 @@
+.board-wires {
+  position: absolute;
+  z-index: -1;
+  overflow: visible;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.board-wires.foreground {
+  z-index: 2;
+}
+.board-wires [data-edge] {
+  color: var(--fg2);
+  pointer-events: stroke;
+  cursor: pointer;
+  outline: none;
+}
+.board-wires .chosen,
+.board-wires [data-edge]:focus-visible,
+.connection-preview {
+  color: var(--sketch-violet);
+}
+.wire,
+.connection-head {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.board-wires .wire {
+  stroke-width: calc(1.5px * var(--connection-scale, 1));
+}
+.board-wires [data-kind='refers-to'] .wire,
+.board-wires .wire[stroke-dasharray] {
+  stroke-dasharray: calc(6px * var(--connection-scale, 1)) calc(5px * var(--connection-scale, 1));
+}
+.connection-scale {
+  transform: scale(var(--connection-scale, 1));
+}
+.connection-head.leads-to {
+  fill: currentColor;
+}
+.connection-head.kind-of {
+  fill: var(--bg);
+}
+.wire-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: calc(18px * var(--connection-scale, 1));
+}
+.board-wires text {
+  fill: var(--fg);
+  font: 12px var(--sans, sans-serif);
+  text-anchor: middle;
+  dominant-baseline: central;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+.board-wires [data-caption] {
+  pointer-events: bounding-box;
+}
+.board-wires .amark {
+  color: var(--fg2);
+}
+.connection-handle,
+.connection-end {
+  position: absolute;
+  z-index: 3;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: crosshair;
+  pointer-events: auto;
+  transform: translate(-50%, -50%) scale(var(--connection-scale, 1));
+}
+.connection-handle::after,
+.connection-end::after {
+  content: '';
+  display: block;
+  width: 7px;
+  height: 7px;
+  margin: auto;
+  border-radius: 50%;
+  border: 1.5px solid var(--sketch-violet);
+  background: var(--bg);
+}
+.connection-handle:hover::after,
+.connection-end:hover::after {
+  background: var(--sketch-violet);
+}
+.connection-handle.left {
+  left: 0;
+  top: 50%;
+}
+.connection-handle.right {
+  left: 100%;
+  top: 50%;
+}
+.connection-handle.top {
+  left: 50%;
+  top: 0;
+}
+.connection-handle.bottom {
+  left: 50%;
+  top: 100%;
+}
+[data-connect-target] > .board-card {
+  outline: 2px solid var(--sketch-green);
+  outline-offset: 3px;
+}
+.connection-keys {
+  position: absolute;
+  z-index: 5;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg);
+  padding: 5px 9px;
+  color: var(--fg);
+  max-width: 95%;
+}
+.connection-keys > div {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.connection-keys .btn {
+  color: var(--fg2);
+}
+.connection-keys svg {
+  width: 32px;
+  height: 18px;
+  display: block;
+}
+.connection-keys [aria-pressed='true'] {
+  color: var(--sketch-violet);
+  background: var(--raised);
+}
+.connection-keys input {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line2);
+  border-radius: 0;
+  background: transparent;
+  color: var(--fg);
+  padding: 6px 5px;
+  font: var(--f-label);
+}
+.inking .board-wires [data-edge],
+.inking .board-wires [data-caption] {
+  pointer-events: none;
+}

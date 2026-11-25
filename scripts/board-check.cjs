@@ -135,7 +135,7 @@ async function main() {
     await selected.click();
     assert.equal(await selected.count(), 0);
     await page.locator('.board-thing.note .board-card').click();
-    const handle = await page.getByRole('button', { name: 'Drag to connect' }).boundingBox(),
+    const handle = await page.getByRole('button', { name: 'Connect from right' }).boundingBox(),
       card = await el(part).boundingBox();
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
@@ -143,7 +143,7 @@ async function main() {
     await page.mouse.up();
     await page.getByLabel('Line words', { exact: true }).fill('Brew time');
     await page.getByLabel('Line words', { exact: true }).press('Enter');
-    await page.locator('.board-wires text').getByText('Brew time', { exact: true }).waitFor();
+    await page.locator('.board-wires text').filter({ hasText: 'Brew time' }).waitFor();
     await press('Escape');
     await shot('board-pins-after');
     const zoom = async (dy) =>
@@ -185,10 +185,10 @@ async function main() {
     await page.locator('.board-thing.note .board-card').click();
     await press('Delete');
     await page.locator('.board-thing.note').waitFor({ state: 'detached' });
-    assert.equal(await page.locator('.board-wires g').count(), 0);
+    assert.equal(await page.locator('[data-edge]').count(), 0);
     await press('Meta+z');
     await page.locator('.board-thing.note').waitFor();
-    await page.locator('.board-wires g').waitFor({ state: 'attached' });
+    await page.locator('[data-edge]').waitFor({ state: 'attached' });
     await press('Escape');
     const imagePin = page.locator('.board-thing.picture'),
       notePin = page.locator('.board-thing.note');
@@ -307,7 +307,7 @@ async function main() {
     await page.mouse.move(view.x + view.width - 8, view.y + view.height - 32, { steps: 8 });
     await page.mouse.up();
     assert.ok((await page.locator('.board-thing.selected').count()) >= 7);
-    assert.equal(await page.locator('[data-edge] .chosen').count(), 1);
+    assert.equal(await page.locator('[data-edge].chosen').count(), 1);
     await press('Escape');
     const plan = await read();
     const put = [];

@@ -124,13 +124,13 @@ async function boardStory(ask, until, part, native, capture) {
   if (native) {
     await pointer('pointerdown', from.x, from.y);
     await pointer('pointerup', from.x, from.y);
-    const handle = await readBox('.link-handle');
+    await until('document.querySelectorAll(".connection-handle").length===4', 5, 'Connection handles');
+    const handle = await readBox('.board-thing.note .connection-handle.top');
     await pointer('pointerdown', handle.x, handle.y);
+    await pointer('pointermove', (handle.x + to.x) / 2, (handle.y + to.y) / 2);
     await pointer('pointermove', to.x, to.y);
     await pointer('pointerup', to.x, to.y);
-    await until('!!document.querySelector(".board-feedback input")', 5, 'Connection caption');
-    await evalPage(() => document.querySelector('.board-feedback input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})));
-    await until('!!document.querySelector(".board-wires [data-edge]")', 6, 'Note connected to its part');
+    await until('!!document.querySelector("[data-edge]")', 6, 'Note connected to its part');
   } else {
     await choose('drawing');
     const gap = await evalPage((part) => {
@@ -214,10 +214,15 @@ async function boardStory(ask, until, part, native, capture) {
   await pause(650);
   await click('.board-fit');
   await capture?.();
+  await evalPage(()=>document.querySelector('.project-board').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
   for (const [i, sel] of [p, '.board-thing.note', '.board-thing.picture'].entries()) {
     const box = await evalPage((sel) => {
       const r = document.querySelector(sel).getBoundingClientRect();
-      return { x: r.left + Math.min(22, r.width / 3), y: r.top + Math.min(20, r.height / 3) };
+      for(const dy of [0.25,0.5,0.75]) for(const dx of [0.25,0.6,0.85]){
+        const x=r.left+r.width*dx,y=r.top+r.height*dy;
+        if(document.elementFromPoint(x,y)?.closest(sel)) return {x,y};
+      }
+      throw Error('No exposed point on '+sel);
     }, sel);
     await pointer('pointerdown', box.x, box.y, i > 0);
     await pointer('pointerup', box.x, box.y, i > 0);

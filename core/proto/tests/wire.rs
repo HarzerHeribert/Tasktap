@@ -783,7 +783,7 @@ fn every_call_round_trips() {
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 111);
+    assert_eq!(Name::ALL.len(), 112);
 }
 
 #[test]
@@ -818,6 +818,7 @@ fn access_follows_the_authorization_table() {
             "session.adopt",
             "plan.folder",
             "session.plan_hook",
+            "plan.join",
             "plan.pin",
             "project.point",
             "picture.posted",

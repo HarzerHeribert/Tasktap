@@ -93,7 +93,7 @@ async function send(e:Event,hooks:Hooks,session?:string){
     if(!core.in) await coreIn;
     const match=session ? undefined : await call('route.hint',{text});
     const named=namedProject(match);
-    const to=dest ?? named ?? folder(usual);
+    const to=dest === 'later' ? 'later' : folder(dest) ?? named ?? folder(usual);
     if(!(named && match?.confidence==='clear' && !match.brief)){
       await call('thought.capture',{id,text,strokes:[],source:'typed',...(session?{session_id:session}:to && to!=='later'?{project_id:to}:{mode:'note'}),agent,weight,...local});
       cap.sent={id,to:to??'later'};

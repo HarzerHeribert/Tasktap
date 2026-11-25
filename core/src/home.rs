@@ -1,0 +1,238 @@
+//! “Home”: figures observed by this machine. A model's context capacity and an
+//! account's allowance measure different things. Only the provider sets a limit.
+
+use crate::calls::{Caller, Cx};
+use crate::{effects, questions};
+use serde_json::Value;
+use std::path::Path;
+use tasktap_proto::{Code, Empty, Error, HomeNumbers, PlanUsage, Time};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+pub(crate) fn numbers(cx: &mut Cx, _: Empty) -> Result<HomeNumbers, Error> {
+    let now = cx.core.seams.now();
+    effects::read(cx.core, |tx| {
+        Ok(HomeNumbers {
+            usage: tx.usage(now)?,
+            waiting_agents: tx.waiting_agents()?,
+            // “Working in parallel”: package 6 supplies the result ledger at the join.
+            matched_results: 0,
+            kept_results: 0,
+            discarded_results: 0,
+        })
+    })
+}
+
+pub(crate) fn report(cx: &mut Cx, mut row: PlanUsage) -> Result<(), Error> {
+    let Caller::Session(terminal) = cx.who else {
+        return Err(Error::new(Code::Denied, "Usage comes from a session."));
+    };
+    let session = questions::session(cx.core, terminal)?;
+    if row.agent != session.agent
+        || row.plan.trim().is_empty()
+        || row.plan.len() > 256
+        || !matches!(row.unit.as_str(), "tokens" | "percent")
+        || row.used < 0.
+        || row.limit.is_some_and(|l| l < 0.)
+        || row.unit == "percent" && (row.used > 100. || row.limit != Some(100.))
+    {
+        return Err(Error::new(
+            Code::Invalid,
+            "The usage reading does not match this session.",
+        ));
+    }
+    if session.local_server.is_some() {
+        if row.unit == "percent" {
+            return Ok(());
+        }
+        row.plan = format!("Local model, {}", row.plan);
+    }
+    if row.resets.is_some_and(|end| end <= cx.core.seams.now()) {
+        return Ok(());
+    }
+    effects::write(cx.core, |tx| {
+        if tx.put_usage(&row).map_err(effects::stored)? {
+            // The subscribed pages refresh their numbers on this session's revision.
+            tx.update_session(&session).map_err(effects::stored)?;
+        }
+        Ok(())
+    })
+}
+
+fn tokens(agent: &str, plan: &str, used: Option<u64>) -> Option<PlanUsage> {
+    Some(PlanUsage {
+        agent: agent.into(),
+        plan: plan.into(),
+        unit: "tokens".into(),
+        used: used? as f64,
+        limit: None,
+        resets: None,
+    })
+}
+
+fn percent(agent: &str, plan: String, used: f64, resets: Option<Time>) -> Option<PlanUsage> {
+    (plan.len() <= 256 && !plan.trim().is_empty() && (0. ..=100.).contains(&used)).then(|| {
+        PlanUsage {
+            agent: agent.into(),
+            plan,
+            unit: "percent".into(),
+            used,
+            limit: Some(100.),
+            resets,
+        }
+    })
+}
+
+fn codex_windows(limits: &Value) -> Vec<PlanUsage> {
+    let mut rows = vec![];
+    for name in ["primary", "secondary"] {
+        let w = &limits[name];
+        let Some(used) = w["used_percent"].as_f64() else {
+            continue;
+        };
+        let period = match w["window_minutes"].as_u64() {
+            Some(300) => "5 hours".to_string(),
+            Some(10080) => "Weekly".to_string(),
+            Some(n) => format!("{n} minutes"),
+            None => format!("{name} window"),
+        };
+        let label = [
+            limits["plan_type"].as_str(),
+            limits["limit_id"].as_str().filter(|s| *s != "codex"),
+            Some(&period),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" / ");
+        let resets = w["resets_at"]
+            .as_u64()
+            .and_then(|s| s.checked_mul(1000))
+            .and_then(Time::new);
+        rows.extend(percent("codex", label, used, resets));
+    }
+    rows
+}
+
+/// Only the file named by this run's hook, and only its bounded tail. No search
+/// through the person's other conversations, settings, or credentials (“Home”).
+fn transcript(agent: &str, p: &Value) -> Vec<PlanUsage> {
+    let Some(path) = p["transcript_path"]
+        .as_str()
+        .map(Path::new)
+        .filter(|p| p.is_file())
+    else {
+        return vec![];
+    };
+    let Some(tail) = crate::roles::end_of(path) else {
+        return vec![];
+    };
+    let mut rows = vec![];
+    for line in tail.lines().rev() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if agent == "claude" {
+            if v["type"] != "assistant" || v["message"]["role"] != "assistant" {
+                continue;
+            }
+            let u = &v["message"]["usage"];
+            if let (Some(i), Some(o)) = (u["input_tokens"].as_u64(), u["output_tokens"].as_u64()) {
+                let total = [
+                    i,
+                    o,
+                    u["cache_read_input_tokens"].as_u64().unwrap_or(0),
+                    u["cache_creation_input_tokens"].as_u64().unwrap_or(0),
+                ]
+                .into_iter()
+                .try_fold(0u64, u64::checked_add);
+                rows.extend(tokens(agent, "Last request", total));
+                break;
+            }
+        } else if v["type"] == "event_msg" && v["payload"]["type"] == "token_count" {
+            let e = &v["payload"];
+            if !rows.iter().any(|r| r.unit == "tokens") {
+                rows.extend(tokens(
+                    agent,
+                    "Last session",
+                    e.pointer("/info/total_token_usage/total_tokens")
+                        .and_then(Value::as_u64),
+                ));
+            }
+            for row in codex_windows(&e["rate_limits"]) {
+                if !rows.iter().any(|r| r.plan == row.plan) {
+                    rows.push(row);
+                }
+            }
+        }
+    }
+    rows
+}
+
+pub(crate) fn from_hook(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
+    let Ok(p) = serde_json::from_slice::<Value>(payload) else {
+        return vec![];
+    };
+    let event = p["hook_event_name"].as_str().unwrap_or("");
+    let row = match agent {
+        "codex" | "claude" if event == "Stop" && p["agent_id"].is_null() => {
+            return transcript(agent, &p);
+        }
+        "agy" => {
+            return p["quota"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(name, bucket)| {
+                    let remaining = bucket["remaining_fraction"].as_f64()?;
+                    let resets = bucket["reset_time"]
+                        .as_str()
+                        .and_then(|s| OffsetDateTime::parse(s, &Rfc3339).ok())
+                        .and_then(|t| u64::try_from(t.unix_timestamp_nanos() / 1_000_000).ok())
+                        .and_then(Time::new);
+                    percent(agent, name.clone(), (1. - remaining) * 100., resets)
+                })
+                .collect();
+        }
+        "cursor-agent" if event == "stop" => tokens(
+            agent,
+            "Last generation",
+            p["input_tokens"]
+                .as_u64()
+                .zip(p["output_tokens"].as_u64())
+                .and_then(|(i, o)| i.checked_add(o)),
+        ),
+        "qwen" if event == "Stop" => tokens(agent, "Last input", p["input_tokens"].as_u64()),
+        "pi" if p["event"] == "agent_settled" => {
+            tokens(agent, "Last request", p["totalTokens"].as_u64())
+        }
+        "opencode" if p["type"] == "session.step.ended" => {
+            let u = &p["data"]["tokens"];
+            let total = [
+                "/input",
+                "/output",
+                "/reasoning",
+                "/cache/read",
+                "/cache/write",
+            ]
+            .into_iter()
+            .try_fold(0u64, |n, path| n.checked_add(u.pointer(path)?.as_u64()?));
+            tokens(agent, "Last step", total)
+        }
+        _ => None,
+    };
+    row.into_iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn cursor_reports_its_generation_without_an_account_limit() {
+        let rows = from_hook(
+            "cursor-agent",
+            include_bytes!("../tests/fixtures/agents/cursor-agent/stop.json"),
+        );
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].used, rows[0].limit), (5216., None));
+    }
+}

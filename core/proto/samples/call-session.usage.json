@@ -1,0 +1,1 @@
+{"t":"call","id":1,"name":"session.usage","args":{"agent":"agy","limit":100.0,"plan":"gemini-5h","resets":null,"unit":"percent","used":25.0}}

@@ -10,6 +10,7 @@ import '../way.css';
 import './consent.css';
 import '../scroll.ts';
 import { listen } from '@tauri-apps/api/event';
+import { useHomeData } from '../home-data.ts';
 import { render } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { cap, followSpeech, invite } from '../capture.tsx';
@@ -36,7 +37,7 @@ import { burst, echo } from './measure.ts';
 import { choose, shown as menu } from './menu.ts';
 import {
   LOOSE, agentName, answerKey, applyOut, askGlobalKeys, call, client, closeTab, copy, core, current, details, dismiss, fail, focus, focusSession, heardWhere, layout, loadTerms, newTerminal, onRedraw,
-  open, openQuestions, page, paste, planWindow, popOut, switchProject, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, showTerminals, watchHeld, textSize, textSizeBy, title, ui, where,
+  open, openQuestions, page, paste, planWindow, popOut, switchProject, reviewNeed, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, showTerminals, watchHeld, textSize, textSizeBy, title, ui, where,
 } from './model.ts';
 import type { Where } from '../client.ts';
 import { SECTIONS, shown } from './settings.tsx';
@@ -304,6 +305,7 @@ function Rail() {
 
 let leaving = false;
 function App() {
+  useHomeData(!ui.only);
   const [, tick] = useState(0);
   onRedraw(() => tick((n) => n + 1));
   const project = ui.view === LOOSE || records.projects.get(ui.view)?.open ? ui.view : null;
@@ -395,6 +397,10 @@ function toQuestion(id: string) {
 function arrive(at: string) {
   const section = SECTIONS.find(([id]) => at === `settings:${id}`)?.[0];
   if (section) open({ kind: 'settings', at: section });
+  else if (at.startsWith('review:')) {
+    const [project, ...key] = at.slice(7).split('/');
+    if (project && key.length) reviewNeed(project, key.join('/'));
+  }
   else if (at.startsWith('question:')) toQuestion(at.slice('question:'.length));
   // A task a model was torn about waits on Home's decision line: its keys are the empty field's.
   else if (at.startsWith('thought:')) (ui.sheet && dismiss(), show('home'), (page.focus = '#capture-input'), redraw());

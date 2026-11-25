@@ -2,13 +2,14 @@
 // its own copy of the project; what runs and what else finished, one line each; and the capture line, first when the
 // capture shortcut opened it.
 import type { Thought } from '../../../core/proto/protocol.ts';
+import { homeFigures, needsCount, planNeeds, projectOfResult, questionProject, resultNeeds } from '../home-data.ts';
 import { useEffect, useState } from 'preact/hooks';
 import { Capture } from '../capture.tsx';
 import { plain } from '../workspace/markdown.ts';
 import { talk } from '../speech/record.ts';
 import { lost, next, pending, running, settle, settling, Status, Told } from '../changes.tsx';
 import { Answer as Act, Seat, type State, elapsed, plural, when } from '../ui.tsx';
-import { agentName, call, endedSays, fail, openQuestions, projectName, records, resultOf, title, ui, unheard, why } from './model.ts';
+import { call, endedSays, fail, openQuestions, redraw, projectName, records, resultOf, title, ui, unheard, why } from './model.ts';
 import { fold, peek } from './panel.ts';
 
 /** The notch's hooks into the shared capture line, here and under a question. */
@@ -99,44 +100,45 @@ function Result({ t }: { t: Thought }) {
 }
 
 export function Home() {
-  const thoughts = [...records.thoughts.values()].filter((t) => t.mode !== 'note');
-  // One placed and held is on its way, under the capture line with its Undo; the rows are what runs.
-  const working = thoughts.filter((t) => t.status === 'working').sort((a, b) => b.created - a.created);
-  const finished = thoughts
-    .filter((t) => (t.status === 'done' || t.status === 'failed') && (!t.read || ui.seen.has(t.id) || pending(t)))
-    .sort((a, b) => Number(pending(b)) - Number(pending(a)) || b.updated - a.updated);
-  const [top, ...rest] = finished;
-  // Seen once the notch has shown it for a moment: the glance stops counting it, the row stays until the fold.
+  const [selected, select] = useState('');
+  const results = resultNeeds();
+  const top = results.find(t => t.id === selected) ?? results[0]
+    ?? (selected ? records.thoughts.get(selected) : undefined);
+  const first = ui.capturing || !!talk.id || talk.asking;
+  const shown = !first ? top : undefined;
+  // Mark only the result actually shown. Other projects may have returned while
+  // the notch was open, and their results still need the person (“Home”).
   useEffect(() => {
-    const unread = finished.filter((t) => !t.read && !ui.seen.has(t.id));
-    if (!unread.length || ui.mode === 'closed') return undefined;
+    if (!shown || shown.read || ui.mode === 'closed') return;
     const timer = setTimeout(() => {
-      for (const t of unread) {
-        ui.seen.add(t.id);
-        void call('thought.read', { id: t.id }).catch(fail);
-      }
+      select(shown.id);
+      void call('thought.read', { id: shown.id }).catch(fail);
     }, 1200);
     return () => clearTimeout(timer);
-  });
-  const first = ui.capturing || !top || !!talk.id || talk.asking;
-  const rows = [...working, ...(first ? finished : rest)].slice(0, 4);
+  }, [shown?.id, shown?.read, ui.mode]);
+  const questions = openQuestions(), plans = planNeeds(), waiting = homeFigures.value?.waiting_agents;
+  const working = [...records.thoughts.values()].filter(t => t.status === 'working');
   const capture = <div class="capture-block"><Capture {...hooks} asks /></div>;
-  // What an agent of the plain tier ran has ended and is no result: counted apart, in that word.
-  const fresh = finished.filter((t) => !t.read), ended = fresh.filter(unheard).length;
-  const words = [working.length && `${working.length} working`, fresh.length - ended && plural(fresh.length - ended, 'new result', 'new results'), ended && `${ended} ended`]
-    .filter(Boolean).join(', ');
-  return (
-    <div class="view">
-      <header class="band">
-        {first ? <span>New task</span> : <span><b>{projectName(top!.project_id ?? top!.card_id)}</b>{agentName(top!.agent)}</span>}
-        <time>{first ? words : when(top!.updated)}</time>
-      </header>
-      <div class="pad">
-        {first ? capture : <Result t={top!} />}
-        {rows.length > 0 && <div class="rows">{rows.map((t) => <Row key={t.id} t={t} />)}</div>}
-        {!first && capture}
+  const choose = (id: string) => { ui.capturing = false; select(id); redraw(); };
+  return <div class="view">
+    <header class="band"><span>{shown ? projectName(projectOfResult(shown)) : 'Needs you'}</span>
+      <time>{needsCount()} {needsCount() === 1 ? 'needs' : 'need'} you</time></header>
+    <div class="pad">
+      {first && capture}
+      {shown && <Result key={shown.id} t={shown} />}
+      <div class="rows notch-needs">
+        {questions.map(q => <button class="row" key={q.id} onClick={() => {
+          ui.question = q.id; ui.view = 'answer'; ui.capturing = false; redraw();
+        }}><b>{projectName(questionProject(q))}</b><span>{q.prompt}</span></button>)}
+        {plans.map(({project,row}) => <button class="row" key={project + row.key} onClick={() =>
+          void call('host.show', { surface:'workspace', at:'review:' + project + '/' + row.key }).then(fold,fail)}>
+          <b>{projectName(project)}</b><span>{row.title}</span></button>)}
+        {results.filter(t => t.id !== shown?.id).map(t => <button class="row" key={t.id} onClick={() => choose(t.id)}>
+          <b>{projectName(projectOfResult(t))}</b><span>{title(t)}</span></button>)}
       </div>
+      {waiting !== undefined && waiting > 0 && <p class="ctx">{plural(waiting,'agent waiting on you','agents waiting on you')}</p>}
+      {working.length > 0 && <div class="rows">{working.slice(0,4).map(t => <Row key={t.id} t={t} />)}</div>}
+      {!first && capture}
     </div>
-  );
+  </div>;
 }
-

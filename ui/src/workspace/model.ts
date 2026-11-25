@@ -288,6 +288,15 @@ export function showTerminals(project: string) {
   }
   show(project);
 }
+/** “Home”: open the exact question or proposal in the window that owns the Project tab. */
+export function reviewNeed(project: string, key: string) {
+  const at = 'review:' + project + '/' + key;
+  if ((!planWindow && ui.plansOut.has(project)) || ui.out.has(project))
+    return void call('host.window', { do: 'front', project, ...(ui.plansOut.has(project) ? { tab: 'project' } : {}), at }).catch(fail);
+  planFor(project).review = key;
+  setLayout(project, L.open(layout(project), L.PROJECT));
+  show(project);
+}
 export function switchProject(project: string) {
   if (!hasProjectTab(project)) return;
   // The window with the terminals knows which one the person used last.

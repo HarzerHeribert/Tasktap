@@ -396,6 +396,35 @@ pub fn calls(seen: &mut Vec<Name>) {
         Some("The command lists its arguments.".into()),
         seen,
     );
+    example::<call::HomeNeeds>(
+        ReadHomeNeeds {
+            project_id: project,
+            cursor: None,
+        },
+        HomeNeedsPage {
+            needs: vec![HomePlanNeed {
+                key: "open/colour".into(),
+                title: "Which colour?".into(),
+                kind: HomeNeedKind::Question,
+                agent: None,
+                question: None,
+            }],
+            next: None,
+        },
+        seen,
+    );
+    example::<call::SessionUsage>(
+        PlanUsage {
+            agent: "agy".into(),
+            plan: "gemini-5h".into(),
+            unit: "percent".into(),
+            used: 25.,
+            limit: Some(100.),
+            resets: None,
+        },
+        (),
+        seen,
+    );
     example::<call::HomeNumbers>(
         Empty {},
         HomeNumbers {

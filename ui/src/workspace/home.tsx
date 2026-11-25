@@ -1,11 +1,8 @@
-// Home, a dashboard in layers ("Folds", design/ui-directions/NOTES.md §2). The first layer is what the person needs to
-// see or act on when the window opens: the capture line, what needs them (the first question open, the rest one line
-// each), changes waiting to be kept, what is running. Results and For later are one line each that opens in place; "All
-// results" leads to Earlier. Before any folder is open it is one composition: the Composer a little above the middle
-// and, on its edges, the one thing to do first. It is never bare (with nothing asking or running, the last two results show) and never a
-// flood (four running rows, then a line that opens the rest).
+// “Home”: the people and projects that need attention come before the Composer.
 import type { Question, Thought } from '../../../core/proto/protocol.ts';
 import type { ComponentChildren } from 'preact';
+import { homeFigures, needsCount, planNeeds, projectOfResult, questionProject, resultNeeds, usageValue } from '../home-data.ts';
+import './home.css';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Capture, cap } from '../capture.tsx';
 import { Body, Peek, glance, unpeek, useSettle } from './card.tsx';
@@ -19,8 +16,8 @@ import { popup } from './menu.ts';
 import { Finish, showWelcome } from './welcome.tsx';
 import { older, past } from './past.ts';
 import {
-  agentName, call, details, endedSays, fail, focusSession, layout, open, openQuestions, page, projectName, projects, records, redraw, resultOf, show,
-  title, ui, unheard, why, workspaces,
+  agentName, call, details, endedSays, fail, focusSession, open, openQuestions, page, projectName, projects, records, redraw, resultOf, show,
+  title, ui, unheard, why, showTerminals, reviewNeed,
 } from './model.ts';
 
 /** The rows Home draws, from the records: one pass. */
@@ -28,17 +25,11 @@ export function home() {
   const all = [...records.thoughts.values()];
   const thoughts = all.filter((t) => t.mode !== 'note');
   const questions = openQuestions();
-  const bg = new Set(workspaces().flatMap((p) => layout(p.id).background));
-  const inBackground = (t: Thought) => {
-    const s = t.session_id ? records.sessions.get(t.session_id) : undefined;
-    return !!s?.terminal_id && bg.has(s.terminal_id);
-  };
-  const runningRows = thoughts.filter((t) => t.status === 'working')
-    .sort((a, b) => Number(inBackground(a)) - Number(inBackground(b)) || b.created - a.created);
+  const runningRows = thoughts.filter(t => t.status === 'working');
   const waiting = thoughts.filter((t) => pending(t)).sort((a, b) => b.updated - a.updated);
   const results = thoughts.filter((t) => (t.status === 'done' || t.status === 'failed') && !pending(t)).sort((a, b) => b.updated - a.updated);
   const later = all.filter((t) => t.mode === 'note' && t.phase === 'captured').sort((a, b) => b.created - a.created);
-  return { questions, running: runningRows, waiting, results, later, inBackground };
+  return { questions, running: runningRows, waiting, results, later };
 }
 
 // What an agent of the plain tier ran has ended, whatever came of it: never a result that is ready (page.ts unheard).
@@ -57,7 +48,7 @@ function QuestionRow({ q, open: isOpen, choose }: { q: Question; open: boolean; 
   const s = q.session_id ? records.sessions.get(q.session_id) : undefined;
   const agent = s?.agent ?? t?.agent;
   const who = agentName(agent);
-  const where = projectName(t?.project_id ?? s?.project_id);
+  const where = questionProject(q) ? projectName(questionProject(q)) : 'Project question';
   const seat = <Seat agent={agent} s="asks" size={20} label={who + ' asks'} />;
   const time = <time>{elapsed(t?.updated ?? Date.now())}</time>;
   if (!isOpen)
@@ -179,12 +170,12 @@ export function ChangeActs({ t }: { t: Changed }) {
 function LaterRow({ t }: { t: Thought }) {
   const send = () => open({ kind: 'send', thought: t.id });
   return (
-    <div class={`hr later${t.id === cap.sent?.id ? ' new' : ''}`} data-nav tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && (e.preventDefault(), send())}>
+    <div data-thought={t.id} class={`hr later${t.id === cap.sent?.id ? ' new' : ''}`} data-nav tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && (e.preventDefault(), send())}>
       <Mark s="later" />
       <span class="hr-t">{title(t)}</span>
       <time>{when(t.created)}</time>
       <div class="hr-a">
-        <button type="button" class="btn" onClick={send}>Send to a folder…</button>
+        <button type="button" class="btn" onClick={send}>Send to project…</button>
         <button type="button" class="btn" onClick={() => void call('delete', { c: 'thoughts', id: t.id }).catch(fail)}>Drop</button>
       </div>
     </div>
@@ -193,39 +184,6 @@ function LaterRow({ t }: { t: Thought }) {
 
 /** The width of the project column, in characters: that of the longest name shown, at most what a name is cut to. */
 const column = (rows: Thought[]) => Math.max(4, ...rows.map((t) => [...middle(projectName(t.project_id))].length));
-
-/** "1 new 1 failed", or how many there are. */
-function Counts({ rows }: { rows: Thought[] }) {
-  const fresh = rows.filter((t) => !t.read);
-  const failed = fresh.filter((t) => t.status === 'failed').length;
-  // What an agent of the plain tier ran has ended and is no result: counted apart, in that word.
-  const ended = fresh.filter(unheard).length;
-  const news = fresh.length - failed - ended;
-  return (
-    <span class="fold-c">
-      {news > 0 && <i class="n">{news} new</i>}
-      {ended > 0 && <i class="n">{ended} ended</i>}
-      {failed > 0 && <i class="f">{failed} failed</i>}
-      {!fresh.length && <i>{rows.length}</i>}
-    </span>
-  );
-}
-
-function Fold({ name, open: isOpen, rows, toggle, children }: { name: string; open: boolean; rows: Thought[]; toggle: () => void; children: ComponentChildren }) {
-  const top = rows[0];
-  return (
-    <div class={`fold${isOpen ? ' open' : ''}`}>
-      <button type="button" class="fold-h" data-nav aria-expanded={isOpen} onClick={toggle}
-        onKeyDown={(e) => {
-          if ((e.key === 'ArrowRight' && !isOpen) || (e.key === 'ArrowLeft' && isOpen)) (e.preventDefault(), toggle());
-        }}>
-        <I n="chev" /><b>{name}</b>{name === 'Results' ? <Counts rows={rows} /> : <span class="fold-c"><i>{rows.length}</i></span>}
-        <span class="fold-p">{top ? title(top) : ''}</span><time>{top ? when(top.updated) : ''}</time>
-      </button>
-      {isOpen && <div class="fold-b">{children}</div>}
-    </div>
-  );
-}
 
 /** Keeps the minutes of what runs current, once a minute, while something runs and the window is seen. */
 function useMinutes(on: boolean) {
@@ -262,113 +220,65 @@ export function Home() {
   }, []);
   const h = home();
   const [openQ, setOpenQ] = useState('');
-  const folders = projects().some((p) => p.kind === 'folder');
-  // The first-run composition is for a Home with nothing on it yet: no folder open, and nothing asked, running or done.
-  const first = !folders && !h.questions.length && !h.waiting.length && !h.running.length && !h.results.length;
-  // A question asked at a Composer (Home's, or the New Task sheet's over it) is there and not also in Needs you (NOTES §13).
-  const waits = h.questions;
-  const asks = h.questions.length > 0;
-  const idle = !asks && !h.running.length;
-  const shownQ = waits.find((q) => q.id === openQ) ?? waits[0];
-  const fold = ui.fold;
-  const wide = useWide();
-  useMinutes(h.running.length > 0);
-  // Two columns where the window is wide and both have something: what is now at the left, Results and Ideas at the
-  // right, open, since there is room. Otherwise one column, Results and Ideas as lines under what is now.
-  const now = asks || h.waiting.length > 0 || h.running.length > 0 || first;
-  const more_ = (h.results.length > 0 || h.later.length > 0) && !first;
-  const two = wide && now && more_;
-  // Quiet: Results opens itself to its last two, so the proof of work and the way to the rest are one object.
-  const resultsOpen = fold === 'results' || ((idle || two) && fold !== 'shut' && fold !== 'later') || (two && fold === 'later');
-  // A thought just saved for later opens the line it landed in.
-  const laterOpen = fold === 'later' || (two && fold !== 'shut-later') || (fold === '' && h.later.some((t) => t.id === cap.sent?.id));
-  // The newest three results not yet opened are cards, wherever they stand in the list; the rest are rows.
-  const cards = new Set(h.results.filter((t) => !t.read && !unheard(t)).slice(0, 3).map((t) => t.id));
-  const room = fold === 'results' || two ? 5 : 2;
-  const results = h.results.filter((t, i) => i < room || cards.has(t.id));
-  const toggle = (name: 'results' | 'later') => () => {
-    ui.fold = name === 'results' ? (resultsOpen ? 'shut' : 'results') : laterOpen ? (two ? 'shut-later' : 'shut') : 'later';
-    redraw();
-  };
-  const more = h.running.length > 4 && !ui.more;
+  const folders = projects().filter(p => p.kind === 'folder');
+  const questions = h.questions;
+  const shownQ = questions.find(q => q.id === openQ) ?? questions[0];
+  const plans = planNeeds();
+  const results = resultNeeds();
+  const n = homeFigures.value;
+  const needs = needsCount();
   const light = useLight();
-  return (
-    <div class="room" style={light.vars}>
-    <Light load={asks ? 'asks' : h.running.length ? 'busy' : 'quiet'} />
-    <div class={`home${asks ? ' asks' : h.running.length ? ' busy' : ' quiet'}`} id="main" tabIndex={-1} onScroll={unpeek}>
-      <div class={`hx${two ? ' two' : ''}${first ? ' first' : ''}`} style={{ '--pj': column([...h.waiting, ...h.running, ...(resultsOpen ? results : [])]) }} onKeyDown={nav}>
-        <Capture raised weights asks={ui.sheet?.kind !== 'capture'} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => showWelcome('voice')} />
-        {/* Under the Composer only what was just sent (its Way, its question); what is offered once is the welcome's. */}
-        <Finish />
-        <div class="cols">
-        <div class="col">
-        {waits.length > 0 && (
-          <section class="hsec needs">
-            <h3><Mark s="asks" label="" /><span>Needs you</span><i>{waits.length}</i></h3>
+  useMinutes(h.running.length > 0);
+  return <div class="room" style={light.vars}>
+    <Light load={needs ? 'asks' : h.running.length ? 'busy' : 'quiet'} />
+    <div class="home dashboard" id="main" tabIndex={-1} onKeyDown={nav} onScroll={unpeek}>
+      <div class="hx" style={{ '--pj': column(results) }}>
+        <div class="cols"><div class="col">
+          <section class="hsec needs" aria-label="Needs you">
+            <h3><Mark s="asks" label="" /><span>Needs you</span><i>{needs}</i></h3>
             {shownQ && <QuestionRow key={shownQ.id} q={shownQ} open choose={() => undefined} />}
-            <div class="hrs">{waits.filter((q) => q !== shownQ).map((q) => <QuestionRow key={q.id} q={q} open={false} choose={() => (setOpenQ(q.id), (page.focus = `[data-question="${q.id}"]`))} />)}</div>
+            <div class="hrs">{questions.filter(q => q !== shownQ).map(q => <QuestionRow key={q.id} q={q} open={false}
+              choose={() => { setOpenQ(q.id); page.focus = `[data-question="${q.id}"]`; }} />)}
+              {plans.map(({ project, row }) => <button type="button" key={project + row.key} data-nav class="home-need"
+                onClick={() => reviewNeed(project, row.key)}>
+                <Mark s="asks" /><b>{projectName(project)}</b>{row.agent && <Seat agent={row.agent} s="asks" />}
+                <span>{row.title}</span><em>{row.kind === 'question' ? 'Answer' : 'Look'}</em>
+              </button>)}
+              {results.map(t => <Row key={t.id} t={t} kind="res" card={!pending(t)} />)}
+            </div>
           </section>
-        )}
-        {h.waiting.length > 0 && (
-          <section class="hsec waiting">
-            <h3><span>Changes waiting</span><i>{h.waiting.length}</i></h3>
-            <div class="hrs">{h.waiting.map((t) => <Row key={t.id} t={t} kind="res" />)}</div>
+          <section class="hsec" aria-label="Projects"><h3><span>Projects</span><i>{folders.length}</i></h3>
+            <div class="home-projects">{folders.map(p => {
+              const attention = questions.filter(q => questionProject(q) === p.id).length + plans.filter(n => n.project === p.id).length
+                + results.filter(t => projectOfResult(t) === p.id).length;
+              const working = [...records.sessions.values()].filter(s => s.project_id === p.id && s.state === 'working'
+                && !questions.some(q => q.session_id === s.id)).length;
+              return <button type="button" class="home-project" key={p.id} data-nav onClick={() => showTerminals(p.id)}>
+                <b>{p.name}</b><span>{attention > 0 && <em>{attention} {attention === 1 ? 'needs' : 'need'} you</em>}
+                {working > 0 && <span>{working} working</span>}{!p.available ? 'Folder unavailable' : !attention && !working ? p.folder : ''}</span></button>;
+            })}</div>
           </section>
-        )}
-        {h.running.length > 0 && (
-          <section class="hsec run">
-            <h3><span>Running</span><i>{h.running.length}</i></h3>
-            <div class="hrs">{(more ? h.running.slice(0, 4) : h.running).map((t) => <Row key={t.id} t={t} kind="run" bg={h.inBackground(t)} />)}</div>
-            {more && <button type="button" class="more" data-nav onClick={() => ((ui.more = true), redraw())}>{h.running.length - 4} more running<I n="chev" /></button>}
+          {n && <section class="hsec" aria-label="Numbers"><h3><span>Numbers</span></h3>
+            <div class="home-numbers">
+              <div><span>Agents waiting on you</span><strong>{n.waiting_agents}</strong></div>
+              <div><span>Matched their picture</span><strong>{n.matched_results}</strong></div>
+              <div><span>Results kept</span><strong>{n.kept_results}</strong></div>
+              <div><span>Results discarded</span><strong>{n.discarded_results}</strong></div>
+            </div>
+            {n.usage.length > 0 && <div class="home-usage" aria-label="Usage">{n.usage.map(u =>
+              <div key={u.agent + '/' + u.plan}><b>{agentName(u.agent)}</b><span>{u.plan}</span><strong>{usageValue(u)}</strong>
+              {u.resets !== null && <time dateTime={new Date(u.resets).toISOString()}>Resets {new Date(u.resets).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time>}
+              </div>)}</div>}
+          </section>}
+          <section class="hsec" aria-label="For later"><h3><span>For later</span><i>{h.later.length}</i></h3>
+            <div class="hrs">{h.later.map(t => <LaterRow key={t.id} t={t} />)}</div>
           </section>
-        )}
-        </div>
-        <div class="col">
-        {more_ && (
-          <section class="folds">
-            {h.results.length > 0 && (
-              <Fold name="Results" open={resultsOpen} rows={h.results} toggle={toggle('results')}>
-                <div class="hrs">{results.map((t) => <Row key={t.id} t={t} kind="res" card={cards.has(t.id)} />)}</div>
-                <button type="button" class="more" data-nav onClick={() => show('earlier')}>All results<I n="chev" /></button>
-              </Fold>
-            )}
-            {h.later.length > 0 && (
-              <Fold name="For later" open={laterOpen} rows={h.later} toggle={toggle('later')}>
-                <div class="hrs">{h.later.slice(0, 5).map((t) => <LaterRow key={t.id} t={t} />)}</div>
-              </Fold>
-            )}
-          </section>
-        )}
-        {first && h.later.length > 0 && (
-          <section class="hsec">
-            <h3><span>For later</span><i>{h.later.length}</i></h3>
-            <div class="hrs">{h.later.map((t) => <LaterRow key={t.id} t={t} />)}</div>
-          </section>
-        )}
-        </div>
-        </div>
+          <Finish />
+        </div></div>
+        <Capture raised weights asks={ui.sheet?.kind !== 'capture'} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => showWelcome('voice')} />
       </div>
-    </div>
-    <Peek />
-    </div>
-  );
-}
-
-/** Whether Home has two columns: the window's width alone decides, never the room beside the sidebar, so opening or
- *  closing the sidebar never reflows Home (checklist item 36). Two only where both columns keep their rows whole and
- *  the column they make stays clear of the sidebar on both sides of the window's centre (window.css `.hx.two`): the
- *  pair at its own width, 1352 px (the wider column the Composer's 720 px, tokens.css `--home-wide`), and the
- *  sidebar's width and Home's margin on each side. */
-const side = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--side-w')) || 224;
-const twoAt = () => 1352 + 2 * (side() + 36);
-function useWide() {
-  const [wide, setWide] = useState(() => innerWidth >= twoAt());
-  useEffect(() => {
-    const fit = () => setWide(innerWidth >= twoAt());
-    addEventListener('resize', fit);
-    return () => removeEventListener('resize', fit);
-  }, []);
-  return wide;
+    </div><Peek />
+  </div>;
 }
 
 // ——— Earlier: every result by day, with ideas and a find field ———
@@ -434,5 +344,5 @@ export function Earlier() {
 export const homeCounts = () => {
   const h = home();
   const fresh = h.results.filter((t) => !t.read);
-  return { needs: h.questions.length, working: h.running.length, fresh: fresh.length + h.waiting.length, waiting: h.waiting.length, ended: fresh.filter(unheard).length };
+  return { needs: needsCount(), working: h.running.length, fresh: fresh.length + h.waiting.length, waiting: h.waiting.length, ended: fresh.filter(unheard).length };
 };

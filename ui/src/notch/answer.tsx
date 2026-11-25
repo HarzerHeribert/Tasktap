@@ -6,6 +6,7 @@ import { useEffect } from 'preact/hooks';
 import { Capture } from '../capture.tsx';
 import { Ask } from '../question.tsx';
 import { Key, when } from '../ui.tsx';
+import { needsCount, questionProject } from '../home-data.ts';
 import { hooks } from './home.tsx';
 import { agentName, call, fail, page, projectName, records, redraw, ui } from './model.ts';
 import { peek } from './panel.ts';
@@ -49,12 +50,15 @@ export function Answer({ questions }: { questions: Question[] }) {
   return (
     <div class="view" data-keys onKeyDown={keys}>
       <header class="band">
-        <span><b>{projectName(t?.project_id ?? s?.project_id)}</b>{who}</span>
+        <span><b>{questionProject(q) ? projectName(questionProject(q)) : "Project question"}</b>{who}</span>
         {n > 1 ? <button type="button" class="of" title="The next question  →" onClick={() => go(1)}>{i + 1} of {n}</button> : <time>{when(t?.updated ?? Date.now())}</time>}
       </header>
       <div class="pad">
         {about && <p class="ctx">{q.source === 'permission' ? `${who} asks permission for “${about}”` : about}</p>}
         <Ask q={q} size="notch" who={who} terminal={q.reply_via === 'terminal' && s ? () => peek(s.id) : undefined} />
+        {needsCount() > n && <button class="act quiet" type="button" onClick={() => {
+          ui.view = 'home'; ui.capturing = false; redraw();
+        }}>Needs you ({needsCount()})</button>}
         {ui.capturing ? <div class="under"><Capture {...hooks} /></div> : (
           <button type="button" class="act quiet" aria-label="New task" onClick={capture}><Key k="C" cap /><span>New task</span></button>
         )}

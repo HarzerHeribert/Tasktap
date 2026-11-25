@@ -146,6 +146,22 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
                 .take()
                 .map_or_else(|| session("hook", Vec::new()), Ok)
         };
+        // “Home”: forward only measured numbers. A missing reading or a core without
+        // this call must never change the answer an agent gets from its hook.
+        let usage = crate::home::from_hook(agent.id(), &payload);
+        if !usage.is_empty()
+            && let Ok(mut client) = connect()
+        {
+            for row in usage {
+                let _ = client.call::<call::SessionUsage>(&row);
+            }
+            connected = Some(client);
+        }
+        let mut connect = || {
+            connected
+                .take()
+                .map_or_else(|| session("hook", Vec::new()), Ok)
+        };
         match agent.event(args, &payload).map_err(malformed)? {
             None => Ok(()),
             Some(Heard::Event(event)) => report(&mut connect()?, &event),
@@ -177,7 +193,7 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
 
 /// The end of a file an agent keeps, as text: at most [`MAX_END`] of it,
 /// from the start of a line. None when it cannot be read.
-fn end_of(file: &Path) -> Option<String> {
+pub(crate) fn end_of(file: &Path) -> Option<String> {
     use std::io::{Seek, SeekFrom};
     let mut file = std::fs::File::open(file).ok()?;
     let from = file.metadata().ok()?.len().saturating_sub(MAX_END);

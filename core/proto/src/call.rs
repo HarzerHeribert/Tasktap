@@ -129,6 +129,8 @@ table! {
     HelperPicture "helper.picture" Device (CheckPicture) -> Option<PlanMark>;
     HelperReview "helper.review" Device (FreshEyes) -> Option<Vec<PlanMark>>;
     HelperResult "helper.result" Device (Ref<crate::ResultId>) -> Option<String>;
+    HomeNeeds "home.needs" Device (crate::ReadHomeNeeds) -> crate::HomeNeedsPage;
+    SessionUsage "session.usage" Session (crate::PlanUsage) -> ();
     HomeNumbers "home.numbers" Device (Empty) -> crate::HomeNumbers;
     SettingsBehaviour "settings.behaviour" Device (SettingsValues<BehaviourSettings>) -> BehaviourSettings;
     SettingsModels "settings.models" Device (SettingsValues<ModelChoices>) -> ModelSettings;

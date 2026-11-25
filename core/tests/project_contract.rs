@@ -63,11 +63,7 @@ fn registered_contract_calls_check_access_and_shape_then_report_the_stand_in() {
         .unwrap();
     let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/samples");
     // Each owner replaces their line with tests of the operation they build.
-    let groups: &[&[&str]] = &[
-        &["package.build", "package.result"],
-        &["registry.read"],
-        &["home.numbers"],
-    ];
+    let groups: &[&[&str]] = &[&["package.build", "package.result"], &["registry.read"]];
     for &name in groups.iter().flat_map(|group| group.iter()) {
         let sample = std::fs::read(samples.join(format!("call-{name}.json"))).unwrap();
         let Control::Call(request) = serde_json::from_slice(&sample).unwrap() else {

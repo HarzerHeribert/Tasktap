@@ -48,7 +48,13 @@ pub const LIVE_FINISHED: u32 = 200;
 
 /// The schema, oldest first: entry `n` brings `user_version` from `n` to `n + 1`.
 pub const MIGRATIONS: &[&str] = &[
-    SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6,
+    SCHEMA_V1,
+    SCHEMA_V2,
+    SCHEMA_V3,
+    SCHEMA_V4,
+    SCHEMA_V5,
+    SCHEMA_V6,
+    SCHEMA_HOME,
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
@@ -957,6 +963,37 @@ impl<'s> Tx<'s> {
     pub fn answering(&self, question: QuestionId) -> Result<Option<Question>> {
         let id = key(&question)?;
         self.one(Table::Questions, "WHERE q.data ->> 'answers' = ?1", [id])
+    }
+
+    /// “Home” keeps only the latest observation of each period on this machine.
+    pub fn put_usage(&self, usage: &tasktap_proto::PlanUsage) -> Result<bool> {
+        let data = serde_json::to_string(usage)?;
+        Ok(self.db.execute(
+            "INSERT INTO plan_usage(agent,plan,data) VALUES (?1,?2,?3)
+            ON CONFLICT(agent,plan) DO UPDATE SET data=excluded.data WHERE data != excluded.data",
+            params![usage.agent, usage.plan, data],
+        )? != 0)
+    }
+
+    pub fn usage(&self, now: Time) -> Result<Vec<tasktap_proto::PlanUsage>> {
+        let mut stmt = self.db.prepare_cached(
+            "SELECT data FROM plan_usage
+            WHERE data->>'resets' IS NULL OR data->>'resets' > ?1 ORDER BY agent,plan",
+        )?;
+        let rows = stmt.query_map([now.get() as i64], |r| r.get::<_, String>(0))?;
+        rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
+    }
+
+    /// Several unanswered questions from one agent still wait on one session (“Home”).
+    pub fn waiting_agents(&self) -> Result<u32> {
+        Ok(self.db.query_row(
+            "SELECT count(DISTINCT q.session_id) FROM questions q
+            JOIN sessions s ON s.id=q.session_id JOIN projects p ON p.id=s.project_id
+            WHERE q.state='open' AND q.data->>'source' != 'router' AND p.data->>'open'
+              AND s.data->>'state' != 'ended'",
+            [],
+            |r| r.get(0),
+        )?)
     }
 
     /// Every open question, oldest first.
@@ -1955,3 +1992,5 @@ CREATE TABLE seeds (
 "#;
 
 const SCHEMA_V6: &str = "CREATE TABLE plan_options (project TEXT PRIMARY KEY, in_git INTEGER NOT NULL, agents_md INTEGER NOT NULL) STRICT;";
+
+const SCHEMA_HOME: &str = "CREATE TABLE plan_usage (agent TEXT NOT NULL, plan TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(agent,plan)) STRICT;";

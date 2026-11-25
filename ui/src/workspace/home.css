@@ -1,0 +1,26 @@
+/* “Home”, board 6. The overview scrolls above the Composer, including when its
+   project picker opens. Cards wrap before a project name or count gets squeezed. */
+.dashboard .hx{--home-w:820px;display:flex;flex-direction:column;height:100%;padding-block:0;min-height:0}
+.dashboard .cols{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable both-edges;padding:0 var(--sp1) var(--sp4)}
+.dashboard .hsec{margin-top:22px}
+.dashboard .hsec h3{height:auto}
+.dashboard .capture.raised{flex:none;width:min(100%,640px);margin:var(--sp2) auto var(--sp4)}
+.dashboard .home-projects,.dashboard .home-numbers{display:grid;gap:var(--sp3);margin-top:var(--sp2);grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.dashboard .home-numbers{grid-template-columns:repeat(auto-fit,minmax(min(100%,144px),1fr))}
+.home-project,.home-numbers>div{min-width:0;min-height:72px;padding:var(--sp3) var(--sp4);border-radius:var(--r2);background:var(--fill);box-shadow:inset 0 1px var(--line2),inset 0 0 0 1px var(--line);text-align:left;color:var(--fg)}
+.home-project{display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp2);min-height:76px}
+.home-project:hover,.home-need:hover{background:var(--fill-hover)}
+.home-project>b,.home-need>b{font:var(--f-title)}
+.home-project>span{display:flex;flex-wrap:wrap;gap:var(--sp2);font:var(--f-num);color:var(--fg3);overflow-wrap:anywhere}
+.home-project em{font-style:normal;color:var(--asks)}
+.home-numbers>div{display:grid;align-content:space-between;gap:var(--sp1)}
+.home-numbers span,.home-usage{font:var(--f-small);color:var(--fg2)}
+.home-numbers strong{font:var(--f-thought)}
+.home-need{display:flex;align-items:center;gap:var(--sp2);width:100%;min-height:38px;padding:var(--sp1) var(--sp2);border-bottom:1px solid var(--line);text-align:left;font:var(--f-label)}
+.home-need span,.home-project b{overflow-wrap:anywhere}
+.home-need em{margin-left:auto;flex:none;font:var(--f-small);color:var(--fg2)}
+.home-usage>div{display:flex;gap:var(--sp2);flex-wrap:wrap;align-items:baseline;border-bottom:1px solid var(--line);padding:var(--sp2)}
+.home-usage strong{margin-left:auto;color:var(--fg);font:var(--f-num)}
+.home-usage time{font:var(--f-num);color:var(--fg3)}
+.dashboard .later .hr-a{display:flex}
+@media(max-height:480px){.dashboard .hx{height:auto;min-height:100%}.dashboard .cols{overflow:visible}}

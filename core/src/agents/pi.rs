@@ -111,7 +111,7 @@ export default function (pi) {
   pi.on("agent_end", async (event, ctx) => {
     const last = event.messages.findLast((message) => message.role === "assistant") ?? {};
     const text = (last.content ?? []).filter((part) => part.type === "text").map((part) => part.text);
-    said = { stop: last.stopReason, error: last.errorMessage, text: text.join("\n") };
+    said = { totalTokens: last.usage?.totalTokens, stop: last.stopReason, error: last.errorMessage, text: text.join("\n") };
     if (last.stopReason !== "aborted" && last.stopReason !== "error") {
       const reply = await tell("plan.stop", ctx);
       if (reply.refuse) pi.sendUserMessage(reply.refuse, { deliverAs: "followUp" });

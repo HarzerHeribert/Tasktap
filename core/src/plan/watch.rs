@@ -13,6 +13,7 @@ pub(crate) struct Plans {
     pins: HashMap<QuestionId, (ProjectId, PathBuf, String)>,
 }
 struct Entry {
+    home: Vec<HomePlanNeed>,
     watcher: RecommendedWatcher,
     settings: tokio::sync::watch::Sender<ProjectSettings>,
     paths: HashMap<PathBuf, Option<std::time::SystemTime>>,
@@ -148,6 +149,7 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
     let (settings, options) =
         tokio::sync::watch::channel(crate::effects::read(core, |tx| tx.plan_settings(id))?);
     let mut entry = Entry {
+        home: vec![],
         settings,
         watcher,
         paths: HashMap::new(),
@@ -294,6 +296,7 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
     }
     core.plans.entries.get_mut(&id).unwrap().last = Some((plan.rev, current, plan.hashes.clone()));
     pins(core, id, plan);
+    publish_needs(core, id, plan);
     answer(core, id, Ok(plan));
 }
 pub(super) fn read(cx: &mut Cx, p: Project, args: ReadPlan) -> Result<(), Error> {
@@ -473,4 +476,114 @@ pub(crate) fn settled(core: &mut Core, q: &Question) {
         },
         move |core, _| core.plans.signal(id),
     );
+}
+
+/// “Home” shares the Project page's watcher. Only changes to the review list
+/// wake the project row, so neither Home nor the notch polls the filesystem.
+fn publish_needs(core: &mut Core, id: ProjectId, plan: &Plan) {
+    let pins: HashMap<_, _> = core
+        .plans
+        .pins
+        .iter()
+        .filter(|(_, (project, _, _))| *project == id)
+        .map(|(q, (_, _, key))| (key.as_str(), *q))
+        .collect();
+    let mut needs = vec![];
+    for e in plan.blocks().map(|b| &b.element) {
+        if !matches!(e.body, ElementBody::Question { .. }) {
+            continue;
+        }
+        let question = pins.get(e.key.as_str()).copied();
+        // A CLI pin keeps the person's answer in its text. Other open questions
+        // use their text for the description until Decide moves them to Decided.
+        if question.is_none()
+            && !e.text.is_empty()
+            && e.key
+                .strip_prefix("open/")
+                .is_some_and(|key| serde_json::from_value::<QuestionId>(key.into()).is_ok())
+        {
+            continue;
+        }
+        needs.push(HomePlanNeed {
+            key: e.key.clone(),
+            title: e.name.clone(),
+            kind: HomeNeedKind::Question,
+            agent: None,
+            question,
+        });
+    }
+    for p in &plan.proposals {
+        let agent = match &p.author {
+            ProposalAuthor::Agent { agent } => Some(agent.clone()),
+            ProposalAuthor::Helper => Some("Helper".into()),
+            ProposalAuthor::Person => continue,
+        };
+        let (kind, title) = match &p.edit {
+            PlanEdit::Picture { picture, .. } => (HomeNeedKind::Picture, picture.sentence.clone()),
+            PlanEdit::Write { element, .. } => (HomeNeedKind::Proposal, element.name.clone()),
+            PlanEdit::Remove { at } => (
+                HomeNeedKind::Proposal,
+                format!("Remove {}", plan.element(at).map_or(at, |e| &e.name)),
+            ),
+        };
+        needs.push(HomePlanNeed {
+            key: p.id.uuid().to_string(),
+            title,
+            kind,
+            agent,
+            question: None,
+        });
+    }
+    let entry = core.plans.entries.get_mut(&id).unwrap();
+    if entry.home != needs {
+        entry.home = needs;
+        let _ = crate::effects::write(core, |tx| {
+            if let Some(p) = tx.project(id).map_err(crate::effects::stored)? {
+                tx.update_project(&p).map_err(crate::effects::stored)?;
+            }
+            Ok(())
+        });
+    }
+}
+
+pub(crate) fn needs(cx: &mut Cx, args: ReadHomeNeeds) -> Result<HomeNeedsPage, Error> {
+    let Some(entry) = cx.core.plans.entries.get(&args.project_id) else {
+        return Ok(HomeNeedsPage {
+            needs: vec![],
+            next: None,
+        });
+    };
+    let Some((rev, _, _)) = &entry.last else {
+        return Ok(HomeNeedsPage {
+            needs: vec![],
+            next: None,
+        });
+    };
+    let start = match args.cursor {
+        None => 0,
+        Some(cursor) => {
+            let (r, i) = cursor.split_once('/').ok_or_else(conflict)?;
+            if r != rev.get().to_string() {
+                return Err(conflict());
+            }
+            i.parse::<usize>().map_err(|_| conflict())?
+        }
+    };
+    let mut needs = vec![];
+    let mut bytes = 256;
+    for row in entry.home.get(start..).ok_or_else(conflict)? {
+        bytes += json_len(row) + 1;
+        if bytes > MAX_FRAME {
+            if needs.is_empty() {
+                return Err(invalid("The plan entry is too large for Home."));
+            }
+            break;
+        }
+        needs.push(row.clone());
+    }
+    let end = start + needs.len();
+    Ok(HomeNeedsPage {
+        needs,
+        next: (end < entry.home.len()).then(|| format!("{}/{end}", rev.get())),
+    })
 }

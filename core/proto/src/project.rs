@@ -397,6 +397,33 @@ pub struct FreshEyes {
     pub result: Option<ResultId>,
 }
 
+/// “Home”: questions and proposed changes that need review in an open project.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct HomePlanNeed {
+    pub key: String,
+    pub title: String,
+    pub kind: HomeNeedKind,
+    pub agent: Option<String>,
+    /// A live pin already has answer controls in the questions collection.
+    pub question: Option<crate::QuestionId>,
+}
+words! { pub enum HomeNeedKind { Question, Picture, Proposal } }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct HomeNeedsPage {
+    pub needs: Vec<HomePlanNeed>,
+    pub next: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct ReadHomeNeeds {
+    pub project_id: ProjectId,
+    pub cursor: Option<String>,
+}
+
 /// “Home”: a missing agent reports no usage. A missing limit is unknown.
 /// The unit and the reporting period belong to the agent's own plan.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

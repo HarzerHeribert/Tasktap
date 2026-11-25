@@ -3,7 +3,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ElementBody, PlanEdit, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
-import { agentName, call, records } from '../page.ts';
+import { agentName, call, records, redraw } from '../page.ts';
 import { Glyph, I } from '../ui.tsx';
 import { Ask } from '../question.tsx';
 import { PackageFields, parentOf, Part, Pictures } from './part.tsx';
@@ -107,7 +107,7 @@ export function ProjectPage({ project }: { project: string }) {
   function row(e: PlanElement) {
     if (e.key === partKey && !get(partKey)) return null;
     const agreement = page!.items.find((i) => i.element.key === e.key)?.agreement;
-    const current = selected === e.key;
+    const current = selected === e.key || reader.review === e.key;
     const partHeading = part?.key === e.key;
     const pinned = e.body.kind === 'question' && records.questions.get(e.key.replace(/^open\//, ''));
     return <div key={e.key} data-element={e.key} class={'plan-row' + (reader.changing.has(e.key) || busy === e.key ? ' changing' : '')}>
@@ -160,7 +160,11 @@ export function ProjectPage({ project }: { project: string }) {
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
   }}><article>
     {issue && <p role="alert">{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</p>}
-    {part ? <Part key={part.key} part={part} page={page} back={back} row={row} proposal={proposal} add={add} /> : look ? <>
+    {reader.review && (page.proposals.some(p => p.id === reader.review) || get(reader.review)) ? <>
+      <button class="btn" onClick={() => { reader.review = undefined; back(); redraw(); }}>‹ Project</button>
+      {page.proposals.filter(p => p.id === reader.review).map(proposal)}
+      {get(reader.review) && row(get(reader.review)!)}
+    </> : part ? <Part key={part.key} part={part} page={page} back={back} row={row} proposal={proposal} add={add} /> : look ? <>
       <button type="button" class="btn" onClick={back}>‹ Project</button><h1>Look</h1>{looks.map(row)}{add({ kind: 'look', at: null, tokens: null })}
     </> : <>
       <Group name="Purpose">{of('purpose').map(row)}{!of('purpose').length && add({ kind: 'purpose' })}{proposals('purpose').map(proposal)}</Group>

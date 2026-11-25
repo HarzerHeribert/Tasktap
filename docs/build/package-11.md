@@ -82,3 +82,32 @@ The plan’s numbered work packages end at 9. The two package 11 outcomes in the
 2. **The rebuild screens use Tasktap’s own controls, hierarchy and motion. Holds in the browser comparison.** `scripts/surface-shots.cjs` and `scripts/project-picture-check.cjs --pictures` captured both builds using disposable core data. `node scripts/surface-compare.cjs` verified 38 before-and-after pairs in each engine, 152 full-size captures in total. The Project, packages, registry, models, Home, Composer, settings-row, frame, wording, alignment and typography checks exercised the controls and layout.
 
 The core passed 518 tests, the host passed 58, and the UI passed its type check, 88 tests and production build. Both Rust workspaces passed formatting and Clippy. The site and guide passed their browser checks at six window sizes, and their source stamp matched this build. All four commits are local on `build/p11`. The working tree is clean and both Rust target directories were removed.
+
+## Join and second pass
+
+Package 10 and the larger initial Workspace window are joined in merge commit `8ded96d`, with parents `4203575` and `46ead20`. The joined code retains Cursor’s model per task weight, Antigravity’s between-step plan edits, the missing-theme message and editor, and the Codex completion hook. The hook can associate a credential-free shell’s posted SVG with the posting terminal. A matching reply belongs in Draw. Other posted pictures use the terminal’s picture tab.
+
+The rebuild-loop script keeps its signed-in option and uses the new part and build-agent menus. It waits for the returned drawing before settling its points. The protocol was regenerated from Rust and verified against the wire samples. The joined call table contains 104 calls.
+
+**Review fixes**
+
+- Look shows Mood and Rules once each. Their descriptions still open the plan actions. The task’s pictures, rules and previews follow board 09’s order. The theme path appears once, radii sort by rendered size, and type, geometry and materials have compact specimens.
+- Flow keeps a step’s name and sentence together in one clickable card. An illustration shared with the part appears once below the flow. A step-specific illustration keeps its place.
+- Home gives Results kept and Results discarded separate labelled cells beside the other Numbers. The totals size to their contents, and a longer usage reading can grow independently.
+- New sketch sits beside the drawing switch and part name, for both a pending reply and an agreed drawing.
+- The Project scroller reserves space after its final content. The same clearance applies to the overview, a part, Look and the package editor.
+
+**Other findings from the 38 first-pass pictures**
+
+- In the audio picture, Slats covered the playback controls and the caption. The shader’s canvas height also applied to the waveform. Its sizing now applies only to the render canvas.
+- A settled point repeated its answer and still showed the answer controls. It now shows the answer once, with Change answer beside it.
+- The package editor repeated the package name in the heading and the editable field. Its heading now says Edit package.
+- The part’s Looks picture had been captured while the artwork was loading. The capture now waits for the drawing to decode. New browser assertions cover the section names, radius order, shared drawing, step cards, Numbers, pad keys, waveform bounds and final-row clearance.
+
+**Verification and outstanding work**
+
+The joined UI passed its type check, 88 tests and production build. Both Rust workspaces passed formatting and Clippy. The 30 protocol tests and 26 core library tests passed. In a disposable folder, the joined CLI saved an SVG and returned its public proposal receipt with the session token and socket removed. The static website built.
+
+Full verification **does not hold**. The complete core run reported 220 passed, 299 failed and 25 ignored. The host reported 54 passed and four failed. The sandbox denied local sockets required by the integration fixtures. Headless Chromium could not register its macOS process service, and WebKit aborted at launch. The surface, picture, Settings, wording, alignment, typography and site browser checks could not complete. The site freshness check still reports the previous image inputs. The galleries and guide pictures remain first-pass evidence. No second-pass PNGs were substituted for them. No native app window or signed-in agent was opened.
+
+The original linked worktree’s Git metadata is read-only in this session. `git merge main` failed while creating `ORIG_HEAD.lock`, before updating the branch. The joined source and fixes are present in this worktree, but its branch ref remains at `4203575` and its status is dirty. The merge, screen fixes and this report are committed on a temporary local `build/p11` branch and preserved in the verified [Git bundle](../../output/rebuild/package-11-second-pass.bundle). Nothing was pushed. Both Rust target directories were removed after the checks.

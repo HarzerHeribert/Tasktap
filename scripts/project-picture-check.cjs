@@ -389,10 +389,13 @@ async function main() {
       range.selectNodeContents(el);
       return range.getClientRects().length;
     }), 1, 'Instrument fits on one line in a narrow Look strip');
+    await strip.scrollIntoViewIfNeeded();
     await shot(page, 'look-missing');
     await stripButton.click();
     const themeRow = page.locator('[data-element="look/theme"]');
-    await themeRow.locator('.plan-line').click();
+    const themeButton = themeRow.locator('.plan-line');
+    await themeButton.waitFor();
+    if (await themeButton.getAttribute('aria-expanded') !== 'true') await themeButton.press('Enter');
     await themeRow.getByRole('button', {name: 'Change', exact: true}).click();
     await page.getByLabel('Theme file', {exact:true}).fill('ui/src/tokens.css');
     await page.getByRole('button', {name:'Save',exact:true}).click();

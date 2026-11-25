@@ -51,9 +51,8 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
     ([k, v]) => ['--key', '--lit'].includes(k) && /^linear-gradient\([#\w.% ,/()-]+\)$/i.test(v) && !/(url|image|var)\(/i.test(v),
   );
   const swatch = ([key, value]: [string, string]) => (
-    <span key={key} title={key + ' ' + value}>
+    <span key={key} role="img" aria-label={key + ' '+value} title={key + ' ' + value}>
       <i style={{ backgroundColor: value }} />
-      {expanded && key.slice(2)}
     </span>
   );
   return (
@@ -81,14 +80,13 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
             .map(([name, list]) => (
               <section key={name}>
                 <h4>{name}</h4>
-                <dl class="token-values">
-                  {list.map(([key, value]) => (
-                    <div key={key}>
-                      <dt>{key.slice(2)}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ))}
-                </dl>
+                {name==='Type' ? <div class="type-specimens">{list.filter(([key])=>['--f-thought','--f-question','--f-text','--f-code'].includes(key)).map(([key,value])=>
+                  <span key={key} style={{font:value}} title={value}>{key.slice(4)[0]!.toUpperCase()+key.slice(5)}</span>)}
+                  {!list.some(([key])=>key==='--f-thought') && list.map(([key,value])=><span title={value} style={{font:value}}>{key.slice(4)}</span>)}</div>
+                  : name==='Radii' ? <div class="radius-specimens">{list.map(([key,value])=>
+                    <span key={key} title={key+' '+value} style={{borderRadius:value}}>{value}</span>)}</div> :
+                  <div class="measure-specimens">{list.map(([key,value])=><span key={key} title={key}>{key.slice(2)} {value}</span>)}</div>}
+
               </section>
             ))}
         </div>
@@ -139,11 +137,11 @@ export function Look({
   );
   return (
     <div class="project-look expanded">
-      {looks.map(
+      <div class="look-theme">{looks.map(
         (e) =>
           e.body.kind === 'look' &&
-          e.body.tokens && <Theme key={e.body.tokens} project={project} file={e.body.tokens} rev={page.rev} expanded={expanded} />,
-      )}
+          e.body.tokens && <div key={e.key}><Theme project={project} file={e.body.tokens} rev={page.rev} expanded={expanded} />{row(e)}</div>,
+      )}</div>
       {(
         [
           ['Mood', mood],
@@ -154,6 +152,7 @@ export function Look({
           !!pics.length && (
             <section aria-label={name}>
               <h3>{name}</h3>
+              {name==='Mood' && looks.filter(e=>mood.some(m=>m.at===e.key)).map(row)}
               <div class="look-gallery">
                 {pics.map((e) => (
                   <div class={e.proposal ? 'plan-proposal' : ''} key={e.proposal?.id ?? e.at + e.picture.file}>
@@ -174,7 +173,7 @@ export function Look({
       {(expanded || rules.length > 0) && (
         <section aria-label="Rules">
           <h3>Rules</h3>
-          {expanded ? looks.map(row) : rules.map((e) => <p key={e.key}>{e.text}</p>)}
+          {expanded ? rules.map(row) : rules.map((e) => <p key={e.key}>{e.text}</p>)}
         </section>
       )}
     </div>

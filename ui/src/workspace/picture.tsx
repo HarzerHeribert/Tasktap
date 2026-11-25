@@ -2,7 +2,8 @@
 // Only the person's Agree or Take records a seal at the revision on screen.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PlanPicture, Preview } from '../../../core/proto/protocol.ts';
-import { call } from '../page.ts';
+import { Glyph } from '../ui.tsx';
+import { agentName, call } from '../page.ts';
 import { mac } from '../system.ts';
 import {
   assetPath,
@@ -16,7 +17,7 @@ import {
   scratchPicture,
   sealedHTML,
 } from './picture-data.ts';
-import { AudioPicture, LocalProject, Shader } from './picture-live.tsx';
+import { MediaKeys, AudioPicture, LocalProject, Shader } from './picture-live.tsx';
 import { pictureMark } from './picture-marks.ts';
 import { planFor } from './plan-reader.ts';
 import './picture.css';
@@ -160,6 +161,12 @@ export function SealedFrame({ html, title }: { html: string; title: string }) {
   return <iframe class="picture-frame" title={title} sandbox="" referrerpolicy="no-referrer" srcDoc={html} />;
 }
 
+function Recording({url}: {url:string}) {
+  const video=useRef<HTMLVideoElement>(null);
+  return <div class="picture-recording"><video ref={video} preload="metadata" playsInline src={url}/>
+    <MediaKeys media={video} kind="video"/></div>;
+}
+
 function Transcript({ text }: { text: string }) {
   let color = '',
     bold = false;
@@ -205,7 +212,7 @@ export function Picture({
   rev,
   review = false,
   snapshot,
-  proposal,
+  proposal, agent, inPad,
 }: {
   project: string;
   at: string;
@@ -214,6 +221,8 @@ export function Picture({
   snapshot?: string;
   review?: boolean;
   proposal?: string | null;
+  agent?: string;
+  inPad?: boolean;
 }) {
   const { asset, error, readyAt } = useAsset(project, picture, rev, snapshot);
   const [failure, say] = useState(''),
@@ -234,6 +243,7 @@ export function Picture({
   const points = asset?.points ?? [];
   const pointKey = (i: number) => 'decided/' + at.replaceAll('/', '-') + '-' + asset?.hash + '-' + (i + 1);
   const decision = (i: number) => page?.items.find((p) => p.element.key === pointKey(i))?.element.text;
+  const author = pending?.author.kind === 'agent' ? pending.author.agent : agent;
   const original = owner?.element.pictures.filter(scratchPicture).at(-1);
   const run = async (fn: () => Promise<unknown>) => {
     if (busy) return;
@@ -298,7 +308,7 @@ export function Picture({
         content = <Shader source={asset.text!} />;
         break;
       case 'video':
-        content = <video controls preload="metadata" src={asset.url} />;
+        content = <Recording url={asset.url!} />;
         break;
       case 'audio':
         content = <AudioPicture url={asset.url!} />;
@@ -337,7 +347,8 @@ export function Picture({
         content = image;
     }
   return (
-    <figure class="plan-picture rendered" data-picture={picture.file} data-format={asset?.kind}>
+    <figure class={'plan-picture rendered'+(review && pending ? ' proposed-picture' : '')+(busy ? ' changing' : '')} data-picture={picture.file} data-format={asset?.kind}>
+      {review && pending && <div class="picture-by">{author && <Glyph agent={author} size={14}/>}<span>{author ? agentName(author) : 'Helper'}</span></div>}
       {content}
       <figcaption>{picture.sentence}</figcaption>
       {mark && (
@@ -356,7 +367,7 @@ export function Picture({
             <strong>{p.kind}</strong>
             <span>{p.question}</span>
             {decision(i) && <output>{decision(i)}</output>}
-            {p.answers.length ? (
+            <div class="point-answers">{p.answers.length ? (
               p.answers.map((answer) => (
                 <button
                   type="button"
@@ -370,7 +381,7 @@ export function Picture({
               ))
             ) : (
               <>
-                <input
+                <input class="scratch-field" placeholder="Your answer"
                   aria-label={p.question}
                   value={typed[i] ?? ''}
                   onInput={(e) => type({ ...typed, [i]: e.currentTarget.value })}
@@ -379,12 +390,12 @@ export function Picture({
                   Settle point
                 </button>
               </>
-            )}
+            )}</div>
           </div>
         ))}
       {review && (
         <div class="picture-tools">
-          {original && original.file !== picture.file && (
+          {!inPad && !agent && original && original.file !== picture.file && (
             <button class="btn" onClick={() => toggle(!scratch)}>
               {scratch ? 'Drawn back' : 'Your scratch'}
             </button>
@@ -433,7 +444,7 @@ export function PlacedPanel({ p, project }: { p: Preview; project: string }) {
     );
   return (
     <div class="picture-panel pv" data-preview={p.id} role="tabpanel" aria-label={p.title}>
-      <header>{p.title}</header>
+
       <div class="pv-b" tabIndex={-1}>
         {entry ? (
           <Picture

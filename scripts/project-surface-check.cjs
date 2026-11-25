@@ -130,7 +130,7 @@ async function main() {
     assert.ok(visibleComposer, 'the project Composer shows Draw without scrolling');
     await resting.getByRole('button', {name:'Draw', exact:true}).click();
     await resting.getByLabel('Scratch pad').waitFor();
-    await resting.keyboard.press('Escape');
+    await resting.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
     assert.match(await resting.locator('.project-composer #dest-chip').innerText(), /Tasktap/);
     assert.equal(await resting.locator('[data-element^="open/"]').count(), 5);
     const page = await openPage();
@@ -199,7 +199,7 @@ async function main() {
     await page.getByLabel('Sentence', { exact: true }).fill('A plan edited in the Project tab.');
     fs.writeFileSync(purposeFile, originalPurpose.replace(purpose, 'A newer sentence from another editor.'));
     await button('Use this revision').waitFor();
-    assert.equal(await button('Save').isDisabled(), true);
+    assert.equal(await button('Save').count(), 0);
     assert.equal(await page.getByLabel('Sentence', { exact: true }).inputValue(), 'A plan edited in the Project tab.');
     await button('Use this revision').click();
     await button('Save').click();

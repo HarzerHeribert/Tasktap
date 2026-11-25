@@ -457,14 +457,14 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
             </button>
             <AgentControl session={session} />
             {weights && <WeightControl session={session} />}
-            {(!core.in || serves('picture.draw')) && <button type="button" class="cap-draw" data-starting={!core.in || undefined} disabled={!core.in} title="Draw" onClick={() => draw(folder(w), hooks)}>Draw</button>}
+            {(!core.in || serves('picture.pad')) && <button type="button" class="cap-draw" data-starting={!core.in || undefined} disabled={!core.in} title="Draw" onClick={() => draw(folder(w), hooks)}>Draw</button>}
             <button type="button" class="mic" data-off={(core.in && !service) || undefined} aria-label="Talk"
               title={!core.in ? undefined : service ? `Hold to talk, or hold ${keyName(talkKey())}. A click keeps it on until the next` : 'Voice needs setting up first'}
               onPointerDown={(e) => control.down(e, area.current)} onClick={(e) => control.key(e, area.current)}>
               <span><I n="mic" /></span><Key k={keyName(talkKey())} />
             </button>
-            {/* The Composer keeps its Start or Save key in place while the field is empty. */}
-            <button type="submit" class={`key${raised ? ' lg' : ''}`} disabled={!has} aria-busy={busy || undefined}>
+            {/* The dashboard and project line reveal their key when a thought is ready. */}
+            <button type="submit" class={`key${raised ? ' lg' : ''}`} disabled={!has} data-empty={core.in && !has && !busy || undefined} aria-busy={busy || undefined}>
               {busy ? <Mark s="working" label="" /> : <i class="key-ret">{!pref('return_sends') && spell('⌘↩').replace('↩', '')}<I n="ret" /></i>}
               <span class="capture-action">{does}</span>
             </button>

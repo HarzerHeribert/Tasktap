@@ -3,6 +3,7 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { ElementBody, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
+import { Pictures } from './picture.tsx';
 import { Packages } from './packages.tsx';
 import { RegistryRows, type CodeRegistry } from './registry.tsx';
 
@@ -11,7 +12,7 @@ export const parentOf = (e: PlanElement) => 'part' in e.body ? e.body.part : 'at
 const views = { Flow: 'step', States: 'state', Looks: 'look', Decisions: 'decision', Packages: 'package' } as const;
 type View = keyof typeof views;
 export function Part({ part, page, registry, back, row, proposal, add }: {
-  part: PlanElement; page: PlanPage; registry: CodeRegistry; back: () => void; row: (e: PlanElement) => ComponentChildren;
+  part: PlanElement; page: PlanPage; registry: CodeRegistry; back: () => void; row: (e: PlanElement, pictures?: boolean) => ComponentChildren;
   proposal: (p: PlanProposal) => ComponentChildren; add: (body: ElementBody) => ComponentChildren;
 }) {
   const [view, select] = useState<View>('Flow');
@@ -30,7 +31,7 @@ export function Part({ part, page, registry, back, row, proposal, add }: {
     return false;
   };
   const active = elements.filter((e) => e.body.kind === kind && belongs(e));
-  const pins = (key: string) => elements.filter((e) => e.body.kind === 'question' && e.body.at === key).map(row);
+  const pins = (key: string) => elements.filter((e) => e.body.kind === 'question' && e.body.at === key).map(e=>row(e));
   const applicable = page.proposals.filter(({ edit }) => {
     const e = edit.kind === 'write' ? edit.element : get(edit.at);
     return e && (e.key === part.key || (belongs(e) && e.body.kind === kind) || (parentOf(e) === part.key && e.body.kind === 'question') ||
@@ -45,19 +46,20 @@ export function Part({ part, page, registry, back, row, proposal, add }: {
     }
   };
   return <>
-    <button type="button" class="btn" onClick={back}>‹ Project</button>
-    <h1>{part.name}</h1>
-    <div class="plan-views" aria-label="Part views">{(Object.keys(views) as View[]).map((v) =>
-      <button type="button" key={v} aria-pressed={v === view} onClick={() => select(v)}>{v}</button>)}</div>
-    {/* “Packages, send-off and results”: the selected package leads with its
-        own fields or returned comparison. Flow and Looks show the part's drawings. */}
-    {kind !== 'package' && <>{row(part)}{pins(part.key)}</>}
+    <header class="part-heading"><button type="button" class="part-back" onClick={back}>‹ Project</button>
+      <h1>{part.name}</h1>
+      <div class="plan-views" aria-label="Part views">{(Object.keys(views) as View[]).map(v=>
+        <button type="button" key={v} aria-pressed={v===view} onClick={()=>select(v)}>{v}</button>)}</div>
+    </header>
+    {kind !== 'package' && <div class="part-purpose">{row(part,kind==='look')}</div>}
     <section aria-label={view} class={kind === 'step' ? 'plan-flow' : ''}>
       {kind === 'package' ? <Packages page={page} elements={active} row={e => <>{row(e)}{pins(e.key)}</>} add={add(body())}/> : active.map((e) => <div key={e.key}>{row(e)}{pins(e.key)}</div>)}
-      {kind === 'package' && pins(part.key)}
+
       {applicable.map(proposal)}
       {kind !== 'package' && get(part.key) && add(body())}
     </section>
+    {kind==='step' && part.pictures.length>0 && <Pictures project={page.project_id} at={part.key} rev={page.rev} pictures={part.pictures}/>}
+    {pins(part.key)}
     <RegistryRows part={part} page={page} registry={registry} />
   </>;
 }

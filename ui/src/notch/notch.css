@@ -111,5 +111,10 @@ html,body{background:transparent!important}
 /* “Home”: all waiting projects stay reachable in the notch's available height. */
 .rows.notch-needs{max-height:min(32vh,220px);overflow:auto}
 .rows.notch-needs:empty{display:none}
-.rows.notch-needs .row{grid-template-columns:minmax(64px,1fr) minmax(0,3fr);text-align:left}
+.rows.notch-needs .row{grid-template-columns:20px minmax(42px,.7fr) minmax(0,2fr) auto;text-align:left}
 .notch-needs .row>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.notch-needs .row b,.notch-needs .row em{font:var(--f-small);color:var(--fg2)}
+.notch-needs .row>span:not(.st){font:var(--f-label);color:var(--fg)}
+.notch-needs .row em{font-style:normal}
+.view:has(.notch-needs) .capture .key[data-empty]{display:none}

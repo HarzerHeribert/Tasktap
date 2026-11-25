@@ -96,3 +96,81 @@
 .plan-decisions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp5);margin-top:var(--sp4)}
 .plan-decisions>.plan-group{margin:0}
 @container(max-width:580px){.plan-decisions{grid-template-columns:1fr;gap:var(--sp3)}}
+
+/* Boards 07 and 08. The purpose leads the reading column. Parts are the
+   only tiles; questions, decisions and code keep the window's row rhythm. */
+.project-page article{max-width:980px;padding:var(--sp5) clamp(16px,4cqw,48px) var(--sp6)}
+.project-page [hidden]{display:none}
+.project-page .plan-group>header{min-height:var(--row-h);margin-bottom:var(--sp1)}
+.project-page h2,.project-page h3,.project-page .plan-group>header{font:var(--f-section);color:var(--fg2)}
+.project-page :is(.plan-add,.part-back){background:none;box-shadow:none;font:var(--f-small);color:var(--fg3)}
+.project-page :is(.plan-add,.part-back):hover{color:var(--fg);background:var(--hover)}
+.plan-group[aria-label="Purpose"] .plan-row,.part-purpose .plan-row{border:0}
+.plan-group[aria-label="Purpose"] .plan-line{padding:0}
+.part-card{position:relative;min-height:60px;gap:var(--sp1);padding:var(--sp2) var(--sp3);box-shadow:none}
+.part-card strong{color:var(--fg)}
+.part-card>span:last-child{margin:0}
+.plan-decisions .plan-line{padding:var(--sp1) 0}
+.plan-decisions .plan-line strong{font:var(--f-text)}
+.part-heading{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2) var(--sp3);margin-bottom:var(--sp1)}
+.part-heading h1{font:var(--f-question);margin:0}
+.part-back{border-radius:var(--r1);padding:var(--sp1)}
+.part-heading .plan-views{border:0;margin:0 0 0 auto;gap:var(--sp1)}
+.plan-views button{font:var(--f-small);border-radius:var(--r1);padding:var(--sp1) var(--sp2);color:var(--fg3)}
+.plan-views [aria-pressed=true]{background:var(--sel);box-shadow:none}
+.part-purpose .plan-line{padding:0;font:var(--f-small);color:var(--fg2)}
+.part-purpose{margin-bottom:var(--sp4)}
+.plan-flow{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:var(--sp4);align-items:stretch}
+.plan-flow>div{position:relative;min-width:0}
+.plan-flow>div:has(+div):after{content:'→';font:var(--f-small);color:var(--fg3);position:absolute;left:100%;width:var(--sp4);text-align:center;top:var(--sp4)}
+.plan-flow .plan-row{height:auto;background:transparent;border-bottom:none;padding:0}
+.plan-flow .plan-line{min-height:42px;background:var(--sel);border-radius:var(--r1);padding:var(--sp2) var(--sp3)}
+.plan-flow .plan-row p{font:var(--f-small);color:var(--fg2);padding:var(--sp1)}
+.plan-flow>.plan-add{grid-column:1/-1}
+.part-heading~section[aria-label="States"],.part-heading~section[aria-label="Looks"]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:var(--sp3)}
+.part-heading~section>.plan-add{justify-self:start;grid-column:1/-1}
+.part-heading~section[aria-label="Decisions"] .plan-line{padding-left:0}
+.part-heading~section:not(.registry) .plan-row p{color:var(--fg2)}
+.package-browser{margin-top:var(--sp4);grid-template-columns:minmax(138px,23%) minmax(0,1fr);gap:var(--sp5)}
+.package-browser nav{padding-right:var(--sp3)}
+.package-browser nav .plan-line strong{font:var(--f-label)}
+.package-browser nav .plan-line{border-radius:var(--r1)}
+.package-detail .plan-row{border:0}
+.package-detail .plan-line{padding:0}
+.package-detail .plan-line strong,.package-result-title{font:var(--f-question);color:var(--fg)}
+.plan-fields{margin:var(--sp3) 0}
+.plan-fields dt{margin:var(--sp3) 0 var(--sp1)}
+.plan-fields dd,.package-detail .plan-row p{font:var(--f-text);color:var(--fg)}
+.package-picture{max-width:none}
+.package-picture img{border:0}
+.package-compare:has(.package-picture){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.package-result-title{margin:0 0 var(--sp3)}
+.project-page article:has(.plan-editor){max-width:760px}
+.project-page .plan-editor{background:none;border:0;padding:0;margin:0}
+.plan-editor h2{font:var(--f-question);color:var(--fg);margin-bottom:var(--sp4)}
+.editor-field{margin:var(--sp3) 0}
+.editor-field h3{margin:0 0 var(--sp1)}
+.plan-editor :is(input,textarea){background:var(--raised);border:0;border-bottom:1px solid var(--line2);border-radius:var(--r1);padding:var(--sp2);font:var(--f-text);color:var(--fg)}
+.plan-editor textarea{display:block;min-height:var(--ctl-l);field-sizing:content;resize:vertical}
+.plan-editor input.edit-name{font:var(--f-question)}
+.registry{margin-top:var(--sp5);border-top:1px solid var(--line);padding-top:var(--sp2)}
+.registry .registry-path{box-shadow:none;padding:0;color:var(--fg)}
+.registry .registry-source pre{border-radius:var(--r1);padding:var(--sp3)}
+.registry .plan-status{color:var(--asks)}
+.registry .plan-actions:empty{display:none}
+.result-pane{flex:1;min-height:0;overflow:auto;padding:var(--sp5)}
+.result-pane>header{display:flex;align-items:center;gap:var(--sp3)}
+.result-pane h1{font:var(--f-question)}
+:is(.project-page,.picture-panel,.scratch-pad) button:is(.key,.btn):disabled{display:none}
+@container(max-width:620px){.package-browser{grid-template-columns:1fr;gap:var(--sp3)}.part-heading .plan-views{margin-left:0}}
+@container(max-width:380px){.package-compare:has(.package-picture){grid-template-columns:1fr}}
+
+/* Boards 03 and 07 keep the terminal's writing line within thumb's reach.
+   The full Composer unfolds when the person opens its choices or dictates. */
+.project-composer{container:workspace-composer/inline-size}
+.project-composer .key:disabled{display:none}
+@container workspace-composer (min-width:660px){
+  .project-composer .capture.raised .cap:has(.cap-to){grid-template-columns:minmax(100px,1fr) auto;padding:var(--sp1) var(--sp2);border-radius:var(--r3)}
+  .project-composer .capture.raised .cap:has(.cap-to) textarea{grid-column:1;font:var(--f-label);align-self:center;padding:var(--sp2);max-height:6em}
+  .project-composer .capture.raised .cap:has(.cap-to) .cap-row{grid-column:2;grid-row:1}
+}

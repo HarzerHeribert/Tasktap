@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   type Layout, background, beside, close, empty, geometry, move, normalize, open, paneOf, panes, ratioAt, reconcile, resize, select,
-  selectedPane, PROJECT, withProject, split, tabs, textSize, toggleFocus,
+  selectedPane, drawNeighbor, fitDraw, openDraw, placeDrawTerminals, DRAW, PROJECT, withProject, split, tabs, textSize, toggleFocus,
 } from './layout.ts';
 
 /** Ids in order, so a test can name the panes and splits it makes. */
@@ -221,4 +221,36 @@ test('a posted picture joins a narrow terminal without changing the visible tab 
   const widened = beside(folded, [{ ...picture, tab: false }], undefined, true);
   assert.equal(panes(widened).length, 2);
   assert.equal(selectedPane(widened)?.active, 'term');
+});
+
+test('Draw shares a window, keeps its moved location and folds to a narrow tab', () => {
+  const l=withProject(open(empty(),'shell'),true);
+  const wide=openDraw(l,'shell',false);
+  assert.deepEqual(shape(wide),['x',50,'project,shell',DRAW]);
+  const narrow=openDraw(l,'shell',true);
+  assert.deepEqual(shape(narrow),'project,shell,draw');
+  const moved=move(wide,DRAW,paneOf(wide,'shell')!.id);
+  assert.deepEqual(shape(openDraw(moved,'shell',false)),shape(moved));
+  assert.deepEqual(shape(close(wide,DRAW)),shape(l));
+  const solo=openDraw(withProject(empty(),true),undefined,false);
+  const arrived=placeDrawTerminals(solo,['worker'],false);
+  assert.equal(selectedPane(arrived)?.active,DRAW);
+  assert.deepEqual(shape(arrived),['x',50,'worker','project,draw']);
+  assert.equal(selectedPane(placeDrawTerminals(solo,['worker'],true))?.active,DRAW);
+});
+
+test('moving a pad changes its source terminal, resizing keeps the active tab', () => {
+  const id=ids(), terminals=new Set(['left','right']);
+  let l=open(empty(),'left',undefined,id);
+  l=split(l,l.selected!,'x','right',false,id);
+  l=openDraw(l,'right',false,id);
+  assert.equal(drawNeighbor(l,'right',terminals),'right');
+  l=move(l,DRAW,paneOf(l,'left')!.id,{edge:'left'},id);
+  assert.equal(drawNeighbor(l,'right',terminals),'left');
+  l=fitDraw(l,'left',true);
+  assert.equal(paneOf(l,DRAW)?.active,DRAW);
+  assert.equal(paneOf(l,DRAW)?.id,paneOf(l,'left')?.id);
+  l=fitDraw(l,'left',false);
+  assert.ok(paneOf(l,DRAW)?.id!==paneOf(l,'left')?.id);
+  assert.equal(paneOf(l,'left')?.active,'left');
 });

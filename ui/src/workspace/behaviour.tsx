@@ -2,6 +2,7 @@
 import './behaviour.css';
 import type { BehaviourSettings, BriefSentence } from '../../../core/proto/protocol.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { I } from '../ui.tsx';
 import { Choice, Row, Switch } from './form.tsx';
 import { call, fail } from './model.ts';
 
@@ -54,11 +55,11 @@ export function BehaviourPane() {
         <Switch name={s.text} on={s.enabled} set={enabled => edit(i, { enabled })} />
         <textarea class="text" rows={2} aria-label={`Start sentence ${i + 1}`} value={s.text}
           onChange={e => { const text = e.currentTarget.value.trim(); if (text) edit(i, { text }); else e.currentTarget.value = s.text; }} />
-        <button type="button" class="btn" aria-label={`Remove start sentence ${i + 1}`} onClick={() => save({ sentences: settings.sentences.filter((_, n) => n !== i) })}>Remove</button>
+        <button type="button" class="ib remove-sentence" aria-label={`Remove start sentence ${i + 1}`} onClick={() => save({ sentences: settings.sentences.filter((_, n) => n !== i) })}><I n="x"/></button>
       </div>)}
       {adding && <input class="text" autoFocus aria-label="New start sentence" value={draft} onInput={e => write(e.currentTarget.value)}
         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); append(); } }} />}
-      <button type="button" class="btn" disabled={adding && !draft.trim()} onClick={() => adding ? append() : add(true)}>{adding ? 'Save sentence' : 'Add a sentence'}</button>
+      {(!adding || draft.trim()) && <button type="button" class="btn" onClick={() => adding ? append() : add(true)}>{adding ? 'Save sentence' : 'Add a sentence'}</button>}
     </Row>
   </>;
 }

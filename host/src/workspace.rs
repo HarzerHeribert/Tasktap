@@ -30,18 +30,25 @@ pub fn label_of(project: &str) -> String {
 // “The workspace”: a detached Project tab has its own frame and window identity.
 // Folder IDs are UUIDs, so a plan window cannot collide with a whole project.
 fn window_key(project: &str, tab: Option<&str>) -> String {
-    if tab == Some("project") {
-        format!("plan-{project}")
-    } else {
-        project.to_owned()
+    match tab {
+        Some("project") => format!("plan-{project}"),
+        Some("draw") => format!("draw-{project}"),
+        _ => project.to_owned(),
     }
 }
 
 fn project_query(key: &str) -> String {
     match key.strip_prefix("plan-") {
         Some(project) => format!("project={project}&tab=project"),
-        None => format!("project={key}"),
+        None => match key.strip_prefix("draw-") {
+            Some(project) => format!("project={project}&tab=draw"),
+            None => format!("project={key}"),
+        },
     }
+}
+
+fn detached_tab(label: &str) -> bool {
+    label.starts_with("ws-plan-") || label.starts_with("ws-draw-")
 }
 
 /// Whether `label` is the main window or a workspace's own.
@@ -201,7 +208,7 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
     };
     let frame = frame_of(label).filter(|f| on_screen(app, f));
     let (to, asks, here, there) = (app.clone(), app.clone(), label.to_owned(), label.to_owned());
-    let plan = label.starts_with("ws-plan-");
+    let plan = detached_tab(label);
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(path.into()))
         // What a preview's frame is held to (frames.rs): it goes to this machine's own addresses and nowhere else,
         // it opens no window, and the top frame stays on the app's own pages.
@@ -380,7 +387,7 @@ fn out() -> Vec<String> {
 /// The main window's page hears which workspaces are out, and which came back (`back`: it shows it).
 fn tell_out(app: &AppHandle, back: Option<&str>) {
     let state = json!({"do": "windows", "out": out(), "back": back});
-    for label in app.webview_windows().keys().filter(|l| is_window(l) && !l.starts_with("ws-plan-")) {
+    for label in app.webview_windows().keys().filter(|l| is_window(l) && !detached_tab(l)) {
         let _ = app.emit_to(label.as_str(), "ui", &state);
     }
 }
@@ -390,7 +397,7 @@ fn tell_out(app: &AppHandle, back: Option<&str>) {
 fn put_back(app: &AppHandle, project: &str) {
     with(|st| st.settings.windows.retain(|w| w.project != project));
     tell_out(app, Some(project));
-    if project.starts_with("plan-") {
+    if project.starts_with("plan-") || project.starts_with("draw-") {
         return;
     }
     if let Some(window) = app.get_webview_window(LABEL) {
@@ -437,7 +444,7 @@ pub fn ready(app: &AppHandle, label: &str, by: &str) {
         return;
     }
     let passive = notch::NOTCH.lock().unwrap().passive;
-    if label.starts_with("ws-plan-") {
+    if detached_tab(label) {
         // “The workspace”: showing the second screen preserves the terminal's keyboard.
         // The ordinary show operation can make a window key even without a set_focus call.
         #[cfg(target_os = "macos")]
@@ -700,6 +707,10 @@ mod tests {
         assert!(is_window(&label_of(&key)));
         assert_eq!(project_query(&key), "project=p1&tab=project");
         assert_eq!(project_query("p1"), "project=p1");
+        let draw = window_key("p1", Some("draw"));
+        assert_eq!(project_query(&draw), "project=p1&tab=draw");
+        assert!(detached_tab(&label_of(&draw)));
+        assert_ne!(key, draw);
     }
 
     #[test]

@@ -66,7 +66,7 @@ async function main() {
     const live = process.env.TASKTAP_TEST_OLLAMA;
     if (live) await core.rpc('own_model.set',{address:live,model:process.env.TASKTAP_TEST_MODEL,key:null});
     await button('Reconcile').click();
-    assert.ok(await page.evaluate(() => window.__ws.choose('Helper')));
+    await page.getByRole('menuitemradio',{name:'Helper',exact:true}).click();
     const proposal=page.locator('.plan-proposal');
     await proposal.waitFor({timeout:120000});
     assert.match(await proposal.innerText(), live ? /24|twenty.four/i : /The core shows a 24-hour clock/);

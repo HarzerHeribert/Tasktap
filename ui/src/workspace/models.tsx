@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { HelperJobs, ModelChoices, ModelSettings } from '../../../core/proto/protocol.ts';
 import { agentName, call, fail, pref, records, runs } from '../page.ts';
 import { localAgents } from '../model-options.ts';
-import { Row, Choice, Switch } from './form.tsx';
+import { Row, Choice, Switch, MenuChip } from './form.tsx';
 import { OwnRow, SignIn } from './consent.tsx';
 
 const jobs: [keyof HelperJobs, string][] = [
@@ -42,9 +42,7 @@ export function ModelsPane() {
   }
   function selectModel(label: string, value: string, change: (model: string) => void) {
     const names = [...new Set([value, ...models])].filter(Boolean);
-    return <select aria-label={label} class="text" value={value} onChange={e => change(e.currentTarget.value)}>
-      {names.map(name => <option key={name}>{name}</option>)}
-    </select>;
+    return <MenuChip name={label} value={value} options={names.map(name=>({value:name,label:name}))} choose={change} />;
   }
   const providers: [string, string][] = [];
   if (chat?.state === 'signed_in') providers.push(['chatgpt', 'ChatGPT']);

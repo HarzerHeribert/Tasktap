@@ -54,7 +54,7 @@ function Result({ t }: { t: Thought }) {
   const changes = pending(t) ? t : null;
   const s = settling.get(t.id);
   const busy = s?.step === 'stopping' || s?.step === 'settling';
-  const open = () => t.session_id && peek(t.session_id);
+  const open = () => packageRun?.result ? void call('host.show',{surface:'workspace',at:'report:'+t.id}).then(fold,fail) : t.session_id && peek(t.session_id);
   const main = changes && next(changes);
   const discard = () => ask('discard');
   const keep = () => (!main?.keep ? discard() : running(changes!) ? ask('keep') : void settle(changes!, true));
@@ -132,12 +132,12 @@ export function Home() {
       <div class="rows notch-needs">
         {questions.map(q => <button class="row" key={q.id} onClick={() => {
           ui.question = q.id; ui.view = 'answer'; ui.capturing = false; redraw();
-        }}><b>{questionProject(q) ? projectName(questionProject(q)) : 'Project question'}</b><span>{q.prompt}</span></button>)}
+        }}><Seat s="asks" agent={records.sessions.get(q.session_id ?? '')?.agent}/><b>{questionProject(q) ? projectName(questionProject(q)) : 'Project question'}</b><span>{q.prompt}</span><em>Answer</em></button>)}
         {plans.map(({project,row}) => <button class="row" key={project + row.key} onClick={() =>
           void call('host.show', { surface:'workspace', at:'review:' + project + '/' + row.key }).then(fold,fail)}>
-          <b>{projectName(project)}</b><span>{row.title}</span></button>)}
+          <Seat s="asks" agent={row.agent ?? undefined}/><b>{projectName(project)}</b><span>{row.title}</span><em>{row.kind==='picture'?'Look':row.kind==='question'?'Answer':'Read'}</em></button>)}
         {results.filter(t => t.id !== shown?.id).map(t => <button class="row" key={t.id} onClick={() => choose(t.id)}>
-          <b>{projectName(projectOfResult(t))}</b><span>{title(t)}</span></button>)}
+          <Seat agent={t.agent} s="ready"/><b>{projectName(projectOfResult(t))}</b><span>{title(t)}</span><em>Result</em></button>)}
       </div>
       {waiting !== undefined && waiting > 0 && <p class="ctx">{plural(waiting,'agent waiting on you','agents waiting on you')}</p>}
       {working.length > 0 && <div class="rows">{working.slice(0,4).map(t => <Row key={t.id} t={t} />)}</div>}

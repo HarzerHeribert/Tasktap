@@ -155,7 +155,8 @@ async function record() {
     await page.locator('.cap-agent').first().click();
     await page.locator('button[data-agent="' + agent + '"][data-model]').first().click();
     await button('Draw').click();
-    await page.getByLabel('Part', { exact: true }).selectOption('part/project-surface');
+    await button('Part').click();
+    await page.getByRole('menuitemradio',{name:'Project surface',exact:true}).click();
     const pad = page.getByLabel('Scratch pad');
     const projectPoint = (x,y) => pad.evaluate((el, xy) => {
       const p = new DOMPoint(...xy).matrixTransform(el.getScreenCTM());
@@ -179,7 +180,7 @@ async function record() {
     await shot('scratch');
     await button('Ask for a draw-back').click();
     const panel = page.locator('.picture-panel').first();
-    await button('Agree on this picture', panel).waitFor({ timeout:agentTimeout });
+    await panel.locator('.picture-image img').waitFor({timeout:agentTimeout});
     await panel.waitFor({ timeout: agentTimeout });
     const points = panel.locator('[data-point]');
     try {
@@ -220,7 +221,8 @@ async function record() {
     await page.getByLabel('Pieces to reuse').fill('The agreed Project surface drawing.');
     await button('Save').click();
     await button('Mark ready').click();
-    await page.getByLabel('Build agent').selectOption(agent + '/local');
+    await button('Build agent').click();
+    await page.getByRole('menuitemradio',{name:new RegExp((agent==='claude'?'Claude Code':'Codex')+' on ')}).click();
     await shot('package');
     await button('Build').click();
     const report = page.getByRole('region', {name:'Package result'});

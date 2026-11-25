@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { type Local, local, model, watch } from '../speech/local.ts';
 import { call, fail, loadTerms, open, serves, pref, redraw, terms } from './model.ts';
-import { Row } from './form.tsx';
+import { MenuChip, Row } from './form.tsx';
 
 import { type Act, Frame } from './sheets.tsx';
 import { HERE, KEYS_KEPT, mac } from '../system.ts';
@@ -83,13 +83,10 @@ export function OwnFields({ then }: { then?: () => void }) {
   const models = own.models?.length ? (own.models.includes(own.model) || !own.model ? own.models : [own.model, ...own.models]) : null;
   return (
     <div class="own" role="group" aria-label="Local model">
-      <label for="own-address">Address</label>
-      <input id="own-address" class="text" spellcheck={false} autocomplete="off" maxLength={200} placeholder="https://" value={own.address} onInput={type('address')} onKeyDown={enter} />
-      <label for="own-model">Model</label>
-      {models ? <select id="own-model" class="text" value={own.model} onChange={type('model')}>{models.map((m) => <option value={m}>{m}</option>)}</select>
-        : <input id="own-model" class="text" spellcheck={false} autocomplete="off" maxLength={200} value={own.model} onInput={type('model')} onKeyDown={enter} />}
-      <label for="own-key">Key</label>
-      <input id="own-key" class="text" type="password" autocomplete="off" spellcheck={false} maxLength={512} placeholder={keyed ? '••••••••' : 'Optional'} value={own.key} onInput={type('key')} onKeyDown={enter} />
+      <input id="own-address" class="text" aria-label="Address" spellcheck={false} autocomplete="off" maxLength={200} placeholder="Server address" value={own.address} onInput={type('address')} onKeyDown={enter} />
+      {models ? <MenuChip name="Model" value={own.model} options={models.map(m=>({value:m,label:m}))} choose={m=>{own.model=m;redraw();}} />
+        : <input id="own-model" class="text" aria-label="Model" placeholder="Model name" spellcheck={false} autocomplete="off" maxLength={200} value={own.model} onInput={type('model')} onKeyDown={enter} />}
+      <input id="own-key" class="text" aria-label="Key" type="password" autocomplete="off" spellcheck={false} maxLength={512} placeholder={keyed ? '••••••••' : 'Server key (optional)'} value={own.key} onInput={type('key')} onKeyDown={enter} />
       {own.err && <p class="warn" role="alert">{own.err}</p>}
       <div class="rank-f">
         <button type="button" class="btn" onClick={() => setUp(then)}>Use</button>

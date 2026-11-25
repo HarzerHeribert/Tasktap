@@ -14,3 +14,8 @@
   resize: none;
 }
 .behaviour-words { display: block; margin-top: var(--sp1); }
+.behaviour-sentence .remove-sentence{opacity:0}
+.behaviour-sentence:is(:hover,:focus-within) .remove-sentence{opacity:1}
+.set .behaviour-sentence .text{background:var(--raised);border-color:transparent;font:var(--f-small)}
+.set .behaviour-sentence .text:focus{background:var(--fill)}
+.behaviour-sentence:has([aria-checked=false]) .text{color:var(--fg3)}

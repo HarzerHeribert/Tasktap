@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProjectSettings as Options } from '../../../core/proto/protocol.ts';
 import { call, records } from '../page.ts';
-import { Row, Switch } from './form.tsx';
+import { Row, Switch, MenuChip } from './form.tsx';
 import { ui } from './model.ts';
 
 function OptionsFor({ project }: { project: string }) {
@@ -40,6 +40,6 @@ export function ProjectSettings() {
   const [choice, choose] = useState(ui.view);
   const id = projects.some((p) => p.id === choice) ? choice : projects[0]?.id;
   if (!id) return null;
-  return <><h3>Project plan</h3><Row name="Project"><select aria-label="Project" value={id} onChange={(e) => choose(e.currentTarget.value)}>
-    {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Row><OptionsFor key={id} project={id} /></>;
+  return <><h3>Project plan</h3><Row name="Project"><MenuChip name="Project" value={id}
+    options={projects.map(p=>({value:p.id,label:p.name}))} choose={choose}/></Row><OptionsFor key={id} project={id} /></>;
 }

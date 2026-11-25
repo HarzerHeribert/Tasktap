@@ -17,7 +17,7 @@ import { Finish, showWelcome } from './welcome.tsx';
 import { older, past } from './past.ts';
 import {
   agentName, call, details, endedSays, fail, focusSession, open, openQuestions, page, projectName, projects, records, redraw, resultOf, show,
-  title, ui, unheard, why, showTerminals, reviewNeed,
+  title, ui, unheard, why, openPad, showTerminals, reviewNeed,
 } from './model.ts';
 
 /** The rows Home draws, from the records: one pass. */
@@ -46,10 +46,10 @@ function NeedRow({ project, agent, text, action, choose, thought }: {
 }
 
 function ReturnedNeed({ thought, expanded, choose }: { thought: Thought; expanded: boolean; choose: () => void }) {
-  const { line } = usePackageReturn(thought);
+  const { run, line } = usePackageReturn(thought);
   return expanded ? <Row t={thought} kind="res" card summary={line ?? undefined} /> :
     <NeedRow thought={thought.id} project={projectName(projectOfResult(thought))} agent={thought.agent}
-      text={line || title(thought)} action="Result" choose={choose} />;
+      text={line || title(thought)} action="Result" choose={run?.result ? () => open({kind:'review',thought:thought.id,report:true}) : choose} />;
 }
 
 /** A question: open, in full with its answers; or a row that opens it, the question where a thought's row has its
@@ -295,7 +295,7 @@ export function Home() {
           </section>
           <Finish />
         </div></div>
-        <Capture raised weights asks={ui.sheet?.kind !== 'capture'} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => showWelcome('voice')} />
+        <Capture draw={openPad} raised weights asks={ui.sheet?.kind !== 'capture'} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => showWelcome('voice')} />
       </div>
     </div><Peek />
   </div>;

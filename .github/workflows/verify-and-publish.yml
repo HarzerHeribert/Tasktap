@@ -149,8 +149,12 @@ jobs:
         run: node scripts/project-registry-check.cjs
       - name: Build a package and inspect its returned picture
         run: node scripts/packages-check.cjs
-      - name: Pictures beside a working terminal and the draw-back agreement
-        run: node scripts/project-picture-check.cjs
+      - name: Part faces, labelled scratches and draw-back agreement in both engines
+        run: |
+          node scripts/project-picture-check.cjs
+          node scripts/project-picture-check.cjs --webkit
+          node scripts/surface-shots.cjs "$RUNNER_TEMP/pages/part-faces" --faces
+          node scripts/surface-shots.cjs "$RUNNER_TEMP/pages/part-faces-webkit" --faces --webkit
       - name: Home and the notch show needs across projects
         run: node scripts/home-shots.cjs "$RUNNER_TEMP/pages/home"
       - name: Closing a terminal asks only when something runs

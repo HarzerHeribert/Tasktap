@@ -190,7 +190,7 @@ pub(crate) fn take(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
                 .iter()
                 .find(|x| x.id == args.proposal)
                 .ok_or_else(|| Error::new(Code::Gone, "The proposal is gone."))?;
-            p.take(proposal)
+            p.take(proposal, args.view)
         },
         revision,
     )
@@ -270,6 +270,7 @@ pub(crate) fn draw(cx: &mut Cx, args: DrawPicture) -> Option<Control> {
             let name = format!("scratch-{}.svg", args.drawing.uuid());
             let file = format!("{DIR}/scratch/{hash}/{name}");
             let picture = PlanPicture {
+                view: None,
                 file,
                 sentence: args.sentence.trim().into(),
             };

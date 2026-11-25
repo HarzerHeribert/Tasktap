@@ -29,7 +29,7 @@ export function checkPictures(page: PlanPage, first: boolean) {
   if (!serves('helper.picture') || !checksCaptions()) return;
   const project = page.project_id;
   generation.set(project, page.rev);
-  for (const { at, picture, proposal } of entries(page)) {
+  for (const { at, picture } of entries(page)) {
     if (!/\.(svg|html?|png|jpe?g|webp)$/i.test(picture.file)) continue;
     const key = identity(project, at, picture);
     void (async () => {
@@ -48,7 +48,7 @@ export function checkPictures(page: PlanPage, first: boolean) {
       const compare = async () => {
         const cached = JSON.parse(localStorage.getItem(receipt) ?? 'null');
         if (cached?.stamp === event.stamp && cached.sentence === event.sentence) event.mark = cached.mark;
-        else if (proposal || !first || previous || cached) {
+        else if (!first) {
           const answer = await call('helper.picture', { project_id: project, at, picture });
           if (answer?.at === at) event.mark = answer.text;
           localStorage.setItem(receipt, JSON.stringify(event));

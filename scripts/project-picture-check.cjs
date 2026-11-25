@@ -125,24 +125,21 @@ function drawAgent(nested) {
   const at = /Draw back the scratch at .+? on (part\/[\w-]+)\./.exec(prompt)?.[1];
   const source = /^Original scratch file: (.+)$/m.exec(prompt)?.[1];
   if (!at || !source) throw Error('The drawing request is missing its part or scratch.');
-  const job = { scratch: JSON.parse(source), file: 'draw-back.svg', at, caption: 'The purpose occupies the violet box.' };
-  if (job.scratch) {
-    const scratch = fs.readFileSync(job.scratch, 'utf8');
-    const ink = /<g stroke="([^"]+)"/.exec(scratch)[1];
-    const pts = [
-      { kind: 'Misread', x: 20, y: 30, question: 'What does the violet area show?', answers: ['Purpose', 'Parts'] },
-      { kind: 'Left out', x: 80, y: 60, question: 'Which label belongs here?', answers: [] },
-    ];
-    fs.writeFileSync(
-      job.file,
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">' +
-        (nested ? '<metadata><tasktap-points>' : '<metadata id="tasktap-points">') +
-        JSON.stringify(pts) +
-        (nested ? '</tasktap-points></metadata>' : '</metadata>') + '<rect x="5" y="5" width="190" height="90" rx="5" fill="none" stroke="' +
-        ink +
-        '"/><g fill="none" stroke="'+ink+'"><rect x="15" y="14" width="170" height="17" rx="2"/></g><g fill="none" stroke="#7fd3a0"><rect x="15" y="41" width="48" height="25" rx="2"/><rect x="76" y="41" width="48" height="25" rx="2"/><rect x="137" y="41" width="48" height="25" rx="2"/></g><rect x="15" y="74" width="93" height="11" rx="2" fill="none" stroke="#f08db4"/></svg>',
-    );
-  }
+  const job = { scratch: JSON.parse(source), file: 'draw-back.svg', at, caption: 'Clear reviews go to Build. Marked reviews return to Draw.' };
+  const original = fs.readFileSync(job.scratch, 'utf8');
+  if (!['All clear','Has marks'].every(label => original.includes('>' + label + '</text>'))) throw Error('Expected both branch labels');
+  const pts = [
+    {kind:'Misread', x:43, y:35, question:'What does violet stand for?', answers:['Review','Decision']},
+    {kind:'Left out', x:69, y:55, question:'Where do marked reviews return?', answers:[]},
+  ];
+  const metadata = nested ? '<metadata><tasktap-points>' + JSON.stringify(pts) + '</tasktap-points></metadata>' :
+    '<metadata id="tasktap-points">' + JSON.stringify(pts) + '</metadata>';
+  fs.writeFileSync(job.file, '<svg xmlns="http://www.w3.org/2000/svg" data-kind="Decision tree" data-view="Flow" viewBox="0 0 640 330">' +
+    metadata + '<g stroke-width="3" stroke-linejoin="round" fill="none"><path stroke="#bb9af7" d="M320 22l92 54-92 54-92-54z"/>' +
+    '<path stroke="#7fd3a0" d="M283 109L148 218m0-16v16l17-3"/><path stroke="#f08db4" d="M357 109l135 109m-17-3l17 3v-16"/>' +
+    '<rect stroke="#7fd3a0" x="65" y="229" width="166" height="61" rx="9"/><rect stroke="#f08db4" x="409" y="229" width="166" height="61" rx="9"/></g>' +
+    '<g font-family="system-ui" text-anchor="middle" font-size="23" fill="#eee"><text x="320" y="84">Review</text><text x="148" y="268">Build</text><text x="492" y="268">Draw again</text>' +
+    '<text x="143" y="157" fill="#7fd3a0">All clear</text><text x="497" y="157" fill="#f08db4">Has marks</text></g></svg>');
   const tasktap = process.argv[process.argv.indexOf('--hook') + 1];
   const args = ['project', 'show', job.file, '--at', at, '--says', job.caption];
   if (nested) {
@@ -499,7 +496,7 @@ async function main() {
     await page.evaluate(() => {
       __speech.cap.agent = 'unselected-agent';
     });
-    await page.getByRole('button', { name: 'Draw', exact: true }).click();
+    await page.locator('.cap-draw:visible').last().click();
     await page.getByRole('button',{name:'Part',exact:true}).click();
     await page.getByRole('menuitemradio',{name:'Core',exact:true}).click();
     const pad = page.getByLabel('Scratch pad'),
@@ -512,30 +509,59 @@ async function main() {
       for(const p of coords.slice(1)) await page.mouse.move(...p,{steps:3});
       await page.mouse.up();
     };
-    await stroke('violet',[[48,65],[301,59],[576,62],[573,137],[51,141],[48,65]]);
-    await stroke('green',[[51,180],[203,178],[201,254],[54,258],[51,180]]);
-    await stroke('green',[[244,181],[394,178],[391,252],[248,255],[244,181]]);
-    await stroke('green',[[432,177],[578,181],[574,254],[436,254],[432,177]]);
-    await stroke('pink',[[55,302],[259,299],[259,345],[58,348],[55,302]]);
-    await page.getByLabel('Name the green component').fill('Parts');
-    await page.getByLabel('Name the pink component').fill('Open questions');
-    await page.getByLabel('What the sketch shows').fill('The violet area contains the purpose.');
+    const coordinates = (x,y) => pad.evaluate((el,[x,y]) => {
+      const p = new DOMPoint(x,y).matrixTransform(el.getScreenCTM()); return [p.x,p.y];
+    },[x,y]);
+    const label = async (text,x,y) => {
+      await page.mouse.dblclick(...await coordinates(x,y));
+      await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Drawing label');
+      await page.keyboard.type(text); await page.keyboard.press('Enter');
+    };
+    await stroke('violet',[[321,41],[405,98],[322,151],[239,97],[321,41]]);
+    await stroke('violet',[[307,85],[313,77],[330,76],[336,84],[332,94],[321,101],[321,111]]);
+    await stroke('violet',[[320,121],[321,122]]);
+    await stroke('green',[[267,126],[227,161],[181,199],[138,233],[144,213],[138,233],[161,230]]);
+    await label('All clear',107,166);
+    await stroke('green',[[83,251],[205,249],[208,307],[81,310],[83,251]]);
+    await stroke('green',[[115,277],[135,293],[174,261]]);
+    await stroke('pink',[[375,124],[409,153],[451,186],[501,231],[479,226],[501,231],[497,210]]);
+    await label('Has marks',464,165);
+    await stroke('pink',[[438,250],[562,252],[560,307],[436,305],[438,250]]);
+    await stroke('pink',[[533,288],[532,272],[479,270],[493,260],[479,270],[492,281]]);
+    await page.getByRole('button',{name:'Add text'}).click();
+    await page.getByLabel('Drawing label').fill('Temporary');
+    await page.getByLabel('Drawing label').press('Enter');
+    const tempLabel=pad.locator('text').filter({hasText:'Temporary'});
+    const center=await tempLabel.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return [r.x+r.width/2, r.y+r.height/2];
+    });
+    await page.mouse.move(...center); await page.mouse.down();
+    await page.mouse.move(center[0]+40,center[1]+20,{steps:4}); await page.mouse.up();
+    await page.waitForFunction(()=>Number(document.querySelector('text[data-label="2"]')?.getAttribute('x'))>275);
+    await page.getByRole('button',{name:'Remove label'}).click();
+    assert.equal(await tempLabel.count(),0);
+    await page.getByLabel('Name the green colour').fill('Ready to build');
+    await page.getByLabel('Name the pink colour').fill('Needs another drawing');
+    await page.getByLabel('What the sketch shows').fill('A review branches to build or draw again.');
     await page.waitForFunction(()=>document.querySelector('.scratch-ink path'));
     const diskPad = path.join(dir,'.tasktap/project/scratch/pad.json');
-    for(let i=0;i<100 && (!fs.existsSync(diskPad) || JSON.parse(fs.readFileSync(diskPad)).caption !== 'The violet area contains the purpose.');i++) await delay(50);
+    for(let i=0;i<100 && (!fs.existsSync(diskPad) || JSON.parse(fs.readFileSync(diskPad)).caption !== 'A review branches to build or draw again.');i++) await delay(50);
     const ink = JSON.parse(fs.readFileSync(diskPad));
     assert.equal(ink.part,'part/core');
     assert.ok(ink.strokes[0].points.length>1);
     assert.equal(await page.locator('.side [data-id=draw]').count(),0);
     const drawPane = await pad.locator('xpath=ancestor::section[@data-pane]').getAttribute('data-pane');
     await shot(page, 'draw');
+    await shot(page, 'draw-tree-after');
+    assert.deepEqual(ink.labels.map(l => l.text), ['All clear','Has marks']);
     // Closing and returning is a disk round trip. The unfinished scratch has
     // no proposal and the terminal stays usable with the pad open beside it.
     await page.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
     // The closing renderer sent its penultimate write before it disappeared.
     // The reopened pad must also recover the edit made while that write ran.
     await page.evaluate(({id,ink}) => {
-      const writing = JSON.stringify([ink.drawing,ink.part,ink.caption,ink.names,ink.colors,ink.strokes.map(s=>[s.color,s.points])]);
+      const writing = JSON.stringify([ink.drawing,ink.part,ink.caption,ink.names,ink.colors,ink.strokes.map(s=>[s.color,s.points]),ink.labels.map(l=>[l.color,l.x,l.y,l.text])]);
       const draft = {...ink,caption:'Recovered caption',version:ink.version-1};
       localStorage.setItem('tasktap.unsaved-pad.'+id,JSON.stringify({draft,writing}));
     },{id,ink});
@@ -562,12 +588,12 @@ async function main() {
     assert.equal(await detached.getByLabel('What the sketch shows').inputValue(),ink.caption);
     assert.equal(await detached.locator('.side,.xterm,.sheet').count(),0);
     // Fold back immediately after an edit. A native close may race the deferred write.
-    await detached.getByLabel('Name the green component').fill('Project parts');
+    await detached.getByLabel('Name the green colour').fill('Build path');
     await detached.evaluate(()=>__ws.command('close-tab'));
     await detached.waitForFunction(()=>__fake.windows.some(w=>w.do==='close'));
     await detached.close();
     await page.evaluate(id=>__fake.emit({do:'windows',out:[],back:'draw-'+id}),id);
-    await page.waitForFunction(()=>document.querySelector('[aria-label="Name the green component"]')?.value==='Project parts');
+    await page.waitForFunction(()=>document.querySelector('[aria-label="Name the green colour"]')?.value==='Build path');
     assert.ok(await termCaret.evaluate(el=>document.activeElement===el),'return kept the terminal keyboard');
     // The Composer choice can be changed while Draw stays open.
     await page.evaluate(()=>{__speech.cap.agent='fixture';});
@@ -579,18 +605,43 @@ async function main() {
     assert.equal(sent.session_id,undefined,JSON.stringify(sent));
     assert.equal(sent.agent,'fixture');
     const prompt=sent.text;
-    assert.match(prompt, /first numbered point ask what the violet component means/);
+    assert.match(prompt, /first numbered point ask what the violet colour stands for/);
     const schema = /<metadata id="tasktap-points">(\[.*?\])<\/metadata>/.exec(prompt);
     const example = JSON.parse(schema[1])[0];
     assert.equal(example.kind, 'Misread');
-    assert.match(example.question, /violet component/);
+    assert.match(example.question, /violet colour stand for/);
     assert.match(prompt, /new file in the root of your working copy/);
     assert.match(prompt, /tasktap project show <your-new-file.svg>/);
     const sketch = /scratch at (\S+) on/.exec(prompt)[1];
-    assert.match(fs.readFileSync(path.join(dir, sketch), 'utf8'), /Unnamed violet component/);
+    assert.match(fs.readFileSync(path.join(dir, sketch), 'utf8'), /Unnamed violet colour/);
+    if (process.argv.includes('--ollama-tree')) {
+      const endpoint = (process.env.TASKTAP_TEST_OLLAMA || 'http://127.0.0.1:11434/v1').replace(/\/$/,'');
+      const svg = fs.readFileSync(path.join(dir,sketch),'utf8');
+      const response = await fetch(endpoint+'/chat/completions', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({model:'qwen3-coder:30b',temperature:0,stream:false,messages:[
+          {role:'system',content:'Your transport here is HTTP. The scratch file is supplied inline. Return your clean SVG directly in the answer in place of posting the file.'},
+          {role:'user',content:prompt+'\n'+svg}]}),
+      }).catch(error => { console.log('Local tree check unavailable at '+endpoint+': '+error.cause?.message); return null; });
+      if (response) {
+        assert.ok(response.ok, 'Ollama returned HTTP ' + response.status);
+        const answer=(await response.json()).choices[0].message.content.match(/<svg\b[\s\S]*?<\/svg>/)?.[0];
+        assert.ok(answer,'The local model returned an SVG');
+        const tree=await page.evaluate(source=>{
+          const xml=new DOMParser().parseFromString(source,'image/svg+xml');
+          return {kind:xml.documentElement.getAttribute('data-kind'), view:xml.documentElement.getAttribute('data-view'),
+            labels:[...xml.querySelectorAll('text')].map(t=>t.textContent), edges:xml.querySelectorAll('path,line,polyline').length};
+        },answer);
+        assert.match(tree.kind,/tree/i); assert.match(tree.view,/flow/i);
+        assert.ok(tree.edges>=2 && ['All clear','Has marks'].every(l=>tree.labels.includes(l)));
+        const dest=process.argv.indexOf('--pictures');
+        if(dest>=0) fs.writeFileSync(path.join(process.argv[dest+1],'ollama-tree.svg'),answer);
+        console.log('Ollama qwen3-coder:30b returned a decision tree with both conditions.');
+      }
+    }
     const panel = page
       .locator('.picture-panel figure.rendered')
-      .filter({ has: page.locator('figcaption', { hasText: 'The purpose occupies the violet box.' }) })
+      .filter({ has: page.locator('figcaption', { hasText: 'Clear reviews go to Build. Marked reviews return to Draw.' }) })
       .first();
     await panel.waitFor();
     assert.equal(await panel.locator('xpath=ancestor::section[@data-pane]').getAttribute('data-pane'),requestedPane);
@@ -599,22 +650,28 @@ async function main() {
     const bounds = await panel.locator('.picture-image img').boundingBox();
     assert.ok(bounds.width > 160 && bounds.height > 60, 'the viewBox-only drawing has room beside the terminal');
     await page.locator('.scratch-head').getByRole('button', {name:'New sketch'}).waitFor();
+    await panel.getByText('Decision tree',{exact:true}).waitFor();
+    assert.equal(await panel.locator('.picture-pin').count(),2);
     await shot(page, 'picture-points');
-    await panel.getByRole('button', { name: 'Purpose', exact: true }).click();
+    await shot(page, 'draw-tree-back-after');
+    await panel.getByRole('button', { name: 'Review', exact: true }).click();
     const firstPoint = panel.locator('[data-point="0"]');
-    await firstPoint.locator('output').getByText('Purpose', {exact:true}).waitFor();
+    await firstPoint.locator('output').getByText('Review', {exact:true}).waitFor();
     await firstPoint.getByRole('button', {name:'Change answer'}).click();
-    await firstPoint.getByRole('button', {name:'Parts', exact:true}).click();
-    await firstPoint.locator('output').getByText('Parts', {exact:true}).waitFor();
+    await firstPoint.getByRole('button', {name:'Decision', exact:true}).click();
+    await firstPoint.locator('output').getByText('Decision', {exact:true}).waitFor();
     await firstPoint.getByRole('button', {name:'Change answer'}).click();
-    await firstPoint.getByRole('button', {name:'Purpose', exact:true}).click();
-    await firstPoint.locator('output').getByText('Purpose', {exact:true}).waitFor();
-    await panel.getByLabel('Which label belongs here?').fill('Project purpose');
+    await firstPoint.getByRole('button', {name:'Review', exact:true}).click();
+    await firstPoint.locator('output').getByText('Review', {exact:true}).waitFor();
+    await panel.getByLabel('Where do marked reviews return?').fill('Draw again');
     await panel.getByRole('button', { name: 'Settle point' }).click();
     await page.locator('.scratch-head').getByRole('button', { name: 'Your scratch' }).click();
-    await page.locator('.sketch-caption').getByText('The violet area contains the purpose.').waitFor();
+    await page.locator('.sketch-caption').getByText('A review branches to build or draw again.').waitFor();
     await page.locator('.scratch-head').getByRole('button', { name: 'Drawn back' }).click();
-    await panel.getByRole('button', { name: 'Agree on this picture' }).click();
+    await panel.getByRole('button', {name:'Agree in Flow on Core'}).waitFor();
+    await panel.getByRole('button', {name:'Drawing view'}).click();
+    await page.getByRole('menuitemradio',{name:'States',exact:true}).click();
+    await panel.getByRole('button', {name:'Agree in States on Core'}).click();
     await panel.getByText('Agreed', { exact: true }).waitFor();
     assert.equal(await panel.locator('[data-point] input').count(), 0);
     assert.equal(await panel.getByRole('button', {name:'Change answer'}).count(), 2);
@@ -623,7 +680,12 @@ async function main() {
     await page.evaluate(() => __ws.command('project-tab'));
     await page.locator('[data-part="part/core"]').click();
     const row = page.locator('[data-element="part/core"]');
-    await page.locator('.project-page').locator('[data-format="svg"]').filter({ hasText: 'The purpose occupies the violet box.' }).waitFor();
+    await page.locator('.project-page .part-face[data-view="states"] img').waitFor();
+    assert.match(fs.readFileSync(path.join(dir,'.tasktap/project/parts.md'),'utf8'),/States picture: .*draw-back.svg/);
+    await page.getByRole('button',{name:'States',exact:true}).click();
+    await page.getByRole('region',{name:'States',exact:true}).locator('figure[data-picture$="draw-back.svg"] img').waitFor();
+    await page.getByRole('button',{name:'Flow',exact:true}).click();
+    assert.equal(await page.getByRole('region',{name:'Flow',exact:true}).locator('figure[data-picture$="draw-back.svg"]').count(),0);
     fs.appendFileSync(path.join(dir, agreed), '\n<!-- revised -->');
     await row.getByText('Agreement changed').waitFor();
     await row.locator('.plan-line').click();
@@ -667,10 +729,20 @@ async function main() {
     await page.evaluate(t=>{__ws.focusSession(t);__speech.cap.agent='fixture';},terminal);
     await page.locator('.project-composer .cap-draw').click();
     await page.getByRole('button',{name:'New sketch'}).click();
-    await stroke('blue',[[20,20],[230,100]]);
-    await page.getByLabel('What the sketch shows').fill('Choose a part for the blue timer.');
+    for (const [x, word] of [[45,'Sketch'],[256,'Review'],[465,'Build']]) {
+      await stroke('blue',[[x,148],[x+128,146],[x+130,211],[x,214],[x,148]]);
+      await label(word,x+25,187);
+      if(x<400) await stroke('green',[[x+142,179],[x+194,178],[x+184,170],[x+194,178],[x+184,187]]);
+    }
+    await page.getByLabel('Name the blue colour').fill('Steps');
+    await page.getByLabel('Name the green colour').fill('Next step');
+    await page.getByLabel('What the sketch shows').fill('The sketch moves through review to build.');
+    await page.getByRole('tab',{name:'Draw',exact:true}).click();
+    await page.evaluate(()=>__ws.command('focus'));
+    await shot(page,'draw-flow-after');
+    await page.evaluate(()=>__ws.command('focus'));
     await page.getByRole('button',{name:'Ask for a draw-back'}).click();
-    await page.waitForFunction(()=>__fake.sent?.text.includes('blue timer'));
+    await page.waitForFunction(()=>__fake.sent?.text.includes('through review'));
     const follow=core.calls.filter(c=>c.name==='thought.capture').at(-1).args;
     assert.equal(follow.session_id,records.sessions.find(s=>s.terminal_id===terminal).id);
     assert.equal(follow.agent,undefined);

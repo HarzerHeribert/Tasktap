@@ -53,7 +53,7 @@ function switchProject(id:string){
   void call('host.show',{surface:'workspace',at:'project:'+id}).catch(fail);
 }
 
-export type DrawIntent = Pick<typeof cap, 'draft' | 'current' | 'agent' | 'local' | 'weight'>;
+export type DrawIntent = Pick<typeof cap, 'draft' | 'current' | 'agent' | 'local' | 'weight'> & { face?: { part: string; brief?: string } };
 
 // “The picture panel”: Draw on the notch opens the pad in the window. Carry
 // the sentence and the agent chosen in this Composer, including on first open.
@@ -476,7 +476,7 @@ export function Capture({ raised = false, asks = false, weights = false, ...hook
               <span><I n="mic" /></span><Key k={keyName(talkKey())} />
             </button>
             {/* The dashboard and project line reveal their key when a thought is ready. */}
-            <button type="submit" class={`key${raised ? ' lg' : ''}`} disabled={!has} data-empty={core.in && !has && !busy || undefined} aria-busy={busy || undefined}>
+            <button type="submit" class={`key${raised ? ' lg' : ''}`} disabled={!has} data-empty={!has && !busy || undefined} aria-busy={busy || undefined}>
               {busy ? <Mark s="working" label="" /> : <i class="key-ret">{!pref('return_sends') && spell('⌘↩').replace('↩', '')}<I n="ret" /></i>}
               <span class="capture-action">{does}</span>
             </button>

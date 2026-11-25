@@ -257,12 +257,20 @@ fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
         field("Key").ok_or_else(|| read_err(format!("missing Key for {name}")))?
     };
     let mut pictures = vec![];
-    for entry in many("Picture") {
+    for (key, entry) in &meta {
+        let view = match *key {
+            "Picture" => None,
+            "Flow picture" => Some(DrawingView::Flow),
+            "States picture" => Some(DrawingView::States),
+            "Looks picture" => Some(DrawingView::Looks),
+            _ => continue,
+        };
         let (file, sentence) = entry
             .split_once(" | ")
             .ok_or_else(|| read_err("a picture needs a file and a sentence"))?;
         picture_fields(file, sentence)?;
         pictures.push(PlanPicture {
+            view,
             file: file.into(),
             sentence: sentence.into(),
         });
@@ -426,7 +434,13 @@ pub(super) fn render(e: &PlanElement) -> String {
         _ => {}
     }
     for p in &e.pictures {
-        meta("Picture", &format!("{} | {}", p.file, p.sentence));
+        let field = match p.view {
+            Some(DrawingView::Flow) => "Flow picture",
+            Some(DrawingView::States) => "States picture",
+            Some(DrawingView::Looks) => "Looks picture",
+            None => "Picture",
+        };
+        meta(field, &format!("{} | {}", p.file, p.sentence));
     }
     if let Package { package, .. } = &e.body {
         writeln!(out, "\n## Outcome\n\n{}", e.text).unwrap();

@@ -15,12 +15,22 @@ const root = path.resolve(__dirname, '..');
 const id = '01930000-0000-7000-8000-000000000011';
 const size = { width: 1200, height: 760 };
 const dest = process.argv[2];
+const currentBuild = !process.env.TASKTAP_SURFACE_DIST;
 assert.ok(dest, 'Choose a folder for the screen pictures');
 
 function worker() {
   if (process.argv.at(-1).startsWith('print:')) return console.log(process.argv.at(-1).slice(6));
   const cli = process.argv[process.argv.indexOf('--hook') + 1];
   const send = (args, data) => require('node:child_process').execFileSync(cli, args, { input: JSON.stringify(data) });
+  const prompt = process.argv.at(-1);
+  if (prompt.includes('Draw the part part/project-surface')) {
+    const fs = require('node:fs');
+    fs.writeFileSync('drawing-request.txt',prompt);
+    fs.writeFileSync('project-face.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 150" data-kind="Screen" data-view="Looks"><rect x="2" y="2" width="296" height="146" rx="9" fill="#19191c" stroke="#53535c" stroke-width="2"/><g font-family="system-ui" fill="#f1f1f4"><text x="18" y="30" font-size="17">Project</text><text x="18" y="59" font-size="12" fill="#bcbcc5">Purpose</text><path d="M18 69h225" stroke="#aaa1c7" stroke-width="4"/><rect x="18" y="88" width="123" height="40" rx="5" fill="#29282e"/><rect x="152" y="88" width="128" height="40" rx="5" fill="#29282e"/><text x="29" y="113" font-size="15">Parts</text><text x="164" y="113" font-size="15">Decisions</text></g></svg>');
+    require('node:child_process').execFileSync(cli, ['project','show','project-face.svg','--at','part/project-surface','--says','Purpose leads into parts and decisions.']);
+    process.stdin.resume();
+    return;
+  }
   const event = (kind, more = {}) => send(['hook', 'fixture'], { id: kind, kind, ...more });
   event('ready');
   event('turn_started');
@@ -93,7 +103,7 @@ async function main() {
       [
         'look/drawing',
         'Drawing colours',
-        'Each component keeps its colour through the draw-back.',
+        'Each named colour keeps its meaning through the draw-back.',
         { kind: 'look', at: part, tokens: null },
       ],
       [
@@ -109,19 +119,20 @@ async function main() {
         edit: { kind: 'write', after: null, element: { key, name, text, body, pictures: [] } },
       });
     await core.rpc('registry.map', { project_id: id, code: { kind: 'file', path: 'surface.ts' }, at: part });
-    const element = (await read()).items.find((i) => i.element.key === part).element;
-    element.pictures = [
-      {
-        file: '.tasktap/project/scratch/agreement.svg',
-        sentence: 'The agent draws, the person points and the worker checks the result.',
-      },
-    ];
-    await core.rpc('plan.change', {
-      project_id: id,
-      if_rev: (await read()).rev,
-      edit: { kind: 'write', after: null, element },
-    });
-    await core.rpc('plan.agree', { project_id: id, if_rev: (await read()).rev, at: part });
+    for (const [key, labels, sentence] of [
+      ['core',['Plan','Service','Window'],'The service reads the plan and updates the window.'],
+      ['speech',['Capture','Transcribe','Send'],'A recording becomes words for the agent.'],
+    ]) {
+      const file = '.tasktap/project/scratch/'+key+'-flow.svg';
+      const nodes = labels.map((label,i) => '<rect x="'+(6+96*i)+'" y="28" width="76" height="39" rx="6" fill="#222126" stroke="#91889e"/><text x="'+
+        (44+96*i)+'" y="52" text-anchor="middle" font-family="system-ui" font-size="13" fill="#eee">'+label+'</text>').join('');
+      fs.writeFileSync(path.join(folder,file),'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 282 96">'+nodes+
+        '<path d="M83 48h16l-5-4m5 4-5 4m85-4h16l-5-4m5 4-5 4" fill="none" stroke="#eab676" stroke-width="2"/></svg>');
+      const page=await read();
+      const at='part/'+key;
+      const rev=await core.rpc('plan.change',{project_id:id,if_rev:page.rev,edit:{kind:'picture',at,picture:{file,sentence,view:'flow'}}});
+      await core.rpc('plan.agree',{project_id:id,at,if_rev:rev.rev});
+    }
     await core.rpc('thought.capture', {
       id: '01930000-0000-7000-8000-000000000114',
       source: 'typed',
@@ -136,9 +147,60 @@ async function main() {
     await page.locator('[data-workspace="' + id + '"] .name').click();
     await page.locator('[data-part="' + part + '"]').waitFor();
     const scroller = page.locator('.project-page');
+    const card = page.locator('.part-card').filter({has:page.locator('[data-part="'+part+'"]')});
+    if (currentBuild) {
+      assert.equal(await card.locator('.face-art').count(),0);
+      await btn('Draw',card).click();
+      await page.waitForFunction(()=>document.querySelector('.scratch-head [aria-label="Part"]')?.textContent.includes('Project surface'));
+      await btn('Close Draw').click();
+      await page.getByRole('tab',{name:'Project',exact:true}).click();
+      await page.locator('[data-part="'+part+'"]').click();
+      await page.getByRole('button',{name:'Ask for a drawing',exact:true}).waitFor();
+      await shot('part-empty-face-after');
+      assert.equal(fs.existsSync(path.join(folder,'drawing-request.txt')),false);
+      await page.evaluate(()=>{__speech.cap.agent='fixture';__speech.cap.current=null;});
+      await btn('Ask for a drawing',scroller).click();
+      const pad = page.getByRole('tabpanel',{name:'Draw',exact:true});
+      await btn('Agree in Looks on Project surface',pad).click();
+      await pad.getByText('Agreed',{exact:true}).waitFor();
+      const prompt = fs.readFileSync(path.join(folder,'drawing-request.txt'),'utf8');
+      for (const term of ["a project's purpose",'Draw back','Waiting','The terminal keeps the keyboard','surface.ts'])
+        assert.ok(prompt.includes(term),term);
+      await btn('Close Draw').click();
+      await page.getByRole('tab',{name:'Project',exact:true}).click();
+      if (await btn('‹ Project',scroller).count()) await btn('‹ Project',scroller).click();
+    }
+    const element = (await read()).items.find((i) => i.element.key === part).element;
+    element.pictures = [...element.pictures,
+      {
+        file: '.tasktap/project/scratch/agreement.svg',
+        sentence: 'The agent draws, the person points and the worker checks the result.',
+      },
+    ];
+    await core.rpc('plan.change', {
+      project_id: id,
+      if_rev: (await read()).rev,
+      edit: { kind: 'write', after: null, element },
+    });
+    await core.rpc('plan.agree', { project_id: id, if_rev: (await read()).rev, at: part });
+    if (currentBuild) {
+      await card.locator('.part-face[data-view="looks"] img').evaluate(i=>i.decode());
+      assert.equal(await card.locator('.part-face').count(),1);
+      await scroller.evaluate(el => el.scrollTo(0,0));
+      await page.getByRole('tab',{name:'Project',exact:true}).click();
+      await page.evaluate(()=>__ws.command('focus'));
+      await shot('project-faces-after');
+    }
     await captureEnd(page, dest, 'project', scroller.locator('button:visible').last());
     await shot('project');
     await page.locator('[data-part="' + part + '"]').click();
+    if (currentBuild) {
+      await scroller.locator('.part-face[data-view="flow"] img').evaluate(i=>i.decode());
+      assert.equal(await scroller.locator('.part-face').count(),2);
+      await shot('part-face-after');
+      if (process.argv.includes('--faces')) return;
+      await page.evaluate(()=>__ws.command('focus'));
+    }
     for (const name of ['Flow', 'States', 'Looks', 'Decisions', 'Packages']) {
       await btn(name).click();
       if (name === 'Flow') {
@@ -180,7 +242,7 @@ async function main() {
       agent: 'fixture',
       attempt: '01930000-0000-7000-8000-000000000113',
     });
-    await page.waitForFunction(() => [...__ws.records.thoughts.values()].some((t) => t.status === 'done'));
+    await page.waitForFunction(() => [...__ws.records.results.values()].length > 0);
     await page.getByRole('tab', { name: 'Project', exact: true }).click();
     if (await page.locator('[data-part="' + part + '"]').count()) await page.locator('[data-part="' + part + '"]').click();
     await btn('Packages').click();

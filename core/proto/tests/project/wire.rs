@@ -46,6 +46,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     let part = "part/project-surface";
     let picture = PlanPicture {
+        view: None,
         file: ".tasktap/project/scratch/agreement.svg".into(),
         sentence: "The agent draws, the person points and both work from the agreed picture."
             .into(),
@@ -219,6 +220,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         seen,
     );
     let review = ReviewProposal {
+        view: None,
         project_id: project,
         proposal: id(15),
         if_rev: rev(9),

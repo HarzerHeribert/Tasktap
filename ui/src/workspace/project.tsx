@@ -9,7 +9,8 @@ import { Glyph } from '../ui.tsx';
 import { Ask } from '../question.tsx';
 import { EditPackageFields, PackageBriefFields } from './packages.tsx';
 import { Pictures } from './picture.tsx';
-import { parentOf, Part } from './part.tsx';
+import { parentOf, PartFace } from './part-face.tsx';
+import { Part } from './part.tsx';
 import { editKey, newKey, planFor, write } from './plan-reader.ts';
 import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
 import './project.css';
@@ -187,8 +188,15 @@ export function ProjectPage({ project }: { project: string }) {
     </> : <>
       <Group name="Purpose">{of('purpose').map(e=>row(e))}{!of('purpose').length && add({ kind: 'purpose' })}{proposals('purpose').map(proposal)}</Group>
       <Group name="Parts" count={of('part').length} action={add({ kind: 'part' })}><div class="plan-parts">
-        {of('part').map((e) => <button type="button" key={e.key} data-part={e.key} class={'part-card' + (reader.changing.has(e.key) ? ' changing' : '')} onClick={() => { openPart(e.key); select(''); edit(null); }}>
-          <strong>{e.name}</strong>{ownedBy(registry.entries, page, e.key).some(r => r.ownership.kind === 'changed_outside') && <span class="plan-status">Changed outside Tasktap</span>}{page.items.find((i) => i.element.key === e.key)?.agreement === 'changed' && <span class="plan-status">Agreement changed</span>}<span>{e.text}</span></button>)}{proposals('part').map(proposal)}</div></Group>
+        {of('part').map(e => <div class="part-card" key={e.key}>
+          <PartFace part={e} page={page} card/>
+          <button type="button" class={'part-link' + (reader.changing.has(e.key) ? ' changing' : '')}
+            data-part={e.key} onClick={() => { openPart(e.key); select(''); edit(null); }}>
+            <strong>{e.name}</strong>
+            {ownedBy(registry.entries, page, e.key).some(r => r.ownership.kind === 'changed_outside') && <span class="plan-status">Changed outside Tasktap</span>}
+            {page.items.find(i => i.element.key === e.key)?.agreement === 'changed' && <span class="plan-status">Agreement changed</span>}
+            <span>{e.text}</span>
+          </button></div>)}{proposals('part').map(proposal)}</div></Group>
       <Group name="Look"><Look project={project} page={page} looks={looks} open={() => openLook(true)} row={row}/>{proposals('look').filter(p => p.edit.kind !== 'picture').map(proposal)}</Group>
       <div class="plan-decisions">
       <Group name="Open questions" count={of('question').length} action={add({ kind: 'question', at: 'purpose', answers: [] })}>{of('question').map(e=>row(e))}{proposals('question').map(proposal)}</Group>

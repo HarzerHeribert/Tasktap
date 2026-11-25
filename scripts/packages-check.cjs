@@ -14,6 +14,7 @@ async function main() {
       const records = scene('busy', { changes: true });
       const project = records.ids.projects.cuegrid;
       const thought = records.thoughts.find(t => t.workdir);
+      records.files = { ...records.files, [thought.workdir.path]: thought.workdir.path };
       const pagePlan = structuredClone(plan);
       pagePlan.project_id = project;
       pagePlan.items.find(i => i.element.key === returned.package).element.body.package.state = 'ready';
@@ -55,11 +56,19 @@ async function main() {
         }
         const [text, image] = await Promise.all([report.locator('dl').boundingBox(), visual.boundingBox()]);
         assert.ok(image.x >= text.x + text.width - 1, `The agreed picture is beside the result: ${JSON.stringify({text,image})}`);
-        await report.getByRole('button', { name: 'Keep', exact: true }).waitFor();
         await report.getByRole('button', { name: 'Open', exact: true }).click();
+        await page.waitForFunction(path => window.__fake.opened.some(o => o.target === path && o.reveal), thought.workdir.path);
         await report.getByRole('button', { name: 'Discard', exact: true }).click();
         await report.getByRole('button', { name: 'Discard copy', exact: true }).waitFor();
-        await report.getByRole('button', { name: 'Cancel', exact: true }).click();
+        if (format === 'svg') {
+          await report.getByRole('button', { name: 'Cancel', exact: true }).click();
+          await report.getByRole('button', { name: 'Keep', exact: true }).click();
+          await report.getByRole('button', { name: 'Stop and keep', exact: true }).click();
+        } else {
+          await report.getByRole('button', { name: 'Discard copy', exact: true }).click();
+        }
+        await page.waitForFunction(({ id, expected }) => window.__ws.records.thoughts.get(id)?.workdir?.changes === expected,
+          { id: thought.id, expected: format === 'svg' ? 'kept' : 'discarded' });
       }
       await page.context().close();
     }

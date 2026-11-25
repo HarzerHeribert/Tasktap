@@ -12,7 +12,8 @@ export function selectionBrief(page?: PlanPage, selected?: string[]) {
   const keys = selected ?? selection(page.project_id);
   const parts: string[] = [],
     details: string[] = [];
-  let pins = 0;
+  let pins = 0,
+    connections = 0;
   for (const key of keys) {
     const element = page.items.find((i) => i.element.key === key)?.element;
     if (element) {
@@ -31,8 +32,9 @@ export function selectionBrief(page?: PlanPage, selected?: string[]) {
     }
     const pin = page.board?.find((i) => i.key === key)?.pin;
     if (!pin) continue;
-    pins++;
     const body = pin.body;
+    if (body.kind === 'line') connections++;
+    else pins++;
     const file = '.tasktap/project/board/pins/' + key.slice(4) + '.json';
     details.push(
       [
@@ -53,7 +55,11 @@ export function selectionBrief(page?: PlanPage, selected?: string[]) {
   }
   if (details.length)
     return {
-      label: [...parts, ...(pins ? [pins + (pins === 1 ? ' pin' : ' pins')] : [])].join(' and '),
+      label: [
+        ...parts,
+        ...(pins ? [pins + (pins === 1 ? ' pin' : ' pins')] : []),
+        ...(connections ? [connections + (connections === 1 ? ' connection' : ' connections')] : []),
+      ].join(' and '),
       details: details.join('\n'),
     };
 }

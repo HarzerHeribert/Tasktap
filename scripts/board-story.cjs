@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-async function boardStory(ask, until, part, native, capture) {
+async function boardStory(ask, until, part, native, capture, state) {
   const evalPage = (fn, ...args) => ask('(' + fn.toString() + ')(...' + JSON.stringify(args) + ')');
   const readBox = async (selector) =>
     evalPage((sel) => {
@@ -125,12 +125,19 @@ async function boardStory(ask, until, part, native, capture) {
     await pointer('pointerdown', from.x, from.y);
     await pointer('pointerup', from.x, from.y);
     await until('document.querySelectorAll(".connection-handle").length===4', 5, 'Connection handles');
+    await state?.('board-selected-handles');
+    const count = await ask('document.querySelectorAll("[data-edge]").length');
     const handle = await readBox('.board-thing.note .connection-handle.top');
     await pointer('pointerdown', handle.x, handle.y);
     await pointer('pointermove', (handle.x + to.x) / 2, (handle.y + to.y) / 2);
     await pointer('pointermove', to.x, to.y);
+    await until('!!document.querySelector("[data-connect-target]")', 5, 'Drag reached part');
+    await state?.('board-dragging-connection');
     await pointer('pointerup', to.x, to.y);
-    await until('!!document.querySelector("[data-edge]")', 6, 'Note connected to its part');
+    await until('document.querySelectorAll("[data-edge]").length==='+(count+1)+' && !!document.querySelector(".connection-keys")', 6, 'Note connected to its part');
+    await state?.('board-selected-connection');
+    await evalPage(() => document.querySelector('.project-board').dispatchEvent(
+      new KeyboardEvent('keydown', {key:'Escape',bubbles:true})));
   } else {
     await choose('drawing');
     const gap = await evalPage((part) => {

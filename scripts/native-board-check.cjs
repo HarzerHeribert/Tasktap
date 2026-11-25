@@ -2,8 +2,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
-const { launch, root, screens } = require('./app-driver.cjs');
+const { captureSource, contentOnly } = require('./native-recording.cjs');
+const { launch, root } = require('./app-driver.cjs');
 const { boardStory } = require('./board-story.cjs');
 
 async function main() {
@@ -13,7 +13,7 @@ async function main() {
     isolated: true,
     width: 1280,
     height: 800,
-    active: true,
+    active: !contentOnly,
     prefs: { setup_hidden: true },
   });
   const ask = (expr) => app.ask('workspace', expr, undefined, 6000);
@@ -46,11 +46,9 @@ async function main() {
     await boardStory(ask, until, 'part/tea-picker', true);
     await ask('document.querySelector(".board-task-chip").click()');
     await ask('document.querySelector(".board-fit").click()');
-    const window = screens(app.pid).windows.find((w) => w.width >= 1000 && w.height >= 700);
-    assert.ok(window);
     const file = path.resolve(process.argv[2] || 'output/rebuild/surface/native-board.png');
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    execFileSync('screencapture', ['-x', '-o', '-l', String(window.number), file]);
+    await captureSource(app)(file);
     const positions =
       '[...document.querySelectorAll("[data-board-key]")].map(e=>[e.dataset.boardKey,e.offsetLeft,e.offsetTop])';
     const before = await ask(positions);

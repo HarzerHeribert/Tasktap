@@ -185,6 +185,47 @@ const scenarios = [
     [[0, 1]],
   ],
 ];
+// Package 19's filmed board, after the Tea list was moved and the note joined.
+const teaPlaces = [
+  [0, 155],
+  [532, 180],
+  [550, 345],
+  [0, 550],
+  [550, 550],
+  [180, 0],
+  [0, 345],
+];
+const teaKeys = [
+  'part/tea-picker',
+  'part/tea-list',
+  'part/steep-timer',
+  'part/green-tea-card',
+  'part/tea-card',
+  'purpose',
+  'pin/water',
+];
+const teaPairs = [
+  [1, 0],
+  [0, 4],
+  [0, 2],
+  [1, 2],
+  [3, 4],
+  [1, 0],
+  [6, 2],
+];
+const teaWords = [
+  'The picker chooses from the kept teas.',
+  'The chosen tea is shown on its card.',
+  'The chosen tea is timed.',
+  'Steep times come from the list.',
+  'A green tea card is a tea card.',
+  'reads',
+  '',
+];
+const teaLabels = ['reads', 'shows', 'starts', 'reads time', 'inherits', 'reads', ''];
+const teaKinds = ['leads-to', 'leads-to', 'leads-to', 'refers-to', 'kind-of', 'refers-to', 'joins'];
+const teaArrangement = ['Tea card dependencies', teaPlaces, teaPairs, teaKeys];
+scenarios.push(teaArrangement);
 async function nativeArrangements({ ask, rpc, id, read, until }) {
   const { parts, pk } = require('./connection-story.cjs');
   const assert = require('node:assert/strict'),
@@ -203,9 +244,14 @@ async function nativeArrangements({ ask, rpc, id, read, until }) {
       y: 0,
       part: null,
       pin: {
-        says: '',
-        agent: null,
-        body: { kind: 'line', from: keys[a], to: keys[b], relation: 'leads-to' },
+        says: keys === teaKeys ? teaLabels[i] : '',
+        agent: keys === teaKeys && i < 5 ? 'claude' : null,
+        body: {
+          kind: 'line',
+          from: keys[a],
+          to: keys[b],
+          relation: keys === teaKeys ? teaKinds[i] : 'leads-to',
+        },
       },
     }));
     await rpc('plan.board_edit', {
@@ -220,6 +266,6 @@ async function nativeArrangements({ ask, rpc, id, read, until }) {
     assert.deepEqual(await ask(expression), [], name);
     remove = wires.map((i) => i.key);
   }
-  console.log('Twelve real WKWebView arrangements passed.');
+  console.log(scenarios.length + ' real WKWebView arrangements passed.');
 }
-module.exports = { measure, scenarios, nativeArrangements };
+module.exports = { measure, scenarios, nativeArrangements, teaArrangement, teaWords, teaLabels, teaKinds };

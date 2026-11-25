@@ -178,7 +178,7 @@
 .board-actions {
   position: absolute;
   left: 0;
-  bottom: calc(100% + 7px);
+  bottom: calc(100% + 13px * var(--connection-scale, 1));
   display: flex;
   align-items: center;
   gap: 3px;
@@ -191,7 +191,7 @@
 }
 .board-thing.purpose .board-actions {
   bottom: auto;
-  top: calc(100% + 7px);
+  top: calc(100% + 13px * var(--connection-scale, 1));
 }
 .board-writing,
 .board-feedback input {

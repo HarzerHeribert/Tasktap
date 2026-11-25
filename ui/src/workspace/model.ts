@@ -43,6 +43,7 @@ const lastTerminal = new Map<string, string>();
 export const ui = {
   /** 'home', 'earlier', a project id, or LOOSE. */
   view: ONLY ?? 'home',
+  homeQuestion: '',
   only: ONLY,
   /** The workspaces that are out, each in a window of its own: this page lets them go, and a click on their rows brings
    *  their windows forward. */
@@ -260,7 +261,12 @@ export function show(view: string) {
   // Arriving on Home: the open question has the keyboard if something asks, else the capture line.
   if (view === 'home') page.focus = openQuestions().length ? '.hx .hq.open [data-question]' : '#capture-input';
   if (records.projects.get(view)?.kind === 'folder') localStorage.setItem('tasktap.lastProject', view);
-  if (view === 'home') cap.usual = localStorage.getItem('tasktap.lastProject') ?? undefined;
+  if (view === 'home' && ui.view !== 'home') {
+    cap.usual = localStorage.getItem('tasktap.lastProject') ?? undefined;
+    cap.dest = undefined;
+    cap.current = null;
+    cap.hint = null;
+  }
   ui.view = view;
   if (view !== 'home' && view !== 'earlier') {
     const pane = L.selectedPane(layout(view));
@@ -291,9 +297,10 @@ export function showTerminals(project: string) {
 /** “Home”: open the exact question or proposal in the window that owns the Project tab. */
 export function reviewNeed(project: string, key: string) {
   const at = 'review:' + project + '/' + key;
-  if ((!planWindow && ui.plansOut.has(project)) || ui.out.has(project))
+  if (!planWindow && (ui.plansOut.has(project) || (ui.only !== project && ui.out.has(project))))
     return void call('host.window', { do: 'front', project, ...(ui.plansOut.has(project) ? { tab: 'project' } : {}), at }).catch(fail);
   planFor(project).review = key;
+  if (planWindow) return redraw();
   setLayout(project, L.open(layout(project), L.PROJECT));
   show(project);
 }

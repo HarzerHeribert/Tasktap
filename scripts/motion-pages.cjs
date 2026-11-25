@@ -91,6 +91,20 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     const old = welcome.earlier;
     if (old?.calls.includes(name)) return toCore({ t: 'reply', id, err: { code: 'unknown', message: `no call ${name}` } });
     if (old && name === 'put' && args.c === 'prefs' && old.prefs.includes(args.id)) return toCore({ t: 'reply', id, err: { code: 'invalid', message: `unknown variant \`${args.id}\`` } });
+    // “Home”: the windows share the core's per-project needs and machine-local figures.
+    if (name === 'home.needs') return reply(id, { needs: records.homeNeeds?.[args.project_id] || [], next: null });
+    if (name === 'home.numbers') return reply(id, records.homeNumbers || {
+      usage: [], waiting_agents: new Set((records.questions || []).filter(q => q.state === 'open' && q.session_id).map(q => q.session_id)).size,
+      matched_results: 0, kept_results: 0, discarded_results: 0,
+    });
+    if (name === 'thought.read') {
+      const row = records.thoughts?.find(t => t.id === args.id);
+      if (row && !row.read) {
+        Object.assign(row, { read: true, rev: ++rev });
+        push({ t: 'change', rev, sets: [{ c: 'thoughts', put: [row] }] });
+      }
+      return reply(id, null);
+    }
     if (/^plan\.|^settings\.project$|^helper\.draft$/.test(name)) {
       if (window.__projectFixture) return void window.__projectFixture(name, args).then((v) => reply(id, v),
         (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: String(e) } }));
@@ -624,11 +638,11 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
 }
 
-const CALLS = ['plan.read', 'settings.project', 'settings.behaviour', 'registry.read','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
+const CALLS = ['home.needs', 'home.numbers', 'plan.read', 'settings.project', 'settings.behaviour', 'registry.read','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
 /** What a core of 2.0.0 does not answer, and the preferences it refuses: the core an update keeps using while its
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {
-  calls: ['plan.read', 'settings.project', 'settings.behaviour', 'registry.read','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
+  calls: ['home.needs', 'home.numbers', 'plan.read', 'settings.project', 'settings.behaviour', 'registry.read','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
   prefs: ['show_target', 'agent_weights', 'agent_commands', 'chatgpt', 'own_model'],
 };
 /** Records as a core of 2.0.0 sends them: an agent names no program, no ladder and no failing command. */

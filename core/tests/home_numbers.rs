@@ -136,6 +136,7 @@ fn reports_survive_retries_and_restart_and_expire_at_the_supplied_reset() {
     let got = numbers(&mut s).usage;
     for (agent, plan, value, limit) in [
         ("agy", "gemini-5h", 25., Some(100.)),
+        ("agy", "Last session", 0., None),
         ("codex", "5 hours", 12.5, Some(100.)),
         ("codex", "Weekly", 0., Some(100.)),
         ("codex", "Last session", 37., None),
@@ -150,7 +151,7 @@ fn reports_survive_retries_and_restart_and_expire_at_the_supplied_reset() {
             .unwrap_or_else(|| panic!("missing {agent}/{plan} in {got:?}"));
         assert_eq!((row.used, row.limit), (value, limit));
     }
-    assert_eq!(got.len(), 8);
+    assert_eq!(got.len(), 9);
     s.tick(61_000);
     assert!(!numbers(&mut s).usage.iter().any(|r| r.plan == "5 hours"));
     let dir = s.data;
@@ -167,6 +168,30 @@ fn reports_survive_retries_and_restart_and_expire_at_the_supplied_reset() {
             .iter()
             .any(|r| r.agent == "agy" && r.used == 25.)
     );
+}
+
+#[test]
+fn only_its_own_session_can_report_an_allowance_and_an_older_window_cannot_replace_it() {
+    let mut s = Scene::new("p8scope");
+    let (_, id, mut agent) = s.launch("Which allowance?");
+    let mut row = tasktap_proto::PlanUsage {
+        agent: s.w.model.session(id).agent.clone(),
+        plan: "Weekly".into(),
+        unit: "percent".into(),
+        used: 12.5,
+        limit: Some(100.),
+        resets: tasktap_proto::Time::new(s.now + 200_000),
+    };
+    agent.c.call::<call::SessionUsage>(&row).unwrap().unwrap();
+    row.resets = tasktap_proto::Time::new(s.now + 100_000);
+    row.used = 99.;
+    agent.c.call::<call::SessionUsage>(&row).unwrap().unwrap();
+    row.agent = "another-agent".into();
+    assert!(agent.c.call::<call::SessionUsage>(&row).unwrap().is_err());
+    assert!(s.w.call::<call::SessionUsage>(&row).is_err());
+    let usage = numbers(&mut s).usage;
+    assert_eq!(usage.len(), 1);
+    assert_eq!(usage[0].used, 12.5);
 }
 
 #[test]

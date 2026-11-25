@@ -1,206 +1,121 @@
-// Renders Home after the owner's first trial of the project map (design/ui-directions/NOTES.md §13), from ui/dist in
-// headless Chromium on fixture records (instrument-fixtures.cjs, projects-fixtures.cjs), no host: the first start
-// (the welcome by itself), "Finish setup", a thought placed, a thought asked about at the Composer with the keyboard and without it, the agent control
-// and its list with 2, 6 and 11 agents, the Composer's foot at 720, 1180 and 1800 px, the Start key up close, the
-// notch's capture row, and the chip's "Open another folder…" clicked with a real pointer (in WebKit with --engine
-// webkit, the Mac's engine, where a click there was lost). Each owner's picture has a state of the same name, so the
-// build before this work (--dist) and after it render side by side. The text size is TEXT's; --sizes renders all three.
-// usage: node scripts/home-shots.cjs <outdir> [dpr...] [--only a,b] [--dist <folder>] [--engine webkit] [--sizes]
+// “Home”, board 6: exercise both built pages against the same cross-project records.
+// Usage: node scripts/home-shots.cjs <picture folder> [--engine webkit]
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
-const { serve, open, TEXT } = require('./motion-pages.cjs');
-const { scene, flow } = require('./instrument-fixtures.cjs');
-const { projects } = require('./projects-fixtures.cjs');
+const playwright = require('playwright');
+const { serve, open, scene } = require('./motion-pages.cjs');
+const sample = require('../core/proto/samples/reply-plan.read.json').ok;
 
-const NAMES = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', aider: 'Aider', goose: 'Goose', qwen: 'Qwen Code', crush: 'Crush', cursor: 'Cursor', gemini: 'Gemini CLI', amp: 'Amp', copilot: 'Copilot' };
-/** `n` agents, as the core lists them: the first two as the scene has them, then more, one that answers in its
- *  terminal (Aider: it reports by exiting) and one signed out (Qwen Code), and two at work in the scene's thoughts. */
-function agents(r, n) {
-  const base = r.agents[0];
-  const all = Object.keys(NAMES).slice(0, n).map((id, i) => i < 2 ? r.agents[i] : ({ ...base, id, name: NAMES[id], version: `1.${i}.0`, identity: null,
-    signed_in: id === 'qwen' ? false : true, events: id !== 'aider', questions: id === 'aider' ? 'terminal' : 'core', permissions: id === 'aider' ? 'terminal' : 'core' }));
-  r.agents = all;
-  if (n > 2) for (const t of r.thoughts.filter((x) => x.status === 'working').slice(0, 2)) t.agent = 'opencode';
-  return r;
-}
-/** Placing by a model already answered (No), so the welcome's placing step is done and nothing offers it. */
-const answered = (r, value = null) => ((r.prefs = [...(r.prefs || []).filter((p) => p.id !== 'route_by'), { id: 'route_by', value, rev: 9 }]), r);
-/** Speech on this Mac, as the host says it (`speech_model`): ready, or still to download. */
-const speech = (r, model = 'none') => ((r.speech = { supported: true, model, have: model === 'ready' ? 1.6e9 : 0, of: 1.6e9, error: null }), r);
-/** What the projects step found, as if the person allowed it long ago. */
-const looked = (r) => {
-  const p = projects('settings');
-  return { ...r, cards: p.cards, looks: p.looks.slice(0, 2), offer: { agents: [], places: [] } };
-};
-const wait = (ms) => (page) => page.waitForTimeout(ms);
-const both = (...fs) => async (page) => { for (const f of fs) if (f) await f(page); };
-const type = (text) => async (page) => (await page.focus('#capture-input'), await page.keyboard.type(text));
-const send = (text) => both(type(text), (p) => p.keyboard.press('Enter'));
-const click = (sel) => (page) => page.click(sel);
-const press = (key) => (page) => page.keyboard.press(key);
-const NARROW = { width: 720, height: 540 }, WIDE = { width: 1800, height: 900 };
-/** The window up close, at a key: a picture of the region, at the page's own scale. */
-const near = (sel, pad = 24) => ({ sel, pad });
-
-/** Every state: its records, what is done to the page, the window, and (`clip`) the part of it that is the picture. */
-function shots() {
-  const s = {
-    // ——— 1. The first start: the welcome by itself, in place of Home (scripts/welcome-shots.cjs has its steps) ———
-    'first-start': { records: speech(projects('first-agents')), act: wait(1200) },
-    'first-start-narrow': { records: speech(projects('first-agents')), act: wait(1200), viewport: NARROW },
-    // ——— A step left open: one quiet line under the Composer ———
-    'finish-setup': { records: speech(looked(scene('normal'))), act: wait(400) },
-    'finish-setup-again': { records: (() => {
-      const r = speech(looked(flow(scene('normal'), 'held')));
-      r.prefs = [...r.prefs.filter((p) => p.id !== 'route_by'), { id: 'route_by', value: { agents: [{ agent: 'claude', model: 'haiku', on: true }], terms: 2 }, rev: 9 }];
-      for (const t of r.thoughts) if (t.route) t.route = { ...t.route, by: 'local', fallback: 'the agreement was to what was sent before: placing now asks your agents one after another, and asks you again' };
-      return r;
-    })(), act: wait(400) },
-    'finish-setup-opened': { records: speech(looked(scene('normal'))), act: both(wait(300), click('.finish'), wait(400)) },
-    'settings-about': { records: speech({ ...answered(looked(scene('normal'))), prefs: [{ id: 'setup_hidden', value: true, rev: 9 }, { id: 'route_by', value: null, rev: 9 }] }),
-      act: (p) => p.evaluate(() => ((window.__ws.ui.sheet = { kind: 'settings', at: 'about' }), window.__motion.redraw())) },
-    // ——— 2 and 3. A thought sent: where it went, or its question ———
-    'sent-asked': { records: speech({ ...looked(scene('normal')), asks: { notes: ['', 'matches “export”, “invoices”', ''] } }), act: both(send('make the export faster'), wait(900)) },
-    'sent-asked-key-1': { records: speech({ ...looked(scene('normal')), asks: { notes: ['', 'matches “export”, “invoices”', ''] } }), act: both(send('make the export faster'), wait(900), press('1'), wait(500)) },
-    'sent-asked-typing': { records: speech({ ...looked(scene('normal')), asks: { ms: 900, notes: ['', 'matches “export”, “invoices”', ''] } }),
-      act: both(send('make the export faster'), wait(150), type('1 more thing'), wait(1200)) },
-    'sent-asked-given-back': { records: speech({ ...looked(scene('normal')), asks: { notes: ['', 'matches “export”, “invoices”', ''] } }), act: both(send('make the export faster'), wait(900), press('Escape'), wait(300)) },
-    'sent-asked-arrows': { records: speech({ ...looked(scene('normal')), asks: { notes: ['', 'matches “export”, “invoices”', ''] } }), act: both(send('make the export faster'), wait(900), press('ArrowDown'), press('ArrowDown'), wait(200)) },
-    // A thought placed: where it goes, the brief and the person's words, and Undo for its hold; nothing else under.
-    'sent-placed': { records: speech(answered(looked(flow(scene('normal'), 'held')))), act: wait(300) },
-    // ——— 4. The Composer's foot and the agent control ———
-    'foot-2': { records: agents(answered(looked(scene('normal'))), 2), act: both(type('tidy the export menu'), wait(300)), clip: near('.home .capture') },
-    'foot-6': { records: agents(answered(looked(scene('normal'))), 6), act: both(type('tidy the export menu'), wait(300)), clip: near('.home .capture') },
-    'foot-11': { records: agents(answered(looked(scene('normal'))), 11), act: both(type('tidy the export menu'), wait(300)), clip: near('.home .capture') },
-    'agents-2': { records: agents(answered(looked(scene('normal'))), 2), act: both(type('tidy the export menu'), click('.cap-agent'), wait(300)), clip: near('.home .capture') },
-    'agents-6': { records: agents(answered(looked(scene('normal'))), 6), act: both(type('tidy the export menu'), click('.cap-agent'), wait(300)), clip: near('.home .capture') },
-    'agents-11': { records: agents(answered(looked(scene('normal'))), 11), act: both(type('tidy the export menu'), click('.cap-agent'), wait(300)), clip: near('.home .capture') },
-    'agents-11-find': { records: agents(answered(looked(scene('normal'))), 11), act: both(type('tidy the export menu'), click('.cap-agent'), wait(200), (p) => p.keyboard.type('co'), wait(300)), clip: near('.home .capture') },
-    'agents-picked': { records: agents(answered(looked(scene('normal'))), 6), act: both(type('tidy the export menu'), click('.cap-agent'), wait(200), press('ArrowDown'), press('ArrowDown'), press('Enter'), wait(500)), clip: near('.home .capture') },
-    // ——— 5. The Start key ———
-    'key-empty': { records: answered(looked(scene('normal'))), act: wait(300), clip: near('.home .cap-row .key', 16), dpr: 4 },
-    'key-typed': { records: answered(looked(scene('normal'))), act: both(type('tidy the export menu'), wait(300)), clip: near('.home .cap-row .key', 16), dpr: 4 },
-    'key-later': { records: { ...projects('first-agents'), looks: [{ id: 'x', rev: 1, kind: 'agent', agent: 'claude', folder: null, on: false, state: 'ready', found: 0, looked: null, note: null }] }, act: both(type('tidy the export menu'), wait(300)), clip: near('.home .cap-row .key', 16), dpr: 4 },
-    'home-busy': { records: answered(looked(scene('busy'))), act: wait(400) },
-    // On Windows (the page told so: its keys are Windows' words), the foot and its key up close.
-    'foot-windows': { system: 'windows', records: agents(answered(looked(scene('normal'))), 6), act: both(type('tidy the export menu'), wait(300)), clip: near('.home .capture') },
-    'key-windows': { system: 'windows', records: answered(looked(scene('normal'))), act: both(type('tidy the export menu'), wait(300)), clip: near('.home .cap-row .key', 16), dpr: 4 },
-    // ——— 6. "Open another folder…", clicked ———
-    'folder-list': { records: { ...answered(looked(scene('normal'))), pick: '/Users/example/projects/inkwell' }, act: both(click('#capture-input'), click('#dest-chip'), wait(300)) },
-    'folder-clicked': { records: { ...answered(looked(scene('normal'))), pick: '/Users/example/projects/inkwell' }, act: both(click('#capture-input'), click('#dest-chip'), wait(300), async (p) => {
-      const b = await p.locator('.cap-list button:has-text("Open another folder")').boundingBox();
-      await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-      await p.waitForTimeout(500);
-    }) },
-  };
-  // The foot at three widths of window, and in the notch.
-  for (const [w, h] of [[720, 540], [1180, 760], [1800, 900]]) s[`foot-at-${w}`] = { records: agents(answered(looked(scene('normal'))), 6), act: both(type('tidy the export menu'), wait(300)), viewport: { width: w, height: h }, clip: near('.home .capture') };
-  for (const [w, h] of [[720, 540], [1180, 760], [1800, 900]]) s[`foot-empty-at-${w}`] = { records: agents(answered(looked(scene('normal'))), 6), act: wait(300), viewport: { width: w, height: h }, clip: near('.home .capture') };
-  s['notch-capture'] = { label: 'notch', records: agents(answered(looked(scene('normal'))), 6), act: async (p) => {
-    await p.evaluate(() => window.__fake.emit({ do: 'geometry', width: 104, height: 16, cutout: false, surfaceWidth: 420, surfaceOffset: 0, span: 560, pixel: 1, corner: 10, offset: 0, available: 700, collapsed: false }));
-    await p.evaluate(() => window.__fake.emit({ do: 'capture' }));
-    await p.waitForTimeout(700);
-    await p.keyboard.type('tidy the export menu');
-    await p.waitForTimeout(300);
-  } };
-  s['notch-agents'] = { ...s['notch-capture'], act: both(s['notch-capture'].act, click('.cap-agent'), wait(300)) };
-  // A question opens the notch by itself, without the keyboard: no caps. Clicked into, it has it, and shows them.
-  const asks = async (p) => {
-    await p.evaluate(() => window.__fake.emit({ do: 'geometry', width: 104, height: 16, cutout: false, surfaceWidth: 420, surfaceOffset: 0, span: 560, pixel: 1, corner: 10, offset: 0, available: 700, collapsed: false }));
-    await p.waitForTimeout(900);
-  };
-  // ——— The review's findings (docs/trial-checklist.md R1–R15), each in the state it was found in ———
-  const NOTES = ['', 'matches “export”, “invoices”', ''];
-  const asked = (o = {}) => speech({ ...looked(scene('normal')), asks: { notes: NOTES, ...o } });
-  Object.assign(s, {
-    // R2: letters typed after the question came: all of them in the field, the question in Needs you.
-    'sent-asked-typed-after': { records: asked(), act: both(send('make the export faster'), wait(900), (p) => p.keyboard.type('look at the logs', { delay: 30 }), wait(300)) },
-    // R3: sent from New Task: the question in the sheet only, its keys there.
-    'sheet-asked': { records: asked(), act: both((p) => p.focus('#capture-input'), press('Meta+n'), wait(300), (p) => p.keyboard.type('make the export faster'), press('Enter'), wait(900)) },
-    // R5: Home left for a workspace and back with the question at the Composer.
-    'back-home': { records: asked(), act: both(send('make the export faster'), wait(900),
-      (p) => p.evaluate(() => (window.__ws.show([...window.__ws.records.projects.values()].find((x) => x.open).id), window.__motion.redraw())), wait(300),
-      (p) => p.evaluate(() => (window.__ws.show('home'), window.__motion.redraw())), wait(400)) },
-    // R6: Tab from the field to the agent control, its key beside it.
-    'foot-tab': { records: agents(answered(looked(scene('normal'))), 6), act: both(type('tidy the export menu'), press('Tab'), press('Tab'), wait(200)), clip: near('.home .capture') },
-    // R7: the usual agent signed out: the list opens, signing in a row of it.
-    'agents-signed-out': { records: (() => { const r = agents(answered(looked(scene('normal'))), 6); r.agents[0].signed_in = false; return r; })(), act: both(type('tidy the export menu'), click('.cap-agent'), wait(300)), clip: near('.home .capture') },
-    // R12: a thought placed, its disclosure opened.
-    'sent-placed-open': { records: speech(answered(looked(flow(scene('normal'), 'held')))), act: both(wait(300), click('.home .way-more, .home .way-h + .way-b'), wait(200)) },
-  });
-  // R3: a thought sent from the notch's capture line, asked about there.
-  s['notch-asked'] = { label: 'notch', records: asked(), act: both(s['notch-capture'].act, press('Enter'), wait(900)) };
-  // R8: the foot at the narrow widths where the reason was cut.
-  for (const w of [540, 600, 660]) s[`foot-at-${w}`] = { records: agents(answered(looked(scene('normal'))), 6), act: both(type('tidy the export menu'), wait(300)), viewport: { width: w, height: 600 }, clip: near('.home .capture') };
-  // Home at four windows, the sidebar open and closed (checklist item 36): the column and its place are the window's.
-  const sidebar = (on) => (p) => p.evaluate((on) => ((window.__ws.ui.sidebar = on), window.__motion.redraw()), on);
-  for (const w of [1512, 1728, 2560, 3440])
-    for (const on of [true, false]) {
-      s[`layout-${w}-${on ? 'open' : 'closed'}`] = { records: answered(looked(scene('busy'))), act: both(sidebar(on), wait(400)), viewport: { width: w, height: 900 }, dpr: 1 };
-      s[`layout-quiet-${w}-${on ? 'open' : 'closed'}`] = { records: answered(looked(scene('normal'))), act: both(sidebar(on), wait(400)), viewport: { width: w, height: 900 }, dpr: 1 };
-    }
-  s['notch-question'] = { label: 'notch', records: scene('busy'), act: asks };
-  s['notch-question-held'] = { label: 'notch', records: scene('busy'), act: both(asks, (p) => p.focus('#sheet [data-question] .ans'), wait(200)) };
-  return s;
-}
-
-async function main(out, dprs, only, engine) {
-  const pw = require('playwright');
+async function main() {
+  const out = process.argv[2];
+  if (!out) throw new Error('Choose a folder for the Home pictures.');
+  const engine = process.argv.includes('--engine') ? process.argv[process.argv.indexOf('--engine') + 1] : 'chromium';
   fs.mkdirSync(out, { recursive: true });
-  const dist = process.argv.includes('--dist') ? process.argv[process.argv.indexOf('--dist') + 1] : path.join(__dirname, '../ui/dist');
-  const server = await serve(path.resolve(dist));
-  const browser = await pw[engine].launch({ headless: true });
-  const failures = [];
+  const records = scene('busy'), [first, second] = records.projects;
+  const note = records.thoughts.find(t => t.mode === 'note');
+  const picture = 'The timer drawn back';
+  const proposal = { ...sample.proposals[0], edit: { kind: 'picture', at: 'part/home', picture: {
+    file: 'pictures/timer.svg', sentence: picture,
+  } } };
+  const question = sample.items.find(i => i.element.body.kind === 'question').element;
+  const needs = {
+    [first.id]: [{ key: proposal.id, title: picture, kind: 'picture', agent: 'codex', question: null }],
+    [second.id]: [{ key: question.key, title: question.name, kind: 'question', agent: null, question: null }],
+  };
+  records.homeNeeds = needs;
+  records.homeNumbers = { waiting_agents: 2, matched_results: 0, kept_results: 0, discarded_results: 0, usage: [
+    { agent: 'codex', plan: 'Weekly', used: 0, limit: 100, unit: 'percent', resets: Date.now() + 86400000 },
+    { agent: 'claude', plan: 'Last request', used: 143, limit: null, unit: 'tokens', resets: null },
+  ] };
+  const server = await serve(path.resolve(__dirname, '../ui/dist'));
+  const browser = await playwright[engine].launch();
+  const shot = async (page, name) => {
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({path: path.join(out, name + '-' + engine + '.png'), animations: 'disabled'});
+  };
   try {
-    for (const dpr0 of dprs) {
-      for (const [name, s] of Object.entries(shots())) {
-        if (only && !only.some((o) => name === o || (o.endsWith('*') && name.startsWith(o.slice(0, -1))))) continue;
-        const dpr = s.dpr ?? dpr0;
-        const page = await open(browser, { label: s.label ?? 'workspace', records: structuredClone(s.records), url: server.url, dpr, viewport: s.viewport, system: s.system });
-        if ((s.label ?? 'workspace') === 'workspace')
-          await page.addStyleTag({ content: 'body::after{content:"";position:fixed;z-index:99;left:14px;top:13px;width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:20px 0 #febc2e,40px 0 #28c840;pointer-events:none}' });
-        try {
-          if (s.act) await s.act(page);
-        } catch (e) {
-          failures.push(`${name}: ${String(e.message || e).split('\n')[0]}`);
-        }
-        await page.waitForTimeout(s.settle ?? 400);
-        await page.evaluate(() => document.fonts.ready);
-        const file = `home-${name}-${TEXT}${engine === 'chromium' ? '' : `-${engine}`}@${dpr}x.png`;
-        let clip;
-        if (s.clip) {
-          const b = await page.locator(s.clip.sel).first().boundingBox().catch(() => null);
-          const vp = page.viewportSize();
-          if (b) clip = { x: Math.max(0, b.x - s.clip.pad), y: Math.max(0, b.y - s.clip.pad), width: Math.min(vp.width, b.width + 2 * s.clip.pad), height: Math.min(vp.height - Math.max(0, b.y - s.clip.pad), b.height + 2 * s.clip.pad) };
-        }
-        await page.screenshot({ path: path.join(out, file), ...(clip ? { clip } : {}) });
-        for (const e of page.errors) failures.push(`${name}: the page said ${e}`);
-        await page.context().close();
-        console.log(file);
-      }
+    const projectFixture = (name, args) => {
+      if (name === 'plan.read' && args.since != null) return new Promise(() => {});
+      if (name === 'plan.read') return { ...sample, proposals: [proposal], project_id: args.project_id };
+      if (name === 'settings.project') return { plan_in_git: true, agents_md: true };
+      return null;
+    };
+    const page = await open(browser, { label: 'workspace', url: server.url, records, projectFixture, dpr: 1,
+      init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(second.id) + ')',
+      viewport: { width: 1200, height: 760 } });
+    const home = page.locator('.dashboard');
+    await home.getByText(picture, {exact:true}).waitFor();
+    const qs = records.questions.filter(q => q.state === 'open' && q.source !== 'router');
+    const section = home.getByRole('region', {name:'Needs you', exact:true});
+    const results = await section.locator('[data-thought]').count();
+    assert.ok(results > 0);
+    const expected = qs.length + 2 + results;
+    assert.equal(await section.locator('h3 > i:not(.st)').textContent(), String(expected));
+    for (const q of qs) assert.ok((await section.innerText()).includes(q.prompt));
+    assert.equal(await home.locator('.home-project').count(), records.projects.filter(p => p.open && p.kind === 'folder').length);
+    assert.equal(await home.locator('.home-usage > div').count(), 2);
+    assert.match(await home.locator('.home-usage').innerText(), /0 \/ 100%/);
+    assert.match(await home.locator('.home-usage').innerText(), /143 tokens/);
+    assert.equal(await home.getByRole('button', {name:/Agents waiting on you/}).locator('strong').textContent(), '2');
+    assert.match(await home.locator('.cap-to').innerText(), new RegExp(second.name));
+    await shot(page, 'home');
+    await home.getByRole('region', {name:'Numbers'}).scrollIntoViewIfNeeded();
+    await shot(page, 'home-numbers');
+    await home.getByText(picture, {exact:true}).click();
+    await page.locator('[data-proposal="' + proposal.id + '"]').getByRole('button', {name:'Take'}).waitFor();
+    await page.locator('.row.home').click();
+    await home.getByText(question.name, {exact:true}).click();
+    await page.locator('.project-page').getByText(question.name, {exact:true}).first().waitFor();
+    await page.locator('.row.home').click();
+    assert.match(await home.locator('.cap-to').innerText(), new RegExp(second.name));
+    await page.setViewportSize({ width: 720, height: 550 });
+    const late = home.getByRole('region', {name:'For later'});
+    await late.locator('[data-thought="' + note.id + '"]').getByRole('button', {name:'Send to project…'}).click();
+    await page.getByRole('dialog').getByRole('button', {name:new RegExp(second.name)}).click();
+    await page.waitForFunction(id => window.__fake.updated?.project_id === id, second.id);
+    assert.equal(await page.evaluate(() => window.__fake.updated.id), note.id);
+    await shot(page, 'home-for-later');
+    // A closed destination cannot silently start a task in a removed folder.
+    await page.evaluate(p => window.__fake.push({t:'change', rev:501, sets:[{c:'projects',put:[{...p,open:false,rev:501}]}]}), second);
+    await home.locator('.cap-to').filter({hasText:'For later'}).waitFor();
+    assert.deepEqual(page.errors, []);
+    // Every saved task and folder remains reachable beyond the old display and digit limits.
+    const many = scene('normal'), base = many.thoughts.find(t => t.mode === 'note');
+    for (let i = 0; i < 10; i++) {
+      many.projects.push({...first, id: 'folder-' + i, name: 'Workshop ' + i});
+      many.thoughts.push({...base, id: 'saved-' + i, text: 'Saved task ' + i});
     }
+    const large = await open(browser, {label:'workspace', records:many, url:server.url});
+    const saved = large.getByRole('region', {name:'For later'});
+    assert.equal(await saved.locator('[data-thought]').count(), 11);
+    await saved.locator('[data-thought="saved-9"]').getByRole('button', {name:'Send to project…'}).click();
+    await large.getByRole('dialog').getByRole('button', {name:'Workshop 9'}).click();
+    await large.waitForFunction(() => window.__fake.updated?.project_id === 'folder-9');
+    assert.equal(await large.evaluate(() => window.__fake.updated.id), 'saved-9');
+    assert.deepEqual(large.errors, []);
+    await large.context().close();
+    const notch = await open(browser, {label:'notch', records, url:server.url, dpr:1});
+    await notch.evaluate(() => {
+      window.__fake.emit({do:'geometry', width:185, height:32, cutout:true, compact:false, surfaceWidth:432,
+        surfaceOffset:0, span:560, pixel:1, corner:10, offset:0, available:700, collapsed:false});
+      window.__fake.emit({do:'answer'});
+    });
+    await notch.getByRole('button', {name:'Needs you (' + expected + ')'}).click();
+    const rows = notch.locator('.notch-needs');
+    await rows.getByText(picture, {exact:true}).waitFor();
+    for (const q of qs) assert.ok((await rows.innerText()).includes(q.prompt));
+    assert.ok((await rows.innerText()).includes(question.name));
+    assert.equal(await rows.locator('button').count() + await notch.locator('[data-result]').count(), expected);
+    await shot(notch, 'notch-needs');
+    await notch.waitForFunction(() => window.__fake.calls.includes('thought.read') || !!document.querySelector('[data-result] .status'));
+    await rows.getByText(picture, {exact:true}).click();
+    await notch.waitForFunction(at => window.__fake.shown?.at === at, 'review:' + first.id + '/' + proposal.id);
+    assert.deepEqual(notch.errors, []);
+    console.log(engine + ' passed Home and notch needs, plan review links, usage, saved thoughts and the last project.');
   } finally {
     await browser.close();
     await server.close();
   }
-  for (const f of [...new Set(failures)]) console.log('NOTE  ' + f);
 }
-
-if (require.main === module) {
-  const args = process.argv.slice(2);
-  const flag = (f) => (args.includes(f) ? (args.splice(args.indexOf(f), 1), true) : false);
-  const value = (f) => { const i = args.indexOf(f); return i >= 0 ? args.splice(i, 2)[1] : null; };
-  const sizes = flag('--sizes'), only = value('--only')?.split(','), engine = value('--engine') ?? 'chromium';
-  const di = args.indexOf('--dist'), dist = di >= 0 ? args.splice(di, 2) : [];
-  const [out, ...d] = args;
-  if (!out) (console.error('usage: node scripts/home-shots.cjs <outdir> [dpr...] [--only a,b] [--dist <folder>] [--engine webkit] [--sizes]'), process.exit(2));
-  if (sizes) {
-    const runs = ['small', 'default', 'large'].map((text) => new Promise((done) => {
-      const p = spawn(process.execPath, [__filename, out, ...d, ...(only ? ['--only', only.join(',')] : []), '--engine', engine, ...dist], { env: { ...process.env, TEXT: text }, stdio: 'inherit' });
-      p.on('exit', (code) => done(code));
-    }));
-    Promise.all(runs).then((codes) => (process.exitCode = codes.some(Boolean) ? 1 : 0));
-  } else main(path.resolve(out), d.length ? d.map(Number) : [2], only, engine).catch((e) => (console.error(e), process.exit(1)));
-}
-module.exports = { shots, agents };
+main().catch(e => { console.error(e); process.exitCode = 1; });

@@ -141,16 +141,13 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
             }
             connected = Some(client);
         }
-        let mut connect = || {
-            connected
-                .take()
-                .map_or_else(|| session("hook", Vec::new()), Ok)
-        };
         // “Home”: forward only measured numbers. A missing reading or a core without
         // this call must never change the answer an agent gets from its hook.
         let usage = crate::home::from_hook(agent.id(), &payload);
         if !usage.is_empty()
-            && let Ok(mut client) = connect()
+            && let Ok(mut client) = connected
+                .take()
+                .map_or_else(|| session("hook", Vec::new()), Ok)
         {
             for row in usage {
                 let _ = client.call::<call::SessionUsage>(&row);

@@ -173,7 +173,7 @@ function label() {
   const g = records.glance;
   if (!g) return 'Tasktap';
   const need = needsCount();
-  const parts = [need && `${need} need you`, g.working && `${g.working} working`, g.done && `${g.done} new`, g.failed && `${g.failed} failed`];
+  const parts = [need && `${need} ${need === 1 ? 'needs' : 'need'} you`, g.working && `${g.working} working`, g.done && `${g.done} new`, g.failed && `${g.failed} failed`];
   return 'Tasktap: ' + (parts.filter(Boolean).join(', ') || 'nothing running');
 }
 

@@ -127,6 +127,7 @@ fn transcript(agent: &str, p: &Value) -> Vec<PlanUsage> {
         return vec![];
     };
     let mut rows = vec![];
+    let mut windows = std::collections::HashSet::new();
     for line in tail.lines().rev() {
         let Ok(v) = serde_json::from_str::<Value>(line) else {
             continue;
@@ -158,10 +159,13 @@ fn transcript(agent: &str, p: &Value) -> Vec<PlanUsage> {
                         .and_then(Value::as_u64),
                 ));
             }
-            for row in codex_windows(&e["rate_limits"]) {
-                if !rows.iter().any(|r| r.plan == row.plan) {
-                    rows.push(row);
-                }
+            // A subscription can change mid-session. An older snapshot of the
+            // same allowance must not reintroduce its previous periods (“Home”).
+            let limits = &e["rate_limits"];
+            if limits.is_object()
+                && windows.insert(limits["limit_id"].as_str().unwrap_or("codex").to_owned())
+            {
+                rows.extend(codex_windows(limits));
             }
         }
     }
@@ -178,7 +182,7 @@ pub(crate) fn from_hook(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
             return transcript(agent, &p);
         }
         "agy" => {
-            return p["quota"]
+            let mut rows: Vec<_> = p["quota"]
                 .as_object()
                 .into_iter()
                 .flatten()
@@ -192,6 +196,13 @@ pub(crate) fn from_hook(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
                     percent(agent, name.clone(), (1. - remaining) * 100., resets)
                 })
                 .collect();
+            let context = &p["context_window"];
+            let total = context["total_input_tokens"]
+                .as_u64()
+                .zip(context["total_output_tokens"].as_u64())
+                .and_then(|(i, o)| i.checked_add(o));
+            rows.extend(tokens(agent, "Last session", total));
+            return rows;
         }
         "cursor-agent" if event == "stop" => tokens(
             agent,

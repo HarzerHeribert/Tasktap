@@ -89,6 +89,11 @@ class Provider(BaseHTTPRequestHandler):
             content = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events).encode()
             mime = "text/event-stream"
         self.send_response(200)
+        if agent == "codex":
+            # “Home”: the real CLI gets a measured window through its API response.
+            self.send_header("x-codex-primary-used-percent", "12.5")
+            self.send_header("x-codex-primary-window-minutes", "300")
+            self.send_header("x-codex-primary-reset-at", str(int(time.time()) + 3600))
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(content)))
         self.end_headers()
@@ -131,7 +136,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
                    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", DISABLE_AUTOUPDATER="1",
                    CLAUDE_CONFIG_DIR=str(Path(env["HOME"]) / ".claude"))
         options = ["-p", "--model", "sonnet", "--tools", "Read,Write", "--allowedTools", "Read,Write",
-                   "--no-session-persistence", "--setting-sources", ""]
+                   "--setting-sources", ""]
     else:
         env["CODEX_HOME"] = str(Path(env["HOME"]) / ".codex")
         Path(env["CODEX_HOME"]).mkdir(exist_ok=True)
@@ -144,7 +149,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
         requests.clear()
         args = [binary, *options, *(settings if attached else [])]
         if agent == "codex":
-            args += ["exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "workspace-write"]
+            args += ["exec", "--skip-git-repo-check", "--sandbox", "workspace-write"]
         args += ["--", Path(prompt_file).read_text() if attached else "Review the work"]
         child_env = env.copy()
         if not attached:

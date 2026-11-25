@@ -102,8 +102,7 @@ function Result({ t }: { t: Thought }) {
 export function Home() {
   const [selected, select] = useState('');
   const results = resultNeeds();
-  const top = results.find(t => t.id === selected) ?? results[0]
-    ?? (selected ? records.thoughts.get(selected) : undefined);
+  const top = records.thoughts.get(selected) ?? results[0];
   const first = ui.capturing || !!talk.id || talk.asking;
   const shown = !first ? top : undefined;
   // Mark only the result actually shown. Other projects may have returned while
@@ -129,7 +128,7 @@ export function Home() {
       <div class="rows notch-needs">
         {questions.map(q => <button class="row" key={q.id} onClick={() => {
           ui.question = q.id; ui.view = 'answer'; ui.capturing = false; redraw();
-        }}><b>{projectName(questionProject(q))}</b><span>{q.prompt}</span></button>)}
+        }}><b>{questionProject(q) ? projectName(questionProject(q)) : 'Project question'}</b><span>{q.prompt}</span></button>)}
         {plans.map(({project,row}) => <button class="row" key={project + row.key} onClick={() =>
           void call('host.show', { surface:'workspace', at:'review:' + project + '/' + row.key }).then(fold,fail)}>
           <b>{projectName(project)}</b><span>{row.title}</span></button>)}

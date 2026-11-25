@@ -534,15 +534,18 @@ fn publish_needs(core: &mut Core, id: ProjectId, plan: &Plan) {
             question: None,
         });
     }
-    let entry = core.plans.entries.get_mut(&id).unwrap();
-    if entry.home != needs {
-        entry.home = needs;
-        let _ = crate::effects::write(core, |tx| {
+    if core.plans.entries[&id].home != needs {
+        let updated = crate::effects::write(core, |tx| {
             if let Some(p) = tx.project(id).map_err(crate::effects::stored)? {
                 tx.update_project(&p).map_err(crate::effects::stored)?;
             }
             Ok(())
         });
+        if updated.is_ok() {
+            core.plans.entries.get_mut(&id).unwrap().home = needs;
+        } else {
+            core.plans.signal(id);
+        }
     }
 }
 

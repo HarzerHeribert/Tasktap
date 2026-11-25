@@ -500,6 +500,12 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
     ] {
         let binary =
             std::env::var_os(key).expect("set absolute paths to the two agent executables");
+        s.w.ok::<call::Put>(&tasktap_proto::Put {
+            target: tasktap_proto::PutTarget::Prefs(tasktap_proto::PrefPatch::Agent(Some(
+                agent.into(),
+            ))),
+            if_rev: None,
+        });
         s.w.ok::<call::PlanChange>(&edit(s.project, "Use the original key."));
         let (_, session, _agent) = s.launch("Change the plan");
         let token = s
@@ -565,5 +571,26 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
             "{agent}: {}",
             String::from_utf8_lossy(&result.stderr)
         );
+        // “Home”: the real clients received counted model responses and wrote
+        // their own transcripts under the temporary home.
+        let figures = s.w.ok::<call::HomeNumbers>(&tasktap_proto::Empty {});
+        assert!(
+            figures
+                .usage
+                .iter()
+                .any(|r| r.agent == agent && r.unit == "tokens" && r.used >= 20.),
+            "{agent}: {:?}",
+            figures.usage
+        );
+        if agent == "codex" {
+            assert!(
+                figures.usage.iter().any(|r| r.agent == agent
+                    && r.unit == "percent"
+                    && r.used == 12.5
+                    && r.limit == Some(100.)),
+                "{:?}",
+                figures.usage
+            );
+        }
     }
 }

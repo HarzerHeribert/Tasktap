@@ -224,8 +224,10 @@ function loadLook() {
 function Bar({ project }: { project: string | null }) {
   const p = project ? records.projects.get(project) : undefined;
   const side = ui.sidebar && !ui.narrow && !ui.slide;
+  const overview = ui.view === 'home' && ui.ready && !welcome.on;
+  const newTask = <button type="button" class="newt" title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><Brand />New task</span><Key k="⌘N" /></button>;
   return (
-    <header class={`bar${project || ui.view === 'earlier' ? '' : ' bare'}`} data-tauri-drag-region>
+    <header class={`bar${project || overview || ui.view === 'earlier' ? '' : ' bare'}`} data-tauri-drag-region>
       {/* Room for the window's buttons, and the way back to the sidebar: there while it is away, and on its way. */}
       {!side && <span class="lead">{!mac && <MenuButton run={command} />}{!ui.only && <button type="button" class="ib" title={tip('Show sidebar', '⌃⌘S')} aria-label="Show sidebar" onClick={() => command('sidebar')}><I n="sidebar" /></button>}</span>}
       {project ? (
@@ -237,13 +239,14 @@ function Bar({ project }: { project: string | null }) {
           <button type="button" class="back" title={tip('Back to Home', '⌘[')} onClick={() => show('home')}><I n="chev" /><span>Home</span></button>
           <b class="sub">Earlier</b>
         </span>
-      ) : <span class="crumb" data-tauri-drag-region>{!side && <b>Home</b>}</span>}
+      ) : <span class="crumb" data-tauri-drag-region>{(overview || !side) && <b>Home</b>}</span>}
       {where.place === 'line' && ui.active && <AsksLine />}
+      {overview && <span class="bar-r">{newTask}</span>}
       {project && !planWindow && (
         <span class="bar-r">
           <button type="button" class="ib" title={tip('Split right', '⌘D')} aria-label="Split right" onClick={() => command('split-right')}><I n="splitr" /></button>
           <button type="button" class="ib" title={tip('Split down', '⇧⌘D')} aria-label="Split down" onClick={() => command('split-down')}><I n="splitd" /></button>
-          <button type="button" class="newt" title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><Brand />New task</span><Key k="⌘N" /></button>
+          {newTask}
         </span>
       )}
       {titled && <Caps />}
@@ -389,7 +392,7 @@ function toQuestion(id: string) {
     return redraw();
   }
   show('home');
-  if (q) page.focus = `[data-question="${id}"]`;
+  if (q) { ui.homeQuestion = id; page.focus = `[data-question="${id}"]`; }
   redraw();
 }
 /** Where the host, or the notch through it, sends the window: a session's terminal, a part of Settings, a waiting

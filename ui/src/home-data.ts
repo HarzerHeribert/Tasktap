@@ -65,7 +65,7 @@ export function useHomeData(on = true) {
   };
   const changes = [records.questions, records.sessions, records.thoughts].map(rows => rev(rows.values())).join(',');
   const [reset, setReset] = useState(0);
-  const numbersReady = on && core.in && serves('home.numbers');
+  const numbersReady = ready && serves('home.numbers');
   useEffect(() => {
     if (!numbersReady) return;
     let cancelled = false;

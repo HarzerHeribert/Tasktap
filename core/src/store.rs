@@ -970,7 +970,9 @@ impl<'s> Tx<'s> {
         let data = serde_json::to_string(usage)?;
         Ok(self.db.execute(
             "INSERT INTO plan_usage(agent,plan,data) VALUES (?1,?2,?3)
-            ON CONFLICT(agent,plan) DO UPDATE SET data=excluded.data WHERE data != excluded.data",
+            ON CONFLICT(agent,plan) DO UPDATE SET data=excluded.data WHERE data != excluded.data
+              AND (data->>'resets' IS NULL OR excluded.data->>'resets' IS NULL
+                   OR excluded.data->>'resets' >= data->>'resets')",
             params![usage.agent, usage.plan, data],
         )? != 0)
     }

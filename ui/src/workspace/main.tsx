@@ -435,6 +435,10 @@ function followWhere(w: Partial<Where>) {
   // In use only where it is the window that has the keyboard, or had it last: another of Tasktap's windows is not.
   const here = where.front && (!where.window || where.window === windowLabel);
   ui.active = here;
+  // “Home”: returning to a detached project window also visits that folder.
+  if (here && ui.only && records.projects.get(ui.only)?.kind === 'folder' && localStorage.getItem('tasktap.lastProject') !== ui.only) {
+    localStorage.setItem('tasktap.lastProject', ui.only);
+  }
   document.documentElement.classList.toggle('inactive', !here);
   redraw();
   if (here && !was) (greet(region || 'main'), refresh());

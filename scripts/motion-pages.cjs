@@ -699,11 +699,11 @@ const scaled = (px) => Math.round(px * SCALE);
 // caller names no size. `system: 'windows'`: the page is told it runs on Windows (ui/src/system.ts reads the browser's
 // own account of itself), so its keys and paths are Windows'.
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0';
-async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, projectFixture, query = '', earlier = false }) {
+async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, projectFixture, query = '', earlier = false, inContext }) {
   if (earlier) records = asEarlier(records);
   const size = viewport || (label === 'notch' ? { width: 560, height: 520 } : { width: Number(process.env.WIDTH) || 1180, height: 760 });
   if (TEXT !== 'default' && !(records.prefs || []).some((p) => p.id === 'text_size')) records = { ...records, prefs: [...(records.prefs || []), { id: 'text_size', value: TEXT, rev: 1 }] };
-  const context = await browser.newContext({ viewport: size, deviceScaleFactor: dpr, ...(video ? { recordVideo: video } : {}), ...(permissions ? { permissions } : {}), ...(system === 'windows' ? { userAgent: WINDOWS } : {}) });
+  const context = inContext || await browser.newContext({ viewport: size, deviceScaleFactor: dpr, ...(video ? { recordVideo: video } : {}), ...(permissions ? { permissions } : {}), ...(system === 'windows' ? { userAgent: WINDOWS } : {}) });
   const page = await context.newPage();
   if (projectFixture) await page.exposeFunction('__projectFixture', projectFixture);
   // CPU_THROTTLE: the page runs that many times slower, through Chromium's own protocol (a slow machine).

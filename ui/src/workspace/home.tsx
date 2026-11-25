@@ -213,8 +213,14 @@ function nav(e: KeyboardEvent) {
 
 export function Home() {
   useLayoutEffect(() => {
-    const last = localStorage.getItem('tasktap.lastProject');
-    if (last && !cap.usual) { cap.usual = last; redraw(); }
+    const restore = () => {
+      const last = localStorage.getItem('tasktap.lastProject') ?? undefined;
+      if (last !== cap.usual) { cap.usual = last; redraw(); }
+    };
+    const changed = (event: StorageEvent) => { if (event.key === 'tasktap.lastProject') restore(); };
+    restore();
+    window.addEventListener('storage', changed);
+    return () => window.removeEventListener('storage', changed);
   }, []);
   const h = home();
   const [openResult, setOpenResult] = useState('');
@@ -240,7 +246,7 @@ export function Home() {
                 agent={row.agent} text={row.title} action={row.kind === 'question' ? 'Answer' : 'Look'} choose={() => reviewNeed(project, row.key)} />)}
               {results.map(t => t.id === openResult ? <Row key={t.id} t={t} kind="res" card /> :
                 <NeedRow key={t.id} thought={t.id} project={projectName(projectOfResult(t))} agent={t.agent}
-                  text={title(t)} action="Result" choose={() => { setOpenResult(t.id); page.focus = `[data-thought="${t.id}"]`; }} />)}
+                  text={title(t)} action="Result" choose={() => { setOpenResult(t.id); page.focus = `[data-thought="${t.id}"]`; redraw(); }} />)}
             </div>
           </section>
           <section class="hsec" aria-label="Projects"><h3><span>Projects</span><i>{folders.length}</i></h3>

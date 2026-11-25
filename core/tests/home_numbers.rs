@@ -197,28 +197,48 @@ fn only_its_own_session_can_report_an_allowance_and_an_older_window_cannot_repla
 #[test]
 fn edits_to_another_projects_open_questions_reach_home_and_leave_when_decided() {
     let mut s = Scene::new("p8plans");
+    // Open a folder that already contains a plan, and stay on Home. The device
+    // never opens a Project tab or makes a plan.read call in this test.
+    let dir = s.data.0.join("second/.tasktap/project");
+    fs::create_dir_all(dir.join("proposals")).unwrap();
+    let picture = "01930000-0000-7000-8000-00000000000f";
+    fs::write(dir.join("proposals").join(format!("{picture}.json")), json!({
+        "id": picture, "author": {"kind":"agent","agent":"codex"},
+        "edit":{"kind":"picture","at":"purpose","picture":{"file":"timer.svg","sentence":"The timer drawn back."}}
+    }).to_string()).unwrap();
     let second = s.project("second");
     let args = ReadHomeNeeds {
         project_id: second,
         cursor: None,
     };
-    let before = s.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
-        project_id: Some(second),
-        since: None,
-        cursor: None,
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let rows = s.w.ok::<call::HomeNeeds>(&args).needs;
+        if !rows.is_empty() {
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].kind, HomeNeedKind::Picture);
+            assert_eq!(rows[0].title, "The timer drawn back.");
+            assert_eq!(rows[0].key, picture);
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "Home did not receive the existing picture proposal"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    let before = s.w.model.projects[&second].rev;
+    let open = dir.join("open.md");
+    fs::write(&open, "# Open questions\n\n## Which label?\nKey: open/label\nAt: purpose\n\nThe label needs a decision.\n").unwrap();
+    s.w.until("the added question wakes Home", |m| {
+        m.projects[&second].rev > before
     });
-    assert!(s.w.ok::<call::HomeNeeds>(&args).needs.is_empty());
-    fs::write(s.data.0.join("second/.tasktap/project/open.md"),"# Open questions\n\n## Which label?\nKey: open/label\nAt: purpose\n\nThe label needs a decision.\n").unwrap();
-    let read = |rev| tasktap_proto::ReadPlan {
-        project_id: Some(second),
-        since: Some(rev),
-        cursor: None,
-    };
-    let changed = s.w.ok::<call::PlanRead>(&read(before.rev));
     let rows = s.w.ok::<call::HomeNeeds>(&args).needs;
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].title, "Which label?");
-    assert_eq!(rows[0].kind, HomeNeedKind::Question);
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.iter()
+            .any(|r| r.title == "Which label?" && r.kind == HomeNeedKind::Question)
+    );
     assert!(
         s.w.ok::<call::HomeNeeds>(&ReadHomeNeeds {
             project_id: s.project,
@@ -227,11 +247,10 @@ fn edits_to_another_projects_open_questions_reach_home_and_leave_when_decided() 
         .needs
         .is_empty()
     );
-    fs::write(
-        s.data.0.join("second/.tasktap/project/open.md"),
-        "# Open questions\n",
-    )
-    .unwrap();
-    s.w.ok::<call::PlanRead>(&read(changed.rev));
-    assert!(s.w.ok::<call::HomeNeeds>(&args).needs.is_empty());
+    let before = s.w.model.projects[&second].rev;
+    fs::write(open, "# Open questions\n").unwrap();
+    s.w.until("the removed question wakes Home", |m| {
+        m.projects[&second].rev > before
+    });
+    assert_eq!(s.w.ok::<call::HomeNeeds>(&args).needs.len(), 1);
 }

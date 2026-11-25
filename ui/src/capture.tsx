@@ -44,7 +44,7 @@ export const cap = {
 };
 export const routing=()=>cap.sending>0;
 const folder=(id?:string)=>id && id!=='later' && records.projects.get(id)?.kind==='folder' && records.projects.get(id)?.open ? id : undefined;
-const namedProject=(route?:Route)=>route?.confidence==='clear' && 'project' in route.to ? route.to.project : undefined;
+const namedProject=(route?:Route)=>route?.confidence==='clear' && 'project' in route.to ? folder(route.to.project) : undefined;
 function where(){
   return cap.dest==='later'?'later':folder(cap.dest) ?? namedProject(cap.hint?.text===cap.draft.trim()?cap.hint.route:undefined) ?? folder(cap.usual) ?? 'later';
 }

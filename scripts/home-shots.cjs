@@ -59,6 +59,12 @@ async function main() {
     assert.match(await home.locator('.home-usage').innerText(), /143 tokens/);
     assert.equal(await home.getByRole('button', {name:/Agents waiting on you/}).locator('strong').textContent(), '2');
     assert.match(await home.locator('.cap-to').innerText(), new RegExp(second.name));
+    // A project visited in another window changes the default while Home stays mounted.
+    const other = await open(browser, {label:'workspace', records, url:server.url, query:'?project=' + first.id, inContext:page.context()});
+    await other.waitForFunction(() => window.__ws?.ui.ready);
+    await other.evaluate(id => window.__fake.emit({do:'where', front:true, window:'ws-' + id, notch:false}), first.id);
+    await home.locator('.cap-to').filter({hasText:first.name}).waitFor();
+    await other.close();
     await shot(page, 'home');
     await home.getByRole('region', {name:'Numbers'}).scrollIntoViewIfNeeded();
     await shot(page, 'home-numbers');

@@ -43,6 +43,22 @@
   --lit-v:linear-gradient(180deg,#f7f8fa,#a9c0df 55%,#b98a5e);
   --bloom:#c46f3c,#dc9a52 16%,#dfe4ec 33%,#8fb2d8 50%,#5f7fc0 66%,#a7789a 83%,#c46f3c;
   --sheet-shadow:0 0 0 1px var(--line),0 30px 70px rgb(0 0 0/.7);
+  /* Prism, the picked hand (plan, “Package 30”; docs/design/prism-hand.md). White light draws what is there, and one
+     of six colours draws what a plan tool makes. The stops --lit and --bloom already contain, by name, and the one
+     green the chromatic lacked. The warm stops stay inside --lit and --bloom only: beside --asks they read as
+     "needs you". No tool colour is amber or red. */
+  --lit-white:#f7f8fa; --bloom-white:#dfe4ec; --lit-ice:#a9c0df; --bloom-ice:#8fb2d8;
+  --lit-steel:#7b92c4; --bloom-steel:#5f7fc0; --lit-mauve:#a58aa6; --bloom-mauve:#a7789a;
+  --patina:#9bcba7;    /* the green --add carries at 9 % */
+  --tool-flow:var(--patina);
+  --tool-states:color-mix(in oklch,var(--patina),var(--bloom-ice));
+  --tool-look:var(--bloom-ice);
+  --tool-decision:var(--bloom-steel);
+  --tool-package:color-mix(in oklch,var(--bloom-steel),var(--bloom-mauve));
+  --tool-challenge:var(--bloom-mauve);
+  --ramp:linear-gradient(90deg,var(--tool-flow),var(--tool-states),var(--tool-look),var(--tool-decision),var(--tool-package),var(--tool-challenge));  /* the stage mark and the stage line: further along shows more */
+  --tool-line:var(--fg-field);   /* the line that draws what is there */
+  --arrived:var(--lit-ice);      /* the mark and the light where something arrived that the person did not do */
   /* type. One family at its normal width for everything said in words; the monospace face for figures, keys, counts
      and code only. Hierarchy is size, weight and colour. Each role is one size, weight, line height and letter
      spacing, and nothing in either page sets a font outside these (scripts/type-check.cjs holds both pages to it).
@@ -92,17 +108,24 @@
   --layer-under:calc(var(--layer-page) - 1);
   --floating-edge:0 0 0 1px rgb(255 255 255/.09), inset 0 1px 0 rgb(255 255 255/.06);
   --floating-shadow:0 1px 2px rgb(0 0 0/.6), 0 14px 32px rgb(0 0 0/.5);
-  --t-instant:0ms; --t-switch:100ms; --t-menu-in:180ms; --t-menu-out:120ms;
-  --t-pane-in:240ms; --t-pane-out:180ms; --t-card:350ms;
+  /* Motion is Prism's (plan, “Package 30”, point 5). A thing arrives fast and settles; everything leaves in
+     --t-menu-out. No motion holds a key back: a popup, a menu and a field take keys from their first frame. */
+  --t-instant:0ms; --t-switch:100ms; --t-menu-in:220ms; --t-menu-out:140ms;
+  --t-pane-in:440ms; --t-pane-out:140ms; --t-card:560ms;
+  --t-row:380ms;       /* a row arriving in a list */
+  --t-cheer:700ms;     /* the light after an action that worked */
+  --t-play:1200ms;     /* a tool's drawing, once */
+  --t-step:70ms;       /* between two things that arrive together */
   --t-ambient:12s; --ambient:1;
-  --t-working:2400ms; --t-loading-delay:1000ms; --t-progress-delay:10s; --t-loading:1500ms; --t-spinner:800ms;
+  --t-working:2800ms; --t-loading-delay:1000ms; --t-progress-delay:10s; --t-loading:1100ms; --t-spinner:800ms;
   --t-arrived:1600ms; --t-feedback:300ms;
   --t-sheet:var(--t-pane-in); --t-fast:var(--t-menu-out); --t-side:var(--t-pane-in);
   --t-notch-open:var(--t-pane-in); --t-notch-fold:var(--t-pane-out);
-  --ease:cubic-bezier(.2,.8,.2,1); --ease-fold:cubic-bezier(.4,0,1,1);
+  --ease:cubic-bezier(.16,1,.3,1); --ease-fold:cubic-bezier(.4,0,1,1);
+  --ease-glide:cubic-bezier(.65,0,.35,1);   /* along a path */
   --ease-slide:var(--ease); --ease-linear:linear; --ease-breathe:ease-in-out;
-  --spring:linear(0,.289,.615,.814,.916,.964,.985,.994,1);
-  --spring-drop:linear(0,.31,.73,1.025,1.146,1.12,1.063,1.015,.989,.988,1);
+  --spring:linear(0,.039,.134,.258,.393,.524,.644,.748,.833,.901,.952,.989,1.013,1.028,1.036,1.038,1.037,1.034,1.029,1.024,1.019,1.014,1.01,1.007,1);  /* growing: 4 % past the end */
+  --spring-drop:linear(0,.055,.192,.372,.564,.744,.897,1.016,1.097,1.144,1.162,1.158,1.139,1.111,1.08,1.049,1.023,1.002,.987,.978,.974,.974,.976,.981,.986,.991,.995,.999,1.002,1.003,1.004,1.004,1);  /* landing: 16 % past the end and back */
   color-scheme:dark;
 }
 :root[data-text=small]{--ts:.92}

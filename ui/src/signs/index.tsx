@@ -3,6 +3,7 @@
 import { cloneElement, type ComponentChildren, type VNode } from 'preact';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { duration } from '../motion/timing.ts';
+import { cheer } from '../prism/effects.tsx';
 import './signs.css';
 
 export function Working({ children, active = true }: { children: VNode; active?: boolean }) {
@@ -110,8 +111,13 @@ export function Refused({ children, class: cls, id }: Message & { id?: string })
 }
 export function Done({ children }: { children: ComponentChildren }) {
   const id = useId();
+  // “Package 30”, point 6. Sparks when something is kept, at the press that kept it and never when shown again.
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current) cheer(ref.current);
+  }, []);
   return (
-    <span data-sign="done">
+    <span data-sign="done" ref={ref}>
       <svg aria-hidden="true" viewBox="0 0 12 12">
         <defs>
           <clipPath id={id}>

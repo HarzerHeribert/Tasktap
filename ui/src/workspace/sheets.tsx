@@ -352,9 +352,9 @@ export function Sheets() {
     if (!sheet || !veil) return;
     const opening = !!d;
     if ((!prior || !opening || interrupted) && motionAllowed()) {
-      const timing = motionTiming(opening ? '--t-pane-in' : '--t-pane-out', opening ? '--ease' : '--ease-fold');
+      const timing = motionTiming(opening ? '--t-pane-in' : '--t-pane-out', opening ? '--spring-drop' : '--ease-fold');
       const frames = {
-        transform:[opening ? 'scale(.96)' : sheet.style.transform, opening ? 'scale(1)' : 'scale(.96)'],
+        transform:[opening ? 'translateY(14px) scale(.9)' : sheet.style.transform, opening ? 'translateY(0px) scale(1)' : 'scale(.96)'],
         opacity:[opening ? 0 : Number(sheet.style.opacity), opening ? 1 : 0],
       };
       const motion = sheet.animate(frames, {...timing, fill:'both'});

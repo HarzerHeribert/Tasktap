@@ -1,0 +1,91 @@
+// “Package 30. Prism, the picked hand”, point 6. Effects that an event starts and that come to rest. Each has its
+// still twin: with motion reduced none of them starts. Nothing here runs while the window rests.
+import { useLayoutEffect, useRef } from 'preact/hooks';
+import { duration, motionAllowed, timing, token } from '../motion/timing.ts';
+import { Scene } from './scene.ts';
+import { sparks, sparksAt } from './sparks.ts';
+
+/** The lamp under the pointer, for the tray and the board. It lives inside the surface it lights and follows the
+ *  pointer by transform alone, so moving it restyles nothing else. */
+export function Lamp() {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const lamp = ref.current!,
+      host = lamp.parentElement!;
+    let frame = 0,
+      x = 0,
+      y = 0;
+    const move = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || !motionAllowed()) return;
+      const r = host.getBoundingClientRect();
+      x = e.clientX - r.left + host.scrollLeft;
+      y = e.clientY - r.top + host.scrollTop;
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        lamp.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px)`;
+        lamp.dataset.on = 'true';
+      });
+    };
+    const leave = () => delete lamp.dataset.on;
+    host.addEventListener('pointermove', move, { passive: true });
+    host.addEventListener('pointerleave', leave);
+    return () => {
+      host.removeEventListener('pointermove', move);
+      host.removeEventListener('pointerleave', leave);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  return <i class="prism-lamp" aria-hidden="true" ref={ref} />;
+}
+
+/** The large drawing leans toward the pointer while the pointer rests on its tool. */
+export function lean(large: HTMLElement | null | undefined, key: Element, e: PointerEvent) {
+  if (!large || !motionAllowed()) return;
+  const r = key.getBoundingClientRect();
+  large.style.setProperty('--ry', (((e.clientX - r.left) / r.width - 0.5) * 30).toFixed(1) + 'deg');
+  large.style.setProperty('--rx', ((0.5 - (e.clientY - r.top) / r.height) * 30).toFixed(1) + 'deg');
+}
+
+/** An agent's light travels from the tool it used to the place on the board, once. Returns how to stop it. */
+export function travel(from: Element, to: Element) {
+  const a = from.getBoundingClientRect(),
+    b = to.getBoundingClientRect();
+  if (!a.width || !b.width) return () => {};
+  const scene = new Scene(),
+    p0 = [a.right, a.top + a.height / 2] as const,
+    p3 = [b.left + 8, b.top + b.height / 2] as const,
+    p1 = [p0[0] + 90, p0[1]] as const,
+    p2 = [p3[0] - 70, p3[1] - 70] as const,
+    white = token('--lit-white'),
+    ice = token('--lit-ice');
+  let n = 0;
+  scene.frame(duration('--t-card'), (p) => {
+    const t = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2,
+      u = 1 - t,
+      at = (i: 0 | 1) => u * u * u * p0[i] + 3 * u * u * t * p1[i] + 3 * u * t * t * p2[i] + t * t * t * p3[i];
+    sparks(at(0), at(1), { n: 2, speed: 34, g: 0, life: 460, size: 1.3, colour: n++ % 3 ? ice : white });
+    if (p === 1) sparks(p3[0], p3[1], { n: 12, speed: 150, g: 40, life: 520 });
+  });
+  return () => scene.stop();
+}
+
+/** A card the hand let go settles on the spring. */
+export function settle(board: Element | null, keys: string[]) {
+  if (!board || !motionAllowed()) return;
+  for (const key of keys)
+    board
+      .querySelector('[data-board-key="' + CSS.escape(key) + '"] > .board-card')
+      ?.animate([{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], timing('--t-card', '--spring-drop'));
+}
+
+// A celebration belongs to the press that caused it: a sign that is merely shown again stays quiet.
+let pressed = -Infinity;
+if (typeof window !== 'undefined') {
+  const note = () => (pressed = performance.now());
+  window.addEventListener('pointerdown', note, { capture: true, passive: true });
+  window.addEventListener('keydown', note, { capture: true, passive: true });
+}
+/** Sparks for something the person just kept. */
+export function cheer(el: Element) {
+  if (performance.now() - pressed < duration('--t-card') * 2) sparksAt(el, { n: 22 });
+}

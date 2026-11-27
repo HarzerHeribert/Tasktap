@@ -28,15 +28,16 @@ async function check(browser, url, record) {
     const sample = () => page.locator('.sheet').evaluate(el => el.getAnimations().map(a => ({
       frames:a.effect.getKeyframes().map(f=>f.transform),time:a.effect.getTiming().duration
     })));
-    assert((await sample()).some(a=>a.time===240 && a.frames[0].includes('.96')), 'popup grows from its centre');
-    await page.waitForTimeout(280);
+    // “Package 30”. Prism's popup arrives on the spring in --t-pane-in and leaves in --t-pane-out.
+    assert((await sample()).some(a=>a.time===440 && a.frames[0].includes('scale(0.9)')), 'popup grows from its centre');
+    await page.waitForTimeout(480);
     const pos = await sheet.boundingBox();
     const size = await page.evaluate(()=>({w:innerWidth,h:innerHeight}));
     assert(Math.abs(pos.x+pos.width/2-size.w/2)<1);
     assert(Math.abs(pos.y-(size.h-pos.height)/3)<8);
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.sheet[role=dialog]').count(),0, 'A dismissed popup immediately releases dialog focus.');
-    assert((await sample()).some(a=>a.time===180 && a.frames[1].includes('.96')), 'popup shrinks back');
+    assert((await sample()).some(a=>a.time===140 && a.frames[1].includes('.96')), 'popup shrinks back');
     await page.locator('.sheet').waitFor({state:'detached'});
     assert(await page.locator('.bar .newt').evaluate(el=>document.activeElement===el) || browser.browserType().name()==='webkit');
     if (record) {

@@ -369,7 +369,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
       row.removeAttribute('data-bare');
       row.removeAttribute('data-tight');
       // Drop the secondary chip text as a unit when it would be clipped.
-      if (!cut(reason) && !cut(place) && !over()) return;
+      if (!cut(reason) && !cut(place) && !cut(who) && !over()) return;
       row.setAttribute('data-bare', '');
       // Then the key hints, the microphone's and the agent control's, where a name is still cut without them.
       if (cut(place) || cut(who) || over()) row.setAttribute('data-short', '');

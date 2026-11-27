@@ -195,6 +195,34 @@ async function matrix({ dist, out, selected = screens, variants = states, sizes 
                     width,
                   );
                 await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+                // Rule 1. A failure reason can be longer than the normal value.
+                // Check its actual bounds at the narrowest width.
+                if (width === 360 && state === 'failing' && screen === 'welcome-voice') {
+                  assert(
+                    await page.locator('.wc-d [data-sign=failed]').evaluate((e) => {
+                      const b = e.getBoundingClientRect();
+                      return b.left >= 0 && b.right <= innerWidth;
+                    }),
+                    'Voice failure must fit its page',
+                  );
+                }
+                if (width === 360 && state === 'failing' && screen === 'notch-capture') {
+                  assert(
+                    await page.locator('.cap-agent').evaluate((e) => {
+                      const edge = e.getBoundingClientRect().right;
+                      return [...e.children].every((child) => child.getBoundingClientRect().right <= edge + 1);
+                    }),
+                    'The agent mark must fit before the Draw key',
+                  );
+                  const status = page.locator('.cap-agent .fix');
+                  if (await status.isVisible())
+                    assert(
+                      await status.evaluate(
+                        (e) => e.getBoundingClientRect().right <= e.parentElement.getBoundingClientRect().right,
+                      ),
+                      'Signed-out status must fit its agent key',
+                    );
+                }
                 if (inspect) await inspect(page, { screen, state, width });
                 if (out) {
                   const dir = path.join(out, screen);

@@ -52,9 +52,9 @@
 .wc .terms>p{margin:0 0 var(--sp2)}
 .wc .sends{margin:0 0 var(--sp2);padding:0}
 /* Speech: what it is, as data. */
-.wc-d{display:grid;grid-template-columns:max-content max-content;justify-content:center;align-items:center;gap:var(--sp3) var(--sp5);margin:0;text-align:left;font:var(--f-small)}
+.wc-d{display:grid;grid-template-columns:max-content minmax(0,max-content);max-width:100%;justify-content:center;align-items:center;gap:var(--sp3) var(--sp5);margin:0;text-align:left;font:var(--f-small)}
 .wc-d dt{color:var(--fg3)}
-.wc-d dd{display:flex;align-items:center;gap:var(--sp3);margin:0;color:var(--fg)}
+.wc-d dd{display:flex;min-width:0;flex-wrap:wrap;align-items:center;gap:var(--sp3);margin:0;color:var(--fg)}
 .wc-d .got{width:120px}
 /* The foot: where the person is, and the way past. */
 .wc-f{display:flex;align-items:center;justify-content:center;gap:var(--sp5);margin-top:var(--sp2)}
@@ -69,4 +69,12 @@
 .finish:hover{background:var(--hover);color:var(--fg)}
 @container (max-width:520px){
   .wc-o,.wc-o[data-n="3"]{grid-template-columns:1fr}
+}
+
+/* Rule 1. At a narrow width the field label goes above its value. A refusal
+   or download estimate can wrap without moving the next key off the page. */
+@media(max-width:480px){
+  .wc-d{width:100%;grid-template-columns:minmax(0,1fr);gap:var(--sp1)}
+  .wc-d dt:not(:first-child){margin-top:var(--sp3)}
+  .wc-d dd [data-sign=failed]{flex-basis:100%}
 }

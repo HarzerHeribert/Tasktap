@@ -53,6 +53,7 @@
 .disc[aria-expanded=true] .i{transform:rotate(90deg)}
 .instr{margin:var(--sp2) var(--sp4) 0 var(--sp5);padding-left:var(--sp3);border-left:1px solid var(--line2);font:var(--f-num);line-height:17px;color:var(--fg2);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .warn,.set .v.warn,.sheet .terms>p.warn{color:var(--asks)}
+.warn[data-sign=failed],.set .v.warn[data-sign=failed]{color:var(--fail)}
 .set .v.dim{color:var(--fg3)}
 .set .text.wide{width:min(100%,360px)}
 .set .text:read-only{color:var(--fg2)}

@@ -5,9 +5,20 @@ import { MARKS } from '../../ui/src/marks.ts';
 import { Drawing, StageLine, StageMark, tools, type ToolName } from '../../ui/src/drawings';
 import '../../ui/src/tokens.css';
 import '../../ui/src/parts.css';
+import '../../ui/src/workspace/board.css';
 
 const incoming = { revision: 1, seen: false };
 function sample(name: string) {
+  if (name === 'sign-surfaces') {
+    const signs = ['working','loading','transfer','arrived','needs-you','failed','refused','done'];
+    return <div class="project-board sign-samples">
+      {[false,true].map(card => <section class={card ? 'board-card' : ''}>
+        <h2>{card ? 'Card' : 'Board'}</h2>
+        {signs.map(sign => <div class="sign-sample"><b>{sign === 'transfer' ? 'Local loading' : sign.replace('-', ' ')}</b>
+          <div class={sign === 'transfer' ? 'board-transfer' : ''}>{sample(sign)}</div></div>)}
+      </section>)}
+    </div>;
+  }
   if (name === 'same-arrival') return <Arrived arrival={incoming} />;
   if (name === 'transfer')
     return (

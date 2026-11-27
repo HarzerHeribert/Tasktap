@@ -432,7 +432,11 @@ fn end(child: &mut Child, tree: &crate::sys::Tree, theirs: bool) {
 
 /// “Fresh-eyes check”: one prompt, no continuation, in an empty working
 /// folder. Only the explicitly chosen reviewer's service receives the input.
-pub(crate) fn fresh_review(agent: &str, input: &str) -> Result<String, String> {
+pub(crate) fn fresh_review(
+    agent: &str,
+    local: Option<&(crate::own::Connection, crate::own::Own)>,
+    input: &str,
+) -> Result<String, String> {
     let adapter = super::find(agent).ok_or("The reviewer is unavailable.")?;
     let start = super::started(adapter)?;
     let folder = std::env::temp_dir().join(format!(
@@ -484,8 +488,13 @@ pub(crate) fn fresh_review(agent: &str, input: &str) -> Result<String, String> {
         std::fs::write(&input_file, input).map_err(|e| e.to_string())?;
         let stdin = std::fs::File::open(&input_file).map_err(|e| e.to_string())?;
         let stdout = std::fs::File::create(folder.join("stdout")).map_err(|e| e.to_string())?;
+        let mut env = Vec::new();
+        if let Some((connection, service)) = local {
+            crate::local_model::configure(agent, connection, service, &mut args, &mut env)?;
+        }
         let (mut child, tree) = crate::sys::Tree::spawn(
             command(&start.program, &args, true)
+                .envs(env)
                 .current_dir(&folder)
                 .stdin(stdin)
                 .stdout(stdout)

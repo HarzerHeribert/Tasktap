@@ -264,6 +264,8 @@ async function main() {
     project.name = path.basename(dir);
     records.frames = address;
     records.pictureFiles = true;
+    const roles={draw:'fixture',challenge:'codex',build:'codex',check:'claude'};
+    records.prefs.push({id:'agent_roles',rev:1,value:roles});
     records.prefs.push({ id: 'own_model', rev: 1, value: { address: address + '/v1', model: 'fixture' } });
     await core.rpc('project.add', { id, folder: dir });
     await core.rpc('own_model.set', { address: address + '/v1', model: 'fixture', key: null });
@@ -613,8 +615,8 @@ async function main() {
     await page.evaluate(id=>__fake.emit({do:'windows',out:[],back:'draw-'+id}),id);
     await page.waitForFunction(()=>document.querySelector('[aria-label="Name the green colour"]')?.value==='Build path');
     assert.ok(await termCaret.evaluate(el=>document.activeElement===el),'return kept the terminal keyboard');
-    // The Composer choice can be changed while Draw stays open.
-    await page.evaluate(()=>{__speech.cap.agent='fixture';});
+    // A one-task Composer choice keeps the drawing role intact.
+    await page.evaluate(()=>{__speech.cap.agent='codex';});
     const requestedPane = await pad.locator('xpath=ancestor::section[@data-pane]').getAttribute('data-pane');
     assert.ok(drawPane && requestedPane);
     await page.getByRole('button', { name: 'Ask for a draw-back' }).click();
@@ -754,9 +756,12 @@ async function main() {
     assert.deepEqual((await rpc('picture.review', { id: panelId })).waiting, []);
     assert.deepEqual(blocked, []);
     assert.equal(checked.filter((request) => request.includes('Conflicting caption names a circle.')).length, 1);
-    // A live terminal owns the pad even when the Composer names another agent.
+    // A live terminal for the configured drawer receives its readback.
     // The host fixture displays this session; inspect the actual device request.
     await page.setViewportSize({width:1200,height:760});
+    const drawer=records.sessions.find(s=>s.terminal_id===terminal).agent;
+    await page.evaluate(value=>__fake.push({t:'change',rev:8500,sets:[{c:'prefs',put:[{id:'agent_roles',rev:8500,value}]}]}),
+      {...roles,draw:drawer,challenge:drawer==='codex'?'claude':'codex'});
     await page.evaluate(t=>{__ws.focusSession(t);__speech.cap.agent='fixture';},terminal);
     await page.locator('.bar [aria-label="Draw"]').click();
     await page.getByRole('button',{name:'New sketch'}).click();

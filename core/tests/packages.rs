@@ -77,6 +77,13 @@ fn setup_with_patience(seconds: u64) -> (Scene, PathBuf) {
     );
     let mut scene = Scene::in_folder(core, data, &root, "fixture");
     scene.w.ok::<call::Put>(&Put {
+        target: PutTarget::Prefs(PrefPatch::AgentRoles(AgentRoles {
+            build: "fixture".into(),
+            ..Default::default()
+        })),
+        if_rev: None,
+    });
+    scene.w.ok::<call::Put>(&Put {
         target: PutTarget::Projects {
             id: scene.project,
             patch: ProjectPatch {
@@ -502,6 +509,14 @@ fn returned_build_has_two_local_reviewers_and_one_result_line() {
         model: std::env::var("TASKTAP_TEST_MODEL").unwrap(),
         key: None,
     });
+    s.w.ok::<call::Put>(&Put {
+        target: PutTarget::Prefs(PrefPatch::AgentRoles(AgentRoles {
+            build: "fixture".into(),
+            check: "claude/local".into(),
+            ..Default::default()
+        })),
+        if_rev: None,
+    });
     let id = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
     let (_, result) = returned(&mut s, id);
     let end = std::time::Instant::now() + std::time::Duration::from_secs(160);
@@ -572,6 +587,64 @@ fn restarting_after_git_advanced_finishes_the_accepted_plan() {
 
 #[cfg(unix)]
 #[test]
+fn a_returned_build_uses_the_result_role_for_both_automatic_reads() {
+    use std::os::unix::fs::PermissionsExt;
+    let (mut scene, _) = setup();
+    let reader = scene.data.0.join("agents/claude");
+    fs::write(
+        &reader,
+        r#"#!/bin/sh
+cat > "$HOME/role-read-$$"
+printf '%s' '{"answer":[{"at":"package/face","text":"Which hours are shown?"}]}'
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&reader, fs::Permissions::from_mode(0o755)).unwrap();
+    scene.w.ok::<call::OwnModelSet>(&SetOwnModel {
+        address: "http://127.0.0.1:1/v1".into(),
+        model: "unused".into(),
+        key: None,
+    });
+    let mut choices = scene
+        .w
+        .ok::<call::SettingsModels>(&SettingsValues { set: None })
+        .choices;
+    choices.jobs.result_line = false;
+    scene
+        .w
+        .ok::<call::SettingsModels>(&SettingsValues { set: Some(choices) });
+    let mut build = request(scene.project, "face");
+    build.agent = "codex".into();
+    let id = scene.w.ok::<call::PackageBuild>(&build);
+    assert_eq!(scene.w.model.thought(id).agent.as_deref(), Some("fixture"));
+    let (_, result) = returned(&mut scene, id);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    loop {
+        let activity = scene.w.ok::<call::PackageActivity>(&Some(scene.project));
+        if let Some(check) = activity.checks.iter().find(|c| c.result == Some(result.id)) {
+            assert_eq!(check.error, None);
+            assert_eq!(check.readers, 2);
+            assert_eq!(check.marks[0].text, "Which hours are shown?");
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the configured result reader did not report"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert_eq!(
+        fs::read_dir(scene.data.0.join("home"))
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with("role-read-"))
+            .count(),
+        2
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn the_chosen_other_reviewer_gets_only_the_plan_and_named_code_in_two_fresh_processes() {
     use std::os::unix::fs::PermissionsExt;
     let (mut s, root) = setup();
@@ -599,6 +672,8 @@ printf '%s' '{"answer":[{"at":"package/face","text":"Which hours are shown?"}]}'
     };
     assert_eq!(s.w.refused::<call::PackageReview>(&a).code, Code::Invalid);
     a.worker = "codex".into();
+    // The persisted result role wins over an old window's per-run picker.
+    a.reviewer = "codex".into();
     let c = s.w.ok::<call::PackageReview>(&a);
     assert_eq!(c.readers, 2);
     assert_eq!(c.marks.len(), 1);

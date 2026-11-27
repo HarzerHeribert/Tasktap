@@ -14,6 +14,8 @@ pub struct PartStage {
     pub sketched: bool,
     pub agreed: bool,
     pub tested: bool,
+    #[serde(default)]
+    pub open_challenges: usize,
     pub building: bool,
     pub built: bool,
     /// Last local observation of a change to this part or its plan entries.
@@ -66,6 +68,9 @@ pub struct PlanPage {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<BoardItem>>", optional))]
     pub board: Vec<BoardItem>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<ChallengePoint>>", optional))]
+    pub challenges: Vec<ChallengePoint>,
     pub next: Option<String>,
 }
 
@@ -910,4 +915,98 @@ pub struct ProjectPointer {
 pub struct FollowPointer {
     pub session: SessionId,
     pub pointer: ProjectPointer,
+}
+
+// “Challenge and roles”. A local role uses the same agent adapter on the
+// local server selected in Models. Agent identity is independent of server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AgentRoles {
+    pub draw: String,
+    pub challenge: String,
+    pub build: String,
+    pub check: String,
+}
+impl Default for AgentRoles {
+    fn default() -> Self {
+        Self {
+            draw: "claude".into(),
+            challenge: "codex".into(),
+            build: "codex".into(),
+            check: "claude".into(),
+        }
+    }
+}
+
+words! { pub enum ChallengeKind { Gap, Contradiction, Assumption, Unclear } }
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum ChallengeState {
+    Open,
+    Answered { words: String },
+    Aside { reason: String },
+    Tried { holds: bool, finding: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ChallengePoint {
+    pub id: ProposalId,
+    pub run: crate::ThoughtId,
+    pub part: String,
+    pub at: String,
+    pub kind: ChallengeKind,
+    pub words: String,
+    pub agent: String,
+    pub resolution: ChallengeState,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ChallengePart {
+    pub project_id: ProjectId,
+    pub part: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ChallengeView {
+    pub reviewer: Option<String>,
+    pub reviewed: Option<crate::ThoughtId>,
+    pub changed: bool,
+    pub running: Option<crate::ThoughtId>,
+    pub trial: Option<ProposalId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum ChallengeAction {
+    Start,
+    Answer { point: ProposalId, words: String },
+    Aside { point: ProposalId, reason: String },
+    Try { point: ProposalId },
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ActOnChallenge {
+    pub project_id: ProjectId,
+    pub part: String,
+    pub action: ChallengeAction,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum ChallengeReport {
+    Raise {
+        at: String,
+        kind: ChallengeKind,
+        words: String,
+    },
+    Finish,
+    Finding {
+        holds: bool,
+        words: String,
+    },
 }

@@ -140,6 +140,14 @@ pub fn publish(core: &mut Core, batch: PlanChanges) -> Result<(), Error> {
     }
     let sessions = effects::read(core, |tx| tx.project_runs(batch.project_id))?;
     for s in sessions {
+        // “Challenge and roles”. This reader reviews a snapshot. Later edits
+        // go into the next reading, including edits made while this one runs.
+        if let Some(id) = s.thought_id
+            && effects::read(core, |tx| tx.challenge_job(id))?.is_some()
+        {
+            continue;
+        }
+
         let waiting = core.plan_runs.pending.contains_key(&s.id);
         core.plan_runs.enqueue(s.id, &batch);
         if !waiting && terminal_line(&s.agent) {

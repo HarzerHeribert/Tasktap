@@ -186,7 +186,7 @@ async function visit(browser, url, screen, state) {
     if (screen === 'package-return' && !['empty','failing'].includes(state)) await page.getByRole('region',{name:'Package result'}).waitFor();
     if (screen === 'challenge') {
       await page.getByRole('toolbar', {name:'Part tools'}).getByRole('button',{name:'Challenge'}).click();
-      await page.getByRole('status').filter({hasText:'No agent has challenged this part.'}).waitFor();
+      await page.getByRole('region',{name:'Challenges'}).waitFor();
     }
     if (screen === 'project-details') await page.getByRole('heading',{name:'Project details'}).waitFor();
     if (screen === 'pad') await page.locator('.scratch-pad').waitFor();

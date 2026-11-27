@@ -20,6 +20,7 @@ struct Entry {
     wake: Arc<Notify>,
     observed: Option<std::time::Instant>,
     last: Option<(Rev, Vec<PlanItem>, BTreeMap<String, String>)>,
+    challenges: Option<challenge::History>,
 }
 struct Wait {
     requested: std::time::Instant,
@@ -170,6 +171,7 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
         paths: HashMap::new(),
         wake: wake.clone(),
         last: None,
+        challenges: None,
         observed: None,
     };
     paths(&mut entry, root, None)?;
@@ -317,6 +319,10 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
             }
         }
     }
+    if let Some(previous) = &entry.challenges {
+        changes.extend(plan.challenges.changes(previous, &current));
+    }
+    entry.challenges = Some(plan.challenges.clone());
     let touched = if changes.is_empty() {
         HashSet::new()
     } else {
@@ -421,7 +427,9 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
     let items = plan.items();
     let end_proposals = items.len() + plan.proposals.len();
     let board: Vec<_> = plan.board.items.values().collect();
-    let total = end_proposals + board.len();
+    let end_board = end_proposals + board.len();
+    let challenges: Vec<_> = plan.challenges.points().collect();
+    let total = end_board + challenges.len();
     if index > total {
         return Err(conflict());
     }
@@ -431,12 +439,15 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
         items: vec![],
         proposals: vec![],
         board: vec![],
+        challenges: vec![],
         next: None,
     };
     let mut bytes = 256;
     for i in index..total {
         let size = if i < items.len() {
             json_len(&items[i])
+        } else if i >= end_board {
+            json_len(challenges[i - end_board])
         } else if i >= end_proposals {
             json_len(board[i - end_proposals])
         } else {
@@ -453,6 +464,10 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
         if i < items.len() {
             page.items.push(items[i].clone());
         } else if i >= end_proposals {
+            if i >= end_board {
+                page.challenges.push(challenges[i - end_board].clone());
+                continue;
+            }
             page.board.push(board[i - end_proposals].clone());
         } else {
             page.proposals.push(plan.proposals[i - items.len()].clone());

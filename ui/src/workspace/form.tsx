@@ -23,7 +23,7 @@ export const footing = () => (foot.point ?? foot.focus)?.hint ?? null;
 export const unfoot = () => ((foot.focus = foot.point = null), undefined);
 /** In Settings a row's hint is not drawn in the row: the foot says it while the row has the pointer or the keyboard.
  *  Elsewhere (the sheets that ask before something leaves this Mac) it stands under the answer. */
-export function Row({ name, hint, children }: { name: ComponentChildren; hint?: ComponentChildren; children: ComponentChildren }) {
+export function Row({ name, hint, children, class: extra }: { class?:string; name: ComponentChildren; hint?: ComponentChildren; children: ComponentChildren }) {
   const settings = ui.sheet?.kind === 'settings', me = useRef({}).current;
   const say = (at: 'focus' | 'point') => hint && foot[at]?.by !== me && ((foot[at] = { by: me, hint }), redraw());
   const lose = (at: 'focus' | 'point') => foot[at]?.by === me && ((foot[at] = null), redraw());
@@ -38,7 +38,7 @@ export function Row({ name, hint, children }: { name: ComponentChildren; hint?: 
     if (changed) redraw();
   });
   return (
-    <div class="set" onFocusIn={settings ? () => say('focus') : undefined} onFocusOut={settings ? (e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && lose('focus') : undefined}
+    <div class={extra ? 'set '+extra : 'set'} onFocusIn={settings ? () => say('focus') : undefined} onFocusOut={settings ? (e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && lose('focus') : undefined}
       onPointerEnter={settings ? () => say('point') : undefined} onPointerLeave={settings ? () => lose('point') : undefined}>
       <span class="t" title={wordsOf(name)}>{name}</span>
       <div class="c">{children}{hint && !settings && <p class="hint">{hint}</p>}</div>
@@ -124,7 +124,8 @@ export function setPref(p: PrefPatch) {
 
 // “The picture panel”: the same compact choice as the Composer, with the
 // menu in the top layer so a short pane or a scrolling row cannot clip it.
-export function MenuChip({ name, value, options, choose, mark }: {
+export function MenuChip({ name, value, options, choose, mark, label }: {
+  label?:string;
   name: string; value: string; options: { value: string; label: string }[];
   choose: (value: string) => void; mark?: ComponentChildren;
 }) {
@@ -145,7 +146,7 @@ export function MenuChip({ name, value, options, choose, mark }: {
   return <>
     <button type="button" ref={button} class="surface-chip" aria-label={name} aria-haspopup="menu" aria-expanded={expanded}
       aria-controls={menuId} onClick={reveal} onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();reveal();}}}>
-      {mark}{options.find(o=>o.value===value)?.label ?? value}<span aria-hidden="true">⌄</span>
+      {mark}{options.find(o=>o.value===value)?.label ?? label ?? value}<span aria-hidden="true">⌄</span>
     </button>
     <div id={menuId} ref={panel} popover="auto" class="surface-menu" role="menu" aria-label={name}
       onToggle={e=>expand(e.newState==='open')} onKeyDown={e=>{

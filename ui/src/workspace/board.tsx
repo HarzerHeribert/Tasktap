@@ -67,6 +67,10 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     .map((i) => i.element)
     .filter((e) => e.body.kind === 'purpose' || e.body.kind === 'part');
   const byKey = new Map((page.board ?? []).map((i) => [i.key, i]));
+  const challenges = new Map<string,number>();
+  for (const point of page.challenges ?? []) {
+    if (point.resolution.state==='open') challenges.set(point.at,(challenges.get(point.at) ?? 0)+1);
+  }
   const cards = ordered.flatMap((e) => byKey.get(e.key) ?? []);
   const pins = (page.board ?? []).filter((i) => i.pin);
   const items = [...cards, ...pins.filter((i) => !isLine(i))],
@@ -672,6 +676,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
                         <>
                           <strong>{e.name}</strong>
                           <PartMark facts={stages?.[e.key]} />
+                          {!!stages?.[e.key]?.open_challenges && <small class="challenge-count">{stages[e.key]!.open_challenges} {stages[e.key]!.open_challenges===1?'challenge':'challenges'}</small>}
                           <span>{e.text}</span>
                         </>
                       )}
@@ -679,7 +684,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
                     </div>
                   </>
                 ) : (
-                  edit?.item.key !== i.key && <BoardPinView item={i} page={page} />
+                  edit?.item.key !== i.key && <><BoardPinView item={i} page={page} />
+                    {!!challenges.get(i.key) && <small class="challenge-count">{challenges.get(i.key)} {challenges.get(i.key)===1?'challenge':'challenges'}</small>}</>
                 )}
               </div>
               {edit?.item.key === i.key && (
@@ -756,6 +762,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         })}
         <Connections
           lines={lines}
+          challenges={challenges}
           paths={paths}
           boxes={boxes}
           names={names}

@@ -4,6 +4,9 @@
 
 ```text
 tasktap project read [--at <part>]
+tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>
+tasktap project challenge finish
+tasktap project challenge finding <holds|fails> --says <observation>
 tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
 tasktap project pin <file or words> --at <part or pin> --says <sentence>
 tasktap project propose purpose --says <sentence>
@@ -158,4 +161,6 @@ The package page displays the stored Not handling, Cleared first and Pieces to r
 
 On an open board, a new agent pin lights Note or Picture, and `tasktap project join` lights Connection at the first endpoint. A proposed step lights Flow on its part, a proposed decision lights Decision, and a shown picture lights Picture at its owner. A waiting project question lights Note at the part it asks about. The label names the agent that issued the command. Several commands seen together light one tool at a time. Using or fitting the board clears the remaining lights. Reading the plan or reopening a saved board leaves the tray at rest.
 
-The person's shortcuts are V, N, P, I and C for Select, Note, Pen, Picture and Connection. Keys 1 through 6 choose Flow, States, Look, Decision, Package and Challenge. A plan tool pressed in a part writes to that part. Challenge currently opens the part's challenge status.
+The person's shortcuts are V, N, P, I and C for Select, Note, Pen, Picture and Connection. Keys 1 through 6 choose Flow, States, Look, Decision, Package and Challenge. A plan tool pressed in a part writes to that part. Challenge opens the part’s reading. Press Challenge part to start the agent assigned in Settings › Agents. A point names its exact element key. The command takes the author and part from the running session. Only the assigned challenge or trial session can report.
+
+Finish records the reviewed entries, including a reading with no points. A later reading contains added, changed and removed entries. Reading an unchanged part starts no run. Answer, Set aside and Try it keep the person's answer, reason or trial finding in `.tasktap/project/challenges.json`. An assumption trial uses a disposable working copy. Tasktap removes the copy when the run ends.

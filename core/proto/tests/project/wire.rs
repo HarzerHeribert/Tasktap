@@ -209,8 +209,33 @@ pub fn calls(seen: &mut Vec<Name>) {
         next: None,
         items,
         board,
+        challenges: vec![],
         proposals: vec![proposal],
     };
+    example::<call::ChallengeRead>(
+        ChallengePart {
+            project_id: project,
+            part: part.into(),
+        },
+        ChallengeView {
+            reviewed: None,
+            reviewer: None,
+            changed: true,
+            running: None,
+            trial: None,
+        },
+        seen,
+    );
+    example::<call::ChallengeAct>(
+        ActOnChallenge {
+            project_id: project,
+            part: part.into(),
+            action: ChallengeAction::Start,
+        },
+        Empty {},
+        seen,
+    );
+    example::<call::ChallengeReport>(ChallengeReport::Finish, Empty {}, seen);
     example::<call::PlanStages>(
         ReadStages {
             project_id: Some(project),

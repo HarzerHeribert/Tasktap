@@ -233,7 +233,19 @@ function fixture(state, screen) {
       ? { err: { code: 'failed', message: 'The timer drawing could not be read.' } }
       : { kind: 'svg', text: svg },
   };
+  if (['challenge','board','list','part'].includes(screen)) {
+    const lines = [longest ? long : 'The timer can ring while the window is closed.', 'Stopping a rehearsal has no saved state.', 'The flow and the clock show different start times.', 'Which cue ends the rehearsal?'];
+    const kinds = ['assumption','gap','contradiction','unclear'];
+    plan.challenges = empty || failing ? [] : lines.slice(0, one ? 1 : 4).map((words,i)=>({
+      part:'part/timer', at:'part/timer', id:(now-86400000).toString(16).padStart(12,'0').replace(/(.{8})(.{4})/,'$1-$2')+'-7000-8000-00000000000'+i, run:id, agent:'codex',kind:kinds[i],words,
+      resolution:i>1?{state:'answered',words:'The conductor gives the final cue.'}:{state:'open'},
+    }));
+  }
   const fixtureCall = (name, args) => {
+    if(name==='challenge.read') {
+      if(failing && screen==='challenge') throw Error('The challenge reading could not be opened.');
+      return {running:null,trial:null,reviewer:plan.challenges?.length?'codex':null,reviewed:plan.challenges?.[0]?.id ?? null,changed:!plan.challenges?.length};
+    }
     if (name === 'plan.stages') {
       if (failing && screen === 'list') throw Error('The part stages could not be read.');
       if (screen === 'home' && args.project_id !== id) {
@@ -242,7 +254,7 @@ function fixture(state, screen) {
           total_parts:build ? 6 : 0,tested_parts:0,built_parts:build ? 4 : 0,building_packages:build ? 1 : 0,returned_packages:0,next:null};
       }
       const parts = Object.fromEntries(plan.items.filter(i => i.element.body.kind === 'part').map(({element:e},i) =>
-        [e.key, {sketched:true,agreed:i<2,tested:false,building:i===0 && !one && !empty,built:false,changed:i<2 ? now-(1-i)*86400000 : null}]));
+        [e.key, {sketched:true,agreed:i<2,tested:false,open_challenges:(plan.challenges ?? []).filter(p=>p.part===e.key && p.resolution.state==='open').length,building:screen!=='challenge' && i===0 && !one && !empty,built:false,changed:i<2 ? now-(1-i)*86400000 : null}]));
       return {parts,current:Object.keys(parts).length ? 'plan' : 'vision', vision_lines_taken:1,
         total_parts:Object.keys(parts).length,tested_parts:0,built_parts:0,building_packages:0,returned_packages:0,next:null};
     }

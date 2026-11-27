@@ -14,6 +14,8 @@ function measure() {
     '.home-project',
     '.home-usage>div',
     '.part-list tr',
+    '.challenge-row',
+    '.agent-role',
     '.brief-line>span',
     '.fold-h',
     '.plan-line',

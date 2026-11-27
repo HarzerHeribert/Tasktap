@@ -111,6 +111,9 @@ table! {
     PlanStart "plan.start" Device (Ref<ProjectId>) -> FolderStart;
     PlanFolder "plan.folder" Session (Empty) -> String;
     SessionPlanHook "session.plan_hook" Session (PlanHook) -> PlanHookAnswer;
+    ChallengeRead "challenge.read" Device (ChallengePart) -> ChallengeView;
+    ChallengeAct "challenge.act" Device (ActOnChallenge) -> Empty;
+    ChallengeReport "challenge.report" Session (crate::ChallengeReport) -> Empty;
     PlanStages "plan.stages" Either (ReadStages) -> StageFacts;
     PlanRead "plan.read" Either (ReadPlan) -> PlanPage;
     BoardEdit "plan.board_edit" Device (EditBoard) -> Revision;

@@ -52,6 +52,10 @@ export function toolArrivals(before: PlanPage, page: PlanPage): ToolArrival[] {
   }
   // “The project's folder”. A waiting CLI question has a UUID key and
   // keeps its answer in the text. A person's Point has a named key.
+  const known = new Set(before.challenges?.map(p => p.id));
+  for (const p of page.challenges ?? []) {
+    if (!known.has(p.id)) result.push({id:p.id, tool:'challenge', action:'challenged ' + p.kind, at:board.has(p.at) ? p.at : p.part, agent:p.agent});
+  }
   const existing = new Set(before.items.map((i) => i.element.key));
   for (const { element } of page.items) {
     if (element.body.kind !== 'question' || element.text || existing.has(element.key)) continue;

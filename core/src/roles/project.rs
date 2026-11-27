@@ -15,6 +15,9 @@ use tasktap_proto::{
 
 pub const HELP: &str = "Usage:
   tasktap project read [--at <part>]
+  tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>
+  tasktap project challenge finish
+  tasktap project challenge finding <holds|fails> --says <observation>
   tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
   tasktap project pin <file or words> --at <part or pin> --says <sentence>
   tasktap project propose purpose --says <sentence>
@@ -55,6 +58,7 @@ pub enum Command {
         at: String,
     },
     Point(proto::ProjectPointer),
+    Challenge(proto::ChallengeReport),
     Unmapped,
     Map {
         path: String,
@@ -98,6 +102,29 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
     let words = std::mem::take(&mut flags.words);
     let words: Vec<_> = words.iter().map(String::as_str).collect();
     let command = match words.as_slice() {
+        ["challenge", "finish"] => Command::Challenge(proto::ChallengeReport::Finish),
+        ["challenge", "finding", verdict @ ("holds" | "fails")] => {
+            Command::Challenge(proto::ChallengeReport::Finding {
+                holds: *verdict == "holds",
+                words: flags.take("--says").ok_or_else(|| {
+                    Fail(USAGE, "A trial finding needs --says <observation>.".into())
+                })?,
+            })
+        }
+        ["challenge", kind] => Command::Challenge(proto::ChallengeReport::Raise {
+            kind: serde_json::from_value(serde_json::json!(kind)).map_err(|_| {
+                Fail(
+                    USAGE,
+                    "Use gap, contradiction, assumption or unclear.".into(),
+                )
+            })?,
+            at: flags
+                .take("--at")
+                .ok_or_else(|| Fail(USAGE, "A challenge needs --at <element>.".into()))?,
+            words: flags
+                .take("--says")
+                .ok_or_else(|| Fail(USAGE, "A challenge needs --says <sentence>.".into()))?,
+        }),
         ["wait", file] => Command::Wait {
             file: (*file).into(),
             at: flags
@@ -331,6 +358,15 @@ fn outside(cwd: &Path) -> Result<PathBuf, Fail> {
 }
 
 fn execute(command: Command) -> Result<(), Fail> {
+    if matches!(command, Command::Read | Command::ReadAt(_))
+        && let Some(path) = std::env::var_os("TASKTAP_CHALLENGE_READING")
+    {
+        print!(
+            "{}",
+            std::fs::read_to_string(path).map_err(|e| failure(plan::read_error(e)))?
+        );
+        return Ok(());
+    }
     let in_terminal =
         std::env::var_os(super::SOCKET).is_some() || std::env::var_os(super::TOKEN).is_some();
     let bound = in_terminal.then(|| Bound::new(super::UNREACHABLE.into()));
@@ -339,6 +375,15 @@ fn execute(command: Command) -> Result<(), Fail> {
     } else {
         None
     };
+    if let Command::Challenge(report) = command {
+        let c = client.as_mut().ok_or_else(|| {
+            Fail(
+                OUTSIDE,
+                "Start the challenge with the Challenge tool in Tasktap.".into(),
+            )
+        })?;
+        return rpc::<call::ChallengeReport>(c, &report).map(drop);
+    }
     if let Command::Point(pointer) = command {
         if let Some(client) = &mut client {
             return rpc::<call::ProjectPoint>(client, &pointer).map(drop);
@@ -446,14 +491,19 @@ fn execute(command: Command) -> Result<(), Fail> {
                 Some(c) => rpc::<call::PackageActivity>(c, &None)?.runs,
                 None => Vec::new(),
             };
-            let facts = plan::stages::facts(&plan.items(), &runs);
+            let facts = plan.stage_facts(&runs);
             if let Command::ReadAt(at) = command {
                 let key = plan.board_place(&at).map_err(failure)?.key.clone();
                 let pins = plan.pins_text(&at).map_err(failure)?;
                 print!("{}", plan::stages::words(&facts, Some(&key)));
-                println!("{pins}");
+                println!("{pins}\n{}", plan.challenge_words(Some(&key)));
             } else {
-                print!("{}\n{}", plan.markdown(), plan::stages::words(&facts, None));
+                print!(
+                    "{}\n{}\n{}",
+                    plan.markdown(),
+                    plan::stages::words(&facts, None),
+                    plan.challenge_words(None)
+                );
             }
         }
         Command::Join {

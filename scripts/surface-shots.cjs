@@ -234,7 +234,7 @@ async function main() {
       if (name === 'Flow') await captureEnd(page, dest, 'part-flow', scroller.locator('button:visible').last());
     }
     if (currentBuild) await scroller.locator('.part-package').first().click();
-    await page.getByRole('button', {name: 'Build agent'}).waitFor();
+    await page.getByRole('button', {name:'Build',exact:true}).last().waitFor();
     await shot('package');
     const editOutcome = btn('Edit Outcome');
     const inline = await editOutcome.count();

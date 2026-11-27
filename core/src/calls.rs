@@ -148,6 +148,15 @@ fn handler(name: Name) -> Option<Handler> {
         Name::BoardUploadFile => {
             |cx, args| now::<call::BoardUploadFile>(cx, args, crate::plan::upload_board_file)
         }
+        Name::ChallengeRead => {
+            |cx, args| now::<call::ChallengeRead>(cx, args, crate::plan::challenge::read)
+        }
+        Name::ChallengeAct => {
+            |cx, args| later::<call::ChallengeAct>(cx, args, crate::plan::challenge::act)
+        }
+        Name::ChallengeReport => {
+            |cx, args| now::<call::ChallengeReport>(cx, args, crate::plan::challenge::report)
+        }
         Name::PlanStages => |cx, args| now::<call::PlanStages>(cx, args, crate::plan::stages::read),
         Name::PlanRead => |cx, args| later::<call::PlanRead>(cx, args, crate::plan::read),
         Name::PlanChange => |cx, args| later::<call::PlanChange>(cx, args, crate::plan::change),
@@ -429,6 +438,15 @@ pub(crate) fn capture_job(
     capture: tasktap_proto::Capture,
     job: Option<&crate::packages::Job>,
 ) -> Result<(), Error> {
+    capture_with(core, capture, job, None)
+}
+
+pub(crate) fn capture_with(
+    core: &mut Core,
+    capture: tasktap_proto::Capture,
+    job: Option<&crate::packages::Job>,
+    challenge: Option<&crate::plan::challenge::Job>,
+) -> Result<(), Error> {
     check(core, &capture)?;
     if let Some(address) = &capture.local_server {
         let agent = capture.agent.as_deref().unwrap_or("");
@@ -475,6 +493,9 @@ pub(crate) fn capture_job(
         "thought.capture",
         Event::Capture { capture, agent },
         |tx| {
+            if let Some(c) = challenge {
+                tx.put_challenge_job(c)?;
+            }
             if let Some(job) = job {
                 tx.put_package_job(id, job)?;
             }

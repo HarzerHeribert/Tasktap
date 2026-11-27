@@ -149,6 +149,10 @@ jobs:
         run: |
           node scripts/tools-check.cjs
           node scripts/tools-check.cjs --webkit
+      - name: A second agent challenges a part and tries an assumption
+        run: |
+          node scripts/challenge-check.cjs
+          node scripts/challenge-check.cjs --webkit
       - name: Craft rules and five states at three widths
         run: scripts/ui-check.sh
       - name: Map code and reconcile an outside edit on its part

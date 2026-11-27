@@ -60,6 +60,8 @@ pub const MIGRATIONS: &[&str] = &[
     SCHEMA_HOME,
     "CREATE TABLE part_changes (project TEXT NOT NULL, part TEXT NOT NULL, changed INTEGER NOT NULL,
      PRIMARY KEY(project, part)) STRICT;",
+    "CREATE TABLE challenge_jobs (thought TEXT PRIMARY KEY, project TEXT NOT NULL, part TEXT NOT NULL, data TEXT NOT NULL) STRICT;
+     CREATE INDEX challenge_part ON challenge_jobs(project, part);",
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
@@ -2154,6 +2156,35 @@ CREATE TABLE package_checks(project TEXT NOT NULL,event TEXT NOT NULL,data TEXT 
 CREATE INDEX package_messages_project ON package_messages(project);
 ";
 impl Tx<'_> {
+    pub(crate) fn challenge_job(
+        &self,
+        id: ThoughtId,
+    ) -> Result<Option<crate::plan::challenge::Job>> {
+        self.value::<String>("SELECT data FROM challenge_jobs WHERE thought=?1", &id)?
+            .map(|s| Ok(serde_json::from_str(&s)?))
+            .transpose()
+    }
+    pub(crate) fn last_challenge(
+        &self,
+        project: ProjectId,
+        part: &str,
+    ) -> Result<Option<crate::plan::challenge::Job>> {
+        self.db.query_row("SELECT data FROM challenge_jobs WHERE project=?1 AND part=?2 ORDER BY rowid DESC LIMIT 1",
+            params![key(&project)?, part], |r| r.get::<_,String>(0)).optional()?
+            .map(|s| Ok(serde_json::from_str(&s)?)).transpose()
+    }
+    pub(crate) fn put_challenge_job(&self, job: &crate::plan::challenge::Job) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO challenge_jobs VALUES (?1,?2,?3,?4)",
+            params![
+                key(&job.id)?,
+                key(&job.project)?,
+                job.part,
+                serde_json::to_string(job)?
+            ],
+        )?;
+        Ok(())
+    }
     pub(crate) fn package_job(&self, thought: ThoughtId) -> Result<Option<crate::packages::Job>> {
         self.value::<String>("SELECT data FROM package_runs WHERE thought=?1", &thought)?
             .map(|s| Ok(serde_json::from_str(&s)?))
@@ -2241,7 +2272,11 @@ impl Tx<'_> {
         check: &tasktap_proto::PackageCheck,
     ) -> Result<bool> {
         Ok(self.db.execute(
-            "UPDATE package_checks SET data=?1 WHERE rowid=?2 AND data='null'",
+            // A person can finish a fresh check while the automatic result
+            // line is being written. Keep their marks and attach the line.
+            "UPDATE package_checks SET data=CASE WHEN data='null' THEN ?1
+                 ELSE json_set(data,'$.line',json_extract(?1,'$.line')) END
+             WHERE rowid=?2 AND (data='null' OR json_extract(?1,'$.line') IS NOT NULL)",
             params![serde_json::to_string(check)?, row],
         )? == 1)
     }
@@ -2253,7 +2288,9 @@ impl Tx<'_> {
         c: &tasktap_proto::PackageCheck,
     ) -> Result<()> {
         self.db.execute(
-            "INSERT OR REPLACE INTO package_checks VALUES (?1,?2,?3)",
+            "INSERT INTO package_checks VALUES (?1,?2,?3)
+             ON CONFLICT(project,event) DO UPDATE SET data=json_set(excluded.data,'$.line',
+                coalesce(json_extract(excluded.data,'$.line'),json_extract(package_checks.data,'$.line')))",
             params![key(&project)?, event, serde_json::to_string(c)?],
         )?;
         Ok(())

@@ -94,7 +94,7 @@ export function PartList({
         stage,
         Part: e.name,
         Stage: rank(stage),
-        Open: openCounts.get(e.key) ?? 0,
+        Open: (openCounts.get(e.key) ?? 0) + (stage?.open_challenges ?? 0),
         Package: lines.map((line) => line.state).join(', '),
         description: lines.map((line) => line.name + ' — ' + line.state).join('\n'),
         Changed: stage?.changed ?? 0,
@@ -168,7 +168,7 @@ export function PartList({
                     <PartMark facts={r.stage} />
                   </td>
                   <td data-column="Open">
-                    {r.Open > 0 && <span title={r.Open + ' open questions'}>{r.Open}</span>}
+                    {r.Open > 0 && <span title={r.Open + ' open questions and challenges'}>{r.Open}</span>}
                   </td>
                   <td data-column="Package" title={r.description}>
                     {r.Package}

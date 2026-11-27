@@ -1821,6 +1821,9 @@ impl Machine<'_, '_> {
         resumed: Option<&Session>,
         attempt: AttemptId,
     ) -> Result<(String, Option<Worktree>)> {
+        if let Some(job) = self.tx.challenge_job(t.id)? {
+            return Ok((job.cwd, None));
+        }
         let again = |owner: ThoughtId, w: &Workdir| {
             let workdir = Box::new(w.clone());
             (w.path.clone(), Some(Worktree::Again { owner, workdir }))

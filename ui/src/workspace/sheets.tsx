@@ -327,6 +327,9 @@ export function Sheets() {
     const live = layer.current?.querySelector<HTMLElement>('.sheet');
     if (live) {
       const copy = live.cloneNode(true) as HTMLElement;
+      // Focus can already move to an answer behind the fading popup.
+      copy.removeAttribute('role');
+      copy.setAttribute('aria-hidden', 'true');
       copy.querySelectorAll('.cap-lines').forEach(el => el.remove());
       copy.querySelectorAll('[data-rolling]').forEach(el => el.removeAttribute('data-rolling'));
       copy.style.transform = getComputedStyle(live).transform;

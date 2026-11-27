@@ -386,7 +386,7 @@ function captureKey() {
 function toQuestion(id: string) {
   const q = records.questions.get(id);
   if (ui.sheet) dismiss();
-  if (q?.session_id && focusSession(q.session_id)) {
+  if (q?.session_id && focusSession(q.session_id, 'question:' + id)) {
     if (q.reply_via !== 'terminal') {
       const answers = `[data-question="${id}"]`;
       page.focus = answers;

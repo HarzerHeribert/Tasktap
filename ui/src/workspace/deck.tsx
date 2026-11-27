@@ -148,8 +148,9 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
     if (l.selected !== pane.id) setLayout(project, L.select(l, pane.id));
   };
   // A result shown in the selected pane of the window in use is read.
-  const th = id?.startsWith('result:') ? records.thoughts.get(id.slice(7)) : thoughtOf(s);
-  useEffect(() => void (focused && readSoon(th)), [focused, th?.id, th?.read, th?.status, ui.active]);
+  const th = thoughtOf(s);
+  const viewed = id?.startsWith('result:') ? records.thoughts.get(id.slice(7)) : th;
+  useEffect(() => void (focused && readSoon(viewed)), [focused, viewed?.id, viewed?.read, viewed?.status, ui.active]);
   const style = rect ? { left: rect.x + 'px', top: rect.y + 'px', width: rect.w + 'px', height: rect.h + 'px' } : undefined;
   const q = questionOf(s);
   const full = id ? ui.full.get(id) : undefined, refused = id ? ui.refused.get(id) : undefined;

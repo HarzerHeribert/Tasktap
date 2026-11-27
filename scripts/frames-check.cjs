@@ -9,7 +9,8 @@ const { fixture } = require('./craft-scenes.cjs');
 const { microphone } = require('./page-microphone.cjs');
 const root = path.resolve(__dirname,'..');
 async function check(browser, url, record) {
-  const { records, id, ids, fixtureCall, plan } = fixture('one','find');
+  const { records, id, ids, fixtureCall, plan, result } = fixture('one','find');
+  if (!records.thoughts.some(thought => thought.id === result.id)) records.thoughts.push(result);
   records.prefs = records.prefs.filter(p => p.id !== 'motion_ambient');
   records.prefs.push({id:'motion_ambient',value:'full',rev:2});
   records.screens[ids.id] = 'cue one\r\ncue two\r\ncue three';
@@ -34,6 +35,7 @@ async function check(browser, url, record) {
     assert(Math.abs(pos.x+pos.width/2-size.w/2)<1);
     assert(Math.abs(pos.y-(size.h-pos.height)/3)<8);
     await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.sheet[role=dialog]').count(),0, 'A dismissed popup immediately releases dialog focus.');
     assert((await sample()).some(a=>a.time===180 && a.frames[1].includes('.96')), 'popup shrinks back');
     await page.locator('.sheet').waitFor({state:'detached'});
     assert(await page.locator('.bar .newt').evaluate(el=>document.activeElement===el) || browser.browserType().name()==='webkit');
@@ -94,6 +96,10 @@ async function check(browser, url, record) {
       const box = await card.boundingBox();
       assert(box.x>=pane.x-1 && box.x+box.width<=pane.x+pane.width+1);
     }
+    await page.evaluate(id => __ws.open({kind:'review',thought:id,report:true}), ids.thought);
+    const reportPane = page.locator('.pane').filter({has:page.locator('.result-pane')});
+    await reportPane.locator('.result-pane').waitFor();
+    assert.equal(await reportPane.locator('.strip').count(),0, 'Opening the result keeps one copy of its content.');
     assert.deepEqual(page.errors,[]);
   } finally { await context.close(); }
   records.prefs.push({id:'speech_by',value:{server:'https://service.test',model:'fixture'},rev:3});

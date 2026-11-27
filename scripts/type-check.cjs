@@ -1,7 +1,7 @@
 // One type system: every piece of text in both pages is set in one of the roles of ui/src/tokens.css, at the normal
 // width of its face. This renders the pages from ui/dist on fixture records, in every state the fixtures have (the four
-// days of Home, Earlier, a workspace, every sheet, the flows of a thought on its way and of voice, the notch collapsed
-// and open), reads the computed family, width, size, weight and letter spacing of every element that shows text of
+// days of Home, Earlier, a workspace, every sheet, the flows of a thought on its way and of voice, the notch at rest,
+// waiting and recording), reads the computed family, width, size, weight and letter spacing of every element that shows text of
 // its own, and fails on any that is not a role's, or whose width is not normal. It prints the roles and where each is
 // used. A terminal's own text is left out: its font is the person's. And every key shown, on a cap or as a hint, in
 // every one of those states, at all three text sizes: none under the key role's floor (12 px on 18), which no text
@@ -10,6 +10,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { serve, open, TEXT, scaled } = require('./motion-pages.cjs');
+const { notchShots, showNotch } = require('./instrument-shots.cjs');
 const { scene, flow } = require('./instrument-fixtures.cjs');
 
 /** The roles, from the token file: name, face, size, weight and the letter spacing its role has, in pixels, at the
@@ -61,17 +62,16 @@ function fonts() {
   return found;
 }
 
-const GEO = { do: 'geometry', width: 104, height: 16, cutout: false, surfaceWidth: 420, surfaceOffset: 0, span: 560, pixel: 1, corner: 10, offset: 0, available: 700, collapsed: false };
 const sheet = (s) => `(w) => (w.__ws.ui.sheet = ${JSON.stringify(s)})`;
 const mine = `(w) => Object.assign(w.__speech.talk, { id: w.__fake.records.dictations[0].id, kind: 'thought', latched: true })`;
 const VIEWS = [
   ['busy'], ['normal'], ['quiet'], ['first'], ['busy', `(w) => (w.__ws.ui.fold = 'results')`], ['busy', `(w) => (w.__ws.ui.fold = 'later')`], ['busy', `(w) => w.__ws.show('earlier')`],
   ['workspace', `(w) => w.__ws.show(Object.values(w.__fake.records.ids.projects)[0])`], ['busy', `(w) => w.__ws.show(Object.values(w.__fake.records.ids.projects)[2])`], ['busy', `(w) => w.__ws.command('sidebar')`],
-  ...['thoughts', 'agents', 'behaviour', 'models', 'projects', 'voice', 'appearance', 'terminal', 'about'].map((at) => ['busy', sheet({ kind: 'settings', at })]), ['normal', sheet({ kind: 'settings', at: 'about' }), 'plain'], ['busy', sheet({ kind: 'close-tab', project: '', id: '', runs: { state: 'running', what: ['npm run dev'], session: null } })], ['busy', sheet({ kind: 'capture' })], ['busy', sheet({ kind: 'open-workspace' })],
+  ...['thoughts', 'agents', 'behaviour', 'models', 'projects', 'voice', 'appearance', 'terminal', 'about'].map((at) => ['busy', sheet({ kind: 'settings', at })]), ['normal', sheet({ kind: 'settings', at: 'about' }), 'plain'], ['busy', sheet({ kind: 'close-tab', project: '', id: '', runs: { state: 'running', what: ['npm run dev'], session: null } })], ['busy', sheet({ kind: 'capture' })],
   ['workspace', `(w) => (w.__ws.open({ kind: 'review', thought: [...w.__ws.records.thoughts.values()].find((t) => t.workdir?.changes === 'pending').id }))`],
-  ['busy', `(w) => (w.__ws.ui.sheet = { kind: 'send', thought: [...w.__ws.records.thoughts.values()].find((t) => t.mode === 'note').id })`], ['busy', `(w) => w.document.querySelector('#dest-chip').click()`],
+  ['busy', `(w) => (w.__ws.ui.sheet = { kind: 'send', thought: [...w.__ws.records.thoughts.values()].find((t) => t.mode === 'note').id })`], ['busy', `(w) => (w.__ws.open({kind:'capture'}), w.requestAnimationFrame(() => w.document.querySelector('#dest-chip').click()))`],
   // “Settings › Models”: the agent picker, the first-start welcome and the helper choices.
-  ['busy', `(w) => w.document.querySelector('.cap-agent').click()`], ['normal', `(w) => (w.__ws.open({kind:'settings',at:'about'}), w.requestAnimationFrame(()=>[...w.document.querySelectorAll('.settings button')].find(b=>b.textContent.trim()==='Show again')?.click()))`], ['normal', sheet({ kind: 'settings', at: 'models' })],
+  ['busy', `(w) => (w.__ws.open({kind:'capture'}), w.requestAnimationFrame(() => w.document.querySelector('.cap-agent').click()))`], ['normal', `(w) => (w.__ws.open({kind:'settings',at:'about'}), w.requestAnimationFrame(()=>[...w.document.querySelectorAll('.settings button')].find(b=>b.textContent.trim()==='Show again')?.click()))`], ['normal', sheet({ kind: 'settings', at: 'models' })],
   ['normal', '', 'held'], ['normal', '', 'two'], ['normal', '', 'placing'], ['normal', '', 'gone'], ['busy', '', 'asked'], ['normal', `(w) => (w.__ws.ui.fold = 'later')`, 'later-gone'],
   ['normal', mine, 'recording'], ['normal', mine, 'writing'], ['normal', mine, 'failed-heard'], ['normal', `(w) => (w.__speech.talk.said = 'service')`, 'no-service', { voice: false }],
   ['busy', `(w) => (w.__ws.ui.sheet = { kind: 'session', id: [...w.__ws.records.sessions.values()].find((s) => s.turn > 1).id })`, 'session'],
@@ -83,11 +83,6 @@ const VIEWS = [
 /** The text sizes every key is measured at: all three in a plain run (as host/scripts/smoke.sh runs it); with TEXT
  *  set (scripts/text-sizes.sh runs one per size), that one, since the runs at the other two measure theirs. */
 const SIZES = process.env.TEXT ? [process.env.TEXT] : ['small', 'default', 'large'];
-const NOTCH = [
-  ['collapsed', 'first'], ['collapsed', 'normal'], ['collapsed', 'busy'], ['answer', 'busy'], ['capture', 'normal'], ['capture', 'busy'], ['hover-enter', 'normal'], ['hover-enter', 'quiet'],
-  ['capture', 'normal', 'held'], ['answer', 'normal', 'asked'], ['capture', 'normal', 'recording', mine], ['capture', 'normal', 'failed-heard', mine],
-];
-
 async function main() {
   const engine = require('./check-browser.cjs');
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
@@ -140,15 +135,10 @@ async function main() {
         measureKeys(await page.evaluate(keys), `${at}, ${width} px`, size);
         await page.context().close();
       }
-    for (const [how, state, kind, then] of NOTCH) {
-      const page = await open(browser, { label: 'notch', records: sized(kind ? flow(scene(state), kind) : scene(state), size), url: server.url, dpr: 1 });
-      await page.evaluate((g) => window.__fake.emit(g), GEO);
-      await page.evaluate((x) => window.__fake.emit({ do: x === 'collapsed' ? 'answer' : x }), how);
-      await page.waitForTimeout(500);
-      if (how === 'collapsed') await page.keyboard.press('Escape');
-      if (then) await page.evaluate(`(${then})(window); window.__look({})`);
-      await page.waitForTimeout(700);
-      const at = `notch ${how} ${state}${kind ? ` (${kind})` : ''}${said}`;
+    for (const [name, spec] of Object.entries(notchShots())) {
+      const page = await open(browser, { label: 'notch', records: sized(spec.records, size), url: server.url, dpr: 1 });
+      await showNotch(page, spec);
+      const at = name + said;
       if (all) take(await page.evaluate(fonts), at);
       measureKeys(await page.evaluate(keys), at, size);
       await page.context().close();

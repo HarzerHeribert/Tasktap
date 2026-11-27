@@ -317,21 +317,14 @@ for want in "Step 2 of 3|Your agents" "Step 3 of 3|Talk instead of typing"; do
   until_has workspace "$stepnow" 5 "$want" || { walked="it did not reach: $want"; break; }
 done
 [ "$walked" = yes ] && js workspace "(document.querySelector('.welcome .wc-skip').click(), 1)" >/dev/null \
-  && until_has workspace "eval String(!document.querySelector('.welcome')) + ' ' + document.querySelector('.home .finish')?.textContent" 5 "true Finish setup" \
-  && pass "the welcome shows projects, agents and voice, and after the last Home shows with Finish setup" || fail "walking the welcome" "$walked"
-js workspace "(document.querySelector('.home .finish')?.click(), 1)" >/dev/null
-until_has workspace "eval String(!!document.querySelector('.welcome .wc')) + ' ' + String(!document.querySelector('.home:not(.row)'))" 5 "true true" \
-  && js workspace "(document.querySelector('.welcome .wc').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), 1)" >/dev/null \
-  && until_has workspace "eval String(!document.querySelector('.welcome')) + ' ' + document.activeElement?.id + ' ' + document.querySelector('.home .finish')?.textContent" 5 "true capture-input Finish setup" \
-  && pass "Finish setup brings the welcome back at a step still open, and Escape leaves it for Home: the keyboard in the Composer, Finish setup still available" || fail "Escape leaves the welcome for Home"
-edges="((c, cols, h, x, s) => [Math.abs(c.left + c.width / 2 - (x.left + x.width / 2)) < 1 && Math.abs(x.left - Math.max((innerWidth - x.width) / 2, s + 36)) < 1, cols.height > 0 && cols.bottom <= c.top + 1, c.top > h.top + h.height / 2 && c.bottom <= h.bottom + 1].join(' '))(document.querySelector('.home .cap').getBoundingClientRect(), document.querySelector('.home .cols').getBoundingClientRect(), document.querySelector('#main').getBoundingClientRect(), document.querySelector('.hx').getBoundingClientRect(), document.querySelector('.side')?.getBoundingClientRect().right ?? 0)"
-metal="(k => /linear-gradient/.test(getComputedStyle(k).backgroundImage) && getComputedStyle(k).color === 'rgb(13, 13, 14)')(document.querySelector('.home .cap-row .key'))"
-until_has workspace "eval String(!__ws.ui.sheet && !!document.querySelector('.home .finish'))" 5 "true" && [ "$(js workspace "[...document.querySelectorAll('.home .hsec')].map(s => s.getAttribute('aria-label')).join('|')")" = "Needs you|Projects|Numbers|For later" ] \
-  && [ "$(js workspace "[...document.querySelectorAll('#dest-chip > b, #dest-chip > span')].map(e => e.textContent).join(' ')")"  = "For later" ] \
-  && [ "$(js workspace "(b => b.textContent + ' ' + b.disabled)(document.querySelector('.home .cap-row .key'))")" = "Save for later true" ] && [ "$(js workspace "String($metal)")" = true ] \
-  && [ "$(js workspace "String(!!document.querySelector('.home .cols .finish') && !document.querySelector('.home .rings'))")" = true ] \
-  && [ "$(js workspace "$edges")" = "true true true" ] \
-  && pass "after the welcome, Home shows its four sections and Finish setup above the centred Composer, with For later selected and its metal Save key" || fail "Home on first start" "$(js workspace "$edges")"
+  && until_has workspace "text .empty-home" 5 "Open a folder…" \
+  && [ "$(js workspace "document.querySelectorAll('.empty-home button').length")" = 1 ] \
+  && pass "the welcome finishes on Home with one folder key" || fail "empty Home" "$walked"
+# The light belongs to a Home with something in it. Give it one saved thought.
+light_note=01990000-0000-7000-8000-000000000023
+send "call thought.capture {\"id\":\"$light_note\",\"text\":\"Home light fixture\",\"source\":\"typed\",\"strokes\":[],\"mode\":\"note\"}"
+until_has workspace "text .hsec[aria-label='For later']" 5 "Home light fixture" || fail "Home shows the saved thought"
+metal="(k => /linear-gradient/.test(getComputedStyle(k).backgroundImage))(document.querySelector('.sheet .cap-row .key'))"
 # The light: Home's chrome is drawn once and then nothing while nothing happens, the notch draws no form at all, and
 # the person's choice reaches both pages at once.
 # A Mac may ask for reduced motion (Accessibility, Reduce motion; GitHub's Mac runners have it on): then the light is
@@ -398,7 +391,7 @@ until_has workspace "eval document.documentElement.dataset.effects + ' ' + docum
   && send 'call put {"c":"prefs","id":"motion_ambient","patch":"off"}' \
   && until_has workspace "eval String(!document.querySelector('.light') && !document.querySelector('.spark .glyph') && !document.querySelector('.room canvas'))" 3 "true" \
   && send 'call delete {"c":"prefs","id":"motion_ambient"}' \
-  && until_has workspace "eval String(!!document.querySelector('.light') && Object.keys(localStorage).every(k => k === 'tasktap.lastProject' || k.startsWith('tasktap.picture.') || k.startsWith('tasktap.draw.'))) + ' ' + document.documentElement.dataset.effects" 3 "true $usual" \
+  && until_has workspace "eval String(!!document.querySelector('.light') && Object.keys(localStorage).every(k => !/motion|effects/i.test(k))) + ' ' + document.documentElement.dataset.effects" 3 "true $usual" \
   && js workspace "(__motion.debug.saving = true, __motion.redraw(), 1)" >/dev/null \
   && until_has workspace "eval document.documentElement.dataset.effects + ' ' + document.querySelector('.light')?.dataset.moves" 3 "still false" \
   && pass "the effects are the core's preference: at Still the light is a picture while agents work, Off takes the light and the glyphs away at once, Low Power Mode holds Full at Still, and no effects preference is kept in the page (with none chosen: $usual)" || fail "the effects preference"
@@ -415,21 +408,23 @@ send 'call delete {"c":"prefs","id":"motion_style"}' 'call delete {"c":"prefs","
 
 # Who runs a thought is one control in the Composer's foot: the ring and name of the agent that runs it and a chevron,
 # which opens a list in the chip's style; no row of rings, no system menu (NOTES §13).
-agentc="document.querySelector('.home .cap-agent')"
+send "call delete {\"c\":\"thoughts\",\"id\":\"$light_note\"}"
+js workspace "(__ws.command('new-task'),1)" >/dev/null
+agentc="document.querySelector('.sheet .cap-agent')"
 until_has workspace "eval String($agentc?.dataset.agent === 'fixture' && !!$agentc.querySelector('.ring-o circle') && /Fixture agent.*runs the next task/.test($agentc.title) && !document.querySelector('.hx .list, .rail .off, .home .rings, .home .cap-row select'))" 5 "true" \
   && pass "who runs a thought is one control: the agent's ring and name with a chevron, named in its tooltip and for VoiceOver; no row of rings, no list of agents on Home, no names in the rail" || fail "the agent control" "$(js workspace "$agentc?.outerHTML.slice(0, 200)")"
 js workspace "($agentc.click(), 1)" >/dev/null
-until_has workspace "eval String(!!document.querySelector('.home .agent-list'))" 3 "true" || fail "the agent control opens its list"
-other="$(js workspace "document.querySelector('.home .agent-list [role=option]:not([data-agent=fixture]):not([data-s=off])')?.dataset.agent ?? ''")"
+until_has workspace "eval String(!!document.querySelector('.sheet .agent-list'))" 3 "true" || fail "the agent control opens its list"
+other="$(js workspace "document.querySelector('.sheet .agent-list [role=option]:not([data-agent=fixture]):not([data-s=off])')?.dataset.agent ?? ''")"
 if [ -n "$other" ]; then
-  js workspace "(document.querySelector('.home .agent-list [data-agent=$other]').click(), 1)" >/dev/null
+  js workspace "(document.querySelector('.sheet .agent-list [data-agent=$other]').click(), 1)" >/dev/null
   until_has workspace "eval $agentc.dataset.agent" 3 "$other" \
     && [ "$(js workspace "__ws.records.prefs.get('agent').value + ' ' + __speech.cap.agent")" = "fixture $other" ] \
     && pass "the control's list picks another agent for the thought being written; the default, the core's preference, stays as it was" || fail "picking an agent from the list"
   # The list comes in the page's next frame: the row is clicked once it is there.
   js workspace "($agentc.click(), 1)" >/dev/null
-  until_has workspace "eval String(!!document.querySelector('.home .agent-list [data-agent=fixture]'))" 3 "true" \
-    && js workspace "(document.querySelector('.home .agent-list [data-agent=fixture]').click(), 1)" >/dev/null
+  until_has workspace "eval String(!!document.querySelector('.sheet .agent-list [data-agent=fixture]'))" 3 "true" \
+    && js workspace "(document.querySelector('.sheet .agent-list [data-agent=fixture]').click(), 1)" >/dev/null
   until_has workspace "eval $agentc?.dataset.agent + ' ' + __speech.cap.agent" 3 "fixture undefined" || fail "the usual agent is chosen again"
 else
   js workspace "(document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1)" >/dev/null
@@ -438,11 +433,13 @@ fi
 # Tab reaches every control of the Composer's foot in the app's own web view, as it does in a browser (the host turns on
 # the web view's tabFocusesLinks; the review's R6): from the field with a thought in it, the chip, the agent control,
 # the microphone and the key, pressed as the keyboard presses Tab there (`tabkey`).
-js workspace "(document.querySelector('.home #capture-input').focus(), document.execCommand('insertText', false, 'Tab through the foot'), 1)" >/dev/null
+js workspace "(document.querySelector('.sheet #capture-input').focus(), document.execCommand('insertText', false, 'Tab through the foot'), 1)" >/dev/null
 order=""
 for _ in 1 2 3 4 5; do send "tabkey workspace"; sleep 0.4; order="$order $(js workspace "(a => a.id || String(a.className).split(' ')[0] || a.tagName)(document.activeElement)")"; done
 [ "$order" = " dest-chip cap-agent cap-draw mic key" ] && pass "Tab from the field reaches the chip, the agent control, Draw, the microphone and the key in the app's own web view" || fail "Tab through the Composer's foot" "$order"
-js workspace "(document.querySelector('.home #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('delete'), 1)" >/dev/null
+js workspace "(document.querySelector('.sheet #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('delete'), 1)" >/dev/null
+
+js workspace "(__ws.dismiss(),1)" >/dev/null
 
 if part "A thought saved for later before a folder is open, then sent to one"; then
 send capture
@@ -450,19 +447,25 @@ until_has workspace "text .sheet #dest-chip" 5 "For later" || fail "capture open
 send "type workspace Hello from the smoke" "key workspace Enter"
 until_has notch "eval (t => t?.mode + ' ' + t?.placed)([...__records.thoughts.values()].find(t=>t.text==='Hello from the smoke'))" 5 "note kept" \
   && pass "an unassigned thought is saved directly in For later" || fail "an unassigned thought is saved"
-until_has workspace "text .hsec[aria-label='For later']" 5 "Hello from the smoke" && js workspace "document.querySelector('.hr.later').textContent" | grep -q "Send to project" \
-  && pass "it lands on Home in a For later line of its own, with Send to project on it" || fail "Home lists what was saved for later"
-# Typed on Home instead, For later chosen in the chip's list: the Composer's key does something now, still the metal
-# one, and what is saved lands under it with its way on shown.
-js workspace "(document.querySelector('.home #capture-input').focus(), document.execCommand('insertText', false, 'Later, from Home'), document.querySelector('.home #dest-chip').click(), 1)" >/dev/null
-until_has workspace "eval String(!!document.querySelector('.home .cap-list button[data-to=later]'))" 3 "true" \
-  && js workspace "(document.querySelector('.home .cap-list button[data-to=later]').click(), 1)" >/dev/null
-until_has workspace "eval document.querySelector('.home .cap-row .key').disabled + ' ' + $metal + ' ' + document.querySelector('.home .cap-row .key').textContent" 3 "false true Save for later" \
-  && send "key workspace Enter" && until_has workspace "text .hr.later.new" 5 "Later, from Home" \
-  && until_has workspace "eval getComputedStyle(document.querySelector('.hr.later.new .hr-a')).visibility" 3 "visible" \
-  && pass "typed on Home with For later chosen, Return saves it for later: the Composer's key is the metal key, the thought lands in For later with Send to project showing" || fail "save for later on Home"
-js workspace "([...document.querySelectorAll('.hr.later')].find(r=>r.textContent.includes('Later, from Home')).querySelectorAll('.btn')[1].click(), 1)" >/dev/null
-until_has workspace "eval String(document.querySelectorAll('.hr.later').length)" 3 "1" || fail "the thought saved on Home is dropped"
+# Saving a note keeps the Composer ready for another. Escape returns to Home.
+ask workspace "key Escape" >/dev/null
+until_has workspace "text .hsec[aria-label='For later']" 5 "Hello from the smoke" \
+  && ask workspace "click .hr.later .later-title" >/dev/null && until_has workspace "text .hr.later" 3 "Send to project" \
+  && pass "the saved thought on Home expands to show Send to project" || fail "Home lists what was saved for later"
+js workspace "(__ws.command('new-task'),1)" >/dev/null
+until_has workspace "eval String(!!document.querySelector('.sheet #capture-input'))" 3 "true" || fail "New task opened"
+js workspace "(document.querySelector('.sheet #capture-input').focus(), document.execCommand('insertText', false, 'Later, from Home'), document.querySelector('.sheet #dest-chip').click(), 1)" >/dev/null
+until_has workspace "eval String(!!document.querySelector('.sheet .cap-list button[data-to=later]'))" 3 "true" \
+  && js workspace "(document.querySelector('.sheet .cap-list button[data-to=later]').click(), 1)" >/dev/null
+until_has workspace "eval document.querySelector('.sheet .cap-row .key').disabled + ' ' + $metal + ' ' + document.querySelector('.sheet .cap-row .key').textContent" 3 "false true Save for later" \
+  && send "key workspace Enter" && until_has workspace "text .hsec[aria-label='For later']" 5 "Later, from Home" \
+  && pass "Return saves the note under For later" || fail "save for later on Home"
+ask workspace "key Escape" >/dev/null
+second_note="[...document.querySelectorAll('.hr.later')].find(r=>r.textContent.includes('Later, from Home'))"
+js workspace "($second_note.querySelector('.later-title').click(), 1)" >/dev/null
+until_has workspace "eval String(!!$second_note.querySelector('.hr-a'))" 3 "true" \
+  && js workspace "($second_note.querySelectorAll('.btn')[1].click(), 1)" >/dev/null
+until_has workspace "eval String(document.querySelectorAll('.hr.later').length)" 3 "1" || fail "the second saved thought is dropped"
 ask workspace "click .hr.later .btn" >/dev/null
 until_has workspace "text .sheet" 3 "Open a folder" && pass "Send to project opens a centred popup" || fail "the send sheet"
 shot send-sheet workspace
@@ -510,7 +513,7 @@ done
   && pass "rule 5: on a question only its terminal answers, ⌃⌥Y, ⌃⌥N and ⌃⌥J each bring the window to that terminal, and none answers for the person" \
   || fail "the answer keys on a terminal question" "$moved of 3"
 term_line "event:ready"
-until_has notch "eval String(!document.querySelector('.notch-count'))" 5 "true" || fail "the answered trust prompt clears"
+until_has notch "eval String(![...__records.questions.values()].some(q => q.state==='open' && q.reply_via==='terminal'))" 5 "true" || fail "the answered trust prompt clears"
 term_line "event:turn_started"
 term_line "ask:Deploy to staging?"
 until_has notch "eval String(!!document.querySelector('.notch-count'))" 10 "true" || fail "a question has a count"
@@ -578,8 +581,8 @@ until_has workspace "eval __ws.ui.sheet?.kind" 3 "capture" && [ "$(js notch "$cl
 js workspace "(__ws.dismiss(), __ws.show('home'), document.activeElement?.blur(), 1)" >/dev/null
 until_has workspace "eval __where.place" 3 "needs-you" || fail "on Home the question is in Needs you" "$(js workspace "JSON.stringify(__where)")"
 send "hotkey capture"
-until_has workspace "eval document.activeElement?.id + ' ' + __ws.ui.sheet" 3 "capture-input null" && [ "$(js notch "$closed")" = true ] \
-  && pass "rule 1: on Home the capture key puts the caret in Home's own field and opens nothing" || fail "the capture key on Home"
+until_has workspace "eval document.activeElement?.id + ' ' + __ws.ui.sheet?.kind" 3 "capture-input capture" && [ "$(js notch "$closed")" = true ] \
+  && pass "the capture key on Home focuses the New task field" || fail "the capture key on Home"
 send "hotkey j"
 until_has workspace "eval __ws.ui.view + ' ' + !!document.activeElement?.closest('.strip [data-question]')" 5 "$project true" \
   && pass "rule 5: ⌃⌥J with the window in front goes to the question under its terminal, with the keyboard on its answers" || fail "the answer key in the window"

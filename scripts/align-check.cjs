@@ -429,6 +429,7 @@ async function main() {
           await page.locator('.sheet').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
           const got = await measure(page, rings);
           await page.evaluate(()=>window.__ws.dismiss());
+          await page.locator('.popup-layer').waitFor({state:'detached'});
           measured.add('rings');
           if (got !== RINGS[state]) failures.push(`workspace ${state}: the agents' rings are "${got}", not "${RINGS[state]}"`);
         }

@@ -659,6 +659,10 @@ fn command(app: &AppHandle, line: &str) {
     }
 }
 
+fn tell_power(app: &AppHandle) {
+    let _ = app.emit("ui", json!({"do": "power", "low": native::low_power()}));
+}
+
 fn data_folder() -> std::path::PathBuf {
     match std::env::var_os("TASKTAP_DATA") {
         Some(dir) => dir.into(),
@@ -841,11 +845,11 @@ fn main() {
             #[cfg(windows)]
             edge::start(passive);
 
-            // The effects rest while the Mac is in Low Power Mode: the window's light and the notch's glow.
-            let handle = app.handle().clone();
-            native::watch_power(move || {
-                let _ = handle.emit("ui", json!({"do": "power", "low": native::low_power()}));
-            });
+            #[cfg(target_os = "macos")]
+            {
+                let handle = app.handle().clone();
+                native::watch_power(move || tell_power(&handle));
+            }
 
             if std::env::var_os("TASKTAP_DEBUG").is_some() {
                 let handle = app.handle().clone();

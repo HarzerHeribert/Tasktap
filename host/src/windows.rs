@@ -329,10 +329,6 @@ pub fn low_power() -> bool {
     }
 }
 
-/// Not built: the page asks `host.power` once and is not told of a change (it needs a window
-/// to receive `WM_POWERBROADCAST`).
-pub fn watch_power(_changed: impl Fn() + 'static) {}
-
 // ---------------------------------------------------------------------------------------------
 // The folder dialog, what a web view is held to, and a page's picture.
 

@@ -67,20 +67,11 @@ pub(crate) fn runs(tx: &Tx, project: ProjectId) -> store::Result<Vec<PackageRun>
         let followed_picture = if matches!(state, PackageState::Returned | PackageState::Kept)
             && job.agreed.is_some()
         {
-            let comparison = result
-                .map(|r| tx.result_body(r))
+            result
+                .map(|id| returned(tx, id))
                 .transpose()?
                 .flatten()
-                .unwrap_or_default();
-            Some(
-                !comparison
-                    .lines()
-                    .any(|s| s.starts_with(PICTURE_DIFFERENCE))
-                    && job.report.as_ref().is_none_or(|r| {
-                        r.matches_picture != Some(false)
-                            && r.turned.iter().all(|t| job.undone.contains(t))
-                    }),
-            )
+                .map(|r| r.matches_picture != Some(false) && r.turned.is_empty())
         } else {
             None
         };

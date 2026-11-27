@@ -449,8 +449,9 @@ fn execute(command: Command) -> Result<(), Fail> {
             let facts = plan::stages::facts(&plan.items(), &runs);
             if let Command::ReadAt(at) = command {
                 let key = plan.board_place(&at).map_err(failure)?.key.clone();
-                println!("{}", plan.pins_text(&at).map_err(failure)?);
+                let pins = plan.pins_text(&at).map_err(failure)?;
                 print!("{}", plan::stages::words(&facts, Some(&key)));
+                println!("{pins}");
             } else {
                 print!("{}\n{}", plan.markdown(), plan::stages::words(&facts, None));
             }

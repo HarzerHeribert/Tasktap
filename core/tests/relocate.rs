@@ -41,12 +41,14 @@ fn fixture(data: &Path) {
     let inside = data.join("worktrees").join("0123456789abcdef");
     let doc = serde_json::json!({
         "workdir": { "path": inside.to_str().unwrap(), "branch": "tasktap/0123456789abcdef" },
-        "folder": data.to_str().unwrap(),
+        "phase": "done", "read": true,
+        "text": data.to_str().unwrap(),
+        "brief": inside.to_str().unwrap(),
         "elsewhere": format!("{} Older/x", data.to_str().unwrap()),
         "outside": "/somewhere/else",
     });
     db.execute(
-        "INSERT INTO prefs (id, rev, data) VALUES ('fixture', 1, ?1)",
+        "INSERT INTO thoughts (id, rev, data) VALUES ('fixture', 1, ?1)",
         [doc.to_string()],
     )
     .unwrap();
@@ -55,7 +57,7 @@ fn fixture(data: &Path) {
 fn read(data: &Path) -> serde_json::Value {
     let db = Connection::open(data.join("core.db")).unwrap();
     let text: String = db
-        .query_row("SELECT data FROM prefs WHERE id = 'fixture'", [], |r| {
+        .query_row("SELECT data FROM thoughts WHERE id = 'fixture'", [], |r| {
             r.get(0)
         })
         .unwrap();
@@ -68,6 +70,19 @@ fn a_folder_moves_whole_with_its_records_rewritten_and_a_copy_of_its_database_ke
     let (from, to) = (dir.0.join("Tasktap Next"), dir.0.join("Tasktap"));
     fixture(&from);
     fs::write(from.join("host-device.json"), "{}").unwrap();
+    {
+        let db = Connection::open(from.join("core.db")).unwrap();
+        db.execute(
+            "INSERT INTO seeds VALUES ('fixture', ?1, 1, ?1)",
+            [from.to_str().unwrap()],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO code_changes VALUES ('p','piece','digest',?1,'s')",
+            [from.to_str().unwrap()],
+        )
+        .unwrap();
+    }
     let moved = relocate::run(&from, &to).unwrap();
     assert!(!from.exists(), "the old folder is gone");
     assert!(
@@ -78,9 +93,22 @@ fn a_folder_moves_whole_with_its_records_rewritten_and_a_copy_of_its_database_ke
         moved.backup.as_deref(),
         Some(to.join("core.before-move.db").as_path())
     );
-    // The fixture's record, and the scratch project the store made, whose folder is in the data folder.
-    assert_eq!(moved.records, 2);
+    // The task, scratch project, seed and change attribution all move.
+    assert_eq!(moved.records, 4);
     let db = Connection::open(to.join("core.db")).unwrap();
+    let seed: (String, String) = db
+        .query_row("SELECT folder,text FROM seeds", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(
+        seed,
+        (to.to_str().unwrap().into(), from.to_str().unwrap().into())
+    );
+    let location: String = db
+        .query_row("SELECT location FROM code_changes", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(Path::new(&location), to);
     let scratch: String = db
         .query_row(
             "SELECT folder FROM projects WHERE data ->> 'kind' = 'scratch'",
@@ -95,7 +123,8 @@ fn a_folder_moves_whole_with_its_records_rewritten_and_a_copy_of_its_database_ke
         path(&doc["workdir"]["path"]),
         to.join("worktrees").join("0123456789abcdef")
     );
-    assert_eq!(path(&doc["folder"]), to);
+    assert_eq!(path(&doc["text"]), from);
+    assert_eq!(path(&doc["brief"]), from.join("worktrees/0123456789abcdef"));
     // A path that only begins with the folder's name is another place.
     assert_eq!(
         doc["elsewhere"],
@@ -105,7 +134,7 @@ fn a_folder_moves_whole_with_its_records_rewritten_and_a_copy_of_its_database_ke
     // The copy is the database as it was before the move.
     let before = Connection::open(to.join("core.before-move.db")).unwrap();
     let text: String = before
-        .query_row("SELECT data FROM prefs WHERE id = 'fixture'", [], |r| {
+        .query_row("SELECT data FROM thoughts WHERE id = 'fixture'", [], |r| {
             r.get(0)
         })
         .unwrap();
@@ -136,7 +165,11 @@ fn a_folder_named_in_another_case_moves_with_its_records_rewritten() {
         .unwrap();
     assert_eq!(Path::new(&scratch), to.join("scratch"));
     let doc = read(&to);
-    assert_eq!(PathBuf::from(doc["folder"].as_str().unwrap()), to);
+    assert_eq!(
+        PathBuf::from(doc["workdir"]["path"].as_str().unwrap()),
+        to.join("worktrees/0123456789abcdef")
+    );
+    assert_eq!(PathBuf::from(doc["text"].as_str().unwrap()), from);
 }
 
 #[test]
@@ -274,4 +307,15 @@ fn the_copies_of_projects_are_found_by_their_projects_at_their_new_place() {
     assert!(shown, "{list}");
     assert!(!list.contains("prunable"), "{list}");
     assert_eq!(git(&at, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn the_move_reports_a_worktrees_directory_it_cannot_read() {
+    let dir = Dir::new("broken-copies");
+    let (from, to) = (dir.0.join("Old"), dir.0.join("New"));
+    fs::create_dir(&from).unwrap();
+    fs::write(from.join("worktrees"), "not a directory").unwrap();
+    let moved = relocate::run(&from, &to).unwrap();
+    assert_eq!(moved.unrepaired.len(), 1);
+    assert!(moved.unrepaired[0].contains(to.join("worktrees").to_str().unwrap()));
 }

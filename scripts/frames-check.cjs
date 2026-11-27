@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium, webkit } = require('playwright');
-const { serve, open } = require('./motion-pages.cjs');
+const { serve, open, workspaceReady, settingsRowsReady } = require('./motion-pages.cjs');
 const { fixture } = require('./craft-scenes.cjs');
 const { microphone } = require('./page-microphone.cjs');
 const root = path.resolve(__dirname,'..');
@@ -22,7 +22,9 @@ async function check(browser, url, record) {
     await page.locator('.new-project').click();
     assert.equal(await page.evaluate(() => __fake.picked.length),1);
     assert.equal(await page.getByRole('dialog').count(),0);
-    await page.locator('.bar .newt').click();
+    const newTask = page.locator('.bar .newt');
+    await newTask.focus();
+    await newTask.press('Enter');
     const sheet = page.getByRole('dialog');
     await sheet.waitFor();
     const sample = () => page.locator('.sheet').evaluate(el => el.getAnimations().map(a => ({
@@ -39,7 +41,7 @@ async function check(browser, url, record) {
     assert.equal(await page.locator('.sheet[role=dialog]').count(),0, 'A dismissed popup immediately releases dialog focus.');
     assert((await sample()).some(a=>a.time===140 && a.frames[1].includes('.96')), 'popup shrinks back');
     await page.locator('.sheet').waitFor({state:'detached'});
-    assert(await page.locator('.bar .newt').evaluate(el=>document.activeElement===el) || browser.browserType().name()==='webkit');
+    assert(await newTask.evaluate(el=>document.activeElement===el), 'Escape returns keyboard focus to New Task');
     if (record) {
       const clip = page.video();
       await page.close();
@@ -161,6 +163,15 @@ async function check(browser, url, record) {
     for(const engine of [chromium,webkit]){
       const browser=await engine.launch(engine===chromium ? {args:['--autoplay-policy=no-user-gesture-required','--disable-audio-output']} : {});
       try {
+        const blank = await browser.newPage();
+        try {
+          await assert.rejects(workspaceReady(blank, 100), /Timeout/, 'A missing snapshot must fail the check before it takes pictures.');
+          await blank.evaluate(() => { window.__ws = {ui: {ready: true}}; });
+          await workspaceReady(blank);
+          await assert.rejects(settingsRowsReady(blank, 50), /Settings never finished/);
+          await blank.setContent('<div class="set-pane"><div class="set">Saved settings</div></div>');
+          await settingsRowsReady(blank);
+        } finally { await blank.close(); }
         await check(browser,server.url,false);
         if(engine===chromium && process.argv.includes('--record')) await check(browser,server.url,true);
       } finally {await browser.close();}

@@ -90,7 +90,31 @@ mod mac {
         UNAuthorizationOptions, UNMutableNotificationContent, UNNotification, UNNotificationRequest,
         UNNotificationResponse, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
     };
-    use std::sync::OnceLock;
+    use std::collections::BTreeMap;
+    use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+
+    // Permission and delivery finish asynchronously. A later post for the
+    // same question has its own ticket so an older callback cannot post it.
+    type Tickets = BTreeMap<String, Arc<()>>;
+    static TICKETS: LazyLock<Mutex<Tickets>> = LazyLock::new(Default::default);
+
+    fn current(tickets: &Tickets, id: &str, ticket: &Arc<()>) -> bool {
+        tickets.get(id).is_some_and(|now| Arc::ptr_eq(now, ticket))
+    }
+
+    #[test]
+    fn a_permission_reply_only_posts_the_still_waiting_question() {
+        let mut tickets = Tickets::new();
+        let first = Arc::new(());
+        tickets.insert("q".into(), first.clone());
+        assert!(current(&tickets, "q", &first));
+        tickets.remove("q");
+        assert!(!current(&tickets, "q", &first));
+        let again = Arc::new(());
+        tickets.insert("q".into(), again.clone());
+        assert!(!current(&tickets, "q", &first));
+        assert!(current(&tickets, "q", &again));
+    }
 
     define_class!(
         // Hears the clicks on Tasktap's notifications.
@@ -144,8 +168,15 @@ mod mac {
     pub fn post(question: &str, title: &str, body: &str) -> bool {
         let Some(center) = center() else { return false };
         let (question, title, body) = (question.to_owned(), title.to_owned(), body.to_owned());
+        let ticket = Arc::new(());
+        TICKETS.lock().unwrap().insert(question.clone(), ticket.clone());
         let granted = RcBlock::new(move |granted: Bool, _: *mut NSError| {
+            let mut tickets = TICKETS.lock().unwrap();
+            if !current(&tickets, &question, &ticket) {
+                return;
+            }
             if !granted.as_bool() {
+                tickets.remove(&question);
                 crate::log(serde_json::json!({"event": "notify", "allowed": false}));
                 return;
             }
@@ -157,32 +188,62 @@ mod mac {
                 &content,
                 None,
             );
+            let (id, sent) = (question.clone(), ticket.clone());
+            let delivered = RcBlock::new(move |error: *mut NSError| {
+                let mut tickets = TICKETS.lock().unwrap();
+                if !tickets.contains_key(&id) {
+                    remove(&UNUserNotificationCenter::currentNotificationCenter(), &id);
+                } else if !error.is_null() && current(&tickets, &id, &sent) {
+                    tickets.remove(&id);
+                    // SAFETY: the notification centre supplies the error for this call.
+                    let why = unsafe { &*error }.localizedDescription().to_string();
+                    crate::log(serde_json::json!({"event":"notify","error":why}));
+                }
+            });
             UNUserNotificationCenter::currentNotificationCenter()
-                .addNotificationRequest_withCompletionHandler(&request, None);
+                .addNotificationRequest_withCompletionHandler(&request, Some(&delivered));
         });
         center.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert, &granted);
         true
     }
 
     pub fn take_back(question: &str) {
+        let mut tickets = TICKETS.lock().unwrap();
+        tickets.remove(question);
         if let Some(center) = center() {
-            let ids = NSArray::from_retained_slice(&[NSString::from_str(question)]);
-            center.removeDeliveredNotificationsWithIdentifiers(&ids);
+            remove(&center, question);
         }
+    }
+
+    fn remove(center: &UNUserNotificationCenter, question: &str) {
+        let ids = NSArray::from_retained_slice(&[NSString::from_str(question)]);
+        center.removePendingNotificationRequestsWithIdentifiers(&ids);
+        center.removeDeliveredNotificationsWithIdentifiers(&ids);
     }
 
     /// Takes back every delivered notification of a waiting task (`thought:<id>`) not among `waiting`, those left
     /// from an earlier run of the app too: the system is asked which it still shows.
     pub fn keep(waiting: Vec<String>) {
         let Some(center) = center() else { return };
+        {
+            let mut tickets = TICKETS.lock().unwrap();
+            tickets.retain(|id, _| {
+                let keep = !id.starts_with("thought:") || waiting.contains(id);
+                if !keep {
+                    remove(&center, id);
+                }
+                keep
+            });
+        }
         let shown = RcBlock::new(move |delivered: std::ptr::NonNull<NSArray<UNNotification>>| {
             // SAFETY: the system hands the block an array it keeps alive for the call.
             let delivered = unsafe { delivered.as_ref() };
+            let tickets = TICKETS.lock().unwrap();
             let gone: Vec<Retained<NSString>> = (delivered.iter())
                 .map(|n| n.request().identifier())
                 .filter(|id| {
                     let id = id.to_string();
-                    id.starts_with("thought:") && !waiting.contains(&id)
+                    id.starts_with("thought:") && !waiting.contains(&id) && !tickets.contains_key(&id)
                 })
                 .collect();
             if !gone.is_empty() {
@@ -192,6 +253,48 @@ mod mac {
         });
         center.getDeliveredNotificationsWithCompletionHandler(&shown);
     }
+}
+
+#[cfg(any(windows, test))]
+fn balloon_text(field: &mut [u16], text: &str) {
+    let mut used = 0;
+    for ch in text.chars() {
+        let end = used + ch.len_utf16();
+        if end >= field.len() {
+            break;
+        }
+        ch.encode_utf16(&mut field[used..end]);
+        used = end;
+    }
+    field[used] = 0;
+}
+
+#[test]
+fn a_balloon_keeps_a_whole_emoji_or_leaves_it_off() {
+    for (text, expected) in [("ab🧭", "ab"), ("a🧭", "a🧭")] {
+        let mut field = [0; 4];
+        balloon_text(&mut field, text);
+        let end = field.iter().position(|c| *c == 0).unwrap();
+        assert_eq!(String::from_utf16(&field[..end]).unwrap(), expected);
+    }
+}
+
+#[cfg(any(windows, test))]
+fn post_balloon(last: &Mutex<Option<String>>, question: &str, send: impl FnOnce() -> bool) -> bool {
+    let mut last = last.lock().unwrap();
+    if !send() {
+        return false;
+    }
+    *last = Some(question.to_owned());
+    true
+}
+
+#[test]
+fn clicking_the_last_balloon_opens_the_one_windows_accepted() {
+    let last = Mutex::new(None);
+    assert!(post_balloon(&last, "first", || true));
+    assert!(!post_balloon(&last, "second", || false));
+    assert_eq!(last.lock().unwrap().as_deref(), Some("first"));
 }
 
 #[cfg(windows)]
@@ -219,15 +322,10 @@ mod windows {
     pub fn post(question: &str, title: &str, body: &str) -> bool {
         let Some(mut data) = icon() else { return false };
         data.dwInfoFlags = NIIF_USER;
-        for (to, from) in data.szInfoTitle.iter_mut().zip(title.encode_utf16().take(63)) {
-            *to = from;
-        }
-        for (to, from) in data.szInfo.iter_mut().zip(body.encode_utf16().take(255)) {
-            *to = from;
-        }
-        *LAST.lock().unwrap() = Some(question.to_owned());
+        super::balloon_text(&mut data.szInfoTitle, title);
+        super::balloon_text(&mut data.szInfo, body);
         // SAFETY: `data` is whole and names the icon this app added.
-        unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) != 0 }
+        super::post_balloon(&LAST, question, || unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) != 0 })
     }
 
     /// An empty notification takes the icon's last one away.

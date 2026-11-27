@@ -39,7 +39,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium, webkit } = require('playwright');
-const { serve, open, TEXT } = require('./motion-pages.cjs');
+const { serve, open, workspaceReady, settingsRowsReady, TEXT } = require('./motion-pages.cjs');
 const { projects } = require('./projects-fixtures.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 
@@ -73,18 +73,9 @@ async function key(page, k) {
  *  first records in, then the section's rows the same for 300 ms by the page's clock (at most 15 s), never a fixed
  *  wait, which a slow machine (the workflow's Mac, in WebKit) outran. */
 const section = async (page, at) => {
-  await page.waitForFunction(() => window.__ws?.ui.ready, null, { timeout: 15000 }).catch(() => {});
+  await workspaceReady(page);
   await page.evaluate((a) => ((window.__ws.ui.sheet = { kind: 'settings', at: a }), window.__motion.redraw()), at);
-  await page.evaluate(() => new Promise((done) => {
-    const end = performance.now() + 15000;
-    let was = null, since = performance.now();
-    const look = () => {
-      const now = [...document.querySelectorAll('.set-pane .set')].map((r) => r.textContent).join('|');
-      if (now !== was) (was = now, (since = performance.now()));
-      return (now && performance.now() - since >= 300) || performance.now() > end ? done() : setTimeout(look, 20);
-    };
-    look();
-  }));
+  await settingsRowsReady(page);
 };
 const lastPut = (page) => page.evaluate(() => JSON.stringify(window.__fake.puts.at(-1) ?? null));
 const focused = (page) => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');

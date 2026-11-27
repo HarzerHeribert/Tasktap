@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The last run of "Verify and publish Tasktap" on GitHub for this branch (or the one named): each job with how it
 # ended and, for a job that failed, the steps that failed. Exits 0 when every job passed or was skipped, 1 when any
-# failed or was cancelled, 2 while the run is still going or when there is none. A push is finished when this says 0
+# failed or was cancelled, 2 while this commit is waiting for a run or for it to finish. A push is finished when this says 0
 # for the commit that was pushed (it says when the run is of another commit). Each job says how long it took; with
 # --steps, so does each of its steps.
 # usage: scripts/ci.sh [--steps] [branch]
@@ -31,6 +31,7 @@ gh run view "$id" --json jobs | jq -r --argjson steps "$steps" '
    else "FAIL" end) + "  " + .name + (if .status != "completed" then " (" + .status + ")" else took end),
   (.steps[] | select($steps or .conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")
     | "        " + (if .conclusion == "success" then "" elif .conclusion == "skipped" then "skipped " else "step: " end) + .name + took)'
+[ "$sha" = "$here" ] || exit 2
 [ "$(field status)" = completed ] || exit 2
 case "$(field conclusion)" in
   success|skipped) exit 0 ;;

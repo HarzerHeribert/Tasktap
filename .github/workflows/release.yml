@@ -59,7 +59,7 @@ jobs:
       # First, so that a release is never signed in part: a signed run stops here, before anything is built, when a
       # secret is missing.
       - name: The secrets a signed run needs are there
-        if: github.ref_type == 'tag' || inputs.rehearse
+        if: (github.event_name == 'push' && github.ref_type == 'tag') || inputs.rehearse
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -85,7 +85,7 @@ jobs:
           persist-credentials: false
       # The Mac's install line installs nothing while it names no team, and a release is what it installs.
       - name: The Mac line names Tasktap's team
-        if: github.ref_type == 'tag'
+        if: (github.event_name == 'push' && github.ref_type == 'tag')
         run: |
           grep -Eq '^TEAM_ID="[A-Z0-9]{10}"$' site/install.sh || {
             echo "::error::Nothing was built, because TEAM_ID in site/install.sh is empty, so this release's Mac line would install nothing; set it to the team that signs Tasktap."
@@ -93,7 +93,7 @@ jobs:
           }
       # The site published with this release shows the app it is: its pictures are made from these sources.
       - name: The site's pictures show this app
-        if: github.ref_type == 'tag'
+        if: (github.event_name == 'push' && github.ref_type == 'tag')
         run: |
           node scripts/verify-pages.cjs --fresh --stamp || {
             echo "::error::Nothing was built, because the site's pictures of the app are older than the app; run scripts/render-site.cjs on a Mac, commit the pictures, and tag again."
@@ -103,22 +103,23 @@ jobs:
         env:
           REHEARSE: ${{ inputs.rehearse }}
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = tag ]; then
             version="${GITHUB_REF_NAME#v}"
-            echo "sign=true" >> "$GITHUB_OUTPUT"
+            sign=true
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
             version="$(node -p "require('./host/tauri.conf.json').version")"
-            echo "sign=${REHEARSE:-false}" >> "$GITHUB_OUTPUT"
+            sign="${REHEARSE:-false}"
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
           echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::$version is not a version x.y.z (the tag must be v<x.y.z>)"; exit 1; }
+          echo "sign=$sign" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Version $version; signed and notarised: $([ "$GITHUB_REF_TYPE" = tag ] || [ "$REHEARSE" = true ] && echo yes || echo 'no, a dry run')" >> "$GITHUB_STEP_SUMMARY"
+          echo "Version $version; signed and notarised: $([ "$sign" = true ] && echo yes || echo 'no, a dry run')" >> "$GITHUB_STEP_SUMMARY"
       - name: The updater's public key is in tauri.conf.json
         if: steps.plan.outputs.sign == 'true'
         run: |
-          key="$(node -p "require('./host/tauri.conf.json').plugins.updater.pubkey")"
+          key="$(node -p "require('./host/tauri.conf.json').plugins?.updater?.pubkey?.trim() || ''")"
           [ -n "$key" ] || { echo "::error::Nothing was built or signed, because the updater's public key is not in host/tauri.conf.json (plugins.updater.pubkey)."; exit 1; }
       # A dry run signs the updater's packages with a key pair made for this run alone and thrown away with it.
       - id: dry
@@ -353,7 +354,7 @@ jobs:
         env:
           DRY_KEY: ${{ needs.plan.outputs.dry_pub }}
         run: |
-          export TASKTAP_UPDATE_KEY="${DRY_KEY:-$(node -p "require('./host/tauri.conf.json').plugins.updater.pubkey")}"
+          export TASKTAP_UPDATE_KEY="${DRY_KEY:-$(node -p "require('./host/tauri.conf.json').plugins?.updater?.pubkey?.trim() || ''")}"
           # The notes are the tag's message, when the tag has one of its own (an annotated tag).
           git fetch --depth=1 origin "+refs/tags/v$VERSION:refs/tags/v$VERSION" 2>/dev/null || true
           : > "$RUNNER_TEMP/notes.md"

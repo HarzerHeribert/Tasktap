@@ -15,9 +15,12 @@
 //! in words (About, and one quiet line in the workspace's rail while a new version waits).
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::fs::File;
+use std::io::{self, Read, Seek, Write};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
@@ -29,8 +32,6 @@ const KEY: Option<&str> = option_env!("TASKTAP_UPDATE_KEY");
 static ON: AtomicBool = AtomicBool::new(false);
 /// Whether the person lets it ask by itself (`update_checks`): not until the core's records have said so.
 static ALLOWED: AtomicBool = AtomicBool::new(false);
-/// "Once a day": a capture this long after the last look looks again.
-const DAY: Duration = Duration::from_secs(20 * 60 * 60);
 /// The longest a look or a download may stall before it is given up.
 const STALL: Duration = Duration::from_secs(60);
 
@@ -64,13 +65,35 @@ pub enum State {
     },
 }
 
-struct Updates {
+struct Updates<T = Update> {
     state: State,
-    looked: Option<Instant>,
-    found: Option<Update>,
+    found: Option<T>,
 }
 
-static UPDATES: Mutex<Updates> = Mutex::new(Updates { state: State::Unknown, looked: None, found: None });
+impl<T> Updates<T> {
+    fn begin_look(&mut self) -> bool {
+        if matches!(self.state, State::Looking | State::Downloading { .. } | State::Installing { .. }) {
+            return false;
+        }
+        self.found = None;
+        self.state = State::Looking;
+        true
+    }
+
+    fn begin_install(&mut self) -> Result<Option<T>, String> {
+        if matches!(self.state, State::Downloading { .. } | State::Installing { .. }) {
+            return Ok(None);
+        }
+        let (State::Available { version, .. }, Some(update)) = (&self.state, self.found.take()) else {
+            return Err("There is no new version to install".into());
+        };
+        self.state = State::Downloading { version: version.clone(), percent: None };
+        Ok(Some(update))
+    }
+}
+
+static UPDATES: Mutex<Updates> = Mutex::new(Updates { state: State::Unknown, found: None });
+static LAST_CAPTURE: Mutex<Option<chrono::NaiveDate>> = Mutex::new(None);
 
 /// Whether the updater is on, its configuration (tauri.conf.json's `plugins.updater`) made final before the app is
 /// built: a key in place of the file's when the build was given one, and a check's own feed
@@ -96,8 +119,13 @@ pub fn configure(config: &mut tauri::Config) -> bool {
 }
 
 fn set(app: &AppHandle, state: State) {
-    UPDATES.lock().unwrap().state = state.clone();
-    let mut said = serde_json::to_value(&state).unwrap_or_default();
+    let mut u = UPDATES.lock().unwrap();
+    u.state = state;
+    announce(app, &u.state);
+}
+
+fn announce(app: &AppHandle, state: &State) {
+    let mut said = serde_json::to_value(state).unwrap_or_default();
     said["do"] = json!("update");
     let _ = app.emit("ui", said);
 }
@@ -113,15 +141,14 @@ pub fn allow(on: bool) {
 enum Asked {
     About,
     Now,
-    Capture { due: bool },
+    Capture,
 }
 
 /// Whether to ask GitHub now: only in a build that updates itself, and only by itself while the person lets it.
 fn asks(on: bool, allowed: bool, asked: Asked) -> bool {
     on && match asked {
         Asked::Now => true,
-        Asked::About => allowed,
-        Asked::Capture { due } => allowed && due,
+        Asked::About | Asked::Capture => allowed,
     }
 }
 
@@ -141,23 +168,50 @@ pub fn call(app: &AppHandle, args: &Value) -> Result<Value, String> {
     Ok(serde_json::to_value(&UPDATES.lock().unwrap().state).unwrap_or_default())
 }
 
-/// At a capture: a look, if none was made in the last day and the person lets the app ask by itself.
+/// Two windows or a restart on the same local date share one automatic capture check.
+fn first_capture(last: &mut Option<chrono::NaiveDate>, data: &Path, today: chrono::NaiveDate) -> io::Result<bool> {
+    if last.replace(today) == Some(today) {
+        return Ok(false);
+    }
+    let mut record =
+        File::options().read(true).write(true).create(true).truncate(false).open(data.join("update-day"))?;
+    record.lock()?;
+    let mut last = String::new();
+    record.read_to_string(&mut last)?;
+    let today = today.to_string();
+    if last == today {
+        return Ok(false);
+    }
+    record.rewind()?;
+    record.write_all(today.as_bytes())?;
+    record.set_len(today.len() as u64)?;
+    Ok(true)
+}
+
 pub fn daily(app: &AppHandle) {
-    let due = UPDATES.lock().unwrap().looked.is_none_or(|at| at.elapsed() >= DAY);
-    if asks(ON.load(Ordering::Relaxed), ALLOWED.load(Ordering::Relaxed), Asked::Capture { due }) {
-        look(app);
+    if !asks(ON.load(Ordering::Relaxed), ALLOWED.load(Ordering::Relaxed), Asked::Capture) {
+        return;
+    }
+    let due =
+        first_capture(&mut LAST_CAPTURE.lock().unwrap(), &crate::data_folder(), chrono::Local::now().date_naive());
+    match due {
+        Ok(true) => look(app),
+        Ok(false) => {}
+        Err(e) => {
+            eprintln!("Cannot remember the day of the update check: {e}");
+            look(app);
+        }
     }
 }
 
 fn look(app: &AppHandle) {
     {
         let mut u = UPDATES.lock().unwrap();
-        if matches!(u.state, State::Looking | State::Downloading { .. } | State::Installing { .. }) {
+        if !u.begin_look() {
             return;
         }
-        u.looked = Some(Instant::now());
+        announce(app, &u.state);
     }
-    set(app, State::Looking);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let checked = match app.updater_builder().timeout(STALL).build() {
@@ -165,34 +219,32 @@ fn look(app: &AppHandle) {
             Err(e) => Err(e),
         };
         let current = app.package_info().version.to_string();
-        let state = match checked {
+        let mut u = UPDATES.lock().unwrap();
+        u.state = match checked {
             Ok(Some(update)) => {
                 let state = State::Available {
                     version: update.version.clone(),
                     notes: update.body.clone().unwrap_or_default(),
                 };
-                UPDATES.lock().unwrap().found = Some(update);
+                u.found = Some(update);
                 state
             }
             // No release names a version yet (the newest has no feed): nothing newer.
             Ok(None) | Err(Error::ReleaseNotFound) => State::Current { version: current },
             Err(e) => State::Failed { why: plain(&e), version: None },
         };
-        set(&app, state);
+        announce(&app, &u.state);
     });
 }
 
 fn install(app: &AppHandle) -> Result<(), String> {
     let update = {
-        let u = UPDATES.lock().unwrap();
-        match (&u.state, &u.found) {
-            (State::Downloading { .. } | State::Installing { .. }, _) => return Ok(()),
-            (_, Some(update)) => update.clone(),
-            (_, None) => return Err("There is no new version to install".into()),
-        }
+        let mut u = UPDATES.lock().unwrap();
+        let Some(update) = u.begin_install()? else { return Ok(()) };
+        announce(app, &u.state);
+        update
     };
     let version = update.version.clone();
-    set(app, State::Downloading { version: version.clone(), percent: None });
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let (mut got, mut said) = (0u64, None);
@@ -252,18 +304,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn two_windows_cannot_install_twice_or_install_an_offer_under_review() {
+        let offer =
+            || Updates { state: State::Available { version: "2.0.1".into(), notes: String::new() }, found: Some(7) };
+        let mut u = offer();
+        assert!(u.begin_look());
+        assert!(!u.begin_look());
+        assert!(u.begin_install().is_err());
+        u.state = State::Current { version: "2.0.0".into() };
+        assert!(u.begin_install().is_err());
+        let mut u = offer();
+        assert_eq!(u.begin_install().unwrap(), Some(7));
+        assert_eq!(u.begin_install().unwrap(), None);
+        assert!(!u.begin_look());
+    }
+
+    #[test]
+    fn captures_share_one_check_per_local_date_across_restarts() {
+        let dir = std::env::temp_dir().join(format!("tt-update-day-{}", tasktap_proto::DeviceId::mint().uuid()));
+        std::fs::create_dir(&dir).unwrap();
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 11, 28).unwrap();
+        std::thread::scope(|scope| {
+            let other = scope.spawn(|| first_capture(&mut None, &dir, today).unwrap());
+            assert_ne!(first_capture(&mut None, &dir, today).unwrap(), other.join().unwrap());
+        });
+        let mut restarted = None;
+        assert!(!first_capture(&mut restarted, &dir, today).unwrap());
+        assert!(first_capture(&mut restarted, &dir, today.succ_opt().unwrap()).unwrap());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn with_the_switch_off_nothing_asks_github_but_the_persons_own_check() {
         // On, as it is by default: About asks, and the first capture of a day.
         assert!(asks(true, true, Asked::About));
-        assert!(asks(true, true, Asked::Capture { due: true }));
-        assert!(!asks(true, true, Asked::Capture { due: false }), "a capture within the day asks again");
+        assert!(asks(true, true, Asked::Capture));
         // Off: neither About nor a capture, whenever it is due; Check now asks, once each time.
         assert!(!asks(true, false, Asked::About));
-        assert!(!asks(true, false, Asked::Capture { due: true }));
+        assert!(!asks(true, false, Asked::Capture));
         assert!(asks(true, false, Asked::Now));
         // A build made on this computer never asks, whatever the switch and whoever asks.
         for allowed in [true, false] {
-            for asked in [Asked::About, Asked::Now, Asked::Capture { due: true }] {
+            for asked in [Asked::About, Asked::Now, Asked::Capture] {
                 assert!(!asks(false, allowed, asked), "{asked:?}");
             }
         }

@@ -191,6 +191,9 @@ impl Core {
         // On Windows the folder is in the person's profile, whose access list keeps others out.
         #[cfg(windows)]
         fs::create_dir_all(&data)?;
+        // Two hosts opening the same folder share its core copy and device identity.
+        let gate = File::options().create(true).truncate(false).write(true).open(data.join("start.lock"))?;
+        gate.lock()?;
         let exe = data.join("bin").join(&build).join(format!("tasktap{}", std::env::consts::EXE_SUFFIX));
         if !exe.exists() {
             fs::create_dir_all(exe.parent().unwrap())?;
@@ -215,11 +218,15 @@ impl Core {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let minted = DeviceFile { device: DeviceId::mint(), key: Secret::mint() };
                 let mut options = File::options();
-                options.write(true).create_new(true);
+                options.write(true).create(true).truncate(true);
                 #[cfg(unix)]
                 options.mode(0o600);
-                let mut file = options.open(&path)?;
+                let partial = path.with_extension("partial");
+                let mut file = options.open(&partial)?;
                 file.write_all(&serde_json::to_vec(&minted)?)?;
+                file.sync_all()?;
+                drop(file);
+                fs::rename(partial, &path)?;
                 minted
             }
             Err(e) => return Err(e),
@@ -397,6 +404,7 @@ impl Link {
             // A snapshot holds only the preferences that are stored, and only the questions open now.
             *link.prefs.lock().unwrap() = Prefs::default();
             link.questions.lock().unwrap().clear();
+            link.folders.lock().unwrap().clear();
             if welcome.build == core.build || retired {
                 link.call("sub", json!({"collections": WATCHED}), |_| {});
                 return Ok(stream);
@@ -404,17 +412,35 @@ impl Link {
             // Design §3: an older core with no terminals retires; one with terminals stays in use until its last
             // terminal has ended, and then retires, so this app's core starts when the connection is made again.
             let mut reader = stream.try_clone()?;
-            let status = link.wait(&mut reader, decoder, "core.status", json!({}))?;
-            if status.get("terminals").and_then(Value::as_u64) != Some(0) {
-                link.call("core.retire", json!({"when": "idle"}), |_| {});
+            if link.use_until_idle(&mut reader, decoder)? {
                 link.call("sub", json!({"collections": WATCHED}), |_| {});
                 return Ok(stream);
             }
-            let _ = link.wait(&mut reader, decoder, "core.retire", json!({"when": "now"}));
             retired = true;
             *decoder = Decoder::new();
-            let mut rest = Vec::new();
-            let _ = reader.read_to_end(&mut rest);
+        }
+    }
+
+    fn use_until_idle(&self, stream: &mut Stream, decoder: &mut Decoder) -> io::Result<bool> {
+        // Only the core can decide that its last terminal has ended. Another
+        // window can start a terminal between any two calls from this host.
+        let probe = self
+            .wait(stream, decoder, "core.retire", json!({"when": "idle"}))
+            .and_then(|_| self.wait(stream, decoder, "core.status", json!({})));
+        match probe {
+            Ok(_) => Ok(true),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::UnexpectedEof
+                        | io::ErrorKind::ConnectionReset
+                        | io::ErrorKind::BrokenPipe
+                        | io::ErrorKind::NotConnected
+                ) =>
+            {
+                Ok(false)
+            }
+            Err(e) => Err(e),
         }
     }
 
@@ -436,6 +462,9 @@ impl Link {
             if let Ok(outcome) = rx.try_recv() {
                 return match outcome {
                     Outcome::Ok(v) => Ok(v),
+                    Outcome::Err(e) if e.code == tasktap_proto::Code::Gone => {
+                        Err(io::Error::new(io::ErrorKind::NotConnected, e.message))
+                    }
                     Outcome::Err(e) => Err(io::Error::other(e.message)),
                 };
             }
@@ -571,6 +600,80 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
+    #[test]
+    fn two_hosts_preparing_the_same_folder_share_one_complete_identity_and_core() {
+        let root = std::env::temp_dir().join(format!("tt-prepare-{}", DeviceId::mint().uuid()));
+        fs::create_dir(&root).unwrap();
+        let bundled = root.join("bundle");
+        let bytes = vec![b'x'; 1 << 20];
+        fs::write(&bundled, &bytes).unwrap();
+        let data = root.join("data");
+        let barrier = std::sync::Barrier::new(6);
+        let cores = std::thread::scope(|scope| {
+            let jobs: Vec<_> = (0..6)
+                .map(|_| {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        Core::prepare(data.clone(), &bundled, "fixture".into())
+                    })
+                })
+                .collect();
+            jobs.into_iter().map(|j| j.join().unwrap()).collect::<io::Result<Vec<_>>>()
+        })
+        .unwrap();
+        assert!(cores.iter().all(|c| c.device == cores[0].device && c.key == cores[0].key));
+        assert_eq!(fs::read(&cores[0].exe).unwrap(), bytes);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_update_preserves_work_started_while_two_windows_connect() {
+        let (mut stream, mut peer) = Stream::pair().unwrap();
+        let link = Link {
+            folders: Mutex::default(),
+            prefs: Mutex::default(),
+            questions: Mutex::default(),
+            writer: Mutex::new(Some(stream.try_clone().unwrap())),
+            waiting: Mutex::default(),
+            next: Mutex::new(1),
+        };
+        let worker = std::thread::spawn(move || {
+            let mut decoder = Decoder::new();
+            let mut buf = [0; 4096];
+            let mut retiring = false;
+            loop {
+                let n = peer.read(&mut buf).unwrap();
+                if n == 0 {
+                    break;
+                }
+                decoder.push(&buf[..n]);
+                while let Some(Frame::Control(Control::Call(call))) = decoder.next_frame().unwrap() {
+                    let answer = match call.name.as_str() {
+                        // Another window starts work immediately after the first count.
+                        "core.status" => json!({"terminals": usize::from(retiring)}),
+                        "core.retire" => {
+                            assert_eq!(call.args["when"], "idle", "an earlier count cannot authorise ending work");
+                            retiring = true;
+                            Value::Null
+                        }
+                        _ => panic!("unexpected call {}", call.name),
+                    };
+                    let mut out = Vec::new();
+                    encode_control(&Control::Reply(Reply { id: call.id, outcome: Outcome::Ok(answer) }), &mut out)
+                        .unwrap();
+                    peer.write_all(&out).unwrap();
+                }
+            }
+            assert!(retiring);
+        });
+        let stays = link.use_until_idle(&mut stream, &mut Decoder::new());
+        drop(link);
+        drop(stream);
+        worker.join().unwrap();
+        assert!(stays.unwrap());
+    }
+
     /// A connection of the test's own to the core of `core`'s folder, as the host's device, started from `core`'s copy
     /// where none runs; a call on it.
     fn ask(core: &Core, name: &str, args: Value) -> io::Result<Value> {
@@ -624,9 +727,7 @@ mod tests {
     /// build named another than the one the core says, so this app's own core is retired once more as it starts.
     #[test]
     fn a_core_of_another_build_keeps_its_terminals_and_retires_once_they_have_ended() {
-        let Some(bundled) = bundled() else {
-            return eprintln!("skipped: no bundled core (scripts/build-core.sh)");
-        };
+        let bundled = bundled().expect("Build the bundled core before testing the host (host/scripts/build-core.sh).");
         let data = std::env::temp_dir().join(format!("tasktap-host-update-{}", std::process::id()));
         let _ = fs::remove_dir_all(&data);
         let core = Arc::new(Core::prepare(data.clone(), &bundled, "this-app".into()).unwrap());
@@ -649,6 +750,10 @@ mod tests {
         assert_eq!(answer(&link, "core.status", json!({})), Some(before));
         assert!(earlier.0.try_wait().unwrap().is_none(), "the earlier core runs on with its terminal");
 
+        // A project that vanished while disconnected is absent from the new snapshot.
+        let missing = tasktap_proto::ProjectId::mint();
+        link.folders.lock().unwrap().push((missing, data.join("old-project")));
+
         // Once its last terminal has ended the earlier core goes, and the host has this app's.
         assert!(answer(&link, "terminal.stop", json!({"id": terminal})).is_some());
         let asked = Instant::now();
@@ -663,6 +768,7 @@ mod tests {
             }
         };
         assert_eq!(after["terminals"], 0);
+        assert!(link.folders.lock().unwrap().iter().all(|(id, _)| *id != missing));
         // No core starts after this one.
         abandon();
         let _ = answer(&link, "core.retire", json!({"when": "now"}));

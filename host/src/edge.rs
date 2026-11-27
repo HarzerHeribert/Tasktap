@@ -43,6 +43,8 @@ use windows_sys::Win32::Graphics::Gdi::{
     HMONITOR, MONITORINFOEXW,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::Power::{RegisterPowerSettingNotification, UnregisterPowerSettingNotification};
+use windows_sys::Win32::System::SystemServices::GUID_POWER_SAVING_STATUS;
 use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
@@ -65,6 +67,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_EX_WINDOWEDGE, WS_POPUP, WS_VISIBLE,
 };
 
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    DEVICE_NOTIFY_WINDOW_HANDLE, PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC, PBT_POWERSETTINGCHANGE,
+    WM_POWERBROADCAST,
+};
+
 /// The notch page's window, as Tauri knows it.
 const LABEL: &str = "notch";
 /// The key of the icon when it is chosen with the keyboard: `NIN_SELECT` with the flag for a key.
@@ -85,6 +92,7 @@ const AGAIN: usize = 2;
 /// And the moment the tab's window is made, a little after the workspace's window is shown.
 const MAKE: usize = 3;
 
+static POWER: AtomicIsize = AtomicIsize::new(0);
 static HELPER: AtomicIsize = AtomicIsize::new(0);
 static STRIP: AtomicIsize = AtomicIsize::new(0);
 static TAB: AtomicIsize = AtomicIsize::new(0);
@@ -555,6 +563,7 @@ unsafe extern "system" fn helper_proc(window: HWND, message: u32, w: WPARAM, l: 
             }
             0
         }
+        WM_POWERBROADCAST => power_event(w, || crate::tell_power(app)),
         // The displays, the scale, the taskbar's place or the colour mode changed.
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE => {
             if message == WM_DISPLAYCHANGE || w as u32 == SPI_SETWORKAREA {
@@ -569,6 +578,24 @@ unsafe extern "system" fn helper_proc(window: HWND, message: u32, w: WPARAM, l: 
             0
         }
         _ => DefWindowProcW(window, message, w, l),
+    }
+}
+
+/// Windows sends the registered battery-saver change and a fresh power status after sleep.
+fn power_event(event: WPARAM, changed: impl FnOnce()) -> LRESULT {
+    if matches!(event as u32, PBT_POWERSETTINGCHANGE | PBT_APMRESUMEAUTOMATIC | PBT_APMPOWERSTATUSCHANGE) {
+        changed();
+    }
+    1
+}
+
+#[test]
+fn an_open_window_hears_battery_saver_changes_and_refreshes_after_sleep() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::PBT_APMSUSPEND;
+    for (event, expected) in [(PBT_POWERSETTINGCHANGE, true), (PBT_APMRESUMEAUTOMATIC, true), (PBT_APMSUSPEND, false)] {
+        let mut heard = false;
+        assert_eq!(power_event(event as usize, || heard = true), 1);
+        assert_eq!(heard, expected);
     }
 }
 
@@ -650,6 +677,14 @@ pub fn start(passive: bool) {
             null(),
         );
         HELPER.store(helper as isize, Relaxed);
+        if !helper.is_null() {
+            let power =
+                RegisterPowerSettingNotification(helper, &GUID_POWER_SAVING_STATUS, DEVICE_NOTIFY_WINDOW_HANDLE);
+            if power == 0 {
+                eprintln!("Cannot watch Windows battery saver: {}", std::io::Error::last_os_error());
+            }
+            POWER.store(power, Relaxed);
+        }
         // The strip draws nothing a person could see: one part in 255 of black, under the tab's own black.
         let strip = CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
@@ -710,6 +745,11 @@ pub fn start(passive: bool) {
 
 /// Takes the icon away and stops listening: at quit.
 pub fn end() {
+    let power = POWER.swap(0, Relaxed);
+    if power != 0 {
+        // SAFETY: this is the registration returned for our helper window.
+        unsafe { UnregisterPowerSettingNotification(power) };
+    }
     tray::remove();
     let helper = helper();
     if !helper.is_null() && !PASSIVE.load(Relaxed) {

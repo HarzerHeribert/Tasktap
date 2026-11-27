@@ -1,7 +1,7 @@
 // The three surfaces the owner judged "structureless" (2026-11-22), as pictures and as checks, from ui/dist in headless
 // Chromium on the fixture records the other picture scripts use, dark, at 2x, no host: Settings › Agents at rest, with
-// rows opened, and with the start command's field focused (its hint in the foot); the Placing section; every other section of
-// Settings; the Results list with one failed, one stopped and one answered task; "Find a task"; the session's head.
+// rows opened, and with the start command's field focused (its hint in the foot); Behaviour and Models; every other section of
+// Settings; the history in Earlier with one failed, one stopped and one answered task; "Find a task"; the session's head.
 // And what holds on them: on the task rows and in Settings no ring (`.ring-o`), no "·" in what a person reads or what a
 // screen reader is told; a task row is its title, its project and its time on one line, the project names in one
 // column, and a second line only for a failure (in the warning colour) or the first line of an answer, its Markdown
@@ -10,7 +10,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { serve, open } = require('./motion-pages.cjs');
+const { serve, open, workspaceReady, settingsRowsReady } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const { projects } = require('./projects-fixtures.cjs');
 
@@ -21,18 +21,9 @@ const expect = (ok, what) => (console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`), ok
 
 /** The core's first records in, then the section's rows quiet for 300 ms (settings-rows-check.cjs `section`). */
 async function section(page, at) {
-  await page.waitForFunction(() => window.__ws?.ui.ready, null, { timeout: 15000 }).catch(() => {});
+  await workspaceReady(page);
   await page.evaluate((a) => ((window.__ws.ui.sheet = { kind: 'settings', at: a }), window.__motion.redraw()), at);
-  await page.evaluate(() => new Promise((done) => {
-    const end = performance.now() + 15000;
-    let was = null, since = performance.now();
-    const look = () => {
-      const now = [...document.querySelectorAll('.set-pane .set, .set-pane .line')].map((r) => r.textContent).join('|');
-      if (now !== was) (was = now, (since = performance.now()));
-      return (now && performance.now() - since >= 300) || performance.now() > end ? done() : setTimeout(look, 20);
-    };
-    look();
-  }));
+  await settingsRowsReady(page);
 }
 const sheet = (page, name) => page.locator('.sheet').screenshot({ path: path.join(out, `${name}.png`) });
 const window_ = (page, name) => page.screenshot({ path: path.join(out, `${name}.png`) });
@@ -99,15 +90,13 @@ async function main() {
     await sheet(page, 'agents-start-command');
     await page.context().close();
 
-    // ——— Placing, and every other section ———
-    for (const [name, at_, records] of [['placing-row', 'placing', scene('busy')], ['thoughts', 'thoughts', scene('busy')], ['voice', 'voice', scene('busy')], ['appearance', 'appearance', scene('busy')], ['terminal', 'terminal', scene('busy')], ['about', 'about', scene('busy')]]) {
+    // Behaviour, Models and the remaining settings sections.
+    for (const [name, at_, records] of [['behaviour', 'behaviour', scene('busy')], ['models', 'models', scene('busy')], ['thoughts', 'thoughts', scene('busy')], ['voice', 'voice', scene('busy')], ['appearance', 'appearance', scene('busy')], ['terminal', 'terminal', scene('busy')], ['about', 'about', scene('busy')]]) {
       page = await open(browser, { label: 'workspace', records, url: server.url, dpr: 2 });
       await section(page, at_);
-      if (name === 'placing-row') await page.locator('.set-pane .rank.sign .btn').first().hover();
       await page.waitForTimeout(150);
       const r = await plain(page, '.set-pane');
       expect(!r.dots && r.rings === 0, `Settings › ${at_}: no "·", no ring`);
-      if (name === 'placing-row') expect(await page.locator('.set-pane .rank.sign .btn').first().textContent() === 'Sign in with ChatGPT' && await page.locator('.set-pane .rank.mine .btn').first().isVisible(), 'Settings › Placing offers "Sign in with ChatGPT" and the own model while agents are signed in, with nothing opened');
       await sheet(page, name);
       await page.context().close();
     }
@@ -121,10 +110,11 @@ async function main() {
     // Opened results are rows; the result card (new results) has its own script, results-card-shots.cjs.
     for (const t of r.records.thoughts) t.read = true;
     page = await open(browser, { label: 'workspace', records: r.records, url: server.url, dpr: 2 });
-    await page.waitForFunction(() => window.__ws?.ui.ready, null, { timeout: 15000 }).catch(() => {});
+    await workspaceReady(page);
     const home = await plain(page, '.hq, .hr, .setup');
     expect(!home.dots, 'no "·" in the question rows, the task rows and the Setup rows of Home');
-    await page.evaluate(() => ((window.__ws.ui.fold = 'results'), window.__motion.redraw()));
+    await page.getByRole('button', { name: 'Earlier', exact: true }).first().click();
+    await page.locator('#find-thought').waitFor();
     await page.evaluate(() => document.querySelector('.hr.task.res')?.scrollIntoView({ block: 'start' }));
     await page.waitForTimeout(500);
     await window_(page, 'results');
@@ -137,7 +127,7 @@ async function main() {
     const list = await rows(page);
     const by = (id) => list.find((x) => x.id === id);
     const failed = by(r.vite.id), stopped = by(r.stopped.id), answered = by(r.answered.id);
-    expect(!!failed && !!stopped && !!answered, `the Results list has the failed, the stopped and the answered task (${list.length} rows)`);
+    expect(!!failed && !!stopped && !!answered, `the history in Earlier has the failed, the stopped and the answered task (${list.length} rows)`);
     expect(failed?.x?.text.startsWith('The agent exited before it finished') && stopped?.x?.text === 'It was stopped', `a failure says why on a second line: "${failed?.x?.text}", "${stopped?.x?.text}"`);
     expect(answered?.x?.text === 'Test Witness passes: drafts save locally and sync on reconnect.', `an answer shows its first line with no Markdown marks: "${answered?.x?.text}"`);
     expect(failed?.x?.color !== answered?.x?.color, 'a failure has the warning colour, an answer the quiet one');

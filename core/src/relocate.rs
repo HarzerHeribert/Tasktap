@@ -135,58 +135,95 @@ pub fn run(from: &Path, to: &Path) -> Result<Moved, Refused> {
     Ok(moved)
 }
 
-/// Rewrites every record's document that names a place inside an old folder
-/// of `pairs` to name it inside the new one, in one transaction. A path is
-/// matched whole: the folder itself, or the folder and a separator, as JSON
-/// writes them.
+/// Move the locations the core uses to find things, including the ones kept
+/// outside JSON. A task, report or command can quote the same path verbatim.
 fn rewrite(db: &Path, pairs: &[(PathBuf, PathBuf)]) -> Result<usize, String> {
     let mut conn = Connection::open(db).map_err(|e| e.to_string())?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
-    let tables: Vec<String> = tx
-        .prepare(
-            "SELECT m.name FROM sqlite_master m, pragma_table_info(m.name) c \
-             WHERE m.type = 'table' AND c.name = 'data' ORDER BY m.name",
-        )
-        .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
-        .map_err(|e| e.to_string())?;
-    let json = |p: &Path| -> Result<String, String> {
-        let text = p.to_str().ok_or("a path is not UTF-8")?;
-        serde_json::to_string(text).map_err(|e| e.to_string())
-    };
-    let separator = serde_json::to_string(std::path::MAIN_SEPARATOR_STR).unwrap();
-    let separator = &separator[1..separator.len() - 1];
-    let mut changed = 0;
-    for (old, new) in pairs {
-        let (old, new) = (json(old)?, json(new)?);
-        // `"<old>"` whole, and `"<old>/` before more of a path.
-        let (old_open, new_open) = (&old[..old.len() - 1], &new[..new.len() - 1]);
-        let (old_prefix, new_prefix) = (
-            format!("{old_open}{separator}"),
-            format!("{new_open}{separator}"),
+    let mut changed = std::collections::BTreeSet::new();
+    for (table, field) in [
+        ("projects", "$.folder"),
+        ("cards", "$.folder"),
+        ("looks", "$.folder"),
+        ("thoughts", "$.workdir.path"),
+        ("sessions", "$.cwd"),
+        ("terminals", "$.cwd"),
+        ("previews", "$.target"),
+        ("questions", "$.create.place"),
+        ("questions", "$.create.folder"),
+        ("package_runs", "$.snapshot"),
+        ("challenge_jobs", "$.cwd"),
+        ("code_changes", "location"),
+        ("seeds", "folder"),
+    ] {
+        // A folder from a previous release need not have all these tables yet.
+        let exists: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+                [table],
+                |r| r.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if !exists {
+            continue;
+        }
+        let json = field.starts_with('$');
+        let value = if json {
+            format!("json_extract(data, '{field}')")
+        } else {
+            field.to_owned()
+        };
+        let moved = format!("?2 || substr({value}, length(?1)+1)");
+        let set = if json {
+            format!("data=json_replace(data, '{field}', {moved})")
+        } else {
+            format!("{field}={moved}")
+        };
+        let sql = format!(
+            "UPDATE {table} SET {set} WHERE {value}=?1 OR instr({value}, ?3)=1 RETURNING rowid"
         );
-        for table in &tables {
-            let sql = format!(
-                "UPDATE \"{table}\" SET data = replace(replace(data, ?1, ?2), ?3, ?4) \
-                 WHERE instr(data, ?1) > 0 OR instr(data, ?3) > 0"
-            );
-            changed += tx
-                .execute(&sql, [&old_prefix, &new_prefix, &old, &new])
+        let mut update = tx.prepare(&sql).map_err(|e| e.to_string())?;
+        for (old, new) in pairs {
+            let old = old.to_str().ok_or("a path is not UTF-8")?;
+            let new = new.to_str().ok_or("a path is not UTF-8")?;
+            let prefix = format!("{old}{}", std::path::MAIN_SEPARATOR);
+            let rows = update
+                .query_map([old, new, &prefix], |r| r.get::<_, i64>(0))
                 .map_err(|e| format!("{table}: {e}"))?;
+            for row in rows {
+                changed.insert((table, row.map_err(|e| format!("{table}: {e}"))?));
+            }
         }
     }
     tx.commit().map_err(|e| e.to_string())?;
-    Ok(changed)
+    Ok(changed.len())
 }
 
 /// Tells git where each copy in `worktrees` now is: `git worktree repair`,
 /// run in the copy, rewrites its project's note of where it lives.
 fn repair(worktrees: &Path, moved: &mut Moved) {
-    let Ok(entries) = fs::read_dir(worktrees) else {
-        return;
+    let entries = match fs::read_dir(worktrees) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+        Err(e) => {
+            moved
+                .unrepaired
+                .push(format!("Cannot read {}: {e}", worktrees.display()));
+            return;
+        }
     };
     let git = crate::terminal::find("git");
-    for entry in entries.flatten() {
-        let path = entry.path();
+    for entry in entries {
+        let path = match entry {
+            Ok(entry) => entry.path(),
+            Err(e) => {
+                moved.unrepaired.push(format!(
+                    "Cannot read an entry in {}: {e}",
+                    worktrees.display()
+                ));
+                continue;
+            }
+        };
         if !path.join(".git").is_file() {
             continue;
         }

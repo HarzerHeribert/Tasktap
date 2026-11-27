@@ -133,6 +133,7 @@ impl<T> Pages<T> {
 
     /// The window is gone: its connection, to be closed.
     fn forget(&mut self, label: &str) -> Option<T> {
+        self.asked.remove(label);
         self.held.remove(label)
     }
 
@@ -181,12 +182,14 @@ fn bridge_open(webview: tauri::Webview, frames: Channel<InvokeResponseBody>, app
             }
             return;
         }
-        let _ = frames.send(InvokeResponseBody::Raw(first));
+        let mut receiving = frames.send(InvokeResponseBody::Raw(first)).is_ok();
         let mut buf = vec![0u8; 64 << 10];
-        while let Ok(n @ 1..) = reader.read(&mut buf) {
-            if frames.send(InvokeResponseBody::Raw(buf[..n].to_vec())).is_err() {
-                break;
-            }
+        while receiving {
+            let Ok(n @ 1..) = reader.read(&mut buf) else { break };
+            receiving = frames.send(InvokeResponseBody::Raw(buf[..n].to_vec())).is_ok();
+        }
+        if let Some(stream) = host.pages.lock().unwrap().gone(&label, asked) {
+            let _ = stream.shutdown(Shutdown::Both);
         }
         let _ = frames.send(InvokeResponseBody::Raw(Vec::new()));
     });
@@ -312,9 +315,7 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
         "host.tab" => edge::setting(app, args),
         // Where a preview's frame loads a file from (frames.rs): given only once the web view is held to this
         // machine's own addresses.
-        "host.frame" if !workspace::CONFINED.load(std::sync::atomic::Ordering::Relaxed) => {
-            Err("Showing a page here is not ready yet".into())
-        }
+        "host.frame" if !workspace::confined(page) => Err("Showing a page here is not ready yet".into()),
         "host.picture_power" => Ok(json!(picture::watts())),
         "host.frame" => {
             let Some((core, link)) = started(app) else { return reply_to(&id, Err(STARTING.into())) };
@@ -658,6 +659,10 @@ fn command(app: &AppHandle, line: &str) {
     }
 }
 
+fn tell_power(app: &AppHandle) {
+    let _ = app.emit("ui", json!({"do": "power", "low": native::low_power()}));
+}
+
 fn data_folder() -> std::path::PathBuf {
     match std::env::var_os("TASKTAP_DATA") {
         Some(dir) => dir.into(),
@@ -840,11 +845,11 @@ fn main() {
             #[cfg(windows)]
             edge::start(passive);
 
-            // The effects rest while the Mac is in Low Power Mode: the window's light and the notch's glow.
-            let handle = app.handle().clone();
-            native::watch_power(move || {
-                let _ = handle.emit("ui", json!({"do": "power", "low": native::low_power()}));
-            });
+            #[cfg(target_os = "macos")]
+            {
+                let handle = app.handle().clone();
+                native::watch_power(move || tell_power(&handle));
+            }
 
             if std::env::var_os("TASKTAP_DEBUG").is_some() {
                 let handle = app.handle().clone();
@@ -943,11 +948,10 @@ mod tests {
     fn a_window_closed_while_its_page_waited_for_the_core_keeps_no_connection() {
         let mut pages = Pages::default();
         let asked = pages.ask("workspace");
-        // Closed before the connection is held: forgetting the page finds nothing, the look after the hold the window
-        // gone.
+        // The same window label can already exist again when this delayed connection arrives.
         assert_eq!(pages.forget("workspace"), None);
-        assert_eq!(pages.hold("workspace", asked, 1), Ok(None));
-        assert_eq!(pages.gone("workspace", asked), Some(1));
+        assert_eq!(pages.hold("workspace", asked, 1), Err(1));
+        assert_eq!(pages.gone("workspace", asked), None);
         assert_eq!(pages.get_mut("workspace"), None);
     }
 

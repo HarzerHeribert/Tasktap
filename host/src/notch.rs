@@ -12,6 +12,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
+#[cfg_attr(test, derive(Clone))]
 pub struct Notch {
     /// The panel; 0 while there is none (Windows, with the tab switched off or not made yet).
     pub panel: usize,
@@ -34,6 +35,18 @@ pub struct Notch {
 }
 
 impl Notch {
+    fn outline(&mut self, hit: Vec<(f64, f64)>) {
+        self.hit = hit;
+        if self.collapsed && self.hit.is_empty() {
+            self.inside = false;
+            self.ignoring = true;
+        }
+    }
+
+    fn passes_clicks(&self) -> bool {
+        self.passive || self.ignoring
+    }
+
     #[cfg(windows)]
     pub fn is_collapsed(&self) -> bool {
         self.collapsed
@@ -110,7 +123,7 @@ pub fn position(app: &AppHandle, st: &mut Notch) {
     st.frame = frame;
     // The panel passes the pointer through until a move lands on the shape; a passive run's
     // never takes it at all.
-    native::ignore_mouse(st.panel, st.ignoring || st.passive);
+    native::ignore_mouse(st.panel, st.passes_clicks());
     // Windows: the outline under the tab that says when the pointer reaches it, whether a click gives the open
     // sheet the keyboard, and the pointer read while the sheet is open.
     native::outline(st.panel, &screen, &g, &st.hit);
@@ -164,6 +177,9 @@ pub fn moved(app: &AppHandle) {
     if st.panel == 0 {
         return;
     }
+    if st.collapsed && st.hit.is_empty() {
+        return;
+    }
     let (x, y, dragging) = native::pointer();
     // The Mac's screens share one set of coordinates, and its notch goes to the screen whose top the pointer
     // touches. On Windows the tab stays on the display the setting names.
@@ -194,7 +210,7 @@ pub fn moved(app: &AppHandle) {
     // and on the Mac's top edge beside the tab (its menu bar), the pointer and its clicks go to what is beneath.
     let inside = hit || (!st.collapsed && top_band && native::frame(st.panel, &screen).contains(x, y));
     st.ignoring = !hit || (cfg!(target_os = "macos") && top_band && !g.tab.contains(x, y));
-    native::ignore_mouse(st.panel, st.ignoring);
+    native::ignore_mouse(st.panel, st.passes_clicks());
     if dragging || inside == st.inside {
         return;
     }
@@ -210,7 +226,15 @@ pub fn request(app: &AppHandle, args: &Value) {
         return;
     }
     if let Some(points) = args.get("hit").and_then(Value::as_array) {
-        st.hit = points.chunks(2).filter_map(|p| Some((p.first()?.as_f64()?, p.get(1)?.as_f64()?))).collect();
+        let inside = st.inside;
+        st.outline(points.chunks(2).filter_map(|p| Some((p.first()?.as_f64()?, p.get(1)?.as_f64()?))).collect());
+        if st.collapsed && st.hit.is_empty() {
+            native::ignore_mouse(st.panel, true);
+            native::watching(st.panel, false);
+            if inside {
+                tell(app, json!({"do": "hover-exit"}));
+            }
+        }
         if args.as_object().is_some_and(|o| o.len() == 1) {
             #[cfg(windows)]
             if let Some((screen, g)) = anchored(&mut st) {
@@ -323,4 +347,17 @@ pub fn state() -> Value {
     json!({"collapsed": st.collapsed, "key": native::is_key(st.panel), "frame": [f.x, f.y, f.w, f.h],
         "window": native::window_number(st.panel), "wing": st.wing, "active": native::app_active(),
         "hidden": native::hidden(st.panel)})
+}
+
+#[test]
+fn a_vanished_count_releases_the_pointer_and_a_passive_panel_passes_clicks() {
+    let mut st = NOTCH.lock().unwrap().clone();
+    st.collapsed = true;
+    st.inside = true;
+    st.ignoring = false;
+    st.outline(Vec::new());
+    assert!(!st.inside && st.passes_clicks());
+    st.ignoring = false;
+    st.passive = true;
+    assert!(st.passes_clicks());
 }

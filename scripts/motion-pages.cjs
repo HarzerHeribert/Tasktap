@@ -848,7 +848,30 @@ async function main(out) {
 /** Headless Chromium on the graphics card: the motion's checks time what the page does, and a software renderer's
  *  own time (a quarter of a second to build a program, milliseconds a frame) would be measured with it. */
 const GPU = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
-module.exports = { serve, open, fixtures, GPU, TEXT, scaled, scene: (...a) => require('./instrument-fixtures.cjs').scene(...a) };
+// Pictures and assertions about a workspace need its first complete set of records.
+function workspaceReady(page, timeout = 15000) {
+  return page.waitForFunction(() => window.__ws?.ui.ready, null, { timeout });
+}
+
+// Settings rows arrive from the core and the host. Wait until their text has
+// settled before a check operates a control or records a picture.
+function settingsRowsReady(page, timeout = 15000) {
+  return page.evaluate(limit => new Promise((resolve, reject) => {
+    const end = performance.now() + limit;
+    let previous = '', since = performance.now();
+    function check() {
+      const text = [...document.querySelectorAll('.set-pane .set, .set-pane .line')].map(row => row.textContent).join('|');
+      const now = performance.now();
+      if (text !== previous) { previous = text; since = now; }
+      if (text && now - since >= 300) resolve();
+      else if (now >= end) reject(new Error('Settings never finished drawing its rows'));
+      else setTimeout(check, 20);
+    }
+    check();
+  }), timeout);
+}
+
+module.exports = { serve, open, workspaceReady, settingsRowsReady, fixtures, GPU, TEXT, scaled, scene: (...a) => require('./instrument-fixtures.cjs').scene(...a) };
 if (require.main === module) {
   if (!process.argv[2]) { console.error('usage: node scripts/motion-pages.cjs <outdir>'); process.exit(2); }
   main(path.resolve(process.argv[2])).catch((e) => { console.error(e); process.exit(1); });

@@ -197,12 +197,12 @@ impl Live {
 /// `terminal.open`: starts the terminal if asked and new, then attaches.
 pub fn open(cx: &mut Cx, args: OpenTerminal) -> Result<Opened, Error> {
     let size = size(args.cols, args.rows)?;
+    stream::next_stream(cx.link, args.credit)?;
     let row = match args.start {
         Some(start) => start_once(cx.core, args.id, start, size)?,
         None => effects::read(cx.core, |tx| tx.terminal(args.id))?.ok_or_else(|| gone(args.id))?,
     };
-    resized(cx.core, row.id, size)?;
-    attach(cx, &row, args.from, args.credit)
+    attach(cx, &row, size, args.from, args.credit)
 }
 
 /// The terminal `start` describes, started now unless the id was started
@@ -514,7 +514,11 @@ fn end(core: &mut Core, id: TerminalId, exit: Option<u32>) {
     core.terminals.saving.insert(id, live.term);
     let path = core.terminals.history(id);
     // A history that cannot be written is lost; the terminal still ends.
-    let write = move || drop(ring::write(&path, &history));
+    let write = move || {
+        if let Err(e) = ring::write(&path, &history) {
+            eprintln!("tasktap: cannot save scrollback to {}: {e}", path.display());
+        }
+    };
     crate::calls::aside(core, write, move |core, _| {
         core.terminals.saving.remove(&id);
         effects::ended(core, id, exit, offset);
@@ -619,19 +623,31 @@ fn pasteable(text: &str) -> String {
         .collect()
 }
 
-fn attach(cx: &mut Cx, t: &Terminal, from: Option<Offset>, credit: u32) -> Result<Opened, Error> {
+fn attach(
+    cx: &mut Cx,
+    t: &Terminal,
+    size: Size,
+    from: Option<Offset>,
+    credit: u32,
+) -> Result<Opened, Error> {
     let terminals = &cx.core.terminals;
     let live = terminals.live.get(&t.id).map(|live| live.term.clone());
     let saving = terminals.saving.get(&t.id).cloned();
     let feed = match live.clone().or(saving) {
         Some(term) => Feed::Live(term),
-        None => Feed::Saved(Saved::open(&terminals.history(t.id), t)),
-    };
-    let (start, end) = feed.bounds();
-    let (pos, gap) = match from.map(Offset::get) {
-        Some(from) if (start..=end).contains(&from) => (from, false),
-        Some(_) => (start, true),
-        None => (start, false),
+        None => {
+            let path = terminals.history(t.id);
+            let saved = Saved::open(&path, t).map_err(|e| {
+                Error::new(
+                    Code::Failed,
+                    format!(
+                        "Cannot replay scrollback. Check {} and reopen the terminal: {e}",
+                        path.display()
+                    ),
+                )
+            })?;
+            Feed::Saved(saved)
+        }
     };
     // Input only while there is a process to take it, and from no more
     // clients at once than bound what it holds for that process.
@@ -642,6 +658,13 @@ fn attach(cx: &mut Cx, t: &Terminal, from: Option<Offset>, credit: u32) -> Resul
             let why = format!("this terminal is open in {MAX_TERMINAL_CLIENTS} places already");
             return Err(Error::new(Code::Conflict, why));
         }
+    };
+    resized(cx.core, t.id, size)?;
+    let (start, end) = feed.bounds();
+    let (pos, gap) = match from.map(Offset::get) {
+        Some(from) if (start..=end).contains(&from) => (from, false),
+        Some(_) => (start, true),
+        None => (start, false),
     };
     let opened = stream::open(cx.link, credit, grant, |handle| {
         if let Some(term) = &live {

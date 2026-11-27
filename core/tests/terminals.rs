@@ -780,6 +780,31 @@ fn a_shell_says_what_runs_in_it_and_nothing_when_it_waits_for_a_command() {
     assert_eq!(gone.unwrap_err().code, Code::Gone);
 }
 
+#[cfg(unix)]
+#[test]
+fn closing_a_shell_with_job_control_off_names_its_running_program() {
+    let data = Folder::new("tt-same-group");
+    let core = Core::start(&data);
+    let mut c = core.device();
+    let id = TerminalId::mint();
+    let mut shell = Screen::start(
+        &core,
+        id,
+        Some(StartTerminal {
+            project: None,
+            argv: Vec::new(),
+            title: None,
+        }),
+    );
+    shell.line("set +m; sleep 60 & echo $((73*11))");
+    shell.until("803");
+    let runs = runs_until(&mut c, id, |r| r.what == ["sleep 60"]);
+    assert_eq!(
+        (runs.state, runs.what),
+        (RunState::Running, vec!["sleep 60".into()])
+    );
+}
+
 /// On Windows the console's job says what runs: nothing but the shell and
 /// the consoles' hosts while it waits; a program in front, and one started
 /// to run on beside the prompt, by its program's name; once it exited, it
@@ -995,6 +1020,53 @@ fn input_a_stalled_process_does_not_read_is_bounded_with_every_client_a_terminal
         sent < bound,
         "{sent} bytes accepted for a process that reads none; the bound is {bound}"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn replay_from_inside_an_emoji_keeps_every_byte_of_a_long_multilingual_line() {
+    let data = Folder::new("tt-utf8");
+    let line = "🧑🏽‍💻 e\u{301} 日本語 العربية ".repeat(2400);
+    let path = data.0.join("words");
+    std::fs::write(&path, &line).unwrap();
+    let core = Core::start(&data);
+    let mut c = core.device();
+    let mut w = core.watch();
+    let id = TerminalId::mint();
+    let start = fixture(&[&format!("show {}", path.display())]);
+    let mut v = open(&mut c, &args(id, Some(start), None, 127), true);
+    closed(&mut c, &mut v);
+    assert_eq!(v.bytes(), line.as_bytes());
+    state(&mut w, id, TerminalState::Exited);
+    let mut again = core.device();
+    let mut replay = open(&mut again, &args(id, None, Some(2), 113), true);
+    closed(&mut again, &mut replay);
+    assert_eq!(replay.bytes(), &line.as_bytes()[2..]);
+}
+
+#[test]
+fn a_refused_open_neither_starts_a_process_nor_resizes_another_window() {
+    let data = Folder::new("tt-ref-open");
+    let core = Core::start(&data);
+    let mut w = core.watch();
+    let mut c = core.device();
+    let id = TerminalId::mint();
+    let invalid = tasktap_proto::MAX_CREDIT + 1;
+    let bad = args(id, Some(fixture(&["serve"])), None, invalid);
+    assert_eq!(w.refused::<call::TerminalOpen>(&bad).code, Code::Invalid);
+    assert_eq!(w.ok::<call::CoreStatus>(&Empty {}).terminals, 0);
+    let mut v = open(
+        &mut c,
+        &args(id, Some(fixture(&["serve"])), None, 65536),
+        true,
+    );
+    let mut bad = args(id, None, None, invalid);
+    bad.cols = 6;
+    assert_eq!(w.refused::<call::TerminalOpen>(&bad).code, Code::Invalid);
+    c.write(v.s, b"size\r").unwrap();
+    until(&mut c, &mut v, "the program's size", |v| {
+        text(v.bytes()).contains("size 100x30")
+    });
 }
 
 #[test]
@@ -1506,6 +1578,48 @@ fn history_survives_a_clean_restart() {
     closed(&mut c, &mut v);
     assert_eq!((v.start(), v.pos(), v.exit()), (end, end, Some(Some(0))));
     w.sync();
+}
+
+#[test]
+fn replay_reports_missing_or_damaged_scrollback_after_exit() {
+    let data = Folder::new("tt-bad-replay");
+    let core = Core::start(&data);
+    let mut c = core.device();
+    let mut w = core.watch();
+    let id = TerminalId::mint();
+    let mut v = open(
+        &mut c,
+        &args(id, Some(fixture(&["print 3"])), None, 65536),
+        true,
+    );
+    closed(&mut c, &mut v);
+    state(&mut w, id, TerminalState::Exited);
+    let path = data.0.join("scrollback").join(id.uuid().to_string());
+    let original = std::fs::read(&path).unwrap();
+    let body = &original[original.iter().position(|&b| b == b'\n').unwrap() + 1..];
+    let bad_size = [b"[0,[[0,[0,24]]]]\n".as_slice(), body].concat();
+    let bad_order = [
+        b"[0,[[0,[80,24]],[2,[90,24]],[1,[80,24]]]]\n".as_slice(),
+        body,
+    ]
+    .concat();
+    for damaged in [
+        Some(bad_size.as_slice()),
+        Some(bad_order.as_slice()),
+        None,
+        Some(&b"unfinished header"[..]),
+        Some(&original[..original.len() - 1]),
+    ] {
+        match damaged {
+            None => std::fs::remove_file(&path).unwrap(),
+            Some(bytes) => std::fs::write(&path, bytes).unwrap(),
+        }
+        let err = w.refused::<call::TerminalOpen>(&args(id, None, None, 65536));
+        assert_eq!(err.code, Code::Failed);
+        assert!(err.message.contains("scrollback"), "{}", err.message);
+    }
+    std::fs::write(path, original).unwrap();
+    assert_eq!(open_all(&mut c, id), v.bytes());
 }
 
 fn open_all(c: &mut Client, id: TerminalId) -> Vec<u8> {

@@ -20,13 +20,13 @@ fn tokens(text: &str, python: bool, rust: bool) -> Vec<Token<'_>> {
         if c.is_ascii_whitespace() {
             continue;
         }
-        if bytes[start..].starts_with(b"//") || python && c == b'#' {
+        if (!python && bytes[start..].starts_with(b"//")) || (python && c == b'#') {
             while i < bytes.len() && bytes[i] != b'\n' {
                 i += 1;
             }
             continue;
         }
-        if bytes[start..].starts_with(b"/*") {
+        if !python && bytes[start..].starts_with(b"/*") {
             i = text[start + 2..]
                 .find("*/")
                 .map_or(bytes.len(), |n| start + 4 + n);
@@ -104,6 +104,16 @@ fn declaration(text: &str, ts: &[Token], index: usize, python: bool) -> Range<us
         }
         return start..text[..end].trim_end().len();
     }
+    // A previous declaration or enclosing type can share this line.
+    let start = ts[..index]
+        .iter()
+        .rev()
+        .take_while(|t| t.start >= start)
+        .find(|t| matches!(t.word, ";" | "{" | "}"))
+        .map_or(start, |t| {
+            let after = &text[t.end..ts[index].start];
+            t.end + after.len() - after.trim_start().len()
+        });
     let mut braces = 0;
     let mut parens = 0;
     for t in &ts[index + 1..] {
@@ -209,4 +219,23 @@ pub(super) fn locate(text: &str, path: &str, name: &str) -> Result<Option<Range<
         )));
     }
     Ok(scopes.pop())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn floor_division_in_a_python_default_keeps_the_next_function_separate() {
+        let text = "def half(x=10 // 2):\n    return x\n\ndef next():\n    pass\n";
+        let range = locate(text, "count.py", "half").unwrap().unwrap();
+        assert_eq!(&text[range], "def half(x=10 // 2):\n    return x");
+    }
+
+    #[test]
+    fn two_functions_on_one_line_have_separate_ownership() {
+        let text = "function first() {} export function second() { return 2; }";
+        let range = locate(text, "count.js", "second").unwrap().unwrap();
+        assert_eq!(&text[range], "export function second() { return 2; }");
+    }
 }

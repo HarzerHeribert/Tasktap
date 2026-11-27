@@ -166,6 +166,21 @@ impl Handle {
     }
 }
 
+/// Check the connection before a call starts work that needs a stream.
+pub(crate) fn next_stream(link: &Rc<Link>, credit: u32) -> Result<u32, Error> {
+    if credit > MAX_CREDIT {
+        return Err(Error::new(Code::Invalid, "credit is over MAX_CREDIT"));
+    }
+    let streams = link.streams.borrow();
+    let next = streams.used.checked_add(1);
+    let Some(next) = next.filter(|_| streams.open.len() < MAX_STREAMS) else {
+        // A client over a bound is dropped (design §2).
+        link.close(false);
+        return Err(Error::new(Code::Denied, "too many streams"));
+    };
+    Ok(next)
+}
+
 /// Opens a stream on `link` for a call that replies with the returned
 /// [`Opened`]. `credit` is what the call's args grant the core, `grant` what
 /// the core grants the client; `end` builds the endpoint around its handle.
@@ -175,16 +190,8 @@ pub fn open(
     grant: u32,
     end: impl FnOnce(Handle) -> Box<dyn Endpoint>,
 ) -> Result<Opened, Error> {
-    if credit > MAX_CREDIT {
-        return Err(Error::new(Code::Invalid, "credit is over MAX_CREDIT"));
-    }
+    let next = next_stream(link, credit)?;
     let mut streams = link.streams.borrow_mut();
-    let next = streams.used.checked_add(1);
-    let Some(next) = next.filter(|_| streams.open.len() < MAX_STREAMS) else {
-        // A client over a bound is dropped (design §2).
-        link.close(false);
-        return Err(Error::new(Code::Denied, "too many streams"));
-    };
     streams.used = next;
     let s = StreamId(next);
     let shared = Rc::<Shared>::default();

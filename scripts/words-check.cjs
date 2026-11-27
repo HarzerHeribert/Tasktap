@@ -178,10 +178,12 @@ async function main() {
           }
         }
         const text = await page.evaluate(words);
-        const bad = WORDS.exec(text);
+        // Package 31 names this Behaviour choice exactly, including its accessible label.
+        const wording = at === 'behaviour' ? text.replaceAll('Before ending a running session', '') : text;
+        const bad = WORDS.exec(wording);
         if (/·/.test(text)) failures.add(`${where_}: a "·" in Settings (…${text.slice(Math.max(0, text.indexOf('·') - 40), text.indexOf('·') + 40)}…)`);
         if (await page.evaluate(() => document.querySelectorAll('.set-pane .ring-o').length)) failures.add(`${where_}: a ring in a row of Settings`);
-        if (bad) failures.add(`${where_}: "${bad[0]}" in Settings (…${text.slice(Math.max(0, bad.index - 60), bad.index + 40)}…)`);
+        if (bad) failures.add(`${where_}: "${bad[0]}" in Settings (…${wording.slice(Math.max(0, bad.index - 60), bad.index + 40)}…)`);
         if (system === 'windows') {
           const mac = /[⌘⌥⌃]|\bnotch\b|\bthis Mac\b|\bmacOS\b|\bReturn\b/.exec(text);
           if (mac) failures.add(`${where_}: Windows is told "${mac[0]}" (…${text.slice(Math.max(0, mac.index - 60), mac.index + 40)}…)`);

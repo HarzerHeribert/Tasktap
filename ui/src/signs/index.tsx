@@ -59,7 +59,7 @@ export function Loading({
           </span>
         </>
       )}
-      <button type="button" class="btn" onClick={transfer.stop}>
+      <button type="button" class="btn danger" onClick={transfer.stop}>
         Stop
       </button>
     </>
@@ -86,7 +86,7 @@ export function Arrived({ arrival }: { arrival?: Arrival }) {
 }
 
 export function NeedsYou() {
-  return <span data-sign="needs-you" aria-hidden="true" />;
+  return <svg data-sign="needs-you" aria-hidden="true" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" /></svg>;
 }
 
 export function ChallengeCount({count, open = false}: {count: number; open?: boolean}) {

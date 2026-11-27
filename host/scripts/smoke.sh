@@ -8,7 +8,7 @@
 # untouched or at a click elsewhere, the notification over a full-screen app), Home (first run, the agents' rings, the question in full, the Folds, Earlier,
 # For later), the sidebar's slide, scrolling without bars, and the workspace (a run's
 # terminal, a question in its pane's strip, a shell typed into, splits, a moved tab, a divider,
-# the sheets, Keep running in background and restore, Stop, text size, Keep and Discard of a run
+# the sheets, Move to sidebar and restore, Stop, text size, Keep and Discard of a run
 # that worked in its own copy of the project, Models and switching project by name; voice: a speech service allowed, a thought spoken, words spoken into a field
 # and into a question's reply, a failure and cancel, with a tone made in the page in place of a microphone
 # and a speech service of the check's own on this machine; a ring picked for one thought, a spoken thought ended as
@@ -750,12 +750,12 @@ until_has workspace "eval String(__ws.layout('$project').sizes['$shell'] === __w
 js workspace "(__ws.engines.get('$shell').term.input('sleep 600\\r', true), 1)" >/dev/null
 until_has workspace "eval (await __ws.call('terminal.runs', {id: '$shell'})).what.join(',')" 5 "sleep 600" || fail "the core says what runs in the shell"
 js workspace "(__ws.command('close-tab'), 1)" >/dev/null
-until_has workspace "text .sheet" 3 "Keep running in background" && ask workspace "text .sheet" | grep -q "Stop session" \
-  && ask workspace "text .sheet" | grep -q "sleep 600 is running in it." \
-  && pass "closing the tab of a shell where a program runs offers Keep running, Stop and Cancel in a sheet that names the program" || fail "the close sheet" "$(ask workspace "text .sheet")"
-shot close-sheet workspace
-press workspace ".sheet" Enter >/dev/null
-until_has workspace "eval document.querySelector('.row.s.bg')?.innerText" 3 "zsh" && pass "Return keeps it running in the background, listed under its workspace" \
+until_has workspace "text .ending-row" 3 "Stops sleep 600" && pass "the countdown names the running command" || fail "the countdown"
+shot close-countdown workspace
+ask workspace "click .ending-row .btn" >/dev/null
+until_has workspace "eval (await __ws.call('terminal.runs', {id: '$shell'})).what.join(',')" 3 "sleep 600" || fail "Undo kept the process alive"
+js workspace "(__ws.menu.dry=true, document.querySelector(\".tab[data-id='$shell']\").dispatchEvent(new MouseEvent('contextmenu',{bubbles:true})), __ws.choose('Move to sidebar'), 1)" >/dev/null
+until_has workspace "eval document.querySelector('.row.s.bg')?.innerText" 3 "zsh" && pass "Move to sidebar keeps the process running" \
   || fail "the background row"
 js workspace "(window.__kept = __ws.engines.get('$shell'), 1)" >/dev/null
 [ "$(js workspace "String(!__ws.engines.get('$shell').element.isConnected && [...document.querySelectorAll('.surface')].every(s => s.querySelectorAll('.term:not([hidden])').length <= 1))")" = true ] \
@@ -769,8 +769,8 @@ until_has workspace "$(screen)" 5 "smoke-42" \
   && pass "the restored tab continued from where its stream stopped, with no reset" || fail "continue without a reset"
 terminals=$(ask workspace "eval __ws.records.terminals.size")
 js workspace "(__ws.command('close-tab'), 1)" >/dev/null
-until_has workspace "text .sheet" 3 "Stop session" || fail "the close sheet again"
-press workspace ".sheet" Backspace true >/dev/null
+until_has workspace "text .ending-row" 3 "Close now" || fail "the close countdown again"
+press workspace ".ending-row button" Backspace true >/dev/null
 until_has workspace "eval __ws.records.terminals.get('$shell').state" 5 "exited" && pass "⌘⌫ stops the session" || fail "stop"
 sleep 1.5
 gone="(l => !__ws.L.tabs(l).includes('$shell') && !l.background.includes('$shell'))"

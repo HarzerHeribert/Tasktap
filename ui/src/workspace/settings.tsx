@@ -13,7 +13,6 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import type { MotionAmbient, MotionPalette, MotionStyle, Shortcut, TextSize } from '../../../core/proto/protocol.ts';
 import type { HostLogin } from '../client.ts';
-import { routing } from '../capture.tsx';
 import { type Answering, TALK, answerUsual, hit, keyName, recorder } from '../keys.ts';
 import { serves, talkKey } from '../page.ts';
 import { CALM, HERE, KEPT, KEYS_KEPT, MICROPHONE, mac } from '../system.ts';
@@ -21,7 +20,6 @@ import { setVoice } from '../motion/engine.ts';
 import { Motion, lookOf } from '../motion/motion.tsx';
 import { stops } from '../motion/palette.ts';
 import { ready as hearsHere } from '../speech/local.ts';
-import { motionState } from '../motion/state.ts';
 import { Voice } from '../motion/voice.ts';
 import { I, Key } from '../ui.tsx';
 import { BehaviourPane } from './behaviour.tsx';
@@ -32,7 +30,7 @@ import { WelcomeRow } from './welcome.tsx';
 import { ModelsPane } from './models.tsx';
 import { Speech, serviceName } from './consent.tsx';
 import { Choice, Recorder, Row, Switch, setPref, unfoot } from './form.tsx';
-import { agent, agentName, call, fail, loadTerms, openQuestions, page, pref, records, redraw, sentence, ui } from './model.ts';
+import { agent, agentName, call, fail, loadTerms, page, pref, records, redraw, sentence, ui } from './model.ts';
 
 export const SECTIONS = [['thoughts', 'Tasks'], ['agents', 'Agents'], ['behaviour', 'Behaviour'], ['models', 'Models'], ['projects', 'Projects'], ['voice', 'Voice'], ['appearance', 'Appearance'], ['terminal', 'Terminal'], ['about', 'About']] as const;
 export type Section = (typeof SECTIONS)[number][0];
@@ -238,13 +236,9 @@ function VoicePane() {
   );
 }
 
-/** The chrome and its light, with the form itself to look at, and how much of it moves. The owner froze these
- *  controls: their look, their words and what they do are as they were; only their place is new. */
+/** The microphone trial shows the selected form responding to the live level. */
 function AppearancePane() {
   const look = lookOf(records.prefs);
-  const state = motionState({
-    thoughts: records.thoughts.values(), sessions: records.sessions.values(), questions: openQuestions().length, routing: routing(), voice: ui.voice,
-  });
   // Leaving the section, or the sheet, ends the trial there and then (not after the next frame, which a window not
   // drawn may be long without).
   useLayoutEffect(() => () => void (trial && stopTrial()), []);
@@ -253,8 +247,6 @@ function AppearancePane() {
       <Row name="Text size" hint="Of everything but a terminal, which has its own.">
         <Choice name="Text size" value={pref('text_size')} all={texts} set={(v) => setPref({ id: 'text_size', patch: v })} />
       </Row>
-      {/* As Home shows it: drawn at full size, never as a small thumbnail, where the metal stops reading as metal. */}
-      <Motion class="preview" look={look} state={state} pace={state === 'working' || state === 'thinking' ? 'calm' : 'still'} />
       <Row name="Form"><Choice name="Form" value={look.style} all={styles} set={(v) => setPref({ id: 'motion_style', patch: v })} /></Row>
       <Row name="Colour">
         <div class="seg" role="radiogroup" aria-label="Colour">
@@ -279,6 +271,7 @@ function AppearancePane() {
         <button type="button" class="btn" aria-pressed={!!trial} disabled={asking} onClick={() => void toggleTrial()}>
           {trial ? 'Stop listening' : asking ? 'Asking…' : 'Try with the microphone'}
         </button>
+        {trial && <Motion class="preview" look={look} state="listening" />}
         {said && <p class="hint" role="status">{said}</p>}
       </Row>
     </>

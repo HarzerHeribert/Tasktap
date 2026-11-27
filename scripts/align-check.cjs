@@ -292,7 +292,7 @@ function weights() {
   // One centre line: what leads a row, on the capital letters of the words it leads.
   for (const [row, lead, label] of [
     ['.hr', ':scope > .st', ':scope > .hr-t'], ['.hq.open', ':scope > .st', '.hq-m > b'], ['.hsec h3', '.st', 'span'], ['.fold-h', '.i', 'b'], ['.row.s', '.st', '.lbl'], ['.row.home', '.i', '.lbl'],
-    ['.row.w', '.fold .i', '.lbl'], ['.tab', '.st', '.lbl'], ['.cap-to', '.i', 'b'], ['.mic', '.i', 'kbd'], ['.rail-l', '.st', 'b, span'], ['.rows .row', '.st', '.t'], ['.newt', '.brand-m', ':scope > span'], ['.line', ':scope > .ring-o, :scope > .i', '.t'],
+    ['.row.w', '.fold .i', '.lbl'], ['.tab', '.st', '.lbl'], ['.cap-to', '.i', 'b'], ['.mic', '.i', 'kbd'], ['.rail-l', '.st', 'b, span'], ['.rows .row', '.st', '.t'], ['.newt', '.i', ':scope > span'], ['.line', ':scope > .ring-o, :scope > .i', '.t'],
   ])
     for (const r of document.querySelectorAll(row)) {
       const m = r.querySelector(lead), w = words(r.querySelector(label));

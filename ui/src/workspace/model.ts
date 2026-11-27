@@ -5,7 +5,7 @@ import { roleAgent } from './role-agents.ts';
 import type { Runs, Session, StartTerminal, Thought } from '../../../core/proto/protocol.ts';
 import { cap, type DrawIntent } from '../capture.tsx';
 import { CallError, uuid7 } from '../client.ts';
-import { agentName, call, endedSays, fail, focus, openQuestions, page, records, redraw, sentence, serves, title, unheard, why } from '../page.ts';
+import { agentName, call, endedSays, fail, focus, openQuestions, page, pref, records, redraw, sentence, serves, title, unheard, why } from '../page.ts';
 import type { State } from '../ui.tsx';
 import { blankPad, padFor } from './pad-store.ts';
 import { answersPad, drawRoute, rememberRoute } from './draw-route.ts';
@@ -196,6 +196,9 @@ const pictureRevisions = new Map<string, number>();
  *  and follows a layout another device wrote. */
 export function reconcile(widening?: boolean) {
   if (!ui.ready || planWindow || drawWindow) return;
+  for (const [id, {request}] of countdowns) {
+    if (request.project !== LOOSE && !records.projects.get(request.project)?.open) cancelEnding(id);
+  }
   for (const [id, row] of records.layouts) {
     if (seen.get(id) === row.rev) continue;
     seen.set(id, row.rev);
@@ -540,20 +543,62 @@ export async function runsIn(id: string): Promise<Runs> {
   }
 }
 
-/** Terminals whose close waits for the core's answer: closing one again meanwhile does nothing more. */
-const closing = new Set<string>();
+type EndRequest = Extract<Sheet, { kind: 'close-tab' | 'stop' | 'close-workspace' }>;
+export interface Countdown {
+  request: EndRequest;
+  deadline: number;
+  timer: number;
+  returnTo: HTMLElement | null;
+}
+export const countdowns = new Map<string, Countdown>();
+const checking = new Set<string>();
 
-/** Closing a terminal, from wherever it is closed: its key (⌘W), its tab's cross, its row in the sidebar, their menus
- *  (README, Arrange your workspace). One that has ended, and a shell with nothing running in it, close at once, the
- *  shell stopped; one where something runs asks first, by what runs: an agent's live session, idle or not, whether
- *  to keep it running in the background, as does a program; in the background already, whether to stop it. */
-export async function closeTerminal(project: string, id: string) {
-  if (closing.has(id)) return;
-  closing.add(id);
-  const runs = await runsIn(id).finally(() => closing.delete(id));
-  if (runs.state === 'idle') return stop(project, id);
-  if (runs.state === 'ended') return closed(project, id);
-  open({ kind: layout(project).background.includes(id) ? 'stop' : 'close-tab', project, id, runs });
+export function cancelEnding(key: string, restoreFocus = false) {
+  const pending = countdowns.get(key);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  countdowns.delete(key);
+  redraw();
+  if (restoreFocus) {
+    if (pending.returnTo?.isConnected) focus(pending.returnTo);
+    else if (pending.request.kind !== 'close-workspace') focusTerminal(key);
+  }
+}
+
+export function finishEnding(request: EndRequest) {
+  if (ui.sheet === request) dismiss();
+  if (request.kind === 'close-workspace') {
+    for (const [id, other] of countdowns) {
+      if (other.request.project === request.project) cancelEnding(id);
+    }
+    return void finishClose(request.project, true);
+  }
+  cancelEnding(request.id);
+  stop(request.project, request.id, request.kind === 'close-tab');
+}
+
+function beforeEnding(key: string, request: EndRequest) {
+  const choice = pref('before_ending');
+  if (choice === 'immediate') return finishEnding(request);
+  if (choice === 'ask') return open(request);
+  const deadline = Date.now() + 10_000;
+  const timer = window.setTimeout(() => finishEnding(request), 10_000);
+  const returnTo = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  countdowns.set(key, { request, deadline, timer, returnTo });
+  redraw();
+}
+
+/** All close keys consult the same process facts, including the cross on a sidebar row. */
+export async function closeTerminal(project: string, id: string, kind: 'stop' | 'close-tab' = 'close-tab') {
+  const pending = countdowns.get(id);
+  if (pending?.request.kind === kind) return finishEnding(pending.request);
+  if (pending) cancelEnding(id);
+  if (checking.has(id)) return;
+  checking.add(id);
+  const runs = await runsIn(id).finally(() => checking.delete(id));
+  if (runs.state === 'idle') return stop(project, id, kind === 'close-tab');
+  if (runs.state === 'ended') return kind === 'close-tab' && closed(project, id);
+  beforeEnding(id, { kind, project, id, runs });
 }
 
 /** A terminal out of its workspace: its tab, or its row in the background, and its surface. The keyboard goes to the
@@ -567,16 +612,16 @@ function closed(project: string, id: string) {
 }
 
 export function keepInBackground(project: string, id: string) {
+  cancelEnding(id);
   setLayout(project, L.background(layout(project), id));
   engines.get(id)?.detach();
-  dismiss();
 }
 
 /** Ends a terminal's process; its record and history stay. A run's own stop names its thought. */
-export function stop(project: string, id: string) {
+function stop(project: string, id: string, close: boolean) {
+  if (ui.stopping.has(id)) return;
   ui.stopping.add(id);
-  if (ui.sheet && 'id' in ui.sheet && ui.sheet.id === id) dismiss();
-  closed(project, id);
+  redraw();
   const s = sessionOf(id);
   const th = thoughtOf(s);
   const done = () => {
@@ -586,7 +631,10 @@ export function stop(project: string, id: string) {
   const ended = th && (s?.state === 'working' || s?.state === 'starting') && !s.adopted
     ? call('thought.stop', { id: th.id })
     : call('terminal.stop', { id });
-  void ended.then(() => setTimeout(done, 3000), (e) => (done(), fail(e)));
+  void ended.then(() => {
+    if (close) closed(project, id);
+    setTimeout(done, 3000);
+  }, (e) => (done(), fail(e)));
 }
 
 /** A background session back in a tab, with its history; nothing is started. */
@@ -618,21 +666,20 @@ export function details(at: string | undefined) {
   return !!s;
 }
 
-/** Closing a workspace stops its terminals, those in the background too, by the rule of `closeTerminal`, asked once
- *  for all: shells with nothing running in them and what has ended close at once; if anything runs, the one
- *  question names what runs where. */
+/** A project has one ending decision covering all its processes, including sidebar sessions. */
 export async function closeWorkspace(project: string) {
-  if (closing.has(project)) return;
-  closing.add(project);
+  const pending = countdowns.get(project);
+  if (pending) return finishEnding(pending.request);
+  if (checking.has(project)) return;
+  checking.add(project);
   const all = await Promise.all(running(project).map(async (t) => ({ id: t.id, runs: await runsIn(t.id) })))
-    .finally(() => closing.delete(project));
+    .finally(() => checking.delete(project));
   const busy = all.filter((t) => t.runs.state === 'running' || t.runs.state === 'unknown');
-  if (busy.length) return open({ kind: 'close-workspace', project, busy });
+  if (busy.length) return beforeEnding(project, { kind: 'close-workspace', project, busy });
   void finishClose(project, all.some((t) => t.runs.state === 'idle'));
 }
 
-export async function finishClose(project: string, stopAll: boolean) {
-  dismiss();
+async function finishClose(project: string, stopAll: boolean) {
   try {
     await call('project.close', { id: project, stop: stopAll });
   } catch (e) {

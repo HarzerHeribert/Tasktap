@@ -1,15 +1,15 @@
 /* “Signs”, in Prism's look (plan, “Package 30”, point 3). Each resting style carries the meaning without its
    animation. Nothing blinks; "needs you" and "failed" stand still; a refusal shakes once. */
 [data-sign=working]{transform-box:fill-box;transform-origin:center}
-[data-sign=loading]{display:block;position:relative;overflow:hidden;border-radius:var(--r1);background:var(--line2)}
-.plan-skeleton[data-sign=loading]{width:65%;height:var(--sp2)}
+[data-sign=loading]{display:block;position:relative;overflow:hidden;}
+.plan-skeleton[data-sign=loading]{border-radius:var(--r1);background:var(--line2);width:65%;height:var(--sp2)}
 .loading-spinner[data-sign=loading]{display:inline-block;width:14px;height:14px;flex:none;border-radius:var(--r-round);background:transparent;border:2px solid var(--line2);border-top-color:var(--lit-ice)}
 :has(>[data-sign=arrived]){position:relative}
 /* The mark that stays is a point of ice light; the light that passes once is the cool end of the ramp. */
 [data-sign=arrived]{display:inline-flex;flex:none;vertical-align:middle;color:var(--arrived)}
 [data-sign=arrived] svg{overflow:visible;filter:drop-shadow(0 0 3px var(--arrived))}
 [data-sign=arrived]::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--tool-look) 24%,transparent) 30%,color-mix(in srgb,var(--tool-package) 26%,transparent) 65%,transparent);opacity:0;pointer-events:none}
-[data-sign=needs-you]{display:inline-block;width:7px;height:7px;flex:none;border-radius:var(--r-round);background:var(--asks)}
+[data-sign=needs-you]{display:inline-block;width:7px;height:7px;flex:none;fill:var(--asks)}
 [data-sign=failed]:not([data-marked])::before{content:"";display:inline-block;vertical-align:middle;width:7px;height:7px;margin-inline-end:var(--sp2);border-radius:var(--r-round);background:var(--fail)}
 [data-sign=refused]{color:var(--fg2)}
 [data-sign=done]{display:inline-flex;align-items:center;gap:var(--sp1)}

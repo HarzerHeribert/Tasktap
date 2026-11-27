@@ -42,6 +42,7 @@
   z-index:var(--layer-sheet);
 }
 .board-fit {
+  background: var(--raised);
   flex: none;
   display: flex;
   align-items: center;
@@ -286,7 +287,6 @@
   align-items: center;
   gap: var(--sp2);
   color: var(--fg);
-  background: var(--bg);
 }
 .board-transfer:not(:has([role=status],progress,[role=alert])) { visibility: hidden }
 .board-transfer p { margin: 0; padding: var(--sp2); }

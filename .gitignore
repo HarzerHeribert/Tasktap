@@ -18,3 +18,5 @@ node_modules/
 !/output/rebuild/prism-sheet-*.jpg
 !/output/rebuild/prism/
 !/output/rebuild/join-5-sheet-*.jpg
+!/output/rebuild/p31/
+!/output/rebuild/p31-sheet-*.jpg

@@ -12,7 +12,7 @@ import { Glyph, I, Key, Level } from '../ui.tsx';
 import { canSignIn, signInTo } from './agents.tsx';
 import { serviceName } from './consent.tsx';
 import { Choice, Row, setPref } from './form.tsx';
-import { Light, useLight } from './light.tsx';
+import { useLight } from './light.tsx';
 import { agent, call, dismiss, fail, page, pref, records, redraw, runs, ui } from './model.ts';
 import { pickFolder } from './model.ts';
 const seen=()=>records.thoughts.size>0||records.prefs.has('setup_hidden')||[...records.projects.values()].some(p=>p.kind==='folder'&&p.open);
@@ -201,7 +201,6 @@ export function Welcome() {
   const Step = { projects: Projects, agents: Agents, voice: Voice4 }[welcome.step];
   return (
     <div class="room" style={light.vars}>
-      <Light load="quiet" />
       <div class="welcome" id="main"><Step /></div>
     </div>
   );

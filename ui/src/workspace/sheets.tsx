@@ -19,8 +19,8 @@ import { hit, spell } from '../keys.ts';
 import { mac, plain } from '../system.ts';
 import * as L from './layout.ts';
 import {
-  agentName, call, dismiss, fail, finishClose, focus, focusTerminal, keepInBackground, label, layout, open,
-  projectName, projects, QUIET, byPerson, records, redraw, setLayout, stop, title, ui,
+  agentName, call, dismiss, fail, finishEnding, focus, focusTerminal, label, layout, open,
+  projectName, projects, QUIET, byPerson, records, redraw, setLayout, title, ui,
 } from './model.ts';
 import { SpeechSheet } from './consent.tsx';
 import { SessionSheet } from './session.tsx';
@@ -221,29 +221,18 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
   if (!d) return null;
   switch (d.kind) {
     case 'close-tab': {
-      const words = d.runs.session ? 'It can keep running under its project in the sidebar, or stop now. Its history stays either way.'
-        : 'It can keep running in the sidebar, under its project, or stop now.';
-      return (
-        <Frame title={`Close ${quote(label(d.id))}?`} acts={[
-          { k: '↩', label: 'Keep running in background', kind: 'primary', do: () => keepInBackground(d.project, d.id) },
-          { k: '⌘⌫', label: 'Stop session', kind: 'danger', do: () => stop(d.project, d.id) },
-          cancel,
-        ]}><p>{runsWords(d.runs)} {words}</p></Frame>
-      );
+      return <Frame title={`Close ${quote(label(d.id))}?`} acts={[
+        { k: '⌘⌫', label: 'Stop and close', kind: 'danger', do: () => finishEnding(d) }, cancel,
+      ]}><p>{runsWords(d.runs)}</p></Frame>;
     }
     case 'stop':
-      return (
-        <Frame title={`Stop ${quote(label(d.id))}?`} acts={[{ k: '⌘⌫', label: 'Stop session', kind: 'danger', do: () => stop(d.project, d.id) }, cancel]}>
-          <p>{d.runs ? `${runsWords(d.runs)} ` : ''}This ends its process. Its history stays in the terminal.</p>
-        </Frame>
-      );
+      return <Frame title={`Stop ${quote(label(d.id))}?`} acts={[
+        { k: '⌘⌫', label: 'Stop session', kind: 'danger', do: () => finishEnding(d) }, cancel,
+      ]}><p>{d.runs && runsWords(d.runs)} The terminal keeps its history.</p></Frame>;
     case 'close-workspace':
-      return (
-        <Frame title={`Close ${projectName(d.project)}?`}
-          acts={[{ k: '⌘⌫', label: 'Stop and close', kind: 'danger', do: () => void finishClose(d.project, true) }, cancel]}>
-          <p>{runsWhere(d.busy)} Closing it stops its terminals, those in the background too. The files, the history and the layout stay.</p>
-        </Frame>
-      );
+      return <Frame title={`Close ${projectName(d.project)}?`} acts={[
+        { k: '⌘⌫', label: 'Stop and close', kind: 'danger', do: () => finishEnding(d) }, cancel,
+      ]}><p>{runsWhere(d.busy)} Closing the project stops its sessions in panes and in the sidebar.</p></Frame>;
     case 'move': {
       const l = layout(d.project);
       const from = L.paneOf(l, d.id);
@@ -285,7 +274,7 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
       const go = () => (dismiss(), void settle(t, d.keep));
       const s = t.session_id ? records.sessions.get(t.session_id) : undefined;
       return d.keep ? (
-        <Frame title="Stop the session and keep?" acts={[{ k: '↩', label: 'Stop and keep', kind: 'primary', do: go }, cancel]}>
+        <Frame title="Stop the session and keep?" acts={[{ k: '↩', label: 'Stop and keep', kind: 'danger', do: go }, cancel]}>
           <p>{agentName(s?.agent ?? t.agent)} is still running in its terminal. Its changes can be kept once it has stopped; its history stays.</p>
         </Frame>
       ) : (

@@ -355,7 +355,6 @@ export function Earlier() {
   useLayoutEffect(() => void (page.focus = '#find-thought'), []);
   return (
     <div class="room">
-    <Light load="paged" />
     <div class="home paged" id="main" tabIndex={-1} onScroll={unpeek}>
       <div class="hx" style={{ '--pj': column(rows) }} onKeyDown={(e) => {
         if (e.key === 'Escape') (e.preventDefault(), show('home'));

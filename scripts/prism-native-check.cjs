@@ -10,7 +10,7 @@ const path = require('node:path');
 const { launch, DEBUG, root, sleep } = require('./app-driver.cjs');
 
 async function check() {
-  const out = path.join(root, 'output/rebuild/prism');
+  const out = process.env.TASKTAP_SCREENSHOTS || path.join(root, 'output/rebuild/prism');
   fs.mkdirSync(out, { recursive: true });
   const app = await launch({ exe: DEBUG, fixture: true });
   const ask = (expr) => app.ask('workspace', expr);
@@ -45,15 +45,27 @@ async function check() {
       tokens.map((t) => Math.round(parseFloat(t) * (t.endsWith('ms') ? 1 : 1000))),
       [220, 140, 440, 560, 1200, 1600, 2800],
     );
-    // Stage marks: five steps each, the steps that hold filled from the ramp; the stage line's three bars.
+    // Stage marks have five steps. The toolbar names all three stages and exposes their facts.
     const marks = await ask(
       "[...document.querySelectorAll('.part-card .stage-mark')].map(m => [m.querySelectorAll('rect').length, m.querySelectorAll('rect.holds').length, m.getBoundingClientRect().height])",
     );
     assert.equal(marks.length, 7);
     assert.ok(marks.every((m) => m[0] === 5 && m[2] === 16), 'five steps, 16 px high');
-    assert.equal(await ask("document.querySelectorAll('.stage-line .stage-bar').length"), 3);
+    await wait("document.querySelectorAll('.stage-line button[title]').length === 3");
+    assert.equal(await ask("document.querySelector('.stage-head').getBoundingClientRect().height"), 28);
     await sleep(600);
     await shot('board');
+    if (process.argv.includes('--toolbar')) {
+      const top = await ask("document.querySelector('.stage-head').getBoundingClientRect().bottom");
+      for (const [name, selector] of [['List', '.part-list tbody'], ['Vision', '[aria-label="Vision"]'], ['Build', '.stage-line button[aria-current=step]']]) {
+        await ask(`([...document.querySelectorAll('.stage-head button')].find(b => b.textContent.startsWith('${name}')).click(), true)`);
+        await wait(`!!document.querySelector('${selector}') && document.querySelector('.stage-head button[aria-current=step]').textContent.startsWith('${name === 'List' ? 'Plan' : name}')`);
+        assert.equal(await ask("document.querySelector('.stage-head').getBoundingClientRect().bottom"), top);
+        await shot(name.toLowerCase());
+      }
+      console.log('Native Board, List, Vision and Build share a 28 px toolbar at the same position.');
+      return;
+    }
     // Resting on a tool plays its drawing once and shows its example with the large drawing.
     const effects = await ask("document.documentElement.dataset.effects ?? 'full'");
     await ask("(document.documentElement.dataset.effects = 'full', true)");
@@ -151,7 +163,7 @@ async function check() {
     console.log(
       'The Mac window passed: eleven Prism drawings, token colours and times, stage marks and line, one play and its still twin, an agent using a tool with split light, the popup on the spring. Effects were ' +
         effects +
-        '. Pictures: output/rebuild/prism/native-*.png',
+        '. Pictures: ' + out,
     );
   } finally {
     await app.quit();

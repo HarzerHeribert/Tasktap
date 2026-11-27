@@ -128,7 +128,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
               ? 'Discard the worker’s copy and its returned plan edits?'
               : 'Stop the worker and keep the result?'}
           </span>
-          <button class="key" onClick={() => void apply(confirm === 'keep')}>
+          <button class="btn danger" onClick={() => void apply(confirm === 'keep')}>
             {confirm === 'keep' ? 'Stop and keep' : 'Discard copy'}
           </button>
           <button class="btn" onClick={() => ask(null)}>

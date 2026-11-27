@@ -37,7 +37,7 @@
 .wc-card::after{content:"";position:absolute;inset:0;padding:var(--hairline);border-radius:inherit;background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet) var(--ease);pointer-events:none;
   mask:linear-gradient(#000,rgb(0 0 0/.4) 22px,transparent 70%),linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:intersect,exclude}
 .wc-card:is(:hover,:focus-visible){background:var(--surface-lit)}
-.wc-card:is(:hover,:focus-visible)::after{opacity:.9}
+.wc-card:focus-visible::after{opacity:.9}
 .wc-card:focus-visible{outline:0}
 .wc-card:disabled{opacity:.5;cursor:default;background:var(--surface)}
 .wc-card:disabled::after{opacity:0}

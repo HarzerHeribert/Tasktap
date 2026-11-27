@@ -48,9 +48,7 @@ const WORDS: Record<State, string> = {
 };
 export const said = (s: State, bg = false) => `${WORDS[s]}${bg ? ', in background' : ''}`;
 
-/** The state mark. While something works it is Tasktap's mark with its light passing (Brand `live`); otherwise a
- *  seat with no agent in it (Seat), its ring in the same colours holding a pip of the state's colour. Its tooltip and
- *  accessible name say the state in words. */
+/** A terminal without an agent uses its own state sign. Its tooltip names the state. */
 const TONES: Partial<Record<State, RingTone>> = { asks: 'asks', ready: 'lit', failed: 'fail' };
 export function Mark({ s, bg = false, label }: { s: State; bg?: boolean; label?: string }) {
   const words = label ?? said(s, bg);
@@ -58,7 +56,7 @@ export function Mark({ s, bg = false, label }: { s: State; bg?: boolean; label?:
   if (s === 'shell') return <i class="st" data-s="shell" {...named}><I n="term" /></i>;
   if (s === 'asks') return <i class="st" data-s={s} {...named}><NeedsYou /></i>;
   if (s === 'later') return <i class="st" data-s={s} {...named} />;
-  if (s === 'working') return <i class={`st${bg ? ' bgd' : ''}`} data-s={s} {...named}><Brand live /></i>;
+  if (s === 'working') return <i class="st" data-s={s} {...named}><Working><span><I n="term" /></span></Working></i>;
   return (
     <i class={`st${bg ? ' bgd' : ''}`} data-s={s} {...named}>
       <svg class="ring-o" viewBox="0 0 24 24" aria-hidden="true" data-tone={TONES[s]}>
@@ -81,18 +79,10 @@ export function Seat({ agent, s, bg = false, label, size = 16 }: { agent?: strin
   return <i class={`st of${bg ? ' bgd' : ''}`} data-s={s} style={{ '--seat': size }} {...named}><Glyph agent={agent} size={size} working={s === 'working'} /></i>;
 }
 
-/** Tasktap's mark: a slab of the chrome set (motion/mark.ts) in the app's own metal and light, as pictures drawn once
- *  from the motion engine (scripts/mark-pictures.cjs) at each size it is shown at, so that nothing draws it here: at
- *  rest, and with the light three steps further down its face. At rest it is still. `live` while something works:
- *  the light passes slowly down the face and back, each step fading into the next, which the compositor carries
- *  (parts.css). */
+/** The voice meter blends four light positions drawn by scripts/mark-pictures.cjs. */
 export type MarkSize = 14 | 24 | 28;
 const files = import.meta.glob<string>('./mark/mark-*.png', { eager: true, import: 'default' });
 const Steps = ({ size }: { size: MarkSize }) => <>{[0, 1, 2, 3].map((k) => <img class={`p${k}`} src={files[`./mark/mark-${size}-${k}.png`]} alt="" />)}</>;
-export function Brand({ size = 14, live = false }: { size?: MarkSize; live?: boolean }) {
-  return <Working active={live}><span class={`brand-m${live ? ' live' : ''}`} style={{ '--m': `${size}px` }} aria-hidden="true"><Steps size={size} /></span></Working>;
-}
-
 /** The mark as loud as a voice: `l`, 0 to 1, the level of the dictation that records. The louder, the further down
  *  its face the light stands, and the light behind the slab swells and brightens with it; eased between the core's
  *  ten reports a second (way.css). */

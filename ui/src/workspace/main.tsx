@@ -21,7 +21,7 @@ import { WEIGHT_KEY, open as openWeights } from '../weights.tsx';
 import { type HostUpdate, uuid7 } from '../client.ts';
 import { LevelVoice } from '../speech/level.ts';
 import { audio, live, loudness, recording, talk } from '../speech/record.ts';
-import { Brand, I, Key, Mark, plural } from '../ui.tsx';
+import { I, Key, Mark, plural } from '../ui.tsx';
 import { COMMANDS, commands, hit, keyName, recorder, tip, watchLayout } from '../keys.ts';
 import { mac, shownPath, titled } from '../system.ts';
 import { Caps, MenuButton, heard as captionSaid, openMenu } from './chrome.tsx';
@@ -30,6 +30,7 @@ import { drawRoute } from './draw-route.ts';
 import { padFor } from './pad-store.ts';
 import { Draw } from './draw.tsx';
 import { ProjectPage } from './project.tsx';
+import { EndingRows, endingAt } from './countdown.tsx';
 import { Deck, startAgent } from './deck.tsx';
 import { follow, refresh, reload, stop, swap } from './preview.tsx';
 import { Earlier, Home, homeCounts, homeKeys } from './home.tsx';
@@ -41,7 +42,7 @@ import * as L from './layout.ts';
 import { burst, echo } from './measure.ts';
 import { choose, shown as menu } from './menu.ts';
 import {
-  LOOSE, agentName, answerKey, applyOut, askGlobalKeys, call, client, closeTab, copy, core, current, details, dismiss, fail, focus, focusSession, heardWhere, layout, loadTerms, newTerminal, onRedraw,
+  LOOSE, agentName, answerKey, applyOut, askGlobalKeys, call, client, cancelEnding, closeTerminal, countdowns, finishEnding, closeTab, copy, core, current, details, dismiss, fail, focus, focusSession, heardWhere, layout, loadTerms, newTerminal, onRedraw,
   open, openPad, serves, drawWindow, openQuestions, page, paste, planWindow, popOut, switchProject, reviewNeed, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, showTerminals, watchHeld, textSize, textSizeBy, title, ui, where,
 } from './model.ts';
 import type { Where } from '../client.ts';
@@ -88,8 +89,13 @@ export function command(id: string) {
     case 'settings':
       return (id === 'appearance' || ui.sheet?.kind !== 'settings') && open({ kind: 'settings', at: id === 'appearance' ? id : shown.at });
     // ⌘W closes what is in front: a sheet, when one is.
-    case 'close-tab':
-      return ui.sheet ? dismiss() : c && (c.surface ?? c.preview ?? c.id) && closeTab(c.project, (c.surface ?? c.preview ?? c.id)!);
+    case 'close-tab': {
+      if (ui.sheet) return dismiss();
+      const target = document.activeElement;
+      const ending = target?.closest('[data-ending], .side') && endingAt(target);
+      if (ending) return finishEnding(countdowns.get(ending)!.request);
+      return c && (c.surface ?? c.preview ?? c.id) && closeTab(c.project, (c.surface ?? c.preview ?? c.id)!);
+    }
     // A preview: read anew; and the keyboard between a terminal and the preview beside it.
     case 'reload-preview':
       return reload();
@@ -170,6 +176,28 @@ document.addEventListener('focusin', enter, true);
 const KEYS = COMMANDS;
 document.addEventListener('keydown', (e) => {
   if (e.isComposing || ui.sheet) return;
+  const target = e.target instanceof Element ? e.target : null;
+  const ending = endingAt(target);
+  const stopKey = hit('⌘⌫', e) && !target?.closest('input, textarea:not(.xterm-helper-textarea), [contenteditable=true]');
+  const atRow = target?.closest('[data-ending], .side');
+  if (ending && (e.key === 'Escape' || (stopKey && (atRow || ending === current()?.id)) || (hit('⌘W', e) && atRow))) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!e.repeat) {
+      if (e.key === 'Escape') cancelEnding(ending, !!target?.closest('[data-ending]'));
+      else finishEnding(countdowns.get(ending)!.request);
+    }
+    return;
+  }
+  if (stopKey && target?.closest('.pane')) {
+    const active = current();
+    if (active?.id) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) void closeTerminal(active.project, active.id, 'stop');
+      return;
+    }
+  }
   // The Mac's menu has the keys held with Control (⌃⌘S).
   if (mac && e.ctrlKey) return;
   if (ui.view === 'home' && (hit(AGENT_KEY,e) || hit(WEIGHT_KEY,e))) {
@@ -198,6 +226,7 @@ document.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).closest?.('input, textarea:not(.xterm-helper-textarea)') && ['bigger', 'smaller', 'reset', 'back'].includes(name)) return;
   e.preventDefault();
   e.stopPropagation();
+  if (name === 'close-tab' && e.repeat) return;
   command(name === 'split-right' ? 'board-or-split' : name);
 }, true);
 
@@ -233,7 +262,7 @@ function Bar({ project }: { project: string | null }) {
   const p = project ? records.projects.get(project) : undefined;
   const side = ui.sidebar && !ui.narrow && !ui.slide;
   const overview = ui.view === 'home' && !welcome.on;
-  const newTask = <button type="button" class="newt" onKeyDown={overview ? homeKeys : undefined} title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><Brand />New task</span><Key k="⌘N" /></button>;
+  const newTask = <button type="button" class="newt" onKeyDown={overview ? homeKeys : undefined} title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><I n="plus" />New task</span><Key k="⌘N" /></button>;
   return (
     <header class={`bar${project || overview || ui.view === 'earlier' ? '' : ' bare'}`} data-tauri-drag-region>
       {/* Room for the window's buttons, and the way back to the sidebar: there while it is away, and on its way. */}
@@ -352,6 +381,7 @@ function App() {
       {(side || (ui.narrow && ui.peek)) && <Sidebar />}
       <main class="main">
         <Bar project={project} />
+        <EndingRows />
         {project && drawWindow ? <Draw project={project} /> : project && planWindow ? <ProjectPage key={project} project={project} /> : project ? <Deck key={project} project={project} /> : ui.view === 'earlier' ? <Earlier /> : welcome.on ? <Welcome /> : <Home />}
       </main>
       <Rail />

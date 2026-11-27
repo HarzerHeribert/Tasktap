@@ -788,6 +788,7 @@ pub enum PrefValue {
     /// The size of the interface's text: a scale the pages apply to their
     /// type roles.
     TextSize(TextSize),
+    BeforeEnding(BeforeEnding),
     /// What the person lets an agent do beyond its default, each as
     /// `<agent>.<option>`, an option its row of the `agents` collection
     /// lists (`options`). One that is not here is off.
@@ -1252,8 +1253,12 @@ words! {
         TerminalFont, TerminalSize, TerminalLineHeight, SpeechBy, SpeechLanguages, Keys,
         ReturnSends, CaptureKey, TalkKey, KeepDays, TerminalBoldBright, TerminalContrast, TextSize,
         AgentOptions, OwnAgents, SetupHidden, UpdateChecks, QuestionKey, YesKey, NoKey,
-        AgentCommands, Chatgpt, OwnModel, AgentWeights, ShowTarget, ModelChoices, AgentRoles
+        AgentCommands, Chatgpt, OwnModel, AgentWeights, ShowTarget, ModelChoices, AgentRoles, BeforeEnding
     }
+}
+
+words! {
+    pub enum BeforeEnding { Countdown, Ask, Immediate }
 }
 
 words! {
@@ -1313,6 +1318,7 @@ impl PrefKey {
             PrefKey::KeepDays => PrefValue::KeepDays(0),
             PrefKey::TerminalBoldBright => PrefValue::TerminalBoldBright(true),
             PrefKey::TerminalContrast => PrefValue::TerminalContrast(true),
+            PrefKey::BeforeEnding => PrefValue::BeforeEnding(BeforeEnding::Countdown),
             PrefKey::TextSize => PrefValue::TextSize(TextSize::Default),
             PrefKey::AgentOptions => PrefValue::AgentOptions(Vec::new()),
             PrefKey::OwnAgents => PrefValue::OwnAgents(Vec::new()),
@@ -1355,6 +1361,7 @@ impl PrefValue {
             PrefValue::KeepDays(_) => PrefKey::KeepDays,
             PrefValue::TerminalBoldBright(_) => PrefKey::TerminalBoldBright,
             PrefValue::TerminalContrast(_) => PrefKey::TerminalContrast,
+            PrefValue::BeforeEnding(_) => PrefKey::BeforeEnding,
             PrefValue::TextSize(_) => PrefKey::TextSize,
             PrefValue::AgentOptions(_) => PrefKey::AgentOptions,
             PrefValue::OwnAgents(_) => PrefKey::OwnAgents,

@@ -18,16 +18,22 @@ function inspect() {
     nested = [];
   const name = (el) => el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].join('.') : '');
   const ink = (color) => color !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(color);
+  const hasEdge = (s) => ['Top','Right','Bottom','Left'].every(side =>
+    parseFloat(s['border' + side + 'Width']) > 0 && ink(s['border' + side + 'Color'])) ||
+    /0px 0px 0px [1-9][\d.]*px/.test(s.boxShadow);
   const all = [root, ...root.querySelectorAll('*')];
   for (const el of all) {
     if (!(el instanceof HTMLElement) || el.closest('.xterm,[hidden],[inert]') || !el.getClientRects().length)
       continue;
-    if (el.closest(keys) || el.closest(pictures) || el.matches(frame)) continue;
     const s = getComputedStyle(el);
     if (s.visibility !== 'visible' || +s.opacity === 0) continue;
-    const edged = ['Top', 'Right', 'Bottom', 'Left'].every(
-      (side) => parseFloat(s['border' + side + 'Width']) > 0 && ink(s['border' + side + 'Color']),
-    );
+    const edged = hasEdge(s);
+    if (el.matches('kbd')) {
+      const key = el.closest('button,[role=button]');
+      if (key && hasEdge(getComputedStyle(key)) && (edged || ink(s.backgroundColor) || s.backgroundImage !== 'none'))
+        nested.push([name(key), name(el)]);
+    }
+    if (el.closest(keys) || el.closest(pictures) || el.matches(frame)) continue;
     const fill = ink(s.backgroundColor) || s.backgroundImage !== 'none';
     const rounded = ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].some(
       (k) => parseFloat(s['border' + k + 'Radius']) > 0,

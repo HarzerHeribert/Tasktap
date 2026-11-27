@@ -113,6 +113,7 @@ pub enum PrefPatch {
     TerminalBoldBright(bool),
     TerminalContrast(bool),
     TextSize(TextSize),
+    BeforeEnding(crate::BeforeEnding),
     AgentOptions(#[serde(deserialize_with = "crate::within::<MAX_LINE, _, _>")] Vec<String>),
     /// Refused by the core unless each is as [`crate::records::OwnAgent`] says.
     OwnAgents(
@@ -193,6 +194,7 @@ impl From<PrefPatch> for PrefValue {
             PrefPatch::KeepDays(v) => PrefValue::KeepDays(v),
             PrefPatch::TerminalBoldBright(v) => PrefValue::TerminalBoldBright(v),
             PrefPatch::TerminalContrast(v) => PrefValue::TerminalContrast(v),
+            PrefPatch::BeforeEnding(v) => PrefValue::BeforeEnding(v),
             PrefPatch::TextSize(v) => PrefValue::TextSize(v),
             PrefPatch::AgentOptions(v) => PrefValue::AgentOptions(v),
             PrefPatch::OwnAgents(v) => PrefValue::OwnAgents(v),

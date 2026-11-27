@@ -4,8 +4,8 @@ import { Failed, Loading } from '../signs/index.tsx';
 import type { BehaviourSettings, BriefSentence } from '../../../core/proto/protocol.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { I } from '../ui.tsx';
-import { Choice, Row, Switch } from './form.tsx';
-import { call, fail } from './model.ts';
+import { Choice, Row, Switch, setPref } from './form.tsx';
+import { call, fail, pref } from './model.ts';
 
 // A read after reopening Settings waits for writes from the previous visit.
 let pending = Promise.resolve();
@@ -54,6 +54,8 @@ export function BehaviourPane() {
     <Row name={size}><Choice name={size} value={settings.unclear} all={[['just_do_it', 'Just do it'], ['do_it_and_note_it', 'Do it and note it'], ['show_first', 'Show first']]} set={unclear => save({ unclear })} /></Row>
     <Row name={send}><Choice name={send} value={settings.send_off} all={[['agents_never', 'Agents never'], ['agents_ask_you', 'Agents ask you'], ['agents_decide', 'Agents decide']]} set={send_off => save({ send_off })} /></Row>
     <Row name={leave}><Choice name={leave} value={settings.departure} all={[['finish_and_say_so', 'Finish and say so'], ['stop_and_wait', 'Stop and wait']]} set={departure => save({ departure })} /></Row>
+    <Row name="Before ending a running session"><Choice name="Before ending a running session" value={pref('before_ending')}
+      all={[['countdown', 'Count down 10 s'], ['ask', 'Ask'], ['immediate', 'End at once']]} set={patch => setPref({id:'before_ending', patch})} /></Row>
     <Row name={<span>Told to every agent at its start<span class="v behaviour-words">{words} {words === 1 ? 'word' : 'words'} a run</span></span>}>
       {settings.sentences.map((s, i) => <div class="behaviour-sentence" key={i}>
         <Switch name={s.text} on={s.enabled} set={enabled => edit(i, { enabled })} />

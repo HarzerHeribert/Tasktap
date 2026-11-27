@@ -110,9 +110,18 @@ fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
     f(STATE.lock().unwrap().as_mut().expect("workspace::start ran"))
 }
 
+fn write_settings(path: &std::path::Path, settings: &Settings) -> std::io::Result<()> {
+    // A crash during a save leaves the previous arrangement readable.
+    let next = path.with_extension(format!("{}.new", std::process::id()));
+    std::fs::write(&next, serde_json::to_vec(settings)?)?;
+    std::fs::rename(next, path)
+}
+
 fn save() {
     with(|st| {
-        let _ = std::fs::write(&st.path, serde_json::to_vec(&st.settings).unwrap_or_default());
+        if let Err(e) = write_settings(&st.path, &st.settings) {
+            eprintln!("Cannot save window positions in {}: {e}", st.path.display());
+        }
     })
 }
 
@@ -718,6 +727,24 @@ pub fn on_menu(app: &AppHandle, id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reader_of_window_positions_sees_one_complete_save() {
+        use std::io::Read;
+        let dir = std::env::temp_dir().join(format!("tt-frame-{}", tasktap_proto::DeviceId::mint().uuid()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("host.json");
+        write_settings(&path, &Settings::default()).unwrap();
+        let mut before = std::fs::File::open(&path).unwrap();
+        let frame = Some([12., 32., 840., 600.]);
+        write_settings(&path, &Settings { frame, ..Default::default() }).unwrap();
+        let mut previous = Vec::new();
+        before.read_to_end(&mut previous).unwrap();
+        assert_eq!(serde_json::from_slice::<Settings>(&previous).unwrap().frame, None);
+        assert_eq!(serde_json::from_slice::<Settings>(&std::fs::read(&path).unwrap()).unwrap().frame, frame);
+        drop(before);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn a_project_tab_has_its_own_frame_and_opens_only_the_plan() {

@@ -15,3 +15,6 @@ node_modules/
 !/output/rebuild/join-3-sheet-*.jpg
 !/output/rebuild/join-4/
 !/output/rebuild/join-4-sheet-*.jpg
+!/output/rebuild/prism-sheet-*.jpg
+!/output/rebuild/prism/
+!/output/rebuild/join-5-sheet-*.jpg

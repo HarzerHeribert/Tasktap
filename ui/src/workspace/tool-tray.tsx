@@ -2,6 +2,9 @@
 // Re-entering a tool starts one new play of the shared drawing.
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Drawing, type ToolName } from '../drawings/index.tsx';
+import { figures } from '../drawings/figures.ts';
+import { Lamp, lean, travel } from '../prism/effects.tsx';
+import { curve, Scene } from '../prism/scene.ts';
 import { Arrived } from '../signs/index.tsx';
 import { Glyph } from '../ui.tsx';
 import { agentName } from '../page.ts';
@@ -11,17 +14,17 @@ import type { ToolArrival } from './tool-arrivals.ts';
 import './tool-tray.css';
 
 const examples: Record<ToolName, [string, string]> = {
-  select: ['Tea picker', 'Select moves a card or opens a part.'],
-  note: ['Keep the time beside the tea name.', 'Note pins words to the board.'],
-  pen: ['', 'Pen draws a stroke or joins two things.'],
-  picture: ['', 'Picture pins images, mocks or clips.'],
-  connection: ['Tea picker → Steep timer', 'Connection joins two things.'],
-  flow: ['Pick a tea → See time → Start', 'Flow lays out the steps of a part.'],
-  states: ['Empty   /   Steeping   /   Done', 'States show how a part can change.'],
-  look: ['', 'Look describes how a part appears.'],
-  decision: ['The timer runs with the window closed.', 'Decision records what was settled.'],
-  package: ['Build the tea picker', 'Package defines work for an agent.'],
-  challenge: ['Gap — What happens if the steep stops early?', 'Challenge gets a second agent’s review.'],
+  select: ['A frame drawn around the card Tea card', 'Select moves a card or opens a part.'],
+  note: ['A note: Oolong steeps at 90 °C, never at a full boil.', 'Note pins words to the board.'],
+  pen: ['A stroke around Tea card, marked bigger photo', 'Pen draws a stroke or joins two things.'],
+  picture: ['The picture shop-front.jpg', 'Picture pins images, mocks or clips.'],
+  connection: ['Tea list opens Tea card', 'Connection joins two things.'],
+  flow: ['Pick a tea, set the strength, start the steep', 'Flow lays out the steps of a part.'],
+  states: ['Steep timer: idle, steeping, done', 'States show how a part can change.'],
+  look: ['The screen Sencha', 'Look describes how a part appears.'],
+  decision: ['Sound at the end? Chime, not silent.', 'Decision records what was settled.'],
+  package: ['Steep timer, 3 pieces for Codex', 'Package defines work for an agent.'],
+  challenge: ['Steep timer: What if the phone sleeps mid-steep?', 'Challenge gets a second agent’s review.'],
 };
 // “Tools”. Keep the label beside its card, readable even when the board
 // is fitted to a phone. Following the camera never moves keyboard focus.
@@ -47,6 +50,11 @@ export function ToolPlace({ agent, action }: { agent: string; action: string }) 
     place();
     board.addEventListener('boardview', place);
     return () => board.removeEventListener('boardview', place);
+  }, [agent, action]);
+  // “Package 30”, point 6. The agent's light travels once from the tool it used to this place.
+  useLayoutEffect(() => {
+    const lit = ref.current?.closest('.board-worktable')?.querySelector('.tool-tray button:has([data-sign=arrived])');
+    if (lit && ref.current && !ref.current.hidden) return travel(lit, ref.current);
   }, [agent, action]);
   const words = (agent === 'external' ? 'External agent' : agentName(agent)) + ' ' + action;
   return (
@@ -74,6 +82,21 @@ export function ToolTray({
   const timer = useRef<number | undefined>(undefined);
   const serial = useRef(0);
   const pointing = useRef<ToolName | undefined>(undefined);
+  // The example plays with its tool: its pieces arrive one after another and its lit lines draw themselves.
+  const figure = useRef<SVGSVGElement>(null);
+  useLayoutEffect(() => {
+    const svg = figure.current;
+    if (!svg) return;
+    const scene = new Scene();
+    [...svg.children].forEach((el, i) =>
+      scene.a(el, [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'translateY(0)' }], {
+        at: duration('--t-step') * (i + 1),
+        ms: duration('--t-row'),
+      }),
+    );
+    svg.querySelectorAll('.dr').forEach((el, i) => scene.draw(el, duration('--t-row') + i * 160, 620, curve().glide));
+    return () => scene.stop();
+  }, [tip?.play]);
   const clear = () => {
     pointing.current = undefined;
     clearTimeout(timer.current);
@@ -101,7 +124,7 @@ export function ToolTray({
       const pane = root.closest('.project-page')!.getBoundingClientRect();
       const top = Math.max(
         pane.top - bounds.top,
-        Math.min(button.getBoundingClientRect().top, pane.bottom - 132) - bounds.top,
+        Math.min(button.getBoundingClientRect().top, pane.bottom - 300) - bounds.top,
       );
       close(false);
       show({ tool, top, play: ++serial.current });
@@ -124,6 +147,7 @@ export function ToolTray({
           keys[(index + (e.key === 'ArrowUp' ? -1 : 1) + keys.length) % keys.length]?.focus();
         }}
       >
+        <Lamp />
         {(part ? planTools : boardTools).map((tool) => (
           <button
             key={tool}
@@ -136,6 +160,9 @@ export function ToolTray({
             onPointerEnter={(e) => {
               if (e.pointerType !== 'touch') describe(tool, e.currentTarget);
             }}
+            onPointerMove={(e) =>
+              lean(e.currentTarget.closest('.tool-rail')?.querySelector<HTMLElement>('.prism-large'), e.currentTarget, e)
+            }
             onPointerLeave={clear}
             onFocus={(e) => {
               if (e.currentTarget.matches(':focus-visible')) describe(tool, e.currentTarget);
@@ -165,29 +192,16 @@ export function ToolTray({
             <kbd>{shortcuts[tip.tool]}</kbd>
           </header>
           <div class="tool-sample">
-            {tip.tool === 'picture' ? (
-              <img
-                alt="Sencha tea tin"
-                src={new URL('../../../scripts/fixtures/tea-tin.svg', import.meta.url).href}
-              />
-            ) : tip.tool === 'pen' ? (
-              <svg viewBox="0 0 150 32" role="img" aria-label="A hand-drawn stroke">
-                <path
-                  d="M4 22 Q22 1 31 12 T53 16 Q64 7 70 16 T88 18 Q110 7 142 13"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                />
-              </svg>
-            ) : tip.tool === 'look' ? (
-              <>
-                <span>Sencha</span>
-                <strong class="tool-clock">03:00</strong>
-              </>
-            ) : (
-              examples[tip.tool][0]
-            )}
+            <Drawing name={tip.tool} play={tip.play} large />
+            <svg
+              ref={figure}
+              class="tool-figure"
+              data-drawing={tip.tool}
+              viewBox="0 0 300 128"
+              role="img"
+              aria-label={examples[tip.tool][0]}
+              dangerouslySetInnerHTML={{ __html: figures[tip.tool] }}
+            />
           </div>
           <p>{examples[tip.tool][1]}</p>
         </div>

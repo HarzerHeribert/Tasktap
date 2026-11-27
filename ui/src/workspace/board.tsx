@@ -14,6 +14,7 @@ import type { ToolName } from '../drawings/index.tsx';
 import { records } from '../page.ts';
 import { ToolPlace, ToolTray } from './tool-tray.tsx';
 import { useToolArrival } from './tool-arrivals.ts';
+import { Lamp, settle } from '../prism/effects.tsx';
 import { shortcut, toolName, type PlanTool } from './plan-tools.ts';
 import { uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
@@ -512,6 +513,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
     move(undefined);
     if (!d) return;
     if (d.mode === 'move' && d.moved) {
+      settle(port.current, d.items.map((i) => i.key));
       const delta = {
         x: Math.round((d.here.x - d.start.x) / camera.current.z),
         y: Math.round((d.here.y - d.start.y) / camera.current.z),
@@ -674,6 +676,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
         port.current?.focus({preventScroll:true});
       }}
     >
+      <Lamp />
       {targets && <div class="tool-targets" role="group" aria-label={'Part for ' + toolName(targets)}>
         <strong>{toolName(targets)} on part</strong>
         {ordered.filter(e => e.body.kind === 'part').map(e =>

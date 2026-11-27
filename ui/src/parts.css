@@ -303,14 +303,11 @@ kbd .i{width:12px;height:12px}
 .stage-line{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--line)}
 .stage-line button{min-width:0;min-height:var(--ctl-h);padding:var(--sp2) var(--sp4);text-align:left;color:var(--fg2)}
 .stage-line button+button{border-inline-start:1px solid var(--line)}
-.stage-line button[aria-current=step]{color:var(--fg);box-shadow:inset 0 2px currentColor}
+.stage-line button[aria-current=step]{color:var(--fg)}
 .stage-line :is(b,span){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stage-line b{font:var(--f-title)}
 .stage-line span{font:var(--f-small);font-variant-numeric:tabular-nums}
-@media(prefers-reduced-motion:no-preference){
-  :root:not([data-effects=still],[data-effects=off]) .tool-drawing g[data-play]>:last-child{transform-origin:center;transform-box:fill-box;animation:tool-stroke var(--t-pane-in) var(--ease)}
-}
-@keyframes tool-stroke{from{opacity:0;transform:scale(.65)}to{opacity:1;transform:none}}
+
 
 :root:is([data-effects=still],[data-effects=off]) *, :root:is([data-effects=still],[data-effects=off]) ::before, :root:is([data-effects=still],[data-effects=off]) ::after{animation:none!important;transition:none!important}
 

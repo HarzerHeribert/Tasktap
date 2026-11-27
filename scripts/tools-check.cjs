@@ -106,6 +106,16 @@ async function main() {
       await film.mouse.move(580, 400);
       await film.waitForTimeout(350);
       await finishVideo(film, 'tray-example');
+      // “Package 30”. A card the hand lets go settles on the spring, against the real core so the move is kept.
+      const drop = await visit(true);
+      const moved = await drop.locator('[data-board-key="' + timer + '"] .board-card').boundingBox();
+      await drop.mouse.move(moved.x + 30, moved.y + 14);
+      await drop.mouse.down();
+      await drop.mouse.move(moved.x + 150, moved.y + 110, { steps: 16 });
+      await drop.waitForTimeout(150);
+      await drop.mouse.up();
+      await drop.waitForTimeout(1300);
+      await finishVideo(drop, 'prism-drop');
     }
     const page = await visit();
     page.setDefaultTimeout(6000);

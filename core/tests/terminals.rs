@@ -1596,7 +1596,16 @@ fn replay_reports_missing_or_damaged_scrollback_after_exit() {
     state(&mut w, id, TerminalState::Exited);
     let path = data.0.join("scrollback").join(id.uuid().to_string());
     let original = std::fs::read(&path).unwrap();
+    let body = &original[original.iter().position(|&b| b == b'\n').unwrap() + 1..];
+    let bad_size = [b"[0,[[0,[0,24]]]]\n".as_slice(), body].concat();
+    let bad_order = [
+        b"[0,[[0,[80,24]],[2,[90,24]],[1,[80,24]]]]\n".as_slice(),
+        body,
+    ]
+    .concat();
     for damaged in [
+        Some(bad_size.as_slice()),
+        Some(bad_order.as_slice()),
         None,
         Some(&b"unfinished header"[..]),
         Some(&original[..original.len() - 1]),

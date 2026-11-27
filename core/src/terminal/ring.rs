@@ -501,8 +501,19 @@ fn header(path: &Path) -> io::Result<Header> {
     let (start, sizes): (u64, Vec<(u64, Size)>) = serde_json::from_slice(&line)?;
     let file = file.into_inner();
     let len = file.metadata()?.len().saturating_sub(line.len() as u64);
-    if sizes.is_empty() {
-        return Err(io::ErrorKind::InvalidData.into());
+    let end = start.checked_add(len).ok_or(io::ErrorKind::InvalidData)?;
+    if line.last() != Some(&b'\n')
+        || sizes.first().is_none_or(|(at, _)| *at > start)
+        || sizes.last().is_some_and(|(at, _)| *at > end)
+        || sizes.windows(2).any(|pair| pair[0].0 >= pair[1].0)
+        || sizes
+            .iter()
+            .any(|(_, Size(cols, rows))| super::size(*cols, *rows).is_err())
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid saved terminal sizes",
+        ));
     }
     Ok((file, line.len() as u64, start, sizes, len))
 }

@@ -617,3 +617,62 @@ printf '%s' '{"answer":[{"at":"package/face","text":"Which hours are shown?"}]}'
             .all(|p| p.contains("Original") && !p.contains("SHOULD_STAY_UNREAD"))
     );
 }
+
+#[test]
+fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
+    let (mut s, root) = setup();
+    let req = ReadStages {
+        project_id: Some(s.project),
+        after: None,
+    };
+    let before = s.w.ok::<call::PlanStages>(&req);
+    assert_eq!(before.current, ProjectStage::Plan);
+    assert_eq!(
+        before.parts["part/clock"],
+        PartStage {
+            sketched: true,
+            agreed: true,
+            ..Default::default()
+        }
+    );
+    let build = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
+    let active = s.w.ok::<call::PlanStages>(&req);
+    assert_eq!(active.current, ProjectStage::Build);
+    assert_eq!(active.building_packages, 1);
+    assert!(active.parts["part/clock"].building);
+    assert!(!active.parts["part/clock"].tested);
+
+    // A kept package from another machine carries the comparison in the file.
+    // A returned departure still brings its own part back to Plan.
+    let (_copy, _) = return_worker(&mut s, build, "Build Clock face", Some("dial.rs"));
+    let returned = s.w.ok::<call::PlanStages>(&req);
+    assert_eq!(returned.returned_packages, 1);
+    assert_eq!(returned.current, ProjectStage::Plan);
+    let pkg = root.join(".tasktap/project/packages");
+    for p in fs::read_dir(pkg).unwrap() {
+        let path = p.unwrap().path();
+        let words = fs::read_to_string(&path)
+            .unwrap()
+            .replace("State: ready", "State: kept\nKept with picture: true");
+        fs::write(path, words).unwrap();
+    }
+    let output = Command::new(EXE)
+        .args(["project", "read", "--at", "Clock"])
+        .current_dir(&root)
+        .env_remove("TASKTAP_SOCKET")
+        .env_remove("TASKTAP_TOKEN")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .contains("Tested false, Building true, Built true")
+    );
+    let page = s.w.ok::<call::PlanStages>(&ReadStages {
+        after: Some("part/clock".into()),
+        ..req
+    });
+    assert_eq!(page.total_parts, 1);
+    assert!(page.parts.is_empty());
+}

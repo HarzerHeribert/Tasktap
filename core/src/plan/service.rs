@@ -171,7 +171,7 @@ where
             locked_drafts(&root, Some(&data), |before| {
                 before.check(expected)?;
                 let result = op(&before)?;
-                let after = Plan::load_drafts(&before.root, Some(&data))?;
+                let after = Plan::load_under_lock(&before.root, Some(&data))?;
                 after.sync_settings(&options.borrow())?;
                 Ok((result, before, after))
             })
@@ -521,7 +521,7 @@ pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
                     ));
                 }
                 let placed = place(&p, &source, &args, who)?;
-                let after = Plan::load(&root)?;
+                let after = Plan::load_under_lock(&root, None)?;
                 Ok((placed, p, after, source))
             })
         },
@@ -642,7 +642,7 @@ pub(crate) fn ask(cx: &mut Cx, args: AskAt) -> Option<Control> {
                 args.answers.clone(),
                 record::actor(&who),
             )?;
-            Ok((key, before, Plan::load(root)?))
+            Ok((key, before, Plan::load_under_lock(root, None)?))
         })?;
         let session = match cx.who {
             Caller::Session(t) => effects::read(cx.core, |tx| tx.terminal_session(t))?,

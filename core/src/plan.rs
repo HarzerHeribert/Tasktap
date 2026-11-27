@@ -7,6 +7,7 @@ pub(crate) mod files;
 pub(crate) mod record;
 mod service;
 pub(crate) mod stages;
+mod transaction;
 pub(crate) mod watch;
 pub(crate) use agreement::file_digest;
 use files::{Block, DIR, Doc};
@@ -68,14 +69,16 @@ pub(crate) struct Plan {
 /// Start briefs need only accepted text. Leave pictures, proposals and their
 /// fingerprints to the full plan snapshot.
 pub(crate) fn brief_elements(root: &Path) -> Result<Vec<PlanElement>, Error> {
-    let mut elements = Vec::new();
-    for file in ["purpose.md", "vision.md", "parts.md", "decided.md"] {
-        if let Some(raw) = files::document(root, file)? {
-            let doc = Doc::parse(file.into(), &raw)?;
-            elements.extend(doc.blocks.into_iter().map(|b| b.element));
+    with_lock(root, |root| {
+        let mut elements = Vec::new();
+        for file in ["purpose.md", "vision.md", "parts.md", "decided.md"] {
+            if let Some(raw) = files::document(root, file)? {
+                let doc = Doc::parse(file.into(), &raw)?;
+                elements.extend(doc.blocks.into_iter().map(|b| b.element));
+            }
         }
-    }
-    Ok(elements)
+        Ok(elements)
+    })
 }
 
 impl Plan {
@@ -84,6 +87,10 @@ impl Plan {
     }
 
     pub(crate) fn load_drafts(root: &Path, data: Option<&Path>) -> Result<Self, Error> {
+        with_lock(root, |root| Self::load_under_lock(root, data))
+    }
+
+    fn load_under_lock(root: &Path, data: Option<&Path>) -> Result<Self, Error> {
         let observed = std::time::Instant::now();
         let draft_root = data.map(|dir| {
             dir.join("first-drafts").join(agreement::digest(
@@ -92,6 +99,9 @@ impl Plan {
                     .as_encoded_bytes(),
             ))
         });
+        if let Some(dir) = &draft_root {
+            transaction::recover(root, dir)?;
+        }
         let mut staged = HashSet::new();
         if !root.is_dir() {
             return Err(files::read_err("project folder is missing"));
@@ -917,19 +927,26 @@ pub(crate) fn locked_drafts<T>(
     data: Option<&Path>,
     f: impl FnOnce(Plan) -> Result<T, Error>,
 ) -> Result<T, Error> {
-    with_lock(root, |root| f(Plan::load_drafts(root, data)?))
+    with_lock(root, |root| f(Plan::load_under_lock(root, data)?))
 }
 
 fn with_lock<T>(root: &Path, f: impl FnOnce(&Path) -> Result<T, Error>) -> Result<T, Error> {
     let root = crate::terminal::folder(fs::canonicalize(root).map_err(files::read_err)?);
-    let name = agreement::digest(root.as_os_str().as_encoded_bytes());
-    let lock = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(std::env::temp_dir().join(format!("tasktap-plan-{name}.lock")))
-        .map_err(files::write_err)?;
+    // A directory has the same identity in shells with different temporary folders.
+    #[cfg(unix)]
+    let lock = fs::File::open(&root).map_err(files::read_err)?;
+    #[cfg(not(unix))]
+    let lock = {
+        let name = agreement::digest(root.as_os_str().as_encoded_bytes());
+        fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(std::env::temp_dir().join(format!("tasktap-plan-{name}.lock")))
+            .map_err(files::write_err)?
+    };
     lock.lock().map_err(files::write_err)?;
+    transaction::recover(&root, &root)?;
     f(&root)
 }
 
@@ -1129,7 +1146,7 @@ pub(crate) fn recover_package(
     if !journal.try_exists().map_err(|e| e.to_string())? {
         return Ok(());
     }
-    locked(root, |plan| {
+    with_lock(root, |root| {
         let saved = fs::read(journal).map_err(files::read_err)?;
         let pending: PendingKeep = serde_json::from_slice(&saved).map_err(files::read_err)?;
         if advanced(&pending.destination, &pending.target).map_err(files::read_err)? {
@@ -1139,7 +1156,10 @@ pub(crate) fn recover_package(
                     .path
                     .to_str()
                     .ok_or_else(|| invalid("Invalid pending plan path."))?;
-                edit.path = plan.document(&rel.replace(std::path::MAIN_SEPARATOR, "/"))?;
+                edit.path = files::path(
+                    root,
+                    &format!("{DIR}/{}", rel.replace(std::path::MAIN_SEPARATOR, "/")),
+                )?;
                 if files::optional(&edit.path)? != edit.after {
                     remaining.push(edit);
                 }
@@ -1236,6 +1256,96 @@ mod review_tests {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).unwrap();
         }
+    }
+
+    #[test]
+    fn interrupted_vision_recovers_before_a_read_and_preserves_a_later_save() {
+        for outside in [false, true] {
+            let root = Folder::new();
+            let before = Plan::load(&root.0).unwrap();
+            let path = root.0.join(DIR).join("purpose.md");
+            let original = fs::read_to_string(&path).unwrap();
+            let mut element = before.element("purpose").unwrap().clone();
+            element.text = "Read the tide.".into();
+            let edit = PlanEdit::Write {
+                element,
+                after: None,
+            };
+            // The board and Markdown have been published, the agreement and record have not.
+            files::STOP_AFTER.set(Some(2));
+            assert!(std::panic::catch_unwind(|| before.apply_by(&edit, "you", true)).is_err());
+            assert!(
+                fs::read_to_string(&path)
+                    .unwrap()
+                    .contains("Read the tide.")
+            );
+            let expected = if outside {
+                "# Purpose\n\nAn editor's later save.\n"
+            } else {
+                &original
+            };
+            if outside {
+                fs::write(&path, expected).unwrap();
+            }
+            let reopened = Plan::load(&root.0).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+            assert_eq!(reopened.items()[0].agreement, Agreement::Unagreed);
+            assert!(!root.0.join(DIR).join("board/places.jsonl").exists());
+            assert!(
+                files::listed(&root.0, "record", "jsonl")
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+    }
+
+    #[test]
+    fn a_published_receipt_keeps_the_whole_edit_on_reopen() {
+        let root = Folder::new();
+        let before = Plan::load(&root.0).unwrap();
+        let mut element = before.element("purpose").unwrap().clone();
+        element.text = "Read the tide.".into();
+        files::STOP_AFTER.set(Some(4));
+        let edit = PlanEdit::Write {
+            element,
+            after: None,
+        };
+        assert!(std::panic::catch_unwind(|| before.apply_by(&edit, "you", true)).is_err());
+        let reopened = Plan::load(&root.0).unwrap();
+        assert_eq!(reopened.element("purpose").unwrap().text, "Read the tide.");
+        assert_eq!(reopened.items()[0].agreement, Agreement::Agreed);
+        assert_eq!(files::listed(&root.0, "record", "jsonl").unwrap().len(), 1);
+        assert!(!root.0.join(DIR).join(".pending-edit.json").exists());
+    }
+
+    #[test]
+    fn an_unwritable_last_file_leaves_the_first_file_in_place() {
+        let root = Folder::new();
+        let first = root.0.join(DIR).join("purpose.md");
+        let original = fs::read_to_string(&first).unwrap();
+        #[cfg(unix)]
+        let inode = std::os::unix::fs::MetadataExt::ino(&fs::metadata(&first).unwrap());
+        // Its parent is a regular file. The second replacement cannot be staged.
+        let bad = root.0.join(DIR).join("purpose.md/receipt");
+        let result = files::commit(&[
+            files::Replacement {
+                path: first.clone(),
+                before: Some(original.clone()),
+                after: Some("Changed".into()),
+            },
+            files::Replacement {
+                path: bad,
+                before: None,
+                after: Some("record".into()),
+            },
+        ]);
+        assert!(result.is_err());
+        assert_eq!(fs::read_to_string(&first).unwrap(), original);
+        #[cfg(unix)]
+        assert_eq!(
+            std::os::unix::fs::MetadataExt::ino(&fs::metadata(first).unwrap()),
+            inode
+        );
     }
 
     #[test]

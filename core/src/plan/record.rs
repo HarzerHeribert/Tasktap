@@ -122,8 +122,11 @@ impl Plan {
         mut writes: Vec<files::Replacement>,
         rows: Vec<ProjectRecord>,
     ) -> Result<(), Error> {
+        if rows.is_empty() || writes.iter().all(|w| w.before == w.after) {
+            return Ok(());
+        }
         self.add_record(&mut writes, rows)?;
-        files::commit(&writes)
+        transaction::commit(self, &writes)
     }
 
     pub(super) fn add_record(
@@ -267,7 +270,7 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
             // has taken anything. Its record follows the proposals into the folder.
             let plan;
             let root = if pending.generated {
-                plan = Plan::load_drafts(root, Some(&data))?;
+                plan = Plan::load_under_lock(root, Some(&data))?;
                 plan.draft_root
                     .as_deref()
                     .filter(|_| plan.docs.is_empty())

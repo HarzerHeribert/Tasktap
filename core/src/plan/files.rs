@@ -58,23 +58,39 @@ pub(crate) fn optional(path: &Path) -> Result<Option<String>, Error> {
     }
 }
 
-pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    let parent = path.parent().ok_or_else(|| write_err("missing folder"))?;
-    fs::create_dir_all(parent).map_err(write_err)?;
-    let tmp = parent.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid()));
-    let result = (|| -> io::Result<()> {
-        let mut file = fs::File::create_new(&tmp)?;
-        file.write_all(bytes)?;
+// Prepare every new file before publishing the first one. A full disk while
+// writing the last pin or receipt then leaves all the old files in place.
+struct Prepared(PathBuf);
+
+impl Prepared {
+    fn new(path: &Path, bytes: &[u8]) -> Result<Self, Error> {
+        let parent = path.parent().ok_or_else(|| write_err("missing folder"))?;
+        fs::create_dir_all(parent).map_err(write_err)?;
+        let tmp = parent.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid()));
+        let mut file = fs::File::create_new(&tmp).map_err(write_err)?;
+        let prepared = Self(tmp);
+        file.write_all(bytes).map_err(write_err)?;
         if let Ok(meta) = fs::metadata(path) {
-            file.set_permissions(meta.permissions())?;
+            file.set_permissions(meta.permissions())
+                .map_err(write_err)?;
         }
-        drop(file);
-        fs::rename(&tmp, path)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(tmp);
+        file.sync_data().map_err(write_err)?;
+        Ok(prepared)
     }
-    result.map_err(write_err)
+
+    fn publish(&self, path: &Path) -> Result<(), Error> {
+        fs::rename(&self.0, path).map_err(write_err)
+    }
+}
+
+impl Drop for Prepared {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+    Prepared::new(path, bytes)?.publish(path)
 }
 
 /// A Take can touch a Markdown file, a seal and a proposal. On a failed
@@ -86,27 +102,49 @@ pub(crate) struct Replacement {
     pub before: Option<String>,
     pub after: Option<String>,
 }
-impl Replacement {
-    fn replace(&self, before: &Option<String>, after: &Option<String>) -> Result<(), Error> {
-        if &optional(&self.path)? != before {
+#[cfg(test)]
+std::thread_local! {pub(super) static STOP_AFTER: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };}
+
+pub(crate) fn commit(edits: &[Replacement]) -> Result<(), Error> {
+    let mut prepared = Vec::new();
+    for edit in edits {
+        if optional(&edit.path)? != edit.before {
             return Err(conflict());
         }
-        if before == after {
-            return Ok(());
-        }
-        match after {
-            Some(text) => atomic(&self.path, text.as_bytes()),
-            None => fs::remove_file(&self.path).map_err(write_err),
+        if edit.before != edit.after {
+            let file = edit
+                .after
+                .as_ref()
+                .map(|s| Prepared::new(&edit.path, s.as_bytes()))
+                .transpose()?;
+            prepared.push((edit, file));
         }
     }
-}
-pub(crate) fn commit(edits: &[Replacement]) -> Result<(), Error> {
-    for (i, edit) in edits.iter().enumerate() {
-        if let Err(e) = edit.replace(&edit.before, &edit.after) {
-            for prev in edits[..i].iter().rev() {
-                prev.replace(&prev.after, &prev.before)?;
+    for (i, (edit, file)) in prepared.iter().enumerate() {
+        let result = (|| {
+            if optional(&edit.path)? != edit.before {
+                return Err(conflict());
             }
-            return Err(e);
+            match file {
+                Some(file) => file.publish(&edit.path),
+                None => fs::remove_file(&edit.path).map_err(write_err),
+            }
+        })();
+        #[cfg(test)]
+        if result.is_ok() && STOP_AFTER.get() == Some(i + 1) {
+            STOP_AFTER.set(None);
+            panic!("stop after publishing a file");
+        }
+        if let Err(error) = result {
+            for (prev, _) in prepared[..i].iter().rev() {
+                if optional(&prev.path)? == prev.after {
+                    match &prev.before {
+                        Some(original) => atomic(&prev.path, original.as_bytes())?,
+                        None => fs::remove_file(&prev.path).map_err(write_err)?,
+                    }
+                }
+            }
+            return Err(error);
         }
     }
     Ok(())

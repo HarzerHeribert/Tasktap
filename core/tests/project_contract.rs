@@ -9,6 +9,72 @@ use std::process::Command;
 use tasktap_proto::{Auth, Code, Outcome, Secret, VERSION, Versions};
 
 #[test]
+fn command_help_works_without_a_project_or_session() {
+    let folder = Folder::new("tt-command-help");
+    for (command, expected) in [
+        (
+            "",
+            vec!["tasktap package", "tasktap message", "tasktap project"],
+        ),
+        ("ask", vec!["--choice", "--text", "standard input"]),
+        ("event", vec!["--turn", "turn_finished", "--request"]),
+        ("hook", vec!["<agent>", "standard input"]),
+        ("preview", vec!["<file", "local"]),
+        ("serve", vec!["--data"]),
+        ("move-data", vec!["--from", "--data"]),
+        ("package report", vec!["standard input", "matches_picture"]),
+        (
+            "project show",
+            vec!["tasktap project show <file>", "--says"],
+        ),
+        ("project propose step", vec!["[--after <step>]"]),
+        (
+            "project challenge",
+            vec!["challenge finish", "challenge finding"],
+        ),
+        ("message read", vec!["message read <package-key>"]),
+        ("message heads-up", vec!["<package-key> <text>"]),
+    ] {
+        let output = Command::new(EXE)
+            .args(command.split_whitespace())
+            .arg("--help")
+            .current_dir(&folder.0)
+            .env("HOME", &folder.0)
+            .env_remove("TASKTAP_SOCKET")
+            .env_remove("TASKTAP_TOKEN")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{command}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stderr.is_empty(), "{command}");
+        let help = String::from_utf8(output.stdout).unwrap();
+        for words in expected {
+            assert!(help.contains(words), "{command} is missing {words}");
+        }
+    }
+    assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
+}
+
+#[test]
+fn the_report_help_example_supplies_a_build_outcome() {
+    let output = Command::new(EXE)
+        .args(["package", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    let example = help
+        .lines()
+        .find_map(|line| line.strip_prefix("Example: "))
+        .unwrap();
+    let report: tasktap_proto::BuildReport = serde_json::from_str(example).unwrap();
+    assert!(!report.built.is_empty() || !report.waits.is_empty());
+    assert!(help.contains("at least one sentence in built or waits"));
+}
+
+#[test]
 fn help_and_the_guide_name_the_project_commands_before_a_project_exists() {
     let folder = Folder::new("tt-project-help");
     let run = |args: &[&str]| {
@@ -23,6 +89,7 @@ fn help_and_the_guide_name_the_project_commands_before_a_project_exists() {
     assert!(help.status.success());
     assert!(help.stderr.is_empty());
     let help = String::from_utf8(help.stdout).unwrap();
+    assert!(help.contains("Pass the printed picture path to wait."));
     let manual = include_str!("../../docs/project-command.md");
     let listed: Vec<_> = help
         .lines()

@@ -37,7 +37,7 @@ pub const HELP: &str = "Usage:
   tasktap project map <path> [--symbol <name>] --at <element>
   tasktap project propose change <element> --says <sentence>
 
-Create the mock in your project or worker folder. show copies it into the plan and prints the placed file for wait. Keep that copy after agreement.
+Create the picture in your project or worker folder. The show command copies the picture into the plan. Pass the printed picture path to wait. Keep the placed picture after agreement.
 A step needs a part or a preceding step. An element can be named by its heading or its key.";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -273,19 +273,32 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
 }
 
 pub fn run(args: Vec<OsString>) -> ExitCode {
-    if args.as_slice() == ["join", "--help"] {
-        println!(
-            "{}",
-            HELP.lines()
-                .find(|l| l.trim_start().starts_with("tasktap project join "))
-                .unwrap()
-                .trim()
-        );
-        return ExitCode::SUCCESS;
-    }
     if args.as_slice() == ["--help"] {
         println!("{HELP}");
         return ExitCode::SUCCESS;
+    }
+    if let Some((flag, command)) = args.split_last()
+        && flag == "--help"
+    {
+        // Use the published command list so nested help changes with the syntax.
+        let mut matches = HELP
+            .lines()
+            .map(str::trim)
+            .filter(|line| {
+                line.strip_prefix("tasktap project ").is_some_and(|syntax| {
+                    let mut words = syntax.split_whitespace();
+                    command
+                        .iter()
+                        .all(|arg| words.next().is_some_and(|word| arg == word))
+                })
+            })
+            .peekable();
+        if matches.peek().is_some() {
+            for syntax in matches {
+                println!("{syntax}");
+            }
+            return ExitCode::SUCCESS;
+        }
     }
     exit(parse(args).and_then(execute))
 }

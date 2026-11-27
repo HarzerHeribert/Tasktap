@@ -5,13 +5,29 @@ use std::{ffi::OsString, io::Read, process::ExitCode};
 use tasktap_proto::*;
 
 const MESSAGE: &str = "tasktap message <handoff|heads-up|claim> <package-key> <text>\ntasktap message read <package-key>";
-const PACKAGE: &str = "tasktap package build <package-key> <agent>\ntasktap package report\nRead one JSON object from standard input with built, learned, turned, waits, plan_changes and matches_picture. Built, learned and waits are lists of sentences. Each turn has text and an optional undo plan edit. Omitted lists are empty.";
+const PACKAGE: &str = "tasktap package build <package-key> <agent>\ntasktap package report\nSupply one JSON object on standard input. Include at least one sentence in built or waits. learned also takes a list of sentences. Each entry in turned describes a change from the plan with text and an optional undo edit. plan_changes takes a list of edits. matches_picture takes true, false or null. Omitted lists are empty.\nExample: {\"built\":[\"The timer plays a chime.\"]}";
 pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
     let help = if role == "message" { MESSAGE } else { PACKAGE };
     if args.as_slice() == ["--help"]
-        || (role == "package" && args.as_slice() == ["build", "--help"])
+        || (role == "package"
+            && (args.as_slice() == ["build", "--help"] || args.as_slice() == ["report", "--help"]))
     {
         println!("{help}");
+        return ExitCode::SUCCESS;
+    }
+    if role == "message"
+        && let [command, flag] = args.as_slice()
+        && flag == "--help"
+        && matches!(
+            command.to_str(),
+            Some("read" | "handoff" | "heads-up" | "claim")
+        )
+    {
+        if command == "read" {
+            println!("tasktap message read <package-key>");
+        } else {
+            println!("tasktap message {} <package-key> <text>", command.display());
+        }
         return ExitCode::SUCCESS;
     }
     exit((|| {

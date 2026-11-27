@@ -8,9 +8,29 @@ use std::process::ExitCode;
 use tasktap_core::roles::{self, shim};
 use tasktap_core::serve::{self, Options};
 
-const USAGE: &str = "usage: tasktap serve --data <folder> | event <kind> [TEXT] | \
-                     hook <agent> | ask [PROMPT...] | preview <file or address> | \
-                     project --help | move-data --from <folder> --data <folder>";
+const COMMAND_HELP: &[(&str, &str)] = &[
+    ("project", "tasktap project --help"),
+    ("package", "tasktap package --help"),
+    ("message", "tasktap message --help"),
+    (
+        "ask",
+        "tasktap ask [--request <key>] [--detail <text>] [--choice <answer> ... | --text] [prompt ...]\nWithout a prompt, the first line of standard input supplies the question and the remaining lines supply details.",
+    ),
+    ("preview", "tasktap preview <file or local web address>"),
+    (
+        "event",
+        "tasktap event <kind> [text] [--id <id>] [--turn <number>] [--subagent]\nKinds: ready, turn_started, activity, question, continued, turn_finished, turn_failed, turn_interrupted, exited.\nA question also accepts --request <key>, --detail <text>, repeated --choice <answer> or --text.",
+    ),
+    (
+        "hook",
+        "tasktap hook <agent> [argument ...]\nThe hook reads the agent’s payload from standard input.",
+    ),
+    ("serve", "tasktap serve --data <folder>"),
+    (
+        "move-data",
+        "tasktap move-data --from <folder> --data <folder>",
+    ),
+];
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os();
@@ -23,7 +43,25 @@ fn main() -> ExitCode {
     if let Some(rules) = program.as_deref().and_then(shim::named) {
         return shim::run(rules, args.collect());
     }
-    let result = match args.next().as_deref().and_then(|role| role.to_str()) {
+    let role = args.next();
+    let role = role.as_deref().and_then(|word| word.to_str());
+    let mut args = args.peekable();
+    if role == Some("--help") && args.len() == 0 {
+        for (_, help) in COMMAND_HELP {
+            println!("{}", help.lines().next().unwrap_or(help));
+        }
+        return ExitCode::SUCCESS;
+    }
+    // Project, package and message print their own subcommand help.
+    if !matches!(role, Some("project" | "package" | "message"))
+        && args.len() == 1
+        && args.peek().is_some_and(|arg| arg == "--help")
+        && let Some((_, help)) = COMMAND_HELP.iter().find(|(name, _)| Some(*name) == role)
+    {
+        println!("{help}");
+        return ExitCode::SUCCESS;
+    }
+    let result = match role {
         Some("serve") => serve(args),
         #[cfg(feature = "fixtures")]
         Some("fixture-terminal") => tasktap_core::fixture_terminal(args),
@@ -37,7 +75,10 @@ fn main() -> ExitCode {
         #[cfg(feature = "fixtures")]
         Some("fixture-agent") => return roles::fixture::run(args.collect()),
         _ => {
-            let _ = writeln!(io::stderr(), "tasktap: {USAGE}");
+            let _ = writeln!(
+                io::stderr(),
+                "tasktap: run tasktap --help for the command list."
+            );
             return ExitCode::from(roles::USAGE);
         }
     };
@@ -130,7 +171,10 @@ fn move_data(mut args: impl Iterator<Item = OsString>) -> ExitCode {
         }
     }
     let (Some(from), Some(to), false) = (from, to, bad) else {
-        let _ = writeln!(io::stderr(), "tasktap: {USAGE}");
+        let _ = writeln!(
+            io::stderr(),
+            "Usage: tasktap move-data --from <folder> --data <folder>"
+        );
         return ExitCode::from(roles::USAGE);
     };
     match tasktap_core::relocate::run(&from, &to) {

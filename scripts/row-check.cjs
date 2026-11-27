@@ -9,6 +9,7 @@ const known = require('./ui-check-known.json');
 function measure() {
   const selectors = [
     '.row',
+    '.record-row',
     '.hr:not(.card)',
     '.home-need',
     '.home-project',

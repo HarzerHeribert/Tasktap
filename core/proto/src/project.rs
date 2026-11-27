@@ -112,6 +112,10 @@ pub enum PinBody {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct EditBoard {
+    /// “Hands on the board”: apply the part's plan and its board places together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub plan: Option<Vec<PlanEdit>>,
     pub project_id: ProjectId,
     pub if_rev: Rev,
     pub put: Vec<BoardItem>,
@@ -163,6 +167,10 @@ pub struct PinAt {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BoardUpload {
+    /// Preserve the filename of an asset copied with a plan element.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub asset_name: Option<String>,
     pub project_id: ProjectId,
     pub id: ProposalId,
     pub extension: String,

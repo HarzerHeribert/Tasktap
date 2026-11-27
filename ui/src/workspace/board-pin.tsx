@@ -1,5 +1,5 @@
 import type { BoardItem, PlanPage } from '../../../core/proto/protocol.ts';
-import { agentName } from '../page.ts';
+import { agentName, call, fail } from '../page.ts';
 import { Glyph } from '../ui.tsx';
 import { FacePicture } from './picture.tsx';
 import { inkColors, line } from './scratch-canvas.tsx';
@@ -8,6 +8,10 @@ export function BoardPinView({ item, page }: { item: BoardItem; page: PlanPage }
   const pin = item.pin;
   if (!pin) return null;
   const body = pin.body;
+  let link: URL | undefined;
+  if (body.kind === 'note' && /^https?:\/\/[^\s]+$/i.test(body.words.trim())) {
+    try { link = new URL(body.words.trim()); } catch { /* Keep malformed addresses as words. */ }
+  }
   const palette = [
     ...inkColors.map((c) => 'var(--sketch-' + c + ')'),
     ...(body.kind === 'drawing' ? body.pad.colors : []),
@@ -47,7 +51,10 @@ export function BoardPinView({ item, page }: { item: BoardItem; page: PlanPage }
           {agentName(pin.agent)}
         </span>
       )}
-      {body.kind === 'note' && <span class="board-note-words">{body.words}</span>}
+      {body.kind === 'note' && <span class="board-note-words">{link ? <a href={link.href} draggable={false} onClick={e => {
+        e.preventDefault(); e.stopPropagation();
+        void call('host.open', { target:link.href }).catch(fail);
+      }}>{body.words}</a> : body.words}</span>}
       {pin.says && !(body.kind === 'note' && body.words === pin.says) && (
         <span class="board-caption">{pin.says}</span>
       )}

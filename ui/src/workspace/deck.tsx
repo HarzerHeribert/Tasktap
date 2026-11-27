@@ -1,3 +1,4 @@
+import { dragWords } from './board-drag.ts';
 import { Pointer } from './pointer.tsx';
 import { localChoice } from '../model-options.ts';
 import { uuid7 } from '../client.ts';
@@ -231,7 +232,7 @@ export function ResultStrip({ t }: { t: Thought & { workdir: NonNullable<Thought
       e.preventDefault();
     }}>
       <p class="meta"><b>Result</b><time>{when(t.updated)}</time><span class="end"><Status t={t} /></span></p>
-      {unheard(t) ? <p class="qp">{endedSays(t)}</p> : r?.summary && <p class="qp">{plain(r.summary)}</p>}
+      {unheard(t) ? <p class="qp">{endedSays(t)}</p> : r?.summary && <p class="qp" draggable onDragStart={event => dragWords(event, r.summary, t.agent)}>{plain(r.summary)}</p>}
       <Told t={t} />
       {!busy && (
         <div class="qa">

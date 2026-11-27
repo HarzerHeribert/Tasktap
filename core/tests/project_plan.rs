@@ -969,9 +969,18 @@ fn board_edits_share_the_plan_revision_and_pins_are_readable_without_a_proposal(
     let pin = after.board.iter().find(|i| i.key == key).unwrap();
     assert_eq!(pin.part.as_deref(), Some("part/core"));
     assert_eq!(pin.pin.as_ref().unwrap().agent.as_deref(), Some("external"));
+    for args in [vec!["read"], vec!["read", "--at", key]] {
+        let words = stdout(cli(&b.root, &args));
+        assert!(
+            words.contains(key)
+                && words.contains("Keep the label")
+                && words.contains("From external")
+        );
+    }
     let words = stdout(cli(&b.root, &["read", "--at", "part/core"]));
     assert!(words.contains("Keep the label") && words.contains("board/pins/"));
     let mut edit = EditBoard {
+        plan: None,
         project_id: b.id,
         if_rev: before.rev,
         put: vec![],
@@ -1039,6 +1048,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
     ok::<call::BoardEdit>(
         &mut b.device,
         &EditBoard {
+            plan: None,
             project_id: b.id,
             if_rev: rev,
             put: vec![sketch.clone()],
@@ -1093,6 +1103,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
     ok::<call::BoardEdit>(
         &mut b.device,
         &EditBoard {
+            plan: None,
             project_id: b.id,
             if_rev: after.rev,
             put: vec![card],
@@ -1195,4 +1206,45 @@ fn connections_survive_reopen_and_scoped_reads_include_attached_ends() {
         .status
         .success()
     );
+}
+
+#[test]
+fn a_board_transfer_with_an_invalid_pin_leaves_its_part_and_files_alone() {
+    let mut b = Bench::new();
+    let before = b.read();
+    let mut copy = before
+        .items
+        .iter()
+        .find(|i| i.element.key == "part/core")
+        .unwrap()
+        .element
+        .clone();
+    copy.key = "part/core-copy".into();
+    let directory = b.root.join(".tasktap/project");
+    let original = fs::read(directory.join("parts.md")).unwrap();
+    let args = EditBoard {
+        project_id: b.id,
+        if_rev: before.rev,
+        plan: Some(vec![PlanEdit::Write {
+            element: copy,
+            after: None,
+        }]),
+        put: vec![BoardItem {
+            key: "pin/quote".into(),
+            x: 20,
+            y: 30,
+            part: Some("part/missing".into()),
+            pin: Some(BoardPin {
+                says: "Keep the words.".into(),
+                agent: Some("codex".into()),
+                body: PinBody::Note {
+                    words: "Keep the words.".into(),
+                },
+            }),
+        }],
+        remove: vec![],
+    };
+    assert!(b.device.call::<call::BoardEdit>(&args).unwrap().is_err());
+    assert_eq!(fs::read(directory.join("parts.md")).unwrap(), original);
+    assert_eq!(b.read().board, before.board);
 }

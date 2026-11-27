@@ -3,7 +3,7 @@
 `tasktap project --help` prints these arguments on stdout and exits 0 in any folder.
 
 ```text
-tasktap project read [--at <part>]
+tasktap project read [--at <part or pin>]
 tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
 tasktap project pin <file or words> --at <part or pin> --says <sentence>
 tasktap project propose purpose --says <sentence>
@@ -159,3 +159,6 @@ The package page displays the stored Not handling, Cleared first and Pieces to r
 On an open board, a new agent pin lights Note or Picture, and `tasktap project join` lights Connection at the first endpoint. A proposed step lights Flow on its part, a proposed decision lights Decision, and a shown picture lights Picture at its owner. A waiting project question lights Note at the part it asks about. The label names the agent that issued the command. Several commands seen together light one tool at a time. Using or fitting the board clears the remaining lights. Reading the plan or reopening a saved board leaves the tray at rest.
 
 The person's shortcuts are V, N, P, I and C for Select, Note, Pen, Picture and Connection. Keys 1 through 6 choose Flow, States, Look, Decision, Package and Challenge. A plan tool pressed in a part writes to that part. Challenge currently opens the part's challenge status.
+
+
+A board reference is a command such as `tasktap project read --at pin/<id>`. Read it in the project that owns the board. The reply gives the pin’s words or picture path, its saved file and its speaker when known. A full read includes loose pins as well as pins attached to parts. A dropped terminal selection carries the session’s agent name.

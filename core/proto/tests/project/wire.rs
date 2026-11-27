@@ -247,6 +247,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     example::<call::BoardEdit>(
         EditBoard {
+            plan: None,
             project_id: project,
             if_rev: rev(9),
             put: vec![],
@@ -279,6 +280,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     example::<call::BoardUploadFile>(
         BoardUpload {
+            asset_name: None,
             project_id: project,
             id: id(15),
             extension: "png".into(),

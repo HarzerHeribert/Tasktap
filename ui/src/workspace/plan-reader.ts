@@ -97,15 +97,19 @@ export class PlanReader {
       }
     };
   }
-  async editBoard(put: BoardItem[], remove: string[], rev: number) {
-    const result = await call('plan.board_edit',{project_id:this.project,if_rev:rev,put,remove});
+  async editBoard(put: BoardItem[], remove: string[], rev: number, plan: PlanEdit[] = []) {
+    const result = await this.ownWrite('plan.board_edit',{project_id:this.project,if_rev:rev,put,remove,...(plan.length ? {plan} : {})});
     // The reply can precede the watched page. A second keystroke or pen stroke
     // may build on our own acknowledged write, while foreign revisions win.
     if(this.page?.rev===rev) {
       const items=new Map(this.page.board?.map(i=>[i.key,i]));
       for(const key of remove)items.delete(key);
       for(const item of put)items.set(item.key,item);
-      this.page={...this.page,rev:result.rev,board:[...items.values()]};
+      const changed = new Set(plan.map(editKey));
+      for (const edit of plan) if (edit.kind === 'remove') items.delete(edit.at);
+      const entries = this.page.items.filter(i => !changed.has(i.element.key));
+      for (const edit of plan) if (edit.kind === 'write') entries.push({element:edit.element,agreement:'unagreed'});
+      this.page={...this.page,rev:result.rev,items:entries,board:[...items.values()]};
       redraw();
     }
     return result;
@@ -190,7 +194,7 @@ export function planFor(project: string) {
 }
 
 
-type PlanWrite = 'plan.change' | 'plan.propose' | 'plan.amend' | 'plan.take' | 'plan.leave' | 'plan.agree' | 'plan.take_draft';
+type PlanWrite = 'plan.board_edit' | 'plan.change' | 'plan.propose' | 'plan.amend' | 'plan.take' | 'plan.leave' | 'plan.agree' | 'plan.take_draft';
 export function changePlan<N extends PlanWrite>(name: N, args: Args<N>): Promise<Result<N>> {
   const reader = args.project_id && readers.get(args.project_id);
   return reader ? reader.ownWrite(name, args) : call(name, args);

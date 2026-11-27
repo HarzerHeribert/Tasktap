@@ -14,7 +14,7 @@ use tasktap_proto::{
 };
 
 pub const HELP: &str = "Usage:
-  tasktap project read [--at <part>]
+  tasktap project read [--at <part or pin>]
   tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
   tasktap project pin <file or words> --at <part or pin> --says <sentence>
   tasktap project propose purpose --says <sentence>
@@ -454,6 +454,9 @@ fn execute(command: Command) -> Result<(), Fail> {
                 println!("{pins}");
             } else {
                 print!("{}\n{}", plan.markdown(), plan::stages::words(&facts, None));
+                for line in plan.board_notes() {
+                    println!("{line}");
+                }
             }
         }
         Command::Join {

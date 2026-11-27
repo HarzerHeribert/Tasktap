@@ -659,7 +659,7 @@ pub(crate) fn edit_board(cx: &mut Cx, args: EditBoard) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |p| p.edit_board(args.put, args.remove),
+        move |p| p.edit_board_plan(args.put, args.remove, args.plan.unwrap_or_default()),
         revision,
     )
 }
@@ -690,6 +690,14 @@ pub(crate) fn upload_board_file(cx: &mut Cx, args: BoardUpload) -> Result<String
     let directory = cx.core.terminals.data().join("board-uploads");
     fs::create_dir_all(&directory).map_err(files::write_err)?;
     let path = directory.join(format!("{}-{}", project.id.uuid(), args.id.uuid()));
+    // An empty final chunk cancels an interrupted transfer in the device cache.
+    if args.last && args.bytes.is_empty() {
+        return match fs::remove_file(path) {
+            Ok(()) => Ok(String::new()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+            Err(e) => Err(files::write_err(e)),
+        };
+    }
     let mut options = fs::OpenOptions::new();
     options.append(true).create_new(args.offset == 0);
     let mut file = options.open(&path).map_err(files::write_err)?;
@@ -701,7 +709,11 @@ pub(crate) fn upload_board_file(cx: &mut Cx, args: BoardUpload) -> Result<String
         return Ok(String::new());
     }
     drop(file);
-    let result = board::keep_image(Path::new(&project.folder), &path, &args.extension);
+    let root = Path::new(&project.folder);
+    let result = match args.asset_name {
+        Some(name) => board::keep_plan_asset(root, &path, &name),
+        None => board::keep_image(root, &path, &args.extension),
+    };
     let _ = fs::remove_file(path);
     result
 }

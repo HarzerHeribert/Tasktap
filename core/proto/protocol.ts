@@ -327,7 +327,11 @@ export type BoardItem = { key: string, x: number, y: number, part: string | null
 
 export type BoardPin = { says: string, agent: string | null, body: PinBody, };
 
-export type BoardUpload = { project_id: ProjectId, id: ProposalId, extension: string, offset: number, bytes: Array<number>, last: boolean, };
+export type BoardUpload = {
+/**
+ * Preserve the filename of an asset copied with a plan element.
+ */
+asset_name?: string, project_id: ProjectId, id: ProposalId, extension: string, offset: number, bytes: Array<number>, last: boolean, };
 
 export type BriefSentence = { text: string, enabled: boolean, };
 
@@ -752,7 +756,11 @@ svg: string, };
 
 export type DrawingView = "flow" | "states" | "looks";
 
-export type EditBoard = { project_id: ProjectId, if_rev: Rev, put: Array<BoardItem>, remove: Array<string>, };
+export type EditBoard = {
+/**
+ * “Hands on the board”: apply the part's plan and its board places together.
+ */
+plan?: Array<PlanEdit>, project_id: ProjectId, if_rev: Rev, put: Array<BoardItem>, remove: Array<string>, };
 
 export type EditPad = { project_id: ProjectId, set?: ScratchPad | null, };
 

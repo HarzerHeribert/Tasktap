@@ -278,3 +278,23 @@
 .face-art[data-format="html"] iframe { width:200%;height:200%;transform:scale(.5);transform-origin:top left;max-height:none; }
 .board-thing.picture .face-art[data-format="html"],.part-pin .face-art[data-format="html"] { height:128px; }
 .board-thing.picture .face-art[data-format="html"] iframe { width:200%;max-height:none; }
+
+/* “Hands on the board”. The destination part keeps its size while dragging. */
+.board-thing[data-attach-target] > .board-card {
+  outline: 2px solid var(--fg);
+  outline-offset: var(--sp1);
+}
+.board-transfer {
+  position: absolute;
+  z-index: var(--layer-menu);
+  width: max-content;
+  max-width: 256px;
+  display: flex;
+  align-items: center;
+  gap: var(--sp2);
+  color: var(--fg);
+  background: var(--bg);
+}
+.board-transfer:not(:has([role=status],progress,[role=alert])) { visibility: hidden }
+.board-transfer p { margin: 0; padding: var(--sp2); }
+.board-note-words a { color: inherit; text-decoration: underline; }

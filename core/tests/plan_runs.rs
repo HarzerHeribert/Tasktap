@@ -828,3 +828,74 @@ fn task_points_to_project_places_without_adding_a_need() {
     s.w.sync();
     assert!(s.w.model.session(session).pointer.is_none());
 }
+
+#[test]
+fn an_agent_can_propose_a_decision_and_read_its_projects_record() {
+    use tasktap_proto::{PlanPage, ProjectRecord, ReadPlan, ReviewProposal};
+    let mut scene = Scene::new("record-cli");
+    scene
+        .w
+        .ok::<call::PlanChange>(&edit(scene.project, "Show the tide."));
+    let (_, session, _agent) = scene.launch("Decide how to show the tide");
+    let launched = scene
+        .log()
+        .launched
+        .into_iter()
+        .find(|l| l.session == session)
+        .unwrap();
+    let command = |words: &[&str]| {
+        let output = Command::new(EXE)
+            .current_dir(&scene.data.0)
+            .env("HOME", scene.data.0.join("home"))
+            .env("TASKTAP_SOCKET", scene.data.0.join("core.sock"))
+            .env(
+                "TASKTAP_TOKEN",
+                serde_json::to_value(&launched.token)
+                    .unwrap()
+                    .as_str()
+                    .unwrap(),
+            )
+            .arg("project")
+            .args(words)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let records = |words: &[&str]| -> Vec<ProjectRecord> {
+        command(words)
+            .lines()
+            .map(|raw| serde_json::from_str(raw).unwrap())
+            .collect()
+    };
+    command(&["note", "--at", "Workspace", "Keep the last tide."]);
+    let all = records(&["record"]);
+    let proposal = all
+        .iter()
+        .find(|r| r.action == "proposed" && r.thing == "Keep the last tide.")
+        .unwrap();
+    assert_eq!(proposal.who, scene.w.model.session(session).agent);
+    assert!(records(&["record", "decisions"]).is_empty());
+    let page: PlanPage = scene.w.ok::<call::PlanRead>(&ReadPlan {
+        project_id: Some(scene.project),
+        since: None,
+        since_record: None,
+        cursor: None,
+    });
+    scene.w.ok::<call::PlanTake>(&ReviewProposal {
+        project_id: scene.project,
+        if_rev: page.rev,
+        proposal: proposal.proposal.unwrap(),
+        board_pin: None,
+        view: None,
+    });
+    let taken = records(&["record", "decisions"]);
+    assert_eq!(taken.len(), 1);
+    assert_eq!(taken[0].action, "decided");
+    assert_eq!(taken[0].thing, "Keep the last tide.");
+    assert!(taken[0].decision);
+}

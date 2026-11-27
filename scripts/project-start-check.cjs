@@ -256,7 +256,7 @@ async function main() {
     const code = codeFolder('Harbour stations'),
       before = snapshot(code);
     await rpc('own_model.remove', {});
-    await open(code);
+    const codeProject = await open(code);
     await page.getByText('2 source files', { exact: true }).waitFor();
     const draft = page.getByRole('button', { name: 'Draft with Fixture agent' });
     await draft.waitFor();
@@ -267,9 +267,16 @@ async function main() {
     assert.deepEqual(snapshot(code), before);
     assert.equal(calls.length, 0);
 
+    // Package 28 keeps the generated run with the draft until the person takes it.
+    const history = () => rpc('plan.record', {project_id: codeProject, decisions: false});
+    const draftRun = line => line.tool === 'Run' && line.thing === 'Draft from folder';
+    assert.equal((await history()).lines.filter(draftRun).length, 1);
     await taskName('Draft from folder');
     await take.click();
     await page.locator('[data-part="part/tide-clock"]').dblclick();
+    const receipts = fs.readdirSync(path.join(code,'.tasktap/project/record'))
+      .map(file => JSON.parse(fs.readFileSync(path.join(code,'.tasktap/project/record',file),'utf8')));
+    assert.equal(receipts.filter(draftRun).length, 1);
     assert.equal(await page.locator('.part-section').count(),0);
     await shot('part-bare-after');
     await page.getByRole('button',{name:'Flow',exact:true}).press('Enter');

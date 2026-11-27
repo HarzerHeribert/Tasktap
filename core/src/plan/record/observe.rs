@@ -127,7 +127,13 @@ pub(super) fn receipt(
     root: &Path,
 ) -> Result<files::Replacement, Error> {
     let mut changes = Marks::new();
-    for w in writes.iter().filter(|w| w.before != w.after) {
+    // Fold the staged removals before the project writes. A promoted proposal
+    // has the same semantic key in both locations.
+    let changed = || writes.iter().filter(|w| w.before != w.after);
+    for w in changed()
+        .filter(|w| !w.path.starts_with(&plan.root))
+        .chain(changed().filter(|w| w.path.starts_with(&plan.root)))
+    {
         let file = [Some(plan.root.as_path()), plan.draft_root.as_deref()]
             .into_iter()
             .flatten()
@@ -191,20 +197,35 @@ impl Plan {
             }
         }
         for block in self.blocks() {
-            for pic in &block.element.pictures {
+            let element = &block.element;
+            let mut asset = |file: &str, tool: &str, name: &str, place: String| {
                 items.insert(
-                    format!("asset#{}#{}", block.element.key, pic.file),
+                    format!("asset#{}#{file}", element.key),
                     Item {
                         hash: self
                             .assets
-                            .get(&pic.file)
+                            .get(file)
                             .and_then(Clone::clone)
                             .unwrap_or_default(),
-                        tool: "Picture".into(),
-                        name: pic.sentence.clone(),
-                        place: block.element.key.clone(),
+                        tool: tool.into(),
+                        name: name.into(),
+                        place,
                     },
                 );
+            };
+            for picture in &element.pictures {
+                asset(
+                    &picture.file,
+                    "Picture",
+                    &picture.sentence,
+                    format!("picture/{}", picture.file),
+                );
+            }
+            if let ElementBody::Look {
+                tokens: Some(file), ..
+            } = &element.body
+            {
+                asset(file, "Look", &element.name, element.key.clone());
             }
         }
         Ok(items)
@@ -224,7 +245,8 @@ impl Plan {
         };
         // An existing plan is the baseline on first opening each branch.
         let mut identity = self.root.as_os_str().as_encoded_bytes().to_vec();
-        if let Ok(head) = fs::read(self.root.join(".git/HEAD")) {
+        let git = crate::isolate::record(&self.root).unwrap_or_else(|| self.root.join(".git"));
+        if let Ok(head) = fs::read(git.join("HEAD")) {
             identity.extend(head);
         }
         let cache = data
@@ -268,7 +290,8 @@ impl Plan {
                     _ => "changed",
                 };
                 let mut row = line("outside", &item.tool, verb, &item.name, &item.place);
-                row.decision = item.tool == "Decision" && !key.starts_with("proposals/");
+                row.decision =
+                    new.is_some() && item.tool == "Decision" && !key.starts_with("proposals/");
                 if row.decision {
                     row.replaces = old.filter(|i| i.name != item.name).map(|i| i.name.clone());
                 }

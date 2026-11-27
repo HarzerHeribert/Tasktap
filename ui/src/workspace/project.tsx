@@ -305,6 +305,7 @@ export function ProjectPage({ project }: { project: string }) {
       version={page.record_version} back={back} historical={historical} visit={line => {
         if (historical) { setHistorical(undefined); return; }
         if (line.proposal && page.proposals.some(p => p.id === line.proposal)) return to(line.proposal);
+        if (line.place.startsWith('picture/') && elements.some(e => e.pictures.some(pic => 'picture/' + pic.file === line.place))) return to(line.place);
         if (line.place === 'pad') return openPad(project);
         if (line.place.startsWith('pin/') && page.board?.some(i => i.key === line.place)) {
           to(); reader.boardPoint = line.place; showList(false); redraw(); return;

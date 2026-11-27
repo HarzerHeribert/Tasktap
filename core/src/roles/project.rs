@@ -454,7 +454,7 @@ fn execute(command: Command) -> Result<(), Fail> {
             loop {
                 let page = match &mut client {
                     Some(c) => rpc::<call::PlanRecord>(c, &args)?,
-                    None => plan.record_page(&args).map_err(failure)?,
+                    None => plan::locked(&root, |p| p.record_page(&args)).map_err(failure)?,
                 };
                 for row in page.lines {
                     println!("{}", serde_json::to_string(&row).unwrap());

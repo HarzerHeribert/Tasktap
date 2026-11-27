@@ -64,13 +64,13 @@ impl Plan {
                 )
             }
             PlanEdit::Remove { at } => (self.element(at)?, "removed"),
-            PlanEdit::Picture { at, picture } => {
+            PlanEdit::Picture { picture, .. } => {
                 return Ok(line(
                     who,
                     "Picture",
                     verb.unwrap_or("placed"),
                     &picture.sentence,
-                    at,
+                    &format!("picture/{}", picture.file),
                 ));
             }
         };
@@ -80,9 +80,16 @@ impl Plan {
         } else {
             &e.name
         };
-        let mut row = line(who, tool(&e.body), verb.unwrap_or(default), thing, &e.key);
-        row.decision =
-            is_decision && verb.is_none_or(|v| v == "took" || v == "kept" || v == "agreed to");
+        let action =
+            if is_decision && matches!(edit, PlanEdit::Write { .. }) && verb == Some("took") {
+                "decided"
+            } else {
+                verb.unwrap_or(default)
+            };
+        let mut row = line(who, tool(&e.body), action, thing, &e.key);
+        row.decision = is_decision
+            && !matches!(edit, PlanEdit::Remove { .. })
+            && verb.is_none_or(|v| v == "took" || v == "kept" || v == "agreed to");
         if row.decision {
             row.replaces = self
                 .element(&e.key)
@@ -99,7 +106,13 @@ impl Plan {
         who: &str,
         verb: &str,
     ) -> Result<ProjectRecord, Error> {
-        let mut row = self.edit_line(who, &p.edit, Some(verb))?;
+        let mut row = match &p.edit {
+            // A proposal can outlive its target. Leaving it must still succeed.
+            PlanEdit::Remove { at } if self.element(at).is_err() => {
+                line(who, "Proposal", verb, at, at)
+            }
+            _ => self.edit_line(who, &p.edit, Some(verb))?,
+        };
         row.proposal = Some(p.id);
         Ok(row)
     }
@@ -241,16 +254,31 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
             return;
         }
     };
-    for (run, folder, first, row) in pending {
-        let root = Path::new(&folder);
+    let data = core.terminals.data().to_owned();
+    for pending in pending {
+        let root = Path::new(&pending.folder);
+        let row = &pending.line;
+        let first = &pending.first;
         if !root.is_dir() {
             continue;
         }
         let result = super::with_lock(root, |root| {
-            let mut new = replacement(root, &row)?;
+            // “The first project”: a generated draft can run before the person
+            // has taken anything. Its record follows the proposals into the folder.
+            let plan;
+            let root = if pending.generated {
+                plan = Plan::load_drafts(root, Some(&data))?;
+                plan.draft_root
+                    .as_deref()
+                    .filter(|_| plan.docs.is_empty())
+                    .unwrap_or(root)
+            } else {
+                root
+            };
+            let mut new = replacement(root, row)?;
             new.before = files::optional(&new.path)?;
             let mut writes = vec![new];
-            if first != row.id {
+            if first != &row.id {
                 let old = files::path(root, &format!("{DIR}/record/{first}.jsonl"))?;
                 writes.push(files::Replacement {
                     before: files::optional(&old)?,
@@ -262,11 +290,13 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
         })
         .and_then(|()| {
             crate::effects::write(core, |tx| {
-                tx.wrote_run(&run).map_err(crate::effects::stored)
+                tx.wrote_run(&pending.run).map_err(crate::effects::stored)
             })
         });
         if let Err(e) = result {
             eprintln!("Could not save the project run: {}", e.message);
+        } else if pending.generated {
+            core.plans.signal(pending.project);
         }
     }
 }

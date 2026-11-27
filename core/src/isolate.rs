@@ -290,10 +290,11 @@ impl Git {
         // “Package 28. Record”. Starting a run writes its receipt in the main
         // folder. That receipt alone never means the person left work behind.
         let status = [
+            "--no-literal-pathspecs", // This fixed exclusion is a Git pathspec.
             "status",
             "--porcelain",
             "-z",
-            "--untracked-files=normal",
+            "--untracked-files=all",
             "--",
             ".",
             ":(exclude).tasktap/project/record",
@@ -1333,7 +1334,7 @@ fn inside<'a>(record: &'a Path, dir: &'a Path) -> [(&'static str, &'a OsStr); 2]
 }
 
 /// Git's record of the worktree at `path`: the folder its `.git` file names.
-fn record(path: &Path) -> Option<PathBuf> {
+pub(crate) fn record(path: &Path) -> Option<PathBuf> {
     let link = std::fs::read_to_string(path.join(".git")).ok()?;
     let dir = link.strip_prefix("gitdir:")?.trim();
     std::fs::canonicalize(folder(path).join(dir)).ok()

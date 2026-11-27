@@ -1992,6 +1992,11 @@ impl Machine<'_, '_> {
     }
 
     fn end(&mut self, mut s: Session, exit: Option<u32>, error: Option<String>) -> Result<()> {
+        if s.state != S::Ended
+            && ((s.adopted && s.turn == 0) || (s.state == S::Working && s.thought_id.is_none()))
+        {
+            self.record_run(&s, None, "ended")?;
+        }
         s.pointer = None;
         s.state = S::Ended;
         s.exit = exit.or(s.exit);

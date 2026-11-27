@@ -276,6 +276,9 @@ impl Store {
         }
         let mut tx = Tx::new(tx, &mut store.rev, store.boot)?;
         tx.recover(now)?;
+        if tx.db.table_exists(None, "record_runs")? {
+            tx.interrupt_recorded_runs(now)?;
+        }
         let change = tx.commit()?;
         Ok((store, change))
     }
@@ -2157,8 +2160,41 @@ CREATE TABLE package_checks(project TEXT NOT NULL,event TEXT NOT NULL,data TEXT 
 CREATE INDEX package_messages_project ON package_messages(project);
 ";
 // “Package 28. Record”. The run and its pending file write commit together.
+pub(crate) struct PendingRun {
+    pub run: String,
+    pub project: ProjectId,
+    pub folder: String,
+    pub first: String,
+    pub line: tasktap_proto::ProjectRecord,
+    pub generated: bool,
+}
+
 // The first ID lets a return replace its start even after the core restarts.
 impl Tx<'_> {
+    fn interrupt_recorded_runs(&self, now: Time) -> Result<()> {
+        // Package 28. The old boot's working runs ended with their terminals.
+        // Replace their start receipts even when the terminal never sent an exit.
+        let mut open = self
+            .db
+            .prepare("SELECT run, line FROM record_runs WHERE finished=0")?;
+        for row in open.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+            let (run, raw) = row?;
+            let mut line: tasktap_proto::ProjectRecord = serde_json::from_str(&raw)?;
+            line.when = now;
+            line.id = format!(
+                "{:016}-{}",
+                now.get(),
+                tasktap_proto::ProposalId::mint().uuid()
+            );
+            line.action = "interrupted".into();
+            self.db.execute(
+                "UPDATE record_runs SET line=?2, dirty=1, finished=1 WHERE run=?1",
+                params![run, serde_json::to_string(&line)?],
+            )?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn queue_run(
         &self,
         project: ProjectId,
@@ -2179,19 +2215,34 @@ impl Tx<'_> {
         )?;
         Ok(())
     }
-    pub(crate) fn pending_runs(
-        &self,
-    ) -> Result<Vec<(String, String, String, tasktap_proto::ProjectRecord)>> {
+    pub(crate) fn pending_runs(&self) -> Result<Vec<PendingRun>> {
         let mut q = self.db.prepare_cached(
-            "SELECT r.run,p.data->>'folder',r.first_id,r.line FROM record_runs r
-            JOIN projects p ON p.id=r.project WHERE r.dirty=1 AND p.data->>'kind'='folder'",
+            "SELECT r.run, r.project, p.data->>'folder', r.first_id, r.line,
+                    coalesce(t.data->>'source'='generated', 0)
+             FROM record_runs r JOIN projects p ON p.id=r.project
+             LEFT JOIN thoughts t ON t.id=r.run
+             WHERE r.dirty=1 AND p.data->>'kind'='folder'",
         )?;
         let rows = q.query_map([], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, String>(3)?))
+            Ok((
+                r.get(0)?,
+                r.get::<_, String>(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get::<_, String>(4)?,
+                r.get(5)?,
+            ))
         })?;
         rows.map(|row| {
-            let (run, folder, first, line) = row?;
-            Ok((run, folder, first, serde_json::from_str(&line)?))
+            let (run, project, folder, first, json, generated) = row?;
+            Ok(PendingRun {
+                run,
+                project: parse(&project)?,
+                folder,
+                first,
+                line: serde_json::from_str(&json)?,
+                generated,
+            })
         })
         .collect()
     }

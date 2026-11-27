@@ -10,7 +10,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { serve, open } = require('./motion-pages.cjs');
+const { serve, open, workspaceReady } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const { projects } = require('./projects-fixtures.cjs');
 
@@ -21,7 +21,7 @@ const expect = (ok, what) => (console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`), ok
 
 /** The core's first records in, then the section's rows quiet for 300 ms (settings-rows-check.cjs `section`). */
 async function section(page, at) {
-  await page.waitForFunction(() => window.__ws?.ui.ready, null, { timeout: 15000 }).catch(() => {});
+  await workspaceReady(page);
   await page.evaluate((a) => ((window.__ws.ui.sheet = { kind: 'settings', at: a }), window.__motion.redraw()), at);
   await page.evaluate(() => new Promise((done) => {
     const end = performance.now() + 15000;
@@ -121,7 +121,7 @@ async function main() {
     // Opened results are rows; the result card (new results) has its own script, results-card-shots.cjs.
     for (const t of r.records.thoughts) t.read = true;
     page = await open(browser, { label: 'workspace', records: r.records, url: server.url, dpr: 2 });
-    await page.waitForFunction(() => window.__ws?.ui.ready, null, { timeout: 15000 }).catch(() => {});
+    await workspaceReady(page);
     const home = await plain(page, '.hq, .hr, .setup');
     expect(!home.dots, 'no "·" in the question rows, the task rows and the Setup rows of Home');
     await page.evaluate(() => ((window.__ws.ui.fold = 'results'), window.__motion.redraw()));

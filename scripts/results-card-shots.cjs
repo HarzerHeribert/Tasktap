@@ -14,7 +14,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { serve, open } = require('./motion-pages.cjs');
+const { serve, open, workspaceReady } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 
 const out = path.resolve(process.argv[2] || 'results-card');
@@ -57,7 +57,7 @@ function records({ fresh = ['sync'], long = true } = {}) {
 }
 
 async function ready(page) {
-  await page.waitForFunction(() => window.__ws?.ui.ready, null, { timeout: 15000 }).catch(() => {});
+  await workspaceReady(page);
   await page.evaluate(() => ((window.__ws.ui.fold = 'results'), window.__motion.redraw()));
   await page.waitForTimeout(500);
 }

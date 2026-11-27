@@ -39,7 +39,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium, webkit } = require('playwright');
-const { serve, open, TEXT } = require('./motion-pages.cjs');
+const { serve, open, workspaceReady, TEXT } = require('./motion-pages.cjs');
 const { projects } = require('./projects-fixtures.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 
@@ -73,7 +73,7 @@ async function key(page, k) {
  *  first records in, then the section's rows the same for 300 ms by the page's clock (at most 15 s), never a fixed
  *  wait, which a slow machine (the workflow's Mac, in WebKit) outran. */
 const section = async (page, at) => {
-  await page.waitForFunction(() => window.__ws?.ui.ready, null, { timeout: 15000 }).catch(() => {});
+  await workspaceReady(page);
   await page.evaluate((a) => ((window.__ws.ui.sheet = { kind: 'settings', at: a }), window.__motion.redraw()), at);
   await page.evaluate(() => new Promise((done) => {
     const end = performance.now() + 15000;

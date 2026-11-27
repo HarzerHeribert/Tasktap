@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium, webkit } = require('playwright');
-const { serve, open } = require('./motion-pages.cjs');
+const { serve, open, workspaceReady } = require('./motion-pages.cjs');
 const { fixture } = require('./craft-scenes.cjs');
 const { microphone } = require('./page-microphone.cjs');
 const root = path.resolve(__dirname,'..');
@@ -163,6 +163,12 @@ async function check(browser, url, record) {
     for(const engine of [chromium,webkit]){
       const browser=await engine.launch(engine===chromium ? {args:['--autoplay-policy=no-user-gesture-required','--disable-audio-output']} : {});
       try {
+        const blank = await browser.newPage();
+        try {
+          await assert.rejects(workspaceReady(blank, 100), /Timeout/, 'A missing snapshot must fail the check before it takes pictures.');
+          await blank.evaluate(() => { window.__ws = {ui: {ready: true}}; });
+          await workspaceReady(blank);
+        } finally { await blank.close(); }
         await check(browser,server.url,false);
         if(engine===chromium && process.argv.includes('--record')) await check(browser,server.url,true);
       } finally {await browser.close();}

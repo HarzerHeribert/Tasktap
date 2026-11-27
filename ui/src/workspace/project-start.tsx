@@ -30,7 +30,7 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: st
   reader.draftError = '';
   reader.agentRequest = id;
   localStorage.setItem('tasktap.draft-request.' + page.project_id, id);
-  reader.draftTerminalPending = true;
+  reader.planTerminalPending = true;
   redraw();
   try {
     await call('thought.capture', {
@@ -45,7 +45,7 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: st
   } catch (error) {
     reader.agentRequest = '';
     if (localStorage.getItem('tasktap.draft-request.' + page.project_id) === id) localStorage.removeItem('tasktap.draft-request.' + page.project_id);
-    reader.draftTerminalPending = false;
+    reader.planTerminalPending = false;
     throw error;
   }
 }

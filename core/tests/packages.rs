@@ -509,6 +509,14 @@ fn returned_build_has_two_local_reviewers_and_one_result_line() {
         model: std::env::var("TASKTAP_TEST_MODEL").unwrap(),
         key: None,
     });
+    s.w.ok::<call::Put>(&Put {
+        target: PutTarget::Prefs(PrefPatch::AgentRoles(AgentRoles {
+            build: "fixture".into(),
+            check: "claude/local".into(),
+            ..Default::default()
+        })),
+        if_rev: None,
+    });
     let id = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
     let (_, result) = returned(&mut s, id);
     let end = std::time::Instant::now() + std::time::Duration::from_secs(160);
@@ -606,6 +614,8 @@ printf '%s' '{"answer":[{"at":"package/face","text":"Which hours are shown?"}]}'
     };
     assert_eq!(s.w.refused::<call::PackageReview>(&a).code, Code::Invalid);
     a.worker = "codex".into();
+    // The persisted result role wins over an old window's per-run picker.
+    a.reviewer = "codex".into();
     let c = s.w.ok::<call::PackageReview>(&a);
     assert_eq!(c.readers, 2);
     assert_eq!(c.marks.len(), 1);

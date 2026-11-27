@@ -207,7 +207,7 @@ function freePaperY(
   return p.y - start < end - p.y ? start : end;
 }
 export function Connections({
-  lines,
+  lines, challenges,
   paths,
   boxes,
   names,
@@ -218,6 +218,7 @@ export function Connections({
   children,
 }: {
   lines: BoardItem[];
+  challenges: Map<string,number>;
   paths: Map<string, Route>;
   boxes: Map<string, Box>;
   names: Map<string, string>;
@@ -326,7 +327,7 @@ export function Connections({
     const plane = layer.closest('.board-plane')!;
     plane.addEventListener('boardzoom', positions);
     return () => plane.removeEventListener('boardzoom', positions);
-  }, [paths, boxes]);
+  }, [paths, boxes, challenges]);
   const preview = paths.get('preview');
   const drawLine = (i: BoardItem) => {
     const pin = i.pin!,
@@ -335,6 +336,9 @@ export function Connections({
     if (!r || b.kind !== 'line') return null;
     const relation = b.relation ?? 'joins',
       words = wrapped(pin.says);
+    const count=challenges.get(i.key);
+    const finding=count ? count+(count===1?' challenge':' challenges') : '';
+    if (finding) words.push(finding);
     const chosen = selected.includes(i.key),
       name =
         (names.get(b.from) ?? b.from) +
@@ -351,7 +355,7 @@ export function Connections({
         data-kind={relation}
         role="button"
         tabindex={0}
-        aria-label={name}
+        aria-label={finding ? name+', '+finding : name}
         aria-pressed={chosen}
         class={chosen ? 'chosen' : undefined}
         onClick={(e) => select(e.shiftKey ? [...selected, i.key] : [i.key])}

@@ -218,12 +218,12 @@ export function reconcile(widening?: boolean) {
     const source = route.terminal ?? [...records.sessions.values()].find(s=>s.thought_id===route.request)?.terminal_id;
     const fitted = widening === undefined ? arranged : L.fitDraw(arranged,source ?? undefined,ui.narrow);
     let next = L.beside(L.reconcile(fitted, incoming, known), beside, undefined, widening);
-    // A draft launches a real terminal, but its answer belongs on the surface
+    // A draft, challenge or trial launches a terminal. Its answer belongs on the surface
     // the person is reading. An explicit terminal choice still selects its tab.
     const reading = L.selectedPane(fitted);
     const plan = planFor(project);
-    if (plan.draftTerminalPending && incoming.some(id => !L.paneOf(fitted,id) && records.terminals.get(id)?.kind === 'agent')) {
-      plan.draftTerminalPending = false;
+    if (plan.planTerminalPending && incoming.some(id => !L.paneOf(fitted,id) && records.terminals.get(id)?.kind === 'agent')) {
+      plan.planTerminalPending = false;
       if (reading?.active === L.PROJECT || reading?.active === L.DRAW) next = L.select(next,reading.id,reading.active);
     }
     // “The picture panel”: two terminals can share one pane of preview tabs.

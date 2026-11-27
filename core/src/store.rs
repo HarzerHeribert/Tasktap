@@ -2272,7 +2272,11 @@ impl Tx<'_> {
         check: &tasktap_proto::PackageCheck,
     ) -> Result<bool> {
         Ok(self.db.execute(
-            "UPDATE package_checks SET data=?1 WHERE rowid=?2 AND data='null'",
+            // A person can finish a fresh check while the automatic result
+            // line is being written. Keep their marks and attach the line.
+            "UPDATE package_checks SET data=CASE WHEN data='null' THEN ?1
+                 ELSE json_set(data,'$.line',json_extract(?1,'$.line')) END
+             WHERE rowid=?2 AND (data='null' OR json_extract(?1,'$.line') IS NOT NULL)",
             params![serde_json::to_string(check)?, row],
         )? == 1)
     }
@@ -2284,7 +2288,9 @@ impl Tx<'_> {
         c: &tasktap_proto::PackageCheck,
     ) -> Result<()> {
         self.db.execute(
-            "INSERT OR REPLACE INTO package_checks VALUES (?1,?2,?3)",
+            "INSERT INTO package_checks VALUES (?1,?2,?3)
+             ON CONFLICT(project,event) DO UPDATE SET data=json_set(excluded.data,'$.line',
+                coalesce(json_extract(excluded.data,'$.line'),json_extract(package_checks.data,'$.line')))",
             params![key(&project)?, event, serde_json::to_string(c)?],
         )?;
         Ok(())

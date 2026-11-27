@@ -10,7 +10,7 @@ const project = '01930000-0000-7000-8000-000000000026';
 const part = 'part/steep-timer';
 const step = 'flow/steep-timer/ring';
 const original = 'Ring once the selected steep time has elapsed.';
-const updated = 'Ring once, even if the window has closed.';
+const updated = 'An early stop clears the timer without ringing.';
 const words = {
   gap:'What happens when the steep stops early?',
   contradiction:'The flow and the picture disagree on the number of presses.',
@@ -36,6 +36,8 @@ async function fixture(args) {
         cli('challenge',kind,'--at',kind==='gap'?step:part,'--says',text);
       cli('challenge','gap','--at',step,'--says',words.gap);
       assert.throws(()=>cli('challenge','gap','--at','purpose','--says','Wrong part.'));
+    } else if (material.includes('Draw the elapsed clock.')) {
+      cli('challenge','unclear','--at',part,'--says','What shows the elapsed time?');
     } else {
       assert.ok(material.includes(updated));
       assert.ok(!material.includes('A steep ends with one ring.'),'the unchanged part is absent');
@@ -49,8 +51,11 @@ async function fixture(args) {
     fs.writeFileSync('trial-only.txt','disposable');
     await pause(800);
     cli('challenge','finding','holds','--says','The bell rang after the window closed.');
+  } else if (args.join('\n').includes('Draw back the sketch')) {
+    fs.writeFileSync('clock-reading.svg','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>');
+    cli('show','clock-reading.svg','--at',part,'--says','The face shows elapsed time.');
   } else if (args.join('\n').includes('Read back the answer')) {
-    cli('propose','change',part,'--says','An early stop clears the timer.');
+    cli('propose','change',step,'--says',updated);
   } else {
     cli('propose','part','Steep timer','--says','A steep ends with one ring.');
   }
@@ -76,7 +81,7 @@ async function check() {
   fs.symlinkSync(exe,path.join(bin,'tasktap'));
   const env={PATH:process.env.PATH,HOME:home,TMPDIR:temp,LANG:'en_US.UTF-8',SHELL:'/bin/sh',
     XDG_CONFIG_HOME:path.join(home,'config'),XDG_CACHE_HOME:path.join(home,'cache'),XDG_DATA_HOME:path.join(home,'data')};
-  let core,server,browser,context;
+  let core,server,browser,context,page;
   try {
     core=await planService(temp,bin,env,exe);
     const rpc=core.rpc;
@@ -104,14 +109,18 @@ async function check() {
     server=await serve(path.join(root,'ui/dist'));
     browser=await engine.launch();
     const record=process.argv.includes('--record');
+    const beat=()=>record?pause(1450):Promise.resolve();
     const viewport={width:1280,height:800};
     context=await browser.newContext({viewport,...(record?{recordVideo:{dir:temp,size:viewport}}:{})});
-    const page=await context.newPage();
+    page=await context.newPage();
     page.setDefaultTimeout(16000);
-    await connectPage(page,core,server.url,'?project='+project+'&tab=project');
+    await connectPage(page,core,server.url,'?project='+project+(record?'&tab=project':''));
+    if (!record) await page.getByRole('tab',{name:'Project',exact:true}).click();
     const key=name=>page.getByRole('button',{name,exact:true});
+    await beat();
     await page.locator('[data-tool=challenge]').click();
     await page.locator('[data-part="'+part+'"]').click();
+    await beat();
     await key('Challenge part').click();
     const section=page.getByRole('region',{name:'Challenges',exact:true});
     await section.getByText('4 open',{exact:true}).waitFor();
@@ -119,17 +128,23 @@ async function check() {
     assert.equal((await stage()).tested,false);
     assert.equal((await read()).challenges.length,4);
     const row=kind=>section.locator('.challenge-row').filter({hasText:words[kind]});
+    await beat();
     await row('gap').getByRole('button',{name:'Answer',exact:true}).click();
     await section.getByLabel('Answer',{exact:true}).fill('An early stop clears the timer.');
+    await beat();
     await key('Save answer').click();
+    await row('gap').getByText(/Answered/).waitFor();
     for (const kind of ['contradiction','unclear']) {
       await row(kind).getByRole('button',{name:'Answer',exact:true}).click();
       await key('Set aside').click();
       if(kind==='unclear') assert.equal(await key('Save reason').isDisabled(),true);
       await section.getByLabel('Reason',{exact:true}).fill(kind==='unclear'?'The system clock supplies the time.':'The flow is the agreed version.');
+      await beat();
       await key('Save reason').click();
+      await row(kind).getByText(/Set aside/).waitFor();
     }
     await until('the drawing agent’s readback proposal',async()=>(await read()).proposals.some(p=>p.author.agent===roles.draw));
+    await beat();
     await row('assumption').getByRole('button',{name:'Try it'}).click();
     await section.getByText(/Holds — The bell rang/).waitFor();
     await until('Tested after the last resolution',async()=>(await stage()).tested);
@@ -137,16 +152,44 @@ async function check() {
     assert.equal(fs.existsSync(path.join(folder,'trial-only.txt')),false);
     const copies=path.join(temp,'data/challenge-runs');
     await until('all trial files to be discarded',()=>!fs.readdirSync(copies).length);
+    await page.locator('.part-stage').getByText('Tested',{exact:true}).waitFor();
+    await beat();
     const first=(await view()).reviewed;
     await act({do:'start'});
     assert.equal((await view()).reviewed,first);
-    await writeStep(updated);
+    await page.locator('.path-up').click();
+    const readback=page.locator('.plan-proposal').filter({hasText:updated});
+    await beat();
+    await readback.getByRole('button',{name:'Take',exact:true}).click();
+    await readback.waitFor({state:'detached'});
+    await page.locator('[data-tool=challenge]').click();
     assert.equal((await stage()).tested,false);
+    await beat();
     await key('Challenge changes').click();
     await until('Tested after just the changed entry',async()=>(await stage()).tested);
     assert.notEqual((await view()).reviewed,first);
     await section.getByText('Steep timer has no open challenges.').waitFor();
-    await pause(550);
+    await beat();
+    if(!record) {
+      await writeStep('Draw the elapsed clock.');
+      await key('Challenge changes').click();
+      const question=section.locator('.challenge-row').filter({hasText:'What shows the elapsed time?'});
+      await question.getByRole('button',{name:'Answer',exact:true}).click();
+      await key('Draw answer').click();
+      const pad=page.getByLabel('Scratch pad');
+      const line=await pad.evaluate(el=>[[140,110],[240,160]].map(([x,y])=>{
+        const at=new DOMPoint(x,y).matrixTransform(el.getScreenCTM());return [at.x,at.y];
+      }));
+      await page.mouse.move(...line[0]); await page.mouse.down(); await page.mouse.move(...line[1],{steps:6}); await page.mouse.up();
+      await page.getByLabel('What the sketch shows').fill('The hand shows elapsed time.');
+      await key('Ask for a draw-back').click();
+      const drawing=await until('the drawing agent’s picture proposal',async()=>(await read()).proposals.find(p=>p.edit.kind==='picture'));
+      assert.equal(drawing.author.agent,roles.draw);
+      const response=(await read()).challenges.find(p=>p.words==='What shows the elapsed time?');
+      assert.equal(response.resolution.state,'answered');
+      const asset=response.resolution.words.match(/\(([^)]+\.svg)\)$/)[1];
+      assert.ok(fs.readFileSync(path.join(folder,asset),'utf8').includes('<path'));
+    }
     if(record) {
       const video=page.video();
       await context.close(); context=null;
@@ -155,6 +198,9 @@ async function check() {
       await video.saveAs(path.join(output,'fixture.webm'));
     }
     console.log('Four point kinds, author exclusion, text readback, reasons, disposable trial, Tested and changed-only rereading passed.');
+  } catch (error) {
+    if (page && !page.isClosed()) console.error((await page.locator('body').innerText()).slice(-2500));
+    throw error;
   } finally {
     await context?.close(); await browser?.close(); await server?.close(); await core?.close();
     fs.rmSync(temp,{recursive:true,force:true});

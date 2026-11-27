@@ -702,11 +702,96 @@ const READERS: [&str; 2] = [
     "Read as the implementer with only the plan and named source. Ask one short question per undecided case. Before a build, review only decisions the plan leaves open. Include consequences for user data where relevant. On a return compare the supplied code to the plan. Return JSON {\"answer\":[{\"at\":\"...\",\"text\":\"...\"}]} with at most three marks.",
 ];
 
+type ReaderConnection = (own::Connection, own::Own);
+
+fn result_reader(
+    core: &mut crate::serve::Core,
+) -> Result<(String, Option<ReaderConnection>), Error> {
+    let role = effects::read(core, crate::plan::challenge::roles)?.check;
+    let who = crate::plan::challenge::identity(&role).to_owned();
+    let local = if let Some((model, _)) = crate::plan::challenge::model(core, &role)? {
+        let mut connection = effects::read(core, own::connection)?
+            .ok_or_else(|| Error::new(Code::Invalid, "Set the local model in Settings."))?;
+        connection.model = model;
+        Some((connection, core.own.clone()))
+    } else {
+        None
+    };
+    Ok((who, local))
+}
+
+fn role_marks(
+    who: &str,
+    local: Option<&ReaderConnection>,
+    instruction: &str,
+    text: &str,
+) -> Result<Vec<PlanMark>, String> {
+    let response =
+        crate::agents::checks::fresh_review(who, local, &format!("{instruction}\n\n{text}"))?;
+    let json = response
+        .trim()
+        .trim_start_matches("```json")
+        .trim_end_matches("```");
+    let answer: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    serde_json::from_value(answer["answer"].clone()).map_err(|e| e.to_string())
+}
+
+// “Challenge and roles”. Keep the existing automatic check when it was
+// enabled. Each perspective uses the result role and the same frozen input.
+fn automatic_result_reader(
+    core: &mut crate::serve::Core,
+    a: &FreshEyes,
+) -> Result<Option<(String, Option<ReaderConnection>)>, Error> {
+    let Some(id) = a.result else { return Ok(None) };
+    if !effects::read(core, |tx| Ok(provider(tx, |j| j.fresh_eyes)?.is_some()))? {
+        return Ok(None);
+    }
+    let reader = result_reader(core)?;
+    let worker = effects::read(core, |tx| {
+        let result = crate::packages::returned(tx, id)?.ok_or(store::Error::NotFound)?;
+        Ok(tx.thought(result.thought_id)?.and_then(|t| t.agent))
+    })?;
+    if worker.as_ref() == Some(&reader.0) {
+        return Err(Error::new(
+            Code::Invalid,
+            "The worker cannot review its own build.",
+        ));
+    }
+    Ok(Some(reader))
+}
+
 pub(crate) fn check_package(core: &mut crate::serve::Core, a: FreshEyes, event: String) {
     let mut work = Vec::new();
     // Freeze the first read for both perspectives even if Keep removes the copy.
     let material = std::sync::Arc::new(std::sync::OnceLock::new());
-    for instruction in READERS.into_iter().filter(|_| a.result.is_none()) {
+    let reader = automatic_result_reader(core, &a);
+    let initial_error = reader.as_ref().err().map(|e| e.message.clone());
+    let reader = reader.ok().flatten();
+    for instruction in READERS {
+        if a.result.is_some() {
+            if let Some((who, local)) = reader.clone() {
+                let Ok(read) = effects::read(core, |tx| review_input(tx, a.clone())) else {
+                    continue;
+                };
+                let shared = material.clone();
+                let at = a.at.clone();
+                let job: HelperWork<Vec<PlanMark>> = Box::new(move || {
+                    let Some(input) = shared.get_or_init(|| read(None)).clone()? else {
+                        return Ok(None);
+                    };
+                    let data: Value =
+                        serde_json::from_str(&input.text).map_err(|e| e.to_string())?;
+                    let keys = part_keys(&data);
+                    let marks = role_marks(&who, local.as_ref(), instruction, &input.text)?
+                        .into_iter()
+                        .filter(|m| m.at == at || keys.contains(&m.at.as_str()))
+                        .collect();
+                    Ok(Some(marks))
+                });
+                work.push(job);
+            }
+            continue;
+        }
         let job = prepare::<call::HelperReview, Vec<PlanMark>>(
             core,
             |j| j.fresh_eyes,
@@ -730,7 +815,7 @@ pub(crate) fn check_package(core: &mut crate::serve::Core, a: FreshEyes, event: 
             let r=crate::packages::returned(tx,id)?.ok_or(store::Error::NotFound)?;
             Ok(Box::new(move |_|context(json!({"built":r.built,"waits":r.waits}))))
         },None).ok().flatten());
-    if work.is_empty() && line.is_none() {
+    if work.is_empty() && line.is_none() && initial_error.is_none() {
         return;
     }
     let project = a.project_id;
@@ -744,7 +829,7 @@ pub(crate) fn check_package(core: &mut crate::serve::Core, a: FreshEyes, event: 
         move || {
             let mut marks = Vec::new();
             let mut completed = 0;
-            let mut error = None;
+            let mut error = initial_error;
             for (index, job) in work.into_iter().enumerate() {
                 match job() {
                     Ok(Some(findings)) => {
@@ -789,24 +874,11 @@ pub(crate) fn choose_reviewer(tx: &Tx) -> store::Result<bool> {
 }
 
 pub(crate) fn manual_review(cx: &mut Cx, mut a: ReviewPackage) -> Option<Control> {
-    let role = match effects::read(cx.core, crate::plan::challenge::roles) {
-        Ok(roles) => roles.check,
+    let (reviewer, local) = match result_reader(cx.core) {
+        Ok(reader) => reader,
         Err(e) => return Some(call::PackageReview::reply(cx.id, Err(e))),
     };
-    a.reviewer = crate::plan::challenge::identity(&role).into();
-    let local = if role.ends_with("/local") {
-        match crate::plan::challenge::model(cx.core, &role).and_then(|selected| {
-            let mut connection = effects::read(cx.core, crate::own::connection)?
-                .ok_or_else(|| Error::new(Code::Invalid, "Set the local model in Settings."))?;
-            connection.model = selected.unwrap().0;
-            Ok((connection, cx.core.own.clone()))
-        }) {
-            Ok(connection) => Some(connection),
-            Err(e) => return Some(call::PackageReview::reply(cx.id, Err(e))),
-        }
-    } else {
-        None
-    };
+    a.reviewer = reviewer;
     let mut make = || -> Result<ReadInput, Error> {
         if !matches!(a.reviewer.as_str(), "claude" | "codex") || a.worker == a.reviewer {
             return Err(Error::new(
@@ -867,18 +939,7 @@ pub(crate) fn manual_review(cx: &mut Cx, mut a: ReviewPackage) -> Option<Control
             let keys = part_keys(&data);
             let mut marks = Vec::new();
             for (index, instruction) in READERS.iter().enumerate() {
-                let response = crate::agents::checks::fresh_review(
-                    &a.reviewer,
-                    local.as_ref(),
-                    &format!("{instruction}\n\n{text}"),
-                )?;
-                let json = response
-                    .trim()
-                    .trim_start_matches("```json")
-                    .trim_end_matches("```");
-                let answer: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
-                let findings: Vec<PlanMark> =
-                    serde_json::from_value(answer["answer"].clone()).map_err(|e| e.to_string())?;
+                let findings = role_marks(&a.reviewer, local.as_ref(), instruction, &text)?;
                 for m in findings
                     .into_iter()
                     .filter(|m| {

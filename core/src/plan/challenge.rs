@@ -63,10 +63,10 @@ impl History {
             .map_err(files::read_err)
     }
     pub(super) fn accept(&mut self, element: &PlanElement, author: &ProposalAuthor) {
-        if element.body == ElementBody::Part {
-            if let ProposalAuthor::Agent { agent } = author {
-                self.drawers.insert(element.key.clone(), agent.clone());
-            }
+        if element.body == ElementBody::Part
+            && let ProposalAuthor::Agent { agent } = author
+        {
+            self.drawers.insert(element.key.clone(), agent.clone());
         }
     }
     pub(super) fn forget(&mut self, key: &str) {
@@ -170,10 +170,19 @@ impl Plan {
             let mut seen = HashSet::new();
             while seen.insert(at) {
                 if at == part {
-                    rows.insert(
-                        key.to_string(),
-                        (self.hashes[key].clone(), block.raw.clone()),
-                    );
+                    let mut hash = self.hashes[key].clone();
+                    if let ElementBody::Look {
+                        tokens: Some(file), ..
+                    } = &block.element.body
+                    {
+                        hash.push_str(
+                            self.assets
+                                .get(file)
+                                .and_then(Option::as_deref)
+                                .unwrap_or("missing"),
+                        );
+                    }
+                    rows.insert(key.to_string(), (hash, block.raw.clone()));
                     break;
                 }
                 let Some(next) = elements.get(at).and_then(|b| parent(&b.element.body)) else {
@@ -187,10 +196,16 @@ impl Plan {
                 && let Some(pin) = &item.pin
             {
                 let words = serde_json::to_string(pin).map_err(files::read_err)?;
-                rows.insert(
-                    item.key.clone(),
-                    (agreement::digest(words.as_bytes()), words),
-                );
+                let mut hash = agreement::digest(words.as_bytes());
+                if let PinBody::Picture { file } = &pin.body {
+                    hash.push_str(
+                        self.assets
+                            .get(file)
+                            .and_then(Option::as_deref)
+                            .unwrap_or("missing"),
+                    );
+                }
+                rows.insert(item.key.clone(), (hash, words));
             }
         }
         let mut links = Vec::new();
@@ -208,6 +223,48 @@ impl Plan {
         }
         rows.extend(links);
         Ok(rows)
+    }
+    // “Challenge and roles”. A review folder carries the changed entries’
+    // drawings beside the reading. The agent can inspect each named file.
+    fn copy_reading_assets(
+        &self,
+        job: &Job,
+        previous: &Snapshot,
+        folder: &Path,
+    ) -> Result<(), Error> {
+        let mut names = HashSet::new();
+        for (key, hash) in &job.snapshot {
+            if previous.get(key) == Some(hash) {
+                continue;
+            }
+            if let Ok(element) = self.element(key) {
+                names.extend(element.pictures.iter().map(|p| &p.file));
+                if let ElementBody::Look {
+                    tokens: Some(file), ..
+                } = &element.body
+                {
+                    names.insert(file);
+                }
+            }
+            if let Some(PinBody::Picture { file }) = self
+                .board
+                .items
+                .get(key)
+                .and_then(|i| i.pin.as_ref())
+                .map(|p| &p.body)
+            {
+                names.insert(file);
+            }
+        }
+        for name in names {
+            let source = files::path(&self.root, name)?;
+            if source.is_file() {
+                let destination = files::path(folder, name)?;
+                fs::create_dir_all(destination.parent().unwrap()).map_err(files::write_err)?;
+                fs::copy(source, destination).map_err(files::write_err)?;
+            }
+        }
+        Ok(())
     }
     fn snapshot(&self, part: &str) -> Result<Snapshot, Error> {
         Ok(self
@@ -245,14 +302,26 @@ impl Plan {
         for (part, review) in &self.challenges.parts {
             for point in &review.points {
                 if at.is_none_or(|k| k == part || k == point.at) {
+                    let outcome = match &point.resolution {
+                        ChallengeState::Open => "Open".into(),
+                        ChallengeState::Answered { words } => format!("Answered — {words}"),
+                        ChallengeState::Aside { reason } => format!("Set aside — {reason}"),
+                        ChallengeState::Tried { holds, finding } => format!(
+                            "{} — {finding}",
+                            if *holds { "Holds" } else { "Does not hold" }
+                        ),
+                    };
                     lines.push(format!(
-                        "{} — {} raised {} at {}: {}. {}",
-                        part,
+                        "{part} — {} raised {} at {}: {} — {outcome}",
                         point.agent,
-                        serde_json::to_value(point.kind).unwrap().as_str().unwrap(),
+                        match point.kind {
+                            ChallengeKind::Gap => "gap",
+                            ChallengeKind::Assumption => "assumption",
+                            ChallengeKind::Contradiction => "contradiction",
+                            ChallengeKind::Unclear => "unclear",
+                        },
                         point.at,
-                        point.words,
-                        serde_json::to_string(&point.resolution).unwrap()
+                        point.words
                     ));
                 }
             }
@@ -479,6 +548,7 @@ fn prepare(
             copy_project(root, &cwd, data)?;
         }
         if trial.is_none() {
+            plan.copy_reading_assets(&job, &reading.snapshot, &cwd)?;
             fs::write(cwd.join("reading.txt"), &prompt).map_err(files::write_err)?;
         }
         if prompt.len() > MAX_TEXT / 2 {

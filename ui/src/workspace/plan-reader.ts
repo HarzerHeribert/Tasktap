@@ -27,7 +27,7 @@ export class PlanReader {
   drafting = false;
   draftError = '';
   agentRequest = '';
-  draftTerminalPending = false;
+  planTerminalPending = false;
   // The principal workspace reads a restored folder on its first visit. A
   // detached tab reads the same draft without starting another model call.
   private opened = !new URLSearchParams(location.search).has('project');

@@ -208,6 +208,7 @@ export function ProjectPage({ project }: { project: string }) {
     if (e.key === reader.review && !get(e.key)) return null;
     const agreement = page!.items.find((i) => i.element.key === e.key)?.agreement;
     const current = selected === e.key;
+    const pointCount = page!.challenges?.filter(p=>p.at===e.key && p.resolution.state==='open').length ?? 0;
     const partHeading = part?.key === e.key;
     const readsAsSentence = partHeading || (!!section && section.toLowerCase() === e.name.trim().toLowerCase());
     const flowStep = !!part && e.body.kind === 'step';
@@ -225,6 +226,7 @@ export function ProjectPage({ project }: { project: string }) {
         {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : readsAsSentence ? <span>{e.text}</span> : flowStep ? (
           <span class="step-copy"><strong>{e.name}</strong>{e.text !== e.name && <span>{e.text}</span>}</span>
         ) : <strong>{e.name}</strong>}
+        {pointCount>0 && !partHeading && <span class="challenge-count">{pointCount} {pointCount===1?'challenge':'challenges'}</span>}
         {agreement && agreement !== 'unagreed' && <span class="plan-status">{agreement === 'agreed' ? 'Agreed' : 'Agreement changed'}</span>}
       </button>
       {(current || !!part || showLook || reader.review === e.key) && <>

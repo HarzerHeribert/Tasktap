@@ -167,6 +167,15 @@ impl Plan {
             .map_err(files::read_err)?
             .unwrap_or_default();
         let board = board::Board::load(root, &docs)?;
+        // A changed picture pinned to a part invalidates its completed reading
+        // even when its name and caption are unchanged (“Challenge and roles”).
+        for item in board.items.values() {
+            if let Some(PinBody::Picture { file }) = item.pin.as_ref().map(|pin| &pin.body)
+                && !assets.contains_key(file)
+            {
+                assets.insert(file.clone(), agreement::asset(root, file)?);
+            }
+        }
         let challenges = challenge::History::load(root)?;
         let bytes = serde_json::to_vec(&(
             &contents,

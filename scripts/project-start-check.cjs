@@ -168,6 +168,7 @@ async function main() {
   try {
     await rpc('put', { c: 'prefs', id: 'setup_hidden', patch: true });
     await rpc('put', { c: 'prefs', id: 'agent', patch: 'fixture' });
+    await rpc('put', {c:'prefs',id:'agent_roles',patch:{draw:'fixture',challenge:'codex',build:'codex',check:'claude'}});
     await rpc('agents.detect', { agents: ['fixture'], unchecked: false });
     const live = option('--ollama-repo');
     const model = live ? 'qwen3-coder:30b' : 'fixture';

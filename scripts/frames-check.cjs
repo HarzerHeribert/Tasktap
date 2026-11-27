@@ -22,7 +22,9 @@ async function check(browser, url, record) {
     await page.locator('.new-project').click();
     assert.equal(await page.evaluate(() => __fake.picked.length),1);
     assert.equal(await page.getByRole('dialog').count(),0);
-    await page.locator('.bar .newt').click();
+    const newTask = page.locator('.bar .newt');
+    await newTask.focus();
+    await newTask.press('Enter');
     const sheet = page.getByRole('dialog');
     await sheet.waitFor();
     const sample = () => page.locator('.sheet').evaluate(el => el.getAnimations().map(a => ({
@@ -39,7 +41,7 @@ async function check(browser, url, record) {
     assert.equal(await page.locator('.sheet[role=dialog]').count(),0, 'A dismissed popup immediately releases dialog focus.');
     assert((await sample()).some(a=>a.time===140 && a.frames[1].includes('.96')), 'popup shrinks back');
     await page.locator('.sheet').waitFor({state:'detached'});
-    assert(await page.locator('.bar .newt').evaluate(el=>document.activeElement===el) || browser.browserType().name()==='webkit');
+    assert(await newTask.evaluate(el=>document.activeElement===el), 'Escape returns keyboard focus to New Task');
     if (record) {
       const clip = page.video();
       await page.close();

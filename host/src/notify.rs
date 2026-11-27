@@ -194,6 +194,30 @@ mod mac {
     }
 }
 
+#[cfg(any(windows, test))]
+fn balloon_text(field: &mut [u16], text: &str) {
+    let mut used = 0;
+    for ch in text.chars() {
+        let end = used + ch.len_utf16();
+        if end >= field.len() {
+            break;
+        }
+        ch.encode_utf16(&mut field[used..end]);
+        used = end;
+    }
+    field[used] = 0;
+}
+
+#[test]
+fn a_balloon_keeps_a_whole_emoji_or_leaves_it_off() {
+    for (text, expected) in [("ab🧭", "ab"), ("a🧭", "a🧭")] {
+        let mut field = [0; 4];
+        balloon_text(&mut field, text);
+        let end = field.iter().position(|c| *c == 0).unwrap();
+        assert_eq!(String::from_utf16(&field[..end]).unwrap(), expected);
+    }
+}
+
 #[cfg(windows)]
 mod windows {
     use std::sync::Mutex;
@@ -219,12 +243,8 @@ mod windows {
     pub fn post(question: &str, title: &str, body: &str) -> bool {
         let Some(mut data) = icon() else { return false };
         data.dwInfoFlags = NIIF_USER;
-        for (to, from) in data.szInfoTitle.iter_mut().zip(title.encode_utf16().take(63)) {
-            *to = from;
-        }
-        for (to, from) in data.szInfo.iter_mut().zip(body.encode_utf16().take(255)) {
-            *to = from;
-        }
+        super::balloon_text(&mut data.szInfoTitle, title);
+        super::balloon_text(&mut data.szInfo, body);
         *LAST.lock().unwrap() = Some(question.to_owned());
         // SAFETY: `data` is whole and names the icon this app added.
         unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) != 0 }

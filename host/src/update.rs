@@ -64,10 +64,33 @@ pub enum State {
     },
 }
 
-struct Updates {
+struct Updates<T = Update> {
     state: State,
     looked: Option<Instant>,
-    found: Option<Update>,
+    found: Option<T>,
+}
+
+impl<T> Updates<T> {
+    fn begin_look(&mut self) -> bool {
+        if matches!(self.state, State::Looking | State::Downloading { .. } | State::Installing { .. }) {
+            return false;
+        }
+        self.found = None;
+        self.state = State::Looking;
+        self.looked = Some(Instant::now());
+        true
+    }
+
+    fn begin_install(&mut self) -> Result<Option<T>, String> {
+        if matches!(self.state, State::Downloading { .. } | State::Installing { .. }) {
+            return Ok(None);
+        }
+        let (State::Available { version, .. }, Some(update)) = (&self.state, self.found.take()) else {
+            return Err("There is no new version to install".into());
+        };
+        self.state = State::Downloading { version: version.clone(), percent: None };
+        Ok(Some(update))
+    }
 }
 
 static UPDATES: Mutex<Updates> = Mutex::new(Updates { state: State::Unknown, looked: None, found: None });
@@ -96,8 +119,13 @@ pub fn configure(config: &mut tauri::Config) -> bool {
 }
 
 fn set(app: &AppHandle, state: State) {
-    UPDATES.lock().unwrap().state = state.clone();
-    let mut said = serde_json::to_value(&state).unwrap_or_default();
+    let mut u = UPDATES.lock().unwrap();
+    u.state = state;
+    announce(app, &u.state);
+}
+
+fn announce(app: &AppHandle, state: &State) {
+    let mut said = serde_json::to_value(state).unwrap_or_default();
     said["do"] = json!("update");
     let _ = app.emit("ui", said);
 }
@@ -152,12 +180,11 @@ pub fn daily(app: &AppHandle) {
 fn look(app: &AppHandle) {
     {
         let mut u = UPDATES.lock().unwrap();
-        if matches!(u.state, State::Looking | State::Downloading { .. } | State::Installing { .. }) {
+        if !u.begin_look() {
             return;
         }
-        u.looked = Some(Instant::now());
+        announce(app, &u.state);
     }
-    set(app, State::Looking);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let checked = match app.updater_builder().timeout(STALL).build() {
@@ -165,34 +192,32 @@ fn look(app: &AppHandle) {
             Err(e) => Err(e),
         };
         let current = app.package_info().version.to_string();
-        let state = match checked {
+        let mut u = UPDATES.lock().unwrap();
+        u.state = match checked {
             Ok(Some(update)) => {
                 let state = State::Available {
                     version: update.version.clone(),
                     notes: update.body.clone().unwrap_or_default(),
                 };
-                UPDATES.lock().unwrap().found = Some(update);
+                u.found = Some(update);
                 state
             }
             // No release names a version yet (the newest has no feed): nothing newer.
             Ok(None) | Err(Error::ReleaseNotFound) => State::Current { version: current },
             Err(e) => State::Failed { why: plain(&e), version: None },
         };
-        set(&app, state);
+        announce(&app, &u.state);
     });
 }
 
 fn install(app: &AppHandle) -> Result<(), String> {
     let update = {
-        let u = UPDATES.lock().unwrap();
-        match (&u.state, &u.found) {
-            (State::Downloading { .. } | State::Installing { .. }, _) => return Ok(()),
-            (_, Some(update)) => update.clone(),
-            (_, None) => return Err("There is no new version to install".into()),
-        }
+        let mut u = UPDATES.lock().unwrap();
+        let Some(update) = u.begin_install()? else { return Ok(()) };
+        announce(app, &u.state);
+        update
     };
     let version = update.version.clone();
-    set(app, State::Downloading { version: version.clone(), percent: None });
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let (mut got, mut said) = (0u64, None);
@@ -250,6 +275,25 @@ fn plain(e: &Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_windows_cannot_install_twice_or_install_an_offer_under_review() {
+        let offer = || Updates {
+            state: State::Available { version: "2.0.1".into(), notes: String::new() },
+            looked: None,
+            found: Some(7),
+        };
+        let mut u = offer();
+        assert!(u.begin_look());
+        assert!(!u.begin_look());
+        assert!(u.begin_install().is_err());
+        u.state = State::Current { version: "2.0.0".into() };
+        assert!(u.begin_install().is_err());
+        let mut u = offer();
+        assert_eq!(u.begin_install().unwrap(), Some(7));
+        assert_eq!(u.begin_install().unwrap(), None);
+        assert!(!u.begin_look());
+    }
 
     #[test]
     fn with_the_switch_off_nothing_asks_github_but_the_persons_own_check() {

@@ -9,6 +9,7 @@ export function useBoardView(project: string) {
     plane = useRef<HTMLDivElement>(null);
   const focusedPlace = useRef<string | undefined>(undefined);
   const camera = useRef({ x: 0, y: 0, z: 1 });
+  const framing = useRef<'opening' | 'all' | 'place' | 'manual'>('opening');
   const detailZoom = useRef<number | undefined>(undefined);
   const draw = (fitted = false) => {
     const { x, y, z } = camera.current;
@@ -47,7 +48,7 @@ export function useBoardView(project: string) {
     const c = camera.current;
     return { x: Math.round((p.x - c.x) / c.z), y: Math.round((p.y - c.y) / c.z) };
   };
-  const stopFollowing = () => { focusedPlace.current = undefined; };
+  const stopFollowing = () => { focusedPlace.current = undefined; framing.current = 'manual'; };
   const zoom = (point: XY, scale: number) => {
     stopFollowing();
     const c = camera.current,
@@ -56,7 +57,8 @@ export function useBoardView(project: string) {
     camera.current = { x: point.x - (point.x - c.x) * ratio, y: point.y - (point.y - c.y) * ratio, z };
     draw();
   };
-  const fit = (key?: string) => {
+  const fit = (key?: string, opening = false) => {
+    framing.current = key ? 'place' : opening ? 'opening' : 'all';
     focusedPlace.current = key;
     if (!port.current || !plane.current) return;
     const nodes = [...plane.current.querySelectorAll<HTMLElement>('[data-board-key]')].filter(
@@ -70,18 +72,27 @@ export function useBoardView(project: string) {
     const w = port.current.clientWidth,
       h = port.current.clientHeight;
     if (!w || !h) return;
-    const z = Math.min(
-      1,
-      Math.max(1, w - 54) / Math.max(1, width),
-      Math.max(1, h - 100) / Math.max(1, height),
-    );
-    camera.current = { z, x: (w - width * z) / 2 - left * z, y: (h - height * z) / 2 - top * z + 5 };
+    // Change 12. Leave the controls clear of the cards. If seeing the whole
+    // board would shrink the type, start at its purpose; F still fits everything.
+    const innerWidth = Math.max(1, w - 32), innerHeight = Math.max(1, h - 96);
+    let z = Math.min(1, innerWidth / width, innerHeight / height);
+    let cx = left + width / 2, cy = top + height / 2;
+    if (opening && z < .88) {
+      const anchor = nodes.find(n => n.dataset.boardKey === 'purpose') ?? nodes[0]!;
+      z = Math.min(1, innerWidth / Math.max(1,anchor.offsetWidth), innerHeight / Math.max(1,anchor.offsetHeight));
+      // Keep neighbouring cards in the remaining room on the far side.
+      cx = Math.max(left + innerWidth / (2*z), Math.min(cx, anchor.offsetLeft + innerWidth / (2*z)));
+      cy = Math.max(top + innerHeight / (2*z), Math.min(cy, anchor.offsetTop + innerHeight / (2*z)));
+      if (width*z < innerWidth) cx = left + width/2;
+      if (height*z < innerHeight) cy = top + height/2;
+    }
+    camera.current = { z, x: w / 2 - cx * z, y: h / 2 - cy * z };
     draw(true);
   };
   useLayoutEffect(() => {
     const el = port.current!;
     const wheel = (e: WheelEvent) => {
-      focusedPlace.current = undefined;
+      stopFollowing();
       e.preventDefault();
       if (e.metaKey || e.ctrlKey)
         zoom(local(e.clientX, e.clientY), camera.current.z * Math.exp(-e.deltaY * 0.009));
@@ -107,17 +118,17 @@ export function useBoardView(project: string) {
     let width = el.clientWidth,
       height = el.clientHeight;
     const resize = new ResizeObserver(() => {
-      if (el.clientWidth !== width || (focusedPlace.current && el.clientHeight !== height)) {
+      if (el.clientWidth !== width || el.clientHeight !== height) {
         width = el.clientWidth;
         height = el.clientHeight;
-        fit(focusedPlace.current);
+        if (framing.current !== 'manual') fit(focusedPlace.current, framing.current === 'opening');
       }
     });
     resize.observe(el);
     el.addEventListener('wheel', wheel, { passive: false });
     const names = ['gesturestart', 'gesturechange', 'gestureend'];
     names.forEach((n) => el.addEventListener(n, gesture, { passive: false }));
-    fit();
+    fit(undefined, true);
     return () => {
       resize.disconnect();
       el.removeEventListener('wheel', wheel);
@@ -126,7 +137,8 @@ export function useBoardView(project: string) {
   }, [project]);
   const resized = (entries: ResizeObserverEntry[]) => {
     const key = focusedPlace.current;
-    if (key && entries.some(e => (e.target as HTMLElement).dataset.boardKey === key)) fit(key);
+    if (framing.current === 'opening') fit(undefined, true);
+    else if (key && entries.some(e => (e.target as HTMLElement).dataset.boardKey === key)) fit(key);
   };
   return { port, plane, camera, draw, local, world, fit, resized, stopFollowing };
 }

@@ -36,7 +36,7 @@ async function main() {
         if(place==='pad') await page.getByLabel('Scratch pad',{exact:true}).waitFor();
         else await page.getByRole('heading',{name:place==='look'?'Look':'Code registry',exact:true}).waitFor();
         if (place==='registry') assert.equal(await page.locator('.registry').count(),0);
-        if (place==='look' && state !== 'full') assert.equal(await page.locator('.project-page button:visible').count(),2);
+        if (place==='look' && state !== 'full') assert.deepEqual(await page.locator('.project-page button:visible').allTextContents(), ['‹ Project']);
         await inventory(page,state+'-'+place);
         await page.context().close();
       }

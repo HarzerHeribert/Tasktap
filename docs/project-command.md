@@ -145,3 +145,17 @@ Show a preview on `look/theme`, or place mood references on `look/mood` when tha
 ## Stage facts
 
 `tasktap project read` prints Vision lines taken, parts tested, parts built, packages building and returns waiting. Each part lists Sketched, Agreed, Tested, Building and Built independently. `read --at <part>` includes those five facts with the part’s pins. In a Tasktap session the read includes live package runs. Outside Tasktap it reads the checked-out plan and the comparison saved when a result was kept.
+
+The project header and sidebar read the same stage facts that `tasktap project read` prints. Vision opens the purpose, Plan opens the board, and Build opens the packages. Following a pointer to a part gives its tab the part’s name. Escape returns from a package to its part and from a part to the board.
+
+### The board and List
+
+The five part facts printed by `tasktap project read` supply the same stage mark on the board, in List and on the part. List sorts by part name, highest reached stage, open questions, package state or last locally observed plan edit. Moving a plan entry dates both the previous and new owning part. A missing observation leaves Changed blank. Home uses the project stage from `plan.stages` and shows usage only for agents that report it.
+
+The package page displays the stored Not handling, Cleared first and Pieces to reuse sections as Left out, Already settled and Reuse. Saving a line updates the same package through `plan.change`. The returned result displays `turned` as Changed from the plan. Review opens the existing registry reconciliation command.
+
+## Board tools
+
+On an open board, a new agent pin lights Note or Picture, and `tasktap project join` lights Connection at the first endpoint. A proposed step lights Flow on its part, a proposed decision lights Decision, and a shown picture lights Picture at its owner. A waiting project question lights Note at the part it asks about. The label names the agent that issued the command. Several commands seen together light one tool at a time. Using or fitting the board clears the remaining lights. Reading the plan or reopening a saved board leaves the tray at rest.
+
+The person's shortcuts are V, N, P, I and C for Select, Note, Pen, Picture and Connection. Keys 1 through 6 choose Flow, States, Look, Decision, Package and Challenge. A plan tool pressed in a part writes to that part. Challenge currently opens the part's challenge status.

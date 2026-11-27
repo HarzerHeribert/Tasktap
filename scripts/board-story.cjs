@@ -33,16 +33,6 @@ async function boardStory(ask, until, part, native, capture, state) {
       shift,
     );
   const click = (sel) => evalPage((sel) => document.querySelector(sel).click(), sel);
-  const choose = async (kind) => {
-    await click('.board-add .surface-chip');
-    await evalPage(
-      (kind) =>
-        [...document.querySelectorAll('.board-add [role=menuitemradio]')]
-          .find((b) => b.textContent === 'Add ' + kind)
-          .click(),
-      kind,
-    );
-  };
   const p = '[data-part="' + part + '"]',
     start = await readBox(p);
   await pointer('pointerdown', start.x, start.y);
@@ -103,7 +93,9 @@ async function boardStory(ask, until, part, native, capture, state) {
   await pause(600);
   await pointer('pointerdown', card.x, card.y);
   await pointer('pointerup', card.x, card.y);
-  await choose('note');
+  await click('[data-tool=note]');
+  await pointer('pointerdown',card.x,card.y);
+  await pointer('pointerup',card.x,card.y);
   await until('!!document.querySelector(".board-writing")', 6, 'Note');
   await evalPage(() => {
     const n = document.querySelector('.board-writing');
@@ -139,7 +131,7 @@ async function boardStory(ask, until, part, native, capture, state) {
     await evalPage(() => document.querySelector('.project-board').dispatchEvent(
       new KeyboardEvent('keydown', {key:'Escape',bubbles:true})));
   } else {
-    await choose('drawing');
+    await click('[data-tool=pen]');
     const gap = await evalPage((part) => {
       const card = document.querySelector(part).getBoundingClientRect();
       const note = document.querySelector('.board-thing.note').getBoundingClientRect();

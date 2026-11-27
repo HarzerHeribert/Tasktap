@@ -191,8 +191,7 @@ function ThoughtsPane() {
     <>
       {!takes ? <Row name={KEY} hint={NO_KEYS}><span class="v">None for this copy</span></Row> : <Row name={KEY} hint={lost ? `${keyName(stored!)} is taken by another app or ${SYSTEM}, so ${capture ? `${keyName(capture)} still opens Tasktap; record a different one.` : `no key opens Tasktap; record a different one, or use ${keyName(USUAL)}.`}`
         : capture === null ? `${keyName(USUAL)} is taken by another app or ${SYSTEM}, so no key opens Tasktap; record a different one.`
-          : mac ? 'Press it in any app and the notch opens with a field for a new task.'
-            : tab?.display === 'off' ? 'Press it in any app and Tasktap’s window comes forward with a field for a new task.' : 'Press it in any app and the tab at the top of the screen opens for a new task.'}>
+          : !mac && tab?.display === 'off' ? 'Press the key to open New task.' : 'Tap the key to open New task. Hold the key in another app to speak.'}>
         {capture !== undefined && <Recorder name={KEY} value={capture} own={!!stored} usual={USUAL} set={setCapture} />}
       </Row>}
       <LoginRow />
@@ -270,7 +269,7 @@ function AppearancePane() {
             onInput={(e) => setPref({ id: 'motion_hue', patch: Number(e.currentTarget.value) })} />
         )}
       </Row>
-      <Row name="Lumen" hint={`Coloured light behind the form and a beam across it.${mac ? ' The light behind the notch takes the same colours.' : ''}`}>
+      <Row name="Lumen" hint="Coloured light behind the form and a beam across it.">
         <Switch on={look.lumen} name="Lumen" set={(on) => setPref({ id: 'motion_lumen', patch: on })} />
       </Row>
       <Row name="Effects" hint={`The light, the chrome and everything that moves by itself. Still keeps the picture and stops the motion; Off draws none of it, which takes the least power and memory. ${CALM}, Full behaves as Still.`}>

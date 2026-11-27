@@ -5,7 +5,7 @@
 .project-page h1{font:var(--f-thought);letter-spacing:var(--ls-thought);margin:var(--sp4) 0}
 .project-page h2,.plan-group>header{font:var(--f-section);color:var(--fg2);margin:0}
 .plan-group+.plan-group{margin-top:var(--sp5)}
-.plan-group>header,.plan-by,.plan-actions,.plan-views,.plan-look{display:flex;align-items:center;gap:var(--sp2)}
+.plan-group>header,.plan-by,.plan-actions,.plan-look{display:flex;align-items:center;gap:var(--sp2)}
 .plan-group>header{margin:0 0 var(--sp2);min-height:var(--ctl-h)}
 .plan-group>header>span,.plan-status,.project-page code{font:var(--f-num);color:var(--fg2)}
 .plan-group>header>.btn{margin-left:auto}
@@ -25,15 +25,12 @@
 .plan-line .purpose{font:var(--f-thought);letter-spacing:var(--ls-thought)}
 .plan-row p,.plan-proposal p{margin:var(--sp1) 0 var(--sp2);white-space:pre-wrap}
 .project-page :is(p,strong,figcaption,code,dd,span){overflow-wrap:anywhere}
-.plan-actions,.plan-views{flex-wrap:wrap;margin:var(--sp2) 0}
+.plan-actions{flex-wrap:wrap;margin:var(--sp2) 0}
 .plan-mark{width:5px;height:14px;border-radius:var(--r1);background:var(--lit-v);transform:rotate(18deg)}
 .tabw .plan-unread{width:6px;height:6px;border-radius:var(--r-round);background:var(--asks)}
 .plan-proposal{border:1px dashed var(--fg3);background:var(--bg);margin:var(--sp2) 0}
 .plan-parts .plan-proposal{margin:0}
 .plan-by{display:flex;gap:var(--sp2);margin:0 0 var(--sp1)}
-.plan-views{border-bottom:1px solid var(--line);gap:0}
-.plan-views button{padding:var(--sp2) var(--sp3);color:var(--fg2)}
-.plan-views [aria-pressed=true]{box-shadow:inset 0 -2px var(--fg);color:var(--fg)}
 .plan-flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));align-items:start;gap:var(--sp3);margin-top:var(--sp4)}
 .plan-flow .plan-row{padding:var(--sp2);background:var(--raised);border-radius:var(--r2)}
 .plan-flow>.plan-add{justify-self:start}
@@ -109,9 +106,6 @@
 .part-heading{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2) var(--sp3);margin-bottom:var(--sp1)}
 .part-heading h1{font:var(--f-question);letter-spacing:var(--ls-question);margin:0}
 .part-back{border-radius:var(--r1);padding:var(--sp1)}
-.part-heading .plan-views{border:0;margin:0 0 0 auto;gap:var(--sp1)}
-.plan-views button{font:var(--f-small);border-radius:var(--r1);padding:var(--sp1) var(--sp2);color:var(--fg3)}
-.plan-views [aria-pressed=true]{background:var(--sel);box-shadow:none}
 .part-purpose .plan-line{padding:0;font:var(--f-small);color:var(--fg2)}
 .part-purpose{margin-bottom:var(--sp4)}
 .plan-flow{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:var(--sp4);align-items:stretch}
@@ -160,7 +154,7 @@
 .result-pane h1{font:var(--f-question);letter-spacing:var(--ls-question)}
 :is(.project-page,.picture-panel,.scratch-pad) button:is(.key,.btn):disabled{display:none}
 .project-page :is(.purpose-entry,.project-draft) button.key:disabled{display:inline-flex}
-@container(max-width:620px){.package-browser{grid-template-columns:1fr;gap:var(--sp3)}.part-heading .plan-views{margin-left:0}}
+@container(max-width:620px){.package-browser{grid-template-columns:1fr;gap:var(--sp3)}}
 @container(max-width:380px){.package-compare:has(.package-picture){grid-template-columns:1fr}}
 
 /* At rest the task field and its choices share one line, even in a split. */
@@ -168,23 +162,21 @@
 .project-composer .capture.raised{width:100%;margin:0}
 .project-composer .capture.raised::before,.project-composer .cap::after{display:none}
 .project-composer .capture.raised .cap{background:none;box-shadow:none;border-radius:0;padding:var(--sp1) 0}
-.project-composer .cap:has(.cap-to){grid-template-columns:minmax(0,1fr) auto;column-gap:var(--sp1)}
-.project-composer .capture.raised .cap:has(.cap-to) textarea{grid-column:1;grid-row:1;font:var(--f-label);letter-spacing:normal;align-self:center;padding:var(--sp2);white-space:pre;overflow:auto;max-height:2.6em}
-.project-composer .cap:has(.cap-to) .cap-row{grid-column:2;grid-row:1}
+.project-composer .capture.raised .cap:has(.task-actions){grid-template-columns:auto minmax(0,1fr) auto;column-gap:var(--sp2)}
+.project-composer .capture.raised .cap textarea{font:var(--f-label);letter-spacing:normal;align-self:center;padding:var(--sp1);max-height:4.8em}
+.project-composer .capture.raised .cap .task-actions{grid-row:1;grid-column:3}
+.project-composer .cap>.cap-agent{max-width:min(49cqw,250px)}
 .project-composer .key:disabled{display:none}
-.project-composer .board-task-chip{font:var(--f-small)}
-@container workspace-composer (max-width:780px){
-  .project-composer .cap-row kbd{display:none}
-  .project-composer .cap-to b{max-width:11ch}
-}
-@container workspace-composer (max-width:600px){
-  .project-composer .cap-row :is(.nm,.cap-to b,.cap-to>.i:last-child,.cap-agent>.i,.capture-action){display:none}
-  .project-composer .capture.raised .cap-row{gap:var(--sp1)}
-  .project-composer .capture.raised :is(.cap-agent,.cap-to,.mic){min-width:0;padding-inline:var(--sp1)}
-  .project-composer .board-task-chip{max-width:12ch}
+.project-composer .board-task-chip{font:var(--f-small);max-width:min(25cqw,150px)}
+@container workspace-composer (max-width:680px){
+  .project-composer .task-actions kbd,.project-composer .task-actions .capture-action{display:none}
+  .project-composer .capture.raised .cap{column-gap:var(--sp1)}
+  .project-composer .capture.raised :is(.cap-agent,.cap-to,.mic){padding-inline:var(--sp1)}
+  .project-composer .task-actions .key{min-width:var(--ctl-h);padding-inline:var(--sp1)}
 }
 @container workspace-composer (max-width:390px){
-  .project-composer .board-task-chip{max-width:6ch}
+  .project-composer .board-task-chip{max-width:22cqw}
+  .project-composer .task-actions .cap-to{max-width:16cqw;min-width:0}
 }
 .part-card{padding:0;gap:0;overflow:hidden}
 .part-link{display:flex;flex-direction:column;align-items:stretch;gap:var(--sp1);padding:var(--sp2) var(--sp3);text-align:left;background:transparent;border:0}
@@ -205,7 +197,6 @@
 
 .face-caption strong,.part-purpose .plan-status{flex:none;white-space:nowrap}
 
-.part-overview{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left}
 
 /* A first entry has the same ink, edge and key material as the filled plan. */
 .project-start{margin:var(--sp3) 0 var(--sp4)}
@@ -243,7 +234,7 @@
 .proposal-entry {display:grid;gap:var(--sp1);width:100%;text-align:left;padding:var(--sp2);background:transparent;border:0;border-radius:var(--r2);color:var(--fg);font:var(--f-text);cursor:pointer}
 .project-draft [data-pointed-entry] > .proposal-entry,.proposal-entry:hover,.proposal-entry:focus-visible {background:var(--hover)}
 .proposal-sentence {white-space:pre-line;color:var(--fg2)}
-.plan-actions:empty,.plan-views:empty {display:none}
+.plan-actions:empty {display:none}
 .project-pointer {display:flex;align-items:center;gap:var(--sp2);padding:var(--sp2) var(--sp3);min-width:0;background:var(--raised);border:0;color:var(--fg);font:var(--f-text);text-align:left;cursor:pointer}
 .project-pointer:hover,.project-pointer:focus-visible {background:var(--hover)}
 .project-pointer span:first-of-type {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
@@ -254,3 +245,61 @@
 /* Craft rule 1. A file path, part or package name can be arbitrarily long. */
 .plan-line>strong,.plan-line>.step-copy,.plan-line>.step-copy>strong,.registry-columns>:is(span,button){min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plan-line>.plan-status{flex:none;white-space:nowrap}
+
+/* “Frames”. The head stays with its pane when a project shares the window. */
+.stage-head{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.stage-head .stage-line{grid-column:1/-1}
+.stage-head h1,.path-heading h1,.empty-home h1{font:600 18px/24px var(--ui)}
+.stage-head h1{padding:var(--sp3) var(--sp5);margin:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.stage-head .stage-line button{padding:var(--sp2) var(--sp5)}
+.project-page.board-page{display:flex;flex-direction:column}
+.project-page.board-page>article{flex:1;min-height:0}
+.part-heading.path-heading{flex-wrap:nowrap;gap:var(--sp3)}
+.path-heading h1{display:flex;align-items:center;gap:var(--sp2);flex:1;min-width:0;white-space:nowrap}
+.path-heading h1 button{min-width:0;min-height:24px;font:inherit;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.path-heading h1 button:not(:last-child){color:var(--fg2)}
+.path-heading h1 span,.path-up{color:var(--fg3)}
+.path-up{display:flex;align-items:center;gap:var(--sp1);min-height:24px;white-space:nowrap}
+@container(max-width:480px){.stage-head .stage-line button{padding-inline:var(--sp2)}.part-heading.path-heading{gap:var(--sp2)}.path-up kbd{display:none}}
+
+.stage-packages .plan-line{border-bottom:1px solid var(--line)}
+.stage-packages .plan-line span{white-space:nowrap;min-width:0;text-overflow:ellipsis;overflow:hidden}
+/* Foundry change 11. The name and brief stay on the page while the person types. */
+.package-editor,.brief-lines{min-width:0}
+.brief-lines .brief-name{display:block;width:100%;min-height:var(--ctl-l);text-align:left;font:var(--f-question);overflow-wrap:anywhere}
+.brief-lines input,.brief-lines textarea{background:transparent;border:0;border-radius:0;box-shadow:none;color:var(--fg);font:inherit}
+.brief-line{display:grid;grid-template-columns:minmax(94px,24%) minmax(0,1fr);align-items:baseline;gap:var(--sp3);border-top:1px solid var(--line);padding-block:var(--sp2)}
+.brief-line>span{font:var(--f-small);color:var(--fg2)}
+.brief-line :is(button,textarea){min-width:0;min-height:var(--ctl-h);width:100%;padding:0;text-align:left;font:var(--f-text);white-space:pre-wrap;overflow-wrap:anywhere}
+.brief-line textarea{field-sizing:content;resize:none}
+.brief-line:focus-within{border-top-color:var(--fg2)}
+.brief-lines :is(input,textarea):focus{outline:0}
+.brief-name:focus{color:var(--fg)}
+.brief-actions{margin-top:var(--sp2)}
+
+.package-browser nav{min-width:0}
+.package-browser.single-package{grid-template-columns:minmax(0,1fr)}
+.package-browser.single-package nav{border:0;padding:0}
+.package-compare>*{min-width:0}
+@container(max-width:620px){.package-browser{grid-template-columns:minmax(0,1fr)}}
+@container(max-width:420px){.part-heading .part-stage>span{display:none}}
+.project-composer .capture.raised .cap:has(.task-actions):not(:has(>.cap-agent)) textarea{grid-column:1/3;grid-row:1}
+/* Foundry rule 1. Leave the mark and the part's keys on the same line at
+   every width. The full part name is available on its heading. */
+.part-heading:has(.part-stage){flex-wrap:nowrap}
+.part-heading:has(.part-stage)>:not(h1){flex:none}
+.part-heading:has(.part-stage) h1{min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Foundry rule 1. A split Result tab measures its own pane. When the two
+   columns become too short to read, the agreed picture follows the brief. */
+.result-pane{container:result/inline-size;min-width:0}
+.result-pane>header h1{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.result-pane>header .seg{flex:none;display:inline-flex}
+@container result (max-width:520px){
+  .result-pane>header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp2);align-items:center}
+  .result-pane>header h1{grid-column:1/-1}
+  .result-pane>header .seg{justify-self:start}
+  .result-pane .package-compare:has(.package-picture){grid-template-columns:minmax(0,1fr)}
+}
+@container result (max-width:300px){
+  .result-pane>header .diff{display:none}
+}

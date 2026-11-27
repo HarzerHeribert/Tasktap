@@ -12,10 +12,16 @@ async function visit(browser, url, screen, state) {
   const { records, ids, fixtureCall, id, project, result } = fixture(state, screen);
   const view = {
     part: 'part/timer',
+    challenge: 'part/timer',
+    'project-details': 'details',
     package: 'package/timer',
+    'package-edit': state === 'empty' ? 'part/timer' : 'package/timer',
+    'package-return': state === 'empty' ? 'part/timer' : 'package/timer',
     picture: 'picture/timer.svg',
     look: 'look',
     registry: 'registry',
+    build: 'build',
+    vision: 'vision',
   }[screen];
   const query = projectViews.includes(screen)
     ? '?project=' +
@@ -25,6 +31,8 @@ async function visit(browser, url, screen, state) {
       (view ? '&focus=review:' + id + '/' + view : '')
     : '';
   const notch = screen.startsWith('notch');
+  if (notch && state === 'longest')
+    records.prefs.push({id:'speech_by',value:{server:'https://service.test',model:'fixture'},rev:2});
   const page = await open(browser, {
     label: notch ? 'notch' : 'workspace',
     records,
@@ -55,15 +63,23 @@ async function visit(browser, url, screen, state) {
           collapsed: false,
         }),
       );
-      const act = { 'notch-home': 'hover-enter', 'notch-capture': 'capture', 'notch-answer': 'answer' }[screen];
-      if (act) await page.evaluate((a) => __fake.emit({ do: a }), act);
-      else await page.keyboard.press('Escape');
-      await page.waitForTimeout(360);
+      if (state === 'longest') {
+        await page.evaluate(() => { __speech.talk.source = 'tone'; __fake.emit({do:'capture-down'}); });
+        await page.locator('.notch-voice').waitFor();
+      }
+      await page.waitForTimeout(100);
     } else if (!query) {
       await page.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
       if (screen === 'home' || screen === 'earlier') await page.evaluate((s) => __ws.show(s), screen);
-      else if (screen === 'terminal' || screen === 'preview') {
+      else if (screen === 'terminal' || screen === 'preview' || screen === 'find') {
         await page.evaluate((id) => __ws.show(id), id);
+        if (screen === 'find') {
+          await page.evaluate(id => __ws.focusSession(id), ids.id);
+          await page.locator('.xterm:visible').first().waitFor();
+          await page.evaluate(id => __ws.open({kind:'find',id}), ids.id);
+          if (state !== 'empty') await page.getByRole('textbox',{name:'Find',exact:true})
+            .fill(state === 'failing' ? 'Missing cue' : state === 'longest' ? 'Rehearsal cue sheet for the first violins' : 'timer');
+        }
         if (screen === 'preview') {
           const target = project.folder + '/cues.md';
           await page.evaluate(
@@ -114,7 +130,7 @@ async function visit(browser, url, screen, state) {
             { target, id, terminal: ids.id, state },
           );
         }
-      } else if (screen === 'result') await page.evaluate((t) => __ws.open({ kind: 'review', thought: t }), result.id);
+      } else if (screen === 'result') await page.evaluate((t) => __ws.open({ kind: 'review', thought: t, report:true }), result.id);
       else if (screen.startsWith('welcome-')) {
         await page.evaluate(() => __ws.open({ kind: 'settings', at: 'about' }));
         await page.getByRole('button', { name: 'Show again' }).click();
@@ -122,12 +138,15 @@ async function visit(browser, url, screen, state) {
           if (screen === 'welcome-' + step) break;
           await page.locator('.wc-skip').click();
         }
+      } else if (screen === 'agent-menu') {
+        await page.evaluate(() => __ws.open({kind:'capture'}));
+        if (state !== 'empty') await page.locator('.cap>.cap-agent').click();
       } else {
         const sheet = screen.startsWith('settings-')
           ? { kind: 'settings', at: screen.substring(9) }
           : {
               ...ids,
-              kind: screen === 'create-folder' ? 'open-workspace' : screen,
+              kind: screen,
               id: screen === 'session' ? ids.session : ids.id,
               runs: { state: 'known', what: state === 'empty' ? [] : ['Shell'], session: state !== 'empty' },
               busy: [],
@@ -135,13 +154,26 @@ async function visit(browser, url, screen, state) {
             };
         await page.evaluate((s) => __ws.open(s), sheet);
         await page.locator('.sheet').waitFor();
-        if (screen === 'create-folder') await page.getByRole('button', { name: /create a folder/i }).click();
+      }
+    } else if (screen === 'list' && state !== 'empty') {
+      await page.getByRole('button',{name:'List',exact:true}).click();
+      await page.locator('.part-list').waitFor();
+    } else if (screen === 'package-edit') {
+      if (state === 'empty') {
+        await page.getByRole('toolbar',{name:'Part tools'}).getByRole('button',{name:'Package',exact:true}).click();
+      } else {
+        await page.getByRole('button',{name:'Edit Outcome',exact:true}).click();
+      }
+      await page.locator('.package-editor').waitFor();
+      if (state === 'failing') {
+        await page.getByRole('button',{name:'Save',exact:true}).click();
+        await page.getByText(/The package changed before/).waitFor();
       }
     } else if (screen === 'editor' && state !== 'failing') {
       await page.locator('[data-element="purpose"] .board-card').click();
       await page.getByRole('button', { name: 'Change', exact: true }).click();
     }
-    if (state === 'failing' && ['capture', 'notch-capture'].includes(screen)) {
+    if (state === 'failing' && screen === 'capture') {
       const input = page.locator('#capture-input');
       await input.fill('Update the rehearsal timer');
       await input.press('Enter');
@@ -151,6 +183,12 @@ async function visit(browser, url, screen, state) {
     if (screen === 'home') await page.locator('.dashboard').waitFor();
     if (screen === 'registry') await page.getByRole('heading', { name: 'Code registry' }).waitFor();
     if (screen === 'preview') await page.locator('[data-preview="cue-preview"]').first().waitFor();
+    if (screen === 'package-return' && !['empty','failing'].includes(state)) await page.getByRole('region',{name:'Package result'}).waitFor();
+    if (screen === 'challenge') {
+      await page.getByRole('toolbar', {name:'Part tools'}).getByRole('button',{name:'Challenge'}).click();
+      await page.getByRole('status').filter({hasText:'No agent has challenged this part.'}).waitFor();
+    }
+    if (screen === 'project-details') await page.getByRole('heading',{name:'Project details'}).waitFor();
     if (screen === 'pad') await page.locator('.scratch-pad').waitFor();
     await page.evaluate(() => document.fonts.ready);
     return page;
@@ -205,23 +243,6 @@ async function matrix({ dist, out, selected = screens, variants = states, sizes 
                     }),
                     'Voice failure must fit its page',
                   );
-                }
-                if (width === 360 && state === 'failing' && screen === 'notch-capture') {
-                  assert(
-                    await page.locator('.cap-agent').evaluate((e) => {
-                      const edge = e.getBoundingClientRect().right;
-                      return [...e.children].every((child) => child.getBoundingClientRect().right <= edge + 1);
-                    }),
-                    'The agent mark must fit before the Draw key',
-                  );
-                  const status = page.locator('.cap-agent .fix');
-                  if (await status.isVisible())
-                    assert(
-                      await status.evaluate(
-                        (e) => e.getBoundingClientRect().right <= e.parentElement.getBoundingClientRect().right,
-                      ),
-                      'Signed-out status must fit its agent key',
-                    );
                 }
                 if (inspect) await inspect(page, { screen, state, width });
                 if (out) {

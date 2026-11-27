@@ -151,7 +151,8 @@
   border-radius: 0;
   background: transparent;
   color: var(--fg);
-  padding: var(--sp2) var(--sp1);
+  padding: 0 var(--sp1);
+  height: var(--ctl-h);
   font: var(--f-label);
 }
 .inking .board-wires [data-edge],

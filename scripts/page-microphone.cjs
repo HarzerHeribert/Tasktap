@@ -79,4 +79,14 @@ const askedForVoice = (asked) => asked.length === 1 && !asked[0]?.video && asked
  *  or what `wavSamples` read. */
 const microphone = (target, sound) => target.addInitScript(standIn, sound);
 
-module.exports = { microphone, wavSamples, askedForVoice };
+// “The 23 changes”. The workspace Composer lives under New task. Wait for
+// the key to settle before measuring a pointer press at its centre.
+async function talkKeyCentre(page) {
+  const talk = page.getByRole('button', { name: 'Talk', exact: true });
+  if (!(await talk.isVisible())) await page.locator('.bar .newt').click();
+  await talk.scrollIntoViewIfNeeded();
+  const box = await talk.boundingBox();
+  return [box.x + box.width / 2, box.y + box.height / 2];
+}
+
+module.exports = { microphone, wavSamples, askedForVoice, talkKeyCentre };

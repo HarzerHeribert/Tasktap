@@ -11,9 +11,10 @@ const settings = sheetStates({})
 const sheets = sheetStates({})
   .filter((s) => !s.at)
   .map((s) => s.kind);
-const projectViews = ['board', 'part', 'package', 'look', 'registry', 'picture', 'pad', 'draft', 'editor'];
+const projectViews = ['board', 'list', 'part', 'challenge', 'project-details', 'package', 'package-edit', 'package-return', 'look', 'registry', 'picture', 'pad', 'draft', 'editor', 'vision', 'build'];
 const screens = [
   'home',
+  'agent-menu',
   'earlier',
   'terminal',
   'result',
@@ -21,12 +22,9 @@ const screens = [
   ...projectViews,
   ...settings.map((s) => 'settings-' + s),
   ...sheets,
-  'create-folder',
+  'find',
   ...['projects', 'agents', 'voice'].map((s) => 'welcome-' + s),
   'notch',
-  'notch-home',
-  'notch-answer',
-  'notch-capture',
 ];
 const comparison = [
   'home',
@@ -100,7 +98,7 @@ function fixture(state, screen) {
   }
   if (screen === 'preview' && empty) records.terminals = [terminal];
   if (failing) {
-    records.faults = { 'home.numbers': 'The project totals could not be read.' };
+    records.faults = { 'home.numbers': 'The agent usage could not be read.' };
     if (screen === 'result') records.faults['thought.changes'] = 'The package changes could not be read.';
     if (screen === 'settings-models') records.faults['settings.models'] = 'The local model settings could not be read.';
     if (screen === 'settings-behaviour')
@@ -121,9 +119,10 @@ function fixture(state, screen) {
     };
     records.screens[terminal.id] = 'The rehearsal command failed.\r\nThe cue sheet could not be read.';
   }
-  if (['notch-home', 'notch-capture'].includes(screen)) {
-    records.questions = [];
-    records.glance = { ...records.glance, needs_you: 0, question: null };
+  if (screen === 'find') {
+    records.terminals = [terminal];
+    records.screens[terminal.id] = (empty ? '' : Array.from({ length: many ? 8 : 1 }, (_, i) =>
+      'Cue ' + (i+1) + '  Check rehearsal timer').join('\r\n'));
   }
   if (many && screen === 'home') {
     for (let i = 1; i < 200; i++)
@@ -134,6 +133,14 @@ function fixture(state, screen) {
         folder: '/fixture/rehearsals/' + i,
       });
   }
+  if (screen === 'home' && !empty) {
+    if (!one) records.homeNeeds = {[id]:[{key:'timer-face',title:'The returned timer drawing',kind:'picture',agent:'codex',question:null}]};
+    records.homeNumbers = sample('home.numbers');
+    if (!one) records.homeNumbers.usage.push({agent:'claude',plan:'5-hour window',resets:null,used:41,limit:null,unit:'percent'});
+    if (longest) records.homeNumbers.usage[0].plan = long;
+  }
+  if (screen === 'agent-menu')
+    records.prefs.push({id:'agent_weights',value:[{agent:'claude',weight:'light',model:'haiku',effort:'low'}],rev:1});
   const body = {
     kind: 'package',
     part: 'part/timer',
@@ -155,6 +162,10 @@ function fixture(state, screen) {
     'Read the remaining time from the stage.',
     body,
   );
+  if (!empty) {
+    body.package.not_handling = [longest ? long : 'Changing the order of cues.'];
+    if (!one) Object.assign(body.package,{cleared_first:['The conductor starts the timer.'],pieces_to_reuse:['The existing cue clock.']});
+  }
   const items = [purpose, part];
   if (!empty || screen === 'package') items.push(pkg);
   if (!empty) {
@@ -170,7 +181,7 @@ function fixture(state, screen) {
         ),
       );
   }
-  if (!empty && screen === 'look') {
+  if (!empty && (screen === 'look' || screen === 'project-details')) {
     items.push(
       element('look/digits', 'Type', 'Keep the timer legible from the stage.', {
         kind: 'look',
@@ -195,8 +206,13 @@ function fixture(state, screen) {
       );
     items.push(element('part/list', 'Cue sheet', 'Keep the cues in performance order.', { kind: 'part' }));
   }
+  if (screen === 'list' && !empty && !one) {
+    items.push(element('open/stop','Stopped early','How does a stopped cue appear?',{kind:'question',at:part.element.key,answers:[]}));
+    for (let i = 2; i < (many ? 200 : 5); i++)
+      items.push(element('part/cue-' + i, 'Cue ' + i, 'Keep the stage cue visible.', {kind:'part'}));
+  }
   let plan = { project_id: id, rev: 1, items, board: [], proposals: [], next: null };
-  if ((empty && screen === 'board') || screen === 'draft') plan.items = [];
+  if ((empty && ['board','list','build','vision'].includes(screen)) || screen === 'draft') plan.items = [];
   if (screen === 'draft' && !empty)
     plan.proposals = items.slice(0, one ? 1 : 4).map(({ element }, i) => ({
       id: 'draft-' + i,
@@ -218,6 +234,25 @@ function fixture(state, screen) {
       : { kind: 'svg', text: svg },
   };
   const fixtureCall = (name, args) => {
+    if (name === 'plan.stages') {
+      if (failing && screen === 'list') throw Error('The part stages could not be read.');
+      if (screen === 'home' && args.project_id !== id) {
+        const build = args.project_id === records.projects[1]?.id;
+        return {parts:{},current:build ? 'build' : 'vision',vision_lines_taken:2,
+          total_parts:build ? 6 : 0,tested_parts:0,built_parts:build ? 4 : 0,building_packages:build ? 1 : 0,returned_packages:0,next:null};
+      }
+      const parts = Object.fromEntries(plan.items.filter(i => i.element.body.kind === 'part').map(({element:e},i) =>
+        [e.key, {sketched:true,agreed:i<2,tested:false,building:i===0 && !one && !empty,built:false,changed:i<2 ? now-(1-i)*86400000 : null}]));
+      return {parts,current:Object.keys(parts).length ? 'plan' : 'vision', vision_lines_taken:1,
+        total_parts:Object.keys(parts).length,tested_parts:0,built_parts:0,building_packages:0,returned_packages:0,next:null};
+    }
+    if (name === 'package.result') {
+      if (failing) throw Error('The returned brief could not be read.');
+      const report = sample('package.result');
+      return {...report,agreed:picture,built:[longest ? long : 'The timer shows the remaining time.'],
+        learned:one ? [] : ['The stage clock supplies the time.'],turned:one ? [] : [{text:'The digits stay fixed in width.',undo:null}],
+        waits:[],package:pkg.element.key,project_id:id,thought_id:result.id};
+    }
     if (name === 'plan.read') {
       if (failing && ['board', 'editor', 'draft'].includes(screen)) throw Error('The project plan could not be read.');
       return args.since == null ? plan : new Promise(() => {});
@@ -263,9 +298,12 @@ function fixture(state, screen) {
       reg.no_part_yet = reg.entries.filter((e) => e.ownership.kind === 'no_part_yet').length;
       return reg;
     }
+    if (name === 'plan.change' && screen === 'package-edit' && failing) throw Error('The package changed before it could be saved.');
     if (name === 'package.activity') {
       if (failing && screen === 'package') throw Error('The package activity could not be read.');
-      return { runs: [], checks: [], messages: [], choose_reviewer: false };
+      const runs = ['package-return','result'].includes(screen) && !empty ? [{package:pkg.element.key,thought:result.id,result:sample('package.result').id,
+        picture_path:project.folder+'/timer.svg',state:'returned'}] : [];
+      return { runs, checks: [], messages: [], choose_reviewer: false };
     }
     return null;
   };

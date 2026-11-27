@@ -1,3 +1,4 @@
+part/tea-picker — Sketched true, Agreed true, Tested false, Building false, Built false
 part/tea-picker — Choose a tea to brew.
 Tea picker refers to Tea list: reads
 Tea picker leads to Steep timer: starts

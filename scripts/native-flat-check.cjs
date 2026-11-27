@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { launch, root, sleep } = require('./app-driver.cjs');
+const { launch, DEBUG, sleep } = require('./app-driver.cjs');
 const { inspect, sheetStates } = require('./flat-check.cjs');
 const { boardStory } = require('./board-story.cjs');
 
@@ -11,7 +11,7 @@ async function main() {
   const out = path.resolve(process.argv[2]);
   fs.mkdirSync(out, { recursive: true });
   const app = await launch({
-    exe: path.join(root, 'host/target/debug/bundle/macos/Tasktap Review.app/Contents/MacOS/tasktap-app'),
+    exe: DEBUG,
     fixture: true,
     width: 1200,
     height: 760,
@@ -42,9 +42,7 @@ async function main() {
     await until('!!window.__ws && __ws.ui.ready');
     await rpc('agents.detect', { agents: ['fixture'], unchecked: false });
     await shot('home-first');
-    await click('.home-first');
-    await until('!!document.querySelector(".sh-f .key")');
-    await click('.sh-f .key');
+    await click('.empty-home .key');
     await until('!!document.querySelector(".purpose-entry textarea")');
     const id = await ask('__ws.ui.view'),
       part = 'part/tea-picker';
@@ -101,17 +99,16 @@ async function main() {
         edit: { kind: 'write', after: null, element: { key, body, name, text: name + '.', pictures: [] } },
       });
     await ask('document.querySelector("[data-part]").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))');
-    await until('!!document.querySelector(".plan-views button")');
+    await until('!!document.querySelector(".part-section")');
     await shot('part-with-pins');
-    for (const view of ['Flow', 'States', 'Looks', 'Decisions', 'Packages']) {
-      await button(view);
+    for (const view of ['Flow', 'States', 'Look', 'Decision', 'Package']) {
+      await ask('document.querySelector(\'.part-section[aria-label="' + view + '"]\').scrollIntoView()');
       await shot('part-' + view.toLowerCase());
     }
-    await click('.package-browser nav button');
+    await click('.part-package');
     await shot('package-expanded');
-    await click('.package-detail [data-element] button');
-    await button('Change');
-    await until('!!document.querySelector(".plan-editor textarea")');
+    await click('[aria-label="Edit Outcome"]');
+    await until('!!document.querySelector(".package-editor textarea")');
     await shot('package-editor');
     await button('Cancel');
     await review('look');
@@ -133,12 +130,6 @@ async function main() {
       );
       await until('!!document.querySelector(".sheet")');
       await shot(sheet.kind === 'settings' ? 'settings-' + sheet.at : 'sheet-' + sheet.kind);
-      if (sheet.kind === 'open-workspace') {
-        await ask(
-          '[...document.querySelectorAll(".sheet button")].find(b=>b.textContent.includes("Create a folder")).click()',
-        );
-        await shot('sheet-create-folder');
-      }
       await ask('__ws.dismiss()');
     }
     await ask("__ws.open({kind:'settings',at:'about'})");

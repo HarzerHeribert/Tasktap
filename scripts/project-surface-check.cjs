@@ -126,12 +126,17 @@ async function main() {
     const resting = await planPage(idle);
     await resting.locator(`[data-workspace="${id}"] .name`).click();
     await resting.locator('[data-part="part/core"]').waitFor();
+    const facts = await core.rpc('plan.stages', {project_id:id});
+    const line = resting.getByRole('navigation', {name:'Project stages'});
+    await line.getByText(facts.vision_lines_taken + ' of 4 lines taken').waitFor();
+    await line.getByText(facts.tested_parts + ' of ' + facts.total_parts + (facts.total_parts === 1 ? ' part tested' : ' parts tested')).waitFor();
+    await line.getByText(facts.building_packages + ' building, ' + facts.returned_packages + ' returned').waitFor();
     assert.equal(await resting.locator('.tab').count(), 1);
     assert.equal(await resting.locator('.xterm').count(), 0);
     await resting.locator('.bar').getByRole('button', {name:'Draw',exact:true}).click();
     await resting.getByLabel('Scratch pad').waitFor();
     await resting.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
-    assert.equal((await resting.locator('.project-composer #dest-chip').innerText()).trim(), 'Tea card');
+    assert.equal(await resting.locator('.project-composer #dest-chip').count(), 0);
     assert.equal(await resting.locator('[data-board-key]').count(), 8);
     const page = await openPage();
     const output = process.argv.indexOf('--pictures');
@@ -175,9 +180,11 @@ async function main() {
     await picture('project', resting);
     await resting.context().close();
     await page.locator('[data-part="part/core"]').dblclick();
-    await button('Packages').click();
+    await page.locator('.part-package').first().click();
     await page.getByText(/Four workers can start the first wave/).first().waitFor();
-    await button('‹ Project').click();
+    await page.keyboard.press('Escape');
+    await page.getByRole('heading',{name:'Project path'}).getByRole('button',{name:'Core'}).waitFor();
+    await page.keyboard.press('Escape');
     await page.locator('[data-part="part/project-surface"]').dblclick();
     const proposal = page.locator('.plan-proposal');
     assert.equal(await proposal.evaluate((el) => getComputedStyle(el).borderTopStyle), 'dashed');
@@ -201,8 +208,8 @@ async function main() {
     await proposal.waitFor({ state: 'detached' });
     await page.locator('[data-element="flow/project-surface/agree"]').getByText('Agreed', { exact: true }).waitFor();
     await page.locator('.face-caption').first().waitFor();
-    for (const tab of await page.locator('.plan-views button').all()) await tab.click();
-    await button('‹ Project').click();
+    await page.getByRole('heading', {name:'Flow', exact:true}).waitFor();
+    await page.keyboard.press('Escape');
     await page.locator('[data-element="purpose"] .board-card').click();
     await button('Change').click();
     await page.getByLabel('Sentence', { exact: true }).fill('A plan edited in the Project tab.');
@@ -227,16 +234,16 @@ async function main() {
     assert.ok(fs.readFileSync(purposeFile, 'utf8').includes('A newer sentence from another editor.'));
     await page.locator('.plan-proposal .proposal-entry').press('Enter');
     await button('Leave').click();
-    await button('‹ Project').click();
+    await page.keyboard.press('Escape');
     for (const [power, label, action] of [['Point','Question or mark','Pin'], ['Decide','Decision','Save']]) {
       await page.locator('[data-element="purpose"] .board-card').click();
       await button(power).click();
-      await page.getByLabel(label, { exact: true }).fill(power + ' from the page.');
+      await page.getByRole('textbox',{ name:label, exact:true }).fill(power + ' from the page.');
       await button(action).click();
       await page.locator('[data-element="purpose"] .board-card').click();
       await button('Project details').click();
       await page.getByText(power + ' from the page.', { exact: true }).first().waitFor();
-      await button('‹ Project').click();
+      await page.keyboard.press('Escape');
     }
 
     // Drag Project onto its terminal. An external file write must reach the
@@ -282,13 +289,13 @@ async function main() {
     await core.rpc('own_model.set', { address: live ?? 'http://127.0.0.1:' + provider.address().port + '/v1',
       model: process.env.TASKTAP_TEST_MODEL ?? 'fixture', key: null });
     for (const create of [false,true]) {
-      await button('New project').click();
       if (create) {
-        await page.getByRole('button', { name: /Create a folder/ }).click();
-        await page.getByLabel('Folder name').fill('Fresh');
-        await button('Choose a place…').click();
-        await button('Create project').click();
-      } else await page.getByRole('button', { name: /Open a folder/ }).click();
+        const fresh = path.join(temp, 'Fresh');
+        fs.mkdirSync(fresh);
+        await page.evaluate(p => { __fake.records.pick = p; }, fresh);
+      }
+      await button('New project').click();
+      assert.equal(await page.getByRole('dialog', {name:'New project'}).count(), 0);
       await page.waitForFunction(name => __ws.records.projects.get(__ws.ui.view)?.name === name, create ? 'Fresh' : 'Folder');
       if (create) await page.getByLabel('What is this project for?').waitFor();
       assert.equal(await page.locator('.xterm').count(), 0);
@@ -323,8 +330,6 @@ async function nativeWindows() {
     const ask = (expr) => app.ask('workspace', expr);
     const until = async (expr) => assert.ok(await app.until('workspace', expr, 'true'), expr);
     await ask(`(__ws.command('open-workspace'), true)`);
-    await until(`!!document.querySelector('.sheet .sh-f .key')`);
-    app.send('click workspace .sheet .sh-f .key');
     await until(`!!document.querySelector('.tab[data-id="project"]')`);
     const project = await ask('__ws.ui.view');
     assert.equal(await ask('__ws.records.projects.get(__ws.ui.view).folder'), fs.realpathSync(app.project));
@@ -357,7 +362,7 @@ async function nativeWindows() {
     await press("document.querySelector('.plan-editor')", 'Save');
     assert.ok(await app.until(label, `(${proposed})?.querySelector('.proposal-sentence')?.textContent`, 'Delivery ships the reviewed result.'));
     await press(proposed, 'Take');
-    await press("document.querySelector('.project-page')", '‹ Project');
+    await app.ask(label, `[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '‹ Project')?.click()`);
     assert.ok(await app.until(label, `!!document.querySelector('[data-part="part/delivery"]')`, 'true'));
     assert.match(fs.readFileSync(path.join(folder, 'parts.md'), 'utf8'), /Delivery ships the reviewed result/);
     app.send('eval ' + label + ' __ws.call("host.window",{do:"close"})');
@@ -367,15 +372,8 @@ async function nativeWindows() {
     await ask(`document.querySelector('[data-part="part/delivery"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
     await until(`document.querySelector('[data-element="part/delivery"]')?.textContent.includes('Agreed')`);
     await ask(`(__ws.command('open-workspace'), true)`);
-    await until(`!!document.querySelector('.sheet .sh-f .act')`);
-    await ask(`([...document.querySelectorAll('.sheet button')].find(b => b.textContent.includes('Create a folder')).click(), true)`);
-    await until(`!!document.querySelector('[aria-label="Folder name"]')`);
-    await ask(`(() => { const field = document.querySelector('[aria-label="Folder name"]'); field.value = 'Fresh'; field.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.sheet button.line').click(); return true; })()`);
-    await until(`document.querySelector('.sheet button.line')?.textContent.includes('Tea card')`);
-    app.send('click workspace .sheet .sh-f .key');
-    await until(`__ws.records.projects.get(__ws.ui.view)?.name === 'Fresh' && !!document.querySelector('.tab[data-id="project"]')`);
-    assert.ok(fs.statSync(path.join(app.project, 'Fresh')).isDirectory());
-    console.log('Native host passed: opened folder, switched to the last terminal from the detached Project window, folded it back with terminal focus, took a reworded terminal proposal and reopened its agreement, created folder opened on Project.');
+    await until(`!document.querySelector('[role=dialog]') && __ws.records.projects.get(__ws.ui.view)?.name === 'Tea card'`);
+    console.log('Native host passed: opened folder, switched to the last terminal from the detached Project window, folded it back with terminal focus, took a reworded terminal proposal and reopened its agreement, direct picker returned to the project.');
   } finally { await app.quit(); }
 }
 module.exports = { planService };

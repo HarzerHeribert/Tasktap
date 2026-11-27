@@ -436,6 +436,28 @@ fn pressed(app: &AppHandle, key: presence::Key) {
     }
 }
 
+// Change 15. Keep both edges of a background capture gesture on the same
+// page, even if focus changes before release. A tap opens New task there.
+static CAPTURE_AT_NOTCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn shortcut_event(app: &AppHandle, key: &Shortcut, state: ShortcutState) {
+    use std::sync::atomic::Ordering;
+    if keys::CAPTURE.lock().unwrap().as_ref().and_then(keys::system).as_ref() == Some(key) {
+        if state == ShortcutState::Released && CAPTURE_AT_NOTCH.swap(false, Ordering::SeqCst) {
+            notch::tell(app, json!({"do":"capture-up"}));
+            return;
+        }
+        if state == ShortcutState::Pressed && !presence::front() && notch::NOTCH.lock().unwrap().panel != 0 {
+            CAPTURE_AT_NOTCH.store(true, Ordering::SeqCst);
+            notch::tell(app, json!({"do":"capture-down"}));
+            return;
+        }
+    }
+    if state == ShortcutState::Pressed {
+        shortcut(app, key);
+    }
+}
+
 fn shortcut(app: &AppHandle, shortcut: &Shortcut) {
     let capture_key = keys::CAPTURE.lock().unwrap().as_ref().and_then(keys::system);
     if capture_key.as_ref() == Some(shortcut) {
@@ -728,11 +750,7 @@ fn main() {
     let app = builder
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, s, event| {
-                    if event.state == ShortcutState::Pressed {
-                        shortcut(app, s)
-                    }
-                })
+                .with_handler(|app, s, event| shortcut_event(app, s, event.state))
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![

@@ -7,7 +7,7 @@ import { CallError } from './client.ts';
 import { call, core, fail, openQuestions, projects, records, redraw, serves, unheard } from './page.ts';
 
 const plans = new Map<string, { rev: number; rows: HomePlanNeed[] }>();
-export const homeFigures = { value: undefined as HomeNumbers | undefined };
+export const homeFigures = { value: undefined as HomeNumbers | undefined, error: '', retry: () => {} };
 export function questionProject(q: Question) {
   return records.sessions.get(q.session_id ?? '')?.project_id ?? records.thoughts.get(q.thought_id ?? '')?.project_id
     ?? [...plans].find(([, p]) => p.rows.some(n => n.question === q.id))?.[0];
@@ -76,13 +76,15 @@ export function useHomeData(on = true) {
     if (!numbersReady) return;
     let cancelled = false;
     let timer: number | undefined;
+    homeFigures.retry = () => setReset(v => v + 1);
     void call('home.numbers', {}).then(n => {
       if (cancelled || !n) return;
       homeFigures.value = n;
+      homeFigures.error = '';
       const ends = n.usage.flatMap(u => u.resets === null ? [] : [u.resets]).filter(t => t > Date.now());
       if (ends.length) timer = window.setTimeout(() => setReset(v => v + 1), Math.min(2_147_483_647, Math.min(...ends) - Date.now() + 1));
       redraw();
-    }, e => { if (!cancelled) fail(e); });
+    }, e => { if (!cancelled) { homeFigures.error = e instanceof Error ? e.message : String(e); redraw(); } });
     return () => { cancelled = true; clearTimeout(timer); };
   }, [numbersReady, changes, reset, projectRevision]);
 }

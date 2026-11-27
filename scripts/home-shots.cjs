@@ -62,14 +62,8 @@ async function main() {
     assert.equal(await home.locator('.home-usage > div').count(), 2);
     assert.match(await home.locator('.home-usage').innerText(), /0 \/ 100%/);
     assert.match(await home.locator('.home-usage').innerText(), /143 tokens/);
-    assert.equal(await home.getByRole('button', {name:/Agents waiting on you/}).locator('strong').textContent(), '2');
-    assert.equal(await home.getByText('Matched their picture').locator('..').locator('strong').textContent(), '1');
-    const totals = home.getByRole('region', {name:'Numbers'});
-    for (const name of ['Results kept', 'Results discarded'])
-      assert.deepEqual(await totals.getByRole('button', {name:new RegExp(name)}).locator('strong').allTextContents(), ['1']);
-    const kept = await totals.getByRole('button', {name:/Results kept/}).boundingBox();
-    const discarded = await totals.getByRole('button', {name:/Results discarded/}).boundingBox();
-    assert.ok(kept.height < 70 && kept.y === discarded.y, 'both result counts have compact cells on one row');
+    assert.equal(await home.getByRole('region', {name:'Numbers'}).count(), 0);
+    assert.equal(await home.getByText('Matched their picture').count(), 0);
     await page.locator('.bar .newt').click();
     assert.match(await page.locator('.sheet .cap-to').innerText(), new RegExp(second.name));
     // A project visited in another window changes the default while Home stays mounted.
@@ -80,8 +74,8 @@ async function main() {
     await page.keyboard.press('Escape');
     await other.close();
     await shot(page, 'home');
-    await home.getByRole('region', {name:'Numbers'}).scrollIntoViewIfNeeded();
-    await shot(page, 'home-numbers');
+    await home.getByRole('region', {name:'Usage'}).scrollIntoViewIfNeeded();
+    await shot(page, 'home-usage');
     await home.getByText(picture, {exact:true}).click();
     await page.locator('[data-proposal="' + proposal.id + '"]').getByRole('button', {name:'Agree on this picture'}).waitFor();
     await page.locator('.row.home').click();
@@ -125,18 +119,14 @@ async function main() {
     await notch.evaluate(() => {
       window.__fake.emit({do:'geometry', width:185, height:32, cutout:true, compact:false, surfaceWidth:432,
         surfaceOffset:0, span:560, pixel:1, corner:10, offset:0, available:700, collapsed:false});
-      window.__fake.emit({do:'answer'});
     });
-    await notch.getByRole('button', {name:'Needs you (' + expected + ')'}).click();
-    const rows = notch.locator('.notch-needs');
-    await rows.getByText(picture, {exact:true}).waitFor();
-    for (const q of qs) assert.ok((await rows.innerText()).includes(q.prompt));
-    assert.ok((await rows.innerText()).includes(question.name));
-    assert.equal(await rows.locator('button').count() + await notch.locator('[data-result]').count(), expected);
+    const count = notch.getByRole('button', {name:'Open next item, ' + expected + ' waiting'});
+    await count.waitFor();
     await shot(notch, 'notch-needs');
-    await notch.waitForFunction(() => window.__fake.calls.includes('thought.read') || !!document.querySelector('[data-result] .status'));
-    await rows.getByText(picture, {exact:true}).click();
-    await notch.waitForFunction(at => window.__fake.shown?.at === at, 'review:' + first.id + '/' + proposal.id);
+    await count.click();
+    await notch.waitForFunction(() => __fake.shown?.at.startsWith('question:'));
+    const shown = await notch.evaluate(() => __fake.shown.at);
+    assert.ok(qs.some(q => 'question:' + q.id === shown));
     assert.deepEqual(notch.errors, []);
     console.log(engine + ' passed Home and notch needs, plan review links, usage, saved thoughts and the last project.');
   } finally {

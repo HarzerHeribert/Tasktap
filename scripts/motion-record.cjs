@@ -12,7 +12,7 @@ async function run() {
     server = await serve(path.resolve(__dirname, '../ui/dist')),
     browser = await chromium.launch();
   try {
-    const windowMotions = ['sidebar', 'arrive', 'greet', 'sheet', 'prompt'];
+    const windowMotions = ['sidebar', 'arrive', 'popup', 'prompt'];
     const motions = [...signs, ...tools, ...windowMotions];
     for (const name of motions) {
       const app = windowMotions.includes(name);
@@ -35,7 +35,7 @@ async function run() {
             window.started = [];
             document.addEventListener('animationstart', (e) => started.push(e.animationName));
           });
-          if (name === 'sheet' || name === 'prompt') {
+          if (name === 'popup' || name === 'prompt') {
             await page.evaluate(() => __fake.emit({ do: 'where', front: true, notch: false }));
             await page.locator('.bar .newt').click();
             if (name === 'prompt') {
@@ -43,7 +43,7 @@ async function run() {
               await page.waitForTimeout(350);
               await page.evaluate(() => __lines.next(true));
             }
-            const target = name === 'sheet' ? '.sheet' : '.cap-lines textarea';
+            const target = name === 'popup' ? '.sheet' : '.cap-lines textarea';
             await page.waitForFunction((s) => document.querySelector(s)?.getAnimations().length > 0, target, {
               polling: 'raf',
               timeout: 2000,
@@ -54,7 +54,10 @@ async function run() {
             await page.evaluate(() => {
               __ws.show('earlier');
             });
-          if (name === 'greet') await page.evaluate(() => __ws.greet('side'));
+          if (name === 'popup') {
+            await page.waitForTimeout(550);
+            await page.keyboard.press('Escape');
+          }
         } else {
           await page.goto(example.url);
           await page.waitForFunction(() => window.craft);
@@ -64,7 +67,7 @@ async function run() {
         await page.waitForTimeout(
           name.startsWith('loading') ? 3200 : name === 'working' ? 2700 : name === 'arrived' ? 1900 : 1100,
         );
-        if (['sidebar', 'arrive', 'greet'].includes(name))
+        if (['sidebar', 'arrive'].includes(name))
           require('node:assert/strict')((await page.evaluate(() => started)).includes(name), name + ' did not play');
       } finally {
         await context.close();

@@ -13,47 +13,63 @@ import { usePackageActivity } from './package-activity.ts';
 import { AgreedPicture, ResultDetail } from './package-result.tsx';
 import { changePlan, write, newKey } from './plan-reader.ts';
 
-const labels = {
+export const packageLabels = {
   draft: 'Draft',
   ready: 'Ready',
   changed: 'Changed',
   building: 'Building',
-  returned: 'Came back',
+  returned: 'Returned',
   kept: 'Kept',
   discarded: 'Discarded',
 };
+export function changedPackage(page: PlanPage, e: PlanElement) {
+  if (e.body.kind !== 'package') return undefined;
+  const part = e.body.part;
+  return page.items.find(
+    (i) =>
+      i.agreement === 'changed' &&
+      (i.element.key === e.key ||
+        i.element.key === part ||
+        (['step', 'state', 'look'].includes(i.element.body.kind) &&
+          ('part' in i.element.body
+            ? i.element.body.part === part
+            : 'at' in i.element.body && i.element.body.at === part))),
+  );
+}
+
 const fields = [
-  ['not_handling', 'Not handling'],
-  ['cleared_first', 'Cleared first'],
-  ['pieces_to_reuse', 'Pieces to reuse'],
+  ['not_handling', 'Left out'],
+  ['cleared_first', 'Already settled'],
+  ['pieces_to_reuse', 'Reuse'],
   ['depends_on', 'Depends on'],
 ] as const;
 
-export function PackageBriefFields({ value }: { value: PackageFields }) {
-  return <dl class="plan-fields">{fields.map(([key, label]) => {
-    const lines = value[key];
-    if (!lines.length) return null;
-    return <div key={key}><dt>{label}</dt>
-      {lines.map((text, i) => <dd key={i}>{text}</dd>)}
+// "The 23 changes", 11. The reading and writing lines share their label
+// column. Pressing prose puts the caret in that line, including multiline lists.
+export function PackageLines({name, outcome, value, start, change, focus = 'Name', short = false}: {
+  name: string; outcome: string; value: PackageFields; focus?: string; short?: boolean;
+  start?: (label: string) => void;
+  change?: (name: string, outcome: string, fields: PackageFields) => void;
+}) {
+  const line = (label: string, text: string, update: (text: string) => void) => {
+    if (!change && !text) return null;
+    return <div class="brief-line" key={label}>
+      <span>{label}</span>
+      {change ? <textarea rows={1} aria-label={label} data-first={label === focus || undefined}
+        value={text} onInput={e => update(e.currentTarget.value)}/>
+        : <button type="button" aria-label={'Edit ' + label} onClick={() => start?.(label)}>{text}</button>}
     </div>;
-  })}</dl>;
+  };
+  return <div class="brief-lines">
+    {change ? <input class="brief-name" aria-label="Name" data-first={focus === 'Name' || undefined}
+      value={name} placeholder="Package name" onInput={e => change(e.currentTarget.value, outcome, value)}/>
+      : <button class="brief-name" type="button" title={name} aria-label="Edit package name" onClick={() => start?.('Name')}>{name}</button>}
+    {line('Outcome', outcome, text => change?.(name, text, value))}
+    {!short && fields.map(([key,label]) => line(label, value[key].join('\n'),
+      text => change?.(name, outcome, {...value, [key]:text.split('\n')})))}
+  </div>;
 }
 
-export function EditPackageFields({ value, change }: { value: PackageFields; change: (p: PackageFields) => void }) {
-  return (
-    <>
-      {fields.map(([key, label]) => (
-        <div class="editor-field" key={key}>
-          <h3>{label}</h3>
-          <textarea aria-label={label}
-            value={value[key].join('\n')}
-            onInput={(e) => change({ ...value, [key]: e.currentTarget.value.split('\n') })}
-          />
-        </div>
-      ))}
-    </>
-  );
-}
 function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
   const [answer, setAnswer] = useState('');
   const [index, select] = useState(-1);
@@ -131,11 +147,15 @@ export function Packages({
   elements,
   row,
   initial,
+  openPackage,
+  editing,
 }: {
+  editing?: string;
   page: PlanPage;
   elements: PlanElement[];
   row: (e: PlanElement) => ComponentChildren;
   initial?: string;
+  openPackage?: (key: string) => void;
 }) {
   const [expanded, expand] = useState('');
   const [key, select] = useState(initial ?? '');
@@ -184,24 +204,10 @@ export function Packages({
         (i) => i.element.key === key && i.element.body.kind === 'package' && i.element.body.package.state === 'kept',
       ),
   );
-  const changedAt = (e: PlanElement) => {
-    if (e.body.kind !== 'package') return undefined;
-    const part = e.body.part;
-    return page.items.find(
-      (i) =>
-        i.agreement === 'changed' &&
-        (i.element.key === e.key ||
-          i.element.key === part ||
-          (['step', 'state', 'look'].includes(i.element.body.kind) &&
-            ('part' in i.element.body
-              ? i.element.body.part === part
-              : 'at' in i.element.body && i.element.body.at === part))),
-    );
-  };
-  const changed = current && changedAt(current);
+  const changed = current && changedPackage(page,current);
   const ready = field?.state === 'ready' && !changed;
   const reAgree = changed && changed.element.key !== current?.key;
-  const canStart = run?.state !== 'building' && run?.state !== 'returned' && field?.state !== 'kept';
+  const canStart = !editing && run?.state !== 'building' && run?.state !== 'returned' && field?.state !== 'kept';
   const check = data?.checks.find((c) => c.at === current?.key && c.result === (run?.result ?? null));
   const agreed =
     page.items
@@ -232,8 +238,8 @@ export function Packages({
     });
   if (!elements.length) return null;
   return (
-    <div class="package-browser">
-      <nav aria-label="Packages">
+    <div class={'package-browser' + (elements.length === 1 ? ' single-package' : '')}>
+      {(elements.length > 1 || run?.result) && <nav aria-label="Packages">
         {elements.map((e) => (
           <button
             class="plan-line"
@@ -244,16 +250,17 @@ export function Packages({
             onClick={() => {
               expand(expanded === e.key ? '' : e.key);
               select(e.key);
+              if (initial !== e.key) openPackage?.(e.key);
               say('');
             }}
           >
             <strong title={e.name}>{e.name}</strong>
             <span class="plan-status">
               {
-                labels[
+                packageLabels[
                   job(e.key)?.state ??
                     (e.body.kind === 'package'
-                      ? e.body.package.state === 'ready' && changedAt(e)
+                      ? e.body.package.state === 'ready' && changedPackage(page,e)
                         ? 'changed'
                         : e.body.package.state
                       : 'draft')
@@ -262,7 +269,7 @@ export function Packages({
             </span>
           </button>
         ))}
-      </nav>
+      </nav>}
       {current && field && (
         <div class={'package-detail' + (busy ? ' changing' : '')}>
           {run?.result ? (
@@ -275,7 +282,7 @@ export function Packages({
               )}
             </div>
           )}
-          {expanded === current.key && data?.choose_reviewer && !check?.readers && reader && (ready || run?.result) && (
+          {!editing && (elements.length === 1 || expanded === current.key) && data?.choose_reviewer && !check?.readers && reader && (ready || run?.result) && (
             <div class="plan-actions">
               <MenuChip name="Fresh reviewer" value={reader.agent} options={reviewers.map(o=>({value:o.agent,label:o.label}))}
                 mark={<Glyph agent={reader.agent} size={14}/>} choose={setReviewer} />

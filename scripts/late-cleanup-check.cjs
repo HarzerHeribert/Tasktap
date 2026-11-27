@@ -10,7 +10,7 @@
 //     you and the question has the keyboard, as when the two are a while apart.
 //   - A letter typed while the empty field's line rolls to the next (lines.ts): nothing of the roll is left, not its
 //     copies, not the field's hidden line, not its timer; and the same with a real key pressed during a roll. The same
-//     with the New Task sheet put away mid-roll and the notch folded mid-roll; a composition begun in the sheet's field
+//     with the New Task sheet put away mid-roll; a composition begun in the sheet's field
 //     goes with that field (Home's field rolls again); and a page that is not shown has no timer.
 // usage: node scripts/late-cleanup-check.cjs [--dist folder]   (ui/dist must be built)
 const path = require('node:path');
@@ -78,6 +78,7 @@ async function trial(browser, url, system) {
 async function leftWhileAsking(browser, url, system) {
   const at = `${system}, returning Home while an agent awaits an answer`;
   const page = await open(browser, { label: 'workspace', records: scene('busy'), url, dpr: 1, system });
+  await page.locator('.home-need').filter({hasText: 'Answer'}).first().click();
   await page.locator('.home [data-question]').first().waitFor();
   await settled(page);
   await page.evaluate(new Function(`return (async () => {
@@ -168,23 +169,7 @@ async function goneMidRoll(browser, url, system) {
   await page.evaluate(() => (Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }), document.dispatchEvent(new Event('visibilitychange'))));
   expect(!hidden && (await page.evaluate(() => window.__lines.rolling)), `${at}: the timer ${hidden ? 'ran' : 'did not run'} while hidden, and ${(await page.evaluate(() => window.__lines.rolling)) ? 'runs' : 'does not run'} once shown`);
   await done(page, at);
-  // The notch folded while its line rolls, in one go.
-  at = `${system}, the notch folded in one go while its line rolls`;
-  page = await open(browser, { label: 'notch', records: scene('normal'), url, dpr: 1, system });
-  await page.evaluate(() => window.__fake.emit({ do: 'geometry', width: 104, height: 16, cutout: false, surfaceWidth: 420, surfaceOffset: 0, span: 560, pixel: 1, corner: 10, offset: 0, available: 700, collapsed: false }));
-  await page.evaluate(() => window.__fake.emit({ do: 'capture' }));
-  await page.waitForSelector('#capture-input');
-  await page.focus('#capture-input');
-  await settled(page, 300);
-  const notch = await page.evaluate(new Function(`return (async () => {
-    window.__lines.next(true);
-    const rolled = !!document.querySelector('.cap-lines');
-    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
-    ${RENDERED}
-    return [rolled, (${left})()];
-  })()`));
-  expect(notch[0] && notch[1] === '0 0 false 0', `${at}: the roll was ${notch[0] ? 'under way' : 'not under way'}; after, copies, hidden lines, the timer and animations left: ${notch[1]}`);
-  await done(page, at);
+
 }
 
 async function main() {

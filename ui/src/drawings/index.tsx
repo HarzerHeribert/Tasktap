@@ -106,28 +106,28 @@ export function Drawing({ name, play = 0 }: { name: keyof typeof drawings; play?
 }
 
 const steps = ['sketched', 'agreed', 'tested', 'building', 'built'] as const;
-export function StageMark({ facts }: { facts: PartStage }) {
-  const label = steps.map((s) => s + (facts[s] ? ' yes' : ' no')).join(', ');
+export function StageMark({ facts }: { facts?: PartStage }) {
+  const label = facts ? steps.map((s) => s + (facts[s] ? ' yes' : ' no')).join(', ') : 'Part stages unavailable';
   return (
     <svg width="53" height="24" viewBox="0 0 53 24" role="img" aria-label={label}>
       <title>{label}</title>
       {steps.map((s, i) => (
-        <rect key={s} x={i * 11} y="10" width="9" height="4" rx="1" fill={facts[s] ? 'var(--fg)' : 'var(--line2)'} />
+        <rect key={s} x={i * 11} y="10" width="9" height="4" rx="1" fill={facts?.[s] ? 'var(--fg)' : 'var(--line2)'} />
       ))}
     </svg>
   );
 }
 
-export function StageLine({ facts, open }: { facts: StageFacts; open: (stage: ProjectStage) => void }) {
+export function StageLine({ facts, selected = facts.current, open }: { facts: StageFacts; selected?: ProjectStage; open: (stage: ProjectStage) => void }) {
   const labels = {
     vision: facts.vision_lines_taken + ' of 4 lines taken',
-    plan: facts.tested_parts + ' of ' + facts.total_parts + ' parts tested',
+    plan: facts.tested_parts + ' of ' + facts.total_parts + (facts.total_parts === 1 ? ' part tested' : ' parts tested'),
     build: facts.building_packages + ' building, ' + facts.returned_packages + ' returned',
   };
   return (
     <nav class="stage-line" aria-label="Project stages">
       {(['vision', 'plan', 'build'] as const).map((stage) => (
-        <button key={stage} aria-current={facts.current === stage ? 'step' : undefined} onClick={() => open(stage)}>
+        <button key={stage} aria-current={selected === stage ? 'step' : undefined} onClick={() => open(stage)}>
           <b>{stage[0]!.toUpperCase() + stage.slice(1)}</b>
           <span title={labels[stage]}>{labels[stage]}</span>
         </button>

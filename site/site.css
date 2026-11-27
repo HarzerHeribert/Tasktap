@@ -254,6 +254,7 @@ h2{color:var(--fg);text-wrap:balance}
 .doc article>section:last-child{padding-bottom:0}
 .doc article h2{font:var(--f-sub);letter-spacing:var(--ls-thought)}
 .doc article :is(p,ul,dl){margin-top:var(--sp3);text-wrap:pretty}
+.doc article :not(pre)>code{white-space:normal;overflow-wrap:anywhere}
 .doc article h2+*{margin-top:var(--sp4)}
 .doc li{position:relative;padding-left:var(--sp4)}
 .doc li+li{margin-top:var(--sp2)}

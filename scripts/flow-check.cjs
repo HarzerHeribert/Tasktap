@@ -113,9 +113,11 @@ async function app(levels) {
       // The light as it is in a window in use, which a passive window never is (`breathe` held it so before the
       // rule that it rests while nothing happens).
       await ws(`(__motion.debug.active = true, __motion.redraw(), 1)`);
+      await ws("(__ws.command('new-task'),1)");
+      await a.until('workspace', "!!document.querySelector('.sheet #capture-input')", 'true');
       await sleep(1500);
       const quiet = await ws(FLOW, { seconds: QUIET, every: KEY });
-      await ws(`(document.querySelector('.home #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('delete'), 1)`);
+      await ws(`(document.querySelector('.sheet #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('delete'), 1)`);
       // At Full the band is watched through the flow as well: its cadence, its steps and its clocks.
       const band = level === 'full' ? ws(CADENCE, { seconds: RUN + 0.5 }) : null;
       const flow = await ws(FLOW, { seconds: RUN, every: KEY, send: THOUGHT });
@@ -123,6 +125,7 @@ async function app(levels) {
       out[level] = { quiet, flow, band: await band };
       print(`The app on the ${out.display.hz} Hz display`, level, quiet, flow);
       // The next round begins at rest.
+      await ws("(__ws.dismiss(),1)");
       await a.rest();
     }
   } finally {
@@ -145,9 +148,11 @@ async function headless(levels) {
       records.slow = 600;
       const page = await open(browser, { label: 'workspace', records, url: server.url, dpr: 1 });
       await page.evaluate(() => (Object.assign(window.__motion.debug, { active: true }), window.__motion.redraw()));
+      await page.locator('.bar .newt').click();
+      await page.locator('.sheet #capture-input').waitFor();
       await page.waitForTimeout(1500);
       const quiet = await page.evaluate(FLOW, { seconds: QUIET, every: KEY });
-      await page.evaluate(() => (document.querySelector('.home #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('delete')));
+      await page.evaluate(() => (document.querySelector('.sheet #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('delete')));
       const tracing = has('--trace') && level === levels[0];
       if (tracing) await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'v8.execute', 'toplevel'] });
       const running = page.evaluate(FLOW, { seconds: RUN, every: KEY, send: THOUGHT });

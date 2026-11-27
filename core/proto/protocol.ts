@@ -1484,7 +1484,11 @@ export type PackageState = "draft" | "ready" | "changed" | "building" | "returne
 /**
  * “Three stages”: facts describe the plan at read time and never gate an action.
  */
-export type PartStage = { sketched: boolean, agreed: boolean, tested: boolean, building: boolean, built: boolean, };
+export type PartStage = { sketched: boolean, agreed: boolean, tested: boolean, building: boolean, built: boolean,
+/**
+ * Last local observation of a change to this part or its plan entries.
+ */
+changed?: Time, };
 
 /**
  * What an agent's ladder can hold, and what the person's own command for

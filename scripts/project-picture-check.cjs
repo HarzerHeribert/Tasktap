@@ -709,15 +709,14 @@ async function main() {
     await shot(page, 'picture-agreed');
     const agreed = await panel.getAttribute('data-picture');
     await page.evaluate(() => __ws.command('project-tab'));
-    const backToBoard = page.getByRole('button',{name:'‹ Project',exact:true});
+    const backToBoard = page.locator('.path-heading h1 button').first().or(page.getByRole('button',{name:'‹ Project',exact:true}));
     if (await backToBoard.isVisible()) await backToBoard.click();
     await page.locator('[data-part="part/core"]').dblclick();
     const row = page.locator('[data-element="part/core"]');
     await page.locator('.project-page .part-face[data-view="states"] img').waitFor();
     assert.match(fs.readFileSync(path.join(dir,'.tasktap/project/parts.md'),'utf8'),/States picture: .*draw-back.svg/);
-    await page.getByRole('button',{name:'States',exact:true}).click();
-    await page.getByRole('region',{name:'States',exact:true}).locator('figure[data-picture$="draw-back.svg"] img').waitFor();
-    assert.equal(await page.getByRole('button',{name:'Flow',exact:true}).count(),0);
+    assert.match(await page.locator('.part-face[data-view=states] img').getAttribute('alt'), /./);
+    assert.equal(await page.getByRole('region',{name:'Flow',exact:true}).locator('[data-picture$="draw-back.svg"]').count(),0);
     fs.appendFileSync(path.join(dir, agreed), '\n<!-- revised -->');
     await row.getByText('Agreement changed').waitFor();
     await row.locator('.plan-line').click();
@@ -825,8 +824,6 @@ async function native() {
       '\n%%EOF\n';
     fs.writeFileSync(path.join(app.project, 'invoice.pdf'), pdf);
     await ask("(__ws.command('open-workspace'), true)");
-    await until("!!document.querySelector('.sheet .sh-f .key')");
-    app.send('click workspace .sheet .sh-f .key');
     await until("!!document.querySelector('.tab[data-id=project]')");
     await ask("(__ws.command('new-terminal'), true)");
     await until('!![...__ws.engines.values()][0]?.attached');
@@ -874,16 +871,15 @@ async function native() {
       return;
     }
     app.send('capture');
-    assert.ok(await app.until('notch', "!!document.querySelector('#capture-input')", 'true'));
-    await app.ask(
-      'notch',
-      `(() => { const f=document.querySelector('#capture-input'); f.value='The blue area opens the project.'; f.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.cap-draw').click(); return true; })()`,
+    await until("!!document.querySelector('.sheet #capture-input')");
+    await ask(
+      `(() => { const f=document.querySelector('.sheet #capture-input'); f.value='The blue area opens the project.'; f.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.cap-draw').click(); return true; })()`,
     );
     await until(
       "document.querySelector('.scratch-pad input[aria-label]')?.value === 'The blue area opens the project.' || [...document.querySelectorAll('.scratch-pad input')].some(f=>f.value==='The blue area opens the project.')",
     );
     console.log(
-      'Native pictures passed: SVG, isolated HTML, decoded MP4 and WAV, Slats, PDF, Quick Look, saved package audio, terminal focus and Draw from the notch.',
+      'Native pictures passed: SVG, isolated HTML, decoded MP4 and WAV, Slats, PDF, Quick Look, saved package audio, terminal focus and Draw from the capture shortcut.',
     );
   } finally {
     await app.quit();

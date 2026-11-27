@@ -108,6 +108,15 @@ async function acceptClaudeFolder(page) {
   await line.press('Enter');
 }
 
+async function packageWorkerDirectory(core, page, projectId, temp) {
+  const {runs} = await core.rpc('package.activity', projectId);
+  assert.equal(runs.length, 1, 'One package run was dispatched in this project');
+  const dir = await page.evaluate(thought => window.__ws.records.thoughts.get(thought)?.workdir?.path, runs[0].thought);
+  assert.ok(dir && path.dirname(fs.realpathSync(dir)) === path.join(temp, 'data/worktrees'),
+    'The package has its own working copy under the temporary data folder');
+  return dir;
+}
+
 async function record() {
   const temporaryRoot = hosted && process.platform === 'darwin' ? '/private/tmp' : os.tmpdir();
   const temp = fs.realpathSync(fs.mkdtempSync(path.join(temporaryRoot, 'tasktap-loop-')));
@@ -219,7 +228,8 @@ async function record() {
     await page.getByLabel('Name the violet colour').fill('Purpose');
     await button('Draw in green').click();
     await stroke(310,70,110,80);
-    await page.getByLabel('What the sketch shows').fill('The violet box shows Purpose. Leave the green box unnamed. Write draw-back.svg in one file operation and post it with the caption Two boxes on the Project page.');
+    const postDrawing = 'tasktap project show draw-back.svg --at part/project-surface --says "Two boxes on the Project page"';
+    await page.getByLabel('What the sketch shows').fill('The violet box shows Purpose. Leave the green box unnamed. Write draw-back.svg in one file operation, then run this command in the terminal: ' + postDrawing);
     await shot('scratch');
     await button('Ask for a draw-back').click();
     const panel = page.locator('.scratch-answer');
@@ -236,7 +246,21 @@ async function record() {
         await pause(400);
       }
     }
-    await panel.locator('.picture-image img').waitFor({timeout:agentTimeout});
+    const picture = panel.locator('.picture-image img');
+    if (!hosted && agent === 'claude') {
+      // A request to edit another file can hold the local draw-back before its
+      // picture arrives. Decline that write through the normal question API.
+      const deadline = Date.now() + agentTimeout;
+      while (Date.now() < deadline && !(await picture.isVisible())) {
+        const question = await page.evaluate(() => [...window.__ws.records.questions.values()].find(q =>
+          q.state === 'open' && q.reply_via === 'core' && /^Claude Code asks to use (Write|Edit): /.test(q.prompt)));
+        if (question && path.resolve(folder, question.prompt.split(': ').slice(1).join(': ')) !== path.join(folder, 'draw-back.svg')) {
+          await core.rpc('question.answer', { id: question.id, kind: 'text', text: 'Only draw-back.svg belongs to this sketch. Publish it using Bash: ' + postDrawing });
+        }
+        await pause(400);
+      }
+      assert.ok(await picture.isVisible(), 'The local agent posted its draw-back');
+    } else await picture.waitFor({timeout:agentTimeout});
     await panel.waitFor({ timeout: agentTimeout });
     const points = panel.locator('[data-point]');
     try {
@@ -268,15 +292,15 @@ async function record() {
     await panel.getByText('Agreed', { exact: true }).waitFor();
     await shot('agreed');
     await page.locator('[role=tab][data-id=project]').click();
-    await page.locator('[data-part="part/project-surface"]').click();
-    await button('Packages').click();
-    await button('Add package').click();
+    await page.locator('[data-part="part/project-surface"]').dblclick();
+    await button('Package').click();
     await page.getByLabel('Name', {exact:true}).fill('Project key');
     await page.getByLabel('Outcome', {exact:true}).fill('Use pwd to locate your assigned worktree. Write a complete project-key.svg there in one file operation, with a closing </svg>, a violet Purpose box and a green Parts box as agreed. Include the accessible description from the current plan. Return the file name under Built.');
-    await page.getByLabel('Not handling').fill('Changes to the Workspace window.');
-    await page.getByLabel('Cleared first').fill('The green box shows the parts.');
-    await page.getByLabel('Pieces to reuse').fill('The agreed Project surface drawing.');
+    await page.getByLabel('Left out').fill('Changes to the Workspace window.');
+    await page.getByLabel('Already settled').fill('The green box shows the parts.');
+    await page.getByLabel('Reuse').fill('The agreed Project surface drawing.');
     await button('Save').click();
+    await page.locator('.part-package').filter({hasText:'Project key'}).click();
     await button('Mark ready').click();
     await button('Build agent').click();
     const agentName = agent === 'claude' ? 'Claude Code' : 'Codex';
@@ -307,6 +331,7 @@ async function record() {
       if (await worker.getAttribute('data-s') === 'asks') {
         await page.locator('nav .row.home').click();
         const question = page.locator('.needs .hq.open [data-question]').first();
+        if (!(await question.count())) await page.locator('.home-need').filter({hasText:'Answer'}).first().click();
         const prompt = await question.locator('.qp').innerText();
         if (hosted && agent === 'claude' && !workerTrusted && /whether to trust this folder/.test(prompt)) {
           await worker.click();
@@ -324,9 +349,7 @@ async function record() {
           } else {
             // A local model may guess an absolute checkout path. Give it the
             // actual directory without granting that guessed tool call.
-            const copies = fs.readdirSync(path.join(temp,'data/worktrees'));
-            assert.equal(copies.length,1,'There is one worker in this disposable project');
-            const dir = path.join(temp,'data/worktrees',copies[0]);
+            const dir = await packageWorkerDirectory(core, page, id, temp);
             const field = question.getByRole('textbox',{name:'Reply'});
             await field.fill('Use only your assigned working copy, '+dir+'. Read the project with tasktap project read in your current directory. Write '+path.join(dir,'project-key.svg')+'.');
             await field.press('Enter');
@@ -340,16 +363,14 @@ async function record() {
     assert.ok(edited, 'The plan changed between worker actions');
     await page.locator('[role=tab][data-id=project]').click();
     if (await page.locator('[data-part="part/project-surface"]').isVisible())
-      await page.locator('[data-part="part/project-surface"]').click();
-    await button('Packages').click();
+      await page.locator('[data-part="part/project-surface"]').dblclick();
+    if (await page.locator('.part-package').count()) await page.locator('.part-package').filter({hasText:'Project key'}).click();
     await page.locator('.package-browser nav button').filter({hasText:'Project key'}).click();
     await report.waitFor();
     await report.locator('.package-picture img').waitFor();
     assert.equal(fs.existsSync(path.join(folder, 'project-key.svg')), false);
-    const worktrees = path.join(temp, 'data/worktrees');
-    const copies = fs.readdirSync(worktrees);
-    assert.equal(copies.length, 1);
-    const returnedDrawing = fs.readFileSync(path.join(worktrees, copies[0], 'project-key.svg'), 'utf8');
+    const dir = await packageWorkerDirectory(core, page, id, temp);
+    const returnedDrawing = fs.readFileSync(path.join(dir, 'project-key.svg'), 'utf8');
     const isDrawing = await page.evaluate(source => {
       const doc = new DOMParser().parseFromString(source, 'image/svg+xml');
       return doc.documentElement.localName === 'svg' && !doc.querySelector('parsererror') &&
@@ -389,4 +410,4 @@ async function record() {
   }
 }
 if (require.main === module) record().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { connectPage };
+module.exports = { connectPage, packageWorkerDirectory };

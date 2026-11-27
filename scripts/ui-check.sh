@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 node scripts/value-check.cjs
 node scripts/motion-check.cjs
 node scripts/row-check.cjs
+node scripts/frames-check.cjs
 # A picture alone cannot prove the current route still opens. Keep regeneration
 # disposable unless the caller explicitly asks to refresh a picture directory.
 if [ -n "${TASKTAP_STATE_OUT:-}" ]; then

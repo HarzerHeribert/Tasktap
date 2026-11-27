@@ -430,7 +430,7 @@ function placeKeys(keys: HTMLElement, route: Route, paths: Map<string, Route>) {
   const mid = along(route.points, 0.5),
     w = keys.offsetWidth,
     h = keys.offsetHeight,
-    gap = 6;
+    gap = 4;
   const target = { x: origin.x - view.x + mid.x * zoom - w / 2, y: origin.y - view.y + mid.y * zoom - h / 2 };
   const clamp = (n: number, max: number) => Math.max(0, Math.min(n, max));
   const maxX = view.width - w,
@@ -438,7 +438,7 @@ function placeKeys(keys: HTMLElement, route: Route, paths: Map<string, Route>) {
   const xs = new Set([clamp(target.x, maxX)]),
     ys = new Set([clamp(target.y, maxY)]);
   const obstacles = [
-    ...board.querySelectorAll('[data-board-key], [data-caption], .board-add, .board-fit'),
+    ...board.querySelectorAll('[data-board-key], [data-caption], .board-fit'),
   ].map((el) => {
     const r = el.getBoundingClientRect();
     const box = {
@@ -461,7 +461,7 @@ function placeKeys(keys: HTMLElement, route: Route, paths: Map<string, Route>) {
     w: b.right - b.left - 2 * gap,
     h: b.bottom - b.top - 2 * gap,
   }));
-  const strokes = [...paths.values()].map((r) => {
+  const strokes = [...paths.values()].filter((r) => r !== route).map((r) => {
     const route = {
       ...r,
       points: r.points.map((p) => ({ x: origin.x - view.x + p.x * zoom, y: origin.y - view.y + p.y * zoom })),
@@ -483,7 +483,10 @@ function placeKeys(keys: HTMLElement, route: Route, paths: Map<string, Route>) {
       ) -
       h / 2;
     if (y < 0 || y > maxY) continue;
-    const distance = Math.hypot(x - target.x, y - target.y);
+    const dx = Math.abs(x - target.x), dy = Math.abs(y - target.y);
+    // Keep an edge of the controls close to the selected wire. An equally
+    // close placement centred on the wire takes precedence.
+    const distance = Math.hypot(Math.max(0, dx - w / 2), Math.max(0, dy - h / 2)) + Math.hypot(dx, dy) * 0.001;
     if (distance < nearest) {
       clear = { x, y };
       nearest = distance;

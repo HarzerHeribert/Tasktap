@@ -187,7 +187,6 @@ async function main() {
     await core.rpc('agents.detect', { agents: ['fixture'], unchecked: false });
     await connectPage(page, core, server.url);
     await page.evaluate((dir) => (window.testFolder = dir), folder);
-    await click('.home-first');
     await page.getByRole('button', { name: 'Open a folder…' }).click();
     await page.locator('.purpose-entry').waitFor();
     const id = await ask('__ws.ui.view'),
@@ -521,8 +520,7 @@ async function main() {
     );
     await press('Escape');
     // Draw a single arrow with a folded head between two different parts.
-    await click('.board-add .surface-chip');
-    await page.getByRole('menuitemradio', { name: 'Add drawing' }).click();
+    await click('[data-tool=pen]');
     const from = await page.locator(selector(base[3])).boundingBox(),
       to = await page.locator(selector(base[4])).boundingBox();
     const ax = from.x + from.width / 2,

@@ -8,7 +8,7 @@
 // usage: node scripts/voice-check.cjs   (exit status 1 on a failure; ui/dist must be built)
 const path = require('node:path');
 const { serve, open } = require('./motion-pages.cjs');
-const { microphone, askedForVoice } = require('./page-microphone.cjs');
+const { microphone, askedForVoice, talkKeyCentre } = require('./page-microphone.cjs');
 const { scene, flow } = require('./instrument-fixtures.cjs');
 
 const HZ = 440;
@@ -32,7 +32,6 @@ async function main() {
   const failures = [];
   const hold = async (page, ok, said) => { if (!(await ok)) failures.push(said); };
   const state = (page) => page.evaluate(() => ({ hears: window.__hears(), live: window.__speech.live(), rows: window.__fake.records.dictations?.length ?? 0, asked: window.__mics.length }));
-  const centre = async (page, sel) => { const b = await page.locator(sel).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
   try {
     // A thought spoken into the empty Composer, the microphone control held with the pointer.
     let page = await open(browser, { label: 'workspace', records: flow(scene('normal'), 'off'), url: server.url, dpr: 1, permissions: ['microphone'] });
@@ -40,7 +39,7 @@ async function main() {
     await page.reload();
     await page.waitForTimeout(700);
     await hold(page, state(page).then((s) => s.asked === 0 && !s.hears), 'the microphone is asked for before voice is used');
-    await page.mouse.move(...(await centre(page, '.home .mic')));
+    await page.mouse.move(...(await talkKeyCentre(page)));
     await page.mouse.down();
     // Held 2.2 s from when the microphone hears, which on a busy machine is a moment after the press. One that never
     // hears ends the check, said as what it is: nothing after it could be checked.
@@ -51,7 +50,7 @@ async function main() {
     await page.waitForTimeout(2200);
     await hold(page, state(page).then((s) => s.asked === 1 && s.hears && s.live && s.rows === 1), 'holding the microphone control does not record');
     await hold(page, page.evaluate(() => window.__asked).then(askedForVoice), `the microphone was not asked for once, for its sound alone in one channel with no voice processing: ${JSON.stringify(await page.evaluate(() => window.__asked))}`);
-    await hold(page, page.evaluate(() => /Listening/.test(document.querySelector('.home .hear')?.textContent ?? '') && Number(document.querySelector('.home .hear .lvl')?.style.getPropertyValue('--l')) > 0.3), 'the row does not show the level while recording');
+    await hold(page, page.evaluate(() => /Listening/.test(document.querySelector('#capture-input')?.placeholder ?? '') && Number(document.querySelector('.capture .lvl')?.style.getPropertyValue('--l')) > 0.3), 'the row does not show the level while recording');
     await page.mouse.up();
     // Let go: the track has ended by the next turn of the page, before the core has said anything.
     await hold(page, state(page).then((s) => !s.hears), 'the microphone still hears after letting go');
@@ -68,7 +67,7 @@ async function main() {
       ['Escape', () => page.keyboard.press('Escape')], ['the page losing the window', () => page.evaluate(() => window.dispatchEvent(new Event('blur')))],
       ['the core closing the stream', () => page.evaluate(() => window.__fake.close())],
     ]) {
-      await page.mouse.click(...(await centre(page, '.home .mic')));
+      await page.mouse.click(...(await talkKeyCentre(page)));
       await page.waitForTimeout(900);
       await hold(page, state(page).then((s) => s.hears && s.live), `a click on the microphone control does not keep it on (before ${how})`);
       await end();
@@ -85,6 +84,7 @@ async function main() {
     await microphone(page, { hz: HZ, gain: 0.5 });
     await page.reload();
     await page.waitForTimeout(700);
+    await page.locator('.home-need').filter({hasText: 'Answer'}).first().click();
     await page.locator('.hq.open .reply input').focus();
     await page.keyboard.type('Yes, but');
     await page.keyboard.down('Alt');

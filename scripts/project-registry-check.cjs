@@ -75,8 +75,8 @@ async function main() {
     await page.getByText('pub const HOURS: usize = 24;', {exact:true}).waitFor();
     const live = process.env.TASKTAP_TEST_OLLAMA;
     if (live) await core.rpc('own_model.set',{address:live,model:process.env.TASKTAP_TEST_MODEL,key:null});
-    await checkAgentTask('Reconcile', 'Reconcile Core');
-    await button('Reconcile').click();
+    await checkAgentTask('Review', 'Review Core');
+    await button('Review').click();
     await page.getByRole('menuitemradio',{name:'Helper',exact:true}).click();
     const proposal=page.locator('.plan-proposal');
     await proposal.waitFor({timeout:120000});
@@ -85,7 +85,7 @@ async function main() {
     const doc = path.join(folder,'.tasktap/project/parts.md');
     assert.ok(!fs.readFileSync(doc,'utf8').includes('24-hour'));
     await button('Take').click();
-    await button('Reconcile').waitFor({state:'detached'});
+    await button('Review').waitFor({state:'detached'});
     assert.match(fs.readFileSync(doc,'utf8'),live ? /24|twenty.four/i : /The core shows a 24-hour clock/);
     assert.equal(hints,1);
     assert.equal(reviews,live ? 0 : 1);
@@ -108,7 +108,7 @@ async function main() {
     assert.equal((await core.rpc('registry.read',{project_id:ownId})).no_part_yet,count);
     await ownPage.getByRole('button',{name:'‹ Project',exact:true}).click();
     await ownPage.locator('[data-part="part/core"]').dblclick();
-    await ownPage.getByRole('button',{name:'Packages',exact:true}).click();
+    await ownPage.locator('.part-package').first().click();
     await ownPage.getByText('The contract',{exact:true}).first().waitFor();
     assert.ok(!fs.existsSync(path.join(own,'.tasktap/project/code.json')));
     console.log('Tasktap opened with '+count+' unmapped sources. Its Core packages opened with mapping untouched.');

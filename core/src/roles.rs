@@ -83,7 +83,7 @@ pub fn exit(result: Result<(), Fail>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(Fail(code, why)) => {
-            let _ = writeln!(io::stderr(), "tasktap: {why}");
+            let _ = writeln!(io::stderr(), "tasktap: {}", why.replace(['\r', '\n'], " "));
             ExitCode::from(code)
         }
     }
@@ -169,7 +169,18 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
                 .take()
                 .map_or_else(|| session("hook", Vec::new()), Ok)
         {
-            let _ = client.call::<call::PicturePosted>(&tasktap_proto::Ref { id });
+            client
+                .call::<call::PicturePosted>(&tasktap_proto::Ref { id })
+                .map_err(ended)?
+                .map_err(|e| {
+                    Fail(
+                        FAILED,
+                        format!(
+                            "{} Run tasktap project read to check the proposal.",
+                            e.message
+                        ),
+                    )
+                })?;
             connected = Some(client);
         }
         if agent.id() == "codex"
@@ -258,8 +269,16 @@ pub fn ask(args: Vec<OsString>) -> ExitCode {
         let mut prompt = flags.words.join(" ");
         if prompt.is_empty() {
             let mut input = String::new();
-            let read = io::stdin().take(MAX_PAYLOAD).read_to_string(&mut input);
-            read.map_err(|e| Fail(USAGE, format!("the question could not be read: {e}")))?;
+            let size = io::stdin()
+                .take(MAX_PAYLOAD + 1)
+                .read_to_string(&mut input)
+                .map_err(|e| Fail(USAGE, format!("Send the question as UTF-8 text: {e}")))?;
+            if size as u64 > MAX_PAYLOAD {
+                return Err(Fail(
+                    USAGE,
+                    "The question is too large. Please shorten it and try again.".into(),
+                ));
+            }
             let (first, rest) = input.trim().split_once('\n').unwrap_or((input.trim(), ""));
             prompt = first.trim().into();
             if !rest.trim().is_empty() && !flags.has("--detail") {
@@ -302,12 +321,17 @@ pub fn session(role: &str, abilities: Vec<String>) -> Result<Client, Fail> {
     let outside = |name| {
         Fail(
             OUTSIDE,
-            format!("{name} is not set: this runs in a Tasktap terminal"),
+            format!("{name} is missing. Run the command in the Tasktap terminal for this task."),
         )
     };
     let socket = std::env::var_os(SOCKET).ok_or_else(|| outside(SOCKET))?;
     let token = std::env::var_os(TOKEN).ok_or_else(|| outside(TOKEN))?;
-    let not_token = || Fail(REFUSED, format!("{TOKEN} is not a session token"));
+    let not_token = || {
+        Fail(
+            REFUSED,
+            format!("{TOKEN} is invalid. Run the command in the Tasktap terminal for this task."),
+        )
+    };
     let token = token.into_string().map_err(|_| not_token())?;
     let token: Secret = serde_json::from_value(Value::String(token)).map_err(|_| not_token())?;
     let data = Path::new(&socket).parent().unwrap_or(Path::new(""));
@@ -339,7 +363,7 @@ pub fn session(role: &str, abilities: Vec<String>) -> Result<Client, Fail> {
         Ok(Ok(c)) => Ok(c),
         Ok(Err(_)) => Err(Fail(
             REFUSED,
-            "the core refused this terminal's session token".into(),
+            "The core refused this session. Open the task’s current Tasktap terminal and run the command again.".into(),
         )),
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Err(Fail(
             UNREACHABLE,
@@ -350,7 +374,7 @@ pub fn session(role: &str, abilities: Vec<String>) -> Result<Client, Fail> {
         )),
         Err(e) => Err(Fail(
             UNREACHABLE,
-            format!("no core could be reached at {}: {e}", data.display()),
+            format!("Cannot reach Tasktap at {}: {e}. Retry from the task’s current Tasktap terminal.", data.display()),
         )),
     }
 }

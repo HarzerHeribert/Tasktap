@@ -320,15 +320,20 @@ impl Plan {
         let detail = match &pin.body {
             PinBody::Picture { file } => file.clone(),
             PinBody::Note { words } if words != &pin.says => words.clone(),
-            PinBody::Drawing { pad, .. } => format!(
-                "Drawing: {} {}",
-                pad.names.join(", "),
-                pad.labels
-                    .iter()
-                    .map(|l| l.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
+            PinBody::Drawing { pad, .. } => {
+                let words = std::iter::once(&pad.caption)
+                    .filter(|caption| **caption != pin.says)
+                    .chain(&pad.names)
+                    .chain(pad.labels.iter().map(|label| &label.text))
+                    .map(String::as_str)
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>();
+                if words.is_empty() {
+                    "Drawing".into()
+                } else {
+                    format!("Drawing: {}", words.join(", "))
+                }
+            }
             PinBody::Line { from, to, relation } => format!("{from} {} {to}", relation.words()),
             _ => String::new(),
         };
@@ -362,6 +367,12 @@ impl Plan {
             if item.pin.is_some() {
                 lines.push(Self::pin_text(item)?);
             }
+        }
+        for block in self
+            .part_blocks(&place.key)
+            .filter(|b| b.element.key != place.key)
+        {
+            lines.push(block.raw.trim_end().to_owned());
         }
         for pic in &self.element(&place.key)?.pictures {
             lines.push(format!("{} ({})", pic.sentence, pic.file));

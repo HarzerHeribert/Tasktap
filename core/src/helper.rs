@@ -616,7 +616,7 @@ fn review_input(tx: &Tx, a: FreshEyes) -> store::Result<ReadInput> {
             plan.push(package);
         }
         let part = parent.as_deref().unwrap_or(leaf);
-        if !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        if !part.is_empty() && part.chars().all(|c| c.is_alphanumeric() || c == '-') {
             for section in ["flow", "states", "look"] {
                 if let Ok(s) = text(&root, &format!(".tasktap/project/{section}/{part}.md")) {
                     plan.push(s)
@@ -673,6 +673,12 @@ fn review_input(tx: &Tx, a: FreshEyes) -> store::Result<ReadInput> {
                 code.insert(path.to_owned(), json!(String::from_utf8_lossy(&source)));
             }
         }
+        // File names are user text too. Keep them in values so both the name
+        // and source pass through the filter, even if two names redact alike.
+        let code: Vec<_> = code
+            .into_iter()
+            .map(|(file, source)| json!({ "file": file, "source": source }))
+            .collect();
         context(json!({"at":a.at,"keys":keys,"plan":plan,"code":code,"result":result}))
     }))
 }

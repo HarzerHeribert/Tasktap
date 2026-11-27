@@ -126,7 +126,7 @@ fn tool(program: &str, args: &[&str], input: String) -> Result<(Option<i32>, Str
         4096,
         std::sync::mpsc::channel(),
     ) {
-        Ok(ran) => Ok((ran.code, String::from_utf8_lossy(&ran.out).into_owned())),
+        Ok(ran) => credential_reply(program, ran),
         Err(Failed::Missing) => Err(format!(
             "This system has no credential store Tasktap can use ({program} is not installed)"
         )),
@@ -134,6 +134,46 @@ fn tool(program: &str, args: &[&str], input: String) -> Result<(Option<i32>, Str
              it may be locked or waiting for you"
             .into()),
         Err(why) => Err(format!("{program} could not be used: {why:?}")),
+    }
+}
+
+#[cfg(not(windows))]
+fn credential_reply(
+    program: &str,
+    ran: crate::command::Ran,
+) -> Result<(Option<i32>, String), String> {
+    // secret-tool uses a silent 1 for an absent entry, but also exits 1 when
+    // the Secret Service refuses a request. Its diagnostics can contain user data.
+    if program == "secret-tool"
+        && ran.code != Some(0)
+        && !(ran.code == Some(1) && ran.out.is_empty() && ran.err.is_empty())
+    {
+        return Err("The Secret Service refused the request. Unlock the credential store or reconnect it, then try again.".into());
+    }
+    Ok((ran.code, String::from_utf8_lossy(&ran.out).into_owned()))
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn secret_service_reports_a_failed_clear_without_repeating_its_diagnostics() {
+    let result = |code, err: &str| {
+        credential_reply(
+            "secret-tool",
+            crate::command::Ran {
+                code,
+                out: Vec::new(),
+                err: err.into(),
+            },
+        )
+    };
+    assert!(result(Some(0), "").is_ok() && result(Some(1), "").is_ok());
+    for refused in [
+        result(Some(1), "private account data"),
+        result(Some(2), ""),
+        result(None, ""),
+    ] {
+        let message = refused.unwrap_err();
+        assert!(message.contains("try again") && !message.contains("private account data"));
     }
 }
 
@@ -275,7 +315,37 @@ pub const LEFT_OUT: &str = "[left out]";
 ///   `eyJ`, …), also inside it;
 /// - a long run of letters and digits, or of letters in mixed case.
 pub fn redact(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
+    // PEM wraps one credential across lines. A short final line and a truncated
+    // file excerpt are still part of that credential.
+    let mut out = String::new();
+    let mut rest = text;
+    for (start, marker) in text.match_indices("-----BEGIN ") {
+        let header = &text[start + marker.len()..];
+        let Some(label) = header
+            .lines()
+            .next()
+            .and_then(|line| line.split_once("-----"))
+            .map(|(label, _)| label)
+        else {
+            continue;
+        };
+        let consumed = text.len() - rest.len();
+        if start < consumed || !(label == "PRIVATE KEY" || label.ends_with(" PRIVATE KEY")) {
+            continue;
+        }
+        redact_words(&rest[..start - consumed], &mut out);
+        out.push_str(LEFT_OUT);
+        let end = format!("-----END {label}-----");
+        let Some((_, tail)) = header.split_once(&end) else {
+            return out;
+        };
+        rest = tail;
+    }
+    redact_words(rest, &mut out);
+    out
+}
+
+fn redact_words(text: &str, out: &mut String) {
     // What the words before said follows.
     let mut after: Option<Want> = None;
     let mut rest = text;
@@ -369,7 +439,6 @@ pub fn redact(text: &str) -> String {
             _ => None,
         };
     }
-    out
 }
 
 /// What the words before a word said of it ([`redact`]).

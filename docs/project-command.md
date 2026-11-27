@@ -27,7 +27,7 @@ tasktap project map <path> [--symbol <name>] --at <element>
 tasktap project propose change <element> --says <sentence>
 ```
 
-Use `read --at` to see the part’s pinned words, drawing files and pictures, followed by its connections. Connections to an attached pin belong to the part’s read as well. For example, `tasktap project join "Tea picker" "Tea list" --as refers-to --says reads` adds “Tea picker refers to Tea list: reads” to both parts. Use a part’s name or key, or the pin key printed by `read --at`. Use a word or two for the label, such as “reads” or “starts”. Selecting the connection shows its author. A successful `pin` prints a pin key. Pass that key to `point` to bring the pin into view beside the terminal.
+Use `read --at` to see the part’s steps, states, attached decisions, packages, pinned words, drawing files and pictures, followed by its connections. Connections to an attached pin belong to the part’s read as well. For example, `tasktap project join "Tea picker" "Tea list" --as refers-to --says reads` adds “Tea picker refers to Tea list: reads” to both parts. Use a part’s name or key, or the pin key printed by `read --at`. Use a word or two for the label, such as “reads” or “starts”. Selecting the connection shows its author. A successful `pin` prints a pin key. Pass that key to `point` to bring the pin into view beside the terminal.
 
 The project vision has four lines. Purpose stays in `purpose.md`. For whom, Done when and Left out are entries in `vision.md`. Use `tasktap project propose vision for-whom --says "Harbour crews."` to draft a line. The person can reword the draft before taking it. A full `tasktap project read` prints all the saved lines and their agreement count. A “leads to” connection orders the parts’ packages in Build. The board order adds no dispatch requirement.
 
@@ -60,7 +60,7 @@ A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap:
 | 1 | Show has no sentence | `The picture needs a sentence. Use --says <sentence>.` |
 | 1 | The picture's bytes changed and its sentence stayed the same | `The picture changed. Change its sentence with --says <sentence>.` |
 | 1 | Picture cannot be read | `Cannot read picture <file>: <reason>` |
-| 1 | No matching element | `The plan has no element named <name>.` |
+| 1 | No matching element | `The plan has no element named <name>. Run tasktap project read to find its key.` |
 | 1 | Several headings match | `Several elements are named <name>. Use one of these keys: <keys>.` (Keys in file order, separated by comma and space.) |
 | 1 | A step's anchors disagree | `The step <step> does not belong to <part>.` |
 | 1 | The anchor is of the wrong kind | `<name> is not a part.` or `<name> is not a step.` |
@@ -75,10 +75,10 @@ A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap:
 | 64 | Unused flag or repeated single-value flag | `<flag> is not known here` |
 | 64 | A proposed step has neither anchor | `A proposed step needs --at <part> or --after <step>.` |
 | 64 | Ask has no anchor flag | `A project question needs --at <element>.` |
-| 69 | Core unavailable or timed out | `no core could be reached at <folder>: <reason>`, `this program cannot find itself: <reason>` or `the core did not answer within 5 s` |
-| 77 | Invalid session credentials | `TASKTAP_TOKEN is not a session token` or `the core refused this terminal's session token` |
-| 78 | Outside a project, including Scratch | `This command needs a project folder.` |
-| 78 | Incomplete session environment | `TASKTAP_SOCKET is not set: this runs in a Tasktap terminal` or `TASKTAP_TOKEN is not set: this runs in a Tasktap terminal` |
+| 69 | Core unavailable or timed out | `Cannot reach Tasktap at <folder>: <reason>. Retry from the task’s current Tasktap terminal.`, `this program cannot find itself: <reason>` or `the core did not answer within 5 s`. A socket permission refusal names the folder and asks for approval to retry. |
+| 77 | Invalid session credentials | `TASKTAP_TOKEN is invalid. Run the command in the Tasktap terminal for this task.` or `The core refused this session. Open the task’s current Tasktap terminal and run the command again.` |
+| 78 | Outside a project, including Scratch | `This command needs a project folder. Run it from a folder with a Tasktap plan or from its Tasktap terminal.` |
+| 78 | Incomplete session environment | `<variable> is missing. Run the command in the Tasktap terminal for this task.` The variable is `TASKTAP_SOCKET` or `TASKTAP_TOKEN`. |
 
 The direct-write answering hook in package 3 gives the agent this wording: `Change the project plan through tasktap project. Run tasktap project --help for its commands.` Only the project's plan folder is covered. An external editor can break an agreement. A question waiting for the person's answer has no five-second deadline.
 
@@ -127,7 +127,7 @@ The nearest mapped folder supplies the default owner. A file can have its own ow
 
 `tasktap project note --at <element> <sentence>` proposes a decision pinned to the element. Take or Leave it on the Project page.
 
-A session can run `tasktap package build <package-key> <agent>`. Sending off work in Behaviour determines whether the core declines, asks the person or starts the worker. A worker can pipe its build report to `tasktap package report`. The JSON fields are `built`, `learned`, `turned`, `waits`, `plan_changes` and `matches_picture`. Each turn has text and an optional undo edit. Package results also accept those four headings in the final answer.
+A session can run `tasktap package build <package-key>`. The Build role in Settings under Agents chooses the worker. Sending off work in Behaviour determines whether the core declines, asks the person or starts the worker. A final message can use the headings Built, Learned, Changed from the plan and Waits. A worker can also run `tasktap package report --help` for a JSON example and pipe its build report to `tasktap package report`. The JSON fields are `built`, `learned`, `turned`, `waits`, `plan_changes` and `matches_picture`. Each turn has text and an optional undo edit. Package results also accept those four headings in the final answer.
 
 Use `tasktap message handoff <package-key> <text>`, `heads-up` or `claim` to post on a package. Use `tasktap message read <package-key>` to read its messages. Bring disagreements to the person under Waits.
 

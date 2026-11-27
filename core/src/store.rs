@@ -2385,6 +2385,39 @@ impl Tx<'_> {
             .map(|r| Ok(serde_json::from_str(&r?)?))
             .collect()
     }
+
+    pub(crate) fn package_message_page(
+        &self,
+        project: ProjectId,
+        request: &tasktap_proto::ReadPackageMessages,
+    ) -> Result<tasktap_proto::PackageMessagePage> {
+        let mut query = self.db.prepare_cached(
+            "SELECT rowid,data FROM package_messages WHERE project=?1 AND rowid>?2
+             AND json_extract(data,'$.message.package')=?3 ORDER BY rowid",
+        )?;
+        let mut rows = query.query(params![
+            key(&project)?,
+            request.after.unwrap_or(0),
+            request.package
+        ])?;
+        let mut page = tasktap_proto::PackageMessagePage {
+            messages: Vec::new(),
+            next: None,
+        };
+        let mut bytes = 256; // Leave space for the reply and its cursor.
+        let mut last = None;
+        while let Some(row) = rows.next()? {
+            let raw: String = row.get(1)?;
+            bytes += raw.len() + 1;
+            if bytes >= tasktap_proto::MAX_FRAME {
+                page.next = Some(last.ok_or(Error::TooLarge(raw.len()))?);
+                break;
+            }
+            page.messages.push(serde_json::from_str(&raw)?);
+            last = Some(row.get(0)?);
+        }
+        Ok(page)
+    }
 }
 
 impl Tx<'_> {

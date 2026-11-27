@@ -5,7 +5,7 @@ use std::{ffi::OsString, io::Read, process::ExitCode};
 use tasktap_proto::*;
 
 const MESSAGE: &str = "tasktap message <handoff|heads-up|claim> <package-key> <text>\ntasktap message read <package-key>";
-const PACKAGE: &str = "tasktap package build <package-key> <agent>\ntasktap package report\nSupply one JSON object on standard input. Include at least one sentence in built or waits. learned also takes a list of sentences. Each entry in turned describes a change from the plan with text and an optional undo edit. plan_changes takes a list of edits. matches_picture takes true, false or null. Omitted lists are empty.\nExample: {\"built\":[\"The timer plays a chime.\"]}";
+const PACKAGE: &str = "tasktap package build <package-key>\ntasktap package report\nSupply one JSON object on standard input. Include at least one sentence in built or waits. learned also takes a list of sentences. Each entry in turned describes a change from the plan with text and an optional undo edit. plan_changes takes a list of edits. matches_picture takes true, false or null. Omitted lists are empty.\nExample: {\"built\":[\"The timer plays a chime.\"]}";
 pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
     let help = if role == "message" { MESSAGE } else { PACKAGE };
     if args.as_slice() == ["--help"]
@@ -33,29 +33,36 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
     exit((|| {
         let args = words(args)?;
         let args: Vec<_> = args.iter().map(String::as_str).collect();
-        let mut c = session(role, vec![])?;
+        let connect = || session(role, vec![]);
         let refused = |e: Error| Fail(FAILED, e.message);
         match (role, args.as_slice()) {
             ("message", ["read", key]) => {
-                let page = c
-                    .call::<call::PackageActivity>(&None)
-                    .map_err(ended)?
-                    .map_err(refused)?;
-                for m in page
-                    .messages
-                    .into_iter()
-                    .filter(|m| m.message.package == *key)
-                {
-                    println!(
-                        "{} {}: {}",
-                        m.agent,
-                        match m.message.kind {
-                            MessageKind::Claim => "Claim",
-                            MessageKind::Handoff => "Handoff",
-                            MessageKind::HeadsUp => "Heads-up",
-                        },
-                        m.message.text
-                    );
+                let mut client = connect()?;
+                let mut request = ReadPackageMessages {
+                    package: (*key).into(),
+                    after: None,
+                };
+                loop {
+                    let page = client
+                        .call::<call::PackageMessages>(&request)
+                        .map_err(ended)?
+                        .map_err(refused)?;
+                    for m in page.messages {
+                        println!(
+                            "{} {}: {}",
+                            m.agent,
+                            match m.message.kind {
+                                MessageKind::Claim => "Claim",
+                                MessageKind::Handoff => "Handoff",
+                                MessageKind::HeadsUp => "Heads-up",
+                            },
+                            m.message.text
+                        );
+                    }
+                    request.after = page.next;
+                    if request.after.is_none() {
+                        break;
+                    }
                 }
             }
             ("message", [kind, key, text]) => {
@@ -65,27 +72,55 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
                     "claim" => MessageKind::Claim,
                     _ => return Err(Fail(USAGE, help.into())),
                 };
-                c.call::<call::PackagePost>(&PostMessage {
-                    kind,
-                    package: (*key).into(),
-                    text: (*text).into(),
-                })
-                .map_err(ended)?
-                .map_err(refused)?;
-            }
-            ("package", ["report"]) => {
-                let report = serde_json::from_reader(std::io::stdin().take(MAX_TEXT as u64 + 1))
-                    .map_err(|e| Fail(USAGE, e.to_string()))?;
-                c.call::<call::PackageReport>(&report)
+                connect()?
+                    .call::<call::PackagePost>(&PostMessage {
+                        kind,
+                        package: (*key).into(),
+                        text: (*text).into(),
+                    })
                     .map_err(ended)?
                     .map_err(refused)?;
             }
-            ("package", ["build", key, agent]) => {
+            ("package", ["report"]) => {
+                let mut bytes = Vec::new();
+                std::io::stdin()
+                    .take(MAX_TEXT as u64 + 1)
+                    .read_to_end(&mut bytes)
+                    .map_err(|e| {
+                        Fail(
+                            USAGE,
+                            format!(
+                                "Cannot read the report: {e}. See tasktap package report --help."
+                            ),
+                        )
+                    })?;
+                if bytes.len() > MAX_TEXT {
+                    return Err(Fail(
+                        USAGE,
+                        format!(
+                            "Shorten the report to {MAX_TEXT} bytes. See tasktap package report --help."
+                        ),
+                    ));
+                }
+                let report = serde_json::from_slice(&bytes).map_err(|e| {
+                    Fail(
+                        USAGE,
+                        format!("Invalid report: {e}. See tasktap package report --help."),
+                    )
+                })?;
+                connect()?
+                    .call::<call::PackageReport>(&report)
+                    .map_err(ended)?
+                    .map_err(refused)?;
+            }
+            ("package", ["build", key] | ["build", key, _]) => {
                 let a = DispatchPackage {
                     package: (*key).into(),
-                    agent: (*agent).into(),
+                    // Older callers also supplied an agent. Settings chooses the builder.
+                    agent: args.get(2).copied().unwrap_or_default().into(),
                     attempt: AttemptId::mint(),
                 };
+                let mut c = connect()?;
                 let reply = c.call::<call::PackageDispatch>(&a).map_err(ended)?;
                 let id = match reply {
                     Err(e)

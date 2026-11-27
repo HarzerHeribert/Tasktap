@@ -75,6 +75,23 @@ fn run(mut c: Command, stdin: &str) -> Output {
     child.wait_with_output().unwrap()
 }
 
+#[test]
+fn a_picture_receipt_for_a_missing_proposal_reports_the_next_step() {
+    let mut s = Scene::new("tt-missing-picture");
+    let (_, _, token) = started(&mut s, "Show a picture");
+    let event = serde_json::json!({
+        "hook_event_name":"PostToolUse", "tool_name":"Bash",
+        "tool_input":{"command":"tasktap project show sketch.svg --at part/clock --says Dial"},
+        "tool_response":format!("Tasktap picture proposal {}",tasktap_proto::ProposalId::mint().uuid())
+    });
+    let out = run(
+        role(&s.data.0, &token, &["hook", "codex"]),
+        &event.to_string(),
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert!(text(&out.stderr).contains("tasktap project read"));
+}
+
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
@@ -440,6 +457,13 @@ fn a_role_without_a_good_token_or_a_core_fails_fast_with_one_line() {
             text(&out.stderr)
         );
         assert_eq!(text(&out.stderr).lines().count(), 1);
+        if matches!(code, roles::OUTSIDE | roles::REFUSED | roles::UNREACHABLE) {
+            assert!(
+                text(&out.stderr).contains("Tasktap terminal"),
+                "{}",
+                text(&out.stderr)
+            );
+        }
         assert!(started.elapsed() < Duration::from_secs(2));
     }
 }

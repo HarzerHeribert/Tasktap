@@ -357,3 +357,19 @@ fn what_looks_like_a_secret_is_left_out_a_word_at_a_time() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+#[test]
+fn helper_text_omits_whole_private_keys_even_when_the_file_excerpt_ends_mid_key() {
+    use tasktap_core::secrets::{LEFT_OUT, redact};
+    for kind in [
+        "PRIVATE KEY",
+        "OPENSSH PRIVATE KEY",
+        "ENCRYPTED PRIVATE KEY",
+    ] {
+        let beginning =
+            format!("before\n-----BEGIN {kind}-----\r\nquietpayload\r\nsecondshortline==");
+        assert_eq!(redact(&beginning), format!("before\n{LEFT_OUT}"));
+        let complete = format!("{beginning}\r\n-----END {kind}-----\nafter");
+        assert_eq!(redact(&complete), format!("before\n{LEFT_OUT}\nafter"));
+    }
+}

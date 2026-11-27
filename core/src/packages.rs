@@ -101,6 +101,26 @@ pub(crate) fn activity(cx: &mut Cx, project: Option<ProjectId>) -> Result<Packag
     })
 }
 
+pub(crate) fn messages(
+    cx: &mut Cx,
+    request: ReadPackageMessages,
+) -> Result<PackageMessagePage, Error> {
+    let project = plan::project(cx, None)?;
+    let page = effects::read(cx.core, |tx| tx.package_message_page(project.id, &request))?;
+    if request.after.is_none()
+        && page.messages.is_empty()
+        && !Plan::load(Path::new(&project.folder))?
+            .elements()
+            .iter()
+            .any(|e| e.key == request.package && matches!(e.body, ElementBody::Package { .. }))
+    {
+        return Err(invalid(
+            "The message needs a package in this project. Run tasktap project read to find its key.",
+        ));
+    }
+    Ok(page)
+}
+
 pub(crate) fn build(cx: &mut Cx, a: BuildPackage) -> Result<ThoughtId, Error> {
     launch(cx.core, a, Source::Typed, None)
 }
@@ -195,11 +215,13 @@ fn launch(
         element.text
     );
     for (field, lines) in [
-        ("Not handling", &package.not_handling),
-        ("Cleared first", &package.cleared_first),
-        ("Pieces to reuse", &package.pieces_to_reuse),
+        ("Left out", &package.not_handling),
+        ("Already settled", &package.cleared_first),
+        ("Reuse", &package.pieces_to_reuse),
     ] {
-        brief.push_str(&format!("\n{field}: {}", lines.join("\n")));
+        if !lines.is_empty() {
+            brief.push_str(&format!("\n{field}: {}", lines.join("\n")));
+        }
     }
     let snapshot = agreed
         .as_ref()
@@ -211,7 +233,7 @@ fn launch(
             pic.file, pic.sentence
         ));
     }
-    brief.push_str("\nBuild in this copy. Return Built, Learned, Turned and Waits. Submit plan edits and any undo with tasktap package report (JSON on stdin; see tasktap package --help). Keep applies the edits with the code. Report a disagreement under Waits. Use tasktap message --help for package messages.");
+    brief.push_str("\nBuild in this copy. Return Built, Learned, Changed from the plan and Waits. Submit plan edits and any undo with tasktap package report (JSON on stdin; see tasktap package --help). Keep applies the edits with the code. Report a disagreement under Waits. Use tasktap message --help for package messages.");
     let local_server = if a.local_model.is_some() {
         Some(
             effects::read(core, crate::own::connection)?
@@ -331,8 +353,13 @@ pub(crate) fn dispatch(cx: &mut Cx, a: DispatchPackage) -> Result<ThoughtId, Err
             let q = effects::read(cx.core, |tx| {
                 tx.question_by_request(&crate::state::ask_key(session.id, &request))
             })?;
+            // A question asked by an older CLI named an agent. Honour it only
+            // when it names the builder that will actually run.
+            let role = effects::read(cx.core, crate::plan::challenge::roles)?.build;
+            let legacy_prompt = (a.agent == crate::plan::challenge::identity(&role))
+                .then(|| format!("Build {} with {}?", a.package, a.agent));
             if !q.is_some_and(|q| {
-                q.prompt == send_prompt(&a)
+                (q.prompt == send_prompt(&a) || legacy_prompt.as_ref() == Some(&q.prompt))
                     && q.kind == QuestionKind::Confirm
                     && q.answer
                         .is_some_and(|a| a.device_id.is_some() && a.response == Response::Affirm)
@@ -362,7 +389,7 @@ pub(crate) fn send_request(a: &DispatchPackage) -> String {
     format!("package-build-{}", a.attempt.uuid())
 }
 pub(crate) fn send_prompt(a: &DispatchPackage) -> String {
-    format!("Build {} with {}?", a.package, a.agent)
+    format!("Build {} with the builder chosen in Settings?", a.package)
 }
 
 pub(crate) fn post(cx: &mut Cx, m: PostMessage) -> Result<(), Error> {
@@ -409,8 +436,15 @@ pub(crate) fn report(cx: &mut Cx, report: BuildReport) -> Result<(), Error> {
         {
             return Err(conflict("The build has already returned."));
         }
-        if report.built.is_empty() && report.waits.is_empty() {
-            return Err(invalid("The report needs Built or Waits."));
+        if !report
+            .built
+            .iter()
+            .chain(&report.waits)
+            .any(|line| !line.trim().is_empty())
+        {
+            return Err(invalid(
+                "Write at least one sentence under Built or Waits. See tasktap package report --help.",
+            ));
         }
         job.report = Some(report);
         tx.update_package_job(id, &job).map_err(effects::stored)
@@ -427,7 +461,7 @@ fn sections(text: &str) -> BuildReport {
         match heading.trim_matches('*').to_ascii_lowercase().as_str() {
             "built" => section = "built",
             "learned" => section = "learned",
-            "turned" => section = "turned",
+            "changed from the plan" | "turned" => section = "turned",
             "waits" => section = "waits",
             _ => {
                 push(&mut report, section, line);
@@ -623,6 +657,23 @@ pub(crate) fn review_return(core: &mut Core, change: &Change) {
                     );
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_return_under_either_departure_heading_stays_undoable() {
+        for heading in ["Changed from the plan", "Turned"] {
+            let r = sections(&format!(
+                "## Built\nA clock.\n## {heading}\n- A different dial.\n## Waits\nA colour."
+            ));
+            assert_eq!(r.built, ["A clock."]);
+            assert_eq!(r.turned[0].text, "A different dial.");
+            assert_eq!(r.waits, ["A colour."]);
         }
     }
 }

@@ -573,23 +573,38 @@ fn execute(command: Command) -> Result<(), Fail> {
             }
         }
         Command::Read | Command::ReadAt(_) => {
-            let runs = match &mut client {
-                Some(c) => rpc::<call::PackageActivity>(c, &None)?.runs,
-                None => Vec::new(),
+            let facts = match &mut client {
+                Some(c) => {
+                    let mut request = proto::ReadStages {
+                        project_id: None,
+                        after: None,
+                    };
+                    let mut facts = rpc::<call::PlanStages>(c, &request)?;
+                    while let Some(after) = facts.next.take() {
+                        request.after = Some(after);
+                        let page = rpc::<call::PlanStages>(c, &request)?;
+                        facts.parts.extend(page.parts);
+                        facts.next = page.next;
+                    }
+                    facts
+                }
+                None => plan.stage_facts(&[]),
             };
-            let facts = plan.stage_facts(&runs);
             if let Command::ReadAt(at) = command {
                 let key = plan.board_place(&at).map_err(failure)?.key.clone();
                 let pins = plan.pins_text(&at).map_err(failure)?;
                 print!("{}", plan::stages::words(&facts, Some(&key)));
-                println!("{pins}\n{}", plan.challenge_words(Some(&key)));
+                println!("{pins}");
+                let points = plan.challenge_words(Some(&key));
+                if !points.is_empty() {
+                    println!("{points}");
+                }
             } else {
-                print!(
-                    "{}\n{}\n{}",
-                    plan.markdown(),
-                    plan::stages::words(&facts, None),
-                    plan.challenge_words(None)
-                );
+                print!("{}\n{}", plan.markdown(), plan::stages::words(&facts, None));
+                let points = plan.challenge_words(None);
+                if !points.is_empty() {
+                    println!("{points}");
+                }
                 for line in plan.board_notes() {
                     println!("{line}");
                 }

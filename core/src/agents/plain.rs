@@ -298,7 +298,7 @@ pub fn own(list: &[OwnAgent]) -> Result<Vec<Own>, String> {
         let command = words(&agent.command)?;
         match command.split_first() {
             None => return Err(format!("{name} needs a command")),
-            Some((program, _)) if program.contains(PROMPT) => {
+            Some((program, _)) if program.is_empty() || program.contains(PROMPT) => {
                 return Err(format!(
                     "The command of {name} needs a program before {PROMPT}"
                 ));

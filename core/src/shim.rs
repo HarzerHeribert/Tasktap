@@ -49,7 +49,7 @@ pub fn adopt(cx: &mut Cx, args: Adopt) -> Result<SessionId, Error> {
         }
     })?
     .ok_or_else(|| Error::new(Code::Gone, "The project has closed."))?;
-    let brief = crate::plan_runs::brief(cx.core, project, "")?;
+    let brief = crate::plan_runs::brief(cx.core, project, "", false)?;
     let event = Event::Adopt {
         session,
         terminal,

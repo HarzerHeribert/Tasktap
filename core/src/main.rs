@@ -46,7 +46,7 @@ fn main() -> ExitCode {
     let role = args.next();
     let role = role.as_deref().and_then(|word| word.to_str());
     let mut args = args.peekable();
-    if role == Some("--help") && args.len() == 0 {
+    if matches!(role, Some("--help" | "-h")) && args.len() == 0 {
         for (_, help) in COMMAND_HELP {
             println!("{}", help.lines().next().unwrap_or(help));
         }

@@ -165,7 +165,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                     Err(e) => println!("not written:{e}"),
                 }
             }
-            "join" | "read" => {
+            "join" | "read" | "point" => {
                 let mut cmd = std::process::Command::new(
                     hook.as_ref()
                         .expect("project command needs the fixture hook"),
@@ -177,6 +177,14 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                         panic!("join:from:to:kind:words");
                     };
                     cmd.args([from, to, "--as", kind, "--says", words]);
+                } else if verb == "point" {
+                    let (place, says) = rest.split_once(':').expect("point:place:sentence");
+                    let place = if place == "last-pin" {
+                        &last_pin
+                    } else {
+                        place
+                    };
+                    cmd.args([place, "--says", says]);
                 } else {
                     cmd.args(["--at", rest]);
                 }
@@ -205,23 +213,23 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                 last_pin = String::from_utf8(output.stdout).unwrap().trim().to_owned();
                 println!("{last_pin}");
             }
-            "point" => {
-                let (place, says) = rest.split_once(':').expect("point:place:sentence");
-                let mut client = super::session("fixture-agent", vec![])
-                    .unwrap_or_else(|e| panic!("fixture session: {}", e.1));
-                client
-                    .call::<tasktap_proto::call::ProjectPoint>(&tasktap_proto::ProjectPointer {
-                        place: if place == "last-pin" {
-                            last_pin.clone()
-                        } else {
-                            place.into()
-                        },
-                        says: says.into(),
-                    })
+            "report" => {
+                let mut child =
+                    Command::new(hook.as_ref().expect("report needs the fixture executable"))
+                        .args(["package", "report"])
+                        .stdin(Stdio::piped())
+                        .spawn()
+                        .unwrap();
+                child
+                    .stdin
+                    .take()
                     .unwrap()
+                    .write_all(rest.as_bytes())
                     .unwrap();
+                assert!(child.wait().unwrap().success(), "package report failed");
+                println!("report accepted");
             }
-            "plan-hook" | "report" | "usage" => {
+            "plan-hook" | "usage" => {
                 use tasktap_proto::call;
                 let mut client = super::session("fixture-agent", vec![])
                     .unwrap_or_else(|e| panic!("fixture session: {}", e.1));
@@ -229,7 +237,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                     let usage = serde_json::from_str(rest).expect("fixture token reading");
                     client.call::<call::SessionUsage>(&usage).unwrap().unwrap();
                     println!("usage accepted:{}", usage.used);
-                } else if verb == "plan-hook" {
+                } else {
                     let hook = serde_json::from_str(rest).expect("fixture hook");
                     let answer = client
                         .call::<call::SessionPlanHook>(&hook)
@@ -239,13 +247,6 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                         "hook answer:{}",
                         answer.refuse.as_deref().unwrap_or("allowed")
                     );
-                } else {
-                    let report = serde_json::from_str(rest).expect("fixture package report");
-                    client
-                        .call::<call::PackageReport>(&report)
-                        .unwrap()
-                        .unwrap();
-                    println!("report accepted");
                 }
             }
             "event" => {

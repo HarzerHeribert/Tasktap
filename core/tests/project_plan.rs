@@ -46,6 +46,8 @@ fn example(root: &Path) {
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.tasktap/project"),
         &root.join(".tasktap/project"),
     );
+    // The repository's own board is the owner's working state, not part of the example.
+    let _ = fs::remove_dir_all(root.join(".tasktap/project/board"));
 }
 fn git(root: &Path, args: &[&str]) -> String {
     stdout(
@@ -371,6 +373,57 @@ fn proposals_keep_keys_anchors_and_order_and_can_be_left() {
         },
     );
     assert!(b.read().proposals.is_empty());
+}
+
+#[test]
+fn agent_instructions_follow_the_last_plan_file_and_missing_keys_explain_recovery() {
+    let mut b = Bench::new();
+    let agents = b.root.join("AGENTS.md");
+    fs::write(&agents, "Meine Regeln.\n").unwrap();
+    let settings = ProjectOptions {
+        project_id: b.id,
+        set: Some(ProjectSettings {
+            agents_md: true,
+            plan_in_git: true,
+        }),
+    };
+    ok::<call::SettingsProject>(&mut b.device, &settings);
+    assert!(fs::read_to_string(&agents).unwrap().contains("Purpose:"));
+    let no_key = cli(&b.root, &["read", "--at", "part/l’été\n欠席"]);
+    assert_eq!(no_key.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&no_key.stderr).contains("tasktap project read"));
+    assert_eq!(String::from_utf8_lossy(&no_key.stderr).lines().count(), 1);
+    fs::remove_dir_all(b.root.join(".tasktap/project")).unwrap();
+    let outside = cli(&b.root, &["read"]);
+    assert_eq!(outside.status.code(), Some(78));
+    assert!(String::from_utf8_lossy(&outside.stderr).contains("Run it from"));
+    ok::<call::SettingsProject>(&mut b.device, &settings);
+    assert_eq!(fs::read_to_string(&agents).unwrap(), "Meine Regeln.\n");
+}
+
+#[test]
+fn a_full_read_returns_each_pending_edit_as_one_complete_json_line() {
+    let b = Bench::new();
+    let title = "L’été à Köln";
+    stdout(cli(
+        &b.root,
+        &[
+            "propose",
+            "part",
+            title,
+            "--says",
+            "Première ligne\nDeuxième ligne.",
+        ],
+    ));
+    let read = stdout(cli(&b.root, &["read"]));
+    let proposal = read
+        .lines()
+        .filter_map(|line| serde_json::from_str::<PlanProposal>(line).ok())
+        .find(|p| matches!(&p.edit, PlanEdit::Write { element, .. } if element.name == title))
+        .expect("complete proposal on one line");
+    assert!(
+        matches!(proposal.edit, PlanEdit::Write { element, .. } if element.text == "Première ligne\nDeuxième ligne.")
+    );
 }
 
 #[test]
@@ -950,6 +1003,24 @@ fn token_file_save_wakes_the_look_strip() {
     b.wait(rev);
     fs::write(file, ":root{--ink:#111}").unwrap();
     assert_ne!(b.updated().rev, rev);
+}
+
+#[test]
+fn a_scoped_read_gives_the_drawer_its_steps_and_nested_decisions_once() {
+    let b = Bench::new();
+    let path = b.root.join(".tasktap/project/decided.md");
+    let existing = fs::read_to_string(&path).unwrap_or_default();
+    fs::write(path, format!("{existing}\n## One reply\nKey: decision/one-reply\nAt: flow/project-surface/agree\n\nKeep the person's reply.\n")).unwrap();
+    let words = stdout(cli(&b.root, &["read", "--at", "Project surface"]));
+    for line in [
+        "flow/project-surface/agree",
+        "The person takes the picture",
+        "Keep the person's reply.",
+    ] {
+        assert!(words.contains(line), "missing {line}: {words}");
+    }
+    assert_eq!(words.matches("Keep the person's reply.").count(), 1);
+    assert!(!words.contains("## Speech"));
 }
 
 #[test]

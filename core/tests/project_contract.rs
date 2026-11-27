@@ -148,3 +148,84 @@ fn registered_project_calls_check_access_and_shape() {
         );
     }
 }
+
+#[test]
+fn a_worker_can_find_report_help_and_fix_its_input_before_connecting() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let run = |args: &[&str], data: &[u8]| {
+        let mut child = Command::new(EXE)
+            .args(args)
+            .env_remove("TASKTAP_SOCKET")
+            .env_remove("TASKTAP_TOKEN")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let _ = child.stdin.take().unwrap().write_all(data);
+        child.wait_with_output().unwrap()
+    };
+    let help = run(&["--help"], b"");
+    assert!(help.status.success());
+    let help = String::from_utf8(help.stdout).unwrap();
+    assert!(help.contains("package") && help.contains("message"));
+    let help = run(&["package", "report", "--help"], b"");
+    assert!(help.status.success());
+    let help = String::from_utf8(help.stdout).unwrap();
+    let example = help.lines().find_map(|line| line.strip_prefix("Example: ")).unwrap();
+    let report: tasktap_proto::BuildReport = serde_json::from_str(example).unwrap();
+    assert!(!report.built.is_empty() || !report.waits.is_empty());
+    for args in [
+        &["package", "retorn"][..],
+        &["message", "read"],
+        &["message", "unknown", "a", "b"],
+    ] {
+        let out = run(args, b"");
+        assert_eq!(out.status.code(), Some(64));
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8(out.stderr).unwrap().contains(args[0]));
+    }
+    for args in [
+        vec!["package", "build", "package/clock"],
+        vec!["package", "build", "package/clock", "codex"],
+    ] {
+        assert_eq!(run(&args, b"").status.code(), Some(78));
+    }
+    let mut trailing = example.as_bytes().to_vec();
+    trailing.resize(tasktap_proto::MAX_TEXT + 1, b' ');
+    trailing.extend_from_slice(b"another object");
+    for bad in [&b"{broken"[..], &trailing] {
+        let out = run(&["package", "report"], bad);
+        assert_eq!(out.status.code(), Some(64));
+        assert!(
+            String::from_utf8(out.stderr)
+                .unwrap()
+                .contains("package report --help")
+        );
+    }
+    let out = run(&["package", "report"], example.as_bytes());
+    assert_eq!(out.status.code(), Some(78));
+}
+
+#[test]
+fn a_long_ask_on_stdin_cannot_silently_lose_the_end_of_its_detail() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(EXE)
+        .arg("ask")
+        .env_remove("TASKTAP_TOKEN")
+        .env_remove("TASKTAP_SOCKET")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = b"Which one?\nFirst".to_vec();
+    input.resize((16 << 20) + 1, b' ');
+    input.extend_from_slice(b"Second");
+    let _ = child.stdin.take().unwrap().write_all(&input);
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(64));
+    assert!(String::from_utf8(out.stderr).unwrap().contains("shorten"));
+}

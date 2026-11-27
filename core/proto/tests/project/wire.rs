@@ -524,6 +524,17 @@ pub fn calls(seen: &mut Vec<Name>) {
         },
         seen,
     );
+    example::<call::PackageMessages>(
+        ReadPackageMessages {
+            package: "package/the-contract".into(),
+            after: None,
+        },
+        PackageMessagePage {
+            messages: vec![],
+            next: None,
+        },
+        seen,
+    );
     example::<call::PackageReport>(
         BuildReport {
             built: vec!["The command is ready.".into()],

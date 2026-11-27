@@ -503,13 +503,9 @@ fn begin(core: &mut Core, launch: Launch, token: Secret) -> Option<Outcome> {
         Ok(job) => job,
         Err(e) => return Some(failed(core, attempt, e.message)),
     };
-    let brief = if review.is_some() {
-        "Work only on the supplied part and return through tasktap project challenge.".into()
-    } else {
-        match crate::plan_runs::brief(core, launch.project, &task) {
-            Ok(brief) => brief,
-            Err(e) => return Some(failed(core, attempt, e.message)),
-        }
+    let brief = match crate::plan_runs::brief(core, launch.project, &task, review.is_some()) {
+        Ok(brief) => brief,
+        Err(e) => return Some(failed(core, attempt, e.message)),
     };
     let mut prepared = match crate::launch::prepare(&launch, &data, &allowed, &brief) {
         Ok(prepared) => prepared,

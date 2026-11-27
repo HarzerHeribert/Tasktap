@@ -968,6 +968,22 @@ pub struct PackageMessage {
     pub agent: String,
     pub message: PostMessage,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReadPackageMessages {
+    pub package: String,
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub after: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PackageMessagePage {
+    pub messages: Vec<PackageMessage>,
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub next: Option<i64>,
+}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DispatchPackage {

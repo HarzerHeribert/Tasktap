@@ -1,0 +1,65 @@
+# Exercise the release decisions with a temporary config and GitHub's output files.
+require 'yaml'
+require 'tmpdir'
+require 'fileutils'
+require 'open3'
+require 'minitest/autorun'
+
+class WorkflowTest < Minitest::Test
+  def jobs(name)
+    YAML.load_file(File.join(__dir__, "../.github/workflows/#{name}.yml")).fetch('jobs')
+  end
+
+  def steps
+    jobs('release').fetch('plan').fetch('steps')
+  end
+
+  def run_step(step, dir, env = {})
+    Open3.capture2e(env, 'bash', '-eu', '-o', 'pipefail', '-c', step.fetch('run'), chdir: dir)
+  end
+
+  def test_only_a_pushed_tag_creates_a_draft
+    plan = steps.find { |s| s['id'] == 'plan' }
+    [
+      ['workflow_dispatch', 'tag', 'false', 'false', 'false'],
+      ['workflow_dispatch', 'tag', 'true', 'true', 'false'],
+      ['push', 'branch', 'false', 'false', 'false'],
+      ['push', 'tag', 'false', 'true', 'true']
+    ].each do |event, ref, rehearse, sign, publish|
+      Dir.mktmpdir do |dir|
+        FileUtils.mkdir(File.join(dir, 'host'))
+        File.write(File.join(dir, 'host/tauri.conf.json'), '{"version":"1.2.3"}')
+        output = File.join(dir, 'outputs')
+        log, status = run_step(plan, dir, 'GITHUB_EVENT_NAME' => event, 'GITHUB_REF_TYPE' => ref,
+          'GITHUB_REF_NAME' => 'v1.2.4', 'REHEARSE' => rehearse, 'GITHUB_OUTPUT' => output,
+          'GITHUB_STEP_SUMMARY' => File.join(dir, 'summary'))
+        assert status.success?, log
+        values = File.readlines(output, chomp: true).map { |s| s.split('=', 2) }.to_h
+        assert_equal [sign, publish], values.values_at('sign', 'publish'), [event, ref, rehearse].join(' ')
+      end
+    end
+  end
+
+  def test_a_signed_run_stops_if_the_config_omits_the_update_key
+    step = steps.find { |s| s['name'].to_s.include?("updater's public key") }
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir(File.join(dir, 'host'))
+      File.write(File.join(dir, 'host/tauri.conf.json'), '{"plugins":{"updater":{}}}')
+      _, status = run_step(step, dir)
+      refute status.success?, 'Accepted a missing signing key'
+    end
+  end
+
+  def test_a_failed_host_or_smoke_check_blocks_the_site
+    pipeline = jobs('verify-and-publish')
+    pending = ['deploy']
+    needed = []
+    until pending.empty?
+      job = pending.pop
+      next if needed.include?(job)
+      needed << job
+      pending.concat(Array(pipeline.fetch(job)['needs']))
+    end
+    %w[interface site core host smoke].each { |job| assert_includes needed, job }
+  end
+end

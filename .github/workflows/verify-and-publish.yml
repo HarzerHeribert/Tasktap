@@ -89,6 +89,8 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             ui/package-lock.json
+      - name: Release and deployment rules
+        run: ruby scripts/workflows-test.rb
       - name: No whitespace errors in this change
         run: git diff --check HEAD^ HEAD
       # With stand-ins only: nothing is installed or started. Its accepting path needs a notarised image and is tried by
@@ -334,7 +336,7 @@ jobs:
   # (Run workflow on main). The order at a release: publish the release, then merge into main.
   deploy:
     name: Publish GitHub Pages
-    needs: [site, interface, core]
+    needs: [rule-interface, rule-host]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     outputs:
       published: ${{ steps.ready.outputs.publish }}

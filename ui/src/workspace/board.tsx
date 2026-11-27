@@ -306,6 +306,7 @@ export function ProjectBoard({ page, openPart, addPart, usePlanTool, actions, de
     }
     if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
+      dismiss();
       fit();
       return;
     }
@@ -560,6 +561,7 @@ export function ProjectBoard({ page, openPart, addPart, usePlanTool, actions, de
       aria-label="Project board"
       tabIndex={-1}
       data-active-tool={tool}
+      onWheel={arrival ? dismiss : undefined}
       onDblClick={e => {
         if (tool === 'select' && e.target === port.current) addPart();
       }}
@@ -805,7 +807,7 @@ export function ProjectBoard({ page, openPart, addPart, usePlanTool, actions, de
           {children}
         </div>
       )}
-      <button class="btn board-fit" title="Fit board (F)" aria-label="Fit board" onClick={() => fit()}>
+      <button class="btn board-fit" title="Fit board (F)" aria-label="Fit board" onClick={() => { dismiss(); fit(); }}>
         Fit <kbd>F</kbd>
       </button>
     </div></div>

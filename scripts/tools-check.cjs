@@ -249,6 +249,11 @@ async function main() {
     await agentPage.locator('.project-composer textarea').focus();
     await agentPage.evaluate(() => {
       window.focusBefore = document.activeElement;
+      window.lights = [];
+      document.addEventListener('animationstart', (event) => {
+        const tool = event.target.closest('[data-tool]')?.dataset.tool;
+        if (tool && event.animationName === 'arrived') lights.push(tool);
+      });
     });
     const action = async (tool, at, args) => {
       cli(...args);
@@ -297,7 +302,17 @@ async function main() {
     const reply = await waiting;
     if (reply.error) throw reply.error;
     assert.match(reply.stdout, /After three minutes/);
+    assert.deepEqual(await agentPage.evaluate(() => lights), [
+      'flow',
+      'decision',
+      'connection',
+      'note',
+      'picture',
+      'note',
+    ]);
     assert.deepEqual(agentPage.errors, []);
+    await agentPage.getByRole('button', { name: 'Fit board' }).click();
+    assert.equal(await agentPage.locator('.tool-place').count(), 0);
     await finishVideo(agentPage, 'tray-agent');
     const fresh = await visit();
     await fresh.locator('[data-tool=flow]').click();

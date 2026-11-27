@@ -1,7 +1,7 @@
 // “Tools”. The watched page can contain several commands in one revision.
 // Only newly authored pins and proposals identify an agent using a tool.
 // Opening a saved board, taking a proposal and moving an agent's old pin stay quiet.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ElementBody, PlanPage } from '../../../core/proto/protocol.ts';
 import type { ToolName } from '../drawings/index.tsx';
 import { duration } from '../motion/timing.ts';
@@ -92,7 +92,7 @@ export function useToolArrival(page: PlanPage) {
       ]),
   );
   const [pending, queue] = useState<ToolArrival[]>([]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const arrivals = toolArrivals(previous.current, page).filter((a) => !shown.has(a.id));
     for (const arrival of arrivals) shown.add(arrival.id);
     previous.current = page;
@@ -100,7 +100,7 @@ export function useToolArrival(page: PlanPage) {
   }, [page]);
   const first = pending[0];
   const [last, keep] = useState<ToolArrival>();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!first) return;
     // The light finishes after one play. Its name and mark can still be
     // read at rest until the next command or a press on the board.
@@ -110,7 +110,11 @@ export function useToolArrival(page: PlanPage) {
     }, duration('--t-arrived'));
     return () => clearTimeout(timer);
   }, [first]);
-  const arrival = first ?? last;
-  const [dismissed, dismiss] = useState<string>();
-  return { arrival: arrival?.id === dismissed ? undefined : arrival, dismiss: () => dismiss(arrival?.id) };
+  // “Signs”. A hand on the board interrupts the whole sequence, including
+  // commands that arrived together and are still waiting to light.
+  const dismiss = () => {
+    if (first) queue([]);
+    if (last) keep(undefined);
+  };
+  return { arrival: first ?? last, dismiss };
 }

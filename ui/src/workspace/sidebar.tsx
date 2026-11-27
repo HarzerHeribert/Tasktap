@@ -8,7 +8,7 @@ import { useStages } from './stage-data.ts';
 import { command } from './main.tsx';
 import { type Item, popup } from './menu.ts';
 import {
-  LOOSE, closeTab, closeWorkspace, cue, details, focusSession, keepInBackground, label, layout, newTerminal, open, popOut, questionOf,
+  LOOSE, closeTerminal, closeTab, closeWorkspace, cue, details, focusSession, keepInBackground, label, layout, newTerminal, open, popOut, questionOf,
   records, redraw, runs, sessionOf, show, showTerminals, thoughtOf, ui, workspaces,
 } from './model.ts';
 import { I, Seat, elapsed, madeAt, when } from '../ui.tsx';
@@ -33,8 +33,8 @@ function Session({ project, id, bg }: { project: string; id: string; bg: boolean
   const menu: Item[] = [
     { text: 'Show', do: () => focusSession(id) },
     ...(s ? [{ text: 'Session Details…', do: () => void details(id) }] : []),
-    ...(term?.state === 'running' && !bg ? [{ text: 'Keep Running in Background', do: () => keepInBackground(project, id) }] : []),
-    ...(term?.state === 'running' ? [{ text: 'Stop Session…', do: () => open({ kind: 'stop', project, id }) }] : []),
+    ...(term?.state === 'running' && !bg ? [{ text: 'Move to sidebar', do: () => keepInBackground(project, id) }] : []),
+    ...(term?.state === 'running' ? [{ text: 'Stop Session…', do: () => closeTerminal(project, id, 'stop') }] : []),
     '-' as const, { text: bg ? 'Close' : 'Close Tab', ...(selected ? { key: '⌘W' } : {}), do: () => closeTab(project, id) },
   ];
   // The cross stands in the row's trailing place, over its time, on hover and focus: a sibling of the row's button,

@@ -6,7 +6,7 @@ html{background:transparent}
 .win{position:relative;height:100%;display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--rail-h);isolation:isolate}
 .win.solo{grid-template-columns:minmax(0,1fr)}
 .win.peek .side{position:absolute;z-index:var(--layer-menu);top:0;bottom:var(--rail-h);left:0;width:var(--side-w);box-shadow:var(--sheet-shadow)}
-.main{position:relative;display:grid;grid-template-rows:var(--bar-h) minmax(0,1fr);min-width:0;min-height:0}
+.main{position:relative;display:grid;grid-template-rows:var(--bar-h) var(--ending-track,) minmax(0,1fr);min-width:0;min-height:0}
 /* “Twelve rules of craft”, rule 10. The sidebar slides on its own layer.
    The terminal fits once at the end of the gesture. */
 .win[data-slide] .side{animation:sidebar var(--t-pane-in) var(--ease) both;z-index:var(--layer-menu)}
@@ -123,8 +123,8 @@ button.row:active{background:var(--sel)}
 /* ——— panes ——— */
 .deck{position:relative;min-width:0;min-height:0}
 .deck-empty{position:absolute;inset:0;display:grid;place-items:center;background:var(--bg)}
-.pane{position:absolute;display:grid;grid-template-rows:var(--tab-h) minmax(0,1fr) auto;min-width:0;min-height:0;background:var(--bg)}
-.pane:has(> .project-pointer){grid-template-rows:var(--tab-h) auto minmax(0,1fr) auto}
+.pane{position:absolute;display:grid;grid-template-rows:var(--tab-h) var(--ending-track,) minmax(0,1fr) auto;min-width:0;min-height:0;background:var(--bg)}
+.pane:has(> .project-pointer){grid-template-rows:var(--tab-h) var(--ending-track,) auto minmax(0,1fr) auto}
 .tabs{display:flex;align-items:stretch;min-width:0;overflow-x:auto;background:var(--bg);border-bottom:1px solid var(--line)}
 .tabw{position:relative;display:flex;flex:0 1 auto;min-width:72px;max-width:232px;overflow:hidden;border-right:1px solid var(--line)}
 .tab{display:flex;align-items:center;gap:var(--sp2);width:100%;min-width:0;padding:0 var(--sp4) 0 var(--sp3);font:var(--f-small);color:var(--fg2);white-space:nowrap}
@@ -191,7 +191,6 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 /* A question or a result under its terminal. */
 .strip{position:relative;min-width:0;padding:var(--sp3) var(--sp4) var(--sp3);background:var(--bg)}
 .strip::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:var(--line2)}
-.strip.attn::before{background:var(--lit)}
 .strip.attn::after{content:"";position:absolute;left:0;right:0;top:-28px;height:28px;pointer-events:none;background:linear-gradient(to top,rgb(234 182 118/.2),rgb(169 192 223/.06) 60%,transparent)}
 .strip .meta{display:flex;align-items:center;gap:var(--sp2);font:var(--f-cap);color:var(--fg3)}
 .strip .meta b{color:var(--fg2)}
@@ -341,7 +340,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .hsec h3>span{grid-column:2}
 .hsec h3 i{grid-column:3;margin-left:var(--sp2);font:var(--f-num);color:var(--fg3)}
 .hsec h3 .st{grid-area:1/1;align-self:center;justify-self:center;margin:0}
-.needs h3{color:var(--asks);border-image:var(--lit) 1}
+.needs h3{color:var(--asks)}
 /* a question: the first open, in full, with its answers; the rest a row each */
 .hq{display:grid;grid-template-columns:var(--lead) minmax(0,1fr) 48px;align-items:baseline;padding:var(--sp3) 0 var(--sp3);border-bottom:1px solid var(--line);text-align:left}
 .hq>.st{align-self:center;justify-self:center;margin-block:calc(-1 * var(--sp1))}
@@ -408,10 +407,10 @@ body.dragging,body.dragging *{cursor:grabbing!important}
    anywhere but on a button opens the result. The first answer, Open, stands as a filled key. The same content, with no
    actions, is the peek of a row: a popover under it or over it, never on it, that takes neither pointer nor keyboard. */
 .hr.card{position:relative;display:block;grid-column:1/-1;margin:var(--sp2) 0;padding:var(--sp3) var(--sp4);border:0;border-radius:var(--r4);background:var(--surface);box-shadow:var(--surface-edge);cursor:pointer;transition:none}
-.hr.card::after{content:"";position:absolute;inset:0;padding:var(--hairline);border-radius:inherit;background:var(--edge,var(--lit));opacity:.3;transition:opacity var(--t-sheet) var(--ease);pointer-events:none;
+.hr.card::after{content:"";position:absolute;inset:0;padding:var(--hairline);border-radius:inherit;background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet) var(--ease);pointer-events:none;
   mask:linear-gradient(#000,rgb(0 0 0/.4) 22px,transparent 70%),linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:intersect,exclude}
 .hr.card:is(:hover,:focus-visible,:focus-within){background:var(--surface-lit)}
-.hr.card:is(:hover,:focus-visible,:focus-within)::after{opacity:.9}
+.hr.card:is(:focus-visible,:focus-within)::after{opacity:.9}
 .hr.card:focus-visible{outline:0}
 .hr.card .hr-a{padding:var(--sp3) 0 0;cursor:default}
 .hr.card .btn.pri{background:rgb(255 255 255/.16);box-shadow:none}
@@ -667,7 +666,7 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .band .motion{position:absolute;left:-6%;top:-55%;width:62%;height:105%;transform:scale(2);transform-origin:0 0}
 .light[data-load=busy] .band{opacity:.375}
 .light[data-load=asks] .band{opacity:.225}
-.light[data-load=paged] .band{opacity:.15}
+.win:has(.popup-layer,:popover-open) .band{display:none}
 .turn,.turn canvas{position:absolute;inset:0;width:100%;height:100%}
 .turn canvas{transition:opacity var(--t-pane-in) var(--ease-linear)}
 @starting-style{.turn canvas{opacity:0}}
@@ -799,3 +798,14 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .ask-pane .qa{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
 .ask-pane .qa .ans{justify-self:start;max-width:100%;white-space:nowrap}
 .ask-pane .qa .ans i{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.ending-row{display:flex;align-items:center;flex:none;gap:var(--sp2);height:var(--ctl-l);padding-inline:var(--sp2);border-block:1px solid var(--line);font:var(--f-small);color:var(--fg)}
+.tabs+.ending-rows .ending-row:first-child{border-top:0}
+.ending-what{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ending-time{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--fg2);margin-right:auto}
+.ending-row .btn{padding-inline:var(--sp2)}
+.btn.danger{color:var(--fail)}
+
+:is(.main,.pane){--ending-track: ;}
+:is(.main,.pane):has(>.ending-rows){--ending-track:auto}
+.ending-row+.ending-row{border-top:0}

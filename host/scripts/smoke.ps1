@@ -268,9 +268,9 @@ try {
             Line 'ping -n 600 127.0.0.1'
             if (-not (Has "__ws.call('terminal.runs', { id: '$terminal' }).then(r => r.state + ' ' + r.what.join(','))" 'running PING' 8)) { Fail 'the core says what runs in the shell' $last }
             $null = Js "(__ws.command('close-tab'), 1)"
-            if ((Has (Text '.sheet') 'Keep running in background' 5) -and $last.Contains('Stop session') -and $last.Contains('PING is running in it.')) { Pass 'closing the tab of a shell where a program runs offers Keep running, Stop and Cancel in a sheet that names the program' } else { Fail 'the close sheet' $last }
-            Press '.sheet' 'Backspace' 'true'
-            if (Has "__ws.records.terminals.get('$terminal')?.state ?? ''" 'exited' 8) { Pass 'Ctrl+Backspace in it stops the session' } else { Fail 'stopping from the close sheet' $last }
+            if ((Has (Text '.ending-row') 'Stops PING' 5) -and $last.Contains('Close now')) { Pass 'the close countdown names PING' } else { Fail 'the close countdown' $last }
+            Press '.ending-row button' 'Backspace' 'true'
+            if (Has "__ws.records.terminals.get('$terminal')?.state ?? ''" 'exited' 8) { Pass 'Ctrl+Backspace in it stops the session' } else { Fail 'stopping from the countdown' $last }
             # A shell with nothing running in it closes at once, by its key and by its row's cross in the sidebar, and ends.
             foreach ($how in 'key', 'cross') {
                 $idle = Js "__ws.newTerminal('$project')" 5

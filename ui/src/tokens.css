@@ -22,7 +22,7 @@
   /* meaning */
   --accent:#dfe4ec;    /* keyboard focus ring only */
   --asks:#eab676;      /* needs you */
-  --fail:#f0716e;      /* failed */
+  --fail:#f0716e;      /* failure, or the key that ends running work or discards work */
   --plus:var(--fg2); --minus:var(--fg3);              /* a diffstat's counts */
   --add:rgb(155 203 167/.09); --del:rgb(240 113 110/.09);  /* a diff's lines, under the sign that marks them */
   /* Materials (NOTES §5): every control is one of four, on the ground above.

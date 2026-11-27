@@ -17,9 +17,10 @@ import { shownPath } from '../system.ts';
 import * as L from './layout.ts';
 import { type Item, popup } from './menu.ts';
 import {
-  LOOSE, agentName, attach, call, closeTab, copy, cue, details, fail, focusTerminal, keepInBackground, label, layout, newTerminal, popOut, open, paste, questionOf,
+  LOOSE, agentName, attach, call, closeTerminal, closeTab, copy, cue, details, fail, focusTerminal, keepInBackground, label, layout, newTerminal, popOut, open, paste, questionOf,
   endedSays, readSoon, records, redraw, resultOf, runs, sessionOf, setLayout, show, store, textSize, textSizeBy, thoughtOf, ui, unheard,
 } from './model.ts';
+import { EndingRows } from './countdown.tsx';
 import { TerminalFind } from './terminal-find.tsx';
 import { planFor } from './plan-reader.ts';
 import { ResultPane } from './sheets.tsx';
@@ -81,8 +82,8 @@ function tabMenu(project: string, id: string): Item[] {
     '-',
     ...(several ? [{ text: 'Move Tab To…', do: () => open({ kind: 'move', project, id }) }] : []),
     ...(t?.state === 'running' ? [
-      { text: 'Keep Running in Background', do: () => keepInBackground(project, id) },
-      { text: 'Stop Session…', do: () => open({ kind: 'stop', project, id }) },
+      { text: 'Move to sidebar', do: () => keepInBackground(project, id) },
+      { text: 'Stop Session…', do: () => closeTerminal(project, id, 'stop') },
     ] : []),
     { text: 'Close Tab', key: '⌘W', do: () => closeTab(project, id) },
   ];
@@ -168,6 +169,7 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
           <I n="plus" />
         </button>
       </div>
+      <EndingRows pane={pane.id} />
       <Pointer session={s}/>
       <div class="surface" ref={surface} role="tabpanel" hidden={!!shows || id === L.PROJECT || id === L.DRAW || id?.startsWith('result:')} />
       {id && ui.find === id && <TerminalFind key={id} id={id} />}

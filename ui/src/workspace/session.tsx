@@ -13,7 +13,7 @@ import { plain as unmarked } from './markdown.ts';
 import { Glyph, I, Mark, madeAt, plural, when } from '../ui.tsx';
 import { plain, shownPath } from '../system.ts';
 import { briefOf } from '../way.ts';
-import { agentName, cue, dismiss, focusSession, label, open, page, projectOf, records, why } from './model.ts';
+import { agentName, closeTerminal, cue, dismiss, focusSession, label, open, page, projectOf, records, why } from './model.ts';
 import { older, past } from './past.ts';
 import { type Act, Frame } from './sheets.tsx';
 import { WEIGHTS } from '../weights.tsx';
@@ -92,7 +92,7 @@ export function SessionSheet({ id }: { id: string }) {
       open({ kind: 'capture' });
     } },
     ...(changes ? [{ k: 'R', label: 'Review changes', do: () => open({ kind: 'review', thought: changes.id }) }] : []),
-    ...(live ? [{ k: '⌘⌫', label: 'Stop…', kind: 'danger' as const, do: () => open({ kind: 'stop', project: projectOf(term), id: term }) }] : []),
+    ...(live ? [{ k: '⌘⌫', label: 'Stop…', kind: 'danger' as const, do: () => (dismiss(), closeTerminal(projectOf(term), term, 'stop')) }] : []),
   ];
   return (
     <Frame size="md" title={term ? label(term) : s.name || agentName(s.agent)} acts={acts}>

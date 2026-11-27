@@ -26,7 +26,7 @@
 .plan-row p,.plan-proposal p{margin:var(--sp1) 0 var(--sp2);white-space:pre-wrap}
 .project-page :is(p,strong,figcaption,code,dd,span){overflow-wrap:anywhere}
 .plan-actions{flex-wrap:wrap;margin:var(--sp2) 0}
-.plan-mark{width:5px;height:14px;border-radius:var(--r1);background:var(--lit-v);transform:rotate(18deg)}
+.plan-mark{width:5px;height:14px;border-radius:var(--r1);background:var(--fg2);transform:rotate(18deg)}
 .tabw .plan-unread{width:6px;height:6px;border-radius:var(--r-round);background:var(--asks)}
 .plan-proposal{border:1px dashed var(--fg3);background:var(--bg);margin:var(--sp2) 0}
 .plan-parts .plan-proposal{margin:0}
@@ -81,7 +81,7 @@
 @container(max-width:380px){.package-compare{grid-template-columns:1fr}}
 
 /* In a detached Project window the page uses the same foot as a Project pane. */
-.main:has(>.project-composer){grid-template-rows:var(--bar-h) minmax(0,1fr) auto}
+.main:has(>.project-composer){grid-template-rows:var(--bar-h) var(--ending-track,) minmax(0,1fr) auto}
 .project-composer{padding:0 var(--sp3);background:var(--bg);max-height:45vh;overflow:auto}
 .project-composer .capture.raised{margin:var(--sp2) auto}
 .plan-decisions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp5);margin-top:var(--sp4)}

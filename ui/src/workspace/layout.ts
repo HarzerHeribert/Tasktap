@@ -13,7 +13,7 @@ export type Layout = {
   selected: string | null;
   /** Only the selected pane is shown, at full size. */
   focus: boolean;
-  /** Terminals the person closed with Keep running in background: listed in the sidebar, in no tab. */
+  /** Terminals moved to the sidebar: listed in the sidebar, in no tab. */
   background: string[];
   /** Text size per terminal, in points, where the person changed it. */
   sizes: Record<string, number>;

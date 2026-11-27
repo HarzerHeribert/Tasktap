@@ -1,0 +1,160 @@
+// Drive the actual terminal processes through the UI and a core with its own data and home.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { planService } = require('./project-surface-check.cjs');
+const { connectPage } = require('./rebuild-loop.cjs');
+const { serve } = require('./motion-pages.cjs');
+const root = path.resolve(__dirname, '..');
+const film = process.argv.includes('--record');
+const shots = path.join(root, 'output/rebuild/p31/countdowns');
+
+async function check() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-end-'));
+  const project = path.join(tmp, 'Rehearsal');
+  fs.mkdirSync(project);
+  for (const name of ['rehearsal', 'cues'])
+    fs.writeFileSync(path.join(project, name + '.log'), name + ' is ready\n');
+  const core = await planService(tmp, undefined, { ...process.env, SHELL:'/bin/sh' });
+  const site = await serve(path.join(root, 'ui/dist'));
+  const browser = await require('./check-browser.cjs').launch();
+  const size = {width:1100, height:660};
+  const context = await browser.newContext({viewport:size, ...(film ? {recordVideo:{dir:tmp,size}} : {})});
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  const tab = id => page.locator('.tab[data-id="' + id + '"]');
+  const ending = id => page.locator('[data-ending="' + id + '"]');
+  const state = id => core.rpc('terminal.runs', {id});
+  const run = async (id, command) => {
+    await page.waitForFunction(id => __ws.engines.get(id)?.attached, id);
+    await page.evaluate(({id,command}) => __ws.engines.get(id).type(command + '\r'), {id, command});
+    await page.waitForFunction(async id => (await __ws.call('terminal.runs', {id})).state === 'running', id);
+  };
+  const shot = async name => {
+    if (film) {
+      fs.mkdirSync(shots, {recursive:true});
+      await page.screenshot({path:path.join(shots, name + '.png')});
+    }
+  };
+  const menu = async (key, item) => {
+    await key.click({button:'right'});
+    assert(await page.evaluate(item => __ws.choose(item), item), item);
+  };
+  try {
+    await core.rpc('put', {c:'prefs', id:'setup_hidden', patch:true});
+    await connectPage(page, core, site.url);
+    await page.waitForFunction(() => window.__ws?.ui.ready);
+    await page.evaluate(project => { window.testFolder = project; __ws.menu.dry = true; }, project);
+    await page.getByRole('button', {name:'Open a folder…',exact:true}).click();
+    await page.locator('.purpose-entry').waitFor();
+    const projectId = await page.evaluate(() => __ws.ui.view);
+    const launch = (title, axis) => page.evaluate(({title,axis}) => __ws.newTerminal(__ws.ui.view, {title,axis}), {title,axis});
+    const idle = await launch('Shell');
+    await page.waitForFunction(id => __ws.engines.get(id)?.attached, idle);
+    await tab(idle).click();
+    await page.keyboard.press('Meta+w');
+    await tab(idle).waitFor({state:'detached'});
+    assert.equal(await page.locator('.ending-row,.sheet').count(), 0);
+    const a = await launch('Rehearsal log');
+    await run(a, 'tail -f rehearsal.log');
+    const b = await launch('Cue log', 'x');
+    await run(b, 'tail -f cues.log');
+    await tab(a).click();
+    await page.keyboard.press('Meta+w');
+    await ending(a).getByText('in 10 s').waitFor();
+    await shot('tab-start');
+    await tab(b).click();
+    await page.keyboard.press('Meta+Backspace');
+    await ending(b).getByText('in 10 s').waitFor();
+    assert.equal(await page.locator('.pane:has(.ending-row)').count(), 2);
+    for (const pane of await page.locator('.pane:has(.ending-row)').all()) {
+      assert((await pane.locator('.surface').boundingBox()).height > 400, 'Scrollback stays visible during the countdown');
+    }
+    await shot('both');
+    await ending(a).getByRole('button',{name:'Undo'}).click();
+    await ending(a).waitFor({state:'detached'});
+    assert.equal((await state(a)).state,'running');
+    await shot('tab-undo');
+    await tab(b).click();
+    await page.keyboard.press('Escape');
+    await ending(b).waitFor({state:'detached'});
+    assert.equal((await state(b)).state,'running');
+    await page.keyboard.press('Meta+Backspace');
+    await ending(b).getByText('in 10 s').waitFor();
+    await shot('stop-start');
+    await ending(b).getByRole('button',{name:'Undo'}).click();
+    await ending(b).waitFor({state:'detached'});
+    await shot('stop-undo');
+    // Stop pressed again retains this very terminal and the last lines it read.
+    await tab(b).click();
+    await page.keyboard.press('Meta+Backspace');
+    await ending(b).waitFor();
+    await page.keyboard.press('Meta+Backspace');
+    await page.waitForFunction(id => __ws.records.terminals.get(id).state !== 'running', b);
+    assert.equal(await tab(b).count(),1);
+    assert((await page.evaluate(id => __ws.text(id), b)).includes('cues is ready'));
+    await menu(tab(a), 'Move to sidebar');
+    await tab(a).waitFor({state:'detached'});
+    assert.equal((await state(a)).state,'running');
+    const projectRow = page.locator('section.ws[data-workspace="'+projectId+'"] .row.w');
+    await menu(projectRow, 'Close Project…');
+    await ending(projectId).getByText('in 10 s').waitFor();
+    assert((await ending(projectId).innerText()).includes('rehearsal.log'));
+    assert((await page.locator('.deck').boundingBox()).height > 400, 'Closing the project keeps its layout visible');
+    await shot('project-start');
+    await ending(projectId).getByRole('button',{name:'Undo'}).click();
+    await ending(projectId).waitFor({state:'detached'});
+    assert.equal((await state(a)).state,'running');
+    await shot('project-undo');
+    await page.locator('.srow[data-id="'+a+'"] .row').click();
+    await page.keyboard.press('Meta+w');
+    await ending(a).waitFor();
+    await ending(a).getByText('in 1 s',{exact:true}).waitFor({timeout:12000});
+    assert.equal((await state(a)).state,'running');
+    await tab(a).waitFor({state:'detached'});
+    assert.equal((await state(a)).state,'ended');
+    const choice = async label => {
+      await page.evaluate(() => __ws.open({kind:'settings',at:'behaviour'}));
+      const group = page.getByRole('radiogroup',{name:'Before ending a running session'});
+      await group.getByRole('radio',{name:label,exact:true}).click();
+      await group.getByRole('radio',{name:label,checked:true}).waitFor();
+      await page.keyboard.press('Escape');
+    };
+    const c = await launch('Cue log');
+    await run(c,'tail -f cues.log');
+    await choice('Ask');
+    await tab(c).click();
+    await page.keyboard.press('Meta+w');
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText('Stop and close').waitFor();
+    assert(!(await dialog.innerText()).includes('background'));
+    await dialog.getByText('Cancel').click();
+    assert.equal((await state(c)).state,'running');
+    await choice('Count down 10 s');
+    await tab(c).click();
+    await page.keyboard.press('Meta+w');
+    await ending(c).waitFor();
+    await page.keyboard.press('Meta+w');
+    await tab(c).waitFor({state:'detached'});
+    const sidebar = await launch('Rehearsal log');
+    await run(sidebar,'tail -f rehearsal.log');
+    await menu(tab(sidebar),'Move to sidebar');
+    const pane = await launch('Cue log');
+    await run(pane,'tail -f cues.log');
+    await choice('End at once');
+    await menu(projectRow,'Close Project…');
+    await projectRow.waitFor({state:'detached'});
+    for (const id of [sidebar,pane]) assert.equal((await state(id)).state,'ended');
+    assert.equal(await page.locator('[role=dialog],.ending-row').count(), 0);
+    console.log('Idle close, two live deadlines, Undo, focused Esc, second press, expiry, retained history, sidebar shutdown and all three saved choices passed.');
+  } finally {
+    await context.close();
+    if (film) await page.video().saveAs(path.join(root,'output/rebuild/motion/close-countdown.webm'));
+    await browser.close();
+    await site.close();
+    await core.close();
+    fs.rmSync(tmp,{recursive:true,force:true});
+  }
+}
+check().catch(e => { console.error(e); process.exitCode = 1; });

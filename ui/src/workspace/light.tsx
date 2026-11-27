@@ -115,10 +115,10 @@ function noise() {
 }
 
 /** Home's light: three pools and the chrome band, behind the column. `load` dims the chrome as the page fills. */
-export function Light({ load }: { load: 'quiet' | 'busy' | 'asks' | 'paged' }) {
+export function Light({ load }: { load: 'quiet' | 'busy' | 'asks' }) {
   const l = useLight();
   useEffect(() => void document.documentElement.style.setProperty('--noise', noise()), []);
-  if (l.level === 'off') return null;
+  if (l.level === 'off' || ui.sheet) return null;
   if (ui.greet === 'main' && !greeted) greets++;
   greeted = ui.greet === 'main';
   const full = l.moves && (l.state === 'thinking' || l.state === 'working');

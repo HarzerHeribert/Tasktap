@@ -3,7 +3,7 @@
 // as the core's `terminal.runs` does. It fails when
 // - ⌘W on a shell with nothing running in it asks anything, or leaves its tab, or does not stop it;
 // - ⌘W on a shell where a program runs does not ask, or the question does not name the program; on an agent's live
-//   session it does not ask as before (keep running in the background, stop, cancel);
+//   session it does not ask in Ask mode (stop and close, cancel);
 // - a session or terminal row of the sidebar has no cross, or shows it at rest, or not under the pointer or with
 //   keyboard focus on the row; showing it moves the row's words or its mark; its target is smaller than 20 px, or
 //   less than 8 px from where the row's words end; it does not close as ⌘W does (at once when nothing runs, asked
@@ -178,6 +178,7 @@ async function main() {
 
   for (const dpr of [1, 2]) {
     const { r, ids } = records();
+    r.prefs.push({id:'before_ending', value:'ask', rev:2});
     const page = await open(browser, { label: 'workspace', records: r, url: server.url, dpr });
     const at = `${dpr}x`;
     const sheet = () => page.evaluate(() => {
@@ -256,7 +257,7 @@ async function main() {
     await page.keyboard.press('Meta+w');
     await settle();
     const asked = await sheet();
-    expect(asked && asked.title === 'Close “dev server”?' && asked.text.includes('npm run dev is running in it.') && asked.text.includes('Keep running in background'),
+    expect(asked && asked.title === 'Close “dev server”?' && asked.text.includes('npm run dev is running in it.') && asked.text.includes('Stop and close') && !asked.text.includes('Keep running'),
       `${at}: ⌘W on a running program asked ${JSON.stringify(asked)}`);
     if (pictures) await page.locator('.sheet').screenshot({ path: path.join(pictures, `sheet-close-program-${at}.png`) });
     await page.keyboard.press('Escape');
@@ -271,7 +272,7 @@ async function main() {
     await page.keyboard.press('Meta+w');
     await settle();
     const agent = await sheet();
-    expect(agent && agent.text.includes('Claude Code is running in it.') && agent.text.includes('Its history stays either way.') && agent.text.includes('Stop session'),
+    expect(agent && agent.text.includes('Claude Code is running in it.') && agent.text.includes('Stop and close'),
       `${at}: ⌘W on an agent's live session asked ${JSON.stringify(agent)}`);
     await page.keyboard.press('Escape');
     await settle();

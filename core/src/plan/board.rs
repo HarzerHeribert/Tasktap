@@ -5,6 +5,17 @@ use std::collections::BTreeSet;
 
 const PLACES: &str = "board/places.jsonl";
 
+fn position(x: i64, y: i64) -> Option<(i32, i32)> {
+    Some((x.try_into().ok()?, y.try_into().ok()?))
+}
+
+fn position_error(key: &str) -> Error {
+    files::damaged(
+        PLACES,
+        format!("move {key} closer to the centre so its board positions fit"),
+    )
+}
+
 #[derive(Clone, Default)]
 pub(super) struct Board {
     pub items: BTreeMap<String, BoardItem>,
@@ -173,17 +184,14 @@ impl Board {
             .collect();
         for pin in board.items.values_mut() {
             if let Some((x, y)) = pin.part.as_ref().and_then(|part| cards.get(part)) {
-                pin.x = pin.x.saturating_add(*x);
-                pin.y = pin.y.saturating_add(*y);
-            }
-            if pin.x.unsigned_abs() > 10_000_000 || pin.y.unsigned_abs() > 10_000_000 {
-                return Err(files::damaged(
-                    PLACES,
-                    format!("board position for {} is out of range", pin.key),
-                ));
+                (pin.x, pin.y) = position(
+                    i64::from(pin.x) + i64::from(*x),
+                    i64::from(pin.y) + i64::from(*y),
+                )
+                .ok_or_else(|| position_error(&pin.key))?;
             }
         }
-        board.sync_cards(docs);
+        board.sync_cards(docs)?;
         Ok(board)
     }
 
@@ -215,33 +223,48 @@ impl Board {
             .unwrap_or((254, 128))
     }
     fn free(&self, x: i32, y: i32, width: i32, height: i32) -> bool {
+        let (x, y, width, height) = (
+            i64::from(x),
+            i64::from(y),
+            i64::from(width),
+            i64::from(height),
+        );
         self.items.values().all(|item| {
             let (w, h) = self.size(item);
+            let (left, top) = (i64::from(item.x), i64::from(item.y));
             w == 0
-                || x >= item.x + w + 16
-                || y >= item.y + h + 16
-                || item.x >= x + width + 16
-                || item.y >= y + height + 16
+                || x >= left + i64::from(w) + 16
+                || y >= top + i64::from(h) + 16
+                || left >= x + width + 16
+                || top >= y + height + 16
         })
     }
-    pub fn beside(&self, at: &BoardItem) -> (i32, i32) {
+    pub fn beside(&self, at: &BoardItem) -> Result<(i32, i32), Error> {
         let (w, h) = self.size(at);
+        let (x, y) = (i64::from(at.x), i64::from(at.y));
+        let below = y + i64::from(h) + 26;
         for (x, y) in [
-            (at.x + w + 26, at.y),
-            (at.x, at.y + h + 26),
-            (at.x - 242, at.y),
-            (at.x, at.y - 210),
+            (x + i64::from(w) + 26, y),
+            (x, below),
+            (x - 242, y),
+            (x, y - 210),
         ] {
-            if self.free(x, y, 216, 180) {
-                return (x, y);
+            if let Some((x, y)) = position(x, y)
+                && self.free(x, y, 216, 180)
+            {
+                return Ok((x, y));
             }
         }
-        (0..)
-            .map(|n| (at.x + (n / 3) * 290, at.y + h + 26 + (n % 3) * 225))
-            .find(|&(x, y)| self.free(x, y, 216, 180))
-            .unwrap()
+        for n in 0_i64.. {
+            let place = position(x + (n / 3) * 290, below + (n % 3) * 225)
+                .ok_or_else(|| position_error(&at.key))?;
+            if self.free(place.0, place.1, 216, 180) {
+                return Ok(place);
+            }
+        }
+        unreachable!()
     }
-    pub fn sync_cards<'a>(&mut self, docs: impl IntoIterator<Item = &'a Doc>) {
+    pub fn sync_cards<'a>(&mut self, docs: impl IntoIterator<Item = &'a Doc>) -> Result<(), Error> {
         let keys: Vec<_> = docs
             .into_iter()
             .flat_map(|d| &d.blocks)
@@ -276,16 +299,23 @@ impl Board {
                 i.part = None;
             }
         }
-        let origin = keys
+        if keys.iter().all(|k| self.items.contains_key(k)) {
+            return Ok(());
+        }
+        let origin = if let Some(part) = keys
             .iter()
             .filter(|k| k.starts_with("part/"))
             .find_map(|key| self.items.get(key))
-            .map(|part| (part.x, part.y))
-            .or_else(|| self.items.get("purpose").map(|p| (p.x, p.y + 225)))
-            .unwrap_or_default();
-        if keys.iter().all(|k| self.items.contains_key(k)) {
-            return;
-        }
+        {
+            (part.x, part.y)
+        } else if let Some(p) = self.items.get("purpose") {
+            (
+                p.x,
+                p.y.checked_add(225).ok_or_else(|| position_error(&p.key))?,
+            )
+        } else {
+            (0, 0)
+        };
         let mut columns = Columns::default();
         for item in self.items.values() {
             columns.occupy(origin.0, item, self.size(item));
@@ -297,17 +327,26 @@ impl Board {
             }
             let (w, h) = self.card_sizes[&key];
             let (x, y) = if key == "purpose" {
-                (0..)
-                    .map(|n| (origin.0, origin.1 - 225 - n * 265))
-                    .find(|&(x, y)| self.free(x, y, w, h))
-                    .unwrap()
+                let mut y = i64::from(origin.1) - 225;
+                loop {
+                    let place =
+                        position(i64::from(origin.0), y).ok_or_else(|| position_error(&key))?;
+                    if self.free(place.0, place.1, w, h) {
+                        break place;
+                    }
+                    y -= 265;
+                }
             } else {
                 // A slot already rejected for this size stays occupied while we add cards.
                 let slot = next_slot.entry((w, h)).or_insert(0);
                 loop {
                     let n = *slot;
                     *slot += 1;
-                    let place = (origin.0 + (n % 3) * 290, origin.1 + (n / 3) * 265);
+                    let place = position(
+                        i64::from(origin.0) + (n % 3) * 290,
+                        i64::from(origin.1) + (n / 3) * 265,
+                    )
+                    .ok_or_else(|| position_error(&key))?;
                     if columns.free((n % 3) as usize, place.1, h) {
                         break place;
                     }
@@ -323,6 +362,7 @@ impl Board {
             columns.occupy(origin.0, &item, (w, h));
             self.items.insert(key, item);
         }
+        Ok(())
     }
     pub fn replacements(
         &self,
@@ -332,18 +372,17 @@ impl Board {
     ) -> Result<(), Error> {
         let mut places = String::new();
         for i in next.items.values() {
-            if i.x.unsigned_abs() > 10_000_000 || i.y.unsigned_abs() > 10_000_000 {
-                return Err(invalid(format!(
-                    "Board position for {} is out of range.",
-                    i.key
-                )));
-            }
             let parent = i.part.as_ref().and_then(|key| next.items.get(key));
+            let (x, y) = position(
+                i64::from(i.x) - i64::from(parent.map_or(0, |p| p.x)),
+                i64::from(i.y) - i64::from(parent.map_or(0, |p| p.y)),
+            )
+            .ok_or_else(|| position_error(&i.key))?;
             places.push_str(
                 &serde_json::to_string(&Place {
                     key: i.key.clone(),
-                    x: i.x - parent.map_or(0, |p| p.x),
-                    y: i.y - parent.map_or(0, |p| p.y),
+                    x,
+                    y,
                     part: i.part.clone(),
                 })
                 .map_err(files::write_err)?,
@@ -491,7 +530,7 @@ impl Plan {
         self.check(Some(args.if_rev))?;
         nonblank("sentence", &args.says)?;
         let at = self.board_place(&args.at)?;
-        let (x, y) = self.board.beside(at);
+        let (x, y) = self.board.beside(at)?;
         let body = if let Some(file) = args.file {
             let src = Path::new(&file);
             let ext = src
@@ -619,7 +658,7 @@ impl Plan {
                 after: (!doc.blocks.is_empty() || !doc.head.is_empty()).then(|| doc.raw()),
             });
         }
-        plan.board.sync_cards(&plan.docs);
+        plan.board.sync_cards(&plan.docs)?;
         let (next, mut rows) = plan.board_with(put, remove, "you")?;
         rows.extend(plan_rows);
         self.board.replacements(&self.root, &next, &mut writes)?;
@@ -729,7 +768,10 @@ impl Plan {
                 let old = self.board.items.get(&card.key)?;
                 Some((
                     &card.key,
-                    (card.x.saturating_sub(old.x), card.y.saturating_sub(old.y)),
+                    (
+                        i64::from(card.x) - i64::from(old.x),
+                        i64::from(card.y) - i64::from(old.y),
+                    ),
                 ))
             })
             .collect();
@@ -739,8 +781,8 @@ impl Plan {
             .filter(|i| !explicit.contains(&i.key))
         {
             if let Some((dx, dy)) = child.part.as_ref().and_then(|part| moves.get(part)) {
-                child.x = child.x.saturating_add(*dx);
-                child.y = child.y.saturating_add(*dy);
+                (child.x, child.y) = position(i64::from(child.x) + dx, i64::from(child.y) + dy)
+                    .ok_or_else(|| position_error(&child.key))?;
             }
         }
         for i in put {
@@ -947,5 +989,31 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn a_pin_at_the_edge_can_still_move_with_its_part_and_reopen() {
+        let root = crate::plan::review_tests::Folder::new();
+        let dir = root.0.join(DIR);
+        fs::write(
+            dir.join("parts.md"),
+            "## Clock\nKey: part/clock\n\nClock.\n",
+        )
+        .unwrap();
+        fs::create_dir_all(dir.join("board/pins")).unwrap();
+        fs::write(dir.join("board/places.jsonl"), "{\"key\":\"part/clock\",\"x\":0,\"y\":0}\n{\"key\":\"pin/edge\",\"part\":\"part/clock\",\"x\":9999999,\"y\":0}\n").unwrap();
+        fs::write(
+            dir.join("board/pins/edge.json"),
+            r#"{"says":"Edge","body":{"kind":"note","words":"Edge"}}"#,
+        )
+        .unwrap();
+        let plan = Plan::load(&root.0).unwrap();
+        let mut card = plan.board.items["part/clock"].clone();
+        card.x = 10;
+        plan.edit_board_plan(None, vec![card], vec![], vec![], &[])
+            .unwrap();
+        assert_eq!(
+            Plan::load(&root.0).unwrap().board.items["pin/edge"].x,
+            10_000_009
+        );
     }
 }

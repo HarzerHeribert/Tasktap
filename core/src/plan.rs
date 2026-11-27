@@ -525,7 +525,7 @@ impl Plan {
                 .iter()
                 .filter(|old| !docs.iter().any(|d| d.file == old.file))
                 .chain(docs),
-        );
+        )?;
         self.board.replacements(&self.root, &board, &mut writes)?;
         let documents: Result<Vec<_>, Error> = docs
             .iter()
@@ -1778,6 +1778,15 @@ mod review_tests {
         fs::write(
             board.join("places.jsonl"),
             r#"{"key":"purpose","x":0,"y":2147483647}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            Plan::load(&root.0).unwrap().board.items["purpose"].y,
+            i32::MAX
+        );
+        fs::write(
+            root.0.join(DIR).join("parts.md"),
+            "## Dial\nKey: part/dial\n\nThe dial.\n",
         )
         .unwrap();
         let err = Plan::load(&root.0).err().unwrap();

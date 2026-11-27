@@ -886,7 +886,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
         </>}
       </div>
       <button class="btn board-fit" title="Fit board (F)" aria-label="Fit board" onClick={() => { dismiss(); fit(); }}>
-        Fit <kbd>F</kbd>
+        <span>Fit</span><kbd>F</kbd>
       </button>
     </div></div>
   );

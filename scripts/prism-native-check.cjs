@@ -51,7 +51,7 @@ async function check() {
     );
     assert.equal(marks.length, 7);
     assert.ok(marks.every((m) => m[0] === 5 && m[2] === 16), 'five steps, 16 px high');
-    assert.equal(await ask("document.querySelectorAll('.stage-line .stage-bar').length"), 3);
+    assert.equal(await ask("document.querySelectorAll('.stage-line button[title]').length"), 3);
     await sleep(600);
     await shot('board');
     // Resting on a tool plays its drawing once and shows its example with the large drawing.

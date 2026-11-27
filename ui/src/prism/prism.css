@@ -41,10 +41,6 @@
 .stage-mark rect{fill:var(--line2);transform-box:fill-box;transform-origin:50% 100%}
 .stage-mark rect.holds{fill:url(#prism-g-stage)}
 .stage-mark rect.skipped{fill:none;stroke:var(--fg2);stroke-width:1}
-.stage-bar{display:block;position:relative;height:3px;margin-bottom:var(--sp2);border-radius:var(--r-small);background:var(--line2)}
-.stage-bar i{position:absolute;inset:0;border-radius:inherit;background:var(--ramp);background-size:300% 100%}
-.stage-line button:nth-child(2) .stage-bar i{background-position:50% 0}
-.stage-line button:nth-child(3) .stage-bar i{background-position:100% 0}
 
 /* The lamp under the pointer. On the board it lies under the cards; on the tray it adds light over the keys. */
 .prism-lamp{position:absolute;left:0;top:0;width:320px;height:320px;translate:-50% -50%;border-radius:var(--r-round);background:radial-gradient(closest-side,color-mix(in srgb,var(--lit-ice) 13%,transparent),transparent);opacity:0;pointer-events:none;mix-blend-mode:screen}

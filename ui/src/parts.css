@@ -300,18 +300,17 @@ kbd .i{width:12px;height:12px}
 }
 
 /* “Tools” and “Three stages”. Keep drawn geometry in drawings/index.tsx. */
-.stage-line{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--line)}
-.stage-line button{min-width:0;min-height:var(--ctl-h);padding:var(--sp2) var(--sp4);text-align:left;color:var(--fg2)}
-.stage-line button+button{border-inline-start:1px solid var(--line)}
+.stage-line{display:flex;align-items:stretch;gap:var(--sp3);height:100%}
+.stage-line button{position:relative;display:flex;align-items:center;gap:var(--sp1);white-space:nowrap;color:var(--fg2)}
 .stage-line button[aria-current=step]{color:var(--fg)}
-.stage-line :is(b,span){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stage-line button[aria-current=step]::after{content:"";position:absolute;inset:auto 0 0;height:2px;background:var(--lit)}
 .stage-line b{font:var(--f-title)}
-.stage-line span{font:var(--f-small);font-variant-numeric:tabular-nums}
+.stage-line span{font:var(--f-small);font-variant-numeric:tabular-nums;color:var(--fg3)}
 
 
 :root:is([data-effects=still],[data-effects=off]) *, :root:is([data-effects=still],[data-effects=off]) ::before, :root:is([data-effects=still],[data-effects=off]) ::after{animation:none!important;transition:none!important}
 
-kbd:not(.key kbd){background:var(--raised);border-radius:var(--r1);padding-inline:var(--sp1);color:var(--fg2)}
+kbd:not(button kbd){background:var(--raised);border-radius:var(--r1);padding-inline:var(--sp1);color:var(--fg2)}
 
 
 
@@ -319,3 +318,5 @@ kbd:not(.key kbd){background:var(--raised);border-radius:var(--r1);padding-inlin
 .agent-list:popover-open button{margin:0;max-width:100%;width:100%}
 .agent-list:popover-open [aria-selected=true]{background:transparent;color:var(--fg)}
 .agent-list:popover-open [role=option]:focus-visible{outline:1px solid var(--line2)}
+
+button kbd.keycap{background:transparent;padding-inline:0}

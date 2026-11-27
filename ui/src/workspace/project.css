@@ -247,11 +247,15 @@
 .plan-line>.plan-status{flex:none;white-space:nowrap}
 
 /* “Frames”. The head stays with its pane when a project shares the window. */
-.stage-head{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
-.stage-head .stage-line{grid-column:1/-1}
-.stage-head h1,.path-heading h1,.empty-home h1{font:600 18px/24px var(--ui)}
-.stage-head h1{padding:var(--sp3) var(--sp5);margin:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.stage-head .stage-line button{padding:var(--sp2) var(--sp5)}
+.stage-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--sp2);height:var(--row-h);padding-inline:var(--sp3);border-bottom:1px solid var(--line)}
+.stage-head .plan-view-switch{margin-left:auto;height:var(--ctl-h);padding:0}
+.path-heading h1,.empty-home h1{font:600 18px/24px var(--ui)}
+@container(max-width:720px){.stage-head .stage-line span{display:none}}
+@container(max-width:420px){
+  .stage-head{padding-inline:var(--sp2)}
+  .stage-head .stage-line{gap:var(--sp2)}
+  .stage-head .plan-view-switch button{padding-inline:var(--sp1)}
+}
 .project-page.board-page{display:flex;flex-direction:column}
 .project-page.board-page>article{flex:1;min-height:0}
 .part-heading.path-heading{flex-wrap:nowrap;gap:var(--sp3)}
@@ -260,7 +264,7 @@
 .path-heading h1 button:not(:last-child){color:var(--fg2)}
 .path-heading h1 span,.path-up{color:var(--fg3)}
 .path-up{display:flex;align-items:center;gap:var(--sp1);min-height:24px;white-space:nowrap}
-@container(max-width:480px){.stage-head .stage-line button{padding-inline:var(--sp2)}.part-heading.path-heading{gap:var(--sp2)}.path-up kbd{display:none}}
+@container(max-width:480px){.part-heading.path-heading{gap:var(--sp2)}.path-up kbd{display:none}}
 
 .stage-packages .plan-line{border-bottom:1px solid var(--line)}
 .stage-packages .plan-line span{white-space:nowrap;min-width:0;text-overflow:ellipsis;overflow:hidden}

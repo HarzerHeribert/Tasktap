@@ -298,13 +298,13 @@ export function ProjectPage({ project }: { project: string }) {
   const atRoot = !part && !showLook && (!reader.review || stage !== 'plan');
   const firstVision = !reader.review && !onBoard && !parts.length && (!purpose || draft.length > 0);
   const stageHead = atRoot && !editor && <header class="stage-head">
-    <h1 title={records.projects.get(project)?.name}>{records.projects.get(project)?.name}</h1>
-    {(onBoard && !!parts.length || page.record_version) && <nav class="plan-view-switch" aria-label="Plan view">
-        {onBoard && !!parts.length && <><button type="button" aria-pressed={!list} onClick={() => showList(false)}>Board</button>
-        <button type="button" aria-pressed={list} onClick={() => showList(true)}>List</button></>}
-        {page.record_version && <button type="button" onClick={() => to("record")}>Record</button>}
-      </nav>}
+    <h1 class="sr">{projectName}</h1>
     {stages.facts && <StageLine facts={stages.facts} selected={firstVision ? 'vision' : stage} open={s => to(s === 'plan' ? undefined : s)} />}
+    {(!!parts.length || page.record_version) && <nav class="plan-view-switch" aria-label="Plan view">
+      {!!parts.length && <>{[false,true].map(asList => <button type="button" key={String(asList)}
+        aria-pressed={stage === 'plan' && list === asList} onClick={() => { showList(asList); to(); }}>{asList ? 'List' : 'Board'}</button>)}</>}
+      {page.record_version && <button type="button" onClick={() => to('record')}>Record</button>}
+    </nav>}
   </header>;
   const visionDraft = page.proposals.filter(p => p.edit.kind === 'write' && ['vision','purpose'].includes(p.edit.element.body.kind));
   const takingVision = stage === 'vision' && !draft.length;

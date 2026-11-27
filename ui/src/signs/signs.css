@@ -1,8 +1,8 @@
 /* “Signs”, in Prism's look (plan, “Package 30”, point 3). Each resting style carries the meaning without its
    animation. Nothing blinks; "needs you" and "failed" stand still; a refusal shakes once. */
 [data-sign=working]{transform-box:fill-box;transform-origin:center}
-[data-sign=loading]{display:block;position:relative;overflow:hidden;border-radius:var(--r1);background:var(--line2)}
-.plan-skeleton[data-sign=loading]{width:65%;height:var(--sp2)}
+[data-sign=loading]{display:block;position:relative;overflow:hidden;}
+.plan-skeleton[data-sign=loading]{border-radius:var(--r1);background:var(--line2);width:65%;height:var(--sp2)}
 .loading-spinner[data-sign=loading]{display:inline-block;width:14px;height:14px;flex:none;border-radius:var(--r-round);background:transparent;border:2px solid var(--line2);border-top-color:var(--lit-ice)}
 :has(>[data-sign=arrived]){position:relative}
 /* The mark that stays is a point of ice light; the light that passes once is the cool end of the ramp. */

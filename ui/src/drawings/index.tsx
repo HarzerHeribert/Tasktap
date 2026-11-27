@@ -100,26 +100,23 @@ export function StageMark({ facts }: { facts?: PartStage }) {
   );
 }
 
-/** The three stages, each with one fact and a third of the ramp filled as far as its fact holds. */
+/** Each stage keeps its fact in its accessible name at every pane width. */
 export function StageLine({ facts, selected = facts.current, open }: { facts: StageFacts; selected?: ProjectStage; open: (stage: ProjectStage) => void }) {
   const labels = {
     vision: facts.vision_lines_taken + ' of 4 lines taken',
     plan: facts.tested_parts + ' of ' + facts.total_parts + (facts.total_parts === 1 ? ' part tested' : ' parts tested'),
     build: facts.building_packages + ' building, ' + facts.returned_packages + ' returned',
   };
-  const of = (n: number) => (facts.total_parts ? n / facts.total_parts : 0);
-  const share = { vision: facts.vision_lines_taken / 4, plan: of(facts.tested_parts), build: of(facts.built_parts) };
   return (
     <nav class="stage-line" aria-label="Project stages">
-      {(['vision', 'plan', 'build'] as const).map((stage) => (
-        <button key={stage} aria-current={selected === stage ? 'step' : undefined} onClick={() => open(stage)}>
-          <i class="stage-bar" aria-hidden="true">
-            <i style={{ clipPath: 'inset(0 ' + (100 - Math.min(1, share[stage]) * 100).toFixed(1) + '% 0 0)' }} />
-          </i>
-          <b>{stage[0]!.toUpperCase() + stage.slice(1)}</b>
-          <span title={labels[stage]}>{labels[stage]}</span>
-        </button>
-      ))}
+      {(['vision', 'plan', 'build'] as const).map((stage) => {
+        const name = stage[0]!.toUpperCase() + stage.slice(1);
+        const description = name + ' ' + labels[stage];
+        return <button key={stage} title={description} aria-label={description} aria-current={selected === stage ? 'step' : undefined} onClick={() => open(stage)}>
+          <b>{name}</b>
+          <span>{labels[stage]}</span>
+        </button>;
+      })}
     </nav>
   );
 }

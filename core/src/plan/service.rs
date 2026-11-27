@@ -172,13 +172,14 @@ where
                 before.check(expected)?;
                 let result = op(&before)?;
                 let after = Plan::load_under_lock(&before.root, Some(&data))?;
-                after.sync_settings(&options.borrow())?;
-                Ok((result, before, after))
+                let settings = after.sync_settings(&options.borrow());
+                Ok((result, before, after, settings))
             })
         },
         move |core, result| {
-            let (value, before, after) = result?;
+            let (value, before, after, settings) = result?;
             watch::written(core, p.id, &before, &after);
+            settings.map_err(|e| Error::new(e.code, format!("The plan was saved. {}. Correct the project file and reapply Project settings.", e.message)))?;
             Ok(reply(value, after.rev))
         },
     )

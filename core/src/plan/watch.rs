@@ -76,7 +76,7 @@ fn paths(entry: &mut Entry, root: &Path, plan: Option<&Plan>) -> Result<(), Erro
     // “The plan follows the branch”: a checkout can replace several files in
     // one filesystem event. HEAD is installed when Git finishes the checkout.
     // Watch its directory so replacing HEAD itself keeps the watch alive.
-    let git = root.join(".git");
+    let git = crate::isolate::record(root).unwrap_or_else(|| root.join(".git"));
     if fs::symlink_metadata(&git).is_ok_and(|m| m.is_dir()) {
         wanted.insert(git, RecursiveMode::NonRecursive);
     }
@@ -139,7 +139,7 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
     let data = core.terminals.data().to_owned();
     let wake = Arc::new(Notify::new());
     let signal = wake.clone();
-    let git = root.join(".git");
+    let git = crate::isolate::record(root).unwrap_or_else(|| root.join(".git"));
     let head = git.join("HEAD");
     let watcher = RecommendedWatcher::new(
         move |event: notify::Result<notify::Event>| {
@@ -181,6 +181,7 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
     let weak = Arc::downgrade(&wake);
     tokio::task::spawn_local(async move {
         let mut previous = None;
+        let mut pending_settings = false;
         loop {
             let Some(wake) = weak.upgrade() else { return };
             wake.notified().await;
@@ -203,10 +204,12 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
                     if let Err(e) = p.observe_record(&data) {
                         eprintln!("Could not observe the project record: {}", e.message);
                     }
-                    if previous.is_some_and(|rev| rev != p.rev) {
-                        p.sync_settings(&options.borrow())?;
-                    }
-                    Ok(p)
+                    let sync = if pending_settings || previous.is_some_and(|rev| rev != p.rev) {
+                        p.sync_settings(&options.borrow())
+                    } else {
+                        Ok(())
+                    };
+                    Ok((p, sync))
                 })
             })
             .await;
@@ -220,7 +223,11 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
                 return;
             }
             match result.map_err(files::read_err).and_then(|r| r) {
-                Ok(plan) => {
+                Ok((plan, sync)) => {
+                    pending_settings = sync.is_err();
+                    if let Err(e) = sync {
+                        eprintln!("Project settings need attention: {}", e.message);
+                    }
                     previous = Some(plan.rev);
                     publish(&mut core, id, &plan);
                 }
@@ -286,9 +293,10 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
     if let Some((rev, old, hashes)) = &entry.last
         && *rev != plan.rev
     {
+        let prior: HashMap<_, _> = old.iter().map(|i| (i.element.key.as_str(), i)).collect();
         for item in &current {
             let e = &item.element;
-            let before = old.iter().find(|i| i.element.key == e.key);
+            let before = prior.get(e.key.as_str()).copied();
             let ready_package = |e: &PlanElement| matches!(&e.body, ElementBody::Package { package, .. } if package.state == PackageState::Ready);
             if ready_package(e)
                 && item.agreement != Agreement::Changed

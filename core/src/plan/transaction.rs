@@ -44,10 +44,18 @@ pub(super) fn recover(project: &Path, root: &Path) -> Result<(), Error> {
     } else {
         root
     };
-    if !file(owner, &pending.receipt)?
-        .try_exists()
-        .map_err(files::read_err)?
-    {
+    let receipt = file(owner, &pending.receipt)?;
+    let cleanup = |path: &Path| match fs::remove_file(files::staged_name(path, &pending.receipt)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(files::write_err(e)),
+    };
+    // Release staged bytes before restoring old files, including on a full disk.
+    cleanup(&receipt)?;
+    for saved in &pending.files {
+        cleanup(&file(root, &saved.name)?)?;
+    }
+    if !receipt.try_exists().map_err(files::read_err)? {
         for saved in pending.files.into_iter().rev() {
             let path = file(root, &saved.name)?;
             // Binary content from an outside editor cannot match a text edit.
@@ -129,7 +137,7 @@ pub(super) fn commit(plan: &Plan, edits: &[files::Replacement]) -> Result<(), Er
     for (_, path, data) in &journals {
         files::atomic(path, data)?;
     }
-    let result = files::commit(edits);
+    let result = files::commit_for(edits, Some(&receipt));
     for (root, path, _) in journals {
         if result.is_ok() {
             fs::remove_file(path).map_err(files::write_err)?;

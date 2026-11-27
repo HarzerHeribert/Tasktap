@@ -70,12 +70,19 @@ pub(crate) fn optional(path: &Path) -> Result<Option<String>, Error> {
 struct Prepared(PathBuf);
 
 impl Prepared {
-    fn new(path: &Path, bytes: &[u8]) -> Result<Self, Error> {
+    fn new(path: &Path, bytes: &[u8], receipt: Option<&str>) -> Result<Self, Error> {
         let parent = path.parent().ok_or_else(|| write_err("missing folder"))?;
         fs::create_dir_all(parent).map_err(write_err)?;
-        let tmp = parent.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid()));
+        let tmp = receipt.map_or_else(
+            || parent.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid())),
+            |id| staged_name(path, id),
+        );
         let mut file = fs::File::create_new(&tmp).map_err(write_err)?;
         let prepared = Self(tmp);
+        #[cfg(test)]
+        if FULL_RECORD.get() && parent.ends_with("record") {
+            return Err(write_err(io::Error::from(io::ErrorKind::StorageFull)));
+        }
         file.write_all(bytes).map_err(write_err)?;
         if let Ok(meta) = fs::metadata(path) {
             file.set_permissions(meta.permissions())
@@ -97,7 +104,7 @@ impl Drop for Prepared {
 }
 
 pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    Prepared::new(path, bytes)?.publish(path)
+    Prepared::new(path, bytes, None)?.publish(path)
 }
 
 /// A Take can touch a Markdown file, a seal and a proposal. On a failed
@@ -110,9 +117,23 @@ pub(crate) struct Replacement {
     pub after: Option<String>,
 }
 #[cfg(test)]
-std::thread_local! {pub(super) static STOP_AFTER: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };}
+std::thread_local! {
+    pub(super) static STOP_AFTER: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    pub(super) static FULL_RECORD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+// A journal identifies only the staging files belonging to that action.
+pub(super) fn staged_name(path: &Path, receipt: &str) -> PathBuf {
+    let name = path.file_name().unwrap().as_encoded_bytes();
+    let id = agreement::digest(receipt.as_bytes());
+    path.with_file_name(format!(".tasktap-{id}-{}.tmp", agreement::digest(name)))
+}
 
 pub(crate) fn commit(edits: &[Replacement]) -> Result<(), Error> {
+    commit_for(edits, None)
+}
+
+pub(super) fn commit_for(edits: &[Replacement], receipt: Option<&str>) -> Result<(), Error> {
     let mut prepared = Vec::new();
     for edit in edits {
         if optional(&edit.path)? != edit.before {
@@ -122,7 +143,7 @@ pub(crate) fn commit(edits: &[Replacement]) -> Result<(), Error> {
             let file = edit
                 .after
                 .as_ref()
-                .map(|s| Prepared::new(&edit.path, s.as_bytes()))
+                .map(|s| Prepared::new(&edit.path, s.as_bytes(), receipt))
                 .transpose()?;
             prepared.push((edit, file));
         }
@@ -140,6 +161,9 @@ pub(crate) fn commit(edits: &[Replacement]) -> Result<(), Error> {
         #[cfg(test)]
         if result.is_ok() && STOP_AFTER.get() == Some(i + 1) {
             STOP_AFTER.set(None);
+            if std::env::var_os("TASKTAP_TEST_EXIT_IN_PLAN_EDIT").is_some() {
+                std::process::exit(57);
+            }
             panic!("stop after publishing a file");
         }
         if let Err(error) = result {

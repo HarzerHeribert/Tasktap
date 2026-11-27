@@ -377,6 +377,24 @@ fn file_read_cuts_long_text_between_characters_and_refuses_a_picture_too_large()
     let (reply, got) = read(&mut c, &b.write("wide.txt", &wide));
     assert_eq!((reply.cut, got.len()), (true, MAX_FILE_TEXT));
 
+    for little in [true, false] {
+        let units = std::iter::once(0xfeff)
+            .chain(std::iter::repeat_n(0x61, MAX_FILE_TEXT / 2 - 2))
+            .chain([0xd83d, 0xde80]);
+        let raw: Vec<_> = units
+            .flat_map(|n: u16| {
+                if little {
+                    n.to_le_bytes()
+                } else {
+                    n.to_be_bytes()
+                }
+            })
+            .collect();
+        let (reply, bytes) = read(&mut c, &b.write("astronaut.txt", &raw));
+        assert!(reply.cut);
+        assert_eq!(bytes, &raw[..MAX_FILE_TEXT - 2]);
+    }
+
     // A picture is sent whole or not at all.
     let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
     png.resize(MAX_FILE, 0xab);

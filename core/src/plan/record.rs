@@ -140,7 +140,11 @@ impl Plan {
             let root = self
                 .draft_root
                 .as_deref()
-                .filter(|_| writes.iter().all(|w| !w.path.starts_with(&self.root)))
+                .filter(|_| {
+                    writes
+                        .iter()
+                        .all(|w| !w.path.starts_with(self.root.join(DIR)))
+                })
                 .unwrap_or(&self.root);
             let mut rows = rows.into_iter();
             if let Some(row) = rows.next() {
@@ -192,7 +196,8 @@ impl Plan {
                 continue;
             }
             let raw = files::document(root, name)?.ok_or_else(conflict)?;
-            let row: ProjectRecord = serde_json::from_str(&raw).map_err(files::read_err)?;
+            let row: ProjectRecord =
+                serde_json::from_str(&raw).map_err(|e| files::damaged(name, e))?;
             if row.id != id {
                 return Err(files::read_err("Record ID differs from its file."));
             }
@@ -238,7 +243,8 @@ pub(crate) fn read(cx: &mut Cx, args: ReadRecord) -> Option<Control> {
     calls::off_thread::<call::PlanRecord, _>(
         cx,
         move || {
-            locked_drafts(Path::new(&project.folder), Some(&data), |p| {
+            locked_drafts(Path::new(&project.folder), Some(&data), |mut p| {
+                p.observe_record(&data)?;
                 p.record_page(&args)
             })
         },
@@ -266,17 +272,14 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
             continue;
         }
         let result = super::with_lock(root, |root| {
-            // “The first project”: a generated draft can run before the person
-            // has taken anything. Its record follows the proposals into the folder.
-            let plan;
-            let root = if pending.generated {
-                plan = Plan::load_under_lock(root, Some(&data))?;
-                plan.draft_root
-                    .as_deref()
-                    .filter(|_| plan.docs.is_empty())
-                    .unwrap_or(root)
-            } else {
+            // A terminal can run before anyone writes or takes the first entry.
+            // Its receipt waits beside the first drafts until a plan exists.
+            let draft = first_drafts(root, &data);
+            transaction::recover(root, &draft)?;
+            let root = if root.join(DIR).try_exists().map_err(files::read_err)? {
                 root
+            } else {
+                &draft
             };
             let mut new = replacement(root, row)?;
             new.before = files::optional(&new.path)?;
@@ -298,7 +301,7 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
         });
         if let Err(e) = result {
             eprintln!("Could not save the project run: {}", e.message);
-        } else if pending.generated {
+        } else {
             core.plans.signal(pending.project);
         }
     }

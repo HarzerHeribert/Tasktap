@@ -165,7 +165,20 @@ pub fn read(path: &str, roots: &[PathBuf], unless: Option<&str>) -> Result<Found
                     bytes.truncate(e.valid_up_to());
                 }
             }
-            _ => bytes.truncate(bytes.len() & !1),
+            Some(encoding @ (Encoding::Utf16le | Encoding::Utf16be)) => {
+                bytes.truncate(bytes.len() & !1);
+                if let Some(pair) = bytes.last_chunk::<2>() {
+                    let unit = if encoding == Encoding::Utf16le {
+                        u16::from_le_bytes(*pair)
+                    } else {
+                        u16::from_be_bytes(*pair)
+                    };
+                    if (0xd800..=0xdbff).contains(&unit) {
+                        bytes.truncate(bytes.len() - 2);
+                    }
+                }
+            }
+            None => {}
         }
     }
     found.bytes = Some(bytes);

@@ -1511,3 +1511,38 @@ fn a_board_transfer_with_an_invalid_pin_leaves_its_part_and_files_alone() {
     assert_eq!(fs::read(directory.join("parts.md")).unwrap(), original);
     assert_eq!(b.read().board, before.board);
 }
+
+#[test]
+fn a_broken_agents_block_reports_the_saved_edit_and_the_plan_is_still_readable() {
+    let mut b = Bench::new();
+    let page = b.read();
+    let mut purpose = item(&page, "purpose").element.clone();
+    purpose.text = "Read the hour.".into();
+    fs::write(
+        b.root.join("AGENTS.md"),
+        "<!-- tasktap:project -->\nPersonal words.",
+    )
+    .unwrap();
+    let error = b
+        .device
+        .call::<call::PlanChange>(&EditPlan {
+            project_id: Some(b.id),
+            if_rev: Some(page.rev),
+            edit: PlanEdit::Write {
+                element: purpose,
+                after: None,
+            },
+        })
+        .unwrap()
+        .unwrap_err();
+    assert!(
+        error.message.contains("plan was saved") && error.message.contains("AGENTS.md"),
+        "{error}"
+    );
+    assert_eq!(item(&b.read(), "purpose").element.text, "Read the hour.");
+    assert!(
+        fs::read_to_string(b.root.join("AGENTS.md"))
+            .unwrap()
+            .contains("Personal words.")
+    );
+}

@@ -2180,7 +2180,6 @@ pub(crate) struct PendingRun {
     pub folder: String,
     pub first: String,
     pub line: tasktap_proto::ProjectRecord,
-    pub generated: bool,
 }
 
 // The first ID lets a return replace its start even after the core restarts.
@@ -2233,10 +2232,8 @@ impl Tx<'_> {
     }
     pub(crate) fn pending_runs(&self) -> Result<Vec<PendingRun>> {
         let mut q = self.db.prepare_cached(
-            "SELECT r.project, p.data->>'folder', r.first_id, r.line,
-                    coalesce(t.data->>'source'='generated', 0)
+            "SELECT r.project, p.data->>'folder', r.first_id, r.line
              FROM record_runs r JOIN projects p ON p.id=r.project
-             LEFT JOIN thoughts t ON t.id=r.run
              WHERE r.dirty=1 AND p.data->>'kind'='folder'",
         )?;
         let rows = q.query_map([], |r| {
@@ -2245,17 +2242,15 @@ impl Tx<'_> {
                 r.get(1)?,
                 r.get(2)?,
                 r.get::<_, String>(3)?,
-                r.get(4)?,
             ))
         })?;
         rows.map(|row| {
-            let (project, folder, first, json, generated) = row?;
+            let (project, folder, first, json) = row?;
             Ok(PendingRun {
                 project: parse(&project)?,
                 folder,
                 first,
                 line: serde_json::from_str(&json)?,
-                generated,
             })
         })
         .collect()

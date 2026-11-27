@@ -77,6 +77,48 @@ fn text_height(text: &str, columns: usize) -> i32 {
         .sum()
 }
 
+// New parts land in three columns. Keep the occupied vertical intervals of
+// each column so placing the next part need not inspect every earlier card.
+#[derive(Default)]
+struct Columns([BTreeMap<i64, i64>; 3]);
+
+impl Columns {
+    fn occupy(&mut self, origin: i32, item: &BoardItem, size: (i32, i32)) {
+        let (w, h) = size;
+        if w == 0 {
+            return;
+        }
+        for (index, column) in self.0.iter_mut().enumerate() {
+            let x = i64::from(origin) + index as i64 * 290;
+            let left = i64::from(item.x);
+            if x >= left + i64::from(w) + 16 || left >= x + 254 + 16 {
+                continue;
+            }
+            let mut start = i64::from(item.y);
+            let mut end = start + i64::from(h) + 16;
+            if let Some((&old, &bottom)) = column.range(..=start).next_back()
+                && bottom >= start
+            {
+                start = old;
+                end = end.max(bottom);
+                column.remove(&old);
+            }
+            while let Some((&old, &bottom)) = column.range(start..=end).next() {
+                end = end.max(bottom);
+                column.remove(&old);
+            }
+            column.insert(start, end);
+        }
+    }
+
+    fn free(&self, index: usize, y: i32, height: i32) -> bool {
+        self.0[index]
+            .range(..i64::from(y) + i64::from(height) + 16)
+            .next_back()
+            .is_none_or(|(_, bottom)| *bottom <= i64::from(y))
+    }
+}
+
 impl Board {
     pub fn load(root: &Path, docs: &[Doc]) -> Result<Self, Error> {
         let places = files::document(root, PLACES)?;
@@ -206,10 +248,11 @@ impl Board {
                 e.key.clone()
             })
             .collect();
+        let current: HashSet<_> = keys.iter().collect();
         let old: BTreeSet<_> = self
             .items
             .keys()
-            .filter(|k| !k.starts_with("pin/") && !keys.contains(k))
+            .filter(|k| !k.starts_with("pin/") && !current.contains(k))
             .cloned()
             .collect();
         self.items.retain(|k,i| !old.contains(k) && !matches!(i.pin.as_ref().map(|p| &p.body),Some(PinBody::Line{from,to,..}) if old.contains(from)||old.contains(to)));
@@ -225,6 +268,14 @@ impl Board {
             .map(|part| (part.x, part.y))
             .or_else(|| self.items.get("purpose").map(|p| (p.x, p.y + 225)))
             .unwrap_or_default();
+        if keys.iter().all(|k| self.items.contains_key(k)) {
+            return;
+        }
+        let mut columns = Columns::default();
+        for item in self.items.values() {
+            columns.occupy(origin.0, item, self.size(item));
+        }
+        let mut next_slot = BTreeMap::new();
         for key in keys {
             if self.items.contains_key(&key) {
                 continue;
@@ -236,21 +287,26 @@ impl Board {
                     .find(|&(x, y)| self.free(x, y, w, h))
                     .unwrap()
             } else {
-                (0..)
-                    .map(|n| (origin.0 + (n % 3) * 290, origin.1 + (n / 3) * 265))
-                    .find(|&(x, y)| self.free(x, y, w, h))
-                    .unwrap()
+                // A slot already rejected for this size stays occupied while we add cards.
+                let slot = next_slot.entry((w, h)).or_insert(0);
+                loop {
+                    let n = *slot;
+                    *slot += 1;
+                    let place = (origin.0 + (n % 3) * 290, origin.1 + (n / 3) * 265);
+                    if columns.free((n % 3) as usize, place.1, h) {
+                        break place;
+                    }
+                }
             };
-            self.items.insert(
-                key.clone(),
-                BoardItem {
-                    key,
-                    x,
-                    y,
-                    part: None,
-                    pin: None,
-                },
-            );
+            let item = BoardItem {
+                key: key.clone(),
+                x,
+                y,
+                part: None,
+                pin: None,
+            };
+            columns.occupy(origin.0, &item, (w, h));
+            self.items.insert(key, item);
         }
     }
     pub fn replacements(
@@ -587,6 +643,9 @@ impl Plan {
         let (next, rows) = self.board_with(put, remove, who)?;
         let mut writes = Vec::new();
         self.board.replacements(&self.root, &next, &mut writes)?;
+        if !writes.is_empty() {
+            self.promote_drafts(&mut writes, &[], false)?;
+        }
         self.record_board(writes, rows, action)
     }
 
@@ -665,16 +724,25 @@ impl Plan {
             }
         }
         let explicit: BTreeSet<_> = put.iter().map(|i| i.key.clone()).collect();
-        for card in put.iter().filter(|i| i.pin.is_none()) {
-            if let Some(old) = self.board.items.get(&card.key) {
-                for child in next
-                    .items
-                    .values_mut()
-                    .filter(|i| i.part.as_ref() == Some(&card.key) && !explicit.contains(&i.key))
-                {
-                    child.x = child.x.saturating_add(card.x.saturating_sub(old.x));
-                    child.y = child.y.saturating_add(card.y.saturating_sub(old.y));
-                }
+        let moves: BTreeMap<_, _> = put
+            .iter()
+            .filter(|i| i.pin.is_none())
+            .filter_map(|card| {
+                let old = self.board.items.get(&card.key)?;
+                Some((
+                    &card.key,
+                    (card.x.saturating_sub(old.x), card.y.saturating_sub(old.y)),
+                ))
+            })
+            .collect();
+        for child in next
+            .items
+            .values_mut()
+            .filter(|i| !explicit.contains(&i.key))
+        {
+            if let Some((dx, dy)) = child.part.as_ref().and_then(|part| moves.get(part)) {
+                child.x = child.x.saturating_add(*dx);
+                child.y = child.y.saturating_add(*dy);
             }
         }
         for i in put {
@@ -741,5 +809,45 @@ impl Plan {
         }
         next.items.retain(|_,i|!matches!(i.pin.as_ref().map(|p|&p.body),Some(PinBody::Line{from,to,..}) if !ends.contains(from)||!ends.contains(to)||from==to));
         Ok((next, rows))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn three_column_layout_leaves_the_same_clearance_around_moved_and_overlapping_cards() {
+        let mut board = Board::default();
+        let mut cols = Columns::default();
+        for (n, (x, y, w, h)) in [
+            (-50, -70, 216, 150),
+            (275, 10, 254, 230),
+            (285, 210, 200, 99),
+            (610, 600, 216, 366),
+            (0, 300, 900, 25),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let key = format!("part/p{n}");
+            let item = BoardItem {
+                key: key.clone(),
+                x,
+                y,
+                part: None,
+                pin: None,
+            };
+            board.card_sizes.insert(key.clone(), (w, h));
+            cols.occupy(0, &item, (w, h));
+            board.items.insert(key, item);
+        }
+        for i in 0..3 {
+            for y in -100..1100 {
+                for h in [40, 84, 238] {
+                    assert_eq!(cols.free(i, y, h), board.free(i as i32 * 290, y, 254, h));
+                }
+            }
+        }
     }
 }

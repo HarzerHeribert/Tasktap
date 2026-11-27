@@ -81,6 +81,11 @@ pub(crate) fn brief_elements(root: &Path) -> Result<Vec<PlanElement>, Error> {
     })
 }
 
+fn first_drafts(root: &Path, data: &Path) -> PathBuf {
+    data.join("first-drafts")
+        .join(agreement::digest(root.as_os_str().as_encoded_bytes()))
+}
+
 impl Plan {
     pub fn load(root: &Path) -> Result<Self, Error> {
         Self::load_drafts(root, None)
@@ -92,13 +97,7 @@ impl Plan {
 
     fn load_under_lock(root: &Path, data: Option<&Path>) -> Result<Self, Error> {
         let observed = std::time::Instant::now();
-        let draft_root = data.map(|dir| {
-            dir.join("first-drafts").join(agreement::digest(
-                crate::terminal::folder(root.to_owned())
-                    .as_os_str()
-                    .as_encoded_bytes(),
-            ))
-        });
+        let draft_root = data.map(|data| first_drafts(root, data));
         if let Some(dir) = &draft_root {
             transaction::recover(root, dir)?;
         }
@@ -1265,10 +1264,10 @@ pub(crate) fn keep_package(
 mod review_tests {
     use super::*;
 
-    struct Folder(PathBuf);
+    pub(super) struct Folder(pub(super) PathBuf);
 
     impl Folder {
-        fn new() -> Self {
+        pub(super) fn new() -> Self {
             let dir = std::env::temp_dir().join(ProposalId::mint().uuid().to_string());
             fs::create_dir_all(dir.join(DIR)).unwrap();
             fs::write(
@@ -1413,6 +1412,200 @@ mod review_tests {
         assert_eq!(fs::read_to_string(&file).unwrap(), format!("{good}\n{{"));
         fs::write(file, good).unwrap();
         assert_eq!(Plan::load(&root.0).unwrap().board.items["purpose"].x, 10);
+    }
+
+    #[test]
+    fn exiting_between_files_recovers_the_board_and_removes_its_staging_files() {
+        const ROOT: &str = "TASKTAP_TEST_EXIT_IN_PLAN_EDIT";
+        if let Some(root) = std::env::var_os(ROOT) {
+            let plan = Plan::load(Path::new(&root)).unwrap();
+            files::STOP_AFTER.set(Some(2));
+            let edit = PlanEdit::Write {
+                element: PlanElement {
+                    text: "Read the tide.".into(),
+                    ..plan.element("purpose").unwrap().clone()
+                },
+                after: None,
+            };
+            plan.apply_by(&edit, "you", true).unwrap();
+            panic!("the child completed the edit");
+        }
+        let root = Folder::new();
+        let test = "plan::review_tests::exiting_between_files_recovers_the_board_and_removes_its_staging_files";
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test])
+            .env(ROOT, &root.0)
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(57));
+        let plan = Plan::load(&root.0).unwrap();
+        assert_eq!(plan.element("purpose").unwrap().text, "Keep time.");
+        for dir in ["", "board", "record"] {
+            for entry in fs::read_dir(root.0.join(DIR).join(dir)).unwrap() {
+                assert!(
+                    !entry
+                        .unwrap()
+                        .file_name()
+                        .to_string_lossy()
+                        .ends_with(".tmp")
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_full_disk_on_the_receipt_keeps_the_old_revision_and_can_be_retried() {
+        let root = Folder::new();
+        let plan = Plan::load(&root.0).unwrap();
+        let edit = PlanEdit::Write {
+            element: PlanElement {
+                text: "Read the tide.".into(),
+                ..plan.element("purpose").unwrap().clone()
+            },
+            after: None,
+        };
+        files::FULL_RECORD.set(true);
+        let refused = plan.apply_by(&edit, "you", true);
+        files::FULL_RECORD.set(false);
+        assert!(refused.is_err());
+        assert_eq!(Plan::load(&root.0).unwrap().rev, plan.rev);
+        assert!(
+            files::listed(&root.0, "record", "jsonl")
+                .unwrap()
+                .is_empty()
+        );
+        plan.apply_by(&edit, "you", true).unwrap();
+        assert_eq!(files::listed(&root.0, "record", "jsonl").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_person_and_two_agents_share_one_revision_and_each_credited_edit_survives() {
+        let root = Folder::new();
+        let initial = Plan::load(&root.0).unwrap();
+        let barrier = std::sync::Barrier::new(3);
+        std::thread::scope(|scope| {
+            let mut writers = Vec::new();
+            for who in ["you", "claude", "codex"] {
+                let barrier = &barrier;
+                let root = &root.0;
+                let rev = initial.rev;
+                writers.push(scope.spawn(move || {
+                    let edit = PlanEdit::Write {
+                        element: PlanElement {
+                            key: format!("part/{who}"),
+                            name: who.into(),
+                            text: "Read the hour.".into(),
+                            body: ElementBody::Part,
+                            pictures: vec![],
+                        },
+                        after: None,
+                    };
+                    barrier.wait();
+                    let first = locked(root, |plan| {
+                        plan.check(Some(rev))?;
+                        plan.apply_by(&edit, who, false)
+                    });
+                    if let Err(e) = &first {
+                        assert_eq!(e.code, Code::Conflict);
+                        locked(root, |plan| plan.apply_by(&edit, who, false)).unwrap();
+                    }
+                    first.is_ok()
+                }));
+            }
+            assert_eq!(
+                writers
+                    .into_iter()
+                    .map(|w| w.join().unwrap())
+                    .filter(|ok| *ok)
+                    .count(),
+                1
+            );
+        });
+        let plan = Plan::load(&root.0).unwrap();
+        let rows = plan
+            .record_page(&ReadRecord {
+                project_id: None,
+                before: None,
+                decisions: false,
+            })
+            .unwrap()
+            .lines;
+        assert_eq!(rows.len(), 3);
+        for who in ["you", "claude", "codex"] {
+            let key = format!("part/{who}");
+            assert!(plan.element(&key).is_ok());
+            assert!(rows.iter().any(|r| r.who == who && r.place == key));
+        }
+    }
+
+    #[test]
+    fn a_two_pin_paste_and_cut_each_restore_as_one_board_action() {
+        let root = Folder::new();
+        let pins: Vec<_> = ["one", "two"]
+            .into_iter()
+            .map(|s| BoardItem {
+                key: format!("pin/{s}"),
+                part: None,
+                x: 0,
+                y: 0,
+                pin: Some(BoardPin {
+                    placed_by_person: Some(true),
+                    says: s.into(),
+                    agent: Some("claude".into()),
+                    body: PinBody::Note { words: s.into() },
+                }),
+            })
+            .collect();
+        let keys: Vec<_> = pins.iter().map(|i| i.key.clone()).collect();
+        for (step, (action, adding)) in [
+            (BoardAction::Paste, true),
+            (BoardAction::Undo, false),
+            (BoardAction::Paste, true),
+            (BoardAction::Cut, false),
+            (BoardAction::Undo, true),
+            (BoardAction::Cut, false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let plan = Plan::load(&root.0).unwrap();
+            let put = if adding { pins.clone() } else { vec![] };
+            let remove = if adding { vec![] } else { keys.clone() };
+            if step == 3 {
+                files::STOP_AFTER.set(Some(2));
+                assert!(
+                    std::panic::catch_unwind(|| plan.edit_board_plan(
+                        Some(action),
+                        put.clone(),
+                        remove.clone(),
+                        vec![],
+                        &[]
+                    ))
+                    .is_err()
+                );
+                let recovered = Plan::load(&root.0).unwrap();
+                assert_eq!(recovered.board.items, plan.board.items);
+            }
+            plan.edit_board_plan(Some(action), put, remove, vec![], &[])
+                .unwrap();
+            let reopened = Plan::load(&root.0).unwrap();
+            assert!(
+                pins.iter()
+                    .all(|p| reopened.board.items.get(&p.key) == adding.then_some(p))
+            );
+            let rows = reopened
+                .record_page(&ReadRecord {
+                    project_id: None,
+                    before: None,
+                    decisions: false,
+                })
+                .unwrap()
+                .lines;
+            assert_eq!(rows.len(), step + 1);
+            assert!(rows.iter().all(|r| r.who == "you"
+                && r.thing.contains("from claude")
+                && r.thing.contains("and 1 more")));
+        }
     }
 
     #[test]

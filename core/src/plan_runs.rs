@@ -47,10 +47,17 @@ impl Runs {
             changes: vec![],
         });
         pending.rev = batch.rev;
+        let mut places: HashMap<_, _> = pending
+            .changes
+            .iter()
+            .enumerate()
+            .map(|(i, change)| (change.at.clone(), i))
+            .collect();
         for change in &batch.changes {
-            if let Some(old) = pending.changes.iter_mut().find(|old| old.at == change.at) {
-                old.clone_from(change);
+            if let Some(&i) = places.get(&change.at) {
+                pending.changes[i].clone_from(change);
             } else {
+                places.insert(change.at.clone(), pending.changes.len());
                 pending.changes.push(change.clone());
             }
         }

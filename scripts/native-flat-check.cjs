@@ -101,13 +101,13 @@ async function main() {
         edit: { kind: 'write', after: null, element: { key, body, name, text: name + '.', pictures: [] } },
       });
     await ask('document.querySelector("[data-part]").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))');
-    await until('!!document.querySelector(".plan-views button")');
+    await until('!!document.querySelector(".part-section")');
     await shot('part-with-pins');
-    for (const view of ['Flow', 'States', 'Looks', 'Decisions', 'Packages']) {
-      await button(view);
+    for (const view of ['Flow', 'States', 'Look', 'Decision', 'Package']) {
+      await ask('document.querySelector(\'.part-section[aria-label="' + view + '"]\').scrollIntoView()');
       await shot('part-' + view.toLowerCase());
     }
-    await click('.package-browser nav button');
+    await click('.part-package');
     await shot('package-expanded');
     await click('.package-detail [data-element] button');
     await button('Change');

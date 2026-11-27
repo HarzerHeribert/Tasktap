@@ -226,6 +226,7 @@ export function FacePicture({ project, picture, rev }: { project: string; pictur
   const { asset, error } = useAsset(project, picture, rev);
   return <figure class="face-art" data-picture={picture.file} data-format={asset?.kind}>
     {error ? <Failed as="span">{error}</Failed> : !asset ? <Loading /> :
+      asset.kind === 'video' ? <Recording url={asset.url!}/> :
       asset.kind === 'html' ? <div inert><SealedFrame thumbnail html={asset.text!} title={picture.sentence}/></div> :
       <img alt={picture.sentence} src={asset.url}/>}
   </figure>;

@@ -106,7 +106,7 @@ async function check(browser, url) {
       assert.equal(geometry.end, 'ellipsis');
       assert.ok((await chip.getAttribute('title')).includes(names[0]));
     }
-    await page.getByRole('button', { name: 'Packages', exact: true }).click();
+    await page.locator('.part-package').first().click();
     const outcome = page.getByRole('button', { name: 'Edit Outcome' });
     await outcome.click();
     const draft = page.getByRole('form', { name: 'Edit package' });

@@ -1106,6 +1106,32 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
 }
 
 #[test]
+fn the_picture_tool_keeps_a_recording_on_its_part() {
+    let mut b = Bench::new();
+    let bytes = b"recorded frames";
+    fs::write(b.root.join("timer.mp4"), bytes).unwrap();
+    let key = stdout(cli(
+        &b.root,
+        &[
+            "pin",
+            "timer.mp4",
+            "--at",
+            "Core",
+            "--says",
+            "The timer rings.",
+        ],
+    ));
+    let page = b.read();
+    let pin = page.board.iter().find(|p| p.key == key.trim()).unwrap();
+    assert_eq!(pin.part.as_deref(), Some("part/core"));
+    let PinBody::Picture { file } = &pin.pin.as_ref().unwrap().body else {
+        panic!("The recording should be a picture pin");
+    };
+    assert!(file.ends_with(".mp4"));
+    assert_eq!(fs::read(b.root.join(file)).unwrap(), bytes);
+}
+
+#[test]
 fn connections_survive_reopen_and_scoped_reads_include_attached_ends() {
     let mut b = Bench::new();
     let pin = stdout(cli(

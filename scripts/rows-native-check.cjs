@@ -48,7 +48,7 @@ async function check() {
     await ask("document.querySelector('.cap>.cap-agent').click()");
     await wait("!!document.querySelector('.agent-options [aria-selected=true] kbd')");
     await ask("document.querySelector('.agent-options [aria-selected=true]').click()");
-    await press('Packages');
+    await ask("document.querySelector('.part-package').click()");
     await wait('!!document.querySelector(\'[aria-label="Edit Outcome"]\')');
     await ask('document.querySelector(\'[aria-label="Edit Outcome"]\').click()');
     await wait("document.activeElement?.ariaLabel === 'Outcome'");
@@ -71,7 +71,7 @@ async function check() {
       fs.readFileSync(path.join(plan, 'packages/the-contract.md'), 'utf8'),
       /The native window saves the brief/,
     );
-    await press('‹ Project');
+    await ask("document.querySelector('.path-heading h1 button').click()");
     await wait("!!document.querySelector('.part-list tr:has(time)')");
     console.log(
       'Native window passed Home, seven board and List marks, five sort keys, the part handoff, inline save to disk and the Changed date.',

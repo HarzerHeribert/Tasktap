@@ -308,7 +308,7 @@ kbd .i{width:12px;height:12px}
 .stage-line b{font:var(--f-title)}
 .stage-line span{font:var(--f-small);font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:no-preference){
-  :root:not([data-effects=still],[data-effects=off]) :is(.tool-drawing:hover g,.tool-drawing g[data-play],button:is(:hover,:focus-visible)>.tool-drawing g)>:last-child{transform-origin:center;transform-box:fill-box;animation:tool-stroke var(--t-pane-in) var(--ease)}
+  :root:not([data-effects=still],[data-effects=off]) .tool-drawing g[data-play]>:last-child{transform-origin:center;transform-box:fill-box;animation:tool-stroke var(--t-pane-in) var(--ease)}
 }
 @keyframes tool-stroke{from{opacity:0;transform:scale(.65)}to{opacity:1;transform:none}}
 

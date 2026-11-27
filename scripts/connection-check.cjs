@@ -521,8 +521,7 @@ async function main() {
     );
     await press('Escape');
     // Draw a single arrow with a folded head between two different parts.
-    await click('.board-add .surface-chip');
-    await page.getByRole('menuitemradio', { name: 'Add drawing' }).click();
+    await click('[data-tool=pen]');
     const from = await page.locator(selector(base[3])).boundingBox(),
       to = await page.locator(selector(base[4])).boundingBox();
     const ax = from.x + from.width / 2,

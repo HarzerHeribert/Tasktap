@@ -218,9 +218,12 @@ async function main() {
       await page.evaluate(()=>__ws.command('focus'));
     }
     for (const name of ['Flow', 'States', 'Looks', 'Decisions', 'Packages']) {
-      await btn(name).click();
+      if (currentBuild) {
+        const section = {Flow:'Flow', States:'States', Looks:'Look', Decisions:'Decision', Packages:'Package'}[name];
+        await scroller.getByRole('region', {name:section,exact:true}).scrollIntoViewIfNeeded();
+      } else await btn(name).click();
       if (name === 'Flow') {
-        const art = scroller.locator('figure[data-picture=".tasktap/project/scratch/agreement.svg"]');
+        const art = currentBuild ? scroller.locator('.part-face[data-view=flow]') : scroller.locator('figure[data-picture=".tasktap/project/scratch/agreement.svg"]');
         await art.locator('img').waitFor();
         assert.equal(await art.count(), 1);
         const step = scroller.locator('.step-card').first();
@@ -230,6 +233,7 @@ async function main() {
       await shot('part-' + name.toLowerCase());
       if (name === 'Flow') await captureEnd(page, dest, 'part-flow', scroller.locator('button:visible').last());
     }
+    if (currentBuild) await scroller.locator('.part-package').first().click();
     await page.getByRole('button', {name: 'Build agent'}).waitFor();
     await shot('package');
     const editOutcome = btn('Edit Outcome');
@@ -245,7 +249,8 @@ async function main() {
     await shot('package-editor');
     await captureEnd(page, dest, 'package-editor', editor.locator('.plan-actions'));
     await btn('Cancel').click();
-    await btn('Decisions', page.locator('.plan-views')).click();
+    if (currentBuild) await page.locator('.path-heading h1 button').nth(1).click();
+    else await btn('Decisions', page.locator('.plan-views')).click();
     await btn('Show code').click();
     await btn('surface.ts').click();
     await page.locator('.registry-source pre').waitFor();
@@ -269,7 +274,8 @@ async function main() {
     await page.waitForFunction(() => [...__ws.records.results.values()].length > 0);
     await page.locator('.tab[data-id="project"]').click();
     if (await page.locator('[data-part="' + part + '"]').count()) await page.locator('[data-part="' + part + '"]').dblclick();
-    await btn('Packages').click();
+    if (currentBuild) await page.locator('.part-package').first().click();
+    else await btn('Packages').click();
     await page.getByRole('region', { name: 'Package result' }).waitFor();
     await page.locator('.package-compare').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.locator('.package-picture img').waitFor();

@@ -438,7 +438,7 @@ function placeKeys(keys: HTMLElement, route: Route, paths: Map<string, Route>) {
   const xs = new Set([clamp(target.x, maxX)]),
     ys = new Set([clamp(target.y, maxY)]);
   const obstacles = [
-    ...board.querySelectorAll('[data-board-key], [data-caption], .board-add, .board-fit'),
+    ...board.querySelectorAll('[data-board-key], [data-caption], .board-fit'),
   ].map((el) => {
     const r = el.getBoundingClientRect();
     const box = {

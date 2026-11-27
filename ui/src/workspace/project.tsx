@@ -5,7 +5,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ElementBody, PlanEdit, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
 import { agentName, records, redraw } from '../page.ts';
-import { MenuChip } from './form.tsx';
+import { planBody, type PlanTool } from './plan-tools.ts';
 import { Capture } from '../capture.tsx';
 import { ui, open } from './model.ts';
 import { selectBoard } from './board-selection.ts';
@@ -26,7 +26,7 @@ import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
 import './project.css';
 
 type Power = 'Change' | 'Point' | 'Decide' | 'Try';
-type Editor = { field?: string; proposal?: string; power: Power; original: PlanElement; fresh: boolean; rev: number; name: string; text: string };
+type Editor = { field?: string; then?: PlanTool; proposal?: string; power: Power; original: PlanElement; fresh: boolean; rev: number; name: string; text: string };
 type Undo = { inverse: PlanEdit; rev: number };
 const undoByProject = new Map<string, Undo>();
 const names: Record<ElementBody['kind'], string> = { purpose: 'purpose', part: 'part', question: 'question', decision: 'decision', step: 'step', state: 'state', look: 'look', package: 'package' };
@@ -52,6 +52,7 @@ export function ProjectPage({ project }: { project: string }) {
   const stages = useStages(page ? project : '', page?.rev);
   const [list, showList] = useState(false);
   const registry = useRegistry(project, !!page);
+  const [challenge, setChallenge] = useState('');
   const [selected, select] = useState('');
   const [editor, edit] = useState<Editor | null>(null);
   const [busy, setBusy] = useState('');
@@ -83,6 +84,7 @@ export function ProjectPage({ project }: { project: string }) {
     finally { locked.current = false; setBusy(''); }
   };
   const to = (place?: string) => {
+    setChallenge('');
     reader.review = place;
     reader.boardPoint = undefined;
     select(''); edit(null); redraw();
@@ -116,15 +118,18 @@ export function ProjectPage({ project }: { project: string }) {
   const pointedPart = pointed && (pointed.body.kind === 'part' ? pointed.key : pointed.body.kind === 'package' ? pointed.body.part : '');
   const showLook = !destination && reader.review === 'look';
   const part = reader.boardPoint ? undefined : get(pointedPart || '') ?? (proposedPart?.edit.kind === 'write' ? proposedPart.edit.element : undefined);
-  const begin = (power: Power, original: PlanElement, fresh = false, field?: string) => {
+  const begin = (power: Power, original: PlanElement, fresh = false, field?: string, then?: PlanTool, rev = page.rev) => {
     say('');
     select(original.key);
-    edit({ power, original, fresh, field, rev: page.rev, name: original.name, text: power === 'Point' || power === 'Decide' ? '' : original.text });
+    edit({ power, original, fresh, field, then, rev, name: original.name, text: power === 'Point' || power === 'Decide' ? '' : original.text });
   };
-  const add = (bodies: ElementBody[]) => <MenuChip name="Add" value="Add"
-    options={bodies.map(b => ({value:b.kind, label:'Add ' + names[b.kind]}))}
-    choose={kind => begin('Change', {key:'', name:'', text:'', body:bodies.find(b=>b.kind===kind)!, pictures:[]}, true)}/>;
-
+  const add = (body: ElementBody, then?: PlanTool, rev = page.rev) =>
+    begin('Change', {key:'', name:'', text:'', body, pictures:[]}, true, undefined, then, rev);
+  const usePlanTool = (tool: PlanTool, at: string | null, rev = page.rev) => {
+    to(at ?? undefined);
+    setChallenge(tool === 'challenge' ? at ?? '' : '');
+    if (tool !== 'challenge') add(planBody(tool, at), undefined, rev);
+  };
   const remember = (key: string, rev: number) => {
     const original = get(key);
     undoByProject.set(project, { rev, inverse: original ? write(original) : { kind: 'remove', at: key } });
@@ -149,11 +154,16 @@ export function ProjectPage({ project }: { project: string }) {
     const key = fresh ? keyFor(page, body, name) : original.key;
     const element = { key, body, name, text, pictures: fresh ? [] : original.pictures };
     const args = { project_id: project, if_rev: form.rev, edit: write(element) };
+    let rev = form.rev;
     if (form.proposal) await changePlan('plan.amend', { project_id: project, proposal: form.proposal, if_rev: form.rev, name, text });
     else if (power === 'Try') await changePlan('plan.propose', args);
-    else remember(key, (await changePlan('plan.change', args)).rev);
+    else {
+      rev = (await changePlan('plan.change', args)).rev;
+      remember(key, rev);
+    }
     edit(null);
     select('');
+    if (form.then) usePlanTool(form.then, key, rev);
   });
   const packageForm = editor?.original.body.kind === 'package' && (editor.power === 'Change' || editor.power === 'Try');
   const inline = packageForm && !editor.fresh && !editor.proposal && editor.original.body.kind === 'package' && part?.key === editor.original.body.part;
@@ -269,21 +279,25 @@ export function ProjectPage({ project }: { project: string }) {
   const atRoot = !part && !showLook && (!reader.review || stage !== 'plan');
   const stageHead = atRoot && !editor && <header class="stage-head">
     <h1 title={records.projects.get(project)?.name}>{records.projects.get(project)?.name}</h1>
-    {stages?.facts && <StageLine facts={stages.facts} selected={stage} open={s => to(s === 'plan' ? undefined : s)} />}
+    {onBoard && !!parts.length && <nav class="plan-view-switch" aria-label="Plan view">
+        <button type="button" aria-pressed={!list} onClick={() => showList(false)}>Board</button>
+        <button type="button" aria-pressed={list} onClick={() => showList(true)}>List</button>
+      </nav>}
+    {stages.facts && <StageLine facts={stages.facts} selected={stage} open={s => to(s === 'plan' ? undefined : s)} />}
   </header>;
   return <><div ref={scroller} class={'project-page'+(onBoard&&!list&&!editor?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
     // A pointer can review the plan beside a shell without ending typing there.
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
   }}>{stageHead}<article>
-    {stages.error && !list && <Failed>{stages.error} <button class="btn" onClick={stages.reload}>Read stages again</button></Failed>}
+    {stages.error && !(onBoard && list) && <Failed>{stages.error} <button class="btn" onClick={stages.reload}>Read stages again</button></Failed>}
     {(!packageForm || reader.error) && issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
     <div hidden={!!editor && !inline}>{stage === 'vision' ? <section aria-label="Vision">
       {purpose ? <><h2>Purpose</h2><p>{purpose.text}</p></> : <ProjectStart page={page}/>}
     </section> : stage === 'build' ? <section class="stage-packages" aria-label="Build">
       {of('package').map(e => <button class="plan-line" key={e.key} title={e.name} onClick={() => to(e.key)}><span>{e.name}</span></button>)}
     </section> : showLook ? <>
-      <header class="part-heading"><button type="button" class="btn part-back" onClick={back}>‹ Project</button><h1>Look</h1>{add([{kind:'look',at:null,tokens:null}])}</header>
+      <header class="part-heading"><button type="button" class="btn part-back" onClick={back}>‹ Project</button><h1>Look</h1></header>
       <Look project={project} page={page} looks={looks} expanded row={row}/>
     </> : reader.review === 'registry' ? <>
       <header class="part-heading"><button class="btn" onClick={back}>‹ Project</button><h1>Code registry</h1></header>
@@ -295,7 +309,7 @@ export function ProjectPage({ project }: { project: string }) {
       <button class="btn" onClick={() => { reader.review = undefined; back(); redraw(); }}>‹ Project</button>
       {page.proposals.filter(p => p.id === reader.review).map(p=>proposal(p))}
       {get(reader.review) && row(get(reader.review)!)}
-    </> : part ? <Part key={reader.review || part.key} editingPackage={inline ? editor.original.key : undefined} stage={stages.facts?.parts[part.key]} initialPackage={pointed && pointed.body.kind === 'package' ? pointed.key : undefined} part={part} page={page} registry={registry} back={back} go={to} row={row} proposal={proposal} add={add} /> : <>
+    </> : part ? <Part key={reader.review || part.key} editingPackage={inline ? editor.original.key : undefined} stage={stages.facts?.parts[part.key]} initialPackage={pointed && pointed.body.kind === 'package' ? pointed.key : undefined} part={part} page={page} registry={registry} back={back} openPackage={to} row={row} proposal={proposal} useTool={usePlanTool} challenge={challenge === part.key} /> : <>
       {!onBoard && !purpose && !draft.length && <ProjectStart page={page}/>}
       {!!draft.length && <section class="project-draft" aria-label="Project draft"><header><h2>Project draft</h2>{draft.every(p=>JSON.stringify(p.author)===JSON.stringify(draft[0]!.author)) &&
           <span class="plan-by">{draft[0]!.author.kind === 'agent' ? <><Glyph agent={draft[0]!.author.agent} size={14}/>{agentName(draft[0]!.author.agent)}</> : 'Helper'}</span>}</header>
@@ -308,19 +322,16 @@ export function ProjectPage({ project }: { project: string }) {
           if (request) localStorage.setItem('tasktap.taken-draft.'+project,request);
           select(''); reader.review=undefined;
         })}>Take draft</button></section>}
-      {onBoard && !!parts.length && <nav class="plan-view-switch" aria-label="Plan view">
-        <button type="button" aria-pressed={!list} onClick={() => showList(false)}>Board</button>
-        <button type="button" aria-pressed={list} onClick={() => showList(true)}>List</button>
-      </nav>}
+
       {onBoard && list && !!parts.length && <PartList page={page} facts={stages.facts} error={stages.error} retry={stages.reload} open={to}/>}
       {onBoard && (!list || !parts.length) && <ProjectBoard stages={stages.facts?.parts} key={project} page={page} openPart={to}
-        addPart={()=>begin('Change',{key:'',name:'',text:'',body:{kind:'part'},pictures:[]},true)} actions={controls}
+        addPart={then=>add({kind:'part'},then)} usePlanTool={usePlanTool} actions={controls}
         details={()=>{reader.review='details';selectBoard(project,[]);}}
         status={key=>ownedBy(registry.entries,page,key).some(r=>r.ownership.kind==='changed_outside')?'Changed outside Tasktap':page.items.find(i=>i.element.key===key)?.agreement==='changed'?'Agreement changed':undefined}>
         {purpose && !parts.length && <ProjectStart page={page} purpose={purpose.text}/>}
       </ProjectBoard>}
       {reader.review==='details' && <><header class="part-heading"><button class="btn" onClick={back}>‹ Project</button><h1>Project details</h1>
-        {add([{kind:'look',at:null,tokens:null},{kind:'question',at:purpose?.key??parts[0]?.key??'purpose',answers:[]},{kind:'decision',at:null}])}</header>
+</header>
       {proposals('purpose').map(p=>proposal(p))}{proposals('part').map(p=>proposal(p))}
       {(looks.length > 0 || proposals('look').length > 0) && <Group name="Look"><Look project={project} page={page} looks={looks} open={() => {reader.review='look';redraw();}} row={row}/>{proposals('look').filter(p => p.edit.kind !== 'picture').map(p=>proposal(p))}</Group>}
       <div class="plan-decisions">

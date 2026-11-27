@@ -715,9 +715,8 @@ async function main() {
     const row = page.locator('[data-element="part/core"]');
     await page.locator('.project-page .part-face[data-view="states"] img').waitFor();
     assert.match(fs.readFileSync(path.join(dir,'.tasktap/project/parts.md'),'utf8'),/States picture: .*draw-back.svg/);
-    await page.getByRole('button',{name:'States',exact:true}).click();
-    await page.getByRole('region',{name:'States',exact:true}).locator('figure[data-picture$="draw-back.svg"] img').waitFor();
-    assert.equal(await page.getByRole('button',{name:'Flow',exact:true}).count(),0);
+    assert.match(await page.locator('.part-face[data-view=states] img').getAttribute('alt'), /./);
+    assert.equal(await page.getByRole('region',{name:'Flow',exact:true}).locator('[data-picture$="draw-back.svg"]').count(),0);
     fs.appendFileSync(path.join(dir, agreed), '\n<!-- revised -->');
     await row.getByText('Agreement changed').waitFor();
     await row.locator('.plan-line').click();

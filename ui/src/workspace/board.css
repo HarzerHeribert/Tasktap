@@ -35,16 +35,11 @@
   height: 0;
   transform-origin: 0 0;
 }
-.board-add,
 .board-fit,
 .board-ink-tools,
 .board-feedback {
   position: absolute;
   z-index:var(--layer-sheet);
-}
-.board-add {
-  top: 14px;
-  left: 16px;
 }
 .board-fit {
   right: 14px;
@@ -57,7 +52,6 @@
   font: var(--f-small);
   color: var(--fg3);
 }
-.board-add .surface-chip,
 .board-fit,
 .board-actions,
 .board-ink-tools,

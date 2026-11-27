@@ -12,6 +12,8 @@ async function visit(browser, url, screen, state) {
   const { records, ids, fixtureCall, id, project, result } = fixture(state, screen);
   const view = {
     part: 'part/timer',
+    challenge: 'part/timer',
+    'project-details': 'details',
     package: 'package/timer',
     'package-edit': state === 'empty' ? 'part/timer' : 'package/timer',
     'package-return': state === 'empty' ? 'part/timer' : 'package/timer',
@@ -158,8 +160,7 @@ async function visit(browser, url, screen, state) {
       await page.locator('.part-list').waitFor();
     } else if (screen === 'package-edit') {
       if (state === 'empty') {
-        await page.getByRole('button',{name:'Add',exact:true}).click();
-        await page.getByText('Add package',{exact:true}).click();
+        await page.getByRole('toolbar',{name:'Part tools'}).getByRole('button',{name:'Package',exact:true}).click();
       } else {
         await page.getByRole('button',{name:'Edit Outcome',exact:true}).click();
       }
@@ -183,6 +184,11 @@ async function visit(browser, url, screen, state) {
     if (screen === 'registry') await page.getByRole('heading', { name: 'Code registry' }).waitFor();
     if (screen === 'preview') await page.locator('[data-preview="cue-preview"]').first().waitFor();
     if (screen === 'package-return' && !['empty','failing'].includes(state)) await page.getByRole('region',{name:'Package result'}).waitFor();
+    if (screen === 'challenge') {
+      await page.getByRole('toolbar', {name:'Part tools'}).getByRole('button',{name:'Challenge'}).click();
+      await page.getByRole('status').filter({hasText:'No agent has challenged this part.'}).waitFor();
+    }
+    if (screen === 'project-details') await page.getByRole('heading',{name:'Project details'}).waitFor();
     if (screen === 'pad') await page.locator('.scratch-pad').waitFor();
     await page.evaluate(() => document.fonts.ready);
     return page;

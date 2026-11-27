@@ -29,10 +29,14 @@ fn pin_file(key: &str) -> Result<String, Error> {
         .ok_or_else(|| invalid("A pin needs a pin key."))?;
     Ok(format!("board/pins/{leaf}.json"))
 }
+// “Tools”. Picture keeps the original image, mock or recording in the project.
 fn extension(s: &str) -> Result<&str, Error> {
     match s {
-        "png" | "jpeg" | "jpg" | "webp" | "gif" | "svg" | "avif" | "html" | "htm" => Ok(s),
-        _ => Err(invalid("Choose an image or a self-contained mock.")),
+        "png" | "jpeg" | "jpg" | "webp" | "gif" | "svg" | "avif" | "html" | "htm" | "mp4"
+        | "m4v" | "webm" | "mov" => Ok(s),
+        _ => Err(invalid(
+            "Choose an image, a self-contained mock or a recording.",
+        )),
     }
 }
 pub(super) fn keep_image(root: &Path, source: &Path, ext: &str) -> Result<String, Error> {

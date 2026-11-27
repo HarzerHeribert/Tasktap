@@ -108,7 +108,7 @@ async function main() {
     assert.equal((await core.rpc('registry.read',{project_id:ownId})).no_part_yet,count);
     await ownPage.getByRole('button',{name:'‹ Project',exact:true}).click();
     await ownPage.locator('[data-part="part/core"]').dblclick();
-    await ownPage.getByRole('button',{name:'Packages',exact:true}).click();
+    await ownPage.locator('.part-package').first().click();
     await ownPage.getByText('The contract',{exact:true}).first().waitFor();
     assert.ok(!fs.existsSync(path.join(own,'.tasktap/project/code.json')));
     console.log('Tasktap opened with '+count+' unmapped sources. Its Core packages opened with mapping untouched.');

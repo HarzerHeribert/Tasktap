@@ -1,0 +1,245 @@
+/* “Tools”. Keep the tray in the pane's margin so it never covers fitted
+   cards. Only the examples float over the work. */
+.board-worktable {
+  position: relative;
+  height: 100%;
+  padding-left: calc(var(--sp7) + var(--sp5));
+}
+.tool-rail {
+  position: relative;
+  z-index: var(--layer-menu);
+  width: max-content;
+}
+.board-worktable > .tool-rail {
+  position: absolute;
+  top: var(--sp3);
+  left: var(--sp3);
+  max-height: calc(100% - 2 * var(--sp3));
+}
+.tool-tray {
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp1);
+  width: max-content;
+  max-height: inherit;
+  box-sizing: border-box;
+  overflow: auto;
+  border-radius: var(--r2);
+  background: var(--raised);
+  box-shadow: var(--floating-edge), var(--floating-shadow);
+}
+.tool-tray button {
+  position: relative;
+  width: 40px;
+  min-height: var(--ctl-l);
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--fg2);
+  border-radius: var(--r-small);
+}
+.tool-tray button:hover,
+.tool-tray button:focus-visible {
+  color: var(--fg);
+  background: var(--hover);
+}
+.tool-tray button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--key);
+}
+.tool-tray button[data-tool='flow']:not(:first-child) {
+  margin-top: var(--sp2);
+}
+.tool-tray button[data-tool='flow']:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  top: calc(0px - var(--sp1));
+  inset-inline: var(--sp1);
+  height: 1px;
+  background: var(--line2);
+}
+.tool-tray [data-sign='arrived'] svg {
+  position: absolute;
+  right: var(--sp1);
+  top: var(--sp1);
+}
+.tool-tray [data-sign='arrived'] {
+  display: contents;
+}
+.tool-tray [data-sign='arrived']::after {
+  background: var(--fg2);
+}
+.tool-tray .tool-drawing {
+  width: 22px;
+  height: 22px;
+}
+.tool-example,
+.tool-targets {
+  position: absolute;
+  left: calc(100% + var(--sp2));
+  width: min(262px, calc(100cqw - 98px));
+  background: var(--raised);
+  border-radius: var(--r2);
+  box-shadow: var(--floating-edge), var(--floating-shadow);
+  padding: var(--sp3);
+  color: var(--fg);
+}
+.tool-example {
+  pointer-events: none;
+}
+.tool-example header,
+.part-tool-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--sp2);
+}
+.tool-example header {
+  justify-content: space-between;
+}
+.tool-example kbd {
+  font: var(--f-num);
+  color: var(--fg2);
+}
+.tool-sample {
+  margin-block: var(--sp3);
+  font: var(--f-label);
+}
+.tool-sample svg {
+  width: 150px;
+  height: 32px;
+}
+.tool-clock {
+  display: block;
+  font: var(--f-thought);
+  font-variant-numeric: tabular-nums;
+}
+.tool-example p {
+  font: var(--f-small);
+  color: var(--fg2);
+  margin: 0;
+}
+.tool-targets {
+  z-index: var(--layer-menu);
+  left: var(--sp3);
+  top: var(--sp3);
+  display: grid;
+  gap: var(--sp1);
+  max-height: 90%;
+  overflow: auto;
+}
+.tool-targets button {
+  text-align: left;
+  min-height: var(--ctl-h);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tool-place {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + var(--sp2));
+  display: flex;
+  align-items: center;
+  gap: var(--sp2);
+  white-space: nowrap;
+  background: var(--bg);
+  color: var(--fg);
+  font: var(--f-small);
+  pointer-events: none;
+  width: max-content;
+  transform-origin: bottom left;
+}
+.tool-place > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tool-place[hidden] {
+  display: none;
+}
+.tool-place[data-below='true'] {
+  top: calc(100% + var(--sp2));
+  bottom: auto;
+  transform-origin: top left;
+}
+.part-worktable {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp5);
+  align-items: start;
+  margin-top: var(--sp4);
+}
+.part-worktable > .tool-rail {
+  position: sticky;
+  top: var(--sp3);
+}
+.part-worktable section.part-section {
+  margin-top: var(--sp5);
+}
+.part-section > .part-tool-heading {
+  min-height: var(--ctl-l);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--sp2);
+  color: var(--fg2);
+}
+.part-tool-heading svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.part-worktable .part-package {
+  display: block;
+  width: 100%;
+  text-align: left;
+  min-height: var(--row-h);
+  font: var(--f-label);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.part-worktable .part-package:hover {
+  background: var(--hover);
+}
+@container (max-width:480px) {
+  .part-worktable {
+    gap: var(--sp3);
+  }
+}
+
+/* Rule 1 keeps the part name, package row and comparison inside a split. */
+.part-worktable .package-browser > *,
+.part-worktable > div {
+  min-width: 0;
+}
+.part-worktable .package-browser nav button {
+  max-width: 100%;
+}
+.tool-sample img {
+  display: block;
+  max-width: 100%;
+  height: 54px;
+}
+.tool-example {
+  transform-origin: left center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-effects='still'], [data-effects='off']) .tool-example {
+    transition:
+      transform var(--t-menu-in) var(--ease),
+      opacity var(--t-menu-in) var(--ease);
+    @starting-style {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  :root:not([data-effects='still'], [data-effects='off']) .tool-example[aria-hidden='true'] {
+    opacity: 0;
+    transform: scale(0.96);
+    transition-duration: var(--t-menu-out);
+  }
+}
+.part-worktable .face-caption svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}

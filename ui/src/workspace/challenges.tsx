@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { ChallengeAction, ChallengePoint, ChallengeView, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
 import { agentName, call, records, serves } from '../page.ts';
 import { Drawing } from '../drawings/index.tsx';
-import { Failed, Working, Loading } from '../signs/index.tsx';
+import { ChallengeCount, Failed, Working, Loading } from '../signs/index.tsx';
 import { Glyph } from '../ui.tsx';
 import { cap } from '../capture.tsx';
 import { openPad } from './model.ts';
@@ -99,7 +99,7 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
     ? points.some(p=>p.id===view.trial && p.resolution.state==='tried') : view?.reviewed===run.id)));
   return <section class="part-section challenge-section" aria-label="Challenges">
     <h2 class="part-tool-heading"><Drawing name="challenge"/>Challenges
-      {open>0 && <span class="challenge-count">{open} open</span>}
+      <ChallengeCount count={open} open/>
       {agent && <span class="challenge-who" title={agentName(agent)}>
         <Working active={!!active}><span><Glyph agent={agent} size={14}/></span></Working>
         {agentName(agent)}{date && ', '+date.toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span>}
@@ -110,9 +110,9 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
       const toggle=()=>{edit(expanded?'':point.id);setAside(false);type('');};
       return <div key={point.id}>
         <div class="challenge-row" data-challenge-at={point.at}>
-          <span class="challenge-kind">{kinds[point.kind]}</span>
+          <span class="challenge-kind"><Drawing name="challenge"/>{kinds[point.kind]}</span>
           <button type="button" class="challenge-words" disabled={busy} title={point.words} aria-expanded={expanded} onClick={toggle}>{point.words}</button>
-          {settled ? <button class="challenge-result" disabled={busy} title={settled} onClick={toggle}>{settled}</button>
+          {settled ? <button class="challenge-result" aria-expanded={expanded} disabled={busy} title={settled} onClick={toggle}>{settled}</button>
             : <button class="btn" disabled={busy || (!!active && point.kind==='assumption')} onClick={point.kind==='assumption'
               ? ()=>void action({do:'try',point:point.id}):toggle}>{point.kind==='assumption'?'Try it':'Answer'}</button>}
         </div>

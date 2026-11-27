@@ -25,7 +25,7 @@ function inspectCSS(css, file) {
     if (
       /^animation/.test(d.prop) &&
       /\binfinite\b/.test(d.value) &&
-      !d.parent.selectors?.every((s) => /\[data-sign=["']?(working|loading)["']?\]/.test(s))
+      !d.parent.selectors?.every((s) => /\[data-sign=["']?working["']?\]/.test(s))
     )
       problems.push(file + ' endless ' + d.value);
   });

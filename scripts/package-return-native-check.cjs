@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { launch, DEBUG } = require('./app-driver.cjs');
+const { launch, DEBUG, root, sleep } = require('./app-driver.cjs');
 const { packageWorkerDirectory } = require('./rebuild-loop.cjs');
 
 async function check() {
@@ -13,6 +13,7 @@ async function check() {
   const ask = expr => app.ask('workspace', expr);
   const wait = async expr => assert.ok(await app.until('workspace', expr, 'true', 18), expr);
   const core = { rpc: (name, args) => ask('__ws.call(' + JSON.stringify(name) + ',' + JSON.stringify(args) + ')') };
+  let finishFilm;
   try {
     const plan = path.join(app.project, '.tasktap/project');
     fs.mkdirSync(path.join(plan, 'packages'), { recursive: true });
@@ -66,8 +67,36 @@ async function check() {
     await ask("document.querySelector('.package-browser nav button').click()");
     const keep = "[...document.querySelectorAll('[aria-label=\"Package result\"] button')].find(b=>b.textContent.trim()==='Keep')";
     await wait('!!(' + keep + ') && !(' + keep + ').disabled');
-    await ask('(' + keep + ').click()');
+    if (process.argv.includes('--record')) {
+      const { recordWindow } = require('./native-recording.cjs');
+      const frames = path.join(app.tmp, 'keep-frames');
+      fs.mkdirSync(frames);
+      fs.mkdirSync(path.join(app.tmp, 'connection-check'));
+      finishFilm = recordWindow(file => app.snapshot('workspace', file), frames, app.tmp, 'keep-result');
+      await sleep(600);
+    }
+    await ask(`(() => {
+      document.documentElement.dataset.effects = 'full';
+      window.keepSparks = false;
+      const watch = new MutationObserver(changes => {
+        if (changes.some(change => [...change.addedNodes].some(el => el.className === 'prism-sparks'))) {
+          window.keepSparks = true;
+          watch.disconnect();
+        }
+      });
+      watch.observe(document.body, {childList:true});
+      (${keep}).click();
+      return true;
+    })()`);
     await wait("document.querySelector('.package-browser nav')?.textContent.includes('Kept') === true");
+    await wait('window.keepSparks && !document.querySelector(".prism-sparks")');
+    if (finishFilm) {
+      await sleep(700);
+      const finish = finishFilm;
+      finishFilm = undefined;
+      await finish(true);
+      fs.copyFileSync(path.join(app.tmp, 'keep-result.mp4'), path.join(root,'output/rebuild/motion/prism-keep-result.mp4'));
+    }
     assert.equal(fs.readFileSync(kept, 'utf8'), xml);
     await ask("document.querySelector('.path-up').click()");
     await wait("document.querySelector('.path-up')?.textContent.includes('Board') === true");
@@ -97,6 +126,7 @@ async function check() {
     console.log('The native Record view opened its day and Decisions filter.');
     console.log('The board saved its vision line. Build showed the worker and 180k tokens, opened its result and kept its SVG.');
   } finally {
+    if (finishFilm) await finishFilm(false);
     await app.quit();
   }
 }

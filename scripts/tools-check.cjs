@@ -103,7 +103,7 @@ async function main() {
           .waitFor();
         await film.waitForTimeout(680);
       }
-      await film.mouse.move(580, 400);
+      await film.mouse.move(5, 5);
       await film.waitForTimeout(350);
       await finishVideo(film, 'tray-example');
       // “Package 30”. A card the hand lets go settles on the spring, against the real core so the move is kept.
@@ -111,9 +111,11 @@ async function main() {
       const moved = await drop.locator('[data-board-key="' + timer + '"] .board-card').boundingBox();
       await drop.mouse.move(moved.x + 30, moved.y + 14);
       await drop.mouse.down();
-      await drop.mouse.move(moved.x + 150, moved.y + 110, { steps: 16 });
+      await drop.mouse.move(moved.x + 150, moved.y - 46, { steps: 16 });
       await drop.waitForTimeout(150);
       await drop.mouse.up();
+      await drop.waitForFunction(() => document.querySelector('[data-board-key="part/timer"] .board-card').getAnimations()
+        .some(a => a.effect.getTiming().duration === 560));
       await drop.waitForTimeout(1300);
       await finishVideo(drop, 'prism-drop');
     }
@@ -147,13 +149,9 @@ async function main() {
       const key = await button(tool).boundingBox();
       const middle = key.y + key.height / 2;
       assert.ok(result.y <= middle && result.y + result.height >= middle, tool + ' example beside its key');
-      assert.ok(
-        await page
-          .getByRole('tooltip')
-          .locator('p')
-          .evaluate((p) => p.offsetHeight <= parseFloat(getComputedStyle(p).lineHeight) + 1),
-        tool + ' description on one line',
-      );
+      assert.equal(await page.getByRole('tooltip').locator('p').count(), 0);
+      const paper = await board.boundingBox();
+      assert.ok(result.x + result.width <= paper.x, tool + ' example clears the board');
       assert.deepEqual(await page.evaluate((t) => plays.filter((p) => p === t), tool), [tool]);
       await button(tool).click();
       assert.equal(await board.getAttribute('data-active-tool'), tool);

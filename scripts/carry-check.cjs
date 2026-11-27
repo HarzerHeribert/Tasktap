@@ -39,6 +39,7 @@ async function rigServer() {
   const { createServer } = await import(path.join(root, 'ui/node_modules/vite/dist/node/index.js'));
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'carry-check-')));
   fs.writeFileSync(path.join(dir, 'rig.html'), `<!doctype html><meta charset="utf-8">
+<link rel="stylesheet" href="/@fs${path.join(root, 'ui/src/tokens.css')}">
 <link rel="stylesheet" href="/@fs${path.join(root, 'ui/src/motion/motion.css')}">
 <style>body{margin:0;background:#000}.motion{width:${W}px;height:${H}px}</style>
 <span class="motion"></span>

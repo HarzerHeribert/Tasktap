@@ -36,7 +36,7 @@ async function specimen() {
       path.join(dir, 'index.html'),
       '<!doctype html><meta charset="utf-8">' +
         css +
-        '<style>body{background:var(--bg);color:var(--fg);display:grid;place-items:center;min-height:100vh;font:var(--f-text)}main{min-width:14rem}main>span{display:inline-flex;align-items:center;gap:var(--sp3)}.tool-drawing{width:48px;height:48px}</style><main></main><script type="module" src="/sample.js"></script>',
+        '<style>body{background:var(--bg);color:var(--fg);display:grid;place-items:center;min-height:100vh;font:var(--f-text)}main{min-width:14rem;padding:var(--sp3)}main>span{display:inline-flex;align-items:center;gap:var(--sp3)}.tool-drawing{width:48px;height:48px}</style><main></main><script type="module" src="/sample.js"></script>',
     );
     const server = await serve(dir);
     return {

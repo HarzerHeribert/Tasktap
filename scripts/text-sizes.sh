@@ -6,20 +6,28 @@
 # usage: scripts/text-sizes.sh
 cd "$(dirname "$0")/.." || exit 1
 out="$(mktemp -d)"
+run_check() {
+  local name="$1"
+  shift
+  "$@" > "$out/$name.log" 2>&1 || touch "$out/$name.failed"
+}
 for text in small default large; do
   (
-    TEXT=$text node scripts/align-check.cjs > "$out/$text-align" 2>&1
+    TEXT=$text run_check "$text-align" node scripts/align-check.cjs
     for width in 720 1180 1800; do
-      TEXT=$text WIDTH=$width node scripts/type-check.cjs > "$out/$text-type-$width" 2>&1
-      TEXT=$text WIDTH=$width node scripts/composer-check.cjs > "$out/$text-composer-$width" 2>&1
+      TEXT=$text WIDTH=$width run_check "$text-type-$width" node scripts/type-check.cjs
+      TEXT=$text WIDTH=$width run_check "$text-composer-$width" node scripts/composer-check.cjs
     done
   ) &
 done
 wait
 fails=0
-for log in "$out"/*; do
+for log in "$out"/*.log; do
   last="$(tail -1 "$log")"
-  case "$last" in PASS*) ;; *) fails=$((fails + 1)); grep '^FAIL' "$log" | sed "s/^/  /" ;; esac
+  if [ -f "${log%.log}.failed" ]; then
+    fails=$((fails + 1))
+    tail -n 10 "$log" | sed 's/^/  /'
+  fi
   echo "$(basename "$log"): $(echo "$last" | cut -c1-90)"
 done
 rm -rf "$out"

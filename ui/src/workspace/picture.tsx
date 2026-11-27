@@ -176,7 +176,12 @@ function useAsset(project: string, picture: PlanPicture, rev?: number, snapshot?
     },
     [],
   );
-  return { asset, error, readyAt, reload: () => retry(n => n + 1) };
+  const unreadable = () => {
+    previous.current.stamp = undefined;
+    say('The picture could not be displayed.');
+    set(undefined);
+  };
+  return { asset, error, readyAt, unreadable, reload: () => retry(n => n + 1) };
 }
 
 export function SealedFrame({ html, title, thumbnail }: { html: string; title: string; thumbnail?:boolean }) {
@@ -224,12 +229,12 @@ function Transcript({ text }: { text: string }) {
 }
 
 export function FacePicture({ project, picture, rev }: { project: string; picture: PlanPicture; rev: number }) {
-  const { asset, error, reload } = useAsset(project, picture, rev);
+  const { asset, error, reload, unreadable } = useAsset(project, picture, rev);
   return <figure class="face-art" data-picture={picture.file} data-format={asset?.kind}>
     {error ? <Failed as="span">{error} <button class="btn" onClick={e=>{e.stopPropagation();reload();}}>Read again</button></Failed> : !asset ? <Loading /> :
       asset.kind === 'video' ? <Recording url={asset.url!}/> :
       asset.kind === 'html' ? <div inert><SealedFrame thumbnail html={asset.text!} title={picture.sentence}/></div> :
-      <img alt={picture.sentence} src={asset.url}/>}
+      <img alt={picture.sentence} src={asset.url} onError={unreadable}/>}
   </figure>;
 }
 

@@ -5,7 +5,7 @@ const fs = require('node:fs'),
 const { execFile } = require('node:child_process'),
   run = require('node:util').promisify(execFile);
 const assert = require('node:assert/strict');
-const { launch, root } = require('./app-driver.cjs');
+const { launch, root, DEBUG } = require('./app-driver.cjs');
 const { story, setup, sleep } = require('./connection-story.cjs');
 const dest = path.join(root, 'output/rebuild'),
   evidence = path.join(dest, 'connection-check');
@@ -20,10 +20,11 @@ const { captureSource, recordWindow, contentOnly } = require('./native-recording
 async function main() {
   fs.mkdirSync(evidence, { recursive: true });
   fs.mkdirSync(path.join(dest, 'surface'), { recursive: true });
-  const exe = path.join(root, 'host/target/debug/bundle/macos/Tasktap Review.app/Contents/MacOS/tasktap-app');
+  const fixture = !signed && process.argv.includes('--debug');
+  const exe = fixture ? DEBUG : path.join(root, 'host/target/debug/bundle/macos/Tasktap Review.app/Contents/MacOS/tasktap-app');
   if (signed) checksums('before');
   const app = await launch({
-    exe,
+    exe, fixture,
     width: 1280,
     height: 800,
     active: !arrangements && !measureOnly && !contentOnly,

@@ -46,10 +46,10 @@ async function run() {
         `<figure><figcaption>The eleven drawings at 24 px, three times enlarged</figcaption><div style="display:flex;gap:6px">${keys}</div></figure>`,
     );
     sheets.push(
-      panel('An agent pinned a note: its tool lights in the tray, the place takes the split light', frame('tray-agent.webm', 6.32), 1040) +
-        panel('The agent’s light travels from the tool to the place, where its label stands', frame('tray-agent.webm', 6.62), 1040) +
-        panel('A popup arriving: split light closes on its edge while it settles', frame('popup.webm', 2.02), 1040) +
-        panel('The popup at rest', frame('popup.webm', 2.5), 1040),
+      panel('An agent proposes a Flow step: its key lights and two outlines meet at Tea picker', frame('tray-agent.webm', 1.20), 1040) +
+        panel('The agent’s light travels from the tool to the place, where its label stands', frame('tray-agent.webm', 1.60), 1040) +
+        panel('A popup arriving: split light closes on its edge while it settles', frame('popup.webm', 0.49), 1040) +
+        panel('The popup at rest', frame('popup.webm', 0.87), 1040),
     );
     const sample = await browser.newPage({ viewport: { width: 520, height: 120 }, deviceScaleFactor: 2 });
     await sample.goto(example.url);

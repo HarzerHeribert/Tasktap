@@ -13,22 +13,22 @@ import { boardTools, planTools, shortcuts, toolName } from './plan-tools.ts';
 import type { ToolArrival } from './tool-arrivals.ts';
 import './tool-tray.css';
 
-const examples: Record<ToolName, [string, string]> = {
-  select: ['A frame drawn around the card Tea card', 'Select moves a card or opens a part.'],
-  note: ['A note: Oolong steeps at 90 °C, never at a full boil.', 'Note pins words to the board.'],
-  pen: ['A stroke around Tea card, marked bigger photo', 'Pen draws a stroke or joins two things.'],
-  picture: ['The picture shop-front.jpg', 'Picture pins images, mocks or clips.'],
-  connection: ['Tea list opens Tea card', 'Connection joins two things.'],
-  flow: ['Pick a tea, set the strength, start the steep', 'Flow lays out the steps of a part.'],
-  states: ['Steep timer: idle, steeping, done', 'States show how a part can change.'],
-  look: ['The screen Sencha', 'Look describes how a part appears.'],
-  decision: ['Sound at the end? Chime, not silent.', 'Decision records what was settled.'],
-  package: ['Steep timer, 3 pieces for Codex', 'Package defines work for an agent.'],
-  challenge: ['Steep timer: What if the phone sleeps mid-steep?', 'Challenge gets a second agent’s review.'],
+const examples: Record<ToolName, string> = {
+  select: 'A frame drawn around the card Tea card',
+  note: 'A note: Oolong steeps at 90 °C, never at a full boil.',
+  pen: 'A stroke around Tea card, marked bigger photo',
+  picture: 'The picture shop-front.jpg',
+  connection: 'Tea list opens Tea card',
+  flow: 'Pick a tea, set the strength, start the steep',
+  states: 'Steep timer: idle, steeping, done',
+  look: 'The screen Sencha',
+  decision: 'Sound at the end? Chime, not silent.',
+  package: 'Steep timer, 3 pieces for Codex',
+  challenge: 'Steep timer: What if the phone sleeps mid-steep?',
 };
 // “Tools”. Keep the label beside its card, readable even when the board
 // is fitted to a phone. Following the camera never moves keyboard focus.
-export function ToolPlace({ agent, action }: { agent: string; action: string }) {
+export function ToolPlace({ agent, action, tool }: { agent: string; action: string; tool: ToolName }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const label = ref.current!;
@@ -53,9 +53,14 @@ export function ToolPlace({ agent, action }: { agent: string; action: string }) 
   }, [agent, action]);
   // “Package 30”, point 6. The agent's light travels once from the tool it used to this place.
   useLayoutEffect(() => {
-    const lit = ref.current?.closest('.board-worktable')?.querySelector('.tool-tray button:has([data-sign=arrived])');
-    if (lit && ref.current && !ref.current.hidden) return travel(lit, ref.current);
-  }, [agent, action]);
+    const label = ref.current;
+    const lit = label?.closest('.board-worktable')?.querySelector('.tool-tray button:has([data-sign=arrived])');
+    if (!label || label.hidden || !lit) return;
+    const impact = tool === 'challenge'
+      ? label.parentElement?.querySelector('.challenge-count [data-sign=needs-you]') ?? label
+      : undefined;
+    return travel(lit, label, impact);
+  }, [agent, action, tool]);
   const words = (agent === 'external' ? 'External agent' : agentName(agent)) + ' ' + action;
   return (
     <span class="tool-place" role="status" title={words} ref={ref}>
@@ -76,7 +81,7 @@ export function ToolTray({
   arrival?: ToolArrival;
 }) {
   const id = useId();
-  const [tip, show] = useState<{ tool: ToolName; top: number; play: number }>();
+  const [tip, show] = useState<{ tool: ToolName; play: number }>();
   const [closing, close] = useState(false);
   const hideTimer = useRef<number | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
@@ -97,6 +102,29 @@ export function ToolTray({
     svg.querySelectorAll('.dr').forEach((el, i) => scene.draw(el, duration('--t-row') + i * 160, 620, curve().glide));
     return () => scene.stop();
   }, [tip?.play]);
+  useLayoutEffect(() => {
+    const example = figure.current?.closest<HTMLElement>('.tool-example');
+    const rail = example?.parentElement;
+    const pane = rail?.closest<HTMLElement>('.board-worktable, .project-page');
+    const key = rail?.querySelector<HTMLElement>('[data-tool="' + tip?.tool + '"]');
+    if (!example || !rail || !pane || !key) return;
+    const place = () => {
+      const view = pane.getBoundingClientRect();
+      const button = key.getBoundingClientRect();
+      const middle = button.top + (button.height - example.offsetHeight) / 2;
+      const top = Math.max(view.top, Math.min(middle, view.bottom - example.offsetHeight));
+      example.style.top = top - rail.getBoundingClientRect().top + 'px';
+    };
+    place();
+    const resize = new ResizeObserver(place);
+    resize.observe(pane);
+    resize.observe(example);
+    pane.addEventListener('scroll', place);
+    return () => {
+      resize.disconnect();
+      pane.removeEventListener('scroll', place);
+    };
+  }, [tip?.play]);
   const clear = () => {
     pointing.current = undefined;
     clearTimeout(timer.current);
@@ -114,20 +142,13 @@ export function ToolTray({
     },
     [],
   );
-  const describe = (tool: ToolName, button: HTMLButtonElement) => {
+  const describe = (tool: ToolName) => {
     if (pointing.current === tool) return;
     clear();
     pointing.current = tool;
     timer.current = window.setTimeout(() => {
-      const root = button.closest<HTMLElement>('.tool-rail')!;
-      const bounds = root.getBoundingClientRect();
-      const pane = root.closest('.project-page')!.getBoundingClientRect();
-      const top = Math.max(
-        pane.top - bounds.top,
-        Math.min(button.getBoundingClientRect().top, pane.bottom - 300) - bounds.top,
-      );
       close(false);
-      show({ tool, top, play: ++serial.current });
+      show({ tool, play: ++serial.current });
     }, duration('--t-feedback'));
   };
   return (
@@ -158,14 +179,14 @@ export function ToolTray({
             aria-pressed={value === undefined ? undefined : value === tool}
             aria-describedby={tip?.tool === tool ? id : undefined}
             onPointerEnter={(e) => {
-              if (e.pointerType !== 'touch') describe(tool, e.currentTarget);
+              if (e.pointerType !== 'touch') describe(tool);
             }}
             onPointerMove={(e) =>
               lean(e.currentTarget.closest('.tool-rail')?.querySelector<HTMLElement>('.prism-large'), e.currentTarget, e)
             }
             onPointerLeave={clear}
             onFocus={(e) => {
-              if (e.currentTarget.matches(':focus-visible')) describe(tool, e.currentTarget);
+              if (e.currentTarget.matches(':focus-visible')) describe(tool);
             }}
             onBlur={clear}
             onClick={() => {
@@ -185,7 +206,6 @@ export function ToolTray({
           aria-hidden={closing}
           role="tooltip"
           class="tool-example"
-          style={{ top: tip.top + 'px' }}
         >
           <header>
             <strong>{toolName(tip.tool)}</strong>
@@ -199,11 +219,10 @@ export function ToolTray({
               data-drawing={tip.tool}
               viewBox="0 0 300 128"
               role="img"
-              aria-label={examples[tip.tool][0]}
+              aria-label={examples[tip.tool]}
               dangerouslySetInnerHTML={{ __html: figures[tip.tool] }}
             />
           </div>
-          <p>{examples[tip.tool][1]}</p>
         </div>
       )}
     </div>

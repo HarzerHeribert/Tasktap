@@ -26,7 +26,11 @@ export function Lamp() {
         lamp.dataset.on = 'true';
       });
     };
-    const leave = () => delete lamp.dataset.on;
+    const leave = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      delete lamp.dataset.on;
+    };
     host.addEventListener('pointermove', move, { passive: true });
     host.addEventListener('pointerleave', leave);
     return () => {
@@ -47,13 +51,13 @@ export function lean(large: HTMLElement | null | undefined, key: Element, e: Poi
 }
 
 /** An agent's light travels from the tool it used to the place on the board, once. Returns how to stop it. */
-export function travel(from: Element, to: Element) {
+export function travel(from: Element, to: Element, challenge?: Element) {
   const a = from.getBoundingClientRect(),
-    b = to.getBoundingClientRect();
+    b = (challenge ?? to).getBoundingClientRect();
   if (!a.width || !b.width) return () => {};
   const scene = new Scene(),
     p0 = [a.right, a.top + a.height / 2] as const,
-    p3 = [b.left + 8, b.top + b.height / 2] as const,
+    p3 = [b.left + (challenge ? b.width / 2 : 8), b.top + b.height / 2] as const,
     p1 = [p0[0] + 90, p0[1]] as const,
     p2 = [p3[0] - 70, p3[1] - 70] as const,
     white = token('--lit-white'),
@@ -64,7 +68,10 @@ export function travel(from: Element, to: Element) {
       u = 1 - t,
       at = (i: 0 | 1) => u * u * u * p0[i] + 3 * u * u * t * p1[i] + 3 * u * t * t * p2[i] + t * t * t * p3[i];
     sparks(at(0), at(1), { n: 2, speed: 34, g: 0, life: 460, size: 1.3, colour: n++ % 3 ? ice : white });
-    if (p === 1) sparks(p3[0], p3[1], { n: 12, speed: 150, g: 40, life: 520 });
+    if (p === 1) {
+      if (challenge) sparksAt(challenge, { n: 12, speed: 150, dir: Math.PI * .75, arc: 1.8, g: 60 });
+      else sparks(p3[0], p3[1], { n: 12, speed: 150, g: 40, life: 520 });
+    }
   });
   return () => scene.stop();
 }
@@ -75,7 +82,7 @@ export function settle(board: Element | null, keys: string[]) {
   for (const key of keys)
     board
       .querySelector('[data-board-key="' + CSS.escape(key) + '"] > .board-card')
-      ?.animate([{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], timing('--t-card', '--spring-drop'));
+      ?.animate([{ transform: 'translateY(-8px) scale(1.06) rotate(-2deg)' }, { transform: 'scale(1)' }], timing('--t-card', '--spring-drop'));
 }
 
 // A celebration belongs to the press that caused it, at the place of that press: the key that was pressed turned
@@ -91,6 +98,15 @@ if (typeof window !== 'undefined') {
     },
     { capture: true, passive: true },
   );
+  window.addEventListener('click', (e) => {
+    // Assistive activation and keyboard-generated clicks have no pointer coordinates.
+    if (e.detail !== 0 || !(e.target instanceof Element)) return;
+    const button = e.target.closest('button');
+    if (!button) return;
+    const box = button.getBoundingClientRect();
+    pressed = performance.now();
+    spot = [box.left + box.width / 2, box.top + box.height / 2];
+  }, { capture: true, passive: true });
   window.addEventListener(
     'keydown',
     (e) => {
@@ -107,4 +123,13 @@ export function cheer(el: Element) {
   const b = el.getBoundingClientRect(),
     far = Math.hypot(b.left + b.width / 2 - spot[0], b.top + b.height / 2 - spot[1]);
   if (performance.now() - pressed < duration('--t-card') * 2 && far < 160) sparksAt(el, { n: 22 });
+}
+
+/** Capture the Keep key's position before the asynchronous write changes the page. */
+export function keepCelebration() {
+  const position = spot;
+  const recent = performance.now() - pressed < duration('--t-card') * 2;
+  return () => {
+    if (recent && position === spot) sparks(position[0], position[1], { n: 22 });
+  };
 }

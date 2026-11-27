@@ -10,6 +10,7 @@ import { Capture } from '../capture.tsx';
 import { ProjectRecordView } from './project-record.tsx';
 import { ui, open, openPad, focusSession } from './model.ts';
 import { selectBoard } from './board-selection.ts';
+import { ChallengeCount } from '../signs/index.tsx';
 import { StageLine } from '../drawings/index.tsx';
 import { VisionLines } from './vision.tsx';
 import { BuildTable } from './build-table.tsx';
@@ -236,7 +237,7 @@ export function ProjectPage({ project }: { project: string }) {
         {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : readsAsSentence ? <span>{e.text}</span> : flowStep ? (
           <span class="step-copy"><strong>{e.name}</strong>{e.text !== e.name && <span>{e.text}</span>}</span>
         ) : <strong>{e.name}</strong>}
-        {pointCount>0 && !partHeading && <span class="challenge-count">{pointCount} {pointCount===1?'challenge':'challenges'}</span>}
+        {!partHeading && <ChallengeCount count={pointCount}/>}
         {agreement && agreement !== 'unagreed' && <span class="plan-status">{agreement === 'agreed' ? 'Agreed' : 'Agreement changed'}</span>}
       </button>
       {(current || !!part || showLook || reader.review === e.key) && <>

@@ -193,10 +193,10 @@ async function main() {
       assert.equal(await card.locator('.part-face').count(),1);
       const cover=await card.locator('figure').getAttribute('data-picture');
       await card.locator('.board-card').click();
-      await btn('Next picture',card).click();
+      await btn('Next picture',page.locator('.board-actions')).click();
       assert.notEqual(await card.locator('figure').getAttribute('data-picture'),cover);
       // Returning to the primary face does not create another board pin or file.
-      for(let i=0;i<12 && await card.locator('figure').getAttribute('data-picture')!==cover;i++)await btn('Next picture',card).click();
+      for(let i=0;i<12 && await card.locator('figure').getAttribute('data-picture')!==cover;i++)await btn('Next picture',page.locator('.board-actions')).click();
       assert.equal(await card.locator('figure').getAttribute('data-picture'),cover);
       await card.locator('.part-face img').evaluate(i=>i.decode());
       await scroller.evaluate(el => el.scrollTo(0,0));

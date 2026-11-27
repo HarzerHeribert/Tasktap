@@ -9,7 +9,7 @@ Branch `build/prism`. Source of the look: `docs/design/prism-hand.html` and `doc
 - **Tray** (`ui/src/workspace/tool-tray.*`). Prism's drawings at 24 px. Resting on a tool plays its drawing once and shows its example: the large drawing, which leans toward the pointer, and the example figure, whose pieces arrive one after another. The tool in the hand has a fine ring from white into its colour.
 - **Signs** (`ui/src/signs/`). The seven signs in Prism's look, with the same names and the same resting markup. The arrival mark is a point of ice light, the light that passes is the cool end of the ramp, the refusal's shake gets smaller with each swing.
 - **Stage mark and stage line.** Five rising steps, 16 px high, filled from the ramp; a step skipped on the way to a later one is hollow. Each stage of the line has a bar that fills a third of the ramp as far as its fact holds.
-- **Motion values.** Prism's times and curves on the existing names, and four new names (`--t-row`, `--t-cheer`, `--t-play`, `--t-step`, `--ease-glide`). See Turned for the table.
+- **Motion values.** Prism's times and curves on the existing names, and five new names (`--t-row`, `--t-cheer`, `--t-play`, `--t-step`, `--ease-glide`). See Turned for the table.
 - **Effects** (`ui/src/prism/`: `scene.ts`, `sparks.ts`, `effects.tsx`, `prism.css`). Split light on an arriving popup and at the place on the board where an agent used a tool. Sparks when something is kept, when a part reaches Built and where the challenge hits in its large drawing. The lamp under the pointer on the tray and the board. The agent's light travelling from its tool to its place. A dropped card settling. Hooks outside the package's home: three lines in `board.tsx` (import, `<Lamp />`, `settle(...)`), two changed lines in `sheets.tsx` (the popup's curve and first frame).
 - **Checks and rules.** `motion-check.cjs` also reads every play's keyframes in the browser and allows only transform, opacity and a line drawing itself. `frames-check.cjs` expects the popup at 440 ms in and 140 ms out. `docs/ui-rules.md` states Prism's times, colours and effects. The user guide's sentence on the stage mark changed.
 - **New scripts.** `prism-compare.cjs` (app beside the page), `prism-frames.cjs` (every play frozen at eight moments), `prism-record.cjs`, `prism-film-frames.cjs`, `prism-sheets.cjs`, `prism-native-check.cjs`. `.gitignore` keeps `output/rebuild/prism/` and `output/rebuild/prism-sheet-*.jpg`.
@@ -34,10 +34,12 @@ Branch `build/prism`. Source of the look: `docs/design/prism-hand.html` and `doc
 - **A row arriving keeps the app's quiet fade** plus the Arrived sign. The page's sliding row with rows making room would move rows a person works in.
 - **The lamp lies under the cards on the board** and over the keys on the tray.
 - **The stage line's Build bar** shows built parts of all parts; its words stay "N building, M returned". The current stage is said by its brighter words, not by a glow.
-- **The example** is 324 px wide (was 262) to hold the figure at its drawn size, with the large drawing at 64 px. The app's one-line descriptions stay; the figures are the page's.
+- **The example** is 324 px wide (was 262) to hold the figure at its drawn size, with the large drawing at 64 px. Package 30 kept the one-line descriptions. Join 5 removed them and kept the figures from the hand’s page.
 - **Animation names stay** (`tool-stroke`, `arrived`, `refused`, `done`, `working`, `loading`), so `tools-check.cjs` and `motion-record.cjs` count plays as before.
 
 ## Waits
+
+These were the waits at the package handoff. [Join 5](join-5.md) records their disposition.
 
 - **Sparks where a challenge hits on the board.** Challenge records are package 26's. `sparksAt` in `ui/src/prism/sparks.ts` is ready to call from there.
 - **Tested and Built in the real app.** "Tested" is false until package 26, so no real part reaches the third step, and a part reaching Built is shown only in the specimen (`prism-built.webm`).
@@ -59,7 +61,7 @@ None added. The stand-ins `docs/build/join-3.md` lists for packages 26 and 27 ar
 | All state pictures are made again | **Holds.** | `TASKTAP_STATE_OUT=output/rebuild/states sh scripts/ui-check.sh`: 690 pictures, 46 screens, five states, three widths. I looked at the board, the List and a part at 1280 px in four states; I did not look at each of the 690. |
 | Contact sheets `output/rebuild/prism-sheet-1.jpg` and following | **Holds.** | `node scripts/prism-sheets.cjs`: 1 the tray and a tool's example, 2 the board with an arriving card and a popup arriving, 3 the signs, the List with stage marks and the stage line, 4 the same in the Mac window. |
 
-Checks on the final code: `npm run check` in `ui` (88 tests pass) and `npm run build`; `sh scripts/ui-check.sh` exit 0 with `scripts/ui-check-known.json` equal to `[]`; `tools-check.cjs`, `rows-check.cjs`, `frames-check.cjs` and `flat-check.cjs` (464 cases) pass in Chromium and WebKit.
+Join 5 reran the checks against the merged checkout. The UI passed all 88 tests and built successfully. `scripts/ui-check.sh` passed with an empty exception list. `tools-check.cjs`, `rows-check.cjs` and `frames-check.cjs` passed in Chromium and WebKit. The two-engine `flat-check.cjs` run passed 468 cases. The native checks, timings and film review are recorded in [Join 5](join-5.md).
 
 ## Not verified
 

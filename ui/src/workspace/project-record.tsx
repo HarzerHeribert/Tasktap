@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProjectRecord, RecordPage } from '../../../core/proto/protocol.ts';
 import { agentName, call } from '../page.ts';
 import { Failed, Loading } from '../signs/index.tsx';
+import { Drawing, tools, type ToolName } from '../drawings/index.tsx';
 import { Glyph } from '../ui.tsx';
 import './project-record.css';
 
@@ -12,6 +13,12 @@ const date = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short'
 const actors: Record<string, string> = { you: 'You', helper: 'Helper', outside: 'Outside Tasktap', external: 'External agent' };
 const actionText = (line: ProjectRecord) =>
   ['Decision','Run','Package','Question','Note'].includes(line.tool) ? line.action + ' “' + line.thing + '”' : line.action + ' ' + line.thing;
+const otherTools: Record<string, ToolName | 'board'> = { vision:'board', part:'select', board:'board', question:'note', drawing:'pen', run:'package' };
+function RecordTool({ name }: { name: string }) {
+  const kind = name.toLowerCase();
+  const drawing = tools.find(t => t === kind) ?? otherTools[kind] ?? 'board';
+  return <Drawing name={drawing}/>;
+}
 const speaker = (id: string) => actors[id] ?? agentName(id);
 
 export function ProjectRecordView({ project, name, version, back, visit, historical }: {
@@ -63,7 +70,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     </header>
     {historical ? <div class="record-entry">
       <h2>{speaker(historical.who)} {actionText(historical)}</h2>
-      <p>{historical.tool} <time>{date.format(historical.when)} {clock.format(historical.when)}</time></p>
+      <p class="record-tool"><RecordTool name={historical.tool}/>{historical.tool} <time>{date.format(historical.when)} {clock.format(historical.when)}</time></p>
       {historical.replaces && <p>Replaces “{historical.replaces}”</p>}
       <button type="button" class="btn" onClick={() => visit(historical)}>Back to record</button>
     </div> : <>
@@ -77,7 +84,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
           const words = who + ' ' + actionText(line) + ' — ' + detail + ' — ' + clock.format(line.when);
           return <button type="button" class="record-row" key={line.id} onClick={() => visit(line)} title={words} aria-label={words}>
             <span class="record-who">{!actors[line.who] && <Glyph agent={line.who} size={14}/>}<span>{who}</span></span>
-            <span class="record-action">{actionText(line)}</span><span class="record-tool">{detail}</span>
+            <span class="record-action">{actionText(line)}</span><span class="record-tool"><RecordTool name={line.tool}/>{detail}</span>
             <time dateTime={new Date(line.when).toISOString()}>{clock.format(line.when)}</time>
           </button>;
         })}

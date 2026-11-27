@@ -24,7 +24,9 @@ function report(rec) {
   for (const m of rec.moves) {
     const all = rec.frames.filter((f) => f[0] >= m.from - 0.05 && f[0] <= m.to + 0.05), t0 = all[0]?.[0] ?? 0;
     // A drawing in which the places kept clear of words changed is the page's change, not a step of the motion.
-    const every = all.filter((f) => f[2]), drawn = every.slice(1).filter((f, i) => f.length < 11 || f[10] === every[i][10]), usual = median(drawn.filter((f) => f[4] > 0).map((f) => f[4]));
+    const every = all.filter((f) => f[2]), drawn = every.slice(1).filter((f, i) =>
+      // Home changes directly to a still picture for a finished run. Measure the cadence between moving frames.
+      (f[6] === 'thinking' || f[6] === 'working') && (f.length < 11 || f[10] === every[i][10])), usual = median(drawn.filter((f) => f[4] > 0).map((f) => f[4]));
     // What the compositor fades on moves at the display's own rate between the page's frames, however far apart
     // those come: its wait is what is over the page's own interval, and its clocks may move by all the time passed.
     every.forEach((f, i) => {
@@ -129,7 +131,17 @@ async function main() {
       // frame as a variable-rate display's does, with a frame now and then twice as late.
       out.streams = [];
       for (const [name, gaps, late] of [['60 a second', [1000 / 60]], ['120', [1000 / 120]], ['144', [1000 / 144]], ['240', [1000 / 240]], ['varying: 4, 7, 8.3 and 16.7 ms, some 33', [4, 7, 8.33, 16.7], 33]])
-        out.streams.push({ name, ...(await page.evaluate(STREAM, { gaps, late: late ?? 0, seconds: 12 })) });
+      {
+        // A synthetic clock runs ahead of the real one. Start each rate with its own view and phase.
+        const test = await open(browser, { label:'workspace', records:scene('quiet'), url:server.url, dpr:1 });
+        try {
+          await test.evaluate(use("'working'"));
+          await sleep(3000);
+          out.streams.push({name, ...(await test.evaluate(STREAM,{gaps,late:late ?? 0,seconds:12}))});
+        } finally {
+          await test.context().close();
+        }
+      }
     } finally {
       await browser.close();
       await server.close();
@@ -150,7 +162,7 @@ async function main() {
     const base = out.streams[0];
     for (const r of out.streams) {
       if (r.drawn > 90 || r.drawn < 40) failures.push(`on frames ${r.name} the band is drawn ${r.drawn.toFixed(1)} times a second (its cost must follow its own rate, 60 to 80, not the stream's)`);
-      if (Math.abs(r.rate - base.rate) > Math.abs(base.rate) * 0.02 || r.off > 3) failures.push(`on frames ${r.name} the band does not move by the time passed: its phase goes ${r.rate.toFixed(4)} a second against ${base.rate.toFixed(4)}, and is up to ${r.off.toFixed(1)} ms of motion from where time would have it`);
+      if (!Number.isFinite(r.rate) || !Number.isFinite(r.off) || Math.abs(r.rate - base.rate) > Math.abs(base.rate) * 0.02 || r.off > 3) failures.push(`on frames ${r.name} the band does not move by the time passed: its phase goes ${r.rate.toFixed(4)} a second against ${base.rate.toFixed(4)}, and is up to ${r.off.toFixed(1)} ms of motion from where time would have it`);
     }
   }
   console.log('');

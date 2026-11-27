@@ -217,7 +217,7 @@ async function picture(browser, url, s, file) {
     await page.evaluate(() => window.__clock.run(500));
     for (const a of s.act) await page.evaluate((x) => window.__fake.emit(x), a);
     await page.evaluate(() => window.__clock.run(500));
-    if (s.fold) await page.evaluate(() => (document.querySelector('#tab').click(), 1));
+    if (s.fold) await page.evaluate(() => document.querySelector('#tab')?.click());
     await page.evaluate(() => window.__clock.run(1500));
     await quiet(page);
     await settle(page);
@@ -517,7 +517,9 @@ async function runGlow(browser, report) {
       await page.evaluate(() => (document.documentElement.style.background = '#172433'));
       await page.evaluate((g) => window.__fake.emit(g), geometry(false));
       await page.evaluate(() => window.__clock.run(500));
-      await page.evaluate(() => (document.querySelector('#tab').click(), 1));
+      // Older builds unfold a tab. The foundry shows the waiting count directly.
+      if (await page.locator('#tab').count()) await page.evaluate(() => document.querySelector('#tab').click());
+      else await page.locator('.notch-count').waitFor({ state: 'visible' });
       await page.evaluate(() => window.__clock.run(1500));
       await quiet(page);
       await settle(page);

@@ -1,3 +1,4 @@
+import { keepCelebration } from './prism/effects.tsx';
 import { Failed } from './signs/index.tsx';
 // Keep and Discard: a thought that ran in its own copy of the project comes back with its changes pending. Keeping
 // brings them into the branch the project was on; discarding deletes the copy and its branch. Either waits until the
@@ -39,6 +40,7 @@ const set = (id: string, s: Settling | null) => (s ? settling.set(id, s) : settl
 /** Keeps or discards. The person has already confirmed stopping a running session and any discard. */
 export async function settle(t: Thought, keep: boolean) {
   if (settling.get(t.id)?.step === 'stopping' || settling.get(t.id)?.step === 'settling') return;
+  const celebrate = keep ? keepCelebration() : undefined;
   const term = running(t);
   if (term) {
     set(t.id, { keep, step: 'stopping' });
@@ -50,6 +52,7 @@ export async function settle(t: Thought, keep: boolean) {
   for (let i = 0, again = true; ; i++) {
     try {
       await call('thought.settle', { id: t.id, attempt: uuid7(), keep });
+      celebrate?.();
       return set(t.id, null);
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);

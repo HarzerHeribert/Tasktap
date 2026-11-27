@@ -73,13 +73,14 @@ export function StageMark({ facts }: { facts?: PartStage }) {
     was.current = facts;
     const bars = ref.current?.querySelectorAll('rect');
     if (!before || !facts || !bars) return;
-    // A step that begins to hold lands on the spring. Reaching Built is celebrated once.
+    // A step that begins to hold lands on the spring. Tested and Built each share the upward burst.
     const scene = new Scene();
     steps.forEach((s, i) => {
       if (facts[s] && !before[s])
         scene.a(bars[i], [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { ms: duration('--t-card'), curve: curve().spring });
     });
-    if (facts.built && !before.built && bars[4]) sparksAt(bars[4], { n: 14, speed: 140, dir: -Math.PI / 2, arc: 2.6, g: 120 });
+    const reached = facts.built && !before.built ? bars[4] : facts.tested && !before.tested ? bars[2] : undefined;
+    if (reached) sparksAt(reached, { n: 14, speed: 140, dir: -Math.PI / 2, arc: 2.6, g: 120 });
     return () => scene.stop();
   }, [facts?.sketched, facts?.agreed, facts?.tested, facts?.building, facts?.built]);
   const last = facts ? steps.findLastIndex((s) => facts[s]) : -1;

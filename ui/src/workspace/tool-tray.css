@@ -1,9 +1,19 @@
 /* “Tools”. Keep the tray in the pane's margin so it never covers fitted
-   cards. Only the examples float over the work. */
+   cards. An open example has its own space beside the tray. */
 .board-worktable {
   position: relative;
   height: 100%;
-  padding-left: calc(var(--sp7) + var(--sp5));
+  --rail-space: calc(var(--sp7) + var(--sp5));
+  --example-width: min(324px, calc((100cqw - var(--rail-space)) * 0.68));
+  padding-left: var(--rail-space);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.board-worktable:has(> .tool-rail .tool-example) {
+  padding-inline-start: calc(var(--rail-space) + var(--example-width));
+}
+.board-worktable .tool-example {
+  width: var(--example-width);
 }
 .tool-rail {
   position: relative;
@@ -108,6 +118,7 @@
   color: var(--fg);
 }
 .tool-example {
+  top: 0;
   pointer-events: none;
 }
 .tool-example header,
@@ -127,11 +138,6 @@
   display: grid;
   gap: var(--sp2);
   margin-block: var(--sp3);
-}
-.tool-example p {
-  font: var(--f-small);
-  color: var(--fg2);
-  margin: 0;
 }
 .tool-targets {
   z-index: var(--layer-menu);

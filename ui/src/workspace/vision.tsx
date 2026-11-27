@@ -2,6 +2,7 @@
 // entries. A proposed line stays a proposal when the person rewords it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
+import { Drawing } from '../drawings/index.tsx';
 import { Arrived, Refused } from '../signs/index.tsx';
 import { changePlan, planFor, write } from './plan-reader.ts';
 
@@ -62,7 +63,7 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
       const sign = arrival && firstInRevision.get(arrival.revision) !== key ? {...arrival, seen:true} : arrival;
       return <div class="vision-line" key={key} data-vision={key} data-proposal={proposed?.id}
         data-pointed-entry={proposed && reader.review === proposed.id || undefined}>
-        <span class="vision-label">{label}{sign && <Arrived key={sign.revision} arrival={sign}/>}</span>
+        <span class="vision-label">{card && key === 'purpose' && <Drawing name="board"/>}{label}{sign && <Arrived key={sign.revision} arrival={sign}/>}</span>
         {editing ? <div class="vision-edit" onPointerDown={e => e.stopPropagation()} onKeyDown={e => {
           e.stopPropagation();
           if (e.isComposing) return;

@@ -33,3 +33,5 @@ button.vision-value:hover, button.vision-value:focus-visible { background: var(-
 @container(max-width: 400px) { .stage-packages [data-column="Part"] { display: none; } .stage-packages [data-column="Package"] { width: auto; } }
 
 .stage-packages thead th { height: var(--row-h); }
+
+.vision-label .tool-drawing, .package-name .tool-drawing { width:16px; height:16px; display:inline-block; vertical-align:middle; margin-inline-end:var(--sp1); }

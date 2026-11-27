@@ -66,6 +66,8 @@ async function run() {
     await page.waitForTimeout(500);
     await page.mouse.move(key.x + 6, key.y + key.height - 6, { steps: 10 });
     await page.waitForTimeout(900);
+    await page.mouse.move(5,5);
+    await page.waitForTimeout(600);
     await save(page, 'lamp');
   } finally {
     await browser.close();

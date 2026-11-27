@@ -75,6 +75,41 @@ async function check() {
     await shot('example-still');
     await leave('decision');
     await ask("(document.documentElement.dataset.effects = 'full', true)");
+    if (process.argv.includes('--timings')) {
+      console.log(app.seen().said);
+      await ask(`(() => {
+        window.measurePrism = (name, active) => {
+          const times = [];
+          let previous, began;
+          function frame(now) {
+            const on = active();
+            if (on && previous !== undefined) times.push(now - previous);
+            previous = now;
+            if (on) began = true;
+            if (began && !on) {
+              times.sort((a,b)=>a-b);
+              const q = p => Number(times[Math.min(times.length-1, Math.floor(times.length*p))].toFixed(2));
+              window[name] = {frames:times.length,median:q(.5),p95:q(.95),max:q(1),over33:times.filter(t=>t>33.4).length};
+            } else requestAnimationFrame(frame);
+          }
+          requestAnimationFrame(frame);
+        };
+        measurePrism('dropFrames', () => [...document.querySelectorAll('.board-card')].some(el=>el.getAnimations().some(a=>a.effect.getTiming().duration===560)));
+        return true;
+      })()`);
+      await sleep(150);
+      await ask(`(() => {
+        const card = document.querySelector('.board-thing.purpose .board-card');
+        const port = card.closest('.project-board'), r = card.getBoundingClientRect(), b=port.getBoundingClientRect();
+        const x = Math.max(b.left+6, Math.min(b.right-64,r.left+20)), y=Math.max(b.top+8, Math.min(b.bottom-44,r.top+14));
+        for(const [type,el,dx,dy] of [['pointerdown',card,0,0],['pointermove',port,36,20],['pointerup',port,36,20]])
+          el.dispatchEvent(new PointerEvent(type,{clientX:x+dx,clientY:y+dy,pointerType:'pen',button:0,buttons:type==='pointerup'?0:1,bubbles:true}));
+        return true;
+      })()`);
+      await wait("!!window.dropFrames");
+      console.log('Drop rAF intervals in ms', JSON.stringify(await ask('window.dropFrames')));
+      await ask("(measurePrism('sparkFrames',()=>!!document.querySelector('canvas.prism-sparks')),true)");
+    }
     // An agent uses a tool: the tool lights once, a label stands at the place, the place takes the split light.
     require('node:child_process').execFileSync(
       path.join(root, 'host/binaries/fixtures/tasktap'),
@@ -89,6 +124,10 @@ async function check() {
     assert.deepEqual(split, ['prism-split-left', 'prism-split-right']);
     await sleep(250);
     await shot('agent');
+    if (process.argv.includes('--timings')) {
+      await wait("!!window.sparkFrames");
+      console.log('Travelling light and impact sparks, rAF intervals in ms', JSON.stringify(await ask('window.sparkFrames')));
+    }
     // A popup arrives on the spring with the split light, and takes keys from its first frame.
     await ask("(__ws.command('new-task'),true)");
     await wait("!!document.querySelector('.sheet[role=dialog]')");

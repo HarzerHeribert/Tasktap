@@ -89,6 +89,10 @@ export function NeedsYou() {
   return <span data-sign="needs-you" aria-hidden="true" />;
 }
 
+export function ChallengeCount({count, open = false}: {count: number; open?: boolean}) {
+  return count > 0 ? <small class="challenge-count"><NeedsYou/>{count} {open ? 'open' : count === 1 ? 'challenge' : 'challenges'}</small> : null;
+}
+
 interface Message {
   children: ComponentChildren;
   class?: string;
@@ -109,12 +113,12 @@ export function Refused({ children, class: cls, id }: Message & { id?: string })
     </p>
   );
 }
-export function Done({ children }: { children: ComponentChildren }) {
+export function Done({ children, celebrate = true }: { children: ComponentChildren; celebrate?: boolean }) {
   const id = useId();
   // “Package 30”, point 6. Sparks when something is kept, at the press that kept it and never when shown again.
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    if (ref.current) cheer(ref.current);
+    if (celebrate && ref.current) cheer(ref.current);
   }, []);
   return (
     <span data-sign="done" ref={ref}>

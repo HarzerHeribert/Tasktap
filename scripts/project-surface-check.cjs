@@ -363,7 +363,7 @@ async function nativeWindows() {
     assert.ok(returned, JSON.stringify(await ask(`({expected:'${last}', current:__ws.current(), field:document.activeElement?.className, focused:[...__ws.engines].filter(([,e])=>e.term.textarea===document.activeElement).map(([id])=>id)})`)));
     await ask(`(__ws.type('tasktap project propose part Delivery --says "Delivery publishes the result."'), true)`);
     await app.ask(label, `document.querySelector('[data-element="purpose"] .board-card').click()`);
-    await app.ask(label, `[...document.querySelectorAll('.board-thing button')].find(b => b.textContent.trim() === 'Project details').click()`);
+    await app.ask(label, `[...document.querySelectorAll('.board-actions button')].find(b => b.textContent.trim() === 'Project details').click()`);
     const proposed = `[...document.querySelectorAll('.plan-proposal')].find(p => p.querySelector('strong')?.textContent === 'Delivery')`;
     assert.ok(await app.until(label, `!!(${proposed})`, 'true'), await ask('__ws.text()'));
     assert.ok(await ask(`document.activeElement === __ws.engines.get('${last}').term.textarea`));

@@ -11,22 +11,22 @@ Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs.
 7. **Waiting.** Keep a loading key’s label. For the first second show no loader. At 2–10 seconds show a local spinner or page skeleton. Beyond 10 seconds show measured progress, an estimate and a way to stop.
 8. **States.** Render empty, one, many, longest text and failing at three widths.
 9. **Origin.** Grow a menu from its key, a popup from the middle of the window and a board item at its place. Leave by the same route.
-10. **Timing.** Motion is Prism’s. Press, select and hover immediately. Switch or check in 100 ms. Menus enter in 220 ms and leave in 140 ms. Panes, sheets and popups arrive on a spring in 440 ms and leave in 140 ms; they take keys from their first frame. A row arrives in 380 ms. A board card settles on a 560 ms spring that passes its end by 16 %; a thing that grows passes it by 4 %. A tool’s drawing plays once in 1200 ms. Animate only transform and opacity; a line may draw itself. Let the next input interrupt.
+10. **Timing.** Press, select and hover immediately. Switch in 100 ms. Menus enter in 220 ms. Panes, sheets and popups enter in 440 ms and accept input immediately. Both leave in 140 ms. Rows arrive in 380 ms. A dropped card settles in 560 ms with 16% overshoot. The gentler growth curve overshoots by 4%. Refusal and check drawing take 300 ms, sparks 700 ms, a tool play 1200 ms and an arrival light 1600 ms. Stagger related pieces by 70 ms. A working mark breathes every 2800 ms. After a 1000 ms delay, the loading light crosses in 1100 ms or the local spinner turns once in 800 ms. Show transfer progress at 10 seconds. Animate transform and opacity or draw a line. Input can interrupt each motion.
 11. **Signs.** Show one sign at the thing it describes. Keep one thing moving at a time. Use an interrupting popup only to prevent data loss.
 12. **Drawings.** Use the shared 24-unit hand, Prism, to name a tool, show a stage or explain an empty pane once. White light draws what is there; one colour draws what a plan tool makes. Omit empty sections.
 
 **Colour.** The six tool colours are `--tool-flow`, `--tool-states`, `--tool-look`, `--tool-decision`, `--tool-package` and `--tool-challenge`; together they are `--ramp`, and a stage mark or stage line shows more of the ramp the further along. A tool colour is never amber or red. `--arrived` marks what arrived. `--lit` stays the edge of what has the keyboard.
 
-**Effects.** An event starts each one and it comes to rest: split light on an arriving popup and at the place on the board where an agent used a tool, sparks when something is kept, when a part reaches Built and where a challenge hits, the lamp under the pointer on the tray and the board, the large drawing leaning toward the pointer, an agent’s light travelling from its tool to its place, a dropped card settling. Leave an effect out behind rows a person works in, and where it would fire twice for one event. Only the breath of a working agent runs while the window rests.
+**Effects.** An event starts each one and it comes to rest: split light on an arriving popup and at the place on the board where an agent used a tool, sparks when something is kept, when a part reaches Tested or Built and where a challenge hits, the lamp under the pointer on the tray and the board, the large drawing leaning toward the pointer, an agent’s light travelling from its tool to its place, a dropped card settling. Leave an effect out behind rows a person works in, and where it would fire twice for one event. Only the breath of a working agent runs while the window rests.
 
 | Sign | While motion is on | Still twin |
 | --- | --- | --- |
 | Working | The agent’s own mark breathes while it works, one breath in 2.8 seconds. | Its mark and words stay. |
-| Loading | After 1 second a light crosses grey lines until the page arrives. | The lines stay. |
+| Loading | After 1 second a light crosses the grey lines once. The lines stay until the page arrives. | The lines stay. |
 | Arrived | An outside change lights its place once for 1.6 seconds in the cool end of the ramp. | Its ice-coloured mark stays. |
 | NeedsYou | An amber mark and one key stay until answered. | Same. |
 | Failed | A red mark, what failed and the next step stay at the failure. | Same. |
 | Refused | The field shakes once for 300 ms, each swing smaller than the last. Its reason stays beside it. | Only the reason. |
 | Done | The key names the outcome. Its check draws itself over 300 ms, with sparks at the press that kept the thing. | The completed check. |
 
-Nothing blinks. Only Working and Loading repeat. Use the named values in `ui/src/tokens.css`. Keep meaning, focus and hit areas intact under Reduce Motion.
+Nothing blinks. Only Working repeats. Use the named values in `ui/src/tokens.css`. Keep meaning, focus and hit areas intact under Reduce Motion.

@@ -139,7 +139,13 @@ impl Board {
                 let file = pin_file(&p.key)?;
                 let raw = files::document(root, &file)?
                     .ok_or_else(|| files::damaged(&file, "missing board pin"))?;
-                let body = serde_json::from_str(&raw).map_err(|e| files::damaged(&file, e))?;
+                let body: BoardPin =
+                    serde_json::from_str(&raw).map_err(|e| files::damaged(&file, e))?;
+                if let PinBody::Drawing { width, .. } = &body.body
+                    && !(1..=10_000_000).contains(width)
+                {
+                    return Err(files::damaged(&file, "drawing width is out of range"));
+                }
                 board.pins.insert(p.key.clone(), raw);
                 Some(body)
             } else {
@@ -153,7 +159,10 @@ impl Board {
                 pin,
             };
             if board.items.insert(p.key, item).is_some() {
-                return Err(invalid("Duplicate board place."));
+                return Err(files::damaged(
+                    &format!("{PLACES} line {}", number + 1),
+                    "duplicate board place",
+                ));
             }
         }
         let cards: BTreeMap<_, _> = board
@@ -166,6 +175,12 @@ impl Board {
             if let Some((x, y)) = pin.part.as_ref().and_then(|part| cards.get(part)) {
                 pin.x = pin.x.saturating_add(*x);
                 pin.y = pin.y.saturating_add(*y);
+            }
+            if pin.x.unsigned_abs() > 10_000_000 || pin.y.unsigned_abs() > 10_000_000 {
+                return Err(files::damaged(
+                    PLACES,
+                    format!("board position for {} is out of range", pin.key),
+                ));
             }
         }
         board.sync_cards(docs);
@@ -317,6 +332,12 @@ impl Board {
     ) -> Result<(), Error> {
         let mut places = String::new();
         for i in next.items.values() {
+            if i.x.unsigned_abs() > 10_000_000 || i.y.unsigned_abs() > 10_000_000 {
+                return Err(invalid(format!(
+                    "Board position for {} is out of range.",
+                    i.key
+                )));
+            }
             let parent = i.part.as_ref().and_then(|key| next.items.get(key));
             places.push_str(
                 &serde_json::to_string(&Place {

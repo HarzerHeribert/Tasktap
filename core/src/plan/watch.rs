@@ -732,3 +732,31 @@ pub(crate) fn needs(cx: &mut Cx, args: ReadHomeNeeds) -> Result<HomeNeedsPage, E
         next: (end < entry.home.len()).then(|| format!("{}/{end}", rev.get())),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_linked_checkout_watches_its_own_head_directory() {
+        let root = crate::plan::review_tests::Folder::new();
+        let git = root.0.join("worktree-metadata");
+        fs::create_dir(&git).unwrap();
+        fs::write(root.0.join(".git"), "gitdir: worktree-metadata\n").unwrap();
+        let mut entry = Entry {
+            home: vec![],
+            settings: tokio::sync::watch::channel(ProjectSettings {
+                agents_md: false,
+                plan_in_git: true,
+            })
+            .0,
+            watcher: notify::recommended_watcher(|_: notify::Result<notify::Event>| {}).unwrap(),
+            paths: HashMap::new(),
+            wake: Arc::new(Notify::new()),
+            observed: None,
+            last: None,
+            challenges: None,
+        };
+        paths(&mut entry, &root.0, None).unwrap();
+        assert!(entry.paths.contains_key(&fs::canonicalize(git).unwrap()));
+    }
+}

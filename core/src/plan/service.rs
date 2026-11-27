@@ -211,22 +211,7 @@ pub(crate) fn amend(cx: &mut Cx, args: AmendProposal) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |p| {
-            let path = p.proposal_path(args.proposal)?;
-            let raw = files::optional(&path)?
-                .ok_or_else(|| Error::new(Code::Gone, "The proposal is gone."))?;
-            let mut proposal: PlanProposal = serde_json::from_str(&raw).map_err(files::read_err)?;
-            let PlanEdit::Write { element, .. } = &mut proposal.edit else {
-                return Err(invalid("Only a proposed element can be reworded."));
-            };
-            element.name = args.name;
-            element.text = args.text;
-            let edit = p.proposal_write(&proposal, Some(raw))?;
-            p.record_changes(
-                vec![edit],
-                vec![p.proposal_line(&proposal, "you", "reworded")?],
-            )
-        },
+        move |p| p.amend_proposal(args.proposal, args.name, args.text),
         revision,
     )
 }
@@ -318,11 +303,7 @@ pub(crate) fn take(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
         Some(args.project_id),
         Some(args.if_rev),
         move |p| {
-            let proposal = p
-                .proposals
-                .iter()
-                .find(|x| x.id == args.proposal)
-                .ok_or_else(|| Error::new(Code::Gone, "The proposal is gone."))?;
+            let proposal = p.proposal(args.proposal)?;
             p.take(proposal, args.view, args.board_pin.as_deref())
         },
         revision,
@@ -333,20 +314,7 @@ pub(crate) fn leave(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |p| {
-            let path = p.proposal_path(args.proposal)?;
-            let raw = files::optional(&path)?.ok_or_else(conflict)?;
-            let proposal: PlanProposal = serde_json::from_str(&raw).map_err(files::read_err)?;
-            let row = p.proposal_line(&proposal, "you", "left")?;
-            p.record_changes(
-                vec![files::Replacement {
-                    path,
-                    before: Some(raw),
-                    after: None,
-                }],
-                vec![row],
-            )
-        },
+        move |p| p.leave_proposal(args.proposal),
         revision,
     )
 }

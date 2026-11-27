@@ -276,21 +276,26 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
             // Its receipt waits beside the first drafts until a plan exists.
             let draft = first_drafts(root, &data);
             transaction::recover(root, &draft)?;
-            let root = if root.join(DIR).try_exists().map_err(files::read_err)? {
+            let destination = if root.join(DIR).try_exists().map_err(files::read_err)? {
                 root
             } else {
                 &draft
             };
-            let mut new = replacement(root, row)?;
+            let mut new = replacement(destination, row)?;
             new.before = files::optional(&new.path)?;
             let mut writes = vec![new];
             if first != &row.id {
-                let old = files::path(root, &format!("{DIR}/record/{first}.jsonl"))?;
-                writes.push(files::Replacement {
-                    before: files::optional(&old)?,
-                    path: old,
-                    after: None,
-                });
+                // An editor may have created the plan since this run started.
+                for source in [root, &draft] {
+                    let path = files::path(source, &format!("{DIR}/record/{first}.jsonl"))?;
+                    if let Some(raw) = files::optional(&path)? {
+                        writes.push(files::Replacement {
+                            before: Some(raw),
+                            path,
+                            after: None,
+                        });
+                    }
+                }
             }
             files::commit(&writes)
         })

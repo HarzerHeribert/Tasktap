@@ -933,3 +933,37 @@ fn an_ordinary_run_in_an_empty_folder_waits_for_the_first_plan_entry() {
     );
     assert_eq!(fs::read_dir(plan.join("record")).unwrap().count(), 2);
 }
+
+#[test]
+fn a_plan_created_outside_during_a_run_replaces_its_private_started_line() {
+    let mut scene = Scene::new("first-run-outside");
+    let plan = scene.data.0.join("app/.tasktap/project");
+    let (_, _, mut agent) = scene.launch("Check the clock");
+    let args = tasktap_proto::ReadRecord {
+        project_id: Some(scene.project),
+        before: None,
+        decisions: false,
+    };
+    let started = scene.w.ok::<call::PlanRecord>(&args).lines[0].id.clone();
+    fs::create_dir_all(&plan).unwrap();
+    fs::write(plan.join("purpose.md"), "# Purpose\n\nRead the tide.\n").unwrap();
+    agent.finish("Clock checked.");
+    scene.w.sync();
+    let rows = scene.w.ok::<call::PlanRecord>(&args).lines;
+    assert!(
+        rows.iter()
+            .any(|row| row.tool == "Run" && row.id != started)
+    );
+    let drafts = fs::read_dir(scene.data.0.join("first-drafts"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert!(
+        !drafts
+            .join(".tasktap/project/record")
+            .join(format!("{started}.jsonl"))
+            .exists()
+    );
+}

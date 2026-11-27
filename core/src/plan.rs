@@ -311,15 +311,18 @@ impl Plan {
         replace_first_draft: bool,
     ) -> Result<(), Error> {
         self.promote_record(writes)?;
-        for id in &self.staged {
-            if taken.contains(id) {
+        for proposal in self
+            .proposals
+            .iter()
+            .filter(|p| self.staged.contains(&p.id))
+        {
+            if taken.contains(&proposal.id) {
                 continue;
             }
-            let path = self.proposal_path(*id)?;
-            let raw = files::optional(&path)?.ok_or_else(conflict)?;
+            let (path, raw) = self.current_proposal(proposal)?;
             if !replace_first_draft {
                 writes.push(files::Replacement {
-                    path: self.document(&proposal_file(*id))?,
+                    path: self.document(&proposal_file(proposal.id))?,
                     before: None,
                     after: Some(raw.clone()),
                 });
@@ -665,11 +668,7 @@ impl Plan {
             let hash = agreement::fingerprint(&block.raw, &block.element.pictures, &self.assets);
             history.accept(&block.element, &proposal.author);
             next.seals.insert(key, hash);
-            let path = self.proposal_path(proposal.id)?;
-            let raw = files::optional(&path)?.ok_or_else(conflict)?;
-            if serde_json::from_str::<PlanProposal>(&raw).map_err(files::read_err)? != *proposal {
-                return Err(conflict());
-            }
+            let (path, raw) = self.current_proposal(proposal)?;
             writes.push(files::Replacement {
                 path,
                 before: Some(raw),
@@ -758,11 +757,7 @@ impl Plan {
         }
         writes.push(self.seal_file(&seals)?);
         self.promote_drafts(&mut writes, &[proposal.id], false)?;
-        let path = self.proposal_path(proposal.id)?;
-        let raw = files::optional(&path)?.ok_or_else(conflict)?;
-        if serde_json::from_str::<PlanProposal>(&raw).map_err(files::read_err)? != *proposal {
-            return Err(conflict());
-        }
+        let (path, raw) = self.current_proposal(proposal)?;
         writes.push(files::Replacement {
             path,
             before: Some(raw),
@@ -779,6 +774,52 @@ impl Plan {
             vec![self.proposal_line(&proposal, record::actor(&proposal.author), "proposed")?],
         )?;
         Ok(id)
+    }
+    fn proposal(&self, id: ProposalId) -> Result<&PlanProposal, Error> {
+        self.proposals
+            .iter()
+            .find(|p| p.id == id)
+            .ok_or_else(|| Error::new(Code::Gone, "The proposal is gone."))
+    }
+
+    fn current_proposal(&self, seen: &PlanProposal) -> Result<(PathBuf, String), Error> {
+        let path = self.proposal_path(seen.id)?;
+        let raw = files::optional(&path)?.ok_or_else(conflict)?;
+        if serde_json::from_str::<PlanProposal>(&raw)
+            .map_err(|e| files::damaged(&proposal_file(seen.id), e))?
+            != *seen
+        {
+            return Err(conflict());
+        }
+        Ok((path, raw))
+    }
+
+    fn amend_proposal(&self, id: ProposalId, name: String, text: String) -> Result<(), Error> {
+        let mut proposal = self.proposal(id)?.clone();
+        let (_, raw) = self.current_proposal(&proposal)?;
+        let PlanEdit::Write { element, .. } = &mut proposal.edit else {
+            return Err(invalid("Only a proposed element can be reworded."));
+        };
+        element.name = name;
+        element.text = text;
+        let edit = self.proposal_write(&proposal, Some(raw))?;
+        self.record_changes(
+            vec![edit],
+            vec![self.proposal_line(&proposal, "you", "reworded")?],
+        )
+    }
+    fn leave_proposal(&self, id: ProposalId) -> Result<(), Error> {
+        let proposal = self.proposal(id)?;
+        let (path, raw) = self.current_proposal(proposal)?;
+        let row = self.proposal_line(proposal, "you", "left")?;
+        self.record_changes(
+            vec![files::Replacement {
+                path,
+                before: Some(raw),
+                after: None,
+            }],
+            vec![row],
+        )
     }
     fn proposal_write(
         &self,
@@ -1326,6 +1367,55 @@ mod review_tests {
     }
 
     #[test]
+    fn an_interrupted_first_take_restores_the_private_draft_and_its_record() {
+        let root = Folder::new();
+        fs::remove_dir_all(root.0.join(DIR)).unwrap();
+        let data = Folder::new();
+        let plan = Plan::load_drafts(&root.0, Some(&data.0)).unwrap();
+        let id = plan
+            .propose(
+                PlanEdit::Write {
+                    element: PlanElement {
+                        key: "purpose".into(),
+                        name: "Purpose".into(),
+                        text: "Read the tide.".into(),
+                        body: ElementBody::Purpose,
+                        pictures: vec![],
+                    },
+                    after: None,
+                },
+                ProposalAuthor::Helper,
+            )
+            .unwrap();
+        assert!(!root.0.join(DIR).exists());
+        let plan = Plan::load_drafts(&root.0, Some(&data.0)).unwrap();
+        files::STOP_AFTER.set(Some(3));
+        assert!(
+            std::panic::catch_unwind(|| plan.take(plan.proposal(id).unwrap(), None, None)).is_err()
+        );
+        let recovered = Plan::load_drafts(&root.0, Some(&data.0)).unwrap();
+        assert_eq!(recovered.rev, plan.rev);
+        assert_eq!(recovered.staged, HashSet::from([id]));
+        let args = ReadRecord {
+            project_id: None,
+            before: None,
+            decisions: false,
+        };
+        assert_eq!(recovered.record_page(&args).unwrap().lines.len(), 1);
+        recovered
+            .take(recovered.proposal(id).unwrap(), None, None)
+            .unwrap();
+        let taken = Plan::load(&root.0).unwrap();
+        assert_eq!(taken.items()[0].agreement, Agreement::Agreed);
+        assert_eq!(taken.record_page(&args).unwrap().lines.len(), 2);
+        assert!(
+            files::listed(&first_drafts(&root.0, &data.0), "record", "jsonl")
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn a_published_receipt_keeps_the_whole_edit_on_reopen() {
         let root = Folder::new();
         let before = Plan::load(&root.0).unwrap();
@@ -1606,6 +1696,49 @@ mod review_tests {
                 && r.thing.contains("from claude")
                 && r.thing.contains("and 1 more")));
         }
+    }
+
+    #[test]
+    fn a_reworded_proposal_survives_a_stale_amend_or_leave() {
+        for leave in [false, true] {
+            let root = Folder::new();
+            let plan = Plan::load(&root.0).unwrap();
+            let edit = PlanEdit::Write {
+                element: plan.element("purpose").unwrap().clone(),
+                after: None,
+            };
+            let id = plan.propose(edit, ProposalAuthor::Helper).unwrap();
+            let seen = Plan::load(&root.0).unwrap();
+            let path = seen.proposal_path(id).unwrap();
+            let other = fs::read_to_string(&path)
+                .unwrap()
+                .replace("Keep time.", "Outside change.");
+            fs::write(&path, &other).unwrap();
+            let result = if leave {
+                seen.leave_proposal(id)
+            } else {
+                seen.amend_proposal(id, "Purpose".into(), "My revision.".into())
+            };
+            assert_eq!(result.unwrap_err().code, Code::Conflict);
+            assert_eq!(fs::read_to_string(path).unwrap(), other);
+        }
+    }
+
+    #[test]
+    fn a_board_position_that_overflows_layout_reports_the_file() {
+        let root = Folder::new();
+        let board = root.0.join(DIR).join("board");
+        fs::create_dir(&board).unwrap();
+        fs::write(
+            board.join("places.jsonl"),
+            r#"{"key":"purpose","x":0,"y":2147483647}"#,
+        )
+        .unwrap();
+        let err = Plan::load(&root.0).err().unwrap();
+        assert!(
+            err.message.contains("board/places.jsonl") && err.message.contains("purpose"),
+            "{err}"
+        );
     }
 
     #[test]

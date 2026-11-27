@@ -50,8 +50,6 @@ export function ProjectPage({ project }: { project: string }) {
   const page = reader.page;
   const stages = useStages(project);
   const registry = useRegistry(project, !!page);
-  const [partKey, openPart] = useState('');
-  const [look, openLook] = useState(false);
   const [selected, select] = useState('');
   const [editor, edit] = useState<Editor | null>(null);
   const [busy, setBusy] = useState('');
@@ -61,10 +59,10 @@ export function ProjectPage({ project }: { project: string }) {
     const pointed = scroller.current?.querySelector('[data-pointed-entry]');
     if (pointed) pointed.scrollIntoView({block:'nearest'});
     else scroller.current?.scrollTo(0,0);
-  }, [partKey,look,reader.review]);
+  }, [reader.review]);
   const destination = reader.boardPoint;
   useLayoutEffect(() => {
-    if (destination) { openPart('');openLook(false);edit(null); }
+    if (destination) edit(null);
   }, [destination]);
   const editorForm = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
@@ -83,10 +81,9 @@ export function ProjectPage({ project }: { project: string }) {
     finally { locked.current = false; setBusy(''); }
   };
   const to = (place?: string) => {
-    reader.tabName = undefined;
     reader.review = place;
     reader.boardPoint = undefined;
-    openPart(''); openLook(false); select(''); edit(null); redraw();
+    select(''); edit(null); redraw();
   };
   const up = () => {
     if (editor) return edit(null);
@@ -95,7 +92,7 @@ export function ProjectPage({ project }: { project: string }) {
   };
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.key !== 'Escape' || ui.sheet || !(editor || partKey || look || reader.review)) return;
+      if (event.defaultPrevented || event.isComposing || event.key !== 'Escape' || ui.sheet || !(editor || reader.review)) return;
       const el = event.target as Element;
       if (el.closest('.xterm,[role=menu],.surface-menu,.terminal-find')) return;
       const pane = scroller.current?.closest('.pane');
@@ -112,11 +109,11 @@ export function ProjectPage({ project }: { project: string }) {
     : <Loading label="Reading project plan" />}</article></div>;
   const elements = page.items.map((i) => i.element);
   const get = (key: string) => elements.find((e) => e.key === key);
-  const proposedPart = page.proposals.find((p) => p.edit.kind === 'write' && p.edit.element.key === partKey);
+  const proposedPart = page.proposals.find((p) => p.edit.kind === 'write' && p.edit.element.key === reader.review);
   const pointed = reader.review && get(reader.review);
   const pointedPart = pointed && (pointed.body.kind === 'part' ? pointed.key : pointed.body.kind === 'package' ? pointed.body.part : '');
-  const showLook = !destination && (reader.review === 'look' || (!reader.review && look));
-  const part = reader.boardPoint ? undefined : reader.review ? get(pointedPart || '') : get(partKey) ?? (proposedPart?.edit.kind === 'write' ? proposedPart.edit.element : undefined);
+  const showLook = !destination && reader.review === 'look';
+  const part = reader.boardPoint ? undefined : get(pointedPart || '') ?? (proposedPart?.edit.kind === 'write' ? proposedPart.edit.element : undefined);
   const begin = (power: Power, original: PlanElement, fresh = false) => {
     say('');
     select(original.key);
@@ -164,7 +161,7 @@ export function ProjectPage({ project }: { project: string }) {
     </div>;
   }
   function row(e: PlanElement, pictures = e.pictures, section?: string) {
-    if (e.key === partKey && !get(partKey)) return null;
+    if (e.key === reader.review && !get(e.key)) return null;
     const agreement = page!.items.find((i) => i.element.key === e.key)?.agreement;
     const current = selected === e.key;
     const partHeading = part?.key === e.key;
@@ -242,9 +239,9 @@ export function ProjectPage({ project }: { project: string }) {
   }}>{stageHead}<article>
     {issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
     <div hidden={!!editor}>{stage === 'vision' ? <section aria-label="Vision">
-      {purpose ? row(purpose) : <ProjectStart page={page}/>}
+      {purpose ? <><h2>Purpose</h2><p>{purpose.text}</p></> : <ProjectStart page={page}/>}
     </section> : stage === 'build' ? <section class="stage-packages" aria-label="Build">
-      {of('package').map(e => <button class="plan-line" key={e.key} onClick={() => to(e.key)}>{e.name}</button>)}
+      {of('package').map(e => <button class="plan-line" key={e.key} title={e.name} onClick={() => to(e.key)}><span>{e.name}</span></button>)}
     </section> : showLook ? <>
       <header class="part-heading"><button type="button" class="btn part-back" onClick={back}>‹ Project</button><h1>Look</h1>{add([{kind:'look',at:null,tokens:null}])}</header>
       <Look project={project} page={page} looks={looks} expanded row={row}/>
@@ -271,7 +268,7 @@ export function ProjectPage({ project }: { project: string }) {
           if (request) localStorage.setItem('tasktap.taken-draft.'+project,request);
           select(''); reader.review=undefined;
         })}>Take draft</button></section>}
-      {onBoard && <ProjectBoard key={project} page={page} openPart={key=>{if (get(key)) to(key); else {openPart(key); const p = page.proposals.find(p=>p.edit.kind==='write' && p.edit.element.key===key); reader.tabName = p?.edit.kind==='write' ? p.edit.element.name : undefined; redraw();}}}
+      {onBoard && <ProjectBoard key={project} page={page} openPart={to}
         addPart={()=>begin('Change',{key:'',name:'',text:'',body:{kind:'part'},pictures:[]},true)} actions={controls}
         details={()=>{reader.review='details';selectBoard(project,[]);}}
         status={key=>ownedBy(registry.entries,page,key).some(r=>r.ownership.kind==='changed_outside')?'Changed outside Tasktap':page.items.find(i=>i.element.key===key)?.agreement==='changed'?'Agreement changed':undefined}>

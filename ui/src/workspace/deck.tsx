@@ -148,7 +148,7 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
     if (l.selected !== pane.id) setLayout(project, L.select(l, pane.id));
   };
   // A result shown in the selected pane of the window in use is read.
-  const th = thoughtOf(s);
+  const th = id?.startsWith('result:') ? records.thoughts.get(id.slice(7)) : thoughtOf(s);
   useEffect(() => void (focused && readSoon(th)), [focused, th?.id, th?.read, th?.status, ui.active]);
   const style = rect ? { left: rect.x + 'px', top: rect.y + 'px', width: rect.w + 'px', height: rect.h + 'px' } : undefined;
   const q = questionOf(s);
@@ -252,7 +252,9 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   const reader = plan ? planFor(project) : undefined;
   const item = reader?.page?.items.find(i => i.element.key === reader.review)?.element;
   const partKey = item?.body.kind === 'package' ? item.body.part : undefined;
-  const partName = partKey ? reader?.page?.items.find(i => i.element.key === partKey)?.element.name : item?.body.kind === 'part' ? item.name : reader?.tabName;
+  const proposed = reader?.page?.proposals.find(p => p.edit.kind === 'write' && p.edit.element.key === reader.review);
+  const proposedName = proposed?.edit.kind === 'write' && proposed.edit.element.body.kind === 'part' ? proposed.edit.element.name : undefined;
+  const partName = partKey ? reader?.page?.items.find(i => i.element.key === partKey)?.element.name : item?.body.kind === 'part' ? item.name : proposedName;
   const name = partName ?? shows?.title ?? label(id);
   return (
     <div class={`tabw${active ? ' on' : ''}${plan ? ' plan-tab' : c.s === 'shell' && !shows ? ' shl' : ''}`}>

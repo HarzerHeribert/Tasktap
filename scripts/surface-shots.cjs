@@ -169,8 +169,10 @@ async function main() {
       for (const term of ["a project's purpose",'Draw back','Waiting','The terminal keeps the keyboard','surface.ts'])
         assert.ok(prompt.includes(term),term);
       await btn('Close Draw').click();
-      await page.getByRole('tab',{name:'Project',exact:true}).click();
-      if (await btn('‹ Project',scroller).count()) await btn('‹ Project',scroller).click();
+      await page.locator('.tab[data-id="project"]').click();
+      const up = scroller.locator('.path-heading h1 button').first();
+      if (await up.count()) await up.click();
+      else if (await btn('‹ Project',scroller).count()) await btn('‹ Project',scroller).click();
     }
     const element = (await read()).items.find((i) => i.element.key === part).element;
     element.pictures = [...element.pictures,
@@ -197,7 +199,7 @@ async function main() {
       assert.equal(await card.locator('figure').getAttribute('data-picture'),cover);
       await card.locator('.part-face img').evaluate(i=>i.decode());
       await scroller.evaluate(el => el.scrollTo(0,0));
-      await page.getByRole('tab',{name:'Project',exact:true}).click();
+      await page.locator('.tab[data-id="project"]').click();
       await page.evaluate(()=>__ws.command('focus'));
       await page.waitForFunction(()=>!document.querySelector('.project-page .changing'));
       await page.locator('.project-board').focus();
@@ -257,7 +259,7 @@ async function main() {
       attempt: '01930000-0000-7000-8000-000000000113',
     });
     await page.waitForFunction(() => [...__ws.records.results.values()].length > 0);
-    await page.getByRole('tab', { name: 'Project', exact: true }).click();
+    await page.locator('.tab[data-id="project"]').click();
     if (await page.locator('[data-part="' + part + '"]').count()) await page.locator('[data-part="' + part + '"]').dblclick();
     await btn('Packages').click();
     await page.getByRole('region', { name: 'Package result' }).waitFor();
@@ -312,12 +314,9 @@ async function main() {
         available: 700,
         collapsed: false,
       });
-      __fake.emit({ do: 'answer' });
     });
-    await notch.getByRole('button', { name: /Needs you \(/ }).click();
-    await notch.locator('.notch-needs').waitFor();
-    await notch.locator('.notch-needs .row').first().waitFor();
-    await notch.waitForTimeout(1100); // Let the host's opening transition reveal the content.
+    const count = notch.getByRole('button', {name:/Open next item/});
+    await count.waitFor();
     await shot('notch-needs', notch);
   } catch (e) {
     if (page) console.error((await page.locator('body').innerText()).slice(-2500));

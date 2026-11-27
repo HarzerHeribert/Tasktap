@@ -240,7 +240,12 @@ export function Home() {
   useMinutes(h.running.length > 0);
   const quiet = !needs && !h.running.length && !h.later.length && !h.results.length && !h.waiting.length && !(n?.usage.length || n?.kept_results || n?.discarded_results);
   if (!folders.length && !needs && !h.later.length && !h.running.length) return (
-    <div class="home dashboard empty-home" id="main" tabIndex={-1}>
+    <div class="home dashboard empty-home" id="main" tabIndex={-1} onKeyDown={e => {
+      if (e.key === 'Enter' && e.target === e.currentTarget) {
+        e.preventDefault();
+        open({kind:'open-workspace'});
+      }
+    }}>
       <h1>Open a project</h1>
       <button class="key" onClick={() => open({kind:'open-workspace'})}><I n="ret" />Open a folder…</button>
     </div>

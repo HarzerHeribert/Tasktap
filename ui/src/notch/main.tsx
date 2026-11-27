@@ -9,7 +9,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { uuid7 } from '../client.ts';
 import { needsCount, planNeeds, resultNeeds, useHomeData } from '../home-data.ts';
 import { begin, cancel, end, follow, live, loudness, mine, talk } from '../speech/record.ts';
-import { call, client, fail, onRedraw, openQuestions, records, recordsFailed, recordsIn, redraw } from '../page.ts';
+import { call, client, fail, onRedraw, openQuestions, pref, records, recordsFailed, recordsIn, redraw } from '../page.ts';
 import { Level } from '../ui.tsx';
 
 let geom = {width: 0, height: 32, cutout: false, offset: 0, wing: 0};
@@ -51,6 +51,7 @@ function App() {
   useHomeData();
   const [, tick] = useState(0);
   onRedraw(() => tick(n => n + 1));
+  useLayoutEffect(() => {document.documentElement.dataset.text = pref('text_size');}, [pref('text_size')]);
   const ref = useRef<HTMLElement>(null);
   const sent = useRef('');
   const count = needsCount();
@@ -58,12 +59,14 @@ function App() {
   const project = records.projects.get(localStorage.getItem('tasktap.lastProject') ?? '');
   const label = project?.open ? project.name : 'For later';
   const at = firstNeed();
+  const height = Math.max(24, geom.height);
   useLayoutEffect(() => {
     const width = ref.current?.offsetWidth ?? 0;
-    const wing = width && geom.cutout ? width : 0;
+    // Reserve room for the recording before measuring it in a narrow native window.
+    const wing = recording ? 160 : geom.cutout ? width : 0;
     const left = geom.cutout ? (geom.width - 2*geom.wing)/2 : -width/2;
     const right = left + width;
-    const hit = count && !recording ? [left,0,right,0,right,geom.height,left,geom.height] : [];
+    const hit = count && !recording ? [left,0,right,0,right,height,left,height] : [];
     const args = { wing, hit };
     const key = JSON.stringify(args);
     if (geom.width && key !== sent.current) {
@@ -71,7 +74,9 @@ function App() {
       void call('host.notch',args).catch(fail);
     }
   });
-  const style = {top:0, height:geom.height+'px', left:'calc(50% + '+(geom.offset + (geom.cutout ? (geom.width - geom.wing*2)/2 : 0))+'px)',
+  const anchor = geom.offset + (geom.cutout ? (geom.width - geom.wing*2)/2 : 0);
+  const style = {top:0, height:height+'px', left:'calc(50% + '+anchor+'px)',
+    maxWidth: recording && geom.cutout ? 'min(160px, calc(50% - '+anchor+'px))' : undefined,
     transform: geom.cutout ? undefined : 'translateX(-50%)'};
   if (recording) return <span class="notch-voice" style={style} ref={el => {ref.current=el;}} role="status"><Level l={loudness()} /><span title={label}>{label}</span></span>;
   return count && at ? <button class="notch-count" style={style} ref={el => {ref.current=el;}} title={count+' need attention'} aria-label={'Open next item, '+count+' waiting'} onClick={() => workspace(at)}>{count}</button> : null;

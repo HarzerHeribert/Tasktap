@@ -37,7 +37,7 @@ async function main() {
         return null;
       }});
       await page.locator(`[data-workspace="${project}"] .name`).click();
-      await page.getByRole('tab', { name: 'Project', exact: true }).click();
+      await page.locator('.tab[data-id="project"]').click();
       await page.locator('[data-part="part/core"]').dblclick();
       await page.getByRole('button', { name: 'Packages', exact: true }).click();
       const detail = page.locator('.package-detail');

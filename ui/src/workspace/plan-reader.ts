@@ -20,7 +20,6 @@ export function newKey(elements: PlanElement[], prefix: string, name: string) {
 export class PlanReader {
   page?: PlanPage;
   review?: string;
-  tabName?: string;
   boardPoint?: string;
   error = '';
   unread = false;

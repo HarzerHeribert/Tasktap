@@ -50,7 +50,6 @@ import { askUpdate, heard as updateSaid, waiting } from './update.tsx';
 import { Sheets } from './sheets.tsx';
 import { Sidebar } from './sidebar.tsx';
 import { engines, flushFits, setLook } from './terminal.ts';
-import { wake } from './wake.ts';
 
 /** Below this width the sidebar hides, and its toggle and the window's buttons move into the title bar. */
 const NARROW = 800;
@@ -139,17 +138,13 @@ function slid() {
   setTimeout(flushFits);
 }
 
-/** A region answers when it takes focus: the sidebar's glyphs step forward; on Home the light lifts and its chrome
- *  stirs; among terminals a glint runs along the focused tab's lit edge (window.css data-greet; light.tsx). Once per
- *  entry, by the pointer or the keyboard, and once for the region that has focus when the window comes back into
- *  use: never for typing, scrolling or a click inside the region it is in, never restarted while it runs, at most
- *  once a second for a region, and not at all below Full on the effects control. */
+/** “Frames”. Focus returning to the main page stirs its light once. The sidebar stays still. */
 type Region = 'side' | 'main';
 const greeted: Record<Region, number> = { side: 0, main: 0 };
 let region: Region | '' = '';
 function greet(r: Region) {
   const now = performance.now();
-  if (ui.greet || now - greeted[r] < 1200 || effects() !== 'full') return;
+  if (r === 'side' || ui.greet || now - greeted[r] < 1200 || effects() !== 'full') return;
   greeted[r] = now;
   ui.greet = r;
   redraw();

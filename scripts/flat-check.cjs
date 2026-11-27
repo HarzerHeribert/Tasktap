@@ -110,8 +110,6 @@ function sheetStates(ids) {
     ),
     ...[
       'capture',
-      'open-workspace',
-      'find',
       'move',
       'reply',
       'session',
@@ -222,10 +220,6 @@ async function sheets() {
           await checkpoint(page, 'new-task-' + list);
           await page.keyboard.press('Escape');
         }
-      }
-      if (sheet.kind === 'open-workspace') {
-        await page.getByRole('button', { name: /create a folder/i }).click();
-        await checkpoint(page, 'sheet-create-folder');
       }
       await page.evaluate(() => __ws.dismiss());
     }

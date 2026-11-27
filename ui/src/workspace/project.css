@@ -269,3 +269,6 @@
 .path-heading h1 span,.path-up{color:var(--fg3)}
 .path-up{display:flex;align-items:center;gap:var(--sp1);min-height:24px;white-space:nowrap}
 @container(max-width:480px){.stage-head .stage-line button{padding-inline:var(--sp2)}.part-heading.path-heading{gap:var(--sp2)}.path-up kbd{display:none}}
+
+.stage-packages .plan-line{border-bottom:1px solid var(--line)}
+.stage-packages .plan-line span{white-space:nowrap;min-width:0;text-overflow:ellipsis;overflow:hidden}

@@ -1,7 +1,4 @@
-// The window's light: on Home, a few large, soft pools of the person's colour in the window's black, strongest by the
-// capture field and around one low band of chrome, as if a large chrome form were just out of focus behind the page;
-// at the sidebar's foot, the same light with a few large chrome glyphs. The pools are plain gradients the system
-// composites, dithered against banding; the chrome is the motion engine's; each glyph is a picture drawn once.
+// The light on Home combines soft gradients with a band of chrome.
 // “Signs” keeps ambient light still. Only a thinking or working agent animates
 // the chrome. Reduce Motion and the person's Effects setting take precedence.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -59,8 +56,6 @@ export { power, type Effects } from '../motion/motion.tsx';
 export const effects = () => effectsOf(pref('motion_ambient'));
 reduce.addEventListener('change', redraw);
 
-/** The look the wake's glyphs take, or none below Full. */
-export const wakeLook = () => (effects() === 'full' ? lookOf(records.prefs) : null);
 
 /** What the light shows now: its state, the person's look, the level of the effects, its colours, and whether it
  *  moves: at Full, in the window in use, while something goes on. */
@@ -134,65 +129,6 @@ export function Light({ load }: { load: 'quiet' | 'busy' | 'asks' | 'paged' }) {
         <Motion look={l.look} state={l.state} pace={full ? 'calm' : 'still'} rest={!l.active} primary soft pose={1} pulse={full ? amount() : 0}
           every={l.moves && (l.state === 'thinking' || l.state === 'working') ? 1.25 * tempo() : 0} kick={greets} tempo={pace()} clear=".hx" pad={10} feather={30} />
       </span>
-    </div>
-  );
-}
-
-/** The glyphs at the sidebar's foot, the largest first: which character (plus, slash, equals), its size, where its
- *  centre stands across the sidebar, how far its box stands off the foot, and how its face leans. Few, large, and none
- *  small: below about 50 px a glyph stops reading as its character in metal on a 1x display. */
-const GLYPHS = [
-  { k: 0, size: 100, x: 0.36, y: 26, lean: -0.75 },
-  { k: 2, size: 64, x: 0.78, y: 22, lean: -0.45 },
-  { k: 1, size: 76, x: 0.69, y: 104, lean: -1 },
-] as const;
-
-/** One glyph: a picture of it in chrome, drawn once for the look and the state and laid over the last one, which it
- *  replaces by fading in; the clock sways the picture, and the glyph itself arrives and leaves by its own transition. */
-function Glyph({ i, here, look, state }: { i: number; here: boolean; look: ReturnType<typeof lookOf>; state: MotionState }) {
-  const g = GLYPHS[i]!;
-  const turn = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const el = turn.current;
-    if (!el || !here) return;
-    const draw = () => {
-      const cv = still('glyph', look, state, Math.round(g.size * Math.max(2, devicePixelRatio || 1)), g.k, g.lean);
-      if (!cv) return;
-      // The picture before stays under the new one while it comes in.
-      while (el.children.length > 1) el.firstElementChild!.remove();
-      el.append(cv);
-    };
-    // One glyph a moment, in the order they arrive: three pictures read back in one frame would hold that frame up.
-    // And none before the glyph's program is built, which the web view does aside: nothing waits for it.
-    let first = window.setTimeout(function go() {
-      if (built('glyph')) draw();
-      else first = window.setTimeout(go, 50);
-    }, el.children.length ? i * 140 : 0);
-    return () => clearTimeout(first);
-  }, [here, JSON.stringify(look), state]);
-  return (
-    <span class={`glyph${here ? ' in' : ''}`} style={{ width: `${g.size}px`, height: `${g.size}px`, left: `calc(${g.x * 100}% - ${g.size / 2}px)`, bottom: `${g.y}px`, '--i': String(i) }}>
-      <i class="turn" ref={turn} />
-    </span>
-  );
-}
-
-/** The sidebar's foot: the same light rising from the bottom, and the glyphs, there only where the rows leave them
- *  room; rows always win. They sway while the light moves, hold their pose when it rests, step back while the
- *  window is not the one in use, and step forward again when focus enters the sidebar (window.css greet). */
-export function Spark() {
-  const l = useLight();
-  const ref = useRef<HTMLDivElement>(null);
-  const [room, setRoom] = useState(0);
-  useLayoutEffect(() => {
-    const watch = new ResizeObserver(([e]) => setRoom(e?.contentRect.height ?? 0));
-    watch.observe(ref.current!);
-    return () => watch.disconnect();
-  }, []);
-  return (
-    <div class="spark" ref={ref} data-state={l.state} data-moves={String(l.moves)} data-away={l.active ? undefined : ''} style={l.vars} aria-hidden="true">
-      {l.level !== 'off' && <i class="pool s" />}
-      {l.level !== 'off' && GLYPHS.map((g, i) => <Glyph key={i} i={i} here={room >= g.y + g.size + 12} look={l.look} state={l.state} />)}
     </div>
   );
 }

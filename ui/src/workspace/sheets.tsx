@@ -26,10 +26,6 @@ import { SessionSheet } from './session.tsx';
 import { footing } from './form.tsx';
 import { Settings } from './settings.tsx';
 
-/** A sheet replaced by another (Review, then Discard) is not dropped again. */
-
-
-
 export type Act = { k: string; label: string; do: () => void; kind?: 'primary' | 'danger' };
 
 /** The frame of every sheet. `size`: a quick decision (the default), a form or a list (`md`), a view to read (`lg`).
@@ -321,33 +317,53 @@ export function Sheets() {
   // Settings is one sheet whichever of its sections is shown.
   const key = !d ? '' : d.kind === 'settings' ? d.kind : JSON.stringify(d);
   const layer = useRef<HTMLDivElement>(null);
-  const previous = useRef(d);
+  const previous = useRef('');
+  const exit = useRef<HTMLElement | null>(null);
   const animations = useRef<Animation[]>([]);
   const [, finish] = useState(0);
-  const displayed = d ?? previous.current;
+  // “Frames”. Dismiss the live sheet immediately so its shortcuts, timers and
+  // microphone stop. Only its last painted content stays for the exit motion.
+  if (!d && previous.current && !exit.current && motionAllowed()) {
+    const live = layer.current?.querySelector<HTMLElement>('.sheet');
+    if (live) {
+      const copy = live.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('.cap-lines').forEach(el => el.remove());
+      copy.querySelectorAll('[data-rolling]').forEach(el => el.removeAttribute('data-rolling'));
+      copy.style.transform = getComputedStyle(live).transform;
+      copy.style.opacity = getComputedStyle(live).opacity;
+      exit.current = copy;
+    }
+  }
   useLayoutEffect(() => {
-    const sheet = layer.current?.querySelector<HTMLElement>('.sheet');
-    const veil = layer.current?.querySelector<HTMLElement>('.scrim');
+    const prior = previous.current;
+    previous.current = key;
+    const layerEl = layer.current;
+    const copy = exit.current;
+    if (d && copy) { copy.remove(); exit.current = null; }
+    if (!d && copy) layerEl?.append(copy);
+    const sheet = layerEl?.querySelector<HTMLElement>('.sheet');
+    const veil = layerEl?.querySelector<HTMLElement>('.scrim');
+    const interrupted = animations.current.some(a => a.playState === 'running');
+    for (const a of animations.current) { a.onfinish = null; a.cancel(); }
+    animations.current = [];
     if (!sheet || !veil) return;
     const opening = !!d;
-    // “Twelve rules of craft”, rules 9 and 10. Reverse at the current scale
-    // when Escape or another shortcut interrupts a transition.
-    const prior = previous.current;
-    const mid = animations.current.some(a => a.playState === 'running');
-    const from = mid ? getComputedStyle(sheet).transform : opening ? 'scale(.96)' : 'scale(1)';
-    const opacity = mid ? Number(getComputedStyle(sheet).opacity) : opening ? 0 : 1;
-    animations.current.forEach(a => a.cancel());
-    animations.current = [];
-    previous.current = d ?? prior;
-    if ((!prior || !opening || mid) && motionAllowed()) {
+    if ((!prior || !opening || interrupted) && motionAllowed()) {
       const timing = motionTiming(opening ? '--t-pane-in' : '--t-pane-out', opening ? '--ease' : '--ease-fold');
-      const frames = {transform:[from, opening ? 'scale(1)' : 'scale(.96)'], opacity:[opacity, opening ? 1 : 0]};
-      const motion = sheet.animate(frames, { ...timing, fill: 'both' });
-      animations.current = [motion, veil.animate({ opacity: frames.opacity }, { ...timing, fill: 'both' })];
-      motion.onfinish = () => {
-        if (!opening && !ui.sheet) { previous.current = null; finish(n => n + 1); }
+      const frames = {
+        transform:[opening ? 'scale(.96)' : sheet.style.transform, opening ? 'scale(1)' : 'scale(.96)'],
+        opacity:[opening ? 0 : Number(sheet.style.opacity), opening ? 1 : 0],
       };
-    } else if (!opening) { previous.current = null; finish(n => n + 1); }
+      const motion = sheet.animate(frames, {...timing, fill:'both'});
+      animations.current = [motion, veil.animate({opacity:frames.opacity}, {...timing, fill:'both'})];
+      motion.onfinish = () => {
+        if (!opening && !ui.sheet) {
+          copy?.remove();
+          exit.current = null;
+          finish(n => n + 1);
+        }
+      };
+    }
     if (!opening) return;
     // The sheet takes the keyboard at once, without the ring a key press would show: the first thing a person would
     // use where there is one (a field, the first answer, Settings' open section), else the sheet, whose keys then act.
@@ -370,11 +386,11 @@ export function Sheets() {
     document.addEventListener('keydown', trap, true);
     return () => document.removeEventListener('keydown', trap, true);
   }, [key]);
-  if (!displayed) return null;
+  if (!d && !exit.current) return null;
   return (
     <div class="popup-layer" ref={layer} inert={!d}>
       <div class="scrim" onPointerDown={() => (cap.choosing = false, dismiss())} />
-      <Body d={displayed} />
+      {d && <Body d={d} />}
     </div>
   );
 }

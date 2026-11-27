@@ -11,7 +11,7 @@ const settings = sheetStates({})
 const sheets = sheetStates({})
   .filter((s) => !s.at)
   .map((s) => s.kind);
-const projectViews = ['board', 'part', 'package', 'look', 'registry', 'picture', 'pad', 'draft', 'editor'];
+const projectViews = ['board', 'part', 'package', 'look', 'registry', 'picture', 'pad', 'draft', 'editor', 'vision', 'build'];
 const screens = [
   'home',
   'earlier',
@@ -21,12 +21,9 @@ const screens = [
   ...projectViews,
   ...settings.map((s) => 'settings-' + s),
   ...sheets,
-  'create-folder',
+  'find',
   ...['projects', 'agents', 'voice'].map((s) => 'welcome-' + s),
   'notch',
-  'notch-home',
-  'notch-answer',
-  'notch-capture',
 ];
 const comparison = [
   'home',
@@ -121,10 +118,15 @@ function fixture(state, screen) {
     };
     records.screens[terminal.id] = 'The rehearsal command failed.\r\nThe cue sheet could not be read.';
   }
-  if (['notch-home', 'notch-capture'].includes(screen)) {
-    records.questions = [];
-    records.glance = { ...records.glance, needs_you: 0, question: null };
+  if (screen === 'find') {
+    records.terminals = [terminal];
+    records.screens[terminal.id] = (empty ? '' : Array.from({ length: many ? 8 : 1 }, (_, i) =>
+      'Cue ' + (i+1) + '  Check rehearsal timer').join('\r\n'));
   }
+  records.stages = Object.fromEntries(records.projects.filter(p => p.kind === 'folder').map((p,i) =>
+    [p.id, {current: empty ? 'vision' : ['plan','build','vision'][i % 3], vision_lines_taken: empty ? 0 : 1,
+      total_parts: empty ? 0 : one ? 1 : 5, tested_parts: 0, built_parts: 0, building_packages: many ? 2 : 0,
+      returned_packages: many ? 1 : 0, parts: {}, next:null}]));
   if (many && screen === 'home') {
     for (let i = 1; i < 200; i++)
       records.projects.push({
@@ -196,7 +198,7 @@ function fixture(state, screen) {
     items.push(element('part/list', 'Cue sheet', 'Keep the cues in performance order.', { kind: 'part' }));
   }
   let plan = { project_id: id, rev: 1, items, board: [], proposals: [], next: null };
-  if ((empty && screen === 'board') || screen === 'draft') plan.items = [];
+  if ((empty && ['board','build','vision'].includes(screen)) || screen === 'draft') plan.items = [];
   if (screen === 'draft' && !empty)
     plan.proposals = items.slice(0, one ? 1 : 4).map(({ element }, i) => ({
       id: 'draft-' + i,

@@ -93,6 +93,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     if (old?.calls.includes(name)) return toCore({ t: 'reply', id, err: { code: 'unknown', message: `no call ${name}` } });
     if (old && name === 'put' && args.c === 'prefs' && old.prefs.includes(args.id)) return toCore({ t: 'reply', id, err: { code: 'invalid', message: `unknown variant \`${args.id}\`` } });
     // “Home”: the windows share the core's per-project needs and machine-local figures.
+    if (name === 'plan.stages' && (records.stages || !window.__projectFixture)) return reply(id, records.stages?.[args.project_id] || {current:'vision',vision_lines_taken:0,total_parts:0,tested_parts:0,built_parts:0,building_packages:0,returned_packages:0,parts:{},next:null});
     if (name === 'home.needs') return reply(id, { needs: records.homeNeeds?.[args.project_id] || [], next: null });
     if (name === 'home.numbers') return reply(id, records.homeNumbers || {
       usage: [], waiting_agents: new Set((records.questions || []).filter(q => q.state === 'open' && q.session_id).map(q => q.session_id)).size,
@@ -565,7 +566,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   // The host's part of the notch: the geometry it last described, widened by the wings the page asks for.
   let geo = null, tab = 0, wing = 0;
   const emit = (payload, event = 'ui') => {
-    if (payload.do === 'geometry') (tab = payload.width), (geo = payload = { ...payload, width: tab + 2 * wing });
+    if (payload.do === 'geometry') (tab = payload.width), (geo = payload = { ...payload, wing, width: tab + 2 * wing });
     for (const l of listeners.get(event) || []) callbacks.get(l.handler)?.({ event, id: l.id, payload });
   };
   // `close`: the core closes the stream of the dictation that records, as it does when another device cancels it.
@@ -647,11 +648,11 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
 }
 
-const CALLS = ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
+const CALLS = ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.stages','plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
 /** What a core of 2.0.0 does not answer, and the preferences it refuses: the core an update keeps using while its
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {
-  calls: ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
+  calls: ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.stages','plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
   prefs: ['show_target', 'agent_weights', 'agent_commands', 'chatgpt', 'own_model'],
 };
 /** Records as a core of 2.0.0 sends them: an agent names no program, no ladder and no failing command. */
@@ -734,7 +735,7 @@ async function open(browser, { label, records = {}, viewport, dpr = 2, url, vide
   const terms = earlier ? { ...TERMS, route: (({ cuts, ...route }) => ({ ...route, tools: route.tools.filter((t) => t.agent !== 'chatgpt') }))(TERMS.route) } : TERMS;
   await page.addInitScript(fakeRuntime, { label, records, welcome, terms, keys: OWN_KEYS });
   await page.goto(`${url}/${label}.html${query}`);
-  if (label === 'notch') await page.evaluate(() => { document.documentElement.style.background = '#3a4048'; });
+  if (label === 'notch') await page.evaluate(() => { document.documentElement.style.setProperty('background','#3a4048','important'); });
   await page.waitForTimeout(400); // welcome, sub and first paint
   return page;
 }
@@ -815,11 +816,12 @@ async function main(out) {
     console.log(path.join(out, name));
   };
   try {
-    for (const [name, withQuestion, action] of [['notch-capture.png', false, 'capture'], ['notch-question.png', true, 'answer']]) {
-      const page = await open(browser, { label: 'notch', records: fixtures({ question: withQuestion }), url: server.url });
-      await page.evaluate((g) => window.__fake.emit(g), geometry);
-      await page.evaluate((a) => window.__fake.emit({ do: a }), action);
-      await shot(page, name);
+    for (const waiting of [false, true]) {
+      const records = fixtures({question:waiting});
+      if (!waiting) {records.questions = []; records.thoughts = [];}
+      const page = await open(browser, {label:'notch',records,url:server.url});
+      await page.evaluate(g => __fake.emit(g), geometry);
+      await shot(page, waiting ? 'notch-count.png' : 'notch-empty.png');
     }
     const page = await open(browser, { label: 'workspace', records: fixtures(), url: server.url });
     await shot(page, 'workspace-home.png');

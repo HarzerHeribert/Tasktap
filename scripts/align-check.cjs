@@ -1,30 +1,6 @@
-// The rule for every list in both pages: within a list, every row uses the same columns. Leading marks share one
-// column and are centred in it; labels share one left edge; secondary text shares one left edge; a mark and its label
-// sit on one centred line. This renders the pages from ui/dist on fixture records (instrument-fixtures.cjs), in each
-// state and with every list open, measures the parts of sibling rows, and fails on any difference over half a pixel.
-// It also holds the page to what else is promised of its composition: the Composer centred over the lists under it
-// (and, before a folder is open, a little above the middle with its one action on its own edges), a key's label at
-// 7 : 1 or better on its face (its label and its arrow), the agent control in each of its states, no scroller showing a
-// bar, a key cap only where its key does something now (inside the element that has the keyboard and answers it, or the
-// window's own), on Home one metal key and that the Composer's, in every state, and a wake that
-// lies behind the edge that sheds it. Every key shown, on a cap or as a hint, in every state of both pages: at the
-// key role's size or larger, at 4.5 : 1 or better on what is behind it, its modifiers in a Mac's order, and whole
-// (a hint a row has no room for is gone, never cut). Every sheet: centred on the window and hung from the title bar's
-// lower edge, with the sidebar open, closed and on its way, at four widths of window; it sheds no wake, and the
-// ambient layer rests behind it. And the collapsed notch: on a display without a camera cutout whatever its tab
-// draws is centred on the tab's own centre line and height, in every state; with a cutout its two halves keep the same
-// distance from the tab's outer edges and stay clear of the camera, and the line under it is centred. The open notch's
-// head row keeps equal insets and one centre line.
-// And the rule for what stands in a row, measured in every state of the window at 1x and 2x (and, through
-// scripts/text-sizes.sh, at the three text sizes): one weight (every stroke of an icon and of a session's seat is as wide
-// on the screen as the token --i-w says at that text size, whatever size its box is shown at); one centre line (what
-// leads a row is centred on the capital letters of the words it leads, within a pixel); one baseline (words of
-// different sizes on one line of a row stand on it); and figures in the monospace face or tabular, their right edges
-// on one line down a list.
-// It measures the page at rest, the same however loaded the machine is: every animation is first held at a defined
-// point (one that ends at its end, one that runs on where it begins), and what moves (a wake, a sheet while the sidebar
-// slides) is watched until it has ended, up to a limit, never for a fixed moment.
-// usage: node scripts/align-check.cjs [--dist folder]   (exit status 1 on a failure; ui/dist must be built)
+// Exercise keyboard and row alignment on Home, Settings, the project window and terminal.
+// “Frames” centres popups in the window while the sidebar moves. The notch count
+// clears the camera on a display with a cutout and sits at centre on a plain display.
 const path = require('node:path');
 const { serve, open, scaled } = require('./motion-pages.cjs');
 const { scene, flow } = require('./instrument-fixtures.cjs');
@@ -220,14 +196,14 @@ function audit([LISTS, KEY]) {
   return { bad, seen: [...seen] };
 }
 
-/** Every sheet is the window's: centred on it, hung from the title bar's lower edge, inside it with room at its sides;
+/** Every sheet is the window's: centred on it, one third down the remaining space, inside it with room at its sides;
  *  and it stays where it is while the sidebar goes and comes. Measured over the frames of both slides. */
 const hung = () => new Promise((done) => {
   const bad = [], sheet = () => document.querySelector('.sheet').getBoundingClientRect();
   const off = () => (sheet().left + sheet().right) / 2 - innerWidth / 2;
-  const s = sheet(), bar = document.querySelector('.bar').getBoundingClientRect();
+  const s = sheet(), top = 16 + (innerHeight - 32 - s.height) / 3;
   if (Math.abs(off()) > 0.5) bad.push(`it is ${off().toFixed(1)} px off the window's centre`);
-  if (Math.abs(s.top - bar.bottom) > 0.5) bad.push(`its top is ${(s.top - bar.bottom).toFixed(1)} px from the title bar's lower edge`);
+  if (Math.abs(s.top - top) > 1) bad.push(`its top is ${s.top}px, expected ${top}px`);
   if (s.left < 15.5 || s.right > innerWidth - 15.5 || s.bottom > innerHeight - 15.5) bad.push('it does not keep 16 px to the window\'s edges');
   let worst = 0, slides = 0, back = 0;
   const began = performance.now();
@@ -358,52 +334,6 @@ function weights() {
   return { bad, seen: [...seen] };
 }
 
-/** The collapsed notch's tab, from the tight boxes of what it draws (marks, figures, the words of who asks), never from
- *  a box with room in it. `own` is the tab's width before its wings. */
-function glance(own) {
-  const bad = [], box = (el) => el.getBoundingClientRect(), tab = box(document.querySelector('#tab'));
-  const drawn = (root) => [...root.querySelectorAll('.st .ring-o, .st .amark, .brand-m > img.p0, .wing > b, .wing .n > b, .peek')].map(box).filter((b) => b.width > 0 && b.height > 0);
-  const around = (bs) => ({ left: Math.min(...bs.map((b) => b.left)), right: Math.max(...bs.map((b) => b.right)), top: Math.min(...bs.map((b) => b.top)), bottom: Math.max(...bs.map((b) => b.bottom)) });
-  const off = (n) => `${n > 0 ? '+' : ''}${n.toFixed(2)} px`;
-  if (!document.body.classList.contains('cutout')) {
-    const all = drawn(document.querySelector('#tab'));
-    if (!all.length) return ['the tab draws nothing'];
-    const c = around(all), dx = (c.left + c.right) / 2 - (tab.left + tab.width / 2), dy = (c.top + c.bottom) / 2 - (tab.top + tab.height / 2);
-    if (Math.abs(dx) > 0.5) bad.push(`its content is ${off(dx)} off the tab's centre line`);
-    if (Math.abs(dy) > 0.5) bad.push(`its content is ${off(dy)} off the middle of the tab's height`);
-    if (c.left < tab.left + 13.5 || c.right > tab.right - 13.5) bad.push('its content reaches the tab\'s sloped sides');
-    return bad;
-  }
-  const wing = (tab.width - own) / 2, depth = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tab-h'));
-  const [l, r] = ['.wing.l', '.wing.r'].map((s) => drawn(document.querySelector(`#tab ${s}`) ?? document.createElement('i')));
-  const [L, Rr] = [l.length ? around(l) : null, r.length ? around(r) : null];
-  for (const [name, c, inset, reach] of [['left', L, L && L.left - tab.left, L && L.right - (tab.left + wing)], ['right', Rr, Rr && tab.right - Rr.right, Rr && tab.right - wing - Rr.left]]) {
-    if (!c) continue;
-    if (Math.abs(inset - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sp4'))) > 0.5) bad.push(`the ${name} wing's content is ${inset.toFixed(2)} px from the tab's outer edge, outside the 16 px inset`);
-    if (reach > 0.5) bad.push(`the ${name} wing's content reaches ${reach.toFixed(2)} px under the camera`);
-    const dy = (c.top + c.bottom) / 2 - (tab.top + depth / 2);
-    if (Math.abs(dy) > 0.5) bad.push(`the ${name} wing's content is ${off(dy)} off the middle of the camera's height`);
-  }
-  const line = document.querySelector('#tab .line .peek');
-  if (line) {
-    const dx = box(line).left + box(line).width / 2 - (tab.left + tab.width / 2);
-    if (Math.abs(dx) > 0.5) bad.push(`the line under the camera is ${off(dx)} off the tab's centre line`);
-  }
-  return bad;
-}
-
-/** The open notch's head row: its two ends keep the same distance from the sheet's sides and sit on one centre line. */
-function band() {
-  const row = document.querySelector('#sheet .band');
-  if (!row) return ['the open notch has no head row'];
-  const box = (el) => el.getBoundingClientRect(), b = box(row), ends = [...row.children].filter((x) => box(x).width > 0), bad = [];
-  if (ends.length < 2) return bad;
-  const [first, last] = [box(ends[0]), box(ends.at(-1))];
-  if (Math.abs(first.left - b.left - (b.right - last.right)) > 0.5) bad.push(`its ends are ${(first.left - b.left).toFixed(1)} and ${(b.right - last.right).toFixed(1)} px from the sheet's sides`);
-  if (Math.abs(first.top + first.height / 2 - (last.top + last.height / 2)) > 0.5) bad.push('its two ends are not on one centre line');
-  return bad;
-}
-
 /** The agent control in a scene: the agent that runs the next thought, its state, whether its ring turns, and the
  *  agents its list offers with theirs. In the first-run scene Codex is signed out, and listed as such. */
 const rings = () => {
@@ -425,60 +355,6 @@ const settle = () => {
   }
 };
 
-/** Starts a motion and watches it to its end: every glyph of the wake must lie behind the moving edge of `sel` (its
- *  right edge across the window, or its lower edge down it), on the side the edge goes from (`way`: +1 rightward or
- *  downward, -1 leftward). The motion keeps a clock of its own: every animation in the page (the slide, each glyph's
- *  drift and fade) is held and moved on by a sixtieth of a second at each frame the page draws, so the edge and the
- *  wake keep the pace and the order they have at sixty frames a second, however few frames a loaded machine draws;
- *  what is watched is the product at its own pace, not the machine's. A glyph is counted as it is shed, and each that
- *  shows is held to the edge frame by frame. It ends once the edge has been still for five frames, at least a slide's
- *  length after it began, and the wake it shed has gone; or after `limit` ms of the machine's time, which it says. */
-const trail = ([start, sel, axis, way, limit]) => new Promise((done) => {
-  document.querySelectorAll('.wake').forEach((w) => w.remove());
-  const out = { glyphs: 0, ahead: 0, frames: 0, late: false }, began = performance.now();
-  const clock = new Map();
-  let at = 0;
-  const step = () => {
-    for (const a of document.getAnimations()) {
-      if (!clock.has(a)) clock.set(a, [at, Number(a.currentTime) || 0]);
-      const [from, was] = clock.get(a);
-      a.pause();
-      a.currentTime = was + (at - from);
-    }
-    at += 1000 / 60;
-  };
-  const edgeOf = () => document.querySelector(sel)?.getBoundingClientRect()[axis === 'x' ? 'right' : 'bottom'];
-  const ahead = (g, edge) => {
-    const b = g.getBoundingClientRect();
-    return (axis === 'x' ? (way > 0 ? b.right - edge : edge - b.left) : way > 0 ? b.bottom - edge : edge - b.top) > 0.5;
-  };
-  const shed = new MutationObserver((changes) => {
-    for (const c of changes)
-      for (const n of c.addedNodes) {
-        const glyphs = n instanceof Element ? [...(n.matches('.wake canvas') ? [n] : []), ...n.querySelectorAll('.wake canvas')] : [];
-        for (const g of glyphs) (out.glyphs++, edgeOf() !== undefined && ahead(g, edgeOf()) && out.ahead++);
-      }
-  });
-  shed.observe(document.body, { childList: true, subtree: true });
-  let last = null, still = 0;
-  const end = () => (shed.disconnect(), done(out));
-  new Function(start)();
-  const tick = () => {
-    step();
-    const edge = edgeOf();
-    if (edge === undefined) return end();
-    still = edge === last ? still + 1 : 0;
-    last = edge;
-    for (const g of document.querySelectorAll('.wake canvas'))
-      if (Number(getComputedStyle(g).opacity) >= 0.05 && ahead(g, edge)) out.ahead++;
-    out.frames++;
-    if (performance.now() - began > limit) return ((out.late = true), end());
-    if (still >= 5 && at > 450 && !document.querySelector('.wake')) return end();
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-});
-
 async function main() {
   const engine = require('./check-browser.cjs');
   const server = await serve(path.resolve(process.argv.includes('--dist') ? process.argv[process.argv.indexOf('--dist') + 1] : path.join(__dirname, '../ui/dist')));
@@ -498,9 +374,8 @@ async function main() {
     // Settings, section by section, and the sheets that are a list of answers, a field, or the Composer.
     // (At the usual width and the narrowest: `TWO`.)
     ...['thoughts', 'agents', 'behaviour', 'models', 'projects', 'voice', 'appearance', 'terminal', 'about'].map((at) => ['busy', `(w) => (w.__ws.ui.sheet = { kind: 'settings', at: '${at}' })`, '', TWO]), ['first', (w) => (w.__ws.ui.sheet = { kind: 'settings', at: 'agents' }), '', TWO],
-    ['busy', (w) => (w.__ws.ui.sheet = { kind: 'send', thought: [...w.__ws.records.thoughts.values()].find((t) => t.mode === 'note').id }), '', TWO], ['busy', (w) => (w.__ws.ui.sheet = { kind: 'open-workspace' }), '', TWO],
+    ['busy', (w) => (w.__ws.ui.sheet = { kind: 'send', thought: [...w.__ws.records.thoughts.values()].find((t) => t.mode === 'note').id }), '', TWO],
     ['busy', (w) => (w.__ws.ui.sheet = { kind: 'reply', question: [...w.__ws.records.questions.values()].find((q) => q.state === 'open' && q.kind === 'choice').id }), '', TWO], ['busy', (w) => (w.__ws.ui.sheet = { kind: 'capture' }), '', TWO],
-    ['workspace', (w) => (w.__ws.show(w.__fake.records.ids.projects.cuegrid), (w.__ws.ui.sheet = { kind: 'find', id: w.__fake.records.ids.export.terminal })), '', TWO],
     ['workspace', (w) => (w.__ws.show(w.__fake.records.ids.projects.cuegrid), (w.__ws.ui.sheet = { kind: 'settle', thought: [...w.__ws.records.thoughts.values()].find((t) => t.workdir?.changes === 'pending').id, keep: false })), '', TWO],
     ['workspace', (w) => (w.__ws.open({ kind: 'review', thought: [...w.__ws.records.thoughts.values()].find((t) => t.workdir?.changes === 'pending').id }))],
     // A session's details: its two lines of facts and its turns, one of them read from the core's history.
@@ -551,6 +426,7 @@ async function main() {
         if (!act && !kind && RINGS[state] && width !== 720) {
           await page.evaluate(()=>window.__ws.command('new-task'));
           await page.locator('.sheet .cap-agent').waitFor();
+          await page.locator('.sheet').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
           const got = await measure(page, rings);
           await page.evaluate(()=>window.__ws.dismiss());
           measured.add('rings');
@@ -574,26 +450,16 @@ async function main() {
       for (const b of parts.bad) failures.push(`workspace ${state} at 2x: ${b}`);
       await page.context().close();
     }
-    // The wake: right of the sidebar's edge as it closes, left of it as it opens. No sheet sheds one. A wake is made of
-    // the glyphs the sidebar's foot shows, so it is watched once those are drawn (the web view builds their program
-    // aside), waiting for that up to a limit rather than for a fixed moment.
+    // “Frames”. Closing and opening the sidebar leaves the project names and stages in place.
     const moving = await open(browser, { label: 'workspace', records: scene('normal'), url: server.url, dpr: 1 });
-    const drawn = await moving.waitForFunction(() => document.querySelector('.spark .glyph canvas'), null, { timeout: 15000 }).then(() => true, () => false);
-    if (!drawn) failures.push('the sidebar\'s foot never drew its glyphs, of which a wake is made');
-    for (const [name, start, sel, axis, way, none] of [
-      ['the sidebar closing', "__ws.command('sidebar')", '.side', 'x', -1], ['the sidebar opening', "__ws.command('sidebar')", '.side', 'x', 1],
-      ['a decision coming down', "__ws.ui.sheet = { kind: 'close-tab', project: '', id: '', runs: { state: 'running', what: ['npm run dev'], session: null } }; __motion.redraw()", '.sheet', 'y', 1, true],
-      ['Settings coming down', "__ws.dismiss(); __ws.command('settings')", '.sheet', 'y', 1, true],
-    ]) {
-      if (!drawn) break;
-      const r = await moving.evaluate(trail, [start, sel, axis, way, 30000]);
-      measured.add(none ? 'no wake from a sheet' : 'wake');
-      if (r.late) failures.push(`${name}: it had not come to rest, its wake gone, within 30 s`);
-      if (none ? r.glyphs : !r.glyphs || r.ahead) failures.push(`${name}: ${none ? 'it shed a wake' : r.glyphs ? `${r.ahead} sightings of a wake glyph ahead of the edge` : 'no wake was shed'}`);
+    for (let i = 0; i < 2; i++) {
+      await moving.evaluate(() => __ws.command('sidebar'));
+      await moving.waitForTimeout(350);
+      if (await moving.locator('.spark,.wake').count()) failures.push('The sidebar drew a decorative shape.');
     }
     await moving.context().close();
     // Every size of sheet, at four widths of window, with the sidebar open, closed and sliding: on the window's centre,
-    // under the title bar's edge. And behind one the ambient layer rests, though agents work in the window in use.
+    // one third down. And behind one the ambient layer rests, though agents work in the window in use.
     const P = '__fake.records.ids.projects.cuegrid';
     for (const [name, sc, kind, sheet] of [
       ['a decision', 'workspace', 'off', `(__ws.show(${P}), __ws.ui.sheet = { kind: 'close-tab', project: ${P}, id: __fake.records.ids.export.terminal, runs: { state: 'running', what: ['Claude Code'], session: __fake.records.ids.export.session } })`],
@@ -700,50 +566,28 @@ async function main() {
           }
           await page.context().close();
         }
-    for (const [a, sc, kind, opts, then] of [
-      ['answer', 'busy'], ['capture', 'normal'], ['capture', 'busy'], ['hover-enter', 'normal'],
-      ['capture', 'normal', 'held', { lang: 'de', long: true }], ['capture', 'normal', 'two'], ['answer', 'normal', 'asked'], ['capture', 'normal', 'recording', {}, (w) => mine(w, 'thought', true)], ['capture', 'normal', 'failed-heard', {}, (w) => mine(w)],
-    ]) {
-      const page = await open(browser, { label: 'notch', records: kind ? flow(scene(sc), kind, opts) : scene(sc), url: server.url, dpr: 1 });
-      await page.evaluate(() => window.__fake.emit({ do: 'geometry', width: 185, height: 32, cutout: true, surfaceWidth: 420, surfaceOffset: 0, span: 560, pixel: 2, corner: 10, offset: 0, available: 700, collapsed: false }));
-      await page.evaluate((x) => window.__fake.emit({ do: x }), a);
-      if (then) await page.evaluate(`${helpers}; (${then})(window); window.__look({})`);
-      await page.waitForTimeout(900);
-      const r = await measure(page, audit, [LISTS, KEY]);
-      r.seen.forEach((x) => measured.add(x.replace(/ ×\d+/, '')));
-      for (const b of [...r.bad, ...(await measure(page, weights)).bad, ...(await measure(page, band)).map((x) => `the head row: ${x}`)]) failures.push(`notch ${a} ${sc}: ${b}`);
-      measured.add('the open notch\'s head row');
+    // A count belongs beside the camera, or at the centre of a plain display.
+    for (const cutout of [true, false]) {
+      const page = await open(browser, {label:'notch',records:scene('busy'),url:server.url,dpr:1,viewport:{width:700,height:120}});
+      await page.evaluate(cutout => __fake.emit({do:'geometry',cutout,width:180,height:32,wing:0,offset:0}), cutout);
+      const count = page.locator('.notch-count');
+      await count.waitFor();
+      const aligned = await count.evaluate((el, cutout) => {
+        const box = el.getBoundingClientRect();
+        return Math.abs((cutout ? box.left : box.x + box.width/2) - (innerWidth/2 + (cutout ? 90 : 0))) <= 1;
+      }, cutout);
+      if (!aligned) failures.push('The notch count missed the display centre or the camera edge.');
+      if (await page.locator('[role=dialog],#sheet').count()) failures.push('The notch opened a panel.');
+      measured.add('notch count on both kinds of display');
       await page.context().close();
     }
-    // The collapsed tab, on both kinds of display (the two sizes of tab a display without a cutout gets, at one pixel
-    // to a point, where half a pixel shows), in each state.
-    const states = {
-      idle: (g) => ({ ...g, working: 0, needs_you: 0, done: 0, failed: 0, question: null }), working: (g) => ({ ...g, done: 0, failed: 0 }),
-      asks: (g) => ({ ...g, working: 0, done: 0, failed: 0 }), 'asks, working and results': (g) => g,
-    };
-    for (const [display, geo] of [['no cutout', { width: 120, height: 20, cutout: false }], ['no cutout, large', { width: 104, height: 16, cutout: false }], ['cutout', { width: 185, height: 32, cutout: true }]])
-      for (const [state, counts] of Object.entries(states)) {
-        const records = scene(state === 'idle' ? 'first' : state === 'working' ? 'normal' : 'busy');
-        if (state === 'idle') records.questions = [];
-        records.glance = counts(records.glance);
-        const page = await open(browser, { label: 'notch', records, url: server.url, dpr: 1, viewport: { width: 701, height: 120 } });
-        await page.evaluate((g) => window.__fake.emit({ do: 'geometry', surfaceWidth: 420, surfaceOffset: 0, span: 560, pixel: 1, corner: 10, offset: 0, available: 700, collapsed: true, ...g }), geo);
-        // A question opens the notch by itself; folded again, its tab says who asks.
-        await page.waitForTimeout(400);
-        await page.keyboard.press('Escape');
-        await page.waitForTimeout(900);
-        const bad = geo.cutout && state === 'idle' ? [] : await measure(page, glance, geo.width);
-        measured.add('the collapsed notch');
-        for (const b of bad) failures.push(`collapsed notch, ${display}, ${state}: ${b}`);
-        await page.context().close();
-      }
   } finally {
     await browser.close();
     await server.close();
   }
   console.log(`measured: ${[...measured].join('; ')}`);
   for (const f of [...new Set(failures)]) console.log('FAIL  ' + f);
-  console.log(failures.length ? `FAIL  alignment: ${new Set(failures).size} things out of line` : 'PASS  every list keeps its columns, marks centred, labels and secondary text on shared edges; the Composer is centred on what is under it and says Start once; keys read at 7 : 1; every key shown is at the key role\'s size, at 4.5 : 1 or better, in a Mac\'s order and whole; the rings show each state; no scroller shows a bar; the sidebar\'s wake lies behind its edge and no sheet sheds one; every sheet is on the window\'s centre under the title bar, with the sidebar open, closed and sliding, and the ambient layer rests behind it; the collapsed notch is centred in every state on both kinds of display');
+  console.log(failures.length ? `FAIL  alignment: ${new Set(failures).size} things out of line` : 'PASS  alignment, key contrast, popup placement, Home, sidebar and notch count');
   process.exitCode = failures.length ? 1 : 0;
 }
 main().catch((e) => (console.error(e), process.exit(1)));

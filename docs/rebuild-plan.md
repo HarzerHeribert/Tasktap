@@ -724,7 +724,7 @@ Nothing blinks. No loop without an end, except while an agent works or a page lo
 
 ### Work packages 22 to 28
 
-Order: 22 alone. Then 23, 24 and 25 side by side, then a join. Then 26, 27 and 28 side by side, then a join. Named overlap: 23, 24 and 25 all touch the project page (`ui/src/workspace/project.tsx`, `board.tsx`, `part.tsx`). 23 owns the window's frames, a page's head (path line, stage line) and the sidebar. 24 owns the rows inside pages, the part's stage mark and the List view. 25 owns the tray and the sections of a part's page. 26, 27 and 28 each add a view and share the stage facts of package 22.
+Order: 22 alone. Then 23, 24 and 25 side by side, then a join. Then 26, 27, 28 and 29 side by side, then a join. Named overlap: 23, 24 and 25 all touch the project page (`ui/src/workspace/project.tsx`, `board.tsx`, `part.tsx`). 23 owns the window's frames, a page's head (path line, stage line) and the sidebar. 24 owns the rows inside pages, the part's stage mark and the List view. 25 owns the tray and the sections of a part's page. 26, 27 and 28 each add a view and share the stage facts of package 22.
 
 Every package ends the same way: `scripts/ui-check.sh` passes, `scripts/ui-check-known.json` holds no entry for a screen the package touched, every screen the package touched has its five pictures at three widths in `output/rebuild/states/`, every motion the package added has a short recording in `output/rebuild/motion/`, and the worker has looked at each picture and written what it saw. The user guide (`site/docs/index.html`) and `docs/project-command.md` change with the behaviour.
 
@@ -765,3 +765,17 @@ Done when: an empty folder asks its one question and the answer becomes the four
 **Package 28. Record** (change 22)
 
 Done when: every change to the plan and every run writes one line into a record in `.tasktap/project/` (who, which tool, which thing, when, and whether the line is a decision). The Record view shows the lines by day, newest first, with a "Decisions" filter, and pressing a line opens the thing. Agents add a decision with `tasktap project` and read the record with it.
+
+**Package 29. Hands on the board** (added 2026-11-27 on the owner's word)
+
+The owner asked what copying, pasting, dragging and dropping do on the board, and took this list. Before this package the board takes one pasted image and the first dropped file, and nothing else. The package owns the board's clipboard and drag handling (`ui/src/workspace/board.tsx` and the files beside it) and adds only a drop target to the terminal and the Composer.
+
+1. Pasted text becomes a note at the pointer. A pasted link becomes a note whose link can be pressed.
+2. Several pasted or dropped files land side by side and undo as one step.
+3. Copy, cut, paste and duplicate (Command-C, X, V, D) work for everything selected on the board: notes, pictures, pen drawings, parts with their plan, and the connections between the selected things. Paste works in another project too. Option-drag duplicates.
+4. While something is dragged over the board, the part under the pointer shows that the thing will attach to it. A thing the board cannot take is refused at the place with its reason, by the Refused sign. A large file shows its progress by the waiting rule.
+5. A terminal selection or an agent's answer can be dragged onto the board or onto a part. The text becomes a note there that keeps which agent said it.
+6. A part, a note or a picture can be dragged from the board into a terminal or onto the Composer. The agent gets a reference it can read with `tasktap project read`, not a copy of the text.
+7. Copying a thing also puts plain text and, where the platform's clipboard allows it without new machinery, a picture of the thing on the system clipboard, so the thing pastes into a mail or a document. The owner: "where possible within limitations dont bend the board for this". If a picture needs the board to render differently, plain text is enough.
+
+Done when: each of the seven points holds in Chromium, WebKit and the real Mac window, with a recording of points 3, 5 and 6. Every action is one undo step. Agents see pasted and dropped things through `tasktap project read` like any other pin. Text fields, the terminal and the Composer keep their own copy and paste.

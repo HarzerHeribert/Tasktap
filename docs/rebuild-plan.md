@@ -631,3 +631,137 @@ Facts a worker finds out and writes into its result. None of them is a question 
 - Whether OpenCode's and Pi's hooks can refuse, Cursor signed in, and which tools without an answering hook take a line typed in the middle of a turn (package 3).
 - Which agents hold up on a local model on Ollama (package 4).
 - Which agents report their usage, and whether a plan's limit can be read (package 8).
+
+## Foundry: stages, tools and craft (2026-11-27)
+
+The owner's words: "It is now from Vision to Battle Tested Plan and then to implementation. […] A project foundry a workhorse for collaboration with agents." And about the look: "those shapes seem a bit childish i want the application to become mature."
+
+This section adds to the plan above and wins where the two differ. Its drawn source is in `docs/design/`: `ui-changes.html` (the 23 changes with mock-ups) and `ui-craft.html` (the twelve rules, the signs and the drawings as live examples). Read both as text; their CSS holds the exact measures. `docs/ui-rules.md` (package 22) is the short form every later brief cites.
+
+Direction for every screen: Tasktap is a drafting table for software plans. Quiet and tabular like an instrument panel: rows between hairlines, numbers in columns, one bright thing per screen. Things are set apart with space, not with boxes. Amber only where the person is needed. The board and the tools' drawings may be bold.
+
+### Three stages
+
+A project moves through Vision, Plan and Build. A stage says how far a thing is. A stage never blocks anything (decision 19 holds: nothing is locked).
+
+- **Vision** stands when the person has taken its four lines: Purpose, For whom, Done when, Left out.
+- **Plan.** A part is battle-tested when an agent has read the part back and the person agreed, a second agent has challenged the part, and no challenge is open.
+- **Build.** A part is built when the person has kept its result beside the agreed picture. A result that departed from the plan brings the part back to Plan.
+
+A part shows five steps: Sketched, Agreed, Tested, Building, Built. Each step is a fact that holds or does not. The mark fills the steps that hold, so a skipped step stays visibly empty.
+
+### The 23 changes
+
+| No. | Change |
+| --- | --- |
+| 1 | Every popup (Find, Send to, New task, a question that blocks) sits centred in the window, a third of the way down, with the window dimmed. |
+| 2 | "New project" opens the Mac folder picker directly. Both project popups go. |
+| 3 | Find is a small field in the corner of the terminal's pane. |
+| 4 | Home with no project shows a centred heading "Open a project" and one key "Open a folder…". |
+| 5 | Home's projects are rows between hairlines: name, stage ("Plan, 3 of 5 parts tested"), what needs you. The whole row is pressable. |
+| 6 | The "Numbers" section and "Matched their picture" go. Usage per agent stays as named rows with figures in columns. |
+| 7 | "Answer", "Look", "Result" and "Earlier" are keys. |
+| 8 | A part's page has a path line at title size ("Tea card › Tea picker"). Every step is pressable, Escape goes up one layer, and the tab takes the part's name. |
+| 9 | The Add menu becomes a tray of tools (see Tools). |
+| 10 | Plainer labels: Not handling → Left out. Cleared first → Already settled. Pieces to reuse → Reuse. Turned → Changed from the plan. Came back → Returned. Reconcile → Review. |
+| 11 | A package is edited in place on its page's lines, not in bordered text boxes. |
+| 12 | The board opens fitted to its pane at a readable card size. |
+| 13 | In the Composer the agent comes first, with its product mark and name. Its weight and the shortcut live in its menu. |
+| 14 | The Composer does not repeat the project the person is in. A long selection chip shortens at its end. |
+| 15 | The notch panel goes. The notch shows a count only when something needs the person, pressing the count opens that item in Tasktap, and speaking a task from any app stays. |
+| 16 | The three chrome shapes at the foot of the sidebar go. Each project in the sidebar says its stage. |
+| 17 | A line of three stages (Vision, Plan, Build) stands under every project's name. Each stage says one fact, and pressing a stage opens its view. |
+| 18 | The vision is four lines edited in place: Purpose, For whom, Done when, Left out. An agent drafts them, with one key "Take draft". |
+| 19 | Challenge: an agent that did not draw the part lists gaps, contradictions, assumptions and unclear points at their place on the board. The person answers a challenge or sets it aside with a reason. "Try it" sends a trial that proves one assumption in a copy of the project, and no code of the trial is kept. A challenge runs only on the person's word, and a later challenge reads only the parts that changed. |
+| 20 | Every part carries the five-step stage mark. The board has a List view with the columns Part, Stage, Open, Package, Changed. |
+| 21 | Build is one table of all packages: Package, Part, Waits for, Agent, State, Used. The order comes from the "leads to" connections. The table blocks nothing. |
+| 22 | A record of who did what with which tool, day by day, with a "Decisions" filter. |
+| 23 | Four roles, set once in Settings › Agents: draws the plan, challenges the plan, builds packages, checks the result. The challenger is a different agent than the one that drew. |
+
+Look rules with these changes: the five-step stage mark is the only progress sign, amber means "needs you" and nothing else, and numbers stand in columns with tabular figures.
+
+### Tools
+
+The owner about renaming the Add entries: "think of them like tools advertised to a human maybe thats better way around also graphically."
+
+- A tray of tools stands at the edge of the board. Board tools: Select, Note, Pen, Picture, Connection. Plan tools: Flow, States, Look, Decision, Package, Challenge.
+- Each tool is a small drawing of what the tool makes. Resting on a tool plays the drawing once and shows an example of the result with one line of what the tool is for.
+- The person picks a tool, then presses on the board or on a part. Shortcuts: V, N, P, I, C for the board tools and 1 to 6 for the plan tools.
+- When an agent uses a tool through `tasktap project`, the tool lights once in the tray and a label stands at the place on the board.
+- A part's page shows only the sections that have content, each headed by its tool's drawing. The empty tabs go.
+
+### Twelve rules of craft
+
+| No. | Rule |
+| --- | --- |
+| 01 | A row is one line high at every width. The least important column leaves first, running text shortens with "…", the name and the key never leave. The full text is one interaction away. Prose may wrap. |
+| 02 | Every gap is a step of one scale: 4, 8, 12, 16, 24, 32, 48. The space inside a group is smaller than the space between groups. |
+| 03 | Inner radius = outer radius − the gap between them. |
+| 04 | A floating thing gets a lighter ground, a fine half-transparent edge and a two-layer shadow. |
+| 05 | Six named layers: 0 page, 1 row or card, 2 sticky bar, 3 menu or popover, 4 sheet with veil, 5 toast. |
+| 06 | A hit area is at least 24 px. Type uses about three sizes. Compared digits use tabular figures. |
+| 07 | Waiting: under 1 s no loader. 2 to 10 s a spinner for one part of the screen, or a skeleton for a whole page. Past 10 s a bar with an estimate and a way to stop. A loading key keeps its label. |
+| 08 | Every screen is drawn in five states: empty, one, many, longest text, failing. |
+| 09 | A thing arrives from where it belongs and leaves the same way: a menu grows out of its key, a popup from the middle of the window, an agent's card at its place on the board. |
+| 10 | Motion is short, quick at the start and never in the way. Press, select and hover: at once. Check and switch: 100 ms. Menu and tooltip: in 180, out 120. Pane, sheet and popup: in 240, out 180. A card moved on the board: a spring of about 350 ms. Bounce 0 everywhere, except a small bounce (0.15) for a card a hand dropped on the board. Only `transform` and `opacity` move. Every motion can be interrupted. |
+| 11 | One sign for one meaning, at the place the sign is about (see Signs). |
+| 12 | A drawing has a job: naming a tool, showing a stage, or explaining an empty pane once. One hand draws them all. An empty section is left out and gets no drawing. |
+
+### Signs
+
+| What happened | What the person sees | How long | With motion reduced |
+| --- | --- | --- | --- |
+| An agent is working | Its mark breathes at the place of work | While the work runs | The mark stands still, the words stay |
+| A page loads for more than a second | Grey lines with a light passing over them | Until the page is there | The lines without the light |
+| Something arrived that the person did not do | The place lights once and fades, a mark stays | 1.6 s, once | No light, the mark stays |
+| Something needs the person | An amber mark and one key, standing still | Until answered | The same |
+| A run failed | A red mark, a sentence saying what failed, and the next step, at the place | Until solved | The same |
+| An entry was refused | The field shakes once, the reason stands beside the field | 0.3 s, once | No shake, the reason stays |
+| An action worked | The key says what happened, a check draws itself once | 0.3 s, once | The check simply stands |
+| The person presses, selects or points | The change is there at once | 0 | The same |
+
+Nothing blinks. No loop without an end, except while an agent works or a page loads. One thing moves at a time. A popup that interrupts is only for something that would lose data.
+
+### Work packages 22 to 28
+
+Order: 22 alone. Then 23, 24 and 25 side by side, then a join. Then 26, 27 and 28 side by side, then a join. Named overlap: 23, 24 and 25 all touch the project page (`ui/src/workspace/project.tsx`, `board.tsx`, `part.tsx`). 23 owns the window's frames, a page's head (path line, stage line) and the sidebar. 24 owns the rows inside pages, the part's stage mark and the List view. 25 owns the tray and the sections of a part's page. 26, 27 and 28 each add a view and share the stage facts of package 22.
+
+Every package ends the same way: `scripts/ui-check.sh` passes, `scripts/ui-check-known.json` holds no entry for a screen the package touched, every screen the package touched has its five pictures at three widths in `output/rebuild/states/`, every motion the package added has a short recording in `output/rebuild/motion/`, and the worker has looked at each picture and written what it saw. The user guide (`site/docs/index.html`) and `docs/project-command.md` change with the behaviour.
+
+**Package 22. Foundation**
+
+1. `docs/ui-rules.md`: the twelve rules and the signs as names and numbers on one page, written to be pasted into an agent's brief.
+2. Named values in `ui/src/tokens.css` for the space scale, the radii, the six layers, the durations and the curves of rule 10 (springs as `linear()` curves or computed in script). Every gap, radius, `z-index`, duration and curve in `ui/src` uses a named value. The bare durations go. A loop without an end stays only for "an agent is working" and "a page loads".
+3. The signs as ready parts in `ui/src/signs/`, each with its still twin: Working, Loading (shows only after 1 s), Arrived, NeedsYou, Failed, Refused, Done. The app's existing spinners, shimmers, error lines and arrival effects use these parts.
+4. The drawing set in one file under `ui/src/drawings/`: the eleven tools, the five-step stage mark, the three-stage line and the board, on a 24 grid. Each tool's drawing can play what the tool makes once. The hand is the provisional one of `docs/design/ui-craft.html` (symbols `g-flow` and the like). The hand the owner picks later replaces this one file and nothing else.
+5. Stage facts in the core: the five facts of a part and the three stages of a project with one fact each, computed in the core, carried in the protocol and printed by `tasktap project read`. "Tested" has no source until package 26 and is false.
+6. Four checks in `scripts/` beside `flat-check.cjs`, run together by `scripts/ui-check.sh`: `row-check.cjs` (every row is one row-height tall at three widths with the longest text), `value-check.cjs` (every gap, radius, layer, duration and curve in `ui/src` is a named value), `motion-check.cjs` (every transition and animation has a still twin, moves only `transform` and `opacity`, and no loop is endless outside the two allowed signs), `states-check.cjs` (every screen has its five pictures at three widths). A harness renders every screen in the five states and writes the pictures. `scripts/motion-record.cjs` writes a short clip per named motion.
+7. `scripts/ui-check-known.json` lists the failures on screens that packages 23 to 28 rebuild, each with the package that removes it. Nothing outside that list fails.
+
+Done when: the six points hold. The app looks the same or calmer on every screen outside the list (before and after pictures of ten screens). Core, host and UI tests, the type check, the UI build, formatting and Clippy pass.
+
+**Package 23. Frames** (changes 1, 2, 3, 4, 8, 12, 15, 16, 17)
+
+Done when: each of the nine changes holds in the running window. A popup grows from the middle of the window and leaves the same way. Escape on a part's page goes up one layer. The notch has no panel, shows nothing at rest, and its count opens the item. The sidebar holds no decorative shape and says each project's stage. The stage line reads its three facts from the core.
+
+**Package 24. Rows** (changes 5, 6, 7, 10, 11, 13, 14, 20)
+
+Done when: each of the eight changes holds in the running window. Home has no "Numbers" and no "Matched their picture". No package field is a bordered text box. The Composer leads with the agent's mark and name. Every part card on the board and every row of the List view carries the stage mark from the drawing set, and the List view sorts by each column.
+
+**Package 25. Tools** (change 9)
+
+Done when: the tray stands at the edge of the board with eleven tools from the drawing set. Each tool works by picking it and pressing on the board or a part, and by its shortcut. Resting on a tool plays its drawing once and shows the example. An agent's `tasktap project` call lights its tool once and labels the place. The Add menu is gone. A part's page shows only sections with content, each under its tool's drawing. Challenge stands in the tray and, until package 26, opens a stand-in that says no agent has challenged this part.
+
+**Package 26. Challenge and roles** (changes 19, 23)
+
+A challenge is a record in `.tasktap/project/` with a kind (gap, contradiction, assumption, unclear), words, the element it stands at, who raised it, and a state (open, answered, set aside with a reason, tried with the trial's finding). `tasktap project challenge` writes one, and the start brief of a challenging agent tells the agent to use that command. A trial runs in a copy of the project and leaves no code in the project. The fact "Tested" of package 22 reads these records.
+
+Done when: the person starts a challenge of a part with the Challenge tool, the agent set as challenger (never the one that drew) marks its points at their place on the board, the person answers, sets aside or tries each, and the part's stage mark follows. A second challenge reads only what changed since the first. The four roles stand in Settings › Agents and every run takes its agent from them. One signed-in run on a cheap model (`claude-haiku-5-5`) shows the whole way in a recording.
+
+**Package 27. Vision and Build** (changes 18, 21)
+
+Done when: an empty folder asks its one question and the answer becomes the four lines. A folder with code shows the four lines as a draft with "Take draft". The four lines are edited in place on the board's vision card and agents read them through `tasktap project read`. The Build view is one table of all packages in the order the "leads to" connections give, with tabular figures for usage, and pressing a row opens the package.
+
+**Package 28. Record** (change 22)
+
+Done when: every change to the plan and every run writes one line into a record in `.tasktap/project/` (who, which tool, which thing, when, and whether the line is a decision). The Record view shows the lines by day, newest first, with a "Decisions" filter, and pressing a line opens the thing. Agents add a decision with `tasktap project` and read the record with it.

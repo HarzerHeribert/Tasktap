@@ -1,7 +1,7 @@
 // “Signs”. Keep the content and its accessible name when the person chooses
 // still motion. A timer belongs to the pending read and dies with it.
 import { cloneElement, type ComponentChildren, type VNode } from 'preact';
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { duration } from '../motion/timing.ts';
 import './signs.css';
 
@@ -65,9 +65,18 @@ export function Loading({
   );
 }
 
-export function Arrived() {
+// “Signs”. The place keeps the mark when a person leaves and comes back.
+export interface Arrival {
+  revision: number;
+  seen: boolean;
+}
+export function Arrived({ arrival }: { arrival?: Arrival }) {
+  const [first] = useState(() => !arrival?.seen);
+  useLayoutEffect(() => {
+    if (arrival) arrival.seen = true;
+  }, [arrival]);
   return (
-    <span data-sign="arrived" role="img" aria-label="Changed" title="Changed">
+    <span data-sign="arrived" data-seen={!first || undefined} role="img" aria-label="Changed" title="Changed">
       <svg width="7" height="7" viewBox="0 0 8 8" aria-hidden="true">
         <circle cx="4" cy="4" r="4" fill="currentColor" />
       </svg>

@@ -6,7 +6,9 @@ import { Drawing, StageLine, StageMark, tools, type ToolName } from '../../ui/sr
 import '../../ui/src/tokens.css';
 import '../../ui/src/parts.css';
 
+const incoming = { revision: 1, seen: false };
 function sample(name: string) {
+  if (name === 'same-arrival') return <Arrived arrival={incoming} />;
   if (name === 'transfer')
     return (
       <Loading

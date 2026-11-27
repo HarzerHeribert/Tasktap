@@ -23,7 +23,7 @@
   :root:not([data-effects=still],[data-effects=off]) [data-sign=working]{animation:working var(--t-working) var(--ease-breathe) infinite}
   :root:not([data-effects=still],[data-effects=off]) .plan-skeleton[data-sign=loading]::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgb(255 255 255/.16),transparent);animation:loading var(--t-loading) var(--ease-linear) infinite}
   :root:not([data-effects=still],[data-effects=off]) .loading-spinner[data-sign=loading]{animation:loading-spin var(--t-spinner) var(--ease-linear) infinite}
-  :root:not([data-effects=still],[data-effects=off]) [data-sign=arrived]::after{animation:arrived var(--t-arrived) var(--ease)}
+  :root:not([data-effects=still],[data-effects=off]) [data-sign=arrived]:not([data-seen])::after{animation:arrived var(--t-arrived) var(--ease)}
   :root:not([data-effects=still],[data-effects=off]) [data-refused=true]{animation:refused var(--t-feedback) var(--ease)}
   :root:not([data-effects=still],[data-effects=off]) [data-sign=done] rect{animation:done var(--t-feedback) var(--ease)}
 }

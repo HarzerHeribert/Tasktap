@@ -594,7 +594,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
                     {e.body.kind === 'part' && (
                       <PartFace page={page} part={e} card index={faceIndex[e.key]} />
                     )}
-                    <div class="board-copy">{reader.changing.has(i.key) && <Arrived key={reader.changing.get(i.key)} />}
+                    <div class="board-copy">{reader.changing.has(i.key) && <Arrived key={reader.changing.get(i.key)?.revision} arrival={reader.changing.get(i.key)} />}
                       {e.body.kind === 'purpose' ? (
                         <>
                           <span class="board-label">Purpose</span>

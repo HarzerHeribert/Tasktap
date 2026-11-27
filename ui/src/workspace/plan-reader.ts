@@ -1,6 +1,7 @@
 // “Plan and page”: render complete revisions from the file service. The visible project
 // and its tab mark share one outstanding read even when the person switches panes.
 import type { BoardItem, FolderStart, PlanEdit, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import type { Arrival } from '../signs/index.tsx';
 import { checkPictures } from './picture-marks.ts';
 import { type Args, type Result, CallError } from '../client.ts';
 import { call, redraw, serves } from '../page.ts';
@@ -57,7 +58,7 @@ export class PlanReader {
       redraw();
     }
   }
-  changing = new Map<string,number>();
+  changing = new Map<string, Arrival>();
   // “Signs”: an acknowledged change from this window does not light up as an
   // arrival. A watch may answer before the write that woke it returns.
   private localRevisions = new Map<number, number>();
@@ -154,7 +155,7 @@ export class PlanReader {
           const affected = (key: string, local: boolean) => {
             if (local) this.changing.delete(key);
             else {
-              this.changing.set(key, first.rev);
+              this.changing.set(key, {revision:first.rev, seen:false});
               outside = true;
             }
           };

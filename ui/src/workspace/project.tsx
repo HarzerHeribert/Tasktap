@@ -145,7 +145,7 @@ export function ProjectPage({ project }: { project: string }) {
     const packageBrief = !!part && e.body.kind === 'package';
     const flowStep = !!part && e.body.kind === 'step';
     const pinned = e.body.kind === 'question' && records.questions.get(e.key.replace(/^open\//, ''));
-    return <div key={e.key} data-element={e.key} class={'plan-row' + (flowStep ? ' step-card' : '') + (busy === e.key ? ' changing' : '')}>{reader.changing.has(e.key) && <Arrived key={reader.changing.get(e.key)} />}
+    return <div key={e.key} data-element={e.key} class={'plan-row' + (flowStep ? ' step-card' : '') + (busy === e.key ? ' changing' : '')}>{reader.changing.has(e.key) && <Arrived key={reader.changing.get(e.key)?.revision} arrival={reader.changing.get(e.key)} />}
       <button type="button" class="plan-line" title={e.name === e.text ? e.name : e.name + ' — ' + e.text} aria-expanded={current} onClick={() => { select(current ? '' : e.key); edit(null); }}>
         {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : readsAsSentence ? <span>{e.text}</span> : flowStep ? (
           <span class="step-copy"><strong>{e.name}</strong>{e.text !== e.name && <span>{e.text}</span>}</span>
@@ -176,7 +176,7 @@ export function ProjectPage({ project }: { project: string }) {
     if (wanted.kind === 'picture') return <div class="plan-proposal" key={p.id} data-proposal={p.id}>
       <Pictures project={project} at={key} rev={page.rev} review proposal={p.id} pictures={[wanted.picture]}/>
     </div>;
-    return <div class={'plan-proposal' + (busy === p.id ? ' changing' : '')} key={p.id} data-proposal={p.id} data-pointed-entry={grouped && reader.review === p.id ? true : undefined}>{reader.changing.has(key) && <Arrived key={reader.changing.get(key)} />}
+    return <div class={'plan-proposal' + (busy === p.id ? ' changing' : '')} key={p.id} data-proposal={p.id} data-pointed-entry={grouped && reader.review === p.id ? true : undefined}>{reader.changing.has(key) && <Arrived key={reader.changing.get(key)?.revision} arrival={reader.changing.get(key)} />}
       <button type="button" tabIndex={0} class="proposal-entry" aria-expanded={selected === p.id} onClick={() => select(selected === p.id ? '' : p.id)}>
       {(!grouped || draft.some(entry=>JSON.stringify(entry.author)!==JSON.stringify(author))) && <span class="plan-by">{author.kind === 'agent' && <Glyph agent={author.agent} size={14} />}{who}
         {wanted.kind === 'write' && wanted.after && <span>After {get(wanted.after)?.name ?? wanted.after}</span>}</span>}

@@ -83,6 +83,13 @@ async function main() {
     assert.equal(await page.getByRole('status').count(), 0);
     await page.getByRole('button', { name: 'Stop' }).dispatchEvent('click');
     assert.equal(await page.locator('main').getAttribute('data-stopped'), 'true');
+    await show('same-arrival');
+    await page.clock.runFor(32);
+    assert((await names()).includes('arrived'));
+    await show('');
+    await show('same-arrival');
+    await page.clock.runFor(32);
+    assert.deepEqual(await names(), [], 'reopening the same revision keeps only its mark');
     for (const still of ['full', 'os', 'app']) {
       await page.emulateMedia({ reducedMotion: still === 'os' ? 'reduce' : 'no-preference' });
       await page.evaluate((s) => (document.documentElement.dataset.effects = s === 'app' ? 'still' : 'full'), still);

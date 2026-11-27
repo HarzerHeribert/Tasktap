@@ -311,6 +311,7 @@ pub fn published(core: &mut Core, change: Option<Change>) {
     let Some(change) = change else {
         return;
     };
+    crate::plan::challenge::finished(core, &change);
     crate::packages::review_return(core, &change);
     let withdrawn = questions::absorb(core, &change);
     core.publish(Some(change));
@@ -489,14 +490,34 @@ fn begin(core: &mut Core, launch: Launch, token: Secret) -> Option<Outcome> {
         Ok(None) => launch.prompt.clone(),
         Err(error) => return Some(failed(core, attempt, error.message)),
     };
-    let brief = match crate::plan_runs::brief(core, launch.project, &task) {
-        Ok(brief) => brief,
-        Err(error) => return Some(failed(core, attempt, error.message)),
+    // “Challenge and roles”. A second reading receives only the frozen delta.
+    let review = match read(core, |tx| tx.challenge_job(launch.thought)) {
+        Ok(job) => job,
+        Err(e) => return Some(failed(core, attempt, e.message)),
+    };
+    let brief = if review.is_some() {
+        "Work only on the supplied part and return through tasktap project challenge.".into()
+    } else {
+        match crate::plan_runs::brief(core, launch.project, &task) {
+            Ok(brief) => brief,
+            Err(e) => return Some(failed(core, attempt, e.message)),
+        }
     };
     let mut prepared = match crate::launch::prepare(&launch, &data, &allowed, &brief) {
         Ok(prepared) => prepared,
         Err(error) => return Some(failed(core, attempt, error)),
     };
+    if let Some(job) = review
+        && job.trial.is_none()
+    {
+        prepared.env.push((
+            "TASKTAP_CHALLENGE_READING",
+            std::path::Path::new(&job.cwd)
+                .join("reading.txt")
+                .to_string_lossy()
+                .into_owned(),
+        ));
+    }
     if let Some(address) = &launch.local_server {
         let connection = read(core, crate::own::connection)
             .ok()

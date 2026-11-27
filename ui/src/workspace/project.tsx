@@ -91,6 +91,7 @@ export function ProjectPage({ project }: { project: string }) {
   };
   const up = () => {
     if (editor) return edit(null);
+    if (challenge) return setChallenge('');
     const item = page?.items.find(i => i.element.key === reader.review)?.element;
     to(item?.body.kind === 'package' ? item.body.part ?? undefined : undefined);
   };

@@ -77,6 +77,13 @@ fn setup_with_patience(seconds: u64) -> (Scene, PathBuf) {
     );
     let mut scene = Scene::in_folder(core, data, &root, "fixture");
     scene.w.ok::<call::Put>(&Put {
+        target: PutTarget::Prefs(PrefPatch::AgentRoles(AgentRoles {
+            build: "fixture".into(),
+            ..Default::default()
+        })),
+        if_rev: None,
+    });
+    scene.w.ok::<call::Put>(&Put {
         target: PutTarget::Projects {
             id: scene.project,
             patch: ProjectPatch {

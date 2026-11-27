@@ -5,10 +5,8 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { PackageCheck, PackageFields, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
 import { uuid7 } from '../client.ts';
-import { agent, call, records } from '../page.ts';
-import { localChoice } from '../model-options.ts';
-import { MenuChip } from './form.tsx';
-import { Glyph } from '../ui.tsx';
+import { call, records } from '../page.ts';
+import { roleAgent } from './role-agents.ts';
 import { usePackageActivity } from './package-activity.ts';
 import { AgreedPicture, ResultDetail } from './package-result.tsx';
 import { changePlan, write, newKey } from './plan-reader.ts';
@@ -159,28 +157,14 @@ export function Packages({
 }) {
   const [expanded, expand] = useState('');
   const [key, select] = useState(initial ?? '');
-  const [reviewer, setReviewer] = useState('');
-  const [picked, pick] = useState('');
   const [busy, wait] = useState(false);
   const [error, say] = useState('');
   const { data, error: readError } = usePackageActivity(page.project_id);
   const current = elements.find((e) => e.key === key) ?? elements[0];
   const job = (key: string) => data?.runs.find((r) => r.package === key);
   const run = current && job(current.key);
-  const choices = [...records.agents.values()]
-    .filter((a) => a.supported)
-    .flatMap((a) => {
-      const local = localChoice(a.id);
-      return [
-        ...(a.installed && a.signed_in !== false
-          ? [{ value: a.id, agent: a.id, model: null as string | null, label: a.name }]
-          : []),
-        ...(local && a.installed
-          ? [{ value: a.id + '/local', agent: a.id, model: local.model, label: a.name + ' on ' + local.model }]
-          : []),
-      ];
-    });
-  const choice = choices.find((o) => o.value === picked) ?? choices.find((o) => o.value === agent()?.id) ?? choices[0];
+  const build = roleAgent('build');
+  const choice = build.available ? { agent:build.agent, model:build.local?.model ?? null } : undefined;
   const act = async (action: () => Promise<unknown>) => {
     wait(true);
     say('');
@@ -193,10 +177,7 @@ export function Packages({
     }
   };
   const worker = (run && records.thoughts.get(run.thought)?.agent) || choice?.agent || '';
-  const reviewers = choices.filter(
-    (o) => o.model === null && ['codex', 'claude'].includes(o.agent) && o.agent !== worker,
-  );
-  const reader = reviewers.find((o) => o.agent === reviewer) ?? reviewers[0];
+  const reader = roleAgent('check');
   const field = current?.body.kind === 'package' ? current.body.package : undefined;
   const dependency = field?.depends_on.find(
     (key) =>
@@ -282,10 +263,8 @@ export function Packages({
               )}
             </div>
           )}
-          {!editing && (elements.length === 1 || expanded === current.key) && data?.choose_reviewer && !check?.readers && reader && (ready || run?.result) && (
+          {!editing && (elements.length === 1 || expanded === current.key) && (data?.choose_reviewer || run?.result) && !check?.readers && reader.available && (ready || run?.result) && (
             <div class="plan-actions">
-              <MenuChip name="Fresh reviewer" value={reader.agent} options={reviewers.map(o=>({value:o.agent,label:o.label}))}
-                mark={<Glyph agent={reader.agent} size={14}/>} choose={setReviewer} />
               <button
                 class="btn"
                 disabled={busy}
@@ -293,7 +272,7 @@ export function Packages({
                   void act(() =>
                     call('package.review', {
                       check: { project_id: page.project_id, at: current.key, result: run?.result ?? null },
-                      reviewer: reader.agent,
+                      reviewer: reader.value,
                       worker,
                     }),
                   )
@@ -324,8 +303,6 @@ export function Packages({
                 </button>
               ) : (
                 <>
-                  {choice && <MenuChip name="Build agent" value={choice.value} options={choices}
-                    mark={<Glyph agent={choice.agent} size={14}/>} choose={pick} />}
                   <button
                     class="key"
                     disabled={busy || !choice || !!dependency}

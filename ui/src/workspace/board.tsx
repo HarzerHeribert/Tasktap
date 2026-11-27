@@ -672,6 +672,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
                         <>
                           <strong>{e.name}</strong>
                           <PartMark facts={stages?.[e.key]} />
+                          {!!stages?.[e.key]?.open_challenges && <small class="challenge-count">{stages[e.key]!.open_challenges} open</small>}
                           <span>{e.text}</span>
                         </>
                       )}

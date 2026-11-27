@@ -706,7 +706,7 @@ pub(crate) fn check_package(core: &mut crate::serve::Core, a: FreshEyes, event: 
     let mut work = Vec::new();
     // Freeze the first read for both perspectives even if Keep removes the copy.
     let material = std::sync::Arc::new(std::sync::OnceLock::new());
-    for instruction in READERS {
+    for instruction in READERS.into_iter().filter(|_| a.result.is_none()) {
         let job = prepare::<call::HelperReview, Vec<PlanMark>>(
             core,
             |j| j.fresh_eyes,
@@ -788,7 +788,25 @@ pub(crate) fn choose_reviewer(tx: &Tx) -> store::Result<bool> {
     Ok(choices(tx)?.jobs.fresh_eyes && provider(tx, |j| j.fresh_eyes)?.is_none())
 }
 
-pub(crate) fn manual_review(cx: &mut Cx, a: ReviewPackage) -> Option<Control> {
+pub(crate) fn manual_review(cx: &mut Cx, mut a: ReviewPackage) -> Option<Control> {
+    let role = match effects::read(cx.core, crate::plan::challenge::roles) {
+        Ok(roles) => roles.check,
+        Err(e) => return Some(call::PackageReview::reply(cx.id, Err(e))),
+    };
+    a.reviewer = crate::plan::challenge::identity(&role).into();
+    let local = if role.ends_with("/local") {
+        match crate::plan::challenge::model(cx.core, &role).and_then(|selected| {
+            let mut connection = effects::read(cx.core, crate::own::connection)?
+                .ok_or_else(|| Error::new(Code::Invalid, "Set the local model in Settings."))?;
+            connection.model = selected.unwrap().0;
+            Ok((connection, cx.core.own.clone()))
+        }) {
+            Ok(connection) => Some(connection),
+            Err(e) => return Some(call::PackageReview::reply(cx.id, Err(e))),
+        }
+    } else {
+        None
+    };
     let mut make = || -> Result<ReadInput, Error> {
         if !matches!(a.reviewer.as_str(), "claude" | "codex") || a.worker == a.reviewer {
             return Err(Error::new(
@@ -797,7 +815,7 @@ pub(crate) fn manual_review(cx: &mut Cx, a: ReviewPackage) -> Option<Control> {
             ));
         }
         let allowed = effects::read(cx.core, choose_reviewer)?;
-        if !allowed {
+        if !allowed && a.check.result.is_none() {
             return Err(Error::new(
                 Code::Conflict,
                 "Fresh-eyes checks use the helper selected in Models.",
@@ -851,6 +869,7 @@ pub(crate) fn manual_review(cx: &mut Cx, a: ReviewPackage) -> Option<Control> {
             for (index, instruction) in READERS.iter().enumerate() {
                 let response = crate::agents::checks::fresh_review(
                     &a.reviewer,
+                    local.as_ref(),
                     &format!("{instruction}\n\n{text}"),
                 )?;
                 let json = response

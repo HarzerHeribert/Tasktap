@@ -1,0 +1,24 @@
+/* “Challenge and roles”, change 19. The kind and verdict get a column. */
+.challenge-section {container-type:inline-size}
+.challenge-section .part-tool-heading {gap:var(--sp2)}
+.challenge-count {font:var(--f-num);color:var(--asks);white-space:nowrap}
+.challenge-who,.challenge-run {display:flex;align-items:center;gap:var(--sp2);color:var(--fg2);font:var(--f-small)}
+.challenge-who {margin-left:auto;min-width:0;white-space:nowrap;overflow:hidden}
+.challenge-row {display:grid;grid-template-columns:104px minmax(0,1fr) auto;align-items:center;gap:var(--sp3);min-height:var(--row-h);border-bottom:1px solid var(--line)}
+.challenge-kind,.challenge-result {color:var(--fg2);font:var(--f-small)}
+.challenge-result {max-width:16ch}
+.challenge-words,.challenge-result {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;min-height:var(--ctl-h)}
+.challenge-detail {padding:var(--sp3) 0 var(--sp4);overflow-wrap:anywhere}
+.challenge-detail p {margin:var(--sp1) 0 var(--sp2)}
+.challenge-detail textarea {width:100%;background:transparent;color:var(--fg);border:0;border-bottom:1px solid var(--line);font:var(--f-text)}
+.challenge-run {min-height:var(--row-h)}
+@container (max-width:420px) {
+  .challenge-row {grid-template-columns:minmax(0,1fr) auto;gap:var(--sp2)}
+  .challenge-kind {display:none}
+  .challenge-result {max-width:9ch}
+}
+
+.challenge-run progress {max-width:6em;accent-color:var(--fg2)}
+.set.agent-role {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,max-content);align-items:center;gap:var(--sp2)}
+.set.agent-role>.t,.set.agent-role>.c {min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.set.agent-role .surface-chip {max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

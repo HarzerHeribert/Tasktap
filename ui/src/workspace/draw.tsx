@@ -149,6 +149,11 @@ export function Draw({ project }: { project: string }) {
       ]
         .filter(Boolean)
         .join('\n');
+      if (intent.challengePoint && intent.face) {
+        await call('challenge.act', {project_id:project,part:intent.face.part,action:{
+          do:'answer',point:intent.challengePoint,words:picture.sentence+' ('+picture.file+')',
+        }});
+      }
       await sendDrawing(project, at, text);
       if (cap.draft === intent.draft) cap.draft = '';
     } catch (e) {

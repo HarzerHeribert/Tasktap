@@ -123,6 +123,7 @@ pub enum PrefPatch {
     UpdateChecks(bool),
     ShowTarget(bool),
     /// Refused by the core unless each is as [`crate::records::AgentWeight`] says.
+    AgentRoles(#[serde(deserialize_with = "crate::within::<MAX_LINE, _, _>")] crate::AgentRoles),
     AgentWeights(
         #[serde(deserialize_with = "crate::within::<MAX_LINE, _, _>")]
         Vec<crate::records::AgentWeight>,
@@ -199,6 +200,7 @@ impl From<PrefPatch> for PrefValue {
             PrefPatch::UpdateChecks(v) => PrefValue::UpdateChecks(v),
             PrefPatch::ShowTarget(v) => PrefValue::ShowTarget(v),
             PrefPatch::AgentCommands(v) => PrefValue::AgentCommands(v),
+            PrefPatch::AgentRoles(v) => PrefValue::AgentRoles(v),
             PrefPatch::AgentWeights(v) => PrefValue::AgentWeights(v),
         }
     }

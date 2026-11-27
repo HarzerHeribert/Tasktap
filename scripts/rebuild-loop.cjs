@@ -167,6 +167,9 @@ async function record() {
     core = await planService(temp, undefined, env, binary, hosted);
     await core.rpc('project.add', { id, folder });
     await core.rpc('own_model.set', { address, model: localModel, key: null });
+    const role = agent + (hosted ? '' : '/local');
+    await core.rpc('put', {c:'prefs',id:'agent_roles',patch:{draw:role,build:role,
+      challenge:agent==='claude'?'codex':'claude',check:agent==='claude'?'codex':'claude'}});
     let activeWorker = false;
     if (hosted) {
       const settings = await core.rpc('settings.models', { set: null });
@@ -302,10 +305,6 @@ async function record() {
     await button('Save').click();
     await page.locator('.part-package').filter({hasText:'Project key'}).click();
     await button('Mark ready').click();
-    await button('Build agent').click();
-    const agentName = agent === 'claude' ? 'Claude Code' : 'Codex';
-    const buildChoice = hosted ? {name: agentName, exact: true} : {name: new RegExp('^' + agentName + ' on ')};
-    await page.getByRole('menuitemradio', buildChoice).click();
     await shot('package');
     await button('Build').click();
     const report = page.getByRole('region', {name:'Package result'});

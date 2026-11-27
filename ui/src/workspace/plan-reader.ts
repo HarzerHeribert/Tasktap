@@ -121,7 +121,7 @@ export class PlanReader {
         let first = await call('plan.read', { project_id: this.project, since });
         if (this.generation !== generation) return;
         if (!first || first.project_id !== this.project) throw new Error('The project plan could not be read.');
-        const items = [...first.items], proposals = [...first.proposals], board = [...first.board ?? []];
+        const items = [...first.items], proposals = [...first.proposals], board = [...first.board ?? []], challenges = [...first.challenges ?? []];
         while (first.next) {
           const more = await call('plan.read', { project_id: this.project, cursor: first.next });
           if (this.generation !== generation) return;
@@ -129,6 +129,7 @@ export class PlanReader {
           items.push(...more.items);
           proposals.push(...more.proposals);
           board.push(...more.board ?? []);
+          challenges.push(...more.challenges ?? []);
           first = more;
         }
         if (this.page) {
@@ -163,7 +164,7 @@ export class PlanReader {
           for (const p of proposals) if (old.get(p.id) !== JSON.stringify(p)) affected(editKey(p.edit), fromHere || p.author.kind === 'person');
           if (outside) this.unread = true;
         }
-        this.page = { ...first, items, proposals, board };
+        this.page = { ...first, items, proposals, board, challenges };
         checkPictures(this.page, since === undefined);
         void this.offerDraft(this.page);
         redraw();

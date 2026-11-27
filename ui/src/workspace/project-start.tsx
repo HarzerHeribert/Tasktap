@@ -1,17 +1,16 @@
 import { Failed } from '../signs/index.tsx';
 import { useState } from 'preact/hooks';
 import type { FolderStart, PlanPage } from '../../../core/proto/protocol.ts';
-import { cap } from '../capture.tsx';
+import { roleAgent } from './role-agents.ts';
 import { uuid7 } from '../client.ts';
 import { focusSession } from './model.ts';
-import { agentName, call, openQuestions, records, redraw, why } from '../page.ts';
-import { chosen } from '../rings.tsx';
+import { call, openQuestions, records, redraw, why } from '../page.ts';
 import { changePlan, planFor, write } from './plan-reader.ts';
 
 export async function requestParts(page: PlanPage, purpose?: string, sketch?: string) {
   const reader = planFor(page.project_id);
-  const agent = chosen().a?.id;
-  if (!agent) throw Error('Choose an agent in the Composer to draft the parts.');
+  const {agent,local,available} = roleAgent('draw');
+  if (!available) throw Error('The drawing agent needs its local model in Settings.');
   const text = [
     purpose ? 'Draft the parts' : sketch ? 'Draft from sketch' : 'Draft from folder',
     purpose
@@ -38,8 +37,7 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: st
       id,
       project_id: page.project_id,
       agent,
-      ...cap.local,
-      weight: cap.weight,
+      ...local,
       source: 'generated',
       strokes: [],
       text,
@@ -103,7 +101,7 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
       setBusy(false);
     }
   };
-  const agent = agentName(chosen().a?.id);
+  const agent = roleAgent('draw').label;
   return (
     <div class="project-start">
       {code && !purpose && (

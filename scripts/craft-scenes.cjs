@@ -233,7 +233,19 @@ function fixture(state, screen) {
       ? { err: { code: 'failed', message: 'The timer drawing could not be read.' } }
       : { kind: 'svg', text: svg },
   };
+  if (screen==='challenge') {
+    const lines = [longest ? long : 'The timer can ring while the window is closed.', 'Stopping a rehearsal has no saved state.', 'The flow and the clock show different start times.', 'Which cue ends the rehearsal?'];
+    const kinds = ['assumption','gap','contradiction','unclear'];
+    plan.challenges = empty || failing ? [] : lines.slice(0, one ? 1 : 4).map((words,i)=>({
+      part:'part/timer', at:'part/timer', id:'019ae100-1000-7000-8000-00000000000'+i, run:id, agent:'codex',kind:kinds[i],words,
+      resolution:i>1?{state:'answered',words:'The conductor gives the final cue.'}:{state:'open'},
+    }));
+  }
   const fixtureCall = (name, args) => {
+    if(name==='challenge.read') {
+      if(failing && screen==='challenge') throw Error('The challenge reading could not be opened.');
+      return {running:null,trial:null,reviewer:plan.challenges?.length?'codex':null,reviewed:null,changed:true};
+    }
     if (name === 'plan.stages') {
       if (failing && screen === 'list') throw Error('The part stages could not be read.');
       if (screen === 'home' && args.project_id !== id) {

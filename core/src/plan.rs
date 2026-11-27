@@ -2,6 +2,7 @@
 //! by the command and service. Only the authenticated device handlers seal it.
 mod agreement;
 mod board;
+pub(crate) mod challenge;
 pub(crate) mod files;
 mod service;
 pub(crate) mod stages;
@@ -57,6 +58,7 @@ pub(crate) struct Plan {
     assets: BTreeMap<String, Option<String>>,
     hashes: BTreeMap<String, String>,
     board: board::Board,
+    challenges: challenge::History,
     pub rev: Rev,
     observed: std::time::Instant,
 }
@@ -165,8 +167,16 @@ impl Plan {
             .map_err(files::read_err)?
             .unwrap_or_default();
         let board = board::Board::load(root, &docs)?;
-        let bytes = serde_json::to_vec(&(&contents, &assets, &proposals, &seals, &board.items))
-            .map_err(files::read_err)?;
+        let challenges = challenge::History::load(root)?;
+        let bytes = serde_json::to_vec(&(
+            &contents,
+            &assets,
+            &proposals,
+            &seals,
+            &board.items,
+            &challenges,
+        ))
+        .map_err(files::read_err)?;
         let hash = agreement::digest(&bytes);
         // Thirteen hex digits fit every window's JSON integer. A content
         // revision survives a restart and changes on a branch checkout.
@@ -182,6 +192,7 @@ impl Plan {
             hashes,
             rev,
             observed,
+            challenges,
             board,
         })
     }
@@ -490,6 +501,11 @@ impl Plan {
     pub(crate) fn apply(&self, edit: &PlanEdit) -> Result<String, Error> {
         let (docs, key) = self.prepare(edit)?;
         let mut writes = self.replacements(&docs)?;
+        if matches!(edit, PlanEdit::Remove { .. }) {
+            let mut history = self.challenges.clone();
+            history.forget(&key);
+            self.challenges.replacement(self, &history, &mut writes)?;
+        }
         // A purpose written over the first draft asks for fresh parts.
         let replaces_draft = key == "purpose" && self.proposals.iter().any(|p| self.staged.contains(&p.id)
             && matches!(&p.edit, PlanEdit::Write { element, .. } if element.body == ElementBody::Purpose));
@@ -522,6 +538,7 @@ impl Plan {
         let mut files = HashSet::new();
         let mut writes = Vec::new();
         let mut taken = Vec::new();
+        let mut history = self.challenges.clone();
         for proposal in draft {
             let (docs, key) = next.prepare(&proposal.edit)?;
             if next.element(&key).is_ok() {
@@ -539,6 +556,7 @@ impl Plan {
                 .find(|b| b.element.key == key)
                 .ok_or_else(conflict)?;
             let hash = agreement::fingerprint(&block.raw, &block.element.pictures, &self.assets);
+            history.accept(&block.element, &proposal.author);
             next.seals.insert(key, hash);
             let path = self.proposal_path(proposal.id)?;
             let raw = files::optional(&path)?.ok_or_else(conflict)?;
@@ -578,6 +596,7 @@ impl Plan {
                 serde_json::to_string_pretty(&next.seals).unwrap()
             )),
         });
+        self.challenges.replacement(self, &history, &mut writes)?;
         self.promote_drafts(&mut writes, &taken, false)?;
         files::commit(&writes)
     }
@@ -638,8 +657,14 @@ impl Plan {
             // Fingerprint the revision the person saw, even if an external
             // editor saves a picture between the revision check and rename.
             let hash = agreement::fingerprint(&block.raw, &block.element.pictures, &self.assets);
+            let mut history = self.challenges.clone();
+            history.accept(&block.element, &proposal.author);
+            self.challenges.replacement(self, &history, &mut writes)?;
             seals.insert(key, hash);
         } else {
+            let mut history = self.challenges.clone();
+            history.forget(&key);
+            self.challenges.replacement(self, &history, &mut writes)?;
             seals.remove(&key);
         }
         let path = self.document("agreements.json")?;

@@ -290,7 +290,7 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
         })
         .and_then(|()| {
             crate::effects::write(core, |tx| {
-                tx.wrote_run(&pending.run).map_err(crate::effects::stored)
+                tx.wrote_run(first).map_err(crate::effects::stored)
             })
         });
         if let Err(e) = result {

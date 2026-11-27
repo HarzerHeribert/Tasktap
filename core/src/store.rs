@@ -60,8 +60,9 @@ pub const MIGRATIONS: &[&str] = &[
     SCHEMA_HOME,
     "CREATE TABLE part_changes (project TEXT NOT NULL, part TEXT NOT NULL, changed INTEGER NOT NULL,
      PRIMARY KEY(project, part)) STRICT;",
-    "CREATE TABLE record_runs (run TEXT PRIMARY KEY, project TEXT NOT NULL, first_id TEXT NOT NULL,
+    "CREATE TABLE record_runs (run TEXT NOT NULL, project TEXT NOT NULL, first_id TEXT PRIMARY KEY,
      line TEXT NOT NULL, dirty INTEGER NOT NULL, finished INTEGER NOT NULL) STRICT;
+     CREATE UNIQUE INDEX record_open ON record_runs(run) WHERE finished=0;
      CREATE INDEX record_pending ON record_runs(dirty) WHERE dirty=1;",
 ];
 
@@ -2161,7 +2162,6 @@ CREATE INDEX package_messages_project ON package_messages(project);
 ";
 // “Package 28. Record”. The run and its pending file write commit together.
 pub(crate) struct PendingRun {
-    pub run: String,
     pub project: ProjectId,
     pub folder: String,
     pub first: String,
@@ -2176,9 +2176,9 @@ impl Tx<'_> {
         // Replace their start receipts even when the terminal never sent an exit.
         let mut open = self
             .db
-            .prepare("SELECT run, line FROM record_runs WHERE finished=0")?;
+            .prepare("SELECT first_id, line FROM record_runs WHERE finished=0")?;
         for row in open.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
-            let (run, raw) = row?;
+            let (first, raw) = row?;
             let mut line: tasktap_proto::ProjectRecord = serde_json::from_str(&raw)?;
             line.when = now;
             line.id = format!(
@@ -2188,8 +2188,8 @@ impl Tx<'_> {
             );
             line.action = "interrupted".into();
             self.db.execute(
-                "UPDATE record_runs SET line=?2, dirty=1, finished=1 WHERE run=?1",
-                params![run, serde_json::to_string(&line)?],
+                "UPDATE record_runs SET line=?2, dirty=1, finished=1 WHERE first_id=?1",
+                params![first, serde_json::to_string(&line)?],
             )?;
         }
         Ok(())
@@ -2202,22 +2202,24 @@ impl Tx<'_> {
         line: &tasktap_proto::ProjectRecord,
         finished: bool,
     ) -> Result<()> {
-        self.db.execute(
-            "INSERT INTO record_runs VALUES (?1, ?2, ?3, ?4, 1, ?5)
-            ON CONFLICT(run) DO UPDATE SET line=excluded.line,dirty=1,finished=excluded.finished",
-            params![
-                run,
-                key(&project)?,
-                line.id,
-                serde_json::to_string(line)?,
-                finished
-            ],
-        )?;
+        let json = serde_json::to_string(line)?;
+        // A completed attempt may still be waiting for its folder. A retry of
+        // that thought gets its own receipt even while the folder is offline.
+        if self.db.execute(
+            "UPDATE record_runs SET line=?2,dirty=1,finished=?3 WHERE run=?1 AND finished=0",
+            params![run, json, finished],
+        )? == 0
+        {
+            self.db.execute(
+                "INSERT INTO record_runs VALUES (?1,?2,?3,?4,1,?5)",
+                params![run, key(&project)?, line.id, json, finished],
+            )?;
+        }
         Ok(())
     }
     pub(crate) fn pending_runs(&self) -> Result<Vec<PendingRun>> {
         let mut q = self.db.prepare_cached(
-            "SELECT r.run, r.project, p.data->>'folder', r.first_id, r.line,
+            "SELECT r.project, p.data->>'folder', r.first_id, r.line,
                     coalesce(t.data->>'source'='generated', 0)
              FROM record_runs r JOIN projects p ON p.id=r.project
              LEFT JOIN thoughts t ON t.id=r.run
@@ -2225,18 +2227,16 @@ impl Tx<'_> {
         )?;
         let rows = q.query_map([], |r| {
             Ok((
-                r.get(0)?,
-                r.get::<_, String>(1)?,
+                r.get::<_, String>(0)?,
+                r.get(1)?,
                 r.get(2)?,
-                r.get(3)?,
-                r.get::<_, String>(4)?,
-                r.get(5)?,
+                r.get::<_, String>(3)?,
+                r.get(4)?,
             ))
         })?;
         rows.map(|row| {
-            let (run, project, folder, first, json, generated) = row?;
+            let (project, folder, first, json, generated) = row?;
             Ok(PendingRun {
-                run,
                 project: parse(&project)?,
                 folder,
                 first,
@@ -2246,11 +2246,13 @@ impl Tx<'_> {
         })
         .collect()
     }
-    pub(crate) fn wrote_run(&self, run: &str) -> Result<()> {
+    pub(crate) fn wrote_run(&self, first: &str) -> Result<()> {
+        self.db.execute(
+            "DELETE FROM record_runs WHERE first_id=?1 AND finished=1",
+            [first],
+        )?;
         self.db
-            .execute("DELETE FROM record_runs WHERE run=?1 AND finished=1", [run])?;
-        self.db
-            .execute("UPDATE record_runs SET dirty=0 WHERE run=?1", [run])?;
+            .execute("UPDATE record_runs SET dirty=0 WHERE first_id=?1", [first])?;
         Ok(())
     }
 }

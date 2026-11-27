@@ -58,7 +58,7 @@ type Frame =                                   // kind 0: one JSON object
 
 Calls without a mark are built in Phase 1; (2) and (3) name the phase that added the rest; "not built" marks those no phase has added yet. The protocol crate's test checks this table against the call names in `core/proto/src/call.rs`. The rebuild calls use the typed contract in `core/proto/src/project.rs`. Their implementations are listed below.
 
-| Area | Core calls (116: 101 built, 0 contract only, 9 retired, 6 not built) |
+| Area | Core calls (117: 102 built, 0 contract only, 9 retired, 6 not built) |
 | --- | --- |
 | Records | `sub`, `put`, `delete`, `history` |
 | Thoughts | `thought.capture`, `thought.update`, `thought.start`, `thought.stop`, `thought.retry`, `thought.read`, `thought.settle` (3), `thought.changes` (3) |
@@ -67,7 +67,7 @@ Calls without a mark are built in Phase 1; (2) and (3) name the phase that added
 | Terminals (2) | `terminal.open`, `terminal.resize`, `terminal.stop`, `terminal.runs` (what runs in a terminal, asked when it is closed, §9) |
 | Projects | `project.add`, `project.scan`, `project.close` (2) |
 | Challenge | `challenge.read`, `challenge.act`, `challenge.report` |
-| Project plan | `plan.start`, `plan.folder`, `plan.stages`, `plan.read`, `plan.change`, `plan.propose`, `plan.amend`, `plan.draft`, `plan.take`, `plan.take_draft`, `plan.board_edit`, `plan.board_upload`, `plan.pin`, `plan.join`, `project.point`, `project.follow`, `plan.leave`, `plan.agree`, `plan.ask`, `picture.place`, `picture.posted`, `picture.draw`, `picture.pad`, `picture.review`, `settings.project` |
+| Project plan | `plan.start`, `plan.folder`, `plan.stages`, `plan.record`, `plan.read`, `plan.change`, `plan.propose`, `plan.amend`, `plan.draft`, `plan.take`, `plan.take_draft`, `plan.board_edit`, `plan.board_upload`, `plan.pin`, `plan.join`, `project.point`, `project.follow`, `plan.leave`, `plan.agree`, `plan.ask`, `picture.place`, `picture.posted`, `picture.draw`, `picture.pad`, `picture.review`, `settings.project` |
 | Runs and Behaviour | `session.plan_hook`, `session.plan_changes`, `settings.behaviour` |
 | Models | `helper.draft`, `helper.part`, `helper.picture`, `helper.review`, `helper.result`, `settings.models`, `models.agents` |
 | Retired wire names | `look.add`, `projects.offer`, `projects.look`, `projects.find`, `route.guess`, `route.preview`, `route.terms`, `placings.count`, `placings.clear` |
@@ -91,6 +91,7 @@ The types in `core/proto/src/project.rs` and the request and reply pairs in `cor
 | --- | --- |
 | `plan.start` | Reads the root README name, source count and top folders from the Git-aware file inventory. |
 | `plan.folder` | Returns the authenticated terminal’s main project folder for the local command to read its original Markdown. Scratch has no plan. |
+| `plan.record` | Read the project’s newest record lines first. Pass the next cursor as before for older entries. Decisions includes accepted decisions and their previous words. |
 | `plan.stages` | Read the three project counts and the five facts for each part. Pass the last page’s next key as after for more parts. Request again when plan or package activity changes. |
 | `plan.read` | A device supplies the project's ID. A session token selects its own open project for every project call and cannot select another. Read from disk on the checked-out branch. Items are ordered as in the files. Read subsequent pages with the opaque cursor alone in the same project, accumulating until next is null. Each page fits one control frame. A cursor for a superseded revision returns conflict. |
 | `plan.read` with `since` | After the last page, the visible tab waits on one read with the revision it displayed. A file change, proposal or broken agreement wakes that read. A revision already superseded answers at once. Apply a complete revision together. A new connection starts with a fresh read. A new read on the same connection supersedes its previous wait with gone. Disconnect releases the wait. |

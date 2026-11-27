@@ -47,11 +47,47 @@ pub struct ReadStages {
     pub after: Option<String>,
 }
 
+/// “Package 28. Record”. A stable place and its name at the time of the action.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProjectRecord {
+    pub id: String,
+    pub when: Time,
+    pub who: String,
+    pub tool: String,
+    pub action: String,
+    pub thing: String,
+    pub place: String,
+    pub decision: bool,
+    pub replaces: Option<String>,
+    pub proposal: Option<ProposalId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct ReadRecord {
+    pub project_id: Option<ProjectId>,
+    pub before: Option<String>,
+    #[serde(default)]
+    pub decisions: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RecordPage {
+    pub lines: Vec<ProjectRecord>,
+    pub next: Option<String>,
+}
+
 /// Read the first page immediately. With `since`, wait for a different plan
 /// revision. Pass `next` back as `cursor` for the rest of the same revision.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct ReadPlan {
+    /// Wake this reader for record changes without invalidating an editor's revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub since_record: Option<String>,
     /// A session may omit its own project. A device names the open project.
     pub project_id: Option<ProjectId>,
     pub since: Option<Rev>,
@@ -61,6 +97,9 @@ pub struct ReadPlan {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PlanPage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub record_version: Option<String>,
     pub project_id: ProjectId,
     pub rev: Rev,
     pub items: Vec<PlanItem>,

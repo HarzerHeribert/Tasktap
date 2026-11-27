@@ -291,6 +291,12 @@ fn a_restart_mid_turn_fails_the_thought_and_starts_nothing() {
     });
     let terminal = s.w.model.session(session).terminal_id.unwrap();
 
+    // Package 28 keeps both attempts when the record cannot be written
+    // during recovery and the person retries before the folder comes back.
+    let record = s.data.0.join("app/.tasktap/project/record");
+    let saved = s.data.0.join("saved-record");
+    std::fs::rename(&record, &saved).unwrap();
+    std::fs::write(&record, "offline").unwrap();
     let before = s.w.model.clone();
     let mut s = restart(s);
     let th = s.w.model.thought(t);
@@ -305,6 +311,21 @@ fn a_restart_mid_turn_fails_the_thought_and_starts_nothing() {
     s.w.ok::<call::ThoughtRetry>(&Ref { id: t });
     assert_eq!(s.w.model.status(t), Working);
     assert_eq!(s.w.model.sessions.len(), before.sessions.len() + 1);
+    std::fs::remove_file(&record).unwrap();
+    std::fs::rename(saved, record).unwrap();
+    let session = s.w.model.thought(t).session_id.unwrap();
+    let mut retry = InTerminal::start(&mut s, session);
+    retry.ready_and_begin();
+    retry.finish("Updated");
+    s.w.until("the retry returned", |m| m.status(t) == Done);
+    let page = s.w.ok::<call::PlanRecord>(&tasktap_proto::ReadRecord {
+        project_id: Some(s.project),
+        before: None,
+        decisions: false,
+    });
+    let mut actions: Vec<_> = page.lines.iter().map(|r| r.action.as_str()).collect();
+    actions.sort();
+    assert_eq!(actions, ["interrupted", "returned"]);
 }
 
 #[test]

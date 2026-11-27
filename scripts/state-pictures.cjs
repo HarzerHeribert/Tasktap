@@ -11,6 +11,7 @@ const root = path.resolve(__dirname, '..');
 async function visit(browser, url, screen, state) {
   const { records, ids, fixtureCall, id, project, result } = fixture(state, screen);
   const view = {
+    record: 'record',
     part: 'part/timer',
     challenge: 'part/timer',
     'project-details': 'details',
@@ -192,6 +193,11 @@ async function visit(browser, url, screen, state) {
     if (screen === 'challenge') {
       await page.getByRole('toolbar', {name:'Part tools'}).getByRole('button',{name:'Challenge'}).click();
       await page.getByRole('region',{name:'Challenges'}).waitFor();
+    }
+    if (screen === 'record') {
+      await page.getByRole('region',{name:'Project record'}).waitFor();
+      if (state === 'failing') await page.getByText(/The project record could not be read/).waitFor();
+      else if (state !== 'empty') await page.locator('.record-row').first().waitFor();
     }
     if (screen === 'project-details') await page.getByRole('heading',{name:'Project details'}).waitFor();
     if (screen === 'pad') await page.locator('.scratch-pad').waitFor();

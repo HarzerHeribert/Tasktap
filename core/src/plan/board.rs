@@ -9,8 +9,8 @@ const PLACES: &str = "board/places.jsonl";
 pub(super) struct Board {
     pub items: BTreeMap<String, BoardItem>,
     card_sizes: BTreeMap<String, (i32, i32)>,
-    places: Option<String>,
-    pins: BTreeMap<String, String>,
+    pub(super) places: Option<String>,
+    pub(super) pins: BTreeMap<String, String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -22,7 +22,7 @@ struct Place {
     part: Option<String>,
 }
 
-fn pin_file(key: &str) -> Result<String, Error> {
+pub(super) fn pin_file(key: &str) -> Result<String, Error> {
     let leaf = key
         .strip_prefix("pin/")
         .filter(|k| files::slug(k) == *k)
@@ -404,11 +404,12 @@ impl Plan {
         part: Option<String>,
     ) -> Result<String, Error> {
         let key = format!("pin/{}", ProposalId::mint().uuid());
+        let actor = record::actor(&who).to_owned();
         let agent = match who {
             ProposalAuthor::Agent { agent } => Some(agent),
             _ => None,
         };
-        self.edit_board(
+        self.edit_board_by(
             vec![BoardItem {
                 key: key.clone(),
                 x,
@@ -417,14 +418,52 @@ impl Plan {
                 pin: Some(BoardPin { says, agent, body }),
             }],
             vec![],
+            &actor,
         )?;
         Ok(key)
     }
     pub(super) fn edit_board(&self, put: Vec<BoardItem>, remove: Vec<String>) -> Result<(), Error> {
+        self.edit_board_by(put, remove, "you")
+    }
+    fn edit_board_by(
+        &self,
+        put: Vec<BoardItem>,
+        remove: Vec<String>,
+        who: &str,
+    ) -> Result<(), Error> {
+        let mut rows = vec![];
+        let describe = |i: &BoardItem, verb| {
+            let (tool, thing) = if let Some(pin) = &i.pin {
+                (
+                    match pin.body {
+                        PinBody::Line { .. } => "Connection",
+                        PinBody::Note { .. } => "Note",
+                        PinBody::Picture { .. } => "Picture",
+                        PinBody::Drawing { .. } => "Pen",
+                    },
+                    pin.says.as_str(),
+                )
+            } else {
+                (
+                    "Select",
+                    self.element(&i.key)
+                        .map_or(i.key.as_str(), |e| e.name.as_str()),
+                )
+            };
+            record::line(
+                who,
+                tool,
+                verb,
+                if thing.is_empty() { tool } else { thing },
+                &i.key,
+            )
+        };
         let mut next = self.board.clone();
         for key in remove {
             pin_file(&key)?;
-            next.items.remove(&key);
+            if let Some(old) = next.items.remove(&key) {
+                rows.push(describe(&old, "removed"));
+            }
         }
         let explicit: BTreeSet<_> = put.iter().map(|i| i.key.clone()).collect();
         for card in put.iter().filter(|i| i.pin.is_none()) {
@@ -471,6 +510,15 @@ impl Plan {
             {
                 return Err(invalid("Attach a pin to a part."));
             }
+            let old = self.board.items.get(&i.key);
+            if old != Some(&i) {
+                let verb = match old {
+                    None => "added",
+                    Some(old) if (old.x, old.y, &old.part) != (i.x, i.y, &i.part) => "moved",
+                    _ => "changed",
+                };
+                rows.push(describe(&i, verb));
+            }
             next.items.insert(i.key.clone(), i);
         }
         let ends: BTreeSet<_> = next
@@ -495,6 +543,6 @@ impl Plan {
         next.items.retain(|_,i|!matches!(i.pin.as_ref().map(|p|&p.body),Some(PinBody::Line{from,to,..}) if !ends.contains(from)||!ends.contains(to)||from==to));
         let mut writes = vec![];
         self.board.replacements(&self.root, &next, &mut writes)?;
-        files::commit(&writes)
+        self.record_changes(writes, rows)
     }
 }

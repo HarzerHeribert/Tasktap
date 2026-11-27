@@ -1,0 +1,18 @@
+/* “The 23 changes”, 22. The actor and the action share a baseline.
+   The tool gives its column to the name as the pane narrows. */
+.project-record .path-heading{display:flex;align-items:center;justify-content:space-between}
+.project-record .path-heading h1{margin:0}
+.project-record .plan-view-switch{padding:0;flex:none}
+.record-day{margin-top:var(--sp5)}
+.project-record .record-day h2{margin:0 0 var(--sp2)}
+.record-row{display:grid;width:100%;grid-template-columns:112px minmax(0,1fr) minmax(80px,190px) 40px;gap:var(--sp3);align-items:center;text-align:left;min-height:var(--ctl-l);padding:0 var(--sp1);border-top:1px solid var(--line);font:var(--f-text)}
+.record-row:last-child{border-bottom:1px solid var(--line)}
+.record-row:hover,.record-row:focus-visible{background:var(--hover)}
+.record-row span,.record-row time{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.record-who{display:flex;align-items:center;gap:var(--sp2);font:var(--f-label)}
+.record-who svg{flex:none}
+.record-tool,.record-row time{color:var(--fg2)}
+.record-row time{text-align:right;font:var(--f-num);font-variant-numeric:tabular-nums}
+.record-entry,.record-older{margin-top:var(--sp5)}
+@container(max-width:680px){.record-row{grid-template-columns:112px minmax(0,1fr) 40px}.record-tool{display:none}}
+@container(max-width:400px){.record-row{grid-template-columns:min(112px,38%) minmax(0,1fr);gap:var(--sp2)}.record-row time{display:none}}

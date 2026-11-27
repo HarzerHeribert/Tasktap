@@ -839,6 +839,14 @@ fn a_restart_mid_run_interrupts_the_thought_and_starts_nothing() {
         );
         assert_eq!(s.w.model.terminals[&terminal].state, left, "{prefix}");
         assert_eq!(s.w.model.session(session).state, SessionState::Ended);
+        let record = s.w.ok::<call::PlanRecord>(&tasktap_proto::ReadRecord {
+            project_id: Some(s.project),
+            before: None,
+            decisions: false,
+        });
+        assert_eq!(record.lines.len(), 1, "{prefix}");
+        assert_eq!(record.lines[0].place, format!("thought/{}", t.uuid()));
+        assert_ne!(record.lines[0].action, "started", "{prefix}");
         s.tick(10 * HOLD_MS);
         let m = &s.w.model;
         assert_eq!((m.sessions.len(), m.terminals.len()), (1, 1), "{prefix}");

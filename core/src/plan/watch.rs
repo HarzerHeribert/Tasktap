@@ -199,7 +199,10 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
             let root = root.clone();
             let data = data.clone();
             let result = tokio::task::spawn_blocking(move || {
-                locked_drafts(&root, Some(&data), |p| {
+                locked_drafts(&root, Some(&data), |mut p| {
+                    if let Err(e) = p.observe_record(&data) {
+                        eprintln!("Could not observe the project record: {}", e.message);
+                    }
                     if previous.is_some_and(|rev| rev != p.rev) {
                         p.sync_settings(&options.borrow())?;
                     }
@@ -233,9 +236,14 @@ fn answer(core: &mut Core, id: ProjectId, plan: Result<&Plan, Error>) {
         // answered by a snapshot which was already in progress at the time.
         if w.project != id
             || plan.as_ref().is_ok_and(|p| p.observed < w.requested)
-            || plan
-                .as_ref()
-                .is_ok_and(|p| w.args.since == Some(p.rev) && w.args.cursor.is_none())
+            || plan.as_ref().is_ok_and(|p| {
+                w.args.since == Some(p.rev)
+                    && w.args.cursor.is_none()
+                    && w.args
+                        .since_record
+                        .as_deref()
+                        .is_none_or(|v| v == p.record_version.as_deref().unwrap_or(""))
+            })
         {
             return true;
         }
@@ -434,6 +442,7 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
         return Err(conflict());
     }
     let mut page = PlanPage {
+        record_version: plan.record_version.clone(),
         project_id: id,
         rev: plan.rev,
         items: vec![],

@@ -18,6 +18,7 @@ pub const HELP: &str = "Usage:
   tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>
   tasktap project challenge finish
   tasktap project challenge finding <holds|fails> --says <observation>
+  tasktap project record [decisions]
   tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
   tasktap project pin <file or words> --at <part or pin> --says <sentence>
   tasktap project propose purpose --says <sentence>
@@ -43,6 +44,7 @@ A step needs a part or a preceding step. An element can be named by its heading 
 pub enum Command {
     Read,
     ReadAt(String),
+    Record(bool),
     Join {
         from: String,
         to: String,
@@ -163,6 +165,8 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 .ok_or_else(|| Fail(USAGE, "A note needs --at <element>.".into()))?,
             text: (*sentence).into(),
         },
+        ["record"] => Command::Record(false),
+        ["record", "decisions"] => Command::Record(true),
         ["read"] => flags.take("--at").map_or(Command::Read, Command::ReadAt),
         ["join", from, to, extra @ ..] => {
             let usage = || {
@@ -478,7 +482,7 @@ fn execute(command: Command) -> Result<(), Fail> {
                     },
                 )?;
             } else {
-                crate::registry::assign(&root, &root, code, &at).map_err(failure)?;
+                crate::registry::assign(&root, &root, code, &at, "external").map_err(failure)?;
             }
             println!("Mapped code to {at}.");
         }
@@ -506,6 +510,26 @@ fn execute(command: Command) -> Result<(), Fail> {
                 .map_err(failure)?
             };
             println!("Proposed {at} ({}).", id.uuid());
+        }
+        Command::Record(decisions) => {
+            let mut args = proto::ReadRecord {
+                project_id: None,
+                before: None,
+                decisions,
+            };
+            loop {
+                let page = match &mut client {
+                    Some(c) => rpc::<call::PlanRecord>(c, &args)?,
+                    None => plan::locked(&root, |p| p.record_page(&args)).map_err(failure)?,
+                };
+                for row in page.lines {
+                    println!("{}", serde_json::to_string(&row).unwrap());
+                }
+                args.before = page.next;
+                if args.before.is_none() {
+                    break;
+                }
+            }
         }
         Command::Read | Command::ReadAt(_) => {
             let runs = match &mut client {
@@ -611,8 +635,9 @@ fn execute(command: Command) -> Result<(), Fail> {
                     }
                 }
                 None => {
-                    let key = plan::locked(&root, |p| plan::pin(&p, at, question, answers))
-                        .map_err(failure)?;
+                    let key =
+                        plan::locked(&root, |p| plan::pin(&p, at, question, answers, "external"))
+                            .map_err(failure)?;
                     plan::wait_for_pin(&root, &key).map_err(|e| {
                         if e.code == proto::Code::Gone {
                             Fail(WITHDRAWN, e.message)

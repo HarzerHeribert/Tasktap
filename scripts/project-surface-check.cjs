@@ -246,6 +246,18 @@ async function main() {
       await page.keyboard.press('Escape');
     }
 
+    // Package 28. Follow the decision just written by this window through
+    // the real core, its file-backed record and the ordinary Project tab.
+    await button('Record').click();
+    await page.getByRole('tab', {name:'Record', exact:true}).waitFor();
+    await button('Decisions').click();
+    const taken = page.locator('.record-row').filter({hasText:'Decide from the page.'});
+    await taken.waitFor();
+    if (process.env.TASKTAP_FLAT_LOG) await require('./flat-check.cjs').checkpoint(page,'record-decisions');
+    await taken.press('Enter');
+    await page.locator('[data-element^="decided/"]').filter({hasText:'Decide from the page.'}).waitFor();
+    await page.keyboard.press('Escape');
+
     // Drag Project onto its terminal. An external file write must reach the
     // adjacent pane while the same xterm textarea still has the keyboard.
     const rect = await page.locator('.pane').first().boundingBox(), tab = await projectTab.boundingBox();

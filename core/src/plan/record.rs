@@ -1,0 +1,324 @@
+//! “Package 28. Record”. Each action owns one immutable JSON line. Independent
+//! branches can keep both histories when they merge. The edit and its receipt
+//! use the same checked replacements, including during package Keep recovery.
+mod observe;
+use super::*;
+use crate::calls::{self, Cx};
+
+pub(crate) fn actor(who: &ProposalAuthor) -> &str {
+    match who {
+        ProposalAuthor::Person => "you",
+        ProposalAuthor::Helper => "helper",
+        ProposalAuthor::Agent { agent } => agent,
+    }
+}
+
+pub(crate) fn line(who: &str, tool: &str, action: &str, thing: &str, place: &str) -> ProjectRecord {
+    let when = crate::effects::wall();
+    ProjectRecord {
+        id: format!("{:016}-{}", when.get(), ProposalId::mint().uuid()),
+        when,
+        who: who.into(),
+        tool: tool.into(),
+        action: action.into(),
+        thing: thing.into(),
+        place: place.into(),
+        decision: false,
+        replaces: None,
+        proposal: None,
+    }
+}
+
+fn tool(body: &ElementBody) -> &'static str {
+    match body {
+        ElementBody::Purpose => "Vision",
+        ElementBody::Part => "Part",
+        ElementBody::Step { .. } => "Flow",
+        ElementBody::State { .. } => "States",
+        ElementBody::Look { .. } => "Look",
+        ElementBody::Decision { .. } => "Decision",
+        ElementBody::Question { .. } => "Question",
+        ElementBody::Package { .. } => "Package",
+    }
+}
+
+impl Plan {
+    pub(super) fn edit_line(
+        &self,
+        who: &str,
+        edit: &PlanEdit,
+        verb: Option<&str>,
+    ) -> Result<ProjectRecord, Error> {
+        let (e, default) = match edit {
+            PlanEdit::Write { element, .. } => {
+                let exists = self.element(&element.key).is_ok();
+                (
+                    element,
+                    match &element.body {
+                        ElementBody::Decision { .. } => "decided",
+                        ElementBody::Question { .. } if !exists => "asked",
+                        ElementBody::Question { .. } if !element.text.is_empty() => "answered",
+                        _ if exists => "changed",
+                        _ => "added",
+                    },
+                )
+            }
+            PlanEdit::Remove { at } => (self.element(at)?, "removed"),
+            PlanEdit::Picture { picture, .. } => {
+                return Ok(line(
+                    who,
+                    "Picture",
+                    verb.unwrap_or("placed"),
+                    &picture.sentence,
+                    &format!("picture/{}", picture.file),
+                ));
+            }
+        };
+        let is_decision = matches!(e.body, ElementBody::Decision { .. });
+        let thing = if is_decision && !e.text.is_empty() {
+            &e.text
+        } else {
+            &e.name
+        };
+        let action =
+            if is_decision && matches!(edit, PlanEdit::Write { .. }) && verb == Some("took") {
+                "decided"
+            } else {
+                verb.unwrap_or(default)
+            };
+        let mut row = line(who, tool(&e.body), action, thing, &e.key);
+        row.decision = is_decision
+            && !matches!(edit, PlanEdit::Remove { .. })
+            && verb.is_none_or(|v| v == "took" || v == "kept" || v == "agreed to");
+        if row.decision {
+            row.replaces = self
+                .element(&e.key)
+                .ok()
+                .filter(|old| old.text != e.text)
+                .map(|old| old.text.clone());
+        }
+        Ok(row)
+    }
+
+    pub(super) fn proposal_line(
+        &self,
+        p: &PlanProposal,
+        who: &str,
+        verb: &str,
+    ) -> Result<ProjectRecord, Error> {
+        let mut row = match &p.edit {
+            // A proposal can outlive its target. Leaving it must still succeed.
+            PlanEdit::Remove { at } if self.element(at).is_err() => {
+                line(who, "Proposal", verb, at, at)
+            }
+            _ => self.edit_line(who, &p.edit, Some(verb))?,
+        };
+        row.proposal = Some(p.id);
+        Ok(row)
+    }
+
+    pub(crate) fn record_changes(
+        &self,
+        mut writes: Vec<files::Replacement>,
+        rows: Vec<ProjectRecord>,
+    ) -> Result<(), Error> {
+        self.add_record(&mut writes, rows)?;
+        files::commit(&writes)
+    }
+
+    pub(super) fn add_record(
+        &self,
+        writes: &mut Vec<files::Replacement>,
+        rows: Vec<ProjectRecord>,
+    ) -> Result<(), Error> {
+        if writes.iter().any(|w| w.before != w.after) {
+            // First-draft proposals live beside the core until taken. Their
+            // history follows the same route so opening a folder stays read-only.
+            let root = self
+                .draft_root
+                .as_deref()
+                .filter(|_| writes.iter().all(|w| !w.path.starts_with(&self.root)))
+                .unwrap_or(&self.root);
+            let mut rows = rows.into_iter();
+            if let Some(row) = rows.next() {
+                writes.push(observe::receipt(self, writes, row, root)?);
+            }
+            for row in rows {
+                writes.push(replacement(root, &row)?);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn promote_record(&self, writes: &mut Vec<files::Replacement>) -> Result<(), Error> {
+        if let Some(root) = self.draft_root.as_deref().filter(|_| self.docs.is_empty()) {
+            for name in files::listed(root, "record", "jsonl")? {
+                let path = files::path(root, &format!("{DIR}/{name}"))?;
+                let content = files::optional(&path)?.ok_or_else(conflict)?;
+                writes.push(files::Replacement {
+                    path: self.document(&name)?,
+                    before: None,
+                    after: Some(content.clone()),
+                });
+                writes.push(files::Replacement {
+                    path,
+                    before: Some(content),
+                    after: None,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn record_page(&self, args: &ReadRecord) -> Result<RecordPage, Error> {
+        let mut names = BTreeMap::new();
+        for root in std::iter::once(self.root.as_path())
+            .chain(self.draft_root.as_deref().filter(|_| self.docs.is_empty()))
+        {
+            for name in files::listed(root, "record", "jsonl")? {
+                names.insert(name, root);
+            }
+        }
+        let mut lines = Vec::new();
+        let mut size = 256;
+        for (name, root) in names.iter().rev() {
+            let id = name
+                .trim_start_matches("record/")
+                .trim_end_matches(".jsonl");
+            if args.before.as_deref().is_some_and(|cursor| id >= cursor) {
+                continue;
+            }
+            let raw = files::document(root, name)?.ok_or_else(conflict)?;
+            let row: ProjectRecord = serde_json::from_str(&raw).map_err(files::read_err)?;
+            if row.id != id {
+                return Err(files::read_err("Record ID differs from its file."));
+            }
+            if args.decisions && !row.decision {
+                continue;
+            }
+            size += json_len(&row) + 1;
+            if lines.len() == 100 || size > MAX_FRAME {
+                let next = lines
+                    .last()
+                    .map(|r: &ProjectRecord| r.id.clone())
+                    .ok_or_else(|| invalid("The record line is too large."))?;
+                return Ok(RecordPage {
+                    lines,
+                    next: Some(next),
+                });
+            }
+            lines.push(row);
+        }
+        Ok(RecordPage { lines, next: None })
+    }
+}
+
+pub(crate) fn replacement(root: &Path, row: &ProjectRecord) -> Result<files::Replacement, Error> {
+    let path = files::path(root, &format!("{DIR}/record/{}.jsonl", row.id))?;
+    let raw = format!(
+        "{}\n",
+        serde_json::to_string(row).map_err(files::write_err)?
+    );
+    Ok(files::Replacement {
+        path,
+        before: None,
+        after: Some(raw),
+    })
+}
+
+pub(crate) fn read(cx: &mut Cx, args: ReadRecord) -> Option<Control> {
+    let project = match project(cx, args.project_id) {
+        Ok(p) => p,
+        Err(e) => return Some(call::PlanRecord::reply(cx.id, Err(e))),
+    };
+    let data = cx.core.terminals.data().to_owned();
+    calls::off_thread::<call::PlanRecord, _>(
+        cx,
+        move || {
+            locked_drafts(Path::new(&project.folder), Some(&data), |p| {
+                p.record_page(&args)
+            })
+        },
+        |_, r| r,
+    )
+}
+
+/// The database owns the run, the folder owns its one portable line. Replaying
+/// an unacknowledged write after a crash leaves the same bytes at the same ID.
+pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
+    let result = crate::effects::read(core, |tx| tx.pending_runs());
+    let pending = match result {
+        Ok(rows) => rows,
+        Err(e) => {
+            eprintln!("{}", e.message);
+            return;
+        }
+    };
+    let data = core.terminals.data().to_owned();
+    for pending in pending {
+        let root = Path::new(&pending.folder);
+        let row = &pending.line;
+        let first = &pending.first;
+        if !root.is_dir() {
+            continue;
+        }
+        let result = super::with_lock(root, |root| {
+            // “The first project”: a generated draft can run before the person
+            // has taken anything. Its record follows the proposals into the folder.
+            let plan;
+            let root = if pending.generated {
+                plan = Plan::load_drafts(root, Some(&data))?;
+                plan.draft_root
+                    .as_deref()
+                    .filter(|_| plan.docs.is_empty())
+                    .unwrap_or(root)
+            } else {
+                root
+            };
+            let mut new = replacement(root, row)?;
+            new.before = files::optional(&new.path)?;
+            let mut writes = vec![new];
+            if first != &row.id {
+                let old = files::path(root, &format!("{DIR}/record/{first}.jsonl"))?;
+                writes.push(files::Replacement {
+                    before: files::optional(&old)?,
+                    path: old,
+                    after: None,
+                });
+            }
+            files::commit(&writes)
+        })
+        .and_then(|()| {
+            crate::effects::write(core, |tx| {
+                tx.wrote_run(first).map_err(crate::effects::stored)
+            })
+        });
+        if let Err(e) = result {
+            eprintln!("Could not save the project run: {}", e.message);
+        } else if pending.generated {
+            core.plans.signal(pending.project);
+        }
+    }
+}
+
+// Only the folder timestamp is needed by an open board. Reading history
+// itself is reserved for a person or an agent that actually opens Record.
+pub(super) fn version(root: &Path, draft: Option<&Path>) -> Result<Option<String>, Error> {
+    let mut parts = Vec::new();
+    for root in std::iter::once(root).chain(draft) {
+        let path = files::path(root, &format!("{DIR}/record"))?;
+        match fs::metadata(path) {
+            Ok(meta) => parts.push(
+                meta.modified()
+                    .map_err(files::read_err)?
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_nanos()
+                    .to_string(),
+            ),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+            Err(e) => return Err(files::read_err(e)),
+        }
+    }
+    Ok((!parts.is_empty()).then(|| parts.join("/")))
+}

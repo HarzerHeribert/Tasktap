@@ -7,6 +7,7 @@ tasktap project read [--at <part>]
 tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>
 tasktap project challenge finish
 tasktap project challenge finding <holds|fails> --says <observation>
+tasktap project record [decisions]
 tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
 tasktap project pin <file or words> --at <part or pin> --says <sentence>
 tasktap project propose purpose --says <sentence>
@@ -167,3 +168,9 @@ On an open board, a new agent pin lights Note or Picture, and `tasktap project j
 The person's shortcuts are V, N, P, I and C for Select, Note, Pen, Picture and Connection. Keys 1 through 6 choose Flow, States, Look, Decision, Package and Challenge. A plan tool pressed in a part writes to that part. Challenge opens the part’s reading. Press Challenge part to start the agent assigned in Settings › Agents. A point names its exact element key. The command takes the author and part from the running session. Only the assigned challenge or trial session can report.
 
 Finish records the reviewed entries, including a reading with no points. A later reading contains added, changed and removed entries. Reading an unchanged part starts no run. Answer, Set aside and Try it keep the person's answer, reason or trial finding in `.tasktap/project/challenges.json`. An assumption trial uses a disposable working copy. Tasktap removes the copy when the run ends.
+
+## Project record
+
+`tasktap project record` prints one JSON object per line, newest first. Each line contains the timestamp in Unix milliseconds, actor, tool, action, item name, stable place and decision flag. Use `tasktap project record decisions` for accepted decisions and their previous wording. To add one, use `tasktap project note --at "Tea picker" "Keep the last selection"`. The proposal appears in All. Take adds the decision to Decisions. A change to an existing decision keeps its key and records its previous text.
+
+The portable lines live in `.tasktap/project/record/`. A run has one line. Its return replaces its start. Before a project has an accepted plan, generated runs and draft proposals keep their lines with the first draft. Taking the draft moves those lines into the project. A worker reads the owning project's record, including from its own copy. The window groups timestamps by the reader's local day.

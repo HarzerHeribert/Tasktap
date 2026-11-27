@@ -11,7 +11,7 @@ const settings = sheetStates({})
 const sheets = sheetStates({})
   .filter((s) => !s.at)
   .map((s) => s.kind);
-const projectViews = ['board', 'list', 'part', 'challenge', 'project-details', 'package', 'package-edit', 'package-return', 'look', 'registry', 'picture', 'pad', 'draft', 'editor', 'vision', 'build'];
+const projectViews = ['record', 'board', 'list', 'part', 'challenge', 'project-details', 'package', 'package-edit', 'package-return', 'look', 'registry', 'picture', 'pad', 'draft', 'editor', 'vision', 'build'];
 const screens = [
   'home',
   'agent-menu',
@@ -212,6 +212,7 @@ function fixture(state, screen) {
       items.push(element('part/cue-' + i, 'Cue ' + i, 'Keep the stage cue visible.', {kind:'part'}));
   }
   let plan = { project_id: id, rev: 1, items, board: [], proposals: [], next: null };
+  if (!empty && ['board','list','vision','build','record'].includes(screen)) plan.record_version = '1';
   if ((empty && ['board','list','build','vision'].includes(screen)) || screen === 'draft') plan.items = [];
   const vision = [
     element('vision/for-whom','For whom',longest
@@ -275,6 +276,20 @@ function fixture(state, screen) {
     if(name==='challenge.read') {
       if(failing && screen==='challenge') throw Error('The challenge reading could not be opened.');
       return {running:null,trial:null,reviewer:plan.challenges?.length?'codex':null,reviewed:plan.challenges?.[0]?.id ?? null,changed:!plan.challenges?.length};
+    }
+    if (name === 'plan.record') {
+      if (failing) throw Error('The project record could not be read.');
+      const lines = [
+        ['claude','returned','Build the rehearsal timer','Package','package/timer',false,0],
+        ['you','decided','Keep the tempo between cues','Decision','decided/tempo',true,600000],
+        ['codex','drew','the rehearsal sequence','Flow','part/timer',false,3600000],
+        ['you','changed','Cue sheet','Part','part/list',false,86400000],
+        ['claude','added','the first rehearsal cue','Note','part/timer',false,90000000],
+      ].slice(0,empty ? 0 : one ? 1 : 5).map(([who,action,name,tool,place,decision,ago],i) => ({
+        id:'record-'+i, when:now-ago, who, action, thing:longest ? long : name, tool,place,decision,
+        replaces:decision ? 'Reset each cue' : null,proposal:null,
+      }));
+      return {lines:lines.filter(line => !args.decisions || line.decision),next:null};
     }
     if (name === 'plan.stages') {
       if (failing && screen === 'list') throw Error('The part stages could not be read.');

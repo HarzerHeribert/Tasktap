@@ -96,6 +96,7 @@ fn setup_with_patience(seconds: u64) -> (Scene, PathBuf) {
     let rev = scene
         .w
         .ok::<call::PlanRead>(&ReadPlan {
+            since_record: None,
             project_id: Some(scene.project),
             since: None,
             cursor: None,
@@ -486,6 +487,7 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
         String::from_utf8_lossy(&note.stderr)
     );
     let page = s.w.ok::<call::PlanRead>(&ReadPlan {
+        since_record: None,
         project_id: Some(s.project),
         since: None,
         cursor: None,
@@ -713,6 +715,23 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
         }
     );
     let build = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
+    let history = ReadRecord {
+        project_id: Some(s.project),
+        before: None,
+        decisions: false,
+    };
+    let start = s.w.ok::<call::PlanRecord>(&history);
+    assert_eq!(
+        start
+            .lines
+            .iter()
+            .filter(|l| l.tool == "Package"
+                && l.action == "started"
+                && l.place == "package/face"
+                && l.who == "fixture")
+            .count(),
+        1
+    );
     let active = s.w.ok::<call::PlanStages>(&req);
     assert_eq!(active.current, ProjectStage::Build);
     assert_eq!(active.building_packages, 1);
@@ -722,6 +741,14 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
     // A kept package from another machine carries the comparison in the file.
     // A returned departure still brings its own part back to Plan.
     let (_copy, _) = return_worker(&mut s, build, "Build Clock face", Some("dial.rs"));
+    let history = s.w.ok::<call::PlanRecord>(&history);
+    let runs: Vec<_> = history
+        .lines
+        .iter()
+        .filter(|l| l.who == "fixture" && l.place == "package/face")
+        .collect();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].action, "returned");
     let returned = s.w.ok::<call::PlanStages>(&req);
     assert_eq!(returned.returned_packages, 1);
     assert_eq!(returned.current, ProjectStage::Plan);

@@ -1,0 +1,318 @@
+//! “Plan and page” also allows an editor or a checkout to change the files.
+//! Remember the last state on this device. A tool receipt carries fingerprints
+//! for exactly the fields it wrote, so a neighbouring editor save in the same
+//! Markdown file survives a coalesced filesystem notification.
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+struct Item {
+    hash: String,
+    tool: String,
+    name: String,
+    place: String,
+}
+type Items = BTreeMap<String, Item>;
+type Marks = BTreeMap<String, Option<String>>;
+
+#[derive(Serialize, Deserialize)]
+struct Receipt {
+    #[serde(flatten)]
+    row: ProjectRecord,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    changes: Marks,
+}
+
+fn collect(file: &str, raw: &str) -> Result<Items, Error> {
+    let mut items = Items::new();
+    let mut add = |id: &str, tool: &str, name: &str, place: &str, content: &str| {
+        items.insert(
+            format!("{file}#{id}"),
+            Item {
+                hash: agreement::digest(content.as_bytes()),
+                tool: tool.into(),
+                name: name.into(),
+                place: place.into(),
+            },
+        );
+    };
+    if file.ends_with(".md") {
+        for block in Doc::parse(file.into(), raw)?.blocks {
+            let e = block.element;
+            let name = if matches!(e.body, ElementBody::Decision { .. }) {
+                &e.text
+            } else {
+                &e.name
+            };
+            add(&e.key, tool(&e.body), name, &e.key, block.raw.trim_end());
+        }
+    } else if file.starts_with("proposals/") {
+        let p: PlanProposal = serde_json::from_str(raw).map_err(files::read_err)?;
+        let (tool, name) = match &p.edit {
+            PlanEdit::Write { element, .. } => (tool(&element.body), element.name.as_str()),
+            PlanEdit::Picture { picture, .. } => ("Picture", picture.sentence.as_str()),
+            PlanEdit::Remove { at } => ("Proposal", at.as_str()),
+        };
+        add(
+            "",
+            tool,
+            name,
+            &p.id.uuid().to_string(),
+            &serde_json::to_string(&p).unwrap(),
+        );
+    } else if file == "board/places.jsonl" {
+        for row in raw.lines() {
+            let place: serde_json::Value = serde_json::from_str(row).map_err(files::read_err)?;
+            if let Some(key) = place["key"].as_str() {
+                add(key, "Select", key, key, &place.to_string());
+            }
+        }
+    } else if let Some(leaf) = file
+        .strip_prefix("board/pins/")
+        .and_then(|s| s.strip_suffix(".json"))
+    {
+        let p: BoardPin = serde_json::from_str(raw).map_err(files::read_err)?;
+        let tool = match p.body {
+            PinBody::Note { .. } => "Note",
+            PinBody::Picture { .. } => "Picture",
+            PinBody::Drawing { .. } => "Pen",
+            PinBody::Line { .. } => "Connection",
+        };
+        add(
+            "",
+            tool,
+            &p.says,
+            &format!("pin/{leaf}"),
+            &serde_json::to_string(&p).unwrap(),
+        );
+    } else if file == "agreements.json" {
+        let seals: BTreeMap<String, String> = serde_json::from_str(raw).map_err(files::read_err)?;
+        for (key, hash) in seals {
+            add(&key, "Agreement", &key, &key, &hash);
+        }
+    } else if file == "code.json" {
+        let value: serde_json::Value = serde_json::from_str(raw).map_err(files::read_err)?;
+        for b in value["bindings"].as_array().into_iter().flatten() {
+            let code = &b["code"];
+            add(
+                &code.to_string(),
+                "Registry",
+                code["path"].as_str().unwrap_or("code"),
+                b["at"].as_str().unwrap_or("registry"),
+                &b.to_string(),
+            );
+        }
+    } else if file == "scratch/pad.json" {
+        let pad: ScratchPad = serde_json::from_str(raw).map_err(files::read_err)?;
+        add(
+            "",
+            "Pen",
+            if pad.caption.is_empty() {
+                "the drawing"
+            } else {
+                &pad.caption
+            },
+            "pad",
+            &serde_json::to_string(&pad).unwrap(),
+        );
+    }
+    Ok(items)
+}
+
+pub(super) fn receipt(
+    plan: &Plan,
+    writes: &[files::Replacement],
+    row: ProjectRecord,
+    root: &Path,
+) -> Result<files::Replacement, Error> {
+    let mut changes = Marks::new();
+    // Fold the staged removals before the project writes. A promoted proposal
+    // has the same semantic key in both locations.
+    let changed = || writes.iter().filter(|w| w.before != w.after);
+    for w in changed()
+        .filter(|w| !w.path.starts_with(&plan.root))
+        .chain(changed().filter(|w| w.path.starts_with(&plan.root)))
+    {
+        let file = [Some(plan.root.as_path()), plan.draft_root.as_deref()]
+            .into_iter()
+            .flatten()
+            .find_map(|base| w.path.strip_prefix(base.join(DIR)).ok());
+        let Some(file) = file.and_then(Path::to_str) else {
+            continue;
+        };
+        let file = file.replace(std::path::MAIN_SEPARATOR, "/");
+        let parse = |s: &Option<String>| {
+            s.as_deref()
+                .map(|v| collect(&file, v))
+                .transpose()
+                .map(Option::unwrap_or_default)
+        };
+        let before = parse(&w.before)?;
+        let after = parse(&w.after)?;
+        for key in before.keys().chain(after.keys()) {
+            if before.get(key) != after.get(key) {
+                changes.insert(key.clone(), after.get(key).map(|i| i.hash.clone()));
+            }
+        }
+    }
+    marked(root, row, changes)
+}
+
+fn marked(root: &Path, row: ProjectRecord, changes: Marks) -> Result<files::Replacement, Error> {
+    let mut write = replacement(root, &row)?;
+    write.after = Some(format!(
+        "{}\n",
+        serde_json::to_string(&Receipt { row, changes }).map_err(files::write_err)?
+    ));
+    Ok(write)
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+struct Observed {
+    items: Items,
+    records: BTreeSet<String>,
+}
+impl Plan {
+    fn observed_files(&self) -> Result<Items, Error> {
+        let mut items = Items::new();
+        for doc in &self.docs {
+            items.extend(collect(&doc.file, &doc.raw())?);
+        }
+        for p in &self.proposals {
+            items.extend(collect(
+                &proposal_file(p.id),
+                &serde_json::to_string(p).unwrap(),
+            )?);
+        }
+        items.extend(collect(
+            "agreements.json",
+            &serde_json::to_string(&self.seals).unwrap(),
+        )?);
+        if let Some(raw) = &self.board.places {
+            items.extend(collect("board/places.jsonl", raw)?);
+        }
+        for (key, raw) in &self.board.pins {
+            items.extend(collect(&board::pin_file(key)?, raw)?);
+        }
+        for file in ["scratch/pad.json", "code.json"] {
+            if let Some(raw) = files::document(&self.root, file)? {
+                items.extend(collect(file, &raw)?);
+            }
+        }
+        for block in self.blocks() {
+            let element = &block.element;
+            let mut asset = |file: &str, tool: &str, name: &str, place: String| {
+                items.insert(
+                    format!("asset#{}#{file}", element.key),
+                    Item {
+                        hash: self
+                            .assets
+                            .get(file)
+                            .and_then(Clone::clone)
+                            .unwrap_or_default(),
+                        tool: tool.into(),
+                        name: name.into(),
+                        place,
+                    },
+                );
+            };
+            for picture in &element.pictures {
+                asset(
+                    &picture.file,
+                    "Picture",
+                    &picture.sentence,
+                    format!("picture/{}", picture.file),
+                );
+            }
+            if let ElementBody::Look {
+                tokens: Some(file), ..
+            } = &element.body
+            {
+                asset(file, "Look", &element.name, element.key.clone());
+            }
+        }
+        Ok(items)
+    }
+
+    pub(in crate::plan) fn observe_record(&mut self, data: &Path) -> Result<(), Error> {
+        let draft = self.draft_root.as_deref().filter(|_| self.docs.is_empty());
+        let mut names = BTreeMap::new();
+        for root in std::iter::once(self.root.as_path()).chain(draft) {
+            for name in files::listed(root, "record", "jsonl")? {
+                names.insert(name, root);
+            }
+        }
+        let mut next = Observed {
+            items: self.observed_files()?,
+            records: names.keys().cloned().collect(),
+        };
+        // An existing plan is the baseline on first opening each branch.
+        let mut identity = self.root.as_os_str().as_encoded_bytes().to_vec();
+        let git = crate::isolate::record(&self.root).unwrap_or_else(|| self.root.join(".git"));
+        if let Ok(head) = fs::read(git.join("HEAD")) {
+            identity.extend(head);
+        }
+        let cache = data
+            .join("record-observations")
+            .join(agreement::digest(&identity));
+        let last: Option<Observed> = files::optional(&cache)?
+            .map(|s| serde_json::from_str(&s))
+            .transpose()
+            .map_err(files::read_err)?;
+        if last.as_ref() == Some(&next) {
+            return Ok(());
+        }
+        let mut writes = vec![];
+        if let Some(last) = &last {
+            let mut known = Marks::new();
+            for name in next.records.difference(&last.records) {
+                let raw = files::document(names[name], name)?.ok_or_else(conflict)?;
+                let r: Receipt = serde_json::from_str(&raw).map_err(files::read_err)?;
+                known.extend(r.changes);
+            }
+            let keys: BTreeSet<_> = next.items.keys().chain(last.items.keys()).collect();
+            for key in keys {
+                let old = last.items.get(key);
+                let new = next.items.get(key);
+                if old == new
+                    || known
+                        .get(key)
+                        .is_some_and(|hash| hash.as_ref() == new.map(|i| &i.hash))
+                {
+                    continue;
+                }
+                // Adding or removing a picture reference is already part of
+                // its element's edit. Only a change to the bytes is separate.
+                if key.starts_with("asset#") && (old.is_none() || new.is_none()) {
+                    continue;
+                }
+                let item = new.or(old).unwrap();
+                let verb = match (old, new) {
+                    (None, _) => "added",
+                    (_, None) => "removed",
+                    _ => "changed",
+                };
+                let mut row = line("outside", &item.tool, verb, &item.name, &item.place);
+                row.decision =
+                    new.is_some() && item.tool == "Decision" && !key.starts_with("proposals/");
+                if row.decision {
+                    row.replaces = old.filter(|i| i.name != item.name).map(|i| i.name.clone());
+                }
+                next.records.insert(format!("record/{}.jsonl", row.id));
+                // Another core watching this checkout can recognize this save too.
+                let mark = Marks::from([(key.clone(), new.map(|item| item.hash.clone()))]);
+                writes.push(marked(&self.root, row, mark)?);
+            }
+        }
+        // Keep the cache in the same rollback group as newly observed edits.
+        writes.push(files::Replacement {
+            before: files::optional(&cache)?,
+            path: cache,
+            after: Some(serde_json::to_string(&next).map_err(files::write_err)?),
+        });
+        files::commit(&writes)?;
+        self.record_version = version(&self.root, draft)?;
+        Ok(())
+    }
+}

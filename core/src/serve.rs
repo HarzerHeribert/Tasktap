@@ -237,6 +237,7 @@ async fn serve(opts: Options) -> io::Result<()> {
         })
     });
     crate::plan::challenge::clean_previous(core.borrow().terminals.data());
+    crate::plan::record::flush_runs(&mut core.borrow_mut());
     crate::plan::watch::start(&mut core.borrow_mut());
     crate::questions::start(&mut core.borrow_mut()).map_err(io::Error::other)?;
     crate::chatgpt::start(&mut core.borrow_mut()).map_err(io::Error::other)?;

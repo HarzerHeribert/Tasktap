@@ -256,7 +256,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   const proposed = reader?.page?.proposals.find(p => p.edit.kind === 'write' && p.edit.element.key === reader.review);
   const proposedName = proposed?.edit.kind === 'write' && proposed.edit.element.body.kind === 'part' ? proposed.edit.element.name : undefined;
   const partName = partKey ? reader?.page?.items.find(i => i.element.key === partKey)?.element.name : item?.body.kind === 'part' ? item.name : proposedName;
-  const name = partName ?? shows?.title ?? label(id);
+  const name = reader?.review === 'record' ? 'Record' : partName ?? shows?.title ?? label(id);
   return (
     <div class={`tabw${active ? ' on' : ''}${plan ? ' plan-tab' : c.s === 'shell' && !shows ? ' shl' : ''}`}>
       <button type="button" role="tab" class="tab" aria-label={plan ? name : undefined} data-id={id} aria-selected={active} tabIndex={active ? 0 : -1}

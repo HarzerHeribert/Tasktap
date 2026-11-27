@@ -114,6 +114,7 @@ table! {
     ChallengeRead "challenge.read" Device (ChallengePart) -> ChallengeView;
     ChallengeAct "challenge.act" Device (ActOnChallenge) -> Empty;
     ChallengeReport "challenge.report" Session (crate::ChallengeReport) -> Empty;
+    PlanRecord "plan.record" Either (ReadRecord) -> RecordPage;
     PlanStages "plan.stages" Either (ReadStages) -> StageFacts;
     PlanRead "plan.read" Either (ReadPlan) -> PlanPage;
     BoardEdit "plan.board_edit" Device (EditBoard) -> Revision;

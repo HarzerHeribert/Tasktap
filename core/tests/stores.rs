@@ -284,13 +284,15 @@ fn answer(w: &mut Watch, screen: &mut Screen, id: QuestionId, response: Response
 }
 
 #[test]
-fn nothing_of_the_persons_home_changes_outside_the_cores_data_folder() {
+fn only_the_project_record_and_core_data_change_in_the_persons_home() {
     let root = Folder::new("st");
     let home = root.0.join("h");
     let data = home.join("data");
     std::fs::create_dir_all(&data).unwrap();
     populate(&home);
     stand_ins(&home);
+    let record = Path::new("projects/shop/.tasktap/project/record");
+    std::fs::create_dir_all(home.join(record)).unwrap();
     let before = snapshot(&home, &data);
     assert!(before.len() > 20, "the home is populated: {}", before.len());
 
@@ -423,12 +425,26 @@ fn nothing_of_the_persons_home_changes_outside_the_cores_data_folder() {
     drop(w);
     core.stop();
 
-    // The core kept what it did in its own folder, and only there.
+    // Package 28 keeps one portable receipt for each of the three project runs.
     assert!(data.join("core.db").is_file());
     let after = snapshot(&home, &data);
+    let mut agents = Vec::new();
+    for entry in std::fs::read_dir(home.join(record)).unwrap() {
+        let path = entry.unwrap().path();
+        assert_eq!(path.extension().unwrap(), "jsonl");
+        let raw = std::fs::read_to_string(path).unwrap();
+        assert_eq!(raw.lines().count(), 1);
+        let line: tasktap_proto::ProjectRecord = serde_json::from_str(&raw).unwrap();
+        agents.push(line.who);
+    }
+    agents.sort();
+    assert_eq!(agents, ["claude", "codex", "fixture"]);
     let mut changed = Vec::new();
     let paths: BTreeSet<&PathBuf> = before.keys().chain(after.keys()).collect();
     for path in paths {
+        if path.starts_with(record) {
+            continue;
+        }
         let (was, is) = (before.get(path), after.get(path));
         if was != is {
             let (was, is) = (Entry::says(was), Entry::says(is));

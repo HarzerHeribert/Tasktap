@@ -157,6 +157,9 @@ fn handler(name: Name) -> Option<Handler> {
         Name::ChallengeReport => {
             |cx, args| now::<call::ChallengeReport>(cx, args, crate::plan::challenge::report)
         }
+        Name::PlanRecord => {
+            |cx, args| later::<call::PlanRecord>(cx, args, crate::plan::record::read)
+        }
         Name::PlanStages => |cx, args| now::<call::PlanStages>(cx, args, crate::plan::stages::read),
         Name::PlanRead => |cx, args| later::<call::PlanRead>(cx, args, crate::plan::read),
         Name::PlanChange => |cx, args| later::<call::PlanChange>(cx, args, crate::plan::change),

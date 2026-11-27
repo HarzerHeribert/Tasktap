@@ -37,7 +37,7 @@ pub const HELP: &str = "Usage:
   tasktap project map <path> [--symbol <name>] --at <element>
   tasktap project propose change <element> --says <sentence>
 
-Create the mock in your project or worker folder. show copies it into the plan and prints the placed file for wait. Keep that copy after agreement.
+Create the picture in your project or worker folder. The show command copies the picture into the plan. Pass the printed picture path to wait. Keep the placed picture after agreement.
 A step needs a part or a preceding step. An element can be named by its heading or its key.";
 
 #[derive(Debug, PartialEq, Eq)]

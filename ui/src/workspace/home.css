@@ -1,5 +1,5 @@
 /* “Home”, board 6. The overview scrolls above the Composer, including when its
-   project picker opens. Cards wrap before a project name or count gets squeezed. */
+   project picker opens. Project names shorten while attention keys remain visible. */
 .dashboard .hx{--home-w:820px;display:flex;flex-direction:column;height:100%;padding-block:0;min-height:0}
 .dashboard .cols{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable both-edges;padding:0 var(--sp1) var(--sp4)}
 .dashboard .hsec{margin-top:var(--sp5)}
@@ -13,64 +13,39 @@
 .first-home .col>:first-child{margin-top:var(--sp5)}
 .first-home .hsec[aria-label=Projects] h3{grid-template-columns:0 auto 1fr}
 .dashboard .capture.raised{flex:none;width:min(100%,640px);margin:var(--sp2) auto var(--sp4)}
-.dashboard .home-projects,.dashboard .home-numbers{display:grid;gap:var(--sp3);margin-top:var(--sp2);grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
-.dashboard .home-numbers{grid-template-columns:repeat(auto-fit,minmax(min(100%,144px),1fr))}
-.home-project,.home-numbers>:is(div,button){min-width:0;min-height:72px;padding:var(--sp3) var(--sp4);border-radius:var(--r2);background:var(--fill);box-shadow:inset 0 1px var(--line2),inset 0 0 0 1px var(--line);text-align:left;color:var(--fg)}
-.home-project{display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp2);min-height:76px}
-.home-project:hover,.home-need:hover{background:var(--fill-hover)}
-.home-project>b,.home-need>b{font:var(--f-title)}
-.home-project>span{display:flex;flex-wrap:wrap;gap:var(--sp2);font:var(--f-num);color:var(--fg3);overflow-wrap:anywhere}
-.home-project em{font-style:normal;color:var(--asks)}
-.home-numbers>:is(div,button){display:grid;align-content:space-between;gap:var(--sp1)}
-.home-numbers span,.home-usage{font:var(--f-small);color:var(--fg2)}
-.home-numbers strong{font:var(--f-thought);letter-spacing:var(--ls-thought)}
-.home-need{display:flex;align-items:center;gap:var(--sp2);width:100%;min-height:38px;padding:var(--sp1) var(--sp2);border-bottom:1px solid var(--line);text-align:left;font:var(--f-label)}
-.home-need span,.home-project b{overflow-wrap:anywhere}
-.home-need em{margin-left:auto;flex:none;font:var(--f-small);color:var(--fg2)}
-.home-usage>div{display:flex;gap:var(--sp2);flex-wrap:wrap;align-items:baseline;border-bottom:1px solid var(--line);padding:var(--sp2)}
-.home-usage strong{margin-left:auto;color:var(--fg);font:var(--f-num)}
-.home-usage time{font:var(--f-num);color:var(--fg3)}
-.dashboard .later .hr-a{display:flex;visibility:visible}
-@media(max-height:480px){.dashboard .hx{height:auto;min-height:100%}.dashboard .cols{overflow:visible}}
+/* “The 23 changes”, 5–7. Corresponding facts share columns across folders.
+   The whole line takes the press, including the quiet key at its end. */
+.dashboard .home-projects,.dashboard .home-usage{display:grid;margin-top:var(--sp2);border-bottom:1px solid var(--line)}
+.home-project,.home-usage>div,.home-need{display:grid;align-items:center;gap:var(--sp3);width:100%;min-width:0;min-height:var(--ctl-l);padding:0 var(--sp2);border-top:1px solid var(--line);text-align:left;font:var(--f-text);color:var(--fg2);font-variant-numeric:tabular-nums}
+.home-project{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(8ch,auto) 10ch}
+.home-project>b,.home-need>b,.usage-agent{font:var(--f-label);color:var(--fg)}
+.home-project>*,.home-need>b,.need-title,.home-usage>div>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.home-project:hover,.home-need:hover{background:var(--hover)}
+.home-project{position:relative}
+.home-project .project-attention{position:static;color:var(--asks);text-align:right}
+.home-project .project-working,.usage-agent{display:flex;align-items:center;gap:var(--sp1)}
+.home-project .project-working{justify-content:end}
+.home-need{grid-template-columns:auto minmax(0,1fr) minmax(0,2.4fr) auto}
+.home-need .need-key{display:inline-flex;align-items:center;color:var(--fg);min-height:var(--ctl-h)}
+.home-usage>div{grid-template-columns:minmax(0,1fr) minmax(8ch,.65fr) minmax(0,1.2fr) minmax(0,1fr)}
+.home-usage strong{text-align:right;font:var(--f-label);font-variant-numeric:tabular-nums;color:var(--fg)}
+.home-usage time{text-align:right;font:var(--f-num)}
+.dashboard .hsec{margin-top:var(--sp5)}
 .dashboard .needs h3{grid-template-columns:var(--lead) auto 1fr auto}
-.dashboard .earlier-link{grid-column:4;grid-row:1}
-.dashboard .needs .hrs{display:block}
-.dashboard .home-numbers{align-items:start}
-.home-need .need-title{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.home-numbers .home-usage{display:flex;flex-direction:column;gap:var(--sp1)}
-.home-usage>div{padding:var(--sp1) 0;column-gap:var(--sp1);row-gap:0}
-.home-usage>div:last-child{border:0}
-.home-usage b{font:var(--f-label);color:var(--fg)}
-.home-usage strong{font:var(--f-num);letter-spacing:normal}
-
-/* “Home”, board 06. The needs lead. A number reads with its subject, and
-   the quieter project and usage rows leave room for the saved thoughts. */
-.dashboard .home-project,.dashboard .home-numbers>:is(div,button){box-shadow:none;border-radius:var(--r1);min-height:56px;padding:var(--sp2) var(--sp3)}
-/* Board 06 keeps each total with its label. A provider with several usage
-   readings can grow independently of the neighbouring totals. */
-.dashboard .home-numbers{align-items:start;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:var(--sp2)}
-.dashboard .home-numbers>:is(div,button){min-height:0;align-content:start}
-.dashboard .home-numbers button:not(:disabled):hover{background:var(--hover)}
-.dashboard .home-projects{gap:var(--sp2)}
-.dashboard .home-numbers .home-usage{min-height:0}
-.dashboard .home-numbers strong{font:var(--f-question);letter-spacing:var(--ls-question)}
-.dashboard .home-usage strong{font:var(--f-num);letter-spacing:normal}
-.dashboard .home-numbers button:disabled{color:var(--fg);opacity:1}
-.dashboard .hsec{margin-top:var(--sp4)}
-.dashboard .home-project span span:empty{display:none}
-.dashboard .capture .key[data-empty]{display:none}
-.dashboard .home-numbers>:is(div,button){align-content:start;gap:var(--sp1)}
-
-@media(min-width:960px){
-  .dashboard .capture.raised .cap:has(.cap-to){grid-template-columns:minmax(110px,1fr) auto;padding:var(--sp2);border-radius:var(--r3)}
-  .dashboard .capture.raised .cap:has(.cap-to) textarea{grid-column:1;padding:var(--sp2);font:var(--f-label);letter-spacing:normal}
-  .dashboard .capture.raised .cap:has(.cap-to) .cap-row{grid-row:1;grid-column:2}
+.dashboard .earlier-link{justify-self:end}
+.dashboard .needs .hrs{display:block;border-bottom:1px solid var(--line)}
+.dashboard .later .hr-a{display:flex;visibility:visible}
+@container(max-width:620px){
+  .home-project{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto}
+  .project-working,.home-project .project-working,.home-usage time{display:none}
+  .home-usage>div{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
 }
+@container(max-width:400px){
+  .home-project,.home-need,.home-usage>div{gap:var(--sp2);padding-inline:var(--sp1)}
+  .home-project{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+}
+@media(max-height:480px){.dashboard .hx{height:auto;min-height:100%}.dashboard .cols{overflow:visible}}
 
 .later-title{max-width:76ch;border:0;background:transparent;text-align:left;color:var(--fg);font:inherit;cursor:pointer}
-
-/* Craft rule 1 keeps the action and the name on the same row. */
-.home-need>b{max-width:32%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
 .empty-home{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp4)}
 .empty-home h1{margin:0;font:var(--f-title)}

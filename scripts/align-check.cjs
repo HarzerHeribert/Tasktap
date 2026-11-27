@@ -61,7 +61,7 @@ function audit([LISTS, KEY]) {
   // An icon and its label, a key cap and its word, a wave and what it says: each pair on one centred line.
   // (A sheet's foot may wrap where it has no room for one line: its answer then stands a whole line under the rest.)
   for (const [within, a, b, wraps] of [
-    ['.mic', '.i', 'kbd'], ['.cap-agent', '.ring-o', '.nm'], ['.cap-ask', '.q-asks > .st', '.q-asks'], ['.way-h', ':scope > .i, :scope > .st', ':scope > b'], ['.way-h', '.act kbd', '.act span'],
+    ['.mic', '.i', 'kbd'], ['.cap-agent[data-agent]', '.amark', '.nm'], ['.cap-ask', '.q-asks > .st', '.q-asks'], ['.way-h', ':scope > .i, :scope > .st', ':scope > b'], ['.way-h', '.act kbd', '.act span'],
     ['.way-h', ':scope > b', ':scope > .btn span'], ['.cap-row.hear', '.lvl, .st', 'b'], ['.cap-row.hear', 'b', '.act span'], ['.ans', '.i', 'span'], ['.disc', '.i', 'span'],
     ['.cap-said', ':scope > span', '.btn'], ['.reply', '.lvl', 'input'], ['.line.rank', '.amark', '.t'], ['.line.rank', '.n', '.t'], ['.line.rank', '.t', '.switch'],
     ['.sh-f .act', 'kbd', 'span'], ['.sh-f .key', '.i', 'span'], ['.sh-f', '.act span', '.key span', true], ['.newt', 'span', 'kbd'], ['.set', 'kbd.keycap', '.t'],
@@ -405,6 +405,7 @@ async function main() {
       for (const [width, height] of [[1180, 900], [1800, 900], [1480, 900], [720, 900], [1180, 420]].filter(([w, h]) => (!kind || (w !== 1480 && h !== 420)) && (opts !== TWO || (h === 900 && (w === 1180 || w === 720))))) {
         const page = await open(browser, { label: 'workspace', records: kind ? flow(scene(state), kind, opts) : scene(state), url: server.url, dpr: 1, viewport: { width, height } });
         if (act) {
+          if (String(act).includes('.hq.open')) await page.locator('.home-need').filter({hasText: 'Answer'}).first().click();
           const needsComposer = /#capture-input|\.cap-agent|#dest-chip|typeIn\(/.test(String(act));
           if (needsComposer && !await page.locator('#capture-input').count()) {
             await page.evaluate(() => window.__ws.command('new-task'));

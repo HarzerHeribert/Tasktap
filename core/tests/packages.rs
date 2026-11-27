@@ -627,11 +627,13 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
     };
     let before = s.w.ok::<call::PlanStages>(&req);
     assert_eq!(before.current, ProjectStage::Plan);
+    assert!(before.parts["part/clock"].changed.is_some());
     assert_eq!(
         before.parts["part/clock"],
         PartStage {
             sketched: true,
             agreed: true,
+            changed: before.parts["part/clock"].changed,
             ..Default::default()
         }
     );

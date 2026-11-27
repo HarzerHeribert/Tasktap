@@ -146,7 +146,7 @@ function ResultContents({thought}: {thought:Thought}) {
   useEffect(()=> project && run ? planFor(project).listen() : undefined,[project,run?.package]);
   const select=(value:boolean)=>{reportViews.set(thought.id,value);redraw();};
   return <section class="result-pane" role="tabpanel" aria-label="Result">
-    <header><h1>{title(thought)}</h1>
+    <header><h1 title={thought.text}>{title(thought)}</h1>
       {run?.result && <div class="seg" aria-label="Result view"><button aria-pressed={report} onClick={()=>select(true)}>Result</button><button aria-pressed={!report} onClick={()=>select(false)}>Changes</button></div>}
       {thought.workdir && <Diffstat w={thought.workdir}/>}</header>
     {report && run?.result && project ? <ResultDetail run={run} project={project} line={line}/> : thought.workdir ? <ChangeReview t={thought}/> :
@@ -255,7 +255,7 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
     case 'capture':
       return (
         <Frame bare title="New task">
-          <Capture draw={openPad} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => open({ kind: 'settings', at: 'voice' })} />
+          <Capture visibleProject={ui.view} draw={openPad} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => open({ kind: 'settings', at: 'voice' })} />
         </Frame>
       );
     case 'settings':

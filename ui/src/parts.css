@@ -212,20 +212,10 @@ kbd .i{width:12px;height:12px}
    lays out (any fraction of a pixel would put an ellipsis on it) until Auto is gone. The place keeps a factor of one:
    flex hands out only that fraction of the shrink while factors sum to less. */
 .cap-to span{min-width:0;overflow:hidden;text-overflow:ellipsis;flex-shrink:1000000}
-/* In the Composer's foot nothing wraps: the microphone keeps its key hint whole on its line, or drops it once the chip's
-   "Auto" is gone (capture.tsx marks the foot `data-short`). */
+/* Foundry changes 13–14. Short rows keep the microphone and destination
+   chevron whole. The agent menu owns its shortcut. */
 .cap-row>.mic{flex:none;flex-wrap:nowrap}
 .cap-to .i{flex:none}
-.cap-row[data-short]>:is(.mic,.cap-agent)>kbd,.cap-row[data-short]>.cap-agent>.fix{display:none}
-/* Where the foot has no room for the place on the key, the key says only what Return does (the review's N5). */
-.cap-row[data-tight]>.key .k-in{display:none}
-/* The agent control's key, after its chevron, as the microphone's is after it. */
-.cap-agent>kbd{margin-left:var(--optical-inset)}
-.cap-row[data-bare] #dest-chip>span{display:none}
-/* The names are cut last, the place's and the agent's alike: the agent's only once the key hint is gone. */
-.cap-row[data-short]{gap:var(--sp1)}
-.cap-row[data-short]>.cap-agent{flex-shrink:1;min-width:var(--ctl-h);padding-inline:0;overflow:hidden}
-.cap-row[data-short]>.cap-agent>.i{display:none}
 :is(.cap-to,.cap-list) .i{width:14px;height:14px;color:var(--fg3)}
 .cap-to .i:last-child{width:12px;height:12px;transform:rotate(90deg)}
 .cap-list{display:grid;gap:0}

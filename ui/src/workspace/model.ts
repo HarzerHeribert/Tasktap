@@ -326,7 +326,7 @@ export function show(view: string) {
   if (ui.out.has(view)) return void call('host.window', { do: 'front', project: view }).catch(fail);
   ui.peek = false;
   // Arriving on Home: the open question has the keyboard if something asks, else New task.
-  if (view === 'home') page.focus = openQuestions().length ? '.hx .hq.open [data-question]' : '.bar .newt';
+  if (view === 'home') page.focus = openQuestions().length ? '.hx .needs .home-need,.hx .hq.open [data-question]' : '.bar .newt';
   if (records.projects.get(view)?.kind === 'folder') localStorage.setItem('tasktap.lastProject', view);
   if (view === 'home' && ui.view !== 'home') {
     cap.usual = localStorage.getItem('tasktap.lastProject') ?? undefined;

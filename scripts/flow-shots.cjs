@@ -78,7 +78,10 @@ async function main(out, only = '') {
         const records = notch?.records ?? flow(base, kind, opts);
         const page = await open(browser, { label, records, url: server.url, dpr, viewport: label === 'notch' ? { width: 560, height: 760 } : { width: 1180, height: 820 } });
         if (notch) await showNotch(page, notch);
-        else if (act) await page.evaluate(`${act}; window.__motion.redraw()`);
+        else if (act) {
+          if (act.includes('.hq.open')) await page.locator('.home-need').filter({hasText: 'Answer'}).first().click();
+          await page.evaluate(`${act}; window.__motion.redraw()`);
+        }
         await page.waitForTimeout(900);
         const box = await page.locator(cut).first().boundingBox();
         const pad = 14, clip = { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + 2 * pad, height: Math.min(box.height + 2 * pad, 820 - Math.max(0, box.y - pad)) };

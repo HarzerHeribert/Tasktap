@@ -116,6 +116,10 @@ pub(crate) fn read(cx: &mut Cx, args: ReadStages) -> Result<StageFacts, Error> {
     let plan = Plan::load(Path::new(&p.folder))?;
     let runs = effects::read(cx.core, |tx| packages::runs(tx, p.id))?;
     let mut facts = facts(&plan.items(), &runs);
+    let changes = effects::read(cx.core, |tx| tx.part_changes(p.id))?;
+    for (part, stage) in &mut facts.parts {
+        stage.changed = changes.get(part).copied();
+    }
     facts
         .parts
         .retain(|k, _| args.after.as_ref().is_none_or(|after| k > after));
@@ -156,4 +160,105 @@ pub(crate) fn words(facts: &StageFacts, at: Option<&str>) -> String {
         .unwrap();
     }
     words
+}
+
+/// "Package 24. Rows". Moving an entry dates both its old and new part.
+pub(super) fn touched_parts(
+    old: &[PlanItem],
+    current: &[PlanItem],
+    changes: &[ChangedElement],
+) -> HashSet<String> {
+    let mut touched = HashSet::new();
+    for items in [old, current] {
+        let parents: HashMap<_, _> = items
+            .iter()
+            .map(|i| {
+                let e = &i.element;
+                let parent = match &e.body {
+                    ElementBody::Part => Some(e.key.as_str()),
+                    ElementBody::Step { part }
+                    | ElementBody::State { part }
+                    | ElementBody::Package { part, .. } => Some(part.as_str()),
+                    ElementBody::Question { at, .. } => Some(at.as_str()),
+                    ElementBody::Look { at, .. } | ElementBody::Decision { at } => at.as_deref(),
+                    _ => None,
+                };
+                (
+                    e.key.as_str(),
+                    (matches!(e.body, ElementBody::Part), parent),
+                )
+            })
+            .collect();
+        for change in changes {
+            let mut at = change.at.as_str();
+            let mut seen = HashSet::new();
+            while seen.insert(at) {
+                match parents.get(at) {
+                    Some((true, _)) => {
+                        touched.insert(at.to_owned());
+                        break;
+                    }
+                    Some((false, Some(parent))) => at = parent,
+                    _ => break,
+                }
+            }
+        }
+    }
+    touched
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moving_or_removing_a_nested_entry_dates_its_parts() {
+        let item = |key: &str, body| PlanItem {
+            agreement: Agreement::Agreed,
+            element: PlanElement {
+                key: key.into(),
+                name: key.into(),
+                text: String::new(),
+                pictures: Vec::new(),
+                body,
+            },
+        };
+        let original = vec![
+            item("part/one", ElementBody::Part),
+            item("part/two", ElementBody::Part),
+            item("part/three", ElementBody::Part),
+            item(
+                "flow/cue",
+                ElementBody::Step {
+                    part: "part/one".into(),
+                },
+            ),
+            item(
+                "open/stop",
+                ElementBody::Question {
+                    at: "flow/cue".into(),
+                    answers: Vec::new(),
+                },
+            ),
+        ];
+        let mut moved = original.clone();
+        moved[4].element.body = ElementBody::Question {
+            at: "part/two".into(),
+            answers: Vec::new(),
+        };
+        let change = [ChangedElement {
+            at: "open/stop".into(),
+            name: "Stop".into(),
+            change: "changed".into(),
+            sentence: String::new(),
+        }];
+        assert_eq!(
+            touched_parts(&original, &moved, &change),
+            HashSet::from(["part/one".into(), "part/two".into()])
+        );
+        assert_eq!(
+            touched_parts(&moved, &original[..4], &change),
+            HashSet::from(["part/two".into()])
+        );
+    }
 }

@@ -106,13 +106,13 @@ export function Drawing({ name, play = 0 }: { name: keyof typeof drawings; play?
 }
 
 const steps = ['sketched', 'agreed', 'tested', 'building', 'built'] as const;
-export function StageMark({ facts }: { facts: PartStage }) {
-  const label = steps.map((s) => s + (facts[s] ? ' yes' : ' no')).join(', ');
+export function StageMark({ facts }: { facts?: PartStage }) {
+  const label = facts ? steps.map((s) => s + (facts[s] ? ' yes' : ' no')).join(', ') : 'Part stages unavailable';
   return (
     <svg width="53" height="24" viewBox="0 0 53 24" role="img" aria-label={label}>
       <title>{label}</title>
       {steps.map((s, i) => (
-        <rect key={s} x={i * 11} y="10" width="9" height="4" rx="1" fill={facts[s] ? 'var(--fg)' : 'var(--line2)'} />
+        <rect key={s} x={i * 11} y="10" width="9" height="4" rx="1" fill={facts?.[s] ? 'var(--fg)' : 'var(--line2)'} />
       ))}
     </svg>
   );

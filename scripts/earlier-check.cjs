@@ -21,6 +21,11 @@ const text = (page) => page.evaluate(() => document.querySelector('.settings')?.
 async function run(browser, url, earlier) {
   const of = earlier ? '2.0.0' : 'this build';
   const page = await at(browser, url, earlier);
+  if (earlier) {
+    // The delayed loading sign belongs only to a read the connected core can make.
+    await page.waitForTimeout(1200);
+    expect(!(await page.getByLabel('Reading usage').count()), 'Home leaves usage out on a core without usage figures');
+  }
   await page.locator('.bar .newt').click();
   await page.locator('#capture-input').fill('fix the flaky export');
   await page.waitForTimeout(350);

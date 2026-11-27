@@ -107,10 +107,17 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       }
       return reply(id, null);
     }
+    if (name === 'plan.stages') {
+      const fallback = {current:'vision',vision_lines_taken:0,total_parts:0,tested_parts:0,built_parts:0,
+        building_packages:0,returned_packages:0,parts:{},next:null};
+      return window.__projectFixture
+        ? void window.__projectFixture(name,args).then(v => reply(id,v ?? fallback), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}))
+        : reply(id,records.stages?.[args.project_id] ?? fallback);
+    }
     if (window.__projectFixture && (/^registry\./.test(name) || name === 'helper.part')) return void window.__projectFixture(name,args).then(v => reply(id,v), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}));
     if (/^package\.|^plan\.|^picture\.(pad|draw|review)$|^settings\.project$|^helper\.(draft|picture)$/.test(name)) {
       if (window.__projectFixture) return void window.__projectFixture(name, args).then((v) => reply(id, v),
-        (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: String(e) } }));
+        (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: e instanceof Error ? e.message : String(e) } }));
       if (name === 'plan.start') return reply(id, {readme:null,sources:0,folders:[]});
       if (name === 'plan.read' && args.since != null) return;
       if (name === 'plan.read') return reply(id, { project_id: args.project_id, rev: 1, items: [], proposals: [], next: null });
@@ -301,7 +308,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
         return reply(id, args.id);
       };
       if (window.__projectFixture) return void window.__projectFixture(name, args).then(added,
-        (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: String(e) } }));
+        (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: e instanceof Error ? e.message : String(e) } }));
       return added();
     }
     if (name === 'thought.capture' && (args.mode === 'note' || (records.keep && !args.project_id))) {

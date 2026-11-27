@@ -130,7 +130,7 @@ async function home(browser, url) {
     // The bottom row, where each control stands in it, during the wait and once the core has answered.
     const row = () => page.evaluate(() => {
       const r = document.querySelector('.capture .cap-row:not(.hear):not(.cap-list)'), o = r.getBoundingClientRect();
-      return ['#dest-chip', '.cap-agent', '.mic', '.key'].map((s) => { const e = r.querySelector(s)?.getBoundingClientRect(); return e ? `${s} ${(e.x - o.x).toFixed(1)}+${e.width.toFixed(1)}` : `${s} none`; }).join(', ');
+      return ['#dest-chip', '.cap-agent', '.mic', '.key'].map((s) => { const scope = s === '.cap-agent' ? r.closest('.cap') : r; const e = scope.querySelector(s)?.getBoundingClientRect(); return e ? `${s} ${(e.x - o.x).toFixed(1)}+${e.width.toFixed(1)}` : `${s} none`; }).join(', ');
     });
     const during = await row();
     await welcome(page);

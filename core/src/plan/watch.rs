@@ -317,6 +317,15 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
             }
         }
     }
+    let touched = if changes.is_empty() {
+        HashSet::new()
+    } else {
+        let old = entry
+            .last
+            .as_ref()
+            .map_or(&[][..], |(_, items, _)| items.as_slice());
+        stages::touched_parts(old, &current, &changes)
+    };
     if entry
         .last
         .as_ref()
@@ -332,6 +341,23 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
         }
     }
     if !changes.is_empty() {
+        let now = core.seams.now();
+        if let Err(error) = crate::effects::write(core, |tx| {
+            for part in &touched {
+                tx.mark_part_changed(id, part, now)
+                    .map_err(crate::effects::stored)?;
+            }
+            // Home reads the current stage again when a folder revision changes.
+            if let Some(project) = tx.project(id).map_err(crate::effects::stored)? {
+                tx.update_project(&project)
+                    .map_err(crate::effects::stored)?;
+            }
+            Ok(())
+        }) {
+            core.plans.signal(id);
+            answer(core, id, Err(error));
+            return;
+        }
         let batch = PlanChanges {
             project_id: id,
             rev: plan.rev,

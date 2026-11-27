@@ -62,14 +62,8 @@ async function main() {
     assert.equal(await home.locator('.home-usage > div').count(), 2);
     assert.match(await home.locator('.home-usage').innerText(), /0 \/ 100%/);
     assert.match(await home.locator('.home-usage').innerText(), /143 tokens/);
-    assert.equal(await home.getByRole('button', {name:/Agents waiting on you/}).locator('strong').textContent(), '2');
-    assert.equal(await home.getByText('Matched their picture').locator('..').locator('strong').textContent(), '1');
-    const totals = home.getByRole('region', {name:'Numbers'});
-    for (const name of ['Results kept', 'Results discarded'])
-      assert.deepEqual(await totals.getByRole('button', {name:new RegExp(name)}).locator('strong').allTextContents(), ['1']);
-    const kept = await totals.getByRole('button', {name:/Results kept/}).boundingBox();
-    const discarded = await totals.getByRole('button', {name:/Results discarded/}).boundingBox();
-    assert.ok(kept.height < 70 && kept.y === discarded.y, 'both result counts have compact cells on one row');
+    assert.equal(await home.getByRole('region', {name:'Numbers'}).count(), 0);
+    assert.equal(await home.getByText('Matched their picture').count(), 0);
     await page.locator('.bar .newt').click();
     assert.match(await page.locator('.sheet .cap-to').innerText(), new RegExp(second.name));
     // A project visited in another window changes the default while Home stays mounted.
@@ -80,8 +74,8 @@ async function main() {
     await page.keyboard.press('Escape');
     await other.close();
     await shot(page, 'home');
-    await home.getByRole('region', {name:'Numbers'}).scrollIntoViewIfNeeded();
-    await shot(page, 'home-numbers');
+    await home.getByRole('region', {name:'Usage'}).scrollIntoViewIfNeeded();
+    await shot(page, 'home-usage');
     await home.getByText(picture, {exact:true}).click();
     await page.locator('[data-proposal="' + proposal.id + '"]').getByRole('button', {name:'Agree on this picture'}).waitFor();
     await page.locator('.row.home').click();

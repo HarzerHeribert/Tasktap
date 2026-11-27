@@ -4,7 +4,7 @@ import { needsCount } from '../home-data.ts';
 // it never starts or resumes anything. Its menus are the system's.
 import { agentStarts } from './deck.tsx';
 import * as L from './layout.ts';
-import { useStages } from './project-stages.tsx';
+import { useStages } from './stage-data.ts';
 import { command } from './main.tsx';
 import { type Item, popup } from './menu.ts';
 import {

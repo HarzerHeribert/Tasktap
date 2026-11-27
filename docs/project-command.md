@@ -160,5 +160,4 @@ On an open board, a new agent pin lights Note or Picture, and `tasktap project j
 
 The person's shortcuts are V, N, P, I and C for Select, Note, Pen, Picture and Connection. Keys 1 through 6 choose Flow, States, Look, Decision, Package and Challenge. A plan tool pressed in a part writes to that part. Challenge currently opens the part's challenge status.
 
-
-A board reference is a command such as `tasktap project read --at pin/<id>`. Read it in the project that owns the board. The reply gives the pin’s words or picture path, its saved file and its speaker when known. A full read includes loose pins as well as pins attached to parts. A dropped terminal selection carries the session’s agent name.
+A board reference is a command such as `tasktap project read --at pin/<id>`. Read it in the project that owns the board. The reply gives the pin’s words or picture path, its saved file and its speaker when known. A full read includes loose pins as well as pins attached to parts. A dropped terminal selection carries the session’s agent name. A person who pins an agent’s words keeps that credit. The tool tray lights when the agent itself adds a pin.

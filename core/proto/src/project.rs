@@ -82,6 +82,11 @@ pub struct BoardItem {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BoardPin {
+    /// “Hands on the board”. The credited agent supplied the content and the
+    /// person placed this copy. Only fresh agent actions light the tool tray.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub placed_by_person: Option<bool>,
     pub says: String,
     pub agent: Option<String>,
     pub body: PinBody,

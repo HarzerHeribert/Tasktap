@@ -90,6 +90,7 @@ export function placeGroup(
     i.x += point.x - from.x;
     i.y += point.y - from.y;
     i.part = i.pin ? (i.part && keys.get(i.part)) || (owner === undefined ? i.part : owner) : null;
+    if (i.pin?.agent) i.pin.placed_by_person = true;
     const b = i.pin?.body;
     if (b?.kind === 'drawing') {
       b.pad.part = i.part ?? '';
@@ -151,7 +152,7 @@ export function plainGroup(group: BoardGroup) {
 // The system clipboard carries readable text and an opaque ticket. Only this
 // origin can resolve a ticket to project data. A cut snapshots the bytes before
 // it removes anything, including pictures from outside the plan's directory.
-export function copyGroup(data: DataTransfer, group: BoardGroup, png?: string, system = false) {
+export function copyGroup(data: DataTransfer, group: BoardGroup, image: HTMLImageElement | null) {
   const id = uuid7(),
     words = plainGroup(group);
   const span = document.createElement('span');
@@ -159,15 +160,18 @@ export function copyGroup(data: DataTransfer, group: BoardGroup, png?: string, s
   span.textContent = words;
   data.setData('text/plain', words);
   data.setData('text/html', span.outerHTML);
-  data.setData(format, id);
-  if (system && png && navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
-    const picture = fetch(png).then((r) => r.blob());
+  try { data.setData(format, id); } catch { /* The HTML span also carries the ticket. */ }
+  const kind = image?.closest<HTMLElement>('[data-format]')?.dataset.format;
+  const mime = kind === 'svg' ? 'image/svg+xml' : 'image/' + kind;
+  if (image && kind && navigator.clipboard?.write && typeof ClipboardItem !== 'undefined' &&
+      (mime === 'image/png' || ClipboardItem.supports?.(mime))) {
+    const picture = fetch(image.src).then((r) => r.blob());
     void navigator.clipboard
       .write([
         new ClipboardItem({
           'text/plain': new Blob([words], { type: 'text/plain' }),
           'text/html': new Blob([span.outerHTML], { type: 'text/html' }),
-          'image/png': picture,
+          [mime]: picture,
         }),
       ])
       .catch(() => {}); // The synchronous copy already supplied the text.

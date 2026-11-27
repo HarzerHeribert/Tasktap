@@ -66,13 +66,13 @@ export function useBoardHands(
     e.preventDefault();
     const cut = e.type === 'cut';
     const single = group.items.length === 1 && group.items[0]?.pin?.body;
-    const png =
-      single && single.kind === 'picture' && /\.png$/i.test(single.file)
+    const image =
+      single && single.kind === 'picture'
         ? document.querySelector<HTMLImageElement>(
             '[data-board-key="' + CSS.escape(group.items[0]!.key) + '"] img',
-          )?.src
-        : undefined;
-    const copied = copyGroup(e.clipboardData, group, png, e.isTrusted);
+          )
+        : null;
+    const copied = copyGroup(e.clipboardData, group, e.isTrusted ? image : null);
     if (!cut) {
       void copied.catch((e) => refuse({ point, reason: String(e) }));
       return;
@@ -145,7 +145,12 @@ export function useBoardHands(
             key: 'pin/' + uuid7(),
             ...point,
             part,
-            pin: { agent, says: text, body: { kind: 'note', words: text } },
+            pin: {
+              agent,
+              ...(agent ? { placed_by_person: true } : {}),
+              says: text,
+              body: { kind: 'note', words: text },
+            },
           },
         ];
       } else throw Error('The board needs text, an image, an HTML mock or a recording.');

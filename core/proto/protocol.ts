@@ -327,7 +327,12 @@ export type BoardFileBytes = { bytes: Array<number>, size: number, stamp: string
 
 export type BoardItem = { key: string, x: number, y: number, part: string | null, pin: BoardPin | null, };
 
-export type BoardPin = { says: string, agent: string | null, body: PinBody, };
+export type BoardPin = {
+/**
+ * “Hands on the board”. The credited agent supplied the content and the
+ * person placed this copy. Only fresh agent actions light the tool tray.
+ */
+placed_by_person?: boolean, says: string, agent: string | null, body: PinBody, };
 
 export type BoardUpload = {
 /**

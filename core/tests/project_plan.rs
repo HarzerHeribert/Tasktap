@@ -1026,6 +1026,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
         y: 318,
         part: Some("part/core".into()),
         pin: Some(BoardPin {
+            placed_by_person: None,
             agent: None,
             says: "The connection".into(),
             body: PinBody::Drawing {
@@ -1239,6 +1240,7 @@ fn a_board_transfer_with_an_invalid_pin_leaves_its_part_and_files_alone() {
             y: 30,
             part: Some("part/missing".into()),
             pin: Some(BoardPin {
+                placed_by_person: None,
                 says: "Keep the words.".into(),
                 agent: Some("codex".into()),
                 body: PinBody::Note {

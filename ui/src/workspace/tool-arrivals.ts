@@ -68,7 +68,7 @@ export function toolArrivals(before: PlanPage, page: PlanPage): ToolArrival[] {
       });
   }
   for (const i of board.values()) {
-    if (exists.has(i.key) || !i.pin?.agent) continue;
+    if (exists.has(i.key) || !i.pin?.agent || i.pin.placed_by_person) continue;
     const b = i.pin.body;
     const tool = b.kind === 'line' ? 'connection' : b.kind === 'drawing' ? 'pen' : b.kind;
     const action =

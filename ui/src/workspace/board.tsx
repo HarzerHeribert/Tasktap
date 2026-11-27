@@ -96,7 +96,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     [color, chooseColor] = useState(0);
   const drag = useRef<Drag | null>(null),
     space = useRef(false),
-    last = useRef<XY | null>(null);
+    lastPointer = useRef<XY | null>(null);
   const nativeDrag = useRef(false);
   const [preview, move] = useState<{ drag: Drag; dx: number; dy: number }>();
   const file = useRef<HTMLInputElement>(null),
@@ -365,12 +365,12 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     const board = port.current!;
     const clipboard = (e: ClipboardEvent) => {
       if (e.defaultPrevented || !e.clipboardData || (e.target as Element).closest('textarea,input,[contenteditable=true]')) return;
-      const p = last.current ?? center();
+      const pointer = lastPointer.current;
+      const p = pointer ? world(local(pointer.x,pointer.y)) : center();
       if (e.type !== 'paste') return hands.copy(e,p);
       e.preventDefault();
-      const r = board.getBoundingClientRect(), c = camera.current;
-      const part = hit(r.left + c.x + p.x*c.z, r.top + c.y + p.y*c.z,true) ?? null;
-      hands.receive(e.clipboardData,{point:attachedPlace(part,p),part,pointer:p});
+      stopFollowing();
+      hands.receive(e.clipboardData, {point:p, part:null});
     };
     const duplicate = (e: Event) => {
       const group = groupOf(page, selected);
@@ -416,7 +416,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       reader.boardPoint = undefined;
     }
   }, [pointed, page.rev]);
-  const press = (e: TargetedPointerEvent<HTMLDivElement>) => {
+  const press = (e: MouseEvent) => {
     if (
       e.button !== 0 ||
       (e.target as Element).closest(
@@ -464,8 +464,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
   };
   const motion = (e: TargetedPointerEvent<HTMLDivElement>) => {
     const here = local(e.clientX, e.clientY);
-    last.current = world(here);
-    if (connections.active.current && connections.track(e, last.current, hit(e.clientX, e.clientY))) return;
+    lastPointer.current = {x:e.clientX, y:e.clientY};
+    if (connections.active.current && connections.track(e, world(here), hit(e.clientX, e.clientY))) return;
     const d = drag.current;
     if (!d) return;
     const dx = here.x - d.start.x,
@@ -588,6 +588,11 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         if (tool === 'select' && e.target === port.current) addPart();
       }}
       onPointerDown={press}
+      onMouseDown={e => {
+        // WebKit can resume mouse input after a native drop with mousedown
+        // and pointermove, without a fresh pointerdown for the next gesture.
+        if (!drag.current && !nativeDrag.current && !connections.active.current) press(e);
+      }}
       onPointerMove={motion}
       onPointerUp={release}
       onPointerCancel={() => {
@@ -597,18 +602,43 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         connections.cancel();
         move(undefined);
       }}
-      onPointerLeave={() => {
-        if (!nativeDrag.current && !drag.current?.moved) drag.current = null;
+      onPointerLeave={e => {
+        // A quick drag may cross the board edge before the browser dispatches
+        // dragstart on its source. Keep the press until the button is released.
+        if (!e.buttons && !nativeDrag.current && !drag.current?.moved) drag.current = null;
       }}
       onDragStart={e => {
-        const d = drag.current;
-        if (!d || d.mode !== 'move' || !e.dataTransfer) { e.preventDefault(); return; }
+        const source = (e.target as Element).closest<HTMLElement>('.board-card[draggable=true]');
+        const key = source?.closest<HTMLElement>('[data-board-key]')?.dataset.boardKey;
+        if (!source || !key || !e.dataTransfer) { e.preventDefault(); return; }
+        const nodes = selected.includes(key) ? selected : [key];
+        // WebKit can start a native drag without delivering pointerdown to the
+        // card. The drag source still identifies the selection and its origin.
+        if (!drag.current || drag.current.key !== key) {
+          const rect = source.getBoundingClientRect();
+          const start = local(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          drag.current = { mode:'move', start, here:start, key, items:moving(nodes),
+            initial:selected, rev:page.rev, shifted:false, duplicate:e.altKey, moved:true };
+        }
         nativeDrag.current = true;
-        d.moved = true;
-        const nodes = selected.includes(d.key) ? selected : [d.key];
+        drag.current.moved = true;
         startReference(e.dataTransfer,references(project,nodes));
       }}
-      onDragEnd={() => { nativeDrag.current = false; drag.current = null; hands.setTarget(null); move(undefined); }}
+      onDragEnd={e => {
+        const d = drag.current;
+        // WebKit ends a short move over the source card without a drop event.
+        // Complete that accepted move here. Escape reports a refused drop.
+        const under = document.elementFromPoint(e.clientX,e.clientY);
+        if (nativeDrag.current && d && e.dataTransfer?.dropEffect !== 'none' &&
+            under?.closest('[data-board-key]')?.getAttribute('data-board-key') === d.key) {
+          d.here = local(e.clientX,e.clientY);
+          release(e as unknown as PointerEvent);
+        }
+        nativeDrag.current = false;
+        drag.current = null;
+        hands.setTarget(null);
+        move(undefined);
+      }}
       onDragOver={e => {
         if ((e.target as Element).closest('textarea,input') || e.dataTransfer?.types.includes('application/x-tasktap-tab')) return;
         e.preventDefault();
@@ -633,6 +663,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         }
         const part = hit(e.clientX,e.clientY,true) ?? null;
         const p = world(local(e.clientX,e.clientY));
+        stopFollowing();
         hands.receive(e.dataTransfer,{point:attachedPlace(part,p),part,pointer:p});
         port.current?.focus({preventScroll:true});
       }}

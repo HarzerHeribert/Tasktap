@@ -447,7 +447,12 @@ impl Plan {
                 x,
                 y,
                 part,
-                pin: Some(BoardPin { says, agent, body }),
+                pin: Some(BoardPin {
+                    placed_by_person: None,
+                    says,
+                    agent,
+                    body,
+                }),
             }],
             vec![],
         )?;

@@ -624,6 +624,7 @@ impl Plan {
                 return Err(invalid("The board sketch has changed."));
             }
             item.pin = Some(BoardPin {
+                placed_by_person: None,
                 body: PinBody::Picture {
                     file: picture.file.clone(),
                 },

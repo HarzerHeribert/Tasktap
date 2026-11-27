@@ -74,7 +74,7 @@ async function check(browser, url, record) {
     await stages.getByRole('button',{name:/Vision/}).click();
     await page.getByRole('region',{name:'Vision',exact:true}).getByText(plan.items[0].element.text).waitFor();
     await stages.getByRole('button',{name:/Build/}).click();
-    await page.getByRole('region',{name:'Build',exact:true}).getByRole('button').click();
+    await page.getByRole('region',{name:'Build',exact:true}).getByRole('button',{name:plan.items.find(i=>i.element.body.kind==='package').element.name,exact:true}).click();
     const part = plan.items[1].element;
     await page.getByRole('tab',{name:part.name,exact:true}).waitFor();
     assert.equal(await page.locator('.path-heading h1 button').count(),3);

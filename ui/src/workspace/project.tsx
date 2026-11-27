@@ -283,13 +283,14 @@ export function ProjectPage({ project }: { project: string }) {
   const back = () => to();
   const stage = reader.review === 'vision' || reader.review === 'build' ? reader.review : 'plan';
   const atRoot = !part && !showLook && (!reader.review || stage !== 'plan');
+  const firstVision = !reader.review && !onBoard && !parts.length && (!purpose || draft.length > 0);
   const stageHead = atRoot && !editor && <header class="stage-head">
     <h1 title={records.projects.get(project)?.name}>{records.projects.get(project)?.name}</h1>
     {onBoard && !!parts.length && <nav class="plan-view-switch" aria-label="Plan view">
         <button type="button" aria-pressed={!list} onClick={() => showList(false)}>Board</button>
         <button type="button" aria-pressed={list} onClick={() => showList(true)}>List</button>
       </nav>}
-    {stages.facts && <StageLine facts={stages.facts} selected={stage} open={s => to(s === 'plan' ? undefined : s)} />}
+    {stages.facts && <StageLine facts={stages.facts} selected={firstVision ? 'vision' : stage} open={s => to(s === 'plan' ? undefined : s)} />}
   </header>;
   const visionDraft = page.proposals.filter(p => p.edit.kind === 'write' && ['vision','purpose'].includes(p.edit.element.body.kind));
   const takingVision = stage === 'vision' && !draft.length;

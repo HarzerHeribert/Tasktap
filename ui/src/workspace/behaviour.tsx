@@ -18,6 +18,8 @@ export function BehaviourPane() {
   const [draft, write] = useState('');
   const focusAfterEdit = useRef<number | 'add' | null>(null);
   const group = useRef<HTMLDivElement>(null);
+  const newSentence = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => { if (adding) newSentence.current?.focus(); }, [adding]);
   useLayoutEffect(() => {
     const next = focusAfterEdit.current;
     if (next === null) return;
@@ -77,7 +79,7 @@ export function BehaviourPane() {
           save({ sentences: settings.sentences.filter((_, n) => n !== i) });
         }}><I n="x"/></button>
       </div>)}
-      {adding && <input class="text" autoFocus aria-label="New start sentence" value={draft} onInput={e => write(e.currentTarget.value)}
+      {adding && <input class="text" ref={newSentence} aria-label="New start sentence" value={draft} onInput={e => write(e.currentTarget.value)}
         onKeyDown={e => { if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); focusAfterEdit.current = 'add'; write(''); add(false); } else if (e.key === 'Enter') { e.preventDefault(); append(); } }} />}
       {(!adding || draft.trim()) && <button type="button" class="btn sentence-add" onClick={() => adding ? append() : add(true)}>{adding ? 'Save sentence' : 'Add a sentence'}</button>}</div>
     </Row>

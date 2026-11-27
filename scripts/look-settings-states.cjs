@@ -3,7 +3,7 @@ const {open} = require('./motion-pages.cjs');
 const {fixture} = require('./craft-scenes.cjs');
 const extra = {
   about:['release-notes','licence','checking','downloading','installing','restart-failed'],
-  agents:['details','agent-edit','role-menu','loading'],
+  agents:['details','agent-edit','role-menu','loading','command-failure'],
   appearance:['hue','microphone-refused','microphone-live'],
   behaviour:['editing','adding','loading','thousand'],
   models:['editing','loading','model-menu','sign-in-pending'],
@@ -16,6 +16,10 @@ const extra = {
 async function special(browser, url, screen, state) {
   const section = screen.slice(9);
   const {records,fixtureCall} = fixture(section==='agents' && state==='details' ? 'failing' : 'many',screen);
+  if (state==='command-failure') {
+    records.agents[0].command_fails='The command could not start Claude Code';
+    records.prefs.push({id:'agent_commands',value:[{agent:'claude',command:'missing-claude {prompt}'}],rev:4});
+  }
   if (state==='loading') records.pendingReads=[section==='agents' ? 'agents.detect' : 'settings.'+section];
   if (state==='loading' && section==='agents') records.agents=[];
   if (state==='restart-failed') records.update={state:'failed',version:null,why:'The new version could not be started: fixture'};
@@ -47,7 +51,7 @@ async function special(browser, url, screen, state) {
     await page.evaluate(at=>__ws.open({kind:'settings',at}),section);
     await page.locator('.set-pane').waitFor();
     const pane=page.locator('.set-pane'), button=name=>pane.getByRole('button',{name,exact:true});
-    if(state==='details') await button('Claude Code, details').click();
+    if(state==='details' || state==='command-failure') await button('Claude Code, details').click();
     if(state==='agent-edit') {await button('Add your own agent').click();await page.locator('#own-name').fill('京都 🎼 Rehearsal');}
     if(state==='role-menu') await button('Draws the plan').click();
     if(state==='editing' && section==='models') await button('Change').click();

@@ -30,7 +30,7 @@ import { WelcomeRow } from './welcome.tsx';
 import { ModelsPane } from './models.tsx';
 import { Speech, serviceName } from './consent.tsx';
 import { Choice, Recorder, Row, Switch, setPref, unfoot } from './form.tsx';
-import { agent, agentName, call, fail, loadTerms, page, pref, records, redraw, sentence, ui } from './model.ts';
+import { agent, agentName, call, dismiss, fail, loadTerms, page, pref, records, redraw, sentence, ui } from './model.ts';
 
 export const SECTIONS = [['thoughts', 'Tasks'], ['agents', 'Agents'], ['behaviour', 'Behaviour'], ['models', 'Models'], ['projects', 'Projects'], ['voice', 'Voice'], ['appearance', 'Appearance'], ['terminal', 'Terminal'], ['about', 'About']] as const;
 export type Section = (typeof SECTIONS)[number][0];
@@ -396,12 +396,28 @@ export function Settings({ at: requested }: { at: Section }) {
   // keys go with it the moment it goes (a key pressed right after ⌘W would bring it back).
   useLayoutEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      // While a key is recorded every combination is the recorder's.
-      const to = !recorder.on ? sections.find((_, i) => hit(`⌘${i + 1}`, e)) : undefined;
+      // A recorder owns every combination it hears, including the close key.
+      if (recorder.on || e.isComposing) return;
+      if (hit('⌘W', e)) { e.preventDefault(); e.stopPropagation(); dismiss(); return; }
+      if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        const sheet = nav.current?.closest('.sheet');
+        if (!sheet) return;
+        const menu = sheet.querySelector<HTMLElement>('.surface-menu:popover-open');
+        const from = menu ? sheet.querySelector('[aria-controls="' + menu.id + '"]') : document.activeElement;
+        menu?.hidePopover();
+        const stops = [...sheet.querySelectorAll<HTMLElement>('button,input,textarea,select,[tabindex="0"]')]
+          .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length);
+        if (!stops.length) return;
+        const index = stops.findIndex(el => el === from);
+        e.preventDefault(); e.stopPropagation();
+        stops[(index + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
+        return;
+      }
+      const to = sections.find((_, i) => hit(`⌘${i + 1}`, e));
       if (to) (e.preventDefault(), go(to[0]));
     };
-    document.addEventListener('keydown', keys, true);
-    return () => document.removeEventListener('keydown', keys, true);
+    window.addEventListener('keydown', keys, true);
+    return () => window.removeEventListener('keydown', keys, true);
   }, [behaviour]);
   // In the list the arrows move, as in any list of sections; the section follows the keyboard.
   const arrows = (e: KeyboardEvent) => {

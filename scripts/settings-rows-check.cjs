@@ -88,11 +88,8 @@ const section = async (page, at) => {
 };
 const lastPut = (page) => page.evaluate(() => JSON.stringify(window.__fake.puts.at(-1) ?? null));
 const focused = (page) => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
-/** Tab, to a button: Playwright's WebKit moves it only between fields, as Safari does unless told otherwise (the app's
- *  own web view lets it reach every button, host/src/native.rs); there the check takes the keyboard to the control
- *  Tab would reach, and holds the rest of the way by the keys. */
-async function tab(page, to, back = false) {
-  if (ENGINE === 'webkit') return to.focus();
+/** The Settings sheet gives Tab the same visible control sequence in both engines. */
+async function tab(page, _to, back = false) {
   await key(page, back ? 'Shift+Tab' : 'Tab');
 }
 async function picture(page, name, system) {
@@ -302,7 +299,7 @@ async function noKeys(browser, url, system) {
   for (const name of ['Key to start a task, from any app', 'Key to go to an agent’s question, from any app', 'Key to answer Yes, from any app', 'Key to answer No, from any app']) {
     const row = page.locator(`.set-pane .set:has(> .t:text-is("${name}"))`);
     const v = await row.locator('.v').textContent().catch(() => ''), hint = await hintOf(page, row).catch(() => '');
-    expect(await row.locator('.rec').count() === 0 && v === 'None for this copy' && hint === NO, `${at}: "${name}" has no recorder and says so: "${v}" / "${hint}"`);
+    expect(await row.locator('.rec').count() === 0 && v === 'None for this copy' && hint === (await row.locator('> .t').evaluate(el=>el.scrollWidth>el.clientWidth) ? name + ' — ' + NO : NO), `${at}: "${name}" has no recorder and says so: "${v}" / "${hint}"`);
   }
   await picture(page, 'thoughts-no-keys', system);
   await page.evaluate(() => ((window.__ws.ui.sheet = null), window.__motion.redraw()));

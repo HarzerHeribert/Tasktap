@@ -73,7 +73,8 @@ async function chord(browser,url,screen,key){
     await Promise.all([chromium,webkit].map(async launcher=>{
       const browser=await launcher.launch();
       try {
-        const jobs=[...screens.map(s=>[walk,s]),...Object.entries(chords).flatMap(([s,keys])=>keys.map(key=>[chord,s,key]))];
+        const wanted=s=>!process.env.LOOK_SCREENS || process.env.LOOK_SCREENS.split(',').includes(s);
+        const jobs=[...screens.filter(wanted).map(s=>[walk,s]),...Object.entries(chords).filter(([s])=>wanted(s)).flatMap(([s,keys])=>keys.map(key=>[chord,s,key]))];
         await Promise.all(Array.from({length:2},async()=>{
           for(let job;(job=jobs.shift());)try{await job[0](browser,server.url,...job.slice(1));}
           catch(e){errors.push([launcher.name(),...job.slice(1),e.message].join(' '));}

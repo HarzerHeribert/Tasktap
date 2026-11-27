@@ -243,7 +243,7 @@ pub(crate) fn read(cx: &mut Cx, args: ReadRecord) -> Option<Control> {
     calls::off_thread::<call::PlanRecord, _>(
         cx,
         move || {
-            locked_drafts(Path::new(&project.folder), Some(&data), |mut p| {
+            checkout_read(Path::new(&project.folder), &data, |mut p| {
                 p.observe_record(&data)?;
                 p.record_page(&args)
             })

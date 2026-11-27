@@ -437,6 +437,72 @@ fn git_options_preserve_personal_files_and_the_plan_follows_checkout() {
 }
 
 #[test]
+fn a_checkout_does_not_publish_the_gap_between_two_versions_of_purpose() {
+    let mut b = Bench::new();
+    git(&b.root, &["init", "-b", "main"]);
+    let first = b.read();
+    let mut record_device = b._core.device();
+    let args = ReadRecord {
+        project_id: Some(b.id),
+        before: None,
+        decisions: false,
+    };
+    ok::<call::PlanRecord>(&mut record_device, &args);
+    let lock = b.root.join(".git/index.lock");
+    fs::write(&lock, "").unwrap();
+    let path = b.root.join(".tasktap/project/purpose.md");
+    fs::remove_file(&path).unwrap();
+    b.wait(first.rev);
+    record_device
+        .send(&call::PlanRecord::request(CallId(54), &args))
+        .unwrap();
+    // Leave the old path absent long enough for the registered watcher to read it.
+    std::thread::sleep(Duration::from_millis(120));
+    fs::write(&path, "# Purpose\n\nUse the new branch.\n").unwrap();
+    fs::remove_file(lock).unwrap();
+    let next = b.updated();
+    assert_eq!(item(&next, "purpose").element.text, "Use the new branch.");
+    let Frame::Control(Control::Reply(reply)) = record_device.recv().unwrap() else {
+        panic!("expected Record")
+    };
+    let observed = call::PlanRecord::result(reply.outcome).unwrap();
+    assert!(
+        !observed
+            .lines
+            .iter()
+            .any(|r| r.place == "purpose" && r.action == "removed")
+    );
+    let record = ok::<call::PlanRecord>(
+        &mut b.device,
+        &ReadRecord {
+            project_id: Some(b.id),
+            before: None,
+            decisions: false,
+        },
+    );
+    assert!(
+        !record
+            .lines
+            .iter()
+            .any(|r| r.place == "purpose" && r.action == "removed")
+    );
+}
+
+#[test]
+fn an_abandoned_git_index_lock_still_allows_a_stable_plan_to_open() {
+    let mut b = Bench::new();
+    git(&b.root, &["init", "-b", "main"]);
+    fs::write(b.root.join(".git/index.lock"), "").unwrap();
+    let page = b.read();
+    assert!(
+        item(&page, "purpose")
+            .element
+            .text
+            .starts_with("Tasktap gives")
+    );
+}
+
+#[test]
 fn pinned_question_waits_for_the_windows_choice() {
     let mut b = Bench::new();
     let mut asker = b._core.device();

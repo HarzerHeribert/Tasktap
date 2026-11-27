@@ -141,18 +141,18 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
     let signal = wake.clone();
     let git = crate::isolate::record(root).unwrap_or_else(|| root.join(".git"));
     let head = git.join("HEAD");
+    let index = git.join("index.lock");
     let watcher = RecommendedWatcher::new(
         move |event: notify::Result<notify::Event>| {
             if let Ok(event) = &event {
                 if matches!(event.kind, notify::EventKind::Access(_)) {
                     return;
                 }
-                // Index locks and object writes do not change the plan.
+                // HEAD and the end of an index update can complete a checkout.
                 if !event.paths.is_empty()
-                    && event
-                        .paths
-                        .iter()
-                        .all(|path| path.starts_with(&git) && path != &git && path != &head)
+                    && event.paths.iter().all(|path| {
+                        path.starts_with(&git) && path != &git && path != &head && path != &index
+                    })
                 {
                     return;
                 }
@@ -200,7 +200,7 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
             let root = root.clone();
             let data = data.clone();
             let result = tokio::task::spawn_blocking(move || {
-                locked_drafts(&root, Some(&data), |mut p| {
+                checkout_read(&root, &data, |mut p| {
                     if let Err(e) = p.observe_record(&data) {
                         eprintln!("Could not observe the project record: {}", e.message);
                     }

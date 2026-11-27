@@ -977,6 +977,55 @@ pub(crate) fn locked_drafts<T>(
     with_lock(root, |root| f(Plan::load_under_lock(root, data)?))
 }
 
+// A window and Record both observe a checkout off the service thread. Git
+// replaces tracked files before it publishes the index and HEAD. Keep an
+// intermediate reading out of the person's board and its portable history.
+fn checkout_read<T>(
+    root: &Path,
+    data: &Path,
+    read: impl Fn(Plan) -> Result<T, Error>,
+) -> Result<T, Error> {
+    use std::time::{Duration, Instant};
+    let git = crate::isolate::record(root).unwrap_or_else(|| root.join(".git"));
+    let lock = git.join("index.lock");
+    let checkpoint = || {
+        (
+            fs::read(git.join("HEAD")).ok(),
+            fs::metadata(git.join("index"))
+                .and_then(|m| m.modified())
+                .ok(),
+        )
+    };
+    let mut candidate: Option<(Option<Rev>, Instant)> = None;
+    loop {
+        let value = with_lock(root, |root| {
+            let before = checkpoint();
+            let updating = lock.exists();
+            let plan = Plan::load_under_lock(root, Some(data));
+            if updating || lock.exists() || before != checkpoint() {
+                // An abandoned index lock must still allow a stable plan to open.
+                let rev = plan.as_ref().ok().map(|plan| plan.rev);
+                if candidate.is_none_or(|(old, _)| old != rev) {
+                    candidate = Some((rev, Instant::now()));
+                }
+                if candidate.is_some_and(|(_, since)| since.elapsed() < Duration::from_secs(1)) {
+                    return Ok(None);
+                }
+            }
+            read(plan?).map(Some)
+        })?;
+        if let Some(value) = value {
+            return Ok(value);
+        }
+        // Wait outside the project lock so another Tasktap writer can finish.
+        while lock.exists()
+            && candidate.is_some_and(|(_, since)| since.elapsed() < Duration::from_secs(1))
+        {
+            std::thread::sleep(Duration::from_millis(16));
+        }
+    }
+}
+
 fn with_lock<T>(root: &Path, f: impl FnOnce(&Path) -> Result<T, Error>) -> Result<T, Error> {
     let root = crate::terminal::folder(fs::canonicalize(root).map_err(files::read_err)?);
     // A directory has the same identity in shells with different temporary folders.

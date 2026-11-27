@@ -202,12 +202,28 @@ fn rewrite(db: &Path, pairs: &[(PathBuf, PathBuf)]) -> Result<usize, String> {
 /// Tells git where each copy in `worktrees` now is: `git worktree repair`,
 /// run in the copy, rewrites its project's note of where it lives.
 fn repair(worktrees: &Path, moved: &mut Moved) {
-    let Ok(entries) = fs::read_dir(worktrees) else {
-        return;
+    let entries = match fs::read_dir(worktrees) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+        Err(e) => {
+            moved
+                .unrepaired
+                .push(format!("Cannot read {}: {e}", worktrees.display()));
+            return;
+        }
     };
     let git = crate::terminal::find("git");
-    for entry in entries.flatten() {
-        let path = entry.path();
+    for entry in entries {
+        let path = match entry {
+            Ok(entry) => entry.path(),
+            Err(e) => {
+                moved.unrepaired.push(format!(
+                    "Cannot read an entry in {}: {e}",
+                    worktrees.display()
+                ));
+                continue;
+            }
+        };
         if !path.join(".git").is_file() {
             continue;
         }

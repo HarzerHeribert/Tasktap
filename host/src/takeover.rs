@@ -8,7 +8,7 @@
 //!
 //! A check names a fixture's folder with `TASKTAP_TAKEOVER_FROM` (and its own `TASKTAP_DATA`); the person's own folder
 //! is never involved in a check, and a check's run looks for no app of the person's.
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -79,7 +79,9 @@ pub fn before_start(data: &Path, core: &Path) -> Outcome {
     let said = said.trim().trim_start_matches("tasktap: ");
     match out.status.code() {
         Some(0) => {
-            let moved: Value = serde_json::from_slice(&out.stdout).unwrap_or(json!({}));
+            let Ok(moved) = serde_json::from_slice(&out.stdout) else {
+                return Outcome::Stopped(failure(&old, data, "The core did not return its move report"));
+            };
             Outcome::Moved(moved_words(&old, data, &moved))
         }
         // A core of Tasktap Next runs in its folder: its terminals keep it running after the app is quit.
@@ -87,14 +89,19 @@ pub fn before_start(data: &Path, core: &Path) -> Outcome {
             "Tasktap Next's sessions are still running",
             format!("Its terminals keep it running after it is quit. Open Tasktap Next, end its sessions and quit it, {AGAIN}"),
         )),
-        _ => Outcome::Stopped(words(
-            FAILED,
-            format!("{}. Tasktap Next's folder is as it was, at {}.", capital(said), old.display()),
-        )),
+        _ => Outcome::Stopped(failure(&old, data, said)),
     }
 }
 
 const FAILED: &str = "Tasktap could not take over from Tasktap Next";
+
+fn failure(old: &Path, data: &Path, why: &str) -> Words {
+    let why = if why.is_empty() { "The core stopped during the move".to_owned() } else { capital(why) };
+    words(
+        FAILED,
+        format!("{why}. Check {} and {} for your data before opening Tasktap again.", old.display(), data.display()),
+    )
+}
 
 fn capital(text: &str) -> String {
     let mut chars = text.chars();
@@ -102,18 +109,15 @@ fn capital(text: &str) -> String {
 }
 
 fn moved_words(old: &Path, data: &Path, moved: &Value) -> Words {
-    let mut body = format!(
-        "Tasktap Next's tasks, sessions, results and settings are here now. Its folder moved from {} to {}, with a copy of its \
-         database as it was (core.before-move.db). Tasktap Next is no longer needed: do not open it again, and you can \
-         move it to the Bin.",
-        old.display(),
-        data.display()
-    );
-    if let Some(unrepaired) = moved["unrepaired"].as_array().filter(|u| !u.is_empty()) {
-        body.push_str(&format!(
-            " Git could not be told where {} of the copies of your projects now are; Keep and Discard may refuse them.",
-            unrepaired.len()
-        ));
+    let mut body = format!("Tasktap Next's data moved from {} to {}.", old.display(), data.display());
+    if let Some(backup) = moved["backup"].as_str() {
+        body.push_str(&format!(" Its database before the move is at {backup}."));
+    }
+    body.push_str(" You can now move Tasktap Next to the Bin.");
+    if let Some(problems) = moved["unrepaired"].as_array() {
+        for why in problems.iter().filter_map(Value::as_str) {
+            body.push_str(&format!(" Check the project copies before using Keep or Discard. {why}"));
+        }
     }
     words("Tasktap has taken over from Tasktap Next", body)
 }
@@ -182,4 +186,15 @@ pub fn tell(words: &Words) {
             MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND,
         )
     };
+}
+
+#[test]
+fn a_move_names_only_existing_backups_and_keeps_the_reason_for_a_failed_repair() {
+    let (old, new) = (Path::new("Old"), Path::new("New"));
+    let report = serde_json::json!({"backup": null, "unrepaired": ["sample: git is not installed"]});
+    let body = moved_words(old, new, &report).body;
+    assert!(!body.contains("database"));
+    assert!(body.contains("sample: git is not installed"));
+    let failed = failure(old, new, "the folder could not be put back").body;
+    assert!(failed.contains("Old") && failed.contains("New") && failed.contains("could not be put back"));
 }

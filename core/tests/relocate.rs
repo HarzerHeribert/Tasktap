@@ -70,6 +70,19 @@ fn a_folder_moves_whole_with_its_records_rewritten_and_a_copy_of_its_database_ke
     let (from, to) = (dir.0.join("Tasktap Next"), dir.0.join("Tasktap"));
     fixture(&from);
     fs::write(from.join("host-device.json"), "{}").unwrap();
+    {
+        let db = Connection::open(from.join("core.db")).unwrap();
+        db.execute(
+            "INSERT INTO seeds VALUES ('fixture', ?1, 1, ?1)",
+            [from.to_str().unwrap()],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO code_changes VALUES ('p','piece','digest',?1,'s')",
+            [from.to_str().unwrap()],
+        )
+        .unwrap();
+    }
     let moved = relocate::run(&from, &to).unwrap();
     assert!(!from.exists(), "the old folder is gone");
     assert!(
@@ -80,9 +93,22 @@ fn a_folder_moves_whole_with_its_records_rewritten_and_a_copy_of_its_database_ke
         moved.backup.as_deref(),
         Some(to.join("core.before-move.db").as_path())
     );
-    // The fixture's record, and the scratch project the store made, whose folder is in the data folder.
-    assert_eq!(moved.records, 2);
+    // The task, scratch project, seed and change attribution all move.
+    assert_eq!(moved.records, 4);
     let db = Connection::open(to.join("core.db")).unwrap();
+    let seed: (String, String) = db
+        .query_row("SELECT folder,text FROM seeds", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(
+        seed,
+        (to.to_str().unwrap().into(), from.to_str().unwrap().into())
+    );
+    let location: String = db
+        .query_row("SELECT location FROM code_changes", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(Path::new(&location), to);
     let scratch: String = db
         .query_row(
             "SELECT folder FROM projects WHERE data ->> 'kind' = 'scratch'",
@@ -281,4 +307,15 @@ fn the_copies_of_projects_are_found_by_their_projects_at_their_new_place() {
     assert!(shown, "{list}");
     assert!(!list.contains("prunable"), "{list}");
     assert_eq!(git(&at, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn the_move_reports_a_worktrees_directory_it_cannot_read() {
+    let dir = Dir::new("broken-copies");
+    let (from, to) = (dir.0.join("Old"), dir.0.join("New"));
+    fs::create_dir(&from).unwrap();
+    fs::write(from.join("worktrees"), "not a directory").unwrap();
+    let moved = relocate::run(&from, &to).unwrap();
+    assert_eq!(moved.unrepaired.len(), 1);
+    assert!(moved.unrepaired[0].contains(to.join("worktrees").to_str().unwrap()));
 }

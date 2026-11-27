@@ -16,6 +16,8 @@ const MAX_ERR: u64 = 64 << 10;
 pub enum Signal {
     /// Everything it printed on standard output.
     Out(Vec<u8>),
+    /// The retained diagnostics after the standard error pipe closed.
+    Diagnostics(String),
     /// Nobody wants its output any more.
     Stop,
 }
@@ -74,6 +76,7 @@ pub fn run(
             let _ = stdin.write_all(&input);
         }
     });
+    let diagnostics = hear.clone();
     std::thread::spawn(move || {
         let mut printed = Vec::new();
         if let Some(out) = out {
@@ -81,22 +84,34 @@ pub fn run(
         }
         let _ = hear.send(Signal::Out(printed));
     });
-    let said = std::thread::spawn(move || {
+    std::thread::spawn(move || {
         let mut said = Vec::new();
         if let Some(mut err) = err {
             let _ = err.by_ref().take(MAX_ERR).read_to_end(&mut said);
             // A full diagnostic buffer must not close the child's pipe.
             let _ = std::io::copy(&mut err, &mut std::io::sink());
         }
-        String::from_utf8_lossy(&said).into_owned()
+        let _ = diagnostics.send(Signal::Diagnostics(
+            String::from_utf8_lossy(&said).into_owned(),
+        ));
     });
-    let out = match heard.recv_timeout(limit) {
-        Ok(Signal::Out(out)) if out.len() <= most => Ok(out),
-        Ok(Signal::Out(_)) => Err(Failed::Large),
-        Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected) => Err(Failed::Stopped),
-        Err(RecvTimeoutError::Timeout) => Err(Failed::Slow),
-    };
-    let out = out.inspect_err(|_| end(&mut child, &tree))?;
+    let (mut out, mut err) = (None, None);
+    while out.is_none() || err.is_none() {
+        match heard.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(Signal::Out(bytes)) if bytes.len() <= most => {
+                out = Some(bytes);
+                Ok(())
+            }
+            Ok(Signal::Diagnostics(text)) => {
+                err = Some(text);
+                Ok(())
+            }
+            Ok(Signal::Out(_)) => Err(Failed::Large),
+            Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected) => Err(Failed::Stopped),
+            Err(RecvTimeoutError::Timeout) => Err(Failed::Slow),
+        }
+        .inspect_err(|_| end(&mut child, &tree))?;
+    }
     // Its output ended, so it is about to: its code is waited for.
     let code = loop {
         if matches!(heard.try_recv(), Ok(Signal::Stop)) {
@@ -112,8 +127,11 @@ pub fn run(
             }
         }
     };
-    let err = said.join().unwrap_or_default();
-    Ok(Ran { code, out, err })
+    Ok(Ran {
+        code,
+        out: out.unwrap(),
+        err: err.unwrap(),
+    })
 }
 
 /// Ends the program and, on Windows, what it started.
@@ -153,5 +171,19 @@ mod tests {
         child.args(["-c", "exec 1>&-; exec sleep 2"]);
         let ran = run(child, vec![], Duration::from_secs(4), 1, (send, recv));
         assert!(matches!(ran, Err(Failed::Stopped)));
+    }
+
+    #[test]
+    fn a_descendant_holding_stderr_cannot_extend_the_deadline() {
+        let mut child = Command::new("/bin/sh");
+        child.args(["-c", "sleep 2 >/dev/null & exit 0"]);
+        let result = run(
+            child,
+            vec![],
+            Duration::from_millis(200),
+            16,
+            mpsc::channel(),
+        );
+        assert!(matches!(result, Err(Failed::Slow)));
     }
 }

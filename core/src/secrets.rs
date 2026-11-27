@@ -126,7 +126,7 @@ fn tool(program: &str, args: &[&str], input: String) -> Result<(Option<i32>, Str
         4096,
         std::sync::mpsc::channel(),
     ) {
-        Ok(ran) => Ok((ran.code, String::from_utf8_lossy(&ran.out).into_owned())),
+        Ok(ran) => credential_reply(program, ran),
         Err(Failed::Missing) => Err(format!(
             "This system has no credential store Tasktap can use ({program} is not installed)"
         )),
@@ -134,6 +134,46 @@ fn tool(program: &str, args: &[&str], input: String) -> Result<(Option<i32>, Str
              it may be locked or waiting for you"
             .into()),
         Err(why) => Err(format!("{program} could not be used: {why:?}")),
+    }
+}
+
+#[cfg(not(windows))]
+fn credential_reply(
+    program: &str,
+    ran: crate::command::Ran,
+) -> Result<(Option<i32>, String), String> {
+    // secret-tool uses a silent 1 for an absent entry, but also exits 1 when
+    // the Secret Service refuses a request. Its diagnostics can contain user data.
+    if program == "secret-tool"
+        && ran.code != Some(0)
+        && !(ran.code == Some(1) && ran.out.is_empty() && ran.err.is_empty())
+    {
+        return Err("The Secret Service refused the request. Unlock the credential store or reconnect it, then try again.".into());
+    }
+    Ok((ran.code, String::from_utf8_lossy(&ran.out).into_owned()))
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn secret_service_reports_a_failed_clear_without_repeating_its_diagnostics() {
+    let result = |code, err: &str| {
+        credential_reply(
+            "secret-tool",
+            crate::command::Ran {
+                code,
+                out: Vec::new(),
+                err: err.into(),
+            },
+        )
+    };
+    assert!(result(Some(0), "").is_ok() && result(Some(1), "").is_ok());
+    for refused in [
+        result(Some(1), "private account data"),
+        result(Some(2), ""),
+        result(None, ""),
+    ] {
+        let message = refused.unwrap_err();
+        assert!(message.contains("try again") && !message.contains("private account data"));
     }
 }
 

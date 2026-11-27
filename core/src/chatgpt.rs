@@ -156,6 +156,8 @@ struct Kept {
 struct Held {
     read: bool,
     kept: Option<Kept>,
+    /// The browser attempt that saved the current grant, including after a refresh.
+    attempt: Option<u64>,
 }
 
 impl Held {
@@ -279,7 +281,29 @@ fn forget(vault: &dyn Vault, held: &mut Held, openai: &OpenAi) -> Result<(), Str
         revoke(openai, &client, &refresh);
     }
     held.set(None);
+    held.attempt = None;
     remove(vault)
+}
+
+fn discard_cancelled(
+    vault: &dyn Vault,
+    held: &mut Held,
+    openai: &OpenAi,
+    number: u64,
+    grant: &Kept,
+) -> Result<(), String> {
+    if held.attempt == Some(number) {
+        return forget(vault, held, openai);
+    }
+    // The next browser attempt may already have finished. Only revoke the old grant.
+    if let Some(refresh) = &grant.refresh
+        && !held.kept.as_ref().is_some_and(|current| {
+            current.client == grant.client && current.refresh.as_ref() == Some(refresh)
+        })
+    {
+        revoke(openai, &grant.client, refresh);
+    }
+    Ok(())
 }
 
 /// What Tasktap registered as at OpenAI, kept across sign-outs: the host id
@@ -536,7 +560,7 @@ impl Attempt {
 
 /// How a sign-in ended, unless it was cancelled.
 enum Ended {
-    SignedIn { model: String, name: String },
+    SignedIn { name: String, grant: Kept },
     NoPlan,
     NoModel,
     Failed(String),
@@ -613,7 +637,7 @@ pub fn sign_in(cx: &mut Cx, _: Empty) -> Result<String, Error> {
         };
         called.store(true, Ordering::Relaxed);
         let done = signed_in(
-            &*vault, &held, &openai, &attempt, &redirect, &back, &data, &stopped,
+            &*vault, &held, &openai, &attempt, &redirect, &back, &data, &stopped, number,
         );
         done.unwrap_or_else(|why| Some(Ended::Failed(why)))
     };
@@ -623,10 +647,10 @@ pub fn sign_in(cx: &mut Cx, _: Empty) -> Result<String, Error> {
         if core.chatgpt.waiting.as_ref().map(|w| w.number) != Some(number) {
             // Cancelled: one that got through all the same is ended at
             // OpenAI and not kept.
-            if let Some(Ended::SignedIn { .. }) = ended {
+            if let Some(Ended::SignedIn { grant, .. }) = ended {
                 let forget = move || {
                     let mut held = held.lock().unwrap_or_else(PoisonError::into_inner);
-                    forget(&*vault, &mut held, &self::openai())
+                    discard_cancelled(&*vault, &mut held, &self::openai(), number, &grant)
                 };
                 crate::calls::aside(core, forget, |_, _| {});
             }
@@ -635,9 +659,9 @@ pub fn sign_in(cx: &mut Cx, _: Empty) -> Result<String, Error> {
         core.chatgpt.waiting = None;
         core.events.notify_one();
         match ended.unwrap_or(Ended::Failed("the sign-in ended without an answer".into())) {
-            Ended::SignedIn { model, name } => {
+            Ended::SignedIn { name, .. } => {
                 let seen = Seen {
-                    model: Some(model),
+                    model: Some(MODEL.into()),
                     name: Some(name),
                     ..state(SignIn::SignedIn)
                 };
@@ -826,6 +850,7 @@ fn signed_in(
     back: &HashMap<String, String>,
     data: &Path,
     stop: &mpsc::Receiver<()>,
+    number: u64,
 ) -> Result<Option<Ended>, String> {
     let refused = |said: String| {
         if attempt.registration.client.is_some() && unknown(&said) {
@@ -900,20 +925,17 @@ fn signed_in(
         true => offered(openai, access),
         false => Ok(None),
     };
-    let ended = match offered {
-        _ if stopped(stop) => None,
-        Ok(Some(name)) => Some(Ended::SignedIn {
-            model: MODEL.into(),
-            name,
-        }),
-        Ok(None) if plan => Some(Ended::NoModel),
-        Ok(None) => Some(Ended::NoPlan),
-        Err(why) => Some(Ended::Failed(why)),
+    let name = match offered {
+        Ok(Some(name)) => name,
+        other => {
+            end();
+            return Ok(Some(match other {
+                Err(why) => Ended::Failed(why),
+                _ if plan => Ended::NoModel,
+                _ => Ended::NoPlan,
+            }));
+        }
     };
-    if !matches!(ended, Some(Ended::SignedIn { .. })) {
-        end();
-        return Ok(ended);
-    }
     let kept = Kept {
         client: client.clone(),
         access: access.into(),
@@ -921,6 +943,11 @@ fn signed_in(
         until: until(&tokens),
     };
     let mut held = held.lock().unwrap_or_else(PoisonError::into_inner);
+    if stopped(stop) {
+        drop(held);
+        end();
+        return Ok(None);
+    }
     if let Err(why) = keep(vault, &kept) {
         let _ = remove(vault);
         end();
@@ -928,8 +955,9 @@ fn signed_in(
             "the system's credential store did not keep it ({why})"
         ));
     }
-    held.set(Some(kept));
-    Ok(ended)
+    held.set(Some(kept.clone()));
+    held.attempt = Some(number);
+    Ok(Some(Ended::SignedIn { name, grant: kept }))
 }
 
 /// The ID token, as it came straight from OpenAI's token endpoint over a
@@ -946,7 +974,9 @@ fn checked(openai: &OpenAi, token: &str, client: &str, nonce: &str) -> Result<()
         Value::Array(all) => all.iter().any(|a| a == client),
         one => one == client,
     };
-    let expired = claims["exp"].as_u64().is_none_or(|exp| exp + 60 < now);
+    let expired = claims["exp"]
+        .as_u64()
+        .is_none_or(|exp| exp < now.saturating_sub(60));
     let named = claims["sub"].as_str().is_some_and(|s| !s.is_empty());
     let why = match () {
         _ if claims["iss"] != openai.auth => "the ID token comes from another issuer",
@@ -1099,7 +1129,12 @@ fn usable(token: &str) -> bool {
 
 /// When the access token in `tokens` ends: an hour unless they say.
 fn until(tokens: &Value) -> u64 {
-    effects::wall().get() + tokens["expires_in"].as_u64().unwrap_or(3600) * 1000
+    effects::wall().get().saturating_add(
+        tokens["expires_in"]
+            .as_u64()
+            .unwrap_or(3600)
+            .saturating_mul(1000),
+    )
 }
 
 /// A call to OpenAI: its status and its body as JSON (null where it is
@@ -1345,6 +1380,40 @@ mod tests {
         keep(&store, &short).unwrap();
         assert_eq!(store.names(), [part(0), part(1)]);
         assert_eq!(kept(&store).unwrap().unwrap().access, "eyJshort");
+    }
+
+    #[test]
+    fn a_cancelled_browser_completion_can_only_remove_its_own_grant() {
+        let store = Store::default();
+        let first = Kept {
+            refresh: None,
+            ..signed(0)
+        };
+        let second = Kept {
+            refresh: None,
+            ..signed(1)
+        };
+        let mut held = Held {
+            read: true,
+            kept: Some(second.clone()),
+            attempt: Some(2),
+        };
+        keep(&store, &second).unwrap();
+        discard_cancelled(&store, &mut held, &openai(), 1, &first).unwrap();
+        assert_eq!(kept(&store).unwrap().unwrap().access, second.access);
+        assert_eq!(held.get(&store).unwrap().unwrap().access, second.access);
+        discard_cancelled(&store, &mut held, &openai(), 2, &second).unwrap();
+        assert!(kept(&store).unwrap().is_none() && held.kept.is_none());
+    }
+
+    #[test]
+    fn token_expirations_accept_the_full_unsigned_wire_range_without_wrapping() {
+        let issuer = openai();
+        let claims =
+            json!({"iss":issuer.auth,"sub":"test","aud":"client","exp":u64::MAX,"nonce":"one"});
+        let token = format!("x.{}.x", b64(&serde_json::to_vec(&claims).unwrap()));
+        checked(&issuer, &token, "client", "one").unwrap();
+        assert_eq!(until(&json!({"expires_in":u64::MAX})), u64::MAX);
     }
 
     #[test]

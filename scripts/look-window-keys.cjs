@@ -60,7 +60,7 @@ async function chord(browser,url,screen,key){
     if(screen==='find') await page.getByRole('textbox',{name:'Find',exact:true}).focus();
     if(screen==='session' && key==='Enter') await page.waitForTimeout(650);
     await page.evaluate(()=>{window.lastPress=null;document.addEventListener('keydown',e=>{
-      queueMicrotask(()=>{window.lastPress={key:e.key,prevented:e.defaultPrevented,where:e.target.tagName};});
+      window.lastPress={key:e.key,where:e.target.tagName};
     },{capture:true,once:true});});
     const before=await page.evaluate(state);
     await page.keyboard.press(key);await page.waitForTimeout(70);

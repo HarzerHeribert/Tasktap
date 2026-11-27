@@ -45,7 +45,6 @@
 .stage-bar i{position:absolute;inset:0;border-radius:inherit;background:var(--ramp);background-size:300% 100%}
 .stage-line button:nth-child(2) .stage-bar i{background-position:50% 0}
 .stage-line button:nth-child(3) .stage-bar i{background-position:100% 0}
-.stage-line button[aria-current=step] .stage-bar{filter:drop-shadow(0 0 5px var(--tool-look))}
 
 /* The lamp under the pointer. On the board it lies under the cards; on the tray it adds light over the keys. */
 .prism-lamp{position:absolute;left:0;top:0;width:320px;height:320px;translate:-50% -50%;border-radius:var(--r-round);background:radial-gradient(closest-side,color-mix(in srgb,var(--lit-ice) 13%,transparent),transparent);opacity:0;pointer-events:none;mix-blend-mode:screen}

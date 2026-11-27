@@ -1,5 +1,6 @@
-// Rules 10 and 11. Check every authored keyframe and transition, then exercise
-// the components with the OS and in-app motion controls.
+// Rules 10 and 11, with Prism's values (plan, “Package 30”, point 7). Check every authored keyframe and
+// transition, then exercise the components with the OS and in-app motion controls. Styles move transform and
+// opacity only. A drawing's play may also let a line draw itself (stroke-dasharray), and nothing else.
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { styles, files, source, finish } = require('./craft-source.cjs');
@@ -101,6 +102,16 @@ async function main() {
         if (still === 'full' && animated)
           assert(animations.includes(tools.includes(name) ? 'tool-stroke' : name), name + ' ' + animations);
         else assert.deepEqual(animations, [], name + ' ' + still);
+        if (still === 'full' && tools.includes(name)) {
+          // The play itself: more than the one style animation, and only the properties a play may move.
+          const moved = await page.evaluate(() => [
+            document.getAnimations().length,
+            ...new Set(document.getAnimations().flatMap((a) => a.effect.getKeyframes().flatMap((f) => Object.keys(f)))),
+          ]);
+          assert(moved[0] > 1, name + ' plays what its tool makes');
+          const may = ['transform', 'opacity', 'strokeDasharray', 'strokeDashoffset', 'offset', 'computedOffset', 'easing', 'composite'];
+          assert.deepEqual(moved.slice(1).filter((k) => !may.includes(k)), [], name + ' moves only what a play may move');
+        }
         if (name.startsWith('loading')) assert(await page.getByRole('status').isVisible());
         if (name === 'stages') assert(await page.getByRole('img', { name: /tested no, building yes/ }).isVisible());
         if (name === 'arrived') {

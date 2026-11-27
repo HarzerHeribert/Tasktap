@@ -85,6 +85,19 @@ function sample(name: string) {
         <StageMark facts={{ sketched: true, agreed: true, tested: false, building: true, built: false }} />
       </>
     );
+  // “Package 30”. A part reaching Built, and a thing kept at the press that kept it.
+  if (name === 'built' || name === 'building')
+    return (
+      <span>
+        <StageMark facts={{ sketched: true, agreed: true, tested: true, building: true, built: name === 'built' }} /> Steep timer
+      </span>
+    );
+  if (name === 'keep' || name === 'kept')
+    return (
+      <button class="btn" onClick={() => window.craft('kept')}>
+        {name === 'kept' ? <Done>Kept</Done> : 'Keep'}
+      </button>
+    );
   if (name === 'board') return <Drawing name="board" />;
   if (tools.includes(name as ToolName))
     return (
@@ -95,9 +108,15 @@ function sample(name: string) {
     );
   return null;
 }
+declare global {
+  interface Window {
+    craft(name: string): void;
+  }
+}
 Object.assign(window, {
   craft(name: string) {
-    render(null, document.querySelector('main')!);
+    // A part that reaches Built keeps its mark on screen; everything else starts from an empty page.
+    if (name !== 'built') render(null, document.querySelector('main')!);
     render(sample(name), document.querySelector('main')!);
   },
 });

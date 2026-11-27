@@ -6,5 +6,9 @@ node_modules/
 .env
 .env.*
 
-# Local recordings and screen checks from the rebuild.
-/output/rebuild/
+# Keep the Foundry pictures and motion clips that later packages check.
+/output/rebuild/*
+!/output/rebuild/states/
+!/output/rebuild/motion/
+!/output/rebuild/foundation-before/
+!/output/rebuild/foundation-comparison-*.jpg

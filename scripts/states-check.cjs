@@ -25,7 +25,7 @@ const sheetType = model.split('export type Sheet =')[1].split('/**')[0];
 assert.deepEqual([...sheetType.matchAll(/kind: '(.*?)'/g)].map((m) => m[1]).sort(), [...sheets, 'settings'].sort());
 const panes = sheetType.match(/at\?: ([^}]+)/)[1];
 assert.deepEqual([...panes.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(), [...settings].sort());
-let count = 0;
+const expected = [];
 for (const screen of screens)
   for (const state of states)
     for (const width of widths) {
@@ -39,6 +39,8 @@ for (const screen of screens)
       assert.equal(png.readUInt32BE(16), width, file);
       assert.equal(png.readUInt32BE(20), 760, file);
       assert(png.toString('ascii', png.length - 8, png.length - 4) === 'IEND', file);
-      count++;
+      expected.push(path.relative(dir, file));
     }
-console.log(count + ' complete pictures, ' + screens.length + ' screens, five states and three widths.');
+const actual = fs.readdirSync(dir, { recursive: true }).filter((file) => file.endsWith('.png'));
+assert.deepEqual(actual.sort(), expected.sort(), 'The saved PNGs match the current screen inventory.');
+console.log(expected.length + ' complete pictures, ' + screens.length + ' screens, five states and three widths.');

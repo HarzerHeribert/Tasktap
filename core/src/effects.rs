@@ -311,6 +311,14 @@ pub fn published(core: &mut Core, change: Option<Change>) {
     let Some(change) = change else {
         return;
     };
+    if change.sets.iter().any(|set| {
+        matches!(
+            set,
+            tasktap_proto::Set::Thoughts(_) | tasktap_proto::Set::Sessions(_)
+        )
+    }) {
+        crate::plan::record::flush_runs(core);
+    }
     crate::packages::review_return(core, &change);
     let withdrawn = questions::absorb(core, &change);
     core.publish(Some(change));

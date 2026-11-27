@@ -3,6 +3,7 @@
 mod agreement;
 mod board;
 pub(crate) mod files;
+pub(crate) mod record;
 mod service;
 pub(crate) mod stages;
 pub(crate) mod watch;
@@ -58,6 +59,7 @@ pub(crate) struct Plan {
     hashes: BTreeMap<String, String>,
     board: board::Board,
     pub rev: Rev,
+    record_version: Option<String>,
     observed: std::time::Instant,
 }
 
@@ -171,7 +173,10 @@ impl Plan {
         // Thirteen hex digits fit every window's JSON integer. A content
         // revision survives a restart and changes on a branch checkout.
         let rev = Rev::new(u64::from_str_radix(&hash[..13], 16).unwrap()).unwrap();
+        let record_version =
+            record::version(root, draft_root.as_deref().filter(|_| docs.is_empty()))?;
         Ok(Self {
+            record_version,
             root: root.into(),
             draft_root,
             staged,
@@ -274,6 +279,7 @@ impl Plan {
         taken: &[ProposalId],
         replace_first_draft: bool,
     ) -> Result<(), Error> {
+        self.promote_record(writes)?;
         for id in &self.staged {
             if taken.contains(id) {
                 continue;
@@ -488,13 +494,17 @@ impl Plan {
         Ok(writes)
     }
     pub(crate) fn apply(&self, edit: &PlanEdit) -> Result<String, Error> {
+        self.apply_by(edit, "you")
+    }
+
+    fn apply_by(&self, edit: &PlanEdit, who: &str) -> Result<String, Error> {
         let (docs, key) = self.prepare(edit)?;
         let mut writes = self.replacements(&docs)?;
         // A purpose written over the first draft asks for fresh parts.
         let replaces_draft = key == "purpose" && self.proposals.iter().any(|p| self.staged.contains(&p.id)
             && matches!(&p.edit, PlanEdit::Write { element, .. } if element.body == ElementBody::Purpose));
         self.promote_drafts(&mut writes, &[], replaces_draft)?;
-        files::commit(&writes)?;
+        self.record_changes(writes, vec![self.edit_line(who, edit, None)?])?;
         Ok(key)
     }
 
@@ -522,7 +532,9 @@ impl Plan {
         let mut files = HashSet::new();
         let mut writes = Vec::new();
         let mut taken = Vec::new();
+        let mut rows = Vec::new();
         for proposal in draft {
+            rows.push(self.proposal_line(proposal, "you", "took")?);
             let (docs, key) = next.prepare(&proposal.edit)?;
             if next.element(&key).is_ok() {
                 return Err(invalid(
@@ -579,7 +591,7 @@ impl Plan {
             )),
         });
         self.promote_drafts(&mut writes, &taken, false)?;
-        files::commit(&writes)
+        self.record_changes(writes, rows)
     }
 
     fn take(
@@ -670,12 +682,16 @@ impl Plan {
             before: Some(raw),
             after: None,
         });
-        files::commit(&writes)
+        self.record_changes(writes, vec![self.proposal_line(proposal, "you", "took")?])
     }
     pub fn propose(&self, edit: PlanEdit, author: ProposalAuthor) -> Result<ProposalId, Error> {
         let id = ProposalId::mint();
-        let write = self.proposal_write(&PlanProposal { id, edit, author }, None)?;
-        files::commit(&[write])?;
+        let proposal = PlanProposal { id, edit, author };
+        let write = self.proposal_write(&proposal, None)?;
+        self.record_changes(
+            vec![write],
+            vec![self.proposal_line(&proposal, record::actor(&proposal.author), "proposed")?],
+        )?;
         Ok(id)
     }
     fn proposal_write(
@@ -693,11 +709,6 @@ impl Plan {
             )),
         })
     }
-    fn json(&self, file: &str, value: &impl serde::Serialize) -> Result<(), Error> {
-        let mut raw = serde_json::to_vec_pretty(value).map_err(files::write_err)?;
-        raw.push(b'\n');
-        files::atomic(&self.document(file)?, &raw)
-    }
     fn seal(&self, key: &str) -> Result<(), Error> {
         let e = self.element(key)?;
         for p in &e.pictures {
@@ -710,22 +721,21 @@ impl Plan {
         }
         let mut seals = self.seals.clone();
         seals.insert(key.into(), self.hashes[key].clone());
-        if let Some(code) = crate::registry::seal(&self.root, key, false)? {
-            let path = self.document("agreements.json")?;
-            let before = files::optional(&path)?;
-            return files::commit(&[
-                code,
-                files::Replacement {
-                    path,
-                    before,
-                    after: Some(format!(
-                        "{}\n",
-                        serde_json::to_string_pretty(&seals).map_err(files::write_err)?
-                    )),
-                },
-            ]);
-        }
-        self.json("agreements.json", &seals)
+        let path = self.document("agreements.json")?;
+        let mut writes: Vec<_> = crate::registry::seal(&self.root, key, false)?
+            .into_iter()
+            .collect();
+        writes.push(files::Replacement {
+            before: files::optional(&path)?,
+            path,
+            after: Some(format!(
+                "{}\n",
+                serde_json::to_string_pretty(&seals).map_err(files::write_err)?
+            )),
+        });
+        let mut row = record::line("you", "Agreement", "agreed to", &e.name, key);
+        row.decision = matches!(e.body, ElementBody::Decision { .. });
+        self.record_changes(writes, vec![row])
     }
     fn sync_settings(&self, set: &ProjectSettings) -> Result<(), Error> {
         if self.docs.is_empty() {
@@ -845,6 +855,10 @@ pub(crate) fn locked_drafts<T>(
     data: Option<&Path>,
     f: impl FnOnce(Plan) -> Result<T, Error>,
 ) -> Result<T, Error> {
+    with_lock(root, |root| f(Plan::load_drafts(root, data)?))
+}
+
+fn with_lock<T>(root: &Path, f: impl FnOnce(&Path) -> Result<T, Error>) -> Result<T, Error> {
     let root = crate::terminal::folder(fs::canonicalize(root).map_err(files::read_err)?);
     let name = agreement::digest(root.as_os_str().as_encoded_bytes());
     let lock = fs::OpenOptions::new()
@@ -854,7 +868,7 @@ pub(crate) fn locked_drafts<T>(
         .open(std::env::temp_dir().join(format!("tasktap-plan-{name}.lock")))
         .map_err(files::write_err)?;
     lock.lock().map_err(files::write_err)?;
-    f(Plan::load_drafts(&root, data)?)
+    f(&root)
 }
 
 pub(crate) fn pin(
@@ -862,6 +876,7 @@ pub(crate) fn pin(
     at: String,
     prompt: String,
     answers: Vec<String>,
+    who: &str,
 ) -> Result<String, Error> {
     nonblank("question", &prompt)?;
     for answer in &answers {
@@ -869,16 +884,19 @@ pub(crate) fn pin(
     }
     let key = format!("open/{}", ProposalId::mint().uuid());
     question_row(&key, &prompt, &at, &answers, None)?;
-    plan.apply(&PlanEdit::Write {
-        element: PlanElement {
-            key: key.clone(),
-            name: prompt,
-            text: String::new(),
-            body: ElementBody::Question { at, answers },
-            pictures: vec![],
+    plan.apply_by(
+        &PlanEdit::Write {
+            element: PlanElement {
+                key: key.clone(),
+                name: prompt,
+                text: String::new(),
+                body: ElementBody::Question { at, answers },
+                pictures: vec![],
+            },
+            after: None,
         },
-        after: None,
-    })?;
+        who,
+    )?;
     Ok(key)
 }
 
@@ -1081,6 +1099,7 @@ pub(crate) fn keep_package(
 ) -> Result<(), String> {
     locked(root, |mut plan| {
         let original = plan.docs.clone();
+        let mut rows = vec![];
         let current = plan.elements();
         let mut touched = HashSet::new();
         for edit in &changes.edits {
@@ -1099,6 +1118,7 @@ pub(crate) fn keep_package(
                 if applied { continue; }
                 return Err(Error::new(Code::Conflict, format!("{key} changed after the build started. Review the result before keeping it.")));
             }
+            rows.push(plan.edit_line("you", edit, Some("kept"))?);
             let (docs, _) = plan.prepare(edit)?;
             for doc in docs {
                 if let Some(previous) = plan.docs.iter_mut().find(|d| d.file == doc.file) {
@@ -1115,6 +1135,7 @@ pub(crate) fn keep_package(
             writes.extend(crate::registry::keep_inherited(root, worker, changes)?);
         }
         writes.retain(|w| w.before != w.after);
+        plan.add_record(&mut writes, rows)?;
         let dir = plan.root.join(files::DIR);
         for w in &mut writes {
             if files::optional(&w.path)? != w.before { return Err(conflict()); }

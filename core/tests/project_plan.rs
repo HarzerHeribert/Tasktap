@@ -102,6 +102,7 @@ impl Bench {
         ok::<call::PlanRead>(
             &mut self.device,
             &ReadPlan {
+                since_record: None,
                 project_id: Some(self.id),
                 since: None,
                 cursor: None,
@@ -113,6 +114,7 @@ impl Bench {
             .send(&call::PlanRead::request(
                 CallId(900),
                 &ReadPlan {
+                    since_record: None,
                     project_id: Some(self.id),
                     since: Some(rev),
                     cursor: None,
@@ -594,6 +596,7 @@ fn page_cursors_cover_the_whole_revision_and_a_new_read_replaces_the_wait() {
     let first = b.read();
     let cursor = first.next.unwrap();
     let mut next = ReadPlan {
+        since_record: None,
         project_id: Some(b.id),
         since: None,
         cursor: Some(cursor),
@@ -743,6 +746,7 @@ fn an_empty_project_creates_its_first_files_and_keeps_its_local_settings() {
     let root = data.0.join("project");
     let id = ProjectId::mint();
     let read = ReadPlan {
+        since_record: None,
         project_id: Some(id),
         since: None,
         cursor: None,
@@ -1195,4 +1199,148 @@ fn connections_survive_reopen_and_scoped_reads_include_attached_ends() {
         .status
         .success()
     );
+}
+
+#[test]
+fn record_keeps_proposals_decisions_replacements_and_observed_edits_once() {
+    let mut b = Bench::new();
+    let record = |root: &Path, decisions| -> Vec<ProjectRecord> {
+        let words = if decisions {
+            vec!["record", "decisions"]
+        } else {
+            vec!["record"]
+        };
+        stdout(cli(root, &words))
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    };
+    let rev = b.read().rev;
+    assert!(record(&b.root, false).is_empty());
+    assert!(!b.root.join(".tasktap/project/record").exists());
+    stdout(cli(
+        &b.root,
+        &["note", "--at", "Core", "Keep the timer running."],
+    ));
+    let proposal = b.read().proposals.into_iter().find(|p| matches!(&p.edit, PlanEdit::Write {element,..} if element.text=="Keep the timer running.")).unwrap();
+    let PlanEdit::Write { element, .. } = proposal.edit else {
+        unreachable!()
+    };
+    let key = element.key;
+    let first = record(&b.root, false);
+    assert_eq!(first.len(), 1);
+    assert_eq!(
+        (&*first[0].who, &*first[0].action, first[0].proposal),
+        ("external", "proposed", Some(proposal.id))
+    );
+    assert!(record(&b.root, true).is_empty());
+    let mut args = ReviewProposal {
+        project_id: b.id,
+        proposal: proposal.id,
+        if_rev: rev,
+        view: None,
+        board_pin: None,
+    };
+    assert_eq!(
+        b.device
+            .call::<call::PlanTake>(&args)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    assert_eq!(record(&b.root, false), first);
+    args.if_rev = b.read().rev;
+    ok::<call::PlanTake>(&mut b.device, &args);
+    stdout(cli(
+        &b.root,
+        &["propose", "change", &key, "--says", "Pause the timer."],
+    ));
+    let page = b.read();
+    args.proposal = page
+        .proposals
+        .iter()
+        .find(|p| matches!(&p.edit,PlanEdit::Write{element,..} if element.key==key))
+        .unwrap()
+        .id;
+    args.if_rev = page.rev;
+    ok::<call::PlanTake>(&mut b.device, &args);
+    let page = b.read();
+    let decisions = record(&b.root, true);
+    assert_eq!(decisions.len(), 2);
+    assert_eq!(
+        decisions[0].replaces.as_deref(),
+        Some("Keep the timer running.")
+    );
+    assert_eq!(
+        (
+            &*decisions[0].thing,
+            &*decisions[0].place,
+            &*decisions[0].who
+        ),
+        ("Pause the timer.", key.as_str(), "you")
+    );
+    let mut read = ReadRecord {
+        project_id: Some(b.id),
+        before: None,
+        decisions: true,
+    };
+    assert_eq!(
+        ok::<call::PlanRecord>(&mut b.device, &read).lines,
+        decisions
+    );
+    read.before = Some(decisions[0].id.clone());
+    assert_eq!(
+        ok::<call::PlanRecord>(&mut b.device, &read).lines,
+        &decisions[1..]
+    );
+    assert!(page.record_version.is_some());
+    b.wait(page.rev);
+    let file = b.root.join(".tasktap/project/decided.md");
+    fs::write(
+        &file,
+        fs::read_to_string(&file)
+            .unwrap()
+            .replace("Pause the timer.", "Keep counting."),
+    )
+    .unwrap();
+    b.updated();
+    let all = record(&b.root, false);
+    assert_eq!(
+        all.len(),
+        5,
+        "Each successful action wrote one entry: {all:#?}"
+    );
+    assert_eq!(
+        (&*all[0].who, all[0].replaces.as_deref()),
+        ("outside", Some("Pause the timer."))
+    );
+    let pin = stdout(cli(
+        &b.root,
+        &[
+            "pin",
+            "Keep counting",
+            "--at",
+            "Core",
+            "--says",
+            "Read the clock",
+        ],
+    ));
+    let page = b.read();
+    let all = record(&b.root, false);
+    assert_eq!(all.len(), 6);
+    assert_eq!((&*all[0].tool, &*all[0].place), ("Note", pin.trim()));
+    ok::<call::BoardEdit>(
+        &mut b.device,
+        &EditBoard {
+            project_id: b.id,
+            if_rev: page.rev,
+            put: vec![],
+            remove: vec![pin.trim().into()],
+        },
+    );
+    b.read();
+    let all = record(&b.root, false);
+    assert_eq!(all.len(), 7);
+    assert_eq!((&*all[0].who, &*all[0].action), ("you", "removed"));
 }

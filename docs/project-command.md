@@ -4,6 +4,7 @@
 
 ```text
 tasktap project read [--at <part>]
+tasktap project record [decisions]
 tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
 tasktap project pin <file or words> --at <part or pin> --says <sentence>
 tasktap project propose purpose --says <sentence>
@@ -159,3 +160,9 @@ The package page displays the stored Not handling, Cleared first and Pieces to r
 On an open board, a new agent pin lights Note or Picture, and `tasktap project join` lights Connection at the first endpoint. A proposed step lights Flow on its part, a proposed decision lights Decision, and a shown picture lights Picture at its owner. A waiting project question lights Note at the part it asks about. The label names the agent that issued the command. Several commands seen together light one tool at a time. Using or fitting the board clears the remaining lights. Reading the plan or reopening a saved board leaves the tray at rest.
 
 The person's shortcuts are V, N, P, I and C for Select, Note, Pen, Picture and Connection. Keys 1 through 6 choose Flow, States, Look, Decision, Package and Challenge. A plan tool pressed in a part writes to that part. Challenge currently opens the part's challenge status.
+
+## Project record
+
+`tasktap project record` prints one JSON object per line, newest first. Each line contains the timestamp in Unix milliseconds, actor, tool, action, item name, stable place and decision flag. Use `tasktap project record decisions` for accepted decisions and their previous wording. To add one, use `tasktap project note --at "Tea picker" "Keep the last selection"`. The proposal appears in All. Take adds the decision to Decisions. A change to an existing decision keeps its key and records its previous text.
+
+The portable lines live in `.tasktap/project/record/`. A run has one line. Its return replaces its start. A worker reads the owning project's record, including from its own copy. The window groups timestamps by the reader's local day.

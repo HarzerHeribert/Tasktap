@@ -60,6 +60,9 @@ pub const MIGRATIONS: &[&str] = &[
     SCHEMA_HOME,
     "CREATE TABLE part_changes (project TEXT NOT NULL, part TEXT NOT NULL, changed INTEGER NOT NULL,
      PRIMARY KEY(project, part)) STRICT;",
+    "CREATE TABLE record_runs (run TEXT PRIMARY KEY, project TEXT NOT NULL, first_id TEXT NOT NULL,
+     line TEXT NOT NULL, dirty INTEGER NOT NULL, finished INTEGER NOT NULL) STRICT;
+     CREATE INDEX record_pending ON record_runs(dirty) WHERE dirty=1;",
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
@@ -2153,6 +2156,54 @@ CREATE TABLE package_messages (project TEXT NOT NULL, data TEXT NOT NULL) STRICT
 CREATE TABLE package_checks(project TEXT NOT NULL,event TEXT NOT NULL,data TEXT NOT NULL, PRIMARY KEY(project,event)) STRICT;
 CREATE INDEX package_messages_project ON package_messages(project);
 ";
+// “Package 28. Record”. The run and its pending file write commit together.
+// The first ID lets a return replace its start even after the core restarts.
+impl Tx<'_> {
+    pub(crate) fn queue_run(
+        &self,
+        project: ProjectId,
+        run: &str,
+        line: &tasktap_proto::ProjectRecord,
+        finished: bool,
+    ) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO record_runs VALUES (?1, ?2, ?3, ?4, 1, ?5)
+            ON CONFLICT(run) DO UPDATE SET line=excluded.line,dirty=1,finished=excluded.finished",
+            params![
+                run,
+                key(&project)?,
+                line.id,
+                serde_json::to_string(line)?,
+                finished
+            ],
+        )?;
+        Ok(())
+    }
+    pub(crate) fn pending_runs(
+        &self,
+    ) -> Result<Vec<(String, String, String, tasktap_proto::ProjectRecord)>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT r.run,p.data->>'folder',r.first_id,r.line FROM record_runs r
+            JOIN projects p ON p.id=r.project WHERE r.dirty=1 AND p.data->>'kind'='folder'",
+        )?;
+        let rows = q.query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, String>(3)?))
+        })?;
+        rows.map(|row| {
+            let (run, folder, first, line) = row?;
+            Ok((run, folder, first, serde_json::from_str(&line)?))
+        })
+        .collect()
+    }
+    pub(crate) fn wrote_run(&self, run: &str) -> Result<()> {
+        self.db
+            .execute("DELETE FROM record_runs WHERE run=?1 AND finished=1", [run])?;
+        self.db
+            .execute("UPDATE record_runs SET dirty=0 WHERE run=?1", [run])?;
+        Ok(())
+    }
+}
+
 impl Tx<'_> {
     pub(crate) fn package_job(&self, thought: ThoughtId) -> Result<Option<crate::packages::Job>> {
         self.value::<String>("SELECT data FROM package_runs WHERE thought=?1", &thought)?

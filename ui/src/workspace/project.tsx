@@ -3,11 +3,12 @@ import { Arrived, Failed, Loading } from '../signs/index.tsx';
 // from a file or another window redraws in place and never requests focus.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { ElementBody, PlanEdit, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
+import type { ElementBody, PlanEdit, PlanElement, PlanPage, PlanProposal, ProjectRecord } from '../../../core/proto/protocol.ts';
 import { agentName, records, redraw } from '../page.ts';
 import { planBody, type PlanTool } from './plan-tools.ts';
 import { Capture } from '../capture.tsx';
-import { ui, open } from './model.ts';
+import { ProjectRecordView } from './project-record.tsx';
+import { ui, open, openPad, focusSession } from './model.ts';
 import { selectBoard } from './board-selection.ts';
 import { StageLine } from '../drawings/index.tsx';
 import { PartList } from './part-list.tsx';
@@ -52,6 +53,7 @@ export function ProjectPage({ project }: { project: string }) {
   const stages = useStages(page ? project : '', page?.rev);
   const [list, showList] = useState(false);
   const registry = useRegistry(project, !!page);
+  const [historical, setHistorical] = useState<ProjectRecord>();
   const [challenge, setChallenge] = useState('');
   const [selected, select] = useState('');
   const [editor, edit] = useState<Editor | null>(null);
@@ -85,11 +87,13 @@ export function ProjectPage({ project }: { project: string }) {
   };
   const to = (place?: string) => {
     setChallenge('');
+    setHistorical(undefined);
     reader.review = place;
     reader.boardPoint = undefined;
     select(''); edit(null); redraw();
   };
   const up = () => {
+    if (historical) return setHistorical(undefined);
     if (editor) return edit(null);
     const item = page?.items.find(i => i.element.key === reader.review)?.element;
     to(item?.body.kind === 'package' ? item.body.part ?? undefined : undefined);
@@ -279,9 +283,10 @@ export function ProjectPage({ project }: { project: string }) {
   const atRoot = !part && !showLook && (!reader.review || stage !== 'plan');
   const stageHead = atRoot && !editor && <header class="stage-head">
     <h1 title={records.projects.get(project)?.name}>{records.projects.get(project)?.name}</h1>
-    {onBoard && !!parts.length && <nav class="plan-view-switch" aria-label="Plan view">
-        <button type="button" aria-pressed={!list} onClick={() => showList(false)}>Board</button>
-        <button type="button" aria-pressed={list} onClick={() => showList(true)}>List</button>
+    {(onBoard && !!parts.length || page.record_version) && <nav class="plan-view-switch" aria-label="Plan view">
+        {onBoard && !!parts.length && <><button type="button" aria-pressed={!list} onClick={() => showList(false)}>Board</button>
+        <button type="button" aria-pressed={list} onClick={() => showList(true)}>List</button></>}
+        {page.record_version && <button type="button" onClick={() => to("record")}>Record</button>}
       </nav>}
     {stages.facts && <StageLine facts={stages.facts} selected={stage} open={s => to(s === 'plan' ? undefined : s)} />}
   </header>;
@@ -296,7 +301,23 @@ export function ProjectPage({ project }: { project: string }) {
       {purpose ? <><h2>Purpose</h2><p>{purpose.text}</p></> : <ProjectStart page={page}/>}
     </section> : stage === 'build' ? <section class="stage-packages" aria-label="Build">
       {of('package').map(e => <button class="plan-line" key={e.key} title={e.name} onClick={() => to(e.key)}><span>{e.name}</span></button>)}
-    </section> : showLook ? <>
+    </section> : reader.review === 'record' ? <ProjectRecordView key={project} project={project} name={records.projects.get(project)?.name ?? 'Project'}
+      version={page.record_version} back={back} historical={historical} visit={line => {
+        if (historical) { setHistorical(undefined); return; }
+        if (line.proposal && page.proposals.some(p => p.id === line.proposal)) return to(line.proposal);
+        if (line.place === 'pad') return openPad(project);
+        if (line.place.startsWith('pin/') && page.board?.some(i => i.key === line.place)) {
+          to(); reader.boardPoint = line.place; showList(false); redraw(); return;
+        }
+        if (get(line.place) || line.place === 'registry') return to(line.place);
+        if (line.place.startsWith('thought/')) {
+          const thought = records.thoughts.get(line.place.slice(8));
+          if (thought?.session_id && thought.phase === 'working' && focusSession(thought.session_id)) return;
+          if (thought) return open({kind:'review',thought:thought.id,report:true});
+        }
+        if (line.place.startsWith('session/') && focusSession(line.place.slice(8))) return;
+        setHistorical(line);
+      }}/> : showLook ? <>
       <header class="part-heading"><button type="button" class="btn part-back" onClick={back}>‹ Project</button><h1>Look</h1></header>
       <Look project={project} page={page} looks={looks} expanded row={row}/>
     </> : reader.review === 'registry' ? <>

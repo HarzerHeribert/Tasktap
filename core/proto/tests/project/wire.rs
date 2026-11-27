@@ -204,6 +204,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         })
         .collect();
     let page = PlanPage {
+        record_version: None,
         project_id: project,
         rev: rev(9),
         next: None,
@@ -211,6 +212,29 @@ pub fn calls(seen: &mut Vec<Name>) {
         board,
         proposals: vec![proposal],
     };
+    example::<call::PlanRecord>(
+        ReadRecord {
+            project_id: Some(project),
+            before: None,
+            decisions: false,
+        },
+        RecordPage {
+            lines: vec![ProjectRecord {
+                id: "example".into(),
+                when: time(10),
+                who: "you".into(),
+                tool: "Decision".into(),
+                action: "decided".into(),
+                thing: "Keep the timer running".into(),
+                place: "decided/timer".into(),
+                decision: true,
+                replaces: Some("Pause the timer".into()),
+                proposal: None,
+            }],
+            next: None,
+        },
+        seen,
+    );
     example::<call::PlanStages>(
         ReadStages {
             project_id: Some(project),
@@ -238,6 +262,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     example::<call::PlanRead>(
         ReadPlan {
+            since_record: None,
             project_id: Some(project),
             since: None,
             cursor: None,

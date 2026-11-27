@@ -111,6 +111,7 @@ table! {
     PlanStart "plan.start" Device (Ref<ProjectId>) -> FolderStart;
     PlanFolder "plan.folder" Session (Empty) -> String;
     SessionPlanHook "session.plan_hook" Session (PlanHook) -> PlanHookAnswer;
+    PlanRecord "plan.record" Either (ReadRecord) -> RecordPage;
     PlanStages "plan.stages" Either (ReadStages) -> StageFacts;
     PlanRead "plan.read" Either (ReadPlan) -> PlanPage;
     BoardEdit "plan.board_edit" Device (EditBoard) -> Revision;

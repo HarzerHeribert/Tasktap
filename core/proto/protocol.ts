@@ -1634,7 +1634,7 @@ export type PlanItem = { element: PlanElement, agreement: Agreement, };
  */
 export type PlanMark = { at: string, text: string, };
 
-export type PlanPage = { project_id: ProjectId, rev: Rev, items: Array<PlanItem>, proposals: Array<PlanProposal>, board?: Array<BoardItem>, next: string | null, };
+export type PlanPage = { record_version?: string, project_id: ProjectId, rev: Rev, items: Array<PlanItem>, proposals: Array<PlanProposal>, board?: Array<BoardItem>, next: string | null, };
 
 /**
  * A file path relative to the project root and the sentence in the plan.
@@ -1747,6 +1747,11 @@ export type ProjectPatch = { name?: string | null, color?: string | null, aliase
 
 export type ProjectPointer = { place: string, says: string, };
 
+/**
+ * “Package 28. Record”. A stable place and its name at the time of the action.
+ */
+export type ProjectRecord = { id: string, when: Time, who: string, tool: string, action: string, thing: string, place: string, decision: boolean, replaces: string | null, proposal: ProposalId | null, };
+
 export type ProjectSettings = { plan_in_git: boolean, agents_md: boolean, };
 
 export type ProjectStage = "vision" | "plan" | "build";
@@ -1858,9 +1863,15 @@ export type ReadHomeNeeds = { project_id: ProjectId, cursor?: string | null, };
  */
 export type ReadPlan = {
 /**
+ * Wake this reader for record changes without invalidating an editor's revision.
+ */
+since_record?: string,
+/**
  * A session may omit its own project. A device names the open project.
  */
 project_id?: ProjectId | null, since?: Rev | null, cursor?: string | null, };
+
+export type ReadRecord = { project_id?: ProjectId | null, before?: string | null, decisions: boolean, };
 
 export type ReadRegistry = { project_id: ProjectId, cursor?: string | null, };
 
@@ -1875,6 +1886,8 @@ export type ReadStages = { project_id?: ProjectId | null, after?: string | null,
 export type Reason = "launch" | "turn_failed" | "interrupted" | "exited" | "stopped";
 
 export type ReconcileCode = { project_id: ProjectId, at: string, if_rev: Rev, };
+
+export type RecordPage = { lines: Array<ProjectRecord>, next: string | null, };
 
 /**
  * Arguments that name one record.
@@ -2507,6 +2520,7 @@ export type Calls = {
   "plan.start": { args: Ref<ProjectId>; result: FolderStart; access: "device" };
   "plan.folder": { args: Empty; result: string; access: "session" };
   "session.plan_hook": { args: PlanHook; result: PlanHookAnswer; access: "session" };
+  "plan.record": { args: ReadRecord; result: RecordPage; access: "either" };
   "plan.stages": { args: ReadStages; result: StageFacts; access: "either" };
   "plan.read": { args: ReadPlan; result: PlanPage; access: "either" };
   "plan.board_edit": { args: EditBoard; result: Revision; access: "device" };

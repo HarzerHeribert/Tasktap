@@ -685,6 +685,7 @@ fn task_points_to_project_places_without_adding_a_need() {
     });
     let (_, session, mut agent) = s.launch("Show the tide");
     let page = s.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
+        since_record: None,
         project_id: Some(s.project),
         cursor: None,
         since: None,

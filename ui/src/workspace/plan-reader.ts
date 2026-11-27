@@ -118,7 +118,7 @@ export class PlanReader {
     try {
       while (this.readers) {
         const since = this.page?.rev;
-        let first = await call('plan.read', { project_id: this.project, since });
+        let first = await call('plan.read', { project_id: this.project, since, since_record: this.page?.record_version ?? '' });
         if (this.generation !== generation) return;
         if (!first || first.project_id !== this.project) throw new Error('The project plan could not be read.');
         const items = [...first.items], proposals = [...first.proposals], board = [...first.board ?? []];

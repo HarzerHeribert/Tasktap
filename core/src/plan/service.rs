@@ -25,7 +25,7 @@ pub(crate) fn project(cx: &mut Cx, named: Option<ProjectId>) -> Result<Project, 
         .filter(|p| p.open && p.kind == ProjectKind::Folder)
         .ok_or_else(|| invalid(NO_PROJECT))
 }
-fn author(cx: &mut Cx) -> Result<ProposalAuthor, Error> {
+pub(crate) fn author(cx: &mut Cx) -> Result<ProposalAuthor, Error> {
     match cx.who {
         Caller::Session(t) => Ok(ProposalAuthor::Agent {
             agent: effects::read(cx.core, |tx| tx.terminal_session(t))?
@@ -220,8 +220,11 @@ pub(crate) fn amend(cx: &mut Cx, args: AmendProposal) -> Option<Control> {
             };
             element.name = args.name;
             element.text = args.text;
-            p.proposal_write(&proposal, Some(raw))
-                .and_then(|edit| files::commit(&[edit]))
+            let edit = p.proposal_write(&proposal, Some(raw))?;
+            p.record_changes(
+                vec![edit],
+                vec![p.proposal_line(&proposal, "you", "reworded")?],
+            )
         },
         revision,
     )
@@ -253,6 +256,7 @@ pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
                     pictures: vec![],
                 });
             }
+            let mut rows = Vec::new();
             let writes = elements
                 .into_iter()
                 .map(|element| {
@@ -264,10 +268,11 @@ pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
                             after: None,
                         },
                     };
+                    rows.push(p.proposal_line(&proposal, "helper", "proposed")?);
                     p.proposal_write(&proposal, None)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            files::commit(&writes)
+            p.record_changes(writes, rows)
         },
         revision,
     )
@@ -312,7 +317,20 @@ pub(crate) fn leave(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |p| fs::remove_file(p.proposal_path(args.proposal)?).map_err(files::write_err),
+        move |p| {
+            let path = p.proposal_path(args.proposal)?;
+            let raw = files::optional(&path)?.ok_or_else(conflict)?;
+            let proposal: PlanProposal = serde_json::from_str(&raw).map_err(files::read_err)?;
+            let row = p.proposal_line(&proposal, "you", "left")?;
+            p.record_changes(
+                vec![files::Replacement {
+                    path,
+                    before: Some(raw),
+                    after: None,
+                }],
+                vec![row],
+            )
+        },
         revision,
     )
 }
@@ -353,12 +371,30 @@ pub(crate) fn pad(cx: &mut Cx, args: EditPad) -> Result<Option<ScratchPad>, Erro
     let Some(mut next) = args.set else {
         return read();
     };
-    locked(root, |_| {
+    locked(root, |p| {
         if next.version != read()?.map_or(0, |pad| pad.version) {
             return Err(conflict());
         }
         next.version = next.version.checked_add(1).ok_or_else(conflict)?;
-        files::atomic(&path, &serde_json::to_vec(&next).map_err(files::write_err)?)?;
+        let row = record::line(
+            "you",
+            "Pen",
+            "edited",
+            if next.caption.is_empty() {
+                "the drawing"
+            } else {
+                &next.caption
+            },
+            "pad",
+        );
+        p.record_changes(
+            vec![files::Replacement {
+                before: files::optional(&path)?,
+                path: path.clone(),
+                after: Some(serde_json::to_string(&next).map_err(files::write_err)?),
+            }],
+            vec![row],
+        )?;
         Ok(Some(next))
     })
 }
@@ -582,12 +618,14 @@ pub(crate) fn ask(cx: &mut Cx, args: AskAt) -> Option<Control> {
         let p = project(cx, args.project_id)?;
         let root = Path::new(&p.folder);
         watch::open(cx.core, p.id, root)?;
+        let who = author(cx)?;
         let (key, before, after) = locked(root, |before| {
             let key = pin(
                 &before,
                 args.at.clone(),
                 args.prompt.clone(),
                 args.answers.clone(),
+                record::actor(&who),
             )?;
             Ok((key, before, Plan::load(root)?))
         })?;

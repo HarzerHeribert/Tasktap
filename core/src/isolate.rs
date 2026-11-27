@@ -287,7 +287,17 @@ impl Git {
             .map_err(|_| NO_COMMITS.to_owned())?;
         // The person's own uncommitted work stays in the project folder; the
         // run starts from what is committed, and its record says so.
-        let status = ["status", "--porcelain", "-z", "--untracked-files=normal"];
+        // “Package 28. Record”. Starting a run writes its receipt in the main
+        // folder. That receipt alone never means the person left work behind.
+        let status = [
+            "status",
+            "--porcelain",
+            "-z",
+            "--untracked-files=normal",
+            "--",
+            ".",
+            ":(exclude).tasktap/project/record",
+        ];
         let left_out = !self.ok(repo, &status, LOOK)?.is_empty();
         // Made only where no branch of that name is, nor a symbolic ref
         // that names another: one of the person's is never taken over, nor

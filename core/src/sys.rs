@@ -254,19 +254,19 @@ mod unix {
 
     /// The process groups of session `session`, each with the process it is
     /// known by: its leader while that runs, else its oldest. Empty where
-    /// the processes cannot be listed.
+    /// the shell has no jobs, and None if the shell itself was not seen.
     #[allow(unsafe_code)]
-    pub fn session_jobs(session: u32) -> Vec<(u32, u32)> {
+    pub fn session_jobs(session: u32) -> Option<Vec<(u32, u32)>> {
         // SAFETY: as in `session_groups`.
         unsafe extern "C" {
             safe fn getsid(pid: i32) -> i32;
             safe fn getpgid(pid: i32) -> i32;
         }
         let Ok(sid) = i32::try_from(session) else {
-            return Vec::new();
+            return None;
         };
         if blind("processes") {
-            return Vec::new();
+            return None;
         }
         let mut pids = processes();
         pids.sort_unstable();
@@ -274,10 +274,15 @@ mod unix {
         // A process that ended and waits for its parent to read so (a
         // zombie) runs nothing: a shell that reads its jobs' ends only at its
         // next prompt, as dash does, leaves them so while it waits.
+        let mut saw_shell = false;
         for pid in pids
             .into_iter()
             .filter(|&pid| pid > 1 && getsid(pid) == sid && running(pid))
         {
+            if pid == sid {
+                saw_shell = true;
+                continue;
+            }
             let (Ok(group), Ok(pid)) = (u32::try_from(getpgid(pid)), u32::try_from(pid)) else {
                 continue;
             };
@@ -287,7 +292,7 @@ mod unix {
                 None => jobs.push((group, pid)),
             }
         }
-        jobs
+        saw_shell.then_some(jobs)
     }
 
     /// What process `pid` runs, as `ps` shows it: its arguments, the
@@ -362,14 +367,29 @@ mod unix {
             return None;
         }
         buffer.truncate(size);
+        mac_arguments(&buffer)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn mac_arguments(buffer: &[u8]) -> Option<Vec<String>> {
         let count = i32::from_ne_bytes(buffer.get(..4)?.try_into().ok()?);
         let mut parts = buffer[4..].split(|&b| b == 0);
         parts.next()?;
-        let args: Vec<String> = (parts.filter(|arg| !arg.is_empty()))
+        // Only the padding before argv[0] is skipped. Empty arguments
+        // count toward argc too. Skipping them reads into the environment.
+        let args: Vec<String> = (parts.skip_while(|arg| arg.is_empty()))
             .take(usize::try_from(count).ok()?)
             .map(|arg| String::from_utf8_lossy(arg).into_owned())
             .collect();
         (!args.is_empty()).then_some(args)
+    }
+
+    #[cfg(all(test, target_os = "macos"))]
+    #[test]
+    fn empty_command_arguments_do_not_bring_environment_into_the_job_name() {
+        let mut record = 3_i32.to_ne_bytes().to_vec();
+        record.extend_from_slice(b"/bin/tool\0\0tool\0\0last\0FIXTURE=value\0");
+        assert_eq!(mac_arguments(&record).unwrap(), ["tool", "", "last"]);
     }
 
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]

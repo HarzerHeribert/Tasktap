@@ -200,7 +200,7 @@ impl Process {
     /// What runs in the terminal beside its child, by name, what has the
     /// foreground first; None where the system does not say, or before the
     /// child runs. Asked, never watched. On Mac and Linux it is the process
-    /// groups of the child's session but the child's own, each named by its
+    /// groups of the child's session with jobs besides the shell, named by a
     /// leader's command line: a program run in front, a job left in the
     /// background, stopped or not. On Windows, which has no foreground, it
     /// is the processes of the job but the child and the consoles' hosts.
@@ -208,11 +208,7 @@ impl Process {
         #[cfg(unix)]
         {
             let (fg, own) = self.foreground()?;
-            let mut jobs = sys::session_jobs(own);
-            if !jobs.iter().any(|&(group, _)| group == own) {
-                return None;
-            }
-            jobs.retain(|&(group, _)| group != own);
+            let mut jobs = sys::session_jobs(own)?;
             jobs.sort_by_key(|&(group, _)| (group != fg, group));
             let named = |(_, pid): (u32, u32)| {
                 sys::command_line(pid).unwrap_or_else(|| format!("process {pid}"))

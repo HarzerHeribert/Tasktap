@@ -3,7 +3,7 @@
 //! tools (design §13). Only a build with the test fixtures has it.
 //!
 //! Each argument is one step, run in order: `print <n>` writes the next `n`
-//! lines of [`line`]; `serve` answers each line of input until it ends (a
+//! lines of [`line`]; `show <path>` writes a fixture file unchanged; `serve` answers each line of input until it ends (a
 //! number prints that many more lines, `size` the terminal's size, `exit
 //! <code>` exits, `sum` the count and [`fold`] of the other lines so far,
 //! which come back as `<text>`); `env` lists, as `env:<name>|`, the
@@ -46,6 +46,10 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
         };
         match name {
             "print" => print(&mut out, &mut next, number()?)?,
+            "show" => {
+                let mut file = std::fs::File::open(arg).map_err(text)?;
+                io::copy(&mut file, &mut out).map_err(text)?;
+            }
             "serve" => serve(&mut out, &mut next)?,
             "env" => {
                 let mut keys: Vec<_> = std::env::vars_os().map(|(k, _)| k).collect();

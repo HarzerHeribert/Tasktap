@@ -136,6 +136,8 @@ impl Term {
         if let Some(input) = self.waiting.take() {
             self.input = Some(input);
             for (from, typed) in std::mem::take(&mut self.typeahead) {
+                // Move these bytes from the waiting list to the input thread.
+                self.queued -= typed.len() as u32;
                 self.hand(Owner::Client(from), &typed, None);
             }
         }
@@ -224,6 +226,8 @@ impl Term {
     /// it held is granted back, and what the core typed was not written.
     pub fn unwritable(&mut self, why: String) {
         self.input = None;
+        self.waiting = None;
+        self.typeahead.clear();
         self.unwritten(&format!("{UNWRITABLE}: {why}"));
         self.unwritable = Some(why);
     }
@@ -256,6 +260,7 @@ impl Term {
         // key in a keyboard mode of its own) and the next would take as
         // typed. That is dropped, and the client may send as much again.
         if !bytes.contains(&0x1b) {
+            self.queued += n;
             self.typeahead.push((from.clone(), bytes.to_vec()));
             return;
         }
@@ -424,7 +429,7 @@ pub struct Saved {
 impl Saved {
     /// What `path` holds for terminal `t`; nothing when it holds nothing,
     /// as for a terminal lost with the core.
-    pub fn open(path: &Path, t: &Terminal) -> Saved {
+    pub fn open(path: &Path, t: &Terminal) -> io::Result<Saved> {
         let exit = if t.state == TerminalState::Exited {
             t.exit
         } else {
@@ -439,12 +444,27 @@ impl Saved {
             exit,
             buf: Vec::new(),
         };
-        if let Ok((file, body, start, sizes, len)) = header(path) {
-            (saved.body, saved.start, saved.end) = (body, start, start + len);
-            saved.file = Some(file);
-            saved.sizes = sizes;
+        match header(path) {
+            Ok((file, body, start, sizes, len)) => {
+                let end = start.checked_add(len).ok_or(io::ErrorKind::InvalidData)?;
+                if t.state == TerminalState::Exited && end != t.offset.get() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "the saved output is incomplete",
+                    ));
+                }
+                (saved.body, saved.start, saved.end) = (body, start, end);
+                saved.file = Some(file);
+                saved.sizes = sizes;
+            }
+            // A crash can leave a running terminal with no saved history. A
+            // process that never started may also have no bytes to replay.
+            Err(e)
+                if e.kind() == io::ErrorKind::NotFound
+                    && (t.state != TerminalState::Exited || t.offset == Offset::ZERO) => {}
+            Err(e) => return Err(e),
         }
-        saved
+        Ok(saved)
     }
 
     fn copy(&mut self, pos: u64, until: u64, room: &mut Room<'_>) -> io::Result<usize> {
@@ -742,12 +762,14 @@ mod tests {
         term.take(&client, b"ls\r");
         term.take(&client, b"\x1b[?62;22c");
         assert_eq!(term.readers[0].sent, 3);
+        assert_eq!(term.grantable(), Some(INPUT - 3));
         // Its first output opens its input.
         term.push(&[b' '; 64]);
         assert_eq!(handed(&new), [b"ls\r"]);
         assert!(handed(&old).is_empty());
         term.wrote(true);
         assert_eq!(term.readers[0].sent, 0);
+        assert_eq!(term.grantable(), Some(INPUT));
     }
 
     #[test]

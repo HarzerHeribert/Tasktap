@@ -1,4 +1,5 @@
 // Craft rules 2, 3, 5 and 10. A new literal in a component must fail the gate.
+// “Package 30”, point 1: Prism's drawings, signs, effects and tray name no colour of their own.
 const assert = require('node:assert/strict');
 const { files, source, styles, clean, finish } = require('./craft-source.cjs');
 const measure = /^(?:gap|(?:row|column)-gap|(?:margin|padding)(?:-[a-z-]+)?|border(?:-[a-z-]+)?-radius|z-index)$/;
@@ -55,5 +56,25 @@ for (const file of files.filter((f) => /\.tsx?$/.test(f))) {
     )
       issues.push(file + ' ' + m[0]);
   }
+}
+const colour = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\(/i;
+assert(colour.test('fill:#9bcba7') && colour.test('rgb(0 0 0/.5)') && !colour.test('color-mix(in oklch,var(--patina),var(--bloom-ice))') && !colour.test('url(#prism-glow)'.replace(/url\(#[\w-]+\)/g, '')));
+for (const file of files.filter((f) => /^(?:prism|drawings|signs)[\\/]|tool-tray\.css$/.test(f))) {
+  source(file)
+    .split('\n')
+    .forEach((line, n) => {
+      // An id inside url(#…) or getElementById is a name, and a comment may cite a value.
+      const code = clean(line).replace(/url\(#[\w-]+\)|'#' \+|#prism-[\w-]+|\/\/.*$/g, '');
+      if (colour.test(code)) issues.push(file + ':' + (n + 1) + ' names a colour outside tokens.css');
+    });
+}
+// The six tool colours come from the patina and the cool stops only: amber stays "needs you", red stays "failed".
+const tokens = clean(source('tokens.css'));
+assert.match(tokens, /--patina:#9bcba7;/);
+for (const name of ['flow', 'states', 'look', 'decision', 'package', 'challenge']) {
+  const value = new RegExp('--tool-' + name + ':([^;]+);').exec(tokens)?.[1];
+  if (!value) issues.push('tokens.css lacks --tool-' + name);
+  else if (!/^(?:var\(--(?:patina|bloom-(?:ice|steel|mauve))\)|color-mix\(in oklch,var\(--(?:patina|bloom-steel)\),var\(--bloom-(?:ice|mauve)\)\))$/.test(value))
+    issues.push('--tool-' + name + ' leaves the patina and the cool stops: ' + value);
 }
 finish('Named values', issues, count + ' CSS declarations and inline styles');

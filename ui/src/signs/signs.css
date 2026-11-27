@@ -14,7 +14,7 @@
 [data-sign=refused]{color:var(--fail)}
 [data-sign=done]{display:inline-flex;align-items:center;gap:var(--sp1)}
 [data-sign=done] svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-[data-sign=done] rect{fill:white;stroke:none;transform-box:fill-box}
+[data-sign=done] rect{fill:var(--fg);stroke:none;transform-box:fill-box}
 @keyframes working{0%,100%{opacity:.55}50%{opacity:1}}
 @keyframes loading{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 @keyframes loading-spin{to{transform:rotate(360deg)}}

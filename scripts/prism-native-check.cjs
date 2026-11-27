@@ -1,0 +1,116 @@
+// “Package 30. Prism, the picked hand”, Done when: the real Mac window. Opens this checkout's own window on a
+// throwaway data folder and project (app-driver.cjs: passive, the fixture core, a temporary home), reads the tray,
+// a tool's example, the stage marks, the stage line and the signs' values out of the running page, plays a tool,
+// lets the fixture CLI use a tool, opens a popup, checks the still twin, and has the app take its own pictures
+// into output/rebuild/prism/native-*.png. Build first: host/scripts/build-core.sh, FIXTURES=1
+// host/scripts/build-core.sh, cargo build --manifest-path host/Cargo.toml (after `npm run build` in ui).
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { launch, DEBUG, root, sleep } = require('./app-driver.cjs');
+
+async function check() {
+  const out = path.join(root, 'output/rebuild/prism');
+  fs.mkdirSync(out, { recursive: true });
+  const app = await launch({ exe: DEBUG, fixture: true });
+  const ask = (expr) => app.ask('workspace', expr);
+  const wait = async (expr) => assert.ok(await app.until('workspace', expr, 'true'), expr);
+  const shot = (name) => app.snapshot('workspace', path.join(out, 'native-' + name + '.png'));
+  const enter = (tool) =>
+    ask(`(document.querySelector('.tool-tray [data-tool=${tool}]').dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'})),true)`);
+  const leave = (tool) =>
+    ask(`(document.querySelector('.tool-tray [data-tool=${tool}]').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'})),true)`);
+  try {
+    fs.cpSync(path.join(root, '.tasktap/project'), path.join(app.project, '.tasktap/project'), { recursive: true });
+    await app.prepare();
+    await wait("!!document.querySelector('.home-project')");
+    await ask("(document.querySelector('.home-project').click(), true)");
+    await wait("!!document.querySelector('.part-card .part-stage')");
+    // The tray: eleven drawings, each a line and a light, in the tokens' colours.
+    const tray = await ask(
+      "[...document.querySelectorAll('.tool-tray button')].map(b => [b.dataset.tool, !!b.querySelector('svg.tool-drawing .S'), !!b.querySelector('svg.tool-drawing .L')])",
+    );
+    assert.deepEqual(
+      tray.map((t) => t[0]),
+      ['select', 'note', 'pen', 'picture', 'connection', 'flow', 'states', 'look', 'decision', 'package', 'challenge'],
+    );
+    assert.ok(tray.every((t) => t[1] && t[2]), 'every tool has its line and its light');
+    assert.equal(await ask("getComputedStyle(document.querySelector('#prism-g-flow stop')).stopColor"), 'rgb(155, 203, 167)');
+    assert.equal(await ask("getComputedStyle(document.querySelector('#prism-g-challenge stop')).stopColor"), 'rgb(167, 120, 154)');
+    const tokens = await ask(
+      "['--t-menu-in','--t-menu-out','--t-pane-in','--t-card','--t-play','--t-arrived','--t-working'].map(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim())",
+    );
+    assert.deepEqual(tokens, ['220ms', '140ms', '440ms', '560ms', '1200ms', '1600ms', '2800ms']);
+    // Stage marks: five steps each, the steps that hold filled from the ramp; the stage line's three bars.
+    const marks = await ask(
+      "[...document.querySelectorAll('.part-card .stage-mark')].map(m => [m.querySelectorAll('rect').length, m.querySelectorAll('rect.holds').length, m.getBoundingClientRect().height])",
+    );
+    assert.equal(marks.length, 7);
+    assert.ok(marks.every((m) => m[0] === 5 && m[2] === 16), 'five steps, 16 px high');
+    assert.equal(await ask("document.querySelectorAll('.stage-line .stage-bar').length"), 3);
+    await sleep(600);
+    await shot('board');
+    // Resting on a tool plays its drawing once and shows its example with the large drawing.
+    const effects = await ask("document.documentElement.dataset.effects ?? 'full'");
+    await ask("(document.documentElement.dataset.effects = 'full', true)");
+    await enter('flow');
+    await wait("!!document.querySelector('.tool-example .tool-figure') && !!document.querySelector('.tool-example .prism-large')");
+    const playing = await ask("document.querySelector('.tool-rail').getAnimations({subtree:true}).length");
+    assert.ok(playing > 3, 'the drawing and its example play: ' + playing);
+    await sleep(450);
+    await shot('example-playing');
+    await wait("document.querySelector('.tool-rail').getAnimations({subtree:true}).filter(a => a.playState === 'running').length === 0");
+    await shot('example');
+    await leave('flow');
+    await wait("!document.querySelector('.tool-example')");
+    // The still twin: nothing starts.
+    await ask("(document.documentElement.dataset.effects = 'still', true)");
+    await enter('decision');
+    await wait("!!document.querySelector('.tool-example .tool-figure')");
+    assert.equal(await ask("document.querySelector('.tool-rail').getAnimations({subtree:true}).length"), 0);
+    await shot('example-still');
+    await leave('decision');
+    await ask("(document.documentElement.dataset.effects = 'full', true)");
+    // An agent uses a tool: the tool lights once, a label stands at the place, the place takes the split light.
+    require('node:child_process').execFileSync(
+      path.join(root, 'host/binaries/fixtures/tasktap'),
+      ['project', 'propose', 'step', 'Read the current project', '--at', 'part/core'],
+      { cwd: app.project, env: { HOME: path.join(app.tmp, 'home'), PATH: process.env.PATH } },
+    );
+    await wait("!!document.querySelector('[data-tool=flow] [data-sign=arrived]')");
+    await wait("!!document.querySelector('[data-board-key=\"part/core\"] > .tool-place')");
+    const split = await ask(
+      "['::before','::after'].map(p => getComputedStyle(document.querySelector('[data-board-key=\"part/core\"]'), p).animationName)",
+    );
+    assert.deepEqual(split, ['prism-split-left', 'prism-split-right']);
+    await sleep(250);
+    await shot('agent');
+    // A popup arrives on the spring with the split light, and takes keys from its first frame.
+    await ask("(__ws.command('new-task'),true)");
+    await wait("!!document.querySelector('.sheet[role=dialog]')");
+    const popup = await ask(
+      "[document.querySelector('.sheet').getAnimations().map(a => a.effect.getTiming().duration), getComputedStyle(document.querySelector('.sheet'), '::before').animationName, document.activeElement?.closest('.sheet') ? 'inside' : 'outside']",
+    );
+    assert.ok(popup[0].includes(440), 'the popup arrives in --t-pane-in: ' + popup[0]);
+    assert.equal(popup[1], 'prism-split-left');
+    assert.equal(popup[2], 'inside', 'the popup has the keyboard while it arrives');
+    await sleep(120);
+    await shot('popup-arriving');
+    await sleep(700);
+    await shot('popup');
+    await ask("(__ws.dismiss(),true)");
+    await wait("!document.querySelector('.sheet')");
+    // The List with its stage marks.
+    await ask("([...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'List').click(), true)");
+    await wait("document.querySelectorAll('.part-list tbody .stage-mark').length === 7");
+    await sleep(300);
+    await shot('list');
+    console.log('The Mac window passed: eleven Prism drawings, token colours and times, stage marks and line, one play and its still twin, an agent\\'s tool with split light, the popup on the spring. Effects were ' + effects + '. Pictures in output/rebuild/prism/native-*.png');
+  } finally {
+    await app.quit();
+  }
+}
+check().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

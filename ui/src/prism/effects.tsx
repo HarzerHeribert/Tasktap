@@ -78,14 +78,33 @@ export function settle(board: Element | null, keys: string[]) {
       ?.animate([{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], timing('--t-card', '--spring-drop'));
 }
 
-// A celebration belongs to the press that caused it: a sign that is merely shown again stays quiet.
-let pressed = -Infinity;
+// A celebration belongs to the press that caused it, at the place of that press: the key that was pressed turned
+// into the sign. A sign that is merely shown again, or that a press elsewhere brought on screen, stays quiet.
+let pressed = -Infinity,
+  spot: [number, number] = [0, 0];
 if (typeof window !== 'undefined') {
-  const note = () => (pressed = performance.now());
-  window.addEventListener('pointerdown', note, { capture: true, passive: true });
-  window.addEventListener('keydown', note, { capture: true, passive: true });
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      pressed = performance.now();
+      spot = [e.clientX, e.clientY];
+    },
+    { capture: true, passive: true },
+  );
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      const b = (e.target as Element | null)?.getBoundingClientRect?.();
+      if (!b || (e.key !== 'Enter' && e.key !== ' ')) return;
+      pressed = performance.now();
+      spot = [b.left + b.width / 2, b.top + b.height / 2];
+    },
+    { capture: true, passive: true },
+  );
 }
-/** Sparks for something the person just kept. */
+/** Sparks for something the person just kept, where they kept it. */
 export function cheer(el: Element) {
-  if (performance.now() - pressed < duration('--t-card') * 2) sparksAt(el, { n: 22 });
+  const b = el.getBoundingClientRect(),
+    far = Math.hypot(b.left + b.width / 2 - spot[0], b.top + b.height / 2 - spot[1]);
+  if (performance.now() - pressed < duration('--t-card') * 2 && far < 160) sparksAt(el, { n: 22 });
 }

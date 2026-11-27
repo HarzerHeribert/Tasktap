@@ -214,10 +214,11 @@ async function main() {
     await button('Edit Purpose').click();
     await page.getByRole('textbox',{name:'Purpose',exact:true}).fill('A plan edited in the Project tab.');
     fs.writeFileSync(purposeFile, originalPurpose.replace(purpose, 'A newer sentence from another editor.'));
-    await button('Use this revision').waitFor();
+    await button('Compare edits').waitFor();
     assert.ok(!(await button('Save').isVisible()) || await button('Save').isDisabled());
     assert.equal(await page.getByRole('textbox',{name:'Purpose',exact:true}).inputValue(), 'A plan edited in the Project tab.');
-    await button('Use this revision').click();
+    await button('Compare edits').click();
+    assert.equal(await page.locator('.edit-comparison p').innerText(), 'A newer sentence from another editor.');
     await button('Save').click();
     await page.locator('.purpose').getByText('A plan edited in the Project tab.', { exact: true }).waitFor();
     assert.equal(await page.locator('[data-element=purpose] [data-sign=arrived]').count(), 0, 'saving a local edit clears its previous arrival');

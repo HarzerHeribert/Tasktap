@@ -13,7 +13,7 @@ const fields = [
   ['vision/left-out', 'Left out'],
 ] as const;
 
-type LineEdit = { element: PlanElement; proposal?: string; text: string; rev: number };
+type LineEdit = { compared?: boolean; element: PlanElement; proposal?: string; text: string; rev: number };
 
 export function VisionLines({page, proposals = [], interactive = true, card = false, onEditing, onSaved}: {
   page: PlanPage; proposals?: PlanProposal[]; interactive?: boolean; card?: boolean; onEditing?: (active:boolean) => void; onSaved?: (key:string,rev:number) => void;
@@ -21,12 +21,18 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
   const [edit, setEdit] = useState<LineEdit>();
   const [busy, setBusy] = useState(false);
   const [error, say] = useState('');
+  const lines = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => { if (edit) field.current?.focus(); }, [edit?.element.key]);
   useEffect(() => { onEditing?.(!!edit); return () => onEditing?.(false); }, [!!edit, onEditing]);
-  const close = () => { setEdit(undefined); say(''); };
+  const close = () => {
+    const row = field.current?.closest('.vision-line');
+    const restore = lines.current?.contains(document.activeElement);
+    setEdit(undefined); say('');
+    if (restore) requestAnimationFrame(() => row?.querySelector<HTMLButtonElement>('button.vision-value')?.focus({preventScroll:true}));
+  };
   const save = async (leave = false) => {
-    if (!edit || busy) return;
+    if (!edit || busy || edit.rev !== page.rev) return;
     setBusy(true);
     say('');
     const {element, proposal, rev} = edit;
@@ -52,7 +58,7 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
     const arrival = reader.changing.get(key);
     if (arrival && !firstInRevision.has(arrival.revision)) firstInRevision.set(arrival.revision, key);
   }
-  return <div class={'vision-lines' + (card ? ' card-lines' : '')} aria-label="Vision lines">
+  return <div ref={lines} class={'vision-lines' + (card ? ' card-lines' : '')} aria-label="Vision lines">
     {fields.map(([key, label]) => {
       const proposed = proposals.find(p => p.edit.kind === 'write' && p.edit.element.key === key);
       const saved = page.items.find(i => i.element.key === key)?.element;
@@ -74,7 +80,11 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
         }}>
           <textarea rows={1} ref={field} aria-label={label} value={edit.text} disabled={busy}
             onInput={e => setEdit({...edit, text:e.currentTarget.value})}/>
-          {edit.rev !== page.rev ? <Refused>The plan changed. <button class="btn" onClick={() => setEdit({...edit, rev:page.rev, element:element ?? edit.element})}>Use this revision</button></Refused> : error && <Refused>{error}</Refused>}
+          {edit.rev !== page.rev ? <Refused>{label} changed while you were editing. <button type="button" class="btn" onClick={() => {
+            setEdit({...edit, compared:true, rev:page.rev, element:element ?? edit.element});
+            field.current?.focus();
+          }}>Compare edits</button></Refused> : edit.compared && <div class="edit-comparison"><h3>Current {label.toLowerCase()}</h3><p>{text || '—'}</p></div>}
+          {error && <Refused>{error}</Refused>}
           <div class="plan-actions">
             <button class="btn" type="button" disabled={busy || !edit.text.trim() || edit.rev !== page.rev} onClick={() => void save()}>Save</button>
             <button class="btn" type="button" disabled={busy} onClick={close}>Cancel</button>

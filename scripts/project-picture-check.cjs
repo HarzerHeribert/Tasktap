@@ -824,8 +824,6 @@ async function native() {
       '\n%%EOF\n';
     fs.writeFileSync(path.join(app.project, 'invoice.pdf'), pdf);
     await ask("(__ws.command('open-workspace'), true)");
-    await until("!!document.querySelector('.sheet .sh-f .key')");
-    app.send('click workspace .sheet .sh-f .key');
     await until("!!document.querySelector('.tab[data-id=project]')");
     await ask("(__ws.command('new-terminal'), true)");
     await until('!![...__ws.engines.values()][0]?.attached');
@@ -873,16 +871,15 @@ async function native() {
       return;
     }
     app.send('capture');
-    assert.ok(await app.until('notch', "!!document.querySelector('#capture-input')", 'true'));
-    await app.ask(
-      'notch',
-      `(() => { const f=document.querySelector('#capture-input'); f.value='The blue area opens the project.'; f.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.cap-draw').click(); return true; })()`,
+    await until("!!document.querySelector('.sheet #capture-input')");
+    await ask(
+      `(() => { const f=document.querySelector('.sheet #capture-input'); f.value='The blue area opens the project.'; f.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.cap-draw').click(); return true; })()`,
     );
     await until(
       "document.querySelector('.scratch-pad input[aria-label]')?.value === 'The blue area opens the project.' || [...document.querySelectorAll('.scratch-pad input')].some(f=>f.value==='The blue area opens the project.')",
     );
     console.log(
-      'Native pictures passed: SVG, isolated HTML, decoded MP4 and WAV, Slats, PDF, Quick Look, saved package audio, terminal focus and Draw from the notch.',
+      'Native pictures passed: SVG, isolated HTML, decoded MP4 and WAV, Slats, PDF, Quick Look, saved package audio, terminal focus and Draw from the capture shortcut.',
     );
   } finally {
     await app.quit();

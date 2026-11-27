@@ -3,21 +3,35 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { StageFacts } from '../../../core/proto/protocol.ts';
 import { call, records, serves } from '../page.ts';
+import { planFor } from './plan-reader.ts';
 
 // Opening Home can reveal hundreds of folders. Limit its stage reads so a new
 // board or an Answer key can still send a request to the core immediately.
 const homeReads: (() => void)[] = [];
 let reading = 0;
-function readHomeStage(read: () => Promise<void>) {
-  const start = () => {
-    reading++;
-    void read().finally(() => {
-      reading--;
-      homeReads.shift()?.();
-    });
-  };
-  if (reading < 4) start();
-  else homeReads.push(start);
+const firstPages = new Map<string, { revision: string; read: Promise<StageFacts> }>();
+
+function firstPage(project: string, revision: string, summary: boolean) {
+  const cached = firstPages.get(project);
+  if (cached?.revision === revision) return cached.read;
+  const read = new Promise<StageFacts>((resolve, reject) => {
+    const start = () => {
+      if (summary) reading++;
+      void call('plan.stages', { project_id: project }).then(resolve, reject).finally(() => {
+        if (summary) {
+          reading--;
+          homeReads.shift()?.();
+        }
+      });
+    };
+    if (summary && reading >= 4) homeReads.push(start);
+    else start();
+  });
+  firstPages.set(project, { revision, read });
+  void read.catch(() => {
+    if (firstPages.get(project)?.read === read) firstPages.delete(project);
+  });
+  return read;
 }
 
 export function useStages(project: string, planRev?: number) {
@@ -29,13 +43,15 @@ export function useStages(project: string, planRev?: number) {
     .filter((t) => t.project_id === project && t.workdir)
     .map((t) => t.rev)
     .join(',');
+  const revision = [folder, jobs, project && planFor(project).page?.rev].join('/');
   useEffect(() => {
     if (!available) return;
     let active = true;
     const read = async () => {
       if (!active) return;
-      const facts = await call('plan.stages', { project_id: project });
-      if (!active || !facts) return;
+      const first = await firstPage(project, revision, planRev === undefined);
+      if (!active || !first) return;
+      const facts = { ...first, parts: { ...first.parts } };
       // Home only needs the totals. A board needs every page of marks.
       let after = facts.next;
       while (after && planRev !== undefined && active) {
@@ -45,21 +61,18 @@ export function useStages(project: string, planRev?: number) {
       }
       if (active) setReply({ project, facts });
     };
-    const attempt = () =>
-      read().catch((e) => {
-        if (active)
-          setReply((previous) => ({
-            project,
-            facts: previous?.project === project ? previous.facts : undefined,
-            error: e instanceof Error ? e.message : String(e),
-          }));
-      });
-    if (planRev === undefined) readHomeStage(attempt);
-    else void attempt();
+    void read().catch((e) => {
+      if (active)
+        setReply((previous) => ({
+          project,
+          facts: previous?.project === project ? previous.facts : undefined,
+          error: e instanceof Error ? e.message : String(e),
+        }));
+    });
     return () => {
       active = false;
     };
-  }, [project, available, folder, jobs, planRev, retry]);
+  }, [project, available, revision, planRev, retry]);
   return { ...(reply?.project === project ? reply : undefined), reload: () => again((n) => n + 1) };
 }
 

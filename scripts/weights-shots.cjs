@@ -128,10 +128,10 @@ async function composer(browser, url) {
     await ready(page);
     const launch = page.locator('.bar .newt');
     await launch.click();
-    const field = page.locator('.sheet #capture-input');
+    const field = page.getByRole('dialog').locator('#capture-input');
     const agent = page.locator('.sheet .cap>.cap-agent');
     await field.fill('tidy the export menu');
-    widths.push((await field.boundingBox()).width);
+    widths.push(await field.evaluate(el => el.clientWidth));
     expect(await agent.locator('kbd').count() === 0 && await page.locator('.cap-weight').count() === 0,
       'the resting Composer shows the product mark and name without a shortcut or weight');
     await near(page,'.sheet .capture','composer-' + (useLadder ? 'with' : 'without'));
@@ -153,7 +153,8 @@ async function composer(browser, url) {
       await field.press('Enter');
       await page.waitForFunction(()=>__fake.sent?.text==='tidy the export menu');
       expect(await page.evaluate(()=>__fake.sent.weight) === 'heavy','the captured task carries Heavy');
-      if (!(await field.isVisible())) await launch.click();
+      await page.getByRole('dialog').waitFor({state:'detached'});
+      await launch.click();
       await field.fill('and the file menu');
       await field.press('Meta+l');
       expect((await page.locator('.weight-list [aria-selected=true]').innerText()).includes('Standard'), 'the next task starts at Standard');
@@ -167,9 +168,8 @@ async function composer(browser, url) {
   expect(Math.abs(widths[0] - widths[1]) < 1, 'configuring a weight takes no width from the handoff');
   const notch = await open(browser, {label:'notch', records:records([pref('agent_weights', LADDER)]), url, dpr:2});
   await notch.evaluate(()=>__fake.emit({do:'capture'}));
-  await notch.locator('#capture-input').waitFor();
-  await notch.locator('.cap>.cap-agent').click();
-  expect(await notch.locator('.cap-weight').count() === 0, 'the notch agent menu has no task weight');
+  await notch.waitForFunction(() => __fake.shown?.at === 'capture:new-task');
+  expect(await notch.locator('.capture,.cap-weight').count() === 0, 'the notch opens New task in the workspace');
   await notch.context().close();
 }
 

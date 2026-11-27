@@ -10,7 +10,7 @@ html{background:transparent}
 /* “Twelve rules of craft”, rule 10. The sidebar slides on its own layer.
    The terminal fits once at the end of the gesture. */
 .win[data-slide] .side{animation:sidebar var(--t-pane-in) var(--ease) both;z-index:var(--layer-menu)}
-.win[data-slide=out] .side{animation-direction:reverse;animation-duration:var(--t-pane-out)}
+.win[data-slide=out] .side{animation-direction:reverse;animation-duration:var(--t-pane-out);animation-timing-function:var(--ease-fold)}
 @keyframes sidebar{from{transform:translateX(-100%)}to{transform:none}}
 
 /* ——— sidebar ——— */
@@ -82,6 +82,7 @@ button.row:active{background:var(--sel)}
 .crumb{display:flex;align-items:center;flex-shrink:100;min-width:0}
 .crumb b{min-width:0;overflow:hidden;text-overflow:ellipsis;font:var(--f-title)}
 .crumb .path{min-width:0;margin-left:var(--sp3);overflow:hidden;text-overflow:ellipsis;font:var(--f-num);color:var(--fg3)}
+.crumb .path:first-child{margin-left:0}
 .crumb .back{display:inline-flex;align-items:center;gap:var(--sp1);height:var(--ctl-h);margin-left:calc(-1 * var(--sp2));padding:0 var(--sp2) 0 var(--sp1);border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
 .crumb .back .i{width:14px;height:14px;transform:rotate(180deg)}
 .crumb .back:hover{background:var(--hover);color:var(--fg)}

@@ -91,7 +91,8 @@ function state() {
     if (!name.startsWith(prefix)) return void res.writeHead(404).end();
     const file = path.join(root, name.slice(prefix.length), name.endsWith('/') ? 'index.html' : '');
     try {
-      res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' }).end(await fs.readFile(file));
+      const body = await fs.readFile(file);
+      res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' }).end(body);
     } catch {
       res.writeHead(404).end();
     }
@@ -360,9 +361,10 @@ function state() {
           assert.equal(await frames(), f0, 'at rest at Place, no frame of the chrome is drawn');
           await rest('work');
           f0 = await frames();
-          // Twenty frames of the chrome, however long a slow machine takes to draw them (5 s at most): counted in one
-          // fixed second, a slow runner whose light did turn failed.
-          const turned = await page.waitForFunction((from) => window.__story.frames - from >= 20, f0, { timeout: 5000 }).then(() => true, () => false);
+          // WebKit on headless Linux can draw the stage in software. Count the same
+          // twenty frames while allowing that renderer time to finish them.
+          const timeout = kind === 'webkit' && process.platform === 'linux' ? 20000 : 5000;
+          const turned = await page.waitForFunction((from) => window.__story.frames - from >= 20, f0, { timeout, polling: 100 }).then(() => true, () => false);
           assert.ok(turned, 'at Work the light of a working agent turns');
           // Scrolled back, everything has played backwards: the first screen is the picture it was. Pixel for pixel
           // where a graphics card draws the chrome (here: Chromium started with one, and any browser on a Mac): the

@@ -212,8 +212,6 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, env = 
     send('call put {"c":"prefs","id":"agent","patch":"fixture"}'), send('call agents.detect {}');
     await sleep(1200);
     await ask('workspace', `(__ws.command('open-workspace'), 1)`);
-    await sleep(500);
-    send('click workspace .sheet .sh-f .key');
     if (!(await until('workspace', `String([...__ws.records.projects.values()].some(p => p.kind === 'folder') && __ws.records.agents.has('fixture'))`, 'true', 10))) throw new Error('the folder did not open');
     await ask('workspace', `(__ws.show('home'), 1)`);
     // A first start (this data folder is new) stands the welcome in Home's place until it is left, as a person leaves it.

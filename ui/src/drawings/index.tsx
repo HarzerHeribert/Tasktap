@@ -121,7 +121,7 @@ export function StageMark({ facts }: { facts?: PartStage }) {
 export function StageLine({ facts, selected = facts.current, open }: { facts: StageFacts; selected?: ProjectStage; open: (stage: ProjectStage) => void }) {
   const labels = {
     vision: facts.vision_lines_taken + ' of 4 lines taken',
-    plan: facts.tested_parts + ' of ' + facts.total_parts + ' parts tested',
+    plan: facts.tested_parts + ' of ' + facts.total_parts + (facts.total_parts === 1 ? ' part tested' : ' parts tested'),
     build: facts.building_packages + ' building, ' + facts.returned_packages + ' returned',
   };
   return (

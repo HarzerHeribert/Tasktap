@@ -12,17 +12,17 @@ const { scene, flow } = require('./instrument-fixtures.cjs');
 // This page's dictation is the fixture's: the row the Composer or a reply shows.
 const mine = (kind = 'thought', latched = false, field = '') => `(() => { const t = __speech.talk, d = __fake.records.dictations[0];
   Object.assign(t, { id: d.id, kind: '${kind}', latched: ${latched}, field: ${field ? `document.querySelector('${field}')` : 'null'} }); })()`;
-const sheet = (s) => `(__ws.ui.sheet = ${JSON.stringify(s)})`;
+const sheet = (s) => `__ws.open(${JSON.stringify(s)})`;
 const type = (text) => `(() => { const a = document.querySelector('#capture-input'); a.focus(); document.execCommand('insertText', false, ${JSON.stringify(text)}); })()`;
 
 // name, page, scene, flow kind, its options, what to run in the page, what to cut out (a selector's box, padded).
 const SHOTS = [
-  ['terms-placing', 'workspace', 'normal', 'off', {}, sheet({ kind: 'settings', at: 'placing' }), '.sheet'],
-  ['terms-placing-read', 'workspace', 'normal', 'off', {}, `${sheet({ kind: 'settings', at: 'placing' })}; __motion.redraw(); setTimeout(() => document.querySelector('.disc').click(), 300)`, '.sheet'],
-  ['terms-placing-on', 'workspace', 'normal', 'plain', {}, sheet({ kind: 'settings', at: 'placing' }), '.sheet'],
+  ['settings-models', 'workspace', 'normal', 'off', {}, sheet({ kind: 'settings', at: 'models' }), '.sheet'],
+  ['settings-behaviour', 'workspace', 'normal', 'off', {}, sheet({ kind: 'settings', at: 'behaviour' }), '.sheet'],
+  ['settings-models-on', 'workspace', 'normal', 'plain', {}, sheet({ kind: 'settings', at: 'models' }), '.sheet'],
   ['offer-first', 'workspace', 'first-folder', 'off', {}, '', '.capture'],
   ['settings-off', 'workspace', 'normal', 'no-service', { voice: false }, `(__fake.records.prefs.length = 0, ${sheet({ kind: 'settings', at: 'voice' })})`, '.sheet'],
-  ['settings-on', 'workspace', 'normal', 'plain', {}, sheet({ kind: 'settings', at: 'placing' }), '.sheet'],
+  ['settings-on', 'workspace', 'normal', 'plain', {}, sheet({ kind: 'settings', at: 'models' }), '.sheet'],
   ['settings-voice', 'workspace', 'normal', 'plain', {}, sheet({ kind: 'settings', at: 'voice' }), '.sheet'],
   ['terms-speech', 'workspace', 'normal', 'no-service', { voice: false }, sheet({ kind: 'speech' }), '.sheet'],
   ['terms-speech-other', 'workspace', 'normal', 'no-service', { voice: false }, `${sheet({ kind: 'speech' })}; __motion.redraw(); setTimeout(() => { document.querySelectorAll('.terms .seg button')[2].click(); setTimeout(() => { const a = document.querySelector('.terms input'); a.focus(); document.execCommand('insertText', false, 'http://speech.example.lan:8080'); }, 100); }, 300)`, '.sheet'],
@@ -54,7 +54,7 @@ const SHOTS = [
   ['home-writing', 'workspace', 'normal', 'writing', {}, mine(), '.capture'],
   ['home-failed', 'workspace', 'normal', 'failed', {}, mine(), '.capture'],
   ['home-failed-heard', 'workspace', 'normal', 'failed-heard', { lang: 'de' }, mine(), '.capture'],
-  ['home-no-service', 'workspace', 'normal', 'no-service', { voice: false }, `(__speech.talk.said = 'service')`, '.capture'],
+  ['speech-no-service', 'workspace', 'normal', 'no-service', { voice: false }, sheet({ kind: 'speech' }), '.sheet'],
   ['home-rings', 'workspace', 'busy', 'plain', {}, '', '.capture'],
   ['home-reply-recording', 'workspace', 'busy', 'recording', {}, mine('text', false, '.hq.open .reply input'), '.hsec.needs'],
   ['sheet-held', 'workspace', 'workspace', 'held', {}, `(__ws.show(Object.values(__fake.records.ids.projects)[0]), ${sheet({ kind: 'capture' })})`, '.sheet'],
@@ -77,6 +77,11 @@ async function main(out, only = '') {
         const notch = label === 'notch' ? notchShots()['notch-cut-' + act] : null;
         const records = notch?.records ?? flow(base, kind, opts);
         const page = await open(browser, { label, records, url: server.url, dpr, viewport: label === 'notch' ? { width: 560, height: 760 } : { width: 1180, height: 820 } });
+        if (label === 'workspace') await page.waitForFunction(() => window.__ws?.ui.ready);
+        if (cut === '.capture') {
+          await page.locator('.bar .newt').click();
+          await page.getByRole('dialog').locator('.capture').waitFor();
+        }
         if (notch) await showNotch(page, notch);
         else if (act) {
           if (act.includes('.hq.open')) await page.locator('.home-need').filter({hasText: 'Answer'}).first().click();

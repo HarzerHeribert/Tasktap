@@ -126,7 +126,7 @@ export function Light({ load }: { load: 'quiet' | 'busy' | 'asks' | 'paged' }) {
     <div class="light" data-state={l.state} data-moves={String(l.moves)} data-stir={ui.greet === 'main' || l.lift || undefined} data-load={load} style={l.vars} aria-hidden="true">
       <i class="pools"><i class="pool a" /><i class="pool b" /><i class="pool c" /></i>
       <span class="band">
-        <Motion look={l.look} state={l.state} pace={full ? 'calm' : 'still'} rest={!l.active} primary soft pose={1} pulse={full ? amount() : 0}
+        <Motion look={l.look} state={l.state} active={!ui.sheet} pace={full ? 'calm' : 'still'} rest={!l.active} primary soft pose={1} pulse={full ? amount() : 0}
           every={l.moves && (l.state === 'thinking' || l.state === 'working') ? 1.25 * tempo() : 0} kick={greets} tempo={pace()} clear=".hx" pad={10} feather={30} />
       </span>
     </div>

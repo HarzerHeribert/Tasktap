@@ -68,7 +68,7 @@ async function check(browser, url, record) {
     await page.waitForFunction(()=>document.activeElement.closest('.xterm'));
     await page.evaluate(()=>__ws.command('project-tab'));
     const stages = page.getByRole('navigation',{name:'Project stages'});
-    await stages.getByRole('button',{name:'Plan 0 of 1 parts tested'}).waitFor();
+    await stages.getByRole('button',{name:'Plan 0 of 1 part tested'}).waitFor();
     await page.locator('.side-stage').getByText('plan',{exact:true}).first().waitFor();
     assert.equal(await page.locator('.spark').count(),0);
     await stages.getByRole('button',{name:/Vision/}).click();

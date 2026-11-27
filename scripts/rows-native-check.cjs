@@ -28,10 +28,73 @@ async function check() {
     );
     await wait("!![...document.querySelectorAll('.home-need')].find(b => b.textContent.includes('Answer'))");
     await wait("!!document.querySelector('.needs .earlier-link')");
+    await ask("(__ws.command('new-task'),true)");
+    await wait("!!document.querySelector('.sheet[role=dialog]')");
+    await wait(`(() => {
+      const b = document.querySelector('.sheet').getBoundingClientRect();
+      return Math.abs(b.x + b.width / 2 - innerWidth / 2) < 1 && Math.abs(b.y - (innerHeight - b.height) / 3) < 8;
+    })()`);
+    await ask("(__ws.dismiss(),true)");
+    await wait("!document.querySelector('.sheet')");
     await ask("(document.querySelector('.home-project').click(), true)");
     await wait("!!document.querySelector('.part-card .part-stage')");
     const marks = await ask("document.querySelectorAll('.part-card .part-stage').length");
     assert.equal(marks, 7);
+    const insideBoard = (selector) => ask(`(() => {
+      const pane = document.querySelector('.project-board').getBoundingClientRect();
+      return [...document.querySelectorAll(${JSON.stringify(selector)})].every(el => {
+        const box = el.getBoundingClientRect();
+        return box.left >= pane.left - 1 && box.right <= pane.right + 1 && box.top >= pane.top - 1 && box.bottom <= pane.bottom + 1;
+      });
+    })()`);
+    assert.ok(await insideBoard('[data-board-key="purpose"]'));
+    await ask("document.querySelector('.board-fit').click()");
+    assert.ok(await insideBoard('[data-board-key]'));
+    const boardKey = async (key) => ask(`(() => {
+      const board = document.querySelector('.project-board');
+      board.focus();
+      board.dispatchEvent(new KeyboardEvent('keydown', {key:${JSON.stringify(key)}, bubbles:true, cancelable:true}));
+    })()`);
+    const tools = ['select', 'note', 'pen', 'picture', 'connection', 'flow', 'states', 'look', 'decision', 'package', 'challenge'];
+    assert.deepEqual(await ask("[...document.querySelectorAll('.tool-tray [data-tool]')].map(b=>b.dataset.tool)"), tools);
+    assert.equal(await ask("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Add')"), false);
+    for (const [i, tool] of tools.entries()) {
+      await boardKey('vnpic123456'[i]);
+      await wait(`document.querySelector('.project-board').dataset.activeTool === '${tool}'`);
+      assert.ok(await ask(`!!document.querySelector('[data-tool="${tool}"] svg[data-drawing="${tool}"]')`));
+    }
+    await boardKey('Escape');
+    await ask(`(() => {
+      window.joinFlowPlays = 0;
+      document.addEventListener('animationstart', e => {
+        if (e.animationName === 'tool-stroke' && e.target.closest('[data-tool=flow]')) window.joinFlowPlays++;
+      });
+      document.querySelector('[data-tool=flow]').dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}));
+    })()`);
+    await wait("document.querySelector('[role=tooltip]')?.textContent.includes('Flow lays out the steps of a part.') === true");
+    const tipBeside = await ask(`(() => {
+      const a = document.querySelector('[data-tool=flow]').getBoundingClientRect();
+      const b = document.querySelector('[role=tooltip]').getBoundingClientRect();
+      return b.top <= a.y + a.height / 2 && b.bottom >= a.y + a.height / 2;
+    })()`);
+    assert.ok(tipBeside);
+    const still = await ask("matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'off'");
+    if (!still) await wait('window.joinFlowPlays === 1');
+    assert.equal(await ask('window.joinFlowPlays'), still ? 0 : 1);
+    await ask("document.querySelector('[data-tool=flow]').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");
+    await ask("document.querySelector('.project-composer textarea').focus()");
+    require('node:child_process').execFileSync(path.join(root, 'host/binaries/fixtures/tasktap'), [
+      'project', 'propose', 'step', 'Read the current project', '--at', 'part/core',
+    ], {cwd: app.project, env: {HOME: path.join(app.tmp, 'home'), PATH: process.env.PATH}});
+    await wait("!!document.querySelector('[data-tool=flow] [data-sign=arrived]')");
+    await wait("document.querySelector('[data-board-key=\"part/core\"] .tool-place')?.textContent.includes('External agent') === true");
+    assert.ok(await ask("document.activeElement.matches('.project-composer textarea')"));
+    const facts = await ask("__ws.call('plan.stages',{project_id:__ws.ui.view})");
+    assert.equal(await ask("document.querySelector('.stage-line button:nth-child(2) span').textContent"), facts.tested_parts + ' of 7 parts tested');
+    for (const name of ['Vision', 'Build', 'Plan']) {
+      await ask(`[...document.querySelectorAll('.stage-line button')].find(b=>b.querySelector('b').textContent==='${name}').click()`);
+      await wait(`document.querySelector('.stage-line [aria-current=step] b')?.textContent === '${name}'`);
+    }
     await press('List');
     await wait("document.querySelectorAll('.part-list tbody .part-stage').length === 7");
     for (const column of ['Part', 'Stage', 'Open', 'Package', 'Changed']) {
@@ -43,6 +106,8 @@ async function check() {
       "([...document.querySelectorAll('.part-list td button')].find(b=>b.textContent==='Core').click(), true)",
     );
     await wait("!!document.querySelector('.part-heading .part-stage')");
+    await ask("document.querySelector('[data-tool=challenge]').click()");
+    await wait("document.querySelector('.part-section [role=status]')?.textContent === 'No agent has challenged this part.'");
     assert.equal(await ask("!!document.querySelector('.project-composer #dest-chip')"), false);
     await wait("!!document.querySelector('.cap>.cap-agent+.task-field,.cap>.cap-agent+textarea')");
     await ask("document.querySelector('.cap>.cap-agent').click()");
@@ -74,7 +139,7 @@ async function check() {
     await ask("document.querySelector('.path-heading h1 button').click()");
     await wait("!!document.querySelector('.part-list tr:has(time)')");
     console.log(
-      'Native window passed Home, seven board and List marks, five sort keys, the part handoff, inline save to disk and the Changed date.',
+      'Native window passed popup placement, fitted board, eleven tool shortcuts, the Flow example, CLI arrival and focus, three stage destinations, seven board and List marks, five sorts, Challenge, agent selection and inline save to disk.',
     );
   } finally {
     await app.quit();

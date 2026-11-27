@@ -93,7 +93,6 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     if (old?.calls.includes(name)) return toCore({ t: 'reply', id, err: { code: 'unknown', message: `no call ${name}` } });
     if (old && name === 'put' && args.c === 'prefs' && old.prefs.includes(args.id)) return toCore({ t: 'reply', id, err: { code: 'invalid', message: `unknown variant \`${args.id}\`` } });
     // “Home”: the windows share the core's per-project needs and machine-local figures.
-    if (name === 'plan.stages' && (records.stages || !window.__projectFixture)) return reply(id, records.stages?.[args.project_id] || {current:'vision',vision_lines_taken:0,total_parts:0,tested_parts:0,built_parts:0,building_packages:0,returned_packages:0,parts:{},next:null});
     if (name === 'home.needs') return reply(id, { needs: records.homeNeeds?.[args.project_id] || [], next: null });
     if (name === 'home.numbers') return reply(id, records.homeNumbers || {
       usage: [], waiting_agents: new Set((records.questions || []).filter(q => q.state === 'open' && q.session_id).map(q => q.session_id)).size,
@@ -111,7 +110,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       const fallback = {current:'vision',vision_lines_taken:0,total_parts:0,tested_parts:0,built_parts:0,
         building_packages:0,returned_packages:0,parts:{},next:null};
       return window.__projectFixture
-        ? void window.__projectFixture(name,args).then(v => reply(id,v ?? fallback), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}))
+        ? void window.__projectFixture(name,args).then(v => reply(id,v ?? records.stages?.[args.project_id] ?? fallback), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}))
         : reply(id,records.stages?.[args.project_id] ?? fallback);
     }
     if (window.__projectFixture && (/^registry\./.test(name) || name === 'helper.part')) return void window.__projectFixture(name,args).then(v => reply(id,v), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}));

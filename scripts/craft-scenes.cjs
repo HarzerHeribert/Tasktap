@@ -124,10 +124,6 @@ function fixture(state, screen) {
     records.screens[terminal.id] = (empty ? '' : Array.from({ length: many ? 8 : 1 }, (_, i) =>
       'Cue ' + (i+1) + '  Check rehearsal timer').join('\r\n'));
   }
-  records.stages = Object.fromEntries(records.projects.filter(p => p.kind === 'folder').map((p,i) =>
-    [p.id, {current: empty ? 'vision' : ['plan','build','vision'][i % 3], vision_lines_taken: empty ? 0 : 1,
-      total_parts: empty ? 0 : one ? 1 : 5, tested_parts: 0, built_parts: 0, building_packages: many ? 2 : 0,
-      returned_packages: many ? 1 : 0, parts: {}, next:null}]));
   if (many && screen === 'home') {
     for (let i = 1; i < 200; i++)
       records.projects.push({

@@ -187,7 +187,6 @@ async function main() {
     await core.rpc('agents.detect', { agents: ['fixture'], unchecked: false });
     await connectPage(page, core, server.url);
     await page.evaluate((dir) => (window.testFolder = dir), folder);
-    await click('.home-first');
     await page.getByRole('button', { name: 'Open a folder…' }).click();
     await page.locator('.purpose-entry').waitFor();
     const id = await ask('__ws.ui.view'),

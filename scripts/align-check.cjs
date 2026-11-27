@@ -531,6 +531,7 @@ async function main() {
     for (const width of [1180, 1512, 1728, 2560, 3440])
         for (const sc of ['busy', 'normal']) {
           const page = await open(browser, { label: 'workspace', records: scene(sc), url: server.url, dpr: 1, viewport: { width, height: 900 } });
+          await page.waitForFunction(() => window.__ws?.ui.ready);
           const at = `Home (${sc}) at ${width} px`;
           const side = async (on) => (await page.evaluate((on) => ((window.__ws.ui.sidebar = on), window.__motion.redraw()), on), await page.waitForTimeout(250), measure(page, layout));
           const open_ = await side(true), shut = await side(false);
@@ -556,7 +557,7 @@ async function main() {
             await page.evaluate(() => ((window.__ws.ui.sidebar = true), window.__motion.redraw()));
             await page.waitForTimeout(250);
             const frames = await page.evaluate(() => new Promise((done) => {
-              const at = () => document.querySelector('.home .capture.raised .cap')?.getBoundingClientRect().left ?? -1;
+              const at = () => document.querySelector('.hx').getBoundingClientRect().left;
               const seen = [at()];
               window.__ws.command('sidebar');
               const tick = () => (seen.push(at()), window.__ws.ui.slide || seen.length < 3 ? requestAnimationFrame(tick) : done(seen));

@@ -236,14 +236,14 @@ function Bar({ project }: { project: string | null }) {
       {!side && <span class="lead">{!mac && <MenuButton run={command} />}{!ui.only && <button type="button" class="ib" title={tip('Show sidebar', '⌃⌘S')} aria-label="Show sidebar" onClick={() => command('sidebar')}><I n="sidebar" /></button>}</span>}
       {project ? (
         <span class="crumb" data-tauri-drag-region>
-          <b title={p?.name}>{p?.kind === 'folder' ? p.name : 'Scratch'}</b>{p && <span class="path">{shownPath(p.folder)}</span>}
+          {!(p?.folder && current()?.projectTab) && <b title={p?.name}>{p?.kind === 'folder' ? p.name : 'Scratch'}</b>}{p && <span class="path">{shownPath(p.folder)}</span>}
         </span>
       ) : ui.view === 'earlier' ? (
         <span class="crumb">
           <button type="button" class="back" title={tip('Back to Home', '⌘[')} onClick={() => show('home')}><I n="chev" /><span>Home</span></button>
           <b class="sub">Earlier</b>
         </span>
-      ) : <span class="crumb" data-tauri-drag-region>{(overview || !side) && <b>Home</b>}</span>}
+      ) : <span class="crumb" data-tauri-drag-region>{!side && <b>Home</b>}</span>}
       {where.place === 'line' && ui.active && <AsksLine />}
 
       {(overview || project) && (
@@ -528,12 +528,17 @@ const text = (id = current()?.id) => {
   const b = term.buffer.active;
   return Array.from({ length: b.length }, (_, i) => b.getLine(i)?.translateToString(true) ?? '').join('\n').trimEnd();
 };
-/** Slides the sidebar and says, frame by frame, where the content's left edge and the title stood, and where they
+/** Slides the sidebar and says, frame by frame, where the sidebar’s moving edge and the title stood, and where they
  *  rest two frames after it ended: a slide with no jump ends where it rests. */
 const slide = () => new Promise((done) => {
-  const at = () => ['.main', '.crumb'].map((s) => Math.round(document.querySelector(s)!.getBoundingClientRect().left * 10) / 10);
+  const at = () => [
+    document.querySelector('.side')?.getBoundingClientRect().right ?? 0,
+    document.querySelector('.crumb')!.getBoundingClientRect().left,
+  ].map(position => Math.round(position * 10) / 10);
   const frames: number[][] = [];
+  const before = at();
   command('sidebar');
+  if (ui.slide) frames.push(before);
   const tick = () => {
     frames.push(at());
     if (ui.slide || frames.length < 2) requestAnimationFrame(tick);

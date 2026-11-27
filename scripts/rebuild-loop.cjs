@@ -108,6 +108,15 @@ async function acceptClaudeFolder(page) {
   await line.press('Enter');
 }
 
+async function packageWorkerDirectory(core, page, projectId, temp) {
+  const {runs} = await core.rpc('package.activity', projectId);
+  assert.equal(runs.length, 1, 'One package run was dispatched in this project');
+  const dir = await page.evaluate(thought => window.__ws.records.thoughts.get(thought)?.workdir?.path, runs[0].thought);
+  assert.ok(dir && path.dirname(fs.realpathSync(dir)) === path.join(temp, 'data/worktrees'),
+    'The package has its own working copy under the temporary data folder');
+  return dir;
+}
+
 async function record() {
   const temporaryRoot = hosted && process.platform === 'darwin' ? '/private/tmp' : os.tmpdir();
   const temp = fs.realpathSync(fs.mkdtempSync(path.join(temporaryRoot, 'tasktap-loop-')));
@@ -325,9 +334,7 @@ async function record() {
           } else {
             // A local model may guess an absolute checkout path. Give it the
             // actual directory without granting that guessed tool call.
-            const copies = fs.readdirSync(path.join(temp,'data/worktrees'));
-            assert.equal(copies.length,1,'There is one worker in this disposable project');
-            const dir = path.join(temp,'data/worktrees',copies[0]);
+            const dir = await packageWorkerDirectory(core, page, id, temp);
             const field = question.getByRole('textbox',{name:'Reply'});
             await field.fill('Use only your assigned working copy, '+dir+'. Read the project with tasktap project read in your current directory. Write '+path.join(dir,'project-key.svg')+'.');
             await field.press('Enter');
@@ -347,10 +354,8 @@ async function record() {
     await report.waitFor();
     await report.locator('.package-picture img').waitFor();
     assert.equal(fs.existsSync(path.join(folder, 'project-key.svg')), false);
-    const worktrees = path.join(temp, 'data/worktrees');
-    const copies = fs.readdirSync(worktrees);
-    assert.equal(copies.length, 1);
-    const returnedDrawing = fs.readFileSync(path.join(worktrees, copies[0], 'project-key.svg'), 'utf8');
+    const dir = await packageWorkerDirectory(core, page, id, temp);
+    const returnedDrawing = fs.readFileSync(path.join(dir, 'project-key.svg'), 'utf8');
     const isDrawing = await page.evaluate(source => {
       const doc = new DOMParser().parseFromString(source, 'image/svg+xml');
       return doc.documentElement.localName === 'svg' && !doc.querySelector('parsererror') &&
@@ -390,4 +395,4 @@ async function record() {
   }
 }
 if (require.main === module) record().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { connectPage };
+module.exports = { connectPage, packageWorkerDirectory };

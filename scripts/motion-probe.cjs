@@ -109,7 +109,7 @@ const CADENCE = ({ seconds, keep = 0, crop = [0, 0, 1, 1] }) => new Promise((don
  *  asks to run at once says how late it ran)]. A key: [when, the delay to the end of the frame that shows it, the
  *  wait for that frame to begin, how long the page's thread was held up before that frame]. A mark: [when, what Home showed from then on: the light's state, the receipt, its rows]. */
 const FLOW = ({ seconds, every = 0, send = '' }) => new Promise((done) => {
-  const field = () => document.querySelector('.home #capture-input');
+  const field = () => document.querySelector('.sheet[role=dialog] #capture-input');
   const round = (x) => Math.round(x * 10) / 10, text = 'the quick brown fox jumps over the lazy dog ';
   const frames = [], keys = [], marks = [], port = new MessageChannel(), R = window.__ws.records, change = R.onchange;
   let waiting = [], from = 0, zero = 0, last = 0, began = 0, work = 0, calls = 0, drawn = window.__motion.stats.frames, said = '', n = 0, typed = 0, refused = 0, lost = 0, caret = 0, expect = null, over = false, beat = 0, held = 0, was = 0;
@@ -117,11 +117,11 @@ const FLOW = ({ seconds, every = 0, send = '' }) => new Promise((done) => {
   const pulse = () => { const now = performance.now(); if (beat) held = Math.max(held, now - beat); beat = now; if (!over) setTimeout(pulse, 0); };
   setTimeout(pulse, 0);
   R.onchange = () => { const t = performance.now(); change(); queueMicrotask(() => { work += performance.now() - t; calls++; }); };
-  // With ambient effects off, Home reports activity on the project card.
+  /* With ambient effects off, Home reports activity on the project row. */
   const see = () => {
     const activity = document.querySelector('.light')?.dataset.state ??
-      Array.from(document.querySelectorAll('.home-project > span > span'), el => el.textContent).join(', ');
-    return [activity || '-', (document.querySelector('.home .cap-said')?.textContent ?? '').slice(0, 28), document.querySelectorAll('.home .hr').length + ' rows'].join(' | ');
+      Array.from(document.querySelectorAll('.home-project .project-working'), el => el.textContent).join(', ');
+    return [activity || '-', (document.querySelector('.sheet .cap-said')?.textContent ?? '').slice(0, 28), document.querySelectorAll('.home .hr').length + ' rows'].join(' | ');
   };
   const input = (e) => { if (e.target.id === 'capture-input') waiting.push({ at: performance.now(), frame: 0 }); };
   document.addEventListener('input', input, true);
@@ -151,7 +151,12 @@ const FLOW = ({ seconds, every = 0, send = '' }) => new Promise((done) => {
   };
   const type = () => {
     const el = field();
-    if (over || !el) return;
+    if (over) return;
+    if (!el) {
+      /* A successful send dismisses New task. Continue in the next Composer. */
+      if (!window.__ws.ui.sheet) window.__ws.command('new-task');
+      return void setTimeout(type, every);
+    }
     if (document.activeElement !== el) el.focus();
     if (send && n === send.length) {
       n++;

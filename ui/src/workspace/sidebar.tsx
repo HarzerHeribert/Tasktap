@@ -56,7 +56,7 @@ function Session({ project, id, bg }: { project: string; id: string; bg: boolean
 }
 
 function Workspace({ id, name, folder, loose = false }: { id: string; name: string; folder?: string; loose?: boolean }) {
-  const stage = useStages(id)?.facts?.current;
+  const stage = useStages(records.projects.get(id)?.kind === 'folder' ? id : '').facts?.current;
   const folded = ui.folded.has(id);
   const rows = (loose ? [id, LOOSE] : [id]).flatMap((project) => {
     const l = layout(project);

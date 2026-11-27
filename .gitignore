@@ -12,3 +12,4 @@ node_modules/
 !/output/rebuild/motion/
 !/output/rebuild/foundation-before/
 !/output/rebuild/foundation-comparison-*.jpg
+!/output/rebuild/join-3-sheet-*.jpg

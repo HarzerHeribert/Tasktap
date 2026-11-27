@@ -451,10 +451,30 @@ fn command(plan: Plan) -> CommandBuilder {
 /// elsewhere (a copy's folder) is handed to a program that way.
 #[cfg(windows)]
 pub fn folder(path: PathBuf) -> PathBuf {
+    windows_folder(path)
+}
+
+#[cfg(any(test, windows))]
+fn windows_folder(path: PathBuf) -> PathBuf {
     let plain = path.to_str().and_then(|p| p.strip_prefix(r"\\?\"));
+    if let Some(share) = plain.and_then(|p| p.strip_prefix(r"UNC\")) {
+        return PathBuf::from(format!(r"\\{share}"));
+    }
     match plain {
         Some(plain) if plain.as_bytes().get(1) == Some(&b':') => PathBuf::from(plain),
         _ => path,
+    }
+}
+
+#[test]
+fn network_folders_keep_their_share_when_given_to_a_windows_program() {
+    for (raw, expected) in [
+        (r"\\?\UNC\server\share\work", r"\\server\share\work"),
+        (r"\\?\D:\work", r"D:\work"),
+        (r"\\server\share\work", r"\\server\share\work"),
+        (r"\\?\Volume{123}\", r"\\?\Volume{123}\"),
+    ] {
+        assert_eq!(windows_folder(raw.into()), PathBuf::from(expected));
     }
 }
 

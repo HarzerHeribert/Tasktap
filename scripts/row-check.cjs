@@ -9,11 +9,15 @@ const known = require('./ui-check-known.json');
 function measure() {
   const selectors = [
     '.row',
+    '.record-row',
     '.hr:not(.card)',
     '.home-need',
     '.home-project',
     '.home-usage>div',
     '.part-list tr',
+    '.challenge-row',
+    '.agent-role',
+    '.stage-packages tr',
     '.brief-line>span',
     '.fold-h',
     '.plan-line',

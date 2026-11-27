@@ -77,6 +77,13 @@ fn setup_with_patience(seconds: u64) -> (Scene, PathBuf) {
     );
     let mut scene = Scene::in_folder(core, data, &root, "fixture");
     scene.w.ok::<call::Put>(&Put {
+        target: PutTarget::Prefs(PrefPatch::AgentRoles(AgentRoles {
+            build: "fixture".into(),
+            ..Default::default()
+        })),
+        if_rev: None,
+    });
+    scene.w.ok::<call::Put>(&Put {
         target: PutTarget::Projects {
             id: scene.project,
             patch: ProjectPatch {
@@ -89,6 +96,7 @@ fn setup_with_patience(seconds: u64) -> (Scene, PathBuf) {
     let rev = scene
         .w
         .ok::<call::PlanRead>(&ReadPlan {
+            since_record: None,
             project_id: Some(scene.project),
             since: None,
             cursor: None,
@@ -479,6 +487,7 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
         String::from_utf8_lossy(&note.stderr)
     );
     let page = s.w.ok::<call::PlanRead>(&ReadPlan {
+        since_record: None,
         project_id: Some(s.project),
         since: None,
         cursor: None,
@@ -501,6 +510,14 @@ fn returned_build_has_two_local_reviewers_and_one_result_line() {
         address: std::env::var("TASKTAP_TEST_OLLAMA").unwrap(),
         model: std::env::var("TASKTAP_TEST_MODEL").unwrap(),
         key: None,
+    });
+    s.w.ok::<call::Put>(&Put {
+        target: PutTarget::Prefs(PrefPatch::AgentRoles(AgentRoles {
+            build: "fixture".into(),
+            check: "claude/local".into(),
+            ..Default::default()
+        })),
+        if_rev: None,
     });
     let id = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
     let (_, result) = returned(&mut s, id);
@@ -572,6 +589,64 @@ fn restarting_after_git_advanced_finishes_the_accepted_plan() {
 
 #[cfg(unix)]
 #[test]
+fn a_returned_build_uses_the_result_role_for_both_automatic_reads() {
+    use std::os::unix::fs::PermissionsExt;
+    let (mut scene, _) = setup();
+    let reader = scene.data.0.join("agents/claude");
+    fs::write(
+        &reader,
+        r#"#!/bin/sh
+cat > "$HOME/role-read-$$"
+printf '%s' '{"answer":[{"at":"package/face","text":"Which hours are shown?"}]}'
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&reader, fs::Permissions::from_mode(0o755)).unwrap();
+    scene.w.ok::<call::OwnModelSet>(&SetOwnModel {
+        address: "http://127.0.0.1:1/v1".into(),
+        model: "unused".into(),
+        key: None,
+    });
+    let mut choices = scene
+        .w
+        .ok::<call::SettingsModels>(&SettingsValues { set: None })
+        .choices;
+    choices.jobs.result_line = false;
+    scene
+        .w
+        .ok::<call::SettingsModels>(&SettingsValues { set: Some(choices) });
+    let mut build = request(scene.project, "face");
+    build.agent = "codex".into();
+    let id = scene.w.ok::<call::PackageBuild>(&build);
+    assert_eq!(scene.w.model.thought(id).agent.as_deref(), Some("fixture"));
+    let (_, result) = returned(&mut scene, id);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    loop {
+        let activity = scene.w.ok::<call::PackageActivity>(&Some(scene.project));
+        if let Some(check) = activity.checks.iter().find(|c| c.result == Some(result.id)) {
+            assert_eq!(check.error, None);
+            assert_eq!(check.readers, 2);
+            assert_eq!(check.marks[0].text, "Which hours are shown?");
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the configured result reader did not report"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert_eq!(
+        fs::read_dir(scene.data.0.join("home"))
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with("role-read-"))
+            .count(),
+        2
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn the_chosen_other_reviewer_gets_only_the_plan_and_named_code_in_two_fresh_processes() {
     use std::os::unix::fs::PermissionsExt;
     let (mut s, root) = setup();
@@ -599,6 +674,8 @@ printf '%s' '{"answer":[{"at":"package/face","text":"Which hours are shown?"}]}'
     };
     assert_eq!(s.w.refused::<call::PackageReview>(&a).code, Code::Invalid);
     a.worker = "codex".into();
+    // The persisted result role wins over an old window's per-run picker.
+    a.reviewer = "codex".into();
     let c = s.w.ok::<call::PackageReview>(&a);
     assert_eq!(c.readers, 2);
     assert_eq!(c.marks.len(), 1);
@@ -638,6 +715,23 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
         }
     );
     let build = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
+    let history = ReadRecord {
+        project_id: Some(s.project),
+        before: None,
+        decisions: false,
+    };
+    let start = s.w.ok::<call::PlanRecord>(&history);
+    assert_eq!(
+        start
+            .lines
+            .iter()
+            .filter(|l| l.tool == "Package"
+                && l.action == "started"
+                && l.place == "package/face"
+                && l.who == "fixture")
+            .count(),
+        1
+    );
     let active = s.w.ok::<call::PlanStages>(&req);
     assert_eq!(active.current, ProjectStage::Build);
     assert_eq!(active.building_packages, 1);
@@ -647,6 +741,14 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
     // A kept package from another machine carries the comparison in the file.
     // A returned departure still brings its own part back to Plan.
     let (_copy, _) = return_worker(&mut s, build, "Build Clock face", Some("dial.rs"));
+    let history = s.w.ok::<call::PlanRecord>(&history);
+    let runs: Vec<_> = history
+        .lines
+        .iter()
+        .filter(|l| l.who == "fixture" && l.place == "package/face")
+        .collect();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].action, "returned");
     let returned = s.w.ok::<call::PlanStages>(&req);
     assert_eq!(returned.returned_packages, 1);
     assert_eq!(returned.current, ProjectStage::Plan);
@@ -677,4 +779,62 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
     });
     assert_eq!(page.total_parts, 1);
     assert!(page.parts.is_empty());
+}
+
+#[test]
+fn build_usage_counts_each_worker_reading_once() {
+    let (mut s, _) = setup();
+    let id = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
+    s.w.until("the worker has its terminal", |m| {
+        m.thought(id)
+            .session_id
+            .and_then(|id| m.session(id).terminal_id)
+            .is_some()
+    });
+    let terminal =
+        s.w.model
+            .session(s.w.model.thought(id).session_id.unwrap())
+            .terminal_id
+            .unwrap();
+    let mut screen = Screen::open(&s.core, terminal);
+    screen.until("Build Clock face");
+    let activity = |s: &mut Scene| {
+        s.w.ok::<call::PackageActivity>(&Some(s.project))
+            .runs
+            .remove(0)
+    };
+    assert_eq!(activity(&mut s).used, None);
+    for (reading, tokens) in [
+        ("request-one", 0),
+        ("request-one", 10),
+        ("request-one", 8),
+        ("request-two", 15),
+    ] {
+        let usage = PlanUsage {
+            agent: "fixture".into(),
+            plan: "Last request".into(),
+            unit: "tokens".into(),
+            used: tokens as f64,
+            limit: None,
+            resets: None,
+            run: Some(RunUsage {
+                reading: reading.into(),
+                tokens,
+            }),
+        };
+        screen.line(&format!("usage:{}", serde_json::to_string(&usage).unwrap()));
+        screen.until(&format!("usage accepted:{tokens}"));
+        if tokens == 0 {
+            assert_eq!(activity(&mut s).used, Some(0));
+        }
+    }
+    let run = activity(&mut s);
+    assert_eq!(run.used, Some(25));
+    assert_eq!(run.agent.as_deref(), Some("fixture"));
+    assert!(
+        s.w.ok::<call::HomeNumbers>(&Empty {})
+            .usage
+            .iter()
+            .all(|u| u.run.is_none())
+    );
 }

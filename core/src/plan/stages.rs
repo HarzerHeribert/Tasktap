@@ -115,7 +115,7 @@ pub(crate) fn read(cx: &mut Cx, args: ReadStages) -> Result<StageFacts, Error> {
     let p = project(cx, args.project_id)?;
     let plan = Plan::load(Path::new(&p.folder))?;
     let runs = effects::read(cx.core, |tx| packages::runs(tx, p.id))?;
-    let mut facts = facts(&plan.items(), &runs);
+    let mut facts = plan.stage_facts(&runs);
     let changes = effects::read(cx.core, |tx| tx.part_changes(p.id))?;
     for (part, stage) in &mut facts.parts {
         stage.changed = changes.get(part).copied();

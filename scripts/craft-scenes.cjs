@@ -11,7 +11,7 @@ const settings = sheetStates({})
 const sheets = sheetStates({})
   .filter((s) => !s.at)
   .map((s) => s.kind);
-const projectViews = ['board', 'list', 'part', 'challenge', 'project-details', 'package', 'package-edit', 'package-return', 'look', 'registry', 'picture', 'pad', 'draft', 'editor', 'vision', 'build'];
+const projectViews = ['record', 'board', 'list', 'part', 'challenge', 'project-details', 'package', 'package-edit', 'package-return', 'look', 'registry', 'picture', 'pad', 'draft', 'editor', 'vision', 'build'];
 const screens = [
   'home',
   'agent-menu',
@@ -212,13 +212,42 @@ function fixture(state, screen) {
       items.push(element('part/cue-' + i, 'Cue ' + i, 'Keep the stage cue visible.', {kind:'part'}));
   }
   let plan = { project_id: id, rev: 1, items, board: [], proposals: [], next: null };
+  if (!empty && ['board','list','vision','build','record'].includes(screen)) plan.record_version = '1';
   if ((empty && ['board','list','build','vision'].includes(screen)) || screen === 'draft') plan.items = [];
-  if (screen === 'draft' && !empty)
-    plan.proposals = items.slice(0, one ? 1 : 4).map(({ element }, i) => ({
-      id: 'draft-' + i,
-      author: { kind: 'helper' },
-      edit: { kind: 'write', after: null, element },
-    }));
+  const vision = [
+    element('vision/for-whom','For whom',longest
+      ? 'Stage managers calling a rehearsal from the wings and musicians who cannot see the conductor from their stand.'
+      : 'The stage manager and the performers.',{kind:'vision'}),
+    element('vision/done-when','Done when',longest
+      ? 'When the conductor skips a passage, the new cue and remaining time reach every stand before the next entrance.'
+      : 'Every stand shows the same cue when the conductor advances.',{kind:'vision'}),
+    element('vision/left-out','Left out',longest
+      ? 'Ticket sales, seat assignments and rehearsal bookings stay with the theatre. Cuegrid handles the calls on stage.'
+      : 'Ticket sales and seating plans.',{kind:'vision'}),
+  ];
+  if (['vision','draft','board'].includes(screen) && !empty) {
+    if (screen === 'draft') {
+      const entries = [purpose, ...vision, ...items.filter(i => i.element.body.kind === 'part').slice(0, one ? 0 : 3)];
+      plan.proposals = entries.map(({element}, i) => ({id:'draft-'+i,author:{kind:'agent',agent:'claude'},
+        edit:{kind:'write',after:null,element:{...element,pictures:[]}}}));
+    } else if (!one) plan.items.push(...vision);
+  }
+  const buildRuns = [];
+  if (screen === 'build' && !empty) {
+    body.package.state = 'ready';
+    if (!one) {
+      for (const [key,name,state] of [['sheet','Import the cue sheet','kept'],['stands','Show the cue on each stand','ready'],
+        ['bell','Sound the interval bell','ready'],['changes','Keep late cue changes','ready']]) {
+        const partKey = key === 'sheet' ? 'part/list' : part.element.key;
+        plan.items.push(element('package/'+key,longest ? name+' when the conductor changes the running order during a performance' : name,name,{...body,part:partKey,
+          package:{...body.package,state,depends_on:key === 'changes' ? ['package/timer'] : []}}));
+      }
+      const building = records.thoughts.find(t => t.status === 'working');
+      if (building) building.created = now - 14 * 60000;
+      for (const [key,state,agent,used] of [['sheet','kept','codex',180418],['timer','building','claude',14221],
+        ['stands','returned','codex',212098]]) buildRuns.push({package:'package/'+key,state,agent,used,thought:state === 'building' && building ? building.id : key,picture_path:null,result:state==='returned'? result.id:null});
+    }
+  }
   plan.board = plan.items
     .filter((i) => ['purpose', 'part'].includes(i.element.body.kind))
     .map(({ element }, i) => ({
@@ -228,12 +257,49 @@ function fixture(state, screen) {
       part: null,
       pin: null,
     }));
+  if (screen === 'build' && !empty && !one) plan.board.push({key:'pin/order',part:null,x:0,y:0,
+    pin:{body:{kind:'line',from:'part/list',to:'part/timer',relation:'leads-to'},says:'supplies',agent:null}});
+  if (screen === 'board' && !empty && !failing) {
+    const list = plan.board.find(i => i.key === 'part/list');
+    if (list) { list.x = 490; list.y = 360; }
+    const link = longest ? 'https://example.org/rehearsal/' + 'performance-order-'.repeat(8) : 'https://example.org/cues';
+    plan.board.push({key:'pin/cue-link', x:0,y:220,part:'part/timer',
+      pin:{says:link,agent:null,body:{kind:'note',words:link}}});
+    if (many) plan.board.push({key:'pin/cue-quote',x:0,y:334,part:'part/timer',
+      pin:{says:'Start at the downbeat.',agent:'claude',body:{kind:'note',words:'Start at the downbeat.'}}});
+  }
   records.reads = {
-    [project.folder + '/timer.svg']: failing
+    [project.folder + '/timer.svg']: failing && screen !== 'board'
       ? { err: { code: 'failed', message: 'The timer drawing could not be read.' } }
       : { kind: 'svg', text: svg },
   };
+  if (['challenge','board','list','part'].includes(screen)) {
+    const lines = [longest ? long : 'The timer can ring while the window is closed.', 'Stopping a rehearsal has no saved state.', 'The flow and the clock show different start times.', 'Which cue ends the rehearsal?'];
+    const kinds = ['assumption','gap','contradiction','unclear'];
+    plan.challenges = empty || failing ? [] : lines.slice(0, one ? 1 : 4).map((words,i)=>({
+      part:'part/timer', at:'part/timer', id:(now-86400000).toString(16).padStart(12,'0').replace(/(.{8})(.{4})/,'$1-$2')+'-7000-8000-00000000000'+i, run:id, agent:'codex',kind:kinds[i],words,
+      resolution:i>1?{state:'answered',words:'The conductor gives the final cue.'}:{state:'open'},
+    }));
+  }
   const fixtureCall = (name, args) => {
+    if(name==='challenge.read') {
+      if(failing && screen==='challenge') throw Error('The challenge reading could not be opened.');
+      return {running:null,trial:null,reviewer:plan.challenges?.length?'codex':null,reviewed:plan.challenges?.[0]?.id ?? null,changed:!plan.challenges?.length};
+    }
+    if (name === 'plan.record') {
+      if (failing) throw Error('The project record could not be read.');
+      const lines = [
+        ['claude','returned','Build the rehearsal timer','Package','package/timer',false,0],
+        ['you','decided','Keep the tempo between cues','Decision','decided/tempo',true,600000],
+        ['codex','drew','the rehearsal sequence','Flow','part/timer',false,3600000],
+        ['you','changed','Cue sheet','Part','part/list',false,86400000],
+        ['claude','added','the first rehearsal cue','Note','part/timer',false,90000000],
+      ].slice(0,empty ? 0 : one ? 1 : 5).map(([who,action,name,tool,place,decision,ago],i) => ({
+        id:'record-'+i, when:now-ago, who, action, thing:longest ? long : name, tool,place,decision,
+        replaces:decision ? 'Reset each cue' : null,proposal:null,
+      }));
+      return {lines:lines.filter(line => !args.decisions || line.decision),next:null};
+    }
     if (name === 'plan.stages') {
       if (failing && screen === 'list') throw Error('The part stages could not be read.');
       if (screen === 'home' && args.project_id !== id) {
@@ -242,9 +308,9 @@ function fixture(state, screen) {
           total_parts:build ? 6 : 0,tested_parts:0,built_parts:build ? 4 : 0,building_packages:build ? 1 : 0,returned_packages:0,next:null};
       }
       const parts = Object.fromEntries(plan.items.filter(i => i.element.body.kind === 'part').map(({element:e},i) =>
-        [e.key, {sketched:true,agreed:i<2,tested:false,building:i===0 && !one && !empty,built:false,changed:i<2 ? now-(1-i)*86400000 : null}]));
-      return {parts,current:Object.keys(parts).length ? 'plan' : 'vision', vision_lines_taken:1,
-        total_parts:Object.keys(parts).length,tested_parts:0,built_parts:0,building_packages:0,returned_packages:0,next:null};
+        [e.key, {sketched:true,agreed:i<2,tested:false,open_challenges:(plan.challenges ?? []).filter(p=>p.part===e.key && p.resolution.state==='open').length,building:screen!=='challenge' && i===0 && !one && !empty,built:false,changed:i<2 ? now-(1-i)*86400000 : null}]));
+      return {parts,current:screen === 'build' && buildRuns.length ? 'build' : Object.keys(parts).length ? 'plan' : 'vision', vision_lines_taken:plan.items.filter(i => ['purpose','vision'].includes(i.element.body.kind)).length,
+        total_parts:Object.keys(parts).length,tested_parts:0,built_parts:0,building_packages:buildRuns.filter(r=>r.state==='building').length,returned_packages:buildRuns.filter(r=>r.state==='returned').length,next:null};
     }
     if (name === 'package.result') {
       if (failing) throw Error('The returned brief could not be read.');
@@ -254,7 +320,7 @@ function fixture(state, screen) {
         waits:[],package:pkg.element.key,project_id:id,thought_id:result.id};
     }
     if (name === 'plan.read') {
-      if (failing && ['board', 'editor', 'draft'].includes(screen)) throw Error('The project plan could not be read.');
+      if (failing && ['editor', 'draft'].includes(screen)) throw Error('The project plan could not be read.');
       return args.since == null ? plan : new Promise(() => {});
     }
     if (name === 'plan.start') return { readme: null, sources: 0, folders: [] };
@@ -298,9 +364,11 @@ function fixture(state, screen) {
       reg.no_part_yet = reg.entries.filter((e) => e.ownership.kind === 'no_part_yet').length;
       return reg;
     }
+    if (name === 'plan.change' && screen === 'vision' && failing) throw Error('The finish changed before it could be saved.');
     if (name === 'plan.change' && screen === 'package-edit' && failing) throw Error('The package changed before it could be saved.');
     if (name === 'package.activity') {
-      if (failing && screen === 'package') throw Error('The package activity could not be read.');
+      if (failing && ['package','build'].includes(screen)) throw Error('The package activity could not be read.');
+      if (screen === 'build') return {runs:buildRuns,checks:[],messages:[],choose_reviewer:false};
       const runs = ['package-return','result'].includes(screen) && !empty ? [{package:pkg.element.key,thought:result.id,result:sample('package.result').id,
         picture_path:project.folder+'/timer.svg',state:'returned'}] : [];
       return { runs, checks: [], messages: [], choose_reviewer: false };

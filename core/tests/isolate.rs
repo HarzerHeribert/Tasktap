@@ -46,6 +46,22 @@ fn have_git() -> bool {
 struct Work(Folder);
 
 impl Work {
+    // “Package 28. Record” adds portable run receipts. Compare every other
+    // project path, including untracked files, before and after settlement.
+    fn personal_status(&self, repo: &Path) -> String {
+        self.git(
+            repo,
+            &[
+                "status",
+                "--porcelain",
+                "-uall",
+                "--",
+                ".",
+                ":(exclude).tasktap/project/record",
+            ],
+        )
+    }
+
     fn new(prefix: &str) -> Work {
         let work = Work(Folder::new(prefix));
         std::fs::write(work.0.0.join("gitconfig"), "").unwrap();
@@ -482,7 +498,7 @@ fn keep_brings_the_changes_into_the_branch_and_leaves_the_persons_own_work_alone
     write(&repo.join("b.txt"), "my change\n");
     write(&repo.join("notes.txt"), "my notes\n");
     write(&repo.join("mine.log"), "my log\n");
-    let status = work.git(&repo, &["status", "--porcelain"]);
+    let status = work.personal_status(&repo);
     let head = work.git(&repo, &["rev-parse", "HEAD"]);
     let mut s = scene("ik", &work, &repo, SILENT);
     isolate(&mut s, Isolate::Always);
@@ -525,7 +541,7 @@ fn keep_brings_the_changes_into_the_branch_and_leaves_the_persons_own_work_alone
     assert_eq!(read(repo.join("b.txt")), "my change\n");
     assert_eq!(read(repo.join("notes.txt")), "my notes\n");
     assert_eq!(read(repo.join("mine.log")), "my log\n");
-    assert_eq!(work.git(&repo, &["status", "--porcelain"]), status);
+    assert_eq!(work.personal_status(&repo), status);
     // Nothing of the worktree is left.
     assert!(!Path::new(&w.path).exists());
     assert_eq!(work.ours(&repo), "");
@@ -621,7 +637,7 @@ fn keep_merges_when_the_branch_moved_and_refuses_a_conflict_leaving_the_branch_t
     );
     assert_eq!(work.git(&repo, &["rev-parse", "HEAD"]), moved);
     assert!(!repo.join(".git/MERGE_HEAD").exists());
-    assert_eq!(work.git(&repo, &["status", "--porcelain"]), "");
+    assert_eq!(work.personal_status(&repo), "");
     assert_eq!(read(repo.join("a.txt")), "person again\n");
     assert_eq!(changes(&s, t), Changes::Pending);
     assert!(work.branch(&repo, &w.branch).is_some());
@@ -743,14 +759,14 @@ fn discard_removes_the_worktree_and_its_unmerged_commits_and_nothing_of_the_pers
     work.git(wt, &["commit", "-q", "-m", "the agent's commit"]);
     write(&wt.join("d.txt"), "more");
     let refs = work.git(&repo, &["for-each-ref", "refs/heads/main"]);
-    let status = work.git(&repo, &["status", "--porcelain"]);
+    let status = work.personal_status(&repo);
 
     settle(&mut s, t, false).unwrap();
     assert_eq!(changes(&s, t), Changes::Discarded);
     assert!(!wt.exists());
     assert_eq!(work.branch(&repo, &w.branch), None);
     assert_eq!(work.git(&repo, &["for-each-ref", "refs/heads/main"]), refs);
-    assert_eq!(work.git(&repo, &["status", "--porcelain"]), status);
+    assert_eq!(work.personal_status(&repo), status);
     assert_eq!(read(repo.join("b.txt")), "my change\n");
     assert!(!repo.join("c.txt").exists());
     // Discarded: it is not settled again, and the project is quiet once more.
@@ -785,7 +801,7 @@ fn two_isolated_thoughts_in_one_project_are_kept_in_either_order() {
             (read(repo.join("x.txt")), read(repo.join("y.txt"))),
             ("x".into(), "y".into())
         );
-        assert_eq!(work.git(&repo, &["status", "--porcelain"]), "");
+        assert_eq!(work.personal_status(&repo), "");
         assert_eq!(work.ours(&repo), "");
     }
     // Two that change the same file: the second refuses, then is discarded.
@@ -1873,7 +1889,7 @@ fn review_8_a_merge_preference_of_the_persons_does_not_change_what_keep_does() {
         work.git(&repo, &["log", "-1", "--format=%s"]),
         "write:n.txt:n"
     );
-    assert_eq!(work.git(&repo, &["status", "--porcelain"]), "");
+    assert_eq!(work.personal_status(&repo), "");
 }
 
 #[test]
@@ -1919,7 +1935,7 @@ fn review_9_a_folder_that_switches_branch_during_a_keep_is_reported_as_it_is_and
         "refs/heads/other"
     );
     assert_eq!(read(repo.join("n.txt")), "n");
-    assert_eq!(work.git(&repo, &["status", "--porcelain"]), "");
+    assert_eq!(work.personal_status(&repo), "");
     assert!(Path::new(&w.path).join("n.txt").exists());
     assert_eq!(changes(&s, t), Changes::Pending);
     // The next Keep goes on from there: main, checked out nowhere now.
@@ -1953,7 +1969,7 @@ fn review_9_a_folder_that_switches_branch_during_a_keep_is_reported_as_it_is_and
     work.git(&repo, &["read-tree", "-m", "-u", &tip, &now]);
     assert_eq!(read(repo.join("m.txt")), "m");
     assert_eq!(read(repo.join("b.txt")), "my change\n");
-    assert_eq!(work.git(&repo, &["status", "--porcelain"]), " M b.txt");
+    assert_eq!(work.personal_status(&repo), " M b.txt");
     // Keep again only tidies up.
     std::fs::remove_file(work.pause().join("keep.wait")).unwrap();
     settle(&mut s, u, true).unwrap();

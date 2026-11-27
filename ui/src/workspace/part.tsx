@@ -2,6 +2,7 @@
 // Resolve questions by element key so renaming a step keeps its discussion.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
+import { Challenges } from './challenges.tsx';
 import { PartMark } from './part-list.tsx';
 import { projectName } from './model.ts';
 import type { PartStage, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
@@ -119,7 +120,7 @@ export function Part({
           {initialPackage && <><span aria-hidden="true">›</span><button title={packageName} onClick={() => openPackage(initialPackage)}>{packageName}</button></>}
         </h1>
         <PartMark facts={stage}/>
-        <button class="path-up" type="button" onClick={initialPackage ? () => openPackage(part.key) : back}><kbd>esc</kbd>{initialPackage ? 'Part' : 'Board'}</button>
+        <button class="path-up" type="button" onClick={initialPackage || challenge ? () => openPackage(part.key) : back}><kbd>esc</kbd>{initialPackage || challenge ? 'Part' : 'Board'}</button>
       </header>
       <div class="part-worktable" ref={body}>
         <ToolTray part choose={(tool) => useTool(tool as PlanTool, part.key)} />
@@ -140,15 +141,11 @@ export function Part({
                 initial={initialPackage}
               />
             </Section>
-          ) : (
+          ) : challenge ? <Challenges page={page} part={part} requested/> : (
             <>
               <PartFace part={part} page={page} />
               <div class="part-purpose">{row(part, [])}</div>
-              {challenge && (
-                <Section tool="challenge">
-                  <p role="status">No agent has challenged this part.</p>
-                </Section>
-              )}
+              <Challenges page={page} part={part} requested={challenge}/>
               {planTools.map((tool) => {
                 if (tool === 'challenge') return null;
                 const entries = scoped.filter((e) => e.body.kind === sections[tool]);

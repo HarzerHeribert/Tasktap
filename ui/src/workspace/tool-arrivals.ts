@@ -16,6 +16,7 @@ export type ToolArrival = {
 };
 const changes: Record<ElementBody['kind'], [ToolName, string]> = {
   purpose: ['select', 'proposed a purpose'],
+  vision: ['select', 'proposed a vision line'],
   part: ['select', 'proposed a part'],
   step: ['flow', 'proposed a flow step'],
   state: ['states', 'proposed a state'],
@@ -52,6 +53,10 @@ export function toolArrivals(before: PlanPage, page: PlanPage): ToolArrival[] {
   }
   // “The project's folder”. A waiting CLI question has a UUID key and
   // keeps its answer in the text. A person's Point has a named key.
+  const known = new Set(before.challenges?.map(p => p.id));
+  for (const p of page.challenges ?? []) {
+    if (!known.has(p.id)) result.push({id:p.id, tool:'challenge', action:'challenged ' + p.kind, at:board.has(p.at) ? p.at : p.part, agent:p.agent});
+  }
   const existing = new Set(before.items.map((i) => i.element.key));
   for (const { element } of page.items) {
     if (element.body.kind !== 'question' || element.text || existing.has(element.key)) continue;
@@ -68,7 +73,7 @@ export function toolArrivals(before: PlanPage, page: PlanPage): ToolArrival[] {
       });
   }
   for (const i of board.values()) {
-    if (exists.has(i.key) || !i.pin?.agent) continue;
+    if (exists.has(i.key) || !i.pin?.agent || i.pin.placed_by_person) continue;
     const b = i.pin.body;
     const tool = b.kind === 'line' ? 'connection' : b.kind === 'drawing' ? 'pen' : b.kind;
     const action =

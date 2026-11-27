@@ -195,10 +195,18 @@ impl Book {
         matches!(code, CodePiece::File { path } if self.symbols(path).next().is_some())
             && hash == digest(b"")
     }
-    fn write(&self, root: &Path) -> Result<(), Error> {
+    fn write(&self, root: &Path, p: &plan::Plan, row: ProjectRecord) -> Result<(), Error> {
         let mut bytes = serde_json::to_vec_pretty(self).map_err(failed)?;
         bytes.push(b'\n');
-        plan::files::atomic(&plan::files::path(root, FILE)?, &bytes)
+        let path = plan::files::path(root, FILE)?;
+        p.record_changes(
+            vec![plan::files::Replacement {
+                before: plan::files::optional(&path)?,
+                path,
+                after: Some(String::from_utf8(bytes).map_err(failed)?),
+            }],
+            vec![row],
+        )
     }
     fn pieces(&self, root: &Path) -> Result<Vec<CodePiece>, Error> {
         let mut names = inventory::files(root)?;
@@ -619,6 +627,7 @@ pub(crate) fn assign(
     source: &Path,
     mut code: CodePiece,
     at: &str,
+    who: &str,
 ) -> Result<(), Error> {
     if let CodePiece::Folder { path } = &mut code {
         *path = format!("{}/", path.trim_end_matches('/'));
@@ -627,8 +636,9 @@ pub(crate) fn assign(
         let elements = p.elements();
         let e = plan::resolve(&elements, at)?;
         let mut book = Book::load(root)?;
+        let row = plan::record::line(who, "Registry", "mapped", path_of(&code), &e.key);
         book.assign(root, source, code, e.key.clone())?;
-        book.write(root)
+        book.write(root, &p, row)
     })
 }
 pub(crate) fn map(cx: &mut Cx, a: MapCode) -> Option<Control> {
@@ -637,6 +647,7 @@ pub(crate) fn map(cx: &mut Cx, a: MapCode) -> Option<Control> {
         Err(e) => return Some(call::RegistryMap::reply(cx.id, Err(e))),
     };
     let source = runs::source_for(cx, &p);
+    let who = plan::author(cx);
     calls::off_thread::<call::RegistryMap, _>(
         cx,
         move || {
@@ -650,7 +661,7 @@ pub(crate) fn map(cx: &mut Cx, a: MapCode) -> Option<Control> {
             } else {
                 root
             };
-            assign(root, source, a.code, &a.at)
+            assign(root, source, a.code, &a.at, plan::record::actor(&who?))
         },
         move |core, r| {
             r?;

@@ -55,6 +55,7 @@ fn pre(agent: &mut Agent, paths: &[&str]) {
 fn agree(s: &mut Scene, at: &str) {
     let rev =
         s.w.ok::<call::PlanRead>(&ReadPlan {
+            since_record: None,
             project_id: Some(s.project),
             cursor: None,
             since: None,

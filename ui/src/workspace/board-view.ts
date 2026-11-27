@@ -77,6 +77,12 @@ export function useBoardView(project: string) {
     const innerWidth = Math.max(1, w - 32), innerHeight = Math.max(1, h - 96);
     let z = Math.min(1, innerWidth / width, innerHeight / height);
     let cx = left + width / 2, cy = top + height / 2;
+    if (opening && w <= 460) {
+      const anchor = nodes.find(n => n.dataset.boardKey === 'purpose') ?? nodes[0]!;
+      camera.current = {z:1, x:12-anchor.offsetLeft, y:Math.max(16,(h-anchor.offsetHeight)/2)-anchor.offsetTop};
+      draw(true);
+      return;
+    }
     if (opening && z < .88) {
       const anchor = nodes.find(n => n.dataset.boardKey === 'purpose') ?? nodes[0]!;
       z = Math.min(1, innerWidth / Math.max(1,anchor.offsetWidth), innerHeight / Math.max(1,anchor.offsetHeight));

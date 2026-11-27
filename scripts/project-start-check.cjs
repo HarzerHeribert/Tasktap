@@ -55,6 +55,10 @@ function worker() {
     require('node:fs').writeFileSync('reader.js','export const read = value => value.trim();');
   }
   if (firstTask || instructions.includes('Propose one purpose')) propose('purpose', '--says', 'Track the next tide at each harbour.');
+  if (instructions.includes('three remaining vision lines')) {
+    for (const [field, words] of [['for-whom','Harbour crews.'],['done-when','The next tide is visible.'],['left-out','Weather forecasts.']])
+      propose('vision', field, '--says', words);
+  }
   propose(
     'part',
     'Harbour list',
@@ -116,6 +120,7 @@ async function main() {
     }
     const answer = {
       purpose: 'Track the next tide at each harbour.',
+      vision:{for_whom:'Harbour crews.',done_when:'The next tide is visible.',left_out:'Weather forecasts.'},
       parts: [
         { name: 'Harbour list', text: 'Choose which harbours to follow.', folders: ['ports'] },
         { name: 'Tide clock', text: 'Show when the water turns.', folders: ['clock'] },
@@ -168,6 +173,7 @@ async function main() {
   try {
     await rpc('put', { c: 'prefs', id: 'setup_hidden', patch: true });
     await rpc('put', { c: 'prefs', id: 'agent', patch: 'fixture' });
+    await rpc('put', {c:'prefs',id:'agent_roles',patch:{draw:'fixture',challenge:'codex',build:'codex',check:'claude'}});
     await rpc('agents.detect', { agents: ['fixture'], unchecked: false });
     const live = option('--ollama-repo');
     const model = live ? 'qwen3-coder:30b' : 'fixture';
@@ -215,8 +221,9 @@ async function main() {
     const id = await open(empty);
     const field = page.getByLabel('What is this project for?');
     await field.waitFor();
+    await page.locator('.stage-line button[aria-current=step]').filter({hasText:'Vision'}).waitFor();
     assert.deepEqual(snapshot(empty), untouched);
-    assert.ok(await page.getByRole('button',{name:'Set purpose and draft parts'}).isVisible());
+    assert.ok(await page.getByRole('button',{name:'Draft vision and parts'}).isVisible());
     await shot('start-empty-after');
     await page.evaluate(() => __ws.show('home'));
     await page.locator('.home-project').filter({ hasText: 'Tea card' }).waitFor();
@@ -226,13 +233,13 @@ async function main() {
     await page.locator('.home-project').click();
     await field.fill('Show the next tide for my favourite harbours.');
     await require('./surface-inventory.cjs')(page,'start-empty-typed');
-    await click('Set purpose and draft parts');
+    await click('Draft vision and parts');
     const proposals = page.locator('.project-draft .plan-proposal');
     await proposals.nth(1).waitFor();
     assert.equal(calls.length, 0);
     assert.deepEqual(
       (await rpc('plan.read', { project_id: id })).proposals.map((p) => p.author.agent),
-      ['fixture', 'fixture'],
+      Array(5).fill('fixture'),
     );
     await taskName('Draft the parts');
     await shot('start-empty-draft-after');
@@ -256,7 +263,7 @@ async function main() {
     const code = codeFolder('Harbour stations'),
       before = snapshot(code);
     await rpc('own_model.remove', {});
-    await open(code);
+    const codeProject = await open(code);
     await page.getByText('2 source files', { exact: true }).waitFor();
     const draft = page.getByRole('button', { name: 'Draft with Fixture agent' });
     await draft.waitFor();
@@ -267,9 +274,16 @@ async function main() {
     assert.deepEqual(snapshot(code), before);
     assert.equal(calls.length, 0);
 
+    // Package 28 keeps the generated run with the draft until the person takes it.
+    const history = () => rpc('plan.record', {project_id: codeProject, decisions: false});
+    const draftRun = line => line.tool === 'Run' && line.thing === 'Draft from folder';
+    assert.equal((await history()).lines.filter(draftRun).length, 1);
     await taskName('Draft from folder');
     await take.click();
     await page.locator('[data-part="part/tide-clock"]').dblclick();
+    const receipts = fs.readdirSync(path.join(code,'.tasktap/project/record'))
+      .map(file => JSON.parse(fs.readFileSync(path.join(code,'.tasktap/project/record',file),'utf8')));
+    assert.equal(receipts.filter(draftRun).length, 1);
     assert.equal(await page.locator('.part-section').count(),0);
     await shot('part-bare-after');
     await page.getByRole('button',{name:'Flow',exact:true}).press('Enter');
@@ -289,17 +303,42 @@ async function main() {
     assert.equal(calls.length, 1);
     for (const name of ['clock', 'ports']) await proposals.getByText(new RegExp('Read from ' + name + '/')).waitFor();
     await shot('start-code-helper-after');
-    const first = proposals.filter({hasText:'Track the next tide'});
-    await first.locator('.proposal-entry').press('Enter');
-    await click('Change proposal', first);
-    await page.getByLabel('Sentence').fill('Read the tide before leaving the harbour.');
+    await page.getByRole('button', {name:'Edit Purpose',exact:true}).click();
+    await page.getByRole('textbox',{name:'Purpose',exact:true}).fill('Read the tide before leaving the harbour.');
     await click('Save');
-    await proposals.getByText('Read the tide before leaving the harbour.').waitFor();
+    await page.getByText('Read the tide before leaving the harbour.',{exact:true}).waitFor();
     assert.deepEqual(snapshot(helper), original);
     assert.equal((await rpc('home.needs',{project_id:planned})).needs.length,1);
     await take.press('Enter');
     await page.locator('[data-element="purpose"]').waitFor();
     assert.ok(fs.existsSync(path.join(helper, '.tasktap/project/purpose.md')));
+    const boardVision = page.locator('[data-element="purpose"]');
+    await boardVision.locator('.board-card').click();
+    const changedVision = [
+      ['Purpose','Read harbour tides before sailing.'],
+      ['For whom','Harbour pilots.'],
+      ['Done when','The pilot can read the next tide on deck.'],
+      ['Left out','Weather routing.'],
+    ];
+    for (const [label, value] of changedVision) {
+      await boardVision.getByRole('button',{name:'Edit '+label}).click();
+      const input = boardVision.getByRole('textbox',{name:label});
+      await input.fill(value);
+      await input.press('Enter');
+      await boardVision.getByRole('button',{name:'Edit '+label}).filter({hasText:value}).waitFor();
+    }
+    assert.match(fs.readFileSync(path.join(helper,'.tasktap/project/vision.md'),'utf8'),/Harbour pilots/);
+    const read = execFileSync(core.exe,['project','read'],{cwd:helper,encoding:'utf8',
+      env:{HOME:path.join(temp,'home'),PATH:process.env.PATH}});
+    for (const line of [...changedVision.map(([,value])=>value),'4 of 4 lines taken'])
+      assert(read.includes(line),line);
+    await page.locator('.stage-line').getByRole('button',{name:/Vision/}).click();
+    await page.getByRole('button',{name:'Edit For whom'}).filter({hasText:'Harbour pilots.'}).waitFor();
+    await page.getByRole('button',{name:'Edit Left out'}).click();
+    await page.getByRole('textbox',{name:'Left out'}).fill('Never saved.');
+    await page.getByRole('textbox',{name:'Left out'}).press('Escape');
+    await page.getByText('Weather routing.',{exact:true}).waitFor();
+    await page.locator('.stage-line').getByRole('button',{name:/Plan/}).click();
     const part = page.locator('[data-part="part/tide-clock"]');
     await part.waitFor();
     await shot('board-code-taken-after');
@@ -311,7 +350,7 @@ async function main() {
     await registry.getByText('clock/index.js', { exact: true }).waitFor();
     await registry.scrollIntoViewIfNeeded();
     await shot('registry-unmapped-after');
-    await click('‹ Project');
+    await click('esc Board');
     await part.dblclick();
     for (const kind of ['Flow','States','Look','Decision','Package']) {
       assert.equal(await page.locator('.part-section').count(),0);
@@ -319,7 +358,7 @@ async function main() {
       await page.getByLabel('Name',{exact:true}).waitFor();
       await click('Cancel');
     }
-    assert.equal((await rpc('plan.read', { project_id: planned })).items.length, 3);
+    assert.equal((await rpc('plan.read', { project_id: planned })).items.length, 6);
     refuse = true;
     const failed = codeFolder('Refused draft');
     await open(failed);
@@ -328,7 +367,7 @@ async function main() {
     await field.waitFor();
     assert.equal(fs.existsSync(path.join(failed, '.tasktap')), false);
     await field.fill('Decline this draft and let me write the parts.');
-    await click('Set purpose and draft parts');
+    await click('Draft vision and parts');
     await page.getByRole('alert').filter({ hasText: 'without proposing parts' }).waitFor();
     await page.locator('[data-element=purpose] .board-card').click();
     await page.getByRole('button',{name:'New part'}).waitFor();
@@ -386,7 +425,15 @@ async function main() {
     await page.locator('.side .srow button.row').filter({hasText:'Write a tide reader'}).click();
     await term.evaluate(el=>el.focus());
     await page.waitForFunction(() => [...__ws.engines.keys()].some(id => __ws.text(id)?.includes('Write a tide reader')));
-    assert.deepEqual(snapshot(work), []);
+    // An ordinary Composer run writes its one record line before its first edit.
+    const running = (await rpc('plan.record', {project_id:workId})).lines;
+    assert.equal(running.length, 1);
+    assert.equal(running[0].action, 'started');
+    assert.equal(running[0].thing, 'Write a tide reader');
+    assert.deepEqual(snapshot(work).map(([name]) => name), [
+      '.tasktap', '.tasktap/project', '.tasktap/project/record',
+      '.tasktap/project/record/' + running[0].id + '.jsonl',
+    ]);
     assert.equal(await page.locator('.project-composer').count(),0);
     await shot('terminal-opens-with-task-after');
     fs.writeFileSync(path.join(work,'start-work'),'');
@@ -410,7 +457,7 @@ async function main() {
     fs.writeFileSync(path.join(work,'point-draft'),'');
     await page.locator('.tree .project-pointer').filter({hasText:'Check the timing part.'}).press('Enter');
     await page.locator('.project-draft [data-pointed-entry]').getByText('Tide clock',{exact:true}).waitFor();
-    await proposals.nth(2).waitFor();
+    await page.locator('.project-draft [data-proposal]').nth(2).waitFor();
     assert.ok(fs.existsSync(path.join(work,'reader.js')));
     const firstPlan = await rpc('plan.read',{project_id:workId});
     assert.deepEqual(firstPlan.proposals.map(p=>p.author.agent),['fixture','fixture','fixture']);
@@ -484,7 +531,8 @@ async function main() {
     fs.rmSync(temp, { recursive: true, force: true });
   }
 }
-main().catch((e) => {
+module.exports = {worker};
+if(require.main===module) main().catch((e) => {
   console.error(e);
   process.exitCode = 1;
 });

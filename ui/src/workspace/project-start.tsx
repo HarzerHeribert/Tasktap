@@ -1,23 +1,23 @@
 import { Failed } from '../signs/index.tsx';
 import { useState } from 'preact/hooks';
 import type { FolderStart, PlanPage } from '../../../core/proto/protocol.ts';
-import { cap } from '../capture.tsx';
+import { roleAgent } from './role-agents.ts';
 import { uuid7 } from '../client.ts';
 import { focusSession } from './model.ts';
-import { agentName, call, openQuestions, records, redraw, why } from '../page.ts';
-import { chosen } from '../rings.tsx';
+import { call, openQuestions, records, redraw, why } from '../page.ts';
 import { changePlan, planFor, write } from './plan-reader.ts';
 
 export async function requestParts(page: PlanPage, purpose?: string, sketch?: string) {
   const reader = planFor(page.project_id);
-  const agent = chosen().a?.id;
-  if (!agent) throw Error('Choose an agent in the Composer to draft the parts.');
+  const {agent,local,available} = roleAgent('draw');
+  if (!available) throw Error('The drawing agent needs its local model in Settings.');
   const text = [
     purpose ? 'Draft the parts' : sketch ? 'Draft from sketch' : 'Draft from folder',
     purpose
       ? 'The person gave this purpose: ' + purpose
       : (sketch ? 'Read the sketch and caption.' : 'Read the README and source folders.') +
         ' Propose one purpose with tasktap project propose purpose --says "<sentence>".',
+    'Draft the three remaining vision lines with tasktap project propose vision <for-whom|done-when|left-out> --says "<sentence>". Use the person’s purpose and any evidence in the folder. Name the intended user, an observable finish and the scope left out.',
     sketch,
     'Propose the functional parts one by one with tasktap project propose part "<name>" --says "<what it does>".',
     reader.facts?.sources
@@ -31,15 +31,14 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: st
   reader.draftError = '';
   reader.agentRequest = id;
   localStorage.setItem('tasktap.draft-request.' + page.project_id, id);
-  reader.draftTerminalPending = true;
+  reader.planTerminalPending = true;
   redraw();
   try {
     await call('thought.capture', {
       id,
       project_id: page.project_id,
       agent,
-      ...cap.local,
-      weight: cap.weight,
+      ...local,
       source: 'generated',
       strokes: [],
       text,
@@ -47,7 +46,7 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: st
   } catch (error) {
     reader.agentRequest = '';
     if (localStorage.getItem('tasktap.draft-request.' + page.project_id) === id) localStorage.removeItem('tasktap.draft-request.' + page.project_id);
-    reader.draftTerminalPending = false;
+    reader.planTerminalPending = false;
     throw error;
   }
 }
@@ -97,13 +96,13 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
       }
       await requestParts(page, typed ?? purpose);
     } catch (e) {
-      reader.draftError = 'Could not draft the parts. ' + (e instanceof Error ? e.message : String(e));
+      reader.draftError = 'The project draft failed. ' + (e instanceof Error ? e.message : String(e));
       redraw();
     } finally {
       setBusy(false);
     }
   };
-  const agent = agentName(chosen().a?.id);
+  const agent = roleAgent('draw').label;
   return (
     <div class="project-start">
       {code && !purpose && (
@@ -129,18 +128,18 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
           />
           <div class="plan-actions">
             <button class="key" disabled={busy || working || reader.drafting || (!code && !value.trim())}>
-              {value.trim() || !code ? 'Set purpose and draft parts' : 'Draft with ' + agent}
+              {value.trim() || !code ? 'Draft vision and parts' : 'Draft with ' + agent}
             </button>
           </div>
         </form>
       )}
       {purpose && !working && !proposed && thought?.status !== 'needs_you' && (
         <button class="key" disabled={busy} onClick={() => void send()}>
-          Draft parts with {agent}
+          Draft with {agent}
         </button>
       )}
       {(reader.drafting || working) && (
-        <p role="status">{reader.drafting ? 'Reading the folder for a first draft…' : agent + ' is drafting parts…'}</p>
+        <p role="status">{reader.drafting ? 'Reading the folder for a first draft…' : agent + ' is drafting the vision and parts…'}</p>
       )}
       {(reader.draftError || declined) && <Failed>{reader.draftError || declined}</Failed>}
       {!proposed && thought?.status === 'needs_you' && thought.session_id && (

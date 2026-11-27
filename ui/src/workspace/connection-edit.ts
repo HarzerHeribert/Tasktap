@@ -4,6 +4,7 @@ import type {
   ConnectionKind,
   PinBody,
   PlanPage,
+  PlanElement,
   ScratchStroke,
 } from '../../../core/proto/protocol.ts';
 import { uuid7 } from '../client.ts';
@@ -11,7 +12,7 @@ import { blankPad } from './pad-store.ts';
 import { inkColors } from './scratch-canvas.tsx';
 import type { XY } from './board-view.ts';
 import type { Side } from './connection-route.ts';
-import { planFor } from './plan-reader.ts';
+import { planFor, write } from './plan-reader.ts';
 
 export type LineBody = Extract<PinBody, { kind: 'line' }>;
 export const kinds: Record<ConnectionKind, string> = {
@@ -87,20 +88,33 @@ export function inkKind({ points }: ScratchStroke): ConnectionKind {
   return 'joins';
 }
 
-type Undo = { before: BoardItem[]; after: BoardItem[]; removed: string[] };
+// JSON objects can reach the watcher in a different field order than the
+// device sent. Compare their values before undoing someone else's work.
+function sameRecord(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const fields = Object.entries(a);
+  return fields.length === Object.keys(b).length && fields.every(([k,v]) => Object.hasOwn(b,k) && sameRecord(v,Reflect.get(b,k)));
+}
+type Undo = { before: BoardItem[]; after: BoardItem[]; removed: string[]; lost: PlanElement[]; added: PlanElement[]; order?: string[] };
+// Keep undo with its project while the person switches tabs or pastes elsewhere.
+const boardHistories = new Map<string, Undo[]>();
 export function useBoardHistory(project: string, select: (keys: string[]) => void) {
-  const history = useRef<Undo[]>([]);
+  const history = boardHistories.get(project) ?? [];
+  boardHistories.set(project, history);
   return {
-    remember(before: BoardItem[], after: BoardItem[], removed: string[] = []) {
-      history.current.push({ before, after, removed });
+    remember(before: BoardItem[], after: BoardItem[], removed: string[] = [], lost: PlanElement[] = [], added: PlanElement[] = [], order?: string[]) {
+      history.push({ before, after, removed, lost, added, order });
     },
     async undo() {
-      const edit = history.current.at(-1),
+      const edit = history.at(-1),
         reader = planFor(project),
         page = reader.page;
       if (!edit || !page) return;
       const byKey = new Map(page.board?.map((i) => [i.key, i]));
       if (
+        edit.added.some(e => !sameRecord(page.items.find(i => i.element.key === e.key)?.element,e)) ||
+        edit.lost.some(e => page.items.some(i => i.element.key === e.key)) ||
         edit.removed.some((k) => byKey.has(k)) ||
         edit.after.some((i) => {
           const current = byKey.get(i.key);
@@ -111,17 +125,20 @@ export function useBoardHistory(project: string, select: (keys: string[]) => voi
             current.part !== i.part ||
             current.pin?.says !== i.pin?.says ||
             current.pin?.agent !== i.pin?.agent ||
-            Object.entries(i.pin?.body ?? {}).some(([key, v]) => Reflect.get(current.pin!.body, key) !== v)
+            !sameRecord(current.pin?.body,i.pin?.body)
           );
         })
       )
-        throw Error('This connection or pin changed since the edit.');
+        throw Error('The board selection changed since this edit.');
       await reader.editBoard(
         edit.before,
-        edit.after.filter((i) => !edit.before.some((b) => b.key === i.key)).map((i) => i.key),
+        edit.after.filter((i) => i.pin && !edit.before.some((b) => b.key === i.key)).map((i) => i.key),
         page.rev,
+        [...edit.added.slice().reverse().map(e => ({kind:'remove' as const, at:e.key})), ...edit.lost.map(write)],
+        edit.order,
+        'undo',
       );
-      history.current.pop();
+      history.pop();
       select(edit.before.map((i) => i.key));
     },
   };

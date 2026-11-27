@@ -1,3 +1,4 @@
+import { dragWords } from './board-drag.ts';
 import { Failed } from '../signs/index.tsx';
 // A session's details, to read: what it is at a glance (its agent and state, the folder or the copy it runs in, with
 // what became of the copy's changes), what can be done with it, and its history, newest turn first. A turn is the
@@ -53,7 +54,7 @@ function Turn({ t, s, questions, results }: { t: Thought; s: Session; questions:
       ) : (
         <>
           <time>{clock(e.at)}</time><Mark s={e.r.kind === 'failure' ? 'failed' : 'ready'} label="" />
-          {e.r.kind === 'failure' ? <Failed class="tn-r" hasMark>{why(t)}{e.r.summary && `: ${unmarked(e.r.summary)}`}</Failed> : <p class="tn-r">{unmarked(e.r.summary)}</p>}
+          {e.r.kind === 'failure' ? <Failed class="tn-r" hasMark>{why(t)}{e.r.summary && `: ${unmarked(e.r.summary)}`}</Failed> : <p class="tn-r" draggable onDragStart={event => dragWords(event, e.r.summary, s.agent)}>{unmarked(e.r.summary)}</p>}
         </>
       ))}
       {runs && <><time /><Mark s="working" label="" /><p class="tn-r">{s.activity.at(-1) ?? 'Working'}</p></>}
@@ -100,8 +101,8 @@ export function SessionSheet({ id }: { id: string }) {
         <div class="line">
           <Glyph agent={s.agent} />
           <span class="t">{agentName(s.agent)}</span>
-          <span class="x"><span class="sx-s"><Mark s={c.s} label="" />{c.words}</span>{c.activity && c.s === 'working' && <span class="sx-m">{c.activity}</span>}</span>
-          <span class="x">{plural(s.turn, 'turn', 'turns')}</span>
+          <span class="x"><span class="sx-s" title={c.words}><Mark s={c.s} label="" />{c.words}</span>{c.activity && c.s === 'working' && <span class="sx-m">{c.activity}</span>}</span>
+          <span class="x sx-turns">{plural(s.turn, 'turn', 'turns')}</span>
         </div>
         {(s.model || s.effort) && (
           <div class="line">

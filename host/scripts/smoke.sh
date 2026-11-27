@@ -791,10 +791,12 @@ terminals=$(ask workspace "eval __ws.records.terminals.size")
 
 # The terminal's font, size and line height are the core's preferences: every terminal takes them at once.
 send 'call put {"c":"prefs","id":"terminal_size","patch":16}' 'call put {"c":"prefs","id":"terminal_line_height","patch":120}'
-other="[...__ws.engines.values()].find(e => e.id !== '$shell')"
-until_has workspace "eval String((e => !!e && Math.abs(e.term.options.fontSize * 0.60205 - 10) < 0.01 && e.term.options.lineHeight === 1.2)($other))" 3 "true" \
+js workspace "(__ws.command('new-terminal'),1)" >/dev/null
+# Measure the font the native WebView actually selected, including a fallback face.
+sized="(size,height) => { const all=[...__ws.engines.values()]; return all.length>0 && all.every(e=>{const o=e.term.options,g=document.createElement('canvas').getContext('2d');g.font='100px '+o.fontFamily;const cell=g.measureText('M').width/100;return Math.abs(o.fontSize*cell-Math.round(size*cell))<0.01 && o.lineHeight===height;}); }"
+until_has workspace "eval String(($sized)(16,1.2))" 5 "true" \
   && send 'call delete {"c":"prefs","id":"terminal_size"}' 'call delete {"c":"prefs","id":"terminal_line_height"}' \
-  && until_has workspace "eval String((e => Math.abs(e.term.options.fontSize * 0.60205 - 8) < 0.01 && e.term.options.lineHeight === 1)($other))" 3 "true" \
+  && until_has workspace "eval String(($sized)(14,1))" 5 "true" \
   && pass "the terminal's size and line height are the core's preferences, taken at once in cells of whole pixels, and deleting them restores Default" || fail "the terminal preferences"
 fi
 
@@ -1161,7 +1163,8 @@ until_has workspace "text .settings" 5 "Saved in the keychain" && [ "$(js worksp
   && js workspace "([...document.querySelectorAll('.settings .btn')].find(b => b.textContent === 'Remove').click(), 1)" >/dev/null \
   && until_has workspace "eval JSON.stringify(__ws.records.prefs.get('keys')?.value ?? [])" 5 "[]" \
   && pass "a key is written and never shown: Settings says it is saved in the keychain, and Remove takes it away" || fail "the key field"
-language() { js workspace "([...document.querySelectorAll('.settings .seg [role=checkbox]')].find(b => b.textContent === '$1').click(), 1)" >/dev/null; }
+language() { js workspace "([...document.querySelectorAll('.settings [role=menuitemcheckbox]')].find(b => b.textContent === '$1').click(), 1)" >/dev/null; }
+js workspace "(document.querySelector('.settings button[aria-label=\"Languages you speak\"]').click(),1)" >/dev/null
 language German
 until_has workspace "eval JSON.stringify(__ws.records.prefs.get('speech_languages')?.value)" 3 '["de"]' && language English
 until_has workspace "eval JSON.stringify(__ws.records.prefs.get('speech_languages')?.value)" 3 '["de","en"]' && pass "the languages spoken are a small choice, German and English first" || fail "the languages"

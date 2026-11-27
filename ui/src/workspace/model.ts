@@ -1,6 +1,7 @@
 // The workspace page: what it holds while it runs, and what the person does in it. Every record
 // is the core's. Each workspace's arrangement is its project's `layouts` record: kept here as a
 // copy that changes at once and is written back a moment later, never as the page's own data.
+import { roleAgent } from './role-agents.ts';
 import type { Runs, Session, StartTerminal, Thought } from '../../../core/proto/protocol.ts';
 import { cap, type DrawIntent } from '../capture.tsx';
 import { CallError, uuid7 } from '../client.ts';
@@ -217,12 +218,12 @@ export function reconcile(widening?: boolean) {
     const source = route.terminal ?? [...records.sessions.values()].find(s=>s.thought_id===route.request)?.terminal_id;
     const fitted = widening === undefined ? arranged : L.fitDraw(arranged,source ?? undefined,ui.narrow);
     let next = L.beside(L.reconcile(fitted, incoming, known), beside, undefined, widening);
-    // A draft launches a real terminal, but its answer belongs on the surface
+    // A draft, challenge or trial launches a terminal. Its answer belongs on the surface
     // the person is reading. An explicit terminal choice still selects its tab.
     const reading = L.selectedPane(fitted);
     const plan = planFor(project);
-    if (plan.draftTerminalPending && incoming.some(id => !L.paneOf(fitted,id) && records.terminals.get(id)?.kind === 'agent')) {
-      plan.draftTerminalPending = false;
+    if (plan.planTerminalPending && incoming.some(id => !L.paneOf(fitted,id) && records.terminals.get(id)?.kind === 'agent')) {
+      plan.planTerminalPending = false;
       if (reading?.active === L.PROJECT || reading?.active === L.DRAW) next = L.select(next,reading.id,reading.active);
     }
     // “The picture panel”: two terminals can share one pane of preview tabs.
@@ -356,7 +357,7 @@ export function openPad(target?: string, provided: DrawIntent = cap) {
   const project = (provided.face || provided.question ? folder(target) : undefined) ?? folder(ui.view) ?? folder(target) ?? folder(localStorage.getItem('tasktap.lastProject')) ?? workspaces().find(p=>p.kind==='folder')?.id;
   if (!project) return open({kind:'open-workspace', drawing:{draft,agent,local,weight,current:from}});
   if (ui.sheet) dismiss();
-  const intent = { draft, agent, local, weight, current: from, face: provided.face, boardPin: provided.boardPin, question: provided.question };
+  const intent = { draft, agent, local, weight, current: from, face: provided.face, challengePoint:provided.challengePoint, boardPin: provided.boardPin, question: provided.question };
   const out = ui.drawsOut.has(project);
   if (!drawWindow && (out || ui.out.has(project) || planWindow)) {
     const key = 'tasktap.draw.' + uuid7();
@@ -393,14 +394,16 @@ export function drawingTarget(project: string) {
   const terminal = drawWindow || route.request || route.intent.question ? route.terminal :
     L.drawNeighbor(layout(project), route.terminal, new Set(records.terminals.keys()));
   const current = terminal ? sessionOf(terminal) : undefined;
-  const session = current?.state === 'ended' ? undefined : current;
-  const choice = drawWindow || route.request ? route.intent : cap;
+  const role = roleAgent('draw');
+  const session = current && current.state !== 'ended' && current.agent === role.agent && (current.local_server ?? undefined) === role.local?.local_server ? current : undefined;
+  const choice = {agent:role.agent, local:role.local, weight:undefined, available:role.available};
   return { terminal, session, choice };
 }
 
 export async function sendDrawing(project: string, part: string | undefined, text: string) {
   const route = drawRoute(project);
   const { terminal, session, choice } = drawingTarget(project);
+  if (!choice.available) throw Error('The drawing agent needs its local model in Settings.');
   const request = uuid7();
   rememberRoute(project, { ...route, terminal, part, request,
     intent: { ...route.intent, agent: choice.agent, local: choice.local, weight: choice.weight, current: session?.id ?? null },

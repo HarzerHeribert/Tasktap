@@ -64,7 +64,9 @@ export function Draw({ project }: { project: string }) {
   const firstPurpose = !page.items.some(i=>i.element.body.kind === 'purpose' || i.element.body.kind === 'part');
   const update = (patch: Partial<typeof pad>) => store.change({ ...store.value!, ...patch });
   const parts = page.items.filter((i) => i.element.body.kind === 'part');
-  const at = parts.find((i) => i.element.key === pad.part)?.element.key;
+  const intent = route.intent;
+  // “Challenge and roles”. An answer stays on the part that owns its point.
+  const at = intent.challengePoint ? intent.face?.part : parts.find((i) => i.element.key === pad.part)?.element.key;
   const palette = [
     ...colors.map((c) =>
       getComputedStyle(document.documentElement)
@@ -75,7 +77,6 @@ export function Draw({ project }: { project: string }) {
   ];
   const used = palette.map((_, i) => i).filter((i) => strokes.some((s) => s.color === i) || pad.labels?.some(l => l.color === i));
   const colourName = (i: number) => colors[i] ?? palette[i]!;
-  const intent = route.intent;
   const { session, choice } = drawingTarget(project);
   const agent = session?.agent ?? choice.agent;
   const submit = async () => {
@@ -149,6 +150,11 @@ export function Draw({ project }: { project: string }) {
       ]
         .filter(Boolean)
         .join('\n');
+      if (intent.challengePoint && intent.face) {
+        await call('challenge.act', {project_id:project,part:intent.face.part,action:{
+          do:'answer',point:intent.challengePoint,words:picture.sentence+' ('+picture.file+')',
+        }});
+      }
       await sendDrawing(project, at, text);
       if (cap.draft === intent.draft) cap.draft = '';
     } catch (e) {
@@ -168,7 +174,7 @@ export function Draw({ project }: { project: string }) {
       request: undefined,
       before: undefined,
       answer: undefined,
-      intent: { ...intent, draft: '', face: undefined, boardPin:undefined },
+      intent: { ...intent, draft: '', face: undefined, boardPin:undefined, challengePoint:undefined, question:intent.challengePoint ? undefined : intent.question },
     });
     if(!intent.boardPin)store.change(blankPad('', pad.version));
     showScratch(false);
@@ -194,7 +200,7 @@ export function Draw({ project }: { project: string }) {
             {intent.face?.brief ? 'Part drawing' : 'Your scratch'}
           </span>
         )}
-        {sent ? (
+        {sent || intent.challengePoint ? (
           <span class="scratch-owner">{parts.find((i) => i.element.key === (answer?.at ?? route.part ?? at))?.element.name}</span>
         ) : parts.length > 0 && (
           <MenuChip

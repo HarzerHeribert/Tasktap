@@ -61,12 +61,14 @@ impl Runs {
 fn project_text(root: &Path, task: &str) -> Result<String, Error> {
     let task = format!(" {} ", words(task));
     let mut purpose = String::new();
+    let mut vision = Vec::new();
     let mut parts = Vec::new();
     let mut scoped = Vec::new();
     let mut decisions = Vec::new();
     for e in brief_elements(root)? {
         match e.body {
             ElementBody::Purpose => purpose = e.text,
+            ElementBody::Vision => vision.push(format!("{}: {}", e.name, e.text)),
             ElementBody::Part => {
                 if task.contains(&format!(" {} ", words(&e.name))) {
                     scoped.push(format!("{}: {}", e.name, e.text));
@@ -81,6 +83,7 @@ fn project_text(root: &Path, task: &str) -> Result<String, Error> {
     if !purpose.is_empty() {
         sections.push(purpose);
     }
+    sections.extend(vision);
     if !parts.is_empty() {
         sections.push(format!(
             "Parts: {}",
@@ -115,7 +118,10 @@ pub fn brief(core: &mut Core, project: ProjectId, task: &str) -> Result<String, 
     }
     sections.extend([
         LEVELS.into(),
-        COMMAND.into(),
+        match std::env::current_exe() {
+            Ok(exe) => format!("{COMMAND} If tasktap is missing from your shell path, use this executable for the same commands: {}.", exe.display()),
+            Err(_) => COMMAND.into(),
+        },
         behaviour::instructions(&settings),
     ]);
     Ok(sections
@@ -140,6 +146,14 @@ pub fn publish(core: &mut Core, batch: PlanChanges) -> Result<(), Error> {
     }
     let sessions = effects::read(core, |tx| tx.project_runs(batch.project_id))?;
     for s in sessions {
+        // “Challenge and roles”. This reader reviews a snapshot. Later edits
+        // go into the next reading, including edits made while this one runs.
+        if let Some(id) = s.thought_id
+            && effects::read(core, |tx| tx.challenge_job(id))?.is_some()
+        {
+            continue;
+        }
+
         let waiting = core.plan_runs.pending.contains_key(&s.id);
         core.plan_runs.enqueue(s.id, &batch);
         if !waiting && terminal_line(&s.agent) {

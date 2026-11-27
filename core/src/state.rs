@@ -1237,6 +1237,14 @@ impl Machine<'_, '_> {
             self.effects.push(Effect::Unhold(t.id));
         }
         self.effects.push(effect);
+        if let Some(session) = t
+            .session_id
+            .map(|id| self.tx.session(id))
+            .transpose()?
+            .flatten()
+        {
+            self.record_run(&session, Some(&t), "started")?;
+        }
         t.phase = P::Working;
         self.save(t)
     }
@@ -1468,11 +1476,20 @@ impl Machine<'_, '_> {
             .thoughts_in_flight(s.id)?
             .into_iter()
             .find(|t| t.phase == P::Working);
+        let dispatched = waiting.is_some();
         s.thought_id = match (waiting, prompt) {
             (Some(t), _) => Some(t.id),
             (None, Some(text)) => Some(self.typed(&s, text)?),
             (None, None) => None,
         };
+        if !dispatched {
+            let thought = s
+                .thought_id
+                .map(|id| self.tx.thought(id))
+                .transpose()?
+                .flatten();
+            self.record_run(&s, thought.as_ref(), "started")?;
+        }
         // The turn's first activity line: an answer that uses no tool
         // reports no other, and a working thought should show it is under way.
         self.effects.push(Effect::Activity {
@@ -1675,6 +1692,17 @@ impl Machine<'_, '_> {
         s.pointer = None;
         s.state = S::Idle;
         let mut t = thought.filter(|t| t.phase == P::Working && t.session_id == Some(id));
+        if s.thought_id.is_none() && turn > 0 {
+            self.record_run(
+                &s,
+                None,
+                if matches!(&ending, Ending::Finished(_)) {
+                    "returned"
+                } else {
+                    "ended"
+                },
+            )?;
+        }
         match ending {
             Ending::Finished(answer) => {
                 let answer = match (&t, answer) {
@@ -1821,6 +1849,9 @@ impl Machine<'_, '_> {
         resumed: Option<&Session>,
         attempt: AttemptId,
     ) -> Result<(String, Option<Worktree>)> {
+        if let Some(job) = self.tx.challenge_job(t.id)? {
+            return Ok((job.cwd, None));
+        }
         let again = |owner: ThoughtId, w: &Workdir| {
             let workdir = Box::new(w.clone());
             (w.path.clone(), Some(Worktree::Again { owner, workdir }))
@@ -1964,6 +1995,11 @@ impl Machine<'_, '_> {
     }
 
     fn end(&mut self, mut s: Session, exit: Option<u32>, error: Option<String>) -> Result<()> {
+        if s.state != S::Ended
+            && ((s.adopted && s.turn == 0) || (s.state == S::Working && s.thought_id.is_none()))
+        {
+            self.record_run(&s, None, "ended")?;
+        }
         s.pointer = None;
         s.state = S::Ended;
         s.exit = exit.or(s.exit);
@@ -2009,8 +2045,76 @@ impl Machine<'_, '_> {
         Ok(())
     }
 
+    fn record_run(&self, s: &Session, thought: Option<&Thought>, action: &str) -> Result<()> {
+        if !self
+            .tx
+            .project(s.project_id)?
+            .is_some_and(|p| p.kind == ProjectKind::Folder)
+        {
+            return Ok(());
+        }
+        let job = thought
+            .map(|t| self.tx.package_job(t.id))
+            .transpose()?
+            .flatten();
+        let run = thought.map_or_else(
+            || format!("{}/{}", s.id.uuid(), s.turn),
+            |t| t.id.uuid().to_string(),
+        );
+        let (tool, place, thing) = if let Some(job) = &job {
+            (
+                "Package",
+                job.element.key.clone(),
+                job.element.name.as_str(),
+            )
+        } else if let Some(t) = thought {
+            (
+                "Run",
+                format!("thought/{}", t.id.uuid()),
+                t.text.lines().next().unwrap_or("the task"),
+            )
+        } else {
+            (
+                "Terminal",
+                format!("session/{}", s.id.uuid()),
+                s.name.as_deref().unwrap_or("a terminal task"),
+            )
+        };
+        let mut line = crate::plan::record::line(&s.agent, tool, action, thing, &place);
+        line.when = self.now;
+        line.id = format!(
+            "{:016}-{}",
+            self.now.get(),
+            tasktap_proto::ProposalId::mint().uuid()
+        );
+        self.tx
+            .queue_run(s.project_id, &run, &line, action != "started")?;
+        Ok(())
+    }
+
     /// Every thought is written here, so its status is always derived.
     fn save(&mut self, mut t: Thought) -> Result<()> {
+        if matches!(t.phase, P::Done | P::Failed)
+            && self
+                .tx
+                .thought(t.id)?
+                .is_some_and(|old| old.phase == P::Working)
+            && let Some(session) = t
+                .session_id
+                .map(|id| self.tx.session(id))
+                .transpose()?
+                .flatten()
+        {
+            self.record_run(
+                &session,
+                Some(&t),
+                if t.phase == P::Done {
+                    "returned"
+                } else {
+                    "failed to finish"
+                },
+            )?;
+        }
         // A silent exit still returns the submitted report or a Wait on its package.
         if matches!(t.phase, P::Failed | P::Done)
             && self.tx.package_job(t.id)?.is_some()

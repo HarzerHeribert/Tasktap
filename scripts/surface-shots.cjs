@@ -94,6 +94,7 @@ async function main() {
     console.log(name);
   };
   try {
+    await core.rpc('put',{c:'prefs',id:'agent_roles',patch:{draw:'fixture',build:'fixture',challenge:'codex',check:'codex'}});
     await core.rpc('agents.detect', {agents: ['fixture'], unchecked: false});
     await core.rpc('project.add', { id, folder });
     const read = () => core.rpc('plan.read', { project_id: id });
@@ -172,7 +173,7 @@ async function main() {
       await page.locator('.tab[data-id="project"]').click();
       const up = scroller.locator('.path-heading h1 button').first();
       if (await up.count()) await up.click();
-      else if (await btn('‹ Project',scroller).count()) await btn('‹ Project',scroller).click();
+      else if (await btn('esc Board',scroller).count()) await btn('esc Board',scroller).click();
     }
     const element = (await read()).items.find((i) => i.element.key === part).element;
     element.pictures = [...element.pictures,
@@ -234,7 +235,7 @@ async function main() {
       if (name === 'Flow') await captureEnd(page, dest, 'part-flow', scroller.locator('button:visible').last());
     }
     if (currentBuild) await scroller.locator('.part-package').first().click();
-    await page.getByRole('button', {name: 'Build agent'}).waitFor();
+    await page.getByRole('button', {name:'Build',exact:true}).last().waitFor();
     await shot('package');
     const editOutcome = btn('Edit Outcome');
     const inline = await editOutcome.count();

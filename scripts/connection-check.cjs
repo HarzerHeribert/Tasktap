@@ -414,7 +414,11 @@ async function main() {
     await click('.board-fit');
     results.restBefore = await controls();
     await story({ ask, until, click, shot });
-    // Undo the conversion with its original ink, then remove the drawing.
+    // “Hands on the board”. The final card move is one undo, followed by the
+    // earlier pen conversion. The connection returns with its original ink.
+    await press('Meta+z');
+    const initialList = original.find(item => item.key === pk('Tea list'));
+    await until('document.querySelector(\'[data-board-key="part/tea-list"]\').offsetTop === ' + initialList.y);
     await press('Meta+z');
     await page.locator('.board-thing.drawing').waitFor();
     assert.equal((await edges()).length, 1);
@@ -617,7 +621,7 @@ async function main() {
     await press('Escape');
     const words = fs.readFileSync(path.join(folder, 'fixture-read.txt'), 'utf8');
     assert.match(words, /Tea picker refers to Tea list: reads/);
-    fs.writeFileSync(path.join(evidence, 'scoped-read.txt'), words);
+    fs.writeFileSync(path.join(evidence, 'scoped-read.txt'), words.trimEnd()+'\n');
     const previous = await edges();
     Object.assign(results, await benchmark(page, original, previous, edit, click));
     fs.writeFileSync(path.join(evidence, engine + '.json'), JSON.stringify(results, null, 2) + '\n');

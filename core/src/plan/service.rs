@@ -25,7 +25,7 @@ pub(crate) fn project(cx: &mut Cx, named: Option<ProjectId>) -> Result<Project, 
         .filter(|p| p.open && p.kind == ProjectKind::Folder)
         .ok_or_else(|| invalid(NO_PROJECT))
 }
-fn author(cx: &mut Cx) -> Result<ProposalAuthor, Error> {
+pub(crate) fn author(cx: &mut Cx) -> Result<ProposalAuthor, Error> {
     match cx.who {
         Caller::Session(t) => Ok(ProposalAuthor::Agent {
             agent: effects::read(cx.core, |tx| tx.terminal_session(t))?
@@ -191,7 +191,7 @@ pub(crate) fn change(cx: &mut Cx, args: EditPlan) -> Option<Control> {
         cx,
         args.project_id,
         args.if_rev,
-        move |p| p.apply(&args.edit).map(drop),
+        move |p| p.apply_by(&args.edit, "you", true).map(drop),
         revision,
     )
 }
@@ -220,8 +220,11 @@ pub(crate) fn amend(cx: &mut Cx, args: AmendProposal) -> Option<Control> {
             };
             element.name = args.name;
             element.text = args.text;
-            p.proposal_write(&proposal, Some(raw))
-                .and_then(|edit| files::commit(&[edit]))
+            let edit = p.proposal_write(&proposal, Some(raw))?;
+            p.record_changes(
+                vec![edit],
+                vec![p.proposal_line(&proposal, "you", "reworded")?],
+            )
         },
         revision,
     )
@@ -243,6 +246,21 @@ pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
                 body: ElementBody::Purpose,
                 pictures: vec![],
             }];
+            if let Some(vision) = args.draft.vision {
+                for (slug, name, text) in [
+                    ("for-whom", "For whom", vision.for_whom),
+                    ("done-when", "Done when", vision.done_when),
+                    ("left-out", "Left out", vision.left_out),
+                ] {
+                    elements.push(PlanElement {
+                        key: format!("vision/{slug}"),
+                        name: name.into(),
+                        text: nonblank(name, &text)?.into(),
+                        body: ElementBody::Vision,
+                        pictures: vec![],
+                    });
+                }
+            }
             for part in args.draft.parts {
                 let key = new_key("part", &part.name, &elements, &[]);
                 elements.push(PlanElement {
@@ -253,6 +271,7 @@ pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
                     pictures: vec![],
                 });
             }
+            let mut rows = Vec::new();
             let writes = elements
                 .into_iter()
                 .map(|element| {
@@ -264,10 +283,11 @@ pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
                             after: None,
                         },
                     };
+                    rows.push(p.proposal_line(&proposal, "helper", "proposed")?);
                     p.proposal_write(&proposal, None)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            files::commit(&writes)
+            p.record_changes(writes, rows)
         },
         revision,
     )
@@ -287,7 +307,7 @@ pub(crate) fn take_draft(cx: &mut Cx, args: TakeDraft) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        Plan::accept_draft,
+        move |p| p.accept_draft(args.vision_only == Some(true)),
         revision,
     )
 }
@@ -312,7 +332,20 @@ pub(crate) fn leave(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |p| fs::remove_file(p.proposal_path(args.proposal)?).map_err(files::write_err),
+        move |p| {
+            let path = p.proposal_path(args.proposal)?;
+            let raw = files::optional(&path)?.ok_or_else(conflict)?;
+            let proposal: PlanProposal = serde_json::from_str(&raw).map_err(files::read_err)?;
+            let row = p.proposal_line(&proposal, "you", "left")?;
+            p.record_changes(
+                vec![files::Replacement {
+                    path,
+                    before: Some(raw),
+                    after: None,
+                }],
+                vec![row],
+            )
+        },
         revision,
     )
 }
@@ -353,12 +386,30 @@ pub(crate) fn pad(cx: &mut Cx, args: EditPad) -> Result<Option<ScratchPad>, Erro
     let Some(mut next) = args.set else {
         return read();
     };
-    locked(root, |_| {
+    locked(root, |p| {
         if next.version != read()?.map_or(0, |pad| pad.version) {
             return Err(conflict());
         }
         next.version = next.version.checked_add(1).ok_or_else(conflict)?;
-        files::atomic(&path, &serde_json::to_vec(&next).map_err(files::write_err)?)?;
+        let row = record::line(
+            "you",
+            "Pen",
+            "edited",
+            if next.caption.is_empty() {
+                "the drawing"
+            } else {
+                &next.caption
+            },
+            "pad",
+        );
+        p.record_changes(
+            vec![files::Replacement {
+                before: files::optional(&path)?,
+                path: path.clone(),
+                after: Some(serde_json::to_string(&next).map_err(files::write_err)?),
+            }],
+            vec![row],
+        )?;
         Ok(Some(next))
     })
 }
@@ -582,12 +633,14 @@ pub(crate) fn ask(cx: &mut Cx, args: AskAt) -> Option<Control> {
         let p = project(cx, args.project_id)?;
         let root = Path::new(&p.folder);
         watch::open(cx.core, p.id, root)?;
+        let who = author(cx)?;
         let (key, before, after) = locked(root, |before| {
             let key = pin(
                 &before,
                 args.at.clone(),
                 args.prompt.clone(),
                 args.answers.clone(),
+                record::actor(&who),
             )?;
             Ok((key, before, Plan::load(root)?))
         })?;
@@ -659,7 +712,15 @@ pub(crate) fn edit_board(cx: &mut Cx, args: EditBoard) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |p| p.edit_board(args.put, args.remove),
+        move |p| {
+            p.edit_board_plan(
+                args.action,
+                args.put,
+                args.remove,
+                args.plan.unwrap_or_default(),
+                args.restore_order.as_deref().unwrap_or_default(),
+            )
+        },
         revision,
     )
 }
@@ -683,6 +744,35 @@ pub(crate) fn pin_at(cx: &mut Cx, args: PinAt) -> Option<Control> {
         |key, _| key,
     )
 }
+// “Hands on the board”. Copy the original bytes of a project asset, even when
+// the preview reads only its opening lines or cannot display its file type.
+pub(crate) fn read_board_file(cx: &mut Cx, args: ReadBoardFile) -> Result<BoardFileBytes, Error> {
+    use std::io::{Read, Seek, SeekFrom};
+    let project = project(cx, Some(args.project_id))?;
+    let path = files::path(Path::new(&project.folder), &args.file)?;
+    if !fs::metadata(&path).map_err(files::read_err)?.is_file() {
+        return Err(invalid("The board can only copy files."));
+    }
+    let mut file = fs::File::open(path).map_err(files::read_err)?;
+    let meta = file.metadata().map_err(files::read_err)?;
+    let stamp = crate::files::stamp(&meta);
+    if !meta.is_file() || args.offset > meta.len() || args.stamp.is_some_and(|s| s != stamp) {
+        return Err(conflict());
+    }
+    file.seek(SeekFrom::Start(args.offset))
+        .map_err(files::read_err)?;
+    let mut bytes = vec![0; (meta.len() - args.offset).min(96 * 1024) as usize];
+    file.read_exact(&mut bytes).map_err(files::read_err)?;
+    if crate::files::stamp(&file.metadata().map_err(files::read_err)?) != stamp {
+        return Err(conflict());
+    }
+    Ok(BoardFileBytes {
+        bytes,
+        size: meta.len(),
+        stamp,
+    })
+}
+
 // Images travel in bounded frames. Only the completed image enters the project.
 pub(crate) fn upload_board_file(cx: &mut Cx, args: BoardUpload) -> Result<String, Error> {
     use std::io::Write;
@@ -690,6 +780,14 @@ pub(crate) fn upload_board_file(cx: &mut Cx, args: BoardUpload) -> Result<String
     let directory = cx.core.terminals.data().join("board-uploads");
     fs::create_dir_all(&directory).map_err(files::write_err)?;
     let path = directory.join(format!("{}-{}", project.id.uuid(), args.id.uuid()));
+    // An empty final chunk cancels an interrupted transfer in the device cache.
+    if args.last && args.bytes.is_empty() && args.asset_name.is_none() {
+        return match fs::remove_file(path) {
+            Ok(()) => Ok(String::new()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+            Err(e) => Err(files::write_err(e)),
+        };
+    }
     let mut options = fs::OpenOptions::new();
     options.append(true).create_new(args.offset == 0);
     let mut file = options.open(&path).map_err(files::write_err)?;
@@ -701,7 +799,11 @@ pub(crate) fn upload_board_file(cx: &mut Cx, args: BoardUpload) -> Result<String
         return Ok(String::new());
     }
     drop(file);
-    let result = board::keep_image(Path::new(&project.folder), &path, &args.extension);
+    let root = Path::new(&project.folder);
+    let result = match args.asset_name {
+        Some(name) => board::keep_plan_asset(root, &path, &name),
+        None => board::keep_image(root, &path, &args.extension),
+    };
     let _ = fs::remove_file(path);
     result
 }

@@ -1,6 +1,7 @@
 // A question, the same wherever it is shown (Home, a pane's strip, the notch, a sheet): stated once and in full, its
 // answers as key caps on 1 to 9, a reply in the person's own words on T. One only its terminal can answer offers the
 // way there instead. The keys act only while the question's own element has the keyboard, never the terminal's.
+import { useState } from 'preact/hooks';
 import type { AnswerQuestion, Question } from '../../core/proto/protocol.ts';
 import { keyName } from './keys.ts';
 import { talkKey } from './page.ts';
@@ -81,6 +82,7 @@ export function Answers({ q, terminal, who, on }: { q: Question; terminal?: () =
 }
 
 export function Ask({ q, size, terminal, who, class: cls = '', on }: { q: Question; size: 'home' | 'notch' | 'pane' | 'cap'; terminal?: () => void; who?: string; class?: string; on?: number }) {
+  const [expanded, expand] = useState(false);
   return size === 'cap' ? (
     <div class={`ask-cap ${cls}`} data-question={q.id} data-keys="field">
       <p class="qp"><Mark s="asks" label="" />{q.prompt}</p>
@@ -89,7 +91,7 @@ export function Ask({ q, size, terminal, who, class: cls = '', on }: { q: Questi
     </div>
   ) : (
     <div class={`ask-${size} ${cls}`} data-question={q.id} data-keys tabIndex={-1} onKeyDown={(e) => keys(q, e, terminal)}>
-      <p class="qp">{q.prompt}</p>
+      {size === 'pane' ? <p class="qp"><button type="button" class="question-toggle" title={q.prompt} aria-expanded={expanded} onClick={()=>expand(!expanded)}>{q.prompt}</button></p> : <p class="qp">{q.prompt}</p>}
       {q.detail && <p class="q-detail">{q.detail}</p>}
       <Answers q={q} terminal={terminal} who={who} />
     </div>

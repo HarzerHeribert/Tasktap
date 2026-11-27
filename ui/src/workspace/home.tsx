@@ -20,7 +20,7 @@ import { popup } from './menu.ts';
 import { older, past } from './past.ts';
 import {
   agentName, call, details, endedSays, fail, focusSession, open, openQuestions, page, projectName, projects, records, redraw, resultOf, show,
-  title, ui, unheard, why, showTerminals, reviewNeed,
+  title, ui, pickFolder, unheard, why, showTerminals, reviewNeed,
 } from './model.ts';
 
 /** The rows Home draws, from the records: one pass. */
@@ -230,6 +230,10 @@ function ProjectRow({ project, attention, workers }: { project: Project; attenti
   const summary = !project.available ? 'Folder unavailable' : stage.error ? 'Stage unavailable' : stage.facts ? projectStage(stage.facts) : '';
   const needs = attention ? attention + (attention === 1 ? ' needs you' : ' need you') : '';
   const active = workers.length ? workers.length + ' working' : '';
+  if (!project.available) return <div class="home-project missing-folder">
+    <b title={project.name}>{project.name}</b><Failed as="span">Folder unavailable</Failed>
+    <button class="btn" data-nav onClick={() => void pickFolder()}>Find folder…</button>
+  </div>;
   return <button type="button" class="home-project" data-nav onClick={() => showTerminals(project.id)}
     title={[project.name, summary, needs, active].filter(Boolean).join(' — ')}>
     <b>{project.name}</b><span class="project-stage">{summary}</span>

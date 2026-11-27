@@ -371,6 +371,15 @@ async function starts(browser, url, system) {
   const at = `${system}, the command that starts an agent`;
   const page = await open(browser, { label: 'workspace', records: scene('busy'), url, dpr: 2, system });
   await section(page, 'agents');
+  // “Challenge and roles”. Each assignment persists through the ordinary
+  // menu. Choosing the current drawer as challenger exchanges their jobs.
+  for (const [name,choice] of [['Challenges the plan','Claude Code'],['Builds packages','Claude Code'],['Checks the result','Codex']]) {
+    await page.getByRole('button',{name,exact:true}).click();
+    await page.getByRole('menuitemradio',{name:choice,exact:true}).click();
+  }
+  const roles=await page.evaluate(()=>__fake.records.prefs.find(p=>p.id==='agent_roles')?.value);
+  expect(roles?.draw==='codex' && roles.challenge==='claude' && roles.build==='claude' && roles.check==='codex',
+    system+' saves four roles and keeps the drawing and challenging agents distinct');
   const IDS = { 'Claude Code': 'claude', Codex: 'codex' };
   // A row of Agents is opened by its chevron (closed to begin with, not remembered): the command that starts the agent is in it.
   const opened = async () => { for (const id of Object.values(IDS)) await click(page, page.locator(`.set-pane .line.ag[data-agent=${id}] .chev`)); };

@@ -5,6 +5,7 @@ import type {
   BoardItem,
   PinBody,
   PlanElement,
+  PlanEdit,
   PlanPage,
   StageFacts,
   ScratchStroke,
@@ -16,6 +17,7 @@ import { useToolArrival } from './tool-arrivals.ts';
 import { shortcut, toolName, type PlanTool } from './plan-tools.ts';
 import { uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
+import { VisionLines } from './vision.tsx';
 import { PartMark } from './part-list.tsx';
 import { BoardPinView } from './board-pin.tsx';
 import { selection, selectBoard, isLine } from './board-selection.ts';
@@ -26,7 +28,9 @@ import { drawing, inkKind, useBoardHistory, useConnectionEdit } from './connecti
 import { Connections, ConnectionKeys, Ends, Handles, connectionLayout, edgesInBox } from './connections.tsx';
 import { facesFor, PartFace } from './part-face.tsx';
 import { planFor } from './plan-reader.ts';
-import { uploadBoardFile } from './board-file.ts';
+import { useBoardHands } from './board-hands.tsx';
+import { groupOf, origin } from './board-clipboard.ts';
+import { references, startReference } from './board-drag.ts';
 import { inkColors as colors, line } from './scratch-canvas.tsx';
 import './board.css';
 
@@ -45,6 +49,7 @@ type Drag = {
   initial: string[];
   rev: number;
   shifted: boolean;
+  duplicate: boolean;
   moved: boolean;
 };
 type Editor = { item: BoardItem; value: string; fresh: boolean; rev: number };
@@ -54,12 +59,13 @@ type Props = {
   openPart: (key: string) => void;
   addPart: (then?: PlanTool) => void;
   usePlanTool: (tool: PlanTool, part: string | null) => void;
+  onSaved: (key:string, rev:number) => void;
   actions: (e: PlanElement) => ComponentChildren;
   details?: () => void;
   status: (key: string) => string | undefined;
   children?: ComponentChildren;
 };
-export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, actions, details, status, children }: Props) {
+export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onSaved, actions, details, status, children }: Props) {
   const project = page.project_id,
     reader = planFor(project);
   const { port, plane, camera, draw, local, world, fit, resized, stopFollowing } = useBoardView(project);
@@ -67,6 +73,10 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     .map((i) => i.element)
     .filter((e) => e.body.kind === 'purpose' || e.body.kind === 'part');
   const byKey = new Map((page.board ?? []).map((i) => [i.key, i]));
+  const challenges = new Map<string,number>();
+  for (const point of page.challenges ?? []) {
+    if (point.resolution.state==='open') challenges.set(point.at,(challenges.get(point.at) ?? 0)+1);
+  }
   const cards = ordered.flatMap((e) => byKey.get(e.key) ?? []);
   const pins = (page.board ?? []).filter((i) => i.pin);
   const items = [...cards, ...pins.filter((i) => !isLine(i))],
@@ -92,7 +102,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     [color, chooseColor] = useState(0);
   const drag = useRef<Drag | null>(null),
     space = useRef(false),
-    last = useRef<XY | null>(null);
+    lastPointer = useRef<XY | null>(null);
+  const nativeDrag = useRef(false);
   const [preview, move] = useState<{ drag: Drag; dx: number; dy: number }>();
   const file = useRef<HTMLInputElement>(null),
     editing = useRef<HTMLTextAreaElement>(null);
@@ -113,16 +124,27 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     preview?.drag.mode === 'move' && preview.drag.items.some((x) => x.key === i.key)
       ? { x: i.x + preview.dx, y: i.y + preview.dy }
       : i;
-  const write = async (put: BoardItem[], remove: string[] = [], rev = page.rev) => {
+  const write = async (put: BoardItem[], remove: string[] = [], rev = page.rev, plan: PlanEdit[] = [], action?: import('../../../core/proto/protocol.ts').BoardAction) => {
     if (busy.current) throw Error('A board edit is saving.');
     busy.current = true;
     say('');
     try {
-      return await reader.editBoard(put, remove, rev);
+      const before = reader.page ?? page;
+      const keys = new Set([...put.map(i => i.key), ...remove]);
+      const lost = plan.flatMap(e => e.kind === 'remove' ? before.items.filter(i => i.element.key === e.at).map(i => i.element) : []);
+      const added = plan.flatMap(e => e.kind === 'write' ? [e.element] : []);
+      for (const e of lost) keys.add(e.key);
+      const result = await reader.editBoard(put, remove, rev, plan, undefined, action);
+      history.remember(before.board?.filter(i => keys.has(i.key)) ?? [], put, remove, lost.reverse(), added, lost.length ? before.items.map(i => i.element.key) : undefined);
+      return result;
     } finally {
       busy.current = false;
     }
   };
+  const hands = useBoardHands(page, selected, select, write, point => {
+    const c = camera.current;
+    return {x:c.x+point.x*c.z,y:c.y+point.y*c.z};
+  });
   const attempt = (work: () => Promise<unknown>) => void work().catch((e) => say(String(e)));
   const attachedPlace = (part: string | null, p: XY) => {
     const card = part && byKey.get(part);
@@ -172,17 +194,6 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       select([i.key]);
     });
   };
-  const image = async (f: File, point: XY, part: string | null) => {
-    const path = await uploadBoardFile(project, f);
-    const item = newPin(
-      { kind: 'picture', file: path },
-      f.name.replace(/\.[^.]+$/, '') || 'Picture',
-      point,
-      part,
-    );
-    await write([item]);
-    select([item.key]);
-  };
   const finishInk = () => {
     if (!ink?.length) {
       setTool('select');
@@ -206,11 +217,6 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       );
       if (!removed.length) return;
       await write(
-        [],
-        removed.map((i) => i.key),
-      );
-      history.remember(
-        removed,
         [],
         removed.map((i) => i.key),
       );
@@ -281,7 +287,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
   };
   const runKey = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
-    if (e.defaultPrevented || document.querySelector('.sheet') || target.closest('input,textarea,[contenteditable=true],.xterm,.capture,[popover]:popover-open'))
+    if (e.defaultPrevented || document.querySelector('.popup-layer:not([inert]) .sheet') || target.closest('input,textarea,[contenteditable=true],.xterm,.capture,[popover]:popover-open'))
       return;
     if (
       !port.current?.getClientRects().length ||
@@ -362,27 +368,32 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     window.addEventListener('keydown', runKey);
     window.addEventListener('keyup', release);
     window.addEventListener('blur', blur);
-    const paste = (e: ClipboardEvent) => {
-      if (
-        !port.current?.getClientRects().length ||
-        (e.target as Element)?.closest('textarea,input,.xterm,[contenteditable=true]')
-      )
-        return;
-      const f = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
-      if (!f) return;
+    const board = port.current!;
+    const clipboard = (e: ClipboardEvent) => {
+      if (e.defaultPrevented || !e.clipboardData || (e.target as Element).closest('textarea,input,[contenteditable=true]')) return;
+      const pointer = lastPointer.current;
+      const p = pointer ? world(local(pointer.x,pointer.y)) : center();
+      if (e.type !== 'paste') return hands.copy(e,p);
       e.preventDefault();
-      const p = last.current ?? center(),
-        r = port.current.getBoundingClientRect(),
-        c = camera.current;
-      const owner = hit(r.left + c.x + p.x * c.z, r.top + c.y + p.y * c.z, true) ?? null;
-      attempt(() => image(f, attachedPlace(owner, p), owner));
+      stopFollowing();
+      hands.receive('paste',e.clipboardData, {point:p, part:null});
     };
-    window.addEventListener('paste', paste);
+    const duplicate = (e: Event) => {
+      const group = groupOf(page, selected);
+      if (group.items.length) { e.preventDefault(); hands.duplicate(group); }
+    };
+    board.addEventListener('copy',clipboard);
+    board.addEventListener('cut',clipboard);
+    board.addEventListener('paste',clipboard);
+    board.addEventListener('boardduplicate',duplicate);
     return () => {
       window.removeEventListener('keydown', runKey);
       window.removeEventListener('keyup', release);
       window.removeEventListener('blur', blur);
-      window.removeEventListener('paste', paste);
+      board.removeEventListener('copy',clipboard);
+      board.removeEventListener('cut',clipboard);
+      board.removeEventListener('paste',clipboard);
+      board.removeEventListener('boardduplicate',duplicate);
     };
   });
   useLayoutEffect(() => {
@@ -411,12 +422,11 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       reader.boardPoint = undefined;
     }
   }, [pointed, page.rev]);
-  const press = (e: TargetedPointerEvent<HTMLDivElement>) => {
+  const press = (e: MouseEvent) => {
     if (
-      e.altKey ||
       e.button !== 0 ||
       (e.target as Element).closest(
-        'textarea,input,.media-keys,.board-actions button,.tool-targets,.connection-keys,.board-fit,.board-ink-tools,.board-feedback',
+        'textarea,input,a,.board-transfer,.media-keys,.board-actions button,.tool-targets,.connection-keys,.board-fit,.board-ink-tools,.board-feedback',
       )
     )
       return;
@@ -427,6 +437,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       e.preventDefault();
       return;
     }
+    hands.clear();
     const mode = space.current ? 'pan' : ink !== null ? 'ink' : id ? 'move' : 'box';
     stopFollowing();
     const start = local(e.clientX, e.clientY);
@@ -450,21 +461,26 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       initial: selected,
       rev: page.rev,
       shifted: e.shiftKey,
+      duplicate: e.altKey && mode === 'move',
       moved: false,
     };
-    if (mode !== 'move' || e.target === port.current) port.current!.focus({ preventScroll: true });
+    if (mode === 'move') (e.target as Element).closest<HTMLElement>('.board-card')?.focus({preventScroll:true});
+    else port.current!.focus({ preventScroll: true });
     if (mode !== 'move') e.preventDefault();
   };
   const motion = (e: TargetedPointerEvent<HTMLDivElement>) => {
     const here = local(e.clientX, e.clientY);
-    last.current = world(here);
-    if (connections.active.current && connections.track(e, last.current, hit(e.clientX, e.clientY))) return;
+    lastPointer.current = {x:e.clientX, y:e.clientY};
+    if (connections.active.current && connections.track(e, world(here), hit(e.clientX, e.clientY))) return;
     const d = drag.current;
     if (!d) return;
     const dx = here.x - d.start.x,
       dy = here.y - d.start.y;
     if (!d.moved && Math.hypot(dx, dy) < 3) return;
-    if (!d.moved && e.isTrusted) port.current!.setPointerCapture(e.pointerId);
+    // WebKit keeps a captured pointer through a native drag. The drag session
+    // owns those pointers, so the next click can start on its own card.
+    if (!d.moved && e.isTrusted && !(d.mode === 'move' && d.key !== 'purpose' && e.pointerType === 'mouse'))
+      port.current!.setPointerCapture(e.pointerId);
     d.moved = true;
     if (d.mode === 'pan') {
       camera.current.x += here.x - d.here.x;
@@ -478,12 +494,13 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         return [...all.slice(0, -1), { ...s, points: [...s.points, [p.x, p.y]] }];
       });
     } else {
+      hands.setTarget(d.mode === 'move' && d.items.some(i => i.pin) ? hit(e.clientX,e.clientY,true) ?? null : null);
       window.getSelection()?.removeAllRanges();
       move({ drag: d, dx: Math.round(dx / camera.current.z), dy: Math.round(dy / camera.current.z) });
     }
     d.here = here;
   };
-  const release = (e: TargetedPointerEvent<HTMLDivElement>) => {
+  const release = (e: PointerEvent) => {
     if (
       connections.active.current &&
       connections.track(e, world(local(e.clientX, e.clientY)), hit(e.clientX, e.clientY), true)
@@ -491,6 +508,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       return;
     const d = drag.current;
     drag.current = null;
+    hands.setTarget(null);
     move(undefined);
     if (!d) return;
     if (d.mode === 'move' && d.moved) {
@@ -498,7 +516,14 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         x: Math.round((d.here.x - d.start.x) / camera.current.z),
         y: Math.round((d.here.y - d.start.y) / camera.current.z),
       };
-      const owner = hit(e.clientX, e.clientY, true);
+      const target = hit(e.clientX, e.clientY, true);
+      const owner = d.items.some(i => i.key === target) ? null : target ?? null;
+      if (d.duplicate) {
+        const group = groupOf(page, d.items.map(i => i.key).concat(d.key));
+        const start = origin(group);
+        hands.duplicate(group,{point:attachedPlace(owner,{x:start.x+delta.x,y:start.y+delta.y}),part:owner});
+        return;
+      }
       attempt(() =>
         write(
           d.items.map((i) => {
@@ -569,29 +594,84 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         if (tool === 'select' && e.target === port.current) addPart();
       }}
       onPointerDown={press}
+      onMouseDown={e => {
+        // WebKit can resume mouse input after a native drop with mousedown
+        // and pointermove, without a fresh pointerdown for the next gesture.
+        if (!drag.current && !nativeDrag.current && !connections.active.current) press(e);
+      }}
       onPointerMove={motion}
       onPointerUp={release}
       onPointerCancel={() => {
+        if (nativeDrag.current) return;
+        hands.setTarget(null);
         drag.current = null;
         connections.cancel();
         move(undefined);
       }}
-      onPointerLeave={() => {
-        if (!drag.current?.moved) drag.current = null;
+      onPointerLeave={e => {
+        // A quick drag may cross the board edge before the browser dispatches
+        // dragstart on its source. Keep the press until the button is released.
+        if (!e.buttons && !nativeDrag.current && !drag.current?.moved) drag.current = null;
       }}
-      onDragStart={(e) => {
-        if ((e.target as Element).closest('.board-thing')) e.preventDefault();
-      }}
-      onDragOver={(e) => {
-        if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        const f = e.dataTransfer?.files[0];
-        if (f) {
-          const part = hit(e.clientX, e.clientY, true) ?? null;
-          attempt(() => image(f, attachedPlace(part, world(local(e.clientX, e.clientY))), part));
+      onDragStart={e => {
+        const source = (e.target as Element).closest<HTMLElement>('.board-card[draggable=true]');
+        const key = source?.closest<HTMLElement>('[data-board-key]')?.dataset.boardKey;
+        if (!source || !key || !e.dataTransfer) { e.preventDefault(); return; }
+        const nodes = selected.includes(key) ? selected : [key];
+        // WebKit can start a native drag without delivering pointerdown to the
+        // card. The drag source still identifies the selection and its origin.
+        if (!drag.current || drag.current.key !== key) {
+          const rect = source.getBoundingClientRect();
+          const start = local(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          drag.current = { mode:'move', start, here:start, key, items:moving(nodes),
+            initial:selected, rev:page.rev, shifted:false, duplicate:e.altKey, moved:true };
         }
+        nativeDrag.current = true;
+        drag.current.moved = true;
+        startReference(e.dataTransfer,references(project,nodes));
+      }}
+      onDragEnd={e => {
+        const d = drag.current;
+        // WebKit ends a short move over the source card without a drop event.
+        // Complete that accepted move here. Escape reports a refused drop.
+        const under = document.elementFromPoint(e.clientX,e.clientY);
+        if (nativeDrag.current && d && e.dataTransfer?.dropEffect !== 'none' &&
+            under?.closest('[data-board-key]')?.getAttribute('data-board-key') === d.key) {
+          d.here = local(e.clientX,e.clientY);
+          release(e as unknown as PointerEvent);
+        }
+        nativeDrag.current = false;
+        drag.current = null;
+        hands.setTarget(null);
+        move(undefined);
+      }}
+      onDragOver={e => {
+        if ((e.target as Element).closest('textarea,input') || e.dataTransfer?.types.includes('application/x-tasktap-tab')) return;
+        e.preventDefault();
+        const part = hit(e.clientX,e.clientY,true) ?? null;
+        hands.setTarget(nativeDrag.current && drag.current?.items.some(i => i.key === part) ? null : part);
+        if (e.dataTransfer) e.dataTransfer.dropEffect = nativeDrag.current && !e.altKey ? 'move' : 'copy';
+      }}
+      onDragLeave={e => {
+        if (!port.current?.contains(e.relatedTarget as Node | null)) hands.setTarget(null);
+      }}
+      onDrop={e => {
+        if ((e.target as Element).closest('textarea,input') || !e.dataTransfer) return;
+        if (e.dataTransfer.types.includes('application/x-tasktap-tab')) return;
+        e.preventDefault();
+        if (nativeDrag.current && drag.current) {
+          const d = drag.current;
+          d.here = local(e.clientX,e.clientY);
+          d.duplicate ||= e.altKey;
+          release(e as unknown as PointerEvent);
+          nativeDrag.current = false;
+          return;
+        }
+        const part = hit(e.clientX,e.clientY,true) ?? null;
+        const p = world(local(e.clientX,e.clientY));
+        stopFollowing();
+        hands.receive('drop',e.dataTransfer,{point:attachedPlace(part,p),part,pointer:p});
+        port.current?.focus({preventScroll:true});
       }}
     >
       {targets && <div class="tool-targets" role="group" aria-label={'Part for ' + toolName(targets)}>
@@ -606,11 +686,16 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         hidden
         ref={file}
         type="file"
+        multiple
         accept="image/*,.html,.htm,.mp4,.m4v,.mov,.webm"
         onChange={(e) => {
-          const f = e.currentTarget.files?.[0];
+          const files = e.currentTarget.files;
           const place = filePlace.current;
-          if (f && place) attempt(() => image(f, place.point, place.part));
+          if (files?.length && place) {
+            const data = new DataTransfer();
+            for (const f of files) data.items.add(f);
+            hands.receive('drop',data,place);
+          }
           filePlace.current = undefined;
           e.currentTarget.value = '';
         }}
@@ -626,6 +711,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
               key={i.key}
               data-board-key={i.key}
               data-element={e?.key}
+              data-attach-target={hands.target === i.key || undefined}
               data-owned-by={i.part ?? undefined}
               data-connect-target={connections.drag?.target === i.key || undefined}
               class={'board-thing ' + (body?.kind ?? e?.body.kind) + (chosen ? ' selected' : '')}
@@ -638,10 +724,11 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
               {arrival?.at === i.key && agent && <ToolPlace agent={agent} action={arrival.action}/>}
               <div
                 class={'board-card' + (e?.body.kind === 'part' ? ' part-card' : '')}
-                role="button"
+                role={e?.body.kind === 'purpose' && chosen ? 'group' : 'button'}
+                draggable={tool === 'select' && !edit && i.key !== 'purpose'}
                 tabIndex={0}
                 aria-description={e?.text}
-                aria-pressed={chosen}
+                aria-pressed={e?.body.kind === 'purpose' && chosen ? undefined : chosen}
                 aria-label={e?.name ?? i.pin?.says ?? 'Drawing'}
                 onFocus={(event) => {
                   if (!event.currentTarget.matches(':focus-visible')) return;
@@ -655,6 +742,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
                 onDblClick={() => open(i.key)}
                 onClick={(event) => {
                   if (event.detail === 0 && !useAt(i.key, i)) select([i.key]);
+                  else if (event.detail === 1 && tool === 'select' && !event.shiftKey && !event.altKey &&
+                    !selection(project).includes(i.key)) select([i.key]);
                 }}
               >
                 {e ? (
@@ -662,24 +751,23 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
                     {e.body.kind === 'part' && (
                       <PartFace page={page} part={e} card index={faceIndex[e.key]} />
                     )}
-                    <div class="board-copy">{reader.changing.has(i.key) && <Arrived key={reader.changing.get(i.key)?.revision} arrival={reader.changing.get(i.key)} />}
+                    <div class="board-copy">{e.body.kind !== 'purpose' && reader.changing.has(i.key) && <Arrived key={reader.changing.get(i.key)?.revision} arrival={reader.changing.get(i.key)} />}
                       {e.body.kind === 'purpose' ? (
-                        <>
-                          <span class="board-label">Purpose</span>
-                          <strong class="purpose">{e.text}</strong>
-                        </>
+                        <VisionLines page={page} onSaved={onSaved} card interactive={chosen && tool === 'select'}/>
                       ) : (
                         <>
                           <strong>{e.name}</strong>
                           <PartMark facts={stages?.[e.key]} />
+                          {!!stages?.[e.key]?.open_challenges && <small class="challenge-count">{stages[e.key]!.open_challenges} {stages[e.key]!.open_challenges===1?'challenge':'challenges'}</small>}
                           <span>{e.text}</span>
                         </>
                       )}
-                      {status(i.key) && <small>{status(i.key)}</small>}
+                      {status(i.key) && <small class="board-status" data-review={status(i.key)==='Changed outside Tasktap' || undefined}>{status(i.key)}</small>}
                     </div>
                   </>
                 ) : (
-                  edit?.item.key !== i.key && <BoardPinView item={i} page={page} />
+                  edit?.item.key !== i.key && <><BoardPinView item={i} page={page} />
+                    {!!challenges.get(i.key) && <small class="challenge-count">{challenges.get(i.key)} {challenges.get(i.key)===1?'challenge':'challenges'}</small>}</>
                 )}
               </div>
               {edit?.item.key === i.key && (
@@ -756,6 +844,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         })}
         <Connections
           lines={lines}
+          challenges={challenges}
           paths={paths}
           boxes={boxes}
           names={names}
@@ -780,6 +869,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
           <Ends item={selectedLine} r={paths.get(selectedLine.key)} edit={connections} />
         )}
       </div>
+      {hands.feedback}
       {preview?.drag.mode === 'box' && (
         <div
           class="board-rectangle"

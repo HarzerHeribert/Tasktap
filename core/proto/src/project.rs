@@ -14,6 +14,8 @@ pub struct PartStage {
     pub sketched: bool,
     pub agreed: bool,
     pub tested: bool,
+    #[serde(default)]
+    pub open_challenges: usize,
     pub building: bool,
     pub built: bool,
     /// Last local observation of a change to this part or its plan entries.
@@ -45,11 +47,47 @@ pub struct ReadStages {
     pub after: Option<String>,
 }
 
+/// “Package 28. Record”. A stable place and its name at the time of the action.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProjectRecord {
+    pub id: String,
+    pub when: Time,
+    pub who: String,
+    pub tool: String,
+    pub action: String,
+    pub thing: String,
+    pub place: String,
+    pub decision: bool,
+    pub replaces: Option<String>,
+    pub proposal: Option<ProposalId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct ReadRecord {
+    pub project_id: Option<ProjectId>,
+    pub before: Option<String>,
+    #[serde(default)]
+    pub decisions: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RecordPage {
+    pub lines: Vec<ProjectRecord>,
+    pub next: Option<String>,
+}
+
 /// Read the first page immediately. With `since`, wait for a different plan
 /// revision. Pass `next` back as `cursor` for the rest of the same revision.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct ReadPlan {
+    /// Wake this reader for record changes without invalidating an editor's revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub since_record: Option<String>,
     /// A session may omit its own project. A device names the open project.
     pub project_id: Option<ProjectId>,
     pub since: Option<Rev>,
@@ -59,6 +97,9 @@ pub struct ReadPlan {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PlanPage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub record_version: Option<String>,
     pub project_id: ProjectId,
     pub rev: Rev,
     pub items: Vec<PlanItem>,
@@ -66,6 +107,9 @@ pub struct PlanPage {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<BoardItem>>", optional))]
     pub board: Vec<BoardItem>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<ChallengePoint>>", optional))]
+    pub challenges: Vec<ChallengePoint>,
     pub next: Option<String>,
 }
 
@@ -82,6 +126,11 @@ pub struct BoardItem {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BoardPin {
+    /// “Hands on the board”. The credited agent supplied the content and the
+    /// person placed this copy. Only fresh agent actions light the tool tray.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub placed_by_person: Option<bool>,
     pub says: String,
     pub agent: Option<String>,
     pub body: PinBody,
@@ -109,9 +158,31 @@ pub enum PinBody {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum BoardAction {
+    Paste,
+    Drop,
+    Cut,
+    Duplicate,
+    Undo,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct EditBoard {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub action: Option<BoardAction>,
+    /// “Hands on the board”: apply the part's plan and its board places together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub plan: Option<Vec<PlanEdit>>,
+    /// Original order of the plan entries when undo restores a cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub restore_order: Option<Vec<String>>,
     pub project_id: ProjectId,
     pub if_rev: Rev,
     pub put: Vec<BoardItem>,
@@ -162,7 +233,30 @@ pub struct PinAt {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReadBoardFile {
+    pub project_id: ProjectId,
+    pub file: String,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub offset: u64,
+    pub stamp: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BoardFileBytes {
+    pub bytes: Vec<u8>,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub size: u64,
+    pub stamp: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BoardUpload {
+    /// Preserve the filename of an asset copied with a plan element.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub asset_name: Option<String>,
     pub project_id: ProjectId,
     pub id: ProposalId,
     pub extension: String,
@@ -200,6 +294,7 @@ pub struct PlanElement {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub enum ElementBody {
     Purpose,
+    Vision,
     Part,
     Step {
         part: String,
@@ -612,8 +707,19 @@ pub struct FolderStart {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DraftVision {
+    pub for_whom: String,
+    pub done_when: String,
+    pub left_out: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DraftProject {
     pub purpose: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub vision: Option<DraftVision>,
     pub parts: Vec<DraftPart>,
 }
 
@@ -692,11 +798,23 @@ pub struct ReadHomeNeeds {
     pub cursor: Option<String>,
 }
 
+/// “Vision and Build”. An identified token reading from a single worker session.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RunUsage {
+    pub reading: String,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub tokens: u64,
+}
+
 /// “Home”: a missing agent reports no usage. A missing limit is unknown.
 /// The unit and the reporting period belong to the agent's own plan.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PlanUsage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub run: Option<RunUsage>,
     pub agent: String,
     pub plan: String,
     pub unit: String,
@@ -821,6 +939,12 @@ pub struct PackageActivity {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PackageRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, type = "number"))]
+    pub used: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub followed_picture: Option<bool>,
     pub picture_path: Option<String>,
@@ -894,6 +1018,9 @@ pub struct UndoPackageTurn {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct TakeDraft {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub vision_only: Option<bool>,
     pub project_id: ProjectId,
     pub if_rev: Rev,
 }
@@ -910,4 +1037,98 @@ pub struct ProjectPointer {
 pub struct FollowPointer {
     pub session: SessionId,
     pub pointer: ProjectPointer,
+}
+
+// “Challenge and roles”. A local role uses the same agent adapter on the
+// local server selected in Models. Agent identity is independent of server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AgentRoles {
+    pub draw: String,
+    pub challenge: String,
+    pub build: String,
+    pub check: String,
+}
+impl Default for AgentRoles {
+    fn default() -> Self {
+        Self {
+            draw: "claude".into(),
+            challenge: "codex".into(),
+            build: "codex".into(),
+            check: "claude".into(),
+        }
+    }
+}
+
+words! { pub enum ChallengeKind { Gap, Contradiction, Assumption, Unclear } }
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum ChallengeState {
+    Open,
+    Answered { words: String },
+    Aside { reason: String },
+    Tried { holds: bool, finding: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ChallengePoint {
+    pub id: ProposalId,
+    pub run: crate::ThoughtId,
+    pub part: String,
+    pub at: String,
+    pub kind: ChallengeKind,
+    pub words: String,
+    pub agent: String,
+    pub resolution: ChallengeState,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ChallengePart {
+    pub project_id: ProjectId,
+    pub part: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ChallengeView {
+    pub reviewer: Option<String>,
+    pub reviewed: Option<crate::ThoughtId>,
+    pub changed: bool,
+    pub running: Option<crate::ThoughtId>,
+    pub trial: Option<ProposalId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum ChallengeAction {
+    Start,
+    Answer { point: ProposalId, words: String },
+    Aside { point: ProposalId, reason: String },
+    Try { point: ProposalId },
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ActOnChallenge {
+    pub project_id: ProjectId,
+    pub part: String,
+    pub action: ChallengeAction,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum ChallengeReport {
+    Raise {
+        at: String,
+        kind: ChallengeKind,
+        words: String,
+    },
+    Finish,
+    Finding {
+        holds: bool,
+        words: String,
+    },
 }

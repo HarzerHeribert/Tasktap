@@ -27,7 +27,7 @@ export class PlanReader {
   drafting = false;
   draftError = '';
   agentRequest = '';
-  draftTerminalPending = false;
+  planTerminalPending = false;
   // The principal workspace reads a restored folder on its first visit. A
   // detached tab reads the same draft without starting another model call.
   private opened = !new URLSearchParams(location.search).has('project');
@@ -97,15 +97,23 @@ export class PlanReader {
       }
     };
   }
-  async editBoard(put: BoardItem[], remove: string[], rev: number) {
-    const result = await call('plan.board_edit',{project_id:this.project,if_rev:rev,put,remove});
+  async editBoard(put: BoardItem[], remove: string[], rev: number, plan: PlanEdit[] = [], restore_order?: string[], action?: import('../../../core/proto/protocol.ts').BoardAction) {
+    const result = await this.ownWrite('plan.board_edit',{project_id:this.project,if_rev:rev,put,remove,action,...(plan.length ? {plan,restore_order} : {})});
     // The reply can precede the watched page. A second keystroke or pen stroke
     // may build on our own acknowledged write, while foreign revisions win.
     if(this.page?.rev===rev) {
       const items=new Map(this.page.board?.map(i=>[i.key,i]));
       for(const key of remove)items.delete(key);
       for(const item of put)items.set(item.key,item);
-      this.page={...this.page,rev:result.rev,board:[...items.values()]};
+      const changed = new Set(plan.map(editKey));
+      for (const edit of plan) if (edit.kind === 'remove') items.delete(edit.at);
+      const entries = this.page.items.filter(i => !changed.has(i.element.key));
+      for (const edit of plan) if (edit.kind === 'write') entries.push({element:edit.element,agreement:'unagreed'});
+      if (restore_order) {
+        const ranks = new Map(restore_order.map((key, index) => [key, index]));
+        entries.sort((a,b) => (ranks.get(a.element.key) ?? Infinity) - (ranks.get(b.element.key) ?? Infinity));
+      }
+      this.page={...this.page,rev:result.rev,items:entries,board:[...items.values()]};
       redraw();
     }
     return result;
@@ -118,10 +126,10 @@ export class PlanReader {
     try {
       while (this.readers) {
         const since = this.page?.rev;
-        let first = await call('plan.read', { project_id: this.project, since });
+        let first = await call('plan.read', { project_id: this.project, since, since_record: this.page?.record_version ?? '' });
         if (this.generation !== generation) return;
         if (!first || first.project_id !== this.project) throw new Error('The project plan could not be read.');
-        const items = [...first.items], proposals = [...first.proposals], board = [...first.board ?? []];
+        const items = [...first.items], proposals = [...first.proposals], board = [...first.board ?? []], challenges = [...first.challenges ?? []];
         while (first.next) {
           const more = await call('plan.read', { project_id: this.project, cursor: first.next });
           if (this.generation !== generation) return;
@@ -129,6 +137,7 @@ export class PlanReader {
           items.push(...more.items);
           proposals.push(...more.proposals);
           board.push(...more.board ?? []);
+          challenges.push(...more.challenges ?? []);
           first = more;
         }
         if (this.page) {
@@ -163,7 +172,7 @@ export class PlanReader {
           for (const p of proposals) if (old.get(p.id) !== JSON.stringify(p)) affected(editKey(p.edit), fromHere || p.author.kind === 'person');
           if (outside) this.unread = true;
         }
-        this.page = { ...first, items, proposals, board };
+        this.page = { ...first, items, proposals, board, challenges };
         checkPictures(this.page, since === undefined);
         void this.offerDraft(this.page);
         redraw();
@@ -190,7 +199,7 @@ export function planFor(project: string) {
 }
 
 
-type PlanWrite = 'plan.change' | 'plan.propose' | 'plan.amend' | 'plan.take' | 'plan.leave' | 'plan.agree' | 'plan.take_draft';
+type PlanWrite = 'plan.board_edit' | 'plan.change' | 'plan.propose' | 'plan.amend' | 'plan.take' | 'plan.leave' | 'plan.agree' | 'plan.take_draft';
 export function changePlan<N extends PlanWrite>(name: N, args: Args<N>): Promise<Result<N>> {
   const reader = args.project_id && readers.get(args.project_id);
   return reader ? reader.ownWrite(name, args) : call(name, args);

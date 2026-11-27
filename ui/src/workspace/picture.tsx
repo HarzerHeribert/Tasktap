@@ -86,6 +86,7 @@ function pointsOf(xml: Document): Point[] {
   return points;
 }
 function useAsset(project: string, picture: PlanPicture, rev?: number, snapshot?: string) {
+  const [attempt, retry] = useState(0);
   const [readyAt, ready] = useState<number>(),
     [asset, set] = useState<Asset>(),
     [error, say] = useState('');
@@ -168,14 +169,14 @@ function useAsset(project: string, picture: PlanPicture, rev?: number, snapshot?
     return () => {
       live = false;
     };
-  }, [project, picture.file, rev, snapshot]);
+  }, [project, picture.file, rev, snapshot, attempt]);
   useEffect(
     () => () => {
       if (previous.current.url?.startsWith('blob:')) URL.revokeObjectURL(previous.current.url);
     },
     [],
   );
-  return { asset, error, readyAt };
+  return { asset, error, readyAt, reload: () => retry(n => n + 1) };
 }
 
 export function SealedFrame({ html, title, thumbnail }: { html: string; title: string; thumbnail?:boolean }) {
@@ -223,9 +224,9 @@ function Transcript({ text }: { text: string }) {
 }
 
 export function FacePicture({ project, picture, rev }: { project: string; picture: PlanPicture; rev: number }) {
-  const { asset, error } = useAsset(project, picture, rev);
+  const { asset, error, reload } = useAsset(project, picture, rev);
   return <figure class="face-art" data-picture={picture.file} data-format={asset?.kind}>
-    {error ? <Failed as="span">{error}</Failed> : !asset ? <Loading /> :
+    {error ? <Failed as="span">{error} <button class="btn" onClick={e=>{e.stopPropagation();reload();}}>Read again</button></Failed> : !asset ? <Loading /> :
       asset.kind === 'video' ? <Recording url={asset.url!}/> :
       asset.kind === 'html' ? <div inert><SealedFrame thumbnail html={asset.text!} title={picture.sentence}/></div> :
       <img alt={picture.sentence} src={asset.url}/>}
@@ -256,7 +257,7 @@ export function Picture({
   inPad?: boolean;
   boardPin?: string;
 }) {
-  const { asset, error, readyAt } = useAsset(project, picture, rev, snapshot);
+  const { asset, error, readyAt, reload } = useAsset(project, picture, rev, snapshot);
   const [failure, say] = useState(''),
     [busy, wait] = useState(false),
     [typed, type] = useState<Record<number, string>>({});
@@ -333,7 +334,7 @@ export function Picture({
   let content;
   if (scratch && original) content = <Picture project={project} at={at} rev={rev} picture={original} />;
   else if (!asset)
-    content = error ? <Failed>{error}</Failed> : <Loading label="Reading picture" />;
+    content = error ? <Failed>{error} <button class="btn" onClick={reload}>Read again</button></Failed> : <Loading label="Reading picture" />;
   else
     switch (asset.kind) {
       case 'html':

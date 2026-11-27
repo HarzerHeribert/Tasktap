@@ -60,6 +60,10 @@ export function command(id: string) {
   const pane = c?.pane;
   // Home and Settings, and opening a folder, are the main window's: a workspace's own window asks for them there.
   if (ui.only && (id === 'open-workspace' || id === 'settings')) return void call('host.window', { do: 'menu', id }).catch(fail);
+  if (id === 'board-or-split' && document.activeElement?.closest('.project-board') &&
+      !document.activeElement.closest('input,textarea,[contenteditable=true]') &&
+      document.activeElement.dispatchEvent(new Event('boardduplicate', {bubbles:true, cancelable:true})) === false) return;
+  if (id === 'board-or-split') id = 'split-right';
   if ((planWindow || drawWindow) && ['new-terminal', 'split-right', 'split-down', 'focus', 'pop-out'].includes(id)) return;
   if ((planWindow || drawWindow) && id === 'close-tab' && !ui.sheet) {
     const saved = drawWindow && ui.only ? padFor(ui.only,drawRoute(ui.only).intent.boardPin).flush() : Promise.resolve();
@@ -194,7 +198,7 @@ document.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).closest?.('input, textarea:not(.xterm-helper-textarea)') && ['bigger', 'smaller', 'reset', 'back'].includes(name)) return;
   e.preventDefault();
   e.stopPropagation();
-  command(name);
+  command(name === 'split-right' ? 'board-or-split' : name);
 }, true);
 
 // Windows: Alt pressed and let go alone, or F10, opens the menu, as a menu bar's keys do. Alt held with any other key
@@ -240,7 +244,7 @@ function Bar({ project }: { project: string | null }) {
         </span>
       ) : ui.view === 'earlier' ? (
         <span class="crumb">
-          <button type="button" class="back" title={tip('Back to Home', '⌘[')} onClick={() => show('home')}><I n="chev" /><span>Home</span></button>
+          <button type="button" class="back" title={tip('Back to Home', '⌘[')} onClick={() => show('home')}><kbd>esc</kbd><span>Home</span></button>
           <b class="sub">Earlier</b>
         </span>
       ) : <span class="crumb" data-tauri-drag-region>{!side && <b>Home</b>}</span>}
@@ -459,7 +463,7 @@ void listen<{ do: string; at?: string; id?: string; low?: boolean; url?: string;
   else if (payload.do === 'caption') captionSaid(payload);
   // A preview's frame tried to leave this machine: the host stopped it, and the person is offered the address.
   else if (payload.do === 'stopped' && payload.url) stop(payload.url);
-  else if (payload.do === 'menu' && payload.id) command(payload.id);
+  else if (payload.do === 'menu' && payload.id) command(payload.id === 'split-right' ? 'board-or-split' : payload.id);
   // The capture key, with this window in front or brought there: the caret goes where a thought is typed. (Its own
   // word: every page hears what the host says to any page, and `capture` is the notch's.)
   else if (payload.do === 'capture-key') captureKey();

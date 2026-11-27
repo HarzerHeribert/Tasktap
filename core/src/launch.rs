@@ -46,7 +46,7 @@ pub struct Prepared {
     home: PathBuf,
     files: Vec<(&'static str, String)>,
     /// Variables the run is given beside its terminal's own.
-    env: Vec<(&'static str, String)>,
+    pub(crate) env: Vec<(&'static str, String)>,
 }
 
 /// The command line of a run. Its program is found, and the check its

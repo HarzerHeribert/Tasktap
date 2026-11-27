@@ -1,3 +1,4 @@
+import { dragWords } from './board-drag.ts';
 import { Failed } from '../signs/index.tsx';
 import { motionAllowed, timing } from '../motion/timing.ts';
 // A result as a card (design: the owner's "make this part look way better", 2026-11-22), and the same content as a peek
@@ -72,7 +73,7 @@ export function Body({ t, kind, summary }: { summary?: string; t: Thought; kind:
   return (
     <div class="cd">
       <p class="cd-t"><Clamp key={t.text} text={t.text.trim()} n={3} /></p>
-      {a.text && (a.fail ? <Failed as="div" class="cd-a fail" hasMark>{detail}</Failed> : <div class="cd-a">{detail}</div>)}
+      {a.text && (a.fail ? <Failed as="div" class="cd-a fail" hasMark>{detail}</Failed> : <div class="cd-a" draggable={kind === 'res'} onDragStart={e => dragWords(e, a.text, agent)}>{detail}</div>)}
       <p class="cd-f">
         {agent && <span class="cd-g" role="img" aria-label={agentName(agent)}><Glyph agent={agent} size={14} tone={a.fail ? 'fail' : undefined} /></span>}
         <span class="cd-p">{projectName(t.project_id)}</span>

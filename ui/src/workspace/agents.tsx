@@ -18,7 +18,8 @@ import { HERE, mac } from '../system.ts';
 import { Glyph, I, ago } from '../ui.tsx';
 import { agentState, ownAgentLacks } from '../way.ts';
 import { WEIGHTS } from '../weights.tsx';
-import { Choice, Row, Switch, setPref } from './form.tsx';
+import { roleAgent, roleOptions } from './role-agents.ts';
+import { MenuChip, Choice, Row, Switch, setPref } from './form.tsx';
 import { LOOSE, agent, call, dismiss, fail, newTerminal, pref, records, redraw, runs, sentence } from './model.ts';
 
 /** What is typed into a terminal to sign an agent in. */
@@ -220,6 +221,18 @@ export function AgentsPane() {
       <Row name="New tasks start with" hint="For a single task, choose a different agent where you write the task. Local agent models are set in Models.">
         <Choice name="New tasks start with" value={usual ?? ''} all={can.map((a): [string, string] => [a.id, a.name])} set={(id) => setPref({ id: 'agent', patch: id })} />
       </Row>
+      {([['draw','Draws the plan'],['challenge','Challenges the plan'],['build','Builds packages'],['check','Checks the result']] as const).map(([role,label]) => {
+        const current=roleAgent(role);
+        const other=role==='draw' ? roleAgent('challenge').agent : role==='challenge' ? roleAgent('draw').agent : null;
+        const options=roleOptions().filter(o=>role!=='check' || ['codex','claude'].includes(o.value.split('/')[0]!));
+        const save = (value:string) => {
+          const roles = {...pref('agent_roles'),[role]:value};
+          if (value.split('/')[0]===other) roles[role==='draw'?'challenge':'draw']=current.value;
+          setPref({id:'agent_roles',patch:roles});
+        };
+        return <Row name={label} key={role} class="agent-role"><MenuChip name={label} label={current.label} value={current.value} options={options}
+          mark={<Glyph agent={current.agent} size={14}/>} choose={save}/></Row>;
+      })}
       <div class="list">
         {here.map(line)}
         {rest.length + gone.length > 0 && (

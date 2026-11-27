@@ -210,6 +210,9 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
     let (to, asks, here, there) = (app.clone(), app.clone(), label.to_owned(), label.to_owned());
     let plan = detached_tab(label);
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(path.into()))
+        // “Hands on the board”. WebKit supplies files and attributed text to
+        // the same DOM drop target, including drops between Tasktap windows.
+        .disable_drag_drop_handler()
         // What a preview's frame is held to (frames.rs): it goes to this machine's own addresses and nowhere else,
         // it opens no window, and the top frame stays on the app's own pages.
         .on_navigation(move |url| crate::frames::allowed(url.as_str()) || stopped(&to, &here, url.as_str()))

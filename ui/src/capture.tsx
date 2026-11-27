@@ -1,3 +1,4 @@
+import { dropReference, referenceOver } from './workspace/board-drag.ts';
 import { Failed as Failure, Loading, Refused } from './signs/index.tsx';
 import { selectBoard, selectionBrief } from './workspace/board-selection.ts';
 import { planFor } from './workspace/plan-reader.ts';
@@ -56,7 +57,7 @@ function switchProject(id:string){
   void call('host.show',{surface:'workspace',at:'project:'+id}).catch(fail);
 }
 
-export type DrawIntent = Pick<typeof cap, 'draft' | 'current' | 'agent' | 'local' | 'weight'> & { boardPin?:string; question?: string; face?: { part: string; brief?: string } };
+export type DrawIntent = Pick<typeof cap, 'draft' | 'current' | 'agent' | 'local' | 'weight'> & { challengePoint?:string; boardPin?:string; question?: string; face?: { part: string; brief?: string } };
 
 // “The picture panel”: Draw on the notch opens the pad in the window. Carry
 // the sentence and the agent chosen in this Composer, including on first open.
@@ -388,6 +389,22 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
   }, []);
   return (
     <form class={`capture${raised ? ' raised' : ''}${cap.draft ? ' has' : ''}`} aria-busy={cap.sending > 0} data-keys
+      onDragOver={referenceOver}
+      onDrop={e => dropReference(e, (text, source) => {
+        // A dragged reference already names the selected thing in the brief.
+        if (part) remove(true);
+        selectBoard(source, []);
+        if (!project && records.projects.has(source)) cap.dest = source;
+        const field = area.current!;
+        field.focus();
+        const before = field.value.slice(0, field.selectionStart);
+        const after = field.value.slice(field.selectionEnd);
+        const insertion = (before && !/\s$/.test(before) ? ' ' : '') + text + (after && !/^\s/.test(after) ? ' ' : '');
+        if (!document.execCommand('insertText', false, insertion)) {
+          field.setRangeText(insertion, field.selectionStart, field.selectionEnd, 'end');
+          field.dispatchEvent(new Event('input', {bubbles:true}));
+        }
+      })}
       onSubmit={(e) => void send(e,hooks,context)}
       onKeyDown={(e) => {
         if (hit(AGENT_KEY, e) && !chosen(session).fixed && !hearing) {
@@ -431,6 +448,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
               choose(true);
             }
           }} />
+        {cap.agents && <AgentList signIn={hooks.agents} weights={weights} />}
         {cap.choosing ? (
           // The choice has the field's row to itself, so it covers nothing the person is reading. Return then picks, so
           // the key that sends is away until one is picked. An element of its own (`key`), never the chip's: the chip
@@ -438,7 +456,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
           // engine says so (Chromium, so Windows). The list takes the keyboard; Escape and a choice give it back to the
           // field. Opened from a kept thought's line, it sends that one.
           <Places w={w} later={later} raised={raised} hooks={hooks} />
-        ) : cap.agents ? <AgentList signIn={hooks.agents} weights={weights} /> : cap.weights && weights && weighs(session) ? <WeightList session={session} /> : hearing ? <Hearing d={d} raised={raised} said={said} /> : (
+        ) : cap.weights && weights && weighs(session) ? <WeightList session={session} /> : hearing ? <Hearing d={d} raised={raised} said={said} /> : (
           // Foundry changes 13–14 keep the selected place beside the task and leave its full name on the chip.
           <div key="foot" class="cap-row task-actions">
             {board && <button type="button" class="btn board-task-chip" title={board.label + " — Remove board selection from task"}

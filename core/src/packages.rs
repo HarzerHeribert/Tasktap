@@ -76,6 +76,8 @@ pub(crate) fn runs(tx: &Tx, project: ProjectId) -> store::Result<Vec<PackageRun>
             None
         };
         runs.push(PackageRun {
+            agent: Some(job.build.agent),
+            used: tx.package_tokens(id)?,
             followed_picture,
             package: job.build.package,
             thought: id,
@@ -105,18 +107,21 @@ pub(crate) fn build(cx: &mut Cx, a: BuildPackage) -> Result<ThoughtId, Error> {
 
 fn launch(
     core: &mut Core,
-    a: BuildPackage,
+    mut a: BuildPackage,
     source: Source,
     words: Option<&str>,
 ) -> Result<ThoughtId, Error> {
     let id = ThoughtId::try_from(a.attempt.uuid()).expect("attempts are v7");
     if let Some(job) = effects::read(core, |tx| tx.package_job(id))? {
-        return if job.build == a {
+        return if job.build.project_id == a.project_id && job.build.package == a.package {
             Ok(id)
         } else {
             Err(conflict("This build attempt belongs to another request."))
         };
     }
+    let role = effects::read(core, crate::plan::challenge::roles)?.build;
+    a.agent = crate::plan::challenge::identity(&role).into();
+    a.local_model = crate::plan::challenge::model(core, &role)?.map(|(model, _)| model);
     let p = effects::read(core, |tx| tx.project(a.project_id))?
         .filter(|p| p.open && p.kind == ProjectKind::Folder)
         .ok_or_else(|| invalid(plan::NO_PROJECT))?;

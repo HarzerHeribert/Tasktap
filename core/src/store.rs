@@ -60,6 +60,18 @@ pub const MIGRATIONS: &[&str] = &[
     SCHEMA_HOME,
     "CREATE TABLE part_changes (project TEXT NOT NULL, part TEXT NOT NULL, changed INTEGER NOT NULL,
      PRIMARY KEY(project, part)) STRICT;",
+    // Each parallel package used version 11. Reconcile all three tables on upgrade.
+    "",
+    "",
+    "CREATE TABLE IF NOT EXISTS challenge_jobs (thought TEXT PRIMARY KEY, project TEXT NOT NULL, part TEXT NOT NULL, data TEXT NOT NULL) STRICT;
+     CREATE INDEX IF NOT EXISTS challenge_part ON challenge_jobs(project, part);
+     CREATE TABLE IF NOT EXISTS package_usage (thought TEXT NOT NULL REFERENCES package_runs(thought) ON DELETE CASCADE,
+     session TEXT NOT NULL, reading TEXT NOT NULL, tokens INTEGER NOT NULL,
+     PRIMARY KEY(thought, session, reading)) STRICT;
+     CREATE TABLE IF NOT EXISTS record_runs (run TEXT NOT NULL, project TEXT NOT NULL, first_id TEXT PRIMARY KEY,
+     line TEXT NOT NULL, dirty INTEGER NOT NULL, finished INTEGER NOT NULL) STRICT;
+     CREATE UNIQUE INDEX IF NOT EXISTS record_open ON record_runs(run) WHERE finished=0;
+     CREATE INDEX IF NOT EXISTS record_pending ON record_runs(dirty) WHERE dirty=1;",
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
@@ -273,6 +285,9 @@ impl Store {
         }
         let mut tx = Tx::new(tx, &mut store.rev, store.boot)?;
         tx.recover(now)?;
+        if tx.db.table_exists(None, "record_runs")? {
+            tx.interrupt_recorded_runs(now)?;
+        }
         let change = tx.commit()?;
         Ok((store, change))
     }
@@ -2153,7 +2168,133 @@ CREATE TABLE package_messages (project TEXT NOT NULL, data TEXT NOT NULL) STRICT
 CREATE TABLE package_checks(project TEXT NOT NULL,event TEXT NOT NULL,data TEXT NOT NULL, PRIMARY KEY(project,event)) STRICT;
 CREATE INDEX package_messages_project ON package_messages(project);
 ";
+// “Package 28. Record”. The run and its pending file write commit together.
+pub(crate) struct PendingRun {
+    pub project: ProjectId,
+    pub folder: String,
+    pub first: String,
+    pub line: tasktap_proto::ProjectRecord,
+    pub generated: bool,
+}
+
+// The first ID lets a return replace its start even after the core restarts.
 impl Tx<'_> {
+    fn interrupt_recorded_runs(&self, now: Time) -> Result<()> {
+        // Package 28. The old boot's working runs ended with their terminals.
+        // Replace their start receipts even when the terminal never sent an exit.
+        let mut open = self
+            .db
+            .prepare("SELECT first_id, line FROM record_runs WHERE finished=0")?;
+        for row in open.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+            let (first, raw) = row?;
+            let mut line: tasktap_proto::ProjectRecord = serde_json::from_str(&raw)?;
+            line.when = now;
+            line.id = format!(
+                "{:016}-{}",
+                now.get(),
+                tasktap_proto::ProposalId::mint().uuid()
+            );
+            line.action = "interrupted".into();
+            self.db.execute(
+                "UPDATE record_runs SET line=?2, dirty=1, finished=1 WHERE first_id=?1",
+                params![first, serde_json::to_string(&line)?],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn queue_run(
+        &self,
+        project: ProjectId,
+        run: &str,
+        line: &tasktap_proto::ProjectRecord,
+        finished: bool,
+    ) -> Result<()> {
+        let json = serde_json::to_string(line)?;
+        // A completed attempt may still be waiting for its folder. A retry of
+        // that thought gets its own receipt even while the folder is offline.
+        if self.db.execute(
+            "UPDATE record_runs SET line=?2,dirty=1,finished=?3 WHERE run=?1 AND finished=0",
+            params![run, json, finished],
+        )? == 0
+        {
+            self.db.execute(
+                "INSERT INTO record_runs VALUES (?1,?2,?3,?4,1,?5)",
+                params![run, key(&project)?, line.id, json, finished],
+            )?;
+        }
+        Ok(())
+    }
+    pub(crate) fn pending_runs(&self) -> Result<Vec<PendingRun>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT r.project, p.data->>'folder', r.first_id, r.line,
+                    coalesce(t.data->>'source'='generated', 0)
+             FROM record_runs r JOIN projects p ON p.id=r.project
+             LEFT JOIN thoughts t ON t.id=r.run
+             WHERE r.dirty=1 AND p.data->>'kind'='folder'",
+        )?;
+        let rows = q.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get::<_, String>(3)?,
+                r.get(4)?,
+            ))
+        })?;
+        rows.map(|row| {
+            let (project, folder, first, json, generated) = row?;
+            Ok(PendingRun {
+                project: parse(&project)?,
+                folder,
+                first,
+                line: serde_json::from_str(&json)?,
+                generated,
+            })
+        })
+        .collect()
+    }
+    pub(crate) fn wrote_run(&self, first: &str) -> Result<()> {
+        self.db.execute(
+            "DELETE FROM record_runs WHERE first_id=?1 AND finished=1",
+            [first],
+        )?;
+        self.db
+            .execute("UPDATE record_runs SET dirty=0 WHERE first_id=?1", [first])?;
+        Ok(())
+    }
+}
+
+impl Tx<'_> {
+    pub(crate) fn challenge_job(
+        &self,
+        id: ThoughtId,
+    ) -> Result<Option<crate::plan::challenge::Job>> {
+        self.value::<String>("SELECT data FROM challenge_jobs WHERE thought=?1", &id)?
+            .map(|s| Ok(serde_json::from_str(&s)?))
+            .transpose()
+    }
+    pub(crate) fn last_challenge(
+        &self,
+        project: ProjectId,
+        part: &str,
+    ) -> Result<Option<crate::plan::challenge::Job>> {
+        self.db.query_row("SELECT data FROM challenge_jobs WHERE project=?1 AND part=?2 ORDER BY rowid DESC LIMIT 1",
+            params![key(&project)?, part], |r| r.get::<_,String>(0)).optional()?
+            .map(|s| Ok(serde_json::from_str(&s)?)).transpose()
+    }
+    pub(crate) fn put_challenge_job(&self, job: &crate::plan::challenge::Job) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO challenge_jobs VALUES (?1,?2,?3,?4)",
+            params![
+                key(&job.id)?,
+                key(&job.project)?,
+                job.part,
+                serde_json::to_string(job)?
+            ],
+        )?;
+        Ok(())
+    }
     pub(crate) fn package_job(&self, thought: ThoughtId) -> Result<Option<crate::packages::Job>> {
         self.value::<String>("SELECT data FROM package_runs WHERE thought=?1", &thought)?
             .map(|s| Ok(serde_json::from_str(&s)?))
@@ -2181,6 +2322,28 @@ impl Tx<'_> {
             params![serde_json::to_string(job)?, key(&id)?],
         )?;
         Ok(())
+    }
+    /// “Vision and Build”. The same observation can arrive twice. An absolute
+    /// session counter uses one key, while individual steps have provider IDs.
+    pub(crate) fn package_usage(
+        &self,
+        thought: ThoughtId,
+        session: SessionId,
+        row: &tasktap_proto::RunUsage,
+    ) -> Result<bool> {
+        Ok(self.db.execute(
+            "INSERT INTO package_usage SELECT thought, ?2, ?3, ?4 FROM package_runs WHERE thought=?1
+             ON CONFLICT(thought,session,reading) DO UPDATE SET tokens=excluded.tokens WHERE excluded.tokens > tokens",
+            params![key(&thought)?, key(&session)?, row.reading, row.tokens as i64],
+        )? != 0)
+    }
+
+    pub(crate) fn package_tokens(&self, thought: ThoughtId) -> Result<Option<u64>> {
+        Ok(self.db.query_row(
+            "SELECT sum(tokens) FROM package_usage WHERE thought=?1",
+            [key(&thought)?],
+            |r| Ok(r.get::<_, Option<i64>>(0)?.map(|n| n as u64)),
+        )?)
     }
     pub(crate) fn package_jobs(&self, project: ProjectId) -> Result<Vec<ThoughtId>> {
         let mut q = self.db.prepare_cached(
@@ -2241,7 +2404,11 @@ impl Tx<'_> {
         check: &tasktap_proto::PackageCheck,
     ) -> Result<bool> {
         Ok(self.db.execute(
-            "UPDATE package_checks SET data=?1 WHERE rowid=?2 AND data='null'",
+            // A person can finish a fresh check while the automatic result
+            // line is being written. Keep their marks and attach the line.
+            "UPDATE package_checks SET data=CASE WHEN data='null' THEN ?1
+                 ELSE json_set(data,'$.line',json_extract(?1,'$.line')) END
+             WHERE rowid=?2 AND (data='null' OR json_extract(?1,'$.line') IS NOT NULL)",
             params![serde_json::to_string(check)?, row],
         )? == 1)
     }
@@ -2253,7 +2420,9 @@ impl Tx<'_> {
         c: &tasktap_proto::PackageCheck,
     ) -> Result<()> {
         self.db.execute(
-            "INSERT OR REPLACE INTO package_checks VALUES (?1,?2,?3)",
+            "INSERT INTO package_checks VALUES (?1,?2,?3)
+             ON CONFLICT(project,event) DO UPDATE SET data=json_set(excluded.data,'$.line',
+                coalesce(json_extract(excluded.data,'$.line'),json_extract(package_checks.data,'$.line')))",
             params![key(&project)?, event, serde_json::to_string(c)?],
         )?;
         Ok(())

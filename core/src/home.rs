@@ -40,6 +40,15 @@ pub(crate) fn report(cx: &mut Cx, mut row: PlanUsage) -> Result<(), Error> {
             "The usage reading does not match this session.",
         ));
     }
+    let run = row.run.take();
+    if run.as_ref().is_some_and(|u| {
+        row.unit != "tokens"
+            || u.reading.is_empty()
+            || u.reading.len() > 256
+            || u.tokens > (1 << 53)
+    }) {
+        return Err(Error::new(Code::Invalid, "Invalid run token count."));
+    }
     if session.local_server.is_some() {
         if row.unit == "percent" {
             return Ok(());
@@ -50,7 +59,13 @@ pub(crate) fn report(cx: &mut Cx, mut row: PlanUsage) -> Result<(), Error> {
         return Ok(());
     }
     effects::write(cx.core, |tx| {
-        if tx.put_usage(&row).map_err(effects::stored)? {
+        let mut changed = tx.put_usage(&row).map_err(effects::stored)?;
+        if let (Some(id), Some(run)) = (session.thought_id, run) {
+            changed |= tx
+                .package_usage(id, session.id, &run)
+                .map_err(effects::stored)?;
+        }
+        if changed {
             // The subscribed pages refresh their numbers on this session's revision.
             tx.update_session(&session).map_err(effects::stored)?;
         }
@@ -60,6 +75,7 @@ pub(crate) fn report(cx: &mut Cx, mut row: PlanUsage) -> Result<(), Error> {
 
 fn tokens(agent: &str, plan: &str, used: Option<u64>) -> Option<PlanUsage> {
     Some(PlanUsage {
+        run: None,
         agent: agent.into(),
         plan: plan.into(),
         unit: "tokens".into(),
@@ -72,6 +88,7 @@ fn tokens(agent: &str, plan: &str, used: Option<u64>) -> Option<PlanUsage> {
 fn percent(agent: &str, plan: String, used: f64, resets: Option<Time>) -> Option<PlanUsage> {
     (plan.len() <= 256 && !plan.trim().is_empty() && (0. ..=100.).contains(&used)).then(|| {
         PlanUsage {
+            run: None,
             agent: agent.into(),
             plan,
             unit: "percent".into(),
@@ -172,7 +189,73 @@ fn transcript(agent: &str, p: &Value) -> Vec<PlanUsage> {
     rows
 }
 
+fn claude_run_tokens(transcript: impl std::io::BufRead) -> Option<u64> {
+    let mut requests = std::collections::HashMap::new();
+    for line in transcript.lines() {
+        let line = line.ok()?;
+        let Ok(event) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        if event["type"] != "assistant" {
+            continue;
+        }
+        let message = &event["message"];
+        let usage = &message["usage"];
+        let tokens = usage["input_tokens"]
+            .as_u64()?
+            .checked_add(usage["output_tokens"].as_u64()?)?
+            .checked_add(usage["cache_read_input_tokens"].as_u64().unwrap_or(0))?
+            .checked_add(usage["cache_creation_input_tokens"].as_u64().unwrap_or(0))?;
+        requests.insert(message["id"].as_str()?.to_owned(), tokens);
+    }
+    (!requests.is_empty())
+        .then(|| requests.values().copied().try_fold(0u64, u64::checked_add))
+        .flatten()
+}
+
 pub(crate) fn from_hook(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
+    let mut rows = readings(agent, payload);
+    let Some(row) = rows.iter_mut().find(|row| row.unit == "tokens") else {
+        return rows;
+    };
+    let Ok(p) = serde_json::from_slice::<Value>(payload) else {
+        return rows;
+    };
+    let reading = match agent {
+        "codex" | "agy" => Some(("session", row.used as u64)),
+        "claude" => {
+            // “Vision and Build”. Scan only the named transcript of an isolated
+            // worker. Home keeps its bounded last-request reading for other runs.
+            std::env::var_os("TASKTAP_DATA")
+                .and_then(|data| {
+                    Path::new(&data)
+                        .join(crate::isolate::FOLDER)
+                        .canonicalize()
+                        .ok()
+                })
+                .filter(|copies| {
+                    p["cwd"]
+                        .as_str()
+                        .and_then(|cwd| Path::new(cwd).canonicalize().ok())
+                        .is_some_and(|cwd| cwd.starts_with(copies))
+                })
+                .and_then(|_| std::fs::File::open(p["transcript_path"].as_str()?).ok())
+                .and_then(|file| claude_run_tokens(std::io::BufReader::new(file)))
+                .map(|n| ("session", n))
+        }
+        "pi" => p["sessionTokens"].as_u64().map(|n| ("session", n)),
+        "cursor-agent" => p["generation_id"].as_str().map(|id| (id, row.used as u64)),
+        "opencode" => p["id"].as_str().map(|id| (id, row.used as u64)),
+        _ => None,
+    };
+    row.run = reading.map(|(id, tokens)| tasktap_proto::RunUsage {
+        reading: id.into(),
+        tokens,
+    });
+    rows
+}
+
+fn readings(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
     let Ok(p) = serde_json::from_slice::<Value>(payload) else {
         return vec![];
     };
@@ -237,6 +320,17 @@ pub(crate) fn from_hook(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn claude_counts_each_request_once_including_its_cache() {
+        let transcript = br#"{"type":"assistant","message":{"id":"a","usage":{"input_tokens":4,"output_tokens":1}}}
+{"type":"user"}
+{"type":"assistant","message":{"id":"a","usage":{"input_tokens":4,"output_tokens":3,"cache_read_input_tokens":8}}}
+{"type":"assistant","message":{"id":"b","usage":{"input_tokens":2,"output_tokens":5,"cache_creation_input_tokens":6}}}
+"#;
+        assert_eq!(claude_run_tokens(&transcript[..]), Some(28));
+        assert_eq!(claude_run_tokens(&b""[..]), None);
+    }
+
     #[test]
     fn cursor_reports_its_generation_without_an_account_limit() {
         let rows = from_hook(

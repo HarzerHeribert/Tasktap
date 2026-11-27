@@ -204,13 +204,62 @@ pub fn calls(seen: &mut Vec<Name>) {
         })
         .collect();
     let page = PlanPage {
+        record_version: None,
         project_id: project,
         rev: rev(9),
         next: None,
         items,
         board,
+        challenges: vec![],
         proposals: vec![proposal],
     };
+    example::<call::ChallengeRead>(
+        ChallengePart {
+            project_id: project,
+            part: part.into(),
+        },
+        ChallengeView {
+            reviewed: None,
+            reviewer: None,
+            changed: true,
+            running: None,
+            trial: None,
+        },
+        seen,
+    );
+    example::<call::ChallengeAct>(
+        ActOnChallenge {
+            project_id: project,
+            part: part.into(),
+            action: ChallengeAction::Start,
+        },
+        Empty {},
+        seen,
+    );
+    example::<call::ChallengeReport>(ChallengeReport::Finish, Empty {}, seen);
+    example::<call::PlanRecord>(
+        ReadRecord {
+            project_id: Some(project),
+            before: None,
+            decisions: false,
+        },
+        RecordPage {
+            lines: vec![ProjectRecord {
+                id: "example".into(),
+                when: time(10),
+                who: "you".into(),
+                tool: "Decision".into(),
+                action: "decided".into(),
+                thing: "Keep the timer running".into(),
+                place: "decided/timer".into(),
+                decision: true,
+                replaces: Some("Pause the timer".into()),
+                proposal: None,
+            }],
+            next: None,
+        },
+        seen,
+    );
     example::<call::PlanStages>(
         ReadStages {
             project_id: Some(project),
@@ -238,6 +287,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     example::<call::PlanRead>(
         ReadPlan {
+            since_record: None,
             project_id: Some(project),
             since: None,
             cursor: None,
@@ -247,6 +297,9 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     example::<call::BoardEdit>(
         EditBoard {
+            action: None,
+            restore_order: None,
+            plan: None,
             project_id: project,
             if_rev: rev(9),
             put: vec![],
@@ -277,8 +330,23 @@ pub fn calls(seen: &mut Vec<Name>) {
         "pin/steep".into(),
         seen,
     );
+    example::<call::BoardReadFile>(
+        ReadBoardFile {
+            project_id: project,
+            file: "tin.gif".into(),
+            offset: 0,
+            stamp: None,
+        },
+        BoardFileBytes {
+            bytes: vec![1],
+            size: 1,
+            stamp: "1-1".into(),
+        },
+        seen,
+    );
     example::<call::BoardUploadFile>(
         BoardUpload {
+            asset_name: None,
             project_id: project,
             id: id(15),
             extension: "png".into(),
@@ -302,6 +370,7 @@ pub fn calls(seen: &mut Vec<Name>) {
             if_rev: rev(9),
             draft: DraftProject {
                 purpose: "Agree on what to build.".into(),
+                vision: None,
                 parts: vec![],
             },
         },
@@ -328,6 +397,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     };
     example::<call::PlanTakeDraft>(
         TakeDraft {
+            vision_only: None,
             project_id: project,
             if_rev: rev(9),
         },
@@ -614,6 +684,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         Ref { id: project },
         Some(DraftProject {
             purpose: "Agree on what to build.".into(),
+            vision: None,
             parts: vec![DraftPart {
                 name: "Core".into(),
                 text: "The service starts agents.".into(),
@@ -678,6 +749,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     example::<call::SessionUsage>(
         PlanUsage {
+            run: None,
             agent: "agy".into(),
             plan: "gemini-5h".into(),
             unit: "percent".into(),
@@ -692,6 +764,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         Empty {},
         HomeNumbers {
             usage: vec![PlanUsage {
+                run: None,
                 agent: "codex".into(),
                 plan: "Weekly".into(),
                 unit: "percent".into(),

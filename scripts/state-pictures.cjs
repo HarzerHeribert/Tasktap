@@ -11,6 +11,7 @@ const root = path.resolve(__dirname, '..');
 async function visit(browser, url, screen, state) {
   const { records, ids, fixtureCall, id, project, result } = fixture(state, screen);
   const view = {
+    record: 'record',
     part: 'part/timer',
     challenge: 'part/timer',
     'project-details': 'details',
@@ -169,9 +170,23 @@ async function visit(browser, url, screen, state) {
         await page.getByRole('button',{name:'Save',exact:true}).click();
         await page.getByText(/The package changed before/).waitFor();
       }
+    } else if (screen === 'vision' && state === 'failing') {
+      await page.getByRole('button',{name:'Edit Done when'}).click();
+      await page.getByRole('textbox',{name:'Done when'}).fill('The interval bell rings on the final cue.');
+      await page.getByRole('button',{name:'Save',exact:true}).click();
+      await page.getByRole('alert').filter({hasText:'The finish changed'}).waitFor();
     } else if (screen === 'editor' && state !== 'failing') {
       await page.locator('[data-element="purpose"] .board-card').click();
-      await page.getByRole('button', { name: 'Change', exact: true }).click();
+      await page.getByRole('button', { name: 'Edit Purpose', exact: true }).click();
+    }
+    if (screen === 'capture' && ['one','many','longest'].includes(state)) {
+      const field = page.locator('.sheet .capture textarea');
+      if (state === 'longest') await field.fill('Check the remaining rehearsal time after the conductor changes the running order.');
+      await field.evaluate((el,{id,state}) => {
+        const data = new DataTransfer();
+        data.setData('application/x-tasktap-board-reference',JSON.stringify({project:id, keys:state==='many' ? ['part/timer','part/list'] : ['part/timer']}));
+        el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));
+      },{id,state});
     }
     if (state === 'failing' && screen === 'capture') {
       const input = page.locator('#capture-input');
@@ -180,13 +195,29 @@ async function visit(browser, url, screen, state) {
       await page.locator('[role=alert]').first().waitFor();
     }
     if (screen.startsWith('settings-')) await page.getByRole('tabpanel').filter({ visible: true }).first().waitFor();
+    if (screen === 'board' && state === 'failing') {
+      const board = page.locator('.project-board');
+      await board.waitFor();
+      await board.evaluate(el => {
+        const rect = el.getBoundingClientRect(), data = new DataTransfer();
+        data.items.add(new File(['cue'], 'Cue sheet.zip'));
+        el.dispatchEvent(new DragEvent('drop', {bubbles:true,cancelable:true,dataTransfer:data,
+          clientX:rect.left + rect.width / 2, clientY:rect.top + rect.height * .66}));
+      });
+      await board.locator('[data-sign=refused]').waitFor();
+    }
     if (screen === 'home') await page.locator('.dashboard').waitFor();
     if (screen === 'registry') await page.getByRole('heading', { name: 'Code registry' }).waitFor();
     if (screen === 'preview') await page.locator('[data-preview="cue-preview"]').first().waitFor();
     if (screen === 'package-return' && !['empty','failing'].includes(state)) await page.getByRole('region',{name:'Package result'}).waitFor();
     if (screen === 'challenge') {
       await page.getByRole('toolbar', {name:'Part tools'}).getByRole('button',{name:'Challenge'}).click();
-      await page.getByRole('status').filter({hasText:'No agent has challenged this part.'}).waitFor();
+      await page.getByRole('region',{name:'Challenges'}).waitFor();
+    }
+    if (screen === 'record') {
+      await page.getByRole('region',{name:'Project record'}).waitFor();
+      if (state === 'failing') await page.getByText(/The project record could not be read/).waitFor();
+      else if (state !== 'empty') await page.locator('.record-row').first().waitFor();
     }
     if (screen === 'project-details') await page.getByRole('heading',{name:'Project details'}).waitFor();
     if (screen === 'pad') await page.locator('.scratch-pad').waitFor();

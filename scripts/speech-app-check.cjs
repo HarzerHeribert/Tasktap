@@ -144,6 +144,7 @@ async function withFixture(shots) {
     p.back();
     // A stand-in that is named and not there is an error, never the microphone.
     await p.ask(`(__speech.talk.source = 'clip', __speech.talk.clip = '', 1)`);
+    await p.type('');
     await p.down(), await p.up();
     const missing = await app.until('workspace', `__speech.talk.said`, 'The recording that stands in for the microphone is missing.', 5);
     await p.ask(`(__speech.talk.source = 'recording', 1)`);

@@ -25,7 +25,7 @@
 .home-project .project-attention{position:static;color:var(--asks);text-align:right}
 .home-project .project-working,.usage-agent{display:flex;align-items:center;gap:var(--sp1)}
 .home-project .project-working{justify-content:end}
-.home-need{grid-template-columns:auto minmax(0,1fr) minmax(0,2.4fr) auto}
+.home-need{grid-template-columns:auto minmax(0,1fr) minmax(0,2.4fr) 6ch}
 .home-need .need-key{display:inline-flex;align-items:center;color:var(--fg);min-height:var(--ctl-h)}
 .home-usage>div{grid-template-columns:minmax(0,1fr) minmax(8ch,.65fr) minmax(0,1.2fr) minmax(0,1fr)}
 .home-usage strong{text-align:right;font:var(--f-label);font-variant-numeric:tabular-nums;color:var(--fg)}
@@ -49,3 +49,9 @@
 .later-title{max-width:76ch;border:0;background:transparent;text-align:left;color:var(--fg);font:inherit;cursor:pointer}
 .empty-home{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp4)}
 .empty-home h1{margin:0;font:var(--f-title)}
+
+.home-need .need-key{justify-self:end}
+.home-project.missing-folder{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto}
+.dashboard .hsec:not(.needs) h3{grid-template-columns:auto minmax(0,1fr);padding-inline:var(--sp2)}
+.dashboard .hsec:not(.needs) h3>span{grid-column:1}
+.dashboard .hsec:not(.needs) h3>i{grid-column:2}

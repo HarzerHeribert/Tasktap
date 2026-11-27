@@ -112,7 +112,7 @@ async function main() {
     for await (const chunk of req) body += chunk;
     const input = JSON.parse(body);
     assert.ok(JSON.stringify(input.messages).includes('harbour tide times'));
-    const answer = { purpose: 'Show harbour tide times.', parts: [{ name: 'Clock', text: 'Show the next high tide.' }] };
+    const answer = { purpose: 'Show harbour tide times.', vision:{for_whom:'Harbour crews.',done_when:'The clock shows the next tide.',left_out:'Weather forecasts.'}, parts: [{ name: 'Clock', text: 'Show the next high tide.' }] };
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ answer }) } }] }));
   });
@@ -211,12 +211,12 @@ async function main() {
     await page.getByRole('heading', {name:'Flow', exact:true}).waitFor();
     await page.keyboard.press('Escape');
     await page.locator('[data-element="purpose"] .board-card').click();
-    await button('Change').click();
-    await page.getByLabel('Sentence', { exact: true }).fill('A plan edited in the Project tab.');
+    await button('Edit Purpose').click();
+    await page.getByRole('textbox',{name:'Purpose',exact:true}).fill('A plan edited in the Project tab.');
     fs.writeFileSync(purposeFile, originalPurpose.replace(purpose, 'A newer sentence from another editor.'));
     await button('Use this revision').waitFor();
-    assert.equal(await button('Save').count(), 0);
-    assert.equal(await page.getByLabel('Sentence', { exact: true }).inputValue(), 'A plan edited in the Project tab.');
+    assert.ok(!(await button('Save').isVisible()) || await button('Save').isDisabled());
+    assert.equal(await page.getByRole('textbox',{name:'Purpose',exact:true}).inputValue(), 'A plan edited in the Project tab.');
     await button('Use this revision').click();
     await button('Save').click();
     await page.locator('.purpose').getByText('A plan edited in the Project tab.', { exact: true }).waitFor();
@@ -245,6 +245,18 @@ async function main() {
       await page.getByText(power + ' from the page.', { exact: true }).first().waitFor();
       await page.keyboard.press('Escape');
     }
+
+    // Package 28. Follow the decision just written by this window through
+    // the real core, its file-backed record and the ordinary Project tab.
+    await button('Record').click();
+    await page.getByRole('tab', {name:'Record', exact:true}).waitFor();
+    await button('Decisions').click();
+    const taken = page.locator('.record-row').filter({hasText:'Decide from the page.'});
+    await taken.waitFor();
+    if (process.env.TASKTAP_FLAT_LOG) await require('./flat-check.cjs').checkpoint(page,'record-decisions');
+    await taken.press('Enter');
+    await page.locator('[data-element^="decided/"]').filter({hasText:'Decide from the page.'}).waitFor();
+    await page.keyboard.press('Escape');
 
     // Drag Project onto its terminal. An external file write must reach the
     // adjacent pane while the same xterm textarea still has the keyboard.
@@ -304,7 +316,7 @@ async function main() {
         await page.locator('.plan-proposal').first().waitFor({ timeout: 75000 });
         const first = core.calls.find((c) => c.name === 'plan.draft');
         assert.ok(first.args.draft.purpose && first.args.draft.parts.length);
-        assert.ok(await page.locator('.plan-proposal').count() >= 2);
+        assert.equal(await page.locator('.vision-line[data-proposal]').count(), 4);
         assert.deepEqual(fs.readdirSync(records.pick), ['README.md']);
         assert.equal(fs.existsSync(path.join(records.pick, '.tasktap/project/purpose.md')), false);
         await core.rpc('own_model.remove', {});
@@ -362,7 +374,7 @@ async function nativeWindows() {
     await press("document.querySelector('.plan-editor')", 'Save');
     assert.ok(await app.until(label, `(${proposed})?.querySelector('.proposal-sentence')?.textContent`, 'Delivery ships the reviewed result.'));
     await press(proposed, 'Take');
-    await app.ask(label, `[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '‹ Project')?.click()`);
+    await app.ask(label, `[...document.querySelectorAll('button')].find(b => b.matches('.path-up'))?.click()`);
     assert.ok(await app.until(label, `!!document.querySelector('[data-part="part/delivery"]')`, 'true'));
     assert.match(fs.readFileSync(path.join(folder, 'parts.md'), 'utf8'), /Delivery ships the reviewed result/);
     app.send('eval ' + label + ' __ws.call("host.window",{do:"close"})');

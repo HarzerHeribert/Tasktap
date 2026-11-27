@@ -79,6 +79,9 @@ impl Bench {
         let data = Folder::new("tt-plan");
         let root = data.0.join("app");
         example(&root);
+        Self::open(root, data)
+    }
+    fn open(root: PathBuf, data: Folder) -> Self {
         let core = Core::start(&data);
         let mut device = core.device();
         let id = ok::<call::ProjectAdd>(
@@ -102,6 +105,7 @@ impl Bench {
         ok::<call::PlanRead>(
             &mut self.device,
             &ReadPlan {
+                since_record: None,
                 project_id: Some(self.id),
                 since: None,
                 cursor: None,
@@ -113,6 +117,7 @@ impl Bench {
             .send(&call::PlanRead::request(
                 CallId(900),
                 &ReadPlan {
+                    since_record: None,
                     project_id: Some(self.id),
                     since: Some(rev),
                     cursor: None,
@@ -594,6 +599,7 @@ fn page_cursors_cover_the_whole_revision_and_a_new_read_replaces_the_wait() {
     let first = b.read();
     let cursor = first.next.unwrap();
     let mut next = ReadPlan {
+        since_record: None,
         project_id: Some(b.id),
         since: None,
         cursor: Some(cursor),
@@ -743,6 +749,7 @@ fn an_empty_project_creates_its_first_files_and_keeps_its_local_settings() {
     let root = data.0.join("project");
     let id = ProjectId::mint();
     let read = ReadPlan {
+        since_record: None,
         project_id: Some(id),
         since: None,
         cursor: None,
@@ -969,9 +976,20 @@ fn board_edits_share_the_plan_revision_and_pins_are_readable_without_a_proposal(
     let pin = after.board.iter().find(|i| i.key == key).unwrap();
     assert_eq!(pin.part.as_deref(), Some("part/core"));
     assert_eq!(pin.pin.as_ref().unwrap().agent.as_deref(), Some("external"));
+    for args in [vec!["read"], vec!["read", "--at", key]] {
+        let words = stdout(cli(&b.root, &args));
+        assert!(
+            words.contains(key)
+                && words.contains("Keep the label")
+                && words.contains("From external")
+        );
+    }
     let words = stdout(cli(&b.root, &["read", "--at", "part/core"]));
     assert!(words.contains("Keep the label") && words.contains("board/pins/"));
     let mut edit = EditBoard {
+        action: None,
+        restore_order: None,
+        plan: None,
         project_id: b.id,
         if_rev: before.rev,
         put: vec![],
@@ -1016,6 +1034,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
         y: 318,
         part: Some("part/core".into()),
         pin: Some(BoardPin {
+            placed_by_person: None,
             agent: None,
             says: "The connection".into(),
             body: PinBody::Drawing {
@@ -1039,6 +1058,9 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
     ok::<call::BoardEdit>(
         &mut b.device,
         &EditBoard {
+            action: None,
+            restore_order: None,
+            plan: None,
             project_id: b.id,
             if_rev: rev,
             put: vec![sketch.clone()],
@@ -1093,6 +1115,9 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
     ok::<call::BoardEdit>(
         &mut b.device,
         &EditBoard {
+            action: None,
+            restore_order: None,
+            plan: None,
             project_id: b.id,
             if_rev: after.rev,
             put: vec![card],
@@ -1195,4 +1220,294 @@ fn connections_survive_reopen_and_scoped_reads_include_attached_ends() {
         .status
         .success()
     );
+}
+
+#[test]
+fn an_agent_drafts_three_vision_lines_beside_an_existing_purpose() {
+    let mut b = Bench::new();
+    for (slug, sentence) in [
+        ("for-whom", "The harbour crew."),
+        ("done-when", "The next tide is visible."),
+        ("left-out", "Weather forecasts."),
+    ] {
+        stdout(cli(
+            &b.root,
+            &["propose", "vision", slug, "--says", sentence],
+        ));
+    }
+    stdout(cli(
+        &b.root,
+        &[
+            "propose",
+            "part",
+            "Navigation light",
+            "--says",
+            "Find the beacon.",
+        ],
+    ));
+    let pending = b.read();
+    ok::<call::PlanTakeDraft>(
+        &mut b.device,
+        &TakeDraft {
+            project_id: b.id,
+            if_rev: pending.rev,
+            vision_only: Some(true),
+        },
+    );
+    let page = b.read();
+    assert!(page.proposals.iter().any(|p| matches!(&p.edit,
+        PlanEdit::Write { element, .. } if element.name == "Navigation light")));
+    let read = stdout(cli(&b.root, &["read"]));
+    for line in [
+        "The harbour crew.",
+        "The next tide is visible.",
+        "Weather forecasts.",
+    ] {
+        assert!(read.contains(line));
+    }
+    let mut element = item(&page, "purpose").element.clone();
+    element.text = "Track the next tide.".into();
+    ok::<call::PlanChange>(
+        &mut b.device,
+        &EditPlan {
+            project_id: Some(b.id),
+            if_rev: Some(page.rev),
+            edit: PlanEdit::Write {
+                element,
+                after: None,
+            },
+        },
+    );
+    let count = |b: &mut Bench| {
+        ok::<call::PlanStages>(
+            &mut b.device,
+            &ReadStages {
+                project_id: Some(b.id),
+                after: None,
+            },
+        )
+        .vision_lines_taken
+    };
+    assert_eq!(count(&mut b), 4);
+    let file = b.root.join(".tasktap/project/vision.md");
+    fs::write(
+        &file,
+        fs::read_to_string(&file)
+            .unwrap()
+            .replace("Weather forecasts.", "Fishing forecasts."),
+    )
+    .unwrap();
+    assert_eq!(count(&mut b), 3);
+}
+
+#[test]
+fn record_keeps_proposals_decisions_replacements_and_observed_edits_once() {
+    let mut b = Bench::new();
+    let record = |root: &Path, decisions| -> Vec<ProjectRecord> {
+        let words = if decisions {
+            vec!["record", "decisions"]
+        } else {
+            vec!["record"]
+        };
+        stdout(cli(root, &words))
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    };
+    let rev = b.read().rev;
+    assert!(record(&b.root, false).is_empty());
+    assert!(!b.root.join(".tasktap/project/record").exists());
+    stdout(cli(
+        &b.root,
+        &["note", "--at", "Core", "Keep the timer running."],
+    ));
+    let proposal = b.read().proposals.into_iter().find(|p| matches!(&p.edit, PlanEdit::Write {element,..} if element.text=="Keep the timer running.")).unwrap();
+    let PlanEdit::Write { element, .. } = proposal.edit else {
+        unreachable!()
+    };
+    let key = element.key;
+    let first = record(&b.root, false);
+    assert_eq!(first.len(), 1);
+    assert_eq!(
+        (&*first[0].who, &*first[0].action, first[0].proposal),
+        ("external", "proposed", Some(proposal.id))
+    );
+    assert!(record(&b.root, true).is_empty());
+    let mut args = ReviewProposal {
+        project_id: b.id,
+        proposal: proposal.id,
+        if_rev: rev,
+        view: None,
+        board_pin: None,
+    };
+    assert_eq!(
+        b.device
+            .call::<call::PlanTake>(&args)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    assert_eq!(record(&b.root, false), first);
+    args.if_rev = b.read().rev;
+    ok::<call::PlanTake>(&mut b.device, &args);
+    stdout(cli(
+        &b.root,
+        &["propose", "change", &key, "--says", "Pause the timer."],
+    ));
+    let page = b.read();
+    args.proposal = page
+        .proposals
+        .iter()
+        .find(|p| matches!(&p.edit,PlanEdit::Write{element,..} if element.key==key))
+        .unwrap()
+        .id;
+    args.if_rev = page.rev;
+    ok::<call::PlanTake>(&mut b.device, &args);
+    let page = b.read();
+    let decisions = record(&b.root, true);
+    assert_eq!(decisions.len(), 2);
+    assert_eq!(
+        decisions[0].replaces.as_deref(),
+        Some("Keep the timer running.")
+    );
+    assert_eq!(
+        (
+            &*decisions[0].thing,
+            &*decisions[0].place,
+            &*decisions[0].who
+        ),
+        ("Pause the timer.", key.as_str(), "you")
+    );
+    let mut read = ReadRecord {
+        project_id: Some(b.id),
+        before: None,
+        decisions: true,
+    };
+    assert_eq!(
+        ok::<call::PlanRecord>(&mut b.device, &read).lines,
+        decisions
+    );
+    read.before = Some(decisions[0].id.clone());
+    assert_eq!(
+        ok::<call::PlanRecord>(&mut b.device, &read).lines,
+        &decisions[1..]
+    );
+    assert!(page.record_version.is_some());
+    b.wait(page.rev);
+    let file = b.root.join(".tasktap/project/decided.md");
+    fs::write(
+        &file,
+        fs::read_to_string(&file)
+            .unwrap()
+            .replace("Pause the timer.", "Keep counting."),
+    )
+    .unwrap();
+    b.updated();
+    let all = record(&b.root, false);
+    assert_eq!(
+        all.len(),
+        5,
+        "Each successful action wrote one entry: {all:#?}"
+    );
+    assert_eq!(
+        (&*all[0].who, all[0].replaces.as_deref()),
+        ("outside", Some("Pause the timer."))
+    );
+    let pin = stdout(cli(
+        &b.root,
+        &[
+            "pin",
+            "Keep counting",
+            "--at",
+            "Core",
+            "--says",
+            "Read the clock",
+        ],
+    ));
+    let page = b.read();
+    let all = record(&b.root, false);
+    assert_eq!(all.len(), 6);
+    assert_eq!((&*all[0].tool, &*all[0].place), ("Note", pin.trim()));
+    ok::<call::BoardEdit>(
+        &mut b.device,
+        &EditBoard {
+            action: None,
+            plan: None,
+            restore_order: None,
+            project_id: b.id,
+            if_rev: page.rev,
+            put: vec![],
+            remove: vec![pin.trim().into()],
+        },
+    );
+    b.read();
+    let all = record(&b.root, false);
+    assert_eq!(all.len(), 7);
+    assert_eq!((&*all[0].who, &*all[0].action), ("you", "removed"));
+}
+
+#[test]
+fn two_cores_observing_one_external_edit_keep_one_record_line() {
+    let mut first = Bench::new();
+    let mut second = Bench::open(first.root.clone(), Folder::new("tt-second"));
+    let prior = first.read().rev;
+    assert_eq!(second.read().rev, prior);
+    first.wait(prior);
+    second.wait(prior);
+    let file = first.root.join(".tasktap/project/purpose.md");
+    let old = fs::read_to_string(&file).unwrap();
+    fs::write(file, format!("{old}\nKeep the newest tide.\n")).unwrap();
+    assert_eq!(first.updated().rev, second.updated().rev);
+    let saved = stdout(cli(&first.root, &["record"]));
+    let rows: Vec<ProjectRecord> = saved
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 1, "{saved}");
+    assert_eq!((&*rows[0].who, &*rows[0].place), ("outside", "purpose"));
+}
+
+#[test]
+fn a_board_transfer_with_an_invalid_pin_leaves_its_part_and_files_alone() {
+    let mut b = Bench::new();
+    let before = b.read();
+    let mut copy = before
+        .items
+        .iter()
+        .find(|i| i.element.key == "part/core")
+        .unwrap()
+        .element
+        .clone();
+    copy.key = "part/core-copy".into();
+    let directory = b.root.join(".tasktap/project");
+    let original = fs::read(directory.join("parts.md")).unwrap();
+    let args = EditBoard {
+        action: None,
+        restore_order: None,
+        project_id: b.id,
+        if_rev: before.rev,
+        plan: Some(vec![PlanEdit::Write {
+            element: copy,
+            after: None,
+        }]),
+        put: vec![BoardItem {
+            key: "pin/quote".into(),
+            x: 20,
+            y: 30,
+            part: Some("part/missing".into()),
+            pin: Some(BoardPin {
+                placed_by_person: None,
+                says: "Keep the words.".into(),
+                agent: Some("codex".into()),
+                body: PinBody::Note {
+                    words: "Keep the words.".into(),
+                },
+            }),
+        }],
+        remove: vec![],
+    };
+    assert!(b.device.call::<call::BoardEdit>(&args).unwrap().is_err());
+    assert_eq!(fs::read(directory.join("parts.md")).unwrap(), original);
+    assert_eq!(b.read().board, before.board);
 }

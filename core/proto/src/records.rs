@@ -804,6 +804,7 @@ pub enum PrefValue {
     /// of it starts with at each weight. A weight that is not here, or has
     /// both empty, starts the agent as it starts on its own.
     AgentWeights(Vec<AgentWeight>),
+    AgentRoles(crate::AgentRoles),
     /// The person put Setup away on Home (design/ui-directions/NOTES.md §13):
     /// its one-time offers stay in Settings, and Home shows it no more.
     /// False: Home shows it while one of its steps is not done.
@@ -1251,7 +1252,7 @@ words! {
         TerminalFont, TerminalSize, TerminalLineHeight, SpeechBy, SpeechLanguages, Keys,
         ReturnSends, CaptureKey, TalkKey, KeepDays, TerminalBoldBright, TerminalContrast, TextSize,
         AgentOptions, OwnAgents, SetupHidden, UpdateChecks, QuestionKey, YesKey, NoKey,
-        AgentCommands, Chatgpt, OwnModel, AgentWeights, ShowTarget, ModelChoices
+        AgentCommands, Chatgpt, OwnModel, AgentWeights, ShowTarget, ModelChoices, AgentRoles
     }
 }
 
@@ -1290,7 +1291,7 @@ pub const PREVIEWS: u32 = 4;
 
 impl PrefKey {
     /// The value of a preference while none is stored: deleting it restores this.
-    pub const fn default(self) -> PrefValue {
+    pub fn default(self) -> PrefValue {
         match self {
             PrefKey::Hold => PrefValue::Hold(DEFAULT_HOLD),
             PrefKey::Agent => PrefValue::Agent(None),
@@ -1321,6 +1322,7 @@ impl PrefKey {
             PrefKey::YesKey => PrefValue::YesKey(None),
             PrefKey::NoKey => PrefValue::NoKey(None),
             PrefKey::AgentCommands => PrefValue::AgentCommands(Vec::new()),
+            PrefKey::AgentRoles => PrefValue::AgentRoles(Default::default()),
             PrefKey::AgentWeights => PrefValue::AgentWeights(Vec::new()),
             PrefKey::Chatgpt => PrefValue::Chatgpt(None),
             PrefKey::ModelChoices => PrefValue::ModelChoices(None),
@@ -1362,6 +1364,7 @@ impl PrefValue {
             PrefValue::YesKey(_) => PrefKey::YesKey,
             PrefValue::NoKey(_) => PrefKey::NoKey,
             PrefValue::AgentCommands(_) => PrefKey::AgentCommands,
+            PrefValue::AgentRoles(_) => PrefKey::AgentRoles,
             PrefValue::AgentWeights(_) => PrefKey::AgentWeights,
             PrefValue::Chatgpt(_) => PrefKey::Chatgpt,
             PrefValue::ModelChoices(_) => PrefKey::ModelChoices,

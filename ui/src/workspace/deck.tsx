@@ -1,3 +1,4 @@
+import { dragWords } from './board-drag.ts';
 import { Pointer } from './pointer.tsx';
 import { localChoice } from '../model-options.ts';
 import { uuid7 } from '../client.ts';
@@ -231,7 +232,7 @@ export function ResultStrip({ t }: { t: Thought & { workdir: NonNullable<Thought
       e.preventDefault();
     }}>
       <p class="meta"><b>Result</b><time>{when(t.updated)}</time><span class="end"><Status t={t} /></span></p>
-      {unheard(t) ? <p class="qp">{endedSays(t)}</p> : r?.summary && <p class="qp">{plain(r.summary)}</p>}
+      {unheard(t) ? <p class="qp">{endedSays(t)}</p> : r?.summary && <p class="qp" draggable onDragStart={event => dragWords(event, r.summary, t.agent)}>{plain(r.summary)}</p>}
       <Told t={t} />
       {!busy && (
         <div class="qa">
@@ -256,7 +257,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   const proposed = reader?.page?.proposals.find(p => p.edit.kind === 'write' && p.edit.element.key === reader.review);
   const proposedName = proposed?.edit.kind === 'write' && proposed.edit.element.body.kind === 'part' ? proposed.edit.element.name : undefined;
   const partName = partKey ? reader?.page?.items.find(i => i.element.key === partKey)?.element.name : item?.body.kind === 'part' ? item.name : proposedName;
-  const name = partName ?? shows?.title ?? label(id);
+  const name = reader?.review === 'record' ? 'Record' : partName ?? shows?.title ?? label(id);
   return (
     <div class={`tabw${active ? ' on' : ''}${plan ? ' plan-tab' : c.s === 'shell' && !shows ? ' shl' : ''}`}>
       <button type="button" role="tab" class="tab" aria-label={plan ? name : undefined} data-id={id} aria-selected={active} tabIndex={active ? 0 : -1}

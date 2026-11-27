@@ -208,12 +208,12 @@ async function main() {
       .getByRole('group', { name: 'Part for Challenge' })
       .getByRole('button', { name: 'Tea picker' })
       .click();
-    await page.getByText('No agent has challenged this part.', { exact: true }).waitFor();
+    await page.getByRole('button',{name:'Challenge part',exact:true}).waitFor();
     assert.deepEqual(
       await page
         .locator('.part-tool-heading [data-drawing]')
         .evaluateAll((ns) => ns.map((n) => n.dataset.drawing)),
-      ['challenge', 'flow', 'states', 'look', 'decision', 'package', 'note'],
+      ['challenge'],
     );
     assert.equal(await page.locator('.plan-views').count(), 0);
     assert.deepEqual((await page.evaluate(inspect)).nested, []);
@@ -337,7 +337,7 @@ async function main() {
       .getByText('Empty shelf', { exact: true })
       .waitFor();
     await partTray.locator('[data-tool=challenge]').click();
-    await fresh.getByText('No agent has challenged this part.', { exact: true }).waitFor();
+    await fresh.getByRole('button',{name:'Challenge part',exact:true}).waitFor();
     await fresh.context().close();
     console.log(
       'Eleven click and shortcut pairs, eleven single plays, still motion, board writes, part sections, new part and step, challenge targeting and six CLI arrivals passed.',

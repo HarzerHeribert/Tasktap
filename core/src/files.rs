@@ -84,7 +84,7 @@ fn outside(why: Outside, asked: &Path) -> Error {
 }
 
 /// Changes whenever the file does: when it was last written, and its size.
-fn stamp(meta: &Metadata) -> String {
+pub(crate) fn stamp(meta: &Metadata) -> String {
     let written = meta.modified().ok();
     let written = written.and_then(|at| at.duration_since(UNIX_EPOCH).ok());
     format!("{:x}-{:x}", written.map_or(0, |d| d.as_nanos()), meta.len())

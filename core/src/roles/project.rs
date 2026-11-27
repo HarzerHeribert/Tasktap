@@ -14,10 +14,15 @@ use tasktap_proto::{
 };
 
 pub const HELP: &str = "Usage:
-  tasktap project read [--at <part>]
+  tasktap project read [--at <part or pin>]
+  tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>
+  tasktap project challenge finish
+  tasktap project challenge finding <holds|fails> --says <observation>
+  tasktap project record [decisions]
   tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
   tasktap project pin <file or words> --at <part or pin> --says <sentence>
   tasktap project propose purpose --says <sentence>
+  tasktap project propose vision <for-whom|done-when|left-out> --says <sentence>
   tasktap project propose part <name> [--says <sentence>]
   tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
   tasktap project note --at <element> <sentence>
@@ -39,6 +44,7 @@ A step needs a part or a preceding step. An element can be named by its heading 
 pub enum Command {
     Read,
     ReadAt(String),
+    Record(bool),
     Join {
         from: String,
         to: String,
@@ -55,6 +61,7 @@ pub enum Command {
         at: String,
     },
     Point(proto::ProjectPointer),
+    Challenge(proto::ChallengeReport),
     Unmapped,
     Map {
         path: String,
@@ -70,6 +77,11 @@ pub enum Command {
         text: String,
     },
     ProposePurpose(String),
+    ProposeVision {
+        slug: String,
+        name: String,
+        says: String,
+    },
     ProposePart {
         name: String,
         says: Option<String>,
@@ -98,6 +110,29 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
     let words = std::mem::take(&mut flags.words);
     let words: Vec<_> = words.iter().map(String::as_str).collect();
     let command = match words.as_slice() {
+        ["challenge", "finish"] => Command::Challenge(proto::ChallengeReport::Finish),
+        ["challenge", "finding", verdict @ ("holds" | "fails")] => {
+            Command::Challenge(proto::ChallengeReport::Finding {
+                holds: *verdict == "holds",
+                words: flags.take("--says").ok_or_else(|| {
+                    Fail(USAGE, "A trial finding needs --says <observation>.".into())
+                })?,
+            })
+        }
+        ["challenge", kind] => Command::Challenge(proto::ChallengeReport::Raise {
+            kind: serde_json::from_value(serde_json::json!(kind)).map_err(|_| {
+                Fail(
+                    USAGE,
+                    "Use gap, contradiction, assumption or unclear.".into(),
+                )
+            })?,
+            at: flags
+                .take("--at")
+                .ok_or_else(|| Fail(USAGE, "A challenge needs --at <element>.".into()))?,
+            words: flags
+                .take("--says")
+                .ok_or_else(|| Fail(USAGE, "A challenge needs --says <sentence>.".into()))?,
+        }),
         ["wait", file] => Command::Wait {
             file: (*file).into(),
             at: flags
@@ -130,6 +165,8 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 .ok_or_else(|| Fail(USAGE, "A note needs --at <element>.".into()))?,
             text: (*sentence).into(),
         },
+        ["record"] => Command::Record(false),
+        ["record", "decisions"] => Command::Record(true),
         ["read"] => flags.take("--at").map_or(Command::Read, Command::ReadAt),
         ["join", from, to, extra @ ..] => {
             let usage = || {
@@ -173,6 +210,21 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 .take("--says")
                 .ok_or_else(|| Fail(USAGE, "A purpose needs --says <sentence>.".into()))?,
         ),
+        ["propose", "vision", slug] => {
+            let name = match *slug {
+                "for-whom" => "For whom",
+                "done-when" => "Done when",
+                "left-out" => "Left out",
+                _ => return Err(Fail(USAGE, "Use for-whom, done-when or left-out.".into())),
+            };
+            Command::ProposeVision {
+                slug: (*slug).into(),
+                name: name.into(),
+                says: flags
+                    .take("--says")
+                    .ok_or_else(|| Fail(USAGE, "A vision line needs --says <sentence>.".into()))?,
+            }
+        }
         ["propose", "part", name] => Command::ProposePart {
             name: (*name).into(),
             says: flags.take("--says"),
@@ -238,14 +290,44 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     exit(parse(args).and_then(execute))
 }
 
+// The shell can receive either the installed command or the absolute sidecar path
+// from the start brief. The authenticated hook still resolves the receipt in its project.
+fn ran_project_command(input: &serde_json::Value, command: &str) -> bool {
+    match input {
+        serde_json::Value::String(s) => {
+            s.match_indices(&format!(" project {command} "))
+                .any(|(i, _)| {
+                    let prefix = s[..i].trim_end_matches(['\\', '\'', '"']);
+                    let executable = prefix
+                        .rsplit(['/', '\\', ' ', '\'', '"'])
+                        .next()
+                        .unwrap_or_default();
+                    matches!(
+                        executable,
+                        "tasktap"
+                            | "tasktap.exe"
+                            | "tasktap-aarch64-apple-darwin"
+                            | "tasktap-x86_64-apple-darwin"
+                            | "tasktap-x86_64-pc-windows-msvc.exe"
+                    )
+                })
+        }
+        serde_json::Value::Object(map) => map
+            .values()
+            .any(|value| ran_project_command(value, command)),
+        serde_json::Value::Array(items) => items
+            .iter()
+            .any(|value| ran_project_command(value, command)),
+        _ => false,
+    }
+}
+
 /// A Codex tool can return plain terminal output or a JSON-wrapped text block.
 pub(super) fn posted_picture(payload: &[u8]) -> Option<proto::ProposalId> {
     let event: serde_json::Value = serde_json::from_slice(payload).ok()?;
     if event["hook_event_name"] != "PostToolUse"
         || !event["agent_id"].is_null()
-        || !event["tool_input"]
-            .to_string()
-            .contains("tasktap project show ")
+        || !ran_project_command(&event["tool_input"], "show")
     {
         return None;
     }
@@ -284,9 +366,7 @@ pub(super) fn posted_pointer(payload: &[u8]) -> Option<proto::ProjectPointer> {
     let event: Value = serde_json::from_slice(payload).ok()?;
     if event["hook_event_name"] != "PostToolUse"
         || !event["agent_id"].is_null()
-        || !event["tool_input"]
-            .to_string()
-            .contains("tasktap project point ")
+        || !ran_project_command(&event["tool_input"], "point")
     {
         return None;
     }
@@ -331,6 +411,15 @@ fn outside(cwd: &Path) -> Result<PathBuf, Fail> {
 }
 
 fn execute(command: Command) -> Result<(), Fail> {
+    if matches!(command, Command::Read | Command::ReadAt(_))
+        && let Some(path) = std::env::var_os("TASKTAP_CHALLENGE_READING")
+    {
+        print!(
+            "{}",
+            std::fs::read_to_string(path).map_err(|e| failure(plan::read_error(e)))?
+        );
+        return Ok(());
+    }
     let in_terminal =
         std::env::var_os(super::SOCKET).is_some() || std::env::var_os(super::TOKEN).is_some();
     let bound = in_terminal.then(|| Bound::new(super::UNREACHABLE.into()));
@@ -339,6 +428,15 @@ fn execute(command: Command) -> Result<(), Fail> {
     } else {
         None
     };
+    if let Command::Challenge(report) = command {
+        let c = client.as_mut().ok_or_else(|| {
+            Fail(
+                OUTSIDE,
+                "Start the challenge with the Challenge tool in Tasktap.".into(),
+            )
+        })?;
+        return rpc::<call::ChallengeReport>(c, &report).map(drop);
+    }
     if let Command::Point(pointer) = command {
         if let Some(client) = &mut client {
             return rpc::<call::ProjectPoint>(client, &pointer).map(drop);
@@ -412,7 +510,7 @@ fn execute(command: Command) -> Result<(), Fail> {
                     },
                 )?;
             } else {
-                crate::registry::assign(&root, &root, code, &at).map_err(failure)?;
+                crate::registry::assign(&root, &root, code, &at, "external").map_err(failure)?;
             }
             println!("Mapped code to {at}.");
         }
@@ -441,19 +539,47 @@ fn execute(command: Command) -> Result<(), Fail> {
             };
             println!("Proposed {at} ({}).", id.uuid());
         }
+        Command::Record(decisions) => {
+            let mut args = proto::ReadRecord {
+                project_id: None,
+                before: None,
+                decisions,
+            };
+            loop {
+                let page = match &mut client {
+                    Some(c) => rpc::<call::PlanRecord>(c, &args)?,
+                    None => plan::locked(&root, |p| p.record_page(&args)).map_err(failure)?,
+                };
+                for row in page.lines {
+                    println!("{}", serde_json::to_string(&row).unwrap());
+                }
+                args.before = page.next;
+                if args.before.is_none() {
+                    break;
+                }
+            }
+        }
         Command::Read | Command::ReadAt(_) => {
             let runs = match &mut client {
                 Some(c) => rpc::<call::PackageActivity>(c, &None)?.runs,
                 None => Vec::new(),
             };
-            let facts = plan::stages::facts(&plan.items(), &runs);
+            let facts = plan.stage_facts(&runs);
             if let Command::ReadAt(at) = command {
                 let key = plan.board_place(&at).map_err(failure)?.key.clone();
                 let pins = plan.pins_text(&at).map_err(failure)?;
                 print!("{}", plan::stages::words(&facts, Some(&key)));
-                println!("{pins}");
+                println!("{pins}\n{}", plan.challenge_words(Some(&key)));
             } else {
-                print!("{}\n{}", plan.markdown(), plan::stages::words(&facts, None));
+                print!(
+                    "{}\n{}\n{}",
+                    plan.markdown(),
+                    plan::stages::words(&facts, None),
+                    plan.challenge_words(None)
+                );
+                for line in plan.board_notes() {
+                    println!("{line}");
+                }
             }
         }
         Command::Join {
@@ -540,8 +666,9 @@ fn execute(command: Command) -> Result<(), Fail> {
                     }
                 }
                 None => {
-                    let key = plan::locked(&root, |p| plan::pin(&p, at, question, answers))
-                        .map_err(failure)?;
+                    let key =
+                        plan::locked(&root, |p| plan::pin(&p, at, question, answers, "external"))
+                            .map_err(failure)?;
                     plan::wait_for_pin(&root, &key).map_err(|e| {
                         if e.code == proto::Code::Gone {
                             Fail(WITHDRAWN, e.message)
@@ -571,6 +698,13 @@ fn execute(command: Command) -> Result<(), Fail> {
                     ElementBody::Purpose,
                     None,
                     String::new(),
+                ),
+                Command::ProposeVision { slug, name, says } => (
+                    name,
+                    Some(says),
+                    ElementBody::Vision,
+                    None,
+                    format!("vision/{slug}"),
                 ),
                 Command::ProposePart { name, says } => {
                     (name, says, ElementBody::Part, None, "part".into())
@@ -625,6 +759,8 @@ fn execute(command: Command) -> Result<(), Fail> {
                 .to_owned();
             let key = if body == ElementBody::Purpose {
                 "purpose".into()
+            } else if body == ElementBody::Vision {
+                prefix
             } else {
                 plan::new_key(&prefix, &name, &elements, &plan.proposals)
             };
@@ -710,5 +846,15 @@ mod tests {
                 answers: vec!["Me".into(), "An agent".into()],
             }
         );
+    }
+    #[test]
+    fn codex_receipts_recognize_a_quoted_checkout_executable() {
+        let input = serde_json::json!({"cmd": r#""/tmp/Tea card/tasktap-aarch64-apple-darwin" project show draw.svg"#});
+        assert!(super::ran_project_command(&input, "show"));
+        assert!(!super::ran_project_command(&input, "point"));
+        assert!(!super::ran_project_command(
+            &serde_json::json!("another-tasktap project show draw.svg"),
+            "show"
+        ));
     }
 }

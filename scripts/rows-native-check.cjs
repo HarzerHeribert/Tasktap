@@ -107,12 +107,13 @@ async function check() {
     );
     await wait("!!document.querySelector('.part-heading .part-stage')");
     await ask("document.querySelector('[data-tool=challenge]').click()");
-    await wait("document.querySelector('.part-section [role=status]')?.textContent === 'No agent has challenged this part.'");
+    await wait("[...document.querySelectorAll('.challenge-section button')].some(b => b.textContent === 'Challenge part')");
     assert.equal(await ask("!!document.querySelector('.project-composer #dest-chip')"), false);
     await wait("!!document.querySelector('.cap>.cap-agent+.task-field,.cap>.cap-agent+textarea')");
     await ask("document.querySelector('.cap>.cap-agent').click()");
     await wait("!!document.querySelector('.agent-options [aria-selected=true] kbd')");
     await ask("document.querySelector('.agent-options [aria-selected=true]').click()");
+    await ask("document.querySelector('.path-up').click()");
     await ask("document.querySelector('.part-package').click()");
     await wait('!!document.querySelector(\'[aria-label="Edit Outcome"]\')');
     await ask('document.querySelector(\'[aria-label="Edit Outcome"]\').click()');

@@ -287,7 +287,18 @@ impl Git {
             .map_err(|_| NO_COMMITS.to_owned())?;
         // The person's own uncommitted work stays in the project folder; the
         // run starts from what is committed, and its record says so.
-        let status = ["status", "--porcelain", "-z", "--untracked-files=normal"];
+        // “Package 28. Record”. Starting a run writes its receipt in the main
+        // folder. That receipt alone never means the person left work behind.
+        let status = [
+            "--no-literal-pathspecs", // This fixed exclusion is a Git pathspec.
+            "status",
+            "--porcelain",
+            "-z",
+            "--untracked-files=all",
+            "--",
+            ".",
+            ":(exclude).tasktap/project/record",
+        ];
         let left_out = !self.ok(repo, &status, LOOK)?.is_empty();
         // Made only where no branch of that name is, nor a symbolic ref
         // that names another: one of the person's is never taken over, nor
@@ -1323,7 +1334,7 @@ fn inside<'a>(record: &'a Path, dir: &'a Path) -> [(&'static str, &'a OsStr); 2]
 }
 
 /// Git's record of the worktree at `path`: the folder its `.git` file names.
-fn record(path: &Path) -> Option<PathBuf> {
+pub(crate) fn record(path: &Path) -> Option<PathBuf> {
     let link = std::fs::read_to_string(path.join(".git")).ok()?;
     let dir = link.strip_prefix("gitdir:")?.trim();
     std::fs::canonicalize(folder(path).join(dir)).ok()

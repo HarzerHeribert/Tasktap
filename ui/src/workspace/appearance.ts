@@ -35,7 +35,7 @@ export function look(): Look {
   const font = pref('terminal_font').trim(), height = pref('terminal_line_height');
   const blocks = height > 100 ? `"Blocks ${Math.min(130, Math.round(height / 10) * 10)}", ` : '';
   const family = blocks + (font ? `${JSON.stringify(font)}, "Symbols Nerd Font Mono", ${DEFAULT_FONT}` : DEFAULT_FONT);
-  return { fontFamily: family, fontSize: pref('terminal_size'), lineHeight: height / 100, cursorStyle: 'bar', cursorBlink: false, boldBright: pref('terminal_bold_bright'), contrast: pref('terminal_contrast'), padding: '12px 14px', theme: { ...DEFAULT } };
+  return { fontFamily: family, fontSize: pref('terminal_size'), lineHeight: height / 100, cursorStyle: 'bar', cursorBlink: false, boldBright: pref('terminal_bold_bright'), contrast: pref('terminal_contrast'), padding: 'var(--sp3) var(--sp4)', theme: { ...DEFAULT } };
 }
 
 /** Puts a look on the terminals' surroundings: their background, text colour and padding. */

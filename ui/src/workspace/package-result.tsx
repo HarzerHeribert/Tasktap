@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 // “Packages, send-off and results”: the picture belongs to this build even
 // after the live plan changes. Read the snapshot through the core's file stream.
 import { useEffect, useState } from 'preact/hooks';
@@ -54,7 +55,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
     ask(null);
     if (thought) await settle(thought, keep);
   };
-  if (!result) return error ? <p role="alert">{error}</p> : null;
+  if (!result) return error ? <Failed>{error}</Failed> : null;
   const fields = (['built', 'learned', 'turned', 'waits'] as const).filter(field => result[field].length);
   return (
     <section aria-label="Package result">
@@ -117,7 +118,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
       )}
       {!fields.length && <button class="btn" aria-expanded={details} onClick={()=>expand(!details)}>Result details</button>}
       {details && !result.agreed && thought?.workdir && <button class="btn" onClick={()=>open({kind:'review',thought:run.thought})}>Review the build changes</button>}
-      {state?.step === 'said' && <p role="alert">{state.why}</p>}
+      {state?.step === 'said' && <Failed>{state.why}</Failed>}
       {confirm ? (
         <div class="plan-actions">
           <span>

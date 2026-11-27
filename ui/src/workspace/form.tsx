@@ -1,3 +1,4 @@
+import { Refused } from '../signs/index.tsx';
 // The parts of a form, wherever one is: Settings, and the sheets that ask before something leaves this Mac. One row
 // for every setting: its question at the left, the answer at the right (a value to read, a control to change it). What
 // the choice means (what is sent, what is stored, what costs power) is its hint, which Settings says in the foot of its
@@ -97,13 +98,13 @@ export function Recorder({ name, value, own, usual, set }: { name: string; value
   };
   return (
     <>
-      <button type="button" class="rec" aria-pressed={listens} aria-label={`${name}: ${value ? keyName(value) : 'no key'}. ${listens ? 'Press the keys, or Escape to leave it' : 'Press to change it'}`}
+      <button type="button" class="rec" data-refused={!!said} aria-pressed={listens} aria-label={`${name}: ${value ? keyName(value) : 'no key'}. ${listens ? 'Press the keys, or Escape to leave it' : 'Press to change it'}`}
         onClick={(e) => (listens ? listen(false) : (taking(e), listen(true)))} onKeyDown={keys} onKeyUp={keys} onBlur={() => listens && listen(false)}>
         {listens ? <>{held && <Key k={held} cap />}<span>{held ? 'and a key' : 'Press the keys'}</span><Key k="esc" /></>
           : value ? <><Key k={keyName(value)} cap /><span>Change</span></> : <span>Record a key</span>}
       </button>
       {own && !listens && <button type="button" class="btn" onClick={() => tries(null)}>{usual ? `Use ${keyName(usual)}` : 'Use the default'}</button>}
-      {said && <p class="hint err" role="alert">{said}</p>}
+      {said && <Refused class="hint err">{said}</Refused>}
     </>
   );
 }

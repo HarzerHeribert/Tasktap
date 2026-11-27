@@ -239,7 +239,7 @@ function Blocks({ blocks, to }: { blocks: Block[]; to: (target: string, e: Mouse
     return (
       <ul>
         {b.items.map((it) => (
-          <li style={{ marginLeft: `${it.depth * 18}px` }}>
+          <li style={{ marginLeft: `calc(${it.depth} * var(--sp4))` }}>
             <span class="md-m">{it.done !== undefined ? (it.done ? '☑' : '☐') : b.t === 'ol' && !it.depth ? `${++n}.` : '•'}</span>
             <span><Words s={it.s} to={to} /></span>
           </li>

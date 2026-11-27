@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 // The notch page: the glance when collapsed, capture, a question or a result when open. It holds only what is on
 // screen; every record comes from the core, and the host places the panel.
 import '../tokens.css';
@@ -220,7 +221,7 @@ function App() {
       </button>
       <section id="sheet" class={`sheet${ui.retracting ? ' retracting' : ''}`} aria-label={answering ? 'Question' : 'Tasktap'} hidden={!shown} inert={!open}>
         {shown && (answering ? <Answer questions={questions} /> : <Home />)}
-        {page.error && <p class="error" role="alert">{page.error}</p>}
+        {page.error && <Failed class="error">{page.error}</Failed>}
       </section>
     </div>
   );

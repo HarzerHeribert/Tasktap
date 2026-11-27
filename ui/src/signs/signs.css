@@ -1,0 +1,27 @@
+/* “Signs”. Each resting style carries the meaning without its animation. */
+[data-sign=working]{transform-box:fill-box;transform-origin:center}
+[data-sign=loading]{display:block;position:relative;overflow:hidden;border-radius:var(--r1);background:var(--line2)}
+.plan-skeleton[data-sign=loading]{width:65%;height:var(--sp2)}
+.loading-spinner[data-sign=loading]{display:inline-block;width:14px;height:14px;flex:none;border-radius:var(--r-round);background:transparent;border:2px solid var(--line2);border-top-color:var(--fg2)}
+[data-sign=arrived],[data-sign=needs-you]{display:inline-block;width:7px;height:7px;flex:none;border-radius:var(--r-round);background:var(--fg2)}
+[data-sign=arrived]{position:relative;vertical-align:middle}
+[data-sign=arrived]::after{content:"";position:absolute;inset:-4px;border-radius:inherit;background:var(--fg);opacity:0;pointer-events:none}
+[data-sign=needs-you]{background:var(--asks)}
+[data-sign=failed]::before{content:"";display:inline-block;vertical-align:middle;width:7px;height:7px;margin-inline-end:var(--sp2);border-radius:var(--r-round);background:var(--fail)}
+[data-sign=refused]{color:var(--fail)}
+[data-sign=done]{display:inline-flex;align-items:center;gap:var(--sp1)}
+[data-sign=done] svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+@keyframes working{0%,100%{opacity:.55;transform:scale(.94)}50%{opacity:1;transform:scale(1)}}
+@keyframes loading{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes loading-spin{to{transform:rotate(360deg)}}
+@keyframes arrived{from{opacity:.65}to{opacity:0}}
+@keyframes refused{20%,60%{transform:translateX(-3px)}40%,80%{transform:translateX(3px)}}
+@keyframes done{from{opacity:0;transform:scale(.75)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-effects=still],[data-effects=off]) [data-sign=working]{animation:working var(--t-working) var(--ease-breathe) infinite}
+  :root:not([data-effects=still],[data-effects=off]) .plan-skeleton[data-sign=loading]::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgb(255 255 255/.16),transparent);animation:loading var(--t-loading) var(--ease-linear) infinite}
+  :root:not([data-effects=still],[data-effects=off]) .loading-spinner[data-sign=loading]{animation:loading-spin var(--t-spinner) var(--ease-linear) infinite}
+  :root:not([data-effects=still],[data-effects=off]) [data-sign=arrived]::after{animation:arrived var(--t-arrived) var(--ease)}
+  :root:not([data-effects=still],[data-effects=off]) [data-refused=true]{animation:refused var(--t-feedback) var(--ease)}
+  :root:not([data-effects=still],[data-effects=off]) [data-sign=done] svg{animation:done var(--t-feedback) var(--ease)}
+}

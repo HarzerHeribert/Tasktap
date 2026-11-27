@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 // Settings: one sheet, its sections listed at its left, one section shown at a time, each on its numbered key. The
 // sections are what a person comes here to do, the most frequent and the most consequential first: what happens to a
 // thought, which agents run the work, which model finds the project of a task, the projects, how voice becomes text, how the app
@@ -96,7 +97,7 @@ function LoginRow() {
   const [said, say] = useState('');
   if (!login) return null;
   const set = (on: boolean) => void call('host.login', { on }).then((r) => ((login = r), say(''), redraw()), (e: unknown) => say(sentence(e instanceof Error ? e.message : String(e))));
-  const err = said && <p class="hint err" role="alert">{said}</p>;
+  const err = said && <Failed class="hint err">{said}</Failed>;
   if (login.state === 'unavailable') return <Row name={LOGIN} hint={NOT_HERE[login.why]}><span class="v">Not for this copy</span>{err}</Row>;
   const toggle = <Switch on={login.state !== 'off'} name={LOGIN} set={set} />;
   if (login.state === 'approve') {
@@ -254,7 +255,7 @@ function AppearancePane() {
         <Choice name="Text size" value={pref('text_size')} all={texts} set={(v) => setPref({ id: 'text_size', patch: v })} />
       </Row>
       {/* As Home shows it: drawn at full size, never as a small thumbnail, where the metal stops reading as metal. */}
-      <Motion class="preview" look={look} state={state} pace="calm" />
+      <Motion class="preview" look={look} state={state} pace={state === 'working' || state === 'thinking' ? 'calm' : 'still'} />
       <Row name="Form"><Choice name="Form" value={look.style} all={styles} set={(v) => setPref({ id: 'motion_style', patch: v })} /></Row>
       <Row name="Colour">
         <div class="seg" role="radiogroup" aria-label="Colour">

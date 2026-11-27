@@ -5,7 +5,7 @@ html,body{background:transparent!important}
 
 /* The shape and the light behind it (art.tsx): one outline cuts the black and the light's source. Every layer sits on
    the tab's centre line, so the window may grow or shrink around it. */
-#notch-art{position:fixed;inset:0;z-index:4;pointer-events:none}
+#notch-art{position:fixed;inset:0;z-index:var(--layer-menu);pointer-events:none}
 .glow-set{position:absolute;inset:0}
 .notch-fill,.glow{position:absolute;top:0;bottom:0;left:calc(50% + var(--tab-x,0px) - var(--art-half,0px));width:calc(2 * var(--art-half,0px))}
 .notch-fill{background:var(--sheet)}
@@ -20,76 +20,63 @@ html,body{background:transparent!important}
 #notch-art[data-glow=warm]{--colors:#d98a43,#e8a65c 25%,#efc185 50%,#df9548 75%,#d98a43}
 #notch-art[data-glow=cool]{--colors:#6f8db1,#93adca 25%,#b9c6d6 50%,#8199bb 75%,#6f8db1}
 #notch-art[data-glow=cool] .glow-set{opacity:.7}
-/* It moves at Full (the page moves it, at most 60 times a second: motion/paced.ts); at Still it is a picture, as under
-   Reduce Motion, and at Off there is none (main.tsx). */
-@media(prefers-reduced-motion:no-preference){
-  :root:not([data-effects=still]) .glow-set{animation:glow-in 1.1s ease-out both}
-  :root:not([data-effects=still]) .glow i::before{animation:glow-drift 36s linear infinite}
-  :root:not([data-effects=still]) .glow-halo{animation:glow-breathe 3.4s ease-in-out infinite alternate}
-  :root:not([data-effects=still]) .glow-core{animation:glow-breathe 3.4s ease-in-out -1.1s infinite alternate}
-}
-@media(prefers-reduced-motion:reduce){.glow{opacity:.7}}
-:root[data-effects=still] .glow{opacity:.7}
-@keyframes glow-in{from{opacity:0}}
-@keyframes glow-drift{to{transform:translateX(-360px)}}
-@keyframes glow-breathe{from{opacity:.55}}
-
+/* “Signs”: a waiting question holds a still light. */
 /* The collapsed tab: the glance in its wings, and with a cutout the line under the camera that says who asks. */
 /* One rule for where its content sits: whatever the tab shows is one line, centred as a whole on the tab's centre line
    and on its height. Nothing in it has a margin that takes a share of the room, and a wing with nothing in it is not
    there, so it never shifts what is. With a cutout the camera has the centre: the line is split about it, each half
    from the tab's outer edge, in two equal columns. */
-.tab{position:fixed;z-index:5;top:0;left:calc(50% + var(--tab-x,0px));transform:translateX(-50%);width:var(--tab-w,190px);height:var(--tab-h,32px);
-  display:flex;align-items:center;justify-content:center;gap:var(--sp2);padding:0 14px;font:var(--f-num);color:var(--fg);white-space:nowrap}
+.tab{position:fixed;z-index:var(--layer-sheet);top:0;left:calc(50% + var(--tab-x,0px));transform:translateX(-50%);width:var(--tab-w,190px);height:var(--tab-h,32px);
+  display:flex;align-items:center;justify-content:center;gap:var(--sp2);padding:0 var(--sp4);font:var(--f-num);color:var(--fg);white-space:nowrap}
 .cutout .tab{display:grid;grid-template-columns:1fr 1fr;gap:0;align-items:start;height:auto}
 .cutout .tab .wing{height:var(--tab-h,32px)}
 .cutout .wing.l{justify-self:start}
 .cutout .wing.r{grid-column:2;justify-self:end}
 .open .tab:focus-visible{outline:0}
-.wing{display:inline-flex;align-items:center;gap:6px;flex:none}
+.wing{display:inline-flex;align-items:center;gap:var(--sp1);flex:none}
 .wing:empty{display:none}
-.wing .n{display:inline-flex;align-items:center;gap:5px}
+.wing .n{display:inline-flex;align-items:center;gap:var(--sp1)}
 .wing .n+.n{margin-left:var(--sp2)}
 .wing .asks b{color:var(--asks)}.wing .fail b{color:var(--fail)}
 .peek{min-width:0;overflow:hidden;text-overflow:ellipsis;font:var(--f-cap);color:var(--fg2)}
-.peek b{margin-right:3px;font:var(--f-section);color:var(--asks)}
+.peek b{margin-right:var(--sp1);font:var(--f-section);color:var(--asks)}
 .tab>.peek{flex:0 1 auto;max-width:260px}
-.line{grid-column:1/-1;grid-row:2;display:flex;justify-content:center;height:24px;padding:0 4px 5px;min-width:0}
+.line{grid-column:1/-1;grid-row:2;display:flex;justify-content:center;height:24px;padding:0 var(--sp1) var(--sp1);min-width:0}
 @media(prefers-reduced-motion:no-preference){
-  .wing,.line{transition:opacity 180ms ease-out 150ms}
+  .wing,.line{transition:opacity var(--t-menu-in) var(--ease) var(--t-switch)}
   @starting-style{.wing,.line{opacity:0}}
 }
 
 /* The open sheet: the band beside the camera, then the view. */
-.sheet{position:fixed;z-index:5;top:0;left:calc(50% + var(--sheet-x,0px));transform:translateX(-50%);width:var(--sheet-w,var(--notch-w));
+.sheet{position:fixed;z-index:var(--layer-sheet);top:0;left:calc(50% + var(--sheet-x,0px));transform:translateX(-50%);width:var(--sheet-w,var(--notch-w));
   max-height:var(--avail,700px);overflow:auto;overscroll-behavior:contain;color:var(--fg)}
 .sheet.retracting{pointer-events:none}
-.band{display:flex;justify-content:space-between;align-items:center;gap:var(--sp3);height:30px;padding:2px 18px 0;font:var(--f-cap);color:var(--fg2);white-space:nowrap}
+.band{display:flex;justify-content:space-between;align-items:center;gap:var(--sp3);height:30px;padding:var(--optical-inset) var(--sp4) 0;font:var(--f-cap);color:var(--fg2);white-space:nowrap}
 .cutout .band{height:var(--tab-h,32px);padding-top:0}
-.band b{margin-right:6px;font:var(--f-section);color:var(--fg)}
+.band b{margin-right:var(--sp2);font:var(--f-section);color:var(--fg)}
 .band time,.band .of{font:var(--f-num);color:var(--fg2)}
 .band .of:hover{color:var(--fg)}
-.pad{padding:8px 18px 16px}
+.pad{padding:var(--sp2) var(--sp4) var(--sp4)}
 .ctx{font:var(--f-cap);color:var(--fg2)}
-.ask-notch .qp,.result .qp{margin-top:2px}
-.ask-notch .qa{display:grid;gap:0;margin:12px -8px 0;border-top:1px solid var(--line)}
-.ask-notch .ans{height:36px;padding:0 8px;gap:12px;border-radius:0;border-bottom:1px solid var(--line)}
-.ask-notch .reply{height:36px;padding:0 8px;gap:12px;border-radius:0;flex:none}
+.ask-notch .qp,.result .qp{margin-top:var(--optical-inset)}
+.ask-notch .qa{display:grid;gap:0;margin:var(--sp3) calc(-1 * var(--sp2)) 0;border-top:1px solid var(--line)}
+.ask-notch .ans{height:36px;padding:0 var(--sp2);gap:var(--sp3);border-radius:0;border-bottom:1px solid var(--line)}
+.ask-notch .reply{height:36px;padding:0 var(--sp2);gap:var(--sp3);border-radius:0;flex:none}
 .ask-notch .q-detail{color:var(--fg2)}
-.act.quiet{margin:6px -6px -6px;color:var(--fg3);font:var(--f-small)}
+.act.quiet{margin:var(--sp2) calc(-1 * var(--sp2)) calc(-1 * var(--sp2));color:var(--fg3);font:var(--f-small)}
 .act.quiet:hover{color:var(--fg)}
-.under{margin-top:12px}
-.result .sum{margin-top:6px;font:var(--f-text);color:var(--fg2);text-wrap:pretty;overflow-wrap:anywhere}
-.result .status{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px}
-.result>.qa{margin-top:14px}
-.confirm{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font:var(--f-small);color:var(--fg2)}
-.confirm .qa{margin-top:8px}
+.under{margin-top:var(--sp3)}
+.result .sum{margin-top:var(--sp2);font:var(--f-text);color:var(--fg2);text-wrap:pretty;overflow-wrap:anywhere}
+.result .status{display:flex;flex-wrap:wrap;gap:var(--sp1) var(--sp3);margin-top:var(--sp2)}
+.result>.qa{margin-top:var(--sp4)}
+.confirm{margin-top:var(--sp3);padding-top:var(--sp3);border-top:1px solid var(--line);font:var(--f-small);color:var(--fg2)}
+.confirm .qa{margin-top:var(--sp2)}
 .said{font:var(--f-small);color:var(--fg2)}
 .said.refused{color:var(--fg)}
 .said code{font:var(--f-num);color:var(--fg);-webkit-user-select:text;user-select:text}
-.rows{display:grid;margin-top:12px;border-top:1px solid var(--line)}
+.rows{display:grid;margin-top:var(--sp3);border-top:1px solid var(--line)}
 /* One set of columns for every row: mark, thought, its one fact, the time. */
-.rows .row{display:grid;grid-template-columns:22px minmax(0,1.6fr) minmax(0,1fr) 40px;align-items:baseline;align-content:center;gap:0 8px;height:32px;padding:0 4px 0 2px;border-bottom:1px solid var(--line);
+.rows .row{display:grid;grid-template-columns:22px minmax(0,1.6fr) minmax(0,1fr) 40px;align-items:baseline;align-content:center;gap:0 var(--sp2);height:32px;padding:0 var(--sp1) 0 var(--optical-inset);border-bottom:1px solid var(--line);
   font:var(--f-small);color:var(--fg2);white-space:nowrap;text-align:left}
 .rows .row:hover{background:var(--hover);color:var(--fg)}
 .rows .row:disabled{opacity:1}
@@ -97,16 +84,16 @@ html,body{background:transparent!important}
 .rows .x{overflow:hidden;text-overflow:ellipsis;color:var(--fg3)}
 .rows time{font:var(--f-num);color:var(--fg3);text-align:right}
 .rows .row>.st{justify-self:center;align-self:center}
-.result+.rows{margin-top:16px}
-.capture-block{margin-top:4px}
-.rows+.capture-block{margin-top:14px}
-.error{margin:0 18px 14px;font:var(--f-small);color:var(--fail)}
+.result+.rows{margin-top:var(--sp4)}
+.capture-block{margin-top:var(--sp1)}
+.rows+.capture-block{margin-top:var(--sp4)}
+.error{margin:0 var(--sp4) var(--sp4);font:var(--f-small);color:var(--fail)}
 
 /* The content arrives once the shape has grown under it, over the last quarter of the opening; it leaves first. */
 @media(prefers-reduced-motion:no-preference){
-  .sheet .view{transition:opacity 130ms ease-out 380ms}
+  .sheet .view{transition:opacity var(--t-menu-out) var(--ease) var(--t-menu-out)}
   @starting-style{.sheet .view{opacity:0}}
-  .sheet.retracting .view{opacity:0;transition:opacity 95ms ease}
+  .sheet.retracting .view{opacity:0;transition:opacity var(--t-switch) var(--ease)}
 }
 /* “Home”: all waiting projects stay reachable in the notch's available height. */
 .rows.notch-needs{max-height:min(32vh,220px);overflow:auto}

@@ -1,3 +1,4 @@
+import { duration, token } from '../motion/timing.ts';
 // The wake: the sidebar's moving edge sheds a few of the product's glyphs, the same chrome ones that stand at its
 // foot, one after another as it passes their places. A wake is what an edge leaves behind it, so it lies where the
 // edge has just been: left of the sidebar's edge as it opens and right of it as it closes. Where that is over a
@@ -11,7 +12,6 @@ import { type Look, still } from '../motion/engine.ts';
 /** The glyphs in the order they are shed: their sizes in CSS pixels, and which character each is (plus, slash,
  *  colon, equals): the colon, the slightest of them, is the largest. */
 const SIZES = [36, 30, 40, 32, 28, 38], KINDS = [0, 2, 3, 1, 0, 2];
-const LIFE = 520, EASE = 'cubic-bezier(.19,.76,.19,1)';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** The four characters in chrome, drawn once for a look. */
@@ -28,6 +28,7 @@ function picture(k: number, look: Look) {
  *  for none. `under`: the element whose content the wake lies behind (window.css), over everything otherwise. */
 export function wake(el: HTMLElement, look: Look | null, [from, to]: [number, number], under?: Element) {
   if (!look || reduced.matches) return;
+  const life = duration('--t-pane-in'), ease = token('--ease');
   const edge = () => el.getBoundingClientRect().right, along = el.getBoundingClientRect().width;
   if (to - from < 84) return;
   const n = Math.min(SIZES.length, Math.max(to - from < 300 ? 2 : 3, Math.round((to - from) / 160)));
@@ -61,12 +62,12 @@ export function wake(el: HTMLElement, look: Look | null, [from, to]: [number, nu
       Object.assign(g.style, { width: `${size}px`, height: `${size}px`, left: `${at - way * size - size / 2}px`, top: `${off - size / 2}px` });
       layer.append(g);
       const turn = (shed % 2 ? -1 : 1) * way, move = (d: number, r: number, s: number) => `translateX(${d}px) rotate(${r}deg) scale(${s})`;
-      g.animate({ transform: [move(-drift * 0.4, -10 * turn, 0.86), move(drift, 12 * turn, 1)] }, { duration: LIFE, easing: EASE, fill: 'both' });
+      g.animate({ transform: [move(-drift * 0.4, -10 * turn, 0.86), move(drift, 12 * turn, 1)] }, { duration: life, easing: ease, fill: 'both' });
       // In quickly, held, then out quickly: a glyph is never left half there over what the person reads.
-      g.animate([{ opacity: 0, easing: 'ease-out' }, { opacity: 0.95, offset: 0.18 }, { opacity: 0.9, offset: 0.55, easing: 'ease-in' }, { opacity: 0 }], { duration: LIFE, fill: 'both' });
+      g.animate([{ opacity: 0, easing: ease }, { opacity: 0.95, offset: 0.18 }, { opacity: 0.9, offset: 0.55, easing: token('--ease-fold') }, { opacity: 0 }], { duration: life, fill: 'both' });
     }
     if (shed < n && el.isConnected && (rested < 4 || !went) && ++frames < 120) requestAnimationFrame(frame);
-    else setTimeout(() => layer.remove(), LIFE + 50);
+    else setTimeout(() => layer.remove(), life + 50);
   };
   requestAnimationFrame(frame);
 }

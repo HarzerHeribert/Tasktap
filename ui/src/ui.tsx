@@ -1,3 +1,4 @@
+import { NeedsYou, Working } from './signs/index.tsx';
 // The small parts both pages draw (parts.css): the icon set, the state mark with its words, Tasktap's mark, key caps,
 // an answer, a diffstat, and the words for times.
 import type { Workdir } from '../../core/proto/protocol.ts';
@@ -55,6 +56,7 @@ export function Mark({ s, bg = false, label }: { s: State; bg?: boolean; label?:
   const words = label ?? said(s, bg);
   const named = words ? { role: 'img' as const, 'aria-label': words, title: words } : { 'aria-hidden': true };
   if (s === 'shell') return <i class="st" data-s="shell" {...named}><I n="term" /></i>;
+  if (s === 'asks') return <i class="st" data-s={s} {...named}><NeedsYou /></i>;
   if (s === 'later') return <i class="st" data-s={s} {...named} />;
   if (s === 'working') return <i class={`st${bg ? ' bgd' : ''}`} data-s={s} {...named}><Brand live /></i>;
   return (
@@ -88,7 +90,7 @@ export type MarkSize = 14 | 24 | 28;
 const files = import.meta.glob<string>('./mark/mark-*.png', { eager: true, import: 'default' });
 const Steps = ({ size }: { size: MarkSize }) => <>{[0, 1, 2, 3].map((k) => <img class={`p${k}`} src={files[`./mark/mark-${size}-${k}.png`]} alt="" />)}</>;
 export function Brand({ size = 14, live = false }: { size?: MarkSize; live?: boolean }) {
-  return <span class={`brand-m${live ? ' live' : ''}`} style={{ '--m': `${size}px` }} aria-hidden="true"><Steps size={size} /></span>;
+  return <Working active={live}><span class={`brand-m${live ? ' live' : ''}`} style={{ '--m': `${size}px` }} aria-hidden="true"><Steps size={size} /></span></Working>;
 }
 
 /** The mark as loud as a voice: `l`, 0 to 1, the level of the dictation that records. The louder, the further down
@@ -145,8 +147,7 @@ export function Ring({ agent, s, turns = s === 'working', size, tone, one = (siz
     <svg class="ring-o" viewBox="0 0 24 24" aria-hidden="true" data-tone={tone} style={size ? { '--ring-px': size } : undefined}>
       {lit()}
       <circle cx="12" cy="12" r="11" pathLength="100" />
-      {turns && <circle class="turn" cx="12" cy="12" r="11" pathLength="100" />}
-      {glyph(agent, one)}
+      <Working active={turns && s !== 'asks'}><g>{glyph(agent, one)}</g></Working>
     </svg>
   );
 }
@@ -156,7 +157,7 @@ export type GlyphTone = 'asks' | 'fail' | 'quiet';
 /** An agent's plain mark: its glyph with no circle, `size` px wide. The ring (Ring) is for where its arc shows the
  *  agent's remaining usage; everywhere else an agent is this. */
 export function Glyph({ agent, size = 18, tone, working = false }: { agent: string; size?: number; tone?: GlyphTone; working?: boolean }) {
-  return <svg class="amark" viewBox="4 4 16 16" aria-hidden="true" data-tone={tone} data-working={working || undefined} style={{ '--g': size }}>{glyph(agent, size < 16)}</svg>;
+  return <Working active={working && !tone}><svg class="amark" viewBox="4 4 16 16" aria-hidden="true" data-tone={tone} data-working={working || undefined} style={{ '--g': size }}>{glyph(agent, size < 16)}</svg></Working>;
 }
 
 /** An answer: its key cap and its label; `lead` is the mark of what it is, `more` a few quiet words about it. */

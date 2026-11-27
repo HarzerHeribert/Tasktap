@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 import { useState } from 'preact/hooks';
 import type { FolderStart, PlanPage } from '../../../core/proto/protocol.ts';
 import { cap } from '../capture.tsx';
@@ -141,7 +142,7 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
       {(reader.drafting || working) && (
         <p role="status">{reader.drafting ? 'Reading the folder for a first draft…' : agent + ' is drafting parts…'}</p>
       )}
-      {(reader.draftError || declined) && <p role="alert">{reader.draftError || declined}</p>}
+      {(reader.draftError || declined) && <Failed>{reader.draftError || declined}</Failed>}
       {!proposed && thought?.status === 'needs_you' && thought.session_id && (
         <button type="button" class="key" onClick={() => focusSession(thought.session_id!)}>Open terminal</button>
       )}

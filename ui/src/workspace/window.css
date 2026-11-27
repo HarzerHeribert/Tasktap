@@ -5,29 +5,19 @@ html{background:transparent}
 .win.solo::before{content:none}
 .win{position:relative;height:100%;display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--rail-h);isolation:isolate}
 .win.solo{grid-template-columns:minmax(0,1fr)}
-.win.peek .side{position:absolute;z-index:23;top:0;bottom:var(--rail-h);left:0;width:var(--side-w);box-shadow:var(--sheet-shadow)}
+.win.peek .side{position:absolute;z-index:var(--layer-menu);top:0;bottom:var(--rail-h);left:0;width:var(--side-w);box-shadow:var(--sheet-shadow)}
 .main{position:relative;display:grid;grid-template-rows:var(--bar-h) minmax(0,1fr);min-width:0;min-height:0}
-/* The sidebar's slide (main.tsx): the column itself narrows or widens, so what is beside it moves with its edge the
-   whole way on one curve; the sidebar keeps its width and rides the column's edge; its words come in as it arrives;
-   the title makes room for the window's buttons as it goes. */
-@media(prefers-reduced-motion:no-preference){
-  .win[data-slide]{animation:side-out var(--t-side) var(--ease-slide) both}
-  .win[data-slide=in]{animation-name:side-in}
-  .win[data-slide] .lead{animation:lead-in var(--t-side) var(--ease-slide) both}
-  .win[data-slide=in] .lead{animation-direction:reverse}
-  .win[data-slide=in] .side>:not(.spark){animation:arrive 200ms ease-out 120ms both}
-}
-@keyframes side-out{to{grid-template-columns:0 minmax(0,1fr)}}
-@keyframes side-in{from{grid-template-columns:0 minmax(0,1fr)}}
-@keyframes lead-in{from{width:0;margin-right:calc(-1 * var(--sp3));opacity:0}}
-.win[data-slide] .side{width:var(--side-w);justify-self:end}
-.win[data-slide]::before{content:none}
+/* “Twelve rules of craft”, rule 10. The sidebar slides on its own layer.
+   The terminal fits once at the end of the gesture. */
+.win[data-slide] .side{animation:sidebar var(--t-pane-in) var(--ease);z-index:var(--layer-menu)}
+.win[data-slide=out] .side{animation-direction:reverse;animation-duration:var(--t-pane-out)}
+@keyframes sidebar{from{transform:translateX(-100%)}to{transform:none}}
 
 /* ——— sidebar ——— */
-.side{position:relative;z-index:2;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg);border-right:1px solid var(--line)}
+.side{position:relative;z-index:var(--layer-bar);display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg);border-right:1px solid var(--line)}
 .side-top{display:flex;align-items:center;justify-content:flex-end;flex:none;height:var(--bar-h);padding:0 var(--sp2);border-bottom:1px solid var(--line)}
-.tree{flex:0 1 auto;min-height:0;overflow:auto;padding:6px 0 var(--sp2)}
-.row{position:relative;display:flex;align-items:center;gap:var(--sp2);width:100%;min-width:0;height:var(--row-h);padding:0 var(--sp3) 0 14px;font:var(--f-small);color:var(--fg2);white-space:nowrap}
+.tree{flex:0 1 auto;min-height:0;overflow:auto;padding:var(--sp2) 0 var(--sp2)}
+.row{position:relative;display:flex;align-items:center;gap:var(--sp2);width:100%;min-width:0;height:var(--row-h);padding:0 var(--sp3) 0 var(--sp4);font:var(--f-small);color:var(--fg2);white-space:nowrap}
 .row .lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .row .cnt,.row .meta,.row .bgi{flex:none}
 button.row:hover,.row.w:hover{background:var(--hover);color:var(--fg)}
@@ -36,23 +26,23 @@ button.row:active{background:var(--sel)}
 :is(.row,.hr,.hq,.fold-h,.tab,.line,.file):focus-visible{outline-offset:-2px}
 .row:is(.home,.s){display:grid;grid-template-columns:auto minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:auto;align-items:baseline;align-content:center}
 .row:is(.home,.s)>:is(.i,.st,.bgi){align-self:center}
-.row.home{gap:10px;font:var(--f-label);color:var(--fg)}
+.row.home{gap:var(--sp2);font:var(--f-label);color:var(--fg)}
 .row.home .i{color:var(--fg2)}
 .row.home .cnt{font:var(--f-num);color:var(--asks)}
-.sec{display:flex;align-items:center;justify-content:space-between;height:30px;margin-top:6px;padding:0 6px 0 14px;font:var(--f-section);color:var(--fg2)}
+.sec{display:flex;align-items:center;justify-content:space-between;height:30px;margin-top:var(--sp2);padding:0 var(--sp2) 0 var(--sp4);font:var(--f-section);color:var(--fg2)}
 .sec .ib{opacity:0}
 .side:hover .sec .ib,.sec.first .ib,.sec .ib:focus-visible{opacity:1}
-.ws{position:relative;padding-bottom:6px}
+.ws{position:relative;padding-bottom:var(--sp2)}
 .ws::before{content:"";position:absolute;left:21.5px;top:27px;bottom:9px;width:1px;background:var(--line)}
-.row.w{padding:0 var(--sp3) 0 10px;gap:0;color:var(--fg)}
-.row.w .fold{display:inline-grid;place-items:center;width:24px;height:var(--row-h);margin-right:6px;color:var(--fg3)}
-.row.w .fold .i{width:14px;height:14px;transition:transform var(--t-fast)}
+.row.w{padding:0 var(--sp3) 0 var(--sp3);gap:0;color:var(--fg)}
+.row.w .fold{display:inline-grid;place-items:center;width:24px;height:var(--row-h);margin-right:var(--sp2);color:var(--fg3)}
+.row.w .fold .i{width:14px;height:14px;transition:transform var(--t-fast) var(--ease)}
 .row.w .fold[aria-expanded=true] .i{transform:rotate(90deg)}
 .row.w .name{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;align-content:center;flex:1;min-width:0;height:100%;font:var(--f-label);text-align:left}
 .row.w .cnt{font:var(--f-num);color:var(--fg3);opacity:0}
 .row.w:hover .cnt{opacity:1}
 .row.w.on .name{color:var(--fg)}
-.row.s{padding-left:31px}
+.row.s{padding-left:var(--sp6)}
 .row.s>.st{width:16px;height:16px;--ring-px:16}
 /* “Agents on a local model”: the model and session share the flexible name
    column. A long model name cannot cover the session or its time. */
@@ -69,41 +59,41 @@ button.row:active{background:var(--sel)}
    row, where the time and the background glyph stood, which give way to it. The words end before it, from where
    they start; nothing moves. The row's own target is everything left of it, 8 px off. */
 .srow{position:relative}
-.srow>.x{position:absolute;right:8px;top:calc((var(--row-h) - 20px) / 2);display:inline-grid;place-items:center;width:20px;height:20px;border-radius:2px;color:var(--fg2);opacity:0;pointer-events:none}
+.srow>.x{position:absolute;right:8px;top:calc((var(--row-h) - 20px) / 2);display:inline-grid;place-items:center;width:20px;height:20px;border-radius:var(--r-small);color:var(--fg2);opacity:0;pointer-events:none}
 .srow:has(>.row[data-local])>.x{top:50%;transform:translateY(-50%)}
 .srow>.x .i{width:12px;height:12px}
 .srow:is(:hover,:focus-within)>.x{opacity:.75;pointer-events:auto}
 .srow>.x:hover{opacity:1;background:var(--line2);color:var(--fg)}
-.srow:is(:hover,:focus-within)>.row.s{padding-right:36px}
+.srow:is(:hover,:focus-within)>.row.s{padding-right:var(--sp6)}
 .srow:is(:hover,:focus-within)>.row.s>:is(.meta,.bgi){display:none}
 
 /* ——— title bar ——— */
-.bar{position:relative;z-index:22;display:flex;align-items:center;gap:var(--sp3);min-width:0;padding:0 var(--sp2) 0 14px;background:var(--bg);border-bottom:1px solid var(--line);white-space:nowrap}
+.bar{position:relative;z-index:var(--layer-bar);display:flex;align-items:center;gap:var(--sp3);min-width:0;padding:0 var(--sp2) 0 var(--sp4);background:var(--bg);border-bottom:1px solid var(--line);white-space:nowrap}
 /* On Home the bar is no strip. Nothing under it is another thing than Home, so it draws no edge, and the room's light
    dissolves into the window's black under it as a scroller's content does at an edge. It is the window's handle, and
    holds the way back to the sidebar and the word Home while the sidebar is away. A sheet hangs from its edge, which
    shows while one does. */
 .bar.bare{border-bottom-color:transparent}
 .win.dimmed .bar.bare{border-bottom-color:var(--line)}
-.main:has(>.bare)::before{content:"";position:absolute;z-index:2;inset:var(--bar-h) 0 auto;height:var(--fade);background:linear-gradient(var(--bg),#0000);pointer-events:none}
+.main:has(>.bare)::before{content:"";position:absolute;z-index:var(--layer-bar);inset:var(--bar-h) 0 auto;height:var(--fade);background:linear-gradient(var(--bg),#0000);pointer-events:none}
 .bar .lead{display:flex;justify-content:flex-end;flex:none;width:92px;overflow:hidden}
 /* Where the bar has too little room, the folder's path gives way first: the line that leads to a question, which
    says what needs the person, keeps its words (a window 1024 points wide took them all). */
 .crumb{display:flex;align-items:center;flex-shrink:100;min-width:0}
 .crumb b{font:var(--f-title)}
 .crumb .path{min-width:0;margin-left:var(--sp3);overflow:hidden;text-overflow:ellipsis;font:var(--f-num);color:var(--fg3)}
-.crumb .back{display:inline-flex;align-items:center;gap:2px;height:var(--ctl-h);margin-left:-8px;padding:0 var(--sp2) 0 4px;border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
+.crumb .back{display:inline-flex;align-items:center;gap:var(--sp1);height:var(--ctl-h);margin-left:calc(-1 * var(--sp2));padding:0 var(--sp2) 0 var(--sp1);border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
 .crumb .back .i{width:14px;height:14px;transform:rotate(180deg)}
 .crumb .back:hover{background:var(--hover);color:var(--fg)}
-.crumb .sub{margin-left:10px;padding-left:var(--sp3);border-left:1px solid var(--line2)}
-.bar-r{display:flex;align-items:center;gap:2px;margin-left:auto}
+.crumb .sub{margin-left:var(--sp3);padding-left:var(--sp3);border-left:1px solid var(--line2)}
+.bar-r{display:flex;align-items:center;gap:var(--sp1);margin-left:auto}
 .bar .ib{color:var(--fg2)}
-.newt{display:inline-flex;align-items:center;gap:var(--sp2);height:var(--ctl-h);margin-left:var(--sp2);padding:0 6px 0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg)}
+.newt{display:inline-flex;align-items:center;gap:var(--sp2);height:var(--ctl-h);margin-left:var(--sp2);padding:0 var(--sp2) 0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg)}
 .newt:hover{background:var(--hover)}
 /* The line that leads to a waiting question from anywhere in the window but Home and the question's own terminal
    (host presence rules): one quiet line in the title bar, who asks in the text colour, the
    question cut to fit, how many more wait, and the cap of the key that goes there. No metal: it is not the view's. */
-.asks-line{display:flex;align-items:center;gap:var(--sp2);flex:0 1 auto;min-width:0;max-width:min(560px,56%);height:var(--ctl-h);margin:0 auto;padding:0 6px 0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2);overflow:hidden}
+.asks-line{display:flex;align-items:center;gap:var(--sp2);flex:0 1 auto;min-width:0;max-width:min(560px,56%);height:var(--ctl-h);margin:0 auto;padding:0 var(--sp2) 0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2);overflow:hidden}
 .asks-line:hover{background:var(--hover);color:var(--fg)}
 .asks-line b{flex:none;font:inherit;color:var(--fg)}
 .asks-line .what{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -117,7 +107,7 @@ button.row:active{background:var(--sel)}
 :root.titled :is(.bar,.side-top){app-region:drag}
 :root.titled :is(.bar,.side-top) :is(button,input,a){app-region:no-drag}
 :root.windows .side-top{justify-content:space-between}
-:root.windows .bar .lead{justify-content:flex-start;gap:2px;width:auto;margin-left:calc(var(--sp2) - 14px);overflow:visible}
+:root.windows .bar .lead{justify-content:flex-start;gap:var(--sp1);width:auto;margin-left:calc(var(--sp2) - var(--sp4));overflow:visible}
 .wbs{display:flex;flex:none;align-self:stretch;margin:0 calc(-1*var(--sp2)) 0 auto}
 .bar-r~.wbs{margin-left:var(--sp2)}
 .wb{display:grid;place-items:center;width:46px;color:var(--fg2);border-radius:0}
@@ -136,15 +126,15 @@ button.row:active{background:var(--sel)}
 .pane:has(> .project-pointer){grid-template-rows:var(--tab-h) auto minmax(0,1fr) auto}
 .tabs{display:flex;align-items:stretch;min-width:0;overflow-x:auto;background:var(--bg);border-bottom:1px solid var(--line)}
 .tabw{position:relative;display:flex;flex:0 1 auto;min-width:72px;max-width:232px;overflow:hidden;border-right:1px solid var(--line)}
-.tab{display:flex;align-items:center;gap:var(--sp2);width:100%;min-width:0;padding:0 14px 0 var(--sp3);font:var(--f-small);color:var(--fg2);white-space:nowrap}
+.tab{display:flex;align-items:center;gap:var(--sp2);width:100%;min-width:0;padding:0 var(--sp4) 0 var(--sp3);font:var(--f-small);color:var(--fg2);white-space:nowrap}
 .tab .lbl{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tabw.shl .lbl{font:var(--f-code)}
 .tabw:hover .tab{color:var(--fg);background:var(--hover)}
 .tab:active{background:var(--sel)}
 .tabw.on .tab{color:var(--fg)}
-.tabw.on::before{content:"";position:absolute;z-index:1;left:0;right:0;top:0;height:2px;background:var(--line2);pointer-events:none}
+.tabw.on::before{content:"";position:absolute;z-index:var(--layer-row);left:0;right:0;top:0;height:2px;background:var(--line2);pointer-events:none}
 .pane.focus .tabw.on::before{background:var(--lit)}
-.tabw .x{position:absolute;left:11px;top:7px;display:inline-grid;place-items:center;width:16px;height:16px;border-radius:2px;color:var(--fg2);opacity:0}
+.tabw .x{position:absolute;left:11px;top:7px;display:inline-grid;place-items:center;width:16px;height:16px;border-radius:var(--r-small);color:var(--fg2);opacity:0}
 .tabw .x .i{width:12px;height:12px}
 .tabw:is(:hover,:focus-within) .x{opacity:.75}
 .tabw .x:hover{opacity:1;background:var(--line2);color:var(--fg)}
@@ -165,7 +155,7 @@ button.row:active{background:var(--sel)}
 /* It scrolls without a bar (terminal.ts). While the person scrolls back, a hair-thin mark of where they are shows and
    goes at once; while they are back, a quiet pill at the foot says how far and returns to the end. */
 .term .xterm .xterm-scrollable-element>.scrollbar{background:transparent;border:0;box-shadow:none;pointer-events:none}
-.term .xterm .xterm-scrollable-element>.scrollbar.vertical>.slider{width:2px!important;left:auto!important;right:1px;border-radius:1px;background:color-mix(in srgb,var(--deck-fg) 45%,transparent);opacity:0;transition:opacity 180ms linear}
+.term .xterm .xterm-scrollable-element>.scrollbar.vertical>.slider{width:2px!important;left:auto!important;right:1px;border-radius:var(--r-tick);background:color-mix(in srgb,var(--deck-fg) 45%,transparent);opacity:0;transition:opacity var(--t-menu-in) var(--ease-linear)}
 .term.scrolling .xterm .xterm-scrollable-element>.scrollbar.vertical>.slider{opacity:1;transition:none}
 /* A link in a terminal shows as one only while ⌘ is held (terminal.ts): without it the underline xterm.js draws under
    the pointer and its hand are not there, so nothing in a terminal looks clickable that a plain click would not open.
@@ -175,30 +165,30 @@ button.row:active{background:var(--sel)}
    it is one: under the pointer without ⌘ it keeps that line. */
 :root:not([data-cmd]) .xterm-rows span.xterm-underline-5[style*="text-decoration: underline"]{text-decoration:dashed underline!important}
 :root:not([data-cmd]) .xterm .xterm-cursor-pointer{cursor:inherit}
-.term-link{position:absolute;z-index:2;left:14px;bottom:10px;max-width:calc(100% - 28px);display:flex;align-items:baseline;gap:var(--sp3);padding:5px 10px;border-radius:var(--r1);
+.term-link{position:absolute;z-index:var(--layer-bar);left:14px;bottom:10px;max-width:calc(100% - 28px);display:flex;align-items:baseline;gap:var(--sp3);padding:var(--sp1) var(--sp3);border-radius:var(--r1);
   background:var(--bg);box-shadow:inset 0 0 0 1px var(--line2);font:var(--f-num);color:var(--fg);pointer-events:none}
 .term-link b{overflow-wrap:anywhere}
 .term-link i{flex:none;font-style:normal;color:var(--fg3)}
 .term-link i:empty,.term-link[hidden],:root:not([data-cmd]) .term-link{display:none}
-.term-more{position:absolute;z-index:2;left:50%;bottom:10px;transform:translateX(-50%);background:var(--bg);color:var(--fg2)}
+.term-more{position:absolute;z-index:var(--layer-bar);left:50%;bottom:10px;transform:translateX(-50%);background:var(--bg);color:var(--fg2)}
 /* The seam between panes is the divider's own line; a pane below another needs none: its tab bar is the edge. */
-.divider{position:absolute;z-index:3;outline-offset:-2px}
+.divider{position:absolute;z-index:var(--layer-menu);outline-offset:-2px}
 .divider[data-axis=x]{cursor:col-resize}
 .divider[data-axis=y]{cursor:row-resize}
 .divider[data-axis=x]::before{content:"";position:absolute;top:0;bottom:0;left:3px;width:1px;background:var(--seam)}
-.divider::after{content:"";position:absolute;inset:0 2px;transition:background var(--t-fast)}
+.divider::after{content:"";position:absolute;inset:0 2px;transition:none}
 .divider[data-axis=y]::after{inset:2px 0}
 .divider:is(:hover,.held)::after{background:color-mix(in srgb,var(--accent) 35%,transparent)}
 body[data-resize=x]{cursor:col-resize}body[data-resize=y]{cursor:row-resize}
 body[data-resize] .term{pointer-events:none}
-.drag-ghost{position:fixed;z-index:50;max-width:220px;padding:0 var(--sp3);height:var(--tab-h);display:flex;align-items:center;overflow:hidden;text-overflow:ellipsis;
+.drag-ghost{position:fixed;z-index:var(--layer-toast);max-width:220px;padding:0 var(--sp3);height:var(--tab-h);display:flex;align-items:center;overflow:hidden;text-overflow:ellipsis;
   white-space:nowrap;font:var(--f-small);color:var(--fg);background:var(--sel);border-radius:var(--r1);pointer-events:none}
-.drop{position:fixed;z-index:49;background:color-mix(in srgb,var(--accent) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent);pointer-events:none}
+.drop{position:fixed;z-index:var(--layer-sheet);background:color-mix(in srgb,var(--accent) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent);pointer-events:none}
 .drop.at-tab{background:var(--accent);box-shadow:none}
 body.dragging,body.dragging *{cursor:grabbing!important}
 
 /* A question or a result under its terminal. */
-.strip{position:relative;min-width:0;padding:11px 14px 10px;background:var(--bg)}
+.strip{position:relative;min-width:0;padding:var(--sp3) var(--sp4) var(--sp3);background:var(--bg)}
 .strip::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:var(--line2)}
 .strip.attn::before{background:var(--lit)}
 .strip.attn::after{content:"";position:absolute;left:0;right:0;top:-28px;height:28px;pointer-events:none;background:linear-gradient(to top,rgb(234 182 118/.2),rgb(169 192 223/.06) 60%,transparent)}
@@ -207,12 +197,12 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .strip.attn .meta b{color:var(--asks)}
 .strip .meta time{font:var(--f-num)}
 .strip .meta .end{display:flex;gap:var(--sp3);margin-left:auto;min-width:0}
-.strip>.qp,.ask-pane .qp{margin-top:3px;max-width:62ch}
+.strip>.qp,.ask-pane .qp{margin-top:var(--sp1);max-width:62ch}
 .strip>.qa,.ask-pane .qa{margin-top:var(--sp2)}
 .ask-pane:focus-visible{outline-offset:4px}
 .strip .said{font:var(--f-small);color:var(--fg2)}
 .strip .said b{color:var(--fg);overflow-wrap:anywhere}
-.strip>.said{margin-top:3px;max-width:72ch;text-wrap:pretty}
+.strip>.said{margin-top:var(--sp1);max-width:72ch;text-wrap:pretty}
 
 /* A preview (preview.tsx): beside its terminal, in the terminals' place under the tabs. A line that says what is shown
    and holds what can be done with it; then the thing itself, which scrolls without a bar like everything else. Its
@@ -224,12 +214,12 @@ body.dragging,body.dragging *{cursor:grabbing!important}
    with an ellipsis (the path at its start, where a long one says least), and the actions that do not fit go on past
    the edge, which they dissolve at, as the tabs do (scroll.ts), the hint going first. In a narrow pane who opened it
    and a picture's size are left to the tab's mark and its tooltip. (They wrapped onto two and three lines.) */
-.pv-h{display:flex;align-items:center;gap:var(--sp2);min-width:0;height:var(--tab-h);padding:0 6px 0 var(--sp3);border-bottom:1px solid var(--line);overflow:hidden;container-type:inline-size}
+.pv-h{display:flex;align-items:center;gap:var(--sp2);min-width:0;height:var(--tab-h);padding:0 var(--sp2) 0 var(--sp3);border-bottom:1px solid var(--line);overflow:hidden;container-type:inline-size}
 .pv-by{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--f-cap);color:var(--fg2)}
 .pv-by{margin-right:var(--sp2)}
 .pv-at{flex:1 1 96px;min-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;font:var(--f-num);color:var(--fg3)}
 .pv-n{flex:none;font:var(--f-num);color:var(--fg3);white-space:nowrap}
-.pv-do{display:flex;flex:0 1 auto;gap:2px;min-width:0;margin-left:auto;overflow-x:auto}
+.pv-do{display:flex;flex:0 1 auto;gap:var(--sp1);min-width:0;margin-left:auto;overflow-x:auto}
 @container (width < 480px){.pv-h>.pv-by{display:none}}
 @container (width < 360px){.pv-h>.pv-n{display:none}}
 .pv .btn{box-shadow:none;color:var(--fg2)}
@@ -238,12 +228,12 @@ body.dragging,body.dragging *{cursor:grabbing!important}
    page without a ground of its own is given. Its scrollers show no bar: the host gives every frame a style for that
    (host/src/frames.rs BARS), which a page's own styles outrank. */
 .pv-f{width:100%;height:100%;border:0;background:#fff;color-scheme:light;opacity:0}
-.pv-f[data-drawn]{opacity:1;transition:opacity var(--t-fast) linear}
+.pv-f[data-drawn]{opacity:1;transition:opacity var(--t-fast) var(--ease-linear)}
 /* Nothing to show: why, in a sentence, and what can be done. */
 .pv-s{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp1);padding:var(--sp5) var(--sp4);-webkit-user-select:none;user-select:none;cursor:default}
 .pv-s b{font:var(--f-label);color:var(--fg)}
 .pv-s p{max-width:62ch;font:var(--f-small);color:var(--fg2);text-wrap:pretty;overflow-wrap:anywhere}
-.pv-s .qa{margin:var(--sp2) 0 0 -10px}
+.pv-s .qa{margin:var(--sp2) 0 0 calc(-1 * var(--sp3))}
 /* A picture: fitted, on a ground that shows where it ends; at its real size it scrolls. */
 .pv-p{display:grid;place-items:center;padding:var(--sp4)}
 .pv-p img{display:block;max-width:100%;max-height:100%;object-fit:contain;background:repeating-conic-gradient(#1b1b1e 0 25%,#141416 0 50%) 0 0/16px 16px;cursor:zoom-in}
@@ -268,7 +258,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .pv-b.md code{font:var(--f-code);color:var(--fg2)}
 .pv-b.md pre{padding:var(--sp2) var(--sp3);border-radius:var(--r1);background:var(--fill);font:var(--f-code);color:var(--deck-fg);white-space:pre-wrap;overflow-wrap:anywhere;max-width:none}
 .pv-b.md ul{padding:0;list-style:none}
-.pv-b.md li{display:flex;gap:var(--sp2);padding:1px 0}
+.pv-b.md li{display:flex;gap:var(--sp2);padding:var(--hairline) 0}
 .md-m{flex:none;min-width:14px;font:var(--f-num);line-height:inherit;color:var(--fg3);text-align:right}
 .pv-b.md blockquote{padding-left:var(--sp3);border-left:2px solid var(--line2);color:var(--fg2)}
 .pv-b.md blockquote>:last-child{margin-bottom:0}
@@ -280,16 +270,16 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .said code,.sheet code{font:var(--f-num);color:var(--fg);-webkit-user-select:text;user-select:text}
 
 /* ——— rail ——— */
-.rail{position:relative;z-index:3;grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:var(--sp4);min-width:0;padding:0 var(--sp2) 0 14px;
+.rail{position:relative;z-index:var(--layer-menu);grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:var(--sp4);min-width:0;padding:0 var(--sp2) 0 var(--sp4);
   background:var(--bg);border-top:1px solid var(--line);font:var(--f-num);color:var(--fg3);white-space:nowrap}
 .rail-l{display:flex;align-items:center;gap:var(--sp4);min-width:0;overflow:hidden}
 /* Align the mark with the small capitals in the status text. */
-.rail-l .st{margin-right:-8px;margin-top:-1px}
+.rail-l .st{margin-right:calc(-1 * var(--sp2));margin-top:calc(-1 * var(--hairline))}
 .rail-l b{color:var(--asks)}
 .rail-l span{color:var(--fg2)}
 .rail-l .err{overflow:hidden;text-overflow:ellipsis;color:var(--fail)}
-.rail-r{display:flex;align-items:center;gap:2px;flex:none}
-.rail button{height:20px;padding:0 7px;border-radius:var(--r1);font:var(--f-num);color:var(--fg3)}
+.rail-r{display:flex;align-items:center;gap:var(--sp1);flex:none}
+.rail button{height:20px;padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-num);color:var(--fg3)}
 .rail button:hover{background:var(--hover);color:var(--fg)}
 .rail .newer{color:var(--fg2)} /* a new version waits (update.tsx): quiet, a step above the rest */
 
@@ -303,13 +293,13 @@ body.dragging,body.dragging *{cursor:grabbing!important}
    frame of the sidebar's slide. Below 800 px the sidebar lies over Home, which keeps the window's width. Terminals
    fill the room beside the sidebar, and sheets stay on the window's centre. */
 .room{position:relative;min-height:0;display:grid;background:var(--bg);overflow:hidden;container-type:inline-size}
-.home{position:relative;z-index:1;min-height:0;overflow:auto}
+.home{position:relative;z-index:var(--layer-row);min-height:0;overflow:auto}
 .hx{--cw:min(var(--home-w),calc(100vw - var(--side-w) - 2 * var(--home-gutter)));--at:max(var(--home-gutter),calc((100vw - var(--cw)) / 2 - (100vw - 100cqw)));
-  position:relative;z-index:1;width:var(--cw);margin:0 0 0 var(--at);padding:22px 0 44px}
+  position:relative;z-index:var(--layer-row);width:var(--cw);margin:0 0 0 var(--at);padding:var(--sp5) 0 var(--sp7)}
 .hx.two{--cw:min(var(--home-wide),calc(100vw - 2 * (var(--side-w) + var(--home-gutter))))}
 @media(max-width:799px){.hx{--cw:calc(100vw - 36px);--at:18px}}
 .hx.two .cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:0 var(--sp6);align-items:start}
-.hx.two .folds{margin-top:26px}
+.hx.two .folds{margin-top:var(--sp5)}
 .col{min-width:0;container-type:inline-size}
 .hx .fold-h{width:100%}
 /* The Composer on Home: the surface material: opaque graphite with a hairline, so the room's light stands around it
@@ -318,32 +308,32 @@ body.dragging,body.dragging *{cursor:grabbing!important}
    keyboard or holds a thought the surface is a shade brighter and its rim is the lit edge, brightest along the top, as
    on the focused tab. Its colour is the light's: with the effects on, the rim and the light gathered behind it are of
    the person's palette (light.tsx --edge, --glow), and of no colour with the default one, whose rim is --lit. */
-.capture.raised{position:relative;width:min(100%,var(--cap-w));margin:6px auto 14px;--hover:rgb(255 255 255/.07);--sel:rgb(255 255 255/.11);--fill:rgb(255 255 255/.06);--fg2:var(--fg-field);--fg3:var(--fg-field);--row-h:var(--ctl-l);--line2:rgb(255 255 255/.22)}
+.capture.raised{position:relative;width:min(100%,var(--cap-w));margin:var(--sp2) auto var(--sp4);--hover:rgb(255 255 255/.07);--sel:rgb(255 255 255/.11);--fill:rgb(255 255 255/.06);--fg2:var(--fg-field);--fg3:var(--fg-field);--row-h:var(--ctl-l);--line2:rgb(255 255 255/.22)}
 /* The light gathered behind the field: full under it, gone a little beyond it, short of the nearest words; dithered as
    the pools are. With the effects off there is no --glow, and so none of it. */
-.capture.raised::before{content:"";position:absolute;z-index:-1;inset:-34px -90px;background:var(--noise,none),var(--glow);opacity:.75;transition:opacity var(--t-sheet);pointer-events:none;
+.capture.raised::before{content:"";position:absolute;z-index:var(--layer-under);inset:-34px -90px;background:var(--noise,none),var(--glow);opacity:.75;transition:opacity var(--t-sheet) var(--ease);pointer-events:none;
   -webkit-mask-image:radial-gradient(closest-side,#000 50%,transparent);mask-image:radial-gradient(closest-side,#000 50%,transparent)}
 .capture.raised:is(:focus-within,.has)::before{opacity:1}
-.capture.raised .cap{position:relative;row-gap:var(--sp1);padding:var(--sp3);border-radius:var(--r4);background:var(--surface);box-shadow:var(--surface-edge);transition:background var(--t-fast)}
-.capture.raised .cap::after{content:"";position:absolute;inset:0;padding:1px;border-radius:inherit;background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet);pointer-events:none;
+.capture.raised .cap{position:relative;row-gap:var(--sp1);padding:var(--sp3);border-radius:var(--r4);background:var(--surface);box-shadow:var(--surface-edge);transition:none}
+.capture.raised .cap::after{content:"";position:absolute;inset:0;padding:var(--hairline);border-radius:inherit;background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet) var(--ease);pointer-events:none;
   mask:linear-gradient(#000,rgb(0 0 0/.4) 22px,transparent 70%),linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:intersect,exclude}
 .capture.raised:is(:focus-within,.has) .cap{background:var(--surface-lit)}
 .capture.raised:is(:focus-within,.has) .cap::after{opacity:.9}
-.capture.raised textarea{grid-column:1/-1;max-height:calc(6*round(28px*var(--ts),1px) + 14px);padding:6px 10px 8px;font:var(--f-thought);letter-spacing:var(--ls-thought);color:var(--fg)}
+.capture.raised textarea{grid-column:1/-1;max-height:calc(6*round(28px*var(--ts),1px) + 14px);padding:var(--sp2) var(--sp3) var(--sp2);font:var(--f-thought);letter-spacing:var(--ls-thought);color:var(--fg)}
 .capture.raised textarea::placeholder{color:var(--fg-field)}
-.capture.raised .cap-row{gap:6px;padding:0;border:0}
+.capture.raised .cap-row{gap:var(--sp1);padding:0;border:0}
 .capture.raised :is(.cap-to,.cap-list button,.cap-agent){border-radius:var(--r-in)}
-.capture.raised :is(.cap-to,.cap-list button){gap:7px;padding:0 10px;margin:0;font:var(--f-text)}
-.capture.raised .cap-list{display:grid;gap:2px}
-.capture.raised .cap-find{gap:7px;padding:0 10px;margin:0;border-radius:var(--r-in)}
+.capture.raised :is(.cap-to,.cap-list button){gap:var(--sp2);padding:0 var(--sp3);margin:0;font:var(--f-text)}
+.capture.raised .cap-list{display:grid;gap:var(--sp1)}
+.capture.raised .cap-find{gap:var(--sp2);padding:0 var(--sp3);margin:0;border-radius:var(--r-in)}
 .capture.raised .cap-find input{font:var(--f-text)}
-.capture.raised .cap-agent{gap:7px;padding:0 10px 0 7px;font:var(--f-text)}
+.capture.raised .cap-agent{gap:var(--sp2);padding:0 var(--sp3) 0 var(--sp2);font:var(--f-text)}
 .capture.raised .cap-agent :is(.ring-o,.wmark){--ring-px:24}
 .capture.raised .agent-list :is(.ring-o,.wmark){--ring-px:22}
-.capture.raised .cap-said{margin-top:var(--sp2);padding:0 var(--sp3) 0 22px}
-.hx.first{padding-top:max(22px,calc(44vh - 118px))}
+.capture.raised .cap-said{margin-top:var(--sp2);padding:0 var(--sp3) 0 var(--sp5)}
+.hx.first{padding-top:max(var(--sp5),calc(44vh - var(--home-optical-centre)))}
 .hx.first .cols{width:min(100%,var(--cap-w));margin-inline:auto}
-.hsec{margin-top:26px}
+.hsec{margin-top:var(--sp5)}
 /* A section's heading stands on the edge its rows' words stand on. What leads a row (a seat, a mark, a chevron) has the
    column before that edge (--lead), and all of them one centre line down the page. */
 .hsec h3{display:grid;grid-template-columns:var(--lead) auto minmax(0,1fr);align-items:baseline;padding-bottom:var(--sp2);border-bottom:1px solid var(--line);font:var(--f-section);color:var(--fg2)}
@@ -352,20 +342,20 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .hsec h3 .st{grid-area:1/1;align-self:center;justify-self:center;margin:0}
 .needs h3{color:var(--asks);border-image:var(--lit) 1}
 /* a question: the first open, in full, with its answers; the rest a row each */
-.hq{display:grid;grid-template-columns:var(--lead) minmax(0,1fr) 48px;align-items:baseline;padding:12px 0 13px;border-bottom:1px solid var(--line);text-align:left}
-.hq>.st{align-self:center;justify-self:center;margin-block:-3px}
+.hq{display:grid;grid-template-columns:var(--lead) minmax(0,1fr) 48px;align-items:baseline;padding:var(--sp3) 0 var(--sp3);border-bottom:1px solid var(--line);text-align:left}
+.hq>.st{align-self:center;justify-self:center;margin-block:calc(-1 * var(--sp1))}
 .hq-m{display:flex;gap:var(--sp3);min-width:0;font:var(--f-small);color:var(--fg2);white-space:nowrap}
 .hq-m>span{color:var(--fg3)}
 .hq-t{overflow:hidden;text-overflow:ellipsis}
 .hq time{font:var(--f-num);color:var(--fg3);text-align:right}
-.hq-a{grid-column:2/4;margin-top:5px}
+.hq-a{grid-column:2/4;margin-top:var(--sp1)}
 /* Tasktap's own question has no line above it: its words take the first line, beside the time; the ring stays with
    that line. */
 .hq.place>.hq-a{grid-row:1;grid-column:2;margin-top:0}
 .hq.place>time{grid-row:1;grid-column:3}
-.hq.place>.st{align-self:start;margin-top:1px}
+.hq.place>.st{align-self:start;margin-top:var(--hairline)}
 .ask-home .qp{max-width:62ch}
-.ask-home .qa{margin-top:10px}
+.ask-home .qa{margin-top:var(--sp3)}
 .ask-home .q-detail{max-width:62ch}
 .ask-home:focus-visible{outline-offset:6px}
 /* One row, one thought: an object that keeps its shape at every width. On its first line the agent's mark in the state
@@ -378,10 +368,10 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 /* A row is as long as the column, every row: the column is the Composer's width (tokens.css --home-w), about 100
    characters of a row's first line and its time, so every time stands on one edge (checklist item 36; the review's
    second pass). */
-.hr{display:grid;grid-template-columns:var(--lead) minmax(0,1fr) auto 48px;align-items:baseline;align-content:start;min-width:0;padding:8px 0 9px;border-bottom:1px solid var(--line);font:var(--f-small);color:var(--fg2);text-align:left}
+.hr{display:grid;grid-template-columns:var(--lead) minmax(0,1fr) auto 48px;align-items:baseline;align-content:start;min-width:0;padding:var(--sp2) 0 var(--sp2);border-bottom:1px solid var(--line);font:var(--f-small);color:var(--fg2);text-align:left}
 .hr:hover{background:var(--hover)}
 .hr:active{background:var(--sel)}
-.hr>.st{grid-area:1/1;align-self:center;justify-self:center;margin-block:-3px}
+.hr>.st{grid-area:1/1;align-self:center;justify-self:center;margin-block:calc(-1 * var(--sp1))}
 .hr-t{grid-area:1/2/auto/4;min-width:0;padding-right:var(--sp3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--f-label);color:var(--fg)}
 .hr time{grid-area:1/4;font:var(--f-num);color:var(--fg3);text-align:right}
 .hr-m{grid-area:2/2/auto/5;display:flex;min-width:0;white-space:nowrap;color:var(--fg3)}
@@ -401,23 +391,23 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .hr-d{grid-area:2/3/auto/5;display:flex;gap:var(--sp3);justify-content:flex-end;min-width:0;padding-left:var(--sp3);font:var(--f-num);white-space:nowrap}
 .hr.bgd .hr-t{color:var(--fg2)}
 .hr.seen .hr-t{font:var(--f-text);color:var(--fg2)}
-.hr-a{grid-column:2/-1;display:flex;gap:6px;padding:8px 0 1px}
-.hr>.told{grid-column:2/-1;margin:6px 0 0}
+.hr-a{grid-column:2/-1;display:flex;gap:var(--sp1);padding:var(--sp2) 0 var(--hairline)}
+.hr>.told{grid-column:2/-1;margin:var(--sp2) 0 0}
 .hr .said{font:var(--f-small);color:var(--fg2);white-space:normal}
 .hr .said.refused{color:var(--fg)}
 /* Saved for later: no agent has it, so its mark leads it. What to do with it stands beside its words, there when the
    row is pointed at, has the keyboard or was just saved. */
 .hr.later :is(.hr-t,.hr-m){grid-column:2/3}
 .sx-m{margin-left:var(--sp3);color:var(--fg3)}
-.later .hr-a{grid-area:1/3/3/4;align-self:center;padding:0 6px 0 var(--sp3);visibility:hidden}
+.later .hr-a{grid-area:1/3/3/4;align-self:center;padding:0 var(--sp2) 0 var(--sp3);visibility:hidden}
 .later:is(:hover,:focus-within,.new) .hr-a{visibility:visible}
 /* the second layer, in place: a single line that opens */
 /* A result not yet opened is a card (card.tsx), on the Composer's raised material: its rim is the lit edge, faint at rest
    and bright under the pointer and with the keyboard, as the Composer's is, and the card is one target: a click on it
    anywhere but on a button opens the result. The first answer, Open, stands as a filled key. The same content, with no
    actions, is the peek of a row: a popover under it or over it, never on it, that takes neither pointer nor keyboard. */
-.hr.card{position:relative;display:block;grid-column:1/-1;margin:var(--sp2) 0;padding:var(--sp3) var(--sp4);border:0;border-radius:var(--r4);background:var(--surface);box-shadow:var(--surface-edge);cursor:pointer;transition:background var(--t-fast)}
-.hr.card::after{content:"";position:absolute;inset:0;padding:1px;border-radius:inherit;background:var(--edge,var(--lit));opacity:.3;transition:opacity var(--t-sheet);pointer-events:none;
+.hr.card{position:relative;display:block;grid-column:1/-1;margin:var(--sp2) 0;padding:var(--sp3) var(--sp4);border:0;border-radius:var(--r4);background:var(--surface);box-shadow:var(--surface-edge);cursor:pointer;transition:none}
+.hr.card::after{content:"";position:absolute;inset:0;padding:var(--hairline);border-radius:inherit;background:var(--edge,var(--lit));opacity:.3;transition:opacity var(--t-sheet) var(--ease);pointer-events:none;
   mask:linear-gradient(#000,rgb(0 0 0/.4) 22px,transparent 70%),linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:intersect,exclude}
 .hr.card:is(:hover,:focus-visible,:focus-within){background:var(--surface-lit)}
 .hr.card:is(:hover,:focus-visible,:focus-within)::after{opacity:.9}
@@ -431,7 +421,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .cd-a{font:var(--f-text);color:var(--fg2)}
 .cd-a.fail{color:var(--fail)}
 .cl{position:relative;overflow:hidden;max-height:calc(var(--n) * round(18px * var(--ts),1px));overflow-wrap:anywhere}
-.cl-l.li{padding-left:1.4em;text-indent:-1.4em}
+.cl-l.li{padding-left:var(--sp4);text-indent:-1.4em}
 .w.b{font-weight:600;color:var(--fg)}
 .w.i{font-style:italic}
 .w.code{font-family:var(--mono);font-size:.92em;color:var(--fg)}
@@ -440,19 +430,19 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .cd-g{display:inline-flex;flex:none}
 .cd-p{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .cd-f time,.cd-f .diff{font:var(--f-num);flex:none}
-.cd-peek{position:absolute;z-index:4;padding:var(--sp3) var(--sp4);border-radius:var(--r4);background:var(--surface-lit);box-shadow:var(--surface-edge);pointer-events:none}
+.cd-peek{position:absolute;z-index:var(--layer-menu);padding:var(--sp3) var(--sp4);border-radius:var(--r4);background:var(--surface-lit);box-shadow:var(--surface-edge);pointer-events:none}
 @media(prefers-reduced-motion:no-preference){
-  .cd-peek{animation:arrive var(--t-fast) linear both}
+  .cd-peek{animation:arrive var(--t-fast) var(--ease-linear) both}
 }
-.folds{margin-top:34px}
+.folds{margin-top:var(--sp6)}
 .fold-h{display:grid;grid-template-columns:var(--lead) round(72px * var(--ts),1px) auto minmax(0,1fr) 48px;align-items:baseline;align-content:center;width:calc(100% - 2 * var(--home-gutter));height:var(--home-row);
   border-top:1px solid var(--line);font:var(--f-small);color:var(--fg2);white-space:nowrap;text-align:left}
 .fold:last-child:not(.open) .fold-h{border-bottom:1px solid var(--line)}
-.fold-h .i{align-self:center;justify-self:center;width:14px;height:14px;color:var(--fg3);transition:transform var(--t-fast)}
+.fold-h .i{align-self:center;justify-self:center;width:14px;height:14px;color:var(--fg3);transition:transform var(--t-fast) var(--ease)}
 .fold.open .fold-h .i{transform:rotate(90deg)}
 .fold-h b{font:var(--f-section);color:var(--fg2)}
 .fold-h:hover b,.fold.open .fold-h b{color:var(--fg)}
-.fold-c{display:flex;align-items:baseline;gap:10px;padding-right:18px}
+.fold-c{display:flex;align-items:baseline;gap:var(--sp2);padding-right:var(--sp4)}
 .fold-c i{font:var(--f-num);color:var(--fg3)}
 .fold-c i.n{color:var(--fg)}
 .fold-c i.f{color:var(--fail)}
@@ -462,19 +452,19 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .fold-h:active{background:var(--sel)}
 .fold.open .fold-h{border-bottom:1px solid var(--line)}
 .fold.open :is(.fold-p,.fold-h time){visibility:hidden}
-.more{display:flex;align-items:center;gap:2px;height:32px;padding-left:var(--lead);font:var(--f-cap);color:var(--fg3)}
+.more{display:flex;align-items:center;gap:var(--sp1);height:32px;padding-left:var(--lead);font:var(--f-cap);color:var(--fg3)}
 .more .i{width:12px;height:12px}
 .more:hover{color:var(--fg)}
 /* Earlier: a find field, then every result by day */
 .find{display:flex;align-items:center;gap:var(--sp3);height:52px;border-bottom:1px solid var(--line2);color:var(--fg3)}
 .find input{flex:1;font:var(--f-question);letter-spacing:var(--ls-question)}
 .find:focus-within{border-image:var(--lit) 1}
-.none{margin-top:26px;font:var(--f-small);color:var(--fg2)}
+.none{margin-top:var(--sp5);font:var(--f-small);color:var(--fg2)}
 /* A narrow column: the rows keep their mark, thought and time. */
 @container (max-width:640px){
   .fold-h{width:calc(100% - 36px);grid-template-columns:var(--lead) round(72px * var(--ts),1px) minmax(0,1fr) 48px}
   .fold-p{display:none}
-  .later .hr-a{grid-area:3/2/auto/5;display:none;padding:8px 0 1px}
+  .later .hr-a{grid-area:3/2/auto/5;display:none;padding:var(--sp2) 0 var(--hairline)}
   .later:is(:hover,:focus-within,.new) .hr-a{display:flex}
 }
 
@@ -484,20 +474,20 @@ body.dragging,body.dragging *{cursor:grabbing!important}
    decision, a form or a list, a view to read. One layout: the lit seam, the title, the body (the only part that
    scrolls: its content dissolves at the edge there is more beyond, as everywhere), and the foot, with the way out and
    the answer at the right and anything else at the left. The window behind it is dimmed and still. */
-.scrim{position:absolute;inset:0;z-index:20;background:var(--scrim)}
-.win.dimmed::after{content:"";position:absolute;z-index:19;inset:calc(var(--bar-h) - 1px) 0 auto;height:1px;background:var(--line);pointer-events:none}
-.sheet{--w:var(--sheet-s);--pad:18px;position:absolute;z-index:21;top:var(--bar-h);left:50%;display:flex;flex-direction:column;width:min(var(--w),calc(100% - 32px));max-height:calc(100% - var(--bar-h) - 40px);
-  background:var(--sheet);border-radius:0 0 var(--r3) var(--r3);box-shadow:var(--sheet-shadow);transform:translateX(-50%);outline:0}
+.scrim{position:absolute;inset:0;z-index:var(--layer-sheet);background:var(--scrim)}
+.win.dimmed::after{content:"";position:absolute;z-index:var(--layer-menu);inset:calc(var(--bar-h) - 1px) 0 auto;height:1px;background:var(--line);pointer-events:none}
+.sheet{--w:var(--sheet-s);--pad:var(--sp4);position:absolute;z-index:var(--layer-sheet);top:var(--bar-h);left:50%;display:flex;flex-direction:column;width:min(var(--w),calc(100% - 32px));max-height:calc(100% - var(--bar-h) - 40px);
+  background:var(--raised);border-radius:0 0 var(--r3) var(--r3);box-shadow:var(--floating-edge),var(--floating-shadow);transform:translateX(-50%);outline:0}
 .sheet.md{--w:var(--sheet-m)}
 .sheet.lg{--w:var(--sheet-l)}
-.sheet::before{content:"";position:relative;z-index:3;flex:none;height:1px;margin-bottom:-1px;background:var(--lit)}
-.sh-h{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp3);flex:none;padding:14px var(--pad) 10px}
+.sheet::before{content:"";position:relative;z-index:var(--layer-menu);flex:none;height:1px;margin-bottom:calc(-1 * var(--hairline));background:var(--lit)}
+.sh-h{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp3);flex:none;padding:var(--sp4) var(--pad) var(--sp3)}
 .sh-h h2{min-width:0;font:var(--f-title);text-wrap:pretty;overflow-wrap:anywhere}
 .sheet:has(>.sh-b[data-more~=up]) .sh-h{box-shadow:0 1px 0 var(--line)}
 .sh-b{flex:1 1 auto;min-height:0;overflow:auto}
-.sh-b>p{margin:0 var(--pad) 14px}
-.sh-b>p+p{margin-top:-6px}
-.sh-f{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp1);flex:none;margin-top:-1px;padding:var(--sp2) 10px;border-top:1px solid var(--line)}
+.sh-b>p{margin:0 var(--pad) var(--sp4)}
+.sh-b>p+p{margin-top:calc(-1 * var(--sp2))}
+.sh-f{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp1);flex:none;margin-top:calc(-1 * var(--hairline));padding:var(--sp2) var(--sp3);border-top:1px solid var(--line)}
 .sh-r{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--sp1);margin-left:auto}
 .sh-f .act{color:var(--fg2)}
 /* The line Settings' foot has for the hint of the row pointed at or focused: two lines of room whether it says anything or
@@ -505,41 +495,41 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .sh-hint{flex:1 1 0;min-width:0;display:flex;align-items:center;height:round(28px * var(--ts),1px);margin:0;padding:0 var(--sp2);font:var(--f-cap);color:var(--fg3);text-wrap:pretty}
 .sh-hint>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .sh-f:has(>.sh-hint){flex-wrap:nowrap}
-.sh-f .key{margin-left:6px}
+.sh-f .key{margin-left:var(--sp2)}
 /* A key the sheet held back while the person was typing (Frame `guard`), said where its keys are. */
 .sh-held{min-width:0;padding:0 var(--sp2);font:var(--f-small);color:var(--asks);text-wrap:pretty}
 /* Answers that are a list of their own: where to move, where to send. */
-.choices{display:flex;flex-direction:column;padding:0 10px 8px}
-.choices .act{width:100%;height:32px;gap:10px;color:var(--fg)}
+.choices{display:flex;flex-direction:column;padding:0 var(--sp3) var(--sp2)}
+.choices .act{width:100%;height:32px;gap:var(--sp2);color:var(--fg)}
 .choices kbd.keycap{min-width:30px}
 /* The Composer in a sheet: it has its own key, so the sheet has no title to read and no foot. */
 .sheet.bare .sh-h{display:none}
-.sheet.bare .sh-b{padding:14px var(--pad);overflow:visible}
+.sheet.bare .sh-b{padding:var(--sp4) var(--pad);overflow:visible}
 @keyframes arrive{from{opacity:0}}
 /* A row or a receipt that comes to Home arrives, and the light under its words gives way in the same time
    (engine.ts CLEAR). */
 @media(prefers-reduced-motion:no-preference){
-  .home :is(.hr,.cap-said,.way){animation:arrive 200ms linear both}
+  .home :is(.hr,.cap-said,.way){animation:arrive var(--t-menu-in) var(--ease-linear) both}
 }
 /* The wake an edge sheds behind it as it sweeps (wake.ts): chrome glyphs, each a picture, there for one sweep. */
-.wake{position:fixed;inset:0;z-index:30;overflow:hidden;pointer-events:none}
+.wake{position:fixed;inset:0;z-index:var(--layer-toast);overflow:hidden;pointer-events:none}
 /* Behind Home's rows, in its light: a closing sidebar's wake crosses no word. */
-.room>.wake{z-index:0}
+.room>.wake{z-index:var(--layer-page)}
 .wake canvas{position:absolute;opacity:0}
 .sheet :is(.sh-b,.terms,.set-pane,.sx,.review)>p{font:var(--f-small);color:var(--fg2);text-wrap:pretty}
-.sheet h3{margin:18px var(--pad) 6px;font:var(--f-section);color:var(--fg2)}
-.sheet .field{display:flex;align-items:center;gap:10px;height:40px;margin:0 var(--pad) 14px;border-bottom:1px solid var(--line2);color:var(--fg3)}
+.sheet h3{margin:var(--sp4) var(--pad) var(--sp2);font:var(--f-section);color:var(--fg2)}
+.sheet .field{display:flex;align-items:center;gap:var(--sp2);height:40px;margin:0 var(--pad) var(--sp4);border-bottom:1px solid var(--line2);color:var(--fg3)}
 .sheet .field:focus-within{border-image:var(--lit) 1}
 .sheet .field input{flex:1;min-width:0;font:var(--f-question);letter-spacing:var(--ls-question);color:var(--fg)}
 #find-state{font:var(--f-cap);color:var(--fg3)}
-.sh-b>.ask-notch{padding:0 var(--pad) 10px}
+.sh-b>.ask-notch{padding:0 var(--pad) var(--sp3)}
 .sheet .ask-notch .qp{margin-top:0}
 .sheet .ask-notch .qa{flex-direction:column;align-items:stretch;margin-top:var(--sp3)}
 .sheet .ask-notch .reply{flex:none}
 .sh-b>.list:first-child,.sh-b>:first-child>.list:first-child{border-top:1px solid var(--line)}
 .list{display:grid}
 .line>.amark{justify-self:center}
-.line{display:grid;grid-template-columns:28px 190px minmax(0,1fr) auto;align-items:center;height:var(--home-row);padding:0 18px;border-bottom:1px solid var(--line);font:var(--f-small);color:var(--fg2);text-align:left}
+.line{display:grid;grid-template-columns:28px 190px minmax(0,1fr) auto;align-items:center;height:var(--home-row);padding:0 var(--sp4);border-bottom:1px solid var(--line);font:var(--f-small);color:var(--fg2);text-align:left}
 .line .t{overflow:hidden;text-overflow:ellipsis;font:var(--f-label);color:var(--fg);white-space:nowrap}
 .line .x{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .line .x.mono{font:var(--f-num);color:var(--fg3)}
@@ -558,39 +548,39 @@ button.line:hover{background:var(--hover)}
 .line.ag .acts .x{min-width:0;max-width:260px}
 .line.ag .chev{justify-self:end;width:28px;background:none;color:var(--fg3)}
 .line.ag .chev:is(:hover,:active){background:none;color:var(--fg)}
-.line.ag .chev .i{width:14px;height:14px;transition:transform var(--t-fast)}
+.line.ag .chev .i{width:14px;height:14px;transition:transform var(--t-fast) var(--ease)}
 .line.ag .chev[aria-expanded=true] .i{transform:rotate(90deg)}
 .line.ag:has(+ :is(.ag-d,.own)){border-bottom-color:transparent}
-.line-n{margin:0;padding:0 18px 10px 46px;font:var(--f-cap);color:var(--fg3);text-wrap:pretty}
+.line-n{margin:0;padding:0 var(--sp4) var(--sp3) var(--sp7);font:var(--f-cap);color:var(--fg3);text-wrap:pretty}
 /* A line that opens something: the agents that are not here, the form for one of the person's own. */
 button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
-.line.fold-l .i{transition:transform var(--t-fast)}
+.line.fold-l .i{transition:transform var(--t-fast) var(--ease)}
 .line.fold-l[aria-expanded=true] .i{transform:rotate(90deg)}
 .line.fold-l .t{color:var(--fg2)}
 .line.fold-l:hover .t{color:var(--fg)}
 :is(.own,.ag-d){border-bottom:1px solid var(--line)}
-:is(.own,.ag-d) .set{border-bottom:0;padding-block:6px}
-:is(.own,.ag-d) .set:first-child{padding-top:12px}
-:is(.own,.ag-d) .set:last-child{padding-bottom:12px}
+:is(.own,.ag-d) .set{border-bottom:0;padding-block:var(--sp2)}
+:is(.own,.ag-d) .set:first-child{padding-top:var(--sp3)}
+:is(.own,.ag-d) .set:last-child{padding-bottom:var(--sp3)}
 .ag-d .set>.t{color:var(--fg3)}
 /* A session's details (session.tsx), to read: two lines of what it is, what can be done with it, then its turns, the
    newest first. A turn is one set of columns for every line in it: the time, the mark, the words. Nothing is boxed;
    a hairline parts the turns. */
 .sx .line .x+.x{padding-left:var(--sp3);text-align:right}
-.sx-s{display:inline-flex;align-items:center;gap:6px;color:var(--fg)}
+.sx-s{display:inline-flex;align-items:center;gap:var(--sp1);color:var(--fg)}
 .sx-d{display:flex;justify-content:flex-end;gap:var(--sp3)}
-.sx>.told{margin:10px 18px 0}
-.tn{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:start;row-gap:var(--sp2);padding:12px 18px 14px;border-bottom:1px solid var(--line)}
-.tn>time{padding-top:2px;font:var(--f-num);color:var(--fg3)}
-.tn>:is(.st,.i){margin-top:2px}
+.sx>.told{margin:var(--sp3) var(--sp4) 0}
+.tn{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:start;row-gap:var(--sp2);padding:var(--sp3) var(--sp4) var(--sp4);border-bottom:1px solid var(--line)}
+.tn>time{padding-top:var(--optical-inset);font:var(--f-num);color:var(--fg3)}
+.tn>:is(.st,.i){margin-top:var(--optical-inset)}
 .tn>.i{width:14px;height:14px;color:var(--fg3)}
 .sheet .tn>p{grid-column:3;margin:0;-webkit-user-select:text;user-select:text}
 .sheet .tn>:is(.tn-q,.tn-r){font:var(--f-text);color:var(--fg);text-wrap:pretty;overflow-wrap:anywhere}
 .sheet .tn>.tn-r{color:var(--fg2)}
 .sheet .tn>.tn-t{font:var(--f-label);color:var(--fg);white-space:pre-wrap;text-wrap:pretty;overflow-wrap:anywhere}
-.sheet .tn>:is(.way-b,.way-w,.way-n){margin-top:-2px}
-.sx-n{padding:14px 18px}
-.sx>.more{margin:6px 12px}
+.sheet .tn>:is(.way-b,.way-w,.way-n){margin-top:calc(-1 * var(--optical-inset))}
+.sx-n{padding:var(--sp4) var(--sp4)}
+.sx>.more{margin:var(--sp2) var(--sp3)}
 /* Settings (settings.tsx): its sections listed at the left, one shown at a time, in a sheet of one size whichever is
    shown: as tall as the window allows, up to 720 px (Appearance, the tallest that must not scroll, is 705 at most), so
    its lower edge stays where it is as the person goes through the sections, and a section longer than that scrolls
@@ -608,12 +598,12 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .set-nav button:not([aria-selected=true]) kbd{color:var(--fg3)}
 .set-pane{min-width:0;min-height:0;overflow:auto}
 .set-pane>.set:last-child{border-bottom-color:transparent}
-.set-pane>.note{margin:12px var(--pad) 14px}
-.set .btn .i{width:12px;height:12px;margin-right:-4px;color:var(--fg3)}
+.set-pane>.note{margin:var(--sp3) var(--pad) var(--sp4)}
+.set .btn .i{width:12px;height:12px;margin-right:calc(-1 * var(--sp1));color:var(--fg3)}
 :is(.settings,.terms) .btn{background:var(--fill);box-shadow:none}
 :is(.settings,.terms) .btn:hover{background:var(--fill-hover)}
 :is(.settings,.terms) .btn:active{background:var(--line2)}
-.set{display:grid;grid-template-columns:190px minmax(0,1fr);align-items:start;gap:0 var(--sp3);padding:10px 18px;border-bottom:1px solid var(--line)}
+.set{display:grid;grid-template-columns:190px minmax(0,1fr);align-items:start;gap:0 var(--sp3);padding:var(--sp3) var(--sp4);border-bottom:1px solid var(--line)}
 .set .t{display:flex;align-items:center;min-height:var(--ctl-h);font:var(--f-label);color:var(--fg)}
 .set .c{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2) var(--sp3);min-width:0}
 .set .v{font:var(--f-small);line-height:var(--ctl-h);color:var(--fg2)}
@@ -622,16 +612,16 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .set .hint.err{color:var(--fail)}
 /* A key recorded (form.tsx Recorder): the key in use on its cap, and the way to change it; while it listens, the lit
    edge it has the keyboard by, and what to do. */
-.rec{display:inline-flex;align-items:center;gap:var(--sp2);height:var(--ctl-h);padding:0 9px 0 3px;border-radius:var(--r1);background:var(--fill);font:var(--f-small);color:var(--fg2)}
+.rec{display:inline-flex;align-items:center;gap:var(--sp2);height:var(--ctl-h);padding:0 var(--sp2) 0 var(--sp1);border-radius:var(--r1);background:var(--fill);font:var(--f-small);color:var(--fg2)}
 .rec:hover{background:var(--fill-hover);color:var(--fg)}
-.rec>span:first-child{padding-left:6px}
-.rec[aria-pressed=true]{background:var(--lit) 0 100%/100% 1px no-repeat,var(--sel);color:var(--fg)}.seg{display:inline-flex;flex-wrap:wrap;gap:2px}
-.seg button{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h);padding:0 9px;border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
+.rec>span:first-child{padding-left:var(--sp2)}
+.rec[aria-pressed=true]{background:var(--lit) 0 100%/100% 1px no-repeat,var(--sel);color:var(--fg)}.seg{display:inline-flex;flex-wrap:wrap;gap:var(--sp1)}
+.seg button{display:inline-flex;align-items:center;gap:var(--sp1);height:var(--ctl-h);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
 .seg button:hover{background:var(--hover);color:var(--fg)}
 .seg button:is([aria-checked=true],[aria-pressed=true]){background:var(--sel);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2)}
-.seg .sw{width:12px;height:12px;border-radius:50%}
-.switch{position:relative;width:30px;height:18px;border-radius:9px;background:var(--fill-hover);flex:none}
-.switch span{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--fg3);transition:transform var(--t-fast)}
+.seg .sw{width:12px;height:12px;border-radius:var(--r-round)}
+.switch{position:relative;width:30px;height:18px;border-radius:var(--r3);background:var(--fill-hover);flex:none}
+.switch span{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:var(--r-round);background:var(--fg3);transition:transform var(--t-fast) var(--ease)}
 .switch[aria-checked=true]{background:linear-gradient(180deg,#fbfbfc,#c9cdd3 40%,#8f949c 54%,#c6cad1 68%,#eef0f2)}
 .switch[aria-checked=true] span{transform:translateX(12px);background:var(--ink)}
 .hue{width:100%;accent-color:hsl(var(--hue) 90% 62%)}
@@ -641,54 +631,42 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .set .fld .text.short{width:150px}
 .set .text{width:240px;height:var(--ctl-h);padding:0 var(--sp2);border-radius:var(--r1);background:var(--fill);font:var(--f-small);color:var(--fg)}
 .set .text:focus{box-shadow:inset 0 -1px 0 var(--accent)}
-.settings .preview{display:block;height:200px;margin:4px 18px 6px}
+.settings .preview{display:block;height:200px;margin:var(--sp1) var(--sp4) var(--sp2)}
 /* a review: the files, then the diff, each line marked by its sign as well as its shade */
-.review>.said{padding:14px 18px}
-.review>.told{margin:14px 18px 10px}
-.files{display:grid;padding:6px 10px;border-bottom:1px solid var(--line)}
+.review>.said{padding:var(--sp4) var(--sp4)}
+.review>.told{margin:var(--sp4) var(--sp4) var(--sp3)}
+.files{display:grid;padding:var(--sp2) var(--sp3);border-bottom:1px solid var(--line)}
 .file{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:var(--sp2);align-items:center;height:24px;padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-num);color:var(--fg2);text-align:left}
 .file:hover{background:var(--hover);color:var(--fg)}
 .file .ch{color:var(--fg3)}
 .file .path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
-.files .said{padding:2px var(--sp2);font:var(--f-cap);color:var(--fg3)}
+.files .said{padding:var(--optical-inset) var(--sp2);font:var(--f-cap);color:var(--fg3)}
 .code{font:var(--f-code);color:var(--fg2);-webkit-user-select:text;user-select:text}
-.code h4{position:sticky;top:0;z-index:1;padding:6px 18px;font:var(--f-num);color:var(--fg);background:var(--sheet);border-bottom:1px solid var(--line)}
+.code h4{position:sticky;top:0;z-index:var(--layer-row);padding:var(--sp2) var(--sp4);font:var(--f-num);color:var(--fg);background:var(--sheet);border-bottom:1px solid var(--line)}
 .code h4 span{color:var(--fg3)}
 .code table{width:100%;border-collapse:collapse}
 .code td{padding:0;vertical-align:top}
 .code .n{width:48px;padding:0 var(--sp2);text-align:right;color:var(--fg3);-webkit-user-select:none;user-select:none}
-.code .t{padding-right:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+.code .t{padding-right:var(--sp4);white-space:pre-wrap;overflow-wrap:anywhere}
 .code .sign{display:inline-block;width:2ch;color:var(--fg3);-webkit-user-select:none;user-select:none}
 .code tr.add{background:var(--add)}
 .code tr.del{background:var(--del)}
 .code tr:is(.add,.del) .sign{color:var(--fg)}
 .code tr.add .t{color:var(--fg)}
-.code tr.h td{padding:4px 18px 4px 112px;color:var(--fg3);background:var(--hover)}
-.code .said{padding:var(--sp3) 18px;font:var(--f-small);color:var(--fg2)}
+.code tr.h td{padding:var(--sp1) var(--sp4) var(--sp1) var(--sp7);color:var(--fg3);background:var(--hover)}
+.code .said{padding:var(--sp3) var(--sp4);font:var(--f-small);color:var(--fg2)}
 
 /* ——— the light (light.tsx): pools of the person's colour, dithered, breathing only by opacity; one low band of
    chrome, kept from under the words, dimmer as the page fills ——— */
-.light{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.light{position:absolute;inset:0;z-index:var(--layer-page);overflow:hidden;pointer-events:none}
 /* The pools together: the light's own size, and laid out at another while the sidebar slides (light.tsx useSlide). */
 .pools{position:absolute;inset:0}
-.pool{position:absolute;border-radius:50%;opacity:.88;transition:opacity 1.2s ease,background-color 1.2s ease;
+.pool{position:absolute;border-radius:var(--r-round);opacity:.88;transition:opacity var(--t-pane-in) var(--ease);
   -webkit-mask-image:radial-gradient(closest-side,#000,rgb(0 0 0/.8) 18%,rgb(0 0 0/.5) 42%,rgb(0 0 0/.2) 68%,rgb(0 0 0/.05) 88%,transparent);
   mask-image:radial-gradient(closest-side,#000,rgb(0 0 0/.8) 18%,rgb(0 0 0/.5) 42%,rgb(0 0 0/.2) 68%,rgb(0 0 0/.05) 88%,transparent)}
 .pool.a{left:-14%;top:-46%;width:100%;height:100%;background:var(--noise,none),var(--c1)}
 .pool.b{right:-26%;bottom:-42%;width:82%;height:118%;background:var(--noise,none),var(--c2)}
 .pool.c{left:-30%;bottom:-56%;width:64%;height:86%;background:var(--noise,none),var(--c3)}
-/* While something goes on the light breathes: each pool's opacity falls and rises about its resting level, each in
-   its own time, carried by the compositor from one end of a breath to the other and back, so it pauses only where it
-   turns and costs the page nothing. It begins at its resting level (half a breath in) and holds wherever it is while
-   it rests. --ambient is how far all of it goes; a question waiting takes half of it, a gentler insistence. */
-:is(.light,.spark)[data-state=needs]{--ambient:.5}
-@media(prefers-reduced-motion:no-preference){
-  .pool{animation:breath var(--t-ambient) ease-in-out calc(-.5 * var(--t-ambient)) infinite alternate paused}
-  .pool.b{animation-duration:calc(1.23 * var(--t-ambient));animation-delay:calc(-.615 * var(--t-ambient))}
-  .pool.c{animation-duration:calc(1.47 * var(--t-ambient));animation-delay:calc(-.735 * var(--t-ambient))}
-  [data-moves=true] :is(.pool,.turn){animation-play-state:running}
-}
-@keyframes breath{from{opacity:calc(.88 - .1 * var(--ambient))}to{opacity:calc(.88 + .1 * var(--ambient))}}
 .band{position:absolute;left:0;right:0;bottom:0;height:min(52%,420px);opacity:.5;
   -webkit-mask-image:linear-gradient(90deg,transparent 8%,#000 42%,#000 86%,transparent),linear-gradient(0deg,transparent 4%,#000 34%,#000 52%,transparent);-webkit-mask-composite:source-in;
   mask-image:linear-gradient(90deg,transparent 8%,#000 42%,#000 86%,transparent),linear-gradient(0deg,transparent 4%,#000 34%,#000 52%,transparent);mask-composite:intersect}
@@ -702,7 +680,7 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
    glyph arrives and leaves by fading and settling, one after another; it steps back while the window is not in use. */
 .spark{position:relative;flex:1 1 0;min-height:0;overflow:hidden;pointer-events:none;-webkit-mask-image:linear-gradient(#0000,#000 28px);mask-image:linear-gradient(#0000,#000 28px)}
 .spark .pool.s{left:-40%;bottom:-70%;width:180%;height:130%;background:var(--noise,none),var(--c2)}
-.glyph{position:absolute;opacity:0;transform:translateY(10px) scale(.94);transition:opacity .9s var(--ease),transform 1.2s var(--ease);transition-delay:calc(var(--i) * 140ms)}
+.glyph{position:absolute;opacity:0;transform:translateY(10px) scale(.94);transition:opacity var(--t-pane-in) var(--ease),transform var(--t-pane-in) var(--ease);transition-delay:calc(var(--i) * var(--t-switch))}
 .glyph.in{opacity:var(--spark,1);transform:none}
 .spark[data-away] .glyph.in{opacity:.5;transform:translateY(4px) scale(.985)}
 @starting-style{.glyph.in{opacity:0;transform:translateY(10px) scale(.94)}}
@@ -710,26 +688,11 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
    they do when the window comes back into use; on Home the light lifts and its chrome brightens while it stirs, as
    it does when a result arrives; among terminals one glint runs along the lit edge of the focused tab, over no text. */
 @media(prefers-reduced-motion:no-preference){
-  [data-greet=side] .glyph.in{animation:greet .9s var(--ease) calc(var(--i) * 90ms) both}
-  .light[data-stir]{animation:lift 1.2s ease-in-out}
-  [data-greet=main] .pane.focus .tabw.on::after{content:"";position:absolute;z-index:1;top:0;width:40px;height:2px;background:linear-gradient(90deg,#fff0,#fff,#fff0);animation:glint .7s ease-out both;pointer-events:none}
+  [data-greet=side] .glyph.in{animation:greet var(--t-pane-in) var(--ease) calc(var(--i) * var(--t-switch)) both}
 }
 @keyframes greet{from{opacity:.6;transform:translateY(3px) scale(.99)}}
-@keyframes lift{25%{filter:brightness(1.25)}}
-@keyframes glint{from{left:-40px}to{left:100%}}
 .turn,.turn canvas{position:absolute;inset:0;width:100%;height:100%}
-/* A glyph sways by the compositor alone: a drift of a few pixels, a tilt, and a rock about its upright axis that never
-   brings it near edge-on, each in its own time and each glyph out of step with the others, so it never stops and
-   starts; it holds its pose while the light rests. A new picture of it comes in over the last, evenly, for as long
-   as the page says (light.tsx). */
-@media(prefers-reduced-motion:no-preference){
-  .turn{animation:sway var(--t-ambient) ease-in-out calc(var(--i) * -.37 * var(--t-ambient)) infinite alternate paused,tilt calc(1.61 * var(--t-ambient)) ease-in-out calc(var(--i) * -.53 * var(--t-ambient)) infinite alternate paused,
-    rock calc(.81 * var(--t-ambient)) ease-in-out calc(var(--i) * -.29 * var(--t-ambient)) infinite alternate paused}
-}
-@keyframes sway{from{translate:calc(var(--ambient) * -4px) calc(var(--ambient) * 4px)}to{translate:calc(var(--ambient) * 4px) calc(var(--ambient) * -4px)}}
-@keyframes tilt{from{rotate:calc(var(--ambient) * -5deg)}to{rotate:calc(var(--ambient) * 5deg)}}
-@keyframes rock{from{transform:perspective(480px) rotateY(calc(var(--ambient) * -16deg))}to{transform:perspective(480px) rotateY(calc(var(--ambient) * 16deg))}}
-.turn canvas{transition:opacity 1.2s linear}
+.turn canvas{transition:opacity var(--t-pane-in) var(--ease-linear)}
 @starting-style{.turn canvas{opacity:0}}
 /* The effects control (Settings; light.tsx effects). Below Full nothing moves by itself: the marks of work hold a
    pose, the Composer's lit rim and its glow come and go at once, and the light, where it is shown, is a picture.
@@ -738,9 +701,9 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 :root:is([data-effects=still],[data-effects=off]) :is(.capture.raised::before,.capture.raised .cap,.capture.raised .cap::after,.pool,.glyph,.turn canvas){transition:none}
 
 /* ——— Projects (projects.tsx): Settings › Projects ——— */
-.more-l{display:flex;align-items:center;gap:6px;height:var(--row-h);margin:0 calc(var(--pad) - 6px) var(--sp2);padding:0 6px;border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
+.more-l{display:flex;align-items:center;gap:var(--sp1);height:var(--row-h);margin:0 calc(var(--pad) - var(--sp2)) var(--sp2);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
 .more-l:hover{background:var(--hover);color:var(--fg)}
-.more-l .i{width:12px;height:12px;transition:transform var(--t-fast)}
+.more-l .i{width:12px;height:12px;transition:transform var(--t-fast) var(--ease)}
 .more-l[aria-expanded=true] .i{transform:rotate(90deg)}
 /* Settings › Projects: where Tasktap learns of projects, as the Agents list is drawn (a mark, a name, what it found,
    what can be done); then every project, a row that opens to what Tasktap knows of it. A path is in the figures'
@@ -756,26 +719,26 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .list.lk .acts{justify-content:flex-end}
 .line .t.path{position:relative;top:1px;font:var(--f-num);color:var(--fg)}
 .line.sug .t.path{color:var(--fg2)}
-.line-n.solo{padding:10px 18px;border-bottom:1px solid var(--line)}
+.line-n.solo{padding:var(--sp3) var(--sp4);border-bottom:1px solid var(--line)}
 .line-n.ask{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2)}
 .line-n.ask>span{flex:1 1 240px;min-width:0}
 .btn.warn{color:var(--fail)}
 button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
-.line.pj .i{transition:transform var(--t-fast)}
+.line.pj .i{transition:transform var(--t-fast) var(--ease)}
 .line.pj[aria-expanded=true] .i{transform:rotate(90deg)}
 .line.pj[aria-expanded=true]{border-bottom-color:transparent}
 .line.pj time{padding-left:var(--sp3);font:var(--f-num);color:var(--fg3)}
 /* Every project is a row, however many: one far off the screen is not laid out or painted until it comes near. */
 .pjs>.line.pj{content-visibility:auto;contain-intrinsic-block-size:auto var(--home-row)}
-.pj-c{display:grid;padding:0 18px 14px 46px;border-bottom:1px solid var(--line)}
-.pj-k{display:grid;grid-template-columns:178px minmax(0,1fr);column-gap:var(--sp3);align-items:baseline;padding:4px 0}
+.pj-c{display:grid;padding:0 var(--sp4) var(--sp4) var(--sp7);border-bottom:1px solid var(--line)}
+.pj-k{display:grid;grid-template-columns:178px minmax(0,1fr);column-gap:var(--sp3);align-items:baseline;padding:var(--sp1) 0}
 .pj-k>.k{font:var(--f-small);color:var(--fg3)}
 .pj-k>.v{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp1) var(--sp2);min-width:0;font:var(--f-small);color:var(--fg);text-wrap:pretty}
 .pj-k .mono{color:var(--fg2);overflow-wrap:anywhere}
 .pj-c .dim{color:var(--fg3)}
 .pj-l{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp1) var(--sp2);width:100%}
-.pj-n{display:inline-flex;align-items:center;gap:2px;height:20px;padding:0 6px;border-radius:var(--r1);background:var(--fill)}
-.pj-n button{display:grid;place-items:center;width:16px;height:16px;margin-right:-4px;border-radius:var(--r1);color:var(--fg3)}
+.pj-n{display:inline-flex;align-items:center;gap:var(--sp1);height:20px;padding:0 var(--sp2);border-radius:var(--r1);background:var(--fill)}
+.pj-n button{display:grid;place-items:center;width:16px;height:16px;margin-right:calc(-1 * var(--sp1));border-radius:var(--r1);color:var(--fg3)}
 .pj-n button:hover{background:var(--fill-hover);color:var(--fg)}
 .pj-n .i{width:10px;height:10px}
 .pj-k .text{width:220px;height:var(--ctl-h);padding:0 var(--sp2);border-radius:var(--r1);background:var(--fill);font:var(--f-small);color:var(--fg)}
@@ -795,13 +758,13 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 /* A workspace's own window (sidebar.tsx Workspace): the icon that opens it stands in the row's trailing place while the
    pointer or keyboard focus is on the row, over the count, which gives way; a workspace that is out shows the same icon
    always, after its name. Its row brings the window forward: the row is the target, the mark only says it. */
-.row.w>.pop{position:absolute;right:8px;top:calc((var(--row-h) - 20px) / 2);display:inline-grid;place-items:center;width:20px;height:20px;border-radius:2px;color:var(--fg2);opacity:0;pointer-events:none}
+.row.w>.pop{position:absolute;right:8px;top:calc((var(--row-h) - 20px) / 2);display:inline-grid;place-items:center;width:20px;height:20px;border-radius:var(--r-small);color:var(--fg2);opacity:0;pointer-events:none}
 .row.w>.pop .i{width:12px;height:12px}
 .row.w:is(:hover,:focus-within)>.pop{opacity:.75;pointer-events:auto}
 .row.w>.pop:hover{opacity:1;background:var(--line2);color:var(--fg)}
-.row.w:not(.out):is(:hover,:focus-within)>.name{padding-right:28px}
+.row.w:not(.out):is(:hover,:focus-within)>.name{padding-right:var(--sp6)}
 .row.w.out .name{grid-template-columns:minmax(0,1fr) auto auto}
-.row.w .mark{display:inline-grid;place-items:center;align-self:center;margin-left:8px;color:var(--fg2)}
+.row.w .mark{display:inline-grid;place-items:center;align-self:center;margin-left:var(--sp2);color:var(--fg2)}
 .row.w .mark .i{width:12px;height:12px}
 
 /* The sheet supplies the frame. Its writing surfaces use the same two

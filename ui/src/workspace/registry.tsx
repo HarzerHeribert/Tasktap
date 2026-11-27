@@ -1,3 +1,4 @@
+import { Failed, Loading } from '../signs/index.tsx';
 // The registry watches local files. Opening Map code asks for suggestions once per project.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CodeExcerpt, CodePiece, PlanElement, PlanPage, RegistryEntry } from '../../../core/proto/protocol.ts';
@@ -85,8 +86,8 @@ function Source({project, code, entries}: {project:string; code: CodePiece; entr
     }, e => { if (current) { show(null); say(message(e)); } });
     return () => { current = false; };
   }, [project, key(code), entries]);
-  if (error) return <p role="alert">{error}</p>;
-  if (!value) return <div class="plan-skeleton" aria-label="Reading code" />;
+  if (error) return <Failed>{error}</Failed>;
+  if (!value) return <Loading label="Reading code" />;
   return <div class="registry-source">{code.kind === 'symbol' && <b>Line {value.first_line}</b>}<pre>{value.text}</pre></div>;
 }
 
@@ -143,8 +144,8 @@ export function RegistryRows({registry, page, part, all = false, changes = false
     </header>
     {owners.map(at => <div key={at} class="plan-actions">{!changes && <span class="plan-status">Changed outside Tasktap</span>}
       {!busy && agentMenu(owners.length > 1 ? 'Reconcile ' + (page.items.find(i=>i.element.key===at)?.element.name ?? at) : 'Reconcile',at)}</div>)}
-    {registry.error && <p role="alert">{registry.error} <button class="btn" onClick={registry.again}>Read code again</button></p>}
-    {issue && <p role="alert">{issue}</p>}
+    {registry.error && <Failed>{registry.error} <button class="btn" onClick={registry.again}>Read code again</button></Failed>}
+    {issue && <Failed>{issue}</Failed>}
     {expanded && <>
       {loose && parts.length > 0 && agentMenu('Map with agent')}
       {allUnmapped ? <div class="unmapped-head"><span>Source file</span><span>Part</span></div> : <div class="registry-columns registry-head"><span>Path</span><span>Part</span><span>Last change</span></div>}

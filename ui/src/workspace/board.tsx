@@ -1,3 +1,4 @@
+import { Arrived, Failed } from '../signs/index.tsx';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import type {
@@ -593,7 +594,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
                     {e.body.kind === 'part' && (
                       <PartFace page={page} part={e} card index={faceIndex[e.key]} />
                     )}
-                    <div class={'board-copy' + (reader.changing.has(i.key) ? ' changing' : '')}>
+                    <div class="board-copy">{reader.changing.has(i.key) && <Arrived />}
                       {e.body.kind === 'purpose' ? (
                         <>
                           <span class="board-label">Purpose</span>
@@ -737,7 +738,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
       )}
       {(error || children) && (
         <div class="board-feedback">
-          {error && <p role="alert">{error}</p>}
+          {error && <Failed>{error}</Failed>}
           {children}
         </div>
       )}

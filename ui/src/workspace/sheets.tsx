@@ -1,3 +1,5 @@
+import { timing as motionTiming } from '../motion/timing.ts';
+import { Failed } from '../signs/index.tsx';
 // Sheets: the one mechanism for every interruption inside the window, and one family. A sheet hangs from the title
 // bar's lower edge, centred on the window whatever the sidebar does, dims the window behind it, takes the keyboard and
 // keeps it until it is dismissed. Every sheet is one frame in one of three sizes, by what it holds (a quick decision,
@@ -184,7 +186,7 @@ function Picker() {
     <Frame title="Create a project" acts={[{ k: '↩', label: 'Create project', do: make, kind: 'primary' }, cancel]}>
       <label class="field"><input placeholder="Folder name" aria-label="Folder name" value={name} onInput={(e) => (setName(e.currentTarget.value), say(''))} /></label>
       <button type="button" class="line" onClick={choose}><I n="folder" />{parent ? shownPath(parent) : 'Choose a place…'}</button>
-      {error && <p role="alert">{error}</p>}
+      {error && <Failed>{error}</Failed>}
     </Frame>
   ) : (
     <Frame title="New project" acts={[
@@ -387,7 +389,7 @@ export function Sheets() {
     const sheet = document.querySelector<HTMLElement>('.sheet');
     // It comes down plainly, a short way from behind the bar, as the window dims; one that replaces another is there at once.
     if (sheet && !wasOpen && !reduced.matches) {
-      const drop = { duration: 160, easing: 'cubic-bezier(.19,.76,.19,1)' };
+      const drop = motionTiming('--t-pane-in');
       sheet.animate({ opacity: [0, 1], transform: ['translate(-50%,-14px)', 'translate(-50%,0)'] }, drop);
       sheet.previousElementSibling?.animate({ opacity: [0, 1] }, drop);
     }

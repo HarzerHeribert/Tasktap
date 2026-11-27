@@ -1,5 +1,6 @@
 // The workspace window: the sidebar, the title bar, Home or Earlier or a workspace's panes, the rail at its foot, and
 // the sheet that hangs from the title bar. Instrument (design/ui-directions/NOTES.md §6).
+import { Failed } from '../signs/index.tsx';
 import { followPointer } from './pointer.tsx';
 import '../tokens.css';
 import '../parts.css';
@@ -118,19 +119,19 @@ export function command(id: string) {
   }
 }
 
-/** The sidebar slides in and out, and what is beside it moves with its edge the whole way, on one curve: it is the
- *  window's own column that narrows or widens (window.css side-in, side-out), so nothing is left to jump at the end,
- *  and the title makes room for the window's buttons as it goes. A terminal keeps its size while it slides and is
- *  fitted once when the slide is over (terminal.ts queueFit). Its edge sheds a wake behind it as it goes (wake.ts). */
+/** Rule 10 moves the sidebar by transform and fits the terminal once at rest. */
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 function toggleSidebar() {
   if (ui.narrow) return void ((ui.peek = !ui.peek), redraw());
-  if (ui.slide) return;
-  if (reduced.matches || document.hidden) return void ((ui.sidebar = !ui.sidebar), redraw());
+  if (ui.slide) { ui.slide = ui.slide === 'in' ? 'out' : 'in'; redraw(); return; }
+  if (reduced.matches || effects() !== 'full' || document.hidden) return void ((ui.sidebar = !ui.sidebar), redraw());
   ui.slide = ui.sidebar ? 'out' : 'in';
   ui.sidebar = true;
   redraw();
 }
+reduced.addEventListener('change', () => {
+  if (reduced.matches && ui.slide) slid();
+});
 function slid() {
   ui.sidebar = ui.slide === 'in';
   ui.slide = '';
@@ -305,7 +306,7 @@ function Rail() {
   return (
     <footer class="rail">
       <span class="rail-l" role="status">
-        {page.error ? <span class="err">{page.error}</span> : !core.in ? <span>Starting…</span> : <><Mark s={mark} label="" />{words.length ? words : <span>Nothing running</span>}</>}
+        {page.error ? <Failed as="span" class="err">{page.error}</Failed> : !core.in ? <span>Starting…</span> : <><Mark s={mark} label="" />{words.length ? words : <span>Nothing running</span>}</>}
       </span>
       <span class="rail-r">
         {newer && <button type="button" class="newer" onClick={() => arrive('settings:about')}>Version {newer} is ready</button>}
@@ -355,7 +356,7 @@ function App() {
   const side = ui.sidebar && !ui.narrow;
   return (
     <div class={`win${side ? '' : ' solo'}${ui.sheet ? ' dimmed' : ''}${ui.narrow && ui.peek ? ' peek' : ''}`} data-slide={ui.slide || undefined} data-greet={ui.greet || undefined}
-      onAnimationEnd={(e) => e.target === e.currentTarget && ui.slide && slid()}>
+      onAnimationEnd={(e) => e.animationName === 'sidebar' && ui.slide && slid()}>
       {(side || (ui.narrow && ui.peek)) && <Sidebar />}
       <main class="main">
         <Bar project={project} />

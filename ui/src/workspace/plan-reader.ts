@@ -61,7 +61,7 @@ export class PlanReader {
   private readers = 0;
   private waiting = false;
   private generation = 0;
-  private timer?: number;
+
 
   readonly project: string;
   constructor(project: string) {
@@ -120,8 +120,6 @@ export class PlanReader {
           const old = new Map(this.page.proposals.map((p) => [p.id, JSON.stringify(p)]));
           for (const p of proposals) if (old.get(p.id) !== JSON.stringify(p)) this.changing.add(editKey(p.edit));
           this.unread = true;
-          clearTimeout(this.timer);
-          this.timer = window.setTimeout(() => { this.changing.clear(); redraw(); }, 800);
         }
         this.page = { ...first, items, proposals, board };
         checkPictures(this.page, since === undefined);

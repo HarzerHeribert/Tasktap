@@ -1,3 +1,4 @@
+import { timing as motionTiming } from '../motion/timing.ts';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { BoardItem, ConnectionKind } from '../../../core/proto/protocol.ts';
@@ -244,7 +245,7 @@ export function Connections({
       fade.classList.add('previous-wire');
       fade.style.pointerEvents = 'none';
       line.after(fade);
-      const timing = { duration: 100, easing: 'ease-out' };
+      const timing = motionTiming('--t-switch');
       const animation = fade.animate([{ opacity: 0.8 }, { opacity: 0 }], timing);
       animation.onfinish = animation.oncancel = () => fade.remove();
       line.animate([{ opacity: 0.2 }, { opacity: 1 }], timing);

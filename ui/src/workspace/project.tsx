@@ -1,3 +1,4 @@
+import { Arrived, Failed, Loading } from '../signs/index.tsx';
 // “Powers over the plan”: only the person's actions write. A revision arriving
 // from a file or another window redraws in place and never requests focus.
 import type { ComponentChildren } from 'preact';
@@ -80,8 +81,8 @@ export function ProjectPage({ project }: { project: string }) {
   };
   const issue = error || reader.error;
   if (!page) return <div class="project-page"><article>{issue
-    ? <p role="alert">{issue} <button class="btn" onClick={() => void reader.read()}>Read plan again</button></p>
-    : <div class="plan-skeleton" role="status" aria-label="Reading project plan" />}</article></div>;
+    ? <Failed>{issue} <button class="btn" onClick={() => void reader.read()}>Read plan again</button></Failed>
+    : <Loading label="Reading project plan" />}</article></div>;
   const elements = page.items.map((i) => i.element);
   const get = (key: string) => elements.find((e) => e.key === key);
   const proposedPart = page.proposals.find((p) => p.edit.kind === 'write' && p.edit.element.key === partKey);
@@ -144,7 +145,7 @@ export function ProjectPage({ project }: { project: string }) {
     const packageBrief = !!part && e.body.kind === 'package';
     const flowStep = !!part && e.body.kind === 'step';
     const pinned = e.body.kind === 'question' && records.questions.get(e.key.replace(/^open\//, ''));
-    return <div key={e.key} data-element={e.key} class={'plan-row' + (flowStep ? ' step-card' : '') + (reader.changing.has(e.key) || busy === e.key ? ' changing' : '')}>
+    return <div key={e.key} data-element={e.key} class={'plan-row' + (flowStep ? ' step-card' : '') + (busy === e.key ? ' changing' : '')}>{reader.changing.has(e.key) && <Arrived />}
       <button type="button" class="plan-line" aria-expanded={current} onClick={() => { select(current ? '' : e.key); edit(null); }}>
         {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : readsAsSentence ? <span>{e.text}</span> : flowStep ? (
           <span class="step-copy"><strong>{e.name}</strong>{e.text !== e.name && <span>{e.text}</span>}</span>
@@ -175,7 +176,7 @@ export function ProjectPage({ project }: { project: string }) {
     if (wanted.kind === 'picture') return <div class="plan-proposal" key={p.id} data-proposal={p.id}>
       <Pictures project={project} at={key} rev={page.rev} review proposal={p.id} pictures={[wanted.picture]}/>
     </div>;
-    return <div class={'plan-proposal' + (busy === p.id || reader.changing.has(key) ? ' changing' : '')} key={p.id} data-proposal={p.id} data-pointed-entry={grouped && reader.review === p.id ? true : undefined}>
+    return <div class={'plan-proposal' + (busy === p.id ? ' changing' : '')} key={p.id} data-proposal={p.id} data-pointed-entry={grouped && reader.review === p.id ? true : undefined}>{reader.changing.has(key) && <Arrived />}
       <button type="button" tabIndex={0} class="proposal-entry" aria-expanded={selected === p.id} onClick={() => select(selected === p.id ? '' : p.id)}>
       {(!grouped || draft.some(entry=>JSON.stringify(entry.author)!==JSON.stringify(author))) && <span class="plan-by">{author.kind === 'agent' && <Glyph agent={author.agent} size={14} />}{who}
         {wanted.kind === 'write' && wanted.after && <span>After {get(wanted.after)?.name ?? wanted.after}</span>}</span>}
@@ -205,7 +206,7 @@ export function ProjectPage({ project }: { project: string }) {
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
   }}><article>
-    {issue && <p role="alert">{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</p>}
+    {issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
     <div hidden={!!editor}>{showLook ? <>
       <header class="part-heading"><button type="button" class="btn part-back" onClick={back}>‹ Project</button><h1>Look</h1>{add([{kind:'look',at:null,tokens:null}])}</header>
       <Look project={project} page={page} looks={looks} expanded row={row}/>

@@ -1,3 +1,4 @@
+import { Failed, Loading } from '../signs/index.tsx';
 // “The picture panel”, boards 03 and 10. The pad and the drawing it gets back
 // occupy one movable tab. Its terminal remains available for the whole exchange.
 import { useEffect, useState } from 'preact/hooks';
@@ -42,7 +43,7 @@ export function Draw({ project }: { project: string }) {
     return (
       <div class="scratch-pad">
         {trouble ? (
-          <p role="alert">
+          <Failed>
             {trouble}{' '}
             <button
               class="btn"
@@ -53,9 +54,9 @@ export function Draw({ project }: { project: string }) {
             >
               Read again
             </button>
-          </p>
+          </Failed>
         ) : (
-          <div class="plan-skeleton" />
+          <Loading />
         )}
       </div>
     );
@@ -312,19 +313,20 @@ export function Draw({ project }: { project: string }) {
       )}
       {firstPurpose && reader.agentRequest && <p role="status">Draft requested. Review proposals on the Project tab.</p>}
       {sent && !answer && (
-        <div class="draw-wait changing" role="status">
+        <div class="draw-wait" role="status">
+          <Loading local label="Waiting for the draw-back" />
           Waiting for the draw-back
         </div>
       )}
       {trouble && (
-        <p role="alert">
+        <Failed>
           {trouble}{' '}
           {store.error && (
             <button class="btn" onClick={() => void store.reread()}>
               Read saved scratch
             </button>
           )}
-        </p>
+        </Failed>
       )}
     </div>
   );

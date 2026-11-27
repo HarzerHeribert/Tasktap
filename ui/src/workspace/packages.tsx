@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 // “Packages, send-off and results”, boards 11 and 12. The selected package
 // remains on its part while the worker and its result come and go.
 import type { ComponentChildren } from 'preact';
@@ -84,7 +85,7 @@ function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
           Checked by {check.readers} fresh {check.readers === 1 ? 'reader' : 'readers'}
         </p>
       )}
-      {check.error && <p role="alert">{check.error}</p>}
+      {check.error && <Failed>{check.error}</Failed>}
       {check.marks.map((m, i) =>
         page.items.some(
           ({ element: e }) => e.body.kind === 'decision' && e.body.at === m.at && e.name === m.text,
@@ -120,7 +121,7 @@ function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
           </div>
         ),
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <Failed>{error}</Failed>}
     </section>
   );
 }
@@ -356,7 +357,7 @@ export function Packages({
             ))}
         </div>
       )}
-      {(error || readError) && <p role="alert">{error || readError}</p>}
+      {(error || readError) && <Failed>{error || readError}</Failed>}
     </div>
   );
 }

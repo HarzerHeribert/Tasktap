@@ -47,7 +47,7 @@ i{font-style:normal}
 .st{display:inline-flex;align-items:center;justify-content:center;flex:none;width:14px;height:14px;color:var(--fg3);--ring-px:14}
 .st:not(.of)>svg.ring-o{width:100%;height:100%;--ring-px:inherit}
 .ring-o .pip{fill:currentColor;stroke:none}
-.st[data-s=asks]{color:var(--asks);filter:drop-shadow(0 0 3px rgb(234 182 118/.75))}
+.st[data-s=asks]{color:var(--asks)}
 .st[data-s=ready]{color:#fff;filter:drop-shadow(0 0 2px rgb(255 255 255/.6))}
 .st[data-s=failed]{color:var(--fail)}
 .st.bgd{opacity:.45}
@@ -55,7 +55,7 @@ i{font-style:normal}
 /* A session's seat (ui.tsx Seat): its agent's plain mark where the state mark would stand, --seat px wide, in the state's
    colours (above): the attention colour while it asks, white for a result not yet seen, the failure colour. */
 .st.of{width:calc(var(--seat,16) * 1px);height:calc(var(--seat,16) * 1px);gap:0}
-.st[data-s=later]::before{content:"";width:5px;height:5px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--fg2)}
+.st[data-s=later]::before{content:"";width:5px;height:5px;border-radius:var(--r-round);box-shadow:inset 0 0 0 1px var(--fg2)}
 
 /* Tasktap's mark (ui.tsx Brand): a slab of the chrome set, four pictures drawn once from the motion engine (at rest,
    and the light three steps further down its face), --m square. Still at rest. It is a picture, not an icon: no
@@ -65,12 +65,6 @@ i{font-style:normal}
 .brand-m>img:not(.p0){opacity:0}
 /* At work the light passes down the face and back: each step fades in over the one before it, the whole way down in
    2.4 s and back up in as long. Only opacity moves. */
-.brand-m.live>.p1{animation:pass-1 2.4s ease-in-out infinite alternate}
-.brand-m.live>.p2{animation:pass-2 2.4s ease-in-out infinite alternate}
-.brand-m.live>.p3{animation:pass-3 2.4s ease-in-out infinite alternate}
-@keyframes pass-1{0%{opacity:0}33.3%,100%{opacity:1}}
-@keyframes pass-2{0%,33.3%{opacity:0}66.7%,100%{opacity:1}}
-@keyframes pass-3{0%,66.7%{opacity:0}100%{opacity:1}}
 /* Below Full on the effects control (motion.tsx effectsOf) the marks of work hold a pose, in the window and the notch
    alike: the mark at rest, and an agent's ring without its turning arc's motion. */
 :root:is([data-effects=still],[data-effects=off]) :is(.brand-m>img,.ring-o .turn,.amark){animation:none}
@@ -80,33 +74,33 @@ i{font-style:normal}
    under the pointer it brightens; pressed, it travels a pixel and its shadow goes; with nothing to do it is quiet;
    while its work is on its way it shows that it works: the state mark, turning. */
 .key,kbd.keycap{background:var(--lit) 0 100%/100% 1px no-repeat,var(--key);color:var(--ink);box-shadow:var(--key-edge)}
-kbd.keycap{display:inline-grid;grid-auto-flow:column;place-items:center;min-width:var(--key-h);height:var(--key-h);padding:0 4px;border-radius:var(--r1)}
+kbd.keycap{display:inline-grid;grid-auto-flow:column;place-items:center;min-width:var(--key-h);height:var(--key-h);padding:0 var(--sp1);border-radius:var(--r1)}
 kbd .i{width:12px;height:12px}
-.key{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;height:var(--ctl-h);padding:0 10px 0 var(--sp2);border-radius:var(--r1);font:var(--f-title);white-space:nowrap}
+.key{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp1);flex:none;height:var(--ctl-h);padding:0 var(--sp3) 0 var(--sp2);border-radius:var(--r1);font:var(--f-title);white-space:nowrap}
 .key .i{width:14px;height:14px;stroke-width:var(--i-w-key)}
 /* What sends: Return, with Command before it where the person set Return to start a new line. */
-.key .key-ret{display:inline-flex;align-items:center;gap:1px}
+.key .key-ret{display:inline-flex;align-items:center;gap:var(--sp1)}
 .key kbd{color:rgb(13 13 14/.7)}
 .key:hover{filter:brightness(1.07)}
 .key:active,:is(.ans,.act):active>kbd.keycap{transform:translateY(1px);box-shadow:var(--key-down);filter:brightness(.93)}
 .key:disabled{opacity:1;background:var(--fill);color:var(--fg3);box-shadow:none}
 .key[aria-busy]{pointer-events:none}
-.lg:is(.key,.btn){height:var(--ctl-l);gap:var(--sp2);padding:0 14px 0 var(--sp3);border-radius:var(--r-in);font:var(--f-title)}
+.lg:is(.key,.btn){height:var(--ctl-l);gap:var(--sp2);padding:0 var(--sp4) 0 var(--sp3);border-radius:var(--r-in);font:var(--f-title)}
 /* Quiet: every other control. Text, with a fill only under the pointer, deeper while pressed. An answer is a cap and
    its label; a button among words has a hairline round it. */
 :is(.btn,.ans,.act,.reply,.ib,.cap-to,.cap-list button):hover{background:var(--hover);color:var(--fg)}
 :is(.btn,.ans,.act,.ib,.cap-to,.cap-list button):active{background:var(--sel)}
-.ans,.act{display:inline-flex;align-items:center;gap:var(--sp2);height:var(--row-h);padding:0 var(--sp2) 0 6px;border-radius:var(--r1);font:var(--f-text);color:var(--fg);white-space:nowrap;flex:none}
+.ans,.act{display:inline-flex;align-items:center;gap:var(--sp2);height:var(--row-h);padding:0 var(--sp2) 0 var(--sp2);border-radius:var(--r1);font:var(--f-text);color:var(--fg);white-space:nowrap;flex:none}
 .ans.primary span,.act.primary span{font:var(--f-title)}
 .act.danger span{color:var(--fail)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp2);height:var(--ctl-h);padding:0 10px;border-radius:var(--r1);font:var(--f-small);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2);white-space:nowrap;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp2);height:var(--ctl-h);padding:0 var(--sp3);border-radius:var(--r1);font:var(--f-small);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2);white-space:nowrap;flex:none}
 /* A label and its key (ui.tsx Key): the hint after the label, at one distance, in the key's own role. Where a row has
    no room for both, the hint goes: it wraps under the label and is cut off there, and stays in the tooltip and the
    menu. It is never made smaller, and never squeezes the label. */
 :is(.btn,.key,.newt,.mic):has(>kbd){flex:0 1 auto;flex-wrap:wrap;align-content:flex-start;column-gap:var(--sp2);min-width:min-content;overflow:hidden}
 :is(.btn,.key,.newt,.mic):has(>kbd)>span{display:inline-flex;align-items:center;gap:inherit;height:100%}
 /* A field is a line: a hairline at rest, the lit edge while it has the keyboard. */
-.reply{display:inline-flex;align-items:center;gap:var(--sp2);flex:1 1 180px;min-width:0;height:var(--row-h);padding:0 6px;border-radius:var(--r1);color:var(--fg)}
+.reply{display:inline-flex;align-items:center;gap:var(--sp2);flex:1 1 180px;min-width:0;height:var(--row-h);padding:0 var(--sp2);border-radius:var(--r1);color:var(--fg)}
 .reply input{flex:1;min-width:0;width:0;font:var(--f-text)}
 .reply:focus-within{background:var(--lit) 0 100%/100% 1px no-repeat,var(--hover)}
 
@@ -120,14 +114,12 @@ kbd .i{width:12px;height:12px}
 .amark[data-tone=fail]{color:var(--fail)}
 .amark[data-tone=asks]{color:var(--asks)}
 .amark[data-tone=quiet]{color:var(--fg3)}
-.amark[data-working]{animation:glyph-work 2.4s ease-in-out infinite alternate}
-@keyframes glyph-work{from{opacity:.4}}
 /* An agent's ring (ui.tsx Ring): its mark in a fine circle. Whole when the agent can run; open, in the attention
    colour, when it is not signed in; lit for the one that runs the next thought; a short arc turns on it while its
    sessions work; the attention colour when one of them asks. */
 /* Who runs the thought (rings.tsx): one control in the Composer's foot, the ring of the agent that runs it, its name
    and a chevron, quiet as the chip beside it is; its name gives way where the foot is short of room. */
-.cap-agent{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;min-width:0;height:var(--row-h);padding:0 6px 0 4px;border-radius:var(--r1);font:var(--f-small);color:var(--fg);white-space:nowrap}
+.cap-agent{display:inline-flex;align-items:center;gap:var(--sp1);flex:0 0 auto;min-width:0;height:var(--row-h);padding:0 var(--sp2) 0 var(--sp1);border-radius:var(--r1);font:var(--f-small);color:var(--fg);white-space:nowrap}
 .cap-agent .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .cap-agent .ring-o{--ring:url(#ring-lit)}
 .cap-agent>.i{flex:none;width:12px;height:12px;color:var(--fg3);transform:rotate(90deg)}
@@ -160,8 +152,6 @@ kbd .i{width:12px;height:12px}
 .ring-o text{font:var(--f-key)}
 /* One letter, in a ring too small for two: larger, so that it reads at 16 px on a plain display. */
 .ring-o text.one{font-size:calc(15px * var(--ts));font-weight:600}
-.ring-o .turn{stroke:var(--fg);stroke-dasharray:14 100;animation:ring-turn 1.8s linear infinite}
-@keyframes ring-turn{from{transform:rotate(-50deg)}to{transform:rotate(310deg)}}
 .agent-list [aria-selected=false] .ring-o path{opacity:.62}
 .agent-list [aria-selected=true] .ring-o{--ring:url(#ring-lit)}
 [data-s=asks] .turn{stroke:#ffe6c8}
@@ -173,20 +163,20 @@ kbd .i{width:12px;height:12px}
 .diff .p{color:var(--plus)}.diff .m{color:var(--minus)}
 
 /* what the core said about a thought's changes (changes.tsx Told): its own words in full, wrapped; a command to copy */
-.told{flex-basis:100%;max-width:72ch;margin:6px 0 2px;font:var(--f-small);color:var(--fg2);text-wrap:pretty;overflow-wrap:anywhere;white-space:normal;-webkit-user-select:text;user-select:text}
+.told{flex-basis:100%;max-width:72ch;margin:var(--sp2) 0 var(--optical-inset);font:var(--f-small);color:var(--fg2);text-wrap:pretty;overflow-wrap:anywhere;white-space:normal;-webkit-user-select:text;user-select:text}
 .told b{color:var(--fg)}
 .told.warn b{color:var(--asks)}
 .told code{font:var(--f-num);color:var(--fg)}
-.told ul{margin:4px 0;padding:0;list-style:none}
-.told li{padding:1px 0 1px var(--sp3)}
+.told ul{margin:var(--sp1) 0;padding:0;list-style:none}
+.told li{padding:var(--hairline) 0 var(--hairline) var(--sp3)}
 .told .btn{display:flex;margin-top:var(--sp2);-webkit-user-select:none;user-select:none}
 
 /* The Composer (capture.tsx): the thought on lines of its own; under it one row: where it goes, the agents' rings, and
    the key that says what Return does. On a sheet it sits bare, Tasktap's mark beside the thought, over a rule; on Home it is
    the raised surface (window.css). The rule, or the surface's rim, is the lit edge while it has the keyboard or holds
    a thought. Choosing where it goes turns the row into the choice: a list on a sheet, a line of options on Home. */
-.cap{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:14px;min-width:0;cursor:text}
-.cap textarea{grid-column:2;min-width:0;max-height:calc(3*round(22px*var(--ts),1px) + 20px);padding:10px 0;resize:none;overflow:auto;font:var(--f-question);letter-spacing:var(--ls-question);caret-color:var(--accent)}
+.cap{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:var(--sp3);min-width:0;cursor:text}
+.cap textarea{grid-column:2;min-width:0;max-height:calc(3*round(22px*var(--ts),1px) + 20px);padding:var(--sp3) 0;resize:none;overflow:auto;font:var(--f-question);letter-spacing:var(--ls-question);caret-color:var(--accent)}
 .cap-row{grid-column:1/-1;display:flex;align-items:center;gap:var(--sp2);min-width:0;padding-top:var(--sp2);border-top:1px solid var(--line);cursor:default}
 .capture:is(:focus-within,.has) .cap-row{border-image:var(--lit) 1}
 /* On a sheet and in the notch the Composer is Home's surface at the sheet's size (window.css .capture.raised): opaque
@@ -194,12 +184,12 @@ kbd .i{width:12px;height:12px}
    or holds a thought it is a shade brighter and its rim is the lit edge, brightest along the top. The mark stands
    beside the thought and the row is inside it, with no rule between them. */
 .capture:not(.raised){--hover:rgb(255 255 255/.07);--sel:rgb(255 255 255/.11);--fill:rgb(255 255 255/.06);--fg2:var(--fg-field);--fg3:var(--fg-field);--line2:rgb(255 255 255/.22)}
-.capture:not(.raised) .cap{position:relative;padding:4px 12px 8px;border-radius:var(--r4);background:var(--surface);box-shadow:var(--surface-edge);transition:background var(--t-fast)}
-.capture:not(.raised) .cap::after{content:"";position:absolute;inset:0;padding:1px;border-radius:inherit;background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet);pointer-events:none;
+.capture:not(.raised) .cap{position:relative;padding:var(--sp1) var(--sp3) var(--sp2);border-radius:var(--r4);background:var(--surface);box-shadow:var(--surface-edge);transition:none}
+.capture:not(.raised) .cap::after{content:"";position:absolute;inset:0;padding:var(--hairline);border-radius:inherit;background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet) var(--ease);pointer-events:none;
   mask:linear-gradient(#000,rgb(0 0 0/.4) 22px,transparent 70%),linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:intersect,exclude}
 .capture:not(.raised):is(:focus-within,.has) .cap{background:var(--surface-lit)}
 .capture:not(.raised):is(:focus-within,.has) .cap::after{opacity:.9}
-.capture:not(.raised) .cap-row{padding-top:2px;border-top:0}
+.capture:not(.raised) .cap-row{padding-top:var(--optical-inset);border-top:0}
 .capture:not(.raised) textarea::placeholder{color:var(--fg-field)}
 /* The empty field's line rolling to the next (lines.ts rollIn): the field's own placeholder, already the next line, is
    hidden while two copies laid exactly over it move, one going up as the next comes from below, seen only within the
@@ -208,8 +198,8 @@ kbd .i{width:12px;height:12px}
 .cap-lines{position:absolute;overflow:hidden;pointer-events:none}
 .cap .cap-lines>textarea{position:absolute;max-height:none;margin:0;background:none;overflow:hidden}
 .capture:not(.raised) :is(.cap-to,.cap-list button,.cap-agent,.mic){border-radius:var(--r-in)}
-.cap-to,.cap-list button{display:inline-flex;align-items:center;gap:6px;height:var(--row-h);padding:0 var(--sp2) 0 6px;border-radius:var(--r1);font:var(--f-small);color:var(--fg2);white-space:nowrap}
-.cap-to{min-width:0;margin-left:-6px;padding-right:5px}
+.cap-to,.cap-list button{display:inline-flex;align-items:center;gap:var(--sp1);height:var(--row-h);padding:0 var(--sp2) 0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2);white-space:nowrap}
+.cap-to{min-width:0;margin-left:calc(-1 * var(--sp2));padding-right:var(--sp1)}
 /* Before the core has answered the chip keeps its place and says nothing (capture.tsx where: 'starting'). */
 .cap-to[data-starting],.cap-agent[data-starting],.cap-draw[data-starting]{visibility:hidden}
 /* The chip never narrower than its arrow and three characters of its place (the review's N5). */
@@ -217,7 +207,7 @@ kbd .i{width:12px;height:12px}
 .cap-to b{min-width:4ch}
 .cap-to b{overflow:hidden;text-overflow:ellipsis;color:var(--fg)}
 /* After a place Auto found, the word Auto: dim, set apart by a gap, no dot (capture.tsx, place.ts). */
-.cap-to span{margin-left:2px;color:var(--fg3)}
+.cap-to span{margin-left:var(--optical-inset);color:var(--fg3)}
 /* Where the row is crowded, Auto gives way before the place: the place's share of the shrink stays below what the page
    lays out (any fraction of a pixel would put an ellipsis on it) until Auto is gone. The place keeps a factor of one:
    flex hands out only that fraction of the shrink while factors sum to less. */
@@ -230,17 +220,17 @@ kbd .i{width:12px;height:12px}
 /* Where the foot has no room for the place on the key, the key says only what Return does (the review's N5). */
 .cap-row[data-tight]>.key .k-in{display:none}
 /* The agent control's key, after its chevron, as the microphone's is after it. */
-.cap-agent>kbd{margin-left:2px}
+.cap-agent>kbd{margin-left:var(--optical-inset)}
 .cap-row[data-bare] #dest-chip>span{display:none}
 /* The names are cut last, the place's and the agent's alike: the agent's only once the key hint is gone. */
 .cap-row[data-short]>.cap-agent{flex-shrink:1}
 :is(.cap-to,.cap-list) .i{width:14px;height:14px;color:var(--fg3)}
 .cap-to .i:last-child{width:12px;height:12px;transform:rotate(90deg)}
 .cap-list{display:grid;gap:0}
-.cap-list button{margin-left:-6px}
+.cap-list button{margin-left:calc(-1 * var(--sp2))}
 .cap-list [aria-selected=true]{background:var(--sel);color:var(--fg)}
 /* The list's field to find a project, and what a row says of why it is there: one line each, cut, never wrapped. */
-.cap-find{display:flex;align-items:center;gap:6px;height:var(--row-h);margin-left:-6px;padding:0 6px;border-radius:var(--r1);color:var(--fg)}
+.cap-find{display:flex;align-items:center;gap:var(--sp1);height:var(--row-h);margin-left:calc(-1 * var(--sp2));padding:0 var(--sp2);border-radius:var(--r1);color:var(--fg)}
 .cap-find:focus-within{background:var(--lit) 0 100%/100% 1px no-repeat,var(--hover)}
 .cap-find input{flex:1;min-width:0;width:0;font:var(--f-small);color:var(--fg)}
 .cap-find input::placeholder{color:var(--fg3)}
@@ -249,7 +239,7 @@ kbd .i{width:12px;height:12px}
 .cap-list button span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .cap-list button em{min-width:0;overflow:hidden;text-overflow:ellipsis;font-style:normal;color:var(--fg3);flex-shrink:1000}
 /* A row's dim words, each a phrase of its own, set apart by a gap, no dot. */
-.cap-list button em{margin-left:4px}
+.cap-list button em{margin-left:var(--sp1)}
 .cap-none{margin:0;height:var(--row-h);display:flex;align-items:center;font:var(--f-small);color:var(--fg3)}
 /* A thought on its way to a project Tasktap knows and opens when it starts. */
 .way-new{font-style:normal;color:var(--fg3);white-space:nowrap}
@@ -281,27 +271,27 @@ kbd .i{width:12px;height:12px}
 
 /* a question: in full, its answers as key caps, a reply in the person's own words */
 .qp{font:var(--f-question);letter-spacing:var(--ls-question);text-wrap:pretty;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
-.qa{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;margin-left:-6px}
+.qa{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp1) var(--sp3);margin-left:calc(-1 * var(--sp2))}
 .q-detail{margin-top:var(--sp1);font:var(--f-small);color:var(--fg2);text-wrap:pretty;overflow-wrap:anywhere}
 /* Tasktap's own question (question.tsx Ask, the owner's of 2026-11-21): the person's words lead, in the size a question
    has, three lines at most and the rest in the tooltip; under them, quietly, what it asks. */
 .q-words{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:var(--f-question);letter-spacing:var(--ls-question);color:var(--fg);white-space:pre-line;text-wrap:pretty;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
-.q-asks{display:flex;align-items:center;gap:var(--sp2);margin-top:3px;font:var(--f-text);color:var(--fg3)}
+.q-asks{display:flex;align-items:center;gap:var(--sp2);margin-top:var(--sp1);font:var(--f-text);color:var(--fg3)}
 .q-asks>.st{flex:none}
 .ask-place>.qa{margin-top:var(--sp2)}
 
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}/* Where a thought should go: its places one under another, each whole; what a place is wraps under its name rather
    than being cut at the window's edge (the owner, 2026-11-19). */
 .qa.rows{display:grid;gap:0;justify-items:start}
-.qa.rows>.ans{flex:none;max-width:100%;height:auto;min-height:var(--row-h);padding-block:3px;white-space:normal}
+.qa.rows>.ans{flex:none;max-width:100%;height:auto;min-height:var(--row-h);padding-block:var(--sp1);white-space:normal}
 .qa.rows>.ans>span{flex:none}
 .qa.rows>.ans>i{min-width:0;text-wrap:pretty}
 /* Asked at the Composer about the thought just sent (capture.tsx, NOTES §13): under the field, on the same surface,
    in the colour of what needs the person: the question with its mark, the thought in one line, the places. */
-.cap-ask{grid-column:1/-1;margin-top:var(--sp1);padding:var(--sp2) 0 2px;border-top:1px solid rgb(234 182 118/.45);cursor:default}
+.cap-ask{grid-column:1/-1;margin-top:var(--sp1);padding:var(--sp2) 0 var(--optical-inset);border-top:1px solid rgb(234 182 118/.45);cursor:default}
 .cap-ask .qp{display:flex;align-items:center;gap:var(--sp2);color:var(--asks)}
 .cap-ask .qp .st{flex:none}
-.q-quote{margin:2px 0 var(--sp1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--f-small);color:var(--fg2)}
+.q-quote{margin:var(--optical-inset) 0 var(--sp1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--f-small);color:var(--fg2)}
 .cap-ask .qa{margin-top:var(--sp1)}
 .cap-ask:focus-visible{outline:0}
 /* The row Return takes while the field has the keyboard: the first, or where the arrows moved it. */
@@ -316,3 +306,18 @@ kbd .i{width:12px;height:12px}
   border: 0;
   cursor: pointer;
 }
+
+/* “Tools” and “Three stages”. Keep drawn geometry in drawings/index.tsx. */
+.stage-line{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--line)}
+.stage-line button{min-width:0;min-height:var(--ctl-h);padding:var(--sp2) var(--sp4);text-align:left;color:var(--fg2)}
+.stage-line button+button{border-inline-start:1px solid var(--line)}
+.stage-line button[aria-current=step]{color:var(--fg);box-shadow:inset 0 2px currentColor}
+.stage-line :is(b,span){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stage-line b{font:var(--f-title)}
+.stage-line span{font:var(--f-small);font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-effects=still],[data-effects=off]) :is(.tool-drawing:hover g,.tool-drawing g[data-play],button:is(:hover,:focus-visible)>.tool-drawing g)>:last-child{transform-origin:center;transform-box:fill-box;animation:tool-stroke var(--t-pane-in) var(--ease)}
+}
+@keyframes tool-stroke{from{opacity:0;transform:scale(.65)}to{opacity:1;transform:none}}
+
+:root:is([data-effects=still],[data-effects=off]) *, :root:is([data-effects=still],[data-effects=off]) ::before, :root:is([data-effects=still],[data-effects=off]) ::after{animation:none!important;transition:none!important}

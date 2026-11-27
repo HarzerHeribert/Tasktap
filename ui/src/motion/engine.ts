@@ -1,3 +1,4 @@
+import { duration } from './timing.ts';
 // The motion: the lab's styles drawn live into the views of a page, with one WebGL 2 context for all of them. A view
 // is an element the engine fills with a canvas, told what to show: a look (style, palette, Lumen), a state, how many
 // pixels to draw per device pixel, how bright the metal is, and where the words are that it must keep clear. States
@@ -568,7 +569,7 @@ export class View {
     const s = host ? 1 : Math.min(1, W / bw, H / bh), rw = Math.floor(bw * s), rh = Math.floor(bh * s);
     if (!render(main, this.o.look.style, rw, rh, this.uniforms(this.adv, this.count()))) return false;
     // The light arrives; it does not appear (its program takes the web view a moment to build).
-    if (!this.drawn++ && this.o.soft && this.o.pace !== 'still' && !reduced.matches) this.el.animate({ opacity: [0, 1] }, 240);
+    if (!this.drawn++ && this.o.soft && this.o.pace !== 'still' && !reduced.matches) this.el.animate({ opacity: [0, 1] }, duration('--t-pane-in'));
     this.dirty = false;
     this.adv = 0;
     if (host) {

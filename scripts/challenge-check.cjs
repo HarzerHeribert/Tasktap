@@ -75,15 +75,14 @@ async function check() {
   const home=path.join(temp,'home'), bin=path.join(temp,'bin'), folder=path.join(temp,'Tea card');
   for (const dir of [home,bin,folder]) fs.mkdirSync(dir);
   fs.writeFileSync(path.join(folder,'bell.txt'),'ring');
-  const exe=path.join(root,'core/target/debug/tasktap');
   const quote=s=>"'"+s.replaceAll("'","'\\''")+"'";
   fs.writeFileSync(path.join(bin,'fixture-agent'),'#!/bin/sh\nexec '+quote(process.execPath)+' '+quote(__filename)+' --as-agent "$@"\n',{mode:0o755});
-  fs.symlinkSync(exe,path.join(bin,'tasktap'));
   const env={PATH:process.env.PATH,HOME:home,TMPDIR:temp,LANG:'en_US.UTF-8',SHELL:'/bin/sh',
     XDG_CONFIG_HOME:path.join(home,'config'),XDG_CACHE_HOME:path.join(home,'cache'),XDG_DATA_HOME:path.join(home,'data')};
   let core,server,browser,context,page;
   try {
-    core=await planService(temp,bin,env,exe);
+    core=await planService(temp,bin,env);
+    fs.symlinkSync(core.exe,path.join(bin,'tasktap'));
     const rpc=core.rpc;
     await rpc('project.add',{id:project,folder});
     await rpc('put',{c:'projects',id:project,patch:{isolate:'never'}});
@@ -195,7 +194,8 @@ async function check() {
       await context.close(); context=null;
       const output=path.join(root,'output/rebuild/challenge');
       fs.mkdirSync(output,{recursive:true});
-      await video.saveAs(path.join(output,'fixture.webm'));
+      execFileSync('ffmpeg',['-v','error','-y','-i',await video.path(),'-an','-c:v','libx264',
+        '-crf','18','-pix_fmt','yuv420p','-movflags','+faststart',path.join(output,'fixture.mp4')]);
     }
     console.log('Four point kinds, author exclusion, text readback, reasons, disposable trial, Tested and changed-only rereading passed.');
   } catch (error) {

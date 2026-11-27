@@ -12,7 +12,7 @@ import { talkKey } from './page.ts';
 
 import { AGENT_KEY, AgentControl, AgentList, chosen, open as openAgents } from './rings.tsx';
 import { WEIGHT_KEY, WeightList, open as openWeights, shows as weighs } from './weights.tsx';
-import { cancel, control, end, follow, mine, needs, place, setAim, talk, voiced } from './speech/record.ts';
+import { cancel, control, end, follow, mine, needs, place, recoverVoice, setAim, talk, voiced, voiceRecovery } from './speech/record.ts';
 import { I, Key, Level, Mark, madeAt } from './ui.tsx';
 import { call, core, coreIn, fail, focus, page, placeArgs, pref, projectName, projects, serves, records, redraw, sessionName } from './page.ts';
 import { clock } from './way.ts';
@@ -438,7 +438,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
       </div>
       {related && <button class="btn" type="button" onClick={e=>void send(e,hooks,context,related.id)}>Send to {related.name ?? sessionName(related.id)}</button>}
       {talk.said && (talk.said !== 'service' || !hooks.speech) &&
-        <Failure>{talk.said === 'service' ? needs() : talk.said}</Failure>}
+        <Failure>{talk.said === 'service' ? needs() : talk.said}{voiceRecovery() && <button type="button" class="btn" onClick={() => recoverVoice(area.current)}>{voiceRecovery()}</button>}</Failure>}
       {cap.refused && <Refused id="capture-refused">{cap.refused}</Refused>}
       {d?.phase==='failed' && <Failed d={d}/>}
         </form>

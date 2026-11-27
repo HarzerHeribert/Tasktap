@@ -63,6 +63,11 @@ function measure() {
         el.matches('.side .row') && Math.abs(height - parseFloat(getComputedStyle(el).getPropertyValue('--row-h'))) > 1;
       if (wrapped || height - short > 1 || wrongSidebarHeight) problems.add(selector);
     }
+  const sheet = document.querySelector('.sheet');
+  if (sheet) {
+    const bounds = sheet.getBoundingClientRect();
+    if (bounds.left < 0 || bounds.right > innerWidth + 1) problems.add('.sheet');
+  }
   const crumb = document.querySelector('.project-label');
   if (crumb && (crumb.clientWidth < 24 || crumb.tabIndex < 0 || !crumb.getAttribute('aria-label'))) problems.add('.project-label');
   return { count, problems: [...problems] };

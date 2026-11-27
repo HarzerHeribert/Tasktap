@@ -212,7 +212,7 @@ async function record() {
     await page.locator('.bar [title=Draw]').click();
     await button('Part').click();
     await page.getByRole('menuitemradio',{name:'Project surface',exact:true}).click();
-    const pad = page.getByLabel('Scratch pad');
+    const pad = page.getByLabel('Drawing canvas');
     const projectPoint = (x,y) => pad.evaluate((el, xy) => {
       const p = new DOMPoint(...xy).matrixTransform(el.getScreenCTM());
       return {x:p.x, y:p.y};

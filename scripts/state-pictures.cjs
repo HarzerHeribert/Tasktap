@@ -8,8 +8,10 @@ const { open, serve } = require('./motion-pages.cjs');
 const { states, widths, screens, comparison, projectViews, now, fixture } = require('./craft-scenes.cjs');
 
 const root = path.resolve(__dirname, '..');
-async function visit(browser, url, screen, state) {
-  const { records, ids, fixtureCall, id, project, result } = fixture(state, screen);
+async function visit(browser, url, screen, state, prepare) {
+  const scene = fixture(state, screen);
+  prepare?.(scene);
+  const { records, ids, fixtureCall, id, project, result } = scene;
   const view = {
     record: 'record',
     part: 'part/timer',
@@ -149,8 +151,10 @@ async function visit(browser, url, screen, state) {
               ...ids,
               kind: screen,
               id: screen === 'session' ? ids.session : ids.id,
-              runs: { state: 'known', what: state === 'empty' ? [] : ['Shell'], session: state !== 'empty' },
-              busy: [],
+              runs: { state: state === 'empty' ? 'unknown' : 'running', what: state === 'empty' ? [] : ['tail -f rehearsal.log'], session: ids.session },
+              busy: records.terminals.filter(t => t.project_id === id && t.state === 'running').map(t => ({
+                id: t.id, runs: {state:'running', what:[state === 'longest' ? 'tail -f ' + 'rehearsal-'.repeat(6) + t.id + '.log' : t.title], session:null}
+              })),
               keep: false,
             };
         await page.evaluate((s) => __ws.open(s), sheet);

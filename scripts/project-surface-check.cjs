@@ -134,7 +134,7 @@ async function main() {
     assert.equal(await resting.locator('.tab').count(), 1);
     assert.equal(await resting.locator('.xterm').count(), 0);
     await resting.locator('.bar').getByRole('button', {name:'Draw',exact:true}).click();
-    await resting.getByLabel('Scratch pad').waitFor();
+    await resting.getByLabel('Drawing canvas').waitFor();
     await resting.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
     assert.equal(await resting.locator('.project-composer #dest-chip').count(), 0);
     assert.equal(await resting.locator('[data-board-key]').count(), 8);

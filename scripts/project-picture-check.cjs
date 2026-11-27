@@ -519,7 +519,7 @@ async function main() {
     await page.locator('.cap-draw:visible').last().click();
     await page.getByRole('button',{name:'Part',exact:true}).click();
     await page.getByRole('menuitemradio',{name:'Core',exact:true}).click();
-    const pad = page.getByLabel('Scratch pad'),
+    const pad = page.getByLabel('Drawing canvas'),
       box = await pad.boundingBox();
     const stroke = async (color,points) => {
       await page.getByRole('button',{name:'Draw in '+color,exact:true}).click();

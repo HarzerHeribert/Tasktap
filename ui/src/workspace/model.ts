@@ -122,7 +122,7 @@ export const open = (d: Sheet | PaneCommand | { kind:'review'; thought:string; r
 /** “The workspace”: closing a sheet returns the Composer to its visible project. */
 export const dismiss = () => {
   if (ui.sheet && opener instanceof HTMLElement && opener !== document.body && opener.isConnected) focus(opener);
-  else if (ui.sheet) page.focus = ui.view === 'home' ? '.bar .newt' : ui.view === 'earlier' ? '#find-thought' : '.pane.focus .tab[aria-selected=true]';
+  else if (ui.sheet) page.focus = ui.view === 'home' ? '.bar .newt,.empty-home .key' : ui.view === 'earlier' ? '#find-thought' : '.pane.focus .tab[aria-selected=true]';
   opener = null;
   ui.sheet = null;
   const usual = ui.view === 'home' ? localStorage.getItem('tasktap.lastProject') : ui.view;
@@ -149,7 +149,7 @@ export function layout(project: string): L.Layout {
 
 /** A workspace's previews, each with its terminal: they have their places in its layout as its terminals do. */
 const previewsOf = (project: string): L.Beside[] =>
-  [...records.previews.values()].filter((p) => projectOf(p.terminal_id) === project && !((ui.drawsOut.has(project) || L.paneOf(layout(project),L.DRAW)) && answersPad(project,p))).map((p) => ({ id: p.id, of: p.terminal_id, tab: placedFile(project, p) ? ui.narrow : undefined }));
+  [...records.previews.values()].filter((p) => projectOf(p.terminal_id) === project && !((ui.drawsOut.has(project) || L.paneOf(layout(project),L.DRAW)) && answersPad(project,p))).map((p) => ({ id: p.id, of: p.terminal_id, tab: ui.narrow }));
 
 const hasProjectTab = (project: string) => serves('plan.read') && records.projects.get(project)?.kind === 'folder';
 
@@ -237,7 +237,7 @@ export function reconcile(widening?: boolean) {
     // “The picture panel”: two terminals can share one pane of preview tabs.
     // A later post reveals its own tab without selecting the pane or taking input.
     for (const p of beside) {
-      if (p.tab === undefined) continue;
+      if (!placedFile(project, records.previews.get(p.id)!)) continue;
       const revision = records.previews.get(p.id)!.rev, old = pictureRevisions.get(p.id);
       pictureRevisions.set(p.id, revision);
       const pane = L.paneOf(next, p.id);
@@ -311,7 +311,7 @@ export function label(id: string): string {
   if (id.startsWith('result:')) return 'Result';
   if (id === L.PROJECT) return 'Project';
   const s = sessionOf(id);
-  const name = s && (s.name || title(thoughtOf(s)) || agentName(s.agent));
+  const name = s && (s.name || thoughtOf(s)?.text.trim().split('\n', 1)[0] || agentName(s.agent));
   return name || records.terminals.get(id)?.title || ui.starting.get(id)?.title || 'Terminal';
 }
 
@@ -510,6 +510,7 @@ export async function attach(id: string, again = false) {
       e.type(typed + '\r');
     }
   } catch (err) {
+    if (!engines.has(id)) return;
     if (!start && err instanceof CallError && err.code === 'conflict') ui.full.set(id, sentence(err.message));
     else ui.openErrors.set(id, err instanceof Error ? err.message : String(err));
   } finally {
@@ -697,6 +698,10 @@ async function finishClose(project: string, stopAll: boolean) {
     return fail(e);
   }
   for (const id of [...L.tabs(layout(project)), ...layout(project).background]) {
+    ui.starting.delete(id);
+    ui.openErrors.delete(id);
+    ui.full.delete(id);
+    ui.typing.delete(id);
     engines.get(id)?.dispose();
     engines.delete(id);
   }

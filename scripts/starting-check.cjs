@@ -50,14 +50,12 @@ async function home(browser, url) {
   expect(!said, `Home while the core has not answered says "${said}", which it does not know yet`);
   expect(await chipHidden(page), 'Home while the core has not answered: the chip shows');
   expect(!(await page.evaluate(() => !!document.querySelector('.home .finish, .welcome'))), 'Home while the core has not answered: the welcome or its "Finish setup" line is there');
-  const before = await page.evaluate(() => document.querySelector('.bar .newt').getBoundingClientRect().toJSON());
   await welcome(page);
   const after = await until(() => rail(page), (v) => v !== 'Starting…');
   expect(after && after !== 'Starting…', `Home once the core has answered: the status line says "${after}"`);
   expect(await until(() => page.evaluate(() => !!document.querySelector('.empty-home,.home-project')), (v) => v), 'Home once the core has answered shows its heading or project');
   expect(await page.locator('.home .capture').count() === 0, 'Home has its New task key in the top bar');
-  const moved = await page.evaluate((b) => { const r = document.querySelector('.bar .newt').getBoundingClientRect(); return Math.max(Math.abs(r.x - b.x), Math.abs(r.y - b.y), Math.abs(r.width - b.width)); }, before);
-  expect(moved < 0.5, `Home, a first start: the New task key moved ${moved} px when the core answered`);
+  expect(await page.locator('.empty-home .key').isVisible() && !await page.locator('.bar-r button').count(), 'Empty Home has one action to open a folder.');
   for (const e of page.errors) failures.push(`[${ENGINE}] Home, a first start: page: ${e}`);
   await page.context().close();
 

@@ -109,7 +109,10 @@ export function AgentList({ signIn, weights }: { signIn?: () => void; weights?: 
     const position = () => {
       const at = key.getBoundingClientRect();
       menu.style.left = Math.max(4, Math.min(at.left, innerWidth-menu.offsetWidth-4))+'px';
-      menu.style.top = (at.bottom+menu.offsetHeight+4 < innerHeight ? at.bottom+4 : Math.max(4,at.top-menu.offsetHeight-4))+'px';
+      const above = at.top - menu.offsetHeight - 4;
+      const fitsBelow = at.bottom + menu.offsetHeight + 4 <= innerHeight;
+      const aboveDraft = !!key.closest('.sheet.bare') && above >= 4;
+      menu.style.top = (aboveDraft || !fitsBelow ? Math.max(4, above) : at.bottom + 4) + 'px';
     };
     position();
     const bounds = new ResizeObserver(position);

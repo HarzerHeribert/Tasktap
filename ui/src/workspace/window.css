@@ -468,9 +468,9 @@ body.dragging,body.dragging *{cursor:grabbing!important}
   .later:is(:hover,:focus-within,.new) .hr-a{display:flex}
 }
 
-/* “Frames”. The two flexible tracks place a small popup one third down.
+/* “Frames”. The two flexible tracks place a small popup in the middle of the window.
    A taller popup borrows the spare room and scrolls only its body. */
-.popup-layer{position:absolute;inset:0;z-index:var(--layer-sheet);display:grid;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);justify-items:center;padding:var(--sp4);isolation:isolate}
+.popup-layer{position:absolute;inset:0;z-index:var(--layer-sheet);display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);justify-items:center;padding:var(--sp4);isolation:isolate}
 .scrim{position:absolute;inset:0;background:var(--scrim)}
 .popup-layer[inert]{pointer-events:none}
 .sheet{--w:var(--sheet-s);--pad:var(--sp4);position:relative;grid-row:2;display:flex;flex-direction:column;min-height:0;width:min(var(--w),100%);max-height:calc(100dvh - 2 * var(--sp4));
@@ -497,6 +497,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 /* Answers that are a list of their own: where to move, where to send. */
 .choices{display:flex;flex-direction:column;padding:0 var(--sp3) var(--sp2)}
 .choices .act{width:100%;height:32px;gap:var(--sp2);color:var(--fg)}
+.choices .act>span{min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 .choices kbd.keycap{min-width:30px}
 /* The Composer in a sheet: it has its own key, so the sheet has no title to read and no foot. */
 .sheet.bare .sh-h{display:none}
@@ -810,13 +811,15 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 :is(.main,.pane):has(>.ending-rows){--ending-track:auto}
 .ending-row+.ending-row{border-top:0}
 
-.project-label{min-height:var(--ctl-h);align-self:center}
+.project-label{min-width:clamp(24px,12vw,12ch);min-height:var(--ctl-h);align-self:center}
 .project-label .full-path{display:none;position:absolute;inset:100% var(--sp2) auto;z-index:var(--layer-menu);width:fit-content;max-width:calc(100% - 2 * var(--sp2));padding:var(--sp2) var(--sp3);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);font:var(--f-code);white-space:normal;overflow-wrap:anywhere}
 .project-label:is(:focus,:hover) .full-path{display:block}
 @media(max-width:540px){
   .project-label .path,.bar:has(.project-label) .new-task-label,.bar:has(.project-label) .newt kbd{display:none}
   .bar:has(.project-label){gap:var(--sp1)}
   .bar:has(.project-label) .newt{min-width:var(--ctl-h);padding-inline:var(--sp1);margin:0}
+  .asks-line .more,.asks-line .what{display:none}
+  .asks-line b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
   .ending-program{display:none}
   .rail-l>:nth-child(n+3){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }

@@ -238,7 +238,7 @@ async function main() {
     await press('f');
     await page.locator('.board-thing.drawing .board-card').focus();
     await page.keyboard.press('Enter');
-    await page.getByLabel('Scratch pad').waitFor();
+    await page.getByLabel('Drawing canvas').waitFor();
     assert.ok(await page.locator('.project-board').isVisible());
     assert.ok(await page.locator('.scratch-ink path').count());
     await page.getByRole('button', { name: 'Close Draw', exact: true }).click();

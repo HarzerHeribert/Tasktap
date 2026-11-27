@@ -17,7 +17,7 @@ async function check() {
   for (const name of ['rehearsal', 'cues'])
     fs.writeFileSync(path.join(project, name + '.log'), name + ' is ready\n');
   const core = await planService(tmp, undefined, { ...process.env, SHELL:'/bin/zsh', ZDOTDIR:path.join(tmp,'home') });
-  const site = await serve(path.join(root, 'ui/dist'));
+  const site = await serve(path.resolve(process.env.TASKTAP_SURFACE_DIST || path.join(root, 'ui/dist')));
   const browser = await require('./check-browser.cjs').launch();
   const size = {width:1100, height:660};
   const context = await browser.newContext({viewport:size, ...(film ? {recordVideo:{dir:tmp,size}} : {})});

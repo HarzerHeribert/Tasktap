@@ -292,6 +292,7 @@ function FilePreview({ p, project, select }: { p: Row; project: string; select: 
     }
     void follow(p.terminal_id, { kind: web ? 'web' : 'path', target: web ? target : path }, p.target.replace(/\/[^/]*$/, ''), e);
   };
+  const recoverInBody = !!v.said || (web && v.listens === false) || kind === 'other';
   const act = (label: string, f: () => void, k?: string) => <button type="button" class="btn" onClick={f}><span>{label}</span>{k && <Key k={k} />}</button>;
   return (
     <div class="pv" data-preview={p.id} data-kind={v.said ? 'said' : web ? 'web' : (kind ?? 'loading')} role="tabpanel" aria-label={p.title}>
@@ -299,12 +300,12 @@ function FilePreview({ p, project, select }: { p: Row; project: string; select: 
         {p.by === 'agent' && <span class="pv-by">{openedBy(p)}</span>}
         <span class="pv-at" title={p.target}><bdi>{web ? p.target : tilde(p.target)}</bdi></span>
         {v.size && v.picture && <span class="pv-n">{v.size}</span>}
-        <span class="pv-do">
+        {!recoverInBody && <span class="pv-do">
           {v.picture && !v.said && act(v.real ? 'Fit image' : 'Show original size', () => ((v.real = !v.real), redraw()))}
           {act('Reload preview', () => reload(p.id), '⌘R')}
-          <span class="pv-external">{act(how, () => open(p, how === REVEAL))}</span>
-          <button class="btn pv-more" aria-label="Preview actions" onClick={e=>void popup(e,[{text:how,do:()=>open(p,how===REVEAL)}],e.currentTarget)}>…</button>
-        </span>
+          {!cut && <span class="pv-external">{act(how, () => open(p, how === REVEAL))}</span>}
+          {!cut && <button class="btn pv-more" aria-label="Preview actions" onClick={e=>void popup(e,[{text:how,do:()=>open(p,how===REVEAL)}],e.currentTarget)}>…</button>}
+        </span>}
       </div>
       {v.said ? (
         <div class="pv-b pv-s" tabIndex={-1} role="status">

@@ -33,7 +33,7 @@ import { ProjectPage } from './project.tsx';
 import { EndingRows, endingAt } from './countdown.tsx';
 import { Deck, startAgent } from './deck.tsx';
 import { follow, refresh, reload, stop, swap } from './preview.tsx';
-import { Earlier, Home, homeCounts, homeKeys } from './home.tsx';
+import { Earlier, Home, emptyHome, homeCounts, homeKeys } from './home.tsx';
 import { Welcome, firstStart, welcome } from './welcome.tsx';
 import { effects, power } from './light.tsx';
 import { setVoice, stats } from '../motion/engine.ts';
@@ -280,7 +280,7 @@ function Bar({ project }: { project: string | null }) {
       ) : <span class="crumb" data-tauri-drag-region>{!side && <b>Home</b>}</span>}
       {where.place === 'line' && ui.active && <AsksLine />}
 
-      {(overview || project) && (
+      {((overview && (!ui.ready || !emptyHome())) || project) && (
         <span class="bar-r">
           {serves('picture.pad') && !drawWindow && <button type="button" class="ib" title="Draw" aria-label="Draw" onClick={() => openPad(project ?? undefined)}><I n="pad" /></button>}
           {project && !planWindow && !drawWindow && <><button type="button" class="ib" title={tip('Split right', '⌘D')} aria-label="Split right" onClick={() => command('split-right')}><I n="splitr" /></button>

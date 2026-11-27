@@ -144,7 +144,7 @@ async function check(browser, url, record) {
       const next = await open(browser,{label:'notch',records:pending,url,dpr:1});
       try {
         const waiting = planItem ? 2 : 1;
-        await next.getByRole('button',{name:'Open next item, '+waiting+' waiting'}).click();
+        await next.getByRole('button',{name:'Open next item. '+waiting+(waiting === 1 ? ' item needs attention' : ' items need attention')}).click();
         assert.equal(await next.evaluate(() => __fake.shown.at), planItem ? 'review:'+id+'/picture/timer' : 'report:'+result.id);
       } finally {await next.context().close();}
     }

@@ -257,7 +257,7 @@ async function main() {
     await page.keyboard.press('Meta+w');
     await settle();
     const asked = await sheet();
-    expect(asked && asked.title === 'Close “dev server”?' && asked.text.includes('npm run dev is running in it.') && asked.text.includes('Stop and close') && !asked.text.includes('Keep running'),
+    expect(asked && asked.title === 'Close “dev server”?' && asked.text.includes('dev server is running in cuegrid. npm run dev.') && asked.text.includes('Stop and close') && !asked.text.includes('Keep running'),
       `${at}: ⌘W on a running program asked ${JSON.stringify(asked)}`);
     if (pictures) await page.locator('.sheet').screenshot({ path: path.join(pictures, `sheet-close-program-${at}.png`) });
     await page.keyboard.press('Escape');
@@ -272,7 +272,7 @@ async function main() {
     await page.keyboard.press('Meta+w');
     await settle();
     const agent = await sheet();
-    expect(agent && agent.text.includes('Claude Code is running in it.') && agent.text.includes('Stop and close'),
+    expect(agent && agent.text.includes('is running in cuegrid. Claude Code.') && agent.text.includes('Stop and close'),
       `${at}: ⌘W on an agent's live session asked ${JSON.stringify(agent)}`);
     await page.keyboard.press('Escape');
     await settle();
@@ -290,7 +290,7 @@ async function main() {
     expect(!(await sheet()) && !(await row(ids.spare).count()), `${at}: the cross of an idle shell in the background did not close it at once`);
     await cross(ids.dev);
     const fromRow = await sheet();
-    expect(fromRow && fromRow.text.includes('npm run dev is running in it.'), `${at}: the cross of a running program asked ${JSON.stringify(fromRow)}`);
+    expect(fromRow && fromRow.text.includes('dev server is running in cuegrid. npm run dev.'), `${at}: the cross of a running program asked ${JSON.stringify(fromRow)}`);
     await page.keyboard.press('Escape');
     await settle();
 
@@ -302,7 +302,7 @@ async function main() {
     await page.waitForTimeout(400);
     const sheets = await page.evaluate(() => document.querySelectorAll('.sheet').length);
     const ws = await sheet();
-    expect(sheets === 1 && ws && ws.title === 'Close cuegrid?' && ws.text.includes('Still running: ') && ws.text.includes('npm run dev in “dev server”') && ws.text.includes('Claude Code in “Make the rehearsal timer'),
+    expect(sheets === 1 && ws && ws.title === 'Close cuegrid?' && ws.text.includes('Closing cuegrid stops 4 running sessions.') && ws.text.includes('dev server — npm run dev') && ws.text.includes(' — Claude Code'),
       `${at}: closing a workspace asked ${sheets} times: ${JSON.stringify(ws)}`);
     expect((await calls('terminal.runs')) > runsBefore, `${at}: closing a workspace asked the core nothing`);
     if (pictures) await page.locator('.sheet').screenshot({ path: path.join(pictures, `sheet-close-workspace-${at}.png`) });

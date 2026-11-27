@@ -33,7 +33,7 @@ async function main() {
             if (name==='package.activity') return {runs:[],checks:[],messages:[],choose_reviewer:false};
             return null;
           }});
-        if(place==='pad') await page.getByLabel('Scratch pad',{exact:true}).waitFor();
+        if(place==='pad') await page.getByLabel('Drawing canvas',{exact:true}).waitFor();
         else await page.getByRole('heading',{name:place==='look'?'Look':'Code registry',exact:true}).waitFor();
         if (place==='registry') assert.equal(await page.locator('.registry').count(),0);
         if (place==='look' && state !== 'full') assert.deepEqual(await page.locator('.project-page button:visible').allTextContents(), ['Tea card','escBoard']);

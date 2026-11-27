@@ -241,6 +241,12 @@ function ProjectRow({ project, attention, workers }: { project: Project; attenti
   </button>;
 }
 
+export function emptyHome() {
+  if (projects().some(p => p.kind === 'folder') || needsCount()) return false;
+  const h = home();
+  return !h.later.length && !h.running.length;
+}
+
 export function Home() {
   useLayoutEffect(() => {
     const restore = () => {
@@ -275,7 +281,7 @@ export function Home() {
   const light = useLight();
   useMinutes(h.running.length > 0);
   const quiet = !needs && !h.running.length && !h.later.length && !h.results.length && !h.waiting.length && !(n?.usage.length || n?.kept_results || n?.discarded_results);
-  if (!folders.length && !needs && !h.later.length && !h.running.length) return (
+  if (emptyHome()) return (
     <div class="home dashboard empty-home" id="main" tabIndex={-1} onKeyDown={e => {
       if (e.key === 'Enter' && e.target === e.currentTarget) {
         e.preventDefault();

@@ -326,6 +326,18 @@ let aim: (field: Field | null) => DictationTarget = () => ({ kind: 'text' });
 export const setAim = (f: typeof aim) => (aim = f);
 const speak = (field: Field | null) => void begin(aim(field), field);
 
+export const voiceRecovery = () => talk.said === WHY.model ? 'Download model' : talk.said === WHY.engine ? 'Try again' : '';
+export function recoverVoice(field: Field | null) {
+  if (talk.said === WHY.model) {
+    cancel();
+    void model('install').catch(reason => { talk.said = reason instanceof Error ? reason.message : String(reason); redraw(); });
+  } else if (talk.said === WHY.engine) {
+    cancel();
+    talk.latched = true;
+    speak(field);
+  }
+}
+
 /** The field speech goes to: the one with the keyboard, else the Composer's; none inside a terminal. */
 function fieldNow(): Field | null {
   const at = document.activeElement;

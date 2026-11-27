@@ -70,7 +70,7 @@ export function Frame({ title: name, aside, children, choices = [], acts = [], s
     hold('');
     act.do();
   };
-  const answer = (x: Act) => <Answer cls="act" k={x.k} label={x.label} danger={x.kind === 'danger'} onClick={x.do} />;
+  const answer = (x: Act) => <Answer cls="act" title={x.label} k={x.k} label={x.label} danger={x.kind === 'danger'} onClick={x.do} />;
   return (
     <div class={`sheet ${size}${bare ? ' bare' : ''}`} role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="sheet-body" tabIndex={-1} data-keys onKeyDown={keys}>
       <header class="sh-h"><h2 id="sheet-title">{name}</h2>{aside}{bare && answer(out)}</header>

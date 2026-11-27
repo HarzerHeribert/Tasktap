@@ -376,7 +376,7 @@ async function main() {
     const sketch = folder('Harbour sketch');
     await open(sketch);
     await page.locator('.bar [aria-label="Draw"]').click();
-    const paper = page.getByLabel('Scratch pad');
+    const paper = page.getByLabel('Drawing canvas');
     await paper.waitFor();
     assert.deepEqual(snapshot(sketch), []);
     await require('./surface-inventory.cjs')(page,'pad-empty');

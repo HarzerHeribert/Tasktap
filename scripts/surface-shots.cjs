@@ -212,6 +212,7 @@ async function main() {
     if (!currentBuild) { await captureEnd(page, dest, 'project', scroller.locator('button:visible').last()); await shot('project'); }
     await page.locator('[data-part="' + part + '"]').dblclick();
     if (currentBuild) {
+      await scroller.locator('.part-worktable').waitFor();
       await scroller.locator('.part-face[data-view="flow"] img').evaluate(i=>i.decode());
       assert.equal(await scroller.locator('.part-face').count(),2);
       await shot('part-face-after');

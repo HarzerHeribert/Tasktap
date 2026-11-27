@@ -1,4 +1,4 @@
-import { Failed } from '../signs/index.tsx';
+import { Failed, Loading } from '../signs/index.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import { type Local, local, model, watch } from '../speech/local.ts';
 import { call, fail, loadTerms, open, serves, pref, redraw, terms } from './model.ts';
@@ -157,8 +157,7 @@ function OnThisMac({ l, used }: { l: Local | null; used: boolean }) {
       {l.model === 'fetching' && (
         <>
           <span class="v" role="status">Downloading {Math.floor((100 * l.have) / l.of)} % of {mb(l.of)}</span>
-          <button type="button" class="btn" onClick={() => act('stop')}>Stop</button>
-          <progress class="got" max={l.of} value={l.have} aria-label="Download" />
+          <Loading local label="Speech model download" transfer={{ have: l.have, total: l.of, stop: () => act('stop') }} />
         </>
       )}
       {l.model === 'none' && (

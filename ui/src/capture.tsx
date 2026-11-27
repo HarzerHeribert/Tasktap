@@ -313,11 +313,11 @@ function Hearing({ d, raised, said }: { d: Dictation | undefined; raised: boolea
 function Failed({ d }: { d: Dictation }) {
   const dismiss = () => (d.id === talk.id ? cancel() : void call('dictation.cancel', { id: d.id }).catch(fail));
   return (
-    <section class="way failed" role="alert" data-dictation={d.id}>
-      <p class="way-h"><Mark s="failed" label="" /><b>{d.error ?? 'The recording could not be transcribed.'}</b>
+    <section class="way failed" data-dictation={d.id}>
+      <Failure class="way-h"><b>{d.error ?? 'The recording could not be transcribed.'}</b>
         {d.text && <button type="button" class="btn" onClick={() => (place(d.text), dismiss())}>Use these words</button>}
         <button type="button" class="act" onClick={dismiss}><Key k="esc" cap /><span>Dismiss</span></button>
-      </p>
+      </Failure>
       {d.text && <p class="way-w"><span>Heard</span>{d.text}</p>}
     </section>
   );

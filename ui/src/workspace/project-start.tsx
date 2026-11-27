@@ -6,7 +6,7 @@ import { uuid7 } from '../client.ts';
 import { focusSession } from './model.ts';
 import { agentName, call, openQuestions, records, redraw, why } from '../page.ts';
 import { chosen } from '../rings.tsx';
-import { planFor, write } from './plan-reader.ts';
+import { changePlan, planFor, write } from './plan-reader.ts';
 
 export async function requestParts(page: PlanPage, purpose?: string, sketch?: string) {
   const reader = planFor(page.project_id);
@@ -88,7 +88,7 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
     setBusy(true);
     try {
       if (typed) {
-        await call('plan.change', {
+        await changePlan('plan.change', {
           project_id: page.project_id,
           if_rev: page.rev,
           edit: write({ key: 'purpose', name: 'Purpose', text: typed, body: { kind: 'purpose' }, pictures: [] }),

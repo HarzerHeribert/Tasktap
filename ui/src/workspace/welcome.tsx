@@ -1,4 +1,4 @@
-import { Failed } from '../signs/index.tsx';
+import { Failed, Loading } from '../signs/index.tsx';
 import type { AgentHealth } from '../../../core/proto/protocol.ts';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -181,9 +181,9 @@ function Voice4() {
         <dt>Speech recognition</dt>
         <dd>
           <span>{state}</span>
-          {l?.model === 'fetching' && <><span class="x">{share(l.have, l.of)}</span><progress class="got" max={l.of} value={l.have} aria-label="Download" /></>}
+          {l?.model === 'fetching' && <span class="x">{share(l.have, l.of)}</span>}
           {!service && l?.supported && l.model !== 'ready' && l.model !== 'fetching' && <button type="button" class="btn" onClick={install}>Download {size(l.of)}</button>}
-          {l?.model === 'fetching' && <button type="button" class="btn" onClick={() => void model('stop').catch(fail)}>Stop</button>}
+          {l?.model === 'fetching' && <Loading local label="Speech model download" transfer={{ have: l.have, total: l.of, stop: () => void model('stop').catch(fail) }} />}
           {l?.model === 'failed' && <Failed as="span" class="warn">{l.error}</Failed>}
           {err && <Failed as="span" class="warn">{err}</Failed>}
         </dd>

@@ -69,7 +69,7 @@
   .dashboard .capture.raised .cap:has(.cap-to) .cap-row{grid-row:1;grid-column:2}
 }
 
-.later-title{border:0;background:transparent;text-align:left;color:var(--fg);font:inherit;cursor:pointer}
+.later-title{max-width:76ch;border:0;background:transparent;text-align:left;color:var(--fg);font:inherit;cursor:pointer}
 
 /* Craft rule 1 keeps the action and the name on the same row. */
 .home-need>b{max-width:32%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

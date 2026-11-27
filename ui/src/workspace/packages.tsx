@@ -11,7 +11,7 @@ import { MenuChip } from './form.tsx';
 import { Glyph } from '../ui.tsx';
 import { usePackageActivity } from './package-activity.ts';
 import { AgreedPicture, ResultDetail } from './package-result.tsx';
-import { write, newKey } from './plan-reader.ts';
+import { changePlan, write, newKey } from './plan-reader.ts';
 
 const labels = {
   draft: 'Draft',
@@ -71,7 +71,7 @@ function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
       body: { kind: 'decision' as const, at },
     };
     try {
-      await call('plan.change', { project_id: page.project_id, if_rev: page.rev, edit: write(element) });
+      await changePlan('plan.change', { project_id: page.project_id, if_rev: page.rev, edit: write(element) });
       select(-1);
       setAnswer('');
     } catch (e) {
@@ -223,12 +223,12 @@ export function Packages({
         ...current,
         body: { ...current.body, package: { ...current.body.package, state: 'ready' as const } },
       };
-      const { rev } = await call('plan.change', {
+      const { rev } = await changePlan('plan.change', {
         project_id: page.project_id,
         if_rev: page.rev,
         edit: write(element),
       });
-      await call('plan.agree', { project_id: page.project_id, if_rev: rev, at: element.key });
+      await changePlan('plan.agree', { project_id: page.project_id, if_rev: rev, at: element.key });
     });
   if (!elements.length) return null;
   return (
@@ -305,7 +305,7 @@ export function Packages({
                   disabled={busy}
                   onClick={() =>
                     void act(() =>
-                      call('plan.agree', { project_id: page.project_id, at: changed.element.key, if_rev: page.rev }),
+                      changePlan('plan.agree', { project_id: page.project_id, at: changed.element.key, if_rev: page.rev }),
                     )
                   }
                 >

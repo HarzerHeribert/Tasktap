@@ -95,7 +95,7 @@
   --t-instant:0ms; --t-switch:100ms; --t-menu-in:180ms; --t-menu-out:120ms;
   --t-pane-in:240ms; --t-pane-out:180ms; --t-card:350ms;
   --t-ambient:12s; --ambient:1;
-  --t-working:2400ms; --t-loading-delay:1000ms; --t-loading:1500ms; --t-spinner:800ms;
+  --t-working:2400ms; --t-loading-delay:1000ms; --t-progress-delay:10s; --t-loading:1500ms; --t-spinner:800ms;
   --t-arrived:1600ms; --t-feedback:300ms;
   --t-sheet:var(--t-pane-in); --t-fast:var(--t-menu-out); --t-side:var(--t-pane-in);
   --t-notch-open:var(--t-pane-in); --t-notch-fold:var(--t-pane-out);

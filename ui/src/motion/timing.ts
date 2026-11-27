@@ -11,6 +11,8 @@ export function timing(time: string, curve = '--ease') {
 }
 
 export function motionAllowed() {
-  return !matchMedia('(prefers-reduced-motion: reduce)').matches &&
-    !['still', 'off'].includes(document.documentElement.dataset.effects ?? 'full');
+  return (
+    !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+    !['still', 'off'].includes(document.documentElement.dataset.effects ?? 'full')
+  );
 }

@@ -1,7 +1,7 @@
 // “Signs”. Keep the content and its accessible name when the person chooses
 // still motion. A timer belongs to the pending read and dies with it.
 import { cloneElement, type ComponentChildren, type VNode } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { duration } from '../motion/timing.ts';
 import './signs.css';
 
@@ -9,18 +9,70 @@ export function Working({ children, active = true }: { children: VNode; active?:
   return active ? cloneElement(children, { 'data-sign': 'working' }) : children;
 }
 
-export function Loading({ label = 'Loading', local = false }: { label?: string; local?: boolean }) {
-  const [visible, show] = useState(false);
+interface Transfer {
+  have: number;
+  total: number;
+  stop: () => void;
+}
+
+export function Loading({
+  label = 'Loading',
+  local = false,
+  transfer,
+}: {
+  label?: string;
+  local?: boolean;
+  transfer?: Transfer;
+}) {
+  const [phase, show] = useState<'waiting' | 'loading' | 'progress'>('waiting');
+  const start = useRef({ time: Date.now(), have: transfer?.have ?? 0 });
+  const measured = !!transfer;
   useEffect(() => {
-    const timer = window.setTimeout(() => show(true), duration('--t-loading-delay'));
-    return () => clearTimeout(timer);
-  }, []);
-  return visible ? <span role="status" aria-label={label} data-sign="loading"
-    class={local ? 'loading-spinner' : 'plan-skeleton'} /> : null;
+    const timer = window.setTimeout(() => show('loading'), duration('--t-loading-delay'));
+    const slow = measured ? window.setTimeout(() => show('progress'), duration('--t-progress-delay')) : undefined;
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(slow);
+    };
+  }, [measured]);
+  const loading = phase === 'loading' && (
+    <span role="status" aria-label={label} data-sign="loading" class={local ? 'loading-spinner' : 'plan-skeleton'} />
+  );
+  if (!transfer) return loading || null;
+  // Rule 7. Estimate from bytes observed during this transfer. A stalled
+  // transfer has no measured rate yet and keeps its Stop key available.
+  const rate = (transfer.have - start.current.have) / Math.max(1, Date.now() - start.current.time);
+  const seconds = rate > 0 ? Math.ceil((transfer.total - transfer.have) / rate / 1000) : null;
+  return (
+    <>
+      {loading}
+      {phase === 'progress' && (
+        <>
+          <progress class="got" max={transfer.total} value={transfer.have} aria-label={label} />
+          <span class="v">
+            {seconds === null
+              ? 'Estimating time left…'
+              : seconds > 60
+                ? 'About ' + Math.ceil(seconds / 60) + ' min left'
+                : 'About ' + Math.max(1, seconds) + ' s left'}
+          </span>
+        </>
+      )}
+      <button type="button" class="btn" onClick={transfer.stop}>
+        Stop
+      </button>
+    </>
+  );
 }
 
 export function Arrived() {
-  return <span data-sign="arrived" role="img" aria-label="Changed" title="Changed" />;
+  return (
+    <span data-sign="arrived" role="img" aria-label="Changed" title="Changed">
+      <svg width="7" height="7" viewBox="0 0 8 8" aria-hidden="true">
+        <circle cx="4" cy="4" r="4" fill="currentColor" />
+      </svg>
+    </span>
+  );
 }
 
 export function NeedsYou() {
@@ -33,11 +85,32 @@ interface Message {
   as?: 'p' | 'span' | 'pre' | 'section';
 }
 export function Failed({ as: Tag = 'p', class: cls, children }: Message) {
-  return <Tag role="alert" class={cls} data-sign="failed">{children}</Tag>;
+  return (
+    <Tag role="alert" class={cls} data-sign="failed">
+      {children}
+    </Tag>
+  );
 }
 export function Refused({ children, class: cls, id }: Message & { id?: string }) {
-  return <p id={id} role="alert" class={cls} data-sign="refused">{children}</p>;
+  return (
+    <p id={id} role="alert" class={cls} data-sign="refused">
+      {children}
+    </p>
+  );
 }
 export function Done({ children }: { children: ComponentChildren }) {
-  return <span data-sign="done"><svg aria-hidden="true" viewBox="0 0 12 12"><path d="m1.5 6 3 3 6-6.5" /></svg>{children}</span>;
+  const id = useId();
+  return (
+    <span data-sign="done">
+      <svg aria-hidden="true" viewBox="0 0 12 12">
+        <defs>
+          <clipPath id={id}>
+            <rect width="12" height="12" />
+          </clipPath>
+        </defs>
+        <path clip-path={'url(#' + id + ')'} d="m1.5 6 3 3 6-6.5" />
+      </svg>
+      {children}
+    </span>
+  );
 }

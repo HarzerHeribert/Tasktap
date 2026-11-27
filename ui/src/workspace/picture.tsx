@@ -20,7 +20,7 @@ import {
 } from './picture-data.ts';
 import { MediaKeys, AudioPicture, LocalProject, Shader } from './picture-live.tsx';
 import { pictureMark } from './picture-marks.ts';
-import { planFor } from './plan-reader.ts';
+import { changePlan, planFor } from './plan-reader.ts';
 import { MenuChip } from './form.tsx';
 import './picture.css';
 
@@ -297,7 +297,7 @@ export function Picture({
   const settle = (i: number, answer: string) =>
     page &&
     run(() =>
-      call('plan.change', {
+      changePlan('plan.change', {
         project_id: project,
         if_rev: page.rev,
         edit: {
@@ -456,8 +456,8 @@ export function Picture({
               onClick={() =>
                 run(() =>
                   pending
-                    ? call('plan.take', { project_id: project, proposal: pending.id, if_rev: page.rev, board_pin:boardPin, ...(classify ? {view} : {}) })
-                    : call('plan.agree', { project_id: project, at, if_rev: page.rev }),
+                    ? changePlan('plan.take', { project_id: project, proposal: pending.id, if_rev: page.rev, board_pin:boardPin, ...(classify ? {view} : {}) })
+                    : changePlan('plan.agree', { project_id: project, at, if_rev: page.rev }),
                 )
               }
             >
@@ -468,7 +468,7 @@ export function Picture({
             <button
               class="btn"
               disabled={busy}
-              onClick={() => run(() => call('plan.leave', { project_id: project, proposal: pending.id, if_rev: page.rev }))}
+              onClick={() => run(() => changePlan('plan.leave', { project_id: project, proposal: pending.id, if_rev: page.rev }))}
             >
               Leave
             </button>

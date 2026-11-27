@@ -4,7 +4,7 @@ import { Arrived, Failed, Loading } from '../signs/index.tsx';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ElementBody, PlanEdit, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
-import { agentName, call, records, redraw } from '../page.ts';
+import { agentName, records, redraw } from '../page.ts';
 import { MenuChip } from './form.tsx';
 import { Capture } from '../capture.tsx';
 import { ui, open } from './model.ts';
@@ -18,7 +18,7 @@ import { Pictures } from './picture.tsx';
 import { parentOf } from './part-face.tsx';
 import { FolderEvidence, ProjectStart } from './project-start.tsx';
 import { Part } from './part.tsx';
-import { editKey, newKey, planFor, write } from './plan-reader.ts';
+import { changePlan, editKey, newKey, planFor, write } from './plan-reader.ts';
 import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
 import './project.css';
 
@@ -123,9 +123,9 @@ export function ProjectPage({ project }: { project: string }) {
     const key = fresh ? keyFor(page, body, name) : original.key;
     const element = { key, body, name, text, pictures: fresh ? [] : original.pictures };
     const args = { project_id: project, if_rev: form.rev, edit: write(element) };
-    if (form.proposal) await call('plan.amend', { project_id: project, proposal: form.proposal, if_rev: form.rev, name, text });
-    else if (power === 'Try') await call('plan.propose', args);
-    else remember(key, (await call('plan.change', args)).rev);
+    if (form.proposal) await changePlan('plan.amend', { project_id: project, proposal: form.proposal, if_rev: form.rev, name, text });
+    else if (power === 'Try') await changePlan('plan.propose', args);
+    else remember(key, (await changePlan('plan.change', args)).rev);
     edit(null);
     select('');
   });
@@ -133,7 +133,7 @@ export function ProjectPage({ project }: { project: string }) {
     return <div class="plan-actions">{(['Point', 'Change', 'Decide', 'Try'] as const).map((p) =>
       <button class="btn" key={p} type="button" onClick={() => begin(p, e)}>{p}</button>)}
       {page!.items.find((i) => i.element.key === e.key)?.agreement !== 'agreed' &&
-        <button class="btn" type="button" onClick={() => run(e.key, () => call('plan.agree', { project_id: project, at: e.key, if_rev: page!.rev }))}>Agree</button>}
+        <button class="btn" type="button" onClick={() => run(e.key, () => changePlan('plan.agree', { project_id: project, at: e.key, if_rev: page!.rev }))}>Agree</button>}
     </div>;
   }
   function row(e: PlanElement, pictures = e.pictures, section?: string) {
@@ -145,7 +145,7 @@ export function ProjectPage({ project }: { project: string }) {
     const packageBrief = !!part && e.body.kind === 'package';
     const flowStep = !!part && e.body.kind === 'step';
     const pinned = e.body.kind === 'question' && records.questions.get(e.key.replace(/^open\//, ''));
-    return <div key={e.key} data-element={e.key} class={'plan-row' + (flowStep ? ' step-card' : '') + (busy === e.key ? ' changing' : '')}>{reader.changing.has(e.key) && <Arrived />}
+    return <div key={e.key} data-element={e.key} class={'plan-row' + (flowStep ? ' step-card' : '') + (busy === e.key ? ' changing' : '')}>{reader.changing.has(e.key) && <Arrived key={reader.changing.get(e.key)} />}
       <button type="button" class="plan-line" title={e.name === e.text ? e.name : e.name + ' — ' + e.text} aria-expanded={current} onClick={() => { select(current ? '' : e.key); edit(null); }}>
         {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : readsAsSentence ? <span>{e.text}</span> : flowStep ? (
           <span class="step-copy"><strong>{e.name}</strong>{e.text !== e.name && <span>{e.text}</span>}</span>
@@ -170,13 +170,13 @@ export function ProjectPage({ project }: { project: string }) {
     const who = author.kind === 'agent' ? agentName(author.agent) : author.kind === 'helper' ? 'Helper' : 'Your draft';
     const review = (take: boolean) => run(p.id, async () => {
       const args = { project_id: project, proposal: p.id, if_rev: page.rev };
-      if (take) remember(key, (await call('plan.take', args)).rev);
-      else await call('plan.leave', args);
+      if (take) remember(key, (await changePlan('plan.take', args)).rev);
+      else await changePlan('plan.leave', args);
     });
     if (wanted.kind === 'picture') return <div class="plan-proposal" key={p.id} data-proposal={p.id}>
       <Pictures project={project} at={key} rev={page.rev} review proposal={p.id} pictures={[wanted.picture]}/>
     </div>;
-    return <div class={'plan-proposal' + (busy === p.id ? ' changing' : '')} key={p.id} data-proposal={p.id} data-pointed-entry={grouped && reader.review === p.id ? true : undefined}>{reader.changing.has(key) && <Arrived />}
+    return <div class={'plan-proposal' + (busy === p.id ? ' changing' : '')} key={p.id} data-proposal={p.id} data-pointed-entry={grouped && reader.review === p.id ? true : undefined}>{reader.changing.has(key) && <Arrived key={reader.changing.get(key)} />}
       <button type="button" tabIndex={0} class="proposal-entry" aria-expanded={selected === p.id} onClick={() => select(selected === p.id ? '' : p.id)}>
       {(!grouped || draft.some(entry=>JSON.stringify(entry.author)!==JSON.stringify(author))) && <span class="plan-by">{author.kind === 'agent' && <Glyph agent={author.agent} size={14} />}{who}
         {wanted.kind === 'write' && wanted.after && <span>After {get(wanted.after)?.name ?? wanted.after}</span>}</span>}
@@ -228,7 +228,7 @@ export function ProjectPage({ project }: { project: string }) {
         {purpose && row(purpose)}
         {draft.map(p=>proposal(p,true))}
         <button tabIndex={0} class="key" disabled={!!busy || ['working','starting'].includes(records.thoughts.get(reader.agentRequest)?.status ?? '')} onClick={()=>run('draft',async()=>{
-          await call('plan.take_draft',{project_id:project,if_rev:page.rev});
+          await changePlan('plan.take_draft',{project_id:project,if_rev:page.rev});
           const request = localStorage.getItem('tasktap.draft-request.'+project);
           if (request) localStorage.setItem('tasktap.taken-draft.'+project,request);
           select(''); reader.review=undefined;
@@ -271,12 +271,12 @@ export function ProjectPage({ project }: { project: string }) {
         {editor.power === 'Change' && !editor.fresh && !editor.proposal && <button class="btn" type="button" disabled={!!busy || editor.rev !== page.rev}
           onClick={() => run(editor.original.key, async () => {
             const key = editor.original.key;
-            const result = await call('plan.change', { project_id: project, if_rev: editor.rev, edit: { kind: 'remove', at: key } });
+            const result = await changePlan('plan.change', { project_id: project, if_rev: editor.rev, edit: { kind: 'remove', at: key } });
             remember(key, result.rev); edit(null); select('');
           })}>Remove {names[editor.original.body.kind]}</button>}</div>
     </form>}
     {!reader.review && !part && !showLook && !editor && undo?.rev === page.rev && <button class="btn plan-back" type="button" onClick={() => run(editKey(undo.inverse), async () => {
-      await call('plan.change', { project_id: project, if_rev: page.rev, edit: undo.inverse }); undoByProject.delete(project);
+      await changePlan('plan.change', { project_id: project, if_rev: page.rev, edit: undo.inverse }); undoByProject.delete(project);
     })}>Go back</button>}
   </article></div>
     {(onBoard || part) && !editor && !ui.sheet && <div class="project-composer">

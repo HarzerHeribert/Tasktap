@@ -241,7 +241,7 @@ function Bar({ project }: { project: string | null }) {
       {!side && <span class="lead">{!mac && <MenuButton run={command} />}{!ui.only && <button type="button" class="ib" title={tip('Show sidebar', '⌃⌘S')} aria-label="Show sidebar" onClick={() => command('sidebar')}><I n="sidebar" /></button>}</span>}
       {project ? (
         <span class="crumb" data-tauri-drag-region>
-          <b>{p?.kind === 'folder' ? p.name : 'Scratch'}</b>{p && <span class="path">{shownPath(p.folder)}</span>}
+          <b title={p?.name}>{p?.kind === 'folder' ? p.name : 'Scratch'}</b>{p && <span class="path">{shownPath(p.folder)}</span>}
         </span>
       ) : ui.view === 'earlier' ? (
         <span class="crumb">

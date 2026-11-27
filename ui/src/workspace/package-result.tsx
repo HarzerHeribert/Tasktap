@@ -11,7 +11,7 @@ import { open } from './model.ts';
 import { Picture } from './picture.tsx';
 import { call, fail, records } from '../page.ts';
 import { pending, running, settle, settling } from '../changes.tsx';
-import { editKey, planFor } from './plan-reader.ts';
+import { changePlan, editKey, planFor } from './plan-reader.ts';
 
 export function AgreedPicture({ picture, project, at, path }: { picture: PlanPicture; project: string; at: string; path?: string }) {
   return (
@@ -92,7 +92,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
                           <button
                             class="btn"
                             onClick={() =>
-                              void call('plan.change', { project_id: project, if_rev: page.rev, edit: t.undo! }).catch(
+                              void changePlan('plan.change', { project_id: project, if_rev: page.rev, edit: t.undo! }).catch(
                                 fail,
                               )
                             }

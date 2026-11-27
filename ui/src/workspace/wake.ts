@@ -59,7 +59,7 @@ export function wake(el: HTMLElement, look: Look | null, [from, to]: [number, nu
       // Behind the edge by its own size, and trailing it: it follows a little way, slower than the edge, and never
       // reaches it.
       const drift = way * (14 + 3 * (shed % 3));
-      Object.assign(g.style, { width: `${size}px`, height: `${size}px`, left: `${at - way * size - size / 2}px`, top: `${off - size / 2}px` });
+      Object.assign(g.style, { width: `${size}px`, height: `${size}px`, left: `${at - way * (size + Math.abs(drift)) - size / 2}px`, top: `${off - size / 2}px` });
       layer.append(g);
       const turn = (shed % 2 ? -1 : 1) * way, move = (d: number, r: number, s: number) => `translateX(${d}px) rotate(${r}deg) scale(${s})`;
       g.animate({ transform: [move(-drift * 0.4, -10 * turn, 0.86), move(drift, 12 * turn, 1)] }, { duration: life, easing: ease, fill: 'both' });

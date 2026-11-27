@@ -50,7 +50,7 @@ fn session(cx: &mut Cx) -> Result<Session, Error> {
     questions::session(cx.core, id)
 }
 
-fn runs(tx: &Tx, project: ProjectId) -> store::Result<Vec<PackageRun>> {
+pub(crate) fn runs(tx: &Tx, project: ProjectId) -> store::Result<Vec<PackageRun>> {
     let mut runs = Vec::new();
     for id in tx.package_jobs(project)? {
         let (Some(job), Some(t)) = (tx.package_job(id)?, tx.thought(id)?) else {
@@ -63,11 +63,24 @@ fn runs(tx: &Tx, project: ProjectId) -> store::Result<Vec<PackageRun>> {
             _ if matches!(t.phase, Phase::Done | Phase::Failed) => PackageState::Returned,
             _ => PackageState::Building,
         };
+        let result = tx.package_result_id(id)?;
+        let followed_picture = if matches!(state, PackageState::Returned | PackageState::Kept)
+            && job.agreed.is_some()
+        {
+            result
+                .map(|id| returned(tx, id))
+                .transpose()?
+                .flatten()
+                .map(|r| r.matches_picture != Some(false) && r.turned.is_empty())
+        } else {
+            None
+        };
         runs.push(PackageRun {
+            followed_picture,
             package: job.build.package,
             thought: id,
             picture_path: job.snapshot,
-            result: tx.package_result_id(id)?,
+            result,
             state,
         });
     }
@@ -499,6 +512,10 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         })
         .unwrap_or(job.element);
     if let ElementBody::Package { package, .. } = &mut package.body {
+        package.kept_with_picture = job
+            .agreed
+            .as_ref()
+            .map(|_| r.matches_picture != Some(false) && r.turned.is_empty());
         package.state = PackageState::Kept
     }
     changes.push(PlanEdit::Write {

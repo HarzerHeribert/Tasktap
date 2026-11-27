@@ -10,26 +10,26 @@
 }
 
 /* The microphone: quiet, its key beside it. Without a speech service it is dimmer, and says why when pressed. */
-.mic{display:inline-flex;align-items:center;gap:5px;flex:none;height:var(--row-h);padding:0 6px;border-radius:var(--r1);color:var(--fg2);touch-action:none}
+.mic{display:inline-flex;align-items:center;gap:var(--sp1);flex:none;height:var(--row-h);padding:0 var(--sp2);border-radius:var(--r1);color:var(--fg2);touch-action:none}
 .mic:hover{background:var(--hover);color:var(--fg)}
 .mic:active{background:var(--sel)}
 .mic[data-off] .i{opacity:.55}
-.capture.raised .mic{padding:0 9px;border-radius:var(--r-in)}
+.capture.raised .mic{padding:0 var(--sp2);border-radius:var(--r-in)}
 :is(.cap-to,.cap-agent)+.mic{margin-left:auto}
 .cap-row .mic+.key{margin-left:var(--sp1)}
-.reply .mic{height:22px;padding:0 4px;margin-right:-2px;color:var(--fg3)}
+.reply .mic{height:22px;padding:0 var(--sp1);margin-right:calc(-1 * var(--optical-inset));color:var(--fg3)}
 
 /* The mark as loud as the voice (ui.tsx Level): the light behind the slab, the palette's two lights, swells and
    brightens with the level, and the slab's face turns into it; eased between the core's ten reports a second by the
    clock, and only opacity and scale, which the compositor carries. */
-.lvl>.halo{position:absolute;z-index:-1;inset:-35%;border-radius:50%;background:radial-gradient(closest-side,rgb(214 228 255/.55),rgb(255 214 186/.22) 55%,transparent);opacity:calc(.1 + .9 * var(--l,0));transform:scale(calc(.45 + .55 * var(--l,0)));transition:opacity 110ms linear,transform 110ms linear}
-.lvl>img:not(.p0){transition:opacity 110ms linear}
+.lvl>.halo{position:absolute;z-index:var(--layer-under);inset:-35%;border-radius:var(--r-round);background:radial-gradient(closest-side,rgb(214 228 255/.55),rgb(255 214 186/.22) 55%,transparent);opacity:calc(.1 + .9 * var(--l,0));transform:scale(calc(.45 + .55 * var(--l,0)));transition:opacity var(--t-switch) var(--ease-linear),transform var(--t-switch) var(--ease-linear)}
+.lvl>img:not(.p0){transition:opacity var(--t-switch) var(--ease-linear)}
 .lvl>.p1{opacity:clamp(0,calc(3 * var(--l,0)),1)}.lvl>.p2{opacity:clamp(0,calc(3 * var(--l,0) - 1),1)}.lvl>.p3{opacity:clamp(0,calc(3 * var(--l,0) - 2),1)}
-.hear .lvl{margin-right:2px}
+.hear .lvl{margin-right:var(--optical-inset)}
 .reply .lvl{min-width:18px}
 
 /* The row while the person speaks, and while their words are written down. */
-.cap-row.hear{gap:10px;min-height:var(--row-h)}
+.cap-row.hear{gap:var(--sp2);min-height:var(--row-h)}
 .hear b{font:var(--f-label);color:var(--fg)}
 .hear time{font:var(--f-num);color:var(--fg2)}
 .hear-x{margin-left:auto;font:var(--f-small);color:var(--fg3)}
@@ -37,10 +37,10 @@
 .hear-t+.hear-x{display:none}
 .hear .act{height:22px}
 .cap-row.hear .key{margin-left:var(--sp1)}
-.capture.raised .cap-row.hear{padding:0 0 0 10px}
+.capture.raised .cap-row.hear{padding:0 0 0 var(--sp3)}
 
 /* Failed dictation keeps its words available for retry in this Composer. */
-.way{position:relative;min-width:0;padding:6px 0 var(--sp2)}
+.way{position:relative;min-width:0;padding:var(--sp2) 0 var(--sp2)}
 .way-h{display:flex;align-items:center;gap:var(--sp2);min-width:0;min-height:var(--row-h);font:var(--f-small);color:var(--fg2)}
 .way-h>.i,.way-h>.st{flex:none}
 .way-h>b{font:var(--f-label);color:var(--fg)}
@@ -49,9 +49,9 @@
 .way-h .act+.act{margin-left:0}
 .way-h .btn{flex:none}
 .way-h .btn .i{width:14px;height:14px}
-.way-b,.way-w{margin-top:6px;font:var(--f-text);color:var(--fg);text-wrap:pretty;overflow-wrap:anywhere;white-space:pre-wrap;-webkit-user-select:text;user-select:text}
-.way-w{padding-left:10px;border-left:1px solid var(--line2);font:var(--f-small);color:var(--fg2)}
-:is(.way-b,.way-w)>span{display:block;margin-bottom:1px;font:var(--f-cap);color:var(--fg3);-webkit-user-select:none;user-select:none}
+.way-b,.way-w{margin-top:var(--sp2);font:var(--f-text);color:var(--fg);text-wrap:pretty;overflow-wrap:anywhere;white-space:pre-wrap;-webkit-user-select:text;user-select:text}
+.way-w{padding-left:var(--sp3);border-left:1px solid var(--line2);font:var(--f-small);color:var(--fg2)}
+:is(.way-b,.way-w)>span{display:block;margin-bottom:var(--hairline);font:var(--f-cap);color:var(--fg3);-webkit-user-select:none;user-select:none}
 /* What a model called the work, beside the word Brief: the name its session will have. */
 .way-b>span b{color:var(--fg2)}
 .way-b>span b{margin-left:var(--sp3)}

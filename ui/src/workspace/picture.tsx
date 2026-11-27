@@ -1,3 +1,4 @@
+import { Done, Failed, Loading } from '../signs/index.tsx';
 // “The picture panel”: the preview and the Project page read the same asset.
 // Only the person's Agree or Take records a seal at the revision on screen.
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -19,7 +20,7 @@ import {
 } from './picture-data.ts';
 import { MediaKeys, AudioPicture, LocalProject, Shader } from './picture-live.tsx';
 import { pictureMark } from './picture-marks.ts';
-import { planFor } from './plan-reader.ts';
+import { changePlan, planFor } from './plan-reader.ts';
 import { MenuChip } from './form.tsx';
 import './picture.css';
 
@@ -224,7 +225,7 @@ function Transcript({ text }: { text: string }) {
 export function FacePicture({ project, picture, rev }: { project: string; picture: PlanPicture; rev: number }) {
   const { asset, error } = useAsset(project, picture, rev);
   return <figure class="face-art" data-picture={picture.file} data-format={asset?.kind}>
-    {error ? <span role="alert">{error}</span> : !asset ? <div class="plan-skeleton"/> :
+    {error ? <Failed as="span">{error}</Failed> : !asset ? <Loading /> :
       asset.kind === 'html' ? <div inert><SealedFrame thumbnail html={asset.text!} title={picture.sentence}/></div> :
       <img alt={picture.sentence} src={asset.url}/>}
   </figure>;
@@ -296,7 +297,7 @@ export function Picture({
   const settle = (i: number, answer: string) =>
     page &&
     run(() =>
-      call('plan.change', {
+      changePlan('plan.change', {
         project_id: project,
         if_rev: page.rev,
         edit: {
@@ -331,7 +332,7 @@ export function Picture({
   let content;
   if (scratch && original) content = <Picture project={project} at={at} rev={rev} picture={original} />;
   else if (!asset)
-    content = error ? <p role="alert">{error}</p> : <div class="plan-skeleton" role="status" aria-label="Reading picture" />;
+    content = error ? <Failed>{error}</Failed> : <Loading label="Reading picture" />;
   else
     switch (asset.kind) {
       case 'html':
@@ -393,7 +394,7 @@ export function Picture({
           Helper — {mark}
         </p>
       )}
-      {asset?.pointError && <p role="alert">{asset.pointError}</p>}
+      {asset?.pointError && <Failed>{asset.pointError}</Failed>}
       {review &&
         (pending || onPart) &&
         !!asset &&
@@ -455,8 +456,8 @@ export function Picture({
               onClick={() =>
                 run(() =>
                   pending
-                    ? call('plan.take', { project_id: project, proposal: pending.id, if_rev: page.rev, board_pin:boardPin, ...(classify ? {view} : {}) })
-                    : call('plan.agree', { project_id: project, at, if_rev: page.rev }),
+                    ? changePlan('plan.take', { project_id: project, proposal: pending.id, if_rev: page.rev, board_pin:boardPin, ...(classify ? {view} : {}) })
+                    : changePlan('plan.agree', { project_id: project, at, if_rev: page.rev }),
                 )
               }
             >
@@ -467,16 +468,16 @@ export function Picture({
             <button
               class="btn"
               disabled={busy}
-              onClick={() => run(() => call('plan.leave', { project_id: project, proposal: pending.id, if_rev: page.rev }))}
+              onClick={() => run(() => changePlan('plan.leave', { project_id: project, proposal: pending.id, if_rev: page.rev }))}
             >
               Leave
             </button>
           )}
           {page && !pending && !onPart && <span>Picture left</span>}
-          {!pending && onPart && owner?.agreement === 'agreed' && <span>Agreed</span>}
+          {!pending && onPart && owner?.agreement === 'agreed' && <Done>Agreed</Done>}
         </div>
       )}
-      {failure && <p role="alert">{failure}</p>}
+      {failure && <Failed>{failure}</Failed>}
     </figure>
   );
 }
@@ -508,7 +509,7 @@ export function PlacedPanel({ p, project }: { p: Preview; project: string }) {
         ) : reader.page && panel !== undefined ? (
           <p>This picture has no entry in the current plan.</p>
         ) : (
-          <div class="plan-skeleton" />
+          <Loading />
         )}
       </div>
     </div>

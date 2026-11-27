@@ -317,6 +317,10 @@ fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
                     .collect()
             };
             let package = PackageFields {
+                kept_with_picture: field("Kept with picture")
+                    .map(|s| s.parse())
+                    .transpose()
+                    .map_err(read_err)?,
                 not_handling: items("Not handling"),
                 cleared_first: items("Cleared first"),
                 pieces_to_reuse: items("Pieces to reuse"),
@@ -427,6 +431,9 @@ pub(super) fn render(e: &PlanElement) -> String {
                     .as_str()
                     .unwrap(),
             );
+            if let Some(kept) = package.kept_with_picture {
+                meta("Kept with picture", if kept { "true" } else { "false" });
+            }
             for d in &package.depends_on {
                 meta("Depends", d);
             }

@@ -7,6 +7,40 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
+/// “Three stages”: facts describe the plan at read time and never gate an action.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PartStage {
+    pub sketched: bool,
+    pub agreed: bool,
+    pub tested: bool,
+    pub building: bool,
+    pub built: bool,
+}
+words! { pub enum ProjectStage { Vision, Plan, Build } }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct StageFacts {
+    pub current: ProjectStage,
+    pub vision_lines_taken: u8,
+    pub total_parts: usize,
+    pub tested_parts: usize,
+    pub built_parts: usize,
+    pub building_packages: usize,
+    pub returned_packages: usize,
+    pub parts: std::collections::BTreeMap<String, PartStage>,
+    pub next: Option<String>,
+}
+
+/// An absent cursor starts at the first part in key order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct ReadStages {
+    pub project_id: Option<ProjectId>,
+    pub after: Option<String>,
+}
+
 /// Read the first page immediately. With `since`, wait for a different plan
 /// revision. Pass `next` back as `cursor` for the rest of the same revision.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -367,6 +401,10 @@ pub struct PicturePanel {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PackageFields {
+    /// The comparison the person kept, carried with the package to another machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub kept_with_picture: Option<bool>,
     pub not_handling: Vec<String>,
     pub cleared_first: Vec<String>,
     pub pieces_to_reuse: Vec<String>,
@@ -778,6 +816,9 @@ pub struct PackageActivity {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PackageRun {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub followed_picture: Option<bool>,
     pub picture_path: Option<String>,
     pub package: String,
     pub thought: crate::ThoughtId,

@@ -3,23 +3,17 @@
 // coloured copy of the outline under the black, so only what leaks past the edge is seen; while
 // it breathes only its layers' opacity and a gradient's position change, on the compositor.
 import { call, fail, ui } from './model.ts';
-import { cubicBezier, type Display, mix, outline, path, polygon, type Shape, shapeFor, type Temperament } from './shape.ts';
+import { type Display, outline, path, polygon, type Shape, shapeFor, type Temperament } from './shape.ts';
 
 /** The shape's temperament on a display without a cutout, and the light's treatment. The debug
  *  channel may change both to compare them: `eval notch __look({shape:'steep',glow:'warm'})`. */
 export const look = { shape: 'medium' as Temperament, glow: 'chromatic' as 'chromatic' | 'warm' | 'cool' };
 
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-/** --t-notch-open and --t-notch-fold in tokens.css. */
-const unfold = { ms: 510, ease: cubicBezier(0.19, 0.76, 0.19, 1) };
-const refold = { ms: 320, ease: cubicBezier(0.45, 0, 0.5, 1) };
 /** How far the light's source reaches above the top edge, so the light beside the shape is as
  *  strong along the screen's edge as below it. */
 const LIFT = 10;
 
 let now: Shape | null = null;
-let tween: { from: Shape; to: Shape; start: number; ms: number; ease: (x: number) => number } | null = null;
-let frame = 0;
 let hit = '';
 
 const same = (a: Shape, b: Shape) => (Object.keys(a) as (keyof Shape)[]).every((k) => Math.abs(a[k] - b[k]) < 0.01);
@@ -40,26 +34,11 @@ export function place(open: boolean, bottom: number, line = 0) {
     hit = points.join();
     void call('host.notch', { hit: points }).catch(fail);
   }
-  const to = tween?.to ?? now;
-  if (to && same(to, next)) return draw();
-  if (!now || reduceMotion.matches) {
-    now = next;
-    tween = null;
-    return draw();
-  }
-  // A shape that grows (opening, wings arriving) decelerates as the sheet does; one that shrinks folds.
-  const motion = next.depth + next.half > now.depth + now.half ? unfold : refold;
-  tween = { from: now, to: next, start: performance.now(), ms: motion.ms, ease: motion.ease };
-  if (!frame) frame = requestAnimationFrame(step);
-}
-
-function step(t: number) {
-  if (!tween) return void (frame = 0);
-  const p = Math.min(1, Math.max(0, (t - tween.start) / tween.ms));
-  now = mix(tween.from, tween.to, tween.ease(p));
+  // “Twelve rules of craft”, rule 10. The hit shape and its paint change
+  // together. Only the contents fade as the notch opens and closes.
+  if (now && same(now, next)) return;
+  now = next;
   draw();
-  if (p < 1) frame = requestAnimationFrame(step);
-  else [frame, tween] = [0, null];
 }
 
 /** Cuts the black shape and the light's source from the shape as it is now. Both elements sit

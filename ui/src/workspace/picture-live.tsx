@@ -1,3 +1,4 @@
+import { Failed, Loading } from '../signs/index.tsx';
 // “The picture panel”: animation belongs to a visible preview. Frame timing
 // is measured here. Watts, where available, are the whole machine's reading.
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -103,7 +104,7 @@ export function LocalProject({ address }: { address: string }) {
           </button>
         </p>
       ) : (
-        <div class="plan-skeleton" />
+        <Loading />
       )}
     </div>
   );
@@ -187,7 +188,7 @@ export function Shader({ source }: { source: string }) {
     <div>
       <canvas ref={canvas} aria-label="Fragment shader" />
       {error ? (
-        <pre role="alert">{error}</pre>
+        <Failed as="pre">{error}</Failed>
       ) : (
         <>
           <div class="picture-tools">
@@ -240,7 +241,7 @@ export function MediaKeys({ media, kind }: { media: {current: HTMLMediaElement|n
     {length>0 && <input class="picture-range" type="range" aria-label={'Position in '+kind} min={0} max={length} step=".05" value={at} onInput={e=>{if(media.current)media.current.currentTime=e.currentTarget.valueAsNumber;}}/>}
     <button type="button" class="btn" aria-pressed={muted} onClick={()=>{if(media.current)media.current.muted=!muted;}}>{muted?'Unmute':'Mute'}</button>
     {kind==='video' && document.fullscreenEnabled && <button class="btn" onClick={()=>void media.current?.parentElement?.requestFullscreen().catch(e=>say(String(e)))}>Full screen</button>}
-    {error && <span role="alert">{error}</span>}
+    {error && <Failed as="span">{error}</Failed>}
   </div>;
 }
 

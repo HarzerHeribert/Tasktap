@@ -195,6 +195,7 @@ async function main() {
     await page.getByLabel('Sentence', { exact: true }).fill('Keep the agreed picture on its part.');
     await button('Save').click();
     await proposal.getByText('Keep the agreed picture on its part.').waitFor();
+    assert.equal(await proposal.locator('[data-sign=arrived]').count(), 0, 'amending a proposal is a local change');
     assert.match(await proposal.innerText(), /Codex/);
     await button('Take', proposal).click();
     await proposal.waitFor({ state: 'detached' });
@@ -212,6 +213,7 @@ async function main() {
     await button('Use this revision').click();
     await button('Save').click();
     await page.locator('.purpose').getByText('A plan edited in the Project tab.', { exact: true }).waitFor();
+    assert.equal(await page.locator('[data-element=purpose] [data-sign=arrived]').count(), 0, 'saving a local edit clears its previous arrival');
     assert.match(fs.readFileSync(path.join(folder, 'purpose.md'), 'utf8'), /edited in the Project tab/);
     await button('Go back').click();
     await page.getByText('A newer sentence from another editor.', { exact: true }).waitFor();
@@ -249,8 +251,10 @@ async function main() {
     await page.evaluate(() => window.__fake.emit({ do: 'where', front: false, window: 'workspace' }));
     fs.appendFileSync(path.join(folder, 'parts.md'), '\n## Delivery\nKey: part/delivery\n\nDelivery publishes the result.\n');
     await page.locator('[data-part="part/delivery"]').waitFor();
-    assert.equal(await page.locator('[data-part="part/delivery"] .board-copy').evaluate((el) => getComputedStyle(el).animationName), 'plan-shimmer');
-    assert.equal(await page.locator('.rail').evaluate((el) => getComputedStyle(el).animationPlayState), 'paused');
+    const arrived = page.locator('[data-part="part/delivery"] [data-sign="arrived"]');
+    await arrived.waitFor();
+    assert.equal(await arrived.evaluate(el => getComputedStyle(el,'::after').animationName),'arrived');
+    assert.equal(await page.locator('.rail').evaluate((el) => getComputedStyle(el).animationName), 'none');
     assert.ok(await focused(), 'file change kept the terminal keyboard');
     await projectTab.hover();
     await button('Open Project tab in new window').click();

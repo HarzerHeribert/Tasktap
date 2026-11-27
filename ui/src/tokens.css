@@ -67,10 +67,10 @@
   --f-term:400 13px/18px var(--mono);    /* a terminal's default; the person's terminal settings win */
   --ls-thought:-.014em; --ls-question:-.008em;  /* the two large roles are set a hair tighter; every other role at 0 */
   /* measure: a 4 px grid */
-  --sp1:4px; --sp2:8px; --sp3:12px; --sp4:16px; --sp5:24px; --sp6:32px;
+  --sp1:4px; --sp2:8px; --sp3:12px; --sp4:16px; --sp5:24px; --sp6:32px; --sp7:48px;
   --side-w:224px; --bar-h:38px; --tab-h:30px; --row-h:28px; --rail-h:26px; --ctl-h:24px; --ctl-l:34px; --key-h:max(18px,round(18px*var(--ts),1px));
   --fade:24px;         /* how far content dissolves at an edge it scrolls beyond */
-  --home-wide:calc(var(--cap-w) * 11 / 6 + var(--sp6)); --row-read:calc(var(--lead) + 48px + var(--sp3) + round(560px * var(--ts),1px)); --home-w:var(--cap-w); --home-row:36px; --home-gutter:36px; --cap-w:720px;
+  --home-optical-centre:118px; --home-wide:calc(var(--cap-w) * 11 / 6 + var(--sp6)); --row-read:calc(var(--lead) + 48px + var(--sp3) + round(560px * var(--ts),1px)); --home-w:var(--cap-w); --home-row:36px; --home-gutter:36px; --cap-w:720px;
   --lead:32px;         /* what leads a row on Home (a seat, a mark, a chevron): one column, one centre line; every word starts after it */
   --notch-w:420px;
   --sheet-s:480px; --sheet-m:640px; --sheet-l:900px;  /* a sheet: a quick decision, a form or a list, a view to read */
@@ -79,18 +79,30 @@
   --r2:6px;   /* host-drawn panels */
   --r3:10px;  /* bottom corners of sheets and of the notch */
   --r4:20px;  /* the Composer's surface */
-  --r-in:8px; /* a control standing 12 px inside that surface */
+  --hairline:1px; --optical-inset:2px;
+  --r-tick:1px; --r-small:2px; --r-round:50%;
+  --r-in:calc(var(--r4) - var(--sp3)); /* a control standing 12 px inside that surface */
   /* icons: one owned set on a 16 px grid, and one weight: every stroke of an icon and of an agent's ring is this wide on
      the screen whatever size it is shown at (parts.css), which is the weight of the text beside it at each text size */
   --i-w:calc(1.2px * var(--ts));
   --i-w-key:calc(1.35px * var(--ts));  /* the one heavier stroke: Return's arrow on the metal key, beside its word in 600 */ --i-cap:butt; --i-join:miter;
-  /* time */
-  --t-fast:120ms; --t-sheet:220ms; --t-side:280ms; --t-notch-open:510ms; --t-notch-fold:320ms; --t-bloom:12s;
-  --t-ambient:12s;     /* one breath of the ambient light; its glyphs sway and its chrome drifts in the same time */
-  --ambient:1;         /* how far everything ambient travels: the owner's "calmer" (1.5 was calm, .6 calmest) */
-  --ease:cubic-bezier(.19,.76,.19,1);
-  --ease-fold:cubic-bezier(.45,0,.5,1);
-  --ease-slide:cubic-bezier(.4,0,.2,1);  /* the sidebar: it gathers way, then settles, so its whole travel is seen */
+  /* “Twelve rules of craft”, rules 5 and 10. A decorative underlay belongs
+     inside its own stacking context, one level below the page. */
+  --layer-page:0; --layer-row:1; --layer-bar:2; --layer-menu:3; --layer-sheet:4; --layer-toast:5;
+  --layer-under:calc(var(--layer-page) - 1);
+  --floating-edge:0 0 0 1px rgb(255 255 255/.09), inset 0 1px 0 rgb(255 255 255/.06);
+  --floating-shadow:0 1px 2px rgb(0 0 0/.6), 0 14px 32px rgb(0 0 0/.5);
+  --t-instant:0ms; --t-switch:100ms; --t-menu-in:180ms; --t-menu-out:120ms;
+  --t-pane-in:240ms; --t-pane-out:180ms; --t-card:350ms;
+  --t-ambient:12s; --ambient:1;
+  --t-working:2400ms; --t-loading-delay:1000ms; --t-progress-delay:10s; --t-loading:1500ms; --t-spinner:800ms;
+  --t-arrived:1600ms; --t-feedback:300ms;
+  --t-sheet:var(--t-pane-in); --t-fast:var(--t-menu-out); --t-side:var(--t-pane-in);
+  --t-notch-open:var(--t-pane-in); --t-notch-fold:var(--t-pane-out);
+  --ease:cubic-bezier(.2,.8,.2,1); --ease-fold:cubic-bezier(.4,0,1,1);
+  --ease-slide:var(--ease); --ease-linear:linear; --ease-breathe:ease-in-out;
+  --spring:linear(0,.289,.615,.814,.916,.964,.985,.994,1);
+  --spring-drop:linear(0,.31,.73,1.025,1.146,1.12,1.063,1.015,.989,.988,1);
   color-scheme:dark;
 }
 :root[data-text=small]{--ts:.92}

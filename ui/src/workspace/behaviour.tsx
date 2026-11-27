@@ -1,5 +1,6 @@
 // “Settings › Behaviour” keeps the instructions for the next run in the core.
 import './behaviour.css';
+import { Failed, Loading } from '../signs/index.tsx';
 import type { BehaviourSettings, BriefSentence } from '../../../core/proto/protocol.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { I } from '../ui.tsx';
@@ -11,16 +12,19 @@ let pending = Promise.resolve();
 
 export function BehaviourPane() {
   const [settings, show] = useState<BehaviourSettings | null>(null);
+  const [readError, say] = useState('');
+  const [attempt, retry] = useState(0);
   const [adding, add] = useState(false);
   const [draft, write] = useState('');
   const mounted = useRef(false);
   const latest = useRef(0);
   useEffect(() => {
     mounted.current = true;
-    void pending.then(() => call('settings.behaviour', {})).then(s => { if (mounted.current) show(s); }, fail);
+    say('');
+    void pending.then(() => call('settings.behaviour', {})).then(s => { if (mounted.current) show(s);  }, e => { if (mounted.current) say(e instanceof Error ? e.message : String(e)); });
     return () => { mounted.current = false; };
-  }, []);
-  if (!settings) return null;
+  }, [attempt]);
+  if (!settings) return readError ? <Failed>{readError} <button class="btn" onClick={() => retry(n=>n+1)}>Read settings again</button></Failed> : <Loading label="Reading behaviour settings" />;
   const save = (change: Partial<BehaviourSettings>) => {
     const next = { ...settings, ...change };
     show(next);

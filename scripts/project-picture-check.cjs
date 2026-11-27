@@ -478,7 +478,10 @@ async function main() {
       assert.ok(!(await group.innerText()).split('\n').some(line => line.trim() === '0'));
     }
     const radii = await expandedLook.locator('.radius-specimens span').evaluateAll(nodes =>
-      nodes.map(el => parseFloat(getComputedStyle(el).borderTopLeftRadius)));
+      nodes.map(el => {
+        const r = getComputedStyle(el).borderTopLeftRadius;
+        return r.endsWith('%') ? parseFloat(r) * 26 / 100 : parseFloat(r);
+      }));
     assert.ok(radii.length >= 3, 'the test theme supplies several radii');
     assert.deepEqual(radii, [...radii].sort((a,b) => a-b));
     await shot(page, 'look');

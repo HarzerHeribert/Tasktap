@@ -4,6 +4,7 @@ mod agreement;
 mod board;
 pub(crate) mod files;
 mod service;
+pub(crate) mod stages;
 pub(crate) mod watch;
 pub(crate) use agreement::file_digest;
 use files::{Block, DIR, Doc};

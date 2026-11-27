@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 // The notch page: the glance when collapsed, capture, a question or a result when open. It holds only what is on
 // screen; every record comes from the core, and the host places the panel.
 import '../tokens.css';
@@ -124,7 +125,7 @@ records.onchange = () => {
  *  is as wide as that line needs and widens evenly about its centre. With a cutout the centre is the camera's, so the
  *  line is split about it: working in the left wing from its outer edge, the rest in the right wing from its outer edge,
  *  each wing as wide as the wider side, and a line under the camera that says who asks and what. */
-const PAD = 14, GAP = 8, CLEAR = 6;
+const CLEAR = 6; // Optical clearance at the physical camera edge.
 function Glance() {
   const g = records.glance;
   const left = useRef<HTMLSpanElement>(null);
@@ -144,6 +145,8 @@ function Glance() {
     if (!ui.geometry) return;
     const [l, r] = [left.current?.scrollWidth ?? 0, right.current?.scrollWidth ?? 0];
     const parts = [l, r, !cutout && asks ? Math.min(260, document.querySelector<HTMLElement>('.tab .peek')?.scrollWidth ?? 0) : 0].filter(Boolean);
+    const PAD = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sp4'));
+    const GAP = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sp2'));
     const needs = parts.reduce((sum, w) => sum + w, 0) + GAP * Math.max(0, parts.length - 1) + 2 * PAD;
     const own = Number(ui.geometry.width) - 2 * ui.wing;
     const wing = !any ? 0 : cutout ? Math.ceil(Math.max(l, r)) + PAD + CLEAR : Math.max(0, Math.ceil((needs - own) / 2));
@@ -220,7 +223,7 @@ function App() {
       </button>
       <section id="sheet" class={`sheet${ui.retracting ? ' retracting' : ''}`} aria-label={answering ? 'Question' : 'Tasktap'} hidden={!shown} inert={!open}>
         {shown && (answering ? <Answer questions={questions} /> : <Home />)}
-        {page.error && <p class="error" role="alert">{page.error}</p>}
+        {page.error && <Failed class="error">{page.error}</Failed>}
       </section>
     </div>
   );

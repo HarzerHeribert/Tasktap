@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 // “Packages, send-off and results”, boards 11 and 12. The selected package
 // remains on its part while the worker and its result come and go.
 import type { ComponentChildren } from 'preact';
@@ -10,7 +11,7 @@ import { MenuChip } from './form.tsx';
 import { Glyph } from '../ui.tsx';
 import { usePackageActivity } from './package-activity.ts';
 import { AgreedPicture, ResultDetail } from './package-result.tsx';
-import { write, newKey } from './plan-reader.ts';
+import { changePlan, write, newKey } from './plan-reader.ts';
 
 const labels = {
   draft: 'Draft',
@@ -70,7 +71,7 @@ function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
       body: { kind: 'decision' as const, at },
     };
     try {
-      await call('plan.change', { project_id: page.project_id, if_rev: page.rev, edit: write(element) });
+      await changePlan('plan.change', { project_id: page.project_id, if_rev: page.rev, edit: write(element) });
       select(-1);
       setAnswer('');
     } catch (e) {
@@ -84,7 +85,7 @@ function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
           Checked by {check.readers} fresh {check.readers === 1 ? 'reader' : 'readers'}
         </p>
       )}
-      {check.error && <p role="alert">{check.error}</p>}
+      {check.error && <Failed>{check.error}</Failed>}
       {check.marks.map((m, i) =>
         page.items.some(
           ({ element: e }) => e.body.kind === 'decision' && e.body.at === m.at && e.name === m.text,
@@ -120,7 +121,7 @@ function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
           </div>
         ),
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <Failed>{error}</Failed>}
     </section>
   );
 }
@@ -222,12 +223,12 @@ export function Packages({
         ...current,
         body: { ...current.body, package: { ...current.body.package, state: 'ready' as const } },
       };
-      const { rev } = await call('plan.change', {
+      const { rev } = await changePlan('plan.change', {
         project_id: page.project_id,
         if_rev: page.rev,
         edit: write(element),
       });
-      await call('plan.agree', { project_id: page.project_id, if_rev: rev, at: element.key });
+      await changePlan('plan.agree', { project_id: page.project_id, if_rev: rev, at: element.key });
     });
   if (!elements.length) return null;
   return (
@@ -246,7 +247,7 @@ export function Packages({
               say('');
             }}
           >
-            <strong>{e.name}</strong>
+            <strong title={e.name}>{e.name}</strong>
             <span class="plan-status">
               {
                 labels[
@@ -304,7 +305,7 @@ export function Packages({
                   disabled={busy}
                   onClick={() =>
                     void act(() =>
-                      call('plan.agree', { project_id: page.project_id, at: changed.element.key, if_rev: page.rev }),
+                      changePlan('plan.agree', { project_id: page.project_id, at: changed.element.key, if_rev: page.rev }),
                     )
                   }
                 >
@@ -356,7 +357,7 @@ export function Packages({
             ))}
         </div>
       )}
-      {(error || readError) && <p role="alert">{error || readError}</p>}
+      {(error || readError) && <Failed>{error || readError}</Failed>}
     </div>
   );
 }

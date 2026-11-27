@@ -86,6 +86,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         body: ElementBody::Package {
             part: "part/core".into(),
             package: PackageFields {
+                kept_with_picture: None,
                 not_handling: vec!["Running the project command".into()],
                 cleared_first: vec!["The two waves".into()],
                 pieces_to_reuse: vec!["The core call table".into()],
@@ -210,6 +211,31 @@ pub fn calls(seen: &mut Vec<Name>) {
         board,
         proposals: vec![proposal],
     };
+    example::<call::PlanStages>(
+        ReadStages {
+            project_id: Some(project),
+            after: None,
+        },
+        StageFacts {
+            current: ProjectStage::Plan,
+            vision_lines_taken: 0,
+            total_parts: 1,
+            tested_parts: 0,
+            built_parts: 0,
+            building_packages: 0,
+            returned_packages: 0,
+            next: None,
+            parts: [(
+                part.into(),
+                PartStage {
+                    sketched: true,
+                    ..Default::default()
+                },
+            )]
+            .into(),
+        },
+        seen,
+    );
     example::<call::PlanRead>(
         ReadPlan {
             project_id: Some(project),

@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 // “Settings › Models”, board 16. Each preference applies to every window's pickers.
 import { useEffect, useState } from 'preact/hooks';
 import type { HelperJobs, ModelChoices, ModelSettings } from '../../../core/proto/protocol.ts';
@@ -16,14 +17,17 @@ const jobs: [keyof HelperJobs, string][] = [
 
 export function ModelsPane() {
   const [settings, setSettings] = useState<ModelSettings>();
+  const [readError, say] = useState('');
+  const [attempt, retry] = useState(0);
   const [models, setModels] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const local = pref('own_model'), chat = pref('chatgpt'), stored = pref('model_choices');
   useEffect(() => {
     let current = true;
-    void call('settings.models', {}).then(value => current && setSettings(value), fail);
+    say('');
+    void call('settings.models', {}).then(value => current && setSettings(value), e => current && say(e instanceof Error ? e.message : String(e)));
     return () => { current = false; };
-  }, [stored, local, chat]);
+  }, [stored, local, chat, attempt]);
   useEffect(() => {
     let current = true;
     setModels([]);
@@ -53,7 +57,8 @@ export function ModelsPane() {
   return <>
     <Row name="ChatGPT"><SignIn /></Row>
     <Row name="Local model"><OwnRow /></Row>
-    <fieldset class="model-options" disabled={saving || !choices}>
+    {readError && <Failed>{readError} <button class="btn" onClick={()=>retry(n=>n+1)}>Read settings again</button></Failed>}
+    <fieldset class="model-options"  disabled={saving || !choices}>
       <Row name="The helper runs on">
         <Choice name="The helper runs on" value={provider} all={providers} set={kind => {
           if (kind === 'local' && local) save({helper:{kind, model:local.model}});

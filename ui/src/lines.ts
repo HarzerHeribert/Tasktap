@@ -1,6 +1,7 @@
+import { motionAllowed, timing as motionTiming } from './motion/timing.ts';
 // The Composer's empty field invites a task in a few words that take turns (the owner's, 2026-11-21): Home's, the
 // notch's and the New Task sheet's alike. While the field is empty, has the keyboard, Tasktap is in front, nothing is
-// dictated or composed and the effects are Full, the line rolls to the next every five seconds: the one going slides up
+// dictated or composed and the effects are Full, the line rolls once after five seconds (craft rule 11): the one going slides up
 // and fades as the next comes from below (`--t-sheet`, `--ease`). In every other case no timer runs and nothing moves.
 // At rest the field's own placeholder is the line, so the Composer is drawn as it always was; only while a line rolls do
 // two copies of it, hidden from screen readers, move over the field (`rollIn`). The field's accessible name stays
@@ -73,7 +74,8 @@ export class Roll {
    *  it runs for, it goes at once, and a line still moving is put in its place. */
   run(on: boolean, who: unknown) {
     if (on) {
-      if (this.who !== undefined && this.who !== who) this.stop();
+      if (this.who === who) return;
+      if (this.who !== undefined) this.stop();
       this.who = who;
       this.timer ??= setTimeout(this.tick, EVERY);
     } else if (this.who === who) this.stop();
@@ -87,7 +89,7 @@ export class Roll {
     this.end();
   }
   private tick = () => {
-    this.timer = setTimeout(this.tick, EVERY);
+    this.timer = undefined;
     this.next(true);
   };
   /** The next line: rolled in (`roll`, the effects at Full with the field rolling) or simply shown. The timer, where it
@@ -112,14 +114,12 @@ export function stopRoll() {
   m.over.remove();
   m.field.removeAttribute('data-rolling');
 }
-/** A time token as milliseconds, however the stylesheet came to write it (the build writes 220ms as .22s). */
-const ms = (t: string) => (/ms\s*$/.test(t) ? parseFloat(t) : /s\s*$/.test(t) ? parseFloat(t) * 1000 : NaN) || 220;
 export function rollIn(field: HTMLTextAreaElement, from: string, to: string) {
   stopRoll();
   field.placeholder = to;
   const box = field.offsetParent as HTMLElement | null;
-  if (!box || !from || typeof field.animate !== 'function') return;
-  const root = getComputedStyle(document.documentElement), cs = getComputedStyle(field), at = field.getBoundingClientRect(), of = box.getBoundingClientRect();
+  if (!box || !from || typeof field.animate !== 'function' || !motionAllowed()) return;
+  const cs = getComputedStyle(field), at = field.getBoundingClientRect(), of = box.getBoundingClientRect();
   // The field's text box, where its placeholder is drawn (its box less its border and padding); nothing of the roll is
   // drawn outside it. Each copy is the whole field, placed so that its text box lies on this one.
   const edge = (side: 'Left' | 'Top' | 'Right' | 'Bottom') => parseFloat(cs.getPropertyValue(`border-${side.toLowerCase()}-width`)) + parseFloat(cs.getPropertyValue(`padding-${side.toLowerCase()}`));
@@ -143,7 +143,7 @@ export function rollIn(field: HTMLTextAreaElement, from: string, to: string) {
   const out = copy(from), inn = copy(to);
   box.appendChild(over);
   field.setAttribute('data-rolling', '');
-  const timing: KeyframeAnimationOptions = { duration: ms(root.getPropertyValue('--t-sheet')), easing: root.getPropertyValue('--ease').trim() || 'ease', fill: 'both' };
+  const timing: KeyframeAnimationOptions = { ...motionTiming('--t-pane-in'), fill: 'both' };
   const anims = [
     out.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-50%)', opacity: 0 }], timing),
     inn.animate([{ transform: 'translateY(50%)', opacity: 0 }, { transform: 'none', opacity: 1 }], timing),

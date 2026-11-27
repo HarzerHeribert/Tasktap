@@ -1,8 +1,9 @@
 // “Plan and page”: render complete revisions from the file service. The visible project
 // and its tab mark share one outstanding read even when the person switches panes.
 import type { BoardItem, FolderStart, PlanEdit, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import type { Arrival } from '../signs/index.tsx';
 import { checkPictures } from './picture-marks.ts';
-import { CallError } from '../client.ts';
+import { type Args, type Result, CallError } from '../client.ts';
 import { call, redraw, serves } from '../page.ts';
 
 export const editKey = (edit: PlanEdit) => edit.kind === 'write' ? edit.element.key : edit.at;
@@ -57,11 +58,26 @@ export class PlanReader {
       redraw();
     }
   }
-  changing = new Set<string>();
+  changing = new Map<string, Arrival>();
+  // “Signs”: an acknowledged change from this window does not light up as an
+  // arrival. A watch may answer before the write that woke it returns.
+  private localRevisions = new Map<number, number>();
+  private localWrites = new Set<Promise<unknown>>();
+  async ownWrite<N extends PlanWrite>(name: N, args: Args<N>): Promise<Result<N>> {
+    const pending = call(name, args).then(result => {
+      if (args.if_rev != null && typeof result === 'object' && this.readers) {
+        this.localRevisions.set(args.if_rev, result.rev);
+      }
+      return result;
+    });
+    this.localWrites.add(pending);
+    try { return await pending; }
+    finally { this.localWrites.delete(pending); }
+  }
   private readers = 0;
   private waiting = false;
   private generation = 0;
-  private timer?: number;
+
 
   readonly project: string;
   constructor(project: string) {
@@ -77,6 +93,7 @@ export class PlanReader {
         // A late page from the previous project must never start another read.
         this.generation++;
         this.waiting = false;
+        this.localRevisions.clear();
       }
     };
   }
@@ -115,13 +132,36 @@ export class PlanReader {
           first = more;
         }
         if (this.page) {
-          const previous = new Map(this.page.items.map((i) => [i.element.key, JSON.stringify(i)]));
-          this.changing = new Set(items.filter((i) => previous.get(i.element.key) !== JSON.stringify(i)).map((i) => i.element.key));
-          const old = new Map(this.page.proposals.map((p) => [p.id, JSON.stringify(p)]));
-          for (const p of proposals) if (old.get(p.id) !== JSON.stringify(p)) this.changing.add(editKey(p.edit));
-          this.unread = true;
-          clearTimeout(this.timer);
-          this.timer = window.setTimeout(() => { this.changing.clear(); redraw(); }, 800);
+          await Promise.allSettled([...this.localWrites]);
+          if (this.generation !== generation) return;
+          let own = this.page.rev;
+          while (this.localRevisions.has(own)) {
+            const next = this.localRevisions.get(own)!;
+            this.localRevisions.delete(own);
+            own = next;
+            if (own === first.rev) break;
+          }
+          const fromHere = own === first.rev;
+          const previous = new Map(this.page.items.map(i => [i.element.key, JSON.stringify(i)]));
+          const old = new Map(this.page.proposals.map(p => [p.id, JSON.stringify(p)]));
+          const present = new Set([...items.map(i => i.element.key), ...proposals.map(p => editKey(p.edit))]);
+          for (const key of this.changing.keys()) if (!present.has(key)) this.changing.delete(key);
+          const newIds = new Set(proposals.map(p => p.id));
+          let outside = !fromHere && (
+            this.page.items.some(i => !present.has(i.element.key)) ||
+            this.page.proposals.some(p => !newIds.has(p.id)) ||
+            JSON.stringify(this.page.board ?? []) !== JSON.stringify(board)
+          );
+          const affected = (key: string, local: boolean) => {
+            if (local) this.changing.delete(key);
+            else {
+              this.changing.set(key, {revision:first.rev, seen:false});
+              outside = true;
+            }
+          };
+          for (const i of items) if (previous.get(i.element.key) !== JSON.stringify(i)) affected(i.element.key, fromHere);
+          for (const p of proposals) if (old.get(p.id) !== JSON.stringify(p)) affected(editKey(p.edit), fromHere || p.author.kind === 'person');
+          if (outside) this.unread = true;
         }
         this.page = { ...first, items, proposals, board };
         checkPictures(this.page, since === undefined);
@@ -147,4 +187,11 @@ export function planFor(project: string) {
   let reader = readers.get(project);
   if (!reader) readers.set(project, reader = new PlanReader(project));
   return reader;
+}
+
+
+type PlanWrite = 'plan.change' | 'plan.propose' | 'plan.amend' | 'plan.take' | 'plan.leave' | 'plan.agree' | 'plan.take_draft';
+export function changePlan<N extends PlanWrite>(name: N, args: Args<N>): Promise<Result<N>> {
+  const reader = args.project_id && readers.get(args.project_id);
+  return reader ? reader.ownWrite(name, args) : call(name, args);
 }

@@ -2,69 +2,70 @@
    section of Settings. What is sent is a plain list; who places the tasks is a list of one line a placer, in the order
    they are asked, each with its switch; what is sent and the instructions open in place, each under one quiet line. */
 .terms{padding-bottom:var(--sp1)}
-.terms>p{margin:10px 18px 0}
+.terms>p{margin:var(--sp3) var(--sp4) 0}
 .terms>p:first-child{margin-top:0}
 .terms>p code{overflow-wrap:anywhere}
 .terms>p:first-child{margin-bottom:var(--sp2)}
 .terms>.set:first-of-type{border-top:1px solid var(--line)}
-.sends{display:grid;gap:5px;margin:0 18px;list-style:none;font:var(--f-small);color:var(--fg2)}
+.sends{display:grid;gap:var(--sp1);margin:0 var(--sp4);list-style:none;font:var(--f-small);color:var(--fg2)}
 .sends li{display:grid;grid-template-columns:16px minmax(0,1fr);text-wrap:pretty}
-.sends li::before{content:"";width:6px;height:1px;margin-top:8px;background:var(--fg3)}
+.sends li::before{content:"";width:6px;height:1px;margin-top:var(--sp2);background:var(--fg3)}
 /* The agents that place thoughts, in the order they are asked: a row each, its place among those on at the left, its
    switch at the right. One switched off is quieter and has no place; the one picked up by the pointer is lifted. */
-.ranks{display:grid;margin-top:12px;border-top:1px solid var(--line)}
-.line.rank{grid-template-columns:16px 28px 112px 150px minmax(0,1fr) auto;width:100%;padding:0 14px 0 10px;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.ranks{display:grid;margin-top:var(--sp3);border-top:1px solid var(--line)}
+.line.rank{grid-template-columns:16px 28px 112px 150px minmax(0,1fr) auto;width:100%;padding:0 var(--sp4) 0 var(--sp3);cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
 .line.rank:hover{background:var(--hover)}
 .line.rank .n{font:var(--f-num);color:var(--fg2);text-align:center}
 .line.rank .x{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .line.rank .x.warn{color:var(--asks)}
 .line.rank .x.m{color:var(--fg3)}
-.line.rank .switch{margin-left:8px}
+.line.rank .switch{margin-left:var(--sp2)}
 .line.rank.off :is(.t,.amark,.x){opacity:.55}
 .line.rank.sign{cursor:default}
 .line.rank.held{cursor:grabbing;background:var(--sel);box-shadow:0 1px 0 var(--line2),0 -1px 0 var(--line2)}
 .line.rank .t.wide{grid-column:span 2}
-.line.rank .x.says{grid-column:3/-1;padding-bottom:8px}
+.line.rank .x.says{grid-column:3/-1;padding-bottom:var(--sp2)}
 /* The row that offers the own model is one target: its rim is the Composer's lit edge under the pointer or the keyboard. */
 .line.rank.mine{position:relative;cursor:pointer}
-.line.rank.mine::after{content:"";position:absolute;inset:0;padding:1px;border-radius:inherit;background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet);pointer-events:none;
+.line.rank.mine::after{content:"";position:absolute;inset:0;padding:var(--hairline);border-radius:inherit;background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet) var(--ease);pointer-events:none;
   mask:linear-gradient(#000,rgb(0 0 0/.4) 14px,transparent 90%),linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:intersect,exclude}
 .line.rank.mine:is(:hover,:focus-within)::after{opacity:.9}
 .line.rank.mine:is(:hover,:focus-within){background:var(--hover)}
 .line.rank .x:has(.btn){overflow:visible}
-.own{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:8px 12px;padding:10px 14px 10px 10px;border-bottom:1px solid var(--line)}
+.own{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:var(--sp2) var(--sp3);padding:var(--sp3) var(--sp4) var(--sp3) var(--sp3);border-bottom:1px solid var(--line)}
 .own label{font:var(--f-small);color:var(--fg3)}
 .own :is(input,select){width:100%;min-width:0;height:var(--ctl-h);padding:0 var(--sp2);border-radius:var(--r1);background:var(--fill);font:var(--f-small);color:var(--fg)}
 .own>p,.own>.rank-f{grid-column:1/-1;margin:0}
-.rank-f{display:flex;align-items:center;gap:12px;margin:10px 18px 0}
+.rank-f{display:flex;align-items:center;gap:var(--sp3);margin:var(--sp3) var(--sp4) 0}
 .rank-f .hint{margin:0;font:var(--f-small);color:var(--fg3)}
-.terms>p.hint{margin-top:8px;font:var(--f-small);color:var(--fg2)}
+.terms>p.hint{margin-top:var(--sp2);font:var(--f-small);color:var(--fg2)}
 /* In Settings the group is the row's fact, its lines under it; where the row is narrow, why an agent stands where it
    does takes a second line rather than being cut. */
 .set .c>.ranks{flex-basis:100%;margin-top:0}
-.set .c>.ranks .line.rank{height:auto;min-height:var(--home-row);padding:6px 0}
+.set .c>.ranks .line.rank{height:auto;min-height:var(--home-row);padding:var(--sp2) 0}
 .set .c>.ranks .line.rank .x{white-space:normal;text-wrap:pretty}
-.disc{display:flex;align-items:center;gap:6px;height:var(--row-h);margin:10px 12px 0;padding:0 6px;border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
+.disc{display:flex;align-items:center;gap:var(--sp1);height:var(--row-h);margin:var(--sp3) var(--sp3) 0;padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
 .set .c>:is(.disc,.terms,.instr,.hint){flex-basis:100%;min-width:0}
 .set .c>.disc{margin:0}
 .set .c>:is(.instr,.hint){margin-right:0}
 .disc:hover{background:var(--hover);color:var(--fg)}
-.disc .i{width:12px;height:12px;transition:transform var(--t-fast)}
+.disc .i{width:12px;height:12px;transition:transform var(--t-fast) var(--ease)}
 .disc[aria-expanded=true] .i{transform:rotate(90deg)}
-.instr{margin:6px 18px 0 24px;padding-left:12px;border-left:1px solid var(--line2);font:var(--f-num);line-height:17px;color:var(--fg2);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.instr{margin:var(--sp2) var(--sp4) 0 var(--sp5);padding-left:var(--sp3);border-left:1px solid var(--line2);font:var(--f-num);line-height:17px;color:var(--fg2);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .warn,.set .v.warn,.sheet .terms>p.warn{color:var(--asks)}
+.warn[data-sign=failed],.set .v.warn[data-sign=failed]{color:var(--fail)}
 .set .v.dim{color:var(--fg3)}
 .set .text.wide{width:min(100%,360px)}
 .set .text:read-only{color:var(--fg2)}
 .seg button:disabled{opacity:.38}
 /* How much of the model for speech on this Mac is here: one thin line under its row. */
-.set .got{flex-basis:100%;height:2px;border:0;border-radius:1px;background:var(--line2);-webkit-appearance:none;appearance:none}
+.set .got{flex-basis:100%;height:2px;border:0;border-radius:var(--r-tick);background:var(--line2);-webkit-appearance:none;appearance:none}
 .set .got::-webkit-progress-bar{background:transparent}
-.set .got::-webkit-progress-value{border-radius:1px;background:var(--accent)}
+.set .got::-webkit-progress-value{border-radius:var(--r-tick);background:var(--accent)}
 
 .model-options { border: 0; padding: 0; margin: 0; min-width: 0; }
-.model-jobs { display: grid; gap: 6px; }
-.model-jobs label { display: flex; align-items: center; gap: 12px; min-height: 24px; }
+.model-jobs { display: grid; gap: var(--sp1); }
+.model-jobs label { display: flex; align-items: center; gap: var(--sp3); min-height: 24px; }
 .own[role=group]{display:flex;flex-direction:column;align-items:stretch;max-width:28rem;padding:var(--sp2) 0;gap:var(--sp2);border:0}
 .model-jobs label{gap:var(--sp2);font:var(--f-small)}
 .project-settings .set{padding-block:var(--sp2)}

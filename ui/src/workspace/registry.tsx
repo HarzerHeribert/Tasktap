@@ -1,3 +1,4 @@
+import { Failed, Loading } from '../signs/index.tsx';
 // The registry watches local files. Opening Map code asks for suggestions once per project.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CodeExcerpt, CodePiece, PlanElement, PlanPage, RegistryEntry } from '../../../core/proto/protocol.ts';
@@ -85,8 +86,8 @@ function Source({project, code, entries}: {project:string; code: CodePiece; entr
     }, e => { if (current) { show(null); say(message(e)); } });
     return () => { current = false; };
   }, [project, key(code), entries]);
-  if (error) return <p role="alert">{error}</p>;
-  if (!value) return <div class="plan-skeleton" aria-label="Reading code" />;
+  if (error) return <Failed>{error}</Failed>;
+  if (!value) return <Loading label="Reading code" />;
   return <div class="registry-source">{code.kind === 'symbol' && <b>Line {value.first_line}</b>}<pre>{value.text}</pre></div>;
 }
 
@@ -143,8 +144,8 @@ export function RegistryRows({registry, page, part, all = false, changes = false
     </header>
     {owners.map(at => <div key={at} class="plan-actions">{!changes && <span class="plan-status">Changed outside Tasktap</span>}
       {!busy && agentMenu(owners.length > 1 ? 'Reconcile ' + (page.items.find(i=>i.element.key===at)?.element.name ?? at) : 'Reconcile',at)}</div>)}
-    {registry.error && <p role="alert">{registry.error} <button class="btn" onClick={registry.again}>Read code again</button></p>}
-    {issue && <p role="alert">{issue}</p>}
+    {registry.error && <Failed>{registry.error} <button class="btn" onClick={registry.again}>Read code again</button></Failed>}
+    {issue && <Failed>{issue}</Failed>}
     {expanded && <>
       {loose && parts.length > 0 && agentMenu('Map with agent')}
       {allUnmapped ? <div class="unmapped-head"><span>Source file</span><span>Part</span></div> : <div class="registry-columns registry-head"><span>Path</span><span>Part</span><span>Last change</span></div>}
@@ -152,8 +153,8 @@ export function RegistryRows({registry, page, part, all = false, changes = false
         const id = key(code), likely = hints.get(id);
         const title = parts.find(p => p.key === likely)?.name;
         return <div key={id} class={'plan-row' + (allUnmapped ? ' unmapped-row' : '') + (busy === id ? ' changing' : '')}>
-          <div class="registry-columns"><button class="btn registry-path" onClick={() => read(excerpt === id ? '' : id)}>{name(code)}</button>
-          {!allUnmapped && <><span>{ownership.kind === 'no_part_yet' ? 'No part yet' : page.items.find(i => i.element.key === ownership.at)?.element.name}</span>
+          <div class="registry-columns"><button class="btn registry-path" title={name(code)} onClick={() => read(excerpt === id ? '' : id)}>{name(code)}</button>
+          {!allUnmapped && <><span title={ownership.kind === 'no_part_yet' ? 'No part yet' : page.items.find(i => i.element.key === ownership.at)?.element.name}>{ownership.kind === 'no_part_yet' ? 'No part yet' : page.items.find(i => i.element.key === ownership.at)?.element.name}</span>
           <span class={ownership.kind === 'changed_outside' ? 'plan-status' : ''}>{ownership.kind === 'changed_outside' ? 'Outside edit'
             : ownership.kind === 'with_part' && ownership.last_session ? (records.sessions.has(ownership.last_session) ? 'By ' + agentName(records.sessions.get(ownership.last_session)!.agent) : 'In Tasktap')
             : ownership.kind === 'with_part' && ownership.agreed_hash ? 'As agreed' : ''}</span></>}</div>

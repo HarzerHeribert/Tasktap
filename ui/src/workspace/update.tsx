@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 // New versions, as the host tells them (host/src/update.rs): a row in Settings › About, which asks when it is shown
 // while the person lets Tasktap ask by itself (the `update_checks` preference, its switch), and one quiet line in the
 // rail while a new version waits. With the switch off nothing asks but the person's own Check now. Nothing is
@@ -72,7 +73,7 @@ export function UpdateRow() {
     case 'failed':
       return (
         <Row name={NAME} hint={`${u.why}.`}>
-          {toggle}<span class="v">{u.version ? `Version ${u.version} was not installed` : 'Could not ask for a new version'}</span>
+          {toggle}<Failed as="span" class="v">{u.version ? `Version ${u.version} was not installed` : 'Could not ask for a new version'}</Failed>
           <button type="button" class="btn" onClick={() => void askUpdate(true, true)}>Try again</button>
         </Row>
       );

@@ -1,3 +1,4 @@
+import { Failed, Loading } from '../signs/index.tsx';
 import type { AgentHealth } from '../../../core/proto/protocol.ts';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -175,16 +176,16 @@ function Voice4() {
         <dd>
           <button type="button" class="btn" onClick={() => void tryIt()}>{trial ? 'Stop' : 'Listen'}</button>
           {trial && <Level l={trial.level} size={24} />}
-          {said && <span class="warn" role="alert">{said}</span>}
+          {said && <Failed as="span" class="warn">{said}</Failed>}
         </dd>
         <dt>Speech recognition</dt>
         <dd>
           <span>{state}</span>
-          {l?.model === 'fetching' && <><span class="x">{share(l.have, l.of)}</span><progress class="got" max={l.of} value={l.have} aria-label="Download" /></>}
+          {l?.model === 'fetching' && <span class="x">{share(l.have, l.of)}</span>}
           {!service && l?.supported && l.model !== 'ready' && l.model !== 'fetching' && <button type="button" class="btn" onClick={install}>Download {size(l.of)}</button>}
-          {l?.model === 'fetching' && <button type="button" class="btn" onClick={() => void model('stop').catch(fail)}>Stop</button>}
-          {l?.model === 'failed' && <span class="warn" role="alert">{l.error}</span>}
-          {err && <span class="warn" role="alert">{err}</span>}
+          {l?.model === 'fetching' && <Loading local label="Speech model download" transfer={{ have: l.have, total: l.of, stop: () => void model('stop').catch(fail) }} />}
+          {l?.model === 'failed' && <Failed as="span" class="warn">{l.error}</Failed>}
+          {err && <Failed as="span" class="warn">{err}</Failed>}
         </dd>
       </dl>
     </Page>

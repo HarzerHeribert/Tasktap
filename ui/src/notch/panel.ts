@@ -1,3 +1,4 @@
+import { duration } from '../motion/timing.ts';
 // Opening and folding the notch. The page decides; the host moves the panel and the keyboard.
 import { cap, invite, rollsHere } from '../capture.tsx';
 import { end } from '../speech/record.ts';
@@ -45,7 +46,7 @@ export function fold() {
     ui.retracting = false;
     ui.seen.clear();
     redraw();
-  }, reduceMotion.matches ? 0 : 320);
+  }, reduceMotion.matches ? 0 : duration('--t-notch-fold'));
 }
 
 /** The workspace, showing a session's terminal; the notch folds. */

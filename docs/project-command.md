@@ -141,3 +141,7 @@ A file ending in `.picture.json` can compare several panels in a single sealed a
 ```
 
 Show a preview on `look/theme`, or place mood references on `look/mood` when that element exists. Look reads rules from the global look elements' text. A theme's Tokens line names its project-relative CSS source.
+
+## Stage facts
+
+`tasktap project read` prints Vision lines taken, parts tested, parts built, packages building and returns waiting. Each part lists Sketched, Agreed, Tested, Building and Built independently. `read --at <part>` includes those five facts with the part’s pins. In a Tasktap session the read includes live package runs. Outside Tasktap it reads the checked-out plan and the comparison saved when a result was kept.

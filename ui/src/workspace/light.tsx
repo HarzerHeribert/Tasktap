@@ -2,20 +2,12 @@
 // capture field and around one low band of chrome, as if a large chrome form were just out of focus behind the page;
 // at the sidebar's foot, the same light with a few large chrome glyphs. The pools are plain gradients the system
 // composites, dithered against banding; the chrome is the motion engine's; each glyph is a picture drawn once.
-// At rest the ambient layer is still, and costs nothing. While
-// something goes on (agents thinking or working, a question waiting, the voice) it is a loop that runs for as long as
-// that lasts: the pools breathe and the glyphs sway by opacity and transform, which the compositor carries, and the
-// chrome moves in its shader, all at one tempo (tokens.css --t-ambient). A change of state blends one loop into the
-// next from where it is; a result, a failure and a region taking focus are moments laid over it. It rests while
-// nothing goes on, while the window is not the one in use or is out of sight, and below Full on the effects control
-// (the core's `motion_ambient`; Reduce Motion and Low Power Mode hold Full at Still); Off draws none of it. The same
-// state function as the motion and the notch's glow (motion/state.ts).
-import { type RefObject } from 'preact';
+// “Signs” keeps ambient light still. Only a thinking or working agent animates
+// the chrome. Reduce Motion and the person's Effects setting take precedence.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { routing } from '../capture.tsx';
 import { built, still } from '../motion/engine.ts';
 import { Motion, debug, effectsOf, lookOf } from '../motion/motion.tsx';
-import { wake as stir } from '../motion/paced.ts';
 import { type RGB, lights } from '../motion/palette.ts';
 import { type MotionState, motionState } from '../motion/state.ts';
 import { openQuestions, pref, records, redraw, ui } from './model.ts';
@@ -54,36 +46,7 @@ const pace = () => 3.6 / tempo();
 /** How far everything ambient travels (tokens.css --ambient): 1 is the owner's "calmer". */
 const amount = () => token().amount;
 
-/** The glyphs' reflections. A glyph sways by the compositor alone (window.css sway, tilt, rock), so it never stops and
- *  starts; what the page does is draw its picture again, every eight seconds, as it then faces, and bring that in
- *  evenly over the whole of those eight seconds, so its reflections change all the time and never in a step. Each
- *  drawing reads a picture back from the graphics card, which is all the glyphs cost, so it is no more often. */
-const moving = new Set<HTMLElement>();
-let clock = 0, beat = 0;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-/** How a glyph's picture is drawn again, its face leaning by `lean` more, and laid over the one it has, coming in
- *  over `seconds`. */
-const drawers = new WeakMap<HTMLElement, (lean: number, seconds: number) => void>();
-/** How far a glyph is turned about its upright axis now, of the furthest it turns: -1 to 1. */
-const turned = (el: HTMLElement) => Math.max(-1, Math.min(1, -new DOMMatrix(getComputedStyle(el).transform).m13 / Math.sin(0.28)));
-function step() {
-  beat++;
-  for (const root of moving)
-    root.querySelectorAll<HTMLElement>('.turn').forEach((el, i) => (beat + i * 3) % 8 === 0 && drawers.get(el)?.(0.3 * turned(el), 8));
-}
-function useSway(ref: RefObject<HTMLElement | null>, on: boolean) {
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !on) return;
-    if (!moving.size) clock = window.setInterval(step, 1000);
-    moving.add(el);
-    return () => {
-      moving.delete(el);
-      if (!moving.size) clearInterval(clock);
-    };
-  }, [on, ref.current]);
-}
-
 /** How many times focus entering the panel has been answered, and whether it is being answered now. */
 let greets = 0, greeted = false;
 let last: { state: MotionState; at: number } = { state: 'idle', at: 0 };
@@ -156,64 +119,18 @@ function noise() {
   return grain;
 }
 
-/** While the sidebar slides, Home's column narrows or widens in every frame, and what is drawn to fit it would be drawn
- *  again in every frame of the slide: the band's form at a new size, its canvas given that size each time (67 times
- *  a second on the tower, at Still too), and the pools, large masked gradients, painted anew. Instead each takes the
- *  size it will have when the slide is over, once, as it starts, and the compositor carries it there. The band rides
- *  the column's centre, drawn once, the words it keeps clear moving with it (Home's column is centred). The pools are
- *  stretched from the column's width now to its width at the end on the slide's own curve: their places and sizes are
- *  shares of the column's width, so each frame is the one the column's width then would have painted. Where it is at
- *  rest nothing of this is left. */
-function useSlide(band: RefObject<HTMLElement | null>, pools: RefObject<HTMLElement | null>) {
-  useLayoutEffect(() => {
-    const el = band.current?.querySelector<HTMLElement>('.motion'), main = band.current?.closest<HTMLElement>('.main'), win = main?.closest<HTMLElement>('.win');
-    const p = pools.current;
-    if (!el || !main || !win || !band.current || !p) return;
-    if (!ui.slide) {
-      for (const k of ['width', 'left']) el.style.removeProperty(k);
-      for (const k of ['width', 'right', 'transform-origin']) p.style.removeProperty(k);
-      p.getAnimations().forEach((a) => a.cancel());
-      return;
-    }
-    // The column's width at the end: the window's, less the sidebar's where it opens.
-    const side = parseFloat(getComputedStyle(win).getPropertyValue('--side-w')) || 0;
-    const now = band.current.getBoundingClientRect().width, end = now + win.getBoundingClientRect().width - (ui.slide === 'in' ? side : 0) - main.getBoundingClientRect().width;
-    // The band: its place and width as shares of the band's (window.css .band .motion), at the end's size, about the
-    // centre.
-    const width = el.offsetWidth / now, left = el.offsetLeft / now;
-    el.style.width = `${width * end}px`;
-    el.style.left = `calc(50% + ${(left - 0.5) * end}px)`;
-    // The pools: laid out at the end's width and stretched about the column's left edge on the slide's curve, from its
-    // start (window.css side-in, side-out: the column's width moves on that curve, as a straight share of it).
-    const s = getComputedStyle(win), slide = win.getAnimations().find((a) => (a as CSSAnimation).animationName?.startsWith('side-'));
-    if (!slide) return;
-    Object.assign(p.style, { width: `${end}px`, right: 'auto', transformOrigin: '0 0' });
-    const stretch = p.animate([{ transform: `scaleX(${now / end})` }, { transform: 'none' }], { duration: parseFloat(s.animationDuration) * 1000, easing: s.animationTimingFunction, fill: 'both' });
-    void Promise.all([slide.ready, stretch.ready]).then(() => (stretch.startTime = slide.startTime));
-  }, [ui.slide]);
-}
-
 /** Home's light: three pools and the chrome band, behind the column. `load` dims the chrome as the page fills. */
 export function Light({ load }: { load: 'quiet' | 'busy' | 'asks' | 'paged' }) {
   const l = useLight();
-  const band = useRef<HTMLSpanElement>(null), pools = useRef<HTMLElement>(null);
   useEffect(() => void document.documentElement.style.setProperty('--noise', noise()), []);
-  useSlide(band, pools);
-  // Its pools breathe while it moves: the page moves them, at the motion's pace (paced.ts).
-  useLayoutEffect(() => stir(), [l.moves]);
   if (l.level === 'off') return null;
-  // Its chrome stands in the icon's S, never on a level row (engine.ts pose), and stays there. While agents think or
-  // work its form drifts in its own slow way and, every breath or so, a pulse swells its heights from the centre
-  // outward and settles, its faces turning a little as it passes (engine.ts pulse); a question waiting is its two
-  // slow beats, and no pulse. Focus entering the panel, and a result arriving, lift the light; focus sends a pulse
-  // at once. Below Full it is a fixed picture.
   if (ui.greet === 'main' && !greeted) greets++;
   greeted = ui.greet === 'main';
-  const full = l.level === 'full';
+  const full = l.moves && (l.state === 'thinking' || l.state === 'working');
   return (
     <div class="light" data-state={l.state} data-moves={String(l.moves)} data-stir={ui.greet === 'main' || l.lift || undefined} data-load={load} style={l.vars} aria-hidden="true">
-      <i class="pools" ref={pools}><i class="pool a" /><i class="pool b" /><i class="pool c" /></i>
-      <span class="band" ref={band}>
+      <i class="pools"><i class="pool a" /><i class="pool b" /><i class="pool c" /></i>
+      <span class="band">
         <Motion look={l.look} state={l.state} pace={full ? 'calm' : 'still'} rest={!l.active} primary soft pose={1} pulse={full ? amount() : 0}
           every={l.moves && (l.state === 'thinking' || l.state === 'working') ? 1.25 * tempo() : 0} kick={greets} tempo={pace()} clear=".hx" pad={10} feather={30} />
       </span>
@@ -238,19 +155,17 @@ function Glyph({ i, here, look, state }: { i: number; here: boolean; look: Retur
   useLayoutEffect(() => {
     const el = turn.current;
     if (!el || !here) return;
-    const draw = (lean: number, seconds: number) => {
-      const cv = still('glyph', look, state, Math.round(g.size * Math.max(2, devicePixelRatio || 1)), g.k, g.lean + lean);
+    const draw = () => {
+      const cv = still('glyph', look, state, Math.round(g.size * Math.max(2, devicePixelRatio || 1)), g.k, g.lean);
       if (!cv) return;
-      cv.style.transitionDuration = `${seconds}s`;
       // The picture before stays under the new one while it comes in.
       while (el.children.length > 1) el.firstElementChild!.remove();
       el.append(cv);
     };
-    drawers.set(el, draw);
     // One glyph a moment, in the order they arrive: three pictures read back in one frame would hold that frame up.
     // And none before the glyph's program is built, which the web view does aside: nothing waits for it.
     let first = window.setTimeout(function go() {
-      if (built('glyph')) draw(0.3 * turned(el), 1.2);
+      if (built('glyph')) draw();
       else first = window.setTimeout(go, 50);
     }, el.children.length ? i * 140 : 0);
     return () => clearTimeout(first);
@@ -274,8 +189,6 @@ export function Spark() {
     watch.observe(ref.current!);
     return () => watch.disconnect();
   }, []);
-  useSway(ref, l.moves);
-  useLayoutEffect(() => stir(), [l.moves]);
   return (
     <div class="spark" ref={ref} data-state={l.state} data-moves={String(l.moves)} data-away={l.active ? undefined : ''} style={l.vars} aria-hidden="true">
       {l.level !== 'off' && <i class="pool s" />}

@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 // “The project's folder” and “AGENTS.md”: use the service's actual settings
 // for the selected folder. Each write carries both values from that same read.
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -32,7 +33,7 @@ function OptionsFor({ project }: { project: string }) {
       <Row name="Keep the plan in git" hint="Git can track this project’s plan files."><Switch name="Keep the plan in git" on={options.plan_in_git} set={(on) => change('plan_in_git', on)} /></Row>
       <Row name="Write AGENTS.md" hint="Tasktap updates its project block when the purpose or parts change."><Switch name="Write AGENTS.md" on={options.agents_md} set={(on) => change('agents_md', on)} /></Row>
     </div>}
-    {error && <p role="alert">{error} <button class="btn" onClick={() => { say(''); retry(attempt + 1); }}>Read settings again</button></p>}
+    {error && <Failed>{error} <button class="btn" onClick={() => { say(''); retry(attempt + 1); }}>Read settings again</button></Failed>}
   </>;
 }
 export function ProjectSettings() {

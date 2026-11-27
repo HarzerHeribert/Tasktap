@@ -1,3 +1,4 @@
+import { Failed, Loading } from '../signs/index.tsx';
 // Previews: what an agent made or serves, shown beside its terminal instead of in another app (design §9, "Previews").
 // A preview is the core's record and a tab of the layout like a terminal's (layout.ts beside). This file is what a
 // link in a terminal does, what the page keeps of each preview while it runs, how it stays current, and how each kind
@@ -239,7 +240,7 @@ function Blocks({ blocks, to }: { blocks: Block[]; to: (target: string, e: Mouse
     return (
       <ul>
         {b.items.map((it) => (
-          <li style={{ marginLeft: `${it.depth * 18}px` }}>
+          <li style={{ marginLeft: `calc(${it.depth} * var(--sp4))` }}>
             <span class="md-m">{it.done !== undefined ? (it.done ? '☑' : '☐') : b.t === 'ol' && !it.depth ? `${++n}.` : '•'}</span>
             <span><Words s={it.s} to={to} /></span>
           </li>
@@ -308,7 +309,7 @@ function FilePreview({ p, project, select }: { p: Row; project: string; select: 
       {v.said ? (
         <div class="pv-b pv-s" tabIndex={-1} role="status">
           <b>{v.gone ? 'It is gone' : 'Not shown'}</b>
-          <p>{v.said}</p>
+          <Failed>{v.said}</Failed>
           <div class="qa">{v.gone && act('Reload', () => reload(p.id))}{act('Close', shut)}</div>
         </div>
       ) : web && v.listens === false ? (
@@ -339,7 +340,7 @@ function FilePreview({ p, project, select }: { p: Row; project: string; select: 
           <p>A file of this kind is not shown here.</p>
           <div class="qa">{act(REVEAL, () => open(p, true))}{act('Close', shut)}</div>
         </div>
-      ) : <div class="pv-b pv-s" tabIndex={-1} role="status"><p>Opening…</p></div>}
+      ) : <div class="pv-b pv-s" tabIndex={-1} role="status"><Loading label="Opening preview" /></div>}
       {stopped && framed && (
         <div class="strip" role="status">
           <p class="meta"><b>Stopped</b></p>

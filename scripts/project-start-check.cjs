@@ -150,7 +150,7 @@ async function main() {
   };
   const homeBounds = async selector => {
     const row = await page.locator(selector).boundingBox();
-    assert.deepEqual([row.x, row.y, row.width], [302, 60, 820]);
+    assert.deepEqual([row.x, row.y, row.width], [302, 62, 820]);
   };
   const folder = (name) => {
     const dir = path.join(temp, name, 'Tea card');

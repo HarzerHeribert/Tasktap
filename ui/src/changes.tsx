@@ -1,3 +1,4 @@
+import { Failed } from './signs/index.tsx';
 // Keep and Discard: a thought that ran in its own copy of the project comes back with its changes pending. Keeping
 // brings them into the branch the project was on; discarding deletes the copy and its branch. Either waits until the
 // session that made them has ended, so a session still running is stopped first, once the person has said so. The
@@ -126,8 +127,8 @@ export function Told({ t }: { t: Changed }) {
   if (!s) return leftover(t) ? <p class="told">A copy of the project is left over: it could not be removed by itself. Nothing in it differs from where it started.</p> : null;
   const why = s.why.replace(/^./, (c) => c.toUpperCase()).replace(/([^.])$/, '$1.');
   if (landed(t)) return <p class="told" role="status"><b>Kept, with one thing left.</b> <Words text={why} /></p>;
-  if (s.why.includes('when git merged there')) return <p class="told warn" role="alert"><b>The changes went into another branch.</b> <Words text={why} /></p>;
-  return <p class="told" role="alert"><b>{s.keep ? `Not kept: ${w.destination ?? 'the project'} is as it was.` : 'Not discarded.'}</b> <Words text={why} /></p>;
+  if (s.why.includes('when git merged there')) return <Failed class="told warn"><b>The changes went into another branch.</b> <Words text={why} /></Failed>;
+  return <Failed class="told"><b>{s.keep ? `Not kept: ${w.destination ?? 'the project'} is as it was.` : 'Not discarded.'}</b> <Words text={why} /></Failed>;
 }
 // ——— The diff: the files in the reply, the text on its stream ———
 

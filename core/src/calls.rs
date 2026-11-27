@@ -148,6 +148,7 @@ fn handler(name: Name) -> Option<Handler> {
         Name::BoardUploadFile => {
             |cx, args| now::<call::BoardUploadFile>(cx, args, crate::plan::upload_board_file)
         }
+        Name::PlanStages => |cx, args| now::<call::PlanStages>(cx, args, crate::plan::stages::read),
         Name::PlanRead => |cx, args| later::<call::PlanRead>(cx, args, crate::plan::read),
         Name::PlanChange => |cx, args| later::<call::PlanChange>(cx, args, crate::plan::change),
         Name::PlanPropose => |cx, args| later::<call::PlanPropose>(cx, args, crate::plan::propose),

@@ -1,3 +1,4 @@
+import { Failed as Failure, Loading, Refused } from './signs/index.tsx';
 import { selectBoard, selectionBrief } from './workspace/board-selection.ts';
 import { planFor } from './workspace/plan-reader.ts';
 import { useSessionHint } from './session-hint.ts';
@@ -312,11 +313,11 @@ function Hearing({ d, raised, said }: { d: Dictation | undefined; raised: boolea
 function Failed({ d }: { d: Dictation }) {
   const dismiss = () => (d.id === talk.id ? cancel() : void call('dictation.cancel', { id: d.id }).catch(fail));
   return (
-    <section class="way failed" role="alert" data-dictation={d.id}>
-      <p class="way-h"><Mark s="failed" label="" /><b>{d.error ?? 'The recording could not be transcribed.'}</b>
+    <section class="way failed" data-dictation={d.id}>
+      <Failure class="way-h"><b>{d.error ?? 'The recording could not be transcribed.'}</b>
         {d.text && <button type="button" class="btn" onClick={() => (place(d.text), dismiss())}>Use these words</button>}
         <button type="button" class="act" onClick={dismiss}><Key k="esc" cap /><span>Dismiss</span></button>
-      </p>
+      </Failure>
       {d.text && <p class="way-w"><span>Heard</span>{d.text}</p>}
     </section>
   );
@@ -368,7 +369,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
       row.removeAttribute('data-bare');
       row.removeAttribute('data-tight');
       // Drop the secondary chip text as a unit when it would be clipped.
-      if (!cut(reason) && !cut(place) && !over()) return;
+      if (!cut(reason) && !cut(place) && !cut(who) && !over()) return;
       row.setAttribute('data-bare', '');
       // Then the key hints, the microphone's and the agent control's, where a name is still cut without them.
       if (cut(place) || cut(who) || over()) row.setAttribute('data-short', '');
@@ -435,7 +436,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
 
       <div class="cap" onPointerDown={(e) => e.target === e.currentTarget && (e.preventDefault(), focus('#capture-input'))}>
         {!raised && (hearing && d?.phase === 'recording' ? <Level size={28} l={d.level / 100} /> : <Brand size={28} live={cap.sending > 0} />)}
-        <textarea id="capture-input" ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" data-board-context={context?.details} placeholder={said ? hears(d) : line ?? invite.line} data-lines={said || line ? undefined : ''}
+        <textarea id="capture-input" data-refused={!!cap.refused} aria-invalid={!!cap.refused} aria-describedby={cap.refused ? "capture-refused" : undefined} ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" data-board-context={context?.details} placeholder={said ? hears(d) : line ?? invite.line} data-lines={said || line ? undefined : ''}
           value={cap.draft}
           onFocus={sync} onBlur={sync}
           onCompositionStart={() => ((composing = true), sync())} onCompositionEnd={() => ((composing = false), sync())}
@@ -490,7 +491,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
             </button>
             {/* The dashboard and project line reveal their key when a thought is ready. */}
             <button type="submit" class={`key${raised ? ' lg' : ''}`} disabled={!has} data-empty={!has && !busy || undefined} aria-busy={busy || undefined}>
-              {busy ? <Mark s="working" label="" /> : <i class="key-ret">{!pref('return_sends') && spell('⌘↩').replace('↩', '')}<I n="ret" /></i>}
+              {busy ? <Loading local label="Sending task" /> : <i class="key-ret">{!pref('return_sends') && spell('⌘↩').replace('↩', '')}<I n="ret" /></i>}
               <span class="capture-action">{does}</span>
             </button>
           </div>
@@ -498,8 +499,8 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
       </div>
       {related && <button class="btn" type="button" onClick={e=>void send(e,hooks,context,related.id)}>Send to {related.name ?? sessionName(related.id)}</button>}
       {talk.said && (talk.said !== 'service' || !hooks.speech) &&
-        <p role="alert">{talk.said === 'service' ? needs() : talk.said}</p>}
-      {cap.refused && <p role="alert">{cap.refused}</p>}
+        <Failure>{talk.said === 'service' ? needs() : talk.said}</Failure>}
+      {cap.refused && <Refused id="capture-refused">{cap.refused}</Refused>}
       {d?.phase==='failed' && <Failed d={d}/>}
         </form>
   );

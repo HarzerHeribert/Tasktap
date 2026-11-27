@@ -86,6 +86,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   const answer = (call) => {
     const { id, name, args } = call;
     calls.push(name);
+    if (records.faults?.[name]) return toCore({ t:'reply',id,err:{code:'failed',message:records.faults[name]} });
     if (name === 'put') puts.push(args);
     // A core of 2.0.0 (`earlier`), as an update leaves it running: what it does not know it refuses, as it refuses it.
     const old = welcome.earlier;

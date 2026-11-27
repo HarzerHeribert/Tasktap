@@ -379,7 +379,7 @@ function glance(own) {
   const [L, Rr] = [l.length ? around(l) : null, r.length ? around(r) : null];
   for (const [name, c, inset, reach] of [['left', L, L && L.left - tab.left, L && L.right - (tab.left + wing)], ['right', Rr, Rr && tab.right - Rr.right, Rr && tab.right - wing - Rr.left]]) {
     if (!c) continue;
-    if (Math.abs(inset - 14) > 0.5) bad.push(`the ${name} wing's content is ${inset.toFixed(2)} px from the tab's outer edge, not 14`);
+    if (Math.abs(inset - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sp4'))) > 0.5) bad.push(`the ${name} wing's content is ${inset.toFixed(2)} px from the tab's outer edge, outside the 16 px inset`);
     if (reach > 0.5) bad.push(`the ${name} wing's content reaches ${reach.toFixed(2)} px under the camera`);
     const dy = (c.top + c.bottom) / 2 - (tab.top + depth / 2);
     if (Math.abs(dy) > 0.5) bad.push(`the ${name} wing's content is ${off(dy)} off the middle of the camera's height`);
@@ -407,10 +407,10 @@ function band() {
 /** The agent control in a scene: the agent that runs the next thought, its state, whether its ring turns, and the
  *  agents its list offers with theirs. In the first-run scene Codex is signed out, and listed as such. */
 const rings = () => {
-  const a = document.querySelector('.home .cap-agent');
-  return a ? `${a.dataset.agent}:${a.dataset.s ?? 'ready'}${a.querySelector('.turn') ? ':turns' : ''}` : '';
+  const a = document.querySelector('.sheet .cap-agent');
+  return a ? `${a.dataset.agent}:${a.dataset.s ?? 'ready'}${a.querySelector('[data-sign=working]') ? ':turns' : ''}` : '';
 };
-const RINGS = { busy: 'claude:asks:turns', quiet: 'claude:ready', first: 'claude:ready' };
+const RINGS = { busy: 'claude:asks', quiet: 'claude:ready', first: 'claude:ready' };
 
 /** Every animation and transition in the page held at a defined point before anything is measured: one that ends (a
  *  ring taking its seat, a sheet coming down, a row arriving) at its end, and one that runs on (a ring turning, the
@@ -529,7 +529,15 @@ async function main() {
       // The flows are measured at the usual width, the widest and the narrowest.
       for (const [width, height] of [[1180, 900], [1800, 900], [1480, 900], [720, 900], [1180, 420]].filter(([w, h]) => (!kind || (w !== 1480 && h !== 420)) && (opts !== TWO || (h === 900 && (w === 1180 || w === 720))))) {
         const page = await open(browser, { label: 'workspace', records: kind ? flow(scene(state), kind, opts) : scene(state), url: server.url, dpr: 1, viewport: { width, height } });
-        if (act) await page.evaluate(`${helpers}; (${act})(window); window.__motion.redraw()`);
+        if (act) {
+          const needsComposer = /#capture-input|\.cap-agent|#dest-chip|typeIn\(/.test(String(act));
+          if (needsComposer && !await page.locator('#capture-input').count()) {
+            await page.evaluate(() => window.__ws.command('new-task'));
+            await page.locator('#capture-input').waitFor();
+          }
+          try { await page.evaluate(`${helpers}; (${act})(window); window.__motion.redraw()`); }
+          catch (e) {throw Error(state+' '+kind+' '+width+' '+String(act)+' '+e.message);}
+        }
         await page.waitForTimeout(500);
         // Finishing a transition can resize the Composer. Its ResizeObserver fits
         // the labels on the next frame, so measure after that layout has painted.
@@ -541,7 +549,10 @@ async function main() {
         const r = await measure(page, audit, [LISTS, KEY]);
         if (kind) measured.add(`flow: ${kind}`);
         if (!act && !kind && RINGS[state] && width !== 720) {
+          await page.evaluate(()=>window.__ws.command('new-task'));
+          await page.locator('.sheet .cap-agent').waitFor();
           const got = await measure(page, rings);
+          await page.evaluate(()=>window.__ws.dismiss());
           measured.add('rings');
           if (got !== RINGS[state]) failures.push(`workspace ${state}: the agents' rings are "${got}", not "${RINGS[state]}"`);
         }

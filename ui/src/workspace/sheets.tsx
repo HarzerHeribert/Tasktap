@@ -1,3 +1,5 @@
+import { motionAllowed, timing as motionTiming } from '../motion/timing.ts';
+import { Failed, Loading } from '../signs/index.tsx';
 // Sheets: the one mechanism for every interruption inside the window, and one family. A sheet hangs from the title
 // bar's lower edge, centred on the window whatever the sidebar does, dims the window behind it, takes the keyboard and
 // keeps it until it is dismissed. Every sheet is one frame in one of three sizes, by what it holds (a quick decision,
@@ -34,7 +36,6 @@ import { Settings } from './settings.tsx';
 
 /** A sheet replaced by another (Review, then Discard) is not dropped again. */
 let wasOpen = false;
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 import { engines } from './terminal.ts';
 
 export type Act = { k: string; label: string; do: () => void; kind?: 'primary' | 'danger' };
@@ -184,7 +185,7 @@ function Picker() {
     <Frame title="Create a project" acts={[{ k: '↩', label: 'Create project', do: make, kind: 'primary' }, cancel]}>
       <label class="field"><input placeholder="Folder name" aria-label="Folder name" value={name} onInput={(e) => (setName(e.currentTarget.value), say(''))} /></label>
       <button type="button" class="line" onClick={choose}><I n="folder" />{parent ? shownPath(parent) : 'Choose a place…'}</button>
-      {error && <p role="alert">{error}</p>}
+      {error && <Failed>{error}</Failed>}
     </Frame>
   ) : (
     <Frame title="New project" acts={[
@@ -231,8 +232,8 @@ function ChangeReview({ t }: {t:Thought}) {
     <>
       <div class="review">
         {changes && <Told t={changes} />}
-        {error && <p class="said">{error}</p>}
-        {!r && !error && <p class="said">Reading the changes…</p>}
+        {error && <Failed class="said">{error}</Failed>}
+        {!r && !error && <Loading label="Reading the changes" />}
         {r && (
           <>
             <div class="files">
@@ -386,8 +387,8 @@ export function Sheets() {
     if (!d) return;
     const sheet = document.querySelector<HTMLElement>('.sheet');
     // It comes down plainly, a short way from behind the bar, as the window dims; one that replaces another is there at once.
-    if (sheet && !wasOpen && !reduced.matches) {
-      const drop = { duration: 160, easing: 'cubic-bezier(.19,.76,.19,1)' };
+    if (sheet && !wasOpen && motionAllowed()) {
+      const drop = motionTiming('--t-pane-in');
       sheet.animate({ opacity: [0, 1], transform: ['translate(-50%,-14px)', 'translate(-50%,0)'] }, drop);
       sheet.previousElementSibling?.animate({ opacity: [0, 1] }, drop);
     }

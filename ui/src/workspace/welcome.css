@@ -1,7 +1,7 @@
 /* The welcome (welcome.tsx): one step in view on the window's own material (the room and its light), centred: a headline,
    at most a sentence, what the step shows, its one key, and at the foot quiet marks for where the person is and Skip.
    Steps cross by arriving (the sheets' own time and ease); nothing moves at rest. */
-.welcome{position:relative;z-index:1;min-height:0;overflow:auto}
+.welcome{position:relative;z-index:var(--layer-row);min-height:0;overflow:auto}
 .wc{display:flex;flex-direction:column;align-items:center;min-height:100%;padding:var(--sp6) var(--sp5) var(--sp5);outline:0}
 .wc-i{display:flex;flex-direction:column;align-items:center;gap:var(--sp4);width:min(100%,640px);margin-block:auto;padding:var(--sp5);text-align:center}
 @media(prefers-reduced-motion:no-preference){
@@ -12,7 +12,7 @@
 .wc-s{max-width:48ch;font:var(--f-text);color:var(--fg2);text-wrap:pretty}
 .wc-b{display:flex;flex-direction:column;align-items:center;gap:var(--sp3);width:100%;min-width:0}
 .wc-a{display:flex;align-items:center;justify-content:center;gap:var(--sp3);margin-top:var(--sp2)}
-.wc-a .key{height:var(--ctl-l);padding:0 18px 0 14px;border-radius:var(--r-in)}
+.wc-a .key{height:var(--ctl-l);padding:0 var(--sp4) 0 var(--sp4);border-radius:var(--r-in)}
 .wc-n{display:flex;align-items:center;gap:var(--sp2);font:var(--f-small);color:var(--fg3)}
 .wc-n.warn{color:var(--asks)}
 /* A list of what was found: a row each, its words left, its switch right. */
@@ -33,8 +33,8 @@
 .wc-o[data-n="1"]{grid-template-columns:minmax(0,1fr)}
 /* A card is one target, on the Composer's raised material: under the pointer or with the keyboard it is a shade
    brighter and its rim is the lit edge (window.css .capture.raised). Nothing moves. */
-.wc-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:var(--sp3);min-width:0;min-height:196px;padding:var(--sp4) var(--sp3);border-radius:var(--r3);background:var(--surface);box-shadow:var(--surface-edge);color:var(--fg);text-align:center;cursor:pointer;transition:background var(--t-fast)}
-.wc-card::after{content:"";position:absolute;inset:0;padding:1px;border-radius:inherit;background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet);pointer-events:none;
+.wc-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:var(--sp3);min-width:0;min-height:196px;padding:var(--sp4) var(--sp3);border-radius:var(--r3);background:var(--surface);box-shadow:var(--surface-edge);color:var(--fg);text-align:center;cursor:pointer;transition:none}
+.wc-card::after{content:"";position:absolute;inset:0;padding:var(--hairline);border-radius:inherit;background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet) var(--ease);pointer-events:none;
   mask:linear-gradient(#000,rgb(0 0 0/.4) 22px,transparent 70%),linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:intersect,exclude}
 .wc-card:is(:hover,:focus-visible){background:var(--surface-lit)}
 .wc-card:is(:hover,:focus-visible)::after{opacity:.9}
@@ -52,14 +52,14 @@
 .wc .terms>p{margin:0 0 var(--sp2)}
 .wc .sends{margin:0 0 var(--sp2);padding:0}
 /* Speech: what it is, as data. */
-.wc-d{display:grid;grid-template-columns:max-content max-content;justify-content:center;align-items:center;gap:var(--sp3) var(--sp5);margin:0;text-align:left;font:var(--f-small)}
+.wc-d{display:grid;grid-template-columns:max-content minmax(0,max-content);max-width:100%;justify-content:center;align-items:center;gap:var(--sp3) var(--sp5);margin:0;text-align:left;font:var(--f-small)}
 .wc-d dt{color:var(--fg3)}
-.wc-d dd{display:flex;align-items:center;gap:var(--sp3);margin:0;color:var(--fg)}
+.wc-d dd{display:flex;min-width:0;flex-wrap:wrap;align-items:center;gap:var(--sp3);margin:0;color:var(--fg)}
 .wc-d .got{width:120px}
 /* The foot: where the person is, and the way past. */
 .wc-f{display:flex;align-items:center;justify-content:center;gap:var(--sp5);margin-top:var(--sp2)}
 .wc-m{display:flex;gap:var(--sp2);margin:0;padding:0;list-style:none}
-.wc-m li{width:6px;height:6px;border-radius:50%;box-shadow:inset 0 0 0 var(--i-w) var(--fg3)}
+.wc-m li{width:6px;height:6px;border-radius:var(--r-round);box-shadow:inset 0 0 0 var(--i-w) var(--fg3)}
 .wc-m li[data-done]{background:var(--fg3)}
 .wc-m li[data-on]{background:var(--fg);box-shadow:none}
 .wc-skip{height:var(--ctl-h);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg3)}
@@ -69,4 +69,12 @@
 .finish:hover{background:var(--hover);color:var(--fg)}
 @container (max-width:520px){
   .wc-o,.wc-o[data-n="3"]{grid-template-columns:1fr}
+}
+
+/* Rule 1. At a narrow width the field label goes above its value. A refusal
+   or download estimate can wrap without moving the next key off the page. */
+@media(max-width:480px){
+  .wc-d{width:100%;grid-template-columns:minmax(0,1fr);gap:var(--sp1)}
+  .wc-d dt:not(:first-child){margin-top:var(--sp3)}
+  .wc-d dd [data-sign=failed]{flex-basis:100%}
 }

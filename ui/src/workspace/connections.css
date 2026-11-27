@@ -1,13 +1,13 @@
 .board-wires {
   position: absolute;
-  z-index: -1;
+  z-index:var(--layer-under);
   overflow: visible;
   width: 1px;
   height: 1px;
   pointer-events: none;
 }
 .board-wires.foreground {
-  z-index: 2;
+  z-index:var(--layer-bar);
 }
 .board-wires [data-edge] {
   color: var(--fg2);
@@ -68,7 +68,7 @@
 .connection-handle,
 .connection-end {
   position: absolute;
-  z-index: 3;
+  z-index:var(--layer-menu);
   width: 22px;
   height: 22px;
   padding: 0;
@@ -85,7 +85,7 @@
   width: 7px;
   height: 7px;
   margin: auto;
-  border-radius: 50%;
+  border-radius: var(--r-round);
   border: 1.5px solid var(--sketch-violet);
   background: var(--bg);
 }
@@ -115,21 +115,21 @@
 }
 .connection-keys {
   position: absolute;
-  z-index: 5;
+  z-index:var(--layer-sheet);
   width: max-content;
   background: var(--bg);
-  padding: 2px;
+  padding: var(--optical-inset);
   color: var(--fg);
   max-width: 95%;
 }
 .connection-keys > div {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--sp1);
 }
 .connection-keys .btn {
   box-shadow: none;
-  padding: 0 4px;
+  padding: 0 var(--sp1);
   height: 24px;
   color: var(--fg2);
 }
@@ -151,7 +151,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--fg);
-  padding: 6px 5px;
+  padding: var(--sp2) var(--sp1);
   font: var(--f-label);
 }
 .inking .board-wires [data-edge],
@@ -161,7 +161,7 @@
 
 .connection-author {
   display: flex;
-  gap: 4px;
+  gap: var(--sp1);
   align-items: center;
   font: var(--f-small);
   color: var(--fg2);

@@ -1463,7 +1463,11 @@ export type PackageCheck = { at: string, result: ResultId | null, readers: numbe
  * “Packages, send-off and results”: the outcome is the element's text.
  * Dependencies are package keys in this project.
  */
-export type PackageFields = { not_handling: Array<string>, cleared_first: Array<string>, pieces_to_reuse: Array<string>, depends_on: Array<string>, state: PackageState, };
+export type PackageFields = {
+/**
+ * The comparison the person kept, carried with the package to another machine.
+ */
+kept_with_picture?: boolean, not_handling: Array<string>, cleared_first: Array<string>, pieces_to_reuse: Array<string>, depends_on: Array<string>, state: PackageState, };
 
 export type PackageMessage = { session: SessionId, agent: string, message: PostMessage, };
 
@@ -1473,9 +1477,14 @@ export type PackageResult = { id: ResultId, thought_id: ThoughtId, project_id: P
  */
 agreed: PlanPicture | null, matches_picture: boolean | null, plan_changes: Array<PlanEdit>, };
 
-export type PackageRun = { picture_path: string | null, package: string, thought: ThoughtId, result: ResultId | null, state: PackageState, };
+export type PackageRun = { followed_picture?: boolean, picture_path: string | null, package: string, thought: ThoughtId, result: ResultId | null, state: PackageState, };
 
 export type PackageState = "draft" | "ready" | "changed" | "building" | "returned" | "kept" | "discarded";
+
+/**
+ * “Three stages”: facts describe the plan at read time and never gate an action.
+ */
+export type PartStage = { sketched: boolean, agreed: boolean, tested: boolean, building: boolean, built: boolean, };
 
 /**
  * What an agent's ladder can hold, and what the person's own command for
@@ -1736,6 +1745,8 @@ export type ProjectPointer = { place: string, says: string, };
 
 export type ProjectSettings = { plan_in_git: boolean, agents_md: boolean, };
 
+export type ProjectStage = "vision" | "plan" | "build";
+
 export type ProposalAuthor = { "kind": "person" } | { "kind": "agent", agent: string, } | { "kind": "helper" };
 
 /**
@@ -1848,6 +1859,11 @@ export type ReadPlan = {
 project_id?: ProjectId | null, since?: Rev | null, cursor?: string | null, };
 
 export type ReadRegistry = { project_id: ProjectId, cursor?: string | null, };
+
+/**
+ * An absent cursor starts at the first part in key order.
+ */
+export type ReadStages = { project_id?: ProjectId | null, after?: string | null, };
 
 /**
  * Why a thought failed.
@@ -2264,6 +2280,8 @@ path: string,
  */
 seconds: number, };
 
+export type StageFacts = { current: ProjectStage, vision_lines_taken: number, total_parts: number, tested_parts: number, built_parts: number, building_packages: number, returned_packages: number, parts: { [key in string]?: PartStage }, next: string | null, };
+
 /**
  * `thought.start`. The attempt is committed before anything is spawned, so
  * repeating this call never launches twice.
@@ -2485,6 +2503,7 @@ export type Calls = {
   "plan.start": { args: Ref<ProjectId>; result: FolderStart; access: "device" };
   "plan.folder": { args: Empty; result: string; access: "session" };
   "session.plan_hook": { args: PlanHook; result: PlanHookAnswer; access: "session" };
+  "plan.stages": { args: ReadStages; result: StageFacts; access: "either" };
   "plan.read": { args: ReadPlan; result: PlanPage; access: "either" };
   "plan.board_edit": { args: EditBoard; result: Revision; access: "device" };
   "plan.join": { args: JoinBoard; result: string; access: "session" };

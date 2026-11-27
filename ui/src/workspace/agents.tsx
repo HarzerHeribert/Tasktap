@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 // Settings › Agents: the agents this Mac has, however many. First, which of those that can run now starts new tasks. Then
 // the agents that are installed, each one line: its mark, its name and its version, and at the right only what wants the
 // person (signed out, with Sign in; a start command that fails, and why; Change for one of their own). A chevron opens a
@@ -75,7 +76,7 @@ function Start({ a }: { a: AgentHealth }) {
     <Row name="Start command" hint={why ? undefined : hint}>
       <input class="text wide" aria-label={name} placeholder={p} spellcheck={false} autocomplete="off" maxLength={2000} defaultValue={commandOf(a.id)}
         onChange={(e) => void keepCommand(a, e.currentTarget.value).then(say)} />
-      {why && <p class="hint err" role="alert">{why}</p>}
+      {why && <Failed class="hint err">{why}</Failed>}
     </Row>
   );
 }
@@ -113,7 +114,7 @@ function Ladder({ a }: { a: AgentHealth }) {
                   onChange={(e) => keep(w, 'effort', e.currentTarget.value)} />
               </label>
             )}
-            {why && <p class="hint err" role="alert">{why}</p>}
+            {why && <Failed class="hint err">{why}</Failed>}
           </Row>
         );
       })}
@@ -143,7 +144,7 @@ function Own({ at, done }: { at: OwnAgent | null; done: () => void }) {
       <Row name={COMMAND} hint={error ? undefined : <>Put <code>{'{prompt}'}</code> where the task goes; Tasktap learns the work is done only when the program exits, with 0 for success.</>}>
         <input class="text wide" aria-label={COMMAND} placeholder="goose run -t {prompt}" spellcheck={false} autocomplete="off" maxLength={2000} value={command}
           onInput={(e) => (setCommand(e.currentTarget.value), say(''))} onKeyDown={enter} />
-        {error && <p class="hint err" role="alert">{error}</p>}
+        {error && <Failed class="hint err">{error}</Failed>}
       </Row>
       <Row name="">
         <button type="button" class="btn" onClick={save}>{at ? 'Save' : 'Add'}</button>

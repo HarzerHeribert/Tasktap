@@ -1,0 +1,266 @@
+// Capture every entry of the rule 8 inventory against the built UI. A screen
+// whose item has gone uses the application's actual empty or parent view.
+const fs = require('node:fs'),
+  path = require('node:path');
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const { open, serve } = require('./motion-pages.cjs');
+const { states, widths, screens, comparison, projectViews, now, fixture } = require('./craft-scenes.cjs');
+
+const root = path.resolve(__dirname, '..');
+async function visit(browser, url, screen, state) {
+  const { records, ids, fixtureCall, id, project, result } = fixture(state, screen);
+  const view = {
+    part: 'part/timer',
+    package: 'package/timer',
+    picture: 'picture/timer.svg',
+    look: 'look',
+    registry: 'registry',
+  }[screen];
+  const query = projectViews.includes(screen)
+    ? '?project=' +
+      id +
+      '&tab=' +
+      (screen === 'pad' ? 'draw' : 'project') +
+      (view ? '&focus=review:' + id + '/' + view : '')
+    : '';
+  const notch = screen.startsWith('notch');
+  const page = await open(browser, {
+    label: notch ? 'notch' : 'workspace',
+    records,
+    url,
+    query,
+    projectFixture: fixtureCall,
+    dpr: 1,
+    fixed: new Date(now),
+    viewport: { width: 1280, height: 760 },
+    init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(id) + ')',
+  });
+  page.setDefaultTimeout(12000);
+  try {
+    if (notch) {
+      await page.evaluate(() =>
+        __fake.emit({
+          do: 'geometry',
+          width: 185,
+          height: 32,
+          cutout: true,
+          compact: false,
+          surfaceWidth: 432,
+          surfaceOffset: 0,
+          span: 560,
+          pixel: 2,
+          corner: 10,
+          available: 700,
+          collapsed: false,
+        }),
+      );
+      const act = { 'notch-home': 'hover-enter', 'notch-capture': 'capture', 'notch-answer': 'answer' }[screen];
+      if (act) await page.evaluate((a) => __fake.emit({ do: a }), act);
+      else await page.keyboard.press('Escape');
+      await page.waitForTimeout(360);
+    } else if (!query) {
+      await page.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
+      if (screen === 'home' || screen === 'earlier') await page.evaluate((s) => __ws.show(s), screen);
+      else if (screen === 'terminal' || screen === 'preview') {
+        await page.evaluate((id) => __ws.show(id), id);
+        if (screen === 'preview') {
+          const target = project.folder + '/cues.md';
+          await page.evaluate(
+            ({ target, id, terminal, state }) => {
+              __fake.records.reads[target] =
+                state === 'failing'
+                  ? { err: { code: 'failed', message: 'The cue sheet could not be read.' } }
+                  : {
+                      kind: 'text',
+                      text:
+                        state === 'empty'
+                          ? ''
+                          : state === 'one'
+                            ? 'Opening cue'
+                            : Array.from(
+                                { length: state === 'many' ? 200 : 4 },
+                                (_, i) =>
+                                  'Cue ' +
+                                  (i + 1) +
+                                  '   ' +
+                                  (state === 'longest'
+                                    ? 'Wait for the conductor to bring in the first violins. '.repeat(5)
+                                    : 'Strings enter'),
+                              ).join('\n'),
+                    };
+              const p = {
+                id: 'cue-preview',
+                project_id: id,
+                terminal_id: terminal,
+                rev: 2,
+                title: 'cues.md',
+                target,
+                kind: 'file',
+              };
+              __fake.push({ t: 'change', rev: 120, sets: [{ c: 'previews', put: [p] }] });
+              const tree = { id: 'preview', tabs: [p.id], active: p.id };
+              __fake.push({
+                t: 'change',
+                rev: 121,
+                sets: [
+                  {
+                    c: 'layouts',
+                    put: [{ id, rev: 121, tree: { tree, selected: 'preview', background: [], sizes: {} } }],
+                  },
+                ],
+              });
+            },
+            { target, id, terminal: ids.id, state },
+          );
+        }
+      } else if (screen === 'result') await page.evaluate((t) => __ws.open({ kind: 'review', thought: t }), result.id);
+      else if (screen.startsWith('welcome-')) {
+        await page.evaluate(() => __ws.open({ kind: 'settings', at: 'about' }));
+        await page.getByRole('button', { name: 'Show again' }).click();
+        for (const step of ['projects', 'agents', 'voice']) {
+          if (screen === 'welcome-' + step) break;
+          await page.locator('.wc-skip').click();
+        }
+      } else {
+        const sheet = screen.startsWith('settings-')
+          ? { kind: 'settings', at: screen.substring(9) }
+          : {
+              ...ids,
+              kind: screen === 'create-folder' ? 'open-workspace' : screen,
+              id: screen === 'session' ? ids.session : ids.id,
+              runs: { state: 'known', what: state === 'empty' ? [] : ['Shell'], session: state !== 'empty' },
+              busy: [],
+              keep: false,
+            };
+        await page.evaluate((s) => __ws.open(s), sheet);
+        await page.locator('.sheet').waitFor();
+        if (screen === 'create-folder') await page.getByRole('button', { name: /create a folder/i }).click();
+      }
+    } else if (screen === 'editor' && state !== 'failing') {
+      await page.locator('[data-element="purpose"] .board-card').click();
+      await page.getByRole('button', { name: 'Change', exact: true }).click();
+    }
+    if (state === 'failing' && ['capture', 'notch-capture'].includes(screen)) {
+      const input = page.locator('#capture-input');
+      await input.fill('Update the rehearsal timer');
+      await input.press('Enter');
+      await page.locator('[role=alert]').first().waitFor();
+    }
+    if (screen.startsWith('settings-')) await page.getByRole('tabpanel').filter({ visible: true }).first().waitFor();
+    if (screen === 'home') await page.locator('.dashboard').waitFor();
+    if (screen === 'registry') await page.getByRole('heading', { name: 'Code registry' }).waitFor();
+    if (screen === 'preview') await page.locator('[data-preview="cue-preview"]').first().waitFor();
+    if (screen === 'pad') await page.locator('.scratch-pad').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    return page;
+  } catch (error) {
+    const errors = page.errors.join(' | ');
+    await page.context().close();
+    throw Error(screen + ' ' + state + ': ' + error.message + ' ' + errors);
+  }
+}
+
+async function matrix({ dist, out, selected = screens, variants = states, sizes = widths, inspect }) {
+  const server = await serve(dist),
+    browser = await chromium.launch();
+  try {
+    // Each batch uses separate contexts. Every screen has a fresh copy of the
+    // records, including the settings and the keyboard focus.
+    for (const state of variants) {
+      for (let i = 0; i < selected.length; i += 3) {
+        const results = await Promise.allSettled(
+          selected.slice(i, i + 3).map(async (screen) => {
+            const page = await visit(browser, server.url, screen, state);
+            try {
+              for (const width of sizes) {
+                await page.setViewportSize({ width, height: 760 });
+                if (screen.startsWith('notch'))
+                  await page.evaluate(
+                    (w) =>
+                      __fake.emit({
+                        do: 'geometry',
+                        width: 185,
+                        height: 32,
+                        cutout: true,
+                        compact: false,
+                        surfaceWidth: Math.min(w - 16, 432),
+                        surfaceOffset: 0,
+                        span: Math.min(w, 560),
+                        pixel: 2,
+                        corner: 10,
+                        available: 700,
+                        collapsed: false,
+                      }),
+                    width,
+                  );
+                await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+                // Rule 1. A failure reason can be longer than the normal value.
+                // Check its actual bounds at the narrowest width.
+                if (width === 360 && state === 'failing' && screen === 'welcome-voice') {
+                  assert(
+                    await page.locator('.wc-d [data-sign=failed]').evaluate((e) => {
+                      const b = e.getBoundingClientRect();
+                      return b.left >= 0 && b.right <= innerWidth;
+                    }),
+                    'Voice failure must fit its page',
+                  );
+                }
+                if (width === 360 && state === 'failing' && screen === 'notch-capture') {
+                  assert(
+                    await page.locator('.cap-agent').evaluate((e) => {
+                      const edge = e.getBoundingClientRect().right;
+                      return [...e.children].every((child) => child.getBoundingClientRect().right <= edge + 1);
+                    }),
+                    'The agent mark must fit before the Draw key',
+                  );
+                  const status = page.locator('.cap-agent .fix');
+                  if (await status.isVisible())
+                    assert(
+                      await status.evaluate(
+                        (e) => e.getBoundingClientRect().right <= e.parentElement.getBoundingClientRect().right,
+                      ),
+                      'Signed-out status must fit its agent key',
+                    );
+                }
+                if (inspect) await inspect(page, { screen, state, width });
+                if (out) {
+                  const dir = path.join(out, screen);
+                  fs.mkdirSync(dir, { recursive: true });
+                  await page.screenshot({
+                    path: path.join(dir, state + '-' + width + '.png'),
+                    animations: 'disabled',
+                    caret: 'hide',
+                  });
+                }
+              }
+              assert.deepEqual(page.errors, [], screen + ' ' + state);
+            } finally {
+              await page.context().close();
+            }
+          }),
+        );
+        const failed = results.filter((r) => r.status === 'rejected');
+        if (failed.length) throw Error(failed.map((r) => r.reason.stack).join('\n'));
+      }
+      console.log(state + ' — ' + selected.length + ' screens at ' + sizes.join(', '));
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+}
+module.exports = { matrix, visit };
+if (require.main === module) {
+  const before = process.argv.includes('--compare');
+  matrix({
+    dist: process.env.TASKTAP_SURFACE_DIST || path.join(root, 'ui/dist'),
+    out: process.env.TASKTAP_STATE_OUT || path.join(root, 'output/rebuild/states'),
+    selected: process.env.TASKTAP_SCREENS?.split(',') || (before ? comparison : screens),
+    variants: before ? ['many'] : states,
+    sizes: before ? [1280] : widths,
+  }).catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });
+}

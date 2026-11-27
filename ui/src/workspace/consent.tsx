@@ -1,3 +1,4 @@
+import { Failed, Loading } from '../signs/index.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import { type Local, local, model, watch } from '../speech/local.ts';
 import { call, fail, loadTerms, open, serves, pref, redraw, terms } from './model.ts';
@@ -24,7 +25,7 @@ export function SignIn() {
   const c=pref('chatgpt');
   return <>{c?.state==='signed_in' ? <><span class="v">{c.name??'Signed in'}</span><button type="button" class="btn" onClick={signOut}>Sign out</button></> :
     c?.state==='waiting' ? <button type="button" class="btn" onClick={signOut}>Cancel sign-in</button> :
-      <><button type="button" class="btn" onClick={signInWithChatGPT}>Sign in with ChatGPT</button>{c?.error && <span role="alert">{c.error}</span>}</>}</>;
+      <><button type="button" class="btn" onClick={signInWithChatGPT}>Sign in with ChatGPT</button>{c?.error && <Failed as="span">{c.error}</Failed>}</>}</>;
 }
 // ——— The own model ———
 
@@ -87,7 +88,7 @@ export function OwnFields({ then }: { then?: () => void }) {
       {models ? <MenuChip name="Model" value={own.model} options={models.map(m=>({value:m,label:m}))} choose={m=>{own.model=m;redraw();}} />
         : <input id="own-model" class="text" aria-label="Model" placeholder="Model name" spellcheck={false} autocomplete="off" maxLength={200} value={own.model} onInput={type('model')} onKeyDown={enter} />}
       <input id="own-key" class="text" aria-label="Key" type="password" autocomplete="off" spellcheck={false} maxLength={512} placeholder={keyed ? '••••••••' : 'Server key (optional)'} value={own.key} onInput={type('key')} onKeyDown={enter} />
-      {own.err && <p class="warn" role="alert">{own.err}</p>}
+      {own.err && <Failed class="warn">{own.err}</Failed>}
       <div class="rank-f">
         <button type="button" class="btn" onClick={() => setUp(then)}>Use</button>
         <button type="button" class="btn" onClick={() => ((own.open = false), redraw())}>Cancel</button>
@@ -129,7 +130,7 @@ function Key({ server, value, onInput }: { server: string; value?: string; onInp
           const field = e.currentTarget;
           void setKey(server, field.value.trim()).then(() => (field.value = ''), (x) => say(said(x)));
         }} />
-      {err && <p class="hint warn" role="alert">{err}</p>}
+      {err && <Failed class="hint warn">{err}</Failed>}
     </>
   );
 }
@@ -156,8 +157,7 @@ function OnThisMac({ l, used }: { l: Local | null; used: boolean }) {
       {l.model === 'fetching' && (
         <>
           <span class="v" role="status">Downloading {Math.floor((100 * l.have) / l.of)} % of {mb(l.of)}</span>
-          <button type="button" class="btn" onClick={() => act('stop')}>Stop</button>
-          <progress class="got" max={l.of} value={l.have} aria-label="Download" />
+          <Loading local label="Speech model download" transfer={{ have: l.have, total: l.of, stop: () => act('stop') }} />
         </>
       )}
       {l.model === 'none' && (
@@ -169,12 +169,12 @@ function OnThisMac({ l, used }: { l: Local | null; used: boolean }) {
       )}
       {l.model === 'failed' && (
         <>
-          <span class="v warn" role="alert">{l.error}</span>
+          <Failed as="span" class="v warn">{l.error}</Failed>
           <button type="button" class="btn" onClick={() => act('install')}>Try again</button>
           {l.have > 0 && <button type="button" class="btn" onClick={() => act('remove')}>Remove</button>}
         </>
       )}
-      {err && <p class="hint warn" role="alert">{err}</p>}
+      {err && <Failed class="hint warn">{err}</Failed>}
     </>
   );
 }
@@ -270,7 +270,7 @@ export function SpeechSheet() {
         </Row>
         <Row name="Model"><input class="text wide" aria-label="Model" spellcheck={false} autocomplete="off" maxLength={100} value={model} onInput={(e) => (setModel(e.currentTarget.value), say(''))} onKeyDown={enter} /></Row>
         <Row name="Key"><Key server={at} value={key} onInput={typeKey} /></Row>
-        {err && <p class="warn" role="alert">{err}</p>}
+        {err && <Failed class="warn">{err}</Failed>}
         <h3>What it is sent</h3>
         <ul class="sends">{(t?.sent ?? []).map((s) => <li>{s}</li>)}</ul>
         {t && <p>Sent to <code>{at || 'the address above'}{t.path}</code>. One recording is at most {t.seconds % 60 ? `${t.seconds} seconds` : `${t.seconds / 60} minutes`}.</p>}

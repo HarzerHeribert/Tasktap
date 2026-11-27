@@ -1,3 +1,5 @@
+import { Failed } from '../signs/index.tsx';
+import { motionAllowed, timing } from '../motion/timing.ts';
 // A result as a card (design: the owner's "make this part look way better", 2026-11-22), and the same content as a peek
 // at a row. The card is what a result the person has not opened yet is on Home; the peek is what a row shows, in a
 // popover beside it, while the keyboard is on the row or the pointer has rested on it. Both say the task in the
@@ -66,12 +68,13 @@ function says(t: Thought, kind: 'run' | 'res') {
 export function Body({ t, kind, summary }: { summary?: string; t: Thought; kind: 'run' | 'res' }) {
   const s = records.sessions.get(t.session_id ?? ''), agent = s?.agent ?? t.agent;
   const a = summary ? { text: summary, md: false, fail: false } : says(t, kind), w = t.workdir;
+  const detail = <Clamp key={a.text} text={a.text} md={a.md} n={5} />;
   return (
     <div class="cd">
       <p class="cd-t"><Clamp key={t.text} text={t.text.trim()} n={3} /></p>
-      {a.text && <div class={`cd-a${a.fail ? ' fail' : ''}`}><Clamp key={a.text} text={a.text} md={a.md} n={5} /></div>}
+      {a.text && (a.fail ? <Failed as="div" class="cd-a fail" hasMark>{detail}</Failed> : <div class="cd-a">{detail}</div>)}
       <p class="cd-f">
-        {agent && <span class="cd-g" role="img" aria-label={agentName(agent)}><Glyph agent={agent} size={14} /></span>}
+        {agent && <span class="cd-g" role="img" aria-label={agentName(agent)}><Glyph agent={agent} size={14} tone={a.fail ? 'fail' : undefined} /></span>}
         <span class="cd-p">{projectName(t.project_id)}</span>
         <time>{kind === 'run' ? elapsed(t.created) : when(t.updated)}</time>
         {pending(t) ? <Status t={t} /> : w && w.files + w.insertions + w.deletions > 0 && <Diffstat w={w} />}
@@ -131,22 +134,14 @@ export function Peek() {
   );
 }
 
-const seconds = (t: string) => (t.trim().endsWith('ms') ? parseFloat(t) / 1000 : parseFloat(t));
-
-/** A card that becomes a row, and a row that becomes a card, changes its height over the time of a sheet, so that what
- *  is under it does not jump. Nothing moves where there is no change, or where the person asks for no motion. */
+/** “Signs”: keep the new card at its final size while its contents appear. */
 export function useSettle(ref: RefObject<HTMLElement | null>, card: boolean) {
-  const was = useRef<{ card: boolean; h: number; m: number } | null>(null);
+  const previous = useRef(card);
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const h = el.offsetHeight, m = parseFloat(getComputedStyle(el).marginTop), before = was.current;
-    was.current = { card, h, m };
-    if (!before || before.card === card || before.h === h || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const style = getComputedStyle(document.documentElement);
-    el.style.overflow = 'hidden';
-    el.animate([{ height: `${before.h}px`, marginBlock: `${before.m}px`, opacity: 0.5 }, { height: `${h}px`, marginBlock: `${m}px`, opacity: 1 }],
-      { duration: seconds(style.getPropertyValue('--t-sheet')) * 1000 || 220, easing: style.getPropertyValue('--ease').trim() || 'ease' })
-      .finished.then(() => (el.style.overflow = ''), () => (el.style.overflow = ''));
-  });
+    const changed = card !== previous.current;
+    previous.current = card;
+    if (!changed || !motionAllowed()) return;
+    const fade = ref.current?.animate([{ opacity: .5 }, { opacity: 1 }], timing('--t-pane-in'));
+    return () => fade?.cancel();
+  }, [card]);
 }

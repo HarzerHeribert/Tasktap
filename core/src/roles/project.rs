@@ -441,7 +441,21 @@ fn execute(command: Command) -> Result<(), Fail> {
             };
             println!("Proposed {at} ({}).", id.uuid());
         }
-        Command::ReadAt(at) => println!("{}", plan.pins_text(&at).map_err(failure)?),
+        Command::Read | Command::ReadAt(_) => {
+            let runs = match &mut client {
+                Some(c) => rpc::<call::PackageActivity>(c, &None)?.runs,
+                None => Vec::new(),
+            };
+            let facts = plan::stages::facts(&plan.items(), &runs);
+            if let Command::ReadAt(at) = command {
+                let key = plan.board_place(&at).map_err(failure)?.key.clone();
+                let pins = plan.pins_text(&at).map_err(failure)?;
+                print!("{}", plan::stages::words(&facts, Some(&key)));
+                println!("{pins}");
+            } else {
+                print!("{}\n{}", plan.markdown(), plan::stages::words(&facts, None));
+            }
+        }
         Command::Join {
             from,
             to,
@@ -476,7 +490,6 @@ fn execute(command: Command) -> Result<(), Fail> {
             };
             println!("{key}");
         }
-        Command::Read => print!("{}", plan.markdown()),
         Command::Show { file, at, says } => {
             let at = resolve(&at.unwrap_or_default())?.key.clone();
             let args = PlacePicture {

@@ -268,14 +268,12 @@ async function main() {
     await taskName('Draft from folder');
     await take.click();
     await page.locator('[data-part="part/tide-clock"]').dblclick();
-    assert.equal(await page.locator('.plan-views button').count(),0);
+    assert.equal(await page.locator('.part-section').count(),0);
     await shot('part-bare-after');
-    await click('Add');
-    await page.getByRole('menuitemradio',{name:'Add step'}).press('Enter');
+    await page.getByRole('button',{name:'Flow',exact:true}).press('Enter');
     await page.getByLabel('Name',{exact:true}).fill('Read the tide');
     await page.getByLabel('Sentence').fill('Read the next tide from the clock.');
     await click('Save');
-    await click('Flow');
     await page.locator('.step-card').waitFor();
     await shot('part-first-flow-after');
 
@@ -313,10 +311,9 @@ async function main() {
     await shot('registry-unmapped-after');
     await click('‹ Project');
     await part.dblclick();
-    for (const kind of ['step','state','look','decision','package']) {
-      assert.equal(await page.locator('.plan-views button').count(),0);
-      await click('Add');
-      await page.getByRole('menuitemradio',{name:'Add '+kind}).click();
+    for (const kind of ['Flow','States','Look','Decision','Package']) {
+      assert.equal(await page.locator('.part-section').count(),0);
+      await click(kind);
       await page.getByLabel('Name',{exact:true}).waitFor();
       await click('Cancel');
     }
@@ -331,8 +328,8 @@ async function main() {
     await field.fill('Decline this draft and let me write the parts.');
     await click('Set purpose and draft parts');
     await page.getByRole('alert').filter({ hasText: 'without proposing parts' }).waitFor();
-    await click('Add');
-    await page.getByRole('menuitemradio',{name:'Add part'}).waitFor();
+    await page.locator('[data-element=purpose] .board-card').click();
+    await page.getByRole('button',{name:'New part'}).waitFor();
     await page.keyboard.press('Escape');
     // The first drawing is itself a user entry. Opening the pad is read-only.
     const sketch = folder('Harbour sketch');

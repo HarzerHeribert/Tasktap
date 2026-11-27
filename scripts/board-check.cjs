@@ -224,7 +224,7 @@ async function main() {
       .locator('.board-card')
       .dblclick({ position: { x: 15, y: 13 } });
     await page.getByLabel('Pins', { exact: true }).waitFor();
-    await page.locator('.part-pins .face-art img').evaluate((img) => img.decode());
+    await page.locator('.part-pin .face-art img').evaluate((img) => img.decode());
     await shot('part-with-pins-after');
     await page.getByRole('button', { name: '‹ Project' }).click();
     await press('f');

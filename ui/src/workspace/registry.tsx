@@ -1,3 +1,4 @@
+import { Drawing } from '../drawings/index.tsx';
 import { Failed, Loading } from '../signs/index.tsx';
 // The registry watches local files. Opening Map code asks for suggestions once per project.
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -139,7 +140,7 @@ export function RegistryRows({registry, page, part, all = false, changes = false
   const owners = [...new Set(outside.map(owner))];
   const allUnmapped = loose && rows.length > 0 && rows.every(row => !owner(row));
   return <section class={'plan-group registry' + (busy ? ' changing' : '')} aria-label={heading} data-registry-part={part?.key}>
-    <header><h2>{heading}</h2>{rows.length > 0 && <span>{rows.length}</span>}
+    <header>{part && <Drawing name="connection"/>}<h2>{heading}</h2>{rows.length > 0 && <span>{rows.length}</span>}
       <button class="btn" aria-expanded={expanded} onClick={() => { open(!expanded); if (!expanded && loose) void registry.suggest(); }}>{expanded ? 'Hide code' : loose ? 'Map code' : 'Show code'}</button>
     </header>
     {owners.map(at => <div key={at} class="plan-actions">{!changes && <span class="plan-status">Changed outside Tasktap</span>}

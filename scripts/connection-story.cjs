@@ -119,12 +119,7 @@ async function story({ ask, until, click, shot = async () => {}, pace = 20 }) {
   );
   await sleep(pace * 10);
   await press('Escape');
-  await click('.board-add .surface-chip');
-  await evaluate(() =>
-    [...document.querySelectorAll('.board-add [role=menuitemradio]')]
-      .find((b) => b.textContent === 'Add drawing')
-      .click(),
-  );
+  await click('[data-tool=pen]');
   await until('!!document.querySelector(".inking")');
   await draw(await center(selector(note)), await center(timer));
   await until('document.querySelectorAll("[data-edge]").length===2');

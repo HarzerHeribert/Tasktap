@@ -268,15 +268,15 @@ async function record() {
     await panel.getByText('Agreed', { exact: true }).waitFor();
     await shot('agreed');
     await page.locator('[role=tab][data-id=project]').click();
-    await page.locator('[data-part="part/project-surface"]').click();
-    await button('Packages').click();
-    await button('Add package').click();
+    await page.locator('[data-part="part/project-surface"]').dblclick();
+    await button('Package').click();
     await page.getByLabel('Name', {exact:true}).fill('Project key');
     await page.getByLabel('Outcome', {exact:true}).fill('Use pwd to locate your assigned worktree. Write a complete project-key.svg there in one file operation, with a closing </svg>, a violet Purpose box and a green Parts box as agreed. Include the accessible description from the current plan. Return the file name under Built.');
     await page.getByLabel('Not handling').fill('Changes to the Workspace window.');
     await page.getByLabel('Cleared first').fill('The green box shows the parts.');
     await page.getByLabel('Pieces to reuse').fill('The agreed Project surface drawing.');
     await button('Save').click();
+    await page.locator('.part-package').filter({hasText:'Project key'}).click();
     await button('Mark ready').click();
     await button('Build agent').click();
     const agentName = agent === 'claude' ? 'Claude Code' : 'Codex';
@@ -340,8 +340,8 @@ async function record() {
     assert.ok(edited, 'The plan changed between worker actions');
     await page.locator('[role=tab][data-id=project]').click();
     if (await page.locator('[data-part="part/project-surface"]').isVisible())
-      await page.locator('[data-part="part/project-surface"]').click();
-    await button('Packages').click();
+      await page.locator('[data-part="part/project-surface"]').dblclick();
+    if (await page.locator('.part-package').count()) await page.locator('.part-package').filter({hasText:'Project key'}).click();
     await page.locator('.package-browser nav button').filter({hasText:'Project key'}).click();
     await report.waitFor();
     await report.locator('.package-picture img').waitFor();

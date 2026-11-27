@@ -175,7 +175,7 @@ async function main() {
     await picture('project', resting);
     await resting.context().close();
     await page.locator('[data-part="part/core"]').dblclick();
-    await button('Packages').click();
+    await page.locator('.part-package').first().click();
     await page.getByText(/Four workers can start the first wave/).first().waitFor();
     await button('‹ Project').click();
     await page.locator('[data-part="part/project-surface"]').dblclick();
@@ -201,7 +201,7 @@ async function main() {
     await proposal.waitFor({ state: 'detached' });
     await page.locator('[data-element="flow/project-surface/agree"]').getByText('Agreed', { exact: true }).waitFor();
     await page.locator('.face-caption').first().waitFor();
-    for (const tab of await page.locator('.plan-views button').all()) await tab.click();
+    await page.getByRole('heading', {name:'Flow', exact:true}).waitFor();
     await button('‹ Project').click();
     await page.locator('[data-element="purpose"] .board-card').click();
     await button('Change').click();

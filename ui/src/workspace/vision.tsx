@@ -40,6 +40,14 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
       say(e instanceof Error ? e.message : String(e));
     } finally { setBusy(false); }
   };
+  const reader = planFor(page.project_id);
+  // “Signs”. A group of lines arriving together shares one flash. Each
+  // changed line keeps its own mark when the person comes back to the card.
+  const firstInRevision = new Map<number, string>();
+  for (const [key] of fields) {
+    const arrival = reader.changing.get(key);
+    if (arrival && !firstInRevision.has(arrival.revision)) firstInRevision.set(arrival.revision, key);
+  }
   return <div class={'vision-lines' + (card ? ' card-lines' : '')} aria-label="Vision lines">
     {fields.map(([key, label]) => {
       const proposed = proposals.find(p => p.edit.kind === 'write' && p.edit.element.key === key);
@@ -47,10 +55,11 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
       const element = proposed?.edit.kind === 'write' ? proposed.edit.element : saved;
       const text = element?.text ?? '';
       const editing = edit?.element.key === key;
-      const arrival = planFor(page.project_id).changing.get(key);
+      const arrival = reader.changing.get(key);
+      const sign = arrival && firstInRevision.get(arrival.revision) !== key ? {...arrival, seen:true} : arrival;
       return <div class="vision-line" key={key} data-vision={key} data-proposal={proposed?.id}
-        data-pointed-entry={proposed && planFor(page.project_id).review === proposed.id || undefined}>
-        <span class="vision-label">{label}{arrival && <Arrived key={arrival.revision} arrival={arrival}/>}</span>
+        data-pointed-entry={proposed && reader.review === proposed.id || undefined}>
+        <span class="vision-label">{label}{sign && <Arrived key={sign.revision} arrival={sign}/>}</span>
         {editing ? <div class="vision-edit" onPointerDown={e => e.stopPropagation()} onKeyDown={e => {
           e.stopPropagation();
           if (e.isComposing) return;

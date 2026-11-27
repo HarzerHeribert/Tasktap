@@ -189,10 +189,9 @@ fn transcript(agent: &str, p: &Value) -> Vec<PlanUsage> {
     rows
 }
 
-fn claude_run_tokens(path: &Path) -> Option<u64> {
-    use std::io::BufRead;
+fn claude_run_tokens(transcript: impl std::io::BufRead) -> Option<u64> {
     let mut requests = std::collections::HashMap::new();
-    for line in std::io::BufReader::new(std::fs::File::open(path).ok()?).lines() {
+    for line in transcript.lines() {
         let line = line.ok()?;
         let Ok(event) = serde_json::from_str::<Value>(&line) else {
             continue;
@@ -228,12 +227,20 @@ pub(crate) fn from_hook(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
             // “Vision and Build”. Scan only the named transcript of an isolated
             // worker. Home keeps its bounded last-request reading for other runs.
             std::env::var_os("TASKTAP_DATA")
-                .filter(|data| {
-                    p["cwd"].as_str().is_some_and(|cwd| {
-                        Path::new(cwd).starts_with(Path::new(data).join(crate::isolate::FOLDER))
-                    })
+                .and_then(|data| {
+                    Path::new(&data)
+                        .join(crate::isolate::FOLDER)
+                        .canonicalize()
+                        .ok()
                 })
-                .and_then(|_| claude_run_tokens(Path::new(p["transcript_path"].as_str()?)))
+                .filter(|copies| {
+                    p["cwd"]
+                        .as_str()
+                        .and_then(|cwd| Path::new(cwd).canonicalize().ok())
+                        .is_some_and(|cwd| cwd.starts_with(copies))
+                })
+                .and_then(|_| std::fs::File::open(p["transcript_path"].as_str()?).ok())
+                .and_then(|file| claude_run_tokens(std::io::BufReader::new(file)))
                 .map(|n| ("session", n))
         }
         "pi" => p["sessionTokens"].as_u64().map(|n| ("session", n)),
@@ -313,6 +320,17 @@ fn readings(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn claude_counts_each_request_once_including_its_cache() {
+        let transcript = br#"{"type":"assistant","message":{"id":"a","usage":{"input_tokens":4,"output_tokens":1}}}
+{"type":"user"}
+{"type":"assistant","message":{"id":"a","usage":{"input_tokens":4,"output_tokens":3,"cache_read_input_tokens":8}}}
+{"type":"assistant","message":{"id":"b","usage":{"input_tokens":2,"output_tokens":5,"cache_creation_input_tokens":6}}}
+"#;
+        assert_eq!(claude_run_tokens(&transcript[..]), Some(28));
+        assert_eq!(claude_run_tokens(&b""[..]), None);
+    }
+
     #[test]
     fn cursor_reports_its_generation_without_an_account_limit() {
         let rows = from_hook(

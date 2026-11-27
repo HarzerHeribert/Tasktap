@@ -142,6 +142,22 @@ function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
   );
 }
 
+export function packageAgents() {
+  return [...records.agents.values()]
+    .filter((a) => a.supported)
+    .flatMap((a) => {
+      const local = localChoice(a.id);
+      return [
+        ...(a.installed && a.signed_in !== false
+          ? [{ value: a.id, agent: a.id, model: null as string | null, label: a.name }]
+          : []),
+        ...(local && a.installed
+          ? [{ value: a.id + '/local', agent: a.id, model: local.model, label: a.name + ' on ' + local.model }]
+          : []),
+      ];
+    });
+}
+
 export function Packages({
   page,
   elements,
@@ -167,19 +183,7 @@ export function Packages({
   const current = elements.find((e) => e.key === key) ?? elements[0];
   const job = (key: string) => data?.runs.find((r) => r.package === key);
   const run = current && job(current.key);
-  const choices = [...records.agents.values()]
-    .filter((a) => a.supported)
-    .flatMap((a) => {
-      const local = localChoice(a.id);
-      return [
-        ...(a.installed && a.signed_in !== false
-          ? [{ value: a.id, agent: a.id, model: null as string | null, label: a.name }]
-          : []),
-        ...(local && a.installed
-          ? [{ value: a.id + '/local', agent: a.id, model: local.model, label: a.name + ' on ' + local.model }]
-          : []),
-      ];
-    });
+  const choices = packageAgents();
   const choice = choices.find((o) => o.value === picked) ?? choices.find((o) => o.value === agent()?.id) ?? choices[0];
   const act = async (action: () => Promise<unknown>) => {
     wait(true);

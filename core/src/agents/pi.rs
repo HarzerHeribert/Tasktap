@@ -118,7 +118,7 @@ export default function (pi) {
   pi.on("agent_end", async (event, ctx) => {
     const last = event.messages.findLast((message) => message.role === "assistant") ?? {};
     const text = (last.content ?? []).filter((part) => part.type === "text").map((part) => part.text);
-    const requests = ctx.sessionManager.getBranch().filter(entry => entry.type === "message" && entry.message.role === "assistant");
+    const requests = (ctx.sessionManager?.getBranch?.() ?? []).filter(entry => entry.type === "message" && entry.message.role === "assistant");
     const sessionTokens = requests.length && requests.every(entry => Number.isSafeInteger(entry.message.usage?.totalTokens))
       ? requests.reduce((n, entry) => n + entry.message.usage.totalTokens, 0) : undefined;
     said = { sessionTokens, totalTokens: last.usage?.totalTokens, stop: last.stopReason, error: last.errorMessage, text: text.join("\n") };

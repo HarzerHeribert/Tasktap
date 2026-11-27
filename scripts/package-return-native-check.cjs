@@ -36,7 +36,8 @@ async function check() {
     await ask('(__ws.focusSession(' + JSON.stringify(session) + '),1)');
     await wait('(__ws.text(' + JSON.stringify(terminal) + ')||"").includes("fixture-agent")');
     const xml = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="3" height="3"/></svg>';
-    const steps = ['event:ready', 'event:turn_started', 'write:project-key.svg:' + xml,
+    const usage = {agent:'fixture',plan:'Last session',unit:'tokens',used:180418,limit:null,resets:null,run:{reading:'session',tokens:180418}};
+    const steps = ['event:ready', 'event:turn_started', 'usage:'+JSON.stringify(usage), 'write:project-key.svg:' + xml,
       'event:turn_finished:## Built\\nproject-key.svg', 'exit:0'];
     await ask('(__ws.engines.get(' + JSON.stringify(terminal) + ').term.input(' + JSON.stringify(steps.join('\r') + '\r') + ',true),1)');
     await wait(worker + '?.workdir?.changes==="pending"');
@@ -50,7 +51,9 @@ async function check() {
     await wait("!!document.querySelector('.stage-line button:nth-child(3)')");
     await ask("document.querySelector('.stage-line button:nth-child(3)').click()");
     await wait("!!document.querySelector('.stage-packages button')");
-    await ask("document.querySelector('.stage-packages button').click()");
+    await wait("document.querySelector('.stage-packages td[data-column=Used]')?.textContent.trim()==='180k'");
+    await wait("document.querySelector('.stage-packages td[data-column=Agent]')?.textContent.includes('Fixture')");
+    await ask("document.querySelector('.stage-packages tr .package-name').click()");
     await wait("!!document.querySelector('.package-browser nav button')");
     await ask("document.querySelector('.package-browser nav button').click()");
     const keep = "[...document.querySelectorAll('[aria-label=\"Package result\"] button')].find(b=>b.textContent.trim()==='Keep')";
@@ -58,7 +61,26 @@ async function check() {
     await ask('(' + keep + ').click()');
     await wait("document.querySelector('.package-browser nav')?.textContent.includes('Kept') === true");
     assert.equal(fs.readFileSync(kept, 'utf8'), xml);
-    console.log('The package review used its recorded worktree among siblings and Keep saved the same SVG into the project.');
+    await ask("document.querySelector('.path-up').click()");
+    await wait("document.querySelector('.path-up')?.textContent.includes('Board') === true");
+    await ask("document.querySelector('.path-up').click()");
+    const card = `document.querySelector('[data-element="purpose"] .board-card')`;
+    await wait('!!' + card);
+    await ask(card + '.click()');
+    await wait(`!!document.querySelector('[aria-label="Edit Done when"]')`);
+    await ask(`document.querySelector('[aria-label="Edit Done when"]').click()`);
+    await ask(`(() => {
+      const field = document.querySelector('.vision-edit textarea');
+      field.value = 'The kept key opens from the project.';
+      field.dispatchEvent(new Event('input', {bubbles:true}));
+      return true;
+    })()`);
+    await wait("document.querySelector('.vision-edit button')?.disabled === false");
+    await ask("document.querySelector('.vision-edit button').click()");
+    await wait(`document.querySelector('[aria-label="Edit Done when"]')?.textContent === 'The kept key opens from the project.'`);
+    const read = await core.rpc('plan.read', {project_id:project});
+    assert.equal(read.items.find(i => i.element.key === 'vision/done-when').agreement, 'agreed');
+    console.log('The board saved its vision line. Build showed the worker and 180k tokens, opened its result and kept its SVG.');
   } finally {
     await app.quit();
   }

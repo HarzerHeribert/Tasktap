@@ -1209,16 +1209,37 @@ fn an_agent_drafts_three_vision_lines_beside_an_existing_purpose() {
             &b.root,
             &["propose", "vision", slug, "--says", sentence],
         ));
-        let pending = b.read();
-        let index = pending
-            .proposals
-            .iter()
-            .position(|p| matches!(&p.edit,PlanEdit::Write{element,..} if element.text == sentence))
-            .unwrap();
-        b.take(index);
-        assert!(stdout(cli(&b.root, &["read"])).contains(sentence));
     }
+    stdout(cli(
+        &b.root,
+        &[
+            "propose",
+            "part",
+            "Navigation light",
+            "--says",
+            "Find the beacon.",
+        ],
+    ));
+    let pending = b.read();
+    ok::<call::PlanTakeDraft>(
+        &mut b.device,
+        &TakeDraft {
+            project_id: b.id,
+            if_rev: pending.rev,
+            vision_only: Some(true),
+        },
+    );
     let page = b.read();
+    assert!(page.proposals.iter().any(|p| matches!(&p.edit,
+        PlanEdit::Write { element, .. } if element.name == "Navigation light")));
+    let read = stdout(cli(&b.root, &["read"]));
+    for line in [
+        "The harbour crew.",
+        "The next tide is visible.",
+        "Weather forecasts.",
+    ] {
+        assert!(read.contains(line));
+    }
     let mut element = item(&page, "purpose").element.clone();
     element.text = "Track the next tide.".into();
     ok::<call::PlanChange>(

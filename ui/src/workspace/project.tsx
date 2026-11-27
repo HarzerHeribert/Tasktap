@@ -19,7 +19,7 @@ import { ProjectBoard } from './board.tsx';
 import { Look } from './look.tsx';
 import { Glyph } from '../ui.tsx';
 import { Ask } from '../question.tsx';
-import { PackageLines } from './packages.tsx';
+import { PackageLines, Packages } from './packages.tsx';
 import { Pictures } from './picture.tsx';
 import { parentOf } from './part-face.tsx';
 import { FolderEvidence, ProjectStart } from './project-start.tsx';
@@ -96,7 +96,9 @@ export function ProjectPage({ project }: { project: string }) {
   const up = () => {
     if (editor) return edit(null);
     const item = page?.items.find(i => i.element.key === reader.review)?.element;
-    to(item?.body.kind === 'package' ? item.body.part ?? undefined : undefined);
+    if (item?.body.kind !== 'package') return to();
+    const part = item.body.part;
+    to(page?.items.some(i => i.element.key === part) ? part : 'build');
   };
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -170,7 +172,7 @@ export function ProjectPage({ project }: { project: string }) {
     if (form.then) usePlanTool(form.then, key, rev);
   });
   const packageForm = editor?.original.body.kind === 'package' && (editor.power === 'Change' || editor.power === 'Try');
-  const inline = packageForm && !editor.fresh && !editor.proposal && editor.original.body.kind === 'package' && part?.key === editor.original.body.part;
+  const inline = packageForm && !editor.fresh && !editor.proposal && editor.original.body.kind === 'package' && (part?.key === editor.original.body.part || reader.review === editor.original.key);
   function editPackage(form: Editor) {
     const body = form.original.body;
     if (body.kind !== 'package') return null;
@@ -293,7 +295,7 @@ export function ProjectPage({ project }: { project: string }) {
   const takingVision = stage === 'vision' && !draft.length;
   const visibleDraft = takingVision ? visionDraft : draft;
   const firstDraft = !!visibleDraft.length && <section class="project-draft" aria-label="Project draft"><header><h2>Project draft</h2>{visibleDraft.every(p=>JSON.stringify(p.author)===JSON.stringify(visibleDraft[0]!.author)) &&
-          <span class="plan-by">{visibleDraft[0]!.author.kind === 'agent' ? <><Glyph agent={visibleDraft[0]!.author.agent} size={14}/>{agentName(visibleDraft[0]!.author.agent)}</> : 'Helper'}</span>}</header>
+          <span class="plan-by">{visibleDraft[0]!.author.kind === 'agent' ? <><Glyph agent={visibleDraft[0]!.author.agent} size={14}/>{agentName(visibleDraft[0]!.author.agent)}</> : visibleDraft[0]!.author.kind === 'person' ? 'You' : 'Helper'}</span>}</header>
         {!purpose && <FolderEvidence facts={reader.facts}/>}
         <VisionLines page={page} proposals={visibleDraft} onEditing={setEditingVision}/>
         {visibleDraft.filter(p => p.edit.kind === 'write' && p.edit.element.body.kind === 'part').map(p=>proposal(p,true))}
@@ -311,7 +313,7 @@ export function ProjectPage({ project }: { project: string }) {
     {stages.error && !(onBoard && list) && <Failed>{stages.error} <button class="btn" onClick={stages.reload}>Read stages again</button></Failed>}
     {(!packageForm || reader.error) && issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
     <div hidden={!!editor && !inline}>{stage === 'vision' ? <section aria-label="Vision">
-      {firstDraft || (purpose ? <VisionLines page={page}/> : <ProjectStart page={page}/>)}
+      {firstDraft || (page.items.length ? <VisionLines page={page}/> : <ProjectStart page={page}/>)}
     </section> : stage === 'build' ? <BuildTable key={project} page={page} open={to}/> : showLook ? <>
       <header class="part-heading"><button type="button" class="btn part-back" onClick={back}>‹ Project</button><h1>Look</h1></header>
       <Look project={project} page={page} looks={looks} expanded row={row}/>
@@ -325,7 +327,10 @@ export function ProjectPage({ project }: { project: string }) {
       <button class="btn" onClick={() => { reader.review = undefined; back(); redraw(); }}>‹ Project</button>
       {page.proposals.filter(p => p.id === reader.review).map(p=>proposal(p))}
       {get(reader.review) && row(get(reader.review)!)}
-    </> : part ? <Part key={reader.review || part.key} editingPackage={inline ? editor.original.key : undefined} stage={stages.facts?.parts[part.key]} initialPackage={pointed && pointed.body.kind === 'package' ? pointed.key : undefined} part={part} page={page} registry={registry} back={back} openPackage={to} row={row} proposal={proposal} useTool={usePlanTool} challenge={challenge === part.key} /> : <>
+    </> : part ? <Part key={reader.review || part.key} editingPackage={inline ? editor.original.key : undefined} stage={stages.facts?.parts[part.key]} initialPackage={pointed && pointed.body.kind === 'package' ? pointed.key : undefined} part={part} page={page} registry={registry} back={back} openPackage={to} row={row} proposal={proposal} useTool={usePlanTool} challenge={challenge === part.key} /> : pointed && pointed.body.kind === 'package' ? <>
+      <header class="part-heading"><button class="btn" onClick={() => to('build')}>‹ Build</button><h1>{pointed.name}</h1></header>
+      <Packages page={page} elements={[pointed]} initial={pointed.key} editing={inline ? editor.original.key : undefined} row={row}/>
+    </> : <>
       {!onBoard && !purpose && !draft.length && <ProjectStart page={page}/>}
       {firstDraft}
 

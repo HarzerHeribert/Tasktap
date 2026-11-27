@@ -169,6 +169,11 @@ async function visit(browser, url, screen, state) {
         await page.getByRole('button',{name:'Save',exact:true}).click();
         await page.getByText(/The package changed before/).waitFor();
       }
+    } else if (screen === 'vision' && state === 'failing') {
+      await page.getByRole('button',{name:'Edit Done when'}).click();
+      await page.getByRole('textbox',{name:'Done when'}).fill('The interval bell rings on the final cue.');
+      await page.getByRole('button',{name:'Save',exact:true}).click();
+      await page.getByRole('alert').filter({hasText:'The finish changed'}).waitFor();
     } else if (screen === 'editor' && state !== 'failing') {
       await page.locator('[data-element="purpose"] .board-card').click();
       await page.getByRole('button', { name: 'Change', exact: true }).click();

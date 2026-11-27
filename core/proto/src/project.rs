@@ -704,8 +704,7 @@ pub struct ReadHomeNeeds {
     pub cursor: Option<String>,
 }
 
-/// “Home”: a missing agent reports no usage. A missing limit is unknown.
-/// The unit and the reporting period belong to the agent's own plan.
+/// “Vision and Build”. An identified token reading from a single worker session.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct RunUsage {
@@ -714,6 +713,8 @@ pub struct RunUsage {
     pub tokens: u64,
 }
 
+/// “Home”: a missing agent reports no usage. A missing limit is unknown.
+/// The unit and the reporting period belong to the agent's own plan.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PlanUsage {

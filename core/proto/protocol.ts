@@ -1646,6 +1646,10 @@ export type PlanPicture = { view?: DrawingView, file: string, sentence: string, 
 
 export type PlanProposal = { id: ProposalId, author: ProposalAuthor, edit: PlanEdit, };
 
+/**
+ * “Home”: a missing agent reports no usage. A missing limit is unknown.
+ * The unit and the reporting period belong to the agent's own plan.
+ */
 export type PlanUsage = { run?: RunUsage, agent: string, plan: string, unit: string, used: number, limit: number | null, resets: Time | null, };
 
 export type PostMessage = { package: string, kind: MessageKind, text: string, };
@@ -2082,8 +2086,7 @@ export type Rows<R, I> = { put?: Array<R>, del?: Array<I>, };
 export type RunState = "idle" | "running" | "ended" | "unknown";
 
 /**
- * “Home”: a missing agent reports no usage. A missing limit is unknown.
- * The unit and the reporting period belong to the agent's own plan.
+ * “Vision and Build”. An identified token reading from a single worker session.
  */
 export type RunUsage = { reading: string, tokens: number, };
 

@@ -221,7 +221,7 @@ async function main() {
     const field = page.getByLabel('What is this project for?');
     await field.waitFor();
     assert.deepEqual(snapshot(empty), untouched);
-    assert.ok(await page.getByRole('button',{name:'Set purpose and draft parts'}).isVisible());
+    assert.ok(await page.getByRole('button',{name:'Draft vision and parts'}).isVisible());
     await shot('start-empty-after');
     await page.evaluate(() => __ws.show('home'));
     await page.locator('.home-project').filter({ hasText: 'Tea card' }).waitFor();
@@ -231,7 +231,7 @@ async function main() {
     await page.locator('.home-project').click();
     await field.fill('Show the next tide for my favourite harbours.');
     await require('./surface-inventory.cjs')(page,'start-empty-typed');
-    await click('Set purpose and draft parts');
+    await click('Draft vision and parts');
     const proposals = page.locator('.project-draft .plan-proposal');
     await proposals.nth(1).waitFor();
     assert.equal(calls.length, 0);
@@ -303,6 +303,33 @@ async function main() {
     await take.press('Enter');
     await page.locator('[data-element="purpose"]').waitFor();
     assert.ok(fs.existsSync(path.join(helper, '.tasktap/project/purpose.md')));
+    const boardVision = page.locator('[data-element="purpose"]');
+    await boardVision.locator('.board-card').click();
+    const changedVision = [
+      ['Purpose','Read harbour tides before sailing.'],
+      ['For whom','Harbour pilots.'],
+      ['Done when','The pilot can read the next tide on deck.'],
+      ['Left out','Weather routing.'],
+    ];
+    for (const [label, value] of changedVision) {
+      await boardVision.getByRole('button',{name:'Edit '+label}).click();
+      const input = boardVision.getByRole('textbox',{name:label});
+      await input.fill(value);
+      await input.press('Enter');
+      await boardVision.getByRole('button',{name:'Edit '+label}).filter({hasText:value}).waitFor();
+    }
+    assert.match(fs.readFileSync(path.join(helper,'.tasktap/project/vision.md'),'utf8'),/Harbour pilots/);
+    const read = execFileSync(core.exe,['project','read'],{cwd:helper,encoding:'utf8',
+      env:{HOME:path.join(temp,'home'),PATH:process.env.PATH}});
+    for (const line of [...changedVision.map(([,value])=>value),'4 of 4 lines taken'])
+      assert(read.includes(line),line);
+    await page.locator('.stage-line').getByRole('button',{name:/Vision/}).click();
+    await page.getByRole('button',{name:'Edit For whom'}).filter({hasText:'Harbour pilots.'}).waitFor();
+    await page.getByRole('button',{name:'Edit Left out'}).click();
+    await page.getByRole('textbox',{name:'Left out'}).fill('Never saved.');
+    await page.getByRole('textbox',{name:'Left out'}).press('Escape');
+    await page.getByText('Weather routing.',{exact:true}).waitFor();
+    await page.locator('.stage-line').getByRole('button',{name:/Plan/}).click();
     const part = page.locator('[data-part="part/tide-clock"]');
     await part.waitFor();
     await shot('board-code-taken-after');
@@ -331,7 +358,7 @@ async function main() {
     await field.waitFor();
     assert.equal(fs.existsSync(path.join(failed, '.tasktap')), false);
     await field.fill('Decline this draft and let me write the parts.');
-    await click('Set purpose and draft parts');
+    await click('Draft vision and parts');
     await page.getByRole('alert').filter({ hasText: 'without proposing parts' }).waitFor();
     await page.locator('[data-element=purpose] .board-card').click();
     await page.getByRole('button',{name:'New part'}).waitFor();

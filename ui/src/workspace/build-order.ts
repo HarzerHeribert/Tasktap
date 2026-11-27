@@ -14,12 +14,16 @@ export function buildOrder(page: PlanPage) {
     list.push(element.key);
     onPart.set(element.body.part, list);
   }
+  const attached = new Map(page.board?.filter(item => item.part).map(item => [item.key, item.part!]));
   for (const item of page.board ?? []) {
     const edge = item.pin?.body;
     if (edge?.kind !== 'line' || edge.relation !== 'leads-to') continue;
-    const list = upstream.get(edge.to) ?? [];
-    list.push(edge.from);
-    upstream.set(edge.to, list);
+    // A connection to a pin on a part belongs to that part, as in project read.
+    const from = attached.get(edge.from) ?? edge.from;
+    const to = attached.get(edge.to) ?? edge.to;
+    const list = upstream.get(to) ?? [];
+    list.push(from);
+    upstream.set(to, list);
   }
 
   const compare = (a: string, b: string) =>
@@ -39,7 +43,8 @@ export function buildOrder(page: PlanPage) {
     }
     for (const key of keys) {
       const body = packages.get(key)!.body;
-      const all = new Set([...previous, ...body.kind === 'package' ? body.package.depends_on : []]);
+      const dependencies = body.kind === 'package' ? body.package.depends_on : [];
+      const all = new Set([...previous, ...dependencies]);
       all.delete(key);
       preceding.set(key, [...all].sort(compare));
     }

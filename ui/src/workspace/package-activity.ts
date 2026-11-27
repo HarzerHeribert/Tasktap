@@ -36,7 +36,7 @@ export function usePackageActivity(project: string) {
           }
         },
         (e) => {
-          if (active) setError(String(e));
+          if (active) setError(e instanceof Error ? e.message : String(e));
         },
       );
     return () => {

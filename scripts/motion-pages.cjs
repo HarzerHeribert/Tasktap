@@ -853,7 +853,25 @@ function workspaceReady(page, timeout = 15000) {
   return page.waitForFunction(() => window.__ws?.ui.ready, null, { timeout });
 }
 
-module.exports = { serve, open, workspaceReady, fixtures, GPU, TEXT, scaled, scene: (...a) => require('./instrument-fixtures.cjs').scene(...a) };
+// Settings rows arrive from the core and the host. Wait until their text has
+// settled before a check operates a control or records a picture.
+function settingsRowsReady(page, timeout = 15000) {
+  return page.evaluate(limit => new Promise((resolve, reject) => {
+    const end = performance.now() + limit;
+    let previous = '', since = performance.now();
+    function check() {
+      const text = [...document.querySelectorAll('.set-pane .set, .set-pane .line')].map(row => row.textContent).join('|');
+      const now = performance.now();
+      if (text !== previous) { previous = text; since = now; }
+      if (text && now - since >= 300) resolve();
+      else if (now >= end) reject(new Error('Settings never finished drawing its rows'));
+      else setTimeout(check, 20);
+    }
+    check();
+  }), timeout);
+}
+
+module.exports = { serve, open, workspaceReady, settingsRowsReady, fixtures, GPU, TEXT, scaled, scene: (...a) => require('./instrument-fixtures.cjs').scene(...a) };
 if (require.main === module) {
   if (!process.argv[2]) { console.error('usage: node scripts/motion-pages.cjs <outdir>'); process.exit(2); }
   main(path.resolve(process.argv[2])).catch((e) => { console.error(e); process.exit(1); });

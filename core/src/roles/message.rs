@@ -15,6 +15,21 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
         println!("{help}");
         return ExitCode::SUCCESS;
     }
+    if role == "message"
+        && let [command, flag] = args.as_slice()
+        && flag == "--help"
+        && matches!(
+            command.to_str(),
+            Some("read" | "handoff" | "heads-up" | "claim")
+        )
+    {
+        if command == "read" {
+            println!("tasktap message read <package-key>");
+        } else {
+            println!("tasktap message {} <package-key> <text>", command.display());
+        }
+        return ExitCode::SUCCESS;
+    }
     exit((|| {
         let args = words(args)?;
         let args: Vec<_> = args.iter().map(String::as_str).collect();

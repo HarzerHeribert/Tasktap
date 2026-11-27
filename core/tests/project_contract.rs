@@ -23,6 +23,17 @@ fn command_help_works_without_a_project_or_session() {
         ("serve", vec!["--data"]),
         ("move-data", vec!["--from", "--data"]),
         ("package report", vec!["standard input", "matches_picture"]),
+        (
+            "project show",
+            vec!["tasktap project show <file>", "--says"],
+        ),
+        ("project propose step", vec!["[--after <step>]"]),
+        (
+            "project challenge",
+            vec!["challenge finish", "challenge finding"],
+        ),
+        ("message read", vec!["message read <package-key>"]),
+        ("message heads-up", vec!["<package-key> <text>"]),
     ] {
         let output = Command::new(EXE)
             .args(command.split_whitespace())

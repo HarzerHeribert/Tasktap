@@ -368,7 +368,10 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
             crate::forget_page(&handle, label);
             crate::presence::closed(&handle, label);
             #[cfg(target_os = "macos")]
-            focused(&handle, label, false);
+            {
+                crate::native::unwatch_seen(label);
+                focused(&handle, label, false);
+            }
             if let Some(project) = label.strip_prefix(PREFIX).filter(|_| !QUITTING.load(Ordering::Relaxed)) {
                 put_back(&handle, project);
             }
@@ -380,7 +383,8 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     if let Ok(ptr) = window.ns_window() {
         let (handle, label) = (app.clone(), label.clone());
-        crate::native::watch_seen(ptr as usize, move |seen| crate::presence::seen(&handle, &label, seen));
+        let named = label.clone();
+        crate::native::watch_seen(&label, ptr as usize, move |seen| crate::presence::seen(&handle, &named, seen));
     }
     // Shown once the page has drawn, or after 3 s if it never says so.
     let handle = app.clone();

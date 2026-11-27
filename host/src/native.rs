@@ -224,11 +224,47 @@ fn observe(
     }
 }
 
+// A window owns one registration on the main thread. Releasing its token
+// alone would leave the notification centre holding the block.
+struct SeenObserver(Retained<objc2::runtime::ProtocolObject<dyn objc2::runtime::NSObjectProtocol>>);
+
+impl Drop for SeenObserver {
+    fn drop(&mut self) {
+        // SAFETY: this centre supplied the token and still owns the registration.
+        unsafe { objc2_foundation::NSNotificationCenter::defaultCenter().removeObserver(self.0.as_ref()) }
+    }
+}
+
+thread_local! {
+    static SEEN: std::cell::RefCell<std::collections::HashMap<String, SeenObserver>> = Default::default();
+}
+
+pub fn unwatch_seen(label: &str) {
+    SEEN.with_borrow_mut(|seen| seen.remove(label));
+}
+
+#[test]
+fn closing_the_window_unregisters_its_visibility_callback() {
+    use objc2_foundation::{NSNotification, NSNotificationCenter, NSString};
+    let center = NSNotificationCenter::defaultCenter();
+    let name = NSString::from_str("TasktapVisibilityFixture");
+    let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = count.clone();
+    let block = RcBlock::new(move |_: NonNull<NSNotification>| {
+        seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    });
+    let token = unsafe { center.addObserverForName_object_queue_usingBlock(Some(&name), None, None, &block) };
+    SEEN.with_borrow_mut(|seen| seen.insert("fixture".into(), SeenObserver(token)));
+    unsafe { center.postNotificationName_object(&name, None) };
+    unwatch_seen("fixture");
+    unsafe { center.postNotificationName_object(&name, None) };
+    assert_eq!(count.load(std::sync::atomic::Ordering::Relaxed), 1);
+}
+
 /// Calls `changed` with whether the window `ptr` can be seen at all, whenever AppKit says that changed: none of it is
 /// on screen while it is minimised, hidden with the app, on another Space, or wholly covered. The app can stay the
-/// active one, and the window the key one, through a switch to an empty Space. The observer lives as long as the app,
-/// and hears only that window.
-pub fn watch_seen(ptr: usize, changed: impl Fn(bool) + 'static) {
+/// active one, and the window the key one, through a switch to an empty Space. The observer lives as long as the window.
+pub fn watch_seen(label: &str, ptr: usize, changed: impl Fn(bool) + 'static) {
     let block = RcBlock::new(move |notice: NonNull<objc2_foundation::NSNotification>| {
         // SAFETY: AppKit hands the notice on the main queue; its object is the window it is about, alive while it says so.
         let window = unsafe { notice.as_ref() }.object().and_then(|o| o.downcast::<NSWindow>().ok());
@@ -239,9 +275,9 @@ pub fn watch_seen(ptr: usize, changed: impl Fn(bool) + 'static) {
     let queue = objc2_foundation::NSOperationQueue::mainQueue();
     let object: &objc2::runtime::AnyObject = unsafe { &*(ptr as *const NSWindow) }.as_ref();
     // SAFETY: the block takes the notification as AppKit hands it, on the main queue.
-    std::mem::forget(unsafe {
-        center.addObserverForName_object_queue_usingBlock(Some(&name), Some(object), Some(&queue), &block)
-    });
+    let token =
+        unsafe { center.addObserverForName_object_queue_usingBlock(Some(&name), Some(object), Some(&queue), &block) };
+    SEEN.with_borrow_mut(|seen| seen.insert(label.to_owned(), SeenObserver(token)));
 }
 
 /// Calls `changed` when this app becomes the active one (true) or stops being it (false), as the system says it: a

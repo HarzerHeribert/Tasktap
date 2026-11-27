@@ -125,18 +125,14 @@ async function main() {
     await notch.evaluate(() => {
       window.__fake.emit({do:'geometry', width:185, height:32, cutout:true, compact:false, surfaceWidth:432,
         surfaceOffset:0, span:560, pixel:1, corner:10, offset:0, available:700, collapsed:false});
-      window.__fake.emit({do:'answer'});
     });
-    await notch.getByRole('button', {name:'Needs you (' + expected + ')'}).click();
-    const rows = notch.locator('.notch-needs');
-    await rows.getByText(picture, {exact:true}).waitFor();
-    for (const q of qs) assert.ok((await rows.innerText()).includes(q.prompt));
-    assert.ok((await rows.innerText()).includes(question.name));
-    assert.equal(await rows.locator('button').count() + await notch.locator('[data-result]').count(), expected);
+    const count = notch.getByRole('button', {name:'Open next item, ' + expected + ' waiting'});
+    await count.waitFor();
     await shot(notch, 'notch-needs');
-    await notch.waitForFunction(() => window.__fake.calls.includes('thought.read') || !!document.querySelector('[data-result] .status'));
-    await rows.getByText(picture, {exact:true}).click();
-    await notch.waitForFunction(at => window.__fake.shown?.at === at, 'review:' + first.id + '/' + proposal.id);
+    await count.click();
+    await notch.waitForFunction(() => __fake.shown?.at.startsWith('question:'));
+    const shown = await notch.evaluate(() => __fake.shown.at);
+    assert.ok(qs.some(q => 'question:' + q.id === shown));
     assert.deepEqual(notch.errors, []);
     console.log(engine + ' passed Home and notch needs, plan review links, usage, saved thoughts and the last project.');
   } finally {

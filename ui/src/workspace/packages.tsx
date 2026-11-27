@@ -131,11 +131,13 @@ export function Packages({
   elements,
   row,
   initial,
+  openPackage,
 }: {
   page: PlanPage;
   elements: PlanElement[];
   row: (e: PlanElement) => ComponentChildren;
   initial?: string;
+  openPackage?: (key: string) => void;
 }) {
   const [expanded, expand] = useState('');
   const [key, select] = useState(initial ?? '');
@@ -244,6 +246,7 @@ export function Packages({
             onClick={() => {
               expand(expanded === e.key ? '' : e.key);
               select(e.key);
+              if (initial !== e.key) openPackage?.(e.key);
               say('');
             }}
           >

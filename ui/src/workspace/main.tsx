@@ -34,7 +34,7 @@ import { Deck, startAgent } from './deck.tsx';
 import { follow, refresh, reload, stop, swap } from './preview.tsx';
 import { Earlier, Home, homeCounts, homeKeys } from './home.tsx';
 import { Welcome, firstStart, welcome } from './welcome.tsx';
-import { effects, power, wakeLook } from './light.tsx';
+import { effects, power } from './light.tsx';
 import { setVoice, stats } from '../motion/engine.ts';
 import { debug } from '../motion/motion.tsx';
 import * as L from './layout.ts';
@@ -50,7 +50,6 @@ import { askUpdate, heard as updateSaid, waiting } from './update.tsx';
 import { Sheets } from './sheets.tsx';
 import { Sidebar } from './sidebar.tsx';
 import { engines, flushFits, setLook } from './terminal.ts';
-import { wake } from './wake.ts';
 
 /** Below this width the sidebar hides, and its toggle and the window's buttons move into the title bar. */
 const NARROW = 800;
@@ -139,17 +138,13 @@ function slid() {
   setTimeout(flushFits);
 }
 
-/** A region answers when it takes focus: the sidebar's glyphs step forward; on Home the light lifts and its chrome
- *  stirs; among terminals a glint runs along the focused tab's lit edge (window.css data-greet; light.tsx). Once per
- *  entry, by the pointer or the keyboard, and once for the region that has focus when the window comes back into
- *  use: never for typing, scrolling or a click inside the region it is in, never restarted while it runs, at most
- *  once a second for a region, and not at all below Full on the effects control. */
+/** “Frames”. Focus returning to the main page stirs its light once. The sidebar stays still. */
 type Region = 'side' | 'main';
 const greeted: Record<Region, number> = { side: 0, main: 0 };
 let region: Region | '' = '';
 function greet(r: Region) {
   const now = performance.now();
-  if (ui.greet || now - greeted[r] < 1200 || effects() !== 'full') return;
+  if (r === 'side' || ui.greet || now - greeted[r] < 1200 || effects() !== 'full') return;
   greeted[r] = now;
   ui.greet = r;
   redraw();
@@ -346,14 +341,6 @@ function App() {
   useLayoutEffect(() => void (ui.only && ui.ready && !project && !leaving && ((leaving = true), call('host.window', { do: 'close' }).catch(() => {}))));
   // The terminals follow their preferences at once and as they change, from this window or another.
   useLayoutEffect(loadLook, [pref('terminal_font'), pref('terminal_size'), pref('terminal_line_height'), pref('terminal_bold_bright'), pref('terminal_contrast')]);
-  // As it slides the sidebar's edge sheds its wake along its foot, where no row is. Opening, the wake lies on the
-  // sidebar's own foot; closing, it lies where the sidebar was, which is the main panel's by then: behind Home's
-  // rows, in its light, and not at all over a terminal, which is text from edge to edge.
-  useLayoutEffect(() => {
-    const side = document.querySelector<HTMLElement>('.side'), foot = side?.querySelector('.spark')?.getBoundingClientRect();
-    const room = ui.slide === 'out' ? document.querySelector('.room') : null;
-    if (ui.slide && side && foot && (ui.slide === 'in' || room)) wake(side, wakeLook(), [foot.top + 28, foot.bottom], room ?? undefined);
-  }, [ui.slide]);
   const side = ui.sidebar && !ui.narrow;
   return (
     <div class={`win${side ? '' : ' solo'}${ui.sheet ? ' dimmed' : ''}${ui.narrow && ui.peek ? ' peek' : ''}`} data-slide={ui.slide || undefined} data-greet={ui.greet || undefined}
@@ -399,7 +386,7 @@ function captureKey() {
 function toQuestion(id: string) {
   const q = records.questions.get(id);
   if (ui.sheet) dismiss();
-  if (q?.session_id && focusSession(q.session_id)) {
+  if (q?.session_id && focusSession(q.session_id, 'question:' + id)) {
     if (q.reply_via !== 'terminal') {
       const answers = `[data-question="${id}"]`;
       page.focus = answers;

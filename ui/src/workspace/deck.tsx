@@ -19,6 +19,7 @@ import {
   LOOSE, agentName, attach, call, closeTab, copy, cue, details, fail, focusTerminal, keepInBackground, label, layout, newTerminal, popOut, open, paste, questionOf,
   endedSays, readSoon, records, redraw, resultOf, runs, sessionOf, setLayout, show, store, textSize, textSizeBy, thoughtOf, ui, unheard,
 } from './model.ts';
+import { TerminalFind } from './terminal-find.tsx';
 import { planFor } from './plan-reader.ts';
 import { ResultPane } from './sheets.tsx';
 import { Draw } from './draw.tsx';
@@ -148,7 +149,8 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
   };
   // A result shown in the selected pane of the window in use is read.
   const th = thoughtOf(s);
-  useEffect(() => void (focused && readSoon(th)), [focused, th?.id, th?.read, th?.status, ui.active]);
+  const viewed = id?.startsWith('result:') ? records.thoughts.get(id.slice(7)) : th;
+  useEffect(() => void (focused && readSoon(viewed)), [focused, viewed?.id, viewed?.read, viewed?.status, ui.active]);
   const style = rect ? { left: rect.x + 'px', top: rect.y + 'px', width: rect.w + 'px', height: rect.h + 'px' } : undefined;
   const q = questionOf(s);
   const full = id ? ui.full.get(id) : undefined, refused = id ? ui.refused.get(id) : undefined;
@@ -167,6 +169,7 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
       </div>
       <Pointer session={s}/>
       <div class="surface" ref={surface} role="tabpanel" hidden={!!shows || id === L.PROJECT || id === L.DRAW || id?.startsWith('result:')} />
+      {id && ui.find === id && <TerminalFind key={id} id={id} />}
       {id?.startsWith('result:') && <ResultPane key={id} id={id.slice(7)}/>}
       {id === L.DRAW && <Draw project={project} />}
       {id === L.PROJECT && <ProjectPage project={project} />}
@@ -247,7 +250,13 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   const shows = records.previews.get(id);
   const plan = id === L.PROJECT;
   const c = id === L.DRAW ? {s:'shell' as const,words:'Scratch pad'} : plan ? { s: 'shell' as const, words: tip('Switch Project and terminal', '⌘U') } : shows ? { s: 'shell' as const, words: [shows.kind === 'web' ? shows.target : shownPath(shows.target), openedBy(shows)].filter(Boolean).join('\n') } : cue(id);
-  const name = shows ? shows.title : label(id);
+  const reader = plan ? planFor(project) : undefined;
+  const item = reader?.page?.items.find(i => i.element.key === reader.review)?.element;
+  const partKey = item?.body.kind === 'package' ? item.body.part : undefined;
+  const proposed = reader?.page?.proposals.find(p => p.edit.kind === 'write' && p.edit.element.key === reader.review);
+  const proposedName = proposed?.edit.kind === 'write' && proposed.edit.element.body.kind === 'part' ? proposed.edit.element.name : undefined;
+  const partName = partKey ? reader?.page?.items.find(i => i.element.key === partKey)?.element.name : item?.body.kind === 'part' ? item.name : proposedName;
+  const name = partName ?? shows?.title ?? label(id);
   return (
     <div class={`tabw${active ? ' on' : ''}${plan ? ' plan-tab' : c.s === 'shell' && !shows ? ' shl' : ''}`}>
       <button type="button" role="tab" class="tab" aria-label={plan ? name : undefined} data-id={id} aria-selected={active} tabIndex={active ? 0 : -1}

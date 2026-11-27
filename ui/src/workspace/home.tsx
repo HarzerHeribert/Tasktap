@@ -239,12 +239,22 @@ export function Home() {
   const light = useLight();
   useMinutes(h.running.length > 0);
   const quiet = !needs && !h.running.length && !h.later.length && !h.results.length && !h.waiting.length && !(n?.usage.length || n?.kept_results || n?.discarded_results);
+  if (!folders.length && !needs && !h.later.length && !h.running.length) return (
+    <div class="home dashboard empty-home" id="main" tabIndex={-1} onKeyDown={e => {
+      if (e.key === 'Enter' && e.target === e.currentTarget) {
+        e.preventDefault();
+        open({kind:'open-workspace'});
+      }
+    }}>
+      <h1>Open a project</h1>
+      <button class="key" onClick={() => open({kind:'open-workspace'})}><I n="ret" />Open a folder…</button>
+    </div>
+  );
   return <div class="room" style={light.vars}>
     <Light load={needs ? 'asks' : h.running.length ? 'busy' : 'quiet'} />
     <div class={'home dashboard' + (quiet && folders.length <= 1 ? ' first-home' : '')} id="main" tabIndex={-1} onKeyDown={homeKeys} onScroll={unpeek}>
       <div class="hx" style={{ '--pj': column(results) }}>
         <div class="cols"><div class="col">
-          {!folders.length && <button type="button" class="first-action home-first" data-nav onClick={() => open({kind: 'open-workspace'})}><span>Open your first project</span><I n="plus" /></button>}
           {needs > 0 && <section class="hsec needs" aria-label="Needs you">
             <h3><Mark s="asks" label="" /><span>Needs you</span><i>{needs}</i><button class="btn earlier-link" data-nav onClick={() => show('earlier')}>Earlier</button></h3>
             <div class="hrs">{questions.map(q => <QuestionRow key={q.id} q={q} open={q === shownQ}

@@ -23,8 +23,6 @@ export type Sheet =
   | { kind: 'close-tab'; project: string; id: string; runs: Runs }
   | { kind: 'stop'; project: string; id: string; runs?: Runs }
   | { kind: 'close-workspace'; project: string; busy: { id: string; runs: Runs }[] }
-  | { kind: 'open-workspace'; drawing?: DrawIntent }
-  | { kind: 'find'; id: string }
   | { kind: 'move'; project: string; id: string }
   | { kind: 'capture' }
   | { kind: 'reply'; question: string }
@@ -59,6 +57,7 @@ export const ui = {
   /** The region that answers focus entering it, for the second it does (main.tsx greet). */
   greet: '' as '' | 'side' | 'main',
   sheet: null as Sheet | null,
+  find: '',
   /** Terminals this page asked the core to start, until their stream opens. */
   starting: new Map<string, StartTerminal>(),
   /** What to type into a new shell once it is live: the agent the person chose. */
@@ -89,7 +88,16 @@ export const ui = {
  *  away sends the keyboard somewhere else. */
 let opener: Element | null = null;
 export const reportViews = new Map<string, boolean>();
-export const open = (d: Sheet | { kind:'review'; thought:string; report?:boolean }) => {
+type PaneCommand = { kind: 'find'; id: string } | { kind: 'open-workspace'; drawing?: DrawIntent };
+export const open = (d: Sheet | PaneCommand | { kind:'review'; thought:string; report?:boolean }) => {
+  if (d.kind === 'open-workspace') return void pickFolder(d.drawing);
+  if (d.kind === 'find') {
+    if (!records.terminals.has(d.id)) return;
+    ui.find = d.id;
+    redraw();
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.terminal-find input')?.select());
+    return;
+  }
   if (d.kind === 'review') {
     reportViews.set(d.thought,!!d.report);
     const thought = records.thoughts.get(d.thought);
@@ -648,9 +656,8 @@ export async function openWorkspace(folder: string, create = false, drawing?: Dr
   }
 }
 
-export async function pickFolder() {
-  const drawing = ui.sheet?.kind === 'open-workspace' ? ui.sheet.drawing : undefined;
-  dismiss();
+export async function pickFolder(drawing?: DrawIntent) {
+  if (ui.sheet) dismiss();
   const folder = await call('host.pick', { folder: true }).catch(fail);
   if (folder) await openWorkspace(folder,false,drawing);
 }

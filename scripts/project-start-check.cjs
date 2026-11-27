@@ -129,7 +129,6 @@ async function main() {
   const open = async (folder) => {
     await page.evaluate((folder) => (window.testFolder = folder), folder);
     await click('New project');
-    await click('Open a folder…');
     await page.waitForFunction((folder) => window.__ws.records.projects.get(__ws.ui.view)?.folder === folder, folder);
     return page.evaluate(() => __ws.ui.view);
   };
@@ -175,7 +174,7 @@ async function main() {
     const address = live ? 'http://127.0.0.1:11434/v1' : 'http://127.0.0.1:' + provider.address().port + '/v1';
     const enable = () => rpc('own_model.set', { address, model, key: null });
     await connectPage(page, core, server.url);
-    await page.getByRole('button', {name:'Open your first project',exact:true}).waitFor();
+    await page.getByRole('button', {name:'Open a folder…',exact:true}).waitFor();
     if (live) {
       const dir = folder(path.basename(live));
       const archive = execFileSync('git', ['-C', live, 'archive', '--format=tar', 'HEAD']);
@@ -204,8 +203,11 @@ async function main() {
     }
 
     assert.equal(await page.locator('.hx h1').count(), 0);
-    await page.getByRole('button',{name:'Open your first project'}).waitFor();
-    await homeBounds('.home-first');
+    await page.getByRole('button',{name:'Open a folder…'}).waitFor();
+    const folderKey = await page.locator('.empty-home .key').boundingBox();
+    const home = await page.locator('.empty-home').boundingBox();
+    assert.ok(Math.abs(folderKey.x + folderKey.width/2 - home.x - home.width/2) < 1);
+    assert.ok(Math.abs(folderKey.y + folderKey.height/2 - home.y - home.height/2) < 40);
     await shot('home-first-after');
     await enable();
     const empty = folder('Harbour clock'),
@@ -218,7 +220,7 @@ async function main() {
     await shot('start-empty-after');
     await page.evaluate(() => __ws.show('home'));
     await page.locator('.home-project').filter({ hasText: 'Tea card' }).waitFor();
-    assert.equal(await page.locator('.hx h1, .home-first').count(), 0);
+    assert.equal(await page.locator('.empty-home').count(), 0);
     await homeBounds('.hsec[aria-label=Projects]');
     await shot('home-one-empty-project-after');
     await page.locator('.home-project').click();

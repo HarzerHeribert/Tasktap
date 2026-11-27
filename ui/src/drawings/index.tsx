@@ -118,7 +118,7 @@ export function StageMark({ facts }: { facts: PartStage }) {
   );
 }
 
-export function StageLine({ facts, open }: { facts: StageFacts; open: (stage: ProjectStage) => void }) {
+export function StageLine({ facts, selected = facts.current, open }: { facts: StageFacts; selected?: ProjectStage; open: (stage: ProjectStage) => void }) {
   const labels = {
     vision: facts.vision_lines_taken + ' of 4 lines taken',
     plan: facts.tested_parts + ' of ' + facts.total_parts + ' parts tested',
@@ -127,7 +127,7 @@ export function StageLine({ facts, open }: { facts: StageFacts; open: (stage: Pr
   return (
     <nav class="stage-line" aria-label="Project stages">
       {(['vision', 'plan', 'build'] as const).map((stage) => (
-        <button key={stage} aria-current={facts.current === stage ? 'step' : undefined} onClick={() => open(stage)}>
+        <button key={stage} aria-current={selected === stage ? 'step' : undefined} onClick={() => open(stage)}>
           <b>{stage[0]!.toUpperCase() + stage.slice(1)}</b>
           <span title={labels[stage]}>{labels[stage]}</span>
         </button>

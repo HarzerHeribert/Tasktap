@@ -95,7 +95,7 @@ export class Engine {
     const viewport = document.createElement('div');
     viewport.className = 'term-view';
     this.element.append(viewport);
-    this.term = new Terminal({ ...terminalOptions(look, look.fontSize), scrollback: 10000, allowTransparency: true });
+    this.term = new Terminal({ ...terminalOptions(look, look.fontSize), scrollback: 10000, allowTransparency: true, allowProposedApi: true });
     this.term.loadAddon(this.fit);
     this.term.loadAddon(this.search);
     this.term.open(viewport);

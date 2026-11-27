@@ -145,3 +145,5 @@ Show a preview on `look/theme`, or place mood references on `look/mood` when tha
 ## Stage facts
 
 `tasktap project read` prints Vision lines taken, parts tested, parts built, packages building and returns waiting. Each part lists Sketched, Agreed, Tested, Building and Built independently. `read --at <part>` includes those five facts with the part’s pins. In a Tasktap session the read includes live package runs. Outside Tasktap it reads the checked-out plan and the comparison saved when a result was kept.
+
+The project header and sidebar read the same stage facts that `tasktap project read` prints. Vision opens the purpose, Plan opens the board, and Build opens the packages. Following a pointer to a part gives its tab the part’s name. Escape returns from a package to its part and from a part to the board.

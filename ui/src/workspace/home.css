@@ -9,8 +9,6 @@
 @media(min-width:800px){
   .dashboard .hx{--at:max(min(78px,(100cqw - var(--cw)) / 2),var(--home-gutter),calc((100vw - var(--cw)) / 2 - (100vw - 100cqw)))}
 }
-.home-first{display:flex;align-items:center;justify-content:space-between;gap:var(--sp3);width:100%;min-height:64px;padding:var(--sp4);background:var(--raised);border:1px solid var(--line2);border-radius:var(--r2);color:var(--fg);font:var(--f-title);text-align:left;box-shadow:inset 0 1px 0 var(--line)}
-.home-first:hover{background:var(--hover);border-color:var(--fg3)}
 .first-home .cols{padding-inline:0;scrollbar-gutter:auto}
 .first-home .col>:first-child{margin-top:var(--sp5)}
 .first-home .hsec[aria-label=Projects] h3{grid-template-columns:0 auto 1fr}
@@ -73,3 +71,6 @@
 
 /* Craft rule 1 keeps the action and the name on the same row. */
 .home-need>b{max-width:32%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.empty-home{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp4)}
+.empty-home h1{margin:0;font:var(--f-title)}

@@ -38,7 +38,7 @@ button.row:active{background:var(--sel)}
 .row.w .fold{display:inline-grid;place-items:center;width:24px;height:var(--row-h);margin-right:var(--sp1);color:var(--fg3)}
 .row.w .fold .i{width:14px;height:14px;transition:transform var(--t-fast) var(--ease)}
 .row.w .fold[aria-expanded=true] .i{transform:rotate(90deg)}
-.row.w .name{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;align-content:center;flex:1;min-width:0;height:100%;font:var(--f-label);text-align:left}
+.row.w .name{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:max-content;column-gap:var(--sp1);align-items:baseline;align-content:center;flex:1;min-width:0;height:100%;font:var(--f-label);text-align:left}
 .row.w .cnt{font:var(--f-num);color:var(--fg3);opacity:0}
 .row.w:hover .cnt{opacity:1}
 .row.w.on .name{color:var(--fg)}
@@ -468,19 +468,15 @@ body.dragging,body.dragging *{cursor:grabbing!important}
   .later:is(:hover,:focus-within,.new) .hr-a{display:flex}
 }
 
-/* ——— sheets: panels of the same instrument, let down from the title bar ———
-   One family (sheets.tsx Frame). A sheet hangs from the bar's lower edge, which runs the whole width of the window
-   while one hangs, and is centred on the window whatever the sidebar does. Three widths, by what it holds: a quick
-   decision, a form or a list, a view to read. One layout: the lit seam, the title, the body (the only part that
-   scrolls: its content dissolves at the edge there is more beyond, as everywhere), and the foot, with the way out and
-   the answer at the right and anything else at the left. The window behind it is dimmed and still. */
-.scrim{position:absolute;inset:0;z-index:var(--layer-sheet);background:var(--scrim)}
-.win.dimmed::after{content:"";position:absolute;z-index:var(--layer-menu);inset:calc(var(--bar-h) - 1px) 0 auto;height:1px;background:var(--line);pointer-events:none}
-.sheet{--w:var(--sheet-s);--pad:var(--sp4);position:absolute;z-index:var(--layer-sheet);top:var(--bar-h);left:50%;display:flex;flex-direction:column;width:min(var(--w),calc(100% - 32px));max-height:calc(100% - var(--bar-h) - 40px);
-  background:var(--raised);border-radius:0 0 var(--r3) var(--r3);box-shadow:var(--floating-edge),var(--floating-shadow);transform:translateX(-50%);outline:0}
+/* “Frames”. The two flexible tracks place a small popup one third down.
+   A taller popup borrows the spare room and scrolls only its body. */
+.popup-layer{position:absolute;inset:0;z-index:var(--layer-sheet);display:grid;grid-template-rows:minmax(0,1fr) auto minmax(0,2fr);justify-items:center;padding:var(--sp4);isolation:isolate}
+.scrim{position:absolute;inset:0;background:var(--scrim)}
+.popup-layer[inert]{pointer-events:none}
+.sheet{--w:var(--sheet-s);--pad:var(--sp4);position:relative;grid-row:2;display:flex;flex-direction:column;min-height:0;width:min(var(--w),100%);max-height:calc(100dvh - 2 * var(--sp4));
+  background:var(--raised);border-radius:var(--r2);box-shadow:var(--floating-edge),var(--floating-shadow);outline:0}
 .sheet.md{--w:var(--sheet-m)}
 .sheet.lg{--w:var(--sheet-l)}
-.sheet::before{content:"";position:relative;z-index:var(--layer-menu);flex:none;height:1px;margin-bottom:calc(-1 * var(--hairline));background:var(--lit)}
 .sh-h{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp3);flex:none;padding:var(--sp4) var(--pad) var(--sp3)}
 .sh-h h2{min-width:0;font:var(--f-title);text-wrap:pretty;overflow-wrap:anywhere}
 .sheet:has(>.sh-b[data-more~=up]) .sh-h{box-shadow:0 1px 0 var(--line)}
@@ -511,11 +507,6 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 @media(prefers-reduced-motion:no-preference){
   .home :is(.hr,.cap-said,.way){animation:arrive var(--t-menu-in) var(--ease-linear) both}
 }
-/* The wake an edge sheds behind it as it sweeps (wake.ts): chrome glyphs, each a picture, there for one sweep. */
-.wake{position:fixed;inset:0;z-index:var(--layer-toast);overflow:hidden;pointer-events:none}
-/* Behind Home's rows, in its light: a closing sidebar's wake crosses no word. */
-.room>.wake{z-index:var(--layer-page)}
-.wake canvas{position:absolute;opacity:0}
 .sheet :is(.sh-b,.terms,.set-pane,.sx,.review)>p{font:var(--f-small);color:var(--fg2);text-wrap:pretty}
 .sheet h3{margin:var(--sp4) var(--pad) var(--sp2);font:var(--f-section);color:var(--fg2)}
 .sheet .field{display:flex;align-items:center;gap:var(--sp2);height:40px;margin:0 var(--pad) var(--sp4);border-bottom:1px solid var(--line2);color:var(--fg3)}
@@ -587,7 +578,7 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
    inside it, dissolving at the edge there is more beyond (scripts/align-check.cjs). The owner froze how its Appearance
    controls look (2026-11-17): the switch, the choices, the swatches, the hue slider and the preview keep the look they
    had, and nothing in them follows a later change to the materials. */
-.sheet:has(>.sh-b>.settings){height:min(720px,calc(100% - var(--bar-h) - 40px))}
+.sheet:has(>.sh-b>.settings){height:min(720px,calc(100dvh - 2 * var(--sp4)))}
 .sh-b:has(>.settings){display:flex;overflow:hidden;border-top:1px solid var(--line)}
 .settings{display:grid;grid-template-columns:176px minmax(0,1fr);flex:1;min-width:0;min-height:0}
 .set-nav{display:flex;flex-direction:column;padding:var(--sp2) 0;border-right:1px solid var(--line)}
@@ -676,21 +667,6 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .light[data-load=busy] .band{opacity:.375}
 .light[data-load=asks] .band{opacity:.225}
 .light[data-load=paged] .band{opacity:.15}
-/* The sidebar's foot: the same light, and a few large chrome glyphs (light.tsx), each a picture the clock sways. A
-   glyph arrives and leaves by fading and settling, one after another; it steps back while the window is not in use. */
-.spark{position:relative;flex:1 1 0;min-height:0;overflow:hidden;pointer-events:none;-webkit-mask-image:linear-gradient(#0000,#000 28px);mask-image:linear-gradient(#0000,#000 28px)}
-.spark .pool.s{left:-40%;bottom:-70%;width:180%;height:130%;background:var(--noise,none),var(--c2)}
-.glyph{position:absolute;opacity:0;transform:translateY(10px) scale(.94);transition:opacity var(--t-pane-in) var(--ease),transform var(--t-pane-in) var(--ease);transition-delay:calc(var(--i) * var(--t-switch))}
-.glyph.in{opacity:var(--spark,1);transform:none}
-.spark[data-away] .glyph.in{opacity:.5;transform:translateY(4px) scale(.985)}
-@starting-style{.glyph.in{opacity:0;transform:translateY(10px) scale(.94)}}
-/* A region answers when it takes focus (main.tsx greet), within about a second: the sidebar's glyphs step forward as
-   they do when the window comes back into use; on Home the light lifts and its chrome brightens while it stirs, as
-   it does when a result arrives; among terminals one glint runs along the lit edge of the focused tab, over no text. */
-@media(prefers-reduced-motion:no-preference){
-  [data-greet=side] .glyph.in{animation:greet var(--t-pane-in) var(--ease) calc(var(--i) * var(--t-switch)) both}
-}
-@keyframes greet{from{opacity:.6;transform:translateY(3px) scale(.99)}}
 .turn,.turn canvas{position:absolute;inset:0;width:100%;height:100%}
 .turn canvas{transition:opacity var(--t-pane-in) var(--ease-linear)}
 @starting-style{.turn canvas{opacity:0}}
@@ -763,7 +739,6 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .row.w:is(:hover,:focus-within)>.pop{opacity:.75;pointer-events:auto}
 .row.w>.pop:hover{opacity:1;background:var(--line2);color:var(--fg)}
 .row.w:not(.out):is(:hover,:focus-within)>.name{padding-right:var(--sp6)}
-.row.w.out .name{grid-template-columns:minmax(0,1fr) auto auto}
 .row.w .mark{display:inline-grid;place-items:center;align-self:center;margin-left:var(--sp2);color:var(--fg2)}
 .row.w .mark .i{width:12px;height:12px}
 
@@ -797,3 +772,16 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 
 /* Craft rule 1. The label has its full name on hover. */
 .set>.t{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:var(--ctl-h)}
+.terminal-find{position:absolute;z-index:var(--layer-menu);top:calc(var(--tab-h,32px) + var(--sp2));right:var(--sp2);display:flex;align-items:center;gap:var(--sp1);height:28px;max-width:calc(100% - 2 * var(--sp2));padding-inline:var(--sp2);border-radius:var(--r1);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow)}
+.terminal-find input{width:14ch;min-width:2ch;color:var(--fg);border:0;border-bottom:1px solid var(--line2);background:transparent;font:inherit}
+.terminal-find span{color:var(--fg2);font:var(--f-small);white-space:nowrap;font-variant-numeric:tabular-nums}
+.terminal-find button{flex:none;width:24px;height:24px}
+.side-stage{flex:none;font:var(--f-small);color:var(--fg3);text-transform:capitalize}
+
+.sheet.bare{container-type:inline-size}
+@container(max-width:440px){
+  .sheet.bare .cap-row{gap:var(--sp1)}
+  .sheet.bare .cap-row .mic kbd,.sheet.bare .cap-row .key .k-in,.sheet.bare .cap-row .cap-agent kbd{display:none}
+  .sheet.bare .cap-row .mic{min-width:24px;padding-inline:0}
+  .sheet.bare .cap-row .key{min-width:0;flex:none}
+}

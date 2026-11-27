@@ -1,13 +1,6 @@
 import { motionAllowed, timing as motionTiming } from '../motion/timing.ts';
 import { Failed, Loading } from '../signs/index.tsx';
-// Sheets: the one mechanism for every interruption inside the window, and one family. A sheet hangs from the title
-// bar's lower edge, centred on the window whatever the sidebar does, dims the window behind it, takes the keyboard and
-// keeps it until it is dismissed. Every sheet is one frame in one of three sizes, by what it holds (a quick decision,
-// a form or a list, a view to read), with one layout: its title, its body (the only part that scrolls), and a foot
-// with the way out and the answer at the right, the answer last and in metal when Return gives it, and anything else
-// at the left. Return is the metal key, ⌘⌫ the destructive choice, Esc the way out, and so is a click on the dimmed
-// window. A sheet comes down plainly: a short drop from behind the bar. None sheds glyphs: a wake lies only where
-// there are no words (wake.ts), and a sheet is all words.
+// “Frames”. A popup holds the keyboard until dismissal and returns it to its opener.
 import { resultOf } from '../page.ts';
 import { ResultDetail } from './package-result.tsx';
 import { usePackageReturn } from './package-activity.ts';
@@ -17,26 +10,21 @@ import type { ComponentChildren } from 'preact';
 import type { Runs, Thought } from '../../../core/proto/protocol.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Capture, cap } from '../capture.tsx';
-import { newProjectRow } from '../place.ts';
 import { uuid7 } from '../client.ts';
 import { type Review, Told, lost, next, pending, review, running, settle } from '../changes.tsx';
 import { Ask } from '../question.tsx';
 import { Answer, Diffstat, I, Key } from '../ui.tsx';
 import { hit, spell } from '../keys.ts';
-import { mac, plain, shownPath } from '../system.ts';
+import { mac, plain } from '../system.ts';
 import * as L from './layout.ts';
 import {
-  agentName, call, dismiss, fail, finishClose, focus, focusTerminal, keepInBackground, label, layout, open, openWorkspace,
-  pickFolder, projectName, projects, QUIET, byPerson, records, redraw, setLayout, stop, title, ui,
+  agentName, call, dismiss, fail, finishClose, focus, focusTerminal, keepInBackground, label, layout, open,
+  projectName, projects, QUIET, byPerson, records, redraw, setLayout, stop, title, ui,
 } from './model.ts';
 import { SpeechSheet } from './consent.tsx';
 import { SessionSheet } from './session.tsx';
 import { footing } from './form.tsx';
 import { Settings } from './settings.tsx';
-
-/** A sheet replaced by another (Review, then Discard) is not dropped again. */
-let wasOpen = false;
-import { engines } from './terminal.ts';
 
 export type Act = { k: string; label: string; do: () => void; kind?: 'primary' | 'danger' };
 
@@ -145,56 +133,6 @@ function runsWhere(busy: { id: string; runs: Runs }[]) {
   return `Still running: ${parts.join(', ')}${last}.`;
 }
 
-function Find({ id }: { id: string }) {
-  const [said, say] = useState('');
-  const find = (back: boolean) => {
-    const text = document.querySelector<HTMLInputElement>('#find-text')?.value ?? '';
-    if (!text) return;
-    const s = engines.get(id)?.search;
-    const found = back ? s?.findPrevious(text) : s?.findNext(text);
-    say(found ? '' : 'Not in the scrollback');
-  };
-  return (
-    <Frame title={`Find in ${label(id)}`} acts={[{ k: '↩', label: 'Next', do: () => find(false), kind: 'primary' }, { k: '⇧↩', label: 'Previous', do: () => find(true) }, { k: 'esc', label: 'Close', do: () => (dismiss(), focusTerminal(id)) }]}>
-      <label class="field"><I n="search" />
-        <input id="find-text" type="search" autocomplete="off" spellcheck={false} placeholder="Find" aria-label="Find"
-          onKeyDown={(e) => e.key === 'Enter' && !e.isComposing && (e.preventDefault(), find(e.shiftKey))} />
-        <span id="find-state" role="status">{said}</span>
-      </label>
-    </Frame>
-  );
-}
-
-function Picker() {
-  const [creating, create] = useState(false);
-  const [name, setName] = useState('');
-  const [parent, place] = useState('');
-  const [error, say] = useState('');
-  const choose = async () => {
-    const folder = await call('host.pick', { folder: true }).catch(fail);
-    if (folder) place(folder);
-  };
-  const make = () => {
-    const leaf = name.trim();
-    if (!leaf || leaf === '.' || leaf === '..' || /[\/\\\x00]/.test(leaf)) return say('Choose a name for one folder.');
-    if (!parent) return void choose();
-    const sep = parent.includes('\\') ? '\\' : '/';
-    void openWorkspace(parent.replace(/[\/\\]$/, '') + sep + leaf, true, ui.sheet?.kind === 'open-workspace' ? ui.sheet.drawing : undefined);
-  };
-  return creating ? (
-    <Frame title="Create a project" acts={[{ k: '↩', label: 'Create project', do: make, kind: 'primary' }, cancel]}>
-      <label class="field"><input placeholder="Folder name" aria-label="Folder name" value={name} onInput={(e) => (setName(e.currentTarget.value), say(''))} /></label>
-      <button type="button" class="line" onClick={choose}><I n="folder" />{parent ? shownPath(parent) : 'Choose a place…'}</button>
-      {error && <Failed>{error}</Failed>}
-    </Frame>
-  ) : (
-    <Frame title="New project" acts={[
-      { k: '↩', label: 'Open a folder…', kind: 'primary', do: () => void pickFolder() },
-      { k: 'C', label: newProjectRow().name, do: () => create(true) }, cancel,
-    ]} />
-  );
-}
-
 /** The changes of a thought: its files, then the diff, each line marked by its sign as well as its shade. */
 export function ResultPane({ id }: { id: string }) {
   const thought = records.thoughts.get(id);
@@ -275,8 +213,7 @@ function ChangeReview({ t }: {t:Thought}) {
   );
 }
 
-function Body() {
-  const d = ui.sheet;
+function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
   if (!d) return null;
   switch (d.kind) {
     case 'close-tab': {
@@ -303,10 +240,6 @@ function Body() {
           <p>{runsWhere(d.busy)} Closing it stops its terminals, those in the background too. The files, the history and the layout stay.</p>
         </Frame>
       );
-    case 'open-workspace':
-      return <Picker />;
-    case 'find':
-      return <Find id={d.id} />;
     case 'move': {
       const l = layout(d.project);
       const from = L.paneOf(l, d.id);
@@ -383,16 +316,58 @@ export function Sheets() {
   const d = ui.sheet;
   // Settings is one sheet whichever of its sections is shown.
   const key = !d ? '' : d.kind === 'settings' ? d.kind : JSON.stringify(d);
-  useLayoutEffect(() => {
-    if (!d) return;
-    const sheet = document.querySelector<HTMLElement>('.sheet');
-    // It comes down plainly, a short way from behind the bar, as the window dims; one that replaces another is there at once.
-    if (sheet && !wasOpen && motionAllowed()) {
-      const drop = motionTiming('--t-pane-in');
-      sheet.animate({ opacity: [0, 1], transform: ['translate(-50%,-14px)', 'translate(-50%,0)'] }, drop);
-      sheet.previousElementSibling?.animate({ opacity: [0, 1] }, drop);
+  const layer = useRef<HTMLDivElement>(null);
+  const previous = useRef('');
+  const exit = useRef<HTMLElement | null>(null);
+  const animations = useRef<Animation[]>([]);
+  const [, finish] = useState(0);
+  // “Frames”. Dismiss the live sheet immediately so its shortcuts, timers and
+  // microphone stop. Only its last painted content stays for the exit motion.
+  if (!d && previous.current && !exit.current && motionAllowed()) {
+    const live = layer.current?.querySelector<HTMLElement>('.sheet');
+    if (live) {
+      const copy = live.cloneNode(true) as HTMLElement;
+      // Focus can already move to an answer behind the fading popup.
+      copy.removeAttribute('role');
+      copy.setAttribute('aria-hidden', 'true');
+      copy.querySelectorAll('.cap-lines').forEach(el => el.remove());
+      copy.querySelectorAll('[data-rolling]').forEach(el => el.removeAttribute('data-rolling'));
+      copy.style.transform = getComputedStyle(live).transform;
+      copy.style.opacity = getComputedStyle(live).opacity;
+      exit.current = copy;
     }
-    wasOpen = true;
+  }
+  useLayoutEffect(() => {
+    const prior = previous.current;
+    previous.current = key;
+    const layerEl = layer.current;
+    const copy = exit.current;
+    if (d && copy) { copy.remove(); exit.current = null; }
+    if (!d && copy) layerEl?.append(copy);
+    const sheet = layerEl?.querySelector<HTMLElement>('.sheet');
+    const veil = layerEl?.querySelector<HTMLElement>('.scrim');
+    const interrupted = animations.current.some(a => a.playState === 'running');
+    for (const a of animations.current) { a.onfinish = null; a.cancel(); }
+    animations.current = [];
+    if (!sheet || !veil) return;
+    const opening = !!d;
+    if ((!prior || !opening || interrupted) && motionAllowed()) {
+      const timing = motionTiming(opening ? '--t-pane-in' : '--t-pane-out', opening ? '--ease' : '--ease-fold');
+      const frames = {
+        transform:[opening ? 'scale(.96)' : sheet.style.transform, opening ? 'scale(1)' : 'scale(.96)'],
+        opacity:[opening ? 0 : Number(sheet.style.opacity), opening ? 1 : 0],
+      };
+      const motion = sheet.animate(frames, {...timing, fill:'both'});
+      animations.current = [motion, veil.animate({opacity:frames.opacity}, {...timing, fill:'both'})];
+      motion.onfinish = () => {
+        if (!opening && !ui.sheet) {
+          copy?.remove();
+          exit.current = null;
+          finish(n => n + 1);
+        }
+      };
+    }
+    if (!opening) return;
     // The sheet takes the keyboard at once, without the ring a key press would show: the first thing a person would
     // use where there is one (a field, the first answer, Settings' open section), else the sheet, whose keys then act.
     focus(sheet?.querySelector<HTMLElement>('#capture-input, #find-text, .field input, .ask-notch .ans, .reply input, [role=tab][aria-selected=true]') ?? sheet);
@@ -414,11 +389,11 @@ export function Sheets() {
     document.addEventListener('keydown', trap, true);
     return () => document.removeEventListener('keydown', trap, true);
   }, [key]);
-  if (!d) return ((wasOpen = false), null);
+  if (!d && !exit.current) return null;
   return (
-    <>
+    <div class="popup-layer" ref={layer} inert={!d}>
       <div class="scrim" onPointerDown={() => (cap.choosing = false, dismiss())} />
-      <Body />
-    </>
+      {d && <Body d={d} />}
+    </div>
   );
 }

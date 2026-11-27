@@ -254,3 +254,21 @@
 /* Craft rule 1. A file path, part or package name can be arbitrarily long. */
 .plan-line>strong,.plan-line>.step-copy,.plan-line>.step-copy>strong,.registry-columns>:is(span,button){min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plan-line>.plan-status{flex:none;white-space:nowrap}
+
+/* “Frames”. The head stays with its pane when a project shares the window. */
+.stage-head{flex:none}
+.stage-head h1,.path-heading h1,.empty-home h1{font:600 18px/24px var(--ui)}
+.stage-head h1{padding:var(--sp3) var(--sp5);margin:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.stage-head .stage-line button{padding:var(--sp2) var(--sp5)}
+.project-page.board-page{display:flex;flex-direction:column}
+.project-page.board-page>article{flex:1;min-height:0}
+.part-heading.path-heading{flex-wrap:nowrap;gap:var(--sp3)}
+.path-heading h1{display:flex;align-items:center;gap:var(--sp2);flex:1;min-width:0;white-space:nowrap}
+.path-heading h1 button{min-width:0;min-height:24px;font:inherit;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.path-heading h1 button:not(:last-child){color:var(--fg2)}
+.path-heading h1 span,.path-up{color:var(--fg3)}
+.path-up{display:flex;align-items:center;gap:var(--sp1);min-height:24px;white-space:nowrap}
+@container(max-width:480px){.stage-head .stage-line button{padding-inline:var(--sp2)}.part-heading.path-heading{gap:var(--sp2)}.path-up kbd{display:none}}
+
+.stage-packages .plan-line{border-bottom:1px solid var(--line)}
+.stage-packages .plan-line span{white-space:nowrap;min-width:0;text-overflow:ellipsis;overflow:hidden}

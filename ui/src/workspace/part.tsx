@@ -3,6 +3,7 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { ElementBody, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
+import { projectName } from './model.ts';
 import { Pictures } from './picture.tsx';
 import { BoardPinView } from './board-pin.tsx';
 import { Packages } from './packages.tsx';
@@ -13,8 +14,8 @@ import { scratchPicture } from './picture-data.ts';
 
 const views = { Flow: 'step', States: 'state', Looks: 'look', Decisions: 'decision', Packages: 'package' } as const;
 type View = keyof typeof views;
-export function Part({ initialPackage, part, page, registry, back, row, proposal, add }: {
-  initialPackage?: string; part: PlanElement; page: PlanPage; registry: CodeRegistry; back: () => void; row: (e: PlanElement, pictures?: PlanElement['pictures']) => ComponentChildren;
+export function Part({ initialPackage, part, page, registry, back, go, row, proposal, add }: {
+  initialPackage?: string; part: PlanElement; page: PlanPage; registry: CodeRegistry; back: () => void; go: (key: string) => void; row: (e: PlanElement, pictures?: PlanElement['pictures']) => ComponentChildren;
   proposal: (p: PlanProposal) => ComponentChildren; add: (bodies: ElementBody[]) => ComponentChildren;
 }) {
   const [selectedView, select] = useState<View | null>(initialPackage ? 'Packages' : null);
@@ -46,8 +47,13 @@ export function Part({ initialPackage, part, page, registry, back, row, proposal
     }
   };
   return <>
-    <header class="part-heading"><button type="button" class="part-back" onClick={back}>‹ Project</button>
-      <h1>{selectedView ? <button type="button" class="part-overview" onClick={() => select(null)}>{part.name}</button> : part.name}</h1>
+    <header class="part-heading path-heading"><h1 aria-label="Project path">
+      <button type="button" title={projectName(page.project_id)} onClick={back}>{projectName(page.project_id)}</button>
+      <span aria-hidden="true">›</span>
+      <button type="button" title={part.name} onClick={() => {select(null); go(part.key);}}>{part.name}</button>
+      {initialPackage && <><span aria-hidden="true">›</span><button title={get(initialPackage)?.name} onClick={() => go(initialPackage)}>{get(initialPackage)?.name}</button></>}
+    </h1>
+    <button class="path-up" type="button" onClick={initialPackage ? () => go(part.key) : back}><kbd>esc</kbd>{initialPackage ? 'Part' : 'Board'}</button>
       {add(Object.values(views).map(body))}
     </header>
     {!selectedView && get(part.key) && <PartFace part={part} page={page}/>}
@@ -57,7 +63,7 @@ export function Part({ initialPackage, part, page, registry, back, row, proposal
     {(view || applicable.length > 0) && <section aria-label={view}>
       {gallery.length > 0 && <Pictures project={page.project_id} at={part.key} rev={page.rev} pictures={gallery}/>}
       <div class={kind === 'step' ? 'plan-flow' : ''}>
-      {kind === 'package' ? <Packages page={page} elements={active} row={e => <>{row(e)}{pins(e.key)}</>} initial={initialPackage}/> : active.map((e) => <div key={e.key}>
+      {kind === 'package' ? <Packages page={page} elements={active} row={e => <>{row(e)}{pins(e.key)}</>} initial={initialPackage} openPackage={go}/> : active.map((e) => <div key={e.key}>
         {row(e, e.pictures.filter(p => !faces.has(p.file) && !gallery.some(pic => pic.file === p.file)))}
         {pins(e.key)}
       </div>)}

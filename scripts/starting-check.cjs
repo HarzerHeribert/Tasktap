@@ -5,17 +5,16 @@
 // - Home's status line does not say "Starting…" in place of the counts while the core has not answered, or still says
 //   it once the core has;
 // - anything on the page claims what the page does not know yet: the chip's words ("No project yet", "saved for
-//   later"), the key saying "Save for later", the "Finish setup" line, "Nothing running"; in the New Task sheet and in the
-//   notch's Composer as on Home; or once the core has answered they are not as before; or the Composer is not where it
+//   later"), the key saying "Save for later", the "Finish setup" line, "Nothing running"; in the New Task sheet as on Home; or once the core has answered they are not as before; or the Composer is not where it
 //   was (a first start, whose Home is as empty after as before);
 // - a task started while the core has not answered is lost, shows an error, is not shown as being placed meanwhile, goes
 //   out before the core is there or more than once, or is kept for later rather than placed (on Home, in the New Task
-//   sheet and in the notch);
+//   sheet);
 // - with the core answering as it does (at once, or within the page's own 1.5 s), the window is shown saying
 //   "Starting…"; or a core slower than that does not have the window shown saying it;
 // - before the core has answered the empty field's line rolls (the person's effects are not known yet), the microphone
 //   says it is off or why, or the Composer's bottom row is laid out otherwise than once the core has answered (the
-//   usual case: the chip's usual words, one agent), on Home and in the notch;
+//   usual case: the chip's usual words, one agent), in the workspace;
 // - a task held for a core whose records then never come stays held (busy for ever), not given back to the field;
 //   a second Start during the wait sends the task twice; the words typed during the wait are asked about more than
 //   once when the core comes.
@@ -55,7 +54,7 @@ async function home(browser, url) {
   await welcome(page);
   const after = await until(() => rail(page), (v) => v !== 'Starting…');
   expect(after && after !== 'Starting…', `Home once the core has answered: the status line says "${after}"`);
-  expect(await until(() => page.evaluate(() => !!document.querySelector('.home-first,.home-project')), (v) => v), 'Home once the core has answered shows its heading or project');
+  expect(await until(() => page.evaluate(() => !!document.querySelector('.empty-home,.home-project')), (v) => v), 'Home once the core has answered shows its heading or project');
   expect(await page.locator('.home .capture').count() === 0, 'Home has its New task key in the top bar');
   const moved = await page.evaluate((b) => { const r = document.querySelector('.bar .newt').getBoundingClientRect(); return Math.max(Math.abs(r.x - b.x), Math.abs(r.y - b.y), Math.abs(r.width - b.width)); }, before);
   expect(moved < 0.5, `Home, a first start: the New task key moved ${moved} px when the core answered`);
@@ -101,32 +100,21 @@ async function home(browser, url) {
   for (const e of page.errors) failures.push(`[${ENGINE}] the New Task sheet during the wait: page: ${e}`);
   await page.context().close();
 
-  // The notch's Composer, opened by the capture key while the core has not answered: the same.
-  page = await open(browser, { label: 'notch', records: { ...scene('normal'), holdWelcome: true }, url, dpr: 1 });
-  await page.evaluate((g) => window.__fake.emit(g), GEO);
-  await page.evaluate(() => window.__fake.emit({ do: 'capture' }));
-  await page.waitForSelector('#capture-input');
-  await page.waitForTimeout(400);
-  expect(await chipHidden(page), 'the notch while the core has not answered: its chip shows');
-  const notchSaid = await claims(page);
-  expect(!notchSaid, `the notch while the core has not answered says "${notchSaid}"`);
-  await page.focus('#capture-input');
-  await page.keyboard.type('rename the cue columns');
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(300);
-  expect((await captures(page)) === 0, 'the notch: a capture went out before the core had answered');
+  // “Frames”. Capture opens the workspace even while the notch is waiting for its first records.
+  page = await open(browser, {label:'notch',records:{...scene('normal'),holdWelcome:true},url,dpr:1});
+  await page.evaluate((g) => __fake.emit(g), GEO);
+  await page.evaluate(() => __fake.emit({do:'capture'}));
   await welcome(page);
-  await until(() => captures(page), (n) => n > 0);
-  await page.waitForTimeout(800);
-  expect((await captures(page)) === 1 && (await page.evaluate(() => window.__fake.sent?.mode)) === 'note', `the notch, Start while the core has not answered: ${await captures(page)} captures, mode ${await page.evaluate(() => window.__fake.sent?.mode)}`);
-  for (const e of page.errors) failures.push(`[${ENGINE}] the notch during the wait: page: ${e}`);
+  await page.waitForFunction(() => __fake.shown?.at === 'capture:new-task');
+  expect(await page.locator('textarea').count() === 0, 'The notch opened a Composer.');
   await page.context().close();
 
   // No roll before the core has answered, however long the field has the keyboard in front: no timer, no copy.
-  for (const label of ['workspace', 'notch']) {
+  {
+    const label = 'workspace';
     page = await open(browser, { label, records: { ...scene('normal'), holdWelcome: true }, url, dpr: 1 });
-    if (label === 'notch') (await page.evaluate((g) => window.__fake.emit(g), GEO), await page.evaluate(() => window.__fake.emit({ do: 'capture' })));
-    else { await page.evaluate(() => window.__fake.emit({ do: 'where', front: true, notch: false })); await page.locator('.bar .newt').click(); }
+    await page.evaluate(() => __fake.emit({do:'where',front:true,notch:false}));
+    await page.locator('.bar .newt').click();
     await page.waitForSelector('#capture-input');
     await page.focus('#capture-input');
     const quiet = await page.evaluate(() => new Promise((done) => {

@@ -68,8 +68,7 @@ async function main() {
     await core.rpc('agents.detect', { agents: ['fixture'], unchecked: false });
     await connectPage(page, core, server.url);
     await page.evaluate((dir) => (window.testFolder = dir), folder);
-    await page.locator('.home-first').click();
-    await page.getByRole('button', { name: 'Open a folder…' }).click();
+    await page.getByRole('button',{name:'Open a folder…',exact:true}).click();
     await page.locator('.purpose-entry').waitFor();
     assert.deepEqual(fs.readdirSync(folder), []);
     id = await page.evaluate(() => __ws.ui.view);
@@ -226,7 +225,7 @@ async function main() {
     await page.getByLabel('Pins', { exact: true }).waitFor();
     await page.locator('.part-pins .face-art img').evaluate((img) => img.decode());
     await shot('part-with-pins-after');
-    await page.getByRole('button', { name: '‹ Project' }).click();
+    await page.locator('.path-heading h1 button').first().click();
     await press('f');
     const port = await page.locator('.project-board').boundingBox();
     await dragPicture(port.x + port.width - 110, port.y + 64);

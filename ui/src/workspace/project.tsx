@@ -9,6 +9,8 @@ import { MenuChip } from './form.tsx';
 import { Capture } from '../capture.tsx';
 import { ui, open } from './model.ts';
 import { selectBoard } from './board-selection.ts';
+import { StageLine } from '../drawings/index.tsx';
+import { useStages } from './project-stages.tsx';
 import { ProjectBoard } from './board.tsx';
 import { Look } from './look.tsx';
 import { Glyph } from '../ui.tsx';
@@ -46,9 +48,8 @@ function Group({ name, count, children, action }: { name: string; count?: number
 export function ProjectPage({ project }: { project: string }) {
   const reader = planFor(project);
   const page = reader.page;
+  const stages = useStages(project);
   const registry = useRegistry(project, !!page);
-  const [partKey, openPart] = useState('');
-  const [look, openLook] = useState(false);
   const [selected, select] = useState('');
   const [editor, edit] = useState<Editor | null>(null);
   const [busy, setBusy] = useState('');
@@ -58,10 +59,10 @@ export function ProjectPage({ project }: { project: string }) {
     const pointed = scroller.current?.querySelector('[data-pointed-entry]');
     if (pointed) pointed.scrollIntoView({block:'nearest'});
     else scroller.current?.scrollTo(0,0);
-  }, [partKey,look,reader.review]);
+  }, [reader.review]);
   const destination = reader.boardPoint;
   useLayoutEffect(() => {
-    if (destination) { openPart('');openLook(false);edit(null); }
+    if (destination) edit(null);
   }, [destination]);
   const editorForm = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
@@ -79,17 +80,40 @@ export function ProjectPage({ project }: { project: string }) {
     catch (e) { say(e instanceof Error ? e.message : String(e)); }
     finally { locked.current = false; setBusy(''); }
   };
+  const to = (place?: string) => {
+    reader.review = place;
+    reader.boardPoint = undefined;
+    select(''); edit(null); redraw();
+  };
+  const up = () => {
+    if (editor) return edit(null);
+    const item = page?.items.find(i => i.element.key === reader.review)?.element;
+    to(item?.body.kind === 'package' ? item.body.part ?? undefined : undefined);
+  };
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.key !== 'Escape' || ui.sheet || !(editor || reader.review)) return;
+      const el = event.target as Element;
+      if (el.closest('.xterm,[role=menu],.surface-menu,.terminal-find')) return;
+      const pane = scroller.current?.closest('.pane');
+      if (pane && !pane.contains(el) && !pane.classList.contains('focus')) return;
+      if (!editor && el.matches('input,textarea,[contenteditable=true]')) return;
+      event.preventDefault(); up();
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  });
   const issue = error || reader.error;
   if (!page) return <div class="project-page"><article>{issue
     ? <Failed>{issue} <button class="btn" onClick={() => void reader.read()}>Read plan again</button></Failed>
     : <Loading label="Reading project plan" />}</article></div>;
   const elements = page.items.map((i) => i.element);
   const get = (key: string) => elements.find((e) => e.key === key);
-  const proposedPart = page.proposals.find((p) => p.edit.kind === 'write' && p.edit.element.key === partKey);
+  const proposedPart = page.proposals.find((p) => p.edit.kind === 'write' && p.edit.element.key === reader.review);
   const pointed = reader.review && get(reader.review);
   const pointedPart = pointed && (pointed.body.kind === 'part' ? pointed.key : pointed.body.kind === 'package' ? pointed.body.part : '');
-  const showLook = !destination && (reader.review === 'look' || (!reader.review && look));
-  const part = reader.boardPoint ? undefined : reader.review ? get(pointedPart || '') : get(partKey) ?? (proposedPart?.edit.kind === 'write' ? proposedPart.edit.element : undefined);
+  const showLook = !destination && reader.review === 'look';
+  const part = reader.boardPoint ? undefined : get(pointedPart || '') ?? (proposedPart?.edit.kind === 'write' ? proposedPart.edit.element : undefined);
   const begin = (power: Power, original: PlanElement, fresh = false) => {
     say('');
     select(original.key);
@@ -137,7 +161,7 @@ export function ProjectPage({ project }: { project: string }) {
     </div>;
   }
   function row(e: PlanElement, pictures = e.pictures, section?: string) {
-    if (e.key === partKey && !get(partKey)) return null;
+    if (e.key === reader.review && !get(e.key)) return null;
     const agreement = page!.items.find((i) => i.element.key === e.key)?.agreement;
     const current = selected === e.key;
     const partHeading = part?.key === e.key;
@@ -200,14 +224,25 @@ export function ProjectPage({ project }: { project: string }) {
   const fieldName = editor?.power === 'Point' ? 'Question or mark' : editor?.power === 'Decide' ? 'Decision' : editor?.original.body.kind === 'package' ? 'Outcome' : 'Sentence';
   const undo = undoByProject.get(project);
   const onBoard = !part && !showLook && !reader.review && !draft.length && (!!purpose || parts.length > 0 || !!page.board?.length);
-  const back = () => { reader.review = undefined; redraw(); openPart(''); openLook(false); select(''); edit(null); };
+  const back = () => to();
+  const stage = reader.review === 'vision' || reader.review === 'build' ? reader.review : 'plan';
+  const atRoot = !part && !showLook && (!reader.review || stage !== 'plan');
+  const stageHead = atRoot && !editor && <header class="stage-head">
+    <h1 title={records.projects.get(project)?.name}>{records.projects.get(project)?.name}</h1>
+    {stages?.facts && <StageLine facts={stages.facts} selected={stage} open={s => to(s === 'plan' ? undefined : s)} />}
+    {stages?.error && <Failed>{'Could not read the project stages. ' + stages.error}</Failed>}
+  </header>;
   return <><div ref={scroller} class={'project-page'+(onBoard&&!editor?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
     // A pointer can review the plan beside a shell without ending typing there.
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
-  }}><article>
+  }}>{stageHead}<article>
     {issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
-    <div hidden={!!editor}>{showLook ? <>
+    <div hidden={!!editor}>{stage === 'vision' ? <section aria-label="Vision">
+      {purpose ? <><h2>Purpose</h2><p>{purpose.text}</p></> : <ProjectStart page={page}/>}
+    </section> : stage === 'build' ? <section class="stage-packages" aria-label="Build">
+      {of('package').map(e => <button class="plan-line" key={e.key} title={e.name} onClick={() => to(e.key)}><span>{e.name}</span></button>)}
+    </section> : showLook ? <>
       <header class="part-heading"><button type="button" class="btn part-back" onClick={back}>‹ Project</button><h1>Look</h1>{add([{kind:'look',at:null,tokens:null}])}</header>
       <Look project={project} page={page} looks={looks} expanded row={row}/>
     </> : reader.review === 'registry' ? <>
@@ -220,7 +255,7 @@ export function ProjectPage({ project }: { project: string }) {
       <button class="btn" onClick={() => { reader.review = undefined; back(); redraw(); }}>‹ Project</button>
       {page.proposals.filter(p => p.id === reader.review).map(p=>proposal(p))}
       {get(reader.review) && row(get(reader.review)!)}
-    </> : part ? <Part key={reader.review || part.key} initialPackage={pointed && pointed.body.kind === 'package' ? pointed.key : undefined} part={part} page={page} registry={registry} back={back} row={row} proposal={proposal} add={add} /> : <>
+    </> : part ? <Part key={reader.review || part.key} initialPackage={pointed && pointed.body.kind === 'package' ? pointed.key : undefined} part={part} page={page} registry={registry} back={back} go={to} row={row} proposal={proposal} add={add} /> : <>
       {!onBoard && !purpose && !draft.length && <ProjectStart page={page}/>}
       {!!draft.length && <section class="project-draft" aria-label="Project draft"><header><h2>Project draft</h2>{draft.every(p=>JSON.stringify(p.author)===JSON.stringify(draft[0]!.author)) &&
           <span class="plan-by">{draft[0]!.author.kind === 'agent' ? <><Glyph agent={draft[0]!.author.agent} size={14}/>{agentName(draft[0]!.author.agent)}</> : 'Helper'}</span>}</header>
@@ -233,7 +268,7 @@ export function ProjectPage({ project }: { project: string }) {
           if (request) localStorage.setItem('tasktap.taken-draft.'+project,request);
           select(''); reader.review=undefined;
         })}>Take draft</button></section>}
-      {onBoard && <ProjectBoard key={project} page={page} openPart={key=>{openPart(key); select(''); edit(null);}}
+      {onBoard && <ProjectBoard key={project} page={page} openPart={to}
         addPart={()=>begin('Change',{key:'',name:'',text:'',body:{kind:'part'},pictures:[]},true)} actions={controls}
         details={()=>{reader.review='details';selectBoard(project,[]);}}
         status={key=>ownedBy(registry.entries,page,key).some(r=>r.ownership.kind==='changed_outside')?'Changed outside Tasktap':page.items.find(i=>i.element.key===key)?.agreement==='changed'?'Agreement changed':undefined}>

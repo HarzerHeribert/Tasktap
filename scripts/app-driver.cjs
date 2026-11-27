@@ -111,6 +111,20 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, env = 
     waiting.push(w);
   });
   const send = (line) => child.stdin.write(line + '\n');
+  // Read through the driver's connection so assertions do not cancel the page's plan watch.
+  // The native driver identifies replies by method. Serialize requests on this connection.
+  let previousCall = Promise.resolve();
+  const rpc = (name, args) => {
+    const pending = previousCall.then(async () => {
+      const from = events.length;
+      send('call ' + name + ' ' + JSON.stringify(args));
+      const reply = await event(e => e.event === 'reply' && e.name === name && events.indexOf(e) >= from);
+      if (reply.outcome.err) throw Error(JSON.stringify(reply.outcome.err));
+      return reply.outcome.ok;
+    });
+    previousCall = pending.catch(() => {});
+    return pending;
+  };
   let n = 0;
   /** The value of a page expression, awaited; or of a function of the page's, called with `arg`. Several may wait at once. */
   const ask = async (label, expr, arg, ms = 120000) => {
@@ -227,7 +241,7 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, env = 
     const shown = await event((x) => x.event === 'window');
     await event((x) => x.event === 'ready');
     if (front) (send('front'), await sleep(300));
-    return { tmp, project, pid: child.pid, window: shown.ms, send, ask, until, snapshot, quit, seen, prepare, rest, cost, memory, events };
+    return { tmp, project, pid: child.pid, window: shown.ms, send, rpc, ask, until, snapshot, quit, seen, prepare, rest, cost, memory, events };
   } catch (e) {
     await quit();
     throw e;

@@ -621,7 +621,7 @@ async function main() {
     await press('Escape');
     const words = fs.readFileSync(path.join(folder, 'fixture-read.txt'), 'utf8');
     assert.match(words, /Tea picker refers to Tea list: reads/);
-    fs.writeFileSync(path.join(evidence, 'scoped-read.txt'), words);
+    fs.writeFileSync(path.join(evidence, 'scoped-read.txt'), words.trimEnd()+'\n');
     const previous = await edges();
     Object.assign(results, await benchmark(page, original, previous, edit, click));
     fs.writeFileSync(path.join(evidence, engine + '.json'), JSON.stringify(results, null, 2) + '\n');

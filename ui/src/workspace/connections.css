@@ -169,4 +169,4 @@
 }
 .connection-keys { width: 160px; box-sizing: border-box; padding:0; }
 .connection-keys > div:first-child { justify-content: space-between; gap: 0; }
-.connection-keys button[aria-pressed] { padding-inline: 2px; }
+.connection-keys button[aria-pressed] { padding-inline: var(--optical-inset); }

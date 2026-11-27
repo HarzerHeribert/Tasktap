@@ -25,11 +25,18 @@ async function check() {
     git('add', '.tasktap');
     git('commit', '-qm', 'A ready package');
     await app.prepare();
+    await core.rpc('put',{c:'prefs',id:'agent',patch:'codex'});
     await core.rpc('put',{c:'prefs',id:'agent_roles',patch:{draw:'fixture',build:'fixture',challenge:'codex',check:'codex'}});
     const project = await ask("[...__ws.records.projects.values()].find(p=>p.kind==='folder').id");
-    const thought = await core.rpc('package.build', {
-      project_id: project, package: 'package/key', agent: 'fixture', attempt: await ask('__ws.uuid7()'),
-    });
+    await app.ask('workspace', id=>__ws.call('host.show',{surface:'workspace',at:'review:'+id+'/build'}),project);
+    const start = "[...document.querySelectorAll('.stage-packages button')].find(b=>!b.disabled && b.textContent.trim()==='Start')";
+    await wait('!!(' + start + ')');
+    await ask('(' + start + ').click()');
+    const run = "(await __ws.call('package.activity'," + JSON.stringify(project) + ")).runs.find(r=>r.package==='package/key')";
+    await wait('!!' + run);
+    const dispatched = await ask(run);
+    assert.equal(dispatched.agent,'fixture');
+    const thought = dispatched.thought;
     const worker = '__ws.records.thoughts.get(' + JSON.stringify(thought) + ')';
     await wait('!!__ws.records.sessions.get(' + worker + '?.session_id)?.terminal_id');
     const session = await ask(worker + '.session_id');

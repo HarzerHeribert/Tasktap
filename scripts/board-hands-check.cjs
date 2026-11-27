@@ -529,8 +529,9 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     await ask("hand.clip('copy',new DataTransfer(),hand.q(" + JSON.stringify(target) + '))');
   }
   assert.equal((await read(first)).board.length, count);
-  const allHistory=await Promise.all([first,second].map(project_id=>rpc('plan.record',{project_id})));
-  const history=allHistory.flatMap(p=>p.lines);
+  const history=[];
+  // The Mac debug channel matches one reply at a time by command name.
+  for(const project_id of [first,second]) history.push(...(await rpc('plan.record',{project_id})).lines);
   for (const verb of ['pasted','dropped','cut','duplicated','restored the board after editing'])
     assert(history.some(line=>line.action===verb),'Record includes '+verb);
   assert(history.some(line=>line.thing.includes('(from fixture)')),'The note records the fixture speaker');

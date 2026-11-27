@@ -12,16 +12,7 @@ async function run() {
   const app = await launch({exe:DEBUG, width:1280, height:800,
     env:{TASKTAP_CORE_EXE:path.join(root,'host/binaries/tasktap-'+process.arch.replace('arm64','aarch64')+'-apple-darwin'),DISABLE_AUTOUPDATER:'1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1'}});
   const ask = (source,arg)=>app.ask('workspace',source,arg,20000);
-  const rpc = async (name,args)=>{
-    const from=app.events.length;
-    app.send('call '+name+' '+JSON.stringify(args));
-    for (let n=0;n<300;n++) {
-      const reply=app.events.slice(from).find(e=>e.event==='reply' && e.name===name);
-      if (reply) { if (reply.outcome.err) throw Error(JSON.stringify(reply.outcome.err));return reply.outcome.ok; }
-      await pause(50);
-    }
-    throw Error('No reply to '+name);
-  };
+  const rpc = app.rpc;
   const click = async (name,scope='body')=>assert(await ask(([scope,text])=>{
     const key=[...document.querySelectorAll(scope+' button')].find(b=>b.offsetWidth && !b.disabled && b.textContent.trim()===text);
     if (key) key.click(); return !!key;

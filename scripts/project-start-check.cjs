@@ -531,7 +531,8 @@ async function main() {
     fs.rmSync(temp, { recursive: true, force: true });
   }
 }
-main().catch((e) => {
+module.exports = {worker};
+if(require.main===module) main().catch((e) => {
   console.error(e);
   process.exitCode = 1;
 });

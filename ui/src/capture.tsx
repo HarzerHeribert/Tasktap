@@ -12,9 +12,9 @@ import { Roll, rollIn, rolls, stopRoll } from './lines.ts';
 import { effectsOf } from './motion/motion.tsx';
 
 import { AGENT_KEY, AgentControl, AgentList, chosen, open as openAgents } from './rings.tsx';
-import { WEIGHT_KEY, WeightControl, WeightList, open as openWeights, shows as weighs } from './weights.tsx';
+import { WEIGHT_KEY, WeightList, open as openWeights, shows as weighs } from './weights.tsx';
 import { cancel, control, end, follow, mine, needs, place, setAim, talk, voiced } from './speech/record.ts';
-import { Brand, I, Key, Level, Mark, madeAt } from './ui.tsx';
+import { I, Key, Level, Mark, madeAt } from './ui.tsx';
 import { call, core, coreIn, fail, focus, page, placeArgs, pref, projectName, projects, serves, records, redraw, sentence, sessionName } from './page.ts';
 import { clock } from './way.ts';
 
@@ -324,7 +324,7 @@ function Failed({ d }: { d: Dictation }) {
 }
 
 /** `line`: the one line the empty field shows where the Composer is a project's (it does not roll there). */
-export function Capture({ raised = false, asks = false, weights = false, line, part, project, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean; line?: string; part?: string; project?: string }) {
+export function Capture({ raised = false, asks = false, weights = false, line, part, project, visibleProject = project, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean; line?: string; part?: string; project?: string; visibleProject?: string }) {
   // The Composer that owns the microphone opens its voice settings.
   useEffect(() => {
     if (talk.said === 'service' && hooks.speech) {
@@ -354,39 +354,6 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
   };
   useLayoutEffect(() => fit());
 
-  // “The workspace”: keep the project, agent and action on one line. Hide
-  // secondary hints before shortening names when the Composer gets narrow.
-  const foot = useRef<HTMLDivElement>(null), runs = chosen(session).a?.id, weighed = weights && weighs(session) ? cap.weight ?? 'standard' : '';
-  useLayoutEffect(() => {
-    const row = foot.current;
-    if (!row) return undefined;
-    const room = () => {
-      const place = row.querySelector<HTMLElement>('#dest-chip b'), reason = row.querySelector<HTMLElement>('#dest-chip span'), who = row.querySelector<HTMLElement>('.cap-agent .nm');
-      if (!place) return;
-      const cut = (el: HTMLElement | null) => !!el && el.scrollWidth > el.clientWidth + 0.5;
-      const over = () => row.scrollWidth > row.clientWidth + 0.5;
-      row.removeAttribute('data-short');
-      row.removeAttribute('data-bare');
-      row.removeAttribute('data-tight');
-      // Drop the secondary chip text as a unit when it would be clipped.
-      if (!cut(reason) && !cut(place) && !cut(who) && !over()) return;
-      row.setAttribute('data-bare', '');
-      // Then the key hints, the microphone's and the agent control's, where a name is still cut without them.
-      if (cut(place) || cut(who) || over()) row.setAttribute('data-short', '');
-      // Then the place on the key (the review's N5): the key says only what Return does, and the chip has the room.
-      if (row.querySelector('.key .k-in') && (cut(place) || over())) row.setAttribute('data-tight', '');
-    };
-    room();
-    // The chips can resize their own row. Measure on the next frame so WebKit
-    // can finish delivering the current resize before the labels change.
-    let frame = 0;
-    const watch = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(room);
-    });
-    watch.observe(row);
-    return () => { watch.disconnect(); cancelAnimationFrame(frame); };
-  }, [chip.name, does, busy, hearing, cap.choosing, cap.agents, cap.weights, runs, weighed]);
   // The line rolls while this field may (lines.ts `rolls`): told on every render, as the field gains or loses the
   // keyboard, as the window does, and as Reduce Motion changes; the field gone, its roll goes with it.
   const sync = () => invite.run(rollsHere(area.current), area.current);
@@ -435,7 +402,8 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
       }}>
 
       <div class="cap" onPointerDown={(e) => e.target === e.currentTarget && (e.preventDefault(), focus('#capture-input'))}>
-        {!raised && (hearing && d?.phase === 'recording' ? <Level size={28} l={d.level / 100} /> : <Brand size={28} live={cap.sending > 0} />)}
+        {!hearing && <AgentControl session={session} />}
+        {!raised && hearing && d?.phase === 'recording' && <Level size={28} l={d.level / 100} />}
         <textarea id="capture-input" data-refused={!!cap.refused} aria-invalid={!!cap.refused} aria-describedby={cap.refused ? "capture-refused" : undefined} ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" data-board-context={context?.details} placeholder={said ? hears(d) : line ?? invite.line} data-lines={said || line ? undefined : ''}
           value={cap.draft}
           onFocus={sync} onBlur={sync}
@@ -470,19 +438,17 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
           // engine says so (Chromium, so Windows). The list takes the keyboard; Escape and a choice give it back to the
           // field. Opened from a kept thought's line, it sends that one.
           <Places w={w} later={later} raised={raised} hooks={hooks} />
-        ) : cap.agents ? <AgentList signIn={hooks.agents} /> : cap.weights && weighed ? <WeightList session={session} /> : hearing ? <Hearing d={d} raised={raised} said={said} /> : (
-          // The foot: where it goes, who runs it, the microphone, and the key that says what Return does, in that order.
-          <div key="foot" class="cap-row" ref={foot}>
-            {board && <button type="button" class="btn board-task-chip" title="Remove board selection from task"
-              onClick={() => part ? remove(true) : selectBoard(w, [])}>{board.label} <span aria-hidden="true">×</span></button>}
-            <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={false} data-starting={!core.in || undefined}
+        ) : cap.agents ? <AgentList signIn={hooks.agents} weights={weights} /> : cap.weights && weights && weighs(session) ? <WeightList session={session} /> : hearing ? <Hearing d={d} raised={raised} said={said} /> : (
+          // Foundry changes 13–14 keep the selected place beside the task and leave its full name on the chip.
+          <div key="foot" class="cap-row task-actions">
+            {board && <button type="button" class="btn board-task-chip" title={board.label + " — Remove board selection from task"}
+              onClick={() => part ? remove(true) : selectBoard(w, [])}><span class="selection-name">{board.label}</span> <span aria-hidden="true">×</span></button>}
+            {w !== visibleProject && <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={false} data-starting={!core.in || undefined}
               title="Choose a project" onClick={() => choose(true)}
               onKeyDown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), choose(true))}>
               {icon(chip.mark)}<b>{chip.name}</b>
               <I n="chev" />
-            </button>
-            <AgentControl session={session} />
-            {weights && <WeightControl session={session} />}
+            </button>}
             {!line && (!core.in || serves('picture.pad')) && <button type="button" class="cap-draw" data-starting={!core.in || undefined} disabled={!core.in} title="Draw" onClick={() => draw(folder(w), hooks)}>Draw</button>}
             <button type="button" class="mic" data-off={(core.in && !service) || undefined} aria-label="Talk"
               title={!core.in ? undefined : service ? `Hold to talk, or hold ${keyName(talkKey())}. A click keeps it on until the next` : 'Voice needs setting up first'}

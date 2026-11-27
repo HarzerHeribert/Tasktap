@@ -57,6 +57,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
   };
   if (!result) return error ? <Failed>{error}</Failed> : null;
   const fields = (['built', 'learned', 'turned', 'waits'] as const).filter(field => result[field].length);
+  const labels = { built: 'Built', learned: 'Learned', turned: 'Changed from the plan', waits: 'Waits' };
   return (
     <section aria-label="Package result">
       {line && <p>{line}</p>}
@@ -65,8 +66,8 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
           {fields.map((field) => (
             <div key={field}>
               <dt>{field === fields[0]
-                ? <button class="plan-line" aria-label="Result details" aria-expanded={details} onClick={()=>expand(!details)}>{field[0]!.toUpperCase() + field.slice(1)} <span aria-hidden="true">⌄</span></button>
-                : field[0]!.toUpperCase() + field.slice(1)}</dt>
+                ? <button class="plan-line" aria-label="Result details" aria-expanded={details} onClick={()=>expand(!details)}>{labels[field]} <span aria-hidden="true">⌄</span></button>
+                : labels[field]}</dt>
               {field === 'turned'
                 ? result.turned.map((t, i) => (
                     <dd key={i}>

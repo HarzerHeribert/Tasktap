@@ -6,7 +6,8 @@ import { localChoice } from './model-options.ts';
 import { cap } from './capture.tsx';
 import { agent, agentName, call, core, openQuestions, page, records, redraw, runs } from './page.ts';
 import { spell } from './keys.ts';
-import { I, Key, Ring } from './ui.tsx';
+import { Glyph, I, Key } from './ui.tsx';
+import { WeightControl } from './weights.tsx';
 import { listed, ring } from './way.ts';
 
 /** More agents than this, and the list has a field that narrows it by what is typed. */
@@ -41,28 +42,28 @@ export function AgentControl({ session }: { session?: string }) {
   const { a, fixed } = chosen(session);
   // Before the core has answered no agent is known: the place the usual one's control takes, empty (parts.css), so that
   // nothing in the row moves when it comes.
-  if (!a && !core.in) return <span class="cap-agent" data-starting aria-hidden="true"><Ring agent="claude" s="" turns={false} /><span class="nm">Claude Code</span><I n="chev" /><Key k={AGENT_KEY} /></span>;
+  if (!a && !core.in) return <span class="cap-agent" data-starting aria-hidden="true"><Glyph agent="claude" size={16} /><span class="nm">Claude Code</span><I n="chev" /></span>;
   if (!a) return null;
   const s = says().get(a.id) ?? { n: 0, s: '' as const };
   const off = !cap.local && s.s === 'off';
   const words = `${agentName(a.id)}${a.version ? ` ${a.version}` : ''}, ${fixed ? 'runs this follow-up, as it runs its session' : off ? 'not signed in. Click to choose a different agent, or to sign in' : a.id === agent()?.id ? 'runs the next task. Click to choose a different agent for this task' : 'runs this task only. Click to choose a different agent'}`;
   return (
-    <button type="button" class="cap-agent" data-agent={a.id} data-s={s.s || undefined} aria-haspopup={fixed ? undefined : 'listbox'} aria-expanded={fixed ? undefined : false} aria-disabled={fixed || undefined}
+    <button type="button" class="cap-agent" data-agent={a.id} data-s={s.s || undefined} aria-haspopup={fixed ? undefined : 'listbox'} aria-expanded={fixed ? undefined : cap.agents} aria-disabled={fixed || undefined}
       title={fixed ? words : `${words}  ${spell(AGENT_KEY)}`} aria-label={words} aria-keyshortcuts={fixed ? undefined : AGENT_KEY.replace('⌘', 'Meta+')}
-      onClick={() => !fixed && open(true)}
+      onClick={() => !fixed && open(!cap.agents)}
       onKeyDown={(e) => !fixed && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), open(true))}>
-      <Ring agent={a.id} s={s.s} turns={s.n > 0} />
+      <Glyph agent={a.id} size={16} />
       <span class="nm">{agentName(a.id)}{cap.local && ` on ${cap.local.model}`}</span>
       {off && <span class="fix">signed out</span>}
       {!fixed && <I n="chev" />}
-      {!fixed && <Key k={AGENT_KEY} />}
+
     </button>
   );
 }
 
 /** Opens or closes the list. Open, it has the keyboard: its field where it has one, else the row of the one chosen. */
 export function open(on: boolean) {
-  Object.assign(cap, { agents: on, findAgent: '' });
+  Object.assign(cap, { agents: on, weights: false, findAgent: '' });
   if (on) cap.choosing = false;
   page.focus = on ? '#agent-find, .agent-list [aria-selected=true]' : '#capture-input';
   redraw();
@@ -96,15 +97,16 @@ export function arrows(e: KeyboardEvent) {
  *  the thought selected. With more than six a field narrows them by what is typed, a name that begins with it first.
  *  Picking one is for this thought alone; one signed out leads to where it is signed in, and so does the list's last
  *  row while one is. */
-export function AgentList({ signIn }: { signIn?: () => void }) {
+export function AgentList({ signIn, weights }: { signIn?: () => void; weights?: boolean }) {
   const agents = [...records.agents.values()], name = (a: AgentHealth) => agentName(a.id);
   const all = listed(agents, name), shown = listed(agents, name, cap.findAgent), on = chosen().a?.id, said = says(), words = cap.findAgent.trim();
   const out = all.filter((a) => said.get(a.id)?.s === 'off');
   return (
-    <div key="agents" class="cap-row cap-list agent-list" role="listbox" aria-label="Who runs this task" data-keys onKeyDown={arrows}
+    <div key="agents" class="cap-row cap-list agent-list" data-keys onKeyDown={arrows}
       // A row pressed keeps the keyboard where it is: a WebKit button takes none, and the list would close under it.
       onMouseDown={(e) => !(e.target as HTMLElement).closest('input') && e.preventDefault()}
       onFocusOut={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && cap.agents && ((cap.agents = false), redraw())}>
+      <div role="listbox" aria-label="Who runs this task" class="agent-options">
       {all.length > FIND_FROM && (
         <label class="cap-find">
           <I n="search" />
@@ -119,13 +121,15 @@ export function AgentList({ signIn }: { signIn?: () => void }) {
           <button type="button" role="option" aria-selected={a.id === on && !cap.local} data-agent={a.id} data-s={s.s || undefined}
             title={`${agentName(a.id)}${a.version ? ` ${a.version}` : ''}${more ? `: ${more}` : ''}`}
             onClick={() => (off ? (open(false), signIn?.()) : pick(a.id))}>
-            <Ring agent={a.id} s={s.s} turns={s.n > 0} size={20} />
-            <span>{agentName(a.id)}</span>
+            <Glyph agent={a.id} size={16} />
+            <span>{agentName(a.id)}</span>{a.id === on && !cap.local && <Key k={AGENT_KEY}/>}
             {more && <em>{more}</em>}
           </button>
-        ),local && label.toLowerCase().includes(words.toLowerCase()) && <button type="button" role="option" aria-selected={a.id===on && !!cap.local} data-agent={a.id} data-model={local.model} onClick={()=>pick(a.id,local)}><Ring agent={a.id} s="" turns={false} size={20}/><span>{label}</span></button>];
+        ),local && label.toLowerCase().includes(words.toLowerCase()) && <button type="button" role="option" aria-selected={a.id===on && !!cap.local} data-agent={a.id} data-model={local.model} onClick={()=>pick(a.id,local)}><Glyph agent={a.id} size={16}/><span>{label}</span>{a.id === on && cap.local && <Key k={AGENT_KEY}/>}</button>];
       })}
       {words && !shown.length && !all.some(a => { const local = localChoice(a.id); return local && (name(a) + " on " + local.model).toLowerCase().includes(words.toLowerCase()); }) && <p class="cap-none">No agent by that name.</p>}
+      </div>
+      {weights && <WeightControl />}
       {out.length > 0 && signIn && (
         <button type="button" class="sign" onClick={() => (open(false), signIn())}><I n="arrow" /><span>{out.some((a) => a.id === on) ? `Sign in to ${agentName(on)}…` : out.length === 1 ? `Sign in to ${agentName(out[0]!.id)}…` : 'Sign in to an agent…'}</span></button>
       )}

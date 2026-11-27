@@ -322,7 +322,7 @@ function Body() {
     case 'capture':
       return (
         <Frame bare title="New task">
-          <Capture draw={openPad} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => open({ kind: 'settings', at: 'voice' })} />
+          <Capture visibleProject={ui.view} draw={openPad} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => open({ kind: 'settings', at: 'voice' })} />
         </Frame>
       );
     case 'settings':

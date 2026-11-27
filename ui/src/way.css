@@ -1,12 +1,20 @@
 /* “The workspace”: the Composer, its microphone and the session's saved brief. */
 
-/* The Composer's foot is one line wherever it is (NOTES §13): where it goes, who runs it, the microphone, the key, in
-   that order. Short of room, the chip's reason gives way, then the microphone's key hint, then the names are cut short;
-   nothing wraps, and the key stays where it is. Where the Composer is narrow (the notch, the capture sheet) the agent
-   shows its ring and chevron alone. */
+/* Foundry changes 13–14. Keep the product mark and name beside the task.
+   Extra destinations yield space before the person's words do. */
 .cap{container:cap/inline-size}
+.capture .cap>.cap-agent{grid-column:1;grid-row:1;max-width:100%;height:var(--ctl-h);padding-inline:var(--sp1);gap:var(--sp1)}
+.capture .cap>.cap-agent+.cap-agent,.capture .cap>.cap-agent+textarea{grid-column:2;grid-row:1}
+.cap .agent-options{display:grid;min-width:0}
+.cap .agent-list .cap-weight{border-top:1px solid var(--line);border-radius:0;width:100%}
+.cap-weight kbd{margin-left:auto}
+.task-actions .board-task-chip{display:inline-flex;align-items:center;gap:var(--sp1);min-width:0}
+.board-task-chip .selection-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board-task-chip span:last-child{flex:none}
 @container cap (max-width:540px){
-  .cap-agent :is(.nm,kbd){display:none}
+  .task-actions .mic kbd,.cap>.cap-agent .fix{display:none}
+  .task-actions .capture-action::after{display:none}
+  .task-actions .cap-to{min-width:0}
 }
 
 /* The microphone: quiet, its key beside it. Without a speech service it is dimmer, and says why when pressed. */

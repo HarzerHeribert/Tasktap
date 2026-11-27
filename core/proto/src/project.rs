@@ -16,6 +16,10 @@ pub struct PartStage {
     pub tested: bool,
     pub building: bool,
     pub built: bool,
+    /// Last local observation of a change to this part or its plan entries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub changed: Option<Time>,
 }
 words! { pub enum ProjectStage { Vision, Plan, Build } }
 

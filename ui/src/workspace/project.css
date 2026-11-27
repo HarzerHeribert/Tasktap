@@ -168,23 +168,21 @@
 .project-composer .capture.raised{width:100%;margin:0}
 .project-composer .capture.raised::before,.project-composer .cap::after{display:none}
 .project-composer .capture.raised .cap{background:none;box-shadow:none;border-radius:0;padding:var(--sp1) 0}
-.project-composer .cap:has(.cap-to){grid-template-columns:minmax(0,1fr) auto;column-gap:var(--sp1)}
-.project-composer .capture.raised .cap:has(.cap-to) textarea{grid-column:1;grid-row:1;font:var(--f-label);letter-spacing:normal;align-self:center;padding:var(--sp2);white-space:pre;overflow:auto;max-height:2.6em}
-.project-composer .cap:has(.cap-to) .cap-row{grid-column:2;grid-row:1}
+.project-composer .capture.raised .cap:has(.task-actions){grid-template-columns:auto minmax(0,1fr) auto;column-gap:var(--sp2)}
+.project-composer .capture.raised .cap textarea{font:var(--f-label);letter-spacing:normal;align-self:center;padding:var(--sp1);max-height:4.8em}
+.project-composer .capture.raised .cap .task-actions{grid-row:1;grid-column:3}
+.project-composer .cap>.cap-agent{max-width:min(34cqw,220px)}
 .project-composer .key:disabled{display:none}
-.project-composer .board-task-chip{font:var(--f-small)}
-@container workspace-composer (max-width:780px){
-  .project-composer .cap-row kbd{display:none}
-  .project-composer .cap-to b{max-width:11ch}
-}
-@container workspace-composer (max-width:600px){
-  .project-composer .cap-row :is(.nm,.cap-to b,.cap-to>.i:last-child,.cap-agent>.i,.capture-action){display:none}
-  .project-composer .capture.raised .cap-row{gap:var(--sp1)}
-  .project-composer .capture.raised :is(.cap-agent,.cap-to,.mic){min-width:0;padding-inline:var(--sp1)}
-  .project-composer .board-task-chip{max-width:12ch}
+.project-composer .board-task-chip{font:var(--f-small);max-width:min(25cqw,150px)}
+@container workspace-composer (max-width:680px){
+  .project-composer .task-actions kbd,.project-composer .task-actions .capture-action{display:none}
+  .project-composer .capture.raised .cap{column-gap:var(--sp1)}
+  .project-composer .capture.raised :is(.cap-agent,.cap-to,.mic){padding-inline:var(--sp1)}
+  .project-composer .task-actions .key{min-width:var(--ctl-h);padding-inline:var(--sp1)}
 }
 @container workspace-composer (max-width:390px){
-  .project-composer .board-task-chip{max-width:6ch}
+  .project-composer .board-task-chip{max-width:22cqw}
+  .project-composer .task-actions .cap-to{max-width:16cqw;min-width:0}
 }
 .part-card{padding:0;gap:0;overflow:hidden}
 .part-link{display:flex;flex-direction:column;align-items:stretch;gap:var(--sp1);padding:var(--sp2) var(--sp3);text-align:left;background:transparent;border:0}
@@ -254,3 +252,16 @@
 /* Craft rule 1. A file path, part or package name can be arbitrarily long. */
 .plan-line>strong,.plan-line>.step-copy,.plan-line>.step-copy>strong,.registry-columns>:is(span,button){min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plan-line>.plan-status{flex:none;white-space:nowrap}
+
+/* Foundry change 11. The name and brief stay on the page while the person types. */
+.package-editor,.brief-lines{min-width:0}
+.brief-lines .brief-name{display:block;width:100%;min-height:var(--ctl-l);text-align:left;font:var(--f-question);overflow-wrap:anywhere}
+.brief-lines input,.brief-lines textarea{background:transparent;border:0;border-radius:0;box-shadow:none;color:var(--fg);font:inherit}
+.brief-line{display:grid;grid-template-columns:minmax(76px,26%) minmax(0,1fr);align-items:baseline;gap:var(--sp3);border-top:1px solid var(--line);padding-block:var(--sp2)}
+.brief-line>span{font:var(--f-small);color:var(--fg2)}
+.brief-line :is(button,textarea){min-width:0;min-height:var(--ctl-h);width:100%;padding:0;text-align:left;font:var(--f-text);white-space:pre-wrap;overflow-wrap:anywhere}
+.brief-line textarea{field-sizing:content;resize:none}
+.brief-line:focus-within{border-top-color:var(--fg2)}
+.brief-lines :is(input,textarea):focus{outline:0}
+.brief-name:focus{color:var(--fg)}
+.brief-actions{margin-top:var(--sp2)}

@@ -58,6 +58,8 @@ pub const MIGRATIONS: &[&str] = &[
      location TEXT NOT NULL, session TEXT NOT NULL, PRIMARY KEY(project, piece, location));",
     SCHEMA_PACKAGES,
     SCHEMA_HOME,
+    "CREATE TABLE part_changes (project TEXT NOT NULL, part TEXT NOT NULL, changed INTEGER NOT NULL,
+     PRIMARY KEY(project, part)) STRICT;",
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
@@ -910,6 +912,30 @@ impl<'s> Tx<'s> {
 
     pub fn project(&self, id: ProjectId) -> Result<Option<Project>> {
         self.get(Table::Projects, &id)
+    }
+
+    /// "Work packages 22 to 28", Rows. Keep the last edit observed on this Mac.
+    pub fn mark_part_changed(&self, project: ProjectId, part: &str, now: Time) -> Result<()> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO part_changes VALUES (?1, ?2, ?3)",
+            params![key(&project)?, part, now.get() as i64],
+        )?;
+        Ok(())
+    }
+
+    pub fn part_changes(&self, project: ProjectId) -> Result<BTreeMap<String, Time>> {
+        let mut query = self
+            .db
+            .prepare("SELECT part, changed FROM part_changes WHERE project = ?1")?;
+        let rows = query.query_map([key(&project)?], |r| Ok((r.get(0)?, r.get::<_, i64>(1)?)))?;
+        let mut changes = BTreeMap::new();
+        for row in rows {
+            let (part, stamp) = row?;
+            if let Some(time) = Time::new(stamp as u64) {
+                changes.insert(part, time);
+            }
+        }
+        Ok(changes)
     }
 
     /// The project that holds a canonical folder.

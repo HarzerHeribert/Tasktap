@@ -13,47 +13,48 @@ import { usePackageActivity } from './package-activity.ts';
 import { AgreedPicture, ResultDetail } from './package-result.tsx';
 import { changePlan, write, newKey } from './plan-reader.ts';
 
-const labels = {
+export const packageLabels = {
   draft: 'Draft',
   ready: 'Ready',
   changed: 'Changed',
   building: 'Building',
-  returned: 'Came back',
+  returned: 'Returned',
   kept: 'Kept',
   discarded: 'Discarded',
 };
 const fields = [
-  ['not_handling', 'Not handling'],
-  ['cleared_first', 'Cleared first'],
-  ['pieces_to_reuse', 'Pieces to reuse'],
+  ['not_handling', 'Left out'],
+  ['cleared_first', 'Already settled'],
+  ['pieces_to_reuse', 'Reuse'],
   ['depends_on', 'Depends on'],
 ] as const;
 
-export function PackageBriefFields({ value }: { value: PackageFields }) {
-  return <dl class="plan-fields">{fields.map(([key, label]) => {
-    const lines = value[key];
-    if (!lines.length) return null;
-    return <div key={key}><dt>{label}</dt>
-      {lines.map((text, i) => <dd key={i}>{text}</dd>)}
+// "The 23 changes", 11. The reading and writing lines share their label
+// column. Pressing prose puts the caret in that line, including multiline lists.
+export function PackageLines({name, outcome, value, start, change, focus = 'Name', short = false}: {
+  name: string; outcome: string; value: PackageFields; focus?: string; short?: boolean;
+  start?: (label: string) => void;
+  change?: (name: string, outcome: string, fields: PackageFields) => void;
+}) {
+  const line = (label: string, text: string, update: (text: string) => void) => {
+    if (!change && !text) return null;
+    return <div class="brief-line" key={label}>
+      <span>{label}</span>
+      {change ? <textarea rows={1} aria-label={label} data-first={label === focus || undefined}
+        value={text} onInput={e => update(e.currentTarget.value)}/>
+        : <button type="button" aria-label={'Edit ' + label} onClick={() => start?.(label)}>{text}</button>}
     </div>;
-  })}</dl>;
+  };
+  return <div class="brief-lines">
+    {change ? <input class="brief-name" aria-label="Name" data-first={focus === 'Name' || undefined}
+      value={name} placeholder="Package name" onInput={e => change(e.currentTarget.value, outcome, value)}/>
+      : <button class="brief-name" type="button" title={name} aria-label="Edit package name" onClick={() => start?.('Name')}>{name}</button>}
+    {line('Outcome', outcome, text => change?.(name, text, value))}
+    {!short && fields.map(([key,label]) => line(label, value[key].join('\n'),
+      text => change?.(name, outcome, {...value, [key]:text.split('\n')})))}
+  </div>;
 }
 
-export function EditPackageFields({ value, change }: { value: PackageFields; change: (p: PackageFields) => void }) {
-  return (
-    <>
-      {fields.map(([key, label]) => (
-        <div class="editor-field" key={key}>
-          <h3>{label}</h3>
-          <textarea aria-label={label}
-            value={value[key].join('\n')}
-            onInput={(e) => change({ ...value, [key]: e.currentTarget.value.split('\n') })}
-          />
-        </div>
-      ))}
-    </>
-  );
-}
 function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
   const [answer, setAnswer] = useState('');
   const [index, select] = useState(-1);
@@ -250,7 +251,7 @@ export function Packages({
             <strong title={e.name}>{e.name}</strong>
             <span class="plan-status">
               {
-                labels[
+                packageLabels[
                   job(e.key)?.state ??
                     (e.body.kind === 'package'
                       ? e.body.package.state === 'ready' && changedAt(e)

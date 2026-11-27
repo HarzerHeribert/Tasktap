@@ -2,7 +2,8 @@
 // question on a flow step stays with that step when the person renames it.
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import type { ElementBody, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
+import type { ElementBody, PartStage, PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
+import { PartMark } from './part-list.tsx';
 import { Pictures } from './picture.tsx';
 import { BoardPinView } from './board-pin.tsx';
 import { Packages } from './packages.tsx';
@@ -13,8 +14,8 @@ import { scratchPicture } from './picture-data.ts';
 
 const views = { Flow: 'step', States: 'state', Looks: 'look', Decisions: 'decision', Packages: 'package' } as const;
 type View = keyof typeof views;
-export function Part({ initialPackage, part, page, registry, back, row, proposal, add }: {
-  initialPackage?: string; part: PlanElement; page: PlanPage; registry: CodeRegistry; back: () => void; row: (e: PlanElement, pictures?: PlanElement['pictures']) => ComponentChildren;
+export function Part({ stage, initialPackage, part, page, registry, back, row, proposal, add }: {
+  stage?: PartStage; initialPackage?: string; part: PlanElement; page: PlanPage; registry: CodeRegistry; back: () => void; row: (e: PlanElement, pictures?: PlanElement['pictures']) => ComponentChildren;
   proposal: (p: PlanProposal) => ComponentChildren; add: (bodies: ElementBody[]) => ComponentChildren;
 }) {
   const [selectedView, select] = useState<View | null>(initialPackage ? 'Packages' : null);
@@ -48,6 +49,7 @@ export function Part({ initialPackage, part, page, registry, back, row, proposal
   return <>
     <header class="part-heading"><button type="button" class="part-back" onClick={back}>‹ Project</button>
       <h1>{selectedView ? <button type="button" class="part-overview" onClick={() => select(null)}>{part.name}</button> : part.name}</h1>
+      <PartMark facts={stage}/>
       {add(Object.values(views).map(body))}
     </header>
     {!selectedView && get(part.key) && <PartFace part={part} page={page}/>}

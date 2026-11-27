@@ -1,16 +1,17 @@
-import { Failed, Loading } from '../signs/index.tsx';
+import { Arrived, Failed, Loading, NeedsYou } from '../signs/index.tsx';
 // “Home”: the people and projects that need attention come before the Composer.
-import type { Question, Thought } from '../../../core/proto/protocol.ts';
+import type { Project, Question, Thought } from '../../../core/proto/protocol.ts';
 import { draftResult } from '../home-data.ts';
 import { homeFigures, needsCount, planNeeds, projectOfResult, questionProject, resultNeeds, usageValue } from '../home-data.ts';
 import './home.css';
+import { projectStage, useStages } from './stage-data.ts';
 import { usePackageReturn } from './package-activity.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cap } from '../capture.tsx';
 import { Body, Peek, glance, unpeek, useSettle } from './card.tsx';
 import { next, pending, running, settle, Status, Told } from '../changes.tsx';
 import { Ask } from '../question.tsx';
-import { I, Mark, Seat, type State, elapsed, said, when } from '../ui.tsx';
+import { Glyph, I, Mark, Seat, type State, elapsed, said, when } from '../ui.tsx';
 import { middle } from '../way.ts';
 import { Light, useLight } from './light.tsx';
 import { firstLine } from './markdown.ts';
@@ -37,12 +38,12 @@ export function home() {
 const stateOf = (t: Thought): State => (t.status === 'failed' ? 'failed' : !t.read && !unheard(t) ? 'ready' : 'ended');
 
 /** Board 6 keeps each need on one row until the person opens its answer or review. */
-function NeedRow({ project, agent, text, action, choose, thought }: {
+function NeedRow({ project, text, action, choose, thought }: {
   project: string; agent?: string | null; text: string; action: string; choose: () => void; thought?: string;
 }) {
   return <button type="button" data-nav data-thought={thought} class="home-need" onClick={choose}>
-    <Mark s="asks" label="" /><b title={project}>{project}</b>{agent && <Seat agent={agent} s="asks" />}
-    <span class="need-title" title={text}>{text}</span><em>{action}</em>
+    <NeedsYou /><b title={project}>{project}</b>
+    <span class="need-title" title={text}>{text}</span><span class="btn need-key">{action}</span>
   </button>;
 }
 
@@ -216,6 +217,26 @@ export function homeKeys(e: KeyboardEvent) {
   if (next) (e.preventDefault(), next.focus({ focusVisible: true }));
 }
 
+function ProjectRow({ project, attention, working }: { project: Project; attention: number; working: number }) {
+  const stage = useStages(project.available ? project.id : '');
+  const prev = useRef(attention);
+  const [arrived, mark] = useState(false);
+  useLayoutEffect(() => {
+    if (!attention) mark(false);
+    else if (!prev.current) mark(true);
+    prev.current = attention;
+  }, [attention]);
+  const summary = !project.available ? 'Folder unavailable' : stage.error ? 'Stage unavailable' : stage.facts ? projectStage(stage.facts) : '';
+  const needs = attention ? attention + (attention === 1 ? ' needs you' : ' need you') : '';
+  const active = working ? working + ' working' : '';
+  return <button type="button" class="home-project" data-nav onClick={() => showTerminals(project.id)}
+    title={[project.name, summary, needs, active].filter(Boolean).join(' — ')}>
+    <b>{project.name}</b><span class="project-stage">{summary}</span>
+    <span class="project-attention">{arrived && <Arrived />}{needs}</span>
+    <span class="project-working">{working > 0 && <Glyph agent={[...records.sessions.values()].find(s => s.project_id === project.id && s.state === 'working')?.agent ?? ''} working size={16} />}{active}</span>
+  </button>;
+}
+
 export function Home() {
   useLayoutEffect(() => {
     const restore = () => {
@@ -231,7 +252,7 @@ export function Home() {
   const [openResult, setOpenResult] = useState('');
   const folders = projects().filter(p => p.kind === 'folder');
   const questions = h.questions;
-  const shownQ = questions.find(q => q.id === ui.homeQuestion) ?? questions[0];
+  const shownQ = questions.find(q => q.id === ui.homeQuestion);
   const plans = planNeeds();
   const results = resultNeeds();
   const n = homeFigures.value;
@@ -261,33 +282,22 @@ export function Home() {
                 + results.filter(t => projectOfResult(t) === p.id).length;
               const working = [...records.sessions.values()].filter(s => s.project_id === p.id && s.state === 'working'
                 && !questions.some(q => q.session_id === s.id)).length;
-              const ready = results.filter(t => projectOfResult(t) === p.id && t.status === 'done').length;
-              return <button type="button" class="home-project" key={p.id} data-nav onClick={() => showTerminals(p.id)}>
-                <b>{p.name}</b><span>{attention > 0 && <em>{attention} {attention === 1 ? 'needs' : 'need'} you</em>}
-                {working > 0 && <span>{working} working</span>}{ready > 0 && <span>{ready} ready</span>}{!p.available ? 'Folder unavailable' : !attention && !working ? p.folder : ''}</span></button>;
+              return <ProjectRow key={p.id} project={p} attention={attention} working={working} />;
             })}</div>
           </section>}
-          {n && !!(n.usage.length || n.waiting_agents || n.matched_results || n.kept_results || n.discarded_results) && <section class="hsec" aria-label="Numbers"><h3><span>Numbers</span></h3>
-            <div class="home-numbers">
-              {n.usage.length > 0 && <div class="home-usage" aria-label="Usage"><span>Usage</span>{n.usage.map(u =>
-                <div key={u.agent + '/' + u.plan}><b>{agentName(u.agent)}</b><span>{u.plan}</span><strong>{usageValue(u)}</strong>
-                {u.resets !== null && <time dateTime={new Date(u.resets).toISOString()}>Resets {new Date(u.resets).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time>}
-                </div>)}</div>}
-              {n.waiting_agents > 0 && <button type="button" onClick={() => {
-                const q = questions.find(q => q.session_id);
-                if (q) {
-                  ui.homeQuestion = q.id;
-                  const target = `[data-question="${q.id}"]`;
-                  page.focus = target;
-                  redraw();
-                  requestAnimationFrame(() => document.querySelector(target)?.scrollIntoView({block: 'nearest'}));
-                }
-              }}><span>Agents waiting on you</span><strong>{n.waiting_agents}</strong></button>}
-              {n.matched_results > 0 && <div><span>Matched their picture</span><strong>{n.matched_results}</strong></div>}
-              {n.kept_results > 0 && <button type="button" onClick={() => show('earlier')}><span>Results kept</span><strong>{n.kept_results}</strong></button>}
-              {n.discarded_results > 0 && <button type="button" onClick={() => show('earlier')}><span>Results discarded</span><strong>{n.discarded_results}</strong></button>}
-            </div>
+          {!needs && (h.results.length > 0 || !!n?.kept_results || !!n?.discarded_results) &&
+            <button type="button" class="btn earlier-link" data-nav onClick={() => show('earlier')}>Earlier</button>}
+          {!!n?.usage.length && <section class="hsec" aria-label="Usage"><h3><span>Usage</span></h3>
+            <div class="home-usage">{n.usage.map(u => {
+              const reset = u.resets == null ? '' : 'Resets ' + new Date(u.resets).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+              return <div key={u.agent + '/' + u.plan} title={[agentName(u.agent), usageValue(u), u.plan, reset].filter(Boolean).join(' — ')}>
+                <span class="usage-agent"><Glyph agent={u.agent} size={16}/>{agentName(u.agent)}</span>
+                <strong>{usageValue(u)}</strong><span>{u.plan}</span>{reset && <time>{reset}</time>}
+              </div>;
+            })}</div>
           </section>}
+          {!n && folders.length > 0 && !homeFigures.error && <Loading label="Reading usage" />}
+          {homeFigures.error && <Failed>{homeFigures.error} <button class="btn" onClick={homeFigures.retry}>Read usage again</button></Failed>}
           {h.later.length > 0 && <section class="hsec" aria-label="For later"><h3><span>For later</span><i>{h.later.length}</i></h3>
             <div class="hrs">{h.later.map(t => <LaterRow key={t.id} t={t} />)}</div>
           </section>}

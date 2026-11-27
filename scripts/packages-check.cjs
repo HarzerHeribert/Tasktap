@@ -52,7 +52,7 @@ async function main() {
         await page.screenshot({path: path.join(dir, name + '.png')});
       };
       if (state === 'ready') {
-        for (const field of ['Outcome', 'Not handling', 'Cleared first', 'Pieces to reuse'])
+        for (const field of ['Outcome', 'Left out', 'Already settled', 'Reuse'])
           await detail.getByText(field, { exact: true }).waitFor();
         await shot('package-ready');
         await detail.getByRole('button', { name: 'Build', exact: true }).click();
@@ -72,7 +72,7 @@ async function main() {
           continue;
         }
         for (const field of ['Built', 'Learned', 'Turned', 'Waits']) {
-          const heading = report.locator('dt').filter({hasText:field});
+          const heading = report.locator('dt').filter({hasText:field === 'Turned' ? 'Changed from the plan' : field});
           if (result[field.toLowerCase()].length) await heading.waitFor();
           else assert.equal(await heading.count(), 0);
         }

@@ -6,10 +6,12 @@ import type {
   PinBody,
   PlanElement,
   PlanPage,
+  StageFacts,
   ScratchStroke,
 } from '../../../core/proto/protocol.ts';
 import { uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
+import { PartMark } from './part-list.tsx';
 import { BoardPinView } from './board-pin.tsx';
 import { selection, selectBoard, isLine } from './board-selection.ts';
 import { useBoardView, type XY } from './board-view.ts';
@@ -42,6 +44,7 @@ type Drag = {
 };
 type Editor = { item: BoardItem; value: string; fresh: boolean; rev: number };
 type Props = {
+  stages?: StageFacts['parts'];
   page: PlanPage;
   openPart: (key: string) => void;
   addPart: () => void;
@@ -50,7 +53,7 @@ type Props = {
   status: (key: string) => string | undefined;
   children?: ComponentChildren;
 };
-export function ProjectBoard({ page, openPart, addPart, actions, details, status, children }: Props) {
+export function ProjectBoard({ stages, page, openPart, addPart, actions, details, status, children }: Props) {
   const project = page.project_id,
     reader = planFor(project);
   const { port, plane, camera, draw, local, world, fit, resized, stopFollowing } = useBoardView(project);
@@ -603,6 +606,7 @@ export function ProjectBoard({ page, openPart, addPart, actions, details, status
                       ) : (
                         <>
                           <strong>{e.name}</strong>
+                          <PartMark facts={stages?.[e.key]} />
                           <span>{e.text}</span>
                         </>
                       )}

@@ -64,14 +64,14 @@ pub(crate) fn runs(tx: &Tx, project: ProjectId) -> store::Result<Vec<PackageRun>
             _ => PackageState::Building,
         };
         let result = tx.package_result_id(id)?;
-        let followed_picture = if matches!(state, PackageState::Returned | PackageState::Kept)
-            && job.agreed.is_some()
-        {
+        let followed_picture = if matches!(state, PackageState::Returned | PackageState::Kept) {
             result
                 .map(|id| returned(tx, id))
                 .transpose()?
                 .flatten()
-                .map(|r| r.matches_picture != Some(false) && r.turned.is_empty())
+                .and_then(|r| {
+                    comparison(r.agreed.is_some(), &r.built, &r.turned, r.matches_picture)
+                })
         } else {
             None
         };
@@ -140,7 +140,7 @@ fn launch(
     let ElementBody::Package { part, package } = &element.body else {
         return Err(invalid("Build needs a package."));
     };
-    if package.state != PackageState::Ready || item.agreement == Agreement::Changed {
+    if package.state != PackageState::Ready {
         return Err(conflict(format!(
             "Mark {} ready before building.",
             element.name
@@ -178,12 +178,6 @@ fn launch(
         )
     });
     let scope = std::iter::once(item).chain(parent).chain(related);
-    if let Some(changed) = scope.clone().find(|i| i.agreement == Agreement::Changed) {
-        return Err(conflict(format!(
-            "Agree to {} again before building.",
-            changed.element.name
-        )));
-    }
     let agreed = scope
         .filter(|i| i.agreement == Agreement::Agreed)
         .find_map(|i| i.element.pictures.last())
@@ -195,9 +189,9 @@ fn launch(
         element.text
     );
     for (field, lines) in [
-        ("Not handling", &package.not_handling),
-        ("Cleared first", &package.cleared_first),
-        ("Pieces to reuse", &package.pieces_to_reuse),
+        ("Left out", &package.not_handling),
+        ("Already settled", &package.cleared_first),
+        ("Reuse", &package.pieces_to_reuse),
     ] {
         brief.push_str(&format!("\n{field}: {}", lines.join("\n")));
     }
@@ -211,7 +205,7 @@ fn launch(
             pic.file, pic.sentence
         ));
     }
-    brief.push_str("\nBuild in this copy. Return Built, Learned, Turned and Waits. Submit plan edits and any undo with tasktap package report (JSON on stdin; see tasktap package --help). Keep applies the edits with the code. Report a disagreement under Waits. Use tasktap message --help for package messages.");
+    brief.push_str("\nBuild in this copy. Return Built, Learned, Changed from the plan and Waits. Submit plan edits and any undo with tasktap package report (JSON on stdin; see tasktap package --help). Keep applies the edits with the code. Report a disagreement under Waits. Use tasktap message --help for package messages.");
     let local_server = if a.local_model.is_some() {
         Some(
             effects::read(core, crate::own::connection)?
@@ -283,28 +277,14 @@ pub(crate) fn spoken(core: &mut Core, c: &Capture) -> Option<Result<(), Error>> 
             )));
         }
     };
-    let agent = c
-        .agent
-        .clone()
-        .or_else(|| {
-            effects::read(core, |tx| tx.pref(PrefKey::Agent))
-                .ok()
-                .flatten()
-                .and_then(|p| match p.value {
-                    PrefValue::Agent(a) => a,
-                    _ => None,
-                })
-        })
-        .or_else(|| core.seams.agent())
-        .unwrap_or_else(|| crate::agents::all()[0].id().into());
     Some(
         launch(
             core,
             BuildPackage {
                 project_id: project,
                 package: e.key.clone(),
-                agent,
-                local_model: c.local_server.as_ref().and(c.model.clone()),
+                agent: String::new(),
+                local_model: None,
                 attempt: AttemptId::try_from(c.id.uuid()).unwrap(),
             },
             c.source,
@@ -362,7 +342,7 @@ pub(crate) fn send_request(a: &DispatchPackage) -> String {
     format!("package-build-{}", a.attempt.uuid())
 }
 pub(crate) fn send_prompt(a: &DispatchPackage) -> String {
-    format!("Build {} with {}?", a.package, a.agent)
+    format!("Build {} with the assigned package worker?", a.package)
 }
 
 pub(crate) fn post(cx: &mut Cx, m: PostMessage) -> Result<(), Error> {
@@ -427,7 +407,7 @@ fn sections(text: &str) -> BuildReport {
         match heading.trim_matches('*').to_ascii_lowercase().as_str() {
             "built" => section = "built",
             "learned" => section = "learned",
-            "turned" => section = "turned",
+            "turned" | "changed from the plan" => section = "turned",
             "waits" => section = "waits",
             _ => {
                 push(&mut report, section, line);
@@ -451,6 +431,21 @@ fn push(r: &mut BuildReport, section: &str, line: &str) {
 }
 
 pub(crate) const PICTURE_DIFFERENCE: &str = "The result differs from what you showed:";
+
+fn comparison(
+    picture: bool,
+    built: &[String],
+    departures: &[ResultTurn],
+    matches: Option<bool>,
+) -> Option<bool> {
+    if !departures.is_empty() || matches == Some(false) {
+        Some(false)
+    } else if picture && built.iter().any(|line| !line.trim().is_empty()) {
+        Some(true)
+    } else {
+        None
+    }
+}
 
 pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageResult>> {
     let Some(turn) = tx.turn_result(id)? else {
@@ -517,10 +512,8 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         })
         .unwrap_or(job.element);
     if let ElementBody::Package { package, .. } = &mut package.body {
-        package.kept_with_picture = job
-            .agreed
-            .as_ref()
-            .map(|_| r.matches_picture != Some(false) && r.turned.is_empty());
+        package.kept_with_picture =
+            comparison(job.agreed.is_some(), &r.built, &r.turned, r.matches_picture);
         package.state = PackageState::Kept
     }
     changes.push(PlanEdit::Write {
@@ -536,7 +529,7 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         learned: r.learned,
         turned: r.turned,
         waits: r.waits,
-        matches_picture: job.agreed.as_ref().and(r.matches_picture),
+        matches_picture: r.matches_picture,
         agreed: job.agreed,
         plan_changes: changes,
     }))
@@ -624,5 +617,20 @@ pub(crate) fn review_return(core: &mut Core, change: &Change) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_built_work_can_match_a_picture_and_any_departure_returns_to_plan() {
+        assert_eq!(comparison(true, &[], &[], None), None);
+        assert_eq!(comparison(true, &["hours".into()], &[], None), Some(true));
+        let report = sections("## Changed from the plan\nRoman numerals.");
+        assert!(report.built.is_empty());
+        assert_eq!(comparison(false, &[], &report.turned, None), Some(false));
+        assert_eq!(sections("Turned: Roman numerals.").turned, report.turned);
     }
 }

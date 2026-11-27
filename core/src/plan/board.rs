@@ -84,12 +84,20 @@ impl Board {
             places,
             ..Self::default()
         };
-        for line in board.places.as_deref().unwrap_or_default().lines() {
-            let p: Place = serde_json::from_str(line).map_err(files::read_err)?;
+        for (number, line) in board
+            .places
+            .as_deref()
+            .unwrap_or_default()
+            .lines()
+            .enumerate()
+        {
+            let p: Place = serde_json::from_str(line)
+                .map_err(|e| files::damaged(&format!("{PLACES} line {}", number + 1), e))?;
             let pin = if p.key.starts_with("pin/") {
-                let raw =
-                    files::document(root, &pin_file(&p.key)?)?.ok_or_else(|| missing(&p.key))?;
-                let body = serde_json::from_str(&raw).map_err(files::read_err)?;
+                let file = pin_file(&p.key)?;
+                let raw = files::document(root, &file)?
+                    .ok_or_else(|| files::damaged(&file, "missing board pin"))?;
+                let body = serde_json::from_str(&raw).map_err(|e| files::damaged(&file, e))?;
                 board.pins.insert(p.key.clone(), raw);
                 Some(body)
             } else {

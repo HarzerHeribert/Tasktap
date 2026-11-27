@@ -122,7 +122,8 @@ impl Plan {
                 continue;
             };
             contents.push((file.clone(), agreement::digest(raw.as_bytes())));
-            let doc = Doc::parse(file, &raw)?;
+            let doc =
+                Doc::parse(file.clone(), &raw).map_err(|e| files::damaged(&file, e.message))?;
             for block in &doc.blocks {
                 let e = &block.element;
                 if !keys.insert(e.key.clone()) {
@@ -158,7 +159,8 @@ impl Plan {
             for file in files::listed(source, "proposals", "json")? {
                 let raw = fs::read(files::path(source, &format!("{DIR}/{file}"))?)
                     .map_err(files::read_err)?;
-                let p: PlanProposal = serde_json::from_slice(&raw).map_err(files::read_err)?;
+                let p: PlanProposal =
+                    serde_json::from_slice(&raw).map_err(|e| files::damaged(&file, e))?;
                 if file != proposal_file(p.id) {
                     return Err(files::read_err(format!("proposal ID differs in {file}")));
                 }
@@ -176,7 +178,7 @@ impl Plan {
         let seals = files::optional(&files::path(root, &format!("{DIR}/agreements.json"))?)?
             .map(|s| serde_json::from_str(&s))
             .transpose()
-            .map_err(files::read_err)?
+            .map_err(|e| files::damaged("agreements.json", e))?
             .unwrap_or_default();
         let board = board::Board::load(root, &docs)?;
         // A changed picture pinned to a part invalidates its completed reading
@@ -544,6 +546,11 @@ impl Plan {
             let mut history = self.challenges.clone();
             history.forget(&key);
             self.challenges.replacement(self, &history, &mut writes)?;
+            let mut seals = self.seals.clone();
+            if seals.remove(&key).is_some() {
+                writes.push(self.seal_file(&seals)?);
+            }
+            writes.extend(crate::registry::seal(&self.root, &key, true)?);
         }
         // “Three stages”. Saving a vision line is the person's agreement to those words.
         if person
@@ -1214,6 +1221,26 @@ pub(crate) fn keep_package(
         let part_exists = plan.blocks().any(|b| b.element.key == changes.part);
         let final_docs = std::mem::replace(&mut plan.docs, original);
         let mut writes = plan.replacements(&final_docs)?;
+        // Keeping the result changes the package's state, even when its agreed
+        // brief and picture are identical. Carry that agreement over the state change.
+        let mut seals = plan.seals.clone();
+        for block in final_docs.iter().flat_map(|doc| &doc.blocks) {
+            let key = &block.element.key;
+            let ElementBody::Package { package, .. } = &block.element.body else { continue; };
+            if package.state != PackageState::Kept || !seals.contains_key(key) || seals.get(key) != plan.hashes.get(key) {
+                continue;
+            }
+            let Some(previous) = current.iter().find(|e| &e.key == key) else { continue; };
+            let mut expected = previous.clone();
+            if let ElementBody::Package { package: old, .. } = &mut expected.body {
+                old.state = package.state;
+                old.kept_with_picture = package.kept_with_picture;
+            }
+            if expected == block.element {
+                seals.insert(key.clone(), agreement::fingerprint(&block.raw, &block.element.pictures, &plan.assets));
+            }
+        }
+        if seals != plan.seals { writes.push(plan.seal_file(&seals)?); }
         if part_exists {
             writes.extend(crate::registry::keep_inherited(root, worker, changes)?);
         }
@@ -1346,6 +1373,46 @@ mod review_tests {
             std::os::unix::fs::MetadataExt::ino(&fs::metadata(first).unwrap()),
             inode
         );
+    }
+
+    #[test]
+    fn removing_an_element_does_not_give_its_old_agreement_to_a_new_one() {
+        let root = Folder::new();
+        let before = Plan::load(&root.0).unwrap();
+        let element = before.element("purpose").unwrap().clone();
+        before.seal("purpose").unwrap();
+        Plan::load(&root.0)
+            .unwrap()
+            .apply(&PlanEdit::Remove {
+                at: "purpose".into(),
+            })
+            .unwrap();
+        Plan::load(&root.0)
+            .unwrap()
+            .apply(&PlanEdit::Write {
+                element,
+                after: None,
+            })
+            .unwrap();
+        assert_eq!(
+            Plan::load(&root.0).unwrap().items()[0].agreement,
+            Agreement::Unagreed
+        );
+    }
+
+    #[test]
+    fn a_damaged_board_identifies_the_file_and_the_line_and_can_be_read_after_repair() {
+        let root = Folder::new();
+        let folder = root.0.join(DIR).join("board");
+        fs::create_dir(&folder).unwrap();
+        let file = folder.join("places.jsonl");
+        let good = r#"{"key":"purpose","x":10,"y":20}"#;
+        fs::write(&file, format!("{good}\n{{")).unwrap();
+        let err = Plan::load(&root.0).err().unwrap();
+        assert!(err.message.contains("board/places.jsonl line 2"), "{err}");
+        assert_eq!(fs::read_to_string(&file).unwrap(), format!("{good}\n{{"));
+        fs::write(file, good).unwrap();
+        assert_eq!(Plan::load(&root.0).unwrap().board.items["purpose"].x, 10);
     }
 
     #[test]

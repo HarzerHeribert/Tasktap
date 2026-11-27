@@ -206,6 +206,17 @@ fn return_worker(
 #[test]
 fn worker_and_ready_dependency_keep_code_and_plan_together() {
     let (mut s, root) = setup();
+    let page = s.w.ok::<call::PlanRead>(&ReadPlan {
+        project_id: Some(s.project),
+        since: None,
+        since_record: None,
+        cursor: None,
+    });
+    s.w.ok::<call::PlanAgree>(&AgreeElement {
+        project_id: s.project,
+        at: "package/face".into(),
+        if_rev: page.rev,
+    });
     let blocked = request(s.project, "alarm");
     assert!(
         s.w.refused::<call::PackageBuild>(&blocked)
@@ -265,6 +276,20 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
         fs::read_to_string(root.join(".tasktap/project/decided.md"))
             .unwrap()
             .contains("The dial uses 24 hours.")
+    );
+    let kept = s.w.ok::<call::PlanRead>(&ReadPlan {
+        project_id: Some(s.project),
+        since: None,
+        since_record: None,
+        cursor: None,
+    });
+    assert_eq!(
+        kept.items
+            .iter()
+            .find(|i| i.element.key == "package/face")
+            .unwrap()
+            .agreement,
+        Agreement::Agreed
     );
     assert!(!copy.exists());
     assert!(!root.join("target").exists());
@@ -398,7 +423,10 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
         assert_eq!(refused.code, Code::Denied);
     }
     let request = format!("package-build-{}", send.attempt.uuid());
-    agent.ask(&request, "Build package/face with fixture?");
+    agent.ask(
+        &request,
+        "Build package/face with the assigned package worker?",
+    );
     let id = s.shown();
     s.w.ok::<call::QuestionAnswer>(&AnswerQuestion {
         id,
@@ -837,4 +865,23 @@ fn build_usage_counts_each_worker_reading_once() {
             .iter()
             .all(|u| u.run.is_none())
     );
+}
+
+#[test]
+fn a_ready_package_can_build_after_the_part_changes() {
+    let (mut scene, root) = setup();
+    fs::write(root.join("agreed.svg"), "<svg>new picture</svg>").unwrap();
+    let job = scene
+        .w
+        .ok::<call::PackageBuild>(&request(scene.project, "face"));
+    let brief = &scene.w.model.thought(job).text;
+    for label in [
+        "Left out: Minutes",
+        "Already settled: Clock agreed",
+        "Reuse: `clock.rs`",
+        "Changed from the plan",
+    ] {
+        assert!(brief.contains(label), "{brief}");
+    }
+    assert!(!brief.contains("Agreed picture:"));
 }

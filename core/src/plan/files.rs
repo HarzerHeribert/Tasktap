@@ -10,6 +10,11 @@ pub(super) const DIR: &str = ".tasktap/project";
 pub(super) fn read_err(e: impl std::fmt::Display) -> Error {
     Error::new(Code::Failed, format!("Cannot read the plan: {e}"))
 }
+pub(super) fn damaged(file: &str, e: impl std::fmt::Display) -> Error {
+    read_err(format!(
+        "{file}: {e}. Correct the file and read the plan again."
+    ))
+}
 pub(super) fn write_err(e: impl std::fmt::Display) -> Error {
     Error::new(Code::Failed, format!("Cannot write the plan: {e}"))
 }
@@ -54,7 +59,9 @@ pub(crate) fn optional(path: &Path) -> Result<Option<String>, Error> {
         Ok(m) if !m.is_file() => Err(read_err(format!("{} is not a file", path.display()))),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(read_err(e)),
-        _ => fs::read_to_string(path).map(Some).map_err(read_err),
+        _ => fs::read_to_string(path)
+            .map(Some)
+            .map_err(|e| read_err(format!("{}: {e}", path.display()))),
     }
 }
 

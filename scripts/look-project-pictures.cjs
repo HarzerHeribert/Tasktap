@@ -1,4 +1,5 @@
 // The project review uses the released state fixtures and both shipped rendering engines.
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium, webkit } = require('playwright');
@@ -12,6 +13,18 @@ const root = path.resolve(__dirname, '..');
 const before = process.argv.includes('--before');
 const work = path.join(root, 'output/rebuild/look-project-work');
 const dir = before ? path.join(work, 'before') : path.join(root, 'output/rebuild/states');
+// The workspace applies the saved preference on every redraw, including resize.
+// Set it through the fixture core and check the computed scale at capture time.
+async function chooseText(page, size) {
+  await page.evaluate(size => __ws.call('put',{c:'prefs',id:'text_size',patch:size}),size);
+  await page.waitForFunction(size => document.documentElement.dataset.text === size,size);
+}
+async function checkText(page, size) {
+  const scale = await page.evaluate(() => Number(getComputedStyle(document.documentElement).getPropertyValue('--ts')));
+  assert.equal(scale, {small:0.92,default:1,large:1.15}[size], 'Rendered text scale for '+size);
+}
+module.exports = {chooseText,checkText};
+
 async function run(engine, url) {
   const failures = [];
   for (const state of states) {
@@ -25,10 +38,11 @@ async function run(engine, url) {
           const page = await visit(browser, url, screen, state);
           try {
             for (const size of ['default', 'small', 'large']) {
-              await page.evaluate(s => document.documentElement.dataset.text = s, size);
+              await chooseText(page,size);
               for (const width of [1280, 720, 360]) {
                 await page.setViewportSize({width, height:760});
                 await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+                await checkText(page,size);
                 const folder = path.join(dir, screen, 'review', engine.name() + '-' + size);
                 fs.mkdirSync(folder, {recursive:true});
                 await page.screenshot({path:path.join(folder, state + '-' + width + '.jpg'), quality:88, animations:'disabled', caret:'hide'});
@@ -44,7 +58,7 @@ async function run(engine, url) {
   }
   if (failures.length) throw Error(failures.join('\n'));
 }
-(async () => {
+if (require.main === module) (async () => {
   const server = await serve(before ? path.join(work, 'before-dist') : path.join(root, 'ui/dist'));
   try {
     const results = await Promise.allSettled([chromium, webkit].map(e => run(e, server.url)));

@@ -5,6 +5,7 @@ const fs = require('node:fs'), path = require('node:path');
 const {chromium, webkit} = require('playwright');
 const {visit} = require('./state-pictures.cjs');
 const {open, serve} = require('./motion-pages.cjs');
+const {chooseText,checkText} = require('./look-project-pictures.cjs');
 const {fixture, now} = require('./craft-scenes.cjs');
 
 const root = path.resolve(__dirname, '..');
@@ -16,11 +17,12 @@ const cases = {};
 async function capture(page, screen, state, check) {
   const engine = page.context().browser().browserType().name();
   for (const size of ['default', 'small', 'large']) {
-    await page.evaluate(size => document.documentElement.dataset.text = size, size);
+    await chooseText(page,size);
     for (const width of [1280,720,360]) {
       await page.setViewportSize({width,height:760});
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
       if (check && !before) await check(width);
+      await checkText(page,size);
       if (pictures) {
         const folder = path.join(out,screen,'review',engine+'-'+size);
         fs.mkdirSync(folder, {recursive:true});
@@ -29,7 +31,7 @@ async function capture(page, screen, state, check) {
     }
   }
   await page.setViewportSize({width:1280,height:760});
-  await page.evaluate(() => document.documentElement.dataset.text = 'default');
+  await chooseText(page,'default');
 }
 async function prepared(browser,url,screen,view,setup) {
   const f = fixture('many',screen);

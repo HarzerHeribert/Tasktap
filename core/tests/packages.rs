@@ -477,6 +477,17 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
     let mut worker = s.agent(session);
     worker.ready();
     worker.begin();
+    let blank = BuildReport {
+        built: vec![" \n".into()],
+        waits: vec!["\t".into()],
+        ..Default::default()
+    };
+    let error = worker
+        .c
+        .call::<call::PackageReport>(&blank)
+        .unwrap()
+        .unwrap_err();
+    assert!(error.message.contains("Built or Waits"));
     let report = BuildReport {
         built: vec!["The dial shows Roman numerals.".into()],
         plan_changes: vec![PlanEdit::Write {

@@ -436,8 +436,15 @@ pub(crate) fn report(cx: &mut Cx, report: BuildReport) -> Result<(), Error> {
         {
             return Err(conflict("The build has already returned."));
         }
-        if report.built.is_empty() && report.waits.is_empty() {
-            return Err(invalid("The report needs Built or Waits."));
+        if !report
+            .built
+            .iter()
+            .chain(&report.waits)
+            .any(|line| !line.trim().is_empty())
+        {
+            return Err(invalid(
+                "Write at least one sentence under Built or Waits. See tasktap package report --help.",
+            ));
         }
         job.report = Some(report);
         tx.update_package_job(id, &job).map_err(effects::stored)

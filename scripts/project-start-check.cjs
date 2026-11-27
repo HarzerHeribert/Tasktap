@@ -469,7 +469,7 @@ async function main() {
       await reopened.close();
     }
     console.log(
-      'Verified both Homes, all three folder starts, deferred writes, chip agent, helper refusal, five part views, Look and unmapped code.',
+      'Verified both Homes, all three folder starts, deferred writes, chip agent, helper refusal, five plan editors, Look and unmapped code.',
     );
   } catch (error) {
     console.error((await page.locator('body').innerText()).slice(-3600));

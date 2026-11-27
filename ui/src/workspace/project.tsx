@@ -91,19 +91,19 @@ export function ProjectPage({ project }: { project: string }) {
   const pointedPart = pointed && (pointed.body.kind === 'part' ? pointed.key : pointed.body.kind === 'package' ? pointed.body.part : '');
   const showLook = !destination && (reader.review === 'look' || (!reader.review && look));
   const part = reader.boardPoint ? undefined : reader.review ? get(pointedPart || '') : get(partKey) ?? (proposedPart?.edit.kind === 'write' ? proposedPart.edit.element : undefined);
-  const begin = (power: Power, original: PlanElement, fresh = false, then?: PlanTool) => {
+  const begin = (power: Power, original: PlanElement, fresh = false, then?: PlanTool, rev = page.rev) => {
     say('');
     select(original.key);
-    edit({ power, original, fresh, then, rev: page.rev, name: original.name, text: power === 'Point' || power === 'Decide' ? '' : original.text });
+    edit({ power, original, fresh, then, rev, name: original.name, text: power === 'Point' || power === 'Decide' ? '' : original.text });
   };
-  const add = (body: ElementBody, then?: PlanTool) =>
-    begin('Change', {key:'', name:'', text:'', body, pictures:[]}, true, then);
-  const usePlanTool = (tool: PlanTool, at: string | null) => {
+  const add = (body: ElementBody, then?: PlanTool, rev = page.rev) =>
+    begin('Change', {key:'', name:'', text:'', body, pictures:[]}, true, then, rev);
+  const usePlanTool = (tool: PlanTool, at: string | null, rev = page.rev) => {
     reader.review = undefined;
     openPart(at ?? '');
     select('');
     setChallenge(tool === 'challenge' ? at ?? '' : '');
-    if (tool !== 'challenge') add(planBody(tool, at));
+    if (tool !== 'challenge') add(planBody(tool, at), undefined, rev);
   };
   const remember = (key: string, rev: number) => {
     const original = get(key);
@@ -129,12 +129,16 @@ export function ProjectPage({ project }: { project: string }) {
     const key = fresh ? keyFor(page, body, name) : original.key;
     const element = { key, body, name, text, pictures: fresh ? [] : original.pictures };
     const args = { project_id: project, if_rev: form.rev, edit: write(element) };
+    let rev = form.rev;
     if (form.proposal) await changePlan('plan.amend', { project_id: project, proposal: form.proposal, if_rev: form.rev, name, text });
     else if (power === 'Try') await changePlan('plan.propose', args);
-    else remember(key, (await changePlan('plan.change', args)).rev);
+    else {
+      rev = (await changePlan('plan.change', args)).rev;
+      remember(key, rev);
+    }
     edit(null);
     select('');
-    if (form.then) usePlanTool(form.then, key);
+    if (form.then) usePlanTool(form.then, key, rev);
   });
   function controls(e: PlanElement) {
     return <div class="plan-actions">{(['Point', 'Change', 'Decide', 'Try'] as const).map((p) =>

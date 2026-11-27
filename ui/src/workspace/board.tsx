@@ -9,9 +9,8 @@ import type {
   ScratchStroke,
 } from '../../../core/proto/protocol.ts';
 import type { ToolName } from '../drawings/index.tsx';
-import { Glyph } from '../ui.tsx';
-import { agentName } from '../page.ts';
-import { ToolTray } from './tool-tray.tsx';
+import { records } from '../page.ts';
+import { ToolPlace, ToolTray } from './tool-tray.tsx';
 import { useToolArrival } from './tool-arrivals.ts';
 import { shortcut, toolName, type PlanTool } from './plan-tools.ts';
 import { uuid7 } from '../client.ts';
@@ -74,7 +73,8 @@ export function ProjectBoard({ page, openPart, addPart, usePlanTool, actions, de
   const [from, connectFrom] = useState('');
   const inkPart = useRef<string | null>(null);
   const filePlace = useRef<{ point: XY; part: string | null } | undefined>(undefined);
-  const arrival = useToolArrival(page);
+  const { arrival, dismiss } = useToolArrival(page);
+  const agent = records.sessions.get(records.questions.get(arrival?.question ?? '')?.session_id ?? '')?.agent ?? arrival?.agent;
   const [faceIndex, showFace] = useState<Record<string, number>>({});
   const selected = selection(project);
   const groupHost =
@@ -240,6 +240,7 @@ export function ProjectBoard({ page, openPart, addPart, usePlanTool, actions, de
     ...pins.map((i) => [i.key, i.pin!.says] as const),
   ]);
   const pickTool = (next: ToolName) => {
+    dismiss();
     if (ink?.length && next !== 'pen') finishInk();
     connections.cancel();
     connectFrom('');
@@ -277,7 +278,7 @@ export function ProjectBoard({ page, openPart, addPart, usePlanTool, actions, de
   };
   const runKey = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
-    if (target.closest('input,textarea,[contenteditable=true],.xterm,.capture,.sheet,[popover]:popover-open'))
+    if (e.defaultPrevented || document.querySelector('.sheet') || target.closest('input,textarea,[contenteditable=true],.xterm,.capture,[popover]:popover-open'))
       return;
     if (
       !port.current?.getClientRects().length ||
@@ -411,10 +412,11 @@ export function ProjectBoard({ page, openPart, addPart, usePlanTool, actions, de
       e.altKey ||
       e.button !== 0 ||
       (e.target as Element).closest(
-        'textarea,input,.board-actions button,.tool-targets,.connection-keys,.board-fit,.board-ink-tools,.board-feedback',
+        'textarea,input,.media-keys,.board-actions button,.tool-targets,.connection-keys,.board-fit,.board-ink-tools,.board-feedback',
       )
     )
       return;
+    dismiss();
     const key = (e.target as Element).closest<HTMLElement>('[data-board-key],[data-edge]')?.dataset;
     const id = key?.boardKey ?? key?.edge ?? '';
     if (!space.current && useAt(id, world(local(e.clientX, e.clientY)))) {
@@ -544,6 +546,7 @@ export function ProjectBoard({ page, openPart, addPart, usePlanTool, actions, de
       open(key);
     } else if (e.key === ' ' && !e.repeat) {
       e.preventDefault();
+      if (useAt(key, byKey.get(key)!)) return;
       select(e.shiftKey ? [...selected, key] : [key]);
     }
   };
@@ -598,7 +601,7 @@ export function ProjectBoard({ page, openPart, addPart, usePlanTool, actions, de
         hidden
         ref={file}
         type="file"
-        accept="image/*"
+        accept="image/*,.html,.htm,.mp4,.m4v,.mov,.webm"
         onChange={(e) => {
           const f = e.currentTarget.files?.[0];
           const place = filePlace.current;
@@ -627,7 +630,7 @@ export function ProjectBoard({ page, openPart, addPart, usePlanTool, actions, de
                 ...(body?.kind === 'drawing' ? { width: body.width + 'px' } : {}),
               }}
             >
-              {arrival?.at === i.key && <span class="tool-place" role="status"><Glyph agent={arrival.agent} size={14}/>{agentName(arrival.agent)} {arrival.action}</span>}
+              {arrival?.at === i.key && agent && <ToolPlace agent={agent} action={arrival.action}/>}
               <div
                 class={'board-card' + (e?.body.kind === 'part' ? ' part-card' : '')}
                 role="button"
@@ -646,7 +649,7 @@ export function ProjectBoard({ page, openPart, addPart, usePlanTool, actions, de
                 onKeyDown={boardButton(i.key)}
                 onDblClick={() => open(i.key)}
                 onClick={(event) => {
-                  if (event.detail === 0) select([i.key]);
+                  if (event.detail === 0 && !useAt(i.key, i)) select([i.key]);
                 }}
               >
                 {e ? (

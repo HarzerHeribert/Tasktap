@@ -145,6 +145,10 @@ jobs:
         run: node scripts/windows-check.cjs "$RUNNER_TEMP/pages/windows"
       - name: The board, project starts, pictures and all Workspace pages stay flat in both engines
         run: node scripts/flat-check.cjs
+      - name: Board tools, part sections and outside commands
+        run: |
+          node scripts/tools-check.cjs
+          node scripts/tools-check.cjs --webkit
       - name: Craft rules and five states at three widths
         run: scripts/ui-check.sh
       - name: Map code and reconcile an outside edit on its part

@@ -2,9 +2,9 @@ import { uuid7 } from '../client.ts';
 import { call } from '../page.ts';
 
 export async function uploadBoardFile(project: string, file: File) {
-  if (!file.size) throw Error('The image is empty.');
+  if (!file.size) throw Error('The file is empty.');
   const id = uuid7();
-  const extension = file.type.split('/')[1]?.replace('svg+xml', 'svg') || file.name.split('.').pop()!;
+  const extension = file.name.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? file.type.split('/')[1]?.replace('svg+xml', 'svg') ?? '';
   let path = '';
   for (let offset = 0; offset < file.size; offset += 96 * 1024) {
     const bytes = new Uint8Array(await file.slice(offset, offset + 96 * 1024).arrayBuffer());

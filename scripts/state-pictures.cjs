@@ -12,6 +12,8 @@ async function visit(browser, url, screen, state) {
   const { records, ids, fixtureCall, id, project, result } = fixture(state, screen);
   const view = {
     part: 'part/timer',
+    challenge: 'part/timer',
+    'project-details': 'details',
     package: 'package/timer',
     picture: 'picture/timer.svg',
     look: 'look',
@@ -151,6 +153,11 @@ async function visit(browser, url, screen, state) {
     if (screen === 'home') await page.locator('.dashboard').waitFor();
     if (screen === 'registry') await page.getByRole('heading', { name: 'Code registry' }).waitFor();
     if (screen === 'preview') await page.locator('[data-preview="cue-preview"]').first().waitFor();
+    if (screen === 'challenge') {
+      await page.getByRole('toolbar', {name:'Part tools'}).getByRole('button',{name:'Challenge'}).click();
+      await page.getByRole('status').filter({hasText:'No agent has challenged this part.'}).waitFor();
+    }
+    if (screen === 'project-details') await page.getByRole('heading',{name:'Project details'}).waitFor();
     if (screen === 'pad') await page.locator('.scratch-pad').waitFor();
     await page.evaluate(() => document.fonts.ready);
     return page;

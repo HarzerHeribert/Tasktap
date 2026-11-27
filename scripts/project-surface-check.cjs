@@ -231,7 +231,7 @@ async function main() {
     for (const [power, label, action] of [['Point','Question or mark','Pin'], ['Decide','Decision','Save']]) {
       await page.locator('[data-element="purpose"] .board-card').click();
       await button(power).click();
-      await page.getByLabel(label, { exact: true }).fill(power + ' from the page.');
+      await page.getByRole('textbox',{ name:label, exact:true }).fill(power + ' from the page.');
       await button(action).click();
       await page.locator('[data-element="purpose"] .board-card').click();
       await button('Project details').click();

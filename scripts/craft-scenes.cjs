@@ -11,7 +11,7 @@ const settings = sheetStates({})
 const sheets = sheetStates({})
   .filter((s) => !s.at)
   .map((s) => s.kind);
-const projectViews = ['board', 'part', 'package', 'look', 'registry', 'picture', 'pad', 'draft', 'editor'];
+const projectViews = ['board', 'part', 'challenge', 'project-details', 'package', 'look', 'registry', 'picture', 'pad', 'draft', 'editor'];
 const screens = [
   'home',
   'earlier',
@@ -170,7 +170,7 @@ function fixture(state, screen) {
         ),
       );
   }
-  if (!empty && screen === 'look') {
+  if (!empty && (screen === 'look' || screen === 'project-details')) {
     items.push(
       element('look/digits', 'Type', 'Keep the timer legible from the stage.', {
         kind: 'look',

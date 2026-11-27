@@ -96,7 +96,11 @@ async function main() {
       const film = await visit(true);
       for (const [index, tool] of tools.entries()) {
         await film.locator('[data-tool=' + tool + ']').hover();
-        await film.getByRole('tooltip').locator('kbd').filter({ hasText: keys[index].toUpperCase() }).waitFor();
+        await film
+          .getByRole('tooltip')
+          .locator('kbd')
+          .filter({ hasText: keys[index].toUpperCase() })
+          .waitFor();
         await film.waitForTimeout(680);
       }
       await film.mouse.move(580, 400);
@@ -129,6 +133,17 @@ async function main() {
         1,
       );
       await page.waitForTimeout(260);
+      const result = await page.getByRole('tooltip').boundingBox();
+      const key = await button(tool).boundingBox();
+      const middle = key.y + key.height / 2;
+      assert.ok(result.y <= middle && result.y + result.height >= middle, tool + ' example beside its key');
+      assert.ok(
+        await page
+          .getByRole('tooltip')
+          .locator('p')
+          .evaluate((p) => p.offsetHeight <= parseFloat(getComputedStyle(p).lineHeight) + 1),
+        tool + ' description on one line',
+      );
       assert.deepEqual(await page.evaluate((t) => plays.filter((p) => p === t), tool), [tool]);
       await button(tool).click();
       assert.equal(await board.getAttribute('data-active-tool'), tool);
@@ -302,7 +317,10 @@ async function main() {
     await fresh.keyboard.press('2');
     await fresh.getByRole('heading', { name: 'Add state', exact: true }).waitFor();
     await saveForm('Empty shelf', 'Show the empty shelf.');
-    await fresh.locator('.part-section[aria-label="States"]').getByText('Empty shelf').waitFor();
+    await fresh
+      .locator('.part-section[aria-label="States"]')
+      .getByText('Empty shelf', { exact: true })
+      .waitFor();
     await partTray.locator('[data-tool=challenge]').click();
     await fresh.getByText('No agent has challenged this part.', { exact: true }).waitFor();
     await fresh.context().close();

@@ -14,17 +14,14 @@ const examples: Record<ToolName, [string, string]> = {
   select: ['Tea picker', 'Select moves a card or opens a part.'],
   note: ['Keep the time beside the tea name.', 'Note pins words to the board.'],
   pen: ['', 'Pen draws a stroke or joins two things.'],
-  picture: ['', 'Picture pins an image, a mock or a recording.'],
+  picture: ['', 'Picture pins images, mocks or clips.'],
   connection: ['Tea picker → Steep timer', 'Connection joins two things.'],
   flow: ['Pick a tea → See time → Start', 'Flow lays out the steps of a part.'],
   states: ['Empty   /   Steeping   /   Done', 'States show how a part can change.'],
   look: ['', 'Look describes how a part appears.'],
   decision: ['The timer runs with the window closed.', 'Decision records what was settled.'],
   package: ['Build the tea picker', 'Package defines work for an agent.'],
-  challenge: [
-    'Gap — What happens if the steep stops early?',
-    'Challenge asks another agent to check a part.',
-  ],
+  challenge: ['Gap — What happens if the steep stops early?', 'Challenge gets a second agent’s review.'],
 };
 // “Tools”. Keep the label beside its card, readable even when the board
 // is fitted to a phone. Following the camera never moves keyboard focus.
@@ -161,7 +158,7 @@ export function ToolTray({
           aria-hidden={closing}
           role="tooltip"
           class="tool-example"
-          style={{ top: tip.top }}
+          style={{ top: tip.top + 'px' }}
         >
           <header>
             <strong>{toolName(tip.tool)}</strong>

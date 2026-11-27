@@ -47,11 +47,12 @@
 .wire-hit {
   fill: none;
   stroke: transparent;
-  stroke-width: calc(18px * var(--connection-scale, 1));
+  stroke-width: var(--ctl-h);
+  vector-effect: non-scaling-stroke;
 }
 .board-wires text {
   fill: var(--fg);
-  font: 12px var(--sans, sans-serif);
+  font: var(--f-small);
   text-anchor: middle;
   dominant-baseline: central;
   paint-order: stroke;
@@ -69,8 +70,8 @@
 .connection-end {
   position: absolute;
   z-index:var(--layer-menu);
-  width: 22px;
-  height: 22px;
+  width: var(--ctl-h);
+  height: var(--ctl-h);
   padding: 0;
   border: 0;
   background: transparent;
@@ -130,7 +131,8 @@
 .connection-keys .btn {
   box-shadow: none;
   padding: 0 var(--sp1);
-  height: 24px;
+  height: var(--ctl-h);
+  min-width: var(--ctl-h);
   color: var(--fg2);
 }
 .connection-keys svg {
@@ -167,6 +169,6 @@
   font: var(--f-small);
   color: var(--fg2);
 }
-.connection-keys { width: 160px; box-sizing: border-box; padding:0; }
+.connection-keys { width: min(26ch, 100%); box-sizing: border-box; padding:0; }
 .connection-keys > div:first-child { justify-content: space-between; gap: 0; }
 .connection-keys button[aria-pressed] { padding-inline: var(--optical-inset); }

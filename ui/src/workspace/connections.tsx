@@ -598,8 +598,8 @@ export function ConnectionKeys({
       <div class="connection-description">
         <input
           key={item.key + pin.says}
-          aria-label="Line words"
-          placeholder="Connection words"
+          aria-label="Connection label"
+          placeholder="Connection label"
           defaultValue={pin.says}
           onBlur={(e) => {
             const says = e.currentTarget.value.trim();
@@ -615,7 +615,7 @@ export function ConnectionKeys({
           }}
         />
         <button type="button" class="btn" onClick={() => edit.erase(item.key)}>
-          Delete
+          Delete connection
         </button>
         {pin.agent && (
           <span class="connection-author">

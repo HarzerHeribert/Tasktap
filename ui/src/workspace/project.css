@@ -152,8 +152,7 @@
 .result-pane{flex:1;min-height:0;overflow:auto;padding:var(--sp5)}
 .result-pane>header{display:flex;align-items:center;gap:var(--sp3)}
 .result-pane h1{font:var(--f-question);letter-spacing:var(--ls-question)}
-:is(.project-page,.picture-panel,.scratch-pad) button:is(.key,.btn):disabled{display:none}
-.project-page :is(.purpose-entry,.project-draft) button.key:disabled{display:inline-flex}
+:is(.picture-panel,.scratch-pad) button:is(.key,.btn):disabled{display:none}
 @container(max-width:620px){.package-browser{grid-template-columns:1fr;gap:var(--sp3)}}
 @container(max-width:380px){.package-compare:has(.package-picture){grid-template-columns:1fr}}
 
@@ -248,6 +247,9 @@
 
 /* “Frames”. The head stays with its pane when a project shares the window. */
 .stage-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--sp2);height:var(--row-h);padding-inline:var(--sp3);border-bottom:1px solid var(--line)}
+.stage-head .stage-line{gap:var(--sp6);min-width:0}
+.stage-head .stage-line button{min-width:0}
+.stage-head .stage-line span{overflow:hidden;text-overflow:ellipsis}
 .stage-head .plan-view-switch{margin-left:auto;height:var(--ctl-h);padding:0}
 .path-heading h1,.empty-home h1{font:600 18px/24px var(--ui)}
 @container(max-width:720px){.stage-head .stage-line span{display:none}}
@@ -315,7 +317,7 @@
 .project-page .plan-status,.package-browser .plan-status{font:var(--f-small)}
 .project-look .plan-look{border:0;border-radius:0;border-block:1px solid var(--line);background:transparent;padding-inline:0}
 .project-page .board-status,.registry .plan-status{font:var(--f-small)}
-.registry-path{display:flex;max-width:100%;min-width:0;overflow:hidden}
+.registry-path{display:flex;gap:0;max-width:100%;min-width:0;overflow:hidden}
 .registry-path .dir{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .registry-path .leaf{flex:none;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 

@@ -66,7 +66,7 @@ async function check(browser, url) {
     assert.equal(await row(sheet.name).locator('[data-column="Used"]').innerText(),'');
     const before = await rows.locator('.package-name').allTextContents();
     assert(before.indexOf('Build the rehearsal timer') < before.indexOf('Keep late cue changes'));
-    await row('Sound the interval bell').getByRole('button',{name:'Start'}).click();
+    await row('Sound the interval bell').getByRole('button',{name:'Build',exact:true}).click();
     assert.equal(dispatched.package,'package/bell','board order allows a start with an earlier part unfinished');
     for (const width of [360,768,1280]) {
       await page.setViewportSize({width,height:760});

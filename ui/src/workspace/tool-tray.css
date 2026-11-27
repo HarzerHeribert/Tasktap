@@ -202,7 +202,7 @@
   margin-bottom: var(--sp2);
   color: var(--fg2);
 }
-.part-tool-heading svg {
+.part-tool-heading > .tool-drawing {
   width: 18px;
   height: 18px;
   flex: none;

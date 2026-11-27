@@ -446,8 +446,8 @@ async function main() {
     await until('document.querySelector("[data-edge]").getAttribute("aria-label").startsWith("Tea picker")');
     await press('Meta+z');
     await until('document.querySelector("[data-edge]").getAttribute("aria-label").startsWith("Tea list")');
-    await page.getByLabel('Line words').fill('fetches');
-    await page.getByLabel('Line words').press('Enter');
+    await page.getByLabel('Connection label').fill('fetches');
+    await page.getByLabel('Connection label').press('Enter');
     await until('document.querySelector("[data-edge]").textContent==="fetches"');
     await press('Meta+z');
     await until('document.querySelector("[data-edge]").textContent==="reads"');

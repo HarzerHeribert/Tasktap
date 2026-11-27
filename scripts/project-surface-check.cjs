@@ -290,7 +290,7 @@ async function main() {
     await projectTab.waitFor();
     assert.ok(await focused(), 'fold-back kept the same terminal keyboard');
     await page.evaluate(() => window.__ws.open({ kind: 'settings', at: 'projects' }));
-    await page.getByRole('switch', { name: 'Keep the plan in git' }).click();
+    await page.getByRole('switch', { name: 'Keep the plan in Git' }).click();
     await page.waitForFunction(() => document.querySelector('.project-settings')?.getAttribute('aria-busy') === 'false');
     assert.deepEqual(await core.rpc('settings.project', { project_id: id }), { agents_md: true, plan_in_git: false });
     await page.getByRole('switch', { name: 'Write AGENTS.md' }).click();

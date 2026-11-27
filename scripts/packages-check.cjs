@@ -66,7 +66,7 @@ async function main() {
         if (format === 'none') {
           await report.getByRole('button',{name:'Result details'}).click();
           assert.equal(await report.locator('.package-picture').count(),0);
-          await report.getByRole('button',{name:'Review the build changes'}).click();
+          await report.getByRole('button',{name:'Review changes'}).click();
           await page.locator('.review').waitFor();
           await page.context().close();
           continue;

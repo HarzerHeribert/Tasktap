@@ -343,7 +343,7 @@ export function Packages({
             ))}
         </div>
       )}
-      {(error || readError) && <Failed>{error || readError}{readError && <button class="btn" onClick={reload}>Read again</button>}</Failed>}
+      {(error || readError) && <Failed>{error || readError}{readError && <button class="btn" onClick={reload}>Read package activity again</button>}</Failed>}
     </div>
   );
 }

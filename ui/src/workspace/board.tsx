@@ -101,11 +101,11 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
   const selected = selection(project);
   const onlyItem = selected.length === 1 ? items.find(i => i.key === selected[0]) : undefined;
   const onlyElement = onlyItem && ordered.find(e => e.key === onlyItem.key);
-  const groupHost =
-    selected.length > 1
-      ? selected.filter((key) => byKey.get(key) && !isLine(byKey.get(key)!)).at(-1)
-      : undefined;
   const selectedPins = pins.filter((p) => selected.includes(p.key));
+  const connectionCount = selectedPins.filter(isLine).length;
+  const deleteLabel = connectionCount && connectionCount < selectedPins.length ? 'Delete selected pins and connections'
+    : connectionCount ? (connectionCount === 1 ? 'Delete connection' : 'Delete ' + connectionCount + ' connections')
+    : selectedPins.length === 1 ? 'Delete pin' : 'Delete ' + selectedPins.length + ' pins';
   const select = (keys: string[]) => selectBoard(project, keys);
   const [edit, setEdit] = useState<Editor>();
   const [error, say] = useState('');
@@ -872,8 +872,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
     </div>
     <div class="board-command-row">
       <div class="board-actions" aria-label="Selection actions">
-        {groupHost && selectedPins.length > 0 && !edit && ink === null && (
-          <button class="btn" onClick={erase}>{selectedPins.some(isLine) ? 'Delete pins and lines' : selectedPins.length === 1 ? 'Delete pin' : 'Delete ' + selectedPins.length + ' pins'}</button>
+        {selected.length > 1 && selectedPins.length > 0 && !edit && ink === null && (
+          <button class="btn" onClick={erase}>{deleteLabel}</button>
         )}
         {tool === 'select' && onlyItem && !edit && ink === null && <>
           {onlyElement?.body.kind === 'part' && <button class="btn" onClick={() => open(onlyItem.key)}>Open part</button>}

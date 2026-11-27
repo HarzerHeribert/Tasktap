@@ -81,7 +81,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
         {lines.map(line => {
           const who = speaker(line.who);
           const detail = line.replaces ? 'Replaces “' + line.replaces + '”' : line.tool;
-          const words = who + ' ' + actionText(line) + ' — ' + detail + ' — ' + clock.format(line.when);
+          const words = who + ' ' + actionText(line) + ' at ' + clock.format(line.when) + (detail ? '. ' + detail : '');
           return <button type="button" class="record-row" key={line.id} onClick={() => visit(line)} title={words} aria-label={words}>
             <span class="record-who">{!actors[line.who] && <Glyph agent={line.who} size={14}/>}<span>{who}</span></span>
             <span class="record-action">{actionText(line)}</span><span class="record-tool"><RecordTool name={line.tool}/>{detail}</span>

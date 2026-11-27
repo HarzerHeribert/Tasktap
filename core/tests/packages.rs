@@ -885,3 +885,52 @@ fn a_ready_package_can_build_after_the_part_changes() {
     }
     assert!(!brief.contains("Agreed picture:"));
 }
+
+#[test]
+fn an_agent_can_send_a_ready_package_by_key_to_the_assigned_worker() {
+    let (mut scene, _) = setup();
+    scene.agent = None;
+    scene.log();
+    let (_, session, _agent) = scene.launch("Read the clock plan");
+    let launch = scene
+        .log()
+        .launched
+        .into_iter()
+        .find(|l| l.session == session)
+        .unwrap();
+    let mut settings = scene
+        .w
+        .ok::<call::SettingsBehaviour>(&SettingsValues { set: None });
+    settings.send_off = SendOff::AgentsDecide;
+    scene.w.ok::<call::SettingsBehaviour>(&SettingsValues {
+        set: Some(settings),
+    });
+    let run = |args: &[&str]| {
+        Command::new(EXE)
+            .env("HOME", scene.data.0.join("home"))
+            .env("TASKTAP_SOCKET", scene.data.0.join("core.sock"))
+            .env(
+                "TASKTAP_TOKEN",
+                serde_json::to_value(&launch.token)
+                    .unwrap()
+                    .as_str()
+                    .unwrap(),
+            )
+            .args(["package", "build"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let started = run(&["package/face"]);
+    assert!(
+        started.status.success(),
+        "{}",
+        String::from_utf8_lossy(&started.stderr)
+    );
+    let legacy = run(&["package/face", "obsolete-worker"]);
+    assert!(String::from_utf8_lossy(&legacy.stderr).contains("already has a worker"));
+    let id: ThoughtId =
+        serde_json::from_value(String::from_utf8(started.stdout).unwrap().trim().into()).unwrap();
+    scene.w.sync();
+    assert_eq!(scene.w.model.thought(id).agent.as_deref(), Some("fixture"));
+}

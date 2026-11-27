@@ -312,6 +312,7 @@ impl Plan {
         replace_first_draft: bool,
     ) -> Result<(), Error> {
         self.promote_record(writes)?;
+        let taken: HashSet<_> = taken.iter().copied().collect();
         for proposal in self
             .proposals
             .iter()
@@ -643,8 +644,8 @@ impl Plan {
         if draft.is_empty() {
             return Err(conflict());
         }
-        let mut next = self.clone();
-        let mut files = HashSet::new();
+        let mut transfer = transfer::Transfer::new(self.docs.clone(), &[]);
+        let mut seals = self.seals.clone();
         let mut writes = Vec::new();
         let mut taken = Vec::new();
         let mut history = self.challenges.clone();
@@ -652,24 +653,18 @@ impl Plan {
         let mut rows = Vec::new();
         for proposal in draft {
             rows.push(self.proposal_line(proposal, "you", "took")?);
-            let (docs, key) = next.prepare(&proposal.edit)?;
-            if !keys.insert(key.clone()) {
+            let PlanEdit::Write { element, after } = &proposal.edit else {
+                return Err(conflict());
+            };
+            if !keys.insert(&element.key) {
                 return Err(invalid(
                     "Two draft entries have the same key. Leave one before taking the draft.",
                 ));
             }
-            for doc in docs {
-                files.insert(doc.file.clone());
-                next.docs.retain(|old| old.file != doc.file);
-                next.docs.push(doc);
-            }
-            let block = next
-                .blocks()
-                .find(|b| b.element.key == key)
-                .ok_or_else(conflict)?;
-            let hash = agreement::fingerprint(&block.raw, &block.element.pictures, &self.assets);
-            history.accept(&block.element, &proposal.author);
-            next.seals.insert(key, hash);
+            let block = transfer.write(self, &proposal.edit, element, after.as_deref())?;
+            let hash = agreement::fingerprint(&block.raw, &element.pictures, &self.assets);
+            history.accept(element, &proposal.author);
+            seals.insert(element.key.clone(), hash);
             let (path, raw) = self.current_proposal(proposal)?;
             writes.push(files::Replacement {
                 path,
@@ -678,13 +673,13 @@ impl Plan {
             });
             taken.push(proposal.id);
         }
-        let docs: Vec<_> = next
-            .docs
+        let (docs, changed) = transfer.finish();
+        let docs: Vec<_> = docs
             .into_iter()
-            .filter(|d| files.contains(&d.file))
+            .filter(|d| changed.contains(&d.file))
             .collect();
         writes.extend(self.replacements(&docs)?);
-        writes.push(self.seal_file(&next.seals)?);
+        writes.push(self.seal_file(&seals)?);
         self.challenges.replacement(self, &history, &mut writes)?;
         self.promote_drafts(&mut writes, &taken, false)?;
         self.record_changes(writes, rows)
@@ -1832,6 +1827,53 @@ mod review_tests {
         assert_eq!(
             Plan::load(&root.0).unwrap().items()[0].agreement,
             Agreement::Changed
+        );
+    }
+    #[test]
+    fn taking_a_large_first_draft_copies_each_accepted_block_a_bounded_number_of_times() {
+        let root = Folder::new();
+        let dir = root.0.join(DIR).join("proposals");
+        fs::create_dir_all(&dir).unwrap();
+        for n in 0..60 {
+            let key = format!("part/dial-{n}");
+            let proposal = PlanProposal {
+                id: ProposalId::mint(),
+                author: ProposalAuthor::Agent {
+                    agent: "codex".into(),
+                },
+                edit: PlanEdit::Write {
+                    element: PlanElement {
+                        key: key.clone(),
+                        name: key,
+                        text: "A dial.".into(),
+                        body: ElementBody::Part,
+                        pictures: vec![],
+                    },
+                    after: None,
+                },
+            };
+            fs::write(
+                root.0.join(DIR).join(proposal_file(proposal.id)),
+                serde_json::to_vec(&proposal).unwrap(),
+            )
+            .unwrap();
+        }
+        let plan = Plan::load(&root.0).unwrap();
+        files::BLOCK_COPIES.set(0);
+        plan.accept_draft(false).unwrap();
+        assert!(
+            files::BLOCK_COPIES.get() < 4 * 61,
+            "{} block copies",
+            files::BLOCK_COPIES.get()
+        );
+        let plan = Plan::load(&root.0).unwrap();
+        assert!(plan.proposals.is_empty());
+        assert_eq!(
+            plan.items()
+                .iter()
+                .filter(|i| i.element.body == ElementBody::Part && i.agreement == Agreement::Agreed)
+                .count(),
+            60
         );
     }
 }

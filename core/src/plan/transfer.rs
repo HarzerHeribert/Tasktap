@@ -1,4 +1,4 @@
-//! Build a board transfer in memory. The original Markdown blocks move once.
+//! Assemble a board transfer or a draft in memory. The original Markdown blocks move once.
 //! Links preserve file order when a cut is restored between surviving entries.
 use super::*;
 use std::collections::BTreeSet;
@@ -134,69 +134,99 @@ impl Transfer {
                 if element.body != ElementBody::Purpose
                     && !self.keys.contains_key(&element.key) =>
             {
-                let (name, title) = files::location(element)?;
-                let mut raw = plan.validated_raw(&name, element, edit, |key| self.element(key))?;
                 let row = Plan::edit_line_with_previous("you", edit, None, None)?;
-                let file = if let Some(file) = self.names.get(&name) {
-                    *file
-                } else {
-                    let head = if name.starts_with("packages/") {
-                        String::new()
-                    } else {
-                        format!("# {title}\n\n")
-                    };
-                    self.add_file(Doc {
-                        file: name.clone(),
-                        head,
-                        blocks: vec![],
-                    })
-                };
-                let sheet = &self.files[file];
-                let next = if let Some(anchor) = after {
-                    let index = self
-                        .keys
-                        .get(anchor)
-                        .filter(|i| self.entries[**i].file == file)
-                        .ok_or_else(|| {
-                            invalid(format!("{anchor} is not a preceding element in {name}."))
-                        })?;
-                    self.entries[*index].next
-                } else {
-                    self.order.get(&element.key).and_then(|rank| {
-                        sheet
-                            .positions
-                            .range((Excluded(rank), Unbounded))
-                            .next()
-                            .map(|(_, i)| *i)
-                    })
-                };
-                let previous = match next {
-                    Some(i) => self.entries[i].previous,
-                    None => sheet.last,
-                };
-                if let Some(block) = previous.and_then(|i| self.entries[i].block.as_mut())
-                    && !block.raw.ends_with("\n\n")
-                {
-                    block.raw.push('\n');
-                }
-                if next.is_some() {
-                    raw.push('\n');
-                }
-                self.insert(
-                    file,
-                    Block {
-                        element: element.clone(),
-                        raw,
-                    },
-                    next,
-                );
-                self.changed.insert(name);
+                self.write(plan, edit, element, after.as_deref())?;
                 Ok(row)
             }
             _ => Err(invalid(
                 "A board transfer can only add or remove its own plan entries.",
             )),
         }
+    }
+
+    pub(super) fn write(
+        &mut self,
+        plan: &Plan,
+        edit: &PlanEdit,
+        element: &PlanElement,
+        after: Option<&str>,
+    ) -> Result<&Block, Error> {
+        let (mut name, title) = files::location(element)?;
+        let mut original_next = None;
+        if let Some(index) = self.keys.get(&element.key) {
+            let old = &self.entries[*index];
+            let block = old.block.as_ref().expect("indexed entry");
+            if files::location(&block.element)?.0 == name {
+                name = self.files[old.file].doc.file.clone();
+                original_next = old.next;
+            }
+        }
+        let mut raw = plan.validated_raw(&name, element, edit, |key| self.element(key))?;
+        if self.keys.contains_key(&element.key) {
+            self.remove(&element.key)?;
+        }
+        let file = if let Some(file) = self.names.get(&name) {
+            *file
+        } else {
+            let head = if name == "purpose.md" || name.starts_with("packages/") {
+                String::new()
+            } else {
+                format!("# {title}\n\n")
+            };
+            self.add_file(Doc {
+                file: name.clone(),
+                head,
+                blocks: vec![],
+            })
+        };
+        let sheet = &self.files[file];
+        let next = if let Some(anchor) = after {
+            let index = self
+                .keys
+                .get(anchor)
+                .filter(|i| self.entries[**i].file == file)
+                .ok_or_else(|| {
+                    invalid(format!("{anchor} is not a preceding element in {name}."))
+                })?;
+            self.entries[*index].next
+        } else {
+            self.order
+                .get(&element.key)
+                .and_then(|rank| {
+                    sheet
+                        .positions
+                        .range((Excluded(rank), Unbounded))
+                        .next()
+                        .map(|(_, i)| *i)
+                })
+                .or(original_next)
+        };
+        let previous = match next {
+            Some(i) => self.entries[i].previous,
+            None => sheet.last,
+        };
+        if let Some(block) = previous.and_then(|i| self.entries[i].block.as_mut())
+            && !block.raw.ends_with("\n\n")
+        {
+            block.raw.push('\n');
+        }
+        if next.is_some() {
+            raw.push('\n');
+        }
+        self.insert(
+            file,
+            Block {
+                element: element.clone(),
+                raw,
+            },
+            next,
+        );
+        self.changed.insert(name);
+        Ok(self
+            .entries
+            .last()
+            .and_then(|e| e.block.as_ref())
+            .expect("inserted plan entry"))
     }
 
     pub(super) fn finish(mut self) -> (Vec<Doc>, BTreeSet<String>) {

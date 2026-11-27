@@ -40,7 +40,11 @@ async function check() {
     const tokens = await ask(
       "['--t-menu-in','--t-menu-out','--t-pane-in','--t-card','--t-play','--t-arrived','--t-working'].map(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim())",
     );
-    assert.deepEqual(tokens, ['220ms', '140ms', '440ms', '560ms', '1200ms', '1600ms', '2800ms']);
+    // The built styles write a time as seconds or milliseconds; compare what it is worth.
+    assert.deepEqual(
+      tokens.map((t) => Math.round(parseFloat(t) * (t.endsWith('ms') ? 1 : 1000))),
+      [220, 140, 440, 560, 1200, 1600, 2800],
+    );
     // Stage marks: five steps each, the steps that hold filled from the ramp; the stage line's three bars.
     const marks = await ask(
       "[...document.querySelectorAll('.part-card .stage-mark')].map(m => [m.querySelectorAll('rect').length, m.querySelectorAll('rect.holds').length, m.getBoundingClientRect().height])",
@@ -105,7 +109,11 @@ async function check() {
     await wait("document.querySelectorAll('.part-list tbody .stage-mark').length === 7");
     await sleep(300);
     await shot('list');
-    console.log('The Mac window passed: eleven Prism drawings, token colours and times, stage marks and line, one play and its still twin, an agent\\'s tool with split light, the popup on the spring. Effects were ' + effects + '. Pictures in output/rebuild/prism/native-*.png');
+    console.log(
+      'The Mac window passed: eleven Prism drawings, token colours and times, stage marks and line, one play and its still twin, an agent using a tool with split light, the popup on the spring. Effects were ' +
+        effects +
+        '. Pictures: output/rebuild/prism/native-*.png',
+    );
   } finally {
     await app.quit();
   }

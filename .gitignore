@@ -13,3 +13,5 @@ node_modules/
 !/output/rebuild/foundation-before/
 !/output/rebuild/foundation-comparison-*.jpg
 !/output/rebuild/join-3-sheet-*.jpg
+!/output/rebuild/prism-sheet-*.jpg
+!/output/rebuild/prism/

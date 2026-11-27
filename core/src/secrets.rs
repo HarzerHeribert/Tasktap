@@ -275,7 +275,37 @@ pub const LEFT_OUT: &str = "[left out]";
 ///   `eyJ`, …), also inside it;
 /// - a long run of letters and digits, or of letters in mixed case.
 pub fn redact(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
+    // PEM wraps one credential across lines. A short final line and a truncated
+    // file excerpt are still part of that credential.
+    let mut out = String::new();
+    let mut rest = text;
+    for (start, marker) in text.match_indices("-----BEGIN ") {
+        let header = &text[start + marker.len()..];
+        let Some(label) = header
+            .lines()
+            .next()
+            .and_then(|line| line.split_once("-----"))
+            .map(|(label, _)| label)
+        else {
+            continue;
+        };
+        let consumed = text.len() - rest.len();
+        if start < consumed || !(label == "PRIVATE KEY" || label.ends_with(" PRIVATE KEY")) {
+            continue;
+        }
+        redact_words(&rest[..start - consumed], &mut out);
+        out.push_str(LEFT_OUT);
+        let end = format!("-----END {label}-----");
+        let Some((_, tail)) = header.split_once(&end) else {
+            return out;
+        };
+        rest = tail;
+    }
+    redact_words(rest, &mut out);
+    out
+}
+
+fn redact_words(text: &str, out: &mut String) {
     // What the words before said follows.
     let mut after: Option<Want> = None;
     let mut rest = text;
@@ -369,7 +399,6 @@ pub fn redact(text: &str) -> String {
             _ => None,
         };
     }
-    out
 }
 
 /// What the words before a word said of it ([`redact`]).

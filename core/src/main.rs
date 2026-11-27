@@ -10,7 +10,7 @@ use tasktap_core::serve::{self, Options};
 
 const USAGE: &str = "usage: tasktap serve --data <folder> | event <kind> [TEXT] | \
                      hook <agent> | ask [PROMPT...] | preview <file or address> | \
-                     project --help | move-data --from <folder> --data <folder>";
+                     project --help | message --help | package --help | move-data --from <folder> --data <folder>";
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os();
@@ -24,6 +24,10 @@ fn main() -> ExitCode {
         return shim::run(rules, args.collect());
     }
     let result = match args.next().as_deref().and_then(|role| role.to_str()) {
+        Some("--help" | "-h") => {
+            println!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
         Some("serve") => serve(args),
         #[cfg(feature = "fixtures")]
         Some("fixture-terminal") => tasktap_core::fixture_terminal(args),

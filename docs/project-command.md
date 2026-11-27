@@ -127,7 +127,7 @@ The nearest mapped folder supplies the default owner. A file can have its own ow
 
 `tasktap project note --at <element> <sentence>` proposes a decision pinned to the element. Take or Leave it on the Project page.
 
-A session can run `tasktap package build <package-key> <agent>`. Sending off work in Behaviour determines whether the core declines, asks the person or starts the worker. A worker can pipe its build report to `tasktap package report`. The JSON fields are `built`, `learned`, `turned`, `waits`, `plan_changes` and `matches_picture`. Each turn has text and an optional undo edit. Package results also accept those four headings in the final answer.
+A session can run `tasktap package build <package-key> <agent>`. Sending off work in Behaviour determines whether the core declines, asks the person or starts the worker. A final message can use the headings Built, Learned, Changed from the plan and Waits. A worker can also run `tasktap package report --help` for a JSON example and pipe its build report to `tasktap package report`. The JSON fields are `built`, `learned`, `turned`, `waits`, `plan_changes` and `matches_picture`. Each turn has text and an optional undo edit. Package results also accept those four headings in the final answer.
 
 Use `tasktap message handoff <package-key> <text>`, `heads-up` or `claim` to post on a package. Use `tasktap message read <package-key>` to read its messages. Bring disagreements to the person under Waits.
 

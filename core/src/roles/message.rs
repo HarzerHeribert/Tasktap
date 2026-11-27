@@ -5,11 +5,12 @@ use std::{ffi::OsString, io::Read, process::ExitCode};
 use tasktap_proto::*;
 
 const MESSAGE: &str = "tasktap message <handoff|heads-up|claim> <package-key> <text>\ntasktap message read <package-key>";
-const PACKAGE: &str = "tasktap package build <package-key> <agent>\ntasktap package report\nRead one JSON object from standard input with built, learned, turned, waits, plan_changes and matches_picture. Built, learned and waits are lists of sentences. Each turn has text and an optional undo plan edit. Omitted lists are empty.";
+const PACKAGE: &str = "tasktap package build <package-key> <agent>\ntasktap package report\nRead one JSON object from standard input with built, learned, turned, waits, plan_changes and matches_picture. Built, learned and waits are lists of sentences. Each turn has text and an optional undo plan edit. Omitted lists are empty. Include at least one built or waits sentence. Example:\n{\"built\":[\"The clock displays hours.\"],\"turned\":[{\"text\":\"Used a 24-hour dial.\"}]}";
 pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
     let help = if role == "message" { MESSAGE } else { PACKAGE };
     if args.as_slice() == ["--help"]
-        || (role == "package" && args.as_slice() == ["build", "--help"])
+        || (role == "package"
+            && (args.as_slice() == ["build", "--help"] || args.as_slice() == ["report", "--help"]))
     {
         println!("{help}");
         return ExitCode::SUCCESS;
@@ -17,11 +18,11 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
     exit((|| {
         let args = words(args)?;
         let args: Vec<_> = args.iter().map(String::as_str).collect();
-        let mut c = session(role, vec![])?;
+        let connect = || session(role, vec![]);
         let refused = |e: Error| Fail(FAILED, e.message);
         match (role, args.as_slice()) {
             ("message", ["read", key]) => {
-                let page = c
+                let page = connect()?
                     .call::<call::PackageActivity>(&None)
                     .map_err(ended)?
                     .map_err(refused)?;
@@ -49,18 +50,44 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
                     "claim" => MessageKind::Claim,
                     _ => return Err(Fail(USAGE, help.into())),
                 };
-                c.call::<call::PackagePost>(&PostMessage {
-                    kind,
-                    package: (*key).into(),
-                    text: (*text).into(),
-                })
-                .map_err(ended)?
-                .map_err(refused)?;
+                connect()?
+                    .call::<call::PackagePost>(&PostMessage {
+                        kind,
+                        package: (*key).into(),
+                        text: (*text).into(),
+                    })
+                    .map_err(ended)?
+                    .map_err(refused)?;
             }
             ("package", ["report"]) => {
-                let report = serde_json::from_reader(std::io::stdin().take(MAX_TEXT as u64 + 1))
-                    .map_err(|e| Fail(USAGE, e.to_string()))?;
-                c.call::<call::PackageReport>(&report)
+                let mut bytes = Vec::new();
+                std::io::stdin()
+                    .take(MAX_TEXT as u64 + 1)
+                    .read_to_end(&mut bytes)
+                    .map_err(|e| {
+                        Fail(
+                            USAGE,
+                            format!(
+                                "Cannot read the report: {e}. See tasktap package report --help."
+                            ),
+                        )
+                    })?;
+                if bytes.len() > MAX_TEXT {
+                    return Err(Fail(
+                        USAGE,
+                        format!(
+                            "Shorten the report to {MAX_TEXT} bytes. See tasktap package report --help."
+                        ),
+                    ));
+                }
+                let report = serde_json::from_slice(&bytes).map_err(|e| {
+                    Fail(
+                        USAGE,
+                        format!("Invalid report: {e}. See tasktap package report --help."),
+                    )
+                })?;
+                connect()?
+                    .call::<call::PackageReport>(&report)
                     .map_err(ended)?
                     .map_err(refused)?;
             }
@@ -70,6 +97,7 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
                     agent: (*agent).into(),
                     attempt: AttemptId::mint(),
                 };
+                let mut c = connect()?;
                 let reply = c.call::<call::PackageDispatch>(&a).map_err(ended)?;
                 let id = match reply {
                     Err(e)

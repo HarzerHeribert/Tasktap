@@ -258,8 +258,16 @@ pub fn ask(args: Vec<OsString>) -> ExitCode {
         let mut prompt = flags.words.join(" ");
         if prompt.is_empty() {
             let mut input = String::new();
-            let read = io::stdin().take(MAX_PAYLOAD).read_to_string(&mut input);
-            read.map_err(|e| Fail(USAGE, format!("the question could not be read: {e}")))?;
+            let size = io::stdin()
+                .take(MAX_PAYLOAD + 1)
+                .read_to_string(&mut input)
+                .map_err(|e| Fail(USAGE, format!("Send the question as UTF-8 text: {e}")))?;
+            if size as u64 > MAX_PAYLOAD {
+                return Err(Fail(
+                    USAGE,
+                    "The question is too large. Please shorten it and try again.".into(),
+                ));
+            }
             let (first, rest) = input.trim().split_once('\n').unwrap_or((input.trim(), ""));
             prompt = first.trim().into();
             if !rest.trim().is_empty() && !flags.has("--detail") {

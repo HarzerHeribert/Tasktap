@@ -79,6 +79,9 @@ impl Bench {
         let data = Folder::new("tt-plan");
         let root = data.0.join("app");
         example(&root);
+        Self::open(root, data)
+    }
+    fn open(root: PathBuf, data: Folder) -> Self {
         let core = Core::start(&data);
         let mut device = core.device();
         let id = ok::<call::ProjectAdd>(
@@ -1343,4 +1346,25 @@ fn record_keeps_proposals_decisions_replacements_and_observed_edits_once() {
     let all = record(&b.root, false);
     assert_eq!(all.len(), 7);
     assert_eq!((&*all[0].who, &*all[0].action), ("you", "removed"));
+}
+
+#[test]
+fn two_cores_observing_one_external_edit_keep_one_record_line() {
+    let mut first = Bench::new();
+    let mut second = Bench::open(first.root.clone(), Folder::new("tt-second"));
+    let prior = first.read().rev;
+    assert_eq!(second.read().rev, prior);
+    first.wait(prior);
+    second.wait(prior);
+    let file = first.root.join(".tasktap/project/purpose.md");
+    let old = fs::read_to_string(&file).unwrap();
+    fs::write(file, format!("{old}\nKeep the newest tide.\n")).unwrap();
+    assert_eq!(first.updated().rev, second.updated().rev);
+    let saved = stdout(cli(&first.root, &["record"]));
+    let rows: Vec<ProjectRecord> = saved
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 1, "{saved}");
+    assert_eq!((&*rows[0].who, &*rows[0].place), ("outside", "purpose"));
 }

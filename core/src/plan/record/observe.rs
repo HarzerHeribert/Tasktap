@@ -156,6 +156,10 @@ pub(super) fn receipt(
             }
         }
     }
+    marked(root, row, changes)
+}
+
+fn marked(root: &Path, row: ProjectRecord, changes: Marks) -> Result<files::Replacement, Error> {
     let mut write = replacement(root, &row)?;
     write.after = Some(format!(
         "{}\n",
@@ -296,7 +300,9 @@ impl Plan {
                     row.replaces = old.filter(|i| i.name != item.name).map(|i| i.name.clone());
                 }
                 next.records.insert(format!("record/{}.jsonl", row.id));
-                writes.push(replacement(&self.root, &row)?);
+                // Another core watching this checkout can recognize this save too.
+                let mark = Marks::from([(key.clone(), new.map(|item| item.hash.clone()))]);
+                writes.push(marked(&self.root, row, mark)?);
             }
         }
         // Keep the cache in the same rollback group as newly observed edits.

@@ -284,6 +284,12 @@ impl Store {
             )?;
         }
         let mut tx = Tx::new(tx, &mut store.rev, store.boot)?;
+        if let Some(mut scratch) = tx.scratch()?
+            && scratch.name == "Scratchpad"
+        {
+            scratch.name = SCRATCHPAD.into();
+            tx.update_project(&scratch)?;
+        }
         tx.recover(now)?;
         if tx.db.table_exists(None, "record_runs")? {
             tx.interrupt_recorded_runs(now)?;
@@ -325,7 +331,7 @@ impl Store {
 }
 
 /// The built-in project's name, as a person reads it everywhere.
-pub const SCRATCHPAD: &str = "Scratchpad";
+pub const SCRATCHPAD: &str = "Scratch";
 
 /// The one built-in scratch project (design §5), seeded with a new store.
 /// Its folder is beside the database; no call removes it or changes its kind.

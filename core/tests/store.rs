@@ -259,8 +259,7 @@ fn an_empty_start_has_only_the_scratch_project_and_a_core_id() {
         (scratch.kind, scratch.folder.as_str()),
         (ProjectKind::Scratch, folder.to_str().unwrap())
     );
-    // Named as a person reads it everywhere: the Scratchpad.
-    assert_eq!(scratch.name, "Scratchpad");
+    assert_eq!(scratch.name, "Scratch");
     for c in [
         Collection::Thoughts,
         Collection::Sessions,
@@ -1590,5 +1589,28 @@ fn recovery_stops_waiting_for_a_router_that_went_with_the_core() {
         );
         assert!(after.route.is_none() && after.hold_until.is_none());
         assert_eq!(t.text, after.text);
+    }
+}
+
+#[test]
+fn an_old_scratch_default_is_renamed_once_and_a_persons_name_survives() {
+    let dir = Dir::new("scratch-name");
+    for (saved, expected) in [
+        ("Scratchpad", "Scratch"),
+        ("Loose terminals", "Loose terminals"),
+    ] {
+        let (mut store, _) = open(&dir.db());
+        let mut tx = store.begin().unwrap();
+        let mut scratch = tx.scratch().unwrap().unwrap();
+        scratch.name = saved.into();
+        tx.update_project(&scratch).unwrap();
+        tx.commit().unwrap();
+        drop(store);
+        let (mut store, changes) = open(&dir.db());
+        assert_eq!(changes.is_some(), saved != expected);
+        assert_eq!(
+            store.begin().unwrap().scratch().unwrap().unwrap().name,
+            expected
+        );
     }
 }

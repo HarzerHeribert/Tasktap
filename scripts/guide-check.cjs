@@ -60,6 +60,12 @@ test('the plan command example includes the program, command and argument value'
   assert.match(guide, /<code>tasktap project read --at "Clock"<\/code>/);
 });
 
+test('About names the update key for each platform', () => {
+  const update = read('ui/src/workspace/update.tsx').match(/mac \? '([^']+)' : '([^']+)'/g);
+  assert.ok(update?.includes("mac ? 'Install and restart' : 'Install'"));
+  assert.match(section('settings'), /Install and restart on Mac or Install on Windows/);
+});
+
 test('the repository overview describes the running interface and the verification workflow', () => {
   for (const name of ['Vision', 'Plan', 'Build', 'Prism']) assert.ok(readme.includes(name), name);
   assert.doesNotMatch(readme, /notch panel|holds no durable data|every push except|only Python left/);

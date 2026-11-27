@@ -311,9 +311,10 @@ export function Home() {
           {!!n?.usage.length && <section class="hsec" aria-label="Usage"><h3><span>Usage</span></h3>
             <div class="home-usage">{n.usage.map(u => {
               const reset = u.resets == null ? '' : 'Resets ' + new Date(u.resets).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-              return <div key={u.agent + '/' + u.plan} title={[agentName(u.agent), usageValue(u), u.plan, reset].filter(Boolean).join(' — ')}>
+              const reading = [agentName(u.agent), usageValue(u), u.plan, reset].filter(Boolean).join(' — ');
+              return <div key={u.agent + '/' + u.plan} tabIndex={0} aria-label={reading} title={reading}>
                 <span class="usage-agent"><Glyph agent={u.agent} size={16}/>{agentName(u.agent)}</span>
-                <strong>{usageValue(u)}</strong><span>{u.plan}</span>{reset && <time>{reset}</time>}
+                <strong>{usageValue(u)}</strong><span>{u.plan}</span>{reset && <time>{reset}</time>}<span class="usage-full" aria-hidden="true">{reading}</span>
               </div>;
             })}</div>
           </section>}

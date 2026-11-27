@@ -76,7 +76,7 @@ function Start({ a }: { a: AgentHealth }) {
   const hint = <>Write how you start {a.name}{example && <>, such as <code>{example}</code></>}, without shell aliases; leave the field empty for Tasktap's own start.</>;
   return (
     <Row name="Start command" hint={why ? undefined : hint}>
-      <input class="text wide" aria-label={name} placeholder={p} spellcheck={false} autocomplete="off" maxLength={2000} defaultValue={commandOf(a.id)}
+      <input id={'command-' + a.id} class="text wide" aria-label={name} placeholder={p} spellcheck={false} autocomplete="off" maxLength={2000} defaultValue={commandOf(a.id)}
         onChange={(e) => void keepCommand(a, e.currentTarget.value).then(say)} />
       {why && <Failed class="hint err">{why}</Failed>}
     </Row>
@@ -135,7 +135,7 @@ function Own({ at, done }: { at: OwnAgent | null; done: () => void }) {
     if (lacks) return say(sentence(lacks));
     void keep(at ? own.map((o) => (o.id === at.id ? { ...o, name, command } : o)) : [...own, { id: mint(), name, command, removed: false }]);
   };
-  const enter = (e: KeyboardEvent) => e.key === 'Enter' && (e.preventDefault(), save());
+  const enter = (e: KeyboardEvent) => e.key === 'Enter' && !e.isComposing && (e.preventDefault(), save());
   // Opened by a click on Add or Change, the keyboard is in its first field: the button that had it is gone.
   useEffect(() => document.getElementById('own-name')?.focus(), []);
   return (
@@ -198,7 +198,7 @@ export function AgentsPane() {
           <span class="acts">
             {off && <span class="x warn">Signed out</span>}
             {off && canSignIn(a) && <button type="button" class="btn" onClick={() => signInTo(a)}>Sign in</button>}
-            {wants && <span class={fails ? "x err" : "x warn"} title={wants}>{wants}</span>}
+            {wants && (fails ? <Failed as="span" class="x err">{wants}</Failed> : <span class="x warn" title={wants}>{wants}</span>)}
             {a.own && <button type="button" class="btn" onClick={e => { returnTo.current = e.currentTarget; setForm(a.id); }}>Change</button>}
           </span>
           <button type="button" class="ib chev" aria-expanded={open} aria-label={`${a.name}, details`} onClick={() => openRows(open ? opened.filter((x) => x !== a.id) : [...opened, a.id])}><I n="chev" /></button>
@@ -207,7 +207,8 @@ export function AgentsPane() {
         {open && (
           <div class="ag-d">
             {a.version && <Row name="Version"><span class="v">{a.name} {a.version}</span></Row>}
-            {wants && <Row name="Start command">{fails ? <Failed as="span">{wants}</Failed> : <span class="v">{wants}</span>}</Row>}
+            {wants && <Row name="Agent status">{fails ? <><Failed as="span">{wants}</Failed>
+              {a.program && <button type="button" class="btn" onClick={() => document.getElementById('command-' + a.id)?.focus()}>Edit start command</button>}</> : <span class="v">{wants}</span>}</Row>}
             {a.identity && <Row name="Account"><span class="v">{a.identity}</span></Row>}
             {about(a).map(([k, v]) => <Row name={k}><span class="v">{v}</span></Row>)}
             {on && a.options.map((o) => {

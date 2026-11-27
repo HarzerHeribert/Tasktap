@@ -1,6 +1,8 @@
 import type { Project, ProjectPatch } from '../../../core/proto/protocol.ts';
 import { call, fail, projects, serves } from '../page.ts';
-import { Choice, Row } from './form.tsx';
+import { useState } from 'preact/hooks';
+import { ui } from './model.ts';
+import { Choice, MenuChip, Row } from './form.tsx';
 import { ProjectSettings } from './project-settings.tsx';
 
 function change(project: Project, patch: Partial<ProjectPatch>) {
@@ -8,9 +10,17 @@ function change(project: Project, patch: Partial<ProjectPatch>) {
 }
 
 export function ProjectsPane() {
-  return <>{serves('settings.project') && <ProjectSettings />}{projects().filter(p => p.kind === 'folder').map(p =>
+  const folders = projects().filter(p => p.kind === 'folder');
+  const [choice, choose] = useState(ui.view);
+  const p = folders.find(p => p.id === choice) ?? folders[0];
+  if (!p) return null;
+  const end = Math.max(0, p.folder.lastIndexOf('/'), p.folder.lastIndexOf('\\'));
+  return <>
+    <Row name="Project"><MenuChip name="Project" value={p.id}
+      options={folders.map(p => ({value:p.id,label:p.name}))} choose={choose} /></Row>
     <section key={p.id}>
-      <Row name={p.name}><span class="v">{p.folder}</span></Row>
+      <Row name="Folder"><span class="v project-folder" tabIndex={0} title={p.folder} aria-label={p.folder}><span>{p.folder.slice(0, end)}</span><span>{p.folder.slice(end)}</span></span></Row>
+      {serves('settings.project') && <ProjectSettings project={p.id} />}
       <Row name="Other names">
         <input class="text" aria-label={p.name + ' other names'} defaultValue={p.aliases.join(', ')}
           onBlur={e => {
@@ -23,5 +33,6 @@ export function ProjectsPane() {
           all={[[ 'busy', 'A copy when busy' ], [ 'always', 'Always a copy' ], [ 'never', 'In this folder' ]]}
           set={isolate => change(p, { isolate })}/>
       </Row>}
-    </section>)}</>;
+    </section>
+  </>;
 }

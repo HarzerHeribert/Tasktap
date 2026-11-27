@@ -15,5 +15,5 @@
 
 .compact-choices{display:none}
 .surface-chip .choice-name,.surface-menu button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.surface-chip:disabled{background:transparent;color:var(--fg2)}
+.surface-chip:disabled{background:transparent;color:var(--fg2);opacity:1}
 .surface-chip:disabled>[aria-hidden]{display:none}

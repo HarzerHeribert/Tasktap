@@ -3,11 +3,10 @@ import { Failed } from '../signs/index.tsx';
 // for the selected folder. Each write carries both values from that same read.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProjectSettings as Options } from '../../../core/proto/protocol.ts';
-import { call, records } from '../page.ts';
-import { Row, Switch, MenuChip } from './form.tsx';
-import { ui } from './model.ts';
+import { call } from '../page.ts';
+import { Row, Switch } from './form.tsx';
 
-function OptionsFor({ project }: { project: string }) {
+export function ProjectSettings({ project }: { project: string }) {
   const [options, set] = useState<Options | null>(null);
   const [error, say] = useState('');
   const [busy, wait] = useState(false);
@@ -35,12 +34,4 @@ function OptionsFor({ project }: { project: string }) {
     </div>}
     {error && <Failed>{error} <button class="btn" onClick={() => { say(''); retry(attempt + 1); }}>Read settings again</button></Failed>}
   </>;
-}
-export function ProjectSettings() {
-  const projects = [...records.projects.values()].filter((p) => p.open && p.kind === 'folder').sort((a,b) => a.name.localeCompare(b.name));
-  const [choice, choose] = useState(ui.view);
-  const id = projects.some((p) => p.id === choice) ? choice : projects[0]?.id;
-  if (!id) return null;
-  return <><h3>Project plan</h3><Row name="Project"><MenuChip name="Project" value={id}
-    options={projects.map(p=>({value:p.id,label:p.name}))} choose={choose}/></Row><OptionsFor key={id} project={id} /></>;
 }

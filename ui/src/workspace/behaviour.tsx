@@ -69,8 +69,9 @@ export function BehaviourPane() {
     <Row name={<span>Told to every agent at its start<span class="v behaviour-words">{words} {words === 1 ? 'word' : 'words'} a run</span></span>}>
       <div ref={group} class="sentence-list">{settings.sentences.map((s, i) => <div class="behaviour-sentence" key={i}>
         <Switch name={s.text} on={s.enabled} set={enabled => edit(i, { enabled })} />
+        <div class="sentence-text"><span aria-hidden="true">{s.text}</span>
         <textarea class="text" rows={1} title={s.text} aria-label={`Start sentence ${i + 1}`} value={s.text}
-          onChange={e => { const text = e.currentTarget.value.trim(); if (text) edit(i, { text }); else e.currentTarget.value = s.text; }} />
+          onChange={e => { const text = e.currentTarget.value.trim(); if (text) edit(i, { text }); else e.currentTarget.value = s.text; }} /></div>
         <button type="button" class="ib remove-sentence" aria-label={`Remove start sentence ${i + 1}`} onClick={() => {
           focusAfterEdit.current = settings.sentences.length > 1 ? Math.min(i, settings.sentences.length - 2) : 'add';
           save({ sentences: settings.sentences.filter((_, n) => n !== i) });

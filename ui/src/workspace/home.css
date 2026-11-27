@@ -38,7 +38,7 @@
 @container(max-width:620px){
   .home-project{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto}
   .project-working,.home-project .project-working,.home-usage time{display:none}
-  .home-usage>div{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+  .home-usage>div{grid-template-columns:minmax(0,1fr) minmax(6ch,1.2fr) minmax(0,1fr)}
 }
 @container(max-width:400px){
   .home-project,.home-need,.home-usage>div{gap:var(--sp2);padding-inline:var(--sp1)}
@@ -55,3 +55,8 @@
 .dashboard .hsec:not(.needs) h3{grid-template-columns:auto minmax(0,1fr);padding-inline:var(--sp2)}
 .dashboard .hsec:not(.needs) h3>span{grid-column:1}
 .dashboard .hsec:not(.needs) h3>i{grid-column:2}
+
+.home-usage .usage-full{display:none}
+.home-usage>div:is(:focus-visible,:hover) .usage-full{display:block;grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;padding-bottom:var(--sp1);font:var(--f-small)}
+
+.home-usage>div:is(:focus-visible,:hover)>:not(.usage-full){display:none}

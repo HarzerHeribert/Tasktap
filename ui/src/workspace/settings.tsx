@@ -78,9 +78,9 @@ function useSetting<T>(read: () => Promise<T>, available = true) {
   }, [available, attempt, read]);
   return { value, set, failed, retry: () => { failRead(false); attemptRead(n => n + 1); } };
 }
-function ReadFailure({ name, retry }: { name: string; retry: () => void }) {
-  return <Row name={name}><Failed as="span">Tasktap could not read {name}.</Failed>
-    <button type="button" class="btn" onClick={retry}>Read setting again</button></Row>;
+function ReadFailure({ name, label, retry }: { name: string; label: string; retry: () => void }) {
+  return <Row name={label}><Failed as="span">Tasktap could not read {name}.</Failed>
+    <button type="button" class="btn" onClick={() => { document.querySelector<HTMLButtonElement>('.set-nav [aria-selected=true]')?.focus(); retry(); }}>Read setting again</button></Row>;
 }
 const readCapture = () => call('host.capture_key', {});
 const readLogin = () => call('host.login', {});
@@ -101,7 +101,7 @@ const NOT_HERE: Record<Extract<HostLogin, { state: 'unavailable' }>['why'], stri
 function LoginRow({ tabOff }: { tabOff: boolean }) {
   const { value: login, set: keep, failed, retry } = useSetting(readLogin);
   const [said, say] = useState('');
-  if (failed) return <ReadFailure name="login status" retry={retry} />;
+  if (failed) return <ReadFailure label={LOGIN} name="login status" retry={retry} />;
   if (!login) return null;
   const set = (on: boolean) => void call('host.login', { on }).then((r) => (keep(r), say('')), (e: unknown) => say(sentence(e instanceof Error ? e.message : String(e))));
   const err = said && <Failed class="hint err">{said}</Failed>;
@@ -189,13 +189,13 @@ function ThoughtsPane() {
 
   return (
     <>
-      {globalKey.failed ? <ReadFailure name="the capture key" retry={globalKey.retry} /> : !takes ? <Row name={KEY} hint={NO_KEYS}><span class="v">None for this copy</span></Row> : <Row name={KEY} hint={lost ? `${keyName(stored!)} is taken by another app or ${SYSTEM}, so ${capture ? `${keyName(capture)} still opens Tasktap; record a different one.` : `no key opens Tasktap; record a different one, or use ${keyName(USUAL)}.`}`
+      {globalKey.failed ? <ReadFailure label={KEY} name="the capture key" retry={globalKey.retry} /> : !takes ? <Row name={KEY} hint={NO_KEYS}><span class="v">None for this copy</span></Row> : <Row name={KEY} hint={lost ? `${keyName(stored!)} is taken by another app or ${SYSTEM}, so ${capture ? `${keyName(capture)} still opens Tasktap; record a different one.` : `no key opens Tasktap; record a different one, or use ${keyName(USUAL)}.`}`
         : capture === null ? `${keyName(USUAL)} is taken by another app or ${SYSTEM}, so no key opens Tasktap; record a different one.`
           : !mac && tab?.display === 'off' ? 'Press the key to open New task.' : 'Tap the key to open New task. Hold the key in another app to speak.'}>
         {capture !== undefined && <Recorder name={KEY} value={capture} own={!!stored} usual={USUAL} set={setCapture} />}
       </Row>}
       <LoginRow tabOff={tab?.display === 'off'} />
-      {answerKeys.failed && <ReadFailure name="the answer keys" retry={answerKeys.retry} />}
+      {answerKeys.failed && <ReadFailure label="Waiting question keys" name="the answer keys" retry={answerKeys.retry} />}
       {answers && ANSWER_ROWS.map(([which, name, hint]) => (
         answers.takes !== false && takes ? (
           <Row key={which} name={name} hint={hint}>
@@ -203,7 +203,7 @@ function ThoughtsPane() {
           </Row>
         ) : <Row key={which} name={name} hint={NO_KEYS}><span class="v">None for this copy</span></Row>
       ))}
-      {display.failed && <ReadFailure name="the Windows display" retry={display.retry} />}
+      {display.failed && <ReadFailure label={TAB} name="the Windows display" retry={display.retry} />}
       {tab && (
         <Row name={TAB} hint={tab.display === 'off' ? 'No tab: the key brings Tasktap’s window forward, and its icon stays in the notification area.'
           : tab.display === 'main' ? 'The tab hangs at the top of the main display, and the key opens it on the display the pointer is on.'
@@ -331,7 +331,7 @@ function AboutPane() {
   const kept = `${KEYS_KEPT[0]!.toLowerCase()}${KEYS_KEPT.slice(1)}`;
   return (
     <>
-      {version.failed ? <ReadFailure name="the Tasktap version" retry={version.retry} /> :
+      {version.failed ? <ReadFailure label="Tasktap version" name="the Tasktap version" retry={version.retry} /> :
         <Row name="Tasktap version">{version.value ? <span class="v">{version.value}</span> : <Loading local label="Reading Tasktap version" />}</Row>}
       <UpdateRow />
       <WelcomeRow />

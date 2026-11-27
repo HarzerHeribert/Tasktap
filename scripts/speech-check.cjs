@@ -84,7 +84,7 @@ async function main() {
     await hold(row().then((t) => /Needs a model first: Whisper large-v3 turbo, 574 MB/.test(t) && /Download/.test(t) && /huggingface\.co/.test(t) && /until it is here, OpenAI goes on turning your speech into text/.test(t)), `not set up, the row does not say what it needs: ${await row()}`);
     await hold(page.evaluate(() => !window.__fake.speech.acts.includes('install') && window.__fake.records.prefs.some((p) => p.id === 'speech_by')), 'something was fetched, or the service let go, before the person asked');
     await shot(page, 'settings-needs', ROW);
-    await press('Download');
+    await press('Download model');
     await tell({ model: 'fetching', have: Math.round(OF * 0.41) });
     await page.waitForTimeout(150);
     await hold(row().then((t) => /Downloading 41% of 574 MB/.test(t) && /Stop/.test(t)), `while it downloads the row does not say how far: ${await row()}`);
@@ -120,7 +120,7 @@ async function main() {
     await page.mouse.click(...(await talkKeyCentre(page)));
     await page.waitForTimeout(400);
     await hold(page.evaluate(() => /Needs a model first/.test(document.querySelector('.settings')?.textContent ?? '')
-      && [...document.querySelectorAll('.settings button')].some(b => b.textContent === 'Download')), 'Talk does not open speech setup with the model download');
+      && [...document.querySelectorAll('.settings button')].some(b => b.textContent === 'Download model')), 'Talk does not open speech setup with the model download');
     await hold(state(page).then((s) => s.asked === 0 && s.rows === 0), 'the microphone was asked for with nothing to write it down');
     await shot(page, 'voice-needs', ROW);
     await page.context().close();
@@ -184,14 +184,14 @@ async function main() {
     await again();
     await page.evaluate(() => window.__fake.speech.said({ error: 'engine' }));
     await page.waitForTimeout(200);
-    await hold(state(page).then((s) => !s.hears && !s.live && s.rows === 0 && /Speech on this Mac could not start\. Try again/.test(s.said)), `a helper that fails is not said, or leaves the microphone on: ${JSON.stringify(await state(page))}`);
+    await hold(state(page).then((s) => !s.hears && !s.live && s.rows === 0 && /Local speech recognition could not start\. Try again/.test(s.said)), `a helper that fails is not said, or leaves the microphone on: ${JSON.stringify(await state(page))}`);
     await shot(page, 'voice-failed', '.capture');
     // The model gone or unreadable: said with where to get it again; the microphone is closed again at once.
     await page.evaluate(() => (window.__fake.records.speech.refuses = 'model'));
     await page.keyboard.press('Escape');
     await page.mouse.click(...(await talkKeyCentre(page)));
     await page.waitForTimeout(900);
-    await hold(state(page).then((s) => !s.hears && !s.live && s.rows === 0 && /missing or damaged\. Download it again in Settings › Voice/.test(s.said)), `a missing model is not said: ${JSON.stringify(await state(page))}`);
+    await hold(state(page).then((s) => !s.hears && !s.live && s.rows === 0 && /missing or damaged\. Download model in Settings › Voice/.test(s.said)), `a missing model is not said: ${JSON.stringify(await state(page))}`);
     await page.evaluate(() => delete window.__fake.records.speech.refuses);
     await page.keyboard.press('Escape');
 

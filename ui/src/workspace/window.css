@@ -535,6 +535,7 @@ button.line:hover{background:var(--hover)}
    chevron that opens it. Opened, its facts stand under it as the rows of Settings do, and are part of the line above. */
 .line.ag{grid-template-columns:28px 190px minmax(0,1fr) auto 40px}
 .line.ag .x{color:var(--fg3)}
+.line.ag .x.err{color:var(--fail)}
 .line.ag .x.warn{color:var(--asks)}
 .line.ag .acts .x{min-width:0;max-width:260px}
 .line.ag .chev{justify-self:end;width:28px;background:none;color:var(--fg3)}
@@ -828,3 +829,12 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 :is(.main,.pane){--ending-track: ;}
 :is(.main,.pane):has(>.ending-rows){--ending-track:auto}
 .ending-row+.ending-row{border-top:0}
+
+.settings .project-folder{display:flex;max-width:100%;white-space:nowrap}
+.project-folder>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.project-folder>span:first-child{flex:0 1 auto}
+.project-folder>span:last-child{flex:0 0 auto;max-width:100%}
+.settings .project-folder:focus{display:block;white-space:normal;overflow-wrap:anywhere}
+.settings .set .c>.v{min-width:0;overflow-wrap:anywhere}
+.settings .set-pane>.set:has(.sentence-list){grid-template-columns:minmax(0,1fr);row-gap:var(--sp2)}
+.settings .set:has(.sentence-list)>.t>span{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 var(--sp2)}

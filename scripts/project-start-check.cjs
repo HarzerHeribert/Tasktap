@@ -497,6 +497,7 @@ async function main() {
     assert.equal(singleRun,1);
     assert.ok(fs.existsSync(path.join(standalone,'reader.js')));
     await page.getByRole('tab',{name:'Project',exact:true}).click();
+    await page.locator('.project-draft .key').first().waitFor();
     assert.equal(await page.locator('.project-draft .key').count(),1);
     const complete = await rpc('plan.read',{project_id:standaloneId});
     assert.deepEqual(complete.proposals.map(p=>p.edit.element.body.kind).sort(),['part','part','purpose']);

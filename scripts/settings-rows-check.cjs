@@ -157,6 +157,8 @@ async function where(browser, url, system) {
   const page = await open(browser, { label: 'workspace', records, url, dpr: 2, system });
   await section(page, 'projects');
   const openFolder = records.projects.find(p => p.open && p.kind === 'folder' && p.git);
+  await page.getByRole('button',{name:'Project',exact:true}).click();
+  await page.getByRole('menuitemradio',{name:openFolder.name,exact:true}).click();
   const radios = page.getByRole('radiogroup', {name: openFolder.name + ' working folder'});
   expect(await radios.getByRole('radio').count() === 3, `${system}: an opened repository offers three working folders`);
   expect(await page.locator('.line.pj').count() === 0, `${system}: discovered cards are gone`);
@@ -443,7 +445,7 @@ async function starts(browser, url, system) {
   const lost = await open(browser, { label: 'workspace', records, url, dpr: 2, system });
   await section(lost, 'agents');
   const line = lost.locator('.set-pane .line.ag[data-agent=codex]');
-  const said = (await line.count()) ? await line.locator('.acts .x.warn').first().textContent() : '';
+  const said = (await line.count()) ? await line.locator('.acts [data-sign=failed]').first().textContent() : '';
   expect(await line.isVisible() && said.startsWith('Tasktap finds no program named op for the command of Codex.'), `${at}: Codex, whose command starts with op, which is not found, stays in sight and says so: "${said}"`);
   expect(await line.locator('.x.mono').textContent() === 'op run -- codex', `${at}: its closed row shows its command in place of its version`);
   await click(lost, line.locator('.chev'));

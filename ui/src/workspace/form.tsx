@@ -25,7 +25,16 @@ export const unfoot = () => ((foot.focus = foot.point = null), undefined);
  *  Elsewhere (the sheets that ask before something leaves this Mac) it stands under the answer. */
 export function Row({ name, hint, children, class: extra }: { class?:string; name: ComponentChildren; hint?: ComponentChildren; children: ComponentChildren }) {
   const settings = ui.sheet?.kind === 'settings', me = useRef({}).current;
-  const say = (at: 'focus' | 'point') => hint && foot[at]?.by !== me && ((foot[at] = { by: me, hint }), redraw());
+  const label = useRef<HTMLSpanElement>(null);
+  const fullHint = () => {
+    const el = label.current;
+    return el && el.scrollWidth > el.clientWidth && wordsOf(name)
+      ? <>{wordsOf(name)}{hint && <> — {hint}</>}</> : hint;
+  };
+  const say = (at: 'focus' | 'point') => {
+    const text = fullHint();
+    if (text && foot[at]?.by !== me) { foot[at] = { by: me, hint:text }; redraw(); }
+  };
   const lose = (at: 'focus' | 'point') => foot[at]?.by === me && ((foot[at] = null), redraw());
   // A hint that changes with its row (a sentence or a few words of markup) is said as it changes, the pointer or the
   // keyboard being on the row all the while; compared by its words, since markup is new at every draw.
@@ -33,14 +42,20 @@ export function Row({ name, hint, children, class: extra }: { class?:string; nam
     let changed = false;
     for (const at of ['focus', 'point'] as const) {
       const now = foot[at];
-      if (now?.by === me && wordsOf(now.hint) !== wordsOf(hint)) (foot[at] = hint ? { by: me, hint } : null, (changed = true));
+      if (now?.by === me) {
+        const text = fullHint();
+        if (wordsOf(now.hint) !== wordsOf(text)) { foot[at] = text ? {by:me,hint:text} : null; changed = true; }
+      }
     }
     if (changed) redraw();
   });
+  useLayoutEffect(() => () => {
+    for (const at of ['focus', 'point'] as const) if (foot[at]?.by === me) foot[at] = null;
+  }, [me]);
   return (
     <div class={extra ? 'set '+extra : 'set'} onFocusIn={settings ? () => say('focus') : undefined} onFocusOut={settings ? (e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && lose('focus') : undefined}
       onPointerEnter={settings ? () => say('point') : undefined} onPointerLeave={settings ? () => lose('point') : undefined}>
-      <span class="t" title={wordsOf(name)}>{name}</span>
+      <span ref={label} class="t" title={wordsOf(name)}>{name}</span>
       <div class="c">{children}{hint && !settings && <p class="hint">{hint}</p>}</div>
     </div>
   );
@@ -154,13 +169,32 @@ export function MenuChip({ name, value, options, choose, mark, label, checked, d
   const [menuId] = useState(() => 'choices-' + crypto.randomUUID());
   const hide = () => panel.current?.hidePopover();
   const items = () => Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
-  const reveal = () => {
-    const menu = panel.current!, anchor = button.current!.getBoundingClientRect();
-    if (menu.matches(':popover-open')) return hide();
-    menu.showPopover();
+  const position = () => {
+    const menu = panel.current, anchor = button.current?.getBoundingClientRect();
+    if (!menu?.matches(':popover-open') || !anchor) return;
+    if (!anchor.width) return hide();
     const box = menu.getBoundingClientRect();
     menu.style.left = Math.max(4, Math.min(anchor.left, innerWidth - box.width - 4)) + 'px';
     menu.style.top = (anchor.bottom + box.height < innerHeight ? anchor.bottom : Math.max(4, anchor.top - box.height)) + 'px';
+  };
+  useLayoutEffect(() => {
+    if (!expanded || !button.current) return;
+    const observer = new ResizeObserver(position);
+    observer.observe(button.current);
+    window.addEventListener('resize', position);
+    const scroll = (e: Event) => { if (!panel.current?.contains(e.target as Node)) position(); };
+    document.addEventListener('scroll', scroll, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', position);
+      document.removeEventListener('scroll', scroll, true);
+    };
+  }, [expanded]);
+  const reveal = () => {
+    const menu = panel.current!;
+    if (menu.matches(':popover-open')) return hide();
+    menu.showPopover();
+    position();
     (items().find(b => b.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus();
   };
   const current = options.find(o=>o.value===value)?.label ?? label ?? value;

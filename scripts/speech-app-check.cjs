@@ -119,7 +119,7 @@ async function withFixture(shots) {
     await p.settings();
     check(/Needs a model first: Whisper large-v3 turbo/.test(await p.row()), 'Settings › Voice says what On this Mac needs', await p.row());
     if (shots) await app.snapshot('workspace', path.join(shots, 'app-settings-needs.png'));
-    await p.press('Download');
+    await p.press('Download model');
     check(await app.until('workspace', `[...document.querySelectorAll('.settings .set .v')].map((v) => v.textContent).join('|')`, 'Ready, Whisper large-v3 turbo', 10) && fs.existsSync(file) && fs.readFileSync(file).equals(fs.readFileSync(model))
       && fs.readdirSync(path.dirname(file)).length === 1, 'Download fetches the model into the data folder, checked, and Settings says it is ready', await p.row());
     if (shots) await app.snapshot('workspace', path.join(shots, 'app-settings-ready.png'));
@@ -227,7 +227,7 @@ async function withFixture(shots) {
     await p.home();
     await p.type('');
     await p.down(), await p.up();
-    const told = await app.until('workspace', `__speech.talk.said`, 'The speech model on this Mac is missing or damaged. Download it again in Settings › Voice.', 6);
+    const told = await app.until('workspace', `__speech.talk.said`, 'The local speech model is missing or damaged. Download model in Settings › Voice.', 6);
     await p.settings();
     check(told && (await p.quiet()) && !fs.existsSync(file) && /Needs a model first/.test(await p.row()),
       'a model the helper cannot read is said in words, with what to do; it is removed, Settings offers it again and nothing is left listening', await p.ask(`__speech.talk.said`));
@@ -255,7 +255,7 @@ async function withModel(model, shots) {
     app.send('call put {"c":"prefs","id":"hold","patch":10}');
     app.send('call put {"c":"prefs","id":"speech_languages","patch":["de","en"]}');
     await p.settings();
-    await p.press('Download');
+    await p.press('Download model');
     const seen = await app.until('workspace', `[...document.querySelectorAll('.settings .set .v')].map((v) => v.textContent).join('|')`, 'Downloading ', 5);
     if (shots) await app.snapshot('workspace', path.join(shots, 'app-downloading.png'));
     const t0 = Date.now();

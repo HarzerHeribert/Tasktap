@@ -182,7 +182,7 @@ pub fn said(w: &Words, name: &str) -> Vec<Said> {
     let key = sound(&joined);
     let mut found = Vec::new();
     for start in 0..w.words.len() {
-        for k in 1..=5.min(w.words.len() - start) {
+        for k in 1..=5.max(p.len()).min(w.words.len() - start) {
             let win = &w.words[start..start + k];
             let cat: String = win.concat();
             let n = cat.chars().count();
@@ -227,6 +227,13 @@ pub fn said(w: &Words, name: &str) -> Vec<Said> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_exact_long_project_name_can_be_said_in_full() {
+        let name = "Notes for the new shop floor";
+        let hits = said(&words(name), name);
+        assert!(hits.iter().any(|h| h.how == How::Written && h.at == (0..6)));
+    }
 
     #[test]
     fn spoken_names_sound_alike() {

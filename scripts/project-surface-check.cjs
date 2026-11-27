@@ -131,7 +131,7 @@ async function main() {
     await resting.locator('.bar').getByRole('button', {name:'Draw',exact:true}).click();
     await resting.getByLabel('Scratch pad').waitFor();
     await resting.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
-    assert.equal((await resting.locator('.project-composer #dest-chip').innerText()).trim(), 'Tea card');
+    assert.equal(await resting.locator('.project-composer #dest-chip').count(), 0);
     assert.equal(await resting.locator('[data-board-key]').count(), 8);
     const page = await openPage();
     const output = process.argv.indexOf('--pictures');

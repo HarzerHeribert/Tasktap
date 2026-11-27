@@ -13,6 +13,8 @@ async function visit(browser, url, screen, state) {
   const view = {
     part: 'part/timer',
     package: 'package/timer',
+    'package-edit': state === 'empty' ? 'part/timer' : 'package/timer',
+    'package-return': state === 'empty' ? 'part/timer' : 'package/timer',
     picture: 'picture/timer.svg',
     look: 'look',
     registry: 'registry',
@@ -114,7 +116,7 @@ async function visit(browser, url, screen, state) {
             { target, id, terminal: ids.id, state },
           );
         }
-      } else if (screen === 'result') await page.evaluate((t) => __ws.open({ kind: 'review', thought: t }), result.id);
+      } else if (screen === 'result') await page.evaluate((t) => __ws.open({ kind: 'review', thought: t, report:true }), result.id);
       else if (screen.startsWith('welcome-')) {
         await page.evaluate(() => __ws.open({ kind: 'settings', at: 'about' }));
         await page.getByRole('button', { name: 'Show again' }).click();
@@ -122,6 +124,9 @@ async function visit(browser, url, screen, state) {
           if (screen === 'welcome-' + step) break;
           await page.locator('.wc-skip').click();
         }
+      } else if (screen === 'agent-menu') {
+        await page.evaluate(() => __ws.open({kind:'capture'}));
+        if (state !== 'empty') await page.locator('.cap>.cap-agent').click();
       } else {
         const sheet = screen.startsWith('settings-')
           ? { kind: 'settings', at: screen.substring(9) }
@@ -137,6 +142,21 @@ async function visit(browser, url, screen, state) {
         await page.locator('.sheet').waitFor();
         if (screen === 'create-folder') await page.getByRole('button', { name: /create a folder/i }).click();
       }
+    } else if (screen === 'list' && state !== 'empty') {
+      await page.getByRole('button',{name:'List',exact:true}).click();
+      await page.locator('.part-list').waitFor();
+    } else if (screen === 'package-edit') {
+      if (state === 'empty') {
+        await page.getByRole('button',{name:'Add',exact:true}).click();
+        await page.getByText('Add package',{exact:true}).click();
+      } else {
+        await page.getByRole('button',{name:'Edit Outcome',exact:true}).click();
+      }
+      await page.locator('.package-editor').waitFor();
+      if (state === 'failing') {
+        await page.getByRole('button',{name:'Save',exact:true}).click();
+        await page.getByText(/The package changed before/).waitFor();
+      }
     } else if (screen === 'editor' && state !== 'failing') {
       await page.locator('[data-element="purpose"] .board-card').click();
       await page.getByRole('button', { name: 'Change', exact: true }).click();
@@ -151,6 +171,7 @@ async function visit(browser, url, screen, state) {
     if (screen === 'home') await page.locator('.dashboard').waitFor();
     if (screen === 'registry') await page.getByRole('heading', { name: 'Code registry' }).waitFor();
     if (screen === 'preview') await page.locator('[data-preview="cue-preview"]').first().waitFor();
+    if (screen === 'package-return' && !['empty','failing'].includes(state)) await page.getByRole('region',{name:'Package result'}).waitFor();
     if (screen === 'pad') await page.locator('.scratch-pad').waitFor();
     await page.evaluate(() => document.fonts.ready);
     return page;

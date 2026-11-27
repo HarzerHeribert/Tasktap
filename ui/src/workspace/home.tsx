@@ -39,7 +39,7 @@ const stateOf = (t: Thought): State => (t.status === 'failed' ? 'failed' : !t.re
 
 /** Board 6 keeps each need on one row until the person opens its answer or review. */
 function NeedRow({ project, text, action, choose, thought }: {
-  project: string; agent?: string | null; text: string; action: string; choose: () => void; thought?: string;
+  project: string; text: string; action: string; choose: () => void; thought?: string;
 }) {
   return <button type="button" data-nav data-thought={thought} class="home-need" onClick={choose}>
     <NeedsYou /><b title={project}>{project}</b>
@@ -50,7 +50,7 @@ function NeedRow({ project, text, action, choose, thought }: {
 function ReturnedNeed({ thought, expanded, choose }: { thought: Thought; expanded: boolean; choose: () => void }) {
   const { run, line } = usePackageReturn(thought);
   return expanded ? <Row t={thought} kind="res" card summary={line ?? undefined} /> :
-    <NeedRow thought={thought.id} project={projectName(projectOfResult(thought))} agent={thought.agent}
+    <NeedRow thought={thought.id} project={projectName(projectOfResult(thought))}
       text={line || title(thought)} action="Result" choose={run?.result ? () => open({kind:'review',thought:thought.id,report:true}) : choose} />;
 }
 
@@ -64,7 +64,7 @@ function QuestionRow({ q, open: isOpen, choose }: { q: Question; open: boolean; 
   const where = questionProject(q) ? projectName(questionProject(q)) : 'Project question';
   const seat = <Seat agent={agent} s="asks" size={20} label={who + ' asks'} />;
   const time = <time>{elapsed(t?.updated ?? Date.now())}</time>;
-  if (!isOpen) return <NeedRow project={where} agent={agent} text={q.prompt} action="Answer" choose={choose} />;
+  if (!isOpen) return <NeedRow project={where} text={q.prompt} action="Answer" choose={choose} />;
   return (
     <article class="hq open">
       {seat}
@@ -217,7 +217,7 @@ export function homeKeys(e: KeyboardEvent) {
   if (next) (e.preventDefault(), next.focus({ focusVisible: true }));
 }
 
-function ProjectRow({ project, attention, working }: { project: Project; attention: number; working: number }) {
+function ProjectRow({ project, attention, workers }: { project: Project; attention: number; workers: string[] }) {
   const stage = useStages(project.available ? project.id : '');
   const prev = useRef(attention);
   const [arrived, mark] = useState(false);
@@ -228,12 +228,12 @@ function ProjectRow({ project, attention, working }: { project: Project; attenti
   }, [attention]);
   const summary = !project.available ? 'Folder unavailable' : stage.error ? 'Stage unavailable' : stage.facts ? projectStage(stage.facts) : '';
   const needs = attention ? attention + (attention === 1 ? ' needs you' : ' need you') : '';
-  const active = working ? working + ' working' : '';
+  const active = workers.length ? workers.length + ' working' : '';
   return <button type="button" class="home-project" data-nav onClick={() => showTerminals(project.id)}
     title={[project.name, summary, needs, active].filter(Boolean).join(' — ')}>
     <b>{project.name}</b><span class="project-stage">{summary}</span>
     <span class="project-attention">{arrived && <Arrived />}{needs}</span>
-    <span class="project-working">{working > 0 && <Glyph agent={[...records.sessions.values()].find(s => s.project_id === project.id && s.state === 'working')?.agent ?? ''} working size={16} />}{active}</span>
+    <span class="project-working">{workers[0] && <Glyph agent={workers[0]} working size={16} />}{active}</span>
   </button>;
 }
 
@@ -255,6 +255,17 @@ export function Home() {
   const shownQ = questions.find(q => q.id === ui.homeQuestion);
   const plans = planNeeds();
   const results = resultNeeds();
+  const attention = new Map<string, number>();
+  for (const id of [...questions.map(questionProject), ...plans.map(n => n.project), ...results.map(projectOfResult)])
+    if (id) attention.set(id, (attention.get(id) ?? 0) + 1);
+  const asking = new Set(questions.map(q => q.session_id));
+  const workers = new Map<string, string[]>();
+  for (const session of records.sessions.values()) {
+    if (!session.project_id || session.state !== 'working' || asking.has(session.id)) continue;
+    const agents = workers.get(session.project_id) ?? [];
+    agents.push(session.agent);
+    workers.set(session.project_id, agents);
+  }
   const n = homeFigures.value;
   const needs = needsCount();
   const light = useLight();
@@ -271,19 +282,14 @@ export function Home() {
             <div class="hrs">{questions.map(q => <QuestionRow key={q.id} q={q} open={q === shownQ}
               choose={() => { ui.homeQuestion = q.id; page.focus = `[data-question="${q.id}"]`; redraw(); }} />)}
               {plans.map(({ project, row }) => <NeedRow key={project + row.key} project={projectName(project)}
-                agent={row.agent} text={row.title} action={row.kind === 'question' ? 'Answer' : 'Look'} choose={() => reviewNeed(project, row.key)} />)}
+                text={row.title} action={row.kind === 'question' ? 'Answer' : 'Look'} choose={() => reviewNeed(project, row.key)} />)}
               {results.map(t => <ReturnedNeed key={t.id} thought={t} expanded={t.id === openResult}
                   choose={() => { setOpenResult(t.id); page.focus = `[data-thought="${t.id}"]`; redraw(); }} />)}
             </div>
           </section>}
           {folders.length > 0 && <section class="hsec" aria-label="Projects"><h3><span>Projects</span><i>{folders.length}</i></h3>
-            <div class="home-projects">{folders.map(p => {
-              const attention = questions.filter(q => questionProject(q) === p.id).length + plans.filter(n => n.project === p.id).length
-                + results.filter(t => projectOfResult(t) === p.id).length;
-              const working = [...records.sessions.values()].filter(s => s.project_id === p.id && s.state === 'working'
-                && !questions.some(q => q.session_id === s.id)).length;
-              return <ProjectRow key={p.id} project={p} attention={attention} working={working} />;
-            })}</div>
+            <div class="home-projects">{folders.map(p => <ProjectRow key={p.id} project={p}
+              attention={attention.get(p.id) ?? 0} workers={workers.get(p.id) ?? []}/>)}</div>
           </section>}
           {!needs && (h.results.length > 0 || !!n?.kept_results || !!n?.discarded_results) &&
             <button type="button" class="btn earlier-link" data-nav onClick={() => show('earlier')}>Earlier</button>}

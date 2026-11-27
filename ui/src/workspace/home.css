@@ -1,5 +1,5 @@
 /* “Home”, board 6. The overview scrolls above the Composer, including when its
-   project picker opens. Cards wrap before a project name or count gets squeezed. */
+   project picker opens. Project names shorten while attention keys remain visible. */
 .dashboard .hx{--home-w:820px;display:flex;flex-direction:column;height:100%;padding-block:0;min-height:0}
 .dashboard .cols{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable both-edges;padding:0 var(--sp1) var(--sp4)}
 .dashboard .hsec{margin-top:var(--sp5)}
@@ -23,7 +23,8 @@
 .home-project>b,.home-need>b,.usage-agent{font:var(--f-label);color:var(--fg)}
 .home-project>*,.home-need>b,.need-title,.home-usage>div>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .home-project:hover,.home-need:hover{background:var(--hover)}
-.home-project .project-attention{color:var(--asks);text-align:right}
+.home-project{position:relative}
+.home-project .project-attention{position:static;color:var(--asks);text-align:right}
 .home-project .project-working,.usage-agent{display:flex;align-items:center;gap:var(--sp1)}
 .home-project .project-working{justify-content:end}
 .home-need{grid-template-columns:auto minmax(0,1fr) minmax(0,2.4fr) auto}
@@ -48,4 +49,3 @@
 @media(max-height:480px){.dashboard .hx{height:auto;min-height:100%}.dashboard .cols{overflow:visible}}
 
 .later-title{max-width:76ch;border:0;background:transparent;text-align:left;color:var(--fg);font:inherit;cursor:pointer}
-

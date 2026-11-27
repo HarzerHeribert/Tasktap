@@ -34,10 +34,8 @@ function facts(a: AgentHealth, s: { n: number; s: string }) {
 /** The agent control's key, from anywhere in the Composer (a key no command and no field takes: keys.ts COMMANDS). */
 export const AGENT_KEY = '⌘J';
 
-/** The control: the ring of the agent that runs the thought, its name, a chevron and its key where there is room; a
- *  click, ↓ or ⌘J opens the list, always, also with the usual agent signed out (then its ring is open in the attention
- *  colour and it says so; signing in is a row of the list). A follow-up is its session's agent's, with no choice. Its
- *  name gives way where the foot is short of room. */
+/** Foundry change 13. Name the agent beside its product mark before the task.
+ * The menu owns the shortcut and weight. A follow-up keeps its session's agent. */
 export function AgentControl({ session }: { session?: string }) {
   const { a, fixed } = chosen(session);
   // Before the core has answered no agent is known: the place the usual one's control takes, empty (parts.css), so that
@@ -49,7 +47,7 @@ export function AgentControl({ session }: { session?: string }) {
   const words = `${agentName(a.id)}${a.version ? ` ${a.version}` : ''}, ${fixed ? 'runs this follow-up, as it runs its session' : off ? 'not signed in. Click to choose a different agent, or to sign in' : a.id === agent()?.id ? 'runs the next task. Click to choose a different agent for this task' : 'runs this task only. Click to choose a different agent'}`;
   return (
     <button type="button" class="cap-agent" data-agent={a.id} data-s={s.s || undefined} aria-haspopup={fixed ? undefined : 'listbox'} aria-expanded={fixed ? undefined : cap.agents} aria-disabled={fixed || undefined}
-      title={fixed ? words : `${words}  ${spell(AGENT_KEY)}`} aria-label={words} aria-keyshortcuts={fixed ? undefined : AGENT_KEY.replace('⌘', 'Meta+')}
+      title={words} aria-label={words} aria-keyshortcuts={fixed ? undefined : AGENT_KEY.replace('⌘', 'Meta+')}
       onClick={() => !fixed && open(!cap.agents)}
       onKeyDown={(e) => !fixed && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), open(true))}>
       <Glyph agent={a.id} size={16} />

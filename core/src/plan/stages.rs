@@ -206,3 +206,59 @@ pub(super) fn touched_parts(
     }
     touched
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moving_or_removing_a_nested_entry_dates_its_parts() {
+        let item = |key: &str, body| PlanItem {
+            agreement: Agreement::Agreed,
+            element: PlanElement {
+                key: key.into(),
+                name: key.into(),
+                text: String::new(),
+                pictures: Vec::new(),
+                body,
+            },
+        };
+        let original = vec![
+            item("part/one", ElementBody::Part),
+            item("part/two", ElementBody::Part),
+            item("part/three", ElementBody::Part),
+            item(
+                "flow/cue",
+                ElementBody::Step {
+                    part: "part/one".into(),
+                },
+            ),
+            item(
+                "open/stop",
+                ElementBody::Question {
+                    at: "flow/cue".into(),
+                    answers: Vec::new(),
+                },
+            ),
+        ];
+        let mut moved = original.clone();
+        moved[4].element.body = ElementBody::Question {
+            at: "part/two".into(),
+            answers: Vec::new(),
+        };
+        let change = [ChangedElement {
+            at: "open/stop".into(),
+            name: "Stop".into(),
+            change: "changed".into(),
+            sentence: String::new(),
+        }];
+        assert_eq!(
+            touched_parts(&original, &moved, &change),
+            HashSet::from(["part/one".into(), "part/two".into()])
+        );
+        assert_eq!(
+            touched_parts(&moved, &original[..4], &change),
+            HashSet::from(["part/two".into()])
+        );
+    }
+}

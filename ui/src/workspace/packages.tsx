@@ -22,6 +22,21 @@ export const packageLabels = {
   kept: 'Kept',
   discarded: 'Discarded',
 };
+export function changedPackage(page: PlanPage, e: PlanElement) {
+  if (e.body.kind !== 'package') return undefined;
+  const part = e.body.part;
+  return page.items.find(
+    (i) =>
+      i.agreement === 'changed' &&
+      (i.element.key === e.key ||
+        i.element.key === part ||
+        (['step', 'state', 'look'].includes(i.element.body.kind) &&
+          ('part' in i.element.body
+            ? i.element.body.part === part
+            : 'at' in i.element.body && i.element.body.at === part))),
+  );
+}
+
 const fields = [
   ['not_handling', 'Left out'],
   ['cleared_first', 'Already settled'],
@@ -132,7 +147,9 @@ export function Packages({
   elements,
   row,
   initial,
+  editing,
 }: {
+  editing?: string;
   page: PlanPage;
   elements: PlanElement[];
   row: (e: PlanElement) => ComponentChildren;
@@ -185,24 +202,10 @@ export function Packages({
         (i) => i.element.key === key && i.element.body.kind === 'package' && i.element.body.package.state === 'kept',
       ),
   );
-  const changedAt = (e: PlanElement) => {
-    if (e.body.kind !== 'package') return undefined;
-    const part = e.body.part;
-    return page.items.find(
-      (i) =>
-        i.agreement === 'changed' &&
-        (i.element.key === e.key ||
-          i.element.key === part ||
-          (['step', 'state', 'look'].includes(i.element.body.kind) &&
-            ('part' in i.element.body
-              ? i.element.body.part === part
-              : 'at' in i.element.body && i.element.body.at === part))),
-    );
-  };
-  const changed = current && changedAt(current);
+  const changed = current && changedPackage(page,current);
   const ready = field?.state === 'ready' && !changed;
   const reAgree = changed && changed.element.key !== current?.key;
-  const canStart = run?.state !== 'building' && run?.state !== 'returned' && field?.state !== 'kept';
+  const canStart = !editing && run?.state !== 'building' && run?.state !== 'returned' && field?.state !== 'kept';
   const check = data?.checks.find((c) => c.at === current?.key && c.result === (run?.result ?? null));
   const agreed =
     page.items
@@ -233,8 +236,8 @@ export function Packages({
     });
   if (!elements.length) return null;
   return (
-    <div class="package-browser">
-      <nav aria-label="Packages">
+    <div class={'package-browser' + (elements.length === 1 ? ' single-package' : '')}>
+      {(elements.length > 1 || run?.result) && <nav aria-label="Packages">
         {elements.map((e) => (
           <button
             class="plan-line"
@@ -254,7 +257,7 @@ export function Packages({
                 packageLabels[
                   job(e.key)?.state ??
                     (e.body.kind === 'package'
-                      ? e.body.package.state === 'ready' && changedAt(e)
+                      ? e.body.package.state === 'ready' && changedPackage(page,e)
                         ? 'changed'
                         : e.body.package.state
                       : 'draft')
@@ -263,7 +266,7 @@ export function Packages({
             </span>
           </button>
         ))}
-      </nav>
+      </nav>}
       {current && field && (
         <div class={'package-detail' + (busy ? ' changing' : '')}>
           {run?.result ? (
@@ -276,7 +279,7 @@ export function Packages({
               )}
             </div>
           )}
-          {expanded === current.key && data?.choose_reviewer && !check?.readers && reader && (ready || run?.result) && (
+          {!editing && (elements.length === 1 || expanded === current.key) && data?.choose_reviewer && !check?.readers && reader && (ready || run?.result) && (
             <div class="plan-actions">
               <MenuChip name="Fresh reviewer" value={reader.agent} options={reviewers.map(o=>({value:o.agent,label:o.label}))}
                 mark={<Glyph agent={reader.agent} size={14}/>} choose={setReviewer} />

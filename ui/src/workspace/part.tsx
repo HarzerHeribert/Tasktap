@@ -14,8 +14,8 @@ import { scratchPicture } from './picture-data.ts';
 
 const views = { Flow: 'step', States: 'state', Looks: 'look', Decisions: 'decision', Packages: 'package' } as const;
 type View = keyof typeof views;
-export function Part({ stage, initialPackage, part, page, registry, back, row, proposal, add }: {
-  stage?: PartStage; initialPackage?: string; part: PlanElement; page: PlanPage; registry: CodeRegistry; back: () => void; row: (e: PlanElement, pictures?: PlanElement['pictures']) => ComponentChildren;
+export function Part({ editingPackage, stage, initialPackage, part, page, registry, back, row, proposal, add }: {
+  editingPackage?: string; stage?: PartStage; initialPackage?: string; part: PlanElement; page: PlanPage; registry: CodeRegistry; back: () => void; row: (e: PlanElement, pictures?: PlanElement['pictures']) => ComponentChildren;
   proposal: (p: PlanProposal) => ComponentChildren; add: (bodies: ElementBody[]) => ComponentChildren;
 }) {
   const [selectedView, select] = useState<View | null>(initialPackage ? 'Packages' : null);
@@ -48,7 +48,7 @@ export function Part({ stage, initialPackage, part, page, registry, back, row, p
   };
   return <>
     <header class="part-heading"><button type="button" class="part-back" onClick={back}>‹ Project</button>
-      <h1>{selectedView ? <button type="button" class="part-overview" onClick={() => select(null)}>{part.name}</button> : part.name}</h1>
+      <h1 title={part.name}>{selectedView ? <button type="button" class="part-overview" onClick={() => select(null)}>{part.name}</button> : part.name}</h1>
       <PartMark facts={stage}/>
       {add(Object.values(views).map(body))}
     </header>
@@ -59,7 +59,7 @@ export function Part({ stage, initialPackage, part, page, registry, back, row, p
     {(view || applicable.length > 0) && <section aria-label={view}>
       {gallery.length > 0 && <Pictures project={page.project_id} at={part.key} rev={page.rev} pictures={gallery}/>}
       <div class={kind === 'step' ? 'plan-flow' : ''}>
-      {kind === 'package' ? <Packages page={page} elements={active} row={e => <>{row(e)}{pins(e.key)}</>} initial={initialPackage}/> : active.map((e) => <div key={e.key}>
+      {kind === 'package' ? <Packages editing={editingPackage} page={page} elements={active} row={e => <>{row(e)}{pins(e.key)}</>} initial={initialPackage}/> : active.map((e) => <div key={e.key}>
         {row(e, e.pictures.filter(p => !faces.has(p.file) && !gallery.some(pic => pic.file === p.file)))}
         {pins(e.key)}
       </div>)}

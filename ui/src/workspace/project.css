@@ -171,7 +171,7 @@
 .project-composer .capture.raised .cap:has(.task-actions){grid-template-columns:auto minmax(0,1fr) auto;column-gap:var(--sp2)}
 .project-composer .capture.raised .cap textarea{font:var(--f-label);letter-spacing:normal;align-self:center;padding:var(--sp1);max-height:4.8em}
 .project-composer .capture.raised .cap .task-actions{grid-row:1;grid-column:3}
-.project-composer .cap>.cap-agent{max-width:min(34cqw,220px)}
+.project-composer .cap>.cap-agent{max-width:min(49cqw,250px)}
 .project-composer .key:disabled{display:none}
 .project-composer .board-task-chip{font:var(--f-small);max-width:min(25cqw,150px)}
 @container workspace-composer (max-width:680px){
@@ -257,7 +257,7 @@
 .package-editor,.brief-lines{min-width:0}
 .brief-lines .brief-name{display:block;width:100%;min-height:var(--ctl-l);text-align:left;font:var(--f-question);overflow-wrap:anywhere}
 .brief-lines input,.brief-lines textarea{background:transparent;border:0;border-radius:0;box-shadow:none;color:var(--fg);font:inherit}
-.brief-line{display:grid;grid-template-columns:minmax(76px,26%) minmax(0,1fr);align-items:baseline;gap:var(--sp3);border-top:1px solid var(--line);padding-block:var(--sp2)}
+.brief-line{display:grid;grid-template-columns:minmax(94px,24%) minmax(0,1fr);align-items:baseline;gap:var(--sp3);border-top:1px solid var(--line);padding-block:var(--sp2)}
 .brief-line>span{font:var(--f-small);color:var(--fg2)}
 .brief-line :is(button,textarea){min-width:0;min-height:var(--ctl-h);width:100%;padding:0;text-align:left;font:var(--f-text);white-space:pre-wrap;overflow-wrap:anywhere}
 .brief-line textarea{field-sizing:content;resize:none}
@@ -265,3 +265,30 @@
 .brief-lines :is(input,textarea):focus{outline:0}
 .brief-name:focus{color:var(--fg)}
 .brief-actions{margin-top:var(--sp2)}
+
+.package-browser nav{min-width:0}
+.package-browser.single-package{grid-template-columns:minmax(0,1fr)}
+.package-browser.single-package nav{border:0;padding:0}
+.package-compare>*{min-width:0}
+@container(max-width:620px){.package-browser{grid-template-columns:minmax(0,1fr)}}
+@container(max-width:420px){.part-heading .part-stage>span{display:none}}
+.project-composer .capture.raised .cap:has(.task-actions):not(:has(>.cap-agent)) textarea{grid-column:1/3;grid-row:1}
+/* Foundry rule 1. Leave the mark and the part's keys on the same line at
+   every width. The full part name is available on its heading. */
+.part-heading:has(.part-stage){flex-wrap:nowrap}
+.part-heading:has(.part-stage)>:not(h1){flex:none}
+.part-heading:has(.part-stage) h1,.part-heading .part-overview{min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Foundry rule 1. A split Result tab measures its own pane. When the two
+   columns become too short to read, the agreed picture follows the brief. */
+.result-pane{container:result/inline-size;min-width:0}
+.result-pane>header h1{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.result-pane>header .seg{flex:none;display:inline-flex}
+@container result (max-width:520px){
+  .result-pane>header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp2);align-items:center}
+  .result-pane>header h1{grid-column:1/-1}
+  .result-pane>header .seg{justify-self:start}
+  .result-pane .package-compare:has(.package-picture){grid-template-columns:minmax(0,1fr)}
+}
+@container result (max-width:300px){
+  .result-pane>header .diff{display:none}
+}

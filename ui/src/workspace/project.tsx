@@ -48,7 +48,7 @@ function Group({ name, count, children, action }: { name: string; count?: number
 export function ProjectPage({ project }: { project: string }) {
   const reader = planFor(project);
   const page = reader.page;
-  const stages = useStages(project, page?.rev);
+  const stages = useStages(page ? project : '', page?.rev);
   const [list, showList] = useState(false);
   const registry = useRegistry(project, !!page);
   const [partKey, openPart] = useState('');
@@ -134,7 +134,7 @@ export function ProjectPage({ project }: { project: string }) {
     select('');
   });
   const packageForm = editor?.original.body.kind === 'package' && (editor.power === 'Change' || editor.power === 'Try');
-  const inline = packageForm && !editor.fresh && !editor.proposal && !!part && part.key === (editor.original.body.kind === 'package' && editor.original.body.part);
+  const inline = packageForm && !editor.fresh && !editor.proposal && editor.original.body.kind === 'package' && part?.key === editor.original.body.part;
   function editPackage(form: Editor) {
     const body = form.original.body;
     if (body.kind !== 'package') return null;
@@ -143,17 +143,18 @@ export function ProjectPage({ project }: { project: string }) {
       onSubmit={e => { e.preventDefault(); if (!stale) void save(form); }}
       onKeyDown={e => {
         if (e.isComposing) return;
-        if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); edit(null); }
+        if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); say(''); edit(null); }
         if (e.key === 'Enter' && !e.shiftKey && e.target instanceof HTMLTextAreaElement) {
           e.preventDefault(); e.currentTarget.requestSubmit();
         }
       }}>
       <PackageLines name={form.name} outcome={form.text} value={body.package} short={!!form.proposal}
         focus={form.field} change={(name,text,fields) => edit({...form,name,text,original:{...form.original,body:{...body,package:fields}}})}/>
+      {error && <Failed>{error}</Failed>}
       {stale && <p role="status">The package changed. Cancel to read the current brief.</p>}
       <div class="plan-actions">
         <button class="key" disabled={!!busy || stale || !form.name.trim() || !form.text.trim()}>{form.power === 'Try' ? 'Propose draft' : 'Save'}</button>
-        <button type="button" class="btn" onClick={() => edit(null)}>Cancel</button>
+        <button type="button" class="btn" onClick={() => {say(''); edit(null);}}>Cancel</button>
         {!form.fresh && !form.proposal && form.power === 'Change' && <button type="button" class="btn" disabled={!!busy || stale}
           onClick={() => run(form.original.key, async () => {
             const at = form.original.key;
@@ -247,7 +248,8 @@ export function ProjectPage({ project }: { project: string }) {
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
   }}><article>
-    {issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
+    {stages.error && !list && <Failed>{stages.error} <button class="btn" onClick={stages.reload}>Read stages again</button></Failed>}
+    {(!packageForm || reader.error) && issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
     <div hidden={!!editor && !inline}>{showLook ? <>
       <header class="part-heading"><button type="button" class="btn part-back" onClick={back}>‹ Project</button><h1>Look</h1>{add([{kind:'look',at:null,tokens:null}])}</header>
       <Look project={project} page={page} looks={looks} expanded row={row}/>
@@ -261,7 +263,7 @@ export function ProjectPage({ project }: { project: string }) {
       <button class="btn" onClick={() => { reader.review = undefined; back(); redraw(); }}>‹ Project</button>
       {page.proposals.filter(p => p.id === reader.review).map(p=>proposal(p))}
       {get(reader.review) && row(get(reader.review)!)}
-    </> : part ? <Part key={reader.review || part.key} stage={stages.facts?.parts[part.key]} initialPackage={pointed && pointed.body.kind === 'package' ? pointed.key : undefined} part={part} page={page} registry={registry} back={back} row={row} proposal={proposal} add={add} /> : <>
+    </> : part ? <Part key={reader.review || part.key} editingPackage={inline ? editor.original.key : undefined} stage={stages.facts?.parts[part.key]} initialPackage={pointed && pointed.body.kind === 'package' ? pointed.key : undefined} part={part} page={page} registry={registry} back={back} row={row} proposal={proposal} add={add} /> : <>
       {!onBoard && !purpose && !draft.length && <ProjectStart page={page}/>}
       {!!draft.length && <section class="project-draft" aria-label="Project draft"><header><h2>Project draft</h2>{draft.every(p=>JSON.stringify(p.author)===JSON.stringify(draft[0]!.author)) &&
           <span class="plan-by">{draft[0]!.author.kind === 'agent' ? <><Glyph agent={draft[0]!.author.agent} size={14}/>{agentName(draft[0]!.author.agent)}</> : 'Helper'}</span>}</header>

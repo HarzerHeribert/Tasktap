@@ -217,8 +217,10 @@ async function sheets() {
           ['.cap-agent:not(.cap-weight)', 'agent'],
           ['.cap-weight', 'weight'],
         ]) {
+          if (list === 'weight') await page.locator('.sheet .cap>.cap-agent').click();
           const button = page.locator('.sheet ' + key);
-          await button.click();
+          if (list === 'project' && !(await button.count())) await page.keyboard.press('Meta+k');
+          else await button.click();
           await checkpoint(page, 'new-task-' + list);
           await page.keyboard.press('Escape');
         }

@@ -146,9 +146,8 @@ Show a preview on `look/theme`, or place mood references on `look/mood` when tha
 
 `tasktap project read` prints Vision lines taken, parts tested, parts built, packages building and returns waiting. Each part lists Sketched, Agreed, Tested, Building and Built independently. `read --at <part>` includes those five facts with the part’s pins. In a Tasktap session the read includes live package runs. Outside Tasktap it reads the checked-out plan and the comparison saved when a result was kept.
 
-
 ### The board and List
 
-The five part facts printed by `tasktap project read` supply the same stage mark on the board, in List and on the part. List sorts by part name, highest reached stage, open questions, package state or last locally observed plan edit. A missing observation leaves Changed blank. Home uses the project stage from `plan.stages` and shows usage only for agents that report it.
+The five part facts printed by `tasktap project read` supply the same stage mark on the board, in List and on the part. List sorts by part name, highest reached stage, open questions, package state or last locally observed plan edit. Moving a plan entry dates both the previous and new owning part. A missing observation leaves Changed blank. Home uses the project stage from `plan.stages` and shows usage only for agents that report it.
 
 The package page displays the stored Not handling, Cleared first and Pieces to reuse sections as Left out, Already settled and Reuse. Saving a line updates the same package through `plan.change`. The returned result displays `turned` as Changed from the plan. Review opens the existing registry reconciliation command.

@@ -25,6 +25,7 @@ export function AgreedPicture({ picture, project, at, path }: { picture: PlanPic
 export function ResultDetail({ run, project, line }: { run: PackageRun; project: string; line?: string | null }) {
   const [result, setResult] = useState<PackageResult>();
   const [error, say] = useState('');
+  const [readAgain, retry] = useState(0);
   const [details, expand] = useState(false);
   const [confirm, ask] = useState<'keep' | 'discard' | null>(null);
   useEffect(() => {
@@ -39,13 +40,13 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
           if (active) setResult(r);
         },
         (e) => {
-          if (active) say(String(e));
+          if (active) say(e instanceof Error ? e.message : String(e));
         },
       );
     return () => {
       active = false;
     };
-  }, [run.result, records.thoughts.get(run.thought)?.rev]);
+  }, [run.result, records.thoughts.get(run.thought)?.rev, readAgain]);
   const thought = records.thoughts.get(run.thought);
   const state = settling.get(run.thought);
   const busy = state?.step === 'settling' || state?.step === 'stopping';
@@ -55,7 +56,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
     ask(null);
     if (thought) await settle(thought, keep);
   };
-  if (!result) return error ? <Failed>{error}</Failed> : null;
+  if (!result) return error ? <Failed>{error} <button class="btn" onClick={() => retry(n => n + 1)}>Read result again</button></Failed> : null;
   const fields = (['built', 'learned', 'turned', 'waits'] as const).filter(field => result[field].length);
   const labels = { built: 'Built', learned: 'Learned', turned: 'Changed from the plan', waits: 'Waits' };
   return (
@@ -78,7 +79,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
                           disabled={busy}
                           onClick={() => void call('package.undo', { result: result.id, turn: t }).catch(fail)}
                         >
-                          Undo this turn
+                          Undo this change
                         </button>
                       )}{' '}
                       {details && t.undo &&
@@ -98,7 +99,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
                               )
                             }
                           >
-                            Undo this turn
+                            Undo this change
                           </button>
                         )}
                     </dd>

@@ -13,7 +13,6 @@
 .board-task-chip span:last-child{flex:none}
 @container cap (max-width:540px){
   .task-actions .mic kbd,.cap>.cap-agent .fix{display:none}
-  .task-actions .capture-action::after{display:none}
   .task-actions .cap-to{min-width:0}
 }
 
@@ -23,7 +22,7 @@
 .mic:active{background:var(--sel)}
 .mic[data-off] .i{opacity:.55}
 .capture.raised .mic{padding:0 var(--sp2);border-radius:var(--r-in)}
-:is(.cap-to,.cap-agent)+.mic{margin-left:auto}
+.task-actions>.mic{margin-left:auto}
 .cap-row .mic+.key{margin-left:var(--sp1)}
 .reply .mic{height:22px;padding:0 var(--sp1);margin-right:calc(-1 * var(--optical-inset));color:var(--fg3)}
 

@@ -273,9 +273,9 @@ async function record() {
     await button('Add package').click();
     await page.getByLabel('Name', {exact:true}).fill('Project key');
     await page.getByLabel('Outcome', {exact:true}).fill('Use pwd to locate your assigned worktree. Write a complete project-key.svg there in one file operation, with a closing </svg>, a violet Purpose box and a green Parts box as agreed. Include the accessible description from the current plan. Return the file name under Built.');
-    await page.getByLabel('Not handling').fill('Changes to the Workspace window.');
-    await page.getByLabel('Cleared first').fill('The green box shows the parts.');
-    await page.getByLabel('Pieces to reuse').fill('The agreed Project surface drawing.');
+    await page.getByLabel('Left out').fill('Changes to the Workspace window.');
+    await page.getByLabel('Already settled').fill('The green box shows the parts.');
+    await page.getByLabel('Reuse').fill('The agreed Project surface drawing.');
     await button('Save').click();
     await button('Mark ready').click();
     await button('Build agent').click();

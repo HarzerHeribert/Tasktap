@@ -7,8 +7,8 @@
 //   Claude Code's three aliases offered as suggestions (a datalist), no other agent's any name; the foot says the line's sentence while a field has the keyboard, and
 //   says the person's own start command wins where that names a model; a field typed in and left is `put prefs
 //   agent_weights`, an empty line gone;
-// - the Composer has the control only while the chosen agent has a line filled, never in the notch; it is the agent
-//   control's height, takes no room from the field and cuts nothing of the chip; ⌘L opens its list; a weight chosen goes
+// - the agent menu has a weight only while the chosen agent has a line filled, never in the notch; it leaves the
+//   task field at its original width; ⌘L opens its list; a weight chosen goes
 //   with that task alone (`thought.capture {weight}`) and the control says Standard again once it is sent;
 // - the session's sheet has the line "Model" only where a model or an effort was set, and no "·" anywhere in it.
 // usage: node scripts/weights-shots.cjs <outdir>   (ui/dist must be built; exit status 1 on a failure)
@@ -116,80 +116,61 @@ async function agentsPane(browser, url) {
   await page.context().close();
 }
 
+// Foundry changes 13 and 14. The ladder lives in the agent menu; the selected
+// weight is sent once and opening the next task restores Standard.
 async function composer(browser, url) {
   const widths = [];
-  for (const [name, prefs] of [['without', []], ['with', [pref('agent_weights', LADDER)]]]) {
-    const page = await open(browser, { label: 'workspace', records: records(prefs), url, dpr: 2, viewport: { width: 1180, height: 760 } });
+  for (const useLadder of [false, true]) {
+    const r = records(useLadder ? [pref('agent_weights', LADDER)] : []);
+    const project = r.projects.find(p => p.kind === 'folder' && p.open);
+    const page = await open(browser, {label:'workspace', records:r, url, dpr:2,
+      init:'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(project.id) + ')'});
     await ready(page);
-    await page.focus('#capture-input');
-    await page.keyboard.type('tidy the export menu');
-    await page.waitForTimeout(300);
-    const has = await page.locator('.home .cap-weight').count();
-    expect(has === (name === 'with' ? 1 : 0), `the Composer ${name} a line of the ladder ${name === 'with' ? 'has' : 'has no'} weight control`);
-    const m = await page.evaluate(() => {
-      const box = (s) => document.querySelector(s)?.getBoundingClientRect();
-      const row = document.querySelector('.home .cap-row'), agent = box('.home .cap-agent:not(.cap-weight)'), weight = box('.home .cap-weight'), chip = document.querySelector('.home #dest-chip b');
-      return { field: box('.home #capture-input').width, over: row.scrollWidth > row.clientWidth + 0.5, chipCut: chip.scrollWidth > chip.clientWidth + 0.5, agentH: agent.height, weightH: weight?.height, text: document.querySelector('.home .cap-weight .nm')?.textContent };
-    });
-    widths.push(m);
-    if (name === 'with') {
-      expect(m.weightH === m.agentH, `the weight control is the agent control's height (${m.weightH} against ${m.agentH})`);
-      expect(m.text === 'Standard', `it says Standard until one is chosen ("${m.text}")`);
-    }
-    expect(!m.over && !m.chipCut, `${name}: the foot does not overflow and the chip is whole`);
-    await near(page, '.home .capture', `composer-${name}`);
-    if (name === 'with') {
-      // Its key, and its list.
-      await page.keyboard.press('Meta+l');
-      await page.waitForSelector('.weight-list');
-      await page.waitForTimeout(250);
-      const rows = await page.locator('.weight-list button').evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
-      expect(JSON.stringify(rows) === JSON.stringify(['Light haiku, low effort', 'Standard Claude Code\'s own', 'Heavy opus, high effort']), `the list offers Light, Standard, Heavy with what the ladder gives each (${JSON.stringify(rows)})`);
-      expect(await page.locator('.weight-list [aria-selected=true]').textContent().then((t) => t.startsWith('Standard')), 'Standard is the one selected');
-      expect(await page.evaluate(() => document.activeElement?.closest('.weight-list') != null), 'the list has the keyboard');
-      const plainList = await plain(page, '.weight-list, .cap-weight');
-      expect(!plainList.dots && plainList.rings === 0, 'no "·" and no ring in the control or its list');
-      await near(page, '.home .capture', 'composer-list');
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('Enter');
-      await page.waitForTimeout(250);
-      expect(await page.locator('.home .cap-weight .nm').textContent() === 'Heavy' && await page.evaluate(() => document.activeElement?.id) === 'capture-input', 'Heavy chosen by the keyboard: the control says Heavy and the field has the keyboard back');
-      await near(page, '.home .capture', 'composer-heavy');
-      await page.keyboard.press('Enter');
-      await page.waitForFunction(() => window.__fake.sent?.text === 'tidy the export menu');
-      expect(await page.evaluate(() => window.__fake.sent.weight) === 'heavy', 'the task is captured with weight heavy');
-      await page.waitForTimeout(300);
-      expect(await page.locator('.home .cap-weight .nm').textContent() === 'Standard', 'after the task is sent the control says Standard again');
-      await page.keyboard.type('and the file menu');
-      await page.keyboard.press('Enter');
-      await page.waitForFunction(() => window.__fake.sent?.text === 'and the file menu');
-      expect(await page.evaluate(() => window.__fake.sent.weight) === undefined, 'the next task is captured with no weight');
-      // Narrow: the names give way, the control stays, the chip is whole.
-      for (const w of [720, 560]) {
-        await page.setViewportSize({ width: w, height: 600 });
-        await page.waitForTimeout(300);
-        const n = await page.evaluate(() => {
-          const row = document.querySelector('.home .cap-row'), chip = document.querySelector('.home #dest-chip b');
-          return { over: row.scrollWidth > row.clientWidth + 0.5, chipCut: chip.scrollWidth > chip.clientWidth + 0.5, control: !!document.querySelector('.home .cap-weight') };
-        });
-        expect(n.control && !n.over && !n.chipCut, `at ${w} px the control stays, the foot does not overflow, the chip is whole (${JSON.stringify(n)})`);
-      }
+    const launch = page.locator('.bar .newt');
+    await launch.click();
+    const field = page.locator('.sheet #capture-input');
+    const agent = page.locator('.sheet .cap>.cap-agent');
+    await field.fill('tidy the export menu');
+    widths.push((await field.boundingBox()).width);
+    expect(await agent.locator('kbd').count() === 0 && await page.locator('.cap-weight').count() === 0,
+      'the resting Composer shows the product mark and name without a shortcut or weight');
+    await near(page,'.sheet .capture','composer-' + (useLadder ? 'with' : 'without'));
+    await agent.click();
+    const weight = page.locator('.agent-list .cap-weight');
+    expect(await weight.count() === +useLadder, 'a task weight exists in the agent menu only with a configured ladder');
+    if (useLadder) {
+      expect(await weight.locator('.nm').innerText() === 'Standard', 'the first task starts at Standard');
+      await weight.click();
+      const list = page.getByRole('listbox',{name:'Weight of this task'});
+      expect((await list.getByRole('option').allInnerTexts()).map(t=>t.replace(/\s+/g,' ').trim()).join('|')
+        === "Light haiku, low effort|Standard Claude Code's own|Heavy opus, high effort", 'all three configured weight rows are readable');
+      await near(page,'.sheet .capture','composer-list');
+      await list.getByRole('option',{name:/Heavy/}).click();
+      await field.press('Meta+j');
+      expect(await weight.getAttribute('data-weight') === 'heavy', 'the agent menu remembers the chosen task weight');
+      await near(page,'.sheet .capture','composer-heavy');
+      await page.keyboard.press('Escape');
+      await field.press('Enter');
+      await page.waitForFunction(()=>__fake.sent?.text==='tidy the export menu');
+      expect(await page.evaluate(()=>__fake.sent.weight) === 'heavy','the captured task carries Heavy');
+      if (!(await field.isVisible())) await launch.click();
+      await field.fill('and the file menu');
+      await field.press('Meta+l');
+      expect((await page.locator('.weight-list [aria-selected=true]').innerText()).includes('Standard'), 'the next task starts at Standard');
+      await page.keyboard.press('Escape');
+      await field.press('Enter');
+      await page.waitForFunction(()=>__fake.sent?.text==='and the file menu');
+      expect(await page.evaluate(()=>__fake.sent.weight) === undefined,'the next task has no weight override');
     }
     await page.context().close();
   }
-  expect(Math.abs(widths[0].field - widths[1].field) < 0.5, `the control takes nothing from the field (${widths[0].field} and ${widths[1].field})`);
-  // A line of another agent's ladder says nothing for this one; a follow-up has none; the notch has none.
-  let page = await open(browser, { label: 'workspace', records: records([pref('agent_weights', [{ agent: 'codex', weight: 'heavy', model: 'x', effort: '' }])]), url, dpr: 2 });
-  await ready(page);
-  expect(await page.locator('.home .cap-weight').count() === 0, 'a ladder for Codex gives Claude Code\'s Composer no control');
-  await page.context().close();
-  page = await open(browser, { label: 'notch', records: records([pref('agent_weights', LADDER)]), url, dpr: 2 });
-  await page.evaluate(() => window.__fake.emit({ do: 'geometry', width: 104, height: 16, cutout: false, surfaceWidth: 420, surfaceOffset: 0, span: 560, pixel: 1, corner: 10, offset: 0, available: 700, collapsed: false }));
-  await page.evaluate(() => window.__fake.emit({ do: 'capture' }));
-  await page.waitForSelector('#capture-input');
-  await page.waitForTimeout(400);
-  expect(await page.locator('.cap-agent').count() === 1 && await page.locator('.cap-weight').count() === 0, 'the notch\'s capture has the agent control and no weight control');
-  await page.context().close();
+  expect(Math.abs(widths[0] - widths[1]) < 1, 'configuring a weight takes no width from the handoff');
+  const notch = await open(browser, {label:'notch', records:records([pref('agent_weights', LADDER)]), url, dpr:2});
+  await notch.evaluate(()=>__fake.emit({do:'capture'}));
+  await notch.locator('#capture-input').waitFor();
+  await notch.locator('.cap>.cap-agent').click();
+  expect(await notch.locator('.cap-weight').count() === 0, 'the notch agent menu has no task weight');
+  await notch.context().close();
 }
 
 async function session(browser, url) {

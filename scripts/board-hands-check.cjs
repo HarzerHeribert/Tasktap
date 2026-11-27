@@ -1,0 +1,664 @@
+// Foundry 29. Drive the same board, terminal and Composer in both browser
+// engines and the isolated Mac host. DataTransfer keeps the test's clip local.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { planService } = require('./project-surface-check.cjs');
+const { connectPage } = require('./rebuild-loop.cjs');
+const { serve } = require('./motion-pages.cjs');
+const { launch, DEBUG, root } = require('./app-driver.cjs');
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function plan(folder, source) {
+  const dir = path.join(folder, '.tasktap/project');
+  fs.mkdirSync(path.join(dir, 'flow'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'purpose.md'), '# Purpose\n\nChoose a tea and time its steep.\n');
+  fs.writeFileSync(
+    path.join(dir, 'parts.md'),
+    source
+      ? '# Parts\n\n## Tea picker\nKey: part/tea-picker\n\nChoose a tea by name.\n\n## Timer\nKey: part/timer\n\nRing when the tea is ready.\n'
+      : '# Parts\n\n## Kettle\nKey: part/kettle\n\nHeat the water.\n',
+  );
+  if (source) {
+    fs.writeFileSync(
+      path.join(dir, 'flow/tea-picker.md'),
+      '# Flow\n\n## Find tea\nKey: step/find-tea\nPicture: steep.webm | The first pour.\n\nRead the tea name.\n',
+    );
+    const recording = Buffer.alloc(260000);
+    for (let i = 0; i < recording.length; i++) recording[i] = i % 251;
+    fs.writeFileSync(path.join(folder, 'steep.webm'), recording);
+  }
+}
+
+// This function runs inside the actual window. Keep its helpers independent
+// of Playwright so WKWebView receives the same clipboard and drag events.
+function controls(tin) {
+  const q = (s) => document.querySelector(s);
+  const board = () => q('.project-board');
+  const node = (key) => q('[data-board-key="' + key + '"] .board-card');
+  const xy = (el) => {
+    const r = el.getBoundingClientRect();
+    return { clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 };
+  };
+  const empty = () => {
+    const r = board().getBoundingClientRect();
+    return { clientX: r.x + r.width - 18, clientY: r.y + 18 };
+  };
+  const pointer = (type, el, pt, extra = {}) =>
+    el.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 17,
+        button: 0,
+        ...pt,
+        ...extra,
+      }),
+    );
+  const drag = (type, el, dt, pt) => {
+    const e = new MouseEvent(type, { bubbles: true, cancelable: true, ...pt });
+    Object.defineProperty(e, 'dataTransfer', { value: dt });
+    return el.dispatchEvent(e);
+  };
+  const clip = (type, dt, el = board()) => {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'clipboardData', { value: dt });
+    return el.dispatchEvent(e);
+  };
+  const key = (key, el = board()) => {
+    el.focus();
+    el.dispatchEvent(new KeyboardEvent('keydown', { key, metaKey: true, bubbles: true, cancelable: true }));
+  };
+  const pick = (id, shiftKey = false) => {
+    const el = node(id),
+      place = xy(el);
+    pointer('pointerdown', el, place, { shiftKey });
+    pointer('pointerup', el, place, { shiftKey });
+  };
+  const files = (...names) => {
+    const data = new DataTransfer();
+    const leaf =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect width="160" height="90" fill="#dedac8"/><path d="M45 65Q52 18 122 15Q114 64 45 65Z" fill="#476345"/><path d="M39 72L103 29" stroke="#83936b" stroke-width="3"/></svg>';
+    names.forEach((name) =>
+      data.items.add(new File([name === 'Tin.svg' ? tin : leaf], name, { type: 'image/svg+xml' })),
+    );
+    return data;
+  };
+  const words = (text) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', text);
+    return data;
+  };
+  const over = (data, id) => drag('dragover', id ? node(id) : board(), data, id ? xy(node(id)) : empty());
+  const drop = (data, id) => drag('drop', id ? node(id) : board(), data, id ? xy(node(id)) : empty());
+  function start(id) {
+    const el = node(id),
+      data = new DataTransfer();
+    pointer('pointerdown', el, xy(el));
+    drag('dragstart', el, data, xy(el));
+    return data;
+  }
+  const end = (id, dt) => drag('dragend', node(id), dt, xy(node(id)));
+  window.hand = {
+    q,
+    node,
+    board,
+    xy,
+    empty,
+    pointer,
+    drag,
+    clip,
+    key,
+    pick,
+    files,
+    words,
+    over,
+    drop,
+    start,
+    end,
+  };
+  return true;
+}
+
+async function story(ask, rpc, folder, other, exe, record, browserPage) {
+  const check = async (expr, label = expr) => {
+    for (let i = 0; i < 125; i++) {
+      if (await ask('Boolean(' + expr + ')')) return;
+      await wait(80);
+    }
+    const reason = await ask("document.querySelector('.board-transfer,.board-feedback')?.textContent");
+    throw Error(label + ' (' + reason + ')');
+  };
+  await check('window.__ws?.ui.ready');
+  const first = await ask('__ws.uuid7()'),
+    second = await ask('__ws.uuid7()');
+  await rpc('project.add', { id: first, folder });
+  await rpc('project.add', { id: second, folder: other });
+  const show = async (id, part) => {
+    await ask('(__ws.show(' + JSON.stringify(id) + '),true)');
+    await check('document.querySelector(\'[data-part="' + part + '"]\')');
+  };
+  await show(first, 'part/tea-picker');
+  await ask(
+    '(' +
+      controls.toString() +
+      ')(' +
+      JSON.stringify(fs.readFileSync(path.join(root, 'scripts/fixtures/tea-tin.svg'), 'utf8')) +
+      ')',
+  );
+  await ask("hand.pointer('pointermove',hand.board(),hand.empty())");
+  await ask("hand.clip('paste',hand.words('Steep for three minutes.'))");
+  await check("hand.q('.board-note-words')?.textContent === 'Steep for three minutes.'");
+  const displacement = await ask(
+    "(()=>{const r=hand.q('.board-thing.note').getBoundingClientRect(), p=hand.empty();return Math.hypot(r.x-p.clientX,r.y-p.clientY)})()",
+  );
+  assert.ok(displacement <= 2, 'The pasted note starts at the pointer');
+  await ask("hand.clip('paste',hand.words('https://example.org/tea'))");
+  await check("hand.q('.board-note-words a')?.href === 'https://example.org/tea'");
+  await ask("hand.key('z')");
+  await check("!hand.q('.board-note-words a')");
+  const pins = (n) => "document.querySelectorAll('.board-thing.picture').length === " + n;
+  await ask("hand.clip('paste',hand.files('First.svg','Second.svg'))");
+  await check(pins(2));
+  const positions = await ask(
+    "[...document.querySelectorAll('.board-thing.picture')].map(i=>[i.offsetLeft,i.offsetTop])",
+  );
+  assert.equal(positions[0][1], positions[1][1]);
+  assert.equal(Math.abs(positions[0][0] - positions[1][0]), 240);
+  await ask("hand.key('z')");
+  await check(pins(0));
+  if (browserPage && !process.argv.includes('--webkit')) {
+    await browserPage.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await ask(`(() => { const data=new DataTransfer(); const bytes=Uint8Array.from(atob(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ioAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
+      data.items.add(new File([bytes],'Tea.png',{type:'image/png'})); hand.clip('paste',data); return true; })()`);
+    await check("hand.q('.picture img')?.complete && hand.q('.picture img').naturalWidth === 1");
+    const png = browserPage.locator('.board-thing.picture .board-card');
+    await png.focus();
+    await browserPage.keyboard.press('Meta+c');
+    await browserPage.waitForFunction(
+      async () => {
+        const entries = await navigator.clipboard.read();
+        return entries.some((i) => i.types.includes('image/png') && i.types.includes('text/plain'));
+      },
+      null,
+      { timeout: 4000 },
+    );
+    assert.equal(await browserPage.evaluate(() => navigator.clipboard.readText()), 'Tea');
+    await browserPage.locator('.project-board').focus();
+    await browserPage.keyboard.press('Meta+v');
+    await check(pins(2));
+    await ask("hand.key('z')");
+    await check(pins(1));
+    await ask("hand.key('z')");
+    await check(pins(0));
+  }
+  await ask("hand.over(hand.files('Leaf.svg'),'part/tea-picker')");
+  await check("hand.q('[data-attach-target]')?.dataset.boardKey === 'part/tea-picker'");
+  await ask("hand.drop(hand.files('Leaf.svg','Tin.svg'),'part/tea-picker')");
+  await check(pins(2));
+  await check('document.querySelectorAll(\'.picture[data-owned-by="part/tea-picker"]\').length===2');
+  await ask("hand.drop(hand.files('Unusable.zip'))");
+  await check("hand.q('[data-sign=refused]')?.textContent.includes('Unusable.zip')");
+  await ask(`(() => {
+    const data = new DataTransfer(), size=96*1024*3, slice=Blob.prototype.slice;
+    Blob.prototype.slice=function(start,...args) {
+      const piece=slice.call(this,start,...args);
+      if(this.size===size && start===96*1024) {
+        const read=piece.arrayBuffer.bind(piece);
+        piece.arrayBuffer=() => new Promise(resolve => {window.resumeBoardRead=() => resolve(read());});
+      }
+      return piece;
+    };
+    window.restoreSlice=()=>{Blob.prototype.slice=slice;window.resumeBoardRead();};
+    data.items.add(new File([new Uint8Array(size)],'Steep.mp4'));
+    hand.drop(data);
+    return !hand.q('.board-transfer progress,[data-sign=loading]');
+  })()`).then((quiet) => assert.ok(quiet));
+  await check("window.resumeBoardRead && hand.q('.board-transfer [data-sign=loading]')");
+  await check(
+    "hand.q('.board-transfer progress')?.value === 96*1024 && hand.q('.board-transfer .v')?.textContent.includes('left')",
+  );
+  await ask("(hand.q('.board-transfer button').click(),window.restoreSlice(),true)");
+  await check("!hand.q('.board-transfer')");
+  await check(pins(2));
+  const read = async (id) => rpc('plan.read', { project_id: id });
+  const originalPartOrder = () =>
+    fs.readFileSync(path.join(folder, '.tasktap/project/parts.md'), 'utf8').match(/^Key: .*$/gm);
+  const originalOrder = originalPartOrder();
+  const before = await read(first);
+  const pic = before.board.find((i) => i.pin?.body.kind === 'picture');
+  const note = before.board.find((i) => i.pin?.body.words === 'Steep for three minutes.').key;
+  const line = {
+    key: 'pin/tea-connection',
+    x: 0,
+    y: 0,
+    part: null,
+    pin: {
+      says: 'shows',
+      agent: null,
+      body: { kind: 'line', from: 'part/tea-picker', to: pic.key, relation: 'refers-to' },
+    },
+  };
+  const drawing = {
+    key: 'pin/tea-sketch',
+    x: pic.x + 480,
+    y: pic.y,
+    part: 'part/tea-picker',
+    pin: {
+      says: 'Tea leaf',
+      agent: null,
+      body: {
+        kind: 'drawing',
+        width: 80,
+        pad: {
+          drawing: await ask('__ws.uuid7()'),
+          part: 'part/tea-picker',
+          caption: 'Tea leaf',
+          names: [],
+          colors: [],
+          version: 1,
+          strokes: [
+            {
+              color: 0,
+              points: [
+                [0, 0],
+                [630, 380],
+              ],
+            },
+          ],
+          labels: [],
+        },
+      },
+    },
+  };
+  await rpc('plan.board_edit', { project_id: first, if_rev: before.rev, put: [drawing, line], remove: [] });
+  await check("hand.node('pin/tea-sketch')");
+  await ask("hand.q('.board-fit').click()");
+  await ask("hand.pick('part/tea-picker')");
+  await ask('hand.pick(' + JSON.stringify(note) + ',true)');
+  await record('group');
+  await ask("hand.key('d',hand.node('part/tea-picker'))");
+  await check("hand.node('part/tea-picker-2')", 'Duplicate the selected part');
+  await record('duplicate');
+  let page = await read(first);
+  function verifyCopy(page, key) {
+    assert.ok(
+      page.items.some((i) => i.element.body.part === key && i.element.text === 'Read the tea name.'),
+    );
+    const children = page.board.filter((i) => i.part === key);
+    assert.equal(children.filter((i) => i.pin.body.kind === 'picture').length, 2);
+    assert.equal(
+      children.filter((i) => i.pin.body.kind === 'drawing' && i.pin.body.pad.part === key).length,
+      1,
+    );
+    assert.ok(
+      page.board.some((i) => i.pin?.body.from === key && children.some((c) => i.pin.body.to === c.key)),
+    );
+  }
+  verifyCopy(page, 'part/tea-picker-2');
+  assert.equal(page.board.filter((i) => i.pin?.body.words === 'Steep for three minutes.').length, 2);
+  await ask("hand.key('z')");
+  await check("!hand.node('part/tea-picker-2')");
+  await ask("hand.pick('part/tea-picker')");
+  await ask('hand.pick(' + JSON.stringify(note) + ',true)');
+  await ask("hand.clip('copy',window.plainClip=new DataTransfer())");
+  assert.match(await ask("plainClip.getData('text/plain')"), /Choose a tea by name/);
+  await check("hand.node('part/tea-picker')");
+  const systemClipboard = browserPage && !process.argv.includes('--webkit');
+  if (systemClipboard) {
+    await browserPage.locator('.project-board').focus();
+    await browserPage.keyboard.press('Meta+x');
+  } else await ask("hand.clip('cut',window.boardClip=new DataTransfer())");
+  await check("!hand.node('part/tea-picker')");
+  assert.match(
+    systemClipboard
+      ? await browserPage.evaluate(() => navigator.clipboard.readText())
+      : await ask("boardClip.getData('text/plain')"),
+    /Tea picker[\s\S]*Read the tea name/,
+  );
+  await record('cut');
+  await show(second, 'part/kettle');
+  await record('destination');
+  if (systemClipboard) {
+    await browserPage.locator('.project-board').focus();
+    await browserPage.keyboard.press('Meta+v');
+  } else await ask("hand.clip('paste',boardClip)");
+  await check("hand.node('part/tea-picker')", 'Paste into the other project');
+  page = await read(second);
+  verifyCopy(page, 'part/tea-picker');
+  assert.ok(page.board.some((i) => i.pin?.body.words === 'Steep for three minutes.' && !i.part));
+  const copiedFile = page.items.find((i) => i.element.body.part === 'part/tea-picker').element.pictures[0]
+    .file;
+  assert.deepEqual(
+    fs.readFileSync(path.join(other, copiedFile)),
+    fs.readFileSync(path.join(folder, 'steep.webm')),
+  );
+  for (const i of page.board.filter((i) => i.pin?.body.kind === 'picture')) {
+    const original = before.board.find((p) => p.pin?.says === i.pin.says);
+    assert.deepEqual(
+      fs.readFileSync(path.join(other, i.pin.body.file)),
+      fs.readFileSync(path.join(folder, original.pin.body.file)),
+    );
+  }
+  await ask("hand.q('.board-fit').click()");
+  await record('paste');
+  await ask("hand.key('z')");
+  await check("!hand.node('part/tea-picker')");
+  await show(first, 'part/timer');
+  await ask("hand.key('z')");
+  await check("hand.node('part/tea-picker')", 'Undo the cut in the original project');
+  verifyCopy(await read(first), 'part/tea-picker');
+  assert.deepEqual(originalPartOrder(), originalOrder);
+  await ask("hand.q('.board-fit').click()");
+  await ask(`(() => { const el=hand.node('part/tea-picker'), a=hand.xy(el), b={clientX:a.clientX+55,clientY:a.clientY+28};
+    hand.pointer('pointerdown',el,a,{altKey:true}); hand.pointer('pointermove',el,b,{altKey:true}); hand.pointer('pointerup',el,b,{altKey:true}); return true })()`);
+  await check("hand.node('part/tea-picker-2')", 'Option-drag');
+  await record('Option drag');
+  await ask("hand.key('z')");
+  await check("!hand.node('part/tea-picker-2')");
+  await record('speaker');
+  const thought = await ask('__ws.uuid7()');
+  fs.writeFileSync(
+    path.join(folder, 'tea.steps'),
+    'event:ready\nevent:turn_started\nprint:Sencha needs cool water.\nevent:turn_finished:Sencha needs cool water.\nwait:\nread:part/tea-picker\nwait:\n',
+  );
+  await rpc('agents.detect', { agents: ['fixture'], unchecked: false });
+  await rpc('thought.capture', {
+    id: thought,
+    project_id: first,
+    agent: 'fixture',
+    text: 'script:tea.steps',
+    source: 'typed',
+    strokes: [],
+  });
+  await check(
+    '[...__ws.records.sessions.values()].some(s=>s.thought_id===' +
+      JSON.stringify(thought) +
+      ' && s.terminal_id)',
+    'Fixture agent started',
+  );
+  const terminal = await ask(
+    '[...__ws.records.sessions.values()].find(s=>s.thought_id===' +
+      JSON.stringify(thought) +
+      ').terminal_id',
+  );
+  const layout = await ask(
+    '(()=>{const l=__ws.layout(' +
+      JSON.stringify(first) +
+      ');return __ws.L.split(l,__ws.L.paneOf(l,"project").id,"x",' +
+      JSON.stringify(terminal) +
+      ')})()',
+  );
+  await wait(400);
+  await rpc('put', { c: 'layouts', id: first, patch: { tree: layout } });
+  await check(
+    "!!document.querySelector('.xterm') && !!hand.board()",
+    'Terminal and project board in separate panes',
+  );
+  await ask('window.teaTerm=__ws.engines.get(' + JSON.stringify(terminal) + '),true');
+  await check(
+    "Array.from({length:teaTerm.term.buffer.active.length},(_,i)=>teaTerm.term.buffer.active.getLine(i)?.translateToString(true)).includes('Sencha needs cool water.')",
+  );
+  await ask(`(() => { const term=teaTerm.term, b=term.buffer.active, text='Sencha needs cool water.';
+    const y=Array.from({length:b.length},(_,i)=>b.getLine(i)?.translateToString(true)).indexOf(text);
+    term.select(0,y,text.length); window.answerDrag=new DataTransfer();
+    const source=teaTerm.element.querySelector('.term-view');
+    hand.drag('dragstart',source,answerDrag,hand.xy(source)); return true; })()`);
+  await ask("hand.q('.board-fit').click()");
+  await record('terminal selection');
+  if (browserPage) {
+    const start = await ask(`(()=>{const t=teaTerm.term,p=t.getSelectionPosition().start,
+      r=teaTerm.element.querySelector('.xterm-screen').getBoundingClientRect();
+      return {x:r.x+(p.x+1.5)*r.width/t.cols,y:r.y+(p.y-t.buffer.active.viewportY+.5)*r.height/t.rows}})()`);
+    const end = await ask("hand.xy(hand.node('part/tea-picker'))");
+    await browserPage.mouse.move(start.x, start.y);
+    await browserPage.mouse.down();
+    await browserPage.mouse.move(start.x + 8, start.y, { steps: 4 });
+    await browserPage.mouse.move(end.clientX, end.clientY, { steps: 16 });
+    await browserPage.mouse.move(end.clientX + 1, end.clientY);
+    await check("hand.q('[data-attach-target]')");
+    await browserPage.mouse.up();
+  } else {
+    await ask("hand.over(answerDrag,'part/tea-picker')");
+    await record('attachment');
+    await check("hand.q('[data-attach-target]')");
+    await ask("hand.drop(answerDrag,'part/tea-picker')");
+  }
+  await check(
+    "[...document.querySelectorAll('.board-thing.note')].some(i=>i.dataset.ownedBy==='part/tea-picker' && i.textContent.includes('Sencha needs cool water.') && i.querySelector('.board-author'))",
+  );
+  const quote = (await read(first)).board.find((i) => i.pin?.body.words === 'Sencha needs cool water.');
+  assert.ok(quote.pin.agent && quote.pin.placed_by_person);
+  for (const at of [quote.key, 'part/tea-picker']) {
+    const words = execFileSync(exe, ['project', 'read', '--at', at], {
+      cwd: folder,
+      env: { HOME: path.dirname(folder), PATH: process.env.PATH },
+      encoding: 'utf8',
+    });
+    assert.ok(
+      words.includes(quote.key) &&
+        words.includes('Sencha needs cool water.') &&
+        words.includes('From ' + quote.pin.agent),
+    );
+  }
+  await record('speaker on the note');
+  const sessionId = await ask(
+    '[...__ws.records.sessions.values()].find(s=>s.thought_id===' + JSON.stringify(thought) + ').id',
+  );
+  await ask('(__ws.open({kind:"session",id:' + JSON.stringify(sessionId) + '}),true)');
+  await check("hand.q('.tn-r[draggable=true]')");
+  const displayed = await ask("hand.q('.tn-r[draggable=true]').textContent");
+  await ask(
+    "(()=>{const source=hand.q('.tn-r[draggable=true]');window.resultDrag=new DataTransfer();hand.drag('dragstart',source,resultDrag,hand.xy(source));return true})()",
+  );
+  await check("hand.q('.popup-layer[data-dragging-answer]')");
+  await ask('hand.drop(resultDrag)');
+  await ask('(__ws.dismiss(),true)');
+  await check(
+    "[...document.querySelectorAll('.board-thing.note')].some(i=>!i.dataset.ownedBy && i.textContent.includes(" +
+      JSON.stringify(displayed) +
+      ") && i.querySelector('.board-author'))",
+  );
+  await ask("hand.key('z')");
+  await check("document.querySelectorAll('.board-author').length===1");
+  await record('reference');
+  await ask(
+    "(()=>{const f=hand.q('.capture textarea');f.focus();document.execCommand('insertText',false,'Review');return true})()",
+  );
+  for (const item of ['part/tea-picker', pic.key, quote.key]) {
+    await ask("hand.q('.board-fit').click()");
+    if (browserPage) {
+      await browserPage
+        .locator('[data-board-key="' + item + '"] .board-card')
+        .dragTo(browserPage.locator('.capture textarea'));
+    } else {
+      await ask('window.reference=hand.start(' + JSON.stringify(item) + '),true');
+      await ask("hand.drag('drop',hand.q('.capture'),reference,hand.xy(hand.q('.capture')))");
+      await ask('hand.end(' + JSON.stringify(item) + ',reference)');
+    }
+    await check(
+      "hand.q('.capture textarea').value.includes(" +
+        JSON.stringify('tasktap project read --at ' + item) +
+        ')',
+    );
+  }
+  await check(
+    "!hand.q('.capture textarea[data-board-context]') && hand.q('.capture textarea').value.startsWith('Review ')",
+  );
+  await record('Composer references');
+  if (browserPage) {
+    await browserPage
+      .locator('[data-part="part/tea-picker"]')
+      .dragTo(browserPage.locator('.term-view:visible'));
+  } else {
+    await ask("window.reference=hand.start('part/tea-picker'),true");
+    await ask("hand.drag('drop',teaTerm.element,reference,hand.xy(teaTerm.element))");
+    await ask("hand.end('part/tea-picker',reference)");
+  }
+  await check(
+    "Array.from({length:teaTerm.term.buffer.active.length},(_,i)=>teaTerm.term.buffer.active.getLine(i)?.translateToString(true)).join('').includes('tasktap project read --at part/tea-picker')",
+  );
+  await record('terminal reference');
+  // The drop leaves Return to the person. Release the fixture's wait and let
+  // the agent read this project's real pins using its own session credentials.
+  await ask('(()=>{teaTerm.write(new Uint8Array([13]));return true})()');
+  await check(
+    "Array.from({length:teaTerm.term.buffer.active.length},(_,i)=>teaTerm.term.buffer.active.getLine(i)?.translateToString(true)).join('').includes('From fixture')",
+  );
+  const count = (await read(first)).board.length;
+  for (const target of ['.capture textarea', '.xterm-helper-textarea']) {
+    assert.ok(
+      (await ask(
+        "hand.clip('paste',hand.words('Ordinary field text'),hand.q(" + JSON.stringify(target) + '))',
+      )) || target.includes('xterm'),
+    );
+    await ask("hand.clip('copy',new DataTransfer(),hand.q(" + JSON.stringify(target) + '))');
+  }
+  assert.equal((await read(first)).board.length, count);
+  return { first, second };
+}
+
+async function main() {
+  const native = process.argv.includes('--native');
+  const name = native ? 'mac' : process.argv.includes('--webkit') ? 'webkit' : 'chromium';
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hands-' + name + '-'));
+  const exe = path.join(root, 'core/target/debug/tasktap');
+  const dest = path.join(root, 'output/rebuild/motion');
+  let core,
+    app,
+    server,
+    browser,
+    page,
+    recording = [];
+  try {
+    let ask,
+      rpc,
+      folder = path.join(tmp, 'Tea card');
+    const other = path.join(tmp, 'Tea shop');
+    if (native) {
+      app = await launch({
+        exe: DEBUG,
+        fixture: true,
+        prefs: { setup_hidden: true },
+        width: 1280,
+        height: 800,
+      });
+      app.send('show');
+      folder = app.project;
+      ask = (expr) => app.ask('workspace', expr, undefined, 15000);
+      rpc = async (name, args) => {
+        const from = app.events.length;
+        app.send('call ' + name + ' ' + JSON.stringify(args));
+        for (let n = 0; n < 150; n++) {
+          const event = app.events.slice(from).find((e) => e.event === 'reply' && e.name === name);
+          if (event) {
+            if (!event.outcome || event.outcome.err) throw Error(JSON.stringify(event));
+            return event.outcome.ok;
+          }
+          await wait(50);
+        }
+        throw Error('No reply to ' + name);
+      };
+    } else {
+      const bin = path.join(tmp, 'bin');
+      fs.mkdirSync(bin);
+      fs.symlinkSync(exe, path.join(bin, 'fixture-agent'));
+      core = await planService(tmp, bin, process.env, process.env.TASKTAP_TEST_CORE);
+      server = await serve(path.join(root, 'ui/dist'));
+      browser = await require('./check-browser.cjs').launch();
+      page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      page.on('pageerror', (e) => console.error(e));
+      await core.rpc('put', { c: 'prefs', id: 'setup_hidden', patch: true });
+      await connectPage(page, core, server.url);
+      ask = (expr) => page.evaluate(expr);
+      rpc = core.rpc;
+    }
+    plan(folder, true);
+    plan(other, false);
+    if (native) await wait(350);
+    const take = async (label) => {
+      if (!process.argv.includes('--record')) return;
+      const file = path.join(tmp, String(recording.length).padStart(4, '0') + '.png');
+      if (app) await app.snapshot('workspace', file);
+      else await page.screenshot({ path: file });
+      recording.push({ file, label, time: Date.now() });
+    };
+    let frame,
+      done = false;
+    const record = async (label) => {
+      if (!process.argv.includes('--record')) return;
+      if (!frame)
+        frame = (async () => {
+          while (!done) {
+            await take(label);
+            await wait(180);
+          }
+        })();
+      frame.catch(() => {});
+      await wait(950);
+    };
+    try {
+      const ids = await story(ask, rpc, folder, other, exe, record, page);
+      assert.ok(ids.first !== ids.second);
+      await wait(500);
+    } finally {
+      done = true;
+      if (frame) await frame;
+    }
+    if (recording.length) {
+      const list =
+        recording
+          .map(
+            (f, i) =>
+              "file '" +
+              f.file +
+              "'\nduration " +
+              Math.max(0.1, ((recording[i + 1]?.time ?? Date.now()) - f.time) / 1000),
+          )
+          .join('\n') +
+        "\nfile '" +
+        recording.at(-1).file +
+        "'\n";
+      const frames = path.join(tmp, 'frames.txt');
+      fs.writeFileSync(frames, list);
+      fs.mkdirSync(dest, { recursive: true });
+      execFileSync('ffmpeg', [
+        '-loglevel',
+        'error',
+        '-y',
+        '-f',
+        'concat',
+        '-safe',
+        '0',
+        '-i',
+        frames,
+        '-vf',
+        'scale=1280:-2',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        '-movflags',
+        '+faststart',
+        path.join(dest, 'board-hands-' + name + '.mp4'),
+      ]);
+    }
+    console.log(
+      name +
+        ': text, URLs, file groups, refusal, copy/cut across projects, duplicate, Option-drag, undo, attributed selection, CLI reads and reference drops passed.',
+    );
+  } finally {
+    await browser?.close();
+    await server?.close();
+    await core?.close();
+    await app?.quit();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

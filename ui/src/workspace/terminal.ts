@@ -14,6 +14,9 @@ import { type Found, find, lineAt, pointsAt, range } from './links.ts';
 import { LINK, links, ours, spell } from '../keys.ts';
 import { FILES, shownPath } from '../system.ts';
 
+import { sessionOf } from './model.ts';
+import { dragWords, dropReference, referenceOver } from './board-drag.ts';
+
 /** The fewest columns and rows a terminal is ever asked to have. A pane that cannot be measured is no size: one not
  *  laid out yet, hidden, or squeezed to nothing on its way somewhere has no room at all, and xterm.js's fit answers
  *  2 columns by 1 row for it. A shell started at that, or told it, draws its prompt two characters to a line, and on
@@ -99,6 +102,30 @@ export class Engine {
     this.term.loadAddon(this.fit);
     this.term.loadAddon(this.search);
     this.term.open(viewport);
+    this.element.addEventListener('dragover', referenceOver);
+    this.element.addEventListener('drop', e => dropReference(e, text => {
+      this.term.focus();
+      this.paste(text);
+    }));
+    // xterm paints its selection. Let the browser drag the selected cells
+    // without xterm starting a fresh selection on that same mouse press.
+    viewport.addEventListener('mousedown', e => {
+      viewport.draggable = false;
+      const selection = this.term.getSelectionPosition();
+      if (!selection || e.button || e.shiftKey) return;
+      const box = viewport.querySelector('.xterm-screen')!.getBoundingClientRect();
+      const x = Math.floor((e.clientX - box.left) * this.term.cols / box.width);
+      const y = this.term.buffer.active.viewportY + Math.floor((e.clientY - box.top) * this.term.rows / box.height);
+      if (y < selection.start.y || y > selection.end.y || (y === selection.start.y && x < selection.start.x) ||
+          (y === selection.end.y && x >= selection.end.x)) return;
+      viewport.draggable = true;
+      e.stopPropagation();
+    }, true);
+    viewport.addEventListener('dragstart', e => {
+      const session = sessionOf(this.id);
+      dragWords(e, this.term.getSelection(), session?.agent);
+    });
+    viewport.addEventListener('dragend', () => { viewport.draggable = false; });
     // The DOM renderer: measured against WebGL on a 5 MB burst it was as fast (23.6 MB/s both),
     // used 7 % more processor time and 12 to 25 MB less memory, with no context to lose.
     this.mute();

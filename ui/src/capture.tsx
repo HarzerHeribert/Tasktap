@@ -1,3 +1,4 @@
+import { dropReference, referenceOver } from './workspace/board-drag.ts';
 import { Failed as Failure, Loading, Refused } from './signs/index.tsx';
 import { selectBoard, selectionBrief } from './workspace/board-selection.ts';
 import { planFor } from './workspace/plan-reader.ts';
@@ -388,6 +389,22 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
   }, []);
   return (
     <form class={`capture${raised ? ' raised' : ''}${cap.draft ? ' has' : ''}`} aria-busy={cap.sending > 0} data-keys
+      onDragOver={referenceOver}
+      onDrop={e => dropReference(e, (text, source) => {
+        // A dragged reference already names the selected thing in the brief.
+        if (part) remove(true);
+        selectBoard(source, []);
+        if (!project && records.projects.has(source)) cap.dest = source;
+        const field = area.current!;
+        field.focus();
+        const before = field.value.slice(0, field.selectionStart);
+        const after = field.value.slice(field.selectionEnd);
+        const insertion = (before && !/\s$/.test(before) ? ' ' : '') + text + (after && !/^\s/.test(after) ? ' ' : '');
+        if (!document.execCommand('insertText', false, insertion)) {
+          field.setRangeText(insertion, field.selectionStart, field.selectionEnd, 'end');
+          field.dispatchEvent(new Event('input', {bubbles:true}));
+        }
+      })}
       onSubmit={(e) => void send(e,hooks,context)}
       onKeyDown={(e) => {
         if (hit(AGENT_KEY, e) && !chosen(session).fixed && !hearing) {

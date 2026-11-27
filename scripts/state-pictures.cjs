@@ -179,6 +179,15 @@ async function visit(browser, url, screen, state) {
       await page.locator('[data-element="purpose"] .board-card').click();
       await page.getByRole('button', { name: 'Change', exact: true }).click();
     }
+    if (screen === 'capture' && ['one','many','longest'].includes(state)) {
+      const field = page.locator('.sheet .capture textarea');
+      if (state === 'longest') await field.fill('Check the remaining rehearsal time after the conductor changes the running order.');
+      await field.evaluate((el,{id,state}) => {
+        const data = new DataTransfer();
+        data.setData('application/x-tasktap-board-reference',JSON.stringify({project:id, keys:state==='many' ? ['part/timer','part/list'] : ['part/timer']}));
+        el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));
+      },{id,state});
+    }
     if (state === 'failing' && screen === 'capture') {
       const input = page.locator('#capture-input');
       await input.fill('Update the rehearsal timer');
@@ -186,6 +195,17 @@ async function visit(browser, url, screen, state) {
       await page.locator('[role=alert]').first().waitFor();
     }
     if (screen.startsWith('settings-')) await page.getByRole('tabpanel').filter({ visible: true }).first().waitFor();
+    if (screen === 'board' && state === 'failing') {
+      const board = page.locator('.project-board');
+      await board.waitFor();
+      await board.evaluate(el => {
+        const rect = el.getBoundingClientRect(), data = new DataTransfer();
+        data.items.add(new File(['cue'], 'Cue sheet.zip'));
+        el.dispatchEvent(new DragEvent('drop', {bubbles:true,cancelable:true,dataTransfer:data,
+          clientX:rect.left + rect.width / 2, clientY:rect.top + rect.height * .66}));
+      });
+      await board.locator('[data-sign=refused]').waitFor();
+    }
     if (screen === 'home') await page.locator('.dashboard').waitFor();
     if (screen === 'registry') await page.getByRole('heading', { name: 'Code registry' }).waitFor();
     if (screen === 'preview') await page.locator('[data-preview="cue-preview"]').first().waitFor();

@@ -278,3 +278,28 @@
 .face-art[data-format="html"] iframe { width:200%;height:200%;transform:scale(.5);transform-origin:top left;max-height:none; }
 .board-thing.picture .face-art[data-format="html"],.part-pin .face-art[data-format="html"] { height:128px; }
 .board-thing.picture .face-art[data-format="html"] iframe { width:200%;max-height:none; }
+
+/* “Hands on the board”. The destination part keeps its size while dragging. */
+.board-thing[data-attach-target] > .board-card {
+  outline: 2px solid var(--fg);
+  outline-offset: var(--sp1);
+}
+.board-transfer {
+  position: absolute;
+  z-index: var(--layer-menu);
+  width: max-content;
+  max-width: min(256px, calc(100% - var(--sp4)));
+  display: flex;
+  align-items: center;
+  gap: var(--sp2);
+  color: var(--fg);
+  background: var(--bg);
+}
+.board-transfer:not(:has([role=status],progress,[role=alert])) { visibility: hidden }
+.board-transfer p { margin: 0; padding: var(--sp2); }
+.board-note-words a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: underline; }
+
+/* “Hands on the board”. Keep the native drag alive while the sheet gives way. */
+.popup-layer[data-dragging-answer] { opacity: 0; pointer-events: none; }
+.board-transfer .got { min-width: 0; flex: 1; }
+.board-transfer .v, .board-transfer button { white-space: nowrap; }

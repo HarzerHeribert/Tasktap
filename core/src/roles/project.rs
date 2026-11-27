@@ -14,7 +14,7 @@ use tasktap_proto::{
 };
 
 pub const HELP: &str = "Usage:
-  tasktap project read [--at <part>]
+  tasktap project read [--at <part or pin>]
   tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>
   tasktap project challenge finish
   tasktap project challenge finding <holds|fails> --says <observation>
@@ -549,6 +549,9 @@ fn execute(command: Command) -> Result<(), Fail> {
                     plan::stages::words(&facts, None),
                     plan.challenge_words(None)
                 );
+                for line in plan.board_notes() {
+                    println!("{line}");
+                }
             }
         }
         Command::Join {

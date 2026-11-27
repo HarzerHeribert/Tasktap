@@ -297,6 +297,8 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     example::<call::BoardEdit>(
         EditBoard {
+            restore_order: None,
+            plan: None,
             project_id: project,
             if_rev: rev(9),
             put: vec![],
@@ -327,8 +329,23 @@ pub fn calls(seen: &mut Vec<Name>) {
         "pin/steep".into(),
         seen,
     );
+    example::<call::BoardReadFile>(
+        ReadBoardFile {
+            project_id: project,
+            file: "tin.gif".into(),
+            offset: 0,
+            stamp: None,
+        },
+        BoardFileBytes {
+            bytes: vec![1],
+            size: 1,
+            stamp: "1-1".into(),
+        },
+        seen,
+    );
     example::<call::BoardUploadFile>(
         BoardUpload {
+            asset_name: None,
             project_id: project,
             id: id(15),
             extension: "png".into(),

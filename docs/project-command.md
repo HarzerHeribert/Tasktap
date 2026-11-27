@@ -3,7 +3,7 @@
 `tasktap project --help` prints these arguments on stdout and exits 0 in any folder.
 
 ```text
-tasktap project read [--at <part>]
+tasktap project read [--at <part or pin>]
 tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>
 tasktap project challenge finish
 tasktap project challenge finding <holds|fails> --says <observation>
@@ -174,3 +174,5 @@ Finish records the reviewed entries, including a reading with no points. A later
 `tasktap project record` prints one JSON object per line, newest first. Each line contains the timestamp in Unix milliseconds, actor, tool, action, item name, stable place and decision flag. Use `tasktap project record decisions` for accepted decisions and their previous wording. To add one, use `tasktap project note --at "Tea picker" "Keep the last selection"`. The proposal appears in All. Take adds the decision to Decisions. A change to an existing decision keeps its key and records its previous text.
 
 The portable lines live in `.tasktap/project/record/`. A run has one line. Its return replaces its start. Before a project has an accepted plan, generated runs and draft proposals keep their lines with the first draft. Taking the draft moves those lines into the project. A worker reads the owning project's record, including from its own copy. The window groups timestamps by the reader's local day.
+
+A board reference is a command such as `tasktap project read --at pin/<id>`. Read it in the project that owns the board. The reply gives the pin’s words or picture path, its saved file and its speaker when known. A full read includes loose pins as well as pins attached to parts. A dropped terminal selection carries the session’s agent name. A person who pins an agent’s words keeps that credit. The tool tray lights when the agent itself adds a pin.

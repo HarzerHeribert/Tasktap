@@ -52,6 +52,23 @@ pub(super) fn keep_image(root: &Path, source: &Path, ext: &str) -> Result<String
     Ok(file)
 }
 
+// “Hands on the board”. A copied look can name a token file, and a picture's
+// filename can select its renderer. Keep the original leaf under its digest.
+pub(super) fn keep_plan_asset(root: &Path, source: &Path, name: &str) -> Result<String, Error> {
+    if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\', ':', '\0']) {
+        return Err(invalid("The asset needs a filename."));
+    }
+    let dir = files::path(root, &format!("{DIR}/scratch"))?;
+    fs::create_dir_all(&dir).map_err(files::write_err)?;
+    let staged = files::Staged::copy(source, &dir).map_err(files::read_err)?;
+    let file = format!("{DIR}/scratch/{}/{name}", staged.digest);
+    let dest = files::path(root, &file)?;
+    if !dest.is_file() {
+        staged.keep(&dest)?;
+    }
+    Ok(file)
+}
+
 // Reserve space for wrapped text even when the window that accepts the draft
 // has not rendered the cards. Existing places never require another layout.
 fn text_height(text: &str, columns: usize) -> i32 {
@@ -292,41 +309,58 @@ impl Plan {
         let part = resolve(&elements, at)?;
         self.board.items.get(&part.key).ok_or_else(|| missing(at))
     }
+    pub(crate) fn board_notes(&self) -> impl Iterator<Item = String> + '_ {
+        self.board
+            .items
+            .values()
+            .filter_map(|i| Self::pin_text(i).ok())
+    }
+    pub(super) fn pin_text(item: &BoardItem) -> Result<String, Error> {
+        let pin = item.pin.as_ref().ok_or_else(|| missing(&item.key))?;
+        let detail = match &pin.body {
+            PinBody::Picture { file } => file.clone(),
+            PinBody::Note { words } if words != &pin.says => words.clone(),
+            PinBody::Drawing { pad, .. } => format!(
+                "Drawing: {} {}",
+                pad.names.join(", "),
+                pad.labels
+                    .iter()
+                    .map(|l| l.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
+            PinBody::Line { from, to, relation } => format!("{from} {} {to}", relation.words()),
+            _ => String::new(),
+        };
+        let mut words = vec![item.key.clone(), pin.says.clone(), detail];
+        if let Some(agent) = &pin.agent {
+            words.push(format!("From {agent}"));
+        }
+        words.retain(|s| !s.is_empty());
+        Ok(format!(
+            "{} ({DIR}/{})",
+            words.join(" — "),
+            pin_file(&item.key)?
+        ))
+    }
     pub(crate) fn pins_text(&self, at: &str) -> Result<String, Error> {
         let place = self.board_place(at)?;
+        if place.pin.is_some() {
+            return Self::pin_text(place);
+        }
         let mut lines = vec![format!(
             "{} — {}",
             place.key,
             self.element(&place.key)?.text
         )];
-        for i in self
+        for item in self
             .board
             .items
             .values()
             .filter(|i| i.part.as_deref() == Some(&place.key))
         {
-            if let Some(pin) = &i.pin {
-                let detail = match &pin.body {
-                    PinBody::Note { words } => words.clone(),
-                    PinBody::Picture { file } => file.clone(),
-                    PinBody::Drawing { pad, .. } => format!(
-                        "Drawing: {} {}",
-                        pad.names.join(", "),
-                        pad.labels
-                            .iter()
-                            .map(|l| l.text.as_str())
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    ),
-                    PinBody::Line { from, to, .. } => format!("{from} to {to}"),
-                };
-                lines.push(format!(
-                    "{} — {} — {} ({DIR}/{})",
-                    i.key,
-                    pin.says,
-                    detail,
-                    pin_file(&i.key)?
-                ));
+            if item.pin.is_some() {
+                lines.push(Self::pin_text(item)?);
             }
         }
         for pic in &self.element(&place.key)?.pictures {
@@ -415,7 +449,12 @@ impl Plan {
                 x,
                 y,
                 part,
-                pin: Some(BoardPin { says, agent, body }),
+                pin: Some(BoardPin {
+                    placed_by_person: None,
+                    says,
+                    agent,
+                    body,
+                }),
             }],
             vec![],
             &actor,
@@ -425,12 +464,126 @@ impl Plan {
     pub(super) fn edit_board(&self, put: Vec<BoardItem>, remove: Vec<String>) -> Result<(), Error> {
         self.edit_board_by(put, remove, "you")
     }
+
+    pub(super) fn edit_board_plan(
+        &self,
+        put: Vec<BoardItem>,
+        remove: Vec<String>,
+        edits: Vec<PlanEdit>,
+        order: &[String],
+    ) -> Result<(), Error> {
+        if edits.is_empty() {
+            return self.edit_board_by(put, remove, "you");
+        }
+        // Prepare every plan file and board position against the same revision.
+        // A refusal on the last pin must leave the first part in place.
+        let mut plan = self.clone();
+        let mut changed = BTreeSet::new();
+        let removed: BTreeSet<_> = edits
+            .iter()
+            .filter_map(|e| match e {
+                PlanEdit::Remove { at } => Some(at.clone()),
+                _ => None,
+            })
+            .collect();
+        // Refuse an undo if a later edit attached new work to the copied part.
+        for e in plan
+            .blocks()
+            .map(|b| &b.element)
+            .filter(|e| !removed.contains(&e.key))
+        {
+            let owner = match &e.body {
+                ElementBody::Step { part }
+                | ElementBody::State { part }
+                | ElementBody::Package { part, .. } => Some(part),
+                ElementBody::Look { at, .. } | ElementBody::Decision { at } => at.as_ref(),
+                ElementBody::Question { at, .. } => Some(at),
+                _ => None,
+            };
+            if owner.is_some_and(|k| removed.contains(k)) {
+                return Err(conflict());
+            }
+        }
+        let deleted: BTreeSet<_> = removed.iter().chain(&remove).collect();
+        for i in plan
+            .board
+            .items
+            .values()
+            .filter(|i| !deleted.contains(&i.key))
+        {
+            if i.part.as_ref().is_some_and(|k| deleted.contains(k))
+                || matches!(i.pin.as_ref().map(|p| &p.body),Some(PinBody::Line {from,to,..}) if deleted.contains(from) || deleted.contains(to))
+            {
+                return Err(conflict());
+            }
+        }
+        let mut plan_rows = Vec::new();
+        for edit in edits {
+            plan_rows.push(plan.edit_line("you", &edit, None)?);
+            match &edit {
+                PlanEdit::Write { element, .. }
+                    if plan.element(&element.key).is_err()
+                        && element.body != ElementBody::Purpose => {}
+                PlanEdit::Remove { at } if at != "purpose" => {}
+                _ => {
+                    return Err(invalid(
+                        "A board transfer can only add or remove its own plan entries.",
+                    ));
+                }
+            }
+            let before = match &edit {
+                PlanEdit::Write { element, .. } if !order.is_empty() => {
+                    let (file, _) = files::location(element)?;
+                    plan.docs.iter().find(|d| d.file == file).and_then(|doc| {
+                        order
+                            .iter()
+                            .map(String::as_str)
+                            .skip_while(|k| *k != element.key)
+                            .skip(1)
+                            .find(|k| doc.blocks.iter().any(|b| b.element.key == *k))
+                    })
+                }
+                _ => None,
+            };
+            for doc in plan.prepare_before(&edit, before)?.0 {
+                changed.insert(doc.file.clone());
+                plan.docs.retain(|old| old.file != doc.file);
+                plan.docs.push(doc);
+            }
+        }
+        let mut writes = vec![];
+        for doc in plan.docs.iter().filter(|doc| changed.contains(&doc.file)) {
+            writes.push(files::Replacement {
+                path: self.document(&doc.file)?,
+                before: self
+                    .docs
+                    .iter()
+                    .find(|old| old.file == doc.file)
+                    .map(Doc::raw),
+                after: (!doc.blocks.is_empty() || !doc.head.is_empty()).then(|| doc.raw()),
+            });
+        }
+        plan.board.sync_cards(&plan.docs);
+        let (next, mut rows) = plan.board_with(put, remove, "you")?;
+        rows.extend(plan_rows);
+        self.board.replacements(&self.root, &next, &mut writes)?;
+        self.promote_drafts(&mut writes, &[], false)?;
+        self.record_changes(writes, rows)
+    }
+
     fn edit_board_by(
         &self,
         put: Vec<BoardItem>,
         remove: Vec<String>,
         who: &str,
     ) -> Result<(), Error> {
+        let (next, rows) = self.board_with(put, remove, who)?;
+        let mut writes = Vec::new();
+        self.board.replacements(&self.root, &next, &mut writes)?;
+        self.record_changes(writes, rows)
+    }
+
+    fn board_with(&self, put: Vec<BoardItem>, remove: Vec<String>, who: &str) -> Result<(Board, Vec<ProjectRecord>), Error> {
         let mut rows = vec![];
         let describe = |i: &BoardItem, verb| {
             let (tool, thing) = if let Some(pin) = &i.pin {
@@ -541,8 +694,6 @@ impl Plan {
             }
         }
         next.items.retain(|_,i|!matches!(i.pin.as_ref().map(|p|&p.body),Some(PinBody::Line{from,to,..}) if !ends.contains(from)||!ends.contains(to)||from==to));
-        let mut writes = vec![];
-        self.board.replacements(&self.root, &next, &mut writes)?;
-        self.record_changes(writes, rows)
+        Ok((next, rows))
     }
 }

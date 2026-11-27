@@ -712,7 +712,14 @@ pub(crate) fn edit_board(cx: &mut Cx, args: EditBoard) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |p| p.edit_board(args.put, args.remove),
+        move |p| {
+            p.edit_board_plan(
+                args.put,
+                args.remove,
+                args.plan.unwrap_or_default(),
+                args.restore_order.as_deref().unwrap_or_default(),
+            )
+        },
         revision,
     )
 }
@@ -736,6 +743,35 @@ pub(crate) fn pin_at(cx: &mut Cx, args: PinAt) -> Option<Control> {
         |key, _| key,
     )
 }
+// “Hands on the board”. Copy the original bytes of a project asset, even when
+// the preview reads only its opening lines or cannot display its file type.
+pub(crate) fn read_board_file(cx: &mut Cx, args: ReadBoardFile) -> Result<BoardFileBytes, Error> {
+    use std::io::{Read, Seek, SeekFrom};
+    let project = project(cx, Some(args.project_id))?;
+    let path = files::path(Path::new(&project.folder), &args.file)?;
+    if !fs::metadata(&path).map_err(files::read_err)?.is_file() {
+        return Err(invalid("The board can only copy files."));
+    }
+    let mut file = fs::File::open(path).map_err(files::read_err)?;
+    let meta = file.metadata().map_err(files::read_err)?;
+    let stamp = crate::files::stamp(&meta);
+    if !meta.is_file() || args.offset > meta.len() || args.stamp.is_some_and(|s| s != stamp) {
+        return Err(conflict());
+    }
+    file.seek(SeekFrom::Start(args.offset))
+        .map_err(files::read_err)?;
+    let mut bytes = vec![0; (meta.len() - args.offset).min(96 * 1024) as usize];
+    file.read_exact(&mut bytes).map_err(files::read_err)?;
+    if crate::files::stamp(&file.metadata().map_err(files::read_err)?) != stamp {
+        return Err(conflict());
+    }
+    Ok(BoardFileBytes {
+        bytes,
+        size: meta.len(),
+        stamp,
+    })
+}
+
 // Images travel in bounded frames. Only the completed image enters the project.
 pub(crate) fn upload_board_file(cx: &mut Cx, args: BoardUpload) -> Result<String, Error> {
     use std::io::Write;
@@ -743,6 +779,14 @@ pub(crate) fn upload_board_file(cx: &mut Cx, args: BoardUpload) -> Result<String
     let directory = cx.core.terminals.data().join("board-uploads");
     fs::create_dir_all(&directory).map_err(files::write_err)?;
     let path = directory.join(format!("{}-{}", project.id.uuid(), args.id.uuid()));
+    // An empty final chunk cancels an interrupted transfer in the device cache.
+    if args.last && args.bytes.is_empty() && args.asset_name.is_none() {
+        return match fs::remove_file(path) {
+            Ok(()) => Ok(String::new()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+            Err(e) => Err(files::write_err(e)),
+        };
+    }
     let mut options = fs::OpenOptions::new();
     options.append(true).create_new(args.offset == 0);
     let mut file = options.open(&path).map_err(files::write_err)?;
@@ -754,7 +798,11 @@ pub(crate) fn upload_board_file(cx: &mut Cx, args: BoardUpload) -> Result<String
         return Ok(String::new());
     }
     drop(file);
-    let result = board::keep_image(Path::new(&project.folder), &path, &args.extension);
+    let root = Path::new(&project.folder);
+    let result = match args.asset_name {
+        Some(name) => board::keep_plan_asset(root, &path, &name),
+        None => board::keep_image(root, &path, &args.extension),
+    };
     let _ = fs::remove_file(path);
     result
 }

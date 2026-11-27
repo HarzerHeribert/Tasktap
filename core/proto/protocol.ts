@@ -327,11 +327,22 @@ register?: Register | null, } | { token: Secret, };
  */
 export type BehaviourSettings = { unclear: TaskLevel, send_off: SendOff, departure: Departure, sentences: Array<BriefSentence>, };
 
+export type BoardFileBytes = { bytes: Array<number>, size: number, stamp: string, };
+
 export type BoardItem = { key: string, x: number, y: number, part: string | null, pin: BoardPin | null, };
 
-export type BoardPin = { says: string, agent: string | null, body: PinBody, };
+export type BoardPin = {
+/**
+ * “Hands on the board”. The credited agent supplied the content and the
+ * person placed this copy. Only fresh agent actions light the tool tray.
+ */
+placed_by_person?: boolean, says: string, agent: string | null, body: PinBody, };
 
-export type BoardUpload = { project_id: ProjectId, id: ProposalId, extension: string, offset: number, bytes: Array<number>, last: boolean, };
+export type BoardUpload = {
+/**
+ * Preserve the filename of an asset copied with a plan element.
+ */
+asset_name?: string, project_id: ProjectId, id: ProposalId, extension: string, offset: number, bytes: Array<number>, last: boolean, };
 
 export type BriefSentence = { text: string, enabled: boolean, };
 
@@ -772,7 +783,15 @@ svg: string, };
 
 export type DrawingView = "flow" | "states" | "looks";
 
-export type EditBoard = { project_id: ProjectId, if_rev: Rev, put: Array<BoardItem>, remove: Array<string>, };
+export type EditBoard = {
+/**
+ * “Hands on the board”: apply the part's plan and its board places together.
+ */
+plan?: Array<PlanEdit>,
+/**
+ * Original order of the plan entries when undo restores a cut.
+ */
+restore_order?: Array<string>, project_id: ProjectId, if_rev: Rev, put: Array<BoardItem>, remove: Array<string>, };
 
 export type EditPad = { project_id: ProjectId, set?: ScratchPad | null, };
 
@@ -1839,6 +1858,8 @@ export type QuestionSource = "agent" | "permission" | "router";
 
 export type QuestionState = "open" | "answered" | "withdrawn";
 
+export type ReadBoardFile = { project_id: ProjectId, file: string, offset: number, stamp: string | null, };
+
 /**
  * `thought.changes`: the changes of a thought's worktree against the
  * commit it started from, committed on its branch or not. The reply lists
@@ -2554,6 +2575,7 @@ export type Calls = {
   "plan.board_edit": { args: EditBoard; result: Revision; access: "device" };
   "plan.join": { args: JoinBoard; result: string; access: "session" };
   "plan.pin": { args: PinAt; result: string; access: "session" };
+  "plan.board_file": { args: ReadBoardFile; result: BoardFileBytes; access: "device" };
   "plan.board_upload": { args: BoardUpload; result: string; access: "device" };
   "plan.change": { args: EditPlan; result: Revision; access: "device" };
   "plan.propose": { args: EditPlan; result: ProposalId; access: "either" };

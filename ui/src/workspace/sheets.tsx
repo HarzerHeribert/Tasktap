@@ -1,3 +1,4 @@
+import { dragWords } from './board-drag.ts';
 import { motionAllowed, timing as motionTiming } from '../motion/timing.ts';
 import { Failed, Loading } from '../signs/index.tsx';
 // “Frames”. A popup holds the keyboard until dismissal and returns it to its opener.
@@ -142,6 +143,8 @@ export function ResultPane({ id }: { id: string }) {
 function ResultContents({thought}: {thought:Thought}) {
   const {run,line}=usePackageReturn(thought);
   const project=thought.project_id;
+  const answer=resultOf(thought)?.summary;
+  const speaker=records.sessions.get(thought.session_id ?? '')?.agent ?? thought.agent;
   const report=reportViews.get(thought.id) ?? true;
   useEffect(()=> project && run ? planFor(project).listen() : undefined,[project,run?.package]);
   const select=(value:boolean)=>{reportViews.set(thought.id,value);redraw();};
@@ -150,7 +153,7 @@ function ResultContents({thought}: {thought:Thought}) {
       {run?.result && <div class="seg" aria-label="Result view"><button aria-pressed={report} onClick={()=>select(true)}>Result</button><button aria-pressed={!report} onClick={()=>select(false)}>Changes</button></div>}
       {thought.workdir && <Diffstat w={thought.workdir}/>}</header>
     {report && run?.result && project ? <ResultDetail run={run} project={project} line={line}/> : thought.workdir ? <ChangeReview t={thought}/> :
-      <p class="task-result">{resultOf(thought)?.summary ?? records.sessions.get(thought.session_id ?? '')?.activity.at(-1)}</p>}
+      <p class="task-result" draggable={!!answer} onDragStart={e => answer && dragWords(e,answer,speaker)}>{answer ?? records.sessions.get(thought.session_id ?? '')?.activity.at(-1)}</p>}
   </section>;
 }
 function ChangeReview({ t }: {t:Thought}) {

@@ -126,6 +126,11 @@ pub struct BoardItem {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BoardPin {
+    /// “Hands on the board”. The credited agent supplied the content and the
+    /// person placed this copy. Only fresh agent actions light the tool tray.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub placed_by_person: Option<bool>,
     pub says: String,
     pub agent: Option<String>,
     pub body: PinBody,
@@ -156,6 +161,14 @@ pub enum PinBody {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct EditBoard {
+    /// “Hands on the board”: apply the part's plan and its board places together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub plan: Option<Vec<PlanEdit>>,
+    /// Original order of the plan entries when undo restores a cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub restore_order: Option<Vec<String>>,
     pub project_id: ProjectId,
     pub if_rev: Rev,
     pub put: Vec<BoardItem>,
@@ -206,7 +219,30 @@ pub struct PinAt {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReadBoardFile {
+    pub project_id: ProjectId,
+    pub file: String,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub offset: u64,
+    pub stamp: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BoardFileBytes {
+    pub bytes: Vec<u8>,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub size: u64,
+    pub stamp: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BoardUpload {
+    /// Preserve the filename of an asset copied with a plan element.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub asset_name: Option<String>,
     pub project_id: ProjectId,
     pub id: ProposalId,
     pub extension: String,

@@ -345,6 +345,13 @@ impl Plan {
         Ok(())
     }
     fn prepare(&self, edit: &PlanEdit) -> Result<(Vec<Doc>, String), Error> {
+        self.prepare_before(edit, None)
+    }
+    fn prepare_before(
+        &self,
+        edit: &PlanEdit,
+        before: Option<&str>,
+    ) -> Result<(Vec<Doc>, String), Error> {
         let (key, mut element, after) = match edit {
             PlanEdit::Write { element, after } => {
                 (&element.key, Some(element.clone()), after.as_deref())
@@ -469,7 +476,10 @@ impl Plan {
                     .position(|b| b.element.key == a)
                     .map(|i| i + 1)
                     .ok_or_else(|| invalid(format!("{a} is not a preceding element in {file}.")))?,
-                None => index.unwrap_or(doc.blocks.len()),
+                None => before
+                    .and_then(|k| doc.blocks.iter().position(|b| b.element.key == k))
+                    .or(index)
+                    .unwrap_or(doc.blocks.len()),
             };
             if i > 0 && !doc.blocks[i - 1].raw.ends_with("\n\n") {
                 doc.blocks[i - 1].raw.push('\n');
@@ -687,6 +697,7 @@ impl Plan {
                 return Err(invalid("The board sketch has changed."));
             }
             item.pin = Some(BoardPin {
+                placed_by_person: None,
                 body: PinBody::Picture {
                     file: picture.file.clone(),
                 },

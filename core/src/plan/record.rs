@@ -31,7 +31,7 @@ pub(crate) fn line(who: &str, tool: &str, action: &str, thing: &str, place: &str
 
 fn tool(body: &ElementBody) -> &'static str {
     match body {
-        ElementBody::Purpose => "Vision",
+        ElementBody::Purpose | ElementBody::Vision => "Vision",
         ElementBody::Part => "Part",
         ElementBody::Step { .. } => "Flow",
         ElementBody::State { .. } => "States",

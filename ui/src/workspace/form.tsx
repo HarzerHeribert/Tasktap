@@ -124,8 +124,8 @@ export function setPref(p: PrefPatch) {
 
 // “The picture panel”: the same compact choice as the Composer, with the
 // menu in the top layer so a short pane or a scrolling row cannot clip it.
-export function MenuChip({ name, value, options, choose, mark, label }: {
-  label?:string;
+export function MenuChip({ name, value, options, choose, mark, label, checked, disabled }: {
+  label?:string; checked?:string[]; disabled?:(value:string)=>boolean;
   name: string; value: string; options: { value: string; label: string }[];
   choose: (value: string) => void; mark?: ComponentChildren;
 }) {
@@ -133,7 +133,7 @@ export function MenuChip({ name, value, options, choose, mark, label }: {
   const [expanded, expand] = useState(false);
   const [menuId] = useState(() => 'choices-' + crypto.randomUUID());
   const hide = () => panel.current?.hidePopover();
-  const items = () => Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]') ?? []);
+  const items = () => Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
   const reveal = () => {
     const menu = panel.current!, anchor = button.current!.getBoundingClientRect();
     if (menu.matches(':popover-open')) return hide();
@@ -157,8 +157,8 @@ export function MenuChip({ name, value, options, choose, mark, label }: {
         if(e.key==='Escape'){e.preventDefault();e.stopPropagation();hide();button.current?.focus();}
         if(e.key==='Tab') hide();
       }}>
-      {options.map(o=><button type="button" role="menuitemradio" key={o.value} aria-checked={o.value===value}
-        onClick={()=>{hide();button.current?.focus();choose(o.value);}}>{o.label}</button>)}
+      {options.map(o=><button type="button" role={checked ? "menuitemcheckbox" : "menuitemradio"} disabled={disabled?.(o.value)} key={o.value} aria-checked={checked ? checked.includes(o.value) : o.value===value}
+        onClick={()=>{if (!checked) {hide();button.current?.focus();} choose(o.value);}}>{o.label}</button>)}
     </div>
   </>;
 }

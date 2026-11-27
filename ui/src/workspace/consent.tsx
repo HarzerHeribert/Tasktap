@@ -217,9 +217,8 @@ export function Speech() {
       {by && !here && <Row name={`Key for ${svc}`} hint={`Sent only to ${svc}, with each recording, and never shown again.`}><Key server={by.server} /></Row>}
       <Row name={SPOKEN} hint={!languages.length ? 'Any language is listened for; choosing yours, up to four, helps Tasktap write down the right words.'
         : `What you say is written in whichever of these you speak${languages.length >= 4 ? '; turn one off to choose another' : ', up to four'}.`}>
-        <div class="seg" role="group" aria-label={SPOKEN}>
-          {LANGUAGES.map(([code, name]) => <button type="button" role="checkbox" aria-checked={languages.includes(code)} disabled={!languages.includes(code) && languages.length >= 4} onClick={() => toggle(code)}>{name}</button>)}
-        </div>
+        <MenuChip name={SPOKEN} value="" label={LANGUAGES.filter(([k])=>languages.includes(k)).map(([,v])=>v).join(', ') || 'Any language'} checked={languages}
+          options={LANGUAGES.map(([value,label])=>({value,label}))} choose={toggle} disabled={k=>!languages.includes(k) && languages.length>=4}/>
       </Row>
     </>
   );

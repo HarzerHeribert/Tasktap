@@ -24,7 +24,7 @@ import { I, Key } from '../ui.tsx';
 import { FILES, HERE, asAddress, shownPath } from '../system.ts';
 import * as L from './layout.ts';
 import { type Block, type Inline, parse } from './markdown.ts';
-import { type Item } from './menu.ts';
+import { popup, type Item } from './menu.ts';
 import { agentName, call, client, closeTab, current, fail, focus, focusTerminal, layout, projectOf, records, redraw, sentence, sessionOf, setLayout, ui } from './model.ts';
 import { PlacedPanel, SealedFrame } from './picture.tsx';
 import { placedFile, sealedHTML } from './picture-data.ts';
@@ -303,7 +303,8 @@ function FilePreview({ p, project, select }: { p: Row; project: string; select: 
         <span class="pv-do">
           {v.picture && !v.said && act(v.real ? 'Fit' : 'Real Size', () => ((v.real = !v.real), redraw()))}
           {act('Reload', () => reload(p.id), '⌘R')}
-          {act(how, () => open(p, how === REVEAL))}
+          <span class="pv-external">{act(how, () => open(p, how === REVEAL))}</span>
+          <button class="btn pv-more" aria-label="Preview actions" onClick={e=>void popup(e,[{text:how,do:()=>open(p,how===REVEAL)}],e.currentTarget)}>…</button>
         </span>
       </div>
       {v.said ? (

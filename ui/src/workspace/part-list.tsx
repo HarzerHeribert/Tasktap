@@ -41,7 +41,7 @@ export function PartList({
   open: (key: string) => void;
 }) {
   const [sort, setSort] = useState<{ by: Column; desc: boolean }>({ by: 'Part', desc: false });
-  const { data, error: jobError } = usePackageActivity(page.project_id);
+  const { data, error: jobError, reload } = usePackageActivity(page.project_id);
   const by = (column: Column) =>
     setSort({ by: column, desc: sort.by === column ? !sort.desc : column === 'Changed' });
   const elements = new Map(page.items.map(({ element }) => [element.key, element]));
@@ -119,7 +119,7 @@ export function PartList({
           </button>
         </Failed>
       )}
-      {jobError && <Failed>{jobError}</Failed>}
+      {jobError && <Failed>{jobError} <button class="btn" onClick={reload}>Read again</button></Failed>}
       {serves('plan.stages') && !facts && !error && <Loading label="Reading part stages" />}
       {!!rows.length && (
         <>

@@ -177,7 +177,7 @@ async function visit(browser, url, screen, state) {
       await page.getByRole('alert').filter({hasText:'The finish changed'}).waitFor();
     } else if (screen === 'editor' && state !== 'failing') {
       await page.locator('[data-element="purpose"] .board-card').click();
-      await page.getByRole('button', { name: 'Change', exact: true }).click();
+      await page.getByRole('button', { name: 'Edit Purpose', exact: true }).click();
     }
     if (screen === 'capture' && ['one','many','longest'].includes(state)) {
       const field = page.locator('.sheet .capture textarea');

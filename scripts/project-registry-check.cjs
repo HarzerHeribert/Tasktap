@@ -66,7 +66,7 @@ async function main() {
     await checkAgentTask('Map with agent', 'Map code to parts');
     await button('Use Core').click();
     await page.getByRole('region',{name:'No part yet',exact:true}).waitFor({state:'detached'});
-    await button('‹ Project').click();
+    await button('esc Board').click();
     await page.locator('[data-part="part/core"]').dblclick();
     await button('Show code').click();
     await button('clock.rs').click();
@@ -106,7 +106,7 @@ async function main() {
     const count=Number(await loose.locator('header > span').innerText());
     assert.ok(count > 200);
     assert.equal((await core.rpc('registry.read',{project_id:ownId})).no_part_yet,count);
-    await ownPage.getByRole('button',{name:'‹ Project',exact:true}).click();
+    await ownPage.getByRole('button',{name:'esc Board',exact:true}).click();
     await ownPage.locator('[data-part="part/core"]').dblclick();
     await ownPage.locator('.part-package').first().click();
     await ownPage.getByText('The contract',{exact:true}).first().waitFor();

@@ -161,7 +161,7 @@ export function Packages({
   const [key, select] = useState(initial ?? '');
   const [busy, wait] = useState(false);
   const [error, say] = useState('');
-  const { data, error: readError } = usePackageActivity(page.project_id);
+  const { data, error: readError, reload } = usePackageActivity(page.project_id);
   const current = elements.find((e) => e.key === key) ?? elements[0];
   const job = (key: string) => data?.runs.find((r) => r.package === key);
   const run = current && job(current.key);
@@ -343,7 +343,7 @@ export function Packages({
             ))}
         </div>
       )}
-      {(error || readError) && <Failed>{error || readError}</Failed>}
+      {(error || readError) && <Failed>{error || readError}{readError && <button class="btn" onClick={reload}>Read again</button>}</Failed>}
     </div>
   );
 }

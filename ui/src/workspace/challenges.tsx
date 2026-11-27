@@ -49,13 +49,13 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
   const points = (page.challenges ?? []).filter(p => p.part === part.key);
   const open = points.filter(p => p.resolution.state === 'open').length;
   const args = {project_id:page.project_id,part:part.key};
+  const run = view?.running ? records.thoughts.get(view.running) : undefined;
   useEffect(() => {
     if (!serves('challenge.read')) return;
     let here = true;
     void call('challenge.read', args).then(v => {if(here) show(v);}, e => {if(here) say(e.message);});
     return () => {here=false;};
-  }, [page.project_id, part.key, page.rev, refresh, requested]);
-  const run = view?.running ? records.thoughts.get(view.running) : undefined;
+  }, [page.project_id, part.key, page.rev, page.record_version, run?.status, refresh, requested]);
   const active = run && run.live && run.status !== 'done' && run.status !== 'failed';
   const readAnswer = async (answer:Extract<ChallengeAction,{do:'answer'}>) => {
     const draw = roleAgent('draw');

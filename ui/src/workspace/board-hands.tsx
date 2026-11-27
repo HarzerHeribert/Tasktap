@@ -1,7 +1,7 @@
 // “Hands on the board”. Read the pasteboard in the event itself. WebKit
 // releases its files and strings as soon as the event returns.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { BoardItem, PlanEdit, PlanPage } from '../../../core/proto/protocol.ts';
+import type { BoardAction, BoardItem, PlanEdit, PlanPage } from '../../../core/proto/protocol.ts';
 import { Loading, Refused } from '../signs/index.tsx';
 import { uuid7 } from '../client.ts';
 import {
@@ -20,7 +20,7 @@ import type { XY } from './board-view.ts';
 import { write as planWrite } from './plan-reader.ts';
 
 type Place = { point: XY; part: string | null; pointer?: XY };
-type Save = (put: BoardItem[], remove?: string[], rev?: number, plan?: PlanEdit[]) => Promise<unknown>;
+type Save = (put: BoardItem[], remove?: string[], rev?: number, plan?: PlanEdit[], action?: BoardAction) => Promise<unknown>;
 export function useBoardHands(
   page: PlanPage,
   selected: string[],
@@ -34,9 +34,9 @@ export function useBoardHands(
   const active = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => active.current?.abort(), [page.project_id]);
 
-  async function batch(group: BoardGroup, place: Place, keepOwners = false) {
+  async function batch(group: BoardGroup, place: Place, action: BoardAction, keepOwners = false) {
     const next = placeGroup(group, page, place.point, keepOwners ? undefined : place.part);
-    await save(next.items, [], page.rev, next.elements.map(planWrite));
+    await save(next.items, [], page.rev, next.elements.map(planWrite), action);
     select(next.items.map((i) => i.key));
   }
   async function run(
@@ -88,6 +88,7 @@ export function useBoardHands(
           .slice()
           .reverse()
           .map((e) => ({ kind: 'remove', at: e.key })),
+        'cut',
       );
       select([]);
     });
@@ -97,9 +98,9 @@ export function useBoardHands(
     const from = origin(group);
     const first = group.items.find((i) => i.pin?.body.kind !== 'line');
     const at = place ?? { point: { x: from.x + 32, y: from.y + 32 }, part: first?.part ?? null };
-    void run(at.point, () => batch(group, at, !place));
+    void run(at.point, () => batch(group, at, 'duplicate', !place));
   }
-  function receive(data: DataTransfer, place: Place) {
+  function receive(action: 'paste' | 'drop', data: DataTransfer, place: Place) {
     const { point, part } = place,
       files = [...data.files],
       id = ticket(data);
@@ -116,7 +117,7 @@ export function useBoardHands(
       if (id) {
         const group = await readGroup(id, page.project_id, signal, count);
         signal.throwIfAborted();
-        return batch(group, place);
+        return batch(group, place, action);
       }
       let pins: BoardItem[] = [];
       if (files.length) {
@@ -155,7 +156,7 @@ export function useBoardHands(
         ];
       } else throw Error('The board needs text, an image, an HTML mock or a recording.');
       signal.throwIfAborted();
-      await save(pins, [], page.rev);
+      await save(pins, [], page.rev, [], action);
       select(pins.map((i) => i.key));
     });
   }

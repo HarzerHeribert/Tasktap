@@ -7,7 +7,7 @@
 .part-list table{width:100%;table-layout:fixed;border-collapse:collapse;font:var(--f-text);font-variant-numeric:tabular-nums}
 .part-list th,.part-list td{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left;padding-inline:var(--sp2)}
 .part-list th{height:var(--ctl-l);color:var(--fg2);font:var(--f-section)}
-.part-list td{height:var(--ctl-l);border-block:1px solid var(--line);color:var(--fg2)}
+.part-list td{vertical-align:middle;height:var(--ctl-l);border-block:1px solid var(--line);color:var(--fg2)}
 .part-list button{min-height:var(--ctl-h);max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:inherit}
 .part-list tbody tr{cursor:pointer}
 .part-list tbody tr:is(:hover,:focus-within){background:var(--hover)}
@@ -28,3 +28,6 @@
   .part-list [data-column=Part]{width:auto}
   .part-list [data-column=Open]{width:56px}
 }
+
+.part-list td .part-stage,.part-list td button{vertical-align:middle}
+@media(max-width:460px){.part-list .part-stage>span{display:none}.part-list td[data-column=Stage]{text-overflow:clip}}

@@ -290,14 +290,44 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     exit(parse(args).and_then(execute))
 }
 
+// The shell can receive either the installed command or the absolute sidecar path
+// from the start brief. The authenticated hook still resolves the receipt in its project.
+fn ran_project_command(input: &serde_json::Value, command: &str) -> bool {
+    match input {
+        serde_json::Value::String(s) => {
+            s.match_indices(&format!(" project {command} "))
+                .any(|(i, _)| {
+                    let prefix = s[..i].trim_end_matches(['\\', '\'', '"']);
+                    let executable = prefix
+                        .rsplit(['/', '\\', ' ', '\'', '"'])
+                        .next()
+                        .unwrap_or_default();
+                    matches!(
+                        executable,
+                        "tasktap"
+                            | "tasktap.exe"
+                            | "tasktap-aarch64-apple-darwin"
+                            | "tasktap-x86_64-apple-darwin"
+                            | "tasktap-x86_64-pc-windows-msvc.exe"
+                    )
+                })
+        }
+        serde_json::Value::Object(map) => map
+            .values()
+            .any(|value| ran_project_command(value, command)),
+        serde_json::Value::Array(items) => items
+            .iter()
+            .any(|value| ran_project_command(value, command)),
+        _ => false,
+    }
+}
+
 /// A Codex tool can return plain terminal output or a JSON-wrapped text block.
 pub(super) fn posted_picture(payload: &[u8]) -> Option<proto::ProposalId> {
     let event: serde_json::Value = serde_json::from_slice(payload).ok()?;
     if event["hook_event_name"] != "PostToolUse"
         || !event["agent_id"].is_null()
-        || !event["tool_input"]
-            .to_string()
-            .contains("tasktap project show ")
+        || !ran_project_command(&event["tool_input"], "show")
     {
         return None;
     }
@@ -336,9 +366,7 @@ pub(super) fn posted_pointer(payload: &[u8]) -> Option<proto::ProjectPointer> {
     let event: Value = serde_json::from_slice(payload).ok()?;
     if event["hook_event_name"] != "PostToolUse"
         || !event["agent_id"].is_null()
-        || !event["tool_input"]
-            .to_string()
-            .contains("tasktap project point ")
+        || !ran_project_command(&event["tool_input"], "point")
     {
         return None;
     }
@@ -818,5 +846,15 @@ mod tests {
                 answers: vec!["Me".into(), "An agent".into()],
             }
         );
+    }
+    #[test]
+    fn codex_receipts_recognize_a_quoted_checkout_executable() {
+        let input = serde_json::json!({"cmd": r#""/tmp/Tea card/tasktap-aarch64-apple-darwin" project show draw.svg"#});
+        assert!(super::ran_project_command(&input, "show"));
+        assert!(!super::ran_project_command(&input, "point"));
+        assert!(!super::ran_project_command(
+            &serde_json::json!("another-tasktap project show draw.svg"),
+            "show"
+        ));
     }
 }

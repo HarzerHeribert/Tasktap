@@ -136,6 +136,7 @@ export function useBoardHistory(project: string, select: (keys: string[]) => voi
         page.rev,
         [...edit.added.slice().reverse().map(e => ({kind:'remove' as const, at:e.key})), ...edit.lost.map(write)],
         edit.order,
+        'undo',
       );
       history.pop();
       select(edit.before.map((i) => i.key));

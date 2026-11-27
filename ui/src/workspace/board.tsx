@@ -59,12 +59,13 @@ type Props = {
   openPart: (key: string) => void;
   addPart: (then?: PlanTool) => void;
   usePlanTool: (tool: PlanTool, part: string | null) => void;
+  onSaved: (key:string, rev:number) => void;
   actions: (e: PlanElement) => ComponentChildren;
   details?: () => void;
   status: (key: string) => string | undefined;
   children?: ComponentChildren;
 };
-export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, actions, details, status, children }: Props) {
+export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onSaved, actions, details, status, children }: Props) {
   const project = page.project_id,
     reader = planFor(project);
   const { port, plane, camera, draw, local, world, fit, resized, stopFollowing } = useBoardView(project);
@@ -123,7 +124,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     preview?.drag.mode === 'move' && preview.drag.items.some((x) => x.key === i.key)
       ? { x: i.x + preview.dx, y: i.y + preview.dy }
       : i;
-  const write = async (put: BoardItem[], remove: string[] = [], rev = page.rev, plan: PlanEdit[] = []) => {
+  const write = async (put: BoardItem[], remove: string[] = [], rev = page.rev, plan: PlanEdit[] = [], action?: import('../../../core/proto/protocol.ts').BoardAction) => {
     if (busy.current) throw Error('A board edit is saving.');
     busy.current = true;
     say('');
@@ -133,7 +134,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       const lost = plan.flatMap(e => e.kind === 'remove' ? before.items.filter(i => i.element.key === e.at).map(i => i.element) : []);
       const added = plan.flatMap(e => e.kind === 'write' ? [e.element] : []);
       for (const e of lost) keys.add(e.key);
-      const result = await reader.editBoard(put, remove, rev, plan);
+      const result = await reader.editBoard(put, remove, rev, plan, undefined, action);
       history.remember(before.board?.filter(i => keys.has(i.key)) ?? [], put, remove, lost.reverse(), added, lost.length ? before.items.map(i => i.element.key) : undefined);
       return result;
     } finally {
@@ -375,7 +376,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       if (e.type !== 'paste') return hands.copy(e,p);
       e.preventDefault();
       stopFollowing();
-      hands.receive(e.clipboardData, {point:p, part:null});
+      hands.receive('paste',e.clipboardData, {point:p, part:null});
     };
     const duplicate = (e: Event) => {
       const group = groupOf(page, selected);
@@ -669,7 +670,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         const part = hit(e.clientX,e.clientY,true) ?? null;
         const p = world(local(e.clientX,e.clientY));
         stopFollowing();
-        hands.receive(e.dataTransfer,{point:attachedPlace(part,p),part,pointer:p});
+        hands.receive('drop',e.dataTransfer,{point:attachedPlace(part,p),part,pointer:p});
         port.current?.focus({preventScroll:true});
       }}
     >
@@ -693,7 +694,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
           if (files?.length && place) {
             const data = new DataTransfer();
             for (const f of files) data.items.add(f);
-            hands.receive(data,place);
+            hands.receive('drop',data,place);
           }
           filePlace.current = undefined;
           e.currentTarget.value = '';
@@ -752,7 +753,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
                     )}
                     <div class="board-copy">{e.body.kind !== 'purpose' && reader.changing.has(i.key) && <Arrived key={reader.changing.get(i.key)?.revision} arrival={reader.changing.get(i.key)} />}
                       {e.body.kind === 'purpose' ? (
-                        <VisionLines page={page} card interactive={chosen && tool === 'select'}/>
+                        <VisionLines page={page} onSaved={onSaved} card interactive={chosen && tool === 'select'}/>
                       ) : (
                         <>
                           <strong>{e.name}</strong>
@@ -761,7 +762,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
                           <span>{e.text}</span>
                         </>
                       )}
-                      {status(i.key) && <small>{status(i.key)}</small>}
+                      {status(i.key) && <small class="board-status" data-review={status(i.key)==='Changed outside Tasktap' || undefined}>{status(i.key)}</small>}
                     </div>
                   </>
                 ) : (

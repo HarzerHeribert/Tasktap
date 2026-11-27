@@ -66,7 +66,7 @@ export function useStages(project: string, planRev?: number) {
         setReply((previous) => ({
           project,
           facts: previous?.project === project ? previous.facts : undefined,
-          error: e instanceof Error ? e.message : String(e),
+          error: String(e instanceof Error ? e.message : e).replace(/^Error:\s*/, ''),
         }));
     });
     return () => {

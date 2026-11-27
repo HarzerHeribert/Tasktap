@@ -60,15 +60,18 @@ pub const MIGRATIONS: &[&str] = &[
     SCHEMA_HOME,
     "CREATE TABLE part_changes (project TEXT NOT NULL, part TEXT NOT NULL, changed INTEGER NOT NULL,
      PRIMARY KEY(project, part)) STRICT;",
-    "CREATE TABLE challenge_jobs (thought TEXT PRIMARY KEY, project TEXT NOT NULL, part TEXT NOT NULL, data TEXT NOT NULL) STRICT;
-     CREATE INDEX challenge_part ON challenge_jobs(project, part);",
-    "CREATE TABLE package_usage (thought TEXT NOT NULL REFERENCES package_runs(thought) ON DELETE CASCADE,
+    // Each parallel package used version 11. Reconcile all three tables on upgrade.
+    "",
+    "",
+    "CREATE TABLE IF NOT EXISTS challenge_jobs (thought TEXT PRIMARY KEY, project TEXT NOT NULL, part TEXT NOT NULL, data TEXT NOT NULL) STRICT;
+     CREATE INDEX IF NOT EXISTS challenge_part ON challenge_jobs(project, part);
+     CREATE TABLE IF NOT EXISTS package_usage (thought TEXT NOT NULL REFERENCES package_runs(thought) ON DELETE CASCADE,
      session TEXT NOT NULL, reading TEXT NOT NULL, tokens INTEGER NOT NULL,
-     PRIMARY KEY(thought, session, reading)) STRICT;",
-    "CREATE TABLE record_runs (run TEXT NOT NULL, project TEXT NOT NULL, first_id TEXT PRIMARY KEY,
+     PRIMARY KEY(thought, session, reading)) STRICT;
+     CREATE TABLE IF NOT EXISTS record_runs (run TEXT NOT NULL, project TEXT NOT NULL, first_id TEXT PRIMARY KEY,
      line TEXT NOT NULL, dirty INTEGER NOT NULL, finished INTEGER NOT NULL) STRICT;
-     CREATE UNIQUE INDEX record_open ON record_runs(run) WHERE finished=0;
-     CREATE INDEX record_pending ON record_runs(dirty) WHERE dirty=1;",
+     CREATE UNIQUE INDEX IF NOT EXISTS record_open ON record_runs(run) WHERE finished=0;
+     CREATE INDEX IF NOT EXISTS record_pending ON record_runs(dirty) WHERE dirty=1;",
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.

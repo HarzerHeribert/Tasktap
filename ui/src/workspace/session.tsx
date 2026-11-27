@@ -101,8 +101,8 @@ export function SessionSheet({ id }: { id: string }) {
         <div class="line">
           <Glyph agent={s.agent} />
           <span class="t">{agentName(s.agent)}</span>
-          <span class="x"><span class="sx-s"><Mark s={c.s} label="" />{c.words}</span>{c.activity && c.s === 'working' && <span class="sx-m">{c.activity}</span>}</span>
-          <span class="x">{plural(s.turn, 'turn', 'turns')}</span>
+          <span class="x"><span class="sx-s" title={c.words}><Mark s={c.s} label="" />{c.words}</span>{c.activity && c.s === 'working' && <span class="sx-m">{c.activity}</span>}</span>
+          <span class="x sx-turns">{plural(s.turn, 'turn', 'turns')}</span>
         </div>
         {(s.model || s.effort) && (
           <div class="line">

@@ -244,7 +244,7 @@ function Bar({ project }: { project: string | null }) {
         </span>
       ) : ui.view === 'earlier' ? (
         <span class="crumb">
-          <button type="button" class="back" title={tip('Back to Home', '⌘[')} onClick={() => show('home')}><I n="chev" /><span>Home</span></button>
+          <button type="button" class="back" title={tip('Back to Home', '⌘[')} onClick={() => show('home')}><kbd>esc</kbd><span>Home</span></button>
           <b class="sub">Earlier</b>
         </span>
       ) : <span class="crumb" data-tauri-drag-region>{!side && <b>Home</b>}</span>}

@@ -129,6 +129,7 @@ function runsWords(runs: Runs) {
 /** What runs where in a workspace, in one sentence: "Still running: npm run dev in “zsh”, and Claude Code in “Fix
  *  the login”." */
 function runsWhere(busy: { id: string; runs: Runs }[]) {
+  if (!busy.length) return '';
   const parts = busy.map(({ id, runs }) => `${runs.state === 'unknown' ? 'what Tasktap cannot name' : and(runs.what.map(program))} in ${quote(label(id))}`);
   const last = parts.length > 1 ? `, and ${parts.pop()}` : '';
   return `Still running: ${parts.join(', ')}${last}.`;

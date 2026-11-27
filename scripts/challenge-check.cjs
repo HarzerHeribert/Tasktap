@@ -99,6 +99,16 @@ async function check() {
     const proposed=await until('the drawing agent to propose the timer',async()=>(await read()).proposals[0]);
     assert.equal(proposed.author.agent,roles.draw);
     await rpc('plan.take',{project_id:project,if_rev:(await read()).rev,proposal:proposed.id});
+    const seed = process.argv.indexOf('--seed-part');
+    if(seed >= 0) {
+      fs.cpSync(path.join(folder,'.tasktap'),path.join(process.argv[seed+1],'.tasktap'),{recursive:true});
+      return;
+    }
+    const capture = async name => {
+      if (!process.argv.includes('--shots')) return;
+      const dir=path.join(root,'output/rebuild/join-4');fs.mkdirSync(dir,{recursive:true});
+      await page.screenshot({path:path.join(dir,name+'.png')});
+    };
     const writeStep=async text=>rpc('plan.change',{project_id:project,if_rev:(await read()).rev,
       edit:{kind:'write',element:{key:step,name:'Ring',text,body:{kind:'step',part},pictures:[]}}});
     await writeStep(original);
@@ -127,6 +137,8 @@ async function check() {
     assert.equal((await stage()).tested,false);
     assert.equal((await read()).challenges.length,4);
     const row=kind=>section.locator('.challenge-row').filter({hasText:words[kind]});
+    await section.locator('[data-sign=failed]').waitFor({state:'hidden'});
+    await capture('challenge-open');
     await beat();
     await row('gap').getByRole('button',{name:'Answer',exact:true}).click();
     await section.getByLabel('Answer',{exact:true}).fill('An early stop clears the timer.');
@@ -153,6 +165,12 @@ async function check() {
     await until('all trial files to be discarded',()=>!fs.readdirSync(copies).length);
     await page.locator('.part-stage').getByText('Tested',{exact:true}).waitFor();
     await beat();
+    await capture('challenge-resolved');
+    const history=(await rpc('plan.record',{project_id:project})).lines;
+    for(const point of (await read()).challenges){
+      const entries=history.filter(l=>l.place==='challenge/'+point.id);
+      assert(entries.length>=2 && entries.some(l=>l.who===roles.challenge),'The point and its resolution are in Record');
+    }
     const first=(await view()).reviewed;
     await act({do:'start'});
     assert.equal((await view()).reviewed,first);

@@ -1,9 +1,8 @@
-import { Drawing } from '../drawings/index.tsx';
 import type { DrawingView, PlanElement, PlanPage, PlanPicture } from '../../../core/proto/protocol.ts';
 import { cap } from '../capture.tsx';
 import { drawingInstructions } from './drawing-request.ts';
 import { openPad } from './model.ts';
-import { FacePicture, viewNames } from './picture.tsx';
+import { FacePicture } from './picture.tsx';
 import { scratchPicture } from './picture-data.ts';
 import { readRegistry } from './registry-data.ts';
 import { ownedBy } from './registry.tsx';
@@ -65,7 +64,7 @@ export function PartFace({ part, page, card = false, index = 0 }: { part: PlanEl
   return <div class="part-faces">{(card ? [faces[index % faces.length]!] : faces).map(({picture, view}) =>
     <div key={picture.file} class="part-face" data-view={view}>
       <FacePicture project={page.project_id} picture={picture} rev={page.rev}/>
-      {!card && <div class="face-caption"><Drawing name={view === 'looks' ? 'look' : view}/><strong>{viewNames[view]}</strong><span>{picture.sentence}</span></div>}
+      {!card && <div class="face-caption"><span>{picture.sentence}</span></div>}
     </div>
   )}</div>;
 }

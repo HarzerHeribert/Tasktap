@@ -19,7 +19,7 @@
 }
 
 .challenge-run progress {max-width:6em;accent-color:var(--fg2)}
-.set.agent-role {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,max-content);align-items:center;gap:var(--sp2)}
+.set.agent-role {align-items:center}
 .set.agent-role>.t,.set.agent-role>.c {min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .set.agent-role .surface-chip {max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 

@@ -350,7 +350,7 @@ async function main() {
     await registry.getByText('clock/index.js', { exact: true }).waitFor();
     await registry.scrollIntoViewIfNeeded();
     await shot('registry-unmapped-after');
-    await click('‹ Project');
+    await click('esc Board');
     await part.dblclick();
     for (const kind of ['Flow','States','Look','Decision','Package']) {
       assert.equal(await page.locator('.part-section').count(),0);

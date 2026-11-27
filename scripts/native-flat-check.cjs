@@ -15,7 +15,7 @@ async function main() {
     fixture: true,
     width: 1200,
     height: 760,
-    prefs: { setup_hidden: true, agent: 'fixture' },
+    prefs: { setup_hidden: true, agent: 'fixture', agent_roles: {draw:'fixture',build:'fixture',challenge:'codex',check:'codex'} },
   });
   const ask = (expression) => app.ask('workspace', expression, undefined, 6000);
   const rpc = (name, args) => ask('__ws.call(' + JSON.stringify(name) + ',' + JSON.stringify(args) + ')');
@@ -112,10 +112,10 @@ async function main() {
     await shot('package-editor');
     await button('Cancel');
     await review('look');
-    await until('document.querySelector(".part-heading h1")?.textContent === "Look"');
+    await until('document.querySelector(".part-heading h1")?.getAttribute("aria-label") === "Look"');
     await shot('look');
     await review('registry');
-    await until('document.querySelector(".part-heading h1")?.textContent === "Code registry"');
+    await until('document.querySelector(".part-heading h1")?.getAttribute("aria-label") === "Code registry"');
     await shot('registry');
     await ask("__ws.command('new-terminal')");
     await until('!!document.querySelector(".xterm-helper-textarea")');

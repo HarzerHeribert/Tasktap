@@ -987,6 +987,7 @@ fn board_edits_share_the_plan_revision_and_pins_are_readable_without_a_proposal(
     let words = stdout(cli(&b.root, &["read", "--at", "part/core"]));
     assert!(words.contains("Keep the label") && words.contains("board/pins/"));
     let mut edit = EditBoard {
+        action: None,
         restore_order: None,
         plan: None,
         project_id: b.id,
@@ -1057,6 +1058,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
     ok::<call::BoardEdit>(
         &mut b.device,
         &EditBoard {
+            action: None,
             restore_order: None,
             plan: None,
             project_id: b.id,
@@ -1113,6 +1115,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
     ok::<call::BoardEdit>(
         &mut b.device,
         &EditBoard {
+            action: None,
             restore_order: None,
             plan: None,
             project_id: b.id,
@@ -1429,6 +1432,9 @@ fn record_keeps_proposals_decisions_replacements_and_observed_edits_once() {
     ok::<call::BoardEdit>(
         &mut b.device,
         &EditBoard {
+            action: None,
+            plan: None,
+            restore_order: None,
             project_id: b.id,
             if_rev: page.rev,
             put: vec![],
@@ -1477,6 +1483,7 @@ fn a_board_transfer_with_an_invalid_pin_leaves_its_part_and_files_alone() {
     let directory = b.root.join(".tasktap/project");
     let original = fs::read(directory.join("parts.md")).unwrap();
     let args = EditBoard {
+        action: None,
         restore_order: None,
         project_id: b.id,
         if_rev: before.rev,

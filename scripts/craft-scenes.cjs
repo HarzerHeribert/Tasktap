@@ -263,9 +263,9 @@ function fixture(state, screen) {
     const list = plan.board.find(i => i.key === 'part/list');
     if (list) { list.x = 490; list.y = 360; }
     const link = longest ? 'https://example.org/rehearsal/' + 'performance-order-'.repeat(8) : 'https://example.org/cues';
-    plan.board.push({key:'pin/cue-link', x:0,y:156,part:'part/timer',
+    plan.board.push({key:'pin/cue-link', x:0,y:220,part:'part/timer',
       pin:{says:link,agent:null,body:{kind:'note',words:link}}});
-    if (many) plan.board.push({key:'pin/cue-quote',x:0,y:260,part:'part/timer',
+    if (many) plan.board.push({key:'pin/cue-quote',x:0,y:334,part:'part/timer',
       pin:{says:'Start at the downbeat.',agent:'claude',body:{kind:'note',words:'Start at the downbeat.'}}});
   }
   records.reads = {

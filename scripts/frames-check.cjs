@@ -90,7 +90,7 @@ async function check(browser, url, record) {
     await page.waitForTimeout(120);
     const pane = await board.boundingBox();
     const purpose = await page.locator('[data-board-key="purpose"]').boundingBox();
-    assert(purpose.x>=pane.x && purpose.x+purpose.width<=pane.x+pane.width+1,'opening keeps the purpose readable in its pane');
+    assert(purpose.x>=pane.x && purpose.x+purpose.width<=pane.x+pane.width+1,'opening keeps the purpose readable in its pane: '+JSON.stringify({pane,purpose}));
     await page.getByRole('button',{name:'Fit board',exact:true}).click();
     for (const card of await page.locator('[data-board-key]').all()) {
       const box = await card.boundingBox();

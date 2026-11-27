@@ -711,7 +711,7 @@ async function main() {
     await shot(page, 'picture-agreed');
     const agreed = await panel.getAttribute('data-picture');
     await page.evaluate(() => __ws.command('project-tab'));
-    const backToBoard = page.locator('.path-heading h1 button').first().or(page.getByRole('button',{name:'‹ Project',exact:true}));
+    const backToBoard = page.locator('.path-heading h1 button').first();
     if (await backToBoard.isVisible()) await backToBoard.click();
     await page.locator('[data-part="part/core"]').dblclick();
     const row = page.locator('[data-element="part/core"]');

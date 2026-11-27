@@ -231,7 +231,8 @@ async function record() {
     await page.getByLabel('Name the violet colour').fill('Purpose');
     await button('Draw in green').click();
     await stroke(310,70,110,80);
-    const postDrawing = 'tasktap project show draw-back.svg --at part/project-surface --says "Two boxes on the Project page"';
+    const projectCLI = hosted && agent === 'codex' ? JSON.stringify(binary) : 'tasktap';
+    const postDrawing = projectCLI+' project show draw-back.svg --at part/project-surface --says "Two boxes on the Project page"';
     await page.getByLabel('What the sketch shows').fill('The violet box shows Purpose. Leave the green box unnamed. Write draw-back.svg in one file operation, then run this command in the terminal: ' + postDrawing);
     await shot('scratch');
     await button('Ask for a draw-back').click();
@@ -263,6 +264,21 @@ async function record() {
         await pause(400);
       }
       assert.ok(await picture.isVisible(), 'The local agent posted its draw-back');
+    } else if (hosted && agent === 'codex') {
+      const deadline = Date.now()+agentTimeout;
+      let again = false;
+      while (Date.now()<deadline && !(await picture.isVisible())) {
+        const done=await page.evaluate(()=>[...__ws.records.thoughts.values()].some(t=>t.text.startsWith('Draw back') && t.phase==='done'));
+        if(done && !again && fs.existsSync(path.join(folder,'draw-back.svg'))) {
+          again=true;
+          await page.locator('.srow .row.s').first().click();
+          const line=page.locator('.xterm-helper-textarea:visible').first();
+          await line.pressSequentially('The drawing exists. Publish it now from this folder using the following executable and arguments. Read its output and report the proposal ID. '+postDrawing,{delay:4});
+          await line.press('Enter');
+        }
+        await pause(500);
+      }
+      await picture.waitFor({timeout:1000});
     } else await picture.waitFor({timeout:agentTimeout});
     await panel.waitFor({ timeout: agentTimeout });
     const points = panel.locator('[data-point]');
@@ -294,11 +310,12 @@ async function record() {
     await panel.getByRole('button', {name: /^Agree in /}).click();
     await panel.getByText('Agreed', { exact: true }).waitFor();
     await shot('agreed');
+    assert.ok(!fs.existsSync(path.join(folder,'project-key.svg')), 'The drawing run left the package deliverable to its worker');
     await page.locator('[role=tab][data-id=project]').click();
     await page.locator('[data-part="part/project-surface"]').dblclick();
     await button('Package').click();
     await page.getByLabel('Name', {exact:true}).fill('Project key');
-    await page.getByLabel('Outcome', {exact:true}).fill('Use pwd to locate your assigned worktree. Write a complete project-key.svg there in one file operation, with a closing </svg>, a violet Purpose box and a green Parts box as agreed. Include the accessible description from the current plan. Return the file name under Built.');
+    await page.getByLabel('Outcome', {exact:true}).fill('Use pwd to locate your assigned worktree. Write only the relative path ./project-key.svg in that working directory. Do not write to the original project folder. Write a complete project-key.svg there in one file operation, with a closing </svg>, a violet Purpose box and a green Parts box as agreed. Include the accessible description from the current plan. Return the file name under Built.');
     await page.getByLabel('Left out').fill('Changes to the Workspace window.');
     await page.getByLabel('Already settled').fill('The green box shows the parts.');
     await page.getByLabel('Reuse').fill('The agreed Project surface drawing.');

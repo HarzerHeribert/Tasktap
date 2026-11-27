@@ -328,17 +328,55 @@ impl Plan {
         }
         lines.join("\n")
     }
-    fn update_review<T>(
+    fn update_review(
         &self,
         part: &str,
-        change: impl FnOnce(&mut Reading) -> Result<T, Error>,
-    ) -> Result<T, Error> {
+        who: &str,
+        change: impl FnOnce(&mut Reading) -> Result<(), Error>,
+    ) -> Result<(), Error> {
         let mut next = self.challenges.clone();
-        let result = change(next.parts.entry(part.into()).or_default())?;
+        let reading = next.parts.entry(part.into()).or_default();
+        change(reading)?;
+        let before = self.challenges.parts.get(part);
+        let mut rows = Vec::new();
+        for point in &reading.points {
+            let old = before.and_then(|r| r.points.iter().find(|p| p.id == point.id));
+            if old == Some(point) {
+                continue;
+            }
+            let (action, detail) = match &point.resolution {
+                ChallengeState::Open => ("raised", None),
+                ChallengeState::Answered { words } => ("answered", Some(words)),
+                ChallengeState::Aside { reason } => ("set aside", Some(reason)),
+                ChallengeState::Tried { finding, .. } => ("tried", Some(finding)),
+            };
+            let thing =
+                detail.map_or_else(|| point.words.clone(), |d| format!("{} — {d}", point.words));
+            let mut row = record::line(
+                who,
+                "Challenge",
+                action,
+                &thing,
+                &format!("challenge/{}", point.id.uuid()),
+            );
+            row.decision = matches!(
+                point.resolution,
+                ChallengeState::Answered { .. } | ChallengeState::Aside { .. }
+            );
+            rows.push(row);
+        }
+        if before.and_then(|r| r.reviewed) != reading.reviewed {
+            rows.push(record::line(
+                who,
+                "Challenge",
+                "finished reading",
+                &self.element(part)?.name,
+                part,
+            ));
+        }
         let mut writes = Vec::new();
         self.challenges.replacement(self, &next, &mut writes)?;
-        files::commit(&writes)?;
-        Ok(result)
+        self.record_changes(writes, rows)
     }
 }
 fn still_running(tx: &store::Tx, id: ThoughtId) -> store::Result<bool> {
@@ -412,7 +450,7 @@ pub(crate) fn act(cx: &mut Cx, args: ActOnChallenge) -> Option<Control> {
                 move || {
                     locked(&root, |plan| {
                         plan.element(&part)?;
-                        plan.update_review(&part, |reading| match action {
+                        plan.update_review(&part, "you", |reading| match action {
                             ChallengeAction::Answer {
                                 point,
                                 words: answer,
@@ -678,7 +716,7 @@ pub(crate) fn report(cx: &mut Cx, report: ChallengeReport) -> Result<Empty, Erro
         if plan.challenges.drawers.get(&job.part) == Some(&job.agent) {
             return Err(invalid("The challenger drew this part."));
         }
-        plan.update_review(&job.part, |reading| {
+        plan.update_review(&job.part, &job.agent, |reading| {
             if reading.reviewed.is_some_and(|id| id > job.id) && job.trial.is_none() {
                 return Err(conflict());
             }

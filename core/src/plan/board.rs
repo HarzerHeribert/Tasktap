@@ -458,22 +458,20 @@ impl Plan {
             }],
             vec![],
             &actor,
+            None,
         )?;
         Ok(key)
     }
-    pub(super) fn edit_board(&self, put: Vec<BoardItem>, remove: Vec<String>) -> Result<(), Error> {
-        self.edit_board_by(put, remove, "you")
-    }
-
     pub(super) fn edit_board_plan(
         &self,
+        action: Option<BoardAction>,
         put: Vec<BoardItem>,
         remove: Vec<String>,
         edits: Vec<PlanEdit>,
         order: &[String],
     ) -> Result<(), Error> {
         if edits.is_empty() {
-            return self.edit_board_by(put, remove, "you");
+            return self.edit_board_by(put, remove, "you", action);
         }
         // Prepare every plan file and board position against the same revision.
         // A refusal on the last pin must leave the first part in place.
@@ -568,7 +566,7 @@ impl Plan {
         rows.extend(plan_rows);
         self.board.replacements(&self.root, &next, &mut writes)?;
         self.promote_drafts(&mut writes, &[], false)?;
-        self.record_changes(writes, rows)
+        self.record_board(writes, rows, action)
     }
 
     fn edit_board_by(
@@ -576,14 +574,47 @@ impl Plan {
         put: Vec<BoardItem>,
         remove: Vec<String>,
         who: &str,
+        action: Option<BoardAction>,
     ) -> Result<(), Error> {
         let (next, rows) = self.board_with(put, remove, who)?;
         let mut writes = Vec::new();
         self.board.replacements(&self.root, &next, &mut writes)?;
+        self.record_board(writes, rows, action)
+    }
+
+    fn record_board(
+        &self,
+        writes: Vec<files::Replacement>,
+        mut rows: Vec<ProjectRecord>,
+        action: Option<BoardAction>,
+    ) -> Result<(), Error> {
+        if let Some(action) = action {
+            let count = rows.iter().map(|r| &r.place).collect::<BTreeSet<_>>().len();
+            if let Some(first) = rows.first_mut() {
+                first.action = match action {
+                    BoardAction::Paste => "pasted",
+                    BoardAction::Drop => "dropped",
+                    BoardAction::Cut => "cut",
+                    BoardAction::Duplicate => "duplicated",
+                    BoardAction::Undo => "restored the board after editing",
+                }
+                .into();
+                if count > 1 {
+                    first.thing = format!("{} and {} more", first.thing, count - 1);
+                }
+                first.decision = false;
+                rows.truncate(1);
+            }
+        }
         self.record_changes(writes, rows)
     }
 
-    fn board_with(&self, put: Vec<BoardItem>, remove: Vec<String>, who: &str) -> Result<(Board, Vec<ProjectRecord>), Error> {
+    fn board_with(
+        &self,
+        put: Vec<BoardItem>,
+        remove: Vec<String>,
+        who: &str,
+    ) -> Result<(Board, Vec<ProjectRecord>), Error> {
         let mut rows = vec![];
         let describe = |i: &BoardItem, verb| {
             let (tool, thing) = if let Some(pin) = &i.pin {
@@ -603,13 +634,20 @@ impl Plan {
                         .map_or(i.key.as_str(), |e| e.name.as_str()),
                 )
             };
-            record::line(
+            let mut row = record::line(
                 who,
                 tool,
                 verb,
                 if thing.is_empty() { tool } else { thing },
                 &i.key,
-            )
+            );
+            if let Some(pin) = &i.pin
+                && pin.placed_by_person == Some(true)
+                && let Some(speaker) = &pin.agent
+            {
+                row.thing = format!("{} (from {speaker})", row.thing);
+            }
+            row
         };
         let mut next = self.board.clone();
         for key in remove {

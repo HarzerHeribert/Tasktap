@@ -1,6 +1,7 @@
 // Who runs the thought in the Composer's field: one control in its foot, and the list it opens (capture.tsx draws
 // both). The owner, of the row of rings with "+3" and its system menu, 2026-11-19: "make this a dropdown maybe but
 // styled correctly" (design/ui-directions/NOTES.md §13).
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { AgentHealth } from '../../core/proto/protocol.ts';
 import { localChoice } from './model-options.ts';
 import { cap } from './capture.tsx';
@@ -98,9 +99,26 @@ export function arrows(e: KeyboardEvent) {
 export function AgentList({ signIn, weights }: { signIn?: () => void; weights?: boolean }) {
   const agents = [...records.agents.values()], name = (a: AgentHealth) => agentName(a.id);
   const all = listed(agents, name), shown = listed(agents, name, cap.findAgent), on = chosen().a?.id, said = says(), words = cap.findAgent.trim();
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const menu = panel.current;
+    const key = menu?.closest('.cap')?.querySelector('.cap-agent');
+    if (!menu || !key) return;
+    menu.showPopover();
+    const position = () => {
+      const at = key.getBoundingClientRect();
+      menu.style.left = Math.max(4, Math.min(at.left, innerWidth-menu.offsetWidth-4))+'px';
+      menu.style.top = (at.bottom+menu.offsetHeight+4 < innerHeight ? at.bottom+4 : Math.max(4,at.top-menu.offsetHeight-4))+'px';
+    };
+    position();
+    const bounds = new ResizeObserver(position);
+    bounds.observe(menu); bounds.observe(key);
+    addEventListener('resize',position);
+    return () => { bounds.disconnect();removeEventListener('resize',position); };
+  }, []);
   const out = all.filter((a) => said.get(a.id)?.s === 'off');
   return (
-    <div key="agents" class="cap-row cap-list agent-list" data-keys onKeyDown={arrows}
+    <div key="agents" ref={panel} popover="auto" onToggle={e=>{if(e.newState==='closed' && cap.agents) open(false);}} class="cap-row cap-list agent-list" data-keys onKeyDown={arrows}
       // A row pressed keeps the keyboard where it is: a WebKit button takes none, and the list would close under it.
       onMouseDown={(e) => !(e.target as HTMLElement).closest('input') && e.preventDefault()}
       onFocusOut={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && cap.agents && ((cap.agents = false), redraw())}>

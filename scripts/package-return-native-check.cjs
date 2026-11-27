@@ -25,6 +25,7 @@ async function check() {
     git('add', '.tasktap');
     git('commit', '-qm', 'A ready package');
     await app.prepare();
+    await core.rpc('put',{c:'prefs',id:'agent_roles',patch:{draw:'fixture',build:'fixture',challenge:'codex',check:'codex'}});
     const project = await ask("[...__ws.records.projects.values()].find(p=>p.kind==='folder').id");
     const thought = await core.rpc('package.build', {
       project_id: project, package: 'package/key', agent: 'fixture', attempt: await ask('__ws.uuid7()'),
@@ -80,6 +81,13 @@ async function check() {
     await wait(`document.querySelector('[aria-label="Edit Done when"]')?.textContent === 'The kept key opens from the project.'`);
     const read = await core.rpc('plan.read', {project_id:project});
     assert.equal(read.items.find(i => i.element.key === 'vision/done-when').agreement, 'agreed');
+    await ask("([...document.querySelectorAll('.project-page button')].find(b=>b.textContent.trim()==='Record').click(),true)");
+    await wait("!!document.querySelector('.record-row')");
+    await wait("document.querySelector('.project-record')?.textContent.includes('Vision') === true");
+    await ask("([...document.querySelectorAll('.project-record button')].find(b=>b.textContent==='Decisions').click(),true)");
+    const decisions=await core.rpc('plan.record',{project_id:project,decisions:true});
+    assert(decisions.lines.every(l=>l.decision));
+    console.log('The native Record view opened its day and Decisions filter.');
     console.log('The board saved its vision line. Build showed the worker and 180k tokens, opened its result and kept its SVG.');
   } finally {
     await app.quit();

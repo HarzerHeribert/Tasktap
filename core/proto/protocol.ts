@@ -327,6 +327,8 @@ register?: Register | null, } | { token: Secret, };
  */
 export type BehaviourSettings = { unclear: TaskLevel, send_off: SendOff, departure: Departure, sentences: Array<BriefSentence>, };
 
+export type BoardAction = "paste" | "drop" | "cut" | "duplicate" | "undo";
+
 export type BoardFileBytes = { bytes: Array<number>, size: number, stamp: string, };
 
 export type BoardItem = { key: string, x: number, y: number, part: string | null, pin: BoardPin | null, };
@@ -783,7 +785,7 @@ svg: string, };
 
 export type DrawingView = "flow" | "states" | "looks";
 
-export type EditBoard = {
+export type EditBoard = { action?: BoardAction,
 /**
  * “Hands on the board”: apply the part's plan and its board places together.
  */

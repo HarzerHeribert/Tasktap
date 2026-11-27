@@ -14,8 +14,8 @@ const fields = [
 
 type LineEdit = { element: PlanElement; proposal?: string; text: string; rev: number };
 
-export function VisionLines({page, proposals = [], interactive = true, card = false, onEditing}: {
-  page: PlanPage; proposals?: PlanProposal[]; interactive?: boolean; card?: boolean; onEditing?: (active:boolean) => void;
+export function VisionLines({page, proposals = [], interactive = true, card = false, onEditing, onSaved}: {
+  page: PlanPage; proposals?: PlanProposal[]; interactive?: boolean; card?: boolean; onEditing?: (active:boolean) => void; onSaved?: (key:string,rev:number) => void;
 }) {
   const [edit, setEdit] = useState<LineEdit>();
   const [busy, setBusy] = useState(false);
@@ -34,7 +34,10 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
     try {
       if (leave && proposal) await changePlan('plan.leave', {...args, proposal});
       else if (proposal) await changePlan('plan.amend', {...args, proposal, name:element.name, text});
-      else await changePlan('plan.change', {...args, edit:write({...element,text})});
+      else {
+        const result = await changePlan('plan.change', {...args, edit:write({...element,text})});
+        onSaved?.(element.key, result.rev);
+      }
       close();
     } catch (e) {
       say(e instanceof Error ? e.message : String(e));
@@ -70,7 +73,7 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
         }}>
           <textarea rows={1} ref={field} aria-label={label} value={edit.text} disabled={busy}
             onInput={e => setEdit({...edit, text:e.currentTarget.value})}/>
-          {edit.rev !== page.rev ? <Refused>The plan changed. Cancel to read the current line.</Refused> : error && <Refused>{error}</Refused>}
+          {edit.rev !== page.rev ? <Refused>The plan changed. <button class="btn" onClick={() => setEdit({...edit, rev:page.rev, element:element ?? edit.element})}>Use this revision</button></Refused> : error && <Refused>{error}</Refused>}
           <div class="plan-actions">
             <button class="btn" type="button" disabled={busy || !edit.text.trim() || edit.rev !== page.rev} onClick={() => void save()}>Save</button>
             <button class="btn" type="button" disabled={busy} onClick={close}>Cancel</button>

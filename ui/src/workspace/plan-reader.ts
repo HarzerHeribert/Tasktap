@@ -97,8 +97,8 @@ export class PlanReader {
       }
     };
   }
-  async editBoard(put: BoardItem[], remove: string[], rev: number, plan: PlanEdit[] = [], restore_order?: string[]) {
-    const result = await this.ownWrite('plan.board_edit',{project_id:this.project,if_rev:rev,put,remove,...(plan.length ? {plan,restore_order} : {})});
+  async editBoard(put: BoardItem[], remove: string[], rev: number, plan: PlanEdit[] = [], restore_order?: string[], action?: import('../../../core/proto/protocol.ts').BoardAction) {
+    const result = await this.ownWrite('plan.board_edit',{project_id:this.project,if_rev:rev,put,remove,action,...(plan.length ? {plan,restore_order} : {})});
     // The reply can precede the watched page. A second keystroke or pen stroke
     // may build on our own acknowledged write, while foreign revisions win.
     if(this.page?.rev===rev) {

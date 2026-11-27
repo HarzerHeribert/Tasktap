@@ -73,8 +73,8 @@ i{font-style:normal}
    Metal: the key and the caps that show a key. Two sizes of key: 24 px, and 34 px on Home's surface. Its face is flat;
    under the pointer it brightens; pressed, it travels a pixel and its shadow goes; with nothing to do it is quiet;
    while its work is on its way it shows that it works: the state mark, turning. */
-.key,kbd.keycap{background:var(--lit) 0 100%/100% 1px no-repeat,var(--key);color:var(--ink);box-shadow:var(--key-edge)}
-kbd.keycap{display:inline-grid;grid-auto-flow:column;place-items:center;min-width:var(--key-h);height:var(--key-h);padding:0 var(--sp1);border-radius:var(--r1)}
+.key{background:var(--lit) 0 100%/100% 1px no-repeat,var(--key);color:var(--ink);box-shadow:var(--key-edge)}
+kbd.keycap{background:var(--raised);color:var(--fg2);box-shadow:none;display:inline-grid;grid-auto-flow:column;place-items:center;min-width:var(--key-h);height:var(--key-h);padding:0 var(--sp1);border-radius:var(--r1)}
 kbd .i{width:12px;height:12px}
 .key{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp1);flex:none;height:var(--ctl-h);padding:0 var(--sp3) 0 var(--sp2);border-radius:var(--r1);font:var(--f-title);white-space:nowrap}
 .key .i{width:14px;height:14px;stroke-width:var(--i-w-key)}
@@ -82,7 +82,7 @@ kbd .i{width:12px;height:12px}
 .key .key-ret{display:inline-flex;align-items:center;gap:var(--sp1)}
 .key kbd{color:rgb(13 13 14/.7)}
 .key:hover{filter:brightness(1.07)}
-.key:active,:is(.ans,.act):active>kbd.keycap{transform:translateY(1px);box-shadow:var(--key-down);filter:brightness(.93)}
+.key:active{transform:translateY(1px);box-shadow:var(--key-down);filter:brightness(.93)}
 .key:disabled{opacity:1;background:var(--fill);color:var(--fg3);box-shadow:none}
 .key[aria-busy]{pointer-events:none}
 .lg:is(.key,.btn){height:var(--ctl-l);gap:var(--sp2);padding:0 var(--sp4) 0 var(--sp3);border-radius:var(--r-in);font:var(--f-title)}
@@ -313,3 +313,12 @@ kbd .i{width:12px;height:12px}
 @keyframes tool-stroke{from{opacity:0;transform:scale(.65)}to{opacity:1;transform:none}}
 
 :root:is([data-effects=still],[data-effects=off]) *, :root:is([data-effects=still],[data-effects=off]) ::before, :root:is([data-effects=still],[data-effects=off]) ::after{animation:none!important;transition:none!important}
+
+kbd:not(.key kbd){background:var(--raised);border-radius:var(--r1);padding-inline:var(--sp1);color:var(--fg2)}
+
+
+
+.agent-list:popover-open{position:fixed;inset:auto;z-index:var(--layer-menu);width:min(300px,calc(100vw - 16px));max-height:55vh;min-width:0;overflow:auto;margin:0;padding:var(--sp2);border:1px solid var(--line2);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);color:var(--fg)}
+.agent-list:popover-open button{margin:0;max-width:100%;width:100%}
+.agent-list:popover-open [aria-selected=true]{background:transparent;color:var(--fg)}
+.agent-list:popover-open [role=option]:focus-visible{outline:1px solid var(--line2)}

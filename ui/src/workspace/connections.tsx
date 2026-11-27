@@ -371,7 +371,7 @@ export function Connections({
         <Shape r={r} kind={relation} />
         <path d={r.d} class="wire-hit" />
         {words.length > 0 && (
-          <g data-caption={i.key}>
+          <g data-caption={i.key} visibility={chosen && selected.length === 1 && !finding ? 'hidden' : undefined}>
             <rect fill="var(--bg)" />
             <g>
               {words.map((s, n) => (
@@ -425,24 +425,27 @@ export function Ends({ item, r, edit }: { item: BoardItem; r?: Route; edit: Edit
 }
 // In viewport pixels the keys keep their type size as the paper moves. A nearest
 // free rectangle either touches the preferred point, an obstacle or the viewport.
-function placeKeys(keys: HTMLElement, route: Route, paths: Map<string, Route>) {
+function placeKeys(keys: HTMLElement, selected: string, route: Route, paths: Map<string, Route>) {
   const board = keys.parentElement!,
     view = board.getBoundingClientRect();
   const plane = board.querySelector<HTMLElement>('.board-plane')!;
   const origin = plane.getBoundingClientRect(),
     zoom = Number(plane.dataset.zoom);
-  const mid = along(route.points, 0.5),
+  const wire = board.querySelector<SVGPathElement>('[data-edge="' + CSS.escape(selected) + '"] path.wire');
+  const matrix = wire?.getScreenCTM();
+  const mid = wire && matrix ? wire.getPointAtLength(wire.getTotalLength()/2).matrixTransform(matrix) : null;
+  const centre = along(route.points, 0.5),
     w = keys.offsetWidth,
     h = keys.offsetHeight,
     gap = 4;
-  const target = { x: origin.x - view.x + mid.x * zoom - w / 2, y: origin.y - view.y + mid.y * zoom - h / 2 };
+  const target = { x: (mid?.x ?? origin.x + centre.x * zoom) - view.x - w/2, y: (mid?.y ?? origin.y + centre.y * zoom) - view.y - h/2 };
   const clamp = (n: number, max: number) => Math.max(0, Math.min(n, max));
   const maxX = view.width - w,
     maxY = view.height - h;
   const xs = new Set([clamp(target.x, maxX)]),
     ys = new Set([clamp(target.y, maxY)]);
   const obstacles = [
-    ...board.querySelectorAll('[data-board-key], [data-caption], .board-fit'),
+    ...board.querySelectorAll('[data-board-key], [data-caption]:not([visibility=hidden]), .board-fit'),
   ].map((el) => {
     const r = el.getBoundingClientRect();
     const box = {
@@ -496,18 +499,19 @@ function placeKeys(keys: HTMLElement, route: Route, paths: Map<string, Route>) {
       nearest = distance;
     }
   }
-  if (clear) {
+  if (clear && nearest < 80) {
     keys.style.left = clear.x + 'px';
     keys.style.top = clear.y + 'px';
     return;
   }
   // A full viewport may leave only a gap across a wire, or part of a card.
-  let bestOverlap = Infinity,
-    bestDistance = Infinity;
-  let best = target;
+  let bestOverlap = clear ? 0 : Infinity,
+    bestDistance = nearest;
+  let best = clear ?? target;
   for (const x of xs)
     for (const y of ys) {
-      const distance = Math.hypot(x - target.x, y - target.y);
+      const dx = Math.abs(x-target.x), dy = Math.abs(y-target.y);
+      const distance = Math.hypot(Math.max(0, dx-w/2), Math.max(0, dy-h/2)) + Math.hypot(dx,dy)*.001;
       if (bestOverlap === 0 && distance >= bestDistance) continue;
       const overlap = obstacles.reduce(
         (sum, b) =>
@@ -538,7 +542,7 @@ export function ConnectionKeys({
   useLayoutEffect(() => {
     const keys = ref.current!,
       board = keys.parentElement!;
-    const update = () => placeKeys(keys, paths.get(item.key)!, paths);
+    const update = () => placeKeys(keys, item.key, paths.get(item.key)!, paths);
     update();
     const resize = new ResizeObserver(update);
     resize.observe(board);
@@ -589,9 +593,7 @@ export function ConnectionKeys({
         >
           ⇄
         </button>
-        <button type="button" class="btn" onClick={() => edit.erase(item.key)}>
-          Delete
-        </button>
+
       </div>
       <div class="connection-description">
         <input
@@ -612,6 +614,9 @@ export function ConnectionKeys({
             if (e.key === 'Enter') e.currentTarget.blur();
           }}
         />
+        <button type="button" class="btn" onClick={() => edit.erase(item.key)}>
+          Delete
+        </button>
         {pin.agent && (
           <span class="connection-author">
             <Glyph agent={pin.agent} size={14} />

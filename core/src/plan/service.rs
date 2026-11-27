@@ -714,6 +714,7 @@ pub(crate) fn edit_board(cx: &mut Cx, args: EditBoard) -> Option<Control> {
         Some(args.if_rev),
         move |p| {
             p.edit_board_plan(
+                args.action,
                 args.put,
                 args.remove,
                 args.plan.unwrap_or_default(),

@@ -197,11 +197,22 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   }
   await ask("hand.over(hand.files('Leaf.svg'),'part/tea-picker')");
   await check("hand.q('[data-attach-target]')?.dataset.boardKey === 'part/tea-picker'");
+  await record('drag over part');
   await ask("hand.drop(hand.files('Leaf.svg','Tin.svg'),'part/tea-picker')");
   await check(pins(2));
   await check('document.querySelectorAll(\'.picture[data-owned-by="part/tea-picker"]\').length===2');
+  if (process.argv.includes('--shots')) {
+    await ask("hand.pointer('pointermove', hand.board(),{clientX:220,clientY:670})");
+    await ask("hand.clip('paste',hand.words('https://example.org/tea'))");
+    await check("!!hand.q('.board-note-words a')");
+    await ask("hand.q('.board-fit').click()");
+    await record('board paste and drop');
+    await ask("hand.key('z')");
+    await check("!hand.q('.board-note-words a')");
+  }
   await ask("hand.drop(hand.files('Unusable.zip'))");
   await check("hand.q('[data-sign=refused]')?.textContent.includes('Unusable.zip')");
+  await record('refused file');
   await ask(`(() => {
     const data = new DataTransfer(), size=96*1024*3, slice=Blob.prototype.slice;
     Blob.prototype.slice=function(start,...args) {
@@ -518,6 +529,11 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     await ask("hand.clip('copy',new DataTransfer(),hand.q(" + JSON.stringify(target) + '))');
   }
   assert.equal((await read(first)).board.length, count);
+  const allHistory=await Promise.all([first,second].map(project_id=>rpc('plan.record',{project_id})));
+  const history=allHistory.flatMap(p=>p.lines);
+  for (const verb of ['pasted','dropped','cut','duplicated','restored the board after editing'])
+    assert(history.some(line=>line.action===verb),'Record includes '+verb);
+  assert(history.some(line=>line.thing.includes('(from fixture)')),'The note records the fixture speaker');
   return { first, second };
 }
 
@@ -589,6 +605,11 @@ async function main() {
     let frame,
       done = false;
     const record = async (label) => {
+      if (page && process.argv.includes('--shots') && ['drag over part','refused file','board paste and drop'].includes(label)) {
+        const dir=path.join(root,'output/rebuild/join-4');
+        fs.mkdirSync(dir,{recursive:true});
+        await page.screenshot({path:path.join(dir,label.replaceAll(' ','-')+'.png')});
+      }
       if (!process.argv.includes('--record')) return;
       if (!frame)
         frame = (async () => {

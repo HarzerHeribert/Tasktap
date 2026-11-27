@@ -25,7 +25,7 @@ export function TerminalFind({ id }: { id: string }) {
     const found = back ? engine?.search.findPrevious(query, { decorations }) : engine?.search.findNext(query, { incremental, decorations });
     if (!found) report('No matches');
   }
-  function close() { ui.find = ''; redraw(); focusTerminal(id); }
+  function close() { ui.find = ''; redraw(); engine?.term.focus(); focusTerminal(id); }
   return <div class="terminal-find" role="search" aria-label={'Find in ' + label(id)} onKeyDown={e => {
     if (e.isComposing) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }

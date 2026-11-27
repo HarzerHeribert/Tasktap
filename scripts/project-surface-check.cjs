@@ -211,12 +211,12 @@ async function main() {
     await page.getByRole('heading', {name:'Flow', exact:true}).waitFor();
     await page.keyboard.press('Escape');
     await page.locator('[data-element="purpose"] .board-card').click();
-    await button('Change').click();
-    await page.getByLabel('Sentence', { exact: true }).fill('A plan edited in the Project tab.');
+    await button('Edit Purpose').click();
+    await page.getByRole('textbox',{name:'Purpose',exact:true}).fill('A plan edited in the Project tab.');
     fs.writeFileSync(purposeFile, originalPurpose.replace(purpose, 'A newer sentence from another editor.'));
     await button('Use this revision').waitFor();
-    assert.equal(await button('Save').count(), 0);
-    assert.equal(await page.getByLabel('Sentence', { exact: true }).inputValue(), 'A plan edited in the Project tab.');
+    assert.ok(!(await button('Save').isVisible()) || await button('Save').isDisabled());
+    assert.equal(await page.getByRole('textbox',{name:'Purpose',exact:true}).inputValue(), 'A plan edited in the Project tab.');
     await button('Use this revision').click();
     await button('Save').click();
     await page.locator('.purpose').getByText('A plan edited in the Project tab.', { exact: true }).waitFor();
@@ -374,7 +374,7 @@ async function nativeWindows() {
     await press("document.querySelector('.plan-editor')", 'Save');
     assert.ok(await app.until(label, `(${proposed})?.querySelector('.proposal-sentence')?.textContent`, 'Delivery ships the reviewed result.'));
     await press(proposed, 'Take');
-    await app.ask(label, `[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '‹ Project')?.click()`);
+    await app.ask(label, `[...document.querySelectorAll('button')].find(b => b.matches('.path-up'))?.click()`);
     assert.ok(await app.until(label, `!!document.querySelector('[data-part="part/delivery"]')`, 'true'));
     assert.match(fs.readFileSync(path.join(folder, 'parts.md'), 'utf8'), /Delivery ships the reviewed result/);
     app.send('eval ' + label + ' __ws.call("host.window",{do:"close"})');

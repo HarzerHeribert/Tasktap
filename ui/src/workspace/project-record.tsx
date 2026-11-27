@@ -59,6 +59,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
         {['All', 'Decisions'].map((label, i) => <button key={label} type="button" aria-pressed={decisions === !!i}
           onClick={() => { if (decisions !== !!i) { setPage(undefined); filter(!!i); } }}>{label}</button>)}
       </nav>}
+      <button class="path-up" onClick={back}><kbd>esc</kbd>Board</button>
     </header>
     {historical ? <div class="record-entry">
       <h2>{speaker(historical.who)} {actionText(historical)}</h2>

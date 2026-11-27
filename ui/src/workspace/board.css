@@ -16,6 +16,7 @@
   height: 100%;
   overflow: hidden;
   isolation: isolate;
+  container-type: inline-size;
   touch-action: none;
   overscroll-behavior: contain;
   outline: none;
@@ -52,7 +53,6 @@
   font: var(--f-small);
   color: var(--fg3);
 }
-.board-fit,
 .board-actions,
 .board-ink-tools,
 .board-task-chip {
@@ -303,3 +303,7 @@
 .popup-layer[data-dragging-answer] { opacity: 0; pointer-events: none; }
 .board-transfer .got { min-width: 0; flex: 1; }
 .board-transfer .v, .board-transfer button { white-space: nowrap; }
+
+@container(max-width:460px){.board-thing.purpose{width:min(398px,calc(100cqw - 24px))}}
+
+@container(max-width:460px){.card-lines .vision-line{grid-template-columns:72px minmax(0,1fr)}.card-lines .vision-label{white-space:nowrap}}

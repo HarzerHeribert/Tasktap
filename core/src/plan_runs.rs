@@ -118,7 +118,10 @@ pub fn brief(core: &mut Core, project: ProjectId, task: &str) -> Result<String, 
     }
     sections.extend([
         LEVELS.into(),
-        COMMAND.into(),
+        match std::env::current_exe() {
+            Ok(exe) => format!("{COMMAND} If tasktap is missing from your shell path, use this executable for the same commands: {}.", exe.display()),
+            Err(_) => COMMAND.into(),
+        },
         behaviour::instructions(&settings),
     ]);
     Ok(sections

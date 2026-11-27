@@ -183,15 +183,15 @@
 .part-link::after{content:"";position:absolute;inset:0}
 .part-link span:last-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .part-faces{display:flex;gap:var(--sp2);margin:var(--sp3) 0;flex-wrap:wrap}
-.part-face{flex:1 1 190px;min-width:0;border:1px solid var(--line);border-radius:var(--r2);overflow:hidden}
+.part-face{flex:1 1 190px;min-width:0}
 .face-art{margin:0}
-.face-art{display:block;height:clamp(100px,21vh,190px);padding:var(--sp3)}
+.face-art{display:block;height:clamp(100px,21vh,190px);padding:0}
 .face-art img,.face-art iframe,.face-art>div{width:100%;height:100%;object-fit:contain;border:0;pointer-events:none}
-.part-card .part-faces{margin:0;padding:0;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.part-card .part-faces{margin:0;padding:0;border:0;border-radius:0}
 .part-card .part-face{border:0;border-radius:0}
 .part-card .face-art{height:86px;min-height:86px}
-.part-card .face-art{padding:var(--sp2)}
-.face-caption{display:flex;gap:var(--sp2);padding:var(--sp2);font:var(--f-small);color:var(--fg2)}
+.part-card .face-art{padding:0}
+.face-caption{display:block;padding:var(--sp2) 0 0;font:var(--f-small);color:var(--fg2)}
 .face-caption strong{color:var(--fg)}
 .drawing-kind{text-transform:capitalize;font:var(--f-title)}
 
@@ -227,7 +227,7 @@
 
 .project-tools {display:flex;justify-content:flex-end;margin-bottom:var(--sp3)}
 .part-heading > .surface-chip {margin-left:auto}
-.project-draft {border:1px dashed var(--line2);border-radius:var(--r2);padding:var(--sp4);max-width:720px}
+.project-draft {max-width:720px}
 .project-draft h2 {font:var(--f-title);margin:0 0 var(--sp3)}
 .project-draft .plan-proposal {border:0;border-top:1px solid var(--line);border-radius:0;padding:var(--sp2) 0;margin:0;background:transparent}
 .project-draft > .key {margin-top:var(--sp3)}
@@ -303,3 +303,19 @@
 @container result (max-width:300px){
   .result-pane>header .diff{display:none}
 }
+
+.part-face .face-art img{object-position:left center}
+.part-card .part-face .face-art{height:auto;min-height:0}
+.part-card .part-face img{display:block;width:100%;height:auto}
+.package-picture figure.plan-picture.rendered,.project-draft figure.plan-picture.rendered{padding-inline:0}
+.project-page .plan-status,.package-browser .plan-status{font:var(--f-small)}
+.project-look .plan-look{border:0;border-radius:0;border-block:1px solid var(--line);background:transparent;padding-inline:0}
+.project-page .board-status,.registry .plan-status{font:var(--f-small)}
+.registry-path{display:flex;max-width:100%;min-width:0;overflow:hidden}
+.registry-path .dir{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.registry-path .leaf{flex:none;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.board-status[data-review],.registry [aria-label="Changed outside Tasktap"]{color:var(--asks)}
+.registry[aria-label="Changed outside Tasktap"]>header h2{color:var(--asks);font:var(--f-small)}
+
+.path-heading h1 .path-name{min-width:0;color:var(--fg);overflow:hidden;text-overflow:ellipsis}

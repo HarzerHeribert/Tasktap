@@ -448,6 +448,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
               choose(true);
             }
           }} />
+        {cap.agents && <AgentList signIn={hooks.agents} weights={weights} />}
         {cap.choosing ? (
           // The choice has the field's row to itself, so it covers nothing the person is reading. Return then picks, so
           // the key that sends is away until one is picked. An element of its own (`key`), never the chip's: the chip
@@ -455,7 +456,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
           // engine says so (Chromium, so Windows). The list takes the keyboard; Escape and a choice give it back to the
           // field. Opened from a kept thought's line, it sends that one.
           <Places w={w} later={later} raised={raised} hooks={hooks} />
-        ) : cap.agents ? <AgentList signIn={hooks.agents} weights={weights} /> : cap.weights && weights && weighs(session) ? <WeightList session={session} /> : hearing ? <Hearing d={d} raised={raised} said={said} /> : (
+        ) : cap.weights && weights && weighs(session) ? <WeightList session={session} /> : hearing ? <Hearing d={d} raised={raised} said={said} /> : (
           // Foundry changes 13–14 keep the selected place beside the task and leave its full name on the chip.
           <div key="foot" class="cap-row task-actions">
             {board && <button type="button" class="btn board-task-chip" title={board.label + " — Remove board selection from task"}

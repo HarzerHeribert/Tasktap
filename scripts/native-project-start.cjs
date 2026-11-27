@@ -55,21 +55,12 @@ async function main() {
       assert.ok(Math.abs(workspace.height - Math.min(1200, 0.86 * display.height)) <= 2);
     }
     await nativeShot('native-first-window', workspace);
-    const dir = path.join(app.project, 'Tea card');
+    const dir = app.project;
+    fs.rmSync(path.join(dir,'README'),{force:true});
     await ask("(__ws.command('open-workspace'),true)");
-    await until('!!document.querySelector(".sheet .sh-f .key")');
-    await ask(
-      "([...document.querySelectorAll('.sheet button')].find(b=>b.textContent.includes('Create a folder')).click(),true)",
-    );
-    await until(`!!document.querySelector('[aria-label="Folder name"]')`);
-    await ask(
-      `(() => { const f=document.querySelector('[aria-label="Folder name"]');f.value='Tea card';f.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.sheet .line').click();return true; })()`,
-    );
-    await until("document.querySelector('.sheet .line')?.textContent.includes('Tea card')");
-    app.send('click workspace .sheet .sh-f .key');
     await until('!!document.querySelector(".purpose-entry")');
     const id = await ask('__ws.ui.view');
-    assert.deepEqual(fs.readdirSync(dir), []);
+    assert.equal(fs.existsSync(path.join(dir,'.tasktap')),false);
     await nativeShot('native-start-empty', workspace);
     await ask("(__ws.command('new-terminal'),true)");
     await until('[...__ws.engines.values()].some(e=>e.attached)' + (contentOnly ? '' : ' && !!document.activeElement?.closest(".xterm")'));
@@ -115,15 +106,13 @@ async function main() {
     if (!contentOnly) assert.equal(view().windows.length, 1);
     await ask('(__ws.type("echo $((29 + 34))"),true)');
     await until('__ws.text().split("\\n").some(line => line.trim() === "63")');
-    fs.mkdirSync(path.join(app.project, 'src'));
-    fs.writeFileSync(path.join(app.project, 'src', 'clock.js'), 'export const tick = () => Date.now()');
-    await ask("(__ws.command('open-workspace'),true)");
-    await until('!!document.querySelector(".sheet .sh-f .key")');
-    app.send('click workspace .sheet .sh-f .key');
-    await until(
-      '!!document.querySelector(".folder-evidence") && document.querySelector(".folder-evidence").textContent.includes("1 source file")',
-    );
-    assert.equal(fs.existsSync(path.join(app.project, '.tasktap')), false);
+    const code=path.join(app.tmp,'Harbour clock');
+    fs.mkdirSync(path.join(code,'src'),{recursive:true});
+    fs.writeFileSync(path.join(code,'src','clock.js'),'export const tick = () => Date.now()');
+    const second=await ask("__ws.call('project.add',{id:__ws.uuid7(),folder:"+JSON.stringify(code)+"})");
+    await ask("(__ws.show("+JSON.stringify(second)+"),__ws.command('project-tab'),true)");
+    await until("document.querySelector('.folder-evidence')?.textContent.includes('1 source file') === true");
+    assert.equal(fs.existsSync(path.join(code,'.tasktap')),false);
     console.log(contentOnly ? 'Native folder starts, split, detached contents, fold-back and shell input passed. On-screen window size and activation were skipped.' : 'Native folder starts, split, window order, activation, fold-back and shell input passed.');
   } finally {
     await app.quit();

@@ -15,9 +15,9 @@ export function dragWords(event: DragEvent, words: string, agent?: string | null
   const source = event.currentTarget;
   const sheet = source instanceof Element && source.closest('.popup-layer');
   if (sheet && document.querySelector('.project-board')) {
-    const frame = requestAnimationFrame(() => sheet.setAttribute('data-dragging-answer', ''));
+    const start = window.setTimeout(() => sheet.setAttribute('data-dragging-answer', ''), 0);
     const finish = () => {
-      cancelAnimationFrame(frame);
+      clearTimeout(start);
       sheet.removeAttribute('data-dragging-answer');
       document.removeEventListener('dragend', finish, true);
       document.removeEventListener('drop', finish, true);

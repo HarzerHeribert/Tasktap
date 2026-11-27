@@ -297,6 +297,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     example::<call::BoardEdit>(
         EditBoard {
+            action: None,
             restore_order: None,
             plan: None,
             project_id: project,

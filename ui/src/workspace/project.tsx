@@ -208,7 +208,7 @@ export function ProjectPage({ project }: { project: string }) {
     </form>;
   }
   function controls(e: PlanElement) {
-    return <div class="plan-actions">{(['Point', 'Change', 'Decide', 'Try'] as const).map((p) =>
+    return <div class="plan-actions">{(['Point', 'Change', 'Decide', 'Try'] as const).filter(p => !(p === 'Change' && onBoard && e.body.kind === 'purpose')).map((p) =>
       <button class="btn" key={p} type="button" onClick={() => begin(p, e)}>{p}</button>)}
       {page!.items.find((i) => i.element.key === e.key)?.agreement !== 'agreed' &&
         <button class="btn" type="button" onClick={() => run(e.key, () => changePlan('plan.agree', { project_id: project, at: e.key, if_rev: page!.rev }))}>Agree</button>}
@@ -270,10 +270,11 @@ export function ProjectPage({ project }: { project: string }) {
       {!(wanted.kind === 'write' && wanted.element.body.kind === 'purpose' && !reader.review) && <strong>{wanted.kind === 'write' ? wanted.element.name : wanted.kind === 'remove' ? 'Remove ' + (target?.name ?? key) : target?.name ?? key}</strong>}
       {wanted.kind === 'write' && target && target.text !== wanted.element.text && <del>{target.text}</del>}
       {wanted.kind === 'write' && <span class="proposal-sentence">{wanted.element.text}</span>}</button>
-      {wanted.kind === 'write' && <><Pictures project={project} at={key} rev={page.rev} pictures={wanted.element.pictures} /></>}
+
       <div class="plan-actions">{!grouped && <button tabIndex={0} class="key" disabled={!!busy} onClick={() => review(true)}>Take</button>}{selected === p.id && <button tabIndex={0} class="btn" disabled={!!busy} onClick={() => review(false)}>Leave</button>}
         {selected === p.id && wanted.kind === 'write' && <button tabIndex={0} class="btn" onClick={() => edit({ power: 'Change', original: wanted.element, name: wanted.element.name, text: wanted.element.text,
           rev: page.rev, fresh: false, proposal: p.id })}>Change proposal</button>}</div>
+      {wanted.kind === 'write' && <><Pictures project={project} at={key} rev={page.rev} pictures={wanted.element.pictures} /></>}
     </div>;
   };
   const of = (kind: ElementBody['kind']) => elements.filter((e) => e.body.kind === kind);
@@ -288,6 +289,10 @@ export function ProjectPage({ project }: { project: string }) {
   const undo = undoByProject.get(project);
   const onBoard = !part && !showLook && !reader.review && !draft.length && (!!purpose || parts.length > 0 || !!page.board?.length);
   const back = () => to();
+  const projectName = records.projects.get(project)?.name ?? 'Project';
+  const path = (name:string, parent='Board', leave=back) => <header class="part-heading path-heading">
+    <h1 aria-label={name}><button onClick={back} title={projectName}>{projectName}</button><span aria-hidden="true">›</span><span class="path-name" title={name}>{name}</span></h1>
+    <button class="path-up" onClick={leave}><kbd>esc</kbd>{parent}</button></header>;
   const stage = reader.review === 'vision' || reader.review === 'build' ? reader.review : 'plan';
   const atRoot = !part && !showLook && (!reader.review || stage !== 'plan');
   const firstVision = !reader.review && !onBoard && !parts.length && (!purpose || draft.length > 0);
@@ -327,6 +332,9 @@ export function ProjectPage({ project }: { project: string }) {
       version={page.record_version} back={back} historical={historical} visit={line => {
         if (historical) { setHistorical(undefined); return; }
         if (line.proposal && page.proposals.some(p => p.id === line.proposal)) return to(line.proposal);
+        const point = page.challenges?.find(p => 'challenge/' + p.id === line.place);
+        if (point) { to(point.part); setChallenge(point.part); return; }
+        if (line.tool === 'Vision' && get(line.place)) return to('vision');
         if (line.place.startsWith('picture/') && elements.some(e => e.pictures.some(pic => 'picture/' + pic.file === line.place))) return to(line.place);
         if (line.place === 'pad') return openPad(project);
         if (line.place.startsWith('pin/') && page.board?.some(i => i.key === line.place)) {
@@ -341,36 +349,35 @@ export function ProjectPage({ project }: { project: string }) {
         if (line.place.startsWith('session/') && focusSession(line.place.slice(8))) return;
         setHistorical(line);
       }}/> : showLook ? <>
-      <header class="part-heading"><button type="button" class="btn part-back" onClick={back}>‹ Project</button><h1>Look</h1></header>
+      {path('Look')}
       <Look project={project} page={page} looks={looks} expanded row={row}/>
     </> : reader.review === 'registry' ? <>
-      <header class="part-heading"><button class="btn" onClick={back}>‹ Project</button><h1>Code registry</h1></header>
+      {path('Code registry')}
       <RegistryRows page={page} registry={registry} all/>
     </> : reader.review?.startsWith('picture/') ? <>
-      <button class="btn" onClick={back}>‹ Project</button>
+      {path('Picture')}
       {elements.map(e=><Pictures project={project} at={e.key} rev={page.rev} pictures={e.pictures.filter(pic=>'picture/'+pic.file===reader.review)} />)}
     </> : reader.review && !draft.some(p => p.id === reader.review) && !['part','package'].includes(get(reader.review)?.body.kind ?? '') && (page.proposals.some(p => p.id === reader.review) || get(reader.review)) ? <>
-      <button class="btn" onClick={() => { reader.review = undefined; back(); redraw(); }}>‹ Project</button>
+      {path(get(reader.review)?.name ?? 'Proposal')}
       {page.proposals.filter(p => p.id === reader.review).map(p=>proposal(p))}
       {get(reader.review) && row(get(reader.review)!)}
     </> : part ? <Part key={reader.review || part.key} editingPackage={inline ? editor.original.key : undefined} stage={stages.facts?.parts[part.key]} initialPackage={pointed && pointed.body.kind === 'package' ? pointed.key : undefined} part={part} page={page} registry={registry} back={back} openPackage={to} row={row} proposal={proposal} useTool={usePlanTool} challenge={challenge === part.key} /> : pointed && pointed.body.kind === 'package' ? <>
-      <header class="part-heading"><button class="btn" onClick={() => to('build')}>‹ Build</button><h1>{pointed.name}</h1></header>
+      {path(pointed.name,'Build',()=>to('build'))}
       <Packages page={page} elements={[pointed]} initial={pointed.key} editing={inline ? editor.original.key : undefined} row={row}/>
     </> : <>
       {!onBoard && !purpose && !draft.length && <ProjectStart page={page}/>}
       {firstDraft}
 
       {onBoard && list && !!parts.length && <PartList page={page} facts={stages.facts} error={stages.error} retry={stages.reload} open={to}/>}
-      {onBoard && (!list || !parts.length) && <ProjectBoard stages={stages.facts?.parts} key={project} page={page} openPart={to}
+      {onBoard && (!list || !parts.length) && <ProjectBoard onSaved={remember} stages={stages.facts?.parts} key={project} page={page} openPart={to}
         addPart={then=>add({kind:'part'},then)} usePlanTool={usePlanTool} actions={controls}
         details={()=>{reader.review='details';selectBoard(project,[]);}}
         status={key=>ownedBy(registry.entries,page,key).some(r=>r.ownership.kind==='changed_outside')?'Changed outside Tasktap':page.items.find(i=>i.element.key===key)?.agreement==='changed'?'Agreement changed':undefined}>
         {purpose && !parts.length && <ProjectStart page={page} purpose={purpose.text}/>}
       </ProjectBoard>}
-      {reader.review==='details' && <><header class="part-heading"><button class="btn" onClick={back}>‹ Project</button><h1>Project details</h1>
-</header>
+      {reader.review==='details' && <>{path('Project details')}
       {proposals('purpose').map(p=>proposal(p))}{proposals('vision').map(p=>proposal(p))}{proposals('part').map(p=>proposal(p))}
-      {(looks.length > 0 || proposals('look').length > 0) && <Group name="Look"><Look project={project} page={page} looks={looks} open={() => {reader.review='look';redraw();}} row={row}/>{proposals('look').filter(p => p.edit.kind !== 'picture').map(p=>proposal(p))}</Group>}
+      {(looks.length > 0 || proposals('look').length > 0) && <section aria-label="Look"><Look project={project} page={page} looks={looks} open={() => {reader.review='look';redraw();}} row={row}/>{proposals('look').filter(p => p.edit.kind !== 'picture').map(p=>proposal(p))}</section>}
       <div class="plan-decisions">
       {has('question') && <Group name="Open questions" count={of('question').length}>{of('question').map(e=>row(e))}{proposals('question').map(p=>proposal(p))}</Group>}
       {has('decision') && <Group name="Decided" count={of('decision').length}>{of('decision').map(e=>row(e))}{proposals('decision').map(p=>proposal(p))}</Group>}
@@ -380,6 +387,7 @@ export function ProjectPage({ project }: { project: string }) {
     </>}</div>
     {editor && packageForm && !inline && editPackage(editor)}
     {editor && !packageForm && <form ref={editorForm} class="plan-editor" onSubmit={(e) => { e.preventDefault(); void save(editor); }}>
+      {path(editor.original.name || names[editor.original.body.kind], 'Project', ()=>edit(null))}
       <h2>{editor.fresh ? 'Add ' + names[editor.original.body.kind] : editor.power === 'Change' ? 'Edit ' + names[editor.original.body.kind] : editor.power + ' on ' + editor.original.name}</h2>
       {editor.power !== 'Point' && editor.power !== 'Decide' && editor.original.body.kind !== 'purpose' &&
         <input aria-label="Name" placeholder="Name" class="edit-name" value={editor.name} onInput={(e) => edit({ ...editor, name: e.currentTarget.value })} />}

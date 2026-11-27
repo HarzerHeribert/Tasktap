@@ -786,3 +786,16 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
   .sheet.bare .cap-row .mic{min-width:24px;padding-inline:0}
   .sheet.bare .cap-row .key{min-width:0;flex:none}
 }
+
+@media(max-width:520px){
+  .sx .line:has(.sx-turns){grid-template-columns:20px minmax(0,1fr) max-content}
+  .sx .line .sx-turns{display:none}
+}
+@media(min-width:850px){.settings .set{grid-template-columns:minmax(270px,42%) minmax(0,1fr)}}
+.pv-more{display:none}
+@container(max-width:480px){.pv-do .pv-external{display:none}.pv-more{display:inline-flex}.pv-do{flex:none}}
+.ask-pane .question-toggle{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:var(--f-text);letter-spacing:normal;text-align:left}
+.ask-pane .question-toggle[aria-expanded=true]{display:block}
+.ask-pane .qa{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+.ask-pane .qa .ans{justify-self:start;max-width:100%;white-space:nowrap}
+.ask-pane .qa .ans i{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

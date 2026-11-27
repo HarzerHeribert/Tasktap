@@ -1,4 +1,4 @@
-import { Failed } from '../signs/index.tsx';
+import { Failed, Loading } from '../signs/index.tsx';
 // Settings › Agents: the agents this Mac has, however many. First, which of those that can run now starts new tasks. Then
 // the agents that are installed, each one line: its mark, its name and its version, and at the right only what wants the
 // person (signed out, with Sign in; a start command that fails, and why; Change for one of their own). A chevron opens a
@@ -12,7 +12,7 @@ import { Failed } from '../signs/index.tsx';
 // No agent's program runs as the app starts. Opening this section has the core ask those it has not asked in its
 // life whether they are signed in, as giving an agent its first thought does (calls.rs `look`); "Check now" asks
 // every one.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { AgentHealth, AgentWeight, OwnAgent, Weight } from '../../../core/proto/protocol.ts';
 import { HERE, mac } from '../system.ts';
 import { Glyph, I, ago } from '../ui.tsx';
@@ -40,10 +40,11 @@ const about = (a: AgentHealth): [string, string][] => {
 };
 const up = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-const looking = { on: false };
+const looking = { on: false, error: false };
 function look(again = false) {
-  looking.on = true;
-  call('agents.detect', { unchecked: !again }).catch(() => {}).then(() => ((looking.on = false), redraw()));
+  if (looking.on) return;
+  looking.on = true; looking.error = false;
+  call('agents.detect', { unchecked: !again }).catch(() => { looking.error = true; }).then(() => ((looking.on = false), redraw()));
   redraw();
 }
 
@@ -142,7 +143,7 @@ function Own({ at, done }: { at: OwnAgent | null; done: () => void }) {
       <Row name={NAME} hint="Shown wherever you choose who runs a task, and on the work the agent has done.">
         <input class="text" id="own-name" aria-label={NAME} spellcheck={false} autocomplete="off" maxLength={40} value={name} onInput={(e) => (setName(e.currentTarget.value), say(''))} onKeyDown={enter} />
       </Row>
-      <Row name={COMMAND} hint={error ? undefined : <>Put <code>{'{prompt}'}</code> where the task goes; Tasktap learns the work is done only when the program exits, with 0 for success.</>}>
+      <Row name={COMMAND} hint={error ? undefined : <>Put <code>{'{prompt}'}</code> where the command takes the task. Tasktap records the exit status. Read the terminal output for the outcome.</>}>
         <input class="text wide" aria-label={COMMAND} placeholder="goose run -t {prompt}" spellcheck={false} autocomplete="off" maxLength={2000} value={command}
           onInput={(e) => (setCommand(e.currentTarget.value), say(''))} onKeyDown={enter} />
         {error && <Failed class="hint err">{error}</Failed>}
@@ -162,7 +163,15 @@ export function AgentsPane() {
   // chevron: none to begin with, and none remembered.
   const [form, setForm] = useState<string | null>(null), [folded, fold] = useState(true), [opened, openRows] = useState<string[]>([]);
   const agents = [...records.agents.values()];
-  if (!agents.length) return <p class="note">Finding your agents…</p>;
+  const returnTo = useRef<HTMLButtonElement | null>(null);
+  const addKey = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (form === null && returnTo.current) {
+      (returnTo.current.isConnected ? returnTo.current : addKey.current)?.focus();
+      returnTo.current = null;
+    }
+  }, [form]);
+  if (!agents.length && looking.on) return <Loading label="Finding agents" />;
   const usual = agent()?.id, allowed = pref('agent_options'), own = pref('own_agents');
   // Here, or the person's own, or started their own way: such a one stays in sight where its program is missing, to be
   // changed.
@@ -184,19 +193,21 @@ export function AgentsPane() {
       <>
         <div class="line ag" data-s={on || off || mine(a) ? undefined : 'none'} data-agent={a.id}>
           <Glyph agent={a.id} tone={on ? undefined : 'quiet'} />
-          <span class="t">{a.name}</span>
-          {command ? <span class="x mono" title={command}>{command}</span> : <span class="x">{a.version}</span>}
+          <span class="t" title={a.name}>{a.name}</span>
+          {command ? <span class="x mono" title={command}>{command}</span> : <span class="x" title={a.version ?? undefined}>{a.version}</span>}
           <span class="acts">
             {off && <span class="x warn">Signed out</span>}
             {off && canSignIn(a) && <button type="button" class="btn" onClick={() => signInTo(a)}>Sign in</button>}
-            {wants && <span class="x warn" title={wants}>{wants}</span>}
-            {a.own && <button type="button" class="btn" onClick={() => setForm(a.id)}>Change</button>}
+            {wants && <span class={fails ? "x err" : "x warn"} title={wants}>{wants}</span>}
+            {a.own && <button type="button" class="btn" onClick={e => { returnTo.current = e.currentTarget; setForm(a.id); }}>Change</button>}
           </span>
           <button type="button" class="ib chev" aria-expanded={open} aria-label={`${a.name}, details`} onClick={() => openRows(open ? opened.filter((x) => x !== a.id) : [...opened, a.id])}><I n="chev" /></button>
         </div>
         {form === a.id && <Own key={a.id} at={own.find((o) => o.id === a.id) ?? null} done={() => setForm(null)} />}
         {open && (
           <div class="ag-d">
+            {a.version && <Row name="Version"><span class="v">{a.name} {a.version}</span></Row>}
+            {wants && <Row name="Start command">{fails ? <Failed as="span">{wants}</Failed> : <span class="v">{wants}</span>}</Row>}
             {a.identity && <Row name="Account"><span class="v">{a.identity}</span></Row>}
             {about(a).map(([k, v]) => <Row name={k}><span class="v">{v}</span></Row>)}
             {on && a.options.map((o) => {
@@ -218,9 +229,9 @@ export function AgentsPane() {
   const can = agents.filter((a) => runs(a) && a.signed_in !== false);
   return (
     <>
-      <Row name="New tasks start with" hint="For a single task, choose a different agent where you write the task. Local agent models are set in Models.">
+      {can.length > 0 && <Row name="New tasks start with" hint="For a single task, choose a different agent where you write the task. Local agent models are set in Models.">
         <Choice name="New tasks start with" value={usual ?? ''} all={can.map((a): [string, string] => [a.id, a.name])} set={(id) => setPref({ id: 'agent', patch: id })} />
-      </Row>
+      </Row>}
       {([['draw','Draws the plan'],['challenge','Challenges the plan'],['build','Builds packages'],['check','Checks the result']] as const).map(([role,label]) => {
         const current=roleAgent(role);
         const other=role==='draw' ? roleAgent('challenge').agent : role==='challenge' ? roleAgent('draw').agent : null;
@@ -256,14 +267,15 @@ export function AgentsPane() {
           </div>
         ))}
         {form === '' ? <Own key="new" at={null} done={() => setForm(null)} /> : (
-          <button type="button" class="line fold-l" onClick={() => setForm('')}>
+          <button type="button" class="line fold-l" ref={addKey} onClick={e => { returnTo.current = e.currentTarget; setForm(''); }}>
             <I n="plus" />
             <span class="t">Add your own agent</span>
           </button>
         )}
       </div>
       <Row name="Check which agents are signed in" hint="Each agent is asked once after Tasktap starts, when you first open Agents or give an agent a task; Check now asks all again.">
-        <button type="button" class="btn" disabled={looking.on} onClick={() => look(true)}>{looking.on ? 'Checking…' : 'Check now'}</button>
+        {looking.error && <Failed as="span">Tasktap could not check the agents.</Failed>}
+        <button type="button" class="btn" disabled={looking.on} onClick={() => look(true)}>Check now</button>
       </Row>
     </>
   );

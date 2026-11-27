@@ -145,7 +145,7 @@ async function login(browser, url, system) {
   for (const why of mac ? ['unsigned', 'review'] : ['uninstalled', 'review']) {
     const not = await start({ login: { state: 'unavailable', why } });
     const r = not.locator(`.set-pane .set:has(> .t:text-is("${NAME}"))`);
-    expect(await r.locator('[role=switch]').count() === 0 && await r.locator('.v').textContent() === 'Not for this copy', `${at}: a copy that cannot (${why}) has no switch and says so: "${await hintOf(not, r)}}"`);
+    expect(await r.locator('[role=switch]').count() === 0 && await r.locator('.v').textContent() === ({review:'Unavailable in Tasktap Review', unsigned:'Requires a signed Tasktap app', uninstalled:'Requires an installed copy of Tasktap'})[why], `${at}: a copy that cannot (${why}) has no switch and says so: "${await hintOf(not, r)}}"`);
     if (why !== 'review') await picture(not, 'thoughts-login-not-here', system);
     await not.context().close();
   }

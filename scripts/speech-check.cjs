@@ -87,7 +87,7 @@ async function main() {
     await press('Download');
     await tell({ model: 'fetching', have: Math.round(OF * 0.41) });
     await page.waitForTimeout(150);
-    await hold(row().then((t) => /Downloading 41 % of 574 MB/.test(t) && /Stop/.test(t)), `while it downloads the row does not say how far: ${await row()}`);
+    await hold(row().then((t) => /Downloading 41% of 574 MB/.test(t) && /Stop/.test(t)), `while it downloads the row does not say how far: ${await row()}`);
     // The craft waiting rule shows a measured bar after ten seconds.
     await page.locator('.settings progress.got').waitFor({timeout: 15000});
     await hold(page.evaluate(() => { const p = document.querySelector('.settings progress.got'); return !!p && Math.abs(p.value / p.max - 0.41) < 0.01 && window.__fake.speech.acts.includes('install'); }), 'the download shows no progress, or was not asked for');
@@ -108,7 +108,7 @@ async function main() {
     await hold(row().then((t) => /Needs a model first/.test(t)).then(async (ok) => ok && (await page.evaluate(() => window.__fake.speech.acts.includes('remove')))), `Remove does not remove the model: ${await row()}`);
     await tell({ model: 'none', have: Math.round(OF * 0.25) });
     await page.waitForTimeout(150);
-    await hold(row().then((t) => /Stopped at 25 % of 574 MB/.test(t) && /Continue/.test(t)), `a stopped download does not offer to continue: ${await row()}`);
+    await hold(row().then((t) => /Stopped at 25% of 574 MB/.test(t) && /Continue/.test(t)), `a stopped download does not offer to continue: ${await row()}`);
     await tell({ supported: false, model: 'none', have: 0 });
     await page.waitForTimeout(150);
     await hold(row().then((t) => /Not available on this system/.test(t) && !/Download/.test(t)), `a system without the helper is offered a download: ${await row()}`);

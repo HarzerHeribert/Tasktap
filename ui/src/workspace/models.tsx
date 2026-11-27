@@ -1,4 +1,4 @@
-import { Failed } from '../signs/index.tsx';
+import { Failed, Loading } from '../signs/index.tsx';
 // “Settings › Models”, board 16. Each preference applies to every window's pickers.
 import { useEffect, useState } from 'preact/hooks';
 import type { HelperJobs, ModelChoices, ModelSettings } from '../../../core/proto/protocol.ts';
@@ -58,7 +58,8 @@ export function ModelsPane() {
     <Row name="ChatGPT"><SignIn /></Row>
     <Row name="Local model"><OwnRow /></Row>
     {readError && <Failed>{readError} <button class="btn" onClick={()=>retry(n=>n+1)}>Read settings again</button></Failed>}
-    <fieldset class="model-options"  disabled={saving || !choices}>
+    {!readError && !choices && <Loading label="Reading model settings" />}
+    {!readError && choices && <fieldset class="model-options" disabled={saving}>
       <Row name="The helper runs on">
         <Choice name="The helper runs on" value={provider} all={providers} set={kind => {
           if (kind === 'local' && local) save({helper:{kind, model:local.model}});
@@ -80,6 +81,6 @@ export function ModelsPane() {
           }} />{agentName(id)}
         </label>)}
       </div> : <span class="v">No local model</span>}</Row>
-    </fieldset>
+    </fieldset>}
   </>;
 }

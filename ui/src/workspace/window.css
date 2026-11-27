@@ -611,9 +611,12 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .seg button:hover{background:var(--hover);color:var(--fg)}
 .seg button:is([aria-checked=true],[aria-pressed=true]){background:var(--sel);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2)}
 .seg .sw{width:12px;height:12px;border-radius:var(--r-round)}
-.switch{position:relative;width:30px;height:18px;border-radius:var(--r3);background:var(--fill-hover);flex:none}
-.switch span{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:var(--r-round);background:var(--fg3);transition:transform var(--t-fast) var(--ease)}
-.switch[aria-checked=true]{background:linear-gradient(180deg,#fbfbfc,#c9cdd3 40%,#8f949c 54%,#c6cad1 68%,#eef0f2)}
+.switch{position:relative;width:30px;height:var(--ctl-h);border-radius:var(--r3);background:transparent;flex:none}
+.switch::before{content:"";position:absolute;inset:50% 0 auto;height:18px;transform:translateY(-50%);border-radius:inherit;background:var(--fill-hover)}
+.switch span{position:absolute;top:calc(50% - 7px);left:2px;width:14px;height:14px;border-radius:var(--r-round);background:var(--fg3);transition:transform var(--t-switch) var(--ease)}
+.switch[aria-checked=true]::before{background:var(--key)}
+.switch:enabled:hover::before{box-shadow:inset 0 0 0 1px var(--fg3)}
+.switch:enabled:active::before{box-shadow:inset 0 0 0 1px var(--fg)}
 .switch[aria-checked=true] span{transform:translateX(12px);background:var(--ink)}
 .hue{width:100%;accent-color:hsl(var(--hue) 90% 62%)}
 .set .fld{display:inline-flex;align-items:center;gap:var(--sp2);min-width:0}
@@ -757,10 +760,14 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .sheet .cap-find:focus-within,.project-composer .cap-find:focus-within{border-bottom-color:var(--fg2)}
 
 .sheet.lg{container:settings-sheet/inline-size}
-@container settings-sheet (max-width:660px){
-  .settings{grid-template-columns:minmax(88px,22%) minmax(0,1fr)}
+@container settings-sheet (max-width:780px){
+  .settings{grid-template-columns:minmax(104px,20%) minmax(0,1fr)}
   .set-nav button{padding-inline:var(--sp2)}
   .set-nav kbd{display:none}
+  .settings .wide-choices{display:none}
+  .settings .compact-choices{display:block;min-width:0;max-width:100%}
+}
+@container settings-sheet (max-width:660px){
   .set{grid-template-columns:minmax(0,1fr);row-gap:var(--sp1);padding-inline:var(--sp3)}
   .set .text,.set .fld{max-width:100%}
   .settings .line.ag{grid-template-columns:20px minmax(68px,1fr) minmax(0,1fr) auto 28px;padding-inline:var(--sp2)}
@@ -768,6 +775,19 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
   .settings button.line.pj time{display:none}
   .settings .pj-c{padding-inline:var(--sp3)}
   .settings .pj-k{grid-template-columns:minmax(0,1fr);row-gap:var(--sp1)}
+}
+
+@container settings-sheet (max-width:480px){
+  .settings{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .set-nav{flex-direction:row;overflow-x:auto;scrollbar-width:thin;padding:0;border:0;border-bottom:1px solid var(--line)}
+  .set-nav button{flex:none;padding-inline:var(--sp3);height:var(--ctl-l)}
+  .set-nav button[aria-selected=true]{background:var(--lit) 0 100%/100% 2px no-repeat,var(--sel)}
+  .settings .set:has(.switch:only-child,.compact-choices,.rec){grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  .settings .set:has(.compact-choices)>.c{max-width:45cqw}
+  .settings .line.ag{grid-template-columns:20px minmax(0,1fr) auto 28px;gap:var(--sp2)}
+  .settings .line.ag>.x{display:none}
+  .settings .line.ag .acts{min-width:0}
+  .settings .line.ag .acts .x{display:none}
 }
 
 /* Craft rule 1. The label has its full name on hover. */

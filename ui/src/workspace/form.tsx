@@ -50,11 +50,30 @@ export function Row({ name, hint, children, class: extra }: { class?:string; nam
 export const taking = (e: MouseEvent) => (e.currentTarget as HTMLElement).focus();
 /** One of a few: the choices side by side, the chosen one marked. */
 export function Choice<T extends string | number | boolean>({ name, value, all, set }: { name: string; value: T; all: [T, ComponentChildren][]; set: (v: T) => void }) {
-  return (
-    <div class="seg" role="radiogroup" aria-label={name}>
-      {all.map(([id, label]) => <button type="button" role="radio" aria-checked={value === id} onClick={(e) => (taking(e), set(id))}>{label}</button>)}
+  const selected = all.findIndex(([id]) => id === value);
+  const names = all.map(([, label]) => wordsOf(label));
+  const compact = ui.sheet?.kind === 'settings' && names.join(' ').length > 23 && all.length > 1;
+  const arrows = (e: KeyboardEvent) => {
+    const radio = (e.target as HTMLElement).closest<HTMLButtonElement>('[role=radio]');
+    if (!radio || e.altKey || e.ctrlKey || e.metaKey) return;
+    const buttons = Array.from(radio.parentElement!.querySelectorAll('button'));
+    const index = buttons.indexOf(radio);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1
+      : ['ArrowRight','ArrowDown'].includes(e.key) ? (index + 1) % buttons.length
+      : ['ArrowLeft','ArrowUp'].includes(e.key) ? (index + buttons.length - 1) % buttons.length : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    buttons[next]?.click();
+  };
+  return <>
+    <div class={compact ? "seg wide-choices" : "seg"} role="radiogroup" aria-label={name} onKeyDown={arrows}>
+      {all.map(([id, label], i) => <button key={String(id)} type="button" role="radio" aria-checked={value === id}
+        tabIndex={i === Math.max(0, selected) ? 0 : -1} onClick={(e) => (taking(e), set(id))}>{label}</button>)}
     </div>
-  );
+    {compact && <div class="compact-choices"><MenuChip name={name} value={String(value)}
+      options={all.map(([id], i) => ({value:String(id), label:names[i]!}))}
+      choose={id => { const choice = all.find(([v]) => String(v) === id); if (choice) set(choice[0]); }} /></div>}
+  </>;
 }
 export const Switch = ({ on, name, set }: { on: boolean; name: string; set: (on: boolean) => void }) => (
   <button type="button" role="switch" class="switch" aria-checked={on} aria-label={name} onClick={(e) => (taking(e), set(!on))}><span /></button>
@@ -68,6 +87,7 @@ export const Switch = ({ on, name, set }: { on: boolean; name: string; set: (on:
  *  control, or the sheet closing. `own`: the person chose this key, so there is a way back to the default, named by its
  *  key (`usual`). `value` null: no key is in use. */
 export function Recorder({ name, value, own, usual, set }: { name: string; value: Shortcut | null; own: boolean; usual?: Shortcut; set: (key: Shortcut | null) => Promise<unknown> }) {
+  const trigger = useRef<HTMLButtonElement>(null);
   const [held, hold] = useState<string | null>(null);
   const [said, say] = useState('');
   const listens = held !== null;
@@ -98,12 +118,12 @@ export function Recorder({ name, value, own, usual, set }: { name: string; value
   };
   return (
     <>
-      <button type="button" class="rec" data-refused={!!said} aria-pressed={listens} aria-label={`${name}: ${value ? keyName(value) : 'no key'}. ${listens ? 'Press the keys, or Escape to leave it' : 'Press to change it'}`}
+      <button type="button" ref={trigger} class="rec" data-refused={!!said} aria-pressed={listens} aria-label={`${name}: ${value ? keyName(value) : 'no key'}. ${listens ? 'Press the keys, or Escape to leave it' : 'Press to change it'}`}
         onClick={(e) => (listens ? listen(false) : (taking(e), listen(true)))} onKeyDown={keys} onKeyUp={keys} onBlur={() => listens && listen(false)}>
         {listens ? <>{held && <Key k={held} cap />}<span>{held ? 'and a key' : 'Press the keys'}</span><Key k="esc" /></>
           : value ? <><Key k={keyName(value)} cap /><span>Change</span></> : <span>Record a key</span>}
       </button>
-      {own && !listens && <button type="button" class="btn" onClick={() => tries(null)}>{usual ? `Use ${keyName(usual)}` : 'Use the default'}</button>}
+      {own && !listens && <button type="button" class="btn" onClick={() => { trigger.current?.focus(); tries(null); }}>{usual ? `Use ${keyName(usual)}` : 'Use the default'}</button>}
       {said && <Refused class="hint err">{said}</Refused>}
     </>
   );
@@ -143,10 +163,11 @@ export function MenuChip({ name, value, options, choose, mark, label, checked, d
     menu.style.top = (anchor.bottom + box.height < innerHeight ? anchor.bottom : Math.max(4, anchor.top - box.height)) + 'px';
     (items().find(b => b.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus();
   };
+  const current = options.find(o=>o.value===value)?.label ?? label ?? value;
   return <>
-    <button type="button" ref={button} class="surface-chip" aria-label={name} aria-haspopup="menu" aria-expanded={expanded}
+    <button type="button" ref={button} disabled={!options.length} title={current} class="surface-chip" aria-label={name} aria-haspopup="menu" aria-expanded={expanded}
       aria-controls={menuId} onClick={reveal} onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();reveal();}}}>
-      {mark}{options.find(o=>o.value===value)?.label ?? label ?? value}<span aria-hidden="true">⌄</span>
+      {mark}<span class="choice-name">{current}</span><span aria-hidden="true">⌄</span>
     </button>
     <div id={menuId} ref={panel} popover="auto" class="surface-menu" role="menu" aria-label={name}
       onToggle={e=>expand(e.newState==='open')} onKeyDown={e=>{
@@ -158,7 +179,7 @@ export function MenuChip({ name, value, options, choose, mark, label, checked, d
         if(e.key==='Tab') hide();
       }}>
       {options.map(o=><button type="button" role={checked ? "menuitemcheckbox" : "menuitemradio"} disabled={disabled?.(o.value)} key={o.value} aria-checked={checked ? checked.includes(o.value) : o.value===value}
-        onClick={()=>{if (!checked) {hide();button.current?.focus();} choose(o.value);}}>{o.label}</button>)}
+        title={o.label} onClick={()=>{if (!checked) {hide();button.current?.focus();} choose(o.value);}}>{o.label}</button>)}
     </div>
   </>;
 }

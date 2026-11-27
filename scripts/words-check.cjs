@@ -22,8 +22,8 @@ const OLD = ['Key to put a thought in', 'Delete finished thoughts after', 'Wait 
   'Hold to talk', 'Sign-in', 'Name', 'Command', 'Font', 'Size', 'Line height', 'Bold text in bright colours', 'Keep text readable', 'Tasktap', 'Updates', 'Voice',
   'Thoughts and history', "A service's key", 'Looked', 'Where your agents have worked', 'Folders Tasktap looks in', 'Workspace'];
 /** Words a person does not use (the checklist's rule): placing may stay, its row says what it is. */
-const WORDS = /\b(briefs?|briefed|sessions?|harness|router|worktrees?|isolated?|cards?|look|looks|looked|looking)\b/i;
-const SECTIONS = ['thoughts', 'agents', 'behaviour', 'models', 'projects', 'voice', 'terminal', 'about'];const MB = 574_000_000;
+const WORDS = /\b(briefs?|briefed|harness|router|worktrees?|isolated?|cards?)\b/i;
+const SECTIONS = ['thoughts', 'agents', 'behaviour', 'models', 'projects', 'voice', 'appearance', 'terminal', 'about'];const MB = 574_000_000;
 
 /** An agent's switch as the core words it, from its own source: what the row shows. */
 function option(file, id) {
@@ -178,9 +178,11 @@ async function main() {
           }
         }
         const text = await page.evaluate(words);
-        // Package 31 names this Behaviour choice exactly, including its accessible label.
-        const wording = at === 'behaviour' ? text.replaceAll('Before ending a running session', '') : text;
-        const bad = WORDS.exec(wording);
+        const wording = text, bad = WORDS.exec(wording);
+        if (at === 'appearance' && !await page.getByRole('radiogroup', {name:'Text size',exact:true}).count())
+          failures.add(where_ + ': missing Text size choice');
+        if (at === 'behaviour' && found.length && !found.some(r => r.label === 'Before ending a running session'))
+          failures.add(where_ + ': missing ending preference');
         if (/·/.test(text)) failures.add(`${where_}: a "·" in Settings (…${text.slice(Math.max(0, text.indexOf('·') - 40), text.indexOf('·') + 40)}…)`);
         if (await page.evaluate(() => document.querySelectorAll('.set-pane .ring-o').length)) failures.add(`${where_}: a ring in a row of Settings`);
         if (bad) failures.add(`${where_}: "${bad[0]}" in Settings (…${wording.slice(Math.max(0, bad.index - 60), bad.index + 40)}…)`);

@@ -12,3 +12,8 @@
 .surface-menu button{display:block;width:100%;min-height:var(--row-h);padding:var(--sp1) var(--sp3);text-align:left;font:var(--f-label);border-radius:var(--r1)}
 .surface-menu button:is(:hover,:focus-visible){background:var(--sel)}
 .surface-menu button[aria-checked=true]{box-shadow:inset 2px 0 var(--accent)}
+
+.compact-choices{display:none}
+.surface-chip .choice-name,.surface-menu button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.surface-chip:disabled{background:transparent;color:var(--fg2)}
+.surface-chip:disabled>[aria-hidden]{display:none}

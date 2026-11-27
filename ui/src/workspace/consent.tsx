@@ -156,13 +156,13 @@ function OnThisMac({ l, used }: { l: Local | null; used: boolean }) {
       {l.model === 'ready' && <><span class="v">{used ? 'Ready' : 'Ready, not in use'}, {MODEL}, {mb(l.of)} on {HERE}</span><button type="button" class="btn" onClick={() => act('remove')}>Remove</button></>}
       {l.model === 'fetching' && (
         <>
-          <span class="v" role="status">Downloading {Math.floor((100 * l.have) / l.of)} % of {mb(l.of)}</span>
+          <span class="v" role="status">Downloading {Math.floor((100 * l.have) / l.of)}% of {mb(l.of)}</span>
           <Loading local label="Speech model download" transfer={{ have: l.have, total: l.of, stop: () => act('stop') }} />
         </>
       )}
       {l.model === 'none' && (
         <>
-          <span class="v">{part ? `Stopped at ${Math.floor((100 * l.have) / l.of)} % of ${mb(l.of)}` : `Needs a model first: ${MODEL}, ${mb(l.of)}`}</span>
+          <span class="v">{part ? `Stopped at ${Math.floor((100 * l.have) / l.of)}% of ${mb(l.of)}` : `Needs a model first: ${MODEL}, ${mb(l.of)}`}</span>
           <button type="button" class="btn" onClick={() => act('install')}>{part ? 'Continue' : 'Download'}</button>
           {part && <button type="button" class="btn" onClick={() => act('remove')}>Remove</button>}
         </>
@@ -199,11 +199,11 @@ export function Speech() {
   };
   // What changes for the person, in the state they are in: where their speech goes, or what it waits for.
   const svc = by ? serviceName(by.server) : '';
-  const hint = !here ? `Each recording goes to ${svc} when you let go, and comes back as text.`
+  const hint = !here ? `The speech service receives the recording when you stop dictation.`
     : fetched ? `What you say becomes text on ${HERE} and is sent nowhere.`
       : l?.model === 'failed' ? `The download did not finish: try again${by ? `; until then ${svc} goes on turning your speech into text` : ', or choose a speech service meanwhile'}.`
         : l?.supported ? `Its model is downloaded once from huggingface.co; ${by ? `until it is here, ${svc} goes on turning your speech into text` : `after that, what you say becomes text on ${HERE} and is sent nowhere`}.`
-          : l ? 'Choose At a speech service to use your voice; it is sent a recording only while you hold the key.'
+          : l ? 'The speech service receives the recording when you stop dictation.'
             : `Tasktap is checking what ${HERE} needs to turn your speech into text.`;
   return (
     <>
@@ -265,14 +265,14 @@ export function SpeechSheet() {
         <Row name="Address">
           <input class="text wide" aria-label="Address" spellcheck={false} autocomplete="off" maxLength={200} placeholder="https://" value={server} readOnly={!other && SERVICES.some((s) => s.server === at)}
             onInput={(e) => (setServer(e.currentTarget.value), say(''))} onKeyDown={enter} />
-          {/^http:/.test(at) && <p class="hint warn" role="alert">This address is not https: the recording, and a key, would travel unencrypted.</p>}
+          {/^http:/.test(at) && <p class="hint warn" role="alert">The connection to {at} would send the recording and any service key without encryption.</p>}
         </Row>
         <Row name="Model"><input class="text wide" aria-label="Model" spellcheck={false} autocomplete="off" maxLength={100} value={model} onInput={(e) => (setModel(e.currentTarget.value), say(''))} onKeyDown={enter} /></Row>
         <Row name="Key"><Key server={at} value={key} onInput={typeKey} /></Row>
         {err && <Failed class="warn">{err}</Failed>}
-        <h3>What it is sent</h3>
+        <h3>Data sent to {serviceName(at) || 'the speech service'}</h3>
         <ul class="sends">{(t?.sent ?? []).map((s) => <li>{s}</li>)}</ul>
-        {t && <p>Sent to <code>{at || 'the address above'}{t.path}</code>. One recording is at most {t.seconds % 60 ? `${t.seconds} seconds` : `${t.seconds / 60} minutes`}.</p>}
+        {t && <p>Sent to <code>{at || 'the address above'}{t.path}</code>. One recording is at most {t.seconds % 60 ? `${t.seconds} s` : `${t.seconds / 60} min`}.</p>}
       </div>
     </Frame>
   );

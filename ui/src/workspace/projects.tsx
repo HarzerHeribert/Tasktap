@@ -18,7 +18,7 @@ export function ProjectsPane() {
             if (aliases.join(', ') !== p.aliases.join(', ')) change(p, { aliases });
           }}/>
       </Row>
-      {p.git && <Row name="Where its agent works">
+      {p.git && <Row name="Agent working folder">
         <Choice name={p.name + ' working folder'} value={p.isolate}
           all={[[ 'busy', 'A copy when busy' ], [ 'always', 'Always a copy' ], [ 'never', 'In this folder' ]]}
           set={isolate => change(p, { isolate })}/>

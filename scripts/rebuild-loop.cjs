@@ -228,7 +228,8 @@ async function record() {
     await page.getByLabel('Name the violet colour').fill('Purpose');
     await button('Draw in green').click();
     await stroke(310,70,110,80);
-    await page.getByLabel('What the sketch shows').fill('The violet box shows Purpose. Leave the green box unnamed. Write draw-back.svg in one file operation and post it with the caption Two boxes on the Project page.');
+    const postDrawing = 'tasktap project show draw-back.svg --at part/project-surface --says "Two boxes on the Project page"';
+    await page.getByLabel('What the sketch shows').fill('The violet box shows Purpose. Leave the green box unnamed. Write draw-back.svg in one file operation, then run this command in the terminal: ' + postDrawing);
     await shot('scratch');
     await button('Ask for a draw-back').click();
     const panel = page.locator('.scratch-answer');
@@ -245,7 +246,21 @@ async function record() {
         await pause(400);
       }
     }
-    await panel.locator('.picture-image img').waitFor({timeout:agentTimeout});
+    const picture = panel.locator('.picture-image img');
+    if (!hosted && agent === 'claude') {
+      // A request to edit another file can hold the local draw-back before its
+      // picture arrives. Decline that write through the normal question API.
+      const deadline = Date.now() + agentTimeout;
+      while (Date.now() < deadline && !(await picture.isVisible())) {
+        const question = await page.evaluate(() => [...window.__ws.records.questions.values()].find(q =>
+          q.state === 'open' && q.reply_via === 'core' && /^Claude Code asks to use (Write|Edit): /.test(q.prompt)));
+        if (question && path.resolve(folder, question.prompt.split(': ').slice(1).join(': ')) !== path.join(folder, 'draw-back.svg')) {
+          await core.rpc('question.answer', { id: question.id, kind: 'text', text: 'Only draw-back.svg belongs to this sketch. Publish it using Bash: ' + postDrawing });
+        }
+        await pause(400);
+      }
+      assert.ok(await picture.isVisible(), 'The local agent posted its draw-back');
+    } else await picture.waitFor({timeout:agentTimeout});
     await panel.waitFor({ timeout: agentTimeout });
     const points = panel.locator('[data-point]');
     try {

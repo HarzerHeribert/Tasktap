@@ -75,8 +75,24 @@ export function ProjectPage({ project }: { project: string }) {
     if (destination) { showList(false); edit(null); }
   }, [destination]);
   const editorForm = useRef<HTMLFormElement>(null);
+  const opener = useRef<{element: HTMLElement | null; key:string; field?:string} | undefined>(undefined);
+  const startEditor = (form: Editor) => {
+    opener.current = {element:document.activeElement as HTMLElement | null, key:form.original.key, field:form.field};
+    edit(form);
+  };
   useLayoutEffect(() => {
     if (editor) (editorForm.current?.querySelector<HTMLElement>('[data-first]') ?? editorForm.current?.querySelector<HTMLElement>('input, textarea'))?.focus();
+    else if (opener.current) {
+      const {element, key, field} = opener.current;
+      opener.current = undefined;
+      if (document.activeElement !== document.body) return;
+      const row = scroller.current?.querySelector('[data-element="' + CSS.escape(key) + '"]');
+      const target = element?.isConnected && element !== document.body ? element :
+        (field && row?.querySelector<HTMLElement>('[aria-label="Edit ' + CSS.escape(field) + '"]')) ||
+        row?.querySelector<HTMLElement>('.plan-line,.board-card,button') ||
+        scroller.current?.querySelector<HTMLElement>('.path-up,.board-fit,.stage-line button');
+      target?.focus({preventScroll:true});
+    }
   }, [editor?.original.key, editor?.power, editor?.field]);
   const [error, say] = useState('');
   useEffect(() => reader.listen(), [reader]);
@@ -133,7 +149,7 @@ export function ProjectPage({ project }: { project: string }) {
   const begin = (power: Power, original: PlanElement, fresh = false, field?: string, then?: PlanTool, rev = page.rev) => {
     say('');
     select(original.key);
-    edit({ power, original, fresh, field, then, rev, name: original.name, text: power === 'Point' || power === 'Decide' ? '' : original.text });
+    startEditor({ power, original, fresh, field, then, rev, name: original.name, text: power === 'Point' || power === 'Decide' ? '' : original.text });
   };
   const add = (body: ElementBody, then?: PlanTool, rev = page.rev) =>
     begin('Change', {key:'', name:'', text:'', body, pictures:[]}, true, undefined, then, rev);
@@ -273,7 +289,7 @@ export function ProjectPage({ project }: { project: string }) {
       {wanted.kind === 'write' && <span class="proposal-sentence">{wanted.element.text}</span>}</button>
 
       <div class="plan-actions">{!grouped && <button tabIndex={0} class="key" disabled={!!busy} onClick={() => review(true)}>Take</button>}{selected === p.id && <button tabIndex={0} class="btn" disabled={!!busy} onClick={() => review(false)}>Leave</button>}
-        {selected === p.id && wanted.kind === 'write' && <button tabIndex={0} class="btn" onClick={() => edit({ power: 'Change', original: wanted.element, name: wanted.element.name, text: wanted.element.text,
+        {selected === p.id && wanted.kind === 'write' && <button tabIndex={0} class="btn" onClick={() => startEditor({ power: 'Change', original: wanted.element, name: wanted.element.name, text: wanted.element.text,
           rev: page.rev, fresh: false, proposal: p.id })}>Change proposal</button>}</div>
       {wanted.kind === 'write' && <><Pictures project={project} at={key} rev={page.rev} pictures={wanted.element.pictures} /></>}
     </div>;

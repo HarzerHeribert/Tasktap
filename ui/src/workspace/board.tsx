@@ -99,6 +99,14 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
   }, [arrival?.id]);
   const [faceIndex, showFace] = useState<Record<string, number>>({});
   const selected = selection(project);
+  const lastFocus = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (!lastFocus.current || lastFocus.current.isConnected || document.activeElement !== document.body) return;
+    lastFocus.current = null;
+    const key = selected.length === 1 ? CSS.escape(selected[0]!) : null;
+    const target = key && plane.current?.querySelector<HTMLElement>('[data-edge="' + key + '"], [data-board-key="' + key + '"] .board-card');
+    (target || port.current)?.focus({preventScroll:true});
+  }, [selected, page.rev]);
   const onlyItem = selected.length === 1 ? items.find(i => i.key === selected[0]) : undefined;
   const onlyElement = onlyItem && ordered.find(e => e.key === onlyItem.key);
   const selectedPins = pins.filter((p) => selected.includes(p.key));
@@ -592,7 +600,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
     }
   };
   return (
-    <div class="board-worktable">
+    <div class="board-worktable" onFocusIn={e => {lastFocus.current = e.target as Element;}}>
       <ToolTray value={tool} choose={pickTool} arrival={arrival}/>
     <div
       ref={port}

@@ -1,0 +1,307 @@
+// Exercise the project controls in their normal routes. --pictures also keeps each
+// interaction at the three review widths and text sizes, using the same fixtures.
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path');
+const {chromium, webkit} = require('playwright');
+const {visit} = require('./state-pictures.cjs');
+const {open, serve} = require('./motion-pages.cjs');
+const {fixture, now} = require('./craft-scenes.cjs');
+
+const root = path.resolve(__dirname, '..');
+const work = path.join(root, 'output/rebuild/look-project-work');
+const before = process.argv.includes('--before');
+const pictures = before || process.argv.includes('--pictures');
+const out = before ? path.join(work, 'before') : path.join(root, 'output/rebuild/states');
+const cases = {};
+async function capture(page, screen, state, check) {
+  const engine = page.context().browser().browserType().name();
+  for (const size of ['default', 'small', 'large']) {
+    await page.evaluate(size => document.documentElement.dataset.text = size, size);
+    for (const width of [1280,720,360]) {
+      await page.setViewportSize({width,height:760});
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      if (check && !before) await check(width);
+      if (pictures) {
+        const folder = path.join(out,screen,'review',engine+'-'+size);
+        fs.mkdirSync(folder, {recursive:true});
+        await page.screenshot({path:path.join(folder,state+'-'+width+'.jpg'), quality:88, animations:'disabled', caret:'hide'});
+      }
+    }
+  }
+  await page.setViewportSize({width:1280,height:760});
+  await page.evaluate(() => document.documentElement.dataset.text = 'default');
+}
+async function prepared(browser,url,screen,view,setup) {
+  const f = fixture('many',screen);
+  const override = setup?.(f);
+  const page = await open(browser,{label:'workspace',url,records:f.records,dpr:1,
+    query:view===null ? '' : '?project='+f.id+'&tab=project'+(view?'&focus=review:'+f.id+'/'+view:''),
+    fixed:new Date(now),viewport:{width:1280,height:760},
+    projectFixture:(name,args) => override?.(name,args) ?? f.fixtureCall(name,args)});
+  page.setDefaultTimeout(7000);
+  await page.waitForFunction(() => window.__ws?.ui.ready);
+  return page;
+}
+cases.board = async (browser,url) => {
+  const page = await visit(browser,url,'board','many');
+  const stages = page.locator('.stage-line');
+  const board = page.locator('.project-board');
+  const card = page.locator('[data-board-key=purpose] .board-card');
+  await card.press('Space');
+  await capture(page,'board','selected',async width => {
+    const facts = await stages.evaluate(nav => [...nav.children].map(b => {
+      const box = e => e.getBoundingClientRect();
+      return {left:box(b).left,right:box(b).right,inside:box(b.lastElementChild).left-box(b.firstElementChild).right,
+        label:b.getAttribute('aria-label'),hint:b.title,fact:b.lastElementChild.getClientRects().length};
+    }));
+    assert(facts.every(f => f.label === f.hint && Boolean(f.fact) === (width>720)));
+    if (width>720) for (let n=1;n<facts.length;n++) assert(facts[n].left-facts[n-1].right >= 24 + facts[n].inside);
+    const row = await page.locator('.board-command-row').boundingBox();
+    assert(row.x < 1 && row.width === width, 'Selection keys have the pane width');
+    const controls = await page.locator('.board-actions button').all();
+    for (const key of controls) {
+      await key.focus();
+      assert(await key.evaluate(el => {
+        const rect = el.getBoundingClientRect(), row = el.closest('.board-actions').getBoundingClientRect();
+        return rect.left >= row.left && rect.right <= row.right+1 && rect.height >= 24;
+      }), JSON.stringify({key:await key.innerText(),width,box:await key.boundingBox(),row:await page.locator('.board-actions').boundingBox()}));
+    }
+  });
+  await board.press('Escape');
+  for (const key of await page.locator('.tool-tray button').all()) {
+    const tool = await key.getAttribute('data-tool');
+    await key.focus();
+    await key.hover();
+    const figure = page.locator('.tool-figure[data-drawing="'+tool+'"]');
+    await figure.waitFor();
+    await capture(page,'board','tool-'+tool,async () => {
+      if (tool==='package') {
+        assert.equal(await figure.getAttribute('aria-label'),'Build the steep timer');
+        assert.equal(await figure.locator('text').last().textContent(),'Build the steep timer');
+      }
+    });
+    await key.press('ArrowDown');
+  }
+  await page.context().close();
+};
+cases.connection = async (browser,url) => {
+  const page = await prepared(browser,url,'board','',f => {
+    const items = f.plan.board;
+    const keys = ['purpose','part/timer','part/list','pin/cue-quote'];
+    for (const [i,relation] of ['joins','leads-to','refers-to','kind-of'].entries()) {
+      items.push({key:'pin/edge-'+i,x:0,y:0,part:null,pin:{says:'',agent:null,body:{kind:'line',relation,from:keys[i],to:keys[(i+1)%4]}}});
+    }
+  });
+  await page.getByRole('button',{name:'Fit board'}).click();
+  await page.locator('[data-edge="pin/edge-3"]').press('Enter');
+  await capture(page,'board','connection',async () => {
+    const group = page.getByRole('group',{name:'Selected connection'});
+    assert(await group.getByRole('button',{name:'Delete connection',exact:true}).isVisible());
+    assert(await group.getByRole('textbox',{name:'Connection label'}).isVisible());
+    assert.equal(await page.locator('.wire-hit').first().evaluate(el => getComputedStyle(el).vectorEffect),'non-scaling-stroke');
+  });
+  await page.context().close();
+};
+cases.zoom = async (browser,url) => {
+  const page = await visit(browser,url,'board','many');
+  const plane=page.locator('.board-plane');
+  const card=page.locator('[data-board-key="part/timer"] .board-card');
+  for (const zoom of [0.0000001,.25,.5,.9,1,2,5]) {
+    await page.getByRole('button',{name:'Fit board'}).click();
+    await card.press('Space');
+    await card.evaluate((el,z) => {
+      const box=el.getBoundingClientRect(), plane=el.closest('[data-zoom]');
+      el.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,ctrlKey:true,
+        clientX:box.left+box.width/2,clientY:box.top+box.height/2,
+        deltaY:-Math.log(z/Number(plane.dataset.zoom))/.009}));
+    },zoom);
+    assert(Math.abs(Number(await plane.getAttribute('data-zoom'))-zoom) < .000001);
+    await capture(page,'board','zoom-'+zoom);
+  }
+  await page.context().close();
+};
+cases.conflicts = async (browser,url) => {
+  for (const [screen,view] of [['vision','vision'],['editor','part/timer'],['package-edit','package/timer']]) {
+    let revision, latest;
+    const page = await prepared(browser,url,screen,view,f => {
+      latest = f.plan;
+      return (name,args) => name==='plan.read' && args.since!=null ? new Promise(resolve => revision = resolve) : undefined;
+    });
+    const button = name => page.getByRole('button',{name,exact:true});
+    const fieldName = screen === 'vision' ? 'Done when' : screen === 'editor' ? 'Sentence' : 'Outcome';
+    const key = screen === 'vision' ? 'vision/done-when' : screen === 'editor' ? 'part/timer' : 'package/timer';
+    if (screen === 'editor') {
+      await page.locator('[data-element="part/timer"] .plan-line').click();
+      await button('Change').click();
+    } else await button('Edit '+fieldName).click();
+    const field = page.getByRole('textbox',{name:fieldName,exact:true});
+    await field.fill('合奏 🎼 begins on the second cue.');
+    const current = latest.items.find(i => i.element.key === key).element;
+    current.text = 'Every stand waits for the conductor.';
+    latest.rev++;
+    revision(latest);
+    const compare = button(before ? 'Use this revision' : 'Compare edits');
+    if (screen!=='package-edit') {
+      await compare.waitFor();
+      await capture(page,screen,'conflict');
+      await compare.click();
+      if (!before) {
+        await page.locator('.edit-comparison').getByText(current.text,{exact:true}).waitFor();
+        assert.equal(await field.inputValue(),'合奏 🎼 begins on the second cue.');
+      }
+      await capture(page,screen,'comparing');
+      await button('Cancel').press('Enter');
+      if (!before) assert(await page.evaluate(() => document.activeElement !== document.body),'Cancel restores the editing control');
+    } else {
+      await page.getByText(before ? /Cancel to read the current brief/ : 'The package brief changed.').waitFor();
+      await capture(page,screen,'conflict');
+      await button(before ? 'Cancel' : 'Read current brief').click();
+      await button('Edit Outcome').getByText(current.text).waitFor();
+      if (!before) assert(await button('Edit Outcome').evaluate(el => el === document.activeElement));
+    }
+    await page.context().close();
+  }
+};
+cases.failures = async (browser,url) => {
+  const theme = await prepared(browser,url,'look','look',f => {
+    f.plan.items.find(i => i.element.key==='look/digits').element.body.tokens = 'styles/茶.css';
+  });
+  await theme.getByRole('alert').first().waitFor();
+  await capture(theme,'look','theme-failure');
+  if (!before) {
+    await theme.evaluate(() => {
+      __fake.records.reads[__fake.records.projects[0].folder+'/styles/茶.css'] = {kind:'text',text:':root{--bg:#222}'};
+    });
+    await theme.getByRole('button',{name:'Read theme again'}).click();
+    await theme.locator('.token-colors i').first().waitFor();
+  }
+  await theme.context().close();
+  let suggestion = 0, source = 0;
+  const reg = await prepared(browser,url,'registry','registry',f => {
+    f.records.prefs.push({id:'own_model',rev:1,value:{model:'fixture',address:'http://fixture.invalid'}});
+    return (name,args) => {
+      if (name === 'helper.part') {
+        if (!suggestion++) throw Error('Suggestion unavailable.');
+        return args.pieces.map(code => ({code,part:'part/timer'}));
+      }
+      if (name === 'registry.show') {
+        if (!source++) throw Error('Source unavailable.');
+        return {first_line:1,text:'const cue = 1;'};
+      }
+    };
+  });
+  await reg.getByRole('button',{name:'Hide code'}).click();
+  await reg.getByRole('button',{name:'Map code'}).click();
+  await reg.locator('.registry-path').last().click();
+  await reg.getByRole('alert').first().waitFor();
+  await capture(reg,'registry','read-failures');
+  if (!before) {
+    await reg.getByRole('button',{name:'Read code again'}).click();
+    await reg.getByText('const cue = 1;').waitFor();
+    await reg.getByRole('button',{name:'Ask for a suggestion'}).click();
+    await reg.getByRole('button',{name:'Use Rehearsal timer'}).waitFor();
+  }
+  await reg.context().close();
+};
+cases.load = async (browser,url) => {
+  const record = await prepared(browser,url,'record','record',() => name => name==='plan.record' ? new Promise(()=>{}) : undefined);
+  await record.locator('[data-sign=loading]').first().waitFor();
+  await capture(record,'record','loading');
+  await record.context().close();
+  const list = await prepared(browser,url,'list','',f => {
+    for (let n=f.plan.items.filter(i=>i.element.body.kind==='part').length;n<1000;n++)
+      f.plan.items.push({agreement:'unagreed', element:{key:'part/musician-'+n,name:'奏者 🎵 '+n,text:'Keep the cue in view.',pictures:[],body:{kind:'part'}}});
+  });
+  await list.getByRole('button',{name:'List',exact:true}).click();
+  await list.locator('.part-list tbody tr').last().scrollIntoViewIfNeeded();
+  assert.equal(await list.locator('.part-list tbody tr').count(),1000);
+  await capture(list,'list','thousand');
+  await list.locator('.part-list tbody tr').last().getByRole('button').press('Enter');
+  await list.locator('.path-heading').waitFor();
+  await list.context().close();
+};
+cases.project = async (browser,url) => {
+  const card = await visit(browser,url,'board','failing');
+  if (!before) {
+    const clear = await card.locator('.board-transfer').evaluate(el => {
+      const a=el.getBoundingClientRect();
+      return [...document.querySelectorAll('[data-board-key]')].every(item => {
+        const r=item.getBoundingClientRect(); return a.left>=r.right || a.right<=r.left || a.top>=r.bottom || a.bottom<=r.top;
+      });
+    });
+    assert(clear,'Drop refusal clears the cards around the rejected file');
+  }
+  await card.context().close();
+  const blank = await visit(browser,url,'package-edit','empty');
+  if (!before) {
+    const save=blank.getByRole('button',{name:'Save', exact:true});
+    assert(await save.isVisible() && await save.isDisabled());
+  }
+  await blank.context().close();
+  const part = await visit(browser,url,'part','many');
+  if (!before) {
+    const sign=part.locator('.part-tool-heading [data-sign=needs-you]').first();
+    assert((await sign.boundingBox()).width <= 8);
+  }
+  await part.context().close();
+  const look = await visit(browser,url,'look','many');
+  if (!before) assert.equal(await look.locator('.look-theme-column').count(),0);
+  await look.context().close();
+  const settings = await prepared(browser,url,'project-details','details');
+  await settings.evaluate(() => __ws.open({kind:'settings',at:'projects'}));
+  const toggle=settings.getByRole('switch',{name:/Keep the plan in Git/i});
+  await toggle.focus();
+  await capture(settings,'project-details','settings',async () => assert.equal(await toggle.getAttribute('aria-label'),'Keep the plan in Git'));
+  await settings.context().close();
+};
+cases.result = async (browser,url) => {
+  let thought;
+  const setup = f => {
+    thought = f.result.id;
+    f.result.workdir.insertions = f.result.workdir.deletions = f.result.workdir.files = 1;
+    const diff = f.records.diffs[f.result.id];
+    diff.text = ['diff --git a/cues b/cues','--- a/cues','+++ b/cues','@@ -1 +1,3002 @@',' cue','---first','+++after',
+      ...Array.from({length:3000},(_,i)=>'+cue '+i)].join('\n');
+    return (name,args) => name === 'package.result' ? {...f.fixtureCall(name,args),agreed:null} : undefined;
+  };
+  const detached = await prepared(browser,url,'package-return','package/timer',setup);
+  await detached.getByRole('button',{name:'Result details'}).click();
+  const review = detached.getByRole('button',{name:before?'Review the build changes':'Review changes',exact:true});
+  await review.focus();
+  await capture(detached,'package-return','details');
+  await detached.context().close();
+  // The detached project opens Changes in the main workspace.
+  const page = await prepared(browser,url,'result',null,setup);
+  page.setDefaultTimeout(20000);
+  await page.evaluate(id=>__ws.open({kind:'review',thought:id}),thought);
+  const cut=page.locator('.code .cut');
+  await cut.evaluate(el=>el.scrollIntoView({block:'end',behavior:'instant'}));
+  if (!before) assert.match(await cut.textContent(),/Showing 2,998 of 3,002 changed lines on /);
+  await capture(page,'result','truncated',async () => {
+    await cut.evaluate(el=>el.scrollIntoView({block:'end',behavior:'instant'}));
+    assert(await cut.isVisible(),'The diff ending is visible');
+  });
+  await page.getByRole('button',{name:'Discard',exact:true}).click();
+  if (!before) await page.getByText(/1 changed file, 1 added line, 1 removed line/).waitFor();
+  await capture(page,'settle','single-counts');
+  await page.getByRole('button',{name:/Cancel/}).press('Enter');
+  await page.context().close();
+};
+async function main() {
+  const server = await serve(before ? path.join(work,'before-dist') : path.join(root,'ui/dist'));
+  const failures = [];
+  try {
+    for (const engine of [chromium,webkit]) {
+      const browser = await engine.launch();
+      try {
+        for (const [name,run] of Object.entries(cases)) {
+          if (process.env.REVIEW_CASE && !process.env.REVIEW_CASE.split(',').includes(name)) continue;
+          try { await run(browser,server.url); console.log(engine.name(),name,'passed'); }
+          catch (err) { failures.push(engine.name()+' '+name+' '+err.stack); console.error(failures.at(-1)); }
+        }
+      } finally { await browser.close(); }
+    }
+  } finally { await server.close(); }
+  if (failures.length) process.exitCode = 1;
+}
+main().catch(err => {console.error(err);process.exitCode=1;});

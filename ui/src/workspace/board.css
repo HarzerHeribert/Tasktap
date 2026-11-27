@@ -183,7 +183,7 @@
   min-width: 0;
   overflow-x: auto;
   padding: var(--sp1);
-  margin: calc(0px - var(--sp1));
+  margin: calc(-1 * var(--sp1));
   white-space: nowrap;
 }
 .board-actions > * { flex: none; }

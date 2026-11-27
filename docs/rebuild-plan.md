@@ -795,3 +795,20 @@ The package owns `ui/src/drawings/`, `ui/src/signs/`, the colour and motion valu
 7. The checks follow the pick: `scripts/motion-check.cjs`, `value-check.cjs` and `docs/ui-rules.md` take Prism's values, and `scripts/ui-check.sh` stays green with an empty known list.
 
 Done when: the tray, the tool examples, the signs, the stage marks and the stage line in the app match `docs/design/prism-hand.html` side by side at 24 px and at full size, in Chromium, WebKit and the real Mac window. Every motion of the page plays in the app at its place and is recorded. Reduced motion shows the still twin everywhere. All state pictures are made again, and contact sheets `output/rebuild/prism-sheet-1.jpg` and following show the owner the tray, a tool's example, the board with an arriving card, a popup arriving, the signs, the List with stage marks and the stage line.
+
+### Package 31: the owner's read of the joined build (2026-11-27)
+
+1. **One project toolbar.** Vision, Plan and Build take the width of their words, with their facts beside them. Board, List and Record sit at the other end. The project name stays available as a heading for screen readers. Part paths retain their title.
+   **Done when** all four views share one row, the selected stage has a 2 px underline, and narrow panes keep every name and key with stage facts available on hover and to assistive technology.
+2. **Fit.** Give Fit and its F shortcut one opaque key on the dotted ground.
+   **Done when** the shortcut is muted text and the flat check rejects a framed shortcut inside a framed key.
+3. **Signs.** A local spinner draws only its stroke. The board and card supply the ground for all seven signs.
+   **Done when** every sign has been inspected on dots and on a card, including the spinner inside a transfer row.
+4. **Ending running work.** Close an idle tab or project immediately. For a live process, show a ten-second row with Undo and a red immediate action. Esc in the pane cancels. A second press commits. Stop keeps the terminal history. Close tab removes the terminal. Close project ends sidebar sessions too. Move to sidebar keeps work running. Behaviour offers Count down 10 s, Ask and End at once. Discard questions and quitting follow their existing paths.
+   **Done when** process tests cover idle close, Undo, Esc, a second press, expiry, all three preferences and overlapping deadlines. The guide describes the controls.
+5. **Slats.** Home carries the chromatic band. Popups and small controls have plain grounds. Stripes that report voice or usage keep their meaning.
+   **Done when** the inventory names removals and retained uses and pictures show Home both with and without a popup.
+6. **Lit edges.** Keep the chromatic edge on white keys, selection, focus and the Composer. Separate ordinary rows with the neutral hairline.
+   **Done when** the edge inventory names what each retained line marks and the pictures show plain dividers beside marked controls.
+7. **Red.** Red marks a failure and the key that ends running work or discards work.
+   **Done when** both rulebooks say so and the ending key carries red text.

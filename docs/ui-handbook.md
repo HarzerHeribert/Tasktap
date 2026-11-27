@@ -10,10 +10,10 @@ How to use this file: give it to the agent that designs or builds a screen, and 
 2. **No standing explanations.** No muted sentence around or inside an element that explains it. A row is its label and its control or value. If a control needs a note, its words are wrong.
 3. **Flat, not nested.** No box inside a box: no bordered field inside a card inside a raised panel. Lay content on the page as a heading, rows between hairlines, and one key. A text field is a row with hairlines. Set groups apart with space.
 4. **Each kind of data has its own place.** Use a column and an alignment instead of joining project, agent and state into one muted line. No "·" between two things: separate by tone, spacing or wording.
-5. **One bright thing per screen.** One primary key. One accent colour that means "needs you", used nowhere else. Red means "failed" and nothing else.
+5. **One bright thing per screen.** One primary key. One accent colour that means "needs you", used nowhere else. Red marks a failure and the key that ends running work or discards work.
 6. **A surface the person acts on looks worth pressing.** The whole card or row is the target and answers pointer and keyboard focus. A known product is shown by its maker's own mark, not by letters or a generic icon.
 7. **Set-once choices go into Settings**, not onto the surface the person works on every day.
-8. **Work opens beside work.** In an app built around panes, a new view is a pane or tab. A sheet over everything is only for Settings and for a question that blocks everything. A popup that interrupts is only for something that would lose data.
+8. **Work opens beside work.** In an app built around panes, a new view is a pane or tab. A sheet over everything is only for Settings and for a question that blocks everything. Keep discard confirmations. For running work use a ten-second row at its pane or window, with Undo and a red immediate action. Offer a confirmation popup or immediate ending as a behaviour choice.
 9. **A feature is a tool with a drawing of what it makes.** When a feature is unclear, do not rename it. Show a drawing of the result and a small example. People learn features by seeing an agent use them, not from invitations in every corner.
 10. **Decoration has a job or goes.** A drawing names a tool, shows a stage, or explains an empty pane once. One hand draws them all.
 
@@ -110,7 +110,7 @@ Notes for use:
 
 ## 7. Signs
 
-One sign for one meaning, at the place the sign is about.
+One sign for one meaning, at the place the sign is about. The sign paints its stroke, mark or words directly onto the surface. Check the transparent spaces on dots as well as on a card.
 
 | What happened | What the person sees | With motion reduced |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ One sign for one meaning, at the place the sign is about.
 ## 8. Colour and cost
 
 1. All colours come from one token file. A new look fits the app's existing theme: it uses the app's ground, lines and palette instead of bringing its own.
-2. Colours with a meaning (accent for "needs you", red for "failed") are never reused for decoration or for a category. Check category colours at their smallest size against the meaning colours.
+2. Colours with a meaning (accent for "needs you", red for a failure or the key that ends running work or discards work) are never reused for decoration or for a category. Check category colours at their smallest size against the meaning colours.
 3. Graphics cost is judged against what the person gets for it, not against zero. A few watts while something animates is a fair price. Something drawing while nothing on screen changes is worth a look.
 
 ## 9. Working with agents on UI
@@ -158,3 +158,8 @@ Tasktap is a dark drafting table: rows between hairlines, numbers in columns, am
 | Curve | `cubic-bezier(.16, 1, .3, 1)` |
 
 Drawings use one 24-unit hand. White light draws what is there; one muted colour per plan tool draws what the tool makes, and the six colours together form the ramp that a stage mark fills. No tool colour is amber or red.
+
+
+The project toolbar puts stages and facts on one line beside the view keys. A narrow pane moves the stage facts into the tooltips and accessible names. A key and its shortcut share a single face.
+
+Slats belong on Home and in readings such as voice level and usage. Use a plain popup ground and hide the Home band behind it. Keep plain dividers neutral. Reserve lit edges for white keys, selected rows, stages and cards, keyboard focus and the Composer.

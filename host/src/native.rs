@@ -398,14 +398,18 @@ pub fn press_tab(webview: *mut std::ffi::c_void, back: bool) {
 pub fn confine(webview: *mut std::ffi::c_void, rules: &str, store: &std::path::Path, done: impl Fn(bool) + 'static) {
     use objc2::runtime::AnyObject;
     use objc2_foundation::{NSString, NSURL};
-    let view = webview as usize;
+    // The window can close while WebKit compiles. Keep its controller alive
+    // until the completion block has finished with it.
+    let controller: Retained<AnyObject> = unsafe {
+        let view = webview.cast::<AnyObject>();
+        let configuration: Retained<AnyObject> = msg_send![view, configuration];
+        msg_send![&*configuration, userContentController]
+    };
     let compiled = RcBlock::new(move |list: *mut AnyObject, _error: *mut AnyObject| {
         if !list.is_null() {
-            // SAFETY: `view` is the window's WKWebView, alive as long as its window, and `list` a WKContentRuleList.
+            // SAFETY: WebKit supplies the compiled list for this controller.
             unsafe {
-                let configuration: *mut AnyObject = msg_send![view as *mut AnyObject, configuration];
-                let controller: *mut AnyObject = msg_send![configuration, userContentController];
-                let _: () = msg_send![controller, addContentRuleList: list];
+                let _: () = msg_send![&*controller, addContentRuleList: list];
             }
         }
         done(!list.is_null());

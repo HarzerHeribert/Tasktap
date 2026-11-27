@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 #[cfg(target_os = "macos")]
 use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -80,6 +80,7 @@ struct Settings {
 struct State {
     path: PathBuf,
     settings: Settings,
+    rules: FrameRules,
     /// The windows whose page's first paint showed them.
     shown: Vec<String>,
     /// The workspaces to bring back in their windows, one after another as each window shows.
@@ -90,7 +91,31 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 /// The web view loads nothing from the network but this machine's own addresses (frames.rs `RULES`): only then is a
 /// preview given a frame.
-pub static CONFINED: AtomicBool = AtomicBool::new(false);
+#[derive(Default)]
+struct FrameRules {
+    windows: std::collections::HashMap<String, Arc<AtomicBool>>,
+}
+
+impl FrameRules {
+    fn begin(&mut self, label: &str) -> Arc<AtomicBool> {
+        let ready = Arc::new(AtomicBool::new(false));
+        self.windows.insert(label.to_owned(), ready.clone());
+        ready
+    }
+
+    fn ready(&self, label: &str) -> bool {
+        self.windows.get(label).is_some_and(|ready| ready.load(Ordering::Relaxed))
+    }
+
+    fn closed(&mut self, label: &str) {
+        self.windows.remove(label);
+    }
+}
+
+pub fn confined(label: &str) -> bool {
+    with(|st| st.rules.ready(label))
+}
+
 /// The page each window shows: where its top frame is sent back to, should it ever be anywhere else.
 static HOME: Mutex<Vec<(String, Url)>> = Mutex::new(Vec::new());
 /// The app is ending: windows that go with it are not workspaces put back.
@@ -131,7 +156,7 @@ pub fn start(data: PathBuf) {
     let settings: Settings =
         std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let queue = settings.windows.iter().map(|w| w.project.clone()).collect();
-    *STATE.lock().unwrap() = Some(State { path, settings, shown: Vec::new(), queue });
+    *STATE.lock().unwrap() = Some(State { path, settings, rules: FrameRules::default(), shown: Vec::new(), queue });
 }
 
 /// Windows: where the tab hangs, as the person chose it ("main" until they do; in a review build "off", since the
@@ -290,14 +315,14 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
     let window = builder.build()?;
     #[cfg(windows)]
     crate::chrome::dress(app, &window);
-    CONFINED.store(false, Ordering::Relaxed);
+    let confined = with(|st| st.rules.begin(&label));
     #[cfg(target_os = "macos")]
     {
         let rules = with(|st| st.path.with_file_name("frames"));
         window.with_webview(move |view| {
             crate::native::tab_to_controls(view.inner());
-            crate::native::confine(view.inner(), crate::frames::RULES, &rules, |ok| {
-                CONFINED.store(ok, Ordering::Relaxed);
+            crate::native::confine(view.inner(), crate::frames::RULES, &rules, move |ok| {
+                confined.store(ok, Ordering::Relaxed);
                 crate::log(json!({"event": "frame", "confined": ok}));
             })
         })?;
@@ -309,7 +334,7 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
             let ok = crate::native::confine(&view, move |url| {
                 stopped(&to, &label, url);
             });
-            CONFINED.store(ok, Ordering::Relaxed);
+            confined.store(ok, Ordering::Relaxed);
             crate::log(json!({"event": "frame", "confined": ok}));
         })?;
     }
@@ -335,7 +360,10 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
             focused(&handle, label, *key);
         }
         if let WindowEvent::Destroyed = event {
-            with(|st| st.shown.retain(|l| l != label));
+            with(|st| {
+                st.rules.closed(label);
+                st.shown.retain(|l| l != label);
+            });
             HOME.lock().unwrap().retain(|(l, _)| l != label);
             crate::forget_page(&handle, label);
             crate::presence::closed(&handle, label);
@@ -727,6 +755,23 @@ pub fn on_menu(app: &AppHandle, id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_window_waits_for_its_own_preview_rules() {
+        let mut rules = FrameRules::default();
+        let main = rules.begin(LABEL);
+        main.store(true, Ordering::Relaxed);
+        let first = rules.begin("ws-plan-one");
+        assert!(rules.ready(LABEL));
+        assert!(!rules.ready("ws-plan-one"));
+        rules.closed("ws-plan-one");
+        let second = rules.begin("ws-plan-one");
+        first.store(true, Ordering::Relaxed);
+        assert!(!rules.ready("ws-plan-one"));
+        second.store(true, Ordering::Relaxed);
+        assert!(rules.ready("ws-plan-one"));
+        assert!(!rules.ready("notch"));
+    }
 
     #[test]
     fn a_reader_of_window_positions_sees_one_complete_save() {

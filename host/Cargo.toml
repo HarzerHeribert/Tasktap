@@ -25,6 +25,8 @@ tauri-plugin-updater = "2"
 tasktap-proto = { path = "../core/proto" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The first capture of a day follows the person's local calendar.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # The mark in the notification area on Windows is read from the pictures in icons/tray (src/tray.rs). In the tree
 # already through Tauri.
 png = "0.18"

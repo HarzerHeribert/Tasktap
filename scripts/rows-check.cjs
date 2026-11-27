@@ -72,6 +72,11 @@ async function check(browser, url) {
     assert.deepEqual((await ordered()).slice(0, 2), [names[1], names[0]]);
     await by('Changed');
     assert.equal((await ordered()).at(-1), names[1]);
+    await page.setViewportSize({ width: 360, height: 760 });
+    assert.equal(await page.locator('th[data-column=Changed]').isVisible(), false);
+    await page.getByRole('button', { name: 'Sort parts' }).click();
+    await page.getByRole('menuitemradio', { name: 'Package', exact: true }).click();
+    assert.equal((await ordered()).at(-1), names[0]);
     const timer = rows.filter({ hasText: names[0] });
     assert.match(await timer.locator('svg').getAttribute('aria-label'), /tested no, building yes, built no/);
     await timer.locator('[data-column=Open]').click();

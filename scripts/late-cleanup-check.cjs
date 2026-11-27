@@ -78,6 +78,7 @@ async function trial(browser, url, system) {
 async function leftWhileAsking(browser, url, system) {
   const at = `${system}, returning Home while an agent awaits an answer`;
   const page = await open(browser, { label: 'workspace', records: scene('busy'), url, dpr: 1, system });
+  await page.locator('.home-need').filter({hasText: 'Answer'}).first().click();
   await page.locator('.home [data-question]').first().waitFor();
   await settled(page);
   await page.evaluate(new Function(`return (async () => {

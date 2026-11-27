@@ -95,7 +95,10 @@ async function main(out, only = '') {
           await page.waitForTimeout(700);
           if (how === 'fold') await page.keyboard.press('Escape');
           if (then) await page.evaluate(`${then}; window.__look({})`);
-        } else if (act) await page.evaluate(`${act}; window.__motion.redraw()`);
+        } else if (act) {
+          if (act.includes('.hq.open')) await page.locator('.home-need').filter({hasText: 'Answer'}).first().click();
+          await page.evaluate(`${act}; window.__motion.redraw()`);
+        }
         await page.waitForTimeout(900);
         const box = await page.locator(cut).first().boundingBox();
         const pad = 14, clip = { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + 2 * pad, height: Math.min(box.height + 2 * pad, 820 - Math.max(0, box.y - pad)) };

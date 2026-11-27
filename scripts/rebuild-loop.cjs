@@ -307,6 +307,7 @@ async function record() {
       if (await worker.getAttribute('data-s') === 'asks') {
         await page.locator('nav .row.home').click();
         const question = page.locator('.needs .hq.open [data-question]').first();
+        if (!(await question.count())) await page.locator('.home-need').filter({hasText:'Answer'}).first().click();
         const prompt = await question.locator('.qp').innerText();
         if (hosted && agent === 'claude' && !workerTrusted && /whether to trust this folder/.test(prompt)) {
           await worker.click();

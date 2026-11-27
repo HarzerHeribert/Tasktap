@@ -530,6 +530,7 @@ async function main() {
       for (const [width, height] of [[1180, 900], [1800, 900], [1480, 900], [720, 900], [1180, 420]].filter(([w, h]) => (!kind || (w !== 1480 && h !== 420)) && (opts !== TWO || (h === 900 && (w === 1180 || w === 720))))) {
         const page = await open(browser, { label: 'workspace', records: kind ? flow(scene(state), kind, opts) : scene(state), url: server.url, dpr: 1, viewport: { width, height } });
         if (act) {
+          if (String(act).includes('.hq.open')) await page.locator('.home-need').filter({hasText: 'Answer'}).first().click();
           const needsComposer = /#capture-input|\.cap-agent|#dest-chip|typeIn\(/.test(String(act));
           if (needsComposer && !await page.locator('#capture-input').count()) {
             await page.evaluate(() => window.__ws.command('new-task'));

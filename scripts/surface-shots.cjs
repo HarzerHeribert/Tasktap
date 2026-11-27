@@ -230,10 +230,18 @@ async function main() {
     }
     await page.getByRole('button', {name: 'Build agent'}).waitFor();
     await shot('package');
-    await page.getByRole('button',{name:'Edit Outcome'}).click();
-    await page.locator('.package-editor').waitFor();
+    const editOutcome = btn('Edit Outcome');
+    const inline = await editOutcome.count();
+    if (inline) await editOutcome.click();
+    else {
+      // Archived builds used the Change key on the brief.
+      await page.locator('.package-detail .plan-line').first().click();
+      await btn('Change', page.locator('.package-detail')).click();
+    }
+    const editor = scroller.locator(inline ? '.package-editor' : '.plan-editor');
+    await editor.waitFor();
     await shot('package-editor');
-    await captureEnd(page, dest, 'package-editor', scroller.locator('.package-editor .plan-actions'));
+    await captureEnd(page, dest, 'package-editor', editor.locator('.plan-actions'));
     await btn('Cancel').click();
     await btn('Decisions', page.locator('.plan-views')).click();
     await btn('Show code').click();
@@ -242,10 +250,11 @@ async function main() {
     await shot('registry');
     fs.writeFileSync(path.join(folder, 'surface.ts'), 'export const panel = "split";\n');
     await core.rpc('own_model.set', { address: 'http://127.0.0.1:1/v1', model: 'fixture', key: null });
-    await btn('Review').waitFor();
-    await btn('Review').scrollIntoViewIfNeeded();
-    if ((await btn('Review').getAttribute('aria-haspopup')) === 'menu') {
-      await btn('Review').click();
+    const reviewKey = currentBuild ? btn('Review') : page.getByRole('button',{name:/^(Review|Reconcile)$/});
+    await reviewKey.waitFor();
+    await reviewKey.scrollIntoViewIfNeeded();
+    if ((await reviewKey.getAttribute('aria-haspopup')) === 'menu') {
+      await reviewKey.click();
       await shot('reconcile');
       await page.keyboard.press('Escape');
     } else await shot('reconcile');
@@ -271,7 +280,7 @@ async function main() {
       await page.keyboard.press('Escape');
     }
     await page.locator('.row.home').click();
-    await page.getByRole('region', { name: 'Numbers' }).waitFor();
+    await page.getByRole('region', { name: 'Projects' }).waitFor();
     await shot('home');
     if (!process.env.TASKTAP_SURFACE_DIST) {
       await page.locator('.home-need').filter({ hasText: 'The contract' }).click();

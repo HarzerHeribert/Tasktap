@@ -8,6 +8,7 @@ import { projectStage, useStages } from './stage-data.ts';
 import { usePackageReturn } from './package-activity.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cap } from '../capture.tsx';
+import { serves } from '../page.ts';
 import { Body, Peek, glance, unpeek, useSettle } from './card.tsx';
 import { next, pending, running, settle, Status, Told } from '../changes.tsx';
 import { Ask } from '../question.tsx';
@@ -302,7 +303,7 @@ export function Home() {
               </div>;
             })}</div>
           </section>}
-          {!n && folders.length > 0 && !homeFigures.error && <Loading label="Reading usage" />}
+          {serves('home.numbers') && !n && folders.length > 0 && !homeFigures.error && <Loading label="Reading usage" />}
           {homeFigures.error && <Failed>{homeFigures.error} <button class="btn" onClick={homeFigures.retry}>Read usage again</button></Failed>}
           {h.later.length > 0 && <section class="hsec" aria-label="For later"><h3><span>For later</span><i>{h.later.length}</i></h3>
             <div class="hrs">{h.later.map(t => <LaterRow key={t.id} t={t} />)}</div>

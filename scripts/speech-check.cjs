@@ -14,7 +14,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { serve, open } = require('./motion-pages.cjs');
-const { microphone, askedForVoice } = require('./page-microphone.cjs');
+const { microphone, askedForVoice, talkKeyCentre } = require('./page-microphone.cjs');
 const { scene, flow } = require('./instrument-fixtures.cjs');
 
 const HZ = 440, OF = 574041195;
@@ -38,7 +38,6 @@ async function main() {
   const browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--disable-audio-output'] });
   const failures = [];
   const hold = async (ok, said) => { if (!(await ok)) failures.push(said); };
-  const centre = async (page, sel) => { const b = await page.locator(sel).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
   const start = async (speech, kind = 'no-service', sceneName = 'normal') => {
     const records = Object.assign(flow(scene(sceneName), kind, { voice: kind !== 'no-service' }), { speech });
     if (kind === 'no-service') records.prefs.push({ id: 'speech_languages', value: ['de', 'en'], rev: 50 });
@@ -89,6 +88,8 @@ async function main() {
     await tell({ model: 'fetching', have: Math.round(OF * 0.41) });
     await page.waitForTimeout(150);
     await hold(row().then((t) => /Downloading 41 % of 574 MB/.test(t) && /Stop/.test(t)), `while it downloads the row does not say how far: ${await row()}`);
+    // The craft waiting rule shows a measured bar after ten seconds.
+    await page.locator('.settings progress.got').waitFor({timeout: 15000});
     await hold(page.evaluate(() => { const p = document.querySelector('.settings progress.got'); return !!p && Math.abs(p.value / p.max - 0.41) < 0.01 && window.__fake.speech.acts.includes('install'); }), 'the download shows no progress, or was not asked for');
     await shot(page, 'settings-downloading', ROW);
     await tell({ model: 'failed', error: 'No network: the model could not be fetched. What arrived is kept; try again when you are online.' });
@@ -114,21 +115,20 @@ async function main() {
     for (const e of page.errors) failures.push(`the page said: ${e}`);
     await page.context().close();
 
-    // ——— Nothing set up: the microphone brings the welcome's speech step, which shows where speech recognition stands
-    // and offers the download (nothing of it under the Composer); no microphone is asked for ———
+    // From the New task sheet the Talk key opens the same speech setup in Settings.
     page = await start({ supported: true, model: 'none', have: 0, of: OF, error: null });
-    await page.mouse.click(...(await centre(page, '.home .mic')));
+    await page.mouse.click(...(await talkKeyCentre(page)));
     await page.waitForTimeout(400);
-    await hold(page.evaluate(() => document.querySelector('.welcome .wc h1')?.textContent === 'Talk instead of typing' && /Not downloaded/.test(document.querySelector('.wc-d')?.textContent ?? '')
-      && /Download \d+ MB/.test(document.querySelector('.wc-d')?.textContent ?? '')), 'with nothing set up the microphone does not bring the welcome\'s speech step with its download');
+    await hold(page.evaluate(() => /Needs a model first/.test(document.querySelector('.settings')?.textContent ?? '')
+      && [...document.querySelectorAll('.settings button')].some(b => b.textContent === 'Download')), 'Talk does not open speech setup with the model download');
     await hold(state(page).then((s) => s.asked === 0 && s.rows === 0), 'the microphone was asked for with nothing to write it down');
-    await shot(page, 'voice-needs', '.wc');
+    await shot(page, 'voice-needs', ROW);
     await page.context().close();
 
     // ——— A thought spoken, written down on this Mac ———
     page = await start({ supported: true, model: 'ready', have: OF, of: OF, error: null });
     await hold(state(page).then((s) => s.asked === 0 && !s.hears), 'the microphone is asked for before voice is used');
-    await page.mouse.move(...(await centre(page, '.home .mic')));
+    await page.mouse.move(...(await talkKeyCentre(page)));
     await page.mouse.down();
     // Held from when the microphone hears, which on a busy machine is a moment after the press. One that never hears
     // ends the check, said as what it is: nothing after it could be checked.
@@ -142,11 +142,11 @@ async function main() {
     await hold(page.evaluate(() => window.__asked).then(askedForVoice), `the microphone was not asked for once, for its sound alone in one channel with no voice processing: ${JSON.stringify(await page.evaluate(() => window.__asked))}`);
     await hold(page.evaluate(() => { const sp = window.__fake.speech, d = window.__fake.records.dictations[0]; return sp.id === d.id && sp.languages.join() === 'de,en' && d.level > 50 && window.__fake.calls.includes('dictation.report'); }),
       'the helper was not started for this dictation with the languages, or the level is not reported');
-    await hold(page.evaluate(() => Number(document.querySelector('.home .hear .lvl')?.style.getPropertyValue('--l')) > 0.3), 'the row does not show the level');
+    await hold(page.evaluate(() => Number(document.querySelector('.capture .lvl')?.style.getPropertyValue('--l')) > 0.3), 'the row does not show the level');
     await page.evaluate(() => window.__fake.speech.said({ ready: true }));
     await page.evaluate(() => window.__fake.speech.said({ partial: 'Make the header stay' }));
     await page.waitForTimeout(200);
-    await hold(page.evaluate(() => window.__fake.records.dictations[0].text === 'Make the header stay' && /Make the header stay/.test(document.querySelector('.home .hear .hear-t')?.textContent ?? '')), 'the words so far are not shown while the person speaks');
+    await hold(page.evaluate(() => window.__fake.records.dictations[0].text === 'Make the header stay' && /Make the header stay/.test(document.querySelector('.capture .hear .hear-t')?.textContent ?? '')), 'the words so far are not shown while the person speaks');
     await shot(page, 'voice-listening', '.capture');
     await page.mouse.up();
     const held = (Date.now() - pressed) / 1000;
@@ -155,7 +155,7 @@ async function main() {
     const h = await page.evaluate(fed);
     if (h.odd || Math.abs(h.seconds - held) > 0.6 || Math.abs(h.hz - HZ) > 6 || Math.abs(h.peak - 16383) > 1200) failures.push(`what the helper was fed is not 16 kHz mono 16-bit with the tone in it: ${JSON.stringify(h)}`);
     await hold(state(page).then((s) => s.ended.length === 1 && !s.ended[0].cancel && s.ended[0].bytes === window_bytes(h) && s.calls.includes('dictation.finish') && s.rows === 1), 'letting go does not end the helper\'s input after the last samples and tell the core');
-    await hold(page.evaluate(() => /Writing it down/.test(document.querySelector('.home .hear')?.textContent ?? '')), 'the row does not say the words are being written down');
+    await hold(page.evaluate(() => /Writing it down/.test(document.querySelector('#capture-input')?.placeholder ?? '')), 'the row does not say the words are being written down');
     await shot(page, 'voice-writing', '.capture');
     // A late line of the words so far is not taken for the transcript.
     await page.evaluate(() => window.__fake.speech.said({ partial: 'Make the header stay on' }));
@@ -173,7 +173,7 @@ async function main() {
       await page.evaluate(() => { const f = window.__fake; f.records.thoughts = f.records.thoughts.filter((t) => t.source !== 'voice'); f.speech.ended.length = 0; window.__speech.cap.sent = null; window.__motion.redraw(); });
       await page.keyboard.press('Escape');
       await page.waitForTimeout(200);
-      await page.mouse.click(...(await centre(page, '.home .mic')));
+      await page.mouse.click(...(await talkKeyCentre(page)));
       await page.waitForTimeout(900);
       await hold(state(page).then((s) => s.hears && s.live), 'a click on the microphone control does not keep it on');
     };
@@ -189,7 +189,7 @@ async function main() {
     // The model gone or unreadable: said with where to get it again; the microphone is closed again at once.
     await page.evaluate(() => (window.__fake.records.speech.refuses = 'model'));
     await page.keyboard.press('Escape');
-    await page.mouse.click(...(await centre(page, '.home .mic')));
+    await page.mouse.click(...(await talkKeyCentre(page)));
     await page.waitForTimeout(900);
     await hold(state(page).then((s) => !s.hears && !s.live && s.rows === 0 && /missing or damaged\. Download it again in Settings › Voice/.test(s.said)), `a missing model is not said: ${JSON.stringify(await state(page))}`);
     await page.evaluate(() => delete window.__fake.records.speech.refuses);
@@ -203,13 +203,13 @@ async function main() {
     // is left and are the part that yields.
     const laid = () => page.evaluate(() => {
       const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, w: r.width }; };
-      const hear = document.querySelector('.home .hear'), all = [...hear.children].filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none');
+      const hear = document.querySelector('.capture .hear'), all = [...hear.children].filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none');
       const parts = all.map((e) => ({ what: e.className || e.tagName, ...box(e) })).sort((x, y) => x.l - y.l), edge = box(hear);
       return { inside: parts.every((x) => x.l >= edge.l - 1 && x.r <= edge.r + 1), apart: parts.every((x, i) => !i || parts[i - 1].r <= x.l + 1),
-        has: (q) => !!hear.querySelector(q), words: hear.querySelector('.hear-t')?.getBoundingClientRect().width ?? 0, keys: [...hear.querySelectorAll('.act, .key')].map((e) => e.textContent), parts };
+        has: (q) => !!hear.querySelector(q), width: edge.w, words: hear.querySelector('.hear-t')?.getBoundingClientRect().width ?? 0, keys: [...hear.querySelectorAll('.act, .key')].map((e) => e.textContent), parts };
     });
     let r = await laid();
-    if (!(r.inside && r.apart && r.words > 200 && r.keys.join('|') === 'EEdit first|escCancel|Done')) failures.push(`the listening row does not hold its words so far, E Edit first, Cancel and Done side by side: ${JSON.stringify(r)}`);
+    if (!(r.inside && r.apart && r.words >= r.width / 3 && r.keys.join('|') === 'EEdit first|escCancel|Done')) failures.push(`the listening row does not hold its words so far, E Edit first, Cancel and Done side by side: ${JSON.stringify(r)}`);
     await shot(page, 'voice-listening-full', '.capture');
     await page.setViewportSize({ width: 640, height: 760 });
     await page.waitForTimeout(250);
@@ -223,25 +223,26 @@ async function main() {
     await hold(state(page).then((s) => !s.hears && !s.live && s.ended.some((e) => !e.cancel) && s.calls.includes('dictation.finish')), 'E does not end the recording');
     await page.evaluate(() => window.__fake.speech.said({ final: 'Make the header stay on one line' }));
     await page.waitForTimeout(400);
-    await hold(page.evaluate(() => document.querySelector('.home #capture-input').value === 'Make the header stay on one line' && !window.__fake.records.thoughts.some((t) => t.source === 'voice') && !window.__fake.calls.includes('thought.capture')),
+    await hold(page.evaluate(() => document.querySelector('.capture #capture-input').value === 'Make the header stay on one line' && !window.__fake.records.thoughts.some((t) => t.source === 'voice') && !window.__fake.calls.includes('thought.capture')),
       'a thought spoken on this Mac and ended with E does not arrive in the field as words, or something was sent');
     await hold(state(page).then((s) => !s.hears && !s.live && s.rows === 0), 'a microphone or a row is left after E');
-    await page.evaluate(() => { const f = document.querySelector('.home #capture-input'); f.focus(); document.execCommand('selectAll'); document.execCommand('delete'); });
+    await page.evaluate(() => { const f = document.querySelector('.capture #capture-input'); f.focus(); document.execCommand('selectAll'); document.execCommand('delete'); });
 
     // ——— Nothing said: whatever the model makes of silence, the core is told nothing was heard ———
     await page.evaluate(() => { const t = window.__speech.talk; t.source = 'clip'; t.clip = btoa(String.fromCharCode(...new Uint8Array(32000))); });
-    await page.mouse.click(...(await centre(page, '.home .mic')));
+    await page.mouse.click(...(await talkKeyCentre(page)));
     await page.waitForTimeout(1900);
     await hold(state(page).then((s) => !s.live && s.calls.includes('dictation.finish')), 'a recording that is over does not end by itself');
     await page.evaluate(() => window.__fake.speech.said({ final: 'Untertitel der Amara.org-Community' }));
     await page.waitForTimeout(300);
-    await hold(page.evaluate(() => /Nothing was heard/.test(document.querySelector('.home .way.failed')?.textContent ?? '') && !window.__fake.records.thoughts.some((t) => /Untertitel/.test(t.text))), 'silence became words');
+    await hold(page.evaluate(() => /Nothing was heard/.test(document.querySelector('.capture .way.failed')?.textContent ?? '') && !window.__fake.records.thoughts.some((t) => /Untertitel/.test(t.text))), 'silence became words');
     await shot(page, 'voice-nothing', '.capture');
     for (const e of page.errors) failures.push(`the page said: ${e}`);
     await page.context().close();
 
     // ——— Words spoken into a question's reply: they go into the field, and nothing is sent ———
     page = await start({ supported: true, model: 'ready', have: OF, of: OF, error: null }, 'no-service', 'busy');
+    await page.locator('.home-need').filter({hasText: 'Answer'}).first().click();
     await page.locator('.hq.open .reply input').focus();
     await page.keyboard.type('Yes, but');
     await page.keyboard.down('Alt');

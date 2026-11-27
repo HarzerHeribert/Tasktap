@@ -4,7 +4,7 @@ import { useState } from 'preact/hooks';
 import type { PartStage, PlanPage, StageFacts } from '../../../core/proto/protocol.ts';
 import { StageMark } from '../drawings/index.tsx';
 import { Failed, Loading } from '../signs/index.tsx';
-import { records } from '../page.ts';
+import { records, serves } from '../page.ts';
 import { usePackageActivity } from './package-activity.ts';
 import { changedPackage, packageLabels } from './packages.tsx';
 import { MenuChip } from './form.tsx';
@@ -120,7 +120,7 @@ export function PartList({
         </Failed>
       )}
       {jobError && <Failed>{jobError}</Failed>}
-      {!facts && !error && <Loading label="Reading part stages" />}
+      {serves('plan.stages') && !facts && !error && <Loading label="Reading part stages" />}
       {!!rows.length && (
         <>
           <div class="compact-sort">

@@ -97,8 +97,8 @@ export class PlanReader {
       }
     };
   }
-  async editBoard(put: BoardItem[], remove: string[], rev: number, plan: PlanEdit[] = []) {
-    const result = await this.ownWrite('plan.board_edit',{project_id:this.project,if_rev:rev,put,remove,...(plan.length ? {plan} : {})});
+  async editBoard(put: BoardItem[], remove: string[], rev: number, plan: PlanEdit[] = [], restore_order?: string[]) {
+    const result = await this.ownWrite('plan.board_edit',{project_id:this.project,if_rev:rev,put,remove,...(plan.length ? {plan,restore_order} : {})});
     // The reply can precede the watched page. A second keystroke or pen stroke
     // may build on our own acknowledged write, while foreign revisions win.
     if(this.page?.rev===rev) {
@@ -109,6 +109,10 @@ export class PlanReader {
       for (const edit of plan) if (edit.kind === 'remove') items.delete(edit.at);
       const entries = this.page.items.filter(i => !changed.has(i.element.key));
       for (const edit of plan) if (edit.kind === 'write') entries.push({element:edit.element,agreement:'unagreed'});
+      if (restore_order) {
+        const ranks = new Map(restore_order.map((key, index) => [key, index]));
+        entries.sort((a,b) => (ranks.get(a.element.key) ?? Infinity) - (ranks.get(b.element.key) ?? Infinity));
+      }
       this.page={...this.page,rev:result.rev,items:entries,board:[...items.values()]};
       redraw();
     }

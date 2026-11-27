@@ -390,7 +390,11 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
   return (
     <form class={`capture${raised ? ' raised' : ''}${cap.draft ? ' has' : ''}`} aria-busy={cap.sending > 0} data-keys
       onDragOver={referenceOver}
-      onDrop={e => dropReference(e, text => {
+      onDrop={e => dropReference(e, (text, source) => {
+        // A dragged reference already names the selected thing in the brief.
+        if (part) remove(true);
+        selectBoard(source, []);
+        if (!project && records.projects.has(source)) cap.dest = source;
         const field = area.current!;
         field.focus();
         const before = field.value.slice(0, field.selectionStart);

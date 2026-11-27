@@ -106,11 +106,15 @@ async function main() {
     await page.mouse.move(word.end, word.y, { steps: 7 });
     await page.mouse.up();
     await page.keyboard.up('Alt');
-    assert.match(await page.evaluate(() => getSelection().toString()), /Tea picker/);
-    await page.evaluate(() => getSelection().removeAllRanges());
+    // “Hands on the board” assigns Option-drag to duplicating a part.
+    await el('part/tea-picker-2').waitFor();
+    await press('Meta+z');
+    await el('part/tea-picker-2').waitFor({state:'detached'});
+    await press('f');
     await shot('board-first-layout-after');
     // A part is always preserved by the board deletion key.
     await el(part).getByRole('button').first().click();
+    await page.waitForFunction(() => document.querySelector('[data-part="part/tea-picker"]').ariaPressed === 'true');
     await press('Delete');
     assert.ok(await el(part).isVisible());
     const before = (await read()).board.find((i) => i.key === part);

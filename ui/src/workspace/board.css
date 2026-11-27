@@ -288,7 +288,7 @@
   position: absolute;
   z-index: var(--layer-menu);
   width: max-content;
-  max-width: 256px;
+  max-width: min(256px, calc(100% - var(--sp4)));
   display: flex;
   align-items: center;
   gap: var(--sp2);
@@ -297,4 +297,9 @@
 }
 .board-transfer:not(:has([role=status],progress,[role=alert])) { visibility: hidden }
 .board-transfer p { margin: 0; padding: var(--sp2); }
-.board-note-words a { color: inherit; text-decoration: underline; }
+.board-note-words a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: underline; }
+
+/* “Hands on the board”. Keep the native drag alive while the sheet gives way. */
+.popup-layer[data-dragging-answer] { opacity: 0; pointer-events: none; }
+.board-transfer .got { min-width: 0; flex: 1; }
+.board-transfer .v, .board-transfer button { white-space: nowrap; }

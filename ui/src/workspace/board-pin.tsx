@@ -51,7 +51,7 @@ export function BoardPinView({ item, page }: { item: BoardItem; page: PlanPage }
           {agentName(pin.agent)}
         </span>
       )}
-      {body.kind === 'note' && <span class="board-note-words">{link ? <a href={link.href} draggable={false} onClick={e => {
+      {body.kind === 'note' && <span class="board-note-words">{link ? <a href={link.href} title={link.href} draggable={false} onClick={e => {
         e.preventDefault(); e.stopPropagation();
         void call('host.open', { target:link.href }).catch(fail);
       }}>{body.words}</a> : body.words}</span>}

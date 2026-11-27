@@ -14,6 +14,7 @@ import { type Found, find, lineAt, pointsAt, range } from './links.ts';
 import { LINK, links, ours, spell } from '../keys.ts';
 import { FILES, shownPath } from '../system.ts';
 
+import { sessionOf } from './model.ts';
 import { dragWords, dropReference, referenceOver } from './board-drag.ts';
 
 /** The fewest columns and rows a terminal is ever asked to have. A pane that cannot be measured is no size: one not
@@ -121,7 +122,7 @@ export class Engine {
       e.stopPropagation();
     }, true);
     viewport.addEventListener('dragstart', e => {
-      const session = [...records.sessions.values()].filter(s => s.terminal_id === this.id).at(-1);
+      const session = sessionOf(this.id);
       dragWords(e, this.term.getSelection(), session?.agent);
     });
     viewport.addEventListener('dragend', () => { viewport.draggable = false; });

@@ -116,6 +116,10 @@ pub struct EditBoard {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub plan: Option<Vec<PlanEdit>>,
+    /// Original order of the plan entries when undo restores a cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub restore_order: Option<Vec<String>>,
     pub project_id: ProjectId,
     pub if_rev: Rev,
     pub put: Vec<BoardItem>,
@@ -162,6 +166,25 @@ pub struct PinAt {
     pub words: String,
     pub file: Option<String>,
     pub if_rev: Rev,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReadBoardFile {
+    pub project_id: ProjectId,
+    pub file: String,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub offset: u64,
+    pub stamp: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BoardFileBytes {
+    pub bytes: Vec<u8>,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub size: u64,
+    pub stamp: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -129,13 +129,16 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       const added = plan.flatMap(e => e.kind === 'write' ? [e.element] : []);
       for (const e of lost) keys.add(e.key);
       const result = await reader.editBoard(put, remove, rev, plan);
-      history.remember(before.board?.filter(i => keys.has(i.key)) ?? [], put, remove, lost.reverse(), added);
+      history.remember(before.board?.filter(i => keys.has(i.key)) ?? [], put, remove, lost.reverse(), added, lost.length ? before.items.map(i => i.element.key) : undefined);
       return result;
     } finally {
       busy.current = false;
     }
   };
-  const hands = useBoardHands(page, selected, select, write);
+  const hands = useBoardHands(page, selected, select, write, point => {
+    const c = camera.current;
+    return {x:c.x+point.x*c.z,y:c.y+point.y*c.z};
+  });
   const attempt = (work: () => Promise<unknown>) => void work().catch((e) => say(String(e)));
   const attachedPlace = (part: string | null, p: XY) => {
     const card = part && byKey.get(part);
@@ -278,7 +281,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
   };
   const runKey = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
-    if (e.defaultPrevented || document.querySelector('.sheet') || target.closest('input,textarea,[contenteditable=true],.xterm,.capture,[popover]:popover-open'))
+    if (e.defaultPrevented || document.querySelector('.popup-layer:not([inert]) .sheet') || target.closest('input,textarea,[contenteditable=true],.xterm,.capture,[popover]:popover-open'))
       return;
     if (
       !port.current?.getClientRects().length ||
@@ -367,7 +370,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       e.preventDefault();
       const r = board.getBoundingClientRect(), c = camera.current;
       const part = hit(r.left + c.x + p.x*c.z, r.top + c.y + p.y*c.z,true) ?? null;
-      hands.receive(e.clipboardData,{point:attachedPlace(part,p),part});
+      hands.receive(e.clipboardData,{point:attachedPlace(part,p),part,pointer:p});
     };
     const duplicate = (e: Event) => {
       const group = groupOf(page, selected);
@@ -468,7 +471,10 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     const dx = here.x - d.start.x,
       dy = here.y - d.start.y;
     if (!d.moved && Math.hypot(dx, dy) < 3) return;
-    if (!d.moved && e.isTrusted) port.current!.setPointerCapture(e.pointerId);
+    // WebKit keeps a captured pointer through a native drag. The drag session
+    // owns those pointers, so the next click can start on its own card.
+    if (!d.moved && e.isTrusted && !(d.mode === 'move' && d.key !== 'purpose' && e.pointerType === 'mouse'))
+      port.current!.setPointerCapture(e.pointerId);
     d.moved = true;
     if (d.mode === 'pan') {
       camera.current.x += here.x - d.here.x;
@@ -626,7 +632,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
           return;
         }
         const part = hit(e.clientX,e.clientY,true) ?? null;
-        hands.receive(e.dataTransfer,{point:attachedPlace(part,world(local(e.clientX,e.clientY))),part});
+        const p = world(local(e.clientX,e.clientY));
+        hands.receive(e.dataTransfer,{point:attachedPlace(part,p),part,pointer:p});
         port.current?.focus({preventScroll:true});
       }}
     >
@@ -657,7 +664,6 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         }}
       />
       <div class="board-plane" ref={plane}>
-        {hands.feedback}
         {boardItems.map((i) => {
           const e = ordered.find((e) => e.key === i.key),
             p = pos(i),
@@ -699,6 +705,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
                 onDblClick={() => open(i.key)}
                 onClick={(event) => {
                   if (event.detail === 0 && !useAt(i.key, i)) select([i.key]);
+                  else if (event.detail === 1 && tool === 'select' && !event.shiftKey && !event.altKey &&
+                    !selection(project).includes(i.key)) select([i.key]);
                 }}
               >
                 {e ? (
@@ -824,6 +832,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
           <Ends item={selectedLine} r={paths.get(selectedLine.key)} edit={connections} />
         )}
       </div>
+      {hands.feedback}
       {preview?.drag.mode === 'box' && (
         <div
           class="board-rectangle"

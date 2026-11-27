@@ -454,7 +454,7 @@ impl Plan {
         Ok(key)
     }
     pub(super) fn edit_board(&self, put: Vec<BoardItem>, remove: Vec<String>) -> Result<(), Error> {
-        self.edit_board_plan(put, remove, vec![])
+        self.edit_board_plan(put, remove, vec![], &[])
     }
 
     pub(super) fn edit_board_plan(
@@ -462,6 +462,7 @@ impl Plan {
         put: Vec<BoardItem>,
         remove: Vec<String>,
         edits: Vec<PlanEdit>,
+        order: &[String],
     ) -> Result<(), Error> {
         if edits.is_empty() {
             let next = self.board_with(put, remove)?;
@@ -473,22 +474,71 @@ impl Plan {
         // A refusal on the last pin must leave the first part in place.
         let mut plan = self.clone();
         let mut changed = BTreeSet::new();
+        let removed: BTreeSet<_> = edits
+            .iter()
+            .filter_map(|e| match e {
+                PlanEdit::Remove { at } => Some(at.clone()),
+                _ => None,
+            })
+            .collect();
+        // Refuse an undo if a later edit attached new work to the copied part.
+        for e in plan
+            .blocks()
+            .map(|b| &b.element)
+            .filter(|e| !removed.contains(&e.key))
+        {
+            let owner = match &e.body {
+                ElementBody::Step { part }
+                | ElementBody::State { part }
+                | ElementBody::Package { part, .. } => Some(part),
+                ElementBody::Look { at, .. } | ElementBody::Decision { at } => at.as_ref(),
+                ElementBody::Question { at, .. } => Some(at),
+                _ => None,
+            };
+            if owner.is_some_and(|k| removed.contains(k)) {
+                return Err(conflict());
+            }
+        }
+        let deleted: BTreeSet<_> = removed.iter().chain(&remove).collect();
+        for i in plan
+            .board
+            .items
+            .values()
+            .filter(|i| !deleted.contains(&i.key))
+        {
+            if i.part.as_ref().is_some_and(|k| deleted.contains(k))
+                || matches!(i.pin.as_ref().map(|p| &p.body),Some(PinBody::Line {from,to,..}) if deleted.contains(from) || deleted.contains(to))
+            {
+                return Err(conflict());
+            }
+        }
         for edit in edits {
             match &edit {
                 PlanEdit::Write { element, .. }
                     if plan.element(&element.key).is_err()
-                        && element.body != ElementBody::Purpose =>
-                {
-                    ()
-                }
-                PlanEdit::Remove { at } if at != "purpose" => (),
+                        && element.body != ElementBody::Purpose => {}
+                PlanEdit::Remove { at } if at != "purpose" => {}
                 _ => {
                     return Err(invalid(
                         "A board transfer can only add or remove its own plan entries.",
                     ));
                 }
             }
-            for doc in plan.prepare(&edit)?.0 {
+            let before = match &edit {
+                PlanEdit::Write { element, .. } if !order.is_empty() => {
+                    let (file, _) = files::location(element)?;
+                    plan.docs.iter().find(|d| d.file == file).and_then(|doc| {
+                        order
+                            .iter()
+                            .map(String::as_str)
+                            .skip_while(|k| *k != element.key)
+                            .skip(1)
+                            .find(|k| doc.blocks.iter().any(|b| b.element.key == *k))
+                    })
+                }
+                _ => None,
+            };
+            for doc in plan.prepare_before(&edit, before)?.0 {
                 changed.insert(doc.file.clone());
                 plan.docs.retain(|old| old.file != doc.file);
                 plan.docs.push(doc);

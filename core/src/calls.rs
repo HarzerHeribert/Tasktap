@@ -145,6 +145,9 @@ fn handler(name: Name) -> Option<Handler> {
         Name::BoardEdit => |cx, args| later::<call::BoardEdit>(cx, args, crate::plan::edit_board),
         Name::BoardJoin => |cx, args| later::<call::BoardJoin>(cx, args, crate::plan::join),
         Name::BoardPinAt => |cx, args| later::<call::BoardPinAt>(cx, args, crate::plan::pin_at),
+        Name::BoardReadFile => {
+            |cx, args| now::<call::BoardReadFile>(cx, args, crate::plan::read_board_file)
+        }
         Name::BoardUploadFile => {
             |cx, args| now::<call::BoardUploadFile>(cx, args, crate::plan::upload_board_file)
         }

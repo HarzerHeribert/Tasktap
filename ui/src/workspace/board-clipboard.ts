@@ -2,8 +2,8 @@
 // attached pins and internal connections. Boundary lines return only on undo.
 import type { BoardItem, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
 import { uuid7 } from '../client.ts';
-import { assetPath, filename, readAsset } from './picture-data.ts';
-import { uploadBoardFile } from './board-file.ts';
+import { filename } from './picture-data.ts';
+import { boardFileBytes, uploadBoardFile } from './board-file.ts';
 import type { XY } from './board-view.ts';
 
 export interface BoardGroup {
@@ -13,16 +13,18 @@ export interface BoardGroup {
 }
 
 export function groupOf(page: PlanPage, keys: string[]): BoardGroup {
-  const picked = new Set(keys.filter(k => k !== 'purpose'));
+  const picked = new Set(keys.filter((k) => k !== 'purpose'));
   const elements: PlanElement[] = [];
-  const remaining = new Set(page.items.map(i => i.element));
+  const remaining = new Set(page.items.map((i) => i.element));
+  const included = new Set<string>();
   for (;;) {
     const before = remaining.size;
     for (const e of remaining) {
       const b = e.body;
       const owner = 'part' in b ? b.part : 'at' in b ? b.at : null;
-      if (picked.has(e.key) || (owner && picked.has(owner))) {
+      if ((!owner && picked.has(e.key)) || (owner && included.has(owner))) {
         elements.push(e);
+        included.add(e.key);
         picked.add(e.key);
         remaining.delete(e);
       }
@@ -31,7 +33,7 @@ export function groupOf(page: PlanPage, keys: string[]): BoardGroup {
   }
   const board = page.board ?? [];
   for (const i of board) if (i.part && picked.has(i.part)) picked.add(i.key);
-  const items = board.filter(i => {
+  const items = board.filter((i) => {
     const b = i.pin?.body;
     return picked.has(i.key) || (b?.kind === 'line' && picked.has(b.from) && picked.has(b.to));
   });
@@ -39,22 +41,30 @@ export function groupOf(page: PlanPage, keys: string[]): BoardGroup {
 }
 
 export function boundaries(page: PlanPage, group: BoardGroup) {
-  const keys = new Set(group.items.map(i => i.key));
-  return (page.board ?? []).filter(i => {
+  const keys = new Set(group.items.map((i) => i.key));
+  return (page.board ?? []).filter((i) => {
     const b = i.pin?.body;
     return !keys.has(i.key) && b?.kind === 'line' && (keys.has(b.from) || keys.has(b.to));
   });
 }
 
 export function origin(group: BoardGroup): XY {
-  const things = group.items.filter(i => i.pin?.body.kind !== 'line');
-  return things.reduce((p, i) => ({ x: Math.min(p.x, i.x), y: Math.min(p.y, i.y) }), things[0] ?? {x:0,y:0});
+  const things = group.items.filter((i) => i.pin?.body.kind !== 'line');
+  return things.reduce(
+    (p, i) => ({ x: Math.min(p.x, i.x), y: Math.min(p.y, i.y) }),
+    things[0] ?? { x: 0, y: 0 },
+  );
 }
 
-export function placeGroup(source: BoardGroup, page: PlanPage, point: XY, owner: string | null) {
+export function placeGroup(
+  source: BoardGroup,
+  page: PlanPage,
+  point: XY,
+  owner: string | null | undefined,
+) {
   const group = structuredClone(source);
   const keys = new Map<string, string>();
-  const used = new Set(page.items.map(i => i.element.key));
+  const used = new Set(page.items.map((i) => i.element.key));
   for (const e of group.elements) {
     let key = e.key;
     for (let n = 2; used.has(key); n++) key = e.key + '-' + n;
@@ -70,7 +80,7 @@ export function placeGroup(source: BoardGroup, page: PlanPage, point: XY, owner:
     if ('part' in b) b.part = keys.get(b.part)!;
     if ('at' in b && b.at) b.at = keys.get(b.at)!;
     if (b.kind === 'package') {
-      b.package.depends_on = b.package.depends_on.flatMap(k => keys.get(k) ?? (same ? [k] : []));
+      b.package.depends_on = b.package.depends_on.flatMap((k) => keys.get(k) ?? (same ? [k] : []));
       if (b.package.state !== 'draft') b.package.state = 'ready';
       delete b.package.kept_with_picture;
     }
@@ -79,29 +89,39 @@ export function placeGroup(source: BoardGroup, page: PlanPage, point: XY, owner:
     i.key = keys.get(i.key)!;
     i.x += point.x - from.x;
     i.y += point.y - from.y;
-    i.part = i.pin ? (i.part && keys.get(i.part)) || owner : null;
+    i.part = i.pin ? (i.part && keys.get(i.part)) || (owner === undefined ? i.part : owner) : null;
     const b = i.pin?.body;
-    if (b?.kind === 'drawing') b.pad.part = i.part ?? '';
+    if (b?.kind === 'drawing') {
+      b.pad.part = i.part ?? '';
+      b.pad.drawing = uuid7();
+    }
     if (b?.kind === 'line') {
-      const end = (key: string) => keys.get(key) ?? (same && page.board?.some(i => i.key === key) ? key : null);
-      const a = end(b.from), z = end(b.to);
+      const end = (key: string) =>
+        keys.get(key) ?? (same && page.board?.some((i) => i.key === key) ? key : null);
+      const a = end(b.from),
+        z = end(b.to);
       if (!a || !z) throw Error('Copy both ends of this connection to paste it in this project.');
-      b.from = a; b.to = z; i.part = null;
+      b.from = a;
+      b.to = z;
+      i.part = null;
     }
   }
   return group;
 }
 
 const format = 'application/x-tasktap-board';
-type Snapshot = { group: BoardGroup; assets: Map<string, Blob> };
+type Snapshot = { group: BoardGroup; assets: Map<string, ArrayBuffer> };
 let database: Promise<IDBDatabase> | undefined;
 function db() {
-  return database ??= new Promise((resolve, reject) => {
+  return (database ??= new Promise((resolve, reject) => {
     const request = indexedDB.open('tasktap-board-clipboard', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('copies');
-    request.onerror = () => { database = undefined; reject(request.error); };
+    request.onerror = () => {
+      database = undefined;
+      reject(request.error);
+    };
     request.onsuccess = () => resolve(request.result);
-  });
+  }));
 }
 
 const writing = new Map<string, Promise<Snapshot>>();
@@ -116,19 +136,24 @@ function files(group: BoardGroup) {
 }
 
 export function plainGroup(group: BoardGroup) {
-  return [...group.elements.map(e => [e.name, e.text].filter(Boolean).join('\n')),
-    ...group.items.flatMap(i => {
+  return [
+    ...group.elements.map((e) => [e.name, e.text].filter(Boolean).join('\n')),
+    ...group.items.flatMap((i) => {
       const p = i.pin;
       if (!p) return [];
-      return p.body.kind === 'note' ? p.body.words : p.says || (p.body.kind === 'line' ? p.body.from + ' → ' + p.body.to : i.key);
-    })].join('\n\n');
+      return p.body.kind === 'note'
+        ? p.body.words
+        : p.says || (p.body.kind === 'line' ? p.body.from + ' → ' + p.body.to : i.key);
+    }),
+  ].join('\n\n');
 }
 
 // The system clipboard carries readable text and an opaque ticket. Only this
 // origin can resolve a ticket to project data. A cut snapshots the bytes before
 // it removes anything, including pictures from outside the plan's directory.
 export function copyGroup(data: DataTransfer, group: BoardGroup, png?: string, system = false) {
-  const id = uuid7(), words = plainGroup(group);
+  const id = uuid7(),
+    words = plainGroup(group);
   const span = document.createElement('span');
   span.id = 'tasktap-board-' + id;
   span.textContent = words;
@@ -136,19 +161,21 @@ export function copyGroup(data: DataTransfer, group: BoardGroup, png?: string, s
   data.setData('text/html', span.outerHTML);
   data.setData(format, id);
   if (system && png && navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
-    const picture = fetch(png).then(r => r.blob());
-    void navigator.clipboard.write([new ClipboardItem({
-      'text/plain': new Blob([words], {type:'text/plain'}),
-      'text/html': new Blob([span.outerHTML], {type:'text/html'}),
-      'image/png': picture,
-    })]).catch(() => {}); // The synchronous copy already supplied the text.
+    const picture = fetch(png).then((r) => r.blob());
+    void navigator.clipboard
+      .write([
+        new ClipboardItem({
+          'text/plain': new Blob([words], { type: 'text/plain' }),
+          'text/html': new Blob([span.outerHTML], { type: 'text/html' }),
+          'image/png': picture,
+        }),
+      ])
+      .catch(() => {}); // The synchronous copy already supplied the text.
   }
   const saved = (async () => {
-    const assets = new Map<string, Blob>();
+    const assets = new Map<string, ArrayBuffer>();
     for (const path of files(group)) {
-      const file = await readAsset(assetPath(group.project, path));
-      if (!file.bytes) throw Error('Could not copy ' + filename(path) + '.');
-      assets.set(path, file.bytes);
+      assets.set(path, await boardFileBytes(group.project, path));
     }
     const snapshot = { group, assets };
     const store = await db();
@@ -169,26 +196,36 @@ export function copyGroup(data: DataTransfer, group: BoardGroup, png?: string, s
 }
 
 export function ticket(data: DataTransfer) {
-  return data.getData(format) || /\bid=["']tasktap-board-([\da-f-]{36})["']/i.exec(data.getData('text/html'))?.[1];
+  return (
+    data.getData(format) ||
+    /\bid=["']tasktap-board-([\da-f-]{36})["']/i.exec(data.getData('text/html'))?.[1]
+  );
 }
 
-export async function readGroup(id: string, project: string, signal: AbortSignal, progress: (have: number, total: number) => void) {
+export async function readGroup(
+  id: string,
+  project: string,
+  signal: AbortSignal,
+  progress: (have: number, total: number) => void,
+) {
   const store = await db();
-  const snapshot = await (writing.get(id) ?? new Promise<Snapshot>((resolve, reject) => {
-    const request = store.transaction('copies').objectStore('copies').get(id);
-    request.onsuccess = () => request.result ? resolve(request.result) : reject(Error('Copy the board selection again.'));
-    request.onerror = () => reject(request.error);
-  }));
+  const snapshot = await (writing.get(id) ??
+    new Promise<Snapshot>((resolve, reject) => {
+      const request = store.transaction('copies').objectStore('copies').get(id);
+      request.onsuccess = () =>
+        request.result ? resolve(request.result) : reject(Error('Copy the board selection again.'));
+      request.onerror = () => reject(request.error);
+    }));
   const group = structuredClone(snapshot.group);
-  const total = [...snapshot.assets.values()].reduce((sum, file) => sum + file.size, 0);
+  const total = [...snapshot.assets.values()].reduce((sum, file) => sum + file.byteLength, 0);
   let have = 0;
-  const saved = new Map<string,string>();
+  const saved = new Map<string, string>();
   const importAsset = async (path: string, plan: boolean) => {
     const key = String(plan) + path;
     if (saved.has(key)) return saved.get(key)!;
     const blob = snapshot.assets.get(path)!;
-    const file = new File([blob], filename(path), {type:blob.type});
-    const placed = await uploadBoardFile(project, file, signal, n => progress(have+n,total), plan);
+    const file = new File([blob], filename(path));
+    const placed = await uploadBoardFile(project, file, signal, (n) => progress(have + n, total), plan);
     have += file.size;
     saved.set(key, placed);
     return placed;
@@ -197,6 +234,7 @@ export async function readGroup(id: string, project: string, signal: AbortSignal
     for (const p of e.pictures) p.file = await importAsset(p.file, true);
     if (e.body.kind === 'look' && e.body.tokens) e.body.tokens = await importAsset(e.body.tokens, true);
   }
-  for (const i of group.items) if (i.pin?.body.kind === 'picture') i.pin.body.file = await importAsset(i.pin.body.file, false);
+  for (const i of group.items)
+    if (i.pin?.body.kind === 'picture') i.pin.body.file = await importAsset(i.pin.body.file, false);
   return group;
 }

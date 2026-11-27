@@ -116,6 +116,7 @@ table! {
     BoardEdit "plan.board_edit" Device (EditBoard) -> Revision;
     BoardJoin "plan.join" Session (JoinBoard) -> String;
     BoardPinAt "plan.pin" Session (PinAt) -> String;
+    BoardReadFile "plan.board_file" Device (ReadBoardFile) -> BoardFileBytes;
     BoardUploadFile "plan.board_upload" Device (BoardUpload) -> String;
     PlanChange "plan.change" Device (EditPlan) -> Revision;
     PlanPropose "plan.propose" Either (EditPlan) -> crate::ProposalId;

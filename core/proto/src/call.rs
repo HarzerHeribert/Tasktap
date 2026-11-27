@@ -141,6 +141,7 @@ table! {
     SessionPlanChanges "session.plan_changes" Session (Empty) -> PlanChanges;
     PackageBuild "package.build" Device (BuildPackage) -> ThoughtId;
     PackageActivity "package.activity" Either (Option<ProjectId>) -> crate::PackageActivity;
+    PackageMessages "package.messages" Session (ReadPackageMessages) -> PackageMessagePage;
     PackageReport "package.report" Session (BuildReport) -> ();
     PackagePost "package.post" Session (PostMessage) -> ();
     PackageDispatch "package.dispatch" Session (DispatchPackage) -> ThoughtId;

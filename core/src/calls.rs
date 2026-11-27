@@ -213,6 +213,9 @@ fn handler(name: Name) -> Option<Handler> {
         Name::PackageActivity => {
             |cx, args| now::<call::PackageActivity>(cx, args, crate::packages::activity)
         }
+        Name::PackageMessages => {
+            |cx, args| now::<call::PackageMessages>(cx, args, crate::packages::messages)
+        }
         Name::PackageReport => {
             |cx, args| now::<call::PackageReport>(cx, args, crate::packages::report)
         }

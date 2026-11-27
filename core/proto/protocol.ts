@@ -1512,6 +1512,8 @@ kept_with_picture?: boolean, not_handling: Array<string>, cleared_first: Array<s
 
 export type PackageMessage = { session: SessionId, agent: string, message: PostMessage, };
 
+export type PackageMessagePage = { messages: Array<PackageMessage>, next: number | null, };
+
 export type PackageResult = { id: ResultId, thought_id: ThoughtId, project_id: ProjectId, package: string, built: Array<string>, learned: Array<string>, turned: Array<ResultTurn>, waits: Array<string>,
 /**
  * The copy of the agreed picture captured for this build.
@@ -1899,6 +1901,8 @@ credit: number,
 unless?: string | null, };
 
 export type ReadHomeNeeds = { project_id: ProjectId, cursor?: string | null, };
+
+export type ReadPackageMessages = { package: string, after: number | null, };
 
 /**
  * Read the first page immediately. With `since`, wait for a different plan
@@ -2598,6 +2602,7 @@ export type Calls = {
   "session.plan_changes": { args: Empty; result: PlanChanges; access: "session" };
   "package.build": { args: BuildPackage; result: ThoughtId; access: "device" };
   "package.activity": { args: ProjectId | null; result: PackageActivity; access: "either" };
+  "package.messages": { args: ReadPackageMessages; result: PackageMessagePage; access: "session" };
   "package.report": { args: BuildReport; result: null; access: "session" };
   "package.post": { args: PostMessage; result: null; access: "session" };
   "package.dispatch": { args: DispatchPackage; result: ThoughtId; access: "session" };

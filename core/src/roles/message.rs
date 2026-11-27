@@ -22,25 +22,32 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
         let refused = |e: Error| Fail(FAILED, e.message);
         match (role, args.as_slice()) {
             ("message", ["read", key]) => {
-                let page = connect()?
-                    .call::<call::PackageActivity>(&None)
-                    .map_err(ended)?
-                    .map_err(refused)?;
-                for m in page
-                    .messages
-                    .into_iter()
-                    .filter(|m| m.message.package == *key)
-                {
-                    println!(
-                        "{} {}: {}",
-                        m.agent,
-                        match m.message.kind {
-                            MessageKind::Claim => "Claim",
-                            MessageKind::Handoff => "Handoff",
-                            MessageKind::HeadsUp => "Heads-up",
-                        },
-                        m.message.text
-                    );
+                let mut client = connect()?;
+                let mut request = ReadPackageMessages {
+                    package: (*key).into(),
+                    after: None,
+                };
+                loop {
+                    let page = client
+                        .call::<call::PackageMessages>(&request)
+                        .map_err(ended)?
+                        .map_err(refused)?;
+                    for m in page.messages {
+                        println!(
+                            "{} {}: {}",
+                            m.agent,
+                            match m.message.kind {
+                                MessageKind::Claim => "Claim",
+                                MessageKind::Handoff => "Handoff",
+                                MessageKind::HeadsUp => "Heads-up",
+                            },
+                            m.message.text
+                        );
+                    }
+                    request.after = page.next;
+                    if request.after.is_none() {
+                        break;
+                    }
                 }
             }
             ("message", [kind, key, text]) => {

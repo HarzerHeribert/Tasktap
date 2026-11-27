@@ -101,6 +101,26 @@ pub(crate) fn activity(cx: &mut Cx, project: Option<ProjectId>) -> Result<Packag
     })
 }
 
+pub(crate) fn messages(
+    cx: &mut Cx,
+    request: ReadPackageMessages,
+) -> Result<PackageMessagePage, Error> {
+    let project = plan::project(cx, None)?;
+    let page = effects::read(cx.core, |tx| tx.package_message_page(project.id, &request))?;
+    if request.after.is_none()
+        && page.messages.is_empty()
+        && !Plan::load(Path::new(&project.folder))?
+            .elements()
+            .iter()
+            .any(|e| e.key == request.package && matches!(e.body, ElementBody::Package { .. }))
+    {
+        return Err(invalid(
+            "The message needs a package in this project. Run tasktap project read to find its key.",
+        ));
+    }
+    Ok(page)
+}
+
 pub(crate) fn build(cx: &mut Cx, a: BuildPackage) -> Result<ThoughtId, Error> {
     launch(cx.core, a, Source::Typed, None)
 }

@@ -560,11 +560,23 @@ fn execute(command: Command) -> Result<(), Fail> {
             }
         }
         Command::Read | Command::ReadAt(_) => {
-            let runs = match &mut client {
-                Some(c) => rpc::<call::PackageActivity>(c, &None)?.runs,
-                None => Vec::new(),
+            let facts = match &mut client {
+                Some(c) => {
+                    let mut request = proto::ReadStages {
+                        project_id: None,
+                        after: None,
+                    };
+                    let mut facts = rpc::<call::PlanStages>(c, &request)?;
+                    while let Some(after) = facts.next.take() {
+                        request.after = Some(after);
+                        let page = rpc::<call::PlanStages>(c, &request)?;
+                        facts.parts.extend(page.parts);
+                        facts.next = page.next;
+                    }
+                    facts
+                }
+                None => plan.stage_facts(&[]),
             };
-            let facts = plan.stage_facts(&runs);
             if let Command::ReadAt(at) = command {
                 let key = plan.board_place(&at).map_err(failure)?.key.clone();
                 let pins = plan.pins_text(&at).map_err(failure)?;

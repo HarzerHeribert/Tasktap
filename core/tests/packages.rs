@@ -351,6 +351,62 @@ fn voice_uses_the_same_worker_and_discard_drops_the_turn() {
 }
 
 #[test]
+fn a_board_read_still_works_when_package_messages_fill_a_protocol_frame() {
+    let (mut s, root) = setup();
+    s.agent = None;
+    s.log();
+    let (_, session, mut agent) = s.launch("Read Clock");
+    let message = PostMessage {
+        package: "package/face".into(),
+        kind: MessageKind::Handoff,
+        text: "h".repeat(MAX_TEXT - 16),
+    };
+    let count = MAX_FRAME / message.text.len() + 1;
+    for _ in 0..count {
+        agent
+            .c
+            .call::<call::PackagePost>(&message)
+            .unwrap()
+            .unwrap();
+    }
+    let token = s
+        .log()
+        .launched
+        .into_iter()
+        .find(|l| l.session == session)
+        .unwrap()
+        .token;
+    let token = serde_json::to_value(token).unwrap();
+    let read = |args: &[&str]| {
+        Command::new(common::EXE)
+            .args(args)
+            .current_dir(&root)
+            .env("TASKTAP_SOCKET", s.data.0.join("core.sock"))
+            .env("TASKTAP_TOKEN", token.as_str().unwrap())
+            .output()
+            .unwrap()
+    };
+    let out = read(&["project", "read", "--at", "part/clock"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.contains("Sketched true") && text.contains("The clock shows time."));
+    let messages = read(&["message", "read", "package/face"]);
+    assert!(messages.status.success());
+    let messages = String::from_utf8(messages.stdout).unwrap();
+    assert_eq!(messages.lines().count(), count);
+    assert!(messages.lines().all(|line| line.ends_with(&message.text)));
+    let empty = read(&["message", "read", "package/alarm"]);
+    assert!(empty.status.success() && empty.stdout.is_empty());
+    let missing = read(&["message", "read", "package/wrong"]);
+    assert_eq!(missing.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("tasktap project read"));
+}
+
+#[test]
 fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package() {
     let (mut s, root) = setup();
     s.agent = None;

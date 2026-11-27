@@ -113,24 +113,32 @@ fn words(s: &str) -> String {
         .to_lowercase()
 }
 
-pub fn brief(core: &mut Core, project: ProjectId, task: &str) -> Result<String, Error> {
+pub fn brief(
+    core: &mut Core,
+    project: ProjectId,
+    task: &str,
+    challenge: bool,
+) -> Result<String, Error> {
     let project = effects::read(core, |tx| tx.project(project))?
         .ok_or_else(|| Error::new(Code::Gone, "The project has closed."))?;
     let failed =
         |e: io::Error| Error::new(Code::Failed, format!("Cannot read the start brief: {e}"));
     let settings = behaviour::read(core.terminals.data()).map_err(failed)?;
     let mut sections = Vec::new();
-    if project.kind != ProjectKind::Scratch {
-        sections.push(project_text(Path::new(&project.folder), task)?);
+    if challenge {
+        sections.push(
+            "Work only on the supplied part and return through tasktap project challenge.".into(),
+        );
+    } else {
+        if project.kind != ProjectKind::Scratch {
+            sections.push(project_text(Path::new(&project.folder), task)?);
+        }
+        sections.extend([LEVELS.into(), COMMAND.into()]);
     }
-    sections.extend([
-        LEVELS.into(),
-        match std::env::current_exe() {
-            Ok(exe) => format!("{COMMAND} If tasktap is missing from your shell path, use this executable for the same commands: {}.", exe.display()),
-            Err(_) => COMMAND.into(),
-        },
-        behaviour::instructions(&settings),
-    ]);
+    if let Ok(exe) = std::env::current_exe() {
+        sections.push(format!("If tasktap is missing from your shell path, use this executable for the same commands: {}", crate::agents::quoted(&exe)));
+    }
+    sections.push(behaviour::instructions(&settings));
     Ok(sections
         .into_iter()
         .filter(|s| !s.is_empty())

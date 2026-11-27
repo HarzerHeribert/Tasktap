@@ -213,7 +213,12 @@ impl Plan {
                             .unwrap_or("missing"),
                     );
                 }
-                rows.insert(item.key.clone(), (hash, words));
+                let reading = if matches!(&pin.body, PinBody::Drawing { .. }) {
+                    Self::pin_text(item)?
+                } else {
+                    words
+                };
+                rows.insert(item.key.clone(), (hash, reading));
             }
         }
         let mut links = Vec::new();
@@ -254,14 +259,22 @@ impl Plan {
                     names.insert(file);
                 }
             }
-            if let Some(PinBody::Picture { file }) = self
+            match self
                 .board
                 .items
                 .get(key)
                 .and_then(|i| i.pin.as_ref())
                 .map(|p| &p.body)
             {
-                names.insert(file);
+                Some(PinBody::Picture { file }) => {
+                    names.insert(file);
+                }
+                Some(PinBody::Drawing { .. }) => {
+                    let file = format!("{DIR}/{}", board::pin_file(key)?);
+                    let raw = self.board.pins.get(key).ok_or_else(|| missing(key))?;
+                    files::atomic(&files::path(folder, &file)?, raw.as_bytes())?;
+                }
+                _ => {}
             }
         }
         for name in names {

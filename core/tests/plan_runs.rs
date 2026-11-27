@@ -313,6 +313,108 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
     assert!(!prompt.contains("Speech turns the words"));
 }
 
+#[test]
+fn a_challenger_gets_its_rules_and_a_readable_snapshot_of_the_drawing() {
+    use tasktap_proto::{
+        ActOnChallenge, AgentRoles, ChallengeAction, ChallengePart, PrefPatch, ProposalId, Put,
+        PutTarget,
+    };
+    let mut s = Scene::real("tt-challenge-brief", "fixture");
+    let plan = s.data.0.join("app/.tasktap/project");
+    fs::create_dir_all(plan.join("board/pins")).unwrap();
+    fs::write(
+        plan.join("purpose.md"),
+        "# Purpose\n\nOther project context.\n",
+    )
+    .unwrap();
+    fs::write(
+        plan.join("parts.md"),
+        "# Parts\n\n## Clock\nKey: part/clock\n\nShows time.\n",
+    )
+    .unwrap();
+    fs::write(
+        plan.join("board/places.jsonl"),
+        r#"{"key":"pin/dial","x":0,"y":0,"part":"part/clock"}"#,
+    )
+    .unwrap();
+    let pin = json!({"says":"The hands","body":{"kind":"drawing","width":100,"pad":{
+        "drawing":ProposalId::mint(),"part":"part/clock","caption":"Les aiguilles","names":["Hour"],
+        "colors":[],"strokes":[{"color":0,"points":vec![[12,34]; 150]}],"version":1
+    }}});
+    fs::write(plan.join("board/pins/dial.json"), pin.to_string()).unwrap();
+    s.w.ok::<call::Put>(&Put {
+        target: PutTarget::Prefs(PrefPatch::AgentRoles(AgentRoles {
+            challenge: "fixture".into(),
+            ..Default::default()
+        })),
+        if_rev: None,
+    });
+    let mut settings =
+        s.w.ok::<call::SettingsBehaviour>(&SettingsValues { set: None });
+    settings.sentences.push(BriefSentence {
+        enabled: true,
+        text: "Write findings in French.".into(),
+    });
+    s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
+        set: Some(settings),
+    });
+    let part = "part/clock";
+    s.w.ok::<call::ChallengeAct>(&ActOnChallenge {
+        project_id: s.project,
+        part: part.into(),
+        action: ChallengeAction::Start,
+    });
+    let thought =
+        s.w.ok::<call::ChallengeRead>(&ChallengePart {
+            project_id: s.project,
+            part: part.into(),
+        })
+        .running
+        .unwrap();
+    s.tick(HOLD_MS);
+    s.w.until("the challenger receives the reading", |m| {
+        m.thought(thought)
+            .session_id
+            .and_then(|id| m.session(id).terminal_id)
+            .is_some()
+    });
+    let session =
+        s.w.model
+            .session(s.w.model.thought(thought).session_id.unwrap());
+    let args = &s.w.model.terminals[&session.terminal_id.unwrap()].argv;
+    assert_eq!(
+        args.iter()
+            .map(|arg| arg.matches("Shows time.").count())
+            .sum::<usize>(),
+        1
+    );
+    let brief = &args[args.iter().position(|w| w == "--instructions").unwrap() + 1];
+    assert!(
+        brief.contains("Write findings in French.") && brief.contains(EXE),
+        "{brief}"
+    );
+    assert!(!brief.contains("Other project context."));
+    let cwd = Path::new(&session.cwd);
+    let reading = fs::read_to_string(cwd.join("reading.txt")).unwrap();
+    let file = ".tasktap/project/board/pins/dial.json";
+    for words in [
+        part,
+        "Les aiguilles",
+        "The hands",
+        "Hour",
+        file,
+        "tasktap project challenge finish",
+    ] {
+        assert!(reading.contains(words), "{words} absent from reading");
+    }
+    assert!(
+        !reading.contains("\"points\":"),
+        "drawing coordinates in the prompt"
+    );
+    let copy: Value = serde_json::from_slice(&fs::read(cwd.join(file)).unwrap()).unwrap();
+    assert_eq!(copy, pin);
+}
+
 #[cfg(unix)]
 fn adapter_start_prompt(agent: &str) -> String {
     use std::os::unix::fs::PermissionsExt;
@@ -339,10 +441,10 @@ esac
     fs::write(&program, script).unwrap();
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
     let home = data.0.join("home");
-    let own = home.join(if agent == "claude" {
-        ".claude/settings.json"
-    } else {
-        ".codex/config.toml"
+    let own = home.join(match agent {
+        "claude" => ".claude/settings.json",
+        "agy" => ".gemini/settings.json",
+        _ => ".codex/config.toml",
     });
     fs::create_dir_all(own.parent().unwrap()).unwrap();
     fs::write(&own, "Existing settings").unwrap();
@@ -372,7 +474,11 @@ esac
     let args = &s.w.model.terminals[&terminal].argv;
     assert_eq!(Path::new(&args[0]), program);
     let last = args.last().unwrap();
-    assert_eq!(last, "Review the work");
+    if agent == "agy" {
+        assert!(last.starts_with("Review the work\n\nTasktap instructions\n"));
+    } else {
+        assert_eq!(last, "Review the work");
+    }
     let instructions = if agent == "claude" {
         args[args
             .iter()
@@ -380,6 +486,9 @@ esac
             .unwrap()
             + 1]
         .clone()
+    } else if agent == "agy" {
+        assert!(args.contains(&"--prompt-interactive".to_owned()));
+        last.clone()
     } else {
         let file = bin.join("context.json");
         let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -401,6 +510,10 @@ esac
     };
     assert!(instructions.contains("Make the work visible."));
     assert!(instructions.contains("Keep each worker in its own terminal."));
+    for command in ["read --at", "pin", "join", "point", "propose"] {
+        assert!(instructions.contains(&format!("tasktap project {command}")));
+    }
+    assert!(instructions.contains("tasktap package build"));
     assert!(
         args.iter()
             .any(|arg| arg.contains(&format!("hook {agent}")))
@@ -411,8 +524,8 @@ esac
 
 #[cfg(unix)]
 #[test]
-fn the_claude_and_codex_commands_receive_the_plan_only_inside_tasktap() {
-    for agent in ["claude", "codex"] {
+fn all_three_agent_commands_receive_the_plan_only_inside_tasktap() {
+    for agent in ["claude", "codex", "agy"] {
         adapter_start_prompt(agent);
     }
 }

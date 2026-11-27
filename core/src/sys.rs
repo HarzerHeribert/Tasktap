@@ -210,10 +210,25 @@ mod unix {
         }
         // SIGHUP and SIGKILL have these numbers on every Unix.
         let (hang_up, kill_signal) = (1, 9);
-        let Ok(id) = i32::try_from(group) else { return };
-        if id > 1 && group != std::process::id() {
-            kill_group(-id, if kill { kill_signal } else { hang_up });
+        if let Some(to) = other_group(group, group_of(std::process::id())) {
+            kill_group(to, if kill { kill_signal } else { hang_up });
         }
+    }
+
+    // A core launched from a shell can share the shell's process group.
+    fn other_group(group: u32, own: Option<u32>) -> Option<i32> {
+        let id = i32::try_from(group).ok()?;
+        (id > 1 && group != own?).then_some(-id)
+    }
+
+    #[test]
+    fn signals_leave_the_cores_inherited_process_group_alone() {
+        assert_eq!(other_group(42, Some(42)), None);
+        assert_eq!(other_group(43, Some(42)), Some(-43));
+        for group in [0, 1, u32::MAX] {
+            assert_eq!(other_group(group, Some(42)), None);
+        }
+        assert_eq!(other_group(43, None), None);
     }
 
     /// Whether process group `group` still has a process.

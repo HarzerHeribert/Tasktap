@@ -1,13 +1,13 @@
 {
-  "restBefore": 8,
-  "restAfter": 8,
+  "restBefore": 7,
+  "restAfter": 7,
   "control": {
     "things": 200,
     "connections": 0,
     "n": 170,
-    "p50": 16,
-    "p95": 19,
-    "max": 19,
+    "p50": 17,
+    "p95": 18,
+    "max": 25,
     "idle": 0
   },
   "frames": {
@@ -15,8 +15,8 @@
     "connections": 150,
     "n": 170,
     "p50": 17,
-    "p95": 19,
-    "max": 21,
+    "p95": 18,
+    "max": 22,
     "idle": 0
   }
 }

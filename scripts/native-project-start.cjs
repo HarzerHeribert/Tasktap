@@ -11,8 +11,9 @@ async function main() {
   fs.mkdirSync(dest, { recursive: true });
   const contentOnly = process.argv.includes('--window-content');
   const debugBundle = path.join(path.dirname(DEBUG), 'bundle/macos/Tasktap Review.app/Contents/MacOS/tasktap-app');
-  const exe = fs.existsSync(debugBundle) ? debugBundle : RELEASE;
-  const app = await launch({ exe, isolated: true, firstWindow: true, active: !contentOnly });
+  const fixture = process.argv.includes('--debug');
+  const exe = fixture ? DEBUG : fs.existsSync(debugBundle) ? debugBundle : RELEASE;
+  const app = await launch({ exe, fixture, isolated: true, firstWindow: true, active: !contentOnly });
   const ask = (expr, label = 'workspace') => app.ask(label, expr, undefined, 6000);
   const until = async (expr, label = 'workspace') => assert.ok(await app.until(label, expr, 'true', 8), expr);
   const view = () => screens(app.pid);

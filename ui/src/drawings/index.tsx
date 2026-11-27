@@ -1,133 +1,121 @@
-// “Tools” and “Three stages”. The drawings use one 24-unit hand. The tool
-// reveals its last stroke once per play, leaving the completed drawing at rest.
+// “Tools”, “Three stages” and “Package 30. Prism, the picked hand”. One hand draws the eleven tools, the board,
+// the stage mark and the stage line: white light draws what is there, colour draws what a tool makes. A drawing
+// plays what its tool makes once per `play`, and rests on its last frame.
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PartStage, ProjectStage, StageFacts } from '../../../core/proto/protocol.ts';
+import { duration } from '../motion/timing.ts';
+import { curve, Scene } from '../prism/scene.ts';
+import { sparksAt } from '../prism/sparks.ts';
+import { defs, hand, layers, type DrawingName } from './hand.ts';
+import { plays } from './plays.ts';
+import '../prism/prism.css';
 
-const drawings = {
-  select: (
-    <>
-      <path d="M5 3v16l4-4 3.5 6 2.5-1.5-3.5-6L18 13z" />
-    </>
-  ),
-  note: (
-    <>
-      <path d="M5 3h14v12l-6 6H5zM19 15h-6v6" />
-      <path d="M8 8h8m-8 4h5" />
-    </>
-  ),
-  pen: (
-    <>
-      <path d="M2 16c3-9 6-10 8-3s5 6 7 1 3-7 5-6" />
-    </>
-  ),
-  picture: (
-    <>
-      <rect x="3" y="4" width="18" height="16" rx="1.5" />
-      <circle cx="16.5" cy="8.5" r="1.5" />
-      <path d="m3 16 5-5 4 4 3-3 6 6" />
-    </>
-  ),
-  connection: (
-    <>
-      <circle cx="4" cy="18" r="1.5" />
-      <path d="M5.5 18c6 0 7-12 15-12m-3-3 3 3-3 3" />
-    </>
-  ),
-  flow: (
-    <>
-      <rect x="2.5" y="8" width="6" height="8" rx="1.5" />
-      <rect x="15.5" y="8" width="6" height="8" rx="1.5" />
-      <path d="M8.5 12h7M13 9.5l2.5 2.5-2.5 2.5" />
-    </>
-  ),
-  states: (
-    <>
-      <circle cx="6.5" cy="12" r="3.5" fill="currentColor" />
-      <circle cx="17.5" cy="12" r="3.5" />
-      <path d="M9 8.5q3-2.5 6 0M15 15.5q-3 2.5-6 0" />
-    </>
-  ),
-  look: (
-    <>
-      <rect x="3" y="4.5" width="18" height="15" rx="2" />
-      <path d="M3 9h18M14 12.5h4M14 16h2.5" />
-      <rect x="6" y="12" width="5" height="4.5" rx=".75" />
-    </>
-  ),
-  decision: (
-    <>
-      <path d="M12 3l4.5 4.5L12 12 7.5 7.5z" />
-      <path d="M12 12v3.5H6V20" opacity=".4" />
-      <path d="M12 15.5h6V20" />
-    </>
-  ),
-  package: (
-    <>
-      <rect x="4" y="8" width="16" height="12" rx="1.5" />
-      <path d="M4 12h16M10 15.5h4M8 8l1.5-3.5h5L16 8" />
-    </>
-  ),
-  challenge: (
-    <>
-      <rect x="4" y="5" width="16" height="14" rx="1.5" />
-      <path d="M13 5l-2.5 4.5 3.5 2.5-3 7" />
-    </>
-  ),
-  board: (
-    <>
-      <rect x="3" y="5" width="7" height="5" rx="1" />
-      <rect x="14" y="14" width="7" height="5" rx="1" />
-      <path d="M10 7.5c4 0 0 9 4 9" />
-    </>
-  ),
-};
-export type ToolName = Exclude<keyof typeof drawings, 'board'>;
-export const tools = Object.keys(drawings).filter((n): n is ToolName => n !== 'board');
+export type ToolName = Exclude<DrawingName, 'board'>;
+export const tools = (Object.keys(hand) as DrawingName[]).filter((n): n is ToolName => n !== 'board');
 
-export function Drawing({ name, play = 0 }: { name: keyof typeof drawings; play?: number }) {
+// The gradients, the glow and the clips every drawing shares stand once in the page.
+function shared() {
+  if (document.getElementById('prism-defs')) return;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.id = 'prism-defs';
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('width', '0');
+  svg.setAttribute('height', '0');
+  svg.innerHTML = '<defs>' + defs + '</defs>';
+  document.body.appendChild(svg);
+}
+const frame = {
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  'stroke-width': '1.5',
+  'stroke-linecap': 'round',
+  'stroke-linejoin': 'round',
+  'aria-hidden': 'true',
+} as const;
+
+/** A tool's drawing at 24 px, or `large` with its light on a layer of its own so the drawing can lean. */
+export function Drawing({ name, play = 0, large = false }: { name: DrawingName; play?: number; large?: boolean }) {
+  shared();
+  const ref = useRef<Element>(null);
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!play || !root) return;
+    const scene = new Scene(duration('--t-play') / 1200);
+    plays[name]((part) => root.querySelector<SVGGeometryElement>('[data-p="' + part + '"]'), scene, large);
+    return () => scene.stop();
+  }, [name, play]);
+  const { s, l } = layers(name);
+  if (large)
+    return (
+      <span class="prism-large" data-drawing={name} ref={ref as never}>
+        <svg {...frame} class="prism-line" dangerouslySetInnerHTML={{ __html: s }} />
+        <svg {...frame} class="prism-light" dangerouslySetInnerHTML={{ __html: l }} />
+      </span>
+    );
   return (
-    <svg
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-      class="tool-drawing"
-      data-drawing={name}
-    >
-      <g key={play} data-play={play || undefined}>
-        {drawings[name]}
-      </g>
+    <svg {...frame} width="24" height="24" class="tool-drawing" data-drawing={name} ref={ref as never}>
+      <g key={play} data-play={play || undefined} dangerouslySetInnerHTML={{ __html: s + l }} />
     </svg>
   );
 }
 
 const steps = ['sketched', 'agreed', 'tested', 'building', 'built'] as const;
+/** Five rising steps, 16 px high, filled from the ramp: a part further along shows more of it. A step that does
+ *  not hold is dim; a step skipped on the way to a later one stays a hollow outline. */
 export function StageMark({ facts }: { facts?: PartStage }) {
+  shared();
   const label = facts ? steps.map((s) => s + (facts[s] ? ' yes' : ' no')).join(', ') : 'Part stages unavailable';
+  const ref = useRef<SVGSVGElement>(null),
+    was = useRef(facts);
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = facts;
+    const bars = ref.current?.querySelectorAll('rect');
+    if (!before || !facts || !bars) return;
+    // A step that begins to hold lands on the spring. Tested and Built each share the upward burst.
+    const scene = new Scene();
+    steps.forEach((s, i) => {
+      if (facts[s] && !before[s])
+        scene.a(bars[i], [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { ms: duration('--t-card'), curve: curve().spring });
+    });
+    const reached = facts.built && !before.built ? bars[4] : facts.tested && !before.tested ? bars[2] : undefined;
+    if (reached) sparksAt(reached, { n: 14, speed: 140, dir: -Math.PI / 2, arc: 2.6, g: 120 });
+    return () => scene.stop();
+  }, [facts?.sketched, facts?.agreed, facts?.tested, facts?.building, facts?.built]);
+  const last = facts ? steps.findLastIndex((s) => facts[s]) : -1;
   return (
-    <svg width="53" height="24" viewBox="0 0 53 24" role="img" aria-label={label}>
+    <svg ref={ref} class="stage-mark" width="28" height="16" viewBox="0 0 28 16" role="img" aria-label={label}>
       <title>{label}</title>
-      {steps.map((s, i) => (
-        <rect key={s} x={i * 11} y="10" width="9" height="4" rx="1" fill={facts?.[s] ? 'var(--fg)' : 'var(--line2)'} />
-      ))}
+      {steps.map((s, i) => {
+        const h = 4 + i * 3,
+          x = i * 6;
+        return !facts?.[s] && i < last ? (
+          <rect key={s} class="skipped" x={x + 0.5} y={16 - h + 0.5} width="3" height={h - 1} rx=".8" />
+        ) : (
+          <rect key={s} class={facts?.[s] ? 'holds' : undefined} x={x} y={16 - h} width="4" height={h} rx="1" />
+        );
+      })}
     </svg>
   );
 }
 
+/** The three stages, each with one fact and a third of the ramp filled as far as its fact holds. */
 export function StageLine({ facts, selected = facts.current, open }: { facts: StageFacts; selected?: ProjectStage; open: (stage: ProjectStage) => void }) {
   const labels = {
     vision: facts.vision_lines_taken + ' of 4 lines taken',
     plan: facts.tested_parts + ' of ' + facts.total_parts + (facts.total_parts === 1 ? ' part tested' : ' parts tested'),
     build: facts.building_packages + ' building, ' + facts.returned_packages + ' returned',
   };
+  const of = (n: number) => (facts.total_parts ? n / facts.total_parts : 0);
+  const share = { vision: facts.vision_lines_taken / 4, plan: of(facts.tested_parts), build: of(facts.built_parts) };
   return (
     <nav class="stage-line" aria-label="Project stages">
       {(['vision', 'plan', 'build'] as const).map((stage) => (
         <button key={stage} aria-current={selected === stage ? 'step' : undefined} onClick={() => open(stage)}>
+          <i class="stage-bar" aria-hidden="true">
+            <i style={{ clipPath: 'inset(0 ' + (100 - Math.min(1, share[stage]) * 100).toFixed(1) + '% 0 0)' }} />
+          </i>
           <b>{stage[0]!.toUpperCase() + stage.slice(1)}</b>
           <span title={labels[stage]}>{labels[stage]}</span>
         </button>

@@ -71,7 +71,7 @@ async function check() {
       });
       document.querySelector('[data-tool=flow]').dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}));
     })()`);
-    await wait("document.querySelector('[role=tooltip]')?.textContent.includes('Flow lays out the steps of a part.') === true");
+    await wait("!!document.querySelector('[role=tooltip] .tool-figure[data-drawing=flow]') && !document.querySelector('[role=tooltip] p')");
     const tipBeside = await ask(`(() => {
       const a = document.querySelector('[data-tool=flow]').getBoundingClientRect();
       const b = document.querySelector('[role=tooltip]').getBoundingClientRect();

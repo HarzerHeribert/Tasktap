@@ -18,7 +18,7 @@ const arg = (name, or) => (has(name) ? process.argv[process.argv.indexOf(name) +
 
 async function main() {
   const exe = arg('--exe', '') ? { exe: arg('--exe') } : {}, display = Number(arg('--display', 0)), out = { cost: [], memory: [], skipped: [] };
-  const app = await launch({ ...exe, display });
+  const app = await launch({ ...exe, fixture: true, display });
   const ws = (e) => app.ask('workspace', e);
   // The light as it is in a window in use, or not, whatever this passive window is; and the state it shows.
   const set = (state, active) => ws(`(Object.assign(__motion.debug, { state: ${state ? `'${state}'` : null}, active: ${active} }), __motion.redraw(), 1)`);
@@ -87,7 +87,7 @@ async function main() {
   }
   if (!has('--brief'))
     for (const [name, value] of [['Full', 'breathing'], ['Still', 'still'], ['Off', 'off']]) {
-      const a = await launch({ ...exe, display, prefs: { motion_ambient: value } });
+      const a = await launch({ ...exe, fixture: true, display, prefs: { motion_ambient: value } });
       try {
         await sleep(6000);
         const page = await a.ask('workspace', "({ contexts: __motion.stats.contexts, canvases: document.querySelectorAll('canvas').length, light: !!document.querySelector('.light') })");

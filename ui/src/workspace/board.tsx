@@ -1,4 +1,4 @@
-import { Arrived, Failed } from '../signs/index.tsx';
+import { Arrived, ChallengeCount, Failed } from '../signs/index.tsx';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import type {
@@ -14,6 +14,7 @@ import type { ToolName } from '../drawings/index.tsx';
 import { records } from '../page.ts';
 import { ToolPlace, ToolTray } from './tool-tray.tsx';
 import { useToolArrival } from './tool-arrivals.ts';
+import { Lamp, settle, travel } from '../prism/effects.tsx';
 import { shortcut, toolName, type PlanTool } from './plan-tools.ts';
 import { uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
@@ -75,7 +76,9 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
   const byKey = new Map((page.board ?? []).map((i) => [i.key, i]));
   const challenges = new Map<string,number>();
   for (const point of page.challenges ?? []) {
-    if (point.resolution.state==='open') challenges.set(point.at,(challenges.get(point.at) ?? 0)+1);
+    if (point.resolution.state !== 'open') continue;
+    challenges.set(point.at, (challenges.get(point.at) ?? 0) + 1);
+    if (point.part !== point.at) challenges.set(point.part, (challenges.get(point.part) ?? 0) + 1);
   }
   const cards = ordered.flatMap((e) => byKey.get(e.key) ?? []);
   const pins = (page.board ?? []).filter((i) => i.pin);
@@ -88,8 +91,16 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
   const filePlace = useRef<{ point: XY; part: string | null } | undefined>(undefined);
   const { arrival, dismiss } = useToolArrival(page);
   const agent = records.sessions.get(records.questions.get(arrival?.question ?? '')?.session_id ?? '')?.agent ?? arrival?.agent;
+  useLayoutEffect(() => {
+    if (arrival?.tool !== 'challenge') return;
+    const label = plane.current?.querySelector('[data-caption="' + CSS.escape(arrival.at) + '"]');
+    const key = port.current?.parentElement?.querySelector('.tool-tray [data-tool=challenge]');
+    if (label && key) return travel(key, label, label);
+  }, [arrival?.id]);
   const [faceIndex, showFace] = useState<Record<string, number>>({});
   const selected = selection(project);
+  const onlyItem = selected.length === 1 ? items.find(i => i.key === selected[0]) : undefined;
+  const onlyElement = onlyItem && ordered.find(e => e.key === onlyItem.key);
   const groupHost =
     selected.length > 1
       ? selected.filter((key) => byKey.get(key) && !isLine(byKey.get(key)!)).at(-1)
@@ -512,6 +523,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
     move(undefined);
     if (!d) return;
     if (d.mode === 'move' && d.moved) {
+      settle(port.current, d.items.map((i) => i.key));
       const delta = {
         x: Math.round((d.here.x - d.start.x) / camera.current.z),
         y: Math.round((d.here.y - d.start.y) / camera.current.z),
@@ -674,6 +686,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
         port.current?.focus({preventScroll:true});
       }}
     >
+      <Lamp />
       {targets && <div class="tool-targets" role="group" aria-label={'Part for ' + toolName(targets)}>
         <strong>{toolName(targets)} on part</strong>
         {ordered.filter(e => e.body.kind === 'part').map(e =>
@@ -721,8 +734,9 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
                 ...(body?.kind === 'drawing' ? { width: body.width + 'px' } : {}),
               }}
             >
-              {arrival?.at === i.key && agent && <ToolPlace agent={agent} action={arrival.action}/>}
+              {arrival?.at === i.key && agent && <ToolPlace key={arrival.id} agent={agent} action={arrival.action} tool={arrival.tool}/>}
               <div
+                data-sign={hands.target === i.key ? 'drop-target' : undefined}
                 class={'board-card' + (e?.body.kind === 'part' ? ' part-card' : '')}
                 role={e?.body.kind === 'purpose' && chosen ? 'group' : 'button'}
                 draggable={tool === 'select' && !edit && i.key !== 'purpose'}
@@ -758,7 +772,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
                         <>
                           <strong>{e.name}</strong>
                           <PartMark facts={stages?.[e.key]} />
-                          {!!stages?.[e.key]?.open_challenges && <small class="challenge-count">{stages[e.key]!.open_challenges} {stages[e.key]!.open_challenges===1?'challenge':'challenges'}</small>}
+                          <ChallengeCount count={challenges.get(i.key) ?? 0}/>
                           <span>{e.text}</span>
                         </>
                       )}
@@ -767,7 +781,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
                   </>
                 ) : (
                   edit?.item.key !== i.key && <><BoardPinView item={i} page={page} />
-                    {!!challenges.get(i.key) && <small class="challenge-count">{challenges.get(i.key)} {challenges.get(i.key)===1?'challenge':'challenges'}</small>}</>
+                    <ChallengeCount count={challenges.get(i.key) ?? 0}/></>
                 )}
               </div>
               {edit?.item.key === i.key && (
@@ -792,52 +806,6 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
               )}
               {tool === 'select' && chosen && selected.length === 1 && !edit && ink === null && (
                 <Handles id={i.key} box={box(i)} edit={connections} />
-              )}
-              {i.key === groupHost && selectedPins.length > 0 && !edit && ink === null && (
-                <div class="board-actions">
-                  <button type="button" class="btn" onClick={erase}>
-                    {selectedPins.some(isLine)
-                      ? 'Delete pins and lines'
-                      : selectedPins.length === 1
-                        ? 'Delete pin'
-                        : 'Delete ' + selectedPins.length + ' pins'}
-                  </button>
-                </div>
-              )}
-              {tool === 'select' && chosen && selected.length === 1 && !edit && ink === null && (
-                <div class="board-actions">
-                  {e?.body.kind === 'part' && (
-                    <button class="btn" onClick={() => open(i.key)}>
-                      Open part
-                    </button>
-                  )}
-                  {e?.body.kind === 'part' && facesFor(e, page, true).length > 1 && (
-                    <button
-                      type="button"
-                      class="btn"
-                      onClick={() =>
-                        showFace({
-                          ...faceIndex,
-                          [e.key]: ((faceIndex[e.key] ?? 0) + 1) % facesFor(e, page, true).length,
-                        })
-                      }
-                    >
-                      Next picture
-                    </button>
-                  )}
-                  {body && (
-                    <button class="btn" onClick={() => open(i.key)}>
-                      {body.kind === 'drawing' ? 'Open in Draw' : 'Edit'}
-                    </button>
-                  )}
-                  {e?.body.kind === 'purpose' && <><button class="btn" onClick={() => addPart()}>New part</button>{actions(e)}</>}
-                  {(e?.body.kind === 'purpose' || (e?.body.kind === 'part' && !byKey.has('purpose'))) &&
-                    details && (
-                      <button class="btn" onClick={details}>
-                        Project details
-                      </button>
-                    )}
-                </div>
               )}
             </div>
           );
@@ -901,6 +869,22 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
           {children}
         </div>
       )}
+    </div>
+    <div class="board-command-row">
+      <div class="board-actions" aria-label="Selection actions">
+        {groupHost && selectedPins.length > 0 && !edit && ink === null && (
+          <button class="btn" onClick={erase}>{selectedPins.some(isLine) ? 'Delete pins and lines' : selectedPins.length === 1 ? 'Delete pin' : 'Delete ' + selectedPins.length + ' pins'}</button>
+        )}
+        {tool === 'select' && onlyItem && !edit && ink === null && <>
+          {onlyElement?.body.kind === 'part' && <button class="btn" onClick={() => open(onlyItem.key)}>Open part</button>}
+          {onlyElement?.body.kind === 'part' && facesFor(onlyElement, page, true).length > 1 &&
+            <button class="btn" onClick={() => showFace({...faceIndex, [onlyItem.key]: ((faceIndex[onlyItem.key] ?? 0) + 1) % facesFor(onlyElement, page, true).length})}>Next picture</button>}
+          {onlyItem.pin && <button class="btn" onClick={() => open(onlyItem.key)}>{onlyItem.pin.body.kind === 'drawing' ? 'Open in Draw' : 'Edit'}</button>}
+          {onlyElement?.body.kind === 'purpose' && <><button class="btn" onClick={() => addPart()}>New part</button>{actions(onlyElement)}</>}
+          {details && (onlyElement?.body.kind === 'purpose' || (onlyElement?.body.kind === 'part' && !byKey.has('purpose'))) &&
+            <button class="btn" onClick={details}>Project details</button>}
+        </>}
+      </div>
       <button class="btn board-fit" title="Fit board (F)" aria-label="Fit board" onClick={() => { dismiss(); fit(); }}>
         Fit <kbd>F</kbd>
       </button>

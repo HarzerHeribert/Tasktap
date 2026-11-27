@@ -807,7 +807,13 @@ judge() { python3 -c '
 import json, sys
 d = json.loads(sys.argv[1]); f = d["frames"]; xs = [a[0] for a in f]; ts = [a[1] for a in f]; way = 1 if xs[-1] > xs[0] else -1
 steps = [way * (b - a) for a, b in zip(xs, xs[1:])]
-ok = len(f) >= 6 and abs(xs[-1] - xs[0]) > 200 and min(steps) > -0.6 and abs(xs[-1] - d["rest"][0]) < 0.6 and abs(ts[-1] - d["rest"][1]) < 0.6 and max(steps[len(steps) * 2 // 3:] or [0]) < 24
+# The 140 ms exit covers the same distance in fewer frames than the 440 ms entrance.
+# Its last moving steps must ease down, with a final step shorter than its average step.
+moving = [n for n in steps if n > 0.1]
+tail = moving[-3:]
+settles = len(tail) == 3 and tail[2] <= tail[1] + 1 and tail[1] <= tail[0] + 1 and tail[-1] < sum(moving) / len(moving)
+ends = settles if way < 0 else max(steps[len(steps) * 2 // 3:] or [0]) < 24
+ok = ends and len(f) >= 6 and abs(xs[-1] - xs[0]) > 200 and min(steps) > -0.6 and abs(xs[-1] - d["rest"][0]) < 0.6 and abs(ts[-1] - d["rest"][1]) < 0.6
 print("ok" if ok else "frames %d, from %s to %s, rests at %s, title %s rests %s, last steps %s" % (len(f), xs[0], xs[-1], d["rest"][0], ts[-1], d["rest"][1], steps[-4:]))' "$1"; }
 js workspace "(__ws.show('$project'), 1)" >/dev/null
 sleep 0.5

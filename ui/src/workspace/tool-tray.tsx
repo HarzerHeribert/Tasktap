@@ -2,6 +2,9 @@
 // Re-entering a tool starts one new play of the shared drawing.
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Drawing, type ToolName } from '../drawings/index.tsx';
+import { figures } from '../drawings/figures.ts';
+import { Lamp, lean, travel } from '../prism/effects.tsx';
+import { curve, Scene } from '../prism/scene.ts';
 import { Arrived } from '../signs/index.tsx';
 import { Glyph } from '../ui.tsx';
 import { agentName } from '../page.ts';
@@ -10,22 +13,22 @@ import { boardTools, planTools, shortcuts, toolName } from './plan-tools.ts';
 import type { ToolArrival } from './tool-arrivals.ts';
 import './tool-tray.css';
 
-const examples: Record<ToolName, [string, string]> = {
-  select: ['Tea picker', 'Select moves a card or opens a part.'],
-  note: ['Keep the time beside the tea name.', 'Note pins words to the board.'],
-  pen: ['', 'Pen draws a stroke or joins two things.'],
-  picture: ['', 'Picture pins images, mocks or clips.'],
-  connection: ['Tea picker → Steep timer', 'Connection joins two things.'],
-  flow: ['Pick a tea → See time → Start', 'Flow lays out the steps of a part.'],
-  states: ['Empty   /   Steeping   /   Done', 'States show how a part can change.'],
-  look: ['', 'Look describes how a part appears.'],
-  decision: ['The timer runs with the window closed.', 'Decision records what was settled.'],
-  package: ['Build the tea picker', 'Package defines work for an agent.'],
-  challenge: ['Gap — What happens if the steep stops early?', 'Challenge gets a second agent’s review.'],
+const examples: Record<ToolName, string> = {
+  select: 'A frame drawn around the card Tea card',
+  note: 'A note: Oolong steeps at 90 °C, never at a full boil.',
+  pen: 'A stroke around Tea card, marked bigger photo',
+  picture: 'The picture shop-front.jpg',
+  connection: 'Tea list opens Tea card',
+  flow: 'Pick a tea, set the strength, start the steep',
+  states: 'Steep timer: idle, steeping, done',
+  look: 'The screen Sencha',
+  decision: 'Sound at the end? Chime, not silent.',
+  package: 'Steep timer, 3 pieces for Codex',
+  challenge: 'Steep timer: What if the phone sleeps mid-steep?',
 };
 // “Tools”. Keep the label beside its card, readable even when the board
 // is fitted to a phone. Following the camera never moves keyboard focus.
-export function ToolPlace({ agent, action }: { agent: string; action: string }) {
+export function ToolPlace({ agent, action, tool }: { agent: string; action: string; tool: ToolName }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const label = ref.current!;
@@ -48,6 +51,16 @@ export function ToolPlace({ agent, action }: { agent: string; action: string }) 
     board.addEventListener('boardview', place);
     return () => board.removeEventListener('boardview', place);
   }, [agent, action]);
+  // “Package 30”, point 6. The agent's light travels once from the tool it used to this place.
+  useLayoutEffect(() => {
+    const label = ref.current;
+    const lit = label?.closest('.board-worktable')?.querySelector('.tool-tray button:has([data-sign=arrived])');
+    if (!label || label.hidden || !lit) return;
+    const impact = tool === 'challenge'
+      ? label.parentElement?.querySelector('.challenge-count [data-sign=needs-you]') ?? label
+      : undefined;
+    return travel(lit, label, impact);
+  }, [agent, action, tool]);
   const words = (agent === 'external' ? 'External agent' : agentName(agent)) + ' ' + action;
   return (
     <span class="tool-place" role="status" title={words} ref={ref}>
@@ -68,12 +81,50 @@ export function ToolTray({
   arrival?: ToolArrival;
 }) {
   const id = useId();
-  const [tip, show] = useState<{ tool: ToolName; top: number; play: number }>();
+  const [tip, show] = useState<{ tool: ToolName; play: number }>();
   const [closing, close] = useState(false);
   const hideTimer = useRef<number | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
   const serial = useRef(0);
   const pointing = useRef<ToolName | undefined>(undefined);
+  // The example plays with its tool: its pieces arrive one after another and its lit lines draw themselves.
+  const figure = useRef<SVGSVGElement>(null);
+  useLayoutEffect(() => {
+    const svg = figure.current;
+    if (!svg) return;
+    const scene = new Scene();
+    [...svg.children].forEach((el, i) =>
+      scene.a(el, [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'translateY(0)' }], {
+        at: duration('--t-step') * (i + 1),
+        ms: duration('--t-row'),
+      }),
+    );
+    svg.querySelectorAll('.dr').forEach((el, i) => scene.draw(el, duration('--t-row') + i * 160, 620, curve().glide));
+    return () => scene.stop();
+  }, [tip?.play]);
+  useLayoutEffect(() => {
+    const example = figure.current?.closest<HTMLElement>('.tool-example');
+    const rail = example?.parentElement;
+    const pane = rail?.closest<HTMLElement>('.board-worktable, .project-page');
+    const key = rail?.querySelector<HTMLElement>('[data-tool="' + tip?.tool + '"]');
+    if (!example || !rail || !pane || !key) return;
+    const place = () => {
+      const view = pane.getBoundingClientRect();
+      const button = key.getBoundingClientRect();
+      const middle = button.top + (button.height - example.offsetHeight) / 2;
+      const top = Math.max(view.top, Math.min(middle, view.bottom - example.offsetHeight));
+      example.style.top = top - rail.getBoundingClientRect().top + 'px';
+    };
+    place();
+    const resize = new ResizeObserver(place);
+    resize.observe(pane);
+    resize.observe(example);
+    pane.addEventListener('scroll', place);
+    return () => {
+      resize.disconnect();
+      pane.removeEventListener('scroll', place);
+    };
+  }, [tip?.play]);
   const clear = () => {
     pointing.current = undefined;
     clearTimeout(timer.current);
@@ -91,20 +142,13 @@ export function ToolTray({
     },
     [],
   );
-  const describe = (tool: ToolName, button: HTMLButtonElement) => {
+  const describe = (tool: ToolName) => {
     if (pointing.current === tool) return;
     clear();
     pointing.current = tool;
     timer.current = window.setTimeout(() => {
-      const root = button.closest<HTMLElement>('.tool-rail')!;
-      const bounds = root.getBoundingClientRect();
-      const pane = root.closest('.project-page')!.getBoundingClientRect();
-      const top = Math.max(
-        pane.top - bounds.top,
-        Math.min(button.getBoundingClientRect().top, pane.bottom - 132) - bounds.top,
-      );
       close(false);
-      show({ tool, top, play: ++serial.current });
+      show({ tool, play: ++serial.current });
     }, duration('--t-feedback'));
   };
   return (
@@ -124,6 +168,7 @@ export function ToolTray({
           keys[(index + (e.key === 'ArrowUp' ? -1 : 1) + keys.length) % keys.length]?.focus();
         }}
       >
+        <Lamp />
         {(part ? planTools : boardTools).map((tool) => (
           <button
             key={tool}
@@ -134,11 +179,14 @@ export function ToolTray({
             aria-pressed={value === undefined ? undefined : value === tool}
             aria-describedby={tip?.tool === tool ? id : undefined}
             onPointerEnter={(e) => {
-              if (e.pointerType !== 'touch') describe(tool, e.currentTarget);
+              if (e.pointerType !== 'touch') describe(tool);
             }}
+            onPointerMove={(e) =>
+              lean(e.currentTarget.closest('.tool-rail')?.querySelector<HTMLElement>('.prism-large'), e.currentTarget, e)
+            }
             onPointerLeave={clear}
             onFocus={(e) => {
-              if (e.currentTarget.matches(':focus-visible')) describe(tool, e.currentTarget);
+              if (e.currentTarget.matches(':focus-visible')) describe(tool);
             }}
             onBlur={clear}
             onClick={() => {
@@ -158,38 +206,23 @@ export function ToolTray({
           aria-hidden={closing}
           role="tooltip"
           class="tool-example"
-          style={{ top: tip.top + 'px' }}
         >
           <header>
             <strong>{toolName(tip.tool)}</strong>
             <kbd>{shortcuts[tip.tool]}</kbd>
           </header>
           <div class="tool-sample">
-            {tip.tool === 'picture' ? (
-              <img
-                alt="Sencha tea tin"
-                src={new URL('../../../scripts/fixtures/tea-tin.svg', import.meta.url).href}
-              />
-            ) : tip.tool === 'pen' ? (
-              <svg viewBox="0 0 150 32" role="img" aria-label="A hand-drawn stroke">
-                <path
-                  d="M4 22 Q22 1 31 12 T53 16 Q64 7 70 16 T88 18 Q110 7 142 13"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                />
-              </svg>
-            ) : tip.tool === 'look' ? (
-              <>
-                <span>Sencha</span>
-                <strong class="tool-clock">03:00</strong>
-              </>
-            ) : (
-              examples[tip.tool][0]
-            )}
+            <Drawing name={tip.tool} play={tip.play} large />
+            <svg
+              ref={figure}
+              class="tool-figure"
+              data-drawing={tip.tool}
+              viewBox="0 0 300 128"
+              role="img"
+              aria-label={examples[tip.tool]}
+              dangerouslySetInnerHTML={{ __html: figures[tip.tool] }}
+            />
           </div>
-          <p>{examples[tip.tool][1]}</p>
         </div>
       )}
     </div>

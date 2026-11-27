@@ -124,7 +124,14 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       if (name === 'package.activity') return reply(id, { runs: [], checks: [], messages: [], choose_reviewer: false });
       if (name === 'helper.draft' || name === 'helper.picture') return reply(id, null);
     }
-    if (name === 'terminal.open' || name === 'terminal.resize') sizes.push({ call: name, id: args.id, cols: args.cols, rows: args.rows });
+    if (name === 'terminal.open' || name === 'terminal.resize') {
+      const {cols, rows} = args;
+      sizes.push({ call: name, id: args.id, cols, rows });
+      const terminal = records.terminals?.find(t => t.id === args.id);
+      if (terminal && (cols !== terminal.cols || rows !== terminal.rows))
+        push({t:'change', rev:++rev, sets:[{c:'terminals',put:[{...terminal, rev, cols, rows}]}]});
+      if (name === 'terminal.resize') return reply(id, null);
+    }
     // A terminal's screen from `screens`, a diff from `diffs`; the page's own history call gets an empty page.
     if (name === 'terminal.open') {
       const s = nextStream++;

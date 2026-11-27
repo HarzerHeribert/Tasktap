@@ -183,6 +183,7 @@ const STREAM = async ({ gaps, late = 0, seconds }) => {
   const S = window.__motion.stats, band = document.querySelector('.band .motion'), real = [window.requestAnimationFrame, window.cancelAnimationFrame];
   let queue = [], seed = 7, t = (window.__stream ?? performance.now()) + 1000, drawn = [], hit = false;
   /* The page's own loop is what is paced here: nothing is left to the compositor, which runs on the real clock. */
+  const carried = S.carry;
   S.carry = false;
   const chance = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
   window.requestAnimationFrame = (f) => queue.push(f);
@@ -203,7 +204,7 @@ const STREAM = async ({ gaps, late = 0, seconds }) => {
     t += chance() < 0.04 && late ? late : gaps[Math.floor(chance() * gaps.length)];
   }
   S.seen = null;
-  S.carry = true;
+  S.carry = carried;
   [window.requestAnimationFrame, window.cancelAnimationFrame] = real;
   for (const f of queue) window.requestAnimationFrame(f);
   window.__stream = t;

@@ -79,7 +79,7 @@ async function check() {
   fs.writeFileSync(path.join(bin,'fixture-agent'),'#!/bin/sh\nexec '+quote(process.execPath)+' '+quote(__filename)+' --as-agent "$@"\n',{mode:0o755});
   const env={PATH:process.env.PATH,HOME:home,TMPDIR:temp,LANG:'en_US.UTF-8',SHELL:'/bin/sh',
     XDG_CONFIG_HOME:path.join(home,'config'),XDG_CACHE_HOME:path.join(home,'cache'),XDG_DATA_HOME:path.join(home,'data')};
-  let core,server,browser,context,page;
+  let core,server,browser,context,page,observer;
   try {
     core=await planService(temp,bin,env);
     fs.symlinkSync(core.exe,path.join(bin,'tasktap'));
@@ -130,7 +130,26 @@ async function check() {
     await page.locator('[data-tool=challenge]').click();
     await page.locator('[data-part="'+part+'"]').click();
     await beat();
+    let board;
+    if (record) {
+      observer = await browser.newContext({viewport, recordVideo:{dir:temp,size:viewport}});
+      board = await observer.newPage();
+      await connectPage(board,core,server.url,'?project='+project+'&tab=project');
+      await board.locator('[data-part="'+part+'"]').waitFor();
+      await board.evaluate(() => {document.documentElement.dataset.effects='full';});
+    }
     await key('Challenge part').click();
+    if (board) {
+      await board.locator('.tool-place').filter({hasText:'challenged'}).first().waitFor();
+      await board.locator('.prism-sparks').waitFor();
+      await board.waitForTimeout(7700);
+      await board.locator('.prism-sparks').waitFor({state:'detached'});
+      const video = board.video();
+      await observer.close();
+      observer = undefined;
+      await video.saveAs(path.join(root,'output/rebuild/motion/prism-challenge.webm'));
+      await video.delete();
+    }
     const section=page.getByRole('region',{name:'Challenges',exact:true});
     await section.getByText('4 open',{exact:true}).waitFor();
     await until('the independent reading',async()=>(await view()).reviewed);
@@ -156,7 +175,20 @@ async function check() {
     }
     await until('the drawing agent’s readback proposal',async()=>(await read()).proposals.some(p=>p.author.agent===roles.draw));
     await beat();
-    await row('assumption').getByRole('button',{name:'Try it'}).click();
+    await page.evaluate(() => { document.documentElement.dataset.effects='full'; });
+    await Promise.all([
+      page.waitForFunction(() => {
+        const bar = document.querySelector('.part-stage [aria-label*="tested yes"] rect:nth-of-type(3)');
+        const canvas = document.querySelector('canvas.prism-sparks');
+        if (!bar || !canvas) return false;
+        const r = bar.getBoundingClientRect(), scale = canvas.width / innerWidth;
+        const region = canvas.getContext('2d').getImageData(
+          Math.round((r.left - 8)*scale), Math.round((r.top - 14)*scale),
+          Math.ceil((r.width + 16)*scale), Math.ceil((r.height + 20)*scale));
+        return region.data.some((value,index) => index % 4 === 3 && value > 0);
+      }, null, {polling:'raf'}),
+      row('assumption').getByRole('button',{name:'Try it'}).click(),
+    ]);
     await section.getByText(/Holds — The bell rang/).waitFor();
     await until('Tested after the last resolution',async()=>(await stage()).tested);
     assert.equal(fs.readFileSync(path.join(folder,'bell.txt'),'utf8'),'ring');
@@ -220,7 +252,7 @@ async function check() {
     if (page && !page.isClosed()) console.error((await page.locator('body').innerText()).slice(-2500));
     throw error;
   } finally {
-    await context?.close(); await browser?.close(); await server?.close(); await core?.close();
+    await observer?.close(); await context?.close(); await browser?.close(); await server?.close(); await core?.close();
     fs.rmSync(temp,{recursive:true,force:true});
   }
 }

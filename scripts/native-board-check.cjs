@@ -3,14 +3,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { captureSource, contentOnly } = require('./native-recording.cjs');
-const { launch, root } = require('./app-driver.cjs');
+const { launch, root, DEBUG } = require('./app-driver.cjs');
 const { boardStory } = require('./board-story.cjs');
 
 async function main() {
-  const exe = path.join(root, 'host/target/debug/bundle/macos/Tasktap Review.app/Contents/MacOS/tasktap-app');
+  const exe = process.argv.includes('--debug') ? DEBUG : path.join(root, 'host/target/debug/bundle/macos/Tasktap Review.app/Contents/MacOS/tasktap-app');
   const app = await launch({
     exe,
     isolated: true,
+    fixture: process.argv.includes('--debug'),
     width: 1280,
     height: 800,
     active: !contentOnly,

@@ -1,9 +1,19 @@
 /* “Tools”. Keep the tray in the pane's margin so it never covers fitted
-   cards. Only the examples float over the work. */
+   cards. An open example has its own space beside the tray. */
 .board-worktable {
   position: relative;
   height: 100%;
-  padding-left: calc(var(--sp7) + var(--sp5));
+  --rail-space: calc(var(--sp7) + var(--sp5));
+  --example-width: min(324px, calc((100cqw - var(--rail-space)) * 0.68));
+  padding-left: var(--rail-space);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.board-worktable:has(> .tool-rail .tool-example) {
+  padding-inline-start: calc(var(--rail-space) + var(--example-width));
+}
+.board-worktable .tool-example {
+  width: var(--example-width);
 }
 .tool-rail {
   position: relative;
@@ -24,29 +34,47 @@
   max-height: inherit;
   box-sizing: border-box;
   overflow: auto;
-  border-radius: var(--r2);
+  border-radius: var(--r3);
   background: var(--raised);
   box-shadow: var(--floating-edge), var(--floating-shadow);
 }
 .tool-tray button {
   position: relative;
-  width: 40px;
+  width: var(--ctl-l);
   min-height: var(--ctl-l);
   flex: none;
   display: grid;
   place-items: center;
   padding: 0;
-  color: var(--fg2);
-  border-radius: var(--r-small);
+  color: var(--tool-line);
+  border-radius: var(--r2); /* rule 3: the tray's corner less the gap to its edge */
 }
 .tool-tray button:hover,
 .tool-tray button:focus-visible {
   color: var(--fg);
   background: var(--hover);
 }
+/* “Package 30”. The tool in the hand keeps its drawing and takes a fine ring from white light into its own colour. */
 .tool-tray button[aria-pressed='true'] {
-  color: var(--ink);
-  background: var(--key);
+  color: var(--fg);
+  background: var(--sel);
+}
+.tool-tray button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  background: linear-gradient(160deg, var(--lit-white), var(--h)) border-box;
+  -webkit-mask:
+    linear-gradient(var(--sheet) 0 0) padding-box,
+    linear-gradient(var(--sheet) 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(var(--sheet) 0 0) padding-box exclude,
+    linear-gradient(var(--sheet) 0 0);
+  opacity: 0.7;
+  pointer-events: none;
 }
 .tool-tray button[data-tool='flow']:not(:first-child) {
   margin-top: var(--sp2);
@@ -67,18 +95,22 @@
 .tool-tray [data-sign='arrived'] {
   display: contents;
 }
+/* An agent used this tool: the key lights once in the tool's colour, and the mark stays. */
 .tool-tray [data-sign='arrived']::after {
-  background: var(--fg2);
+  inset: -10px;
+  border-radius: var(--r-round);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--h) 55%, transparent), transparent);
+  mix-blend-mode: screen;
 }
 .tool-tray .tool-drawing {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
 }
 .tool-example,
 .tool-targets {
   position: absolute;
   left: calc(100% + var(--sp2));
-  width: min(262px, calc(100cqw - 98px));
+  width: min(324px, calc(100cqw - 98px));
   background: var(--raised);
   border-radius: var(--r2);
   box-shadow: var(--floating-edge), var(--floating-shadow);
@@ -86,6 +118,7 @@
   color: var(--fg);
 }
 .tool-example {
+  top: 0;
   pointer-events: none;
 }
 .tool-example header,
@@ -102,22 +135,9 @@
   color: var(--fg2);
 }
 .tool-sample {
+  display: grid;
+  gap: var(--sp2);
   margin-block: var(--sp3);
-  font: var(--f-label);
-}
-.tool-sample svg {
-  width: 150px;
-  height: 32px;
-}
-.tool-clock {
-  display: block;
-  font: var(--f-thought);
-  font-variant-numeric: tabular-nums;
-}
-.tool-example p {
-  font: var(--f-small);
-  color: var(--fg2);
-  margin: 0;
 }
 .tool-targets {
   z-index: var(--layer-menu);
@@ -213,11 +233,6 @@
 }
 .part-worktable .package-browser nav button {
   max-width: 100%;
-}
-.tool-sample img {
-  display: block;
-  max-width: 100%;
-  height: 54px;
 }
 .tool-example {
   transform-origin: left center;

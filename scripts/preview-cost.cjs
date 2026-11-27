@@ -10,7 +10,8 @@ const { launch, sleep } = require('./app-driver.cjs');
 const arg = (name, or) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : or);
 
 async function main() {
-  const seconds = Number(arg('--seconds', 30)), app = await launch(arg('--exe', '') ? { exe: arg('--exe') } : {});
+  const seconds = Number(arg('--seconds', 30));
+  const app = await launch({ fixture: true, exe: arg('--exe', undefined) });
   const ws = (e) => app.ask('workspace', e);
   try {
     await app.until('workspace', '__ws.ui.ready', 'true');

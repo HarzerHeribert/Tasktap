@@ -36,15 +36,13 @@
   height: 0;
   transform-origin: 0 0;
 }
-.board-fit,
 .board-ink-tools,
 .board-feedback {
   position: absolute;
   z-index:var(--layer-sheet);
 }
 .board-fit {
-  right: 14px;
-  bottom: 12px;
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--sp2);
@@ -53,7 +51,6 @@
   font: var(--f-small);
   color: var(--fg3);
 }
-.board-actions,
 .board-ink-tools,
 .board-task-chip {
   background: var(--raised);
@@ -169,24 +166,25 @@
 .board-thing.drawing .board-caption {
   display: none;
 }
+.board-command-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp2);
+  padding: var(--sp1) var(--sp3);
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
 .board-actions {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 13px * var(--connection-scale, 1));
   display: flex;
   align-items: center;
   gap: var(--sp1);
-  padding: var(--sp1);
+  min-width: 0;
+  overflow-x: auto;
   white-space: nowrap;
 }
-.board-actions .plan-actions {
-  margin: 0;
-  flex-wrap: nowrap;
-}
-.board-thing.purpose .board-actions {
-  bottom: auto;
-  top: calc(100% + 13px * var(--connection-scale, 1));
-}
+.board-actions > * { flex: none; }
+.board-actions .plan-actions { margin: 0; flex-wrap: nowrap; }
 .board-writing,
 .board-feedback input {
   width: 100%;
@@ -279,11 +277,6 @@
 .board-thing.picture .face-art[data-format="html"],.part-pin .face-art[data-format="html"] { height:128px; }
 .board-thing.picture .face-art[data-format="html"] iframe { width:200%;max-height:none; }
 
-/* “Hands on the board”. The destination part keeps its size while dragging. */
-.board-thing[data-attach-target] > .board-card {
-  outline: 2px solid var(--fg);
-  outline-offset: var(--sp1);
-}
 .board-transfer {
   position: absolute;
   z-index: var(--layer-menu);
@@ -307,3 +300,11 @@
 @container(max-width:460px){.board-thing.purpose{width:min(398px,calc(100cqw - 24px))}}
 
 @container(max-width:460px){.card-lines .vision-line{grid-template-columns:72px minmax(0,1fr)}.card-lines .vision-label{white-space:nowrap}}
+
+.board-command-row:has(.board-actions:empty) {
+  position: absolute;
+  right: var(--sp3);
+  bottom: var(--sp3);
+  padding: 0;
+  border: 0;
+}

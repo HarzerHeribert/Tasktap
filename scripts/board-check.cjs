@@ -152,8 +152,8 @@ async function main() {
     assert.match(await selected.innerText(), /1 connection/);
     await page.getByLabel('Line words', { exact: true }).fill('Brew time');
     await page.getByLabel('Line words', { exact: true }).press('Enter');
-    await page.locator('.board-wires text').filter({ hasText: 'Brew time' }).waitFor();
     await press('Escape');
+    await page.locator('.board-wires text').filter({ hasText: 'Brew time' }).waitFor();
     await shot('board-pins-after');
     const zoom = async (dy) =>
       page.locator('.project-board').evaluate((port, dy) => {

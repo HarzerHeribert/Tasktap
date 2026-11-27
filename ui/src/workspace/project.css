@@ -319,3 +319,5 @@
 .registry[aria-label="Changed outside Tasktap"]>header h2{color:var(--asks);font:var(--f-small)}
 
 .path-heading h1 .path-name{min-width:0;color:var(--fg);overflow:hidden;text-overflow:ellipsis}
+
+.part-face .face-art:has([data-sign=failed]) { height:auto; min-height:0; }

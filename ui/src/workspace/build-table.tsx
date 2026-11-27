@@ -5,7 +5,8 @@ import type { PlanPage } from '../../../core/proto/protocol.ts';
 import { agentName, call, records } from '../page.ts';
 import { uuid7 } from '../client.ts';
 import { Glyph, elapsed } from '../ui.tsx';
-import { Failed, Working } from '../signs/index.tsx';
+import { Drawing } from '../drawings/index.tsx';
+import { Done, NeedsYou, Failed, Working } from '../signs/index.tsx';
 import { buildOrder } from './build-order.ts';
 import { usePackageActivity } from './package-activity.ts';
 import { changedPackage, packageLabels } from './packages.tsx';
@@ -58,15 +59,15 @@ export function BuildTable({page, open}: {page: PlanPage; open: (key:string) => 
       const title = [e.name, names.get(part) ?? part, waits && 'Waits for ' + waits, who && agentName(who),
         stateLabel, used != null && used.toLocaleString() + ' tokens'].filter(Boolean).join('\n');
       return <tr key={e.key} onClick={() => open(e.key)} title={title}>
-        <td data-column="Package"><button type="button" class="package-name" title={title}>{e.name}</button></td>
+        <td data-column="Package"><button type="button" class="package-name" title={title}><Drawing name="package"/>{e.name}</button></td>
         <td data-column="Part" title={names.get(part) ?? part}>{names.get(part) ?? part}</td>
         <td data-column="Waits for" title={waits}>{waits}</td>
         <td data-column="Agent">{who && <span class="build-agent" title={agentName(who)}>
           <Working active={state === 'building'}><span class="build-mark"><Glyph agent={who} size={14}/></span></Working>{agentName(who)}</span>}</td>
-        <td data-column="State">{state === 'returned' && job?.result ? <button type="button" class="btn">See result</button>
+        <td data-column="State">{state === 'returned' && job?.result ? <button type="button" class="btn"><NeedsYou/> See result</button>
           : ready && builder && data ? <button type="button" class="btn" disabled={!!starting} onClick={ev => {
             ev.stopPropagation(); void dispatch(e.key);
-          }}>Start</button> : stateLabel}</td>
+          }}>Start</button> : state === 'kept' ? <Done celebrate={false}>{stateLabel}</Done> : stateLabel}</td>
         <td data-column="Used" title={used == null ? undefined : used.toLocaleString() + ' tokens'}>
           {used == null ? '' : compact.format(used).toLowerCase()}</td>
       </tr>;

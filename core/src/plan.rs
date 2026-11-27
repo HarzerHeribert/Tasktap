@@ -547,9 +547,17 @@ impl Plan {
                 .find(|b| b.element.key == key)
                 .ok_or_else(conflict)?;
             let mut seals = self.seals.clone();
+            // A saved vision can name a picture which was absent from the previous plan.
+            let mut assets = self.assets.clone();
+            for picture in &element.pictures {
+                if !assets.contains_key(&picture.file) {
+                    let hash = agreement::asset(&self.root, &picture.file)?.ok_or_else(conflict)?;
+                    assets.insert(picture.file.clone(), Some(hash));
+                }
+            }
             seals.insert(
                 key.clone(),
-                agreement::fingerprint(&block.raw, &element.pictures, &self.assets),
+                agreement::fingerprint(&block.raw, &element.pictures, &assets),
             );
             writes.push(self.seal_file(&seals)?);
         }
@@ -732,23 +740,7 @@ impl Plan {
             self.challenges.replacement(self, &history, &mut writes)?;
             seals.remove(&key);
         }
-        let path = self.document("agreements.json")?;
-        let original = files::optional(&path)?;
-        let current: BTreeMap<String, String> = original
-            .as_deref()
-            .map(serde_json::from_str)
-            .transpose()
-            .map_err(files::read_err)?
-            .unwrap_or_default();
-        if current != self.seals {
-            return Err(conflict());
-        }
-        let changed = format!("{}\n", serde_json::to_string_pretty(&seals).unwrap());
-        writes.push(files::Replacement {
-            path,
-            before: original,
-            after: Some(changed),
-        });
+        writes.push(self.seal_file(&seals)?);
         self.promote_drafts(&mut writes, &[proposal.id], false)?;
         let path = self.proposal_path(proposal.id)?;
         let raw = files::optional(&path)?.ok_or_else(conflict)?;
@@ -799,18 +791,10 @@ impl Plan {
         }
         let mut seals = self.seals.clone();
         seals.insert(key.into(), self.hashes[key].clone());
-        let path = self.document("agreements.json")?;
         let mut writes: Vec<_> = crate::registry::seal(&self.root, key, false)?
             .into_iter()
             .collect();
-        writes.push(files::Replacement {
-            before: files::optional(&path)?,
-            path,
-            after: Some(format!(
-                "{}\n",
-                serde_json::to_string_pretty(&seals).map_err(files::write_err)?
-            )),
-        });
+        writes.push(self.seal_file(&seals)?);
         let mut row = record::line("you", "Agreement", "agreed to", &e.name, key);
         row.decision = matches!(e.body, ElementBody::Decision { .. });
         self.record_changes(writes, vec![row])
@@ -1228,4 +1212,72 @@ pub(crate) fn keep_package(
         files::commit(&writes)?;
         fs::remove_file(journal).map_err(files::write_err)
     }).map_err(|e| e.message)
+}
+
+#[cfg(test)]
+mod review_tests {
+    use super::*;
+
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new() -> Self {
+            let dir = std::env::temp_dir().join(ProposalId::mint().uuid().to_string());
+            fs::create_dir_all(dir.join(DIR)).unwrap();
+            fs::write(
+                dir.join(DIR).join("purpose.md"),
+                "# Purpose\n\nKeep time.\n",
+            )
+            .unwrap();
+            Self(dir)
+        }
+    }
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).unwrap();
+        }
+    }
+
+    #[test]
+    fn agreeing_preserves_another_editors_seal() {
+        let root = Folder::new();
+        let before = Plan::load(&root.0).unwrap();
+        let path = root.0.join(DIR).join("agreements.json");
+        let saved = r#"{"part/dial":"another seal"}"#;
+        fs::write(&path, saved).unwrap();
+        assert_eq!(before.seal("purpose").unwrap_err().code, Code::Conflict);
+        assert_eq!(fs::read_to_string(path).unwrap(), saved);
+    }
+
+    #[test]
+    fn saving_vision_with_a_new_picture_seals_the_picture_seen() {
+        let root = Folder::new();
+        fs::write(root.0.join("dial.svg"), "<svg/>").unwrap();
+        let before = Plan::load(&root.0).unwrap();
+        let mut element = before.element("purpose").unwrap().clone();
+        element.pictures.push(PlanPicture {
+            file: "dial.svg".into(),
+            sentence: "A dial.".into(),
+            view: None,
+        });
+        before
+            .apply_by(
+                &PlanEdit::Write {
+                    element,
+                    after: None,
+                },
+                "you",
+                true,
+            )
+            .unwrap();
+        assert_eq!(
+            Plan::load(&root.0).unwrap().items()[0].agreement,
+            Agreement::Agreed
+        );
+        fs::write(root.0.join("dial.svg"), "<svg>later</svg>").unwrap();
+        assert_eq!(
+            Plan::load(&root.0).unwrap().items()[0].agreement,
+            Agreement::Changed
+        );
+    }
 }

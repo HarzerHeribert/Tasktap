@@ -247,7 +247,7 @@ export function Packages({
               say('');
             }}
           >
-            <strong>{e.name}</strong>
+            <strong title={e.name}>{e.name}</strong>
             <span class="plan-status">
               {
                 labels[

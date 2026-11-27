@@ -146,7 +146,7 @@ export function ProjectPage({ project }: { project: string }) {
     const flowStep = !!part && e.body.kind === 'step';
     const pinned = e.body.kind === 'question' && records.questions.get(e.key.replace(/^open\//, ''));
     return <div key={e.key} data-element={e.key} class={'plan-row' + (flowStep ? ' step-card' : '') + (busy === e.key ? ' changing' : '')}>{reader.changing.has(e.key) && <Arrived />}
-      <button type="button" class="plan-line" aria-expanded={current} onClick={() => { select(current ? '' : e.key); edit(null); }}>
+      <button type="button" class="plan-line" title={e.name === e.text ? e.name : e.name + ' — ' + e.text} aria-expanded={current} onClick={() => { select(current ? '' : e.key); edit(null); }}>
         {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : readsAsSentence ? <span>{e.text}</span> : flowStep ? (
           <span class="step-copy"><strong>{e.name}</strong>{e.text !== e.name && <span>{e.text}</span>}</span>
         ) : <strong>{packageBrief ? 'Outcome' : e.name}</strong>}

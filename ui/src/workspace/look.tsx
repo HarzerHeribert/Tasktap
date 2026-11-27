@@ -123,7 +123,7 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
                 {name === 'Type' ? <div class="type-specimens">{list.map(([key,value]) =>
                   <span key={key} style={{font:value}} title={value}>{key.slice(4,5).toUpperCase() + key.slice(5)}</span>
                 )}</div> : name === 'Radii' ? <div class="radius-specimens">{list.map(([key,value]) =>
-                  <span key={key} title={key + ' ' + value} style={{borderRadius:value}}>{value}</span>
+                  <span key={key} title={key + ' ' + value} style={{borderRadius:value}}>{value.includes('(') ? key.slice(4) : value}</span>
                 )}</div> : <div class="measure-specimens">{list.map(([key,value]) =>
                   <span key={key} title={key}>{measures[key] ?? key.slice(2)} {value}</span>
                 )}</div>}

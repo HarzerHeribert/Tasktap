@@ -153,8 +153,8 @@ export function RegistryRows({registry, page, part, all = false, changes = false
         const id = key(code), likely = hints.get(id);
         const title = parts.find(p => p.key === likely)?.name;
         return <div key={id} class={'plan-row' + (allUnmapped ? ' unmapped-row' : '') + (busy === id ? ' changing' : '')}>
-          <div class="registry-columns"><button class="btn registry-path" onClick={() => read(excerpt === id ? '' : id)}>{name(code)}</button>
-          {!allUnmapped && <><span>{ownership.kind === 'no_part_yet' ? 'No part yet' : page.items.find(i => i.element.key === ownership.at)?.element.name}</span>
+          <div class="registry-columns"><button class="btn registry-path" title={name(code)} onClick={() => read(excerpt === id ? '' : id)}>{name(code)}</button>
+          {!allUnmapped && <><span title={ownership.kind === 'no_part_yet' ? 'No part yet' : page.items.find(i => i.element.key === ownership.at)?.element.name}>{ownership.kind === 'no_part_yet' ? 'No part yet' : page.items.find(i => i.element.key === ownership.at)?.element.name}</span>
           <span class={ownership.kind === 'changed_outside' ? 'plan-status' : ''}>{ownership.kind === 'changed_outside' ? 'Outside edit'
             : ownership.kind === 'with_part' && ownership.last_session ? (records.sessions.has(ownership.last_session) ? 'By ' + agentName(records.sessions.get(ownership.last_session)!.agent) : 'In Tasktap')
             : ownership.kind === 'with_part' && ownership.agreed_hash ? 'As agreed' : ''}</span></>}</div>

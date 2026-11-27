@@ -294,7 +294,7 @@ figure.proposed-picture,.picture-panel figure.proposed-picture{border:0;border-b
 .rendered input[type=range]::-webkit-slider-thumb{appearance:none;width:12px;height:12px;background:var(--key);box-shadow:var(--key-edge);border-radius:var(--r-round)}
 .picture-recording:fullscreen{background:var(--bg);display:grid;grid-template-rows:minmax(0,1fr) auto}
 .picture-recording:fullscreen video{height:100%;object-fit:contain}
-.expanded .theme-groups>section{display:grid;grid-template-columns:minmax(54px,auto) minmax(0,1fr);align-items:baseline;gap:var(--sp2);margin:var(--sp3) 0}
+.expanded .theme-groups>section{display:grid;grid-template-columns:minmax(54px,auto) minmax(0,1fr);align-items:baseline;gap:var(--sp2);margin:var(--sp2) 0}
 .expanded .theme-groups h4,.expanded .token-colors{margin:0}
 .expanded .token-colors i{width:var(--sp4);height:var(--sp4)}
 .type-specimens,.measure-specimens{display:grid;gap:var(--sp1)}

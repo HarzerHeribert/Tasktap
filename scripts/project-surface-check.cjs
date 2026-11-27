@@ -249,8 +249,10 @@ async function main() {
     await page.evaluate(() => window.__fake.emit({ do: 'where', front: false, window: 'workspace' }));
     fs.appendFileSync(path.join(folder, 'parts.md'), '\n## Delivery\nKey: part/delivery\n\nDelivery publishes the result.\n');
     await page.locator('[data-part="part/delivery"]').waitFor();
-    assert.equal(await page.locator('[data-part="part/delivery"] .board-copy').evaluate((el) => getComputedStyle(el).animationName), 'plan-shimmer');
-    assert.equal(await page.locator('.rail').evaluate((el) => getComputedStyle(el).animationPlayState), 'paused');
+    const arrived = page.locator('[data-part="part/delivery"] [data-sign="arrived"]');
+    await arrived.waitFor();
+    assert.equal(await arrived.evaluate(el => getComputedStyle(el,'::after').animationName),'arrived');
+    assert.equal(await page.locator('.rail').evaluate((el) => getComputedStyle(el).animationName), 'none');
     assert.ok(await focused(), 'file change kept the terminal keyboard');
     await projectTab.hover();
     await button('Open Project tab in new window').click();

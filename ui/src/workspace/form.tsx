@@ -40,7 +40,7 @@ export function Row({ name, hint, children }: { name: ComponentChildren; hint?: 
   return (
     <div class="set" onFocusIn={settings ? () => say('focus') : undefined} onFocusOut={settings ? (e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && lose('focus') : undefined}
       onPointerEnter={settings ? () => say('point') : undefined} onPointerLeave={settings ? () => lose('point') : undefined}>
-      <span class="t">{name}</span>
+      <span class="t" title={wordsOf(name)}>{name}</span>
       <div class="c">{children}{hint && !settings && <p class="hint">{hint}</p>}</div>
     </div>
   );

@@ -325,6 +325,7 @@ function App() {
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('narrow', ui.narrow);
     document.documentElement.dataset.effects = effects();
+    if (ui.slide && effects() !== 'full') slid();
     document.documentElement.dataset.text = pref('text_size');
     settleFocus();
     tellShows(project);

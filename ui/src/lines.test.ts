@@ -49,7 +49,7 @@ test('the field rolls only while it is empty, has the keyboard, Tasktap is in fr
     assert.equal(rolls({ ...field, ...still }), false, JSON.stringify(still));
 });
 
-test('one timer, every five seconds, only while the field rolls: each way out stops it, and it starts again when the field may roll again', () => {
+test('the idle field rolls once per visit and a redraw cannot restart it', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const { r, seen } = roll();
@@ -60,8 +60,9 @@ test('one timer, every five seconds, only while the field rolls: each way out st
     assert.equal(seen.length, 0);
     mock.timers.tick(1);
     assert.deepEqual(seen, [[shown()[1], true]]);
-    mock.timers.tick(EVERY);
-    assert.equal(seen.length, 2);
+    r.run(true, box);
+    mock.timers.tick(3 * EVERY);
+    assert.equal(seen.length, 1);
     // Every condition that holds the line still: the timer goes at once, nothing rolls however long it waits, and once
     // the field may roll again the next line comes five seconds later.
     for (const still of [{ empty: false }, { held: false }, { front: false }, { shown: false }, { dictating: true }, { composing: true }, { effects: 'still' as const }, { effects: 'off' as const }]) {
@@ -77,6 +78,8 @@ test('one timer, every five seconds, only while the field rolls: each way out st
       assert.equal(seen.at(-1)![1], true);
     }
     // The field gone: its roll goes; another field's word about itself does not stop the roll of the one with the keyboard.
+    r.stop(box);
+    r.run(true, box);
     r.run(false, {});
     assert.ok(r.rolling);
     r.stop(box);

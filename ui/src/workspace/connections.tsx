@@ -1,4 +1,4 @@
-import { timing as motionTiming } from '../motion/timing.ts';
+import { motionAllowed, timing as motionTiming } from '../motion/timing.ts';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { BoardItem, ConnectionKind } from '../../../core/proto/protocol.ts';
@@ -232,7 +232,7 @@ export function Connections({
   useLayoutEffect(() => {
     const old = previous.current;
     previous.current = paths;
-    if (!moving || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!moving || !motionAllowed()) return;
     for (const [key, r] of paths) {
       const before = old.get(key);
       if (!before || (before.startSide === r.startSide && before.endSide === r.endSide)) continue;

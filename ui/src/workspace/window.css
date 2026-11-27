@@ -794,3 +794,6 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
   .settings .pj-c{padding-inline:var(--sp3)}
   .settings .pj-k{grid-template-columns:minmax(0,1fr);row-gap:var(--sp1)}
 }
+
+/* Craft rule 1. The label has its full name on hover. */
+.set>.t{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:var(--ctl-h)}

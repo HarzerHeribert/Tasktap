@@ -70,3 +70,6 @@
 }
 
 .later-title{border:0;background:transparent;text-align:left;color:var(--fg);font:inherit;cursor:pointer}
+
+/* Craft rule 1 keeps the action and the name on the same row. */
+.home-need>b{max-width:32%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

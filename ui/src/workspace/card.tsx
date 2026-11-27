@@ -1,4 +1,4 @@
-import { timing } from '../motion/timing.ts';
+import { motionAllowed, timing } from '../motion/timing.ts';
 // A result as a card (design: the owner's "make this part look way better", 2026-11-22), and the same content as a peek
 // at a row. The card is what a result the person has not opened yet is on Home; the peek is what a row shows, in a
 // popover beside it, while the keyboard is on the row or the pointer has rested on it. Both say the task in the
@@ -138,7 +138,7 @@ export function useSettle(ref: RefObject<HTMLElement | null>, card: boolean) {
   useLayoutEffect(() => {
     const changed = card !== previous.current;
     previous.current = card;
-    if (!changed || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!changed || !motionAllowed()) return;
     const fade = ref.current?.animate([{ opacity: .5 }, { opacity: 1 }], timing('--t-pane-in'));
     return () => fade?.cancel();
   }, [card]);

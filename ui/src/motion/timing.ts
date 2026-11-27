@@ -9,3 +9,8 @@ export function duration(name: string) {
 export function timing(time: string, curve = '--ease') {
   return { duration: duration(time), easing: token(curve) };
 }
+
+export function motionAllowed() {
+  return !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+    !['still', 'off'].includes(document.documentElement.dataset.effects ?? 'full');
+}

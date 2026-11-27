@@ -250,3 +250,7 @@
 .tree .project-pointer {width:calc(100% - 28px);margin:0 var(--sp1) var(--sp1) var(--sp5);border-radius:var(--r2)}
 .pad-question {display:flex;align-items:center;gap:var(--sp2);font:var(--f-title);margin:var(--sp3)}
 .project-draft > header {display:flex;align-items:baseline;gap:var(--sp3)}
+
+/* Craft rule 1. A file path, part or package name can be arbitrarily long. */
+.plan-line>strong,.plan-line>.step-copy,.plan-line>.step-copy>strong,.registry-columns>:is(span,button){min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plan-line>.plan-status{flex:none;white-space:nowrap}

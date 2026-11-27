@@ -2,14 +2,8 @@
 // capture field and around one low band of chrome, as if a large chrome form were just out of focus behind the page;
 // at the sidebar's foot, the same light with a few large chrome glyphs. The pools are plain gradients the system
 // composites, dithered against banding; the chrome is the motion engine's; each glyph is a picture drawn once.
-// At rest the ambient layer is still, and costs nothing. While
-// something goes on (agents thinking or working, a question waiting, the voice) it is a loop that runs for as long as
-// that lasts: the pools breathe and the glyphs sway by opacity and transform, which the compositor carries, and the
-// chrome moves in its shader, all at one tempo (tokens.css --t-ambient). A change of state blends one loop into the
-// next from where it is; a result, a failure and a region taking focus are moments laid over it. It rests while
-// nothing goes on, while the window is not the one in use or is out of sight, and below Full on the effects control
-// (the core's `motion_ambient`; Reduce Motion and Low Power Mode hold Full at Still); Off draws none of it. The same
-// state function as the motion and the notch's glow (motion/state.ts).
+// “Signs” keeps ambient light still. Only a thinking or working agent animates
+// the chrome. Reduce Motion and the person's Effects setting take precedence.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { routing } from '../capture.tsx';
 import { built, still } from '../motion/engine.ts';
@@ -129,20 +123,14 @@ function noise() {
 export function Light({ load }: { load: 'quiet' | 'busy' | 'asks' | 'paged' }) {
   const l = useLight();
   useEffect(() => void document.documentElement.style.setProperty('--noise', noise()), []);
-  // Its pools breathe while it moves: the page moves them, at the motion's pace (paced.ts).
   if (l.level === 'off') return null;
-  // Its chrome stands in the icon's S, never on a level row (engine.ts pose), and stays there. While agents think or
-  // work its form drifts in its own slow way and, every breath or so, a pulse swells its heights from the centre
-  // outward and settles, its faces turning a little as it passes (engine.ts pulse); a question waiting is its two
-  // slow beats, and no pulse. Focus entering the panel, and a result arriving, lift the light; focus sends a pulse
-  // at once. Below Full it is a fixed picture.
   if (ui.greet === 'main' && !greeted) greets++;
   greeted = ui.greet === 'main';
   const full = l.moves && (l.state === 'thinking' || l.state === 'working');
   return (
     <div class="light" data-state={l.state} data-moves={String(l.moves)} data-stir={ui.greet === 'main' || l.lift || undefined} data-load={load} style={l.vars} aria-hidden="true">
-      <i class="pools" ><i class="pool a" /><i class="pool b" /><i class="pool c" /></i>
-      <span class="band" >
+      <i class="pools"><i class="pool a" /><i class="pool b" /><i class="pool c" /></i>
+      <span class="band">
         <Motion look={l.look} state={l.state} pace={full ? 'calm' : 'still'} rest={!l.active} primary soft pose={1} pulse={full ? amount() : 0}
           every={l.moves && (l.state === 'thinking' || l.state === 'working') ? 1.25 * tempo() : 0} kick={greets} tempo={pace()} clear=".hx" pad={10} feather={30} />
       </span>

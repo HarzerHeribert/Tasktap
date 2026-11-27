@@ -8,6 +8,7 @@ pub(crate) mod record;
 mod service;
 pub(crate) mod stages;
 mod transaction;
+mod transfer;
 pub(crate) mod watch;
 pub(crate) use agreement::file_digest;
 use files::{Block, DIR, Doc};
@@ -359,14 +360,7 @@ impl Plan {
         Ok(())
     }
     fn prepare(&self, edit: &PlanEdit) -> Result<(Vec<Doc>, String), Error> {
-        self.prepare_before(edit, None)
-    }
-    fn prepare_before(
-        &self,
-        edit: &PlanEdit,
-        before: Option<&str>,
-    ) -> Result<(Vec<Doc>, String), Error> {
-        let (key, mut element, after) = match edit {
+        let (key, element, after) = match edit {
             PlanEdit::Write { element, after } => {
                 (&element.key, Some(element.clone()), after.as_deref())
             }
@@ -427,62 +421,8 @@ impl Plan {
         if let Some(i) = index {
             doc.blocks.remove(i);
         }
-        if let Some(ref mut e) = element {
-            nonblank("name", &e.name)?;
-            if e.key.is_empty()
-                || e.key
-                    .split('/')
-                    .any(|p| p.is_empty() || files::slug(p) != p)
-            {
-                return Err(invalid("Invalid element key."));
-            }
-            let owner = match &e.body {
-                ElementBody::Step { part }
-                | ElementBody::State { part }
-                | ElementBody::Package { part, .. } => Some((part, true)),
-                ElementBody::Decision { at: Some(at) }
-                | ElementBody::Look { at: Some(at), .. }
-                | ElementBody::Question { at, .. } => Some((at, false)),
-                _ => None,
-            };
-            if let Some((owner, part)) = owner {
-                let parent = self.element(owner)?;
-                if part && parent.body != ElementBody::Part {
-                    return Err(invalid(format!("{owner} is not a part.")));
-                }
-            }
-            if let ElementBody::Look {
-                tokens: Some(t), ..
-            } = &e.body
-            {
-                files::path(&self.root, t)?;
-            }
-            for p in &e.pictures {
-                picture_fields(&e.key, &p.sentence)?;
-                let digest = agreement::asset(&self.root, &p.file)?.ok_or_else(|| {
-                    invalid(format!("Cannot read picture {}: file is missing", p.file))
-                })?;
-                if let Ok(old) = self.element(&e.key) {
-                    for previous in &old.pictures {
-                        // “The picture panel”: the person can re-agree an in-place
-                        // edit. Keeping that same entry while posting another
-                        // picture must not demand a new caption for the old one.
-                        if previous == p
-                            && !matches!(edit, PlanEdit::Picture { picture, .. } if picture == p)
-                        {
-                            continue;
-                        }
-                        self.check_caption(previous, p, &digest)?;
-                    }
-                }
-            }
-            let raw = files::render(e);
-            let check = Doc::parse(file.clone(), &raw)?;
-            if check.blocks.len() != 1 || check.blocks[0].element != *e {
-                return Err(invalid(
-                    "The element cannot be represented in its plan file.",
-                ));
-            }
+        if let Some(ref e) = element {
+            let raw = self.validated_raw(&file, e, edit, |key| self.element(key).ok())?;
             let i = match after {
                 Some(a) => doc
                     .blocks
@@ -490,10 +430,7 @@ impl Plan {
                     .position(|b| b.element.key == a)
                     .map(|i| i + 1)
                     .ok_or_else(|| invalid(format!("{a} is not a preceding element in {file}.")))?,
-                None => before
-                    .and_then(|k| doc.blocks.iter().position(|b| b.element.key == k))
-                    .or(index)
-                    .unwrap_or(doc.blocks.len()),
+                None => index.unwrap_or(doc.blocks.len()),
             };
             if i > 0 && !doc.blocks[i - 1].raw.ends_with("\n\n") {
                 doc.blocks[i - 1].raw.push('\n');
@@ -514,6 +451,71 @@ impl Plan {
         docs.push(doc);
         Ok((docs, key.clone()))
     }
+    fn validated_raw<'a>(
+        &self,
+        file: &str,
+        e: &PlanElement,
+        edit: &PlanEdit,
+        lookup: impl Fn(&str) -> Option<&'a PlanElement>,
+    ) -> Result<String, Error> {
+        nonblank("name", &e.name)?;
+        if e.key.is_empty()
+            || e.key
+                .split('/')
+                .any(|p| p.is_empty() || files::slug(p) != p)
+        {
+            return Err(invalid("Invalid element key."));
+        }
+        let owner = match &e.body {
+            ElementBody::Step { part }
+            | ElementBody::State { part }
+            | ElementBody::Package { part, .. } => Some((part, true)),
+            ElementBody::Decision { at: Some(at) }
+            | ElementBody::Look { at: Some(at), .. }
+            | ElementBody::Question { at, .. } => Some((at, false)),
+            _ => None,
+        };
+        if let Some((owner, part)) = owner {
+            let parent = lookup(owner).ok_or_else(|| missing(owner))?;
+            if part && parent.body != ElementBody::Part {
+                return Err(invalid(format!("{owner} is not a part.")));
+            }
+        }
+        if let ElementBody::Look {
+            tokens: Some(t), ..
+        } = &e.body
+        {
+            files::path(&self.root, t)?;
+        }
+        for p in &e.pictures {
+            picture_fields(&e.key, &p.sentence)?;
+            let digest = agreement::asset(&self.root, &p.file)?.ok_or_else(|| {
+                invalid(format!("Cannot read picture {}: file is missing", p.file))
+            })?;
+            if let Some(old) = lookup(&e.key) {
+                for previous in &old.pictures {
+                    // “The picture panel”: the person can re-agree an in-place
+                    // edit. Keeping that same entry while posting another
+                    // picture must not demand a new caption for the old one.
+                    if previous == p
+                        && !matches!(edit, PlanEdit::Picture { picture, .. } if picture == p)
+                    {
+                        continue;
+                    }
+                    self.check_caption(previous, p, &digest)?;
+                }
+            }
+        }
+        let raw = files::render(e);
+        let check = Doc::parse(file.to_owned(), &raw)?;
+        if check.blocks.len() != 1 || check.blocks[0].element != *e {
+            return Err(invalid(
+                "The element cannot be represented in its plan file.",
+            ));
+        }
+        Ok(raw)
+    }
+
     fn replacements(&self, docs: &[Doc]) -> Result<Vec<files::Replacement>, Error> {
         let mut writes = Vec::new();
         let mut board = self.board.clone();

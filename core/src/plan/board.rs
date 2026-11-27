@@ -561,7 +561,6 @@ impl Plan {
         // Prepare every plan file and board position against the same revision.
         // A refusal on the last pin must leave the first part in place.
         let mut plan = self.clone();
-        let mut changed = BTreeSet::new();
         let removed: BTreeSet<_> = edits
             .iter()
             .filter_map(|e| match e {
@@ -600,49 +599,23 @@ impl Plan {
                 return Err(conflict());
             }
         }
+        let mut transfer = transfer::Transfer::new(std::mem::take(&mut plan.docs), order);
         let mut plan_rows = Vec::new();
-        for edit in edits {
-            plan_rows.push(plan.edit_line("you", &edit, None)?);
-            match &edit {
-                PlanEdit::Write { element, .. }
-                    if plan.element(&element.key).is_err()
-                        && element.body != ElementBody::Purpose => {}
-                PlanEdit::Remove { at } if at != "purpose" => {}
-                _ => {
-                    return Err(invalid(
-                        "A board transfer can only add or remove its own plan entries.",
-                    ));
-                }
-            }
-            let before = match &edit {
-                PlanEdit::Write { element, .. } if !order.is_empty() => {
-                    let (file, _) = files::location(element)?;
-                    plan.docs.iter().find(|d| d.file == file).and_then(|doc| {
-                        order
-                            .iter()
-                            .map(String::as_str)
-                            .skip_while(|k| *k != element.key)
-                            .skip(1)
-                            .find(|k| doc.blocks.iter().any(|b| b.element.key == *k))
-                    })
-                }
-                _ => None,
-            };
-            for doc in plan.prepare_before(&edit, before)?.0 {
-                changed.insert(doc.file.clone());
-                plan.docs.retain(|old| old.file != doc.file);
-                plan.docs.push(doc);
-            }
+        for edit in &edits {
+            plan_rows.push(transfer.apply(self, edit)?);
         }
+        let (docs, changed) = transfer.finish();
+        plan.docs = docs;
+        let originals: BTreeMap<_, _> = self
+            .docs
+            .iter()
+            .map(|doc| (doc.file.as_str(), doc))
+            .collect();
         let mut writes = vec![];
         for doc in plan.docs.iter().filter(|doc| changed.contains(&doc.file)) {
             writes.push(files::Replacement {
                 path: self.document(&doc.file)?,
-                before: self
-                    .docs
-                    .iter()
-                    .find(|old| old.file == doc.file)
-                    .map(Doc::raw),
+                before: originals.get(doc.file.as_str()).map(|old| old.raw()),
                 after: (!doc.blocks.is_empty() || !doc.head.is_empty()).then(|| doc.raw()),
             });
         }
@@ -703,6 +676,11 @@ impl Plan {
         remove: Vec<String>,
         who: &str,
     ) -> Result<(Board, Vec<ProjectRecord>), Error> {
+        let elements: BTreeMap<_, _> = self
+            .blocks()
+            .map(|b| (b.element.key.as_str(), &b.element))
+            .collect();
+        let element = |key: &str| elements.get(key).copied().ok_or_else(|| missing(key));
         let mut rows = vec![];
         let describe = |i: &BoardItem, verb| {
             let (tool, thing) = if let Some(pin) = &i.pin {
@@ -718,8 +696,7 @@ impl Plan {
             } else {
                 (
                     "Select",
-                    self.element(&i.key)
-                        .map_or(i.key.as_str(), |e| e.name.as_str()),
+                    element(&i.key).map_or(i.key.as_str(), |e| e.name.as_str()),
                 )
             };
             let mut row = record::line(
@@ -787,14 +764,14 @@ impl Plan {
                     nonblank("note", words)?;
                 }
             } else if !matches!(
-                self.element(&i.key)?.body,
+                element(&i.key)?.body,
                 ElementBody::Purpose | ElementBody::Part
             ) || i.part.is_some()
             {
                 return Err(invalid("Only a part or purpose has a board card."));
             }
             if let Some(part) = &i.part
-                && self.element(part)?.body != ElementBody::Part
+                && element(part)?.body != ElementBody::Part
             {
                 return Err(invalid("Attach a pin to a part."));
             }
@@ -836,6 +813,106 @@ impl Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transferring_three_hundred_parts_copies_each_markdown_block_a_bounded_number_of_times() {
+        let root = crate::plan::review_tests::Folder::new();
+        let keys: Vec<_> = (0..300).map(|i| format!("part/clock-{i}")).collect();
+        let write = |key: &String| PlanEdit::Write {
+            element: PlanElement {
+                key: key.clone(),
+                name: key.clone(),
+                text: "Read time.".into(),
+                body: ElementBody::Part,
+                pictures: vec![],
+            },
+            after: None,
+        };
+        for action in [BoardAction::Paste, BoardAction::Cut, BoardAction::Undo] {
+            let plan = Plan::load(&root.0).unwrap();
+            let edits = if action == BoardAction::Cut {
+                keys.iter()
+                    .rev()
+                    .map(|at| PlanEdit::Remove { at: at.clone() })
+                    .collect()
+            } else {
+                keys.iter().map(write).collect()
+            };
+            files::BLOCK_COPIES.set(0);
+            let order = if action == BoardAction::Undo {
+                keys.as_slice()
+            } else {
+                &[]
+            };
+            plan.edit_board_plan(Some(action), vec![], vec![], edits, order)
+                .unwrap();
+            assert!(
+                files::BLOCK_COPIES.get() <= 4 * (keys.len() + 1),
+                "{action:?} copied {} blocks",
+                files::BLOCK_COPIES.get()
+            );
+            let saved = Plan::load(&root.0).unwrap();
+            let actual: Vec<_> = saved
+                .blocks()
+                .filter(|b| b.element.body == ElementBody::Part)
+                .map(|b| b.element.key.clone())
+                .collect();
+            if action == BoardAction::Cut {
+                assert!(actual.is_empty());
+            } else {
+                assert_eq!(actual, keys);
+            }
+        }
+    }
+
+    #[test]
+    fn restoring_between_survivors_preserves_file_order_anchors_and_unrelated_words() {
+        let root = crate::plan::review_tests::Folder::new();
+        let path = root.0.join(DIR).join("parts.md");
+        let untouched = "## D\nKey: part/d\n\nKeep my exact wording.  \n";
+        fs::write(
+            &path,
+            format!("# Parts\n\n## A\nKey: part/a\n\nStart.\n\n{untouched}"),
+        )
+        .unwrap();
+        let plan = Plan::load(&root.0).unwrap();
+        let add = |key: &str, after: Option<&str>| PlanEdit::Write {
+            element: PlanElement {
+                key: key.into(),
+                name: key.into(),
+                text: "Added.".into(),
+                body: ElementBody::Part,
+                pictures: vec![],
+            },
+            after: after.map(str::to_owned),
+        };
+        let order = ["part/a", "part/b", "part/c", "part/d"].map(str::to_owned);
+        let edits = vec![
+            add("part/c", None),
+            add("part/b", None),
+            add("part/e", Some("part/b")),
+        ];
+        plan.edit_board_plan(Some(BoardAction::Undo), vec![], vec![], edits, &order)
+            .unwrap();
+        let saved = Plan::load(&root.0).unwrap();
+        assert_eq!(
+            saved
+                .blocks()
+                .filter(|b| b.element.body == ElementBody::Part)
+                .map(|b| b.element.key.as_str())
+                .collect::<Vec<_>>(),
+            ["part/a", "part/b", "part/e", "part/c", "part/d"]
+        );
+        assert!(fs::read_to_string(&path).unwrap().ends_with(untouched));
+        let before = saved.rev;
+        let edits = vec![add("part/f", None), add("part/g", Some("part/missing"))];
+        assert!(
+            saved
+                .edit_board_plan(Some(BoardAction::Paste), vec![], vec![], edits, &[])
+                .is_err()
+        );
+        assert_eq!(Plan::load(&root.0).unwrap().rev, before);
+    }
 
     #[test]
     fn three_column_layout_leaves_the_same_clearance_around_moved_and_overlapping_cards() {

@@ -49,9 +49,23 @@ impl Plan {
         edit: &PlanEdit,
         verb: Option<&str>,
     ) -> Result<ProjectRecord, Error> {
+        let old = match edit {
+            PlanEdit::Write { element, .. } => self.element(&element.key).ok(),
+            PlanEdit::Remove { at } => Some(self.element(at)?),
+            PlanEdit::Picture { .. } => None,
+        };
+        Self::edit_line_with_previous(who, edit, verb, old)
+    }
+
+    pub(super) fn edit_line_with_previous(
+        who: &str,
+        edit: &PlanEdit,
+        verb: Option<&str>,
+        old: Option<&PlanElement>,
+    ) -> Result<ProjectRecord, Error> {
         let (e, default) = match edit {
             PlanEdit::Write { element, .. } => {
-                let exists = self.element(&element.key).is_ok();
+                let exists = old.is_some();
                 (
                     element,
                     match &element.body {
@@ -63,7 +77,7 @@ impl Plan {
                     },
                 )
             }
-            PlanEdit::Remove { at } => (self.element(at)?, "removed"),
+            PlanEdit::Remove { at } => (old.ok_or_else(|| missing(at))?, "removed"),
             PlanEdit::Picture { picture, .. } => {
                 return Ok(line(
                     who,
@@ -91,9 +105,7 @@ impl Plan {
             && !matches!(edit, PlanEdit::Remove { .. })
             && verb.is_none_or(|v| v == "took" || v == "kept" || v == "agreed to");
         if row.decision {
-            row.replaces = self
-                .element(&e.key)
-                .ok()
+            row.replaces = old
                 .filter(|old| old.text != e.text)
                 .map(|old| old.text.clone());
         }

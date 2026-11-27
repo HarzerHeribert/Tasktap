@@ -246,11 +246,24 @@ pub(super) fn listed(root: &Path, dir: &str, ext: &str) -> Result<Vec<String>, E
     Ok(paths)
 }
 
-#[derive(Clone)]
+#[cfg(test)]
+std::thread_local! { pub(super) static BLOCK_COPIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+#[cfg_attr(not(test), derive(Clone))]
 pub(super) struct Block {
     pub element: PlanElement,
     pub raw: String,
 }
+#[cfg(test)]
+impl Clone for Block {
+    fn clone(&self) -> Self {
+        BLOCK_COPIES.set(BLOCK_COPIES.get() + 1);
+        Self {
+            element: self.element.clone(),
+            raw: self.raw.clone(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Doc {
     pub file: String,

@@ -1,0 +1,81 @@
+// “Vision and Build”. The card, stage and first draft read the same four plan
+// entries. A proposed line stays a proposal when the person rewords it.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
+import { Arrived, Refused } from '../signs/index.tsx';
+import { changePlan, planFor, write } from './plan-reader.ts';
+
+const fields = [
+  ['purpose', 'Purpose'],
+  ['vision/for-whom', 'For whom'],
+  ['vision/done-when', 'Done when'],
+  ['vision/left-out', 'Left out'],
+] as const;
+
+type LineEdit = { element: PlanElement; proposal?: string; text: string; rev: number };
+
+export function VisionLines({page, proposals = [], interactive = true, card = false, onEditing}: {
+  page: PlanPage; proposals?: PlanProposal[]; interactive?: boolean; card?: boolean; onEditing?: (active:boolean) => void;
+}) {
+  const [edit, setEdit] = useState<LineEdit>();
+  const [busy, setBusy] = useState(false);
+  const [error, say] = useState('');
+  const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => { if (edit) field.current?.focus(); }, [edit?.element.key]);
+  useEffect(() => { onEditing?.(!!edit); return () => onEditing?.(false); }, [!!edit, onEditing]);
+  const close = () => { setEdit(undefined); say(''); };
+  const save = async (leave = false) => {
+    if (!edit || busy) return;
+    setBusy(true);
+    say('');
+    const {element, proposal, rev} = edit;
+    const args = {project_id:page.project_id, if_rev:rev};
+    const text = edit.text.trim();
+    try {
+      if (leave && proposal) await changePlan('plan.leave', {...args, proposal});
+      else if (proposal) await changePlan('plan.amend', {...args, proposal, name:element.name, text});
+      else await changePlan('plan.change', {...args, edit:write({...element,text})});
+      close();
+    } catch (e) {
+      say(e instanceof Error ? e.message : String(e));
+    } finally { setBusy(false); }
+  };
+  return <div class={'vision-lines' + (card ? ' card-lines' : '')} aria-label="Vision lines">
+    {fields.map(([key, label]) => {
+      const proposed = proposals.find(p => p.edit.kind === 'write' && p.edit.element.key === key);
+      const saved = page.items.find(i => i.element.key === key)?.element;
+      const element = proposed?.edit.kind === 'write' ? proposed.edit.element : saved;
+      const text = element?.text ?? '';
+      const editing = edit?.element.key === key;
+      const arrival = planFor(page.project_id).changing.get(key);
+      return <div class="vision-line" key={key} data-vision={key} data-proposal={proposed?.id}
+        data-pointed-entry={proposed && planFor(page.project_id).review === proposed.id || undefined}>
+        <span class="vision-label">{label}{arrival && <Arrived key={arrival.revision} arrival={arrival}/>}</span>
+        {editing ? <div class="vision-edit" onPointerDown={e => e.stopPropagation()} onKeyDown={e => {
+          e.stopPropagation();
+          if (e.isComposing) return;
+          if (e.key === 'Escape') { e.preventDefault(); if (!busy) close(); }
+          if (e.key === 'Enter' && e.target === field.current && !e.shiftKey) {
+            e.preventDefault(); if (edit.text.trim() && edit.rev === page.rev) void save();
+          }
+        }}>
+          <textarea rows={1} ref={field} aria-label={label} value={edit.text} disabled={busy}
+            onInput={e => setEdit({...edit, text:e.currentTarget.value})}/>
+          {edit.rev !== page.rev ? <Refused>The plan changed. Cancel to read the current line.</Refused> : error && <Refused>{error}</Refused>}
+          <div class="plan-actions">
+            <button class="btn" type="button" disabled={busy || !edit.text.trim() || edit.rev !== page.rev} onClick={() => void save()}>Save</button>
+            <button class="btn" type="button" disabled={busy} onClick={close}>Cancel</button>
+            {edit.proposal && <button class="btn" type="button" disabled={busy || edit.rev !== page.rev} onClick={() => void save(true)}>Leave</button>}
+          </div>
+        </div> : interactive && (!proposals.length || element) ? <button type="button" class="vision-value"
+          aria-label={'Edit ' + label} title={text || label}
+          onPointerDown={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}
+          onClick={e => { e.stopPropagation(); say(''); setEdit({
+            element: element ?? {key, name:label, text:'', body:{kind:key === 'purpose' ? 'purpose' : 'vision'}, pictures:[]},
+            proposal:proposed?.id, text, rev:page.rev,
+          }); }}>{text || '—'}</button>
+          : <span class="vision-value" title={text || label}>{text || '—'}</span>}
+      </div>;
+    })}
+  </div>;
+}

@@ -61,12 +61,14 @@ impl Runs {
 fn project_text(root: &Path, task: &str) -> Result<String, Error> {
     let task = format!(" {} ", words(task));
     let mut purpose = String::new();
+    let mut vision = Vec::new();
     let mut parts = Vec::new();
     let mut scoped = Vec::new();
     let mut decisions = Vec::new();
     for e in brief_elements(root)? {
         match e.body {
             ElementBody::Purpose => purpose = e.text,
+            ElementBody::Vision => vision.push(format!("{}: {}", e.name, e.text)),
             ElementBody::Part => {
                 if task.contains(&format!(" {} ", words(&e.name))) {
                     scoped.push(format!("{}: {}", e.name, e.text));
@@ -81,6 +83,7 @@ fn project_text(root: &Path, task: &str) -> Result<String, Error> {
     if !purpose.is_empty() {
         sections.push(purpose);
     }
+    sections.extend(vision);
     if !parts.is_empty() {
         sections.push(format!(
             "Parts: {}",

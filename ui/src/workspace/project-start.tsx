@@ -18,6 +18,7 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: st
       ? 'The person gave this purpose: ' + purpose
       : (sketch ? 'Read the sketch and caption.' : 'Read the README and source folders.') +
         ' Propose one purpose with tasktap project propose purpose --says "<sentence>".',
+    'Draft the three remaining vision lines with tasktap project propose vision <for-whom|done-when|left-out> --says "<sentence>". Use the person’s purpose and any evidence in the folder. Name the intended user, an observable finish and the scope left out.',
     sketch,
     'Propose the functional parts one by one with tasktap project propose part "<name>" --says "<what it does>".',
     reader.facts?.sources

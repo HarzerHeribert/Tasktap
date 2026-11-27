@@ -16,6 +16,7 @@ export type ToolArrival = {
 };
 const changes: Record<ElementBody['kind'], [ToolName, string]> = {
   purpose: ['select', 'proposed a purpose'],
+  vision: ['select', 'proposed a vision line'],
   part: ['select', 'proposed a part'],
   step: ['flow', 'proposed a flow step'],
   state: ['states', 'proposed a state'],

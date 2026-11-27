@@ -76,6 +76,8 @@ pub(crate) fn runs(tx: &Tx, project: ProjectId) -> store::Result<Vec<PackageRun>
             None
         };
         runs.push(PackageRun {
+            agent: Some(job.build.agent),
+            used: tx.package_tokens(id)?,
             followed_picture,
             package: job.build.package,
             thought: id,

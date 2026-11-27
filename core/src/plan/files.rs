@@ -285,6 +285,7 @@ fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
     };
     let body = match file {
         "purpose.md" => ElementBody::Purpose,
+        "vision.md" => ElementBody::Vision,
         "parts.md" => ElementBody::Part,
         "open.md" => ElementBody::Question {
             at: at.unwrap_or_else(|| "purpose".into()),
@@ -379,6 +380,19 @@ pub(super) fn location(e: &PlanElement) -> Result<(String, String), Error> {
     use ElementBody::*;
     let (file, title) = match &e.body {
         Purpose => ("purpose.md".into(), "Purpose"),
+        Vision
+            if matches!(
+                e.key.as_str(),
+                "vision/for-whom" | "vision/done-when" | "vision/left-out"
+            ) =>
+        {
+            ("vision.md".into(), "Vision")
+        }
+        Vision => {
+            return Err(invalid(
+                "A vision line needs for-whom, done-when or left-out.",
+            ));
+        }
         Part => ("parts.md".into(), "Parts"),
         Decision { .. } => ("decided.md".into(), "Decided"),
         Question { .. } => ("open.md".into(), "Open"),

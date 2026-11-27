@@ -742,7 +742,9 @@ export type DispatchPackage = { package: string, agent: string, attempt: Attempt
 
 export type DraftPart = { name: string, text: string, };
 
-export type DraftProject = { purpose: string, parts: Array<DraftPart>, };
+export type DraftProject = { purpose: string, vision?: DraftVision, parts: Array<DraftPart>, };
+
+export type DraftVision = { for_whom: string, done_when: string, left_out: string, };
 
 export type DrawPicture = { project_id: ProjectId, if_rev: Rev, drawing: ProposalId, at: string, sentence: string,
 /**
@@ -765,7 +767,7 @@ export type EditPlan = { project_id?: ProjectId | null, edit: PlanEdit,
  */
 if_rev?: Rev | null, };
 
-export type ElementBody = { "kind": "purpose" } | { "kind": "part" } | { "kind": "step", part: string, } | { "kind": "state", part: string, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null, } | { "kind": "question", at: string, answers: Array<string>, } | { "kind": "package", part: string, package: PackageFields, };
+export type ElementBody = { "kind": "purpose" } | { "kind": "vision" } | { "kind": "part" } | { "kind": "step", part: string, } | { "kind": "state", part: string, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null, } | { "kind": "question", at: string, answers: Array<string>, } | { "kind": "package", part: string, package: PackageFields, };
 
 /**
  * Arguments of a call that takes none: `{}`.
@@ -1477,7 +1479,7 @@ export type PackageResult = { id: ResultId, thought_id: ThoughtId, project_id: P
  */
 agreed: PlanPicture | null, matches_picture: boolean | null, plan_changes: Array<PlanEdit>, };
 
-export type PackageRun = { followed_picture?: boolean, picture_path: string | null, package: string, thought: ThoughtId, result: ResultId | null, state: PackageState, };
+export type PackageRun = { used?: number, agent?: string, followed_picture?: boolean, picture_path: string | null, package: string, thought: ThoughtId, result: ResultId | null, state: PackageState, };
 
 export type PackageState = "draft" | "ready" | "changed" | "building" | "returned" | "kept" | "discarded";
 
@@ -1644,11 +1646,7 @@ export type PlanPicture = { view?: DrawingView, file: string, sentence: string, 
 
 export type PlanProposal = { id: ProposalId, author: ProposalAuthor, edit: PlanEdit, };
 
-/**
- * “Home”: a missing agent reports no usage. A missing limit is unknown.
- * The unit and the reporting period belong to the agent's own plan.
- */
-export type PlanUsage = { agent: string, plan: string, unit: string, used: number, limit: number | null, resets: Time | null, };
+export type PlanUsage = { run?: RunUsage, agent: string, plan: string, unit: string, used: number, limit: number | null, resets: Time | null, };
 
 export type PostMessage = { package: string, kind: MessageKind, text: string, };
 
@@ -2084,6 +2082,12 @@ export type Rows<R, I> = { put?: Array<R>, del?: Array<I>, };
 export type RunState = "idle" | "running" | "ended" | "unknown";
 
 /**
+ * “Home”: a missing agent reports no usage. A missing limit is unknown.
+ * The unit and the reporting period belong to the agent's own plan.
+ */
+export type RunUsage = { reading: string, tokens: number, };
+
+/**
  * `terminal.runs`: what runs in a terminal, as the core sees it when asked,
  * which is when the person closes it; nothing watches it meanwhile.
  */
@@ -2337,7 +2341,7 @@ export type StreamId = number;
  */
 export type Subscribe = { collections: Array<Collection>, };
 
-export type TakeDraft = { project_id: ProjectId, if_rev: Rev, };
+export type TakeDraft = { vision_only?: boolean, project_id: ProjectId, if_rev: Rev, };
 
 export type TaskLevel = "just_do_it" | "do_it_and_note_it" | "show_first";
 

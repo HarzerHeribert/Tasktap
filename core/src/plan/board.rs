@@ -167,7 +167,8 @@ impl Board {
             .map(|b| {
                 let e = &b.element;
                 let size = if e.body == ElementBody::Purpose {
-                    (398, 58 + text_height(&e.text, 25))
+                    // “Vision and Build”. Four single-line fields share the purpose card.
+                    (398, 164)
                 } else {
                     (
                         254,

@@ -57,7 +57,7 @@ pub const REAL: &str = "TASKTAP_FIXTURE_AGENT";
 /// Set by a test: a shim takes pipes for a terminal a person types in.
 pub const TTY: &str = "TASKTAP_FIXTURE_TTY";
 
-const STEPS: [&str; 22] = [
+const STEPS: [&str; 23] = [
     "print",
     "event",
     "ask",
@@ -80,6 +80,7 @@ const STEPS: [&str; 22] = [
     "point",
     "plan-hook",
     "report",
+    "usage",
 ];
 /// What `query` asks: primary and secondary device attributes, the cursor
 /// position, and the foreground and background colors, one ended with ST
@@ -220,11 +221,15 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                     .unwrap()
                     .unwrap();
             }
-            "plan-hook" | "report" => {
+            "plan-hook" | "report" | "usage" => {
                 use tasktap_proto::call;
                 let mut client = super::session("fixture-agent", vec![])
                     .unwrap_or_else(|e| panic!("fixture session: {}", e.1));
-                if verb == "plan-hook" {
+                if verb == "usage" {
+                    let usage = serde_json::from_str(rest).expect("fixture token reading");
+                    client.call::<call::SessionUsage>(&usage).unwrap().unwrap();
+                    println!("usage accepted:{}", usage.used);
+                } else if verb == "plan-hook" {
                     let hook = serde_json::from_str(rest).expect("fixture hook");
                     let answer = client
                         .call::<call::SessionPlanHook>(&hook)

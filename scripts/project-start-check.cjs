@@ -55,6 +55,10 @@ function worker() {
     require('node:fs').writeFileSync('reader.js','export const read = value => value.trim();');
   }
   if (firstTask || instructions.includes('Propose one purpose')) propose('purpose', '--says', 'Track the next tide at each harbour.');
+  if (instructions.includes('three remaining vision lines')) {
+    for (const [field, words] of [['for-whom','Harbour crews.'],['done-when','The next tide is visible.'],['left-out','Weather forecasts.']])
+      propose('vision', field, '--says', words);
+  }
   propose(
     'part',
     'Harbour list',
@@ -116,6 +120,7 @@ async function main() {
     }
     const answer = {
       purpose: 'Track the next tide at each harbour.',
+      vision:{for_whom:'Harbour crews.',done_when:'The next tide is visible.',left_out:'Weather forecasts.'},
       parts: [
         { name: 'Harbour list', text: 'Choose which harbours to follow.', folders: ['ports'] },
         { name: 'Tide clock', text: 'Show when the water turns.', folders: ['clock'] },
@@ -232,7 +237,7 @@ async function main() {
     assert.equal(calls.length, 0);
     assert.deepEqual(
       (await rpc('plan.read', { project_id: id })).proposals.map((p) => p.author.agent),
-      ['fixture', 'fixture'],
+      Array(5).fill('fixture'),
     );
     await taskName('Draft the parts');
     await shot('start-empty-draft-after');
@@ -289,12 +294,10 @@ async function main() {
     assert.equal(calls.length, 1);
     for (const name of ['clock', 'ports']) await proposals.getByText(new RegExp('Read from ' + name + '/')).waitFor();
     await shot('start-code-helper-after');
-    const first = proposals.filter({hasText:'Track the next tide'});
-    await first.locator('.proposal-entry').press('Enter');
-    await click('Change proposal', first);
-    await page.getByLabel('Sentence').fill('Read the tide before leaving the harbour.');
+    await page.getByRole('button', {name:'Edit Purpose',exact:true}).click();
+    await page.getByRole('textbox',{name:'Purpose',exact:true}).fill('Read the tide before leaving the harbour.');
     await click('Save');
-    await proposals.getByText('Read the tide before leaving the harbour.').waitFor();
+    await page.getByText('Read the tide before leaving the harbour.',{exact:true}).waitFor();
     assert.deepEqual(snapshot(helper), original);
     assert.equal((await rpc('home.needs',{project_id:planned})).needs.length,1);
     await take.press('Enter');
@@ -319,7 +322,7 @@ async function main() {
       await page.getByLabel('Name',{exact:true}).waitFor();
       await click('Cancel');
     }
-    assert.equal((await rpc('plan.read', { project_id: planned })).items.length, 3);
+    assert.equal((await rpc('plan.read', { project_id: planned })).items.length, 6);
     refuse = true;
     const failed = codeFolder('Refused draft');
     await open(failed);
@@ -410,7 +413,7 @@ async function main() {
     fs.writeFileSync(path.join(work,'point-draft'),'');
     await page.locator('.tree .project-pointer').filter({hasText:'Check the timing part.'}).press('Enter');
     await page.locator('.project-draft [data-pointed-entry]').getByText('Tide clock',{exact:true}).waitFor();
-    await proposals.nth(2).waitFor();
+    await page.locator('.project-draft [data-proposal]').nth(2).waitFor();
     assert.ok(fs.existsSync(path.join(work,'reader.js')));
     const firstPlan = await rpc('plan.read',{project_id:workId});
     assert.deepEqual(firstPlan.proposals.map(p=>p.author.agent),['fixture','fixture','fixture']);

@@ -200,6 +200,7 @@ pub struct PlanElement {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub enum ElementBody {
     Purpose,
+    Vision,
     Part,
     Step {
         part: String,
@@ -612,8 +613,19 @@ pub struct FolderStart {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DraftVision {
+    pub for_whom: String,
+    pub done_when: String,
+    pub left_out: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DraftProject {
     pub purpose: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub vision: Option<DraftVision>,
     pub parts: Vec<DraftPart>,
 }
 
@@ -696,7 +708,18 @@ pub struct ReadHomeNeeds {
 /// The unit and the reporting period belong to the agent's own plan.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RunUsage {
+    pub reading: String,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub tokens: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PlanUsage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub run: Option<RunUsage>,
     pub agent: String,
     pub plan: String,
     pub unit: String,
@@ -821,6 +844,12 @@ pub struct PackageActivity {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PackageRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, type = "number"))]
+    pub used: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub followed_picture: Option<bool>,
     pub picture_path: Option<String>,
@@ -894,6 +923,9 @@ pub struct UndoPackageTurn {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct TakeDraft {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub vision_only: Option<bool>,
     pub project_id: ProjectId,
     pub if_rev: Rev,
 }

@@ -175,6 +175,7 @@ fn only_its_own_session_can_report_an_allowance_and_an_older_window_cannot_repla
     let mut s = Scene::new("p8scope");
     let (_, id, mut agent) = s.launch("Which allowance?");
     let mut row = tasktap_proto::PlanUsage {
+        run: None,
         agent: s.w.model.session(id).agent.clone(),
         plan: "Weekly".into(),
         unit: "percent".into(),

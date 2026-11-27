@@ -146,7 +146,7 @@ fn answer_schema(job: Name, input: &Value) -> Value {
     let mark = object(json!({"at":{"type":"string","enum":keys},"text":string}));
     let answer = match job {
         Name::HelperDraft => object(
-            json!({"purpose":string,"parts":array(object(json!({"name":string,"text":string,"folders":array(string.clone())})))}),
+            json!({"purpose":string,"vision":object(json!({"for_whom":string,"done_when":string,"left_out":string})),"parts":array(object(json!({"name":string,"text":string,"folders":array(string.clone())})))}),
         ),
         Name::HelperPart | Name::RegistrySuggest => {
             let path =
@@ -321,6 +321,11 @@ where
             && (value["purpose"]
                 .as_str()
                 .is_none_or(|text| text.trim().is_empty())
+                || ["for_whom", "done_when", "left_out"].iter().any(|key| {
+                    value["vision"][key]
+                        .as_str()
+                        .is_none_or(|s| s.trim().is_empty())
+                })
                 || value["parts"].as_array().is_none_or(Vec::is_empty))
         {
             return Err("The helper returned no project draft.".into());
@@ -457,7 +462,7 @@ pub fn draft(cx: &mut Cx, a: Ref<ProjectId>) -> Option<Control> {
     run::<call::HelperDraft, DraftProject>(
         cx,
         |j| j.first_draft,
-        r#"Read the README and layout. State what a person can do with this project in one short sentence. Use only capabilities and platforms explicitly supported by the README. Group related operations into functional parts with human-readable names. For each part list the exact top folders supporting it in folders, or "." for files at the project root. A file such as README.md is evidence, never a proposed part. Return JSON {"answer":{"purpose":"...","parts":[{"name":"...","text":"...","folders":["..."]}]}}."#,
+        r#"Read the README and layout. State what a person can do with this project in one short sentence. Draft who uses it, an observable finish, and its scope boundary. Use only capabilities and platforms supported by the evidence. Say which point the README leaves open if needed. Group related operations into functional parts with human-readable names. For each part list the exact top folders supporting it in folders, or "." for files at the project root. A file such as README.md is evidence, never a proposed part. Return JSON {"answer":{"purpose":"...","vision":{"for_whom":"...","done_when":"...","left_out":"..."},"parts":[{"name":"...","text":"...","folders":["..."]}]}}."#,
         |tx| {
             let root = root(tx, a.id)?;
             Ok(Box::new(move |_| {
@@ -588,7 +593,13 @@ fn review_input(tx: &Tx, a: FreshEyes) -> store::Result<ReadInput> {
         .unwrap_or_else(|| root.clone());
     Ok(Box::new(move |_| {
         let mut plan = Vec::new();
-        for f in ["purpose.md", "parts.md", "decided.md", "open.md"] {
+        for f in [
+            "purpose.md",
+            "vision.md",
+            "parts.md",
+            "decided.md",
+            "open.md",
+        ] {
             if let Ok(s) = text(&root, &format!(".tasktap/project/{f}")) {
                 plan.push(s)
             }

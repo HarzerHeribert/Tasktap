@@ -32,7 +32,10 @@ pub(crate) fn folder_start(root: &Path) -> Result<(FolderStart, Vec<String>), Er
             )
         })
         .cloned();
-    let sources = files.iter().filter(|f| inventory::source(f)).count() as u32;
+    let sources = files
+        .iter()
+        .filter(|f| inventory::source_file(root, f))
+        .count() as u32;
     let folders = files
         .iter()
         .filter_map(|f| f.split_once('/').map(|(d, _)| d.to_owned()))
@@ -57,6 +60,18 @@ pub(crate) fn folder_start(root: &Path) -> Result<(FolderStart, Vec<String>), Er
         },
         layout,
     ))
+}
+
+#[cfg(test)]
+#[test]
+fn starting_a_project_counts_extensionless_scripts() {
+    let root = std::env::temp_dir().join(format!("tasktap-script-{}", ProjectId::mint().uuid()));
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("build"), "#!/bin/sh\necho ready").unwrap();
+    fs::write(root.join("notes"), "plain text").unwrap();
+    let (start, _) = folder_start(&root).unwrap();
+    fs::remove_dir_all(root).unwrap();
+    assert_eq!(start.sources, 1);
 }
 
 const FILE: &str = ".tasktap/project/code.json";

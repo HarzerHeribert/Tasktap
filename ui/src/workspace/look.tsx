@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 // “The project page”: read token declarations as data. Applying a project's
 // stylesheet to Tasktap would let the project change the controls reviewing it.
 import type { ComponentChildren } from 'preact';
@@ -96,7 +97,7 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
   return (
     <div class="look-theme">
       {expanded && <header class="theme-heading"><h3>Theme</h3><code>{file}</code></header>}
-      {error && <span>{error}</span>}
+      {error && <Failed as="span">{error}</Failed>}
       {expanded ? (
         <div class="theme-groups">
           {groups

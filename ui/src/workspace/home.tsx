@@ -1,4 +1,4 @@
-import { Loading } from '../signs/index.tsx';
+import { Failed, Loading } from '../signs/index.tsx';
 // “Home”: the people and projects that need attention come before the Composer.
 import type { Question, Thought } from '../../../core/proto/protocol.ts';
 import { draftResult } from '../home-data.ts';
@@ -148,7 +148,7 @@ function Row({ t, kind, bg, card, summary }: { summary?: string; t: Thought; kin
           <span class="hr-t">{title(t)}</span>
           <span class="hr-p">{middle(projectName(t.project_id))}</span>
           <time>{kind === 'run' ? elapsed(t.created) : when(t.updated)}</time>
-          {fact && <span class={`hr-x${failed ? ' fail' : ''}`}>{fact}</span>}
+          {fact && (failed ? <Failed as="span" class="hr-x fail" hasMark>{fact}</Failed> : <span class="hr-x">{fact}</span>)}
           {kind === 'res' && t.workdir && <span class="hr-d"><Status t={{ ...t, workdir: t.workdir }} /></span>}
           {changes && <Told t={changes} />}
           {acts}

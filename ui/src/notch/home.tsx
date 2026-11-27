@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 // The notch open with nothing asking: the newest result the person has not seen, with Keep and Discard when it ran in
 // its own copy of the project; what runs and what else finished, one line each; and the capture line, first when the
 // capture shortcut opened it.
@@ -77,7 +78,7 @@ function Result({ t }: { t: Thought }) {
   };
   return (
     <section class="result" tabIndex={-1} data-result={t.id} data-keys onKeyDown={keys}>
-      <p class="ctx">{t.status === 'failed' ? 'Failed' : unheard(t) ? 'Ended' : 'Result'}</p>
+      {t.status === 'failed' ? <Failed class="ctx">Failed</Failed> : <p class="ctx">{unheard(t) ? 'Ended' : 'Result'}</p>}
       <p class="qp">{(packageRun && records.sessions.get(t.session_id ?? '')?.name) || title(t)}</p>
       {packageLine ? <p class="sum">{packageLine}</p> : (t.status === 'failed' || unheard(t) || r?.summary) && <p class="sum">{t.status === 'failed' ? `${why(t)}${r?.summary ? `: ${plain(r.summary)}` : ''}` : unheard(t) ? endedSays(t) : plain(r!.summary)}</p>}
       {t.workdir && t.workdir.changes !== 'none' && <p class="status"><Status t={{ ...t, workdir: t.workdir }} /></p>}

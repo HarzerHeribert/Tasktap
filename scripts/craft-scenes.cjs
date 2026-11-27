@@ -72,6 +72,7 @@ function fixture(state, screen) {
     for (const t of records.thoughts) t.text = long;
     for (const q of records.questions) q.prompt = long + '?';
     for (const s of records.sessions) s.name = long;
+    Object.assign(records.sessions[0], { local_server: 'http://127.0.0.1:11434/v1', model: long });
   }
   if (empty || one) {
     records.projects = records.projects.filter((p) => p.id === id || p.kind === 'scratch');
@@ -111,7 +112,13 @@ function fixture(state, screen) {
       a.signed_in = false;
       a.note = 'The agent could not sign in.';
     }
-    records.localSpeech = { supported: true, model: 'failed', error: 'The speech model could not be read.' };
+    records.speech = {
+      supported: true,
+      model: 'failed',
+      have: 0,
+      of: 1600000000,
+      error: 'The speech model could not be read.',
+    };
     records.screens[terminal.id] = 'The rehearsal command failed.\r\nThe cue sheet could not be read.';
   }
   if (['notch-home', 'notch-capture'].includes(screen)) {
@@ -191,13 +198,11 @@ function fixture(state, screen) {
   let plan = { project_id: id, rev: 1, items, board: [], proposals: [], next: null };
   if ((empty && screen === 'board') || screen === 'draft') plan.items = [];
   if (screen === 'draft' && !empty)
-    plan.proposals = items
-      .slice(0, one ? 1 : 4)
-      .map(({ element }, i) => ({
-        id: 'draft-' + i,
-        author: { kind: 'helper' },
-        edit: { kind: 'write', after: null, element },
-      }));
+    plan.proposals = items.slice(0, one ? 1 : 4).map(({ element }, i) => ({
+      id: 'draft-' + i,
+      author: { kind: 'helper' },
+      edit: { kind: 'write', after: null, element },
+    }));
   plan.board = plan.items
     .filter((i) => ['purpose', 'part'].includes(i.element.body.kind))
     .map(({ element }, i) => ({

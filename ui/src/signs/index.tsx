@@ -82,11 +82,12 @@ export function NeedsYou() {
 interface Message {
   children: ComponentChildren;
   class?: string;
-  as?: 'p' | 'span' | 'pre' | 'section';
+  as?: 'p' | 'span' | 'pre' | 'section' | 'div';
 }
-export function Failed({ as: Tag = 'p', class: cls, children }: Message) {
+// A result row already carries its red agent mark in the leading column.
+export function Failed({ as: Tag = 'p', class: cls, children, hasMark = false }: Message & { hasMark?: boolean }) {
   return (
-    <Tag role="alert" class={cls} data-sign="failed">
+    <Tag role="alert" class={cls} data-sign="failed" data-marked={hasMark || undefined}>
       {children}
     </Tag>
   );

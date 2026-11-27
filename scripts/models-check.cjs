@@ -21,7 +21,7 @@ async function check() {
     const sidebarRow = page.locator('.srow .row[data-id="' + localSession.terminal_id + '"]');
     const bounds = await sidebarRow.locator('.lbl .session-name').boundingBox();
     const modelBounds = await sidebarRow.locator('.lbl .model-name').boundingBox();
-    assert.ok(bounds && modelBounds && bounds.y + bounds.height <= modelBounds.y + 1, 'The session and local model have separate visible lines');
+    assert.ok(bounds && modelBounds && bounds.x + bounds.width <= modelBounds.x + 1 && modelBounds.y < bounds.y + bounds.height, 'The session and its model occupy separate columns on the same line');
     assert.ok(modelBounds.width > 30, 'The local model beside its agent mark has room');
     await page.evaluate(() => window.__ws.open({kind:'settings', at:'models'}));
     const pane = page.locator('.settings');

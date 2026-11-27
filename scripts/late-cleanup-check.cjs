@@ -99,6 +99,7 @@ async function typedMidRoll(browser, url, system) {
   const at = `${system}, a letter typed in one go with the empty field's line rolling`;
   const page = await open(browser, { label: 'workspace', records: scene('normal'), url, dpr: 1, system });
   await page.evaluate(() => window.__fake.emit({ do: 'where', front: true, notch: false }));
+  await page.locator('.bar .newt').click();
   await page.focus('#capture-input');
   await settled(page, 150);
   const left = () => [document.querySelectorAll('.cap-lines').length, document.querySelectorAll('[data-rolling]').length, window.__lines.rolling].join(' ');
@@ -150,14 +151,16 @@ async function goneMidRoll(browser, url, system) {
   await page.evaluate(() => document.activeElement.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })));
   await page.evaluate(() => (window.__ws.dismiss(), window.__motion.redraw()));
   await settled(page, 300);
-  await page.focus('.home #capture-input');
+  await page.locator('.bar .newt').click();
+  await page.focus('#capture-input');
   await settled(page, 150);
-  expect(await page.evaluate(() => window.__lines.rolling), `${at}: Home's field does not roll, as if the composition went on`);
+  expect(await page.evaluate(() => window.__lines.rolling), `${at}: the next New task field schedules its prompt`);
   await done(page, at);
   // A page that is not shown (a display asleep): no timer; shown again, the line rolls again.
   at = `${system}, the page not shown`;
   page = await open(browser, { label: 'workspace', records: scene('normal'), url, dpr: 1, system });
   await page.evaluate(() => window.__fake.emit({ do: 'where', front: true, notch: false }));
+  await page.locator('.bar .newt').click();
   await page.focus('#capture-input');
   await settled(page, 150);
   await page.evaluate(() => (Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }), document.dispatchEvent(new Event('visibilitychange'))));

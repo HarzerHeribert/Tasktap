@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 // A session's details, to read: what it is at a glance (its agent and state, the folder or the copy it runs in, with
 // what became of the copy's changes), what can be done with it, and its history, newest turn first. A turn is the
 // thought that began it, in the person's words, with the brief if one was written and how it came by its place; then,
@@ -52,11 +53,11 @@ function Turn({ t, s, questions, results }: { t: Thought; s: Session; questions:
       ) : (
         <>
           <time>{clock(e.at)}</time><Mark s={e.r.kind === 'failure' ? 'failed' : 'ready'} label="" />
-          <p class="tn-r">{e.r.kind === 'failure' ? `${why(t)}${e.r.summary ? `: ${unmarked(e.r.summary)}` : ''}` : unmarked(e.r.summary)}</p>
+          {e.r.kind === 'failure' ? <Failed class="tn-r" hasMark>{why(t)}{e.r.summary && `: ${unmarked(e.r.summary)}`}</Failed> : <p class="tn-r">{unmarked(e.r.summary)}</p>}
         </>
       ))}
       {runs && <><time /><Mark s="working" label="" /><p class="tn-r">{s.activity.at(-1) ?? 'Working'}</p></>}
-      {!runs && t.status === 'failed' && !results.some((r) => r.kind === 'failure') && <><time>{clock(t.updated)}</time><Mark s="failed" label="" /><p class="tn-r">{why(t)}</p></>}
+      {!runs && t.status === 'failed' && !results.some((r) => r.kind === 'failure') && <><time>{clock(t.updated)}</time><Mark s="failed" label="" /><Failed class="tn-r" hasMark>{why(t)}</Failed></>}
     </section>
   );
 }

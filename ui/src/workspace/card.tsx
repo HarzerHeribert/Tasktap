@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 import { motionAllowed, timing } from '../motion/timing.ts';
 // A result as a card (design: the owner's "make this part look way better", 2026-11-22), and the same content as a peek
 // at a row. The card is what a result the person has not opened yet is on Home; the peek is what a row shows, in a
@@ -67,12 +68,13 @@ function says(t: Thought, kind: 'run' | 'res') {
 export function Body({ t, kind, summary }: { summary?: string; t: Thought; kind: 'run' | 'res' }) {
   const s = records.sessions.get(t.session_id ?? ''), agent = s?.agent ?? t.agent;
   const a = summary ? { text: summary, md: false, fail: false } : says(t, kind), w = t.workdir;
+  const detail = <Clamp key={a.text} text={a.text} md={a.md} n={5} />;
   return (
     <div class="cd">
       <p class="cd-t"><Clamp key={t.text} text={t.text.trim()} n={3} /></p>
-      {a.text && <div class={`cd-a${a.fail ? ' fail' : ''}`}><Clamp key={a.text} text={a.text} md={a.md} n={5} /></div>}
+      {a.text && (a.fail ? <Failed as="div" class="cd-a fail" hasMark>{detail}</Failed> : <div class="cd-a">{detail}</div>)}
       <p class="cd-f">
-        {agent && <span class="cd-g" role="img" aria-label={agentName(agent)}><Glyph agent={agent} size={14} /></span>}
+        {agent && <span class="cd-g" role="img" aria-label={agentName(agent)}><Glyph agent={agent} size={14} tone={a.fail ? 'fail' : undefined} /></span>}
         <span class="cd-p">{projectName(t.project_id)}</span>
         <time>{kind === 'run' ? elapsed(t.created) : when(t.updated)}</time>
         {pending(t) ? <Status t={t} /> : w && w.files + w.insertions + w.deletions > 0 && <Diffstat w={w} />}

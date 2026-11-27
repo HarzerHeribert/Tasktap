@@ -51,7 +51,9 @@ function measure() {
       for (const [node] of names) node.textContent = 'A';
       const short = el.getBoundingClientRect().height;
       for (const [node, value] of names) node.textContent = value;
-      if (wrapped || height - short > 1) problems.add(selector);
+      const wrongSidebarHeight =
+        el.matches('.side .row') && Math.abs(height - parseFloat(getComputedStyle(el).getPropertyValue('--row-h'))) > 1;
+      if (wrapped || height - short > 1 || wrongSidebarHeight) problems.add(selector);
     }
   return { count, problems: [...problems] };
 }

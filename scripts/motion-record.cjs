@@ -12,8 +12,10 @@ async function run() {
     server = await serve(path.resolve(__dirname, '../ui/dist')),
     browser = await chromium.launch();
   try {
-    for (const name of [...signs, ...tools, 'sidebar', 'arrive', 'greet']) {
-      const app = ['sidebar', 'arrive', 'greet'].includes(name);
+    const windowMotions = ['sidebar', 'arrive', 'greet', 'sheet', 'prompt'];
+    const motions = [...signs, ...tools, ...windowMotions];
+    for (const name of motions) {
+      const app = windowMotions.includes(name);
       const size = app ? { width: 1040, height: 660 } : { width: 440, height: 180 };
       const context = await browser.newContext({ viewport: size, recordVideo: { dir: out, size } });
       const page = app
@@ -33,6 +35,20 @@ async function run() {
             window.started = [];
             document.addEventListener('animationstart', (e) => started.push(e.animationName));
           });
+          if (name === 'sheet' || name === 'prompt') {
+            await page.evaluate(() => __fake.emit({ do: 'where', front: true, notch: false }));
+            await page.locator('.bar .newt').click();
+            if (name === 'prompt') {
+              await page.locator('#capture-input').focus();
+              await page.waitForTimeout(350);
+              await page.evaluate(() => __lines.next(true));
+            }
+            const target = name === 'sheet' ? '.sheet' : '.cap-lines textarea';
+            await page.waitForFunction((s) => document.querySelector(s)?.getAnimations().length > 0, target, {
+              polling: 'raf',
+              timeout: 2000,
+            });
+          }
           if (name === 'sidebar') await page.evaluate(() => __ws.command('sidebar'));
           if (name === 'arrive')
             await page.evaluate(() => {
@@ -48,7 +64,7 @@ async function run() {
         await page.waitForTimeout(
           name.startsWith('loading') ? 3200 : name === 'working' ? 2700 : name === 'arrived' ? 1900 : 1100,
         );
-        if (app)
+        if (['sidebar', 'arrive', 'greet'].includes(name))
           require('node:assert/strict')((await page.evaluate(() => started)).includes(name), name + ' did not play');
       } finally {
         await context.close();
@@ -57,7 +73,7 @@ async function run() {
       await video.saveAs(path.join(out, (tools.includes(name) ? 'tool-' : '') + name + '.webm'));
       await video.delete();
     }
-    console.log('Recorded ' + (signs.length + tools.length + 3) + ' motions in ' + out);
+    console.log('Recorded ' + motions.length + ' motions in ' + out);
   } finally {
     await browser.close();
     await example.close();

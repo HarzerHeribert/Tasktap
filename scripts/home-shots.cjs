@@ -70,12 +70,14 @@ async function main() {
     const kept = await totals.getByRole('button', {name:/Results kept/}).boundingBox();
     const discarded = await totals.getByRole('button', {name:/Results discarded/}).boundingBox();
     assert.ok(kept.height < 70 && kept.y === discarded.y, 'both result counts have compact cells on one row');
-    assert.match(await home.locator('.cap-to').innerText(), new RegExp(second.name));
+    await page.locator('.bar .newt').click();
+    assert.match(await page.locator('.sheet .cap-to').innerText(), new RegExp(second.name));
     // A project visited in another window changes the default while Home stays mounted.
     const other = await open(browser, {label:'workspace', records, url:server.url, query:'?project=' + first.id, inContext:page.context()});
     await other.waitForFunction(() => window.__ws?.ui.ready);
     await other.evaluate(id => window.__fake.emit({do:'where', front:true, window:'ws-' + id, notch:false}), first.id);
-    await home.locator('.cap-to').filter({hasText:first.name}).waitFor();
+    await page.locator('.sheet .cap-to').filter({hasText:first.name}).waitFor();
+    await page.keyboard.press('Escape');
     await other.close();
     await shot(page, 'home');
     await home.getByRole('region', {name:'Numbers'}).scrollIntoViewIfNeeded();
@@ -86,7 +88,9 @@ async function main() {
     await home.getByText(question.name, {exact:true}).click();
     await page.locator('.project-page').getByText(question.name, {exact:true}).first().waitFor();
     await page.locator('.row.home').click();
-    assert.match(await home.locator('.cap-to').innerText(), new RegExp(second.name));
+    await page.locator('.bar .newt').click();
+    assert.match(await page.locator('.sheet .cap-to').innerText(), new RegExp(second.name));
+    await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 720, height: 550 });
     const late = home.getByRole('region', {name:'For later'});
     await late.locator('[data-thought="' + note.id + '"]').locator('.later-title').press('Enter');
@@ -97,7 +101,9 @@ async function main() {
     await shot(page, 'home-for-later');
     // A closed destination cannot silently start a task in a removed folder.
     await page.evaluate(p => window.__fake.push({t:'change', rev:501, sets:[{c:'projects',put:[{...p,open:false,rev:501}]}]}), second);
-    await home.locator('.cap-to').filter({hasText:'For later'}).waitFor();
+    await page.locator('.bar .newt').click();
+    await page.locator('.sheet .cap-to').filter({hasText:'For later'}).waitFor();
+    await page.keyboard.press('Escape');
     assert.deepEqual(page.errors, []);
     // Every saved task and folder remains reachable beyond the old display and digit limits.
     const many = scene('normal'), base = many.thoughts.find(t => t.mode === 'note');

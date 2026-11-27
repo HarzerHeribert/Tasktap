@@ -1594,23 +1594,68 @@ fn recovery_stops_waiting_for_a_router_that_went_with_the_core() {
 
 #[test]
 fn an_old_scratch_default_is_renamed_once_and_a_persons_name_survives() {
-    let dir = Dir::new("scratch-name");
-    for (saved, expected) in [
+    for (index, (saved, expected)) in [
         ("Scratchpad", "Scratch"),
         ("Loose terminals", "Loose terminals"),
-    ] {
-        let (mut store, _) = open(&dir.db());
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let dir = Dir::new(&format!("scratch-name-{index}"));
+        let (mut store, _) = Store::open_with(&dir.db(), &MIGRATIONS[..13], at(OPENED)).unwrap();
         let mut tx = store.begin().unwrap();
         let mut scratch = tx.scratch().unwrap().unwrap();
         scratch.name = saved.into();
         tx.update_project(&scratch).unwrap();
         tx.commit().unwrap();
+        let before = store.rev().get();
         drop(store);
-        let (mut store, changes) = open(&dir.db());
-        assert_eq!(changes.is_some(), saved != expected);
+        let (mut store, _) = open(&dir.db());
+        assert_eq!(store.rev().get(), before + u64::from(saved != expected));
+        let mut tx = store.begin().unwrap();
+        let mut scratch = tx.scratch().unwrap().unwrap();
+        assert_eq!(scratch.name, expected);
+        scratch.name = "Scratchpad".into();
+        tx.update_project(&scratch).unwrap();
+        tx.commit().unwrap();
+        drop(store);
+        let (mut store, _) = open(&dir.db());
         assert_eq!(
             store.begin().unwrap().scratch().unwrap().unwrap().name,
-            expected
+            "Scratchpad"
         );
     }
+}
+
+#[test]
+fn deleting_a_run_releases_its_challenge_and_upgrading_cleans_older_orphans() {
+    let dir = Dir::new("challenge-orphans");
+    let (mut store, _) = Store::open_with(&dir.db(), &MIGRATIONS[..13], at(OPENED)).unwrap();
+    let p = project("/work/clock");
+    let t = thought(Some(p.id), Phase::Captured);
+    let mut tx = store.begin().unwrap();
+    tx.insert_project(&p).unwrap();
+    tx.insert_thought(&t).unwrap();
+    tx.commit().unwrap();
+    drop(store);
+    let db = rusqlite::Connection::open(dir.db()).unwrap();
+    for id in [ThoughtId::mint(), t.id] {
+        db.execute("INSERT INTO challenge_jobs VALUES (?1,?2,'part/clock',?3)", rusqlite::params![id.uuid().to_string(), p.id.uuid().to_string(),
+            json!({"id":id,"project":p.id,"part":"part/clock","cwd":"/work/clock","agent":"codex","snapshot":{},"trial":null}).to_string()]).unwrap();
+    }
+    drop(db);
+    let (mut store, _) = open(&dir.db());
+    let count = || {
+        rusqlite::Connection::open(dir.db())
+            .unwrap()
+            .query_row("SELECT count(*) FROM challenge_jobs", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap()
+    };
+    assert_eq!(count(), 1);
+    let mut tx = store.begin().unwrap();
+    assert!(tx.delete_thought(t.id).unwrap());
+    tx.commit().unwrap();
+    assert_eq!(count(), 0);
 }

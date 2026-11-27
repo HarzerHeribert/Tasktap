@@ -72,6 +72,14 @@ pub const MIGRATIONS: &[&str] = &[
      line TEXT NOT NULL, dirty INTEGER NOT NULL, finished INTEGER NOT NULL) STRICT;
      CREATE UNIQUE INDEX IF NOT EXISTS record_open ON record_runs(run) WHERE finished=0;
      CREATE INDEX IF NOT EXISTS record_pending ON record_runs(dirty) WHERE dirty=1;",
+    // Rename the old default once. The person may choose that name again later.
+    "UPDATE projects SET data=json_set(data,'$.name','Scratch'), rev=(SELECT rev+1 FROM meta)
+       WHERE data->>'kind'='scratch' AND data->>'name'='Scratchpad';
+     UPDATE meta SET rev=rev+1 WHERE changes()>0;
+     DELETE FROM challenge_jobs WHERE thought NOT IN (SELECT id FROM thoughts);
+     CREATE TRIGGER remove_challenge_job AFTER DELETE ON thoughts BEGIN
+       DELETE FROM challenge_jobs WHERE thought=OLD.id;
+     END;",
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
@@ -284,12 +292,6 @@ impl Store {
             )?;
         }
         let mut tx = Tx::new(tx, &mut store.rev, store.boot)?;
-        if let Some(mut scratch) = tx.scratch()?
-            && scratch.name == "Scratchpad"
-        {
-            scratch.name = SCRATCHPAD.into();
-            tx.update_project(&scratch)?;
-        }
         tx.recover(now)?;
         if tx.db.table_exists(None, "record_runs")? {
             tx.interrupt_recorded_runs(now)?;

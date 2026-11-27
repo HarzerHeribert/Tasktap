@@ -49,9 +49,23 @@ impl Plan {
         edit: &PlanEdit,
         verb: Option<&str>,
     ) -> Result<ProjectRecord, Error> {
+        let old = match edit {
+            PlanEdit::Write { element, .. } => self.element(&element.key).ok(),
+            PlanEdit::Remove { at } => Some(self.element(at)?),
+            PlanEdit::Picture { .. } => None,
+        };
+        Self::edit_line_with_previous(who, edit, verb, old)
+    }
+
+    pub(super) fn edit_line_with_previous(
+        who: &str,
+        edit: &PlanEdit,
+        verb: Option<&str>,
+        old: Option<&PlanElement>,
+    ) -> Result<ProjectRecord, Error> {
         let (e, default) = match edit {
             PlanEdit::Write { element, .. } => {
-                let exists = self.element(&element.key).is_ok();
+                let exists = old.is_some();
                 (
                     element,
                     match &element.body {
@@ -63,7 +77,7 @@ impl Plan {
                     },
                 )
             }
-            PlanEdit::Remove { at } => (self.element(at)?, "removed"),
+            PlanEdit::Remove { at } => (old.ok_or_else(|| missing(at))?, "removed"),
             PlanEdit::Picture { picture, .. } => {
                 return Ok(line(
                     who,
@@ -91,9 +105,7 @@ impl Plan {
             && !matches!(edit, PlanEdit::Remove { .. })
             && verb.is_none_or(|v| v == "took" || v == "kept" || v == "agreed to");
         if row.decision {
-            row.replaces = self
-                .element(&e.key)
-                .ok()
+            row.replaces = old
                 .filter(|old| old.text != e.text)
                 .map(|old| old.text.clone());
         }
@@ -122,8 +134,11 @@ impl Plan {
         mut writes: Vec<files::Replacement>,
         rows: Vec<ProjectRecord>,
     ) -> Result<(), Error> {
+        if rows.is_empty() || writes.iter().all(|w| w.before == w.after) {
+            return Ok(());
+        }
         self.add_record(&mut writes, rows)?;
-        files::commit(&writes)
+        transaction::commit(self, &writes)
     }
 
     pub(super) fn add_record(
@@ -137,7 +152,11 @@ impl Plan {
             let root = self
                 .draft_root
                 .as_deref()
-                .filter(|_| writes.iter().all(|w| !w.path.starts_with(&self.root)))
+                .filter(|_| {
+                    writes
+                        .iter()
+                        .all(|w| !w.path.starts_with(self.root.join(DIR)))
+                })
                 .unwrap_or(&self.root);
             let mut rows = rows.into_iter();
             if let Some(row) = rows.next() {
@@ -189,7 +208,8 @@ impl Plan {
                 continue;
             }
             let raw = files::document(root, name)?.ok_or_else(conflict)?;
-            let row: ProjectRecord = serde_json::from_str(&raw).map_err(files::read_err)?;
+            let row: ProjectRecord =
+                serde_json::from_str(&raw).map_err(|e| files::damaged(name, e))?;
             if row.id != id {
                 return Err(files::read_err("Record ID differs from its file."));
             }
@@ -235,7 +255,8 @@ pub(crate) fn read(cx: &mut Cx, args: ReadRecord) -> Option<Control> {
     calls::off_thread::<call::PlanRecord, _>(
         cx,
         move || {
-            locked_drafts(Path::new(&project.folder), Some(&data), |p| {
+            checkout_read(Path::new(&project.folder), &data, |mut p| {
+                p.observe_record(&data)?;
                 p.record_page(&args)
             })
         },
@@ -263,28 +284,30 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
             continue;
         }
         let result = super::with_lock(root, |root| {
-            // “The first project”: a generated draft can run before the person
-            // has taken anything. Its record follows the proposals into the folder.
-            let plan;
-            let root = if pending.generated {
-                plan = Plan::load_drafts(root, Some(&data))?;
-                plan.draft_root
-                    .as_deref()
-                    .filter(|_| plan.docs.is_empty())
-                    .unwrap_or(root)
-            } else {
+            // A terminal can run before anyone writes or takes the first entry.
+            // Its receipt waits beside the first drafts until a plan exists.
+            let draft = first_drafts(root, &data);
+            transaction::recover(root, &draft)?;
+            let destination = if root.join(DIR).try_exists().map_err(files::read_err)? {
                 root
+            } else {
+                &draft
             };
-            let mut new = replacement(root, row)?;
+            let mut new = replacement(destination, row)?;
             new.before = files::optional(&new.path)?;
             let mut writes = vec![new];
             if first != &row.id {
-                let old = files::path(root, &format!("{DIR}/record/{first}.jsonl"))?;
-                writes.push(files::Replacement {
-                    before: files::optional(&old)?,
-                    path: old,
-                    after: None,
-                });
+                // An editor may have created the plan since this run started.
+                for source in [root, &draft] {
+                    let path = files::path(source, &format!("{DIR}/record/{first}.jsonl"))?;
+                    if let Some(raw) = files::optional(&path)? {
+                        writes.push(files::Replacement {
+                            before: Some(raw),
+                            path,
+                            after: None,
+                        });
+                    }
+                }
             }
             files::commit(&writes)
         })
@@ -295,7 +318,7 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
         });
         if let Err(e) = result {
             eprintln!("Could not save the project run: {}", e.message);
-        } else if pending.generated {
+        } else {
             core.plans.signal(pending.project);
         }
     }

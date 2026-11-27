@@ -5,6 +5,17 @@ use std::collections::BTreeSet;
 
 const PLACES: &str = "board/places.jsonl";
 
+fn position(x: i64, y: i64) -> Option<(i32, i32)> {
+    Some((x.try_into().ok()?, y.try_into().ok()?))
+}
+
+fn position_error(key: &str) -> Error {
+    files::damaged(
+        PLACES,
+        format!("move {key} closer to the centre so its board positions fit"),
+    )
+}
+
 #[derive(Clone, Default)]
 pub(super) struct Board {
     pub items: BTreeMap<String, BoardItem>,
@@ -77,6 +88,48 @@ fn text_height(text: &str, columns: usize) -> i32 {
         .sum()
 }
 
+// New parts land in three columns. Keep the occupied vertical intervals of
+// each column so placing the next part need not inspect every earlier card.
+#[derive(Default)]
+struct Columns([BTreeMap<i64, i64>; 3]);
+
+impl Columns {
+    fn occupy(&mut self, origin: i32, item: &BoardItem, size: (i32, i32)) {
+        let (w, h) = size;
+        if w == 0 {
+            return;
+        }
+        for (index, column) in self.0.iter_mut().enumerate() {
+            let x = i64::from(origin) + index as i64 * 290;
+            let left = i64::from(item.x);
+            if x >= left + i64::from(w) + 16 || left >= x + 254 + 16 {
+                continue;
+            }
+            let mut start = i64::from(item.y);
+            let mut end = start + i64::from(h) + 16;
+            if let Some((&old, &bottom)) = column.range(..=start).next_back()
+                && bottom >= start
+            {
+                start = old;
+                end = end.max(bottom);
+                column.remove(&old);
+            }
+            while let Some((&old, &bottom)) = column.range(start..=end).next() {
+                end = end.max(bottom);
+                column.remove(&old);
+            }
+            column.insert(start, end);
+        }
+    }
+
+    fn free(&self, index: usize, y: i32, height: i32) -> bool {
+        self.0[index]
+            .range(..i64::from(y) + i64::from(height) + 16)
+            .next_back()
+            .is_none_or(|(_, bottom)| *bottom <= i64::from(y))
+    }
+}
+
 impl Board {
     pub fn load(root: &Path, docs: &[Doc]) -> Result<Self, Error> {
         let places = files::document(root, PLACES)?;
@@ -84,12 +137,26 @@ impl Board {
             places,
             ..Self::default()
         };
-        for line in board.places.as_deref().unwrap_or_default().lines() {
-            let p: Place = serde_json::from_str(line).map_err(files::read_err)?;
+        for (number, line) in board
+            .places
+            .as_deref()
+            .unwrap_or_default()
+            .lines()
+            .enumerate()
+        {
+            let p: Place = serde_json::from_str(line)
+                .map_err(|e| files::damaged(&format!("{PLACES} line {}", number + 1), e))?;
             let pin = if p.key.starts_with("pin/") {
-                let raw =
-                    files::document(root, &pin_file(&p.key)?)?.ok_or_else(|| missing(&p.key))?;
-                let body = serde_json::from_str(&raw).map_err(files::read_err)?;
+                let file = pin_file(&p.key)?;
+                let raw = files::document(root, &file)?
+                    .ok_or_else(|| files::damaged(&file, "missing board pin"))?;
+                let body: BoardPin =
+                    serde_json::from_str(&raw).map_err(|e| files::damaged(&file, e))?;
+                if let PinBody::Drawing { width, .. } = &body.body
+                    && !(1..=10_000_000).contains(width)
+                {
+                    return Err(files::damaged(&file, "drawing width is out of range"));
+                }
                 board.pins.insert(p.key.clone(), raw);
                 Some(body)
             } else {
@@ -103,7 +170,10 @@ impl Board {
                 pin,
             };
             if board.items.insert(p.key, item).is_some() {
-                return Err(invalid("Duplicate board place."));
+                return Err(files::damaged(
+                    &format!("{PLACES} line {}", number + 1),
+                    "duplicate board place",
+                ));
             }
         }
         let cards: BTreeMap<_, _> = board
@@ -114,11 +184,14 @@ impl Board {
             .collect();
         for pin in board.items.values_mut() {
             if let Some((x, y)) = pin.part.as_ref().and_then(|part| cards.get(part)) {
-                pin.x = pin.x.saturating_add(*x);
-                pin.y = pin.y.saturating_add(*y);
+                (pin.x, pin.y) = position(
+                    i64::from(pin.x) + i64::from(*x),
+                    i64::from(pin.y) + i64::from(*y),
+                )
+                .ok_or_else(|| position_error(&pin.key))?;
             }
         }
-        board.sync_cards(docs);
+        board.sync_cards(docs)?;
         Ok(board)
     }
 
@@ -150,33 +223,48 @@ impl Board {
             .unwrap_or((254, 128))
     }
     fn free(&self, x: i32, y: i32, width: i32, height: i32) -> bool {
+        let (x, y, width, height) = (
+            i64::from(x),
+            i64::from(y),
+            i64::from(width),
+            i64::from(height),
+        );
         self.items.values().all(|item| {
             let (w, h) = self.size(item);
+            let (left, top) = (i64::from(item.x), i64::from(item.y));
             w == 0
-                || x >= item.x + w + 16
-                || y >= item.y + h + 16
-                || item.x >= x + width + 16
-                || item.y >= y + height + 16
+                || x >= left + i64::from(w) + 16
+                || y >= top + i64::from(h) + 16
+                || left >= x + width + 16
+                || top >= y + height + 16
         })
     }
-    pub fn beside(&self, at: &BoardItem) -> (i32, i32) {
+    pub fn beside(&self, at: &BoardItem) -> Result<(i32, i32), Error> {
         let (w, h) = self.size(at);
+        let (x, y) = (i64::from(at.x), i64::from(at.y));
+        let below = y + i64::from(h) + 26;
         for (x, y) in [
-            (at.x + w + 26, at.y),
-            (at.x, at.y + h + 26),
-            (at.x - 242, at.y),
-            (at.x, at.y - 210),
+            (x + i64::from(w) + 26, y),
+            (x, below),
+            (x - 242, y),
+            (x, y - 210),
         ] {
-            if self.free(x, y, 216, 180) {
-                return (x, y);
+            if let Some((x, y)) = position(x, y)
+                && self.free(x, y, 216, 180)
+            {
+                return Ok((x, y));
             }
         }
-        (0..)
-            .map(|n| (at.x + (n / 3) * 290, at.y + h + 26 + (n % 3) * 225))
-            .find(|&(x, y)| self.free(x, y, 216, 180))
-            .unwrap()
+        for n in 0_i64.. {
+            let place = position(x + (n / 3) * 290, below + (n % 3) * 225)
+                .ok_or_else(|| position_error(&at.key))?;
+            if self.free(place.0, place.1, 216, 180) {
+                return Ok(place);
+            }
+        }
+        unreachable!()
     }
-    pub fn sync_cards<'a>(&mut self, docs: impl IntoIterator<Item = &'a Doc>) {
+    pub fn sync_cards<'a>(&mut self, docs: impl IntoIterator<Item = &'a Doc>) -> Result<(), Error> {
         let keys: Vec<_> = docs
             .into_iter()
             .flat_map(|d| &d.blocks)
@@ -198,10 +286,11 @@ impl Board {
                 e.key.clone()
             })
             .collect();
+        let current: HashSet<_> = keys.iter().collect();
         let old: BTreeSet<_> = self
             .items
             .keys()
-            .filter(|k| !k.starts_with("pin/") && !keys.contains(k))
+            .filter(|k| !k.starts_with("pin/") && !current.contains(k))
             .cloned()
             .collect();
         self.items.retain(|k,i| !old.contains(k) && !matches!(i.pin.as_ref().map(|p| &p.body),Some(PinBody::Line{from,to,..}) if old.contains(from)||old.contains(to)));
@@ -210,40 +299,70 @@ impl Board {
                 i.part = None;
             }
         }
-        let origin = keys
+        if keys.iter().all(|k| self.items.contains_key(k)) {
+            return Ok(());
+        }
+        let origin = if let Some(part) = keys
             .iter()
             .filter(|k| k.starts_with("part/"))
             .find_map(|key| self.items.get(key))
-            .map(|part| (part.x, part.y))
-            .or_else(|| self.items.get("purpose").map(|p| (p.x, p.y + 225)))
-            .unwrap_or_default();
+        {
+            (part.x, part.y)
+        } else if let Some(p) = self.items.get("purpose") {
+            (
+                p.x,
+                p.y.checked_add(225).ok_or_else(|| position_error(&p.key))?,
+            )
+        } else {
+            (0, 0)
+        };
+        let mut columns = Columns::default();
+        for item in self.items.values() {
+            columns.occupy(origin.0, item, self.size(item));
+        }
+        let mut next_slot = BTreeMap::new();
         for key in keys {
             if self.items.contains_key(&key) {
                 continue;
             }
             let (w, h) = self.card_sizes[&key];
             let (x, y) = if key == "purpose" {
-                (0..)
-                    .map(|n| (origin.0, origin.1 - 225 - n * 265))
-                    .find(|&(x, y)| self.free(x, y, w, h))
-                    .unwrap()
+                let mut y = i64::from(origin.1) - 225;
+                loop {
+                    let place =
+                        position(i64::from(origin.0), y).ok_or_else(|| position_error(&key))?;
+                    if self.free(place.0, place.1, w, h) {
+                        break place;
+                    }
+                    y -= 265;
+                }
             } else {
-                (0..)
-                    .map(|n| (origin.0 + (n % 3) * 290, origin.1 + (n / 3) * 265))
-                    .find(|&(x, y)| self.free(x, y, w, h))
-                    .unwrap()
+                // A slot already rejected for this size stays occupied while we add cards.
+                let slot = next_slot.entry((w, h)).or_insert(0);
+                loop {
+                    let n = *slot;
+                    *slot += 1;
+                    let place = position(
+                        i64::from(origin.0) + (n % 3) * 290,
+                        i64::from(origin.1) + (n / 3) * 265,
+                    )
+                    .ok_or_else(|| position_error(&key))?;
+                    if columns.free((n % 3) as usize, place.1, h) {
+                        break place;
+                    }
+                }
             };
-            self.items.insert(
-                key.clone(),
-                BoardItem {
-                    key,
-                    x,
-                    y,
-                    part: None,
-                    pin: None,
-                },
-            );
+            let item = BoardItem {
+                key: key.clone(),
+                x,
+                y,
+                part: None,
+                pin: None,
+            };
+            columns.occupy(origin.0, &item, (w, h));
+            self.items.insert(key, item);
         }
+        Ok(())
     }
     pub fn replacements(
         &self,
@@ -254,11 +373,16 @@ impl Board {
         let mut places = String::new();
         for i in next.items.values() {
             let parent = i.part.as_ref().and_then(|key| next.items.get(key));
+            let (x, y) = position(
+                i64::from(i.x) - i64::from(parent.map_or(0, |p| p.x)),
+                i64::from(i.y) - i64::from(parent.map_or(0, |p| p.y)),
+            )
+            .ok_or_else(|| position_error(&i.key))?;
             places.push_str(
                 &serde_json::to_string(&Place {
                     key: i.key.clone(),
-                    x: i.x - parent.map_or(0, |p| p.x),
-                    y: i.y - parent.map_or(0, |p| p.y),
+                    x,
+                    y,
                     part: i.part.clone(),
                 })
                 .map_err(files::write_err)?,
@@ -417,7 +541,7 @@ impl Plan {
         self.check(Some(args.if_rev))?;
         nonblank("sentence", &args.says)?;
         let at = self.board_place(&args.at)?;
-        let (x, y) = self.board.beside(at);
+        let (x, y) = self.board.beside(at)?;
         let body = if let Some(file) = args.file {
             let src = Path::new(&file);
             let ext = src
@@ -487,7 +611,6 @@ impl Plan {
         // Prepare every plan file and board position against the same revision.
         // A refusal on the last pin must leave the first part in place.
         let mut plan = self.clone();
-        let mut changed = BTreeSet::new();
         let removed: BTreeSet<_> = edits
             .iter()
             .filter_map(|e| match e {
@@ -526,53 +649,27 @@ impl Plan {
                 return Err(conflict());
             }
         }
+        let mut transfer = transfer::Transfer::new(std::mem::take(&mut plan.docs), order);
         let mut plan_rows = Vec::new();
-        for edit in edits {
-            plan_rows.push(plan.edit_line("you", &edit, None)?);
-            match &edit {
-                PlanEdit::Write { element, .. }
-                    if plan.element(&element.key).is_err()
-                        && element.body != ElementBody::Purpose => {}
-                PlanEdit::Remove { at } if at != "purpose" => {}
-                _ => {
-                    return Err(invalid(
-                        "A board transfer can only add or remove its own plan entries.",
-                    ));
-                }
-            }
-            let before = match &edit {
-                PlanEdit::Write { element, .. } if !order.is_empty() => {
-                    let (file, _) = files::location(element)?;
-                    plan.docs.iter().find(|d| d.file == file).and_then(|doc| {
-                        order
-                            .iter()
-                            .map(String::as_str)
-                            .skip_while(|k| *k != element.key)
-                            .skip(1)
-                            .find(|k| doc.blocks.iter().any(|b| b.element.key == *k))
-                    })
-                }
-                _ => None,
-            };
-            for doc in plan.prepare_before(&edit, before)?.0 {
-                changed.insert(doc.file.clone());
-                plan.docs.retain(|old| old.file != doc.file);
-                plan.docs.push(doc);
-            }
+        for edit in &edits {
+            plan_rows.push(transfer.apply(self, edit)?);
         }
+        let (docs, changed) = transfer.finish();
+        plan.docs = docs;
+        let originals: BTreeMap<_, _> = self
+            .docs
+            .iter()
+            .map(|doc| (doc.file.as_str(), doc))
+            .collect();
         let mut writes = vec![];
         for doc in plan.docs.iter().filter(|doc| changed.contains(&doc.file)) {
             writes.push(files::Replacement {
                 path: self.document(&doc.file)?,
-                before: self
-                    .docs
-                    .iter()
-                    .find(|old| old.file == doc.file)
-                    .map(Doc::raw),
+                before: originals.get(doc.file.as_str()).map(|old| old.raw()),
                 after: (!doc.blocks.is_empty() || !doc.head.is_empty()).then(|| doc.raw()),
             });
         }
-        plan.board.sync_cards(&plan.docs);
+        plan.board.sync_cards(&plan.docs)?;
         let (next, mut rows) = plan.board_with(put, remove, "you")?;
         rows.extend(plan_rows);
         self.board.replacements(&self.root, &next, &mut writes)?;
@@ -590,6 +687,9 @@ impl Plan {
         let (next, rows) = self.board_with(put, remove, who)?;
         let mut writes = Vec::new();
         self.board.replacements(&self.root, &next, &mut writes)?;
+        if !writes.is_empty() {
+            self.promote_drafts(&mut writes, &[], false)?;
+        }
         self.record_board(writes, rows, action)
     }
 
@@ -626,6 +726,11 @@ impl Plan {
         remove: Vec<String>,
         who: &str,
     ) -> Result<(Board, Vec<ProjectRecord>), Error> {
+        let elements: BTreeMap<_, _> = self
+            .blocks()
+            .map(|b| (b.element.key.as_str(), &b.element))
+            .collect();
+        let element = |key: &str| elements.get(key).copied().ok_or_else(|| missing(key));
         let mut rows = vec![];
         let describe = |i: &BoardItem, verb| {
             let (tool, thing) = if let Some(pin) = &i.pin {
@@ -641,8 +746,7 @@ impl Plan {
             } else {
                 (
                     "Select",
-                    self.element(&i.key)
-                        .map_or(i.key.as_str(), |e| e.name.as_str()),
+                    element(&i.key).map_or(i.key.as_str(), |e| e.name.as_str()),
                 )
             };
             let mut row = record::line(
@@ -668,16 +772,28 @@ impl Plan {
             }
         }
         let explicit: BTreeSet<_> = put.iter().map(|i| i.key.clone()).collect();
-        for card in put.iter().filter(|i| i.pin.is_none()) {
-            if let Some(old) = self.board.items.get(&card.key) {
-                for child in next
-                    .items
-                    .values_mut()
-                    .filter(|i| i.part.as_ref() == Some(&card.key) && !explicit.contains(&i.key))
-                {
-                    child.x = child.x.saturating_add(card.x.saturating_sub(old.x));
-                    child.y = child.y.saturating_add(card.y.saturating_sub(old.y));
-                }
+        let moves: BTreeMap<_, _> = put
+            .iter()
+            .filter(|i| i.pin.is_none())
+            .filter_map(|card| {
+                let old = self.board.items.get(&card.key)?;
+                Some((
+                    &card.key,
+                    (
+                        i64::from(card.x) - i64::from(old.x),
+                        i64::from(card.y) - i64::from(old.y),
+                    ),
+                ))
+            })
+            .collect();
+        for child in next
+            .items
+            .values_mut()
+            .filter(|i| !explicit.contains(&i.key))
+        {
+            if let Some((dx, dy)) = child.part.as_ref().and_then(|part| moves.get(part)) {
+                (child.x, child.y) = position(i64::from(child.x) + dx, i64::from(child.y) + dy)
+                    .ok_or_else(|| position_error(&child.key))?;
             }
         }
         for i in put {
@@ -701,14 +817,14 @@ impl Plan {
                     nonblank("note", words)?;
                 }
             } else if !matches!(
-                self.element(&i.key)?.body,
+                element(&i.key)?.body,
                 ElementBody::Purpose | ElementBody::Part
             ) || i.part.is_some()
             {
                 return Err(invalid("Only a part or purpose has a board card."));
             }
             if let Some(part) = &i.part
-                && self.element(part)?.body != ElementBody::Part
+                && element(part)?.body != ElementBody::Part
             {
                 return Err(invalid("Attach a pin to a part."));
             }
@@ -744,5 +860,171 @@ impl Plan {
         }
         next.items.retain(|_,i|!matches!(i.pin.as_ref().map(|p|&p.body),Some(PinBody::Line{from,to,..}) if !ends.contains(from)||!ends.contains(to)||from==to));
         Ok((next, rows))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transferring_three_hundred_parts_copies_each_markdown_block_a_bounded_number_of_times() {
+        let root = crate::plan::review_tests::Folder::new();
+        let keys: Vec<_> = (0..300).map(|i| format!("part/clock-{i}")).collect();
+        let write = |key: &String| PlanEdit::Write {
+            element: PlanElement {
+                key: key.clone(),
+                name: key.clone(),
+                text: "Read time.".into(),
+                body: ElementBody::Part,
+                pictures: vec![],
+            },
+            after: None,
+        };
+        for action in [BoardAction::Paste, BoardAction::Cut, BoardAction::Undo] {
+            let plan = Plan::load(&root.0).unwrap();
+            let edits = if action == BoardAction::Cut {
+                keys.iter()
+                    .rev()
+                    .map(|at| PlanEdit::Remove { at: at.clone() })
+                    .collect()
+            } else {
+                keys.iter().map(write).collect()
+            };
+            files::BLOCK_COPIES.set(0);
+            let order = if action == BoardAction::Undo {
+                keys.as_slice()
+            } else {
+                &[]
+            };
+            plan.edit_board_plan(Some(action), vec![], vec![], edits, order)
+                .unwrap();
+            assert!(
+                files::BLOCK_COPIES.get() <= 4 * (keys.len() + 1),
+                "{action:?} copied {} blocks",
+                files::BLOCK_COPIES.get()
+            );
+            let saved = Plan::load(&root.0).unwrap();
+            let actual: Vec<_> = saved
+                .blocks()
+                .filter(|b| b.element.body == ElementBody::Part)
+                .map(|b| b.element.key.clone())
+                .collect();
+            if action == BoardAction::Cut {
+                assert!(actual.is_empty());
+            } else {
+                assert_eq!(actual, keys);
+            }
+        }
+    }
+
+    #[test]
+    fn restoring_between_survivors_preserves_file_order_anchors_and_unrelated_words() {
+        let root = crate::plan::review_tests::Folder::new();
+        let path = root.0.join(DIR).join("parts.md");
+        let untouched = "## D\nKey: part/d\n\nKeep my exact wording.  \n";
+        fs::write(
+            &path,
+            format!("# Parts\n\n## A\nKey: part/a\n\nStart.\n\n{untouched}"),
+        )
+        .unwrap();
+        let plan = Plan::load(&root.0).unwrap();
+        let add = |key: &str, after: Option<&str>| PlanEdit::Write {
+            element: PlanElement {
+                key: key.into(),
+                name: key.into(),
+                text: "Added.".into(),
+                body: ElementBody::Part,
+                pictures: vec![],
+            },
+            after: after.map(str::to_owned),
+        };
+        let order = ["part/a", "part/b", "part/c", "part/d"].map(str::to_owned);
+        let edits = vec![
+            add("part/c", None),
+            add("part/b", None),
+            add("part/e", Some("part/b")),
+        ];
+        plan.edit_board_plan(Some(BoardAction::Undo), vec![], vec![], edits, &order)
+            .unwrap();
+        let saved = Plan::load(&root.0).unwrap();
+        assert_eq!(
+            saved
+                .blocks()
+                .filter(|b| b.element.body == ElementBody::Part)
+                .map(|b| b.element.key.as_str())
+                .collect::<Vec<_>>(),
+            ["part/a", "part/b", "part/e", "part/c", "part/d"]
+        );
+        assert!(fs::read_to_string(&path).unwrap().ends_with(untouched));
+        let before = saved.rev;
+        let edits = vec![add("part/f", None), add("part/g", Some("part/missing"))];
+        assert!(
+            saved
+                .edit_board_plan(Some(BoardAction::Paste), vec![], vec![], edits, &[])
+                .is_err()
+        );
+        assert_eq!(Plan::load(&root.0).unwrap().rev, before);
+    }
+
+    #[test]
+    fn three_column_layout_leaves_the_same_clearance_around_moved_and_overlapping_cards() {
+        let mut board = Board::default();
+        let mut cols = Columns::default();
+        for (n, (x, y, w, h)) in [
+            (-50, -70, 216, 150),
+            (275, 10, 254, 230),
+            (285, 210, 200, 99),
+            (610, 600, 216, 366),
+            (0, 300, 900, 25),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let key = format!("part/p{n}");
+            let item = BoardItem {
+                key: key.clone(),
+                x,
+                y,
+                part: None,
+                pin: None,
+            };
+            board.card_sizes.insert(key.clone(), (w, h));
+            cols.occupy(0, &item, (w, h));
+            board.items.insert(key, item);
+        }
+        for i in 0..3 {
+            for y in -100..1100 {
+                for h in [40, 84, 238] {
+                    assert_eq!(cols.free(i, y, h), board.free(i as i32 * 290, y, 254, h));
+                }
+            }
+        }
+    }
+    #[test]
+    fn a_pin_at_the_edge_can_still_move_with_its_part_and_reopen() {
+        let root = crate::plan::review_tests::Folder::new();
+        let dir = root.0.join(DIR);
+        fs::write(
+            dir.join("parts.md"),
+            "## Clock\nKey: part/clock\n\nClock.\n",
+        )
+        .unwrap();
+        fs::create_dir_all(dir.join("board/pins")).unwrap();
+        fs::write(dir.join("board/places.jsonl"), "{\"key\":\"part/clock\",\"x\":0,\"y\":0}\n{\"key\":\"pin/edge\",\"part\":\"part/clock\",\"x\":9999999,\"y\":0}\n").unwrap();
+        fs::write(
+            dir.join("board/pins/edge.json"),
+            r#"{"says":"Edge","body":{"kind":"note","words":"Edge"}}"#,
+        )
+        .unwrap();
+        let plan = Plan::load(&root.0).unwrap();
+        let mut card = plan.board.items["part/clock"].clone();
+        card.x = 10;
+        plan.edit_board_plan(None, vec![card], vec![], vec![], &[])
+            .unwrap();
+        assert_eq!(
+            Plan::load(&root.0).unwrap().board.items["pin/edge"].x,
+            10_000_009
+        );
     }
 }

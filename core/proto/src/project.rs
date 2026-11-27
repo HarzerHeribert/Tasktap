@@ -986,9 +986,9 @@ pub struct PackageMessagePage {
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
 pub struct DispatchPackage {
     pub package: String,
-    pub agent: String,
     pub attempt: AttemptId,
 }
 

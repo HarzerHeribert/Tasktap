@@ -513,7 +513,7 @@ esac
     for command in ["read --at", "pin", "join", "point", "propose"] {
         assert!(instructions.contains(&format!("tasktap project {command}")));
     }
-    assert!(instructions.contains("tasktap package build"));
+    assert!(instructions.contains("Builds packages with tasktap package build <package-key>"));
     assert!(
         args.iter()
             .any(|arg| arg.contains(&format!("hook {agent}")))
@@ -1023,4 +1023,72 @@ fn an_agent_can_propose_a_decision_and_read_its_projects_record() {
     assert_eq!(taken[0].action, "decided");
     assert_eq!(taken[0].thing, "Keep the last tide.");
     assert!(taken[0].decision);
+}
+
+#[test]
+fn an_ordinary_run_in_an_empty_folder_waits_for_the_first_plan_entry() {
+    let mut scene = Scene::new("first-run");
+    let plan = scene.data.0.join("app/.tasktap/project");
+    let (_, _, mut agent) = scene.launch("Check the clock");
+    let args = tasktap_proto::ReadRecord {
+        project_id: Some(scene.project),
+        before: None,
+        decisions: false,
+    };
+    let started = scene.w.ok::<call::PlanRecord>(&args);
+    assert_eq!(started.lines.len(), 1);
+    assert_eq!(started.lines[0].action, "started");
+    assert!(!plan.exists());
+    agent.finish("Clock checked.");
+    scene.w.sync();
+    let returned = scene.w.ok::<call::PlanRecord>(&args);
+    assert_eq!(returned.lines.len(), 1);
+    assert!(!plan.exists());
+    scene
+        .w
+        .ok::<call::PlanChange>(&edit(scene.project, "Show the tide."));
+    let saved = scene.w.ok::<call::PlanRecord>(&args);
+    assert_eq!(
+        saved
+            .lines
+            .iter()
+            .filter(|r| r.id == returned.lines[0].id)
+            .count(),
+        1
+    );
+    assert_eq!(fs::read_dir(plan.join("record")).unwrap().count(), 2);
+}
+
+#[test]
+fn a_plan_created_outside_during_a_run_replaces_its_private_started_line() {
+    let mut scene = Scene::new("first-run-outside");
+    let plan = scene.data.0.join("app/.tasktap/project");
+    let (_, _, mut agent) = scene.launch("Check the clock");
+    let args = tasktap_proto::ReadRecord {
+        project_id: Some(scene.project),
+        before: None,
+        decisions: false,
+    };
+    let started = scene.w.ok::<call::PlanRecord>(&args).lines[0].id.clone();
+    fs::create_dir_all(&plan).unwrap();
+    fs::write(plan.join("purpose.md"), "# Purpose\n\nRead the tide.\n").unwrap();
+    agent.finish("Clock checked.");
+    scene.w.sync();
+    let rows = scene.w.ok::<call::PlanRecord>(&args).lines;
+    assert!(
+        rows.iter()
+            .any(|row| row.tool == "Run" && row.id != started)
+    );
+    let drafts = fs::read_dir(scene.data.0.join("first-drafts"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert!(
+        !drafts
+            .join(".tasktap/project/record")
+            .join(format!("{started}.jsonl"))
+            .exists()
+    );
 }

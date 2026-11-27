@@ -72,6 +72,11 @@ fn the_report_help_example_supplies_a_build_outcome() {
     let report: tasktap_proto::BuildReport = serde_json::from_str(example).unwrap();
     assert!(!report.built.is_empty() || !report.waits.is_empty());
     assert!(help.contains("at least one sentence in built or waits"));
+    assert_eq!(
+        help.matches("The worker comes from Builds packages in Settings.")
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -173,11 +178,15 @@ fn a_worker_can_find_report_help_and_fix_its_input_before_connecting() {
     let help = run(&["package", "report", "--help"], b"");
     assert!(help.status.success());
     let help = String::from_utf8(help.stdout).unwrap();
-    let example = help.lines().find_map(|line| line.strip_prefix("Example: ")).unwrap();
+    let example = help
+        .lines()
+        .find_map(|line| line.strip_prefix("Example: "))
+        .unwrap();
     let report: tasktap_proto::BuildReport = serde_json::from_str(example).unwrap();
     assert!(!report.built.is_empty() || !report.waits.is_empty());
     for args in [
         &["package", "retorn"][..],
+        &["package", "build", "package/clock", "codex"],
         &["message", "read"],
         &["message", "unknown", "a", "b"],
     ] {
@@ -186,12 +195,12 @@ fn a_worker_can_find_report_help_and_fix_its_input_before_connecting() {
         assert!(out.stdout.is_empty());
         assert!(String::from_utf8(out.stderr).unwrap().contains(args[0]));
     }
-    for args in [
-        vec!["package", "build", "package/clock"],
-        vec!["package", "build", "package/clock", "codex"],
-    ] {
-        assert_eq!(run(&args, b"").status.code(), Some(78));
-    }
+    assert_eq!(
+        run(&["package", "build", "package/clock"], b"")
+            .status
+            .code(),
+        Some(78)
+    );
     let mut trailing = example.as_bytes().to_vec();
     trailing.resize(tasktap_proto::MAX_TEXT + 1, b' ');
     trailing.extend_from_slice(b"another object");

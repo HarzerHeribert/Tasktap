@@ -10,6 +10,11 @@ pub(super) const DIR: &str = ".tasktap/project";
 pub(super) fn read_err(e: impl std::fmt::Display) -> Error {
     Error::new(Code::Failed, format!("Cannot read the plan: {e}"))
 }
+pub(super) fn damaged(file: &str, e: impl std::fmt::Display) -> Error {
+    read_err(format!(
+        "{file}: {e}. Correct the file and read the plan again."
+    ))
+}
 pub(super) fn write_err(e: impl std::fmt::Display) -> Error {
     Error::new(Code::Failed, format!("Cannot write the plan: {e}"))
 }
@@ -54,27 +59,52 @@ pub(crate) fn optional(path: &Path) -> Result<Option<String>, Error> {
         Ok(m) if !m.is_file() => Err(read_err(format!("{} is not a file", path.display()))),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(read_err(e)),
-        _ => fs::read_to_string(path).map(Some).map_err(read_err),
+        _ => fs::read_to_string(path)
+            .map(Some)
+            .map_err(|e| read_err(format!("{}: {e}", path.display()))),
+    }
+}
+
+// Prepare every new file before publishing the first one. A full disk while
+// writing the last pin or receipt then leaves all the old files in place.
+struct Prepared(PathBuf);
+
+impl Prepared {
+    fn new(path: &Path, bytes: &[u8], receipt: Option<&str>) -> Result<Self, Error> {
+        let parent = path.parent().ok_or_else(|| write_err("missing folder"))?;
+        fs::create_dir_all(parent).map_err(write_err)?;
+        let tmp = receipt.map_or_else(
+            || parent.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid())),
+            |id| staged_name(path, id),
+        );
+        let mut file = fs::File::create_new(&tmp).map_err(write_err)?;
+        let prepared = Self(tmp);
+        #[cfg(test)]
+        if FULL_RECORD.get() && parent.ends_with("record") {
+            return Err(write_err(io::Error::from(io::ErrorKind::StorageFull)));
+        }
+        file.write_all(bytes).map_err(write_err)?;
+        if let Ok(meta) = fs::metadata(path) {
+            file.set_permissions(meta.permissions())
+                .map_err(write_err)?;
+        }
+        file.sync_data().map_err(write_err)?;
+        Ok(prepared)
+    }
+
+    fn publish(&self, path: &Path) -> Result<(), Error> {
+        fs::rename(&self.0, path).map_err(write_err)
+    }
+}
+
+impl Drop for Prepared {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
     }
 }
 
 pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    let parent = path.parent().ok_or_else(|| write_err("missing folder"))?;
-    fs::create_dir_all(parent).map_err(write_err)?;
-    let tmp = parent.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid()));
-    let result = (|| -> io::Result<()> {
-        let mut file = fs::File::create_new(&tmp)?;
-        file.write_all(bytes)?;
-        if let Ok(meta) = fs::metadata(path) {
-            file.set_permissions(meta.permissions())?;
-        }
-        drop(file);
-        fs::rename(&tmp, path)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(tmp);
-    }
-    result.map_err(write_err)
+    Prepared::new(path, bytes, None)?.publish(path)
 }
 
 /// A Take can touch a Markdown file, a seal and a proposal. On a failed
@@ -86,27 +116,66 @@ pub(crate) struct Replacement {
     pub before: Option<String>,
     pub after: Option<String>,
 }
-impl Replacement {
-    fn replace(&self, before: &Option<String>, after: &Option<String>) -> Result<(), Error> {
-        if &optional(&self.path)? != before {
+#[cfg(test)]
+std::thread_local! {
+    pub(super) static STOP_AFTER: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    pub(super) static FULL_RECORD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+// A journal identifies only the staging files belonging to that action.
+pub(super) fn staged_name(path: &Path, receipt: &str) -> PathBuf {
+    let name = path.file_name().unwrap().as_encoded_bytes();
+    let id = agreement::digest(receipt.as_bytes());
+    path.with_file_name(format!(".tasktap-{id}-{}.tmp", agreement::digest(name)))
+}
+
+pub(crate) fn commit(edits: &[Replacement]) -> Result<(), Error> {
+    commit_for(edits, None)
+}
+
+pub(super) fn commit_for(edits: &[Replacement], receipt: Option<&str>) -> Result<(), Error> {
+    let mut prepared = Vec::new();
+    for edit in edits {
+        if optional(&edit.path)? != edit.before {
             return Err(conflict());
         }
-        if before == after {
-            return Ok(());
-        }
-        match after {
-            Some(text) => atomic(&self.path, text.as_bytes()),
-            None => fs::remove_file(&self.path).map_err(write_err),
+        if edit.before != edit.after {
+            let file = edit
+                .after
+                .as_ref()
+                .map(|s| Prepared::new(&edit.path, s.as_bytes(), receipt))
+                .transpose()?;
+            prepared.push((edit, file));
         }
     }
-}
-pub(crate) fn commit(edits: &[Replacement]) -> Result<(), Error> {
-    for (i, edit) in edits.iter().enumerate() {
-        if let Err(e) = edit.replace(&edit.before, &edit.after) {
-            for prev in edits[..i].iter().rev() {
-                prev.replace(&prev.after, &prev.before)?;
+    for (i, (edit, file)) in prepared.iter().enumerate() {
+        let result = (|| {
+            if optional(&edit.path)? != edit.before {
+                return Err(conflict());
             }
-            return Err(e);
+            match file {
+                Some(file) => file.publish(&edit.path),
+                None => fs::remove_file(&edit.path).map_err(write_err),
+            }
+        })();
+        #[cfg(test)]
+        if result.is_ok() && STOP_AFTER.get() == Some(i + 1) {
+            STOP_AFTER.set(None);
+            if std::env::var_os("TASKTAP_TEST_EXIT_IN_PLAN_EDIT").is_some() {
+                std::process::exit(57);
+            }
+            panic!("stop after publishing a file");
+        }
+        if let Err(error) = result {
+            for (prev, _) in prepared[..i].iter().rev() {
+                if optional(&prev.path)? == prev.after {
+                    match &prev.before {
+                        Some(original) => atomic(&prev.path, original.as_bytes())?,
+                        None => fs::remove_file(&prev.path).map_err(write_err)?,
+                    }
+                }
+            }
+            return Err(error);
         }
     }
     Ok(())
@@ -177,11 +246,24 @@ pub(super) fn listed(root: &Path, dir: &str, ext: &str) -> Result<Vec<String>, E
     Ok(paths)
 }
 
-#[derive(Clone)]
+#[cfg(test)]
+std::thread_local! { pub(super) static BLOCK_COPIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+#[cfg_attr(not(test), derive(Clone))]
 pub(super) struct Block {
     pub element: PlanElement,
     pub raw: String,
 }
+#[cfg(test)]
+impl Clone for Block {
+    fn clone(&self) -> Self {
+        BLOCK_COPIES.set(BLOCK_COPIES.get() + 1);
+        Self {
+            element: self.element.clone(),
+            raw: self.raw.clone(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Doc {
     pub file: String,

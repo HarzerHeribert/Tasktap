@@ -555,7 +555,6 @@ pub fn calls(seen: &mut Vec<Name>) {
     example::<call::PackageDispatch>(
         DispatchPackage {
             package: "package/the-contract".into(),
-            agent: "codex".into(),
             attempt: id(7),
         },
         id(1),

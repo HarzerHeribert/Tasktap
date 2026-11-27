@@ -208,6 +208,17 @@ fn return_worker(
 #[test]
 fn worker_and_ready_dependency_keep_code_and_plan_together() {
     let (mut s, root) = setup();
+    let page = s.w.ok::<call::PlanRead>(&ReadPlan {
+        project_id: Some(s.project),
+        since: None,
+        since_record: None,
+        cursor: None,
+    });
+    s.w.ok::<call::PlanAgree>(&AgreeElement {
+        project_id: s.project,
+        at: "package/face".into(),
+        if_rev: page.rev,
+    });
     let blocked = request(s.project, "alarm");
     assert!(
         s.w.refused::<call::PackageBuild>(&blocked)
@@ -267,6 +278,20 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
         fs::read_to_string(root.join(".tasktap/project/decided.md"))
             .unwrap()
             .contains("The dial uses 24 hours.")
+    );
+    let kept = s.w.ok::<call::PlanRead>(&ReadPlan {
+        project_id: Some(s.project),
+        since: None,
+        since_record: None,
+        cursor: None,
+    });
+    assert_eq!(
+        kept.items
+            .iter()
+            .find(|i| i.element.key == "package/face")
+            .unwrap()
+            .agreement,
+        Agreement::Agreed
     );
     assert!(!copy.exists());
     assert!(!root.join("target").exists());
@@ -440,7 +465,6 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
         s.w.ok::<call::SettingsBehaviour>(&SettingsValues { set: None });
     let send = DispatchPackage {
         package: "package/face".into(),
-        agent: "fixture".into(),
         attempt: AttemptId::mint(),
     };
     for policy in [SendOff::AgentsNever, SendOff::AgentsAskYou] {
@@ -455,6 +479,27 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
             .unwrap_err();
         assert_eq!(refused.code, Code::Denied);
     }
+    let named = DispatchPackage {
+        package: send.package.clone(),
+        attempt: AttemptId::mint(),
+    };
+    let request = format!("package-build-{}", named.attempt.uuid());
+    agent.ask(&request, "Build package/face with fixture?");
+    let id = s.shown();
+    s.w.ok::<call::QuestionAnswer>(&AnswerQuestion {
+        id,
+        response: Response::Affirm,
+    });
+    assert_eq!(agent.reply(&request).unwrap().response, Response::Affirm);
+    assert_eq!(
+        agent
+            .c
+            .call::<call::PackageDispatch>(&named)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Denied
+    );
     let request = format!("package-build-{}", send.attempt.uuid());
     agent.ask(
         &request,
@@ -528,7 +573,6 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
     let blocked = DispatchPackage {
         package: "package/alarm".into(),
         attempt: AttemptId::mint(),
-        ..send
     };
     assert_eq!(
         agent
@@ -909,4 +953,74 @@ fn build_usage_counts_each_worker_reading_once() {
             .iter()
             .all(|u| u.run.is_none())
     );
+}
+
+#[test]
+fn a_ready_package_can_build_after_the_part_changes() {
+    let (mut scene, root) = setup();
+    fs::write(root.join("agreed.svg"), "<svg>new picture</svg>").unwrap();
+    let job = scene
+        .w
+        .ok::<call::PackageBuild>(&request(scene.project, "face"));
+    let brief = &scene.w.model.thought(job).text;
+    for label in [
+        "Left out: Minutes",
+        "Already settled: Clock agreed",
+        "Reuse: `clock.rs`",
+        "Changed from the plan",
+    ] {
+        assert!(brief.contains(label), "{brief}");
+    }
+    assert!(!brief.contains("Agreed picture:"));
+}
+
+#[test]
+fn an_agent_can_send_a_ready_package_by_key_to_the_assigned_worker() {
+    let (mut scene, _) = setup();
+    scene.agent = None;
+    scene.log();
+    let (_, session, _agent) = scene.launch("Read the clock plan");
+    let launch = scene
+        .log()
+        .launched
+        .into_iter()
+        .find(|l| l.session == session)
+        .unwrap();
+    let mut settings = scene
+        .w
+        .ok::<call::SettingsBehaviour>(&SettingsValues { set: None });
+    settings.send_off = SendOff::AgentsDecide;
+    scene.w.ok::<call::SettingsBehaviour>(&SettingsValues {
+        set: Some(settings),
+    });
+    let run = |args: &[&str]| {
+        Command::new(EXE)
+            .env("HOME", scene.data.0.join("home"))
+            .env("TASKTAP_SOCKET", scene.data.0.join("core.sock"))
+            .env(
+                "TASKTAP_TOKEN",
+                serde_json::to_value(&launch.token)
+                    .unwrap()
+                    .as_str()
+                    .unwrap(),
+            )
+            .args(["package", "build"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let started = run(&["package/face"]);
+    assert!(
+        started.status.success(),
+        "{}",
+        String::from_utf8_lossy(&started.stderr)
+    );
+    let extra = run(&["package/face", "obsolete-worker"]);
+    assert_eq!(extra.status.code(), Some(64));
+    assert!(extra.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&extra.stderr).contains("package build <package-key>"));
+    let id: ThoughtId =
+        serde_json::from_value(String::from_utf8(started.stdout).unwrap().trim().into()).unwrap();
+    scene.w.sync();
+    assert_eq!(scene.w.model.thought(id).agent.as_deref(), Some("fixture"));
 }

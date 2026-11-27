@@ -15,7 +15,7 @@ use tasktap_proto::{
 pub const DIRECT_WRITE: &str =
     "Change the project plan through tasktap project. Run tasktap project --help for its commands.";
 const LEVELS: &str = "Just do it for invisible changes. Do it and note it for small turns (tasktap project note --at <element> <sentence>). Show first for parts, interactions, visible changes, decisions, money, user data, secrets, public interfaces or invented rules.";
-const COMMAND: &str = "Read the part with tasktap project read --at <part>, or read the whole plan with tasktap project read. Change it through tasktap project propose with text. Propose a purpose or part only when missing. For visible changes, show the appropriate picture with tasktap project show <file> --at <element> --says <sentence>, then tasktap project wait <placed-file> --at <element>. Keep the placed copy and build after Agreed. Put a note or file on the board with tasktap project pin <file-or-words> --at <place> --says <sentence>. Direct attention with tasktap project point <place> --says <sentence>. Connect parts with tasktap project join <from> <to> --as <kind> --says <verb>. See tasktap project --help for keys and kinds. Send ready work with tasktap package build <package-key>.";
+const COMMAND: &str = "Read the part with tasktap project read --at <part>, or read the whole plan with tasktap project read. Change the plan only through tasktap project. Use tasktap project propose with text. Propose a missing purpose or a part for code no existing part covers. For visible changes, show the appropriate picture with tasktap project show <file> --at <element> --says <sentence>, then tasktap project wait <placed-file> --at <element>. Keep the placed copy and build after Agreed. Put a note or file on the board with tasktap project pin <file-or-words> --at <place> --says <sentence>. Point to your result with tasktap project point <place> --says <sentence>, or point to pad when a sketch answers faster than words. Connect parts with tasktap project join <from> <to> --as <kind> --says <verb>. See tasktap project --help for keys and kinds. Send ready work to the worker set in Builds packages with tasktap package build <package-key>.";
 
 #[derive(Default)]
 pub struct Runs {
@@ -47,10 +47,17 @@ impl Runs {
             changes: vec![],
         });
         pending.rev = batch.rev;
+        let mut places: HashMap<_, _> = pending
+            .changes
+            .iter()
+            .enumerate()
+            .map(|(i, change)| (change.at.clone(), i))
+            .collect();
         for change in &batch.changes {
-            if let Some(old) = pending.changes.iter_mut().find(|old| old.at == change.at) {
-                old.clone_from(change);
+            if let Some(&i) = places.get(&change.at) {
+                pending.changes[i].clone_from(change);
             } else {
+                places.insert(change.at.clone(), pending.changes.len());
                 pending.changes.push(change.clone());
             }
         }

@@ -771,7 +771,7 @@ size: number,
  */
 cut: boolean, };
 
-export type DispatchPackage = { package: string, agent: string, attempt: AttemptId, };
+export type DispatchPackage = { package: string, attempt: AttemptId, };
 
 export type DraftPart = { name: string, text: string, };
 

@@ -171,14 +171,15 @@ where
             locked_drafts(&root, Some(&data), |before| {
                 before.check(expected)?;
                 let result = op(&before)?;
-                let after = Plan::load_drafts(&before.root, Some(&data))?;
-                after.sync_settings(&options.borrow())?;
-                Ok((result, before, after))
+                let after = Plan::load_under_lock(&before.root, Some(&data))?;
+                let settings = after.sync_settings(&options.borrow());
+                Ok((result, before, after, settings))
             })
         },
         move |core, result| {
-            let (value, before, after) = result?;
+            let (value, before, after, settings) = result?;
             watch::written(core, p.id, &before, &after);
+            settings.map_err(|e| Error::new(e.code, format!("The plan was saved. {}. Correct the project file and reapply Project settings.", e.message)))?;
             Ok(reply(value, after.rev))
         },
     )
@@ -210,22 +211,7 @@ pub(crate) fn amend(cx: &mut Cx, args: AmendProposal) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |p| {
-            let path = p.proposal_path(args.proposal)?;
-            let raw = files::optional(&path)?
-                .ok_or_else(|| Error::new(Code::Gone, "The proposal is gone."))?;
-            let mut proposal: PlanProposal = serde_json::from_str(&raw).map_err(files::read_err)?;
-            let PlanEdit::Write { element, .. } = &mut proposal.edit else {
-                return Err(invalid("Only a proposed element can be reworded."));
-            };
-            element.name = args.name;
-            element.text = args.text;
-            let edit = p.proposal_write(&proposal, Some(raw))?;
-            p.record_changes(
-                vec![edit],
-                vec![p.proposal_line(&proposal, "you", "reworded")?],
-            )
-        },
+        move |p| p.amend_proposal(args.proposal, args.name, args.text),
         revision,
     )
 }
@@ -317,11 +303,7 @@ pub(crate) fn take(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
         Some(args.project_id),
         Some(args.if_rev),
         move |p| {
-            let proposal = p
-                .proposals
-                .iter()
-                .find(|x| x.id == args.proposal)
-                .ok_or_else(|| Error::new(Code::Gone, "The proposal is gone."))?;
+            let proposal = p.proposal(args.proposal)?;
             p.take(proposal, args.view, args.board_pin.as_deref())
         },
         revision,
@@ -332,20 +314,7 @@ pub(crate) fn leave(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |p| {
-            let path = p.proposal_path(args.proposal)?;
-            let raw = files::optional(&path)?.ok_or_else(conflict)?;
-            let proposal: PlanProposal = serde_json::from_str(&raw).map_err(files::read_err)?;
-            let row = p.proposal_line(&proposal, "you", "left")?;
-            p.record_changes(
-                vec![files::Replacement {
-                    path,
-                    before: Some(raw),
-                    after: None,
-                }],
-                vec![row],
-            )
-        },
+        move |p| p.leave_proposal(args.proposal),
         revision,
     )
 }
@@ -521,7 +490,7 @@ pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
                     ));
                 }
                 let placed = place(&p, &source, &args, who)?;
-                let after = Plan::load(&root)?;
+                let after = Plan::load_under_lock(&root, None)?;
                 Ok((placed, p, after, source))
             })
         },
@@ -642,7 +611,7 @@ pub(crate) fn ask(cx: &mut Cx, args: AskAt) -> Option<Control> {
                 args.answers.clone(),
                 record::actor(&who),
             )?;
-            Ok((key, before, Plan::load(root)?))
+            Ok((key, before, Plan::load_under_lock(root, None)?))
         })?;
         let session = match cx.who {
             Caller::Session(t) => effects::read(cx.core, |tx| tx.terminal_session(t))?,

@@ -269,6 +269,13 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
     s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
         set: Some(settings),
     });
+    let decisions = plan.join("decided.md");
+    let notes = fs::read_to_string(&decisions).unwrap();
+    fs::write(
+        decisions,
+        format!("{notes}\n## Keep the tide.\nKey: decided/tide\n\nKeep the tide.\n"),
+    )
+    .unwrap();
     let t = s.capture("Change the Notch");
     s.tick(HOLD_MS);
     s.w.until("the terminal gets the brief", |m| {
@@ -301,6 +308,7 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
             "{expected} missing from {prompt}"
         );
     }
+    assert_eq!(prompt.matches("Keep the tide.").count(), 1);
     assert!(!prompt.contains(&off));
     assert!(!prompt.contains("Speech turns the words"));
 }

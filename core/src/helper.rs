@@ -673,6 +673,12 @@ fn review_input(tx: &Tx, a: FreshEyes) -> store::Result<ReadInput> {
                 code.insert(path.to_owned(), json!(String::from_utf8_lossy(&source)));
             }
         }
+        // File names are user text too. Keep them in values so both the name
+        // and source pass through the filter, even if two names redact alike.
+        let code: Vec<_> = code
+            .into_iter()
+            .map(|(file, source)| json!({ "file": file, "source": source }))
+            .collect();
         context(json!({"at":a.at,"keys":keys,"plan":plan,"code":code,"result":result}))
     }))
 }

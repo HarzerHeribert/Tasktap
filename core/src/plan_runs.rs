@@ -66,28 +66,23 @@ fn project_text(root: &Path, task: &str) -> Result<String, Error> {
     let mut scoped = Vec::new();
     let mut decisions = Vec::new();
     for e in brief_elements(root)? {
-        match e.body {
-            ElementBody::Purpose => purpose = e.text,
-            ElementBody::Vision => vision.push(if e.name == e.text {
+        let description = || {
+            if e.name == e.text {
                 e.text.clone()
             } else {
                 format!("{}: {}", e.name, e.text)
-            }),
+            }
+        };
+        match e.body {
+            ElementBody::Purpose => purpose = e.text,
+            ElementBody::Vision => vision.push(description()),
             ElementBody::Part => {
                 if task.contains(&format!(" {} ", words(&e.name))) {
-                    scoped.push(if e.name == e.text {
-                        e.text.clone()
-                    } else {
-                        format!("{}: {}", e.name, e.text)
-                    });
+                    scoped.push(description());
                 }
                 parts.push(e.name);
             }
-            ElementBody::Decision { .. } => decisions.push(if e.name == e.text {
-                e.text.clone()
-            } else {
-                format!("{}: {}", e.name, e.text)
-            }),
+            ElementBody::Decision { .. } => decisions.push(description()),
             _ => (),
         }
     }

@@ -27,7 +27,7 @@ pub fn exercise(
 ## Tide clock
 Key: part/clock
 
-Draw the next tide in `clock.rs`.",
+Draw the next tide in `clock.rs` and `ghp_examplefixturebasename.rs`.",
     )
     .unwrap();
     std::fs::write(
@@ -36,6 +36,11 @@ Draw the next tide in `clock.rs`.",
     )
     .unwrap();
     std::fs::write(folder.join("clock.rs"), "fn tide_marker() {}").unwrap();
+    std::fs::write(
+        folder.join("ghp_examplefixturebasename.rs"),
+        "fn second_clock() {}",
+    )
+    .unwrap();
     std::fs::write(folder.join("unrelated.rs"), "fn unrelated_marker() {}").unwrap();
     let id = ThoughtId::mint();
     let script = FixtureScript {

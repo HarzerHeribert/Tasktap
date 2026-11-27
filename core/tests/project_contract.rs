@@ -119,6 +119,12 @@ fn a_worker_can_find_report_help_and_fix_its_input_before_connecting() {
         assert!(out.stdout.is_empty());
         assert!(String::from_utf8(out.stderr).unwrap().contains(args[0]));
     }
+    for args in [
+        vec!["package", "build", "package/clock"],
+        vec!["package", "build", "package/clock", "codex"],
+    ] {
+        assert_eq!(run(&args, b"").status.code(), Some(78));
+    }
     let mut trailing = example.as_bytes().to_vec();
     trailing.resize(tasktap_proto::MAX_TEXT + 1, b' ');
     trailing.extend_from_slice(b"another object");

@@ -464,6 +464,13 @@ fn five_helper_jobs_use_local_chat_and_off_makes_no_request() {
     let requests = server.asked();
     assert_eq!(requests.len(), 5);
     assert!(requests[3].body.to_string().contains("fn tide_marker"));
+    assert!(requests[3].body.to_string().contains("fn second_clock"));
+    assert!(
+        !requests[3]
+            .body
+            .to_string()
+            .contains("examplefixturebasename")
+    );
     assert!(!requests[3].body.to_string().contains("fn unrelated_marker"));
     assert!(requests.iter().all(|r| r.body["model"] == "tiny"
         && r.authorization.as_deref() == Some(&format!("Bearer {KEY}"))));

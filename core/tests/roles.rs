@@ -440,6 +440,13 @@ fn a_role_without_a_good_token_or_a_core_fails_fast_with_one_line() {
             text(&out.stderr)
         );
         assert_eq!(text(&out.stderr).lines().count(), 1);
+        if matches!(code, roles::OUTSIDE | roles::REFUSED | roles::UNREACHABLE) {
+            assert!(
+                text(&out.stderr).contains("Tasktap terminal"),
+                "{}",
+                text(&out.stderr)
+            );
+        }
         assert!(started.elapsed() < Duration::from_secs(2));
     }
 }

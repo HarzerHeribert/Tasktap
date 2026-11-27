@@ -466,6 +466,12 @@ fn five_helper_jobs_use_local_chat_and_off_makes_no_request() {
     assert!(requests[3].body.to_string().contains("fn tide_marker"));
     assert!(requests[3].body.to_string().contains("fn second_clock"));
     assert!(
+        requests[3]
+            .body
+            .to_string()
+            .contains("Read the harbour scale.")
+    );
+    assert!(
         !requests[3]
             .body
             .to_string()

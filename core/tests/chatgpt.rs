@@ -975,6 +975,7 @@ fn five_helper_jobs_use_the_chatgpt_grant_and_off_makes_no_request() {
     );
     assert_eq!(server.with(|s| s.bodies.len()), 5);
     assert!(server.with(|s| s.bodies[3].to_string().contains("fn second_clock")));
+    assert!(server.with(|s| s.bodies[3].to_string().contains("Read the harbour scale.")));
     assert!(!server.with(|s| s.bodies[3].to_string().contains("examplefixturebasename")));
     p.kept_nowhere();
 }

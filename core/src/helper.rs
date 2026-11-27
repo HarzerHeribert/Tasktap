@@ -616,7 +616,7 @@ fn review_input(tx: &Tx, a: FreshEyes) -> store::Result<ReadInput> {
             plan.push(package);
         }
         let part = parent.as_deref().unwrap_or(leaf);
-        if !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        if !part.is_empty() && part.chars().all(|c| c.is_alphanumeric() || c == '-') {
             for section in ["flow", "states", "look"] {
                 if let Ok(s) = text(&root, &format!(".tasktap/project/{section}/{part}.md")) {
                     plan.push(s)

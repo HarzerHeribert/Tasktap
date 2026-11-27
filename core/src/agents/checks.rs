@@ -61,17 +61,26 @@ pub fn detect(agent: &dyn Agent) -> AgentHealth {
     // A version only where it looks like one, with a number in it; through
     // the person's command, only where that ended well.
     let printed = asked(checks.version);
-    let version = printed.as_ref().ok().and_then(|(code, out)| {
-        let version = (checks.version_of)(out)?;
-        let ended = !start.theirs || *code == Some(0);
-        (ended && version.contains(|c: char| c.is_ascii_digit())).then_some(version)
-    });
+    let version = printed
+        .as_ref()
+        .ok()
+        .filter(|(code, _)| !start.theirs || *code == Some(0))
+        .and_then(|(_, streams)| {
+            streams
+                .iter()
+                .filter_map(|s| (checks.version_of)(s))
+                .find(|v| v.contains(|c: char| c.is_ascii_digit()))
+        });
     health.version = version.as_deref().map(|v| fit(v, 200));
     // Their command did not start the agent: it says so, and nothing of a
     // sign-in, which its program would have answered in the agent's place.
     if start.theirs && !checks.version.is_empty() && version.is_none() {
         let said = match &printed {
-            Ok((_, out)) => out.lines().map(str::trim).find(|l| !l.is_empty()),
+            Ok((_, streams)) => streams
+                .iter()
+                .flat_map(|s| s.lines())
+                .map(str::trim)
+                .find(|l| !l.is_empty()),
             Err(why) => Some(why.as_str()),
         };
         let name = agent.name();
@@ -81,8 +90,13 @@ pub fn detect(agent: &dyn Agent) -> AgentHealth {
         ));
         return health;
     }
-    if let Ok((code, out)) = asked(checks.account) {
-        let (signed_in, identity) = (checks.account_of)(code, &out);
+    if let Ok((code, streams)) = asked(checks.account)
+        && let Some((signed_in, identity)) = streams
+            .iter()
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| (checks.account_of)(code, s))
+            .find(|(signed, _)| signed.is_some())
+    {
         health.signed_in = signed_in;
         health.identity = identity.map(|i| fit(&i, 200));
     }
@@ -355,7 +369,7 @@ fn command(program: &Path, args: &[impl AsRef<std::ffi::OsStr>], theirs: bool) -
 
 /// Runs what starts the agent with `args`, and returns its exit code and
 /// what it printed on either output, within [`LIMIT`].
-fn output(start: &super::Start, args: &[&str]) -> Result<(Option<i32>, String), String> {
+fn output(start: &super::Start, args: &[&str]) -> Result<(Option<i32>, [String; 2]), String> {
     let args = start
         .head
         .iter()
@@ -369,7 +383,7 @@ fn output(start: &super::Start, args: &[&str]) -> Result<(Option<i32>, String), 
     );
     let (mut child, tree) = spawned.map_err(|e| e.to_string())?;
     let (done, ended) = mpsc::channel();
-    for out in [
+    for (index, out) in [
         child
             .stdout
             .take()
@@ -380,21 +394,22 @@ fn output(start: &super::Start, args: &[&str]) -> Result<(Option<i32>, String), 
             .map(|e| Box::new(e) as Box<dyn Read + Send>),
     ]
     .into_iter()
-    .flatten()
+    .enumerate()
     {
+        let Some(out) = out else { continue };
         let done = done.clone();
         std::thread::spawn(move || {
             let mut text = Vec::new();
             let _ = out.take(MAX_OUTPUT).read_to_end(&mut text);
-            let _ = done.send(text);
+            let _ = done.send((index, String::from_utf8_lossy(&text).into_owned()));
         });
     }
     drop(done);
     let deadline = Instant::now() + LIMIT;
-    let mut text = Vec::new();
+    let mut streams = [String::new(), String::new()];
     for _ in 0..2 {
         match ended.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-            Ok(part) => text.extend(part),
+            Ok((index, part)) => streams[index] = part,
             Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => {
                 end(&mut child, &tree, start.theirs);
@@ -412,7 +427,7 @@ fn output(start: &super::Start, args: &[&str]) -> Result<(Option<i32>, String), 
             }
         }
     };
-    Ok((code, String::from_utf8_lossy(&text).into_owned()))
+    Ok((code, streams))
 }
 
 /// Ends the program and, on Windows, what it started: a tool installed as
@@ -531,6 +546,24 @@ pub(crate) fn fresh_review(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_warning_on_stderr_keeps_the_account_json_on_stdout_readable() {
+        let start = super::super::Start {
+            program: "/bin/sh".into(),
+            head: vec![],
+            theirs: false,
+        };
+        let (code, [status, warning]) = output(
+            &start,
+            &["-c", r#"printf warning >&2; printf '{"loggedIn":true}'"#],
+        )
+        .unwrap();
+        assert_eq!(warning, "warning");
+        let check = super::super::find("claude").unwrap().detect();
+        assert_eq!((check.account_of)(code, &status), (Some(true), None));
+    }
 
     /// Two writes of one file never share the file they write first.
     #[test]

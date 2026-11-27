@@ -14,7 +14,12 @@ pub fn exercise(
     exact: bool,
 ) {
     let plan = folder.join(".tasktap/project");
-    std::fs::create_dir_all(&plan).unwrap();
+    std::fs::create_dir_all(plan.join("flow")).unwrap();
+    std::fs::write(
+        plan.join("flow/marée.md"),
+        "# Flow\n\n## Read tide\nKey: flow/marée/lire\n\nRead the harbour scale.\n",
+    )
+    .unwrap();
     std::fs::write(
         folder.join("README.md"),
         "A tide clock shows the next tide at the harbour.",
@@ -25,7 +30,7 @@ pub fn exercise(
         "# Parts
 
 ## Tide clock
-Key: part/clock
+Key: part/marée
 
 Draw the next tide in `clock.rs` and `ghp_examplefixturebasename.rs`.",
     )
@@ -72,17 +77,17 @@ Draw the next tide in `clock.rs` and `ghp_examplefixturebasename.rs`.",
         (
             "helper.part",
             json!({"project_id":project,"pieces":[piece]}),
-            json!([{"code":piece,"part":"part/clock"}]),
+            json!([{"code":piece,"part":"part/marée"}]),
         ),
         (
             "helper.picture",
-            json!({"project_id":project,"at":"part/clock","picture":{"file":"clock.svg","sentence":"The picture says HIGH TIDE."}}),
-            json!({"at":"part/clock","text":"The picture says LOW TIDE."}),
+            json!({"project_id":project,"at":"part/marée","picture":{"file":"clock.svg","sentence":"The picture says HIGH TIDE."}}),
+            json!({"at":"part/marée","text":"The picture says LOW TIDE."}),
         ),
         (
             "helper.review",
-            json!({"project_id":project,"at":"part/clock","result":result}),
-            json!([{"at":"part/clock","text":"Which harbour sets the clock?"}]),
+            json!({"project_id":project,"at":"part/marée","result":result}),
+            json!([{"at":"part/marée","text":"Which harbour sets the clock?"}]),
         ),
         (
             "helper.result",
@@ -110,7 +115,7 @@ Draw the next tide in `clock.rs` and `ghp_examplefixturebasename.rs`.",
         } else {
             eprintln!("{name} {answer}");
             if *name == "helper.part" {
-                assert_eq!(answer[0]["part"], "part/clock");
+                assert_eq!(answer[0]["part"], "part/marée");
             }
             if *name == "helper.picture" {
                 assert!(

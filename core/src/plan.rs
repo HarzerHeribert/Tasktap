@@ -25,7 +25,7 @@ fn conflict() -> Error {
         "The plan changed. Read the plan and try again.",
     )
 }
-pub(crate) const NO_PROJECT: &str = "This command needs a project folder.";
+pub(crate) const NO_PROJECT: &str = "This command needs a project folder. Run it from a folder with a Tasktap plan or from its Tasktap terminal.";
 pub(crate) const NO_ANSWER: &str = "The project question ended without an answer.";
 
 pub(crate) fn nonblank<'a>(field: &str, s: &'a str) -> Result<&'a str, Error> {
@@ -261,7 +261,7 @@ impl Plan {
             sections.push(format!(
                 "## Proposal {}\n\n{}",
                 p.id.uuid(),
-                serde_json::to_string_pretty(p).unwrap()
+                serde_json::to_string(p).unwrap()
             ));
         }
         format!("{}\n", sections.join("\n\n"))
@@ -817,7 +817,7 @@ impl Plan {
     }
     fn sync_settings(&self, set: &ProjectSettings) -> Result<(), Error> {
         if self.docs.is_empty() {
-            return Ok(());
+            return self.sync_block(false);
         }
         self.sync_block(set.agents_md)?;
         files::managed(
@@ -872,7 +872,9 @@ fn same_picture(a: &PlanPicture, b: &PlanPicture) -> bool {
     Path::new(&a.file).file_name() == Path::new(&b.file).file_name()
 }
 fn missing(name: &str) -> Error {
-    invalid(format!("The plan has no element named {name}."))
+    invalid(format!(
+        "The plan has no element named {name}. Run tasktap project read to find its key."
+    ))
 }
 pub(crate) fn resolve<'a>(
     elements: &'a [PlanElement],

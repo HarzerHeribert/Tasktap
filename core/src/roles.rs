@@ -83,7 +83,7 @@ pub fn exit(result: Result<(), Fail>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(Fail(code, why)) => {
-            let _ = writeln!(io::stderr(), "tasktap: {why}");
+            let _ = writeln!(io::stderr(), "tasktap: {}", why.replace(['\r', '\n'], " "));
             ExitCode::from(code)
         }
     }
@@ -169,7 +169,18 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
                 .take()
                 .map_or_else(|| session("hook", Vec::new()), Ok)
         {
-            let _ = client.call::<call::PicturePosted>(&tasktap_proto::Ref { id });
+            client
+                .call::<call::PicturePosted>(&tasktap_proto::Ref { id })
+                .map_err(ended)?
+                .map_err(|e| {
+                    Fail(
+                        FAILED,
+                        format!(
+                            "{} Run tasktap project read to check the proposal.",
+                            e.message
+                        ),
+                    )
+                })?;
             connected = Some(client);
         }
         if agent.id() == "codex"

@@ -60,7 +60,7 @@ A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap:
 | 1 | Show has no sentence | `The picture needs a sentence. Use --says <sentence>.` |
 | 1 | The picture's bytes changed and its sentence stayed the same | `The picture changed. Change its sentence with --says <sentence>.` |
 | 1 | Picture cannot be read | `Cannot read picture <file>: <reason>` |
-| 1 | No matching element | `The plan has no element named <name>.` |
+| 1 | No matching element | `The plan has no element named <name>. Run tasktap project read to find its key.` |
 | 1 | Several headings match | `Several elements are named <name>. Use one of these keys: <keys>.` (Keys in file order, separated by comma and space.) |
 | 1 | A step's anchors disagree | `The step <step> does not belong to <part>.` |
 | 1 | The anchor is of the wrong kind | `<name> is not a part.` or `<name> is not a step.` |
@@ -75,10 +75,10 @@ A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap:
 | 64 | Unused flag or repeated single-value flag | `<flag> is not known here` |
 | 64 | A proposed step has neither anchor | `A proposed step needs --at <part> or --after <step>.` |
 | 64 | Ask has no anchor flag | `A project question needs --at <element>.` |
-| 69 | Core unavailable or timed out | `no core could be reached at <folder>: <reason>`, `this program cannot find itself: <reason>` or `the core did not answer within 5 s` |
-| 77 | Invalid session credentials | `TASKTAP_TOKEN is not a session token` or `the core refused this terminal's session token` |
-| 78 | Outside a project, including Scratch | `This command needs a project folder.` |
-| 78 | Incomplete session environment | `TASKTAP_SOCKET is not set: this runs in a Tasktap terminal` or `TASKTAP_TOKEN is not set: this runs in a Tasktap terminal` |
+| 69 | Core unavailable or timed out | `Cannot reach Tasktap at <folder>: <reason>. Retry from the task’s current Tasktap terminal.`, `this program cannot find itself: <reason>` or `the core did not answer within 5 s`. A socket permission refusal names the folder and asks for approval to retry. |
+| 77 | Invalid session credentials | `TASKTAP_TOKEN is invalid. Run the command in the Tasktap terminal for this task.` or `The core refused this session. Open the task’s current Tasktap terminal and run the command again.` |
+| 78 | Outside a project, including Scratch | `This command needs a project folder. Run it from a folder with a Tasktap plan or from its Tasktap terminal.` |
+| 78 | Incomplete session environment | `<variable> is missing. Run the command in the Tasktap terminal for this task.` The variable is `TASKTAP_SOCKET` or `TASKTAP_TOKEN`. |
 
 The direct-write answering hook in package 3 gives the agent this wording: `Change the project plan through tasktap project. Run tasktap project --help for its commands.` Only the project's plan folder is covered. An external editor can break an agreement. A question waiting for the person's answer has no five-second deadline.
 

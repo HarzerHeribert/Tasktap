@@ -50,6 +50,27 @@ class WorkflowTest < Minitest::Test
     end
   end
 
+  def test_a_green_run_for_a_previous_commit_is_still_waiting
+    script = File.expand_path('ci.sh', __dir__)
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, 'git'), "#!/bin/sh\necho abc1234\n")
+      File.write(File.join(dir, 'gh'), <<~'SH')
+        #!/bin/sh
+        if [ "$2" = list ]; then
+          printf '{"databaseId":1,"headSha":"%s","status":"completed","conclusion":"success"}\n' "$RUN_SHA"
+        else
+          echo '{"jobs":[]}'
+        fi
+      SH
+      %w[gh git].each { |file| File.chmod(0755, File.join(dir, file)) }
+      env = { 'PATH' => "#{dir}:#{ENV.fetch('PATH')}" }
+      [['def5678', 2], ['abc1234', 0]].each do |sha, expected|
+        output, status = Open3.capture2e(env.merge('RUN_SHA' => sha), 'bash', script, 'review', chdir: dir)
+        assert_equal expected, status.exitstatus, output
+      end
+    end
+  end
+
   def test_a_failed_host_or_smoke_check_blocks_the_site
     pipeline = jobs('verify-and-publish')
     pending = ['deploy']

@@ -228,8 +228,17 @@ function fixture(state, screen) {
       part: null,
       pin: null,
     }));
+  if (screen === 'board' && !empty && !failing) {
+    const list = plan.board.find(i => i.key === 'part/list');
+    if (list) { list.x = 490; list.y = 360; }
+    const link = longest ? 'https://example.org/rehearsal/' + 'performance-order-'.repeat(8) : 'https://example.org/cues';
+    plan.board.push({key:'pin/cue-link', x:0,y:156,part:'part/timer',
+      pin:{says:link,agent:null,body:{kind:'note',words:link}}});
+    if (many) plan.board.push({key:'pin/cue-quote',x:0,y:260,part:'part/timer',
+      pin:{says:'Start at the downbeat.',agent:'claude',body:{kind:'note',words:'Start at the downbeat.'}}});
+  }
   records.reads = {
-    [project.folder + '/timer.svg']: failing
+    [project.folder + '/timer.svg']: failing && screen !== 'board'
       ? { err: { code: 'failed', message: 'The timer drawing could not be read.' } }
       : { kind: 'svg', text: svg },
   };
@@ -254,7 +263,7 @@ function fixture(state, screen) {
         waits:[],package:pkg.element.key,project_id:id,thought_id:result.id};
     }
     if (name === 'plan.read') {
-      if (failing && ['board', 'editor', 'draft'].includes(screen)) throw Error('The project plan could not be read.');
+      if (failing && ['editor', 'draft'].includes(screen)) throw Error('The project plan could not be read.');
       return args.since == null ? plan : new Promise(() => {});
     }
     if (name === 'plan.start') return { readme: null, sources: 0, folders: [] };

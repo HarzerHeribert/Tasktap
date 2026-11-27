@@ -184,7 +184,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     e.stopImmediatePropagation();
     if (!e.repeat) {
-      if (e.key === 'Escape') cancelEnding(ending);
+      if (e.key === 'Escape') cancelEnding(ending, !!target?.closest('[data-ending]'));
       else finishEnding(countdowns.get(ending)!.request);
     }
     return;

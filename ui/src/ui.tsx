@@ -48,9 +48,7 @@ const WORDS: Record<State, string> = {
 };
 export const said = (s: State, bg = false) => `${WORDS[s]}${bg ? ', in background' : ''}`;
 
-/** The state mark. While something works it is Tasktap's mark with its light passing (Brand `live`); otherwise a
- *  seat with no agent in it (Seat), its ring in the same colours holding a pip of the state's colour. Its tooltip and
- *  accessible name say the state in words. */
+/** A terminal without an agent uses its own state sign. Its tooltip names the state. */
 const TONES: Partial<Record<State, RingTone>> = { asks: 'asks', ready: 'lit', failed: 'fail' };
 export function Mark({ s, bg = false, label }: { s: State; bg?: boolean; label?: string }) {
   const words = label ?? said(s, bg);
@@ -81,11 +79,7 @@ export function Seat({ agent, s, bg = false, label, size = 16 }: { agent?: strin
   return <i class={`st of${bg ? ' bgd' : ''}`} data-s={s} style={{ '--seat': size }} {...named}><Glyph agent={agent} size={size} working={s === 'working'} /></i>;
 }
 
-/** Tasktap's mark: a slab of the chrome set (motion/mark.ts) in the app's own metal and light, as pictures drawn once
- *  from the motion engine (scripts/mark-pictures.cjs) at each size it is shown at, so that nothing draws it here: at
- *  rest, and with the light three steps further down its face. At rest it is still. `live` while something works:
- *  the light passes slowly down the face and back, each step fading into the next, which the compositor carries
- *  (parts.css). */
+/** The voice meter blends four light positions drawn by scripts/mark-pictures.cjs. */
 export type MarkSize = 14 | 24 | 28;
 const files = import.meta.glob<string>('./mark/mark-*.png', { eager: true, import: 'default' });
 const Steps = ({ size }: { size: MarkSize }) => <>{[0, 1, 2, 3].map((k) => <img class={`p${k}`} src={files[`./mark/mark-${size}-${k}.png`]} alt="" />)}</>;

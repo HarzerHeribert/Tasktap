@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { cancelEnding, countdowns, finishEnding, focusTerminal, label, layout, projectName, ui } from './model.ts';
+import { cancelEnding, countdowns, finishEnding, label, layout, projectName, ui } from './model.ts';
 import { paneOf } from './layout.ts';
 
 /** A pending close follows its pane through tab moves and splits. A project
@@ -38,7 +38,7 @@ function EndingRow({ id, deadline }: { id: string; deadline: number }) {
   return <div class="ending-row" data-ending={id} role="group" aria-label={what}>
     <span class="ending-what" title={what}>{what}</span>
     <span class="ending-time" role="timer">in {seconds} s</span>
-    <button type="button" class="btn" onClick={() => { cancelEnding(id); focusTerminal(id); }}>Undo</button>
+    <button type="button" class="btn" onClick={() => cancelEnding(id, true)}>Undo</button>
     <button type="button" class="btn danger" onClick={() => finishEnding(request)}>{request.kind === 'stop' ? 'Stop now' : 'Close now'}</button>
   </div>;
 }

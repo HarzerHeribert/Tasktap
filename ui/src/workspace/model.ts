@@ -548,14 +548,21 @@ export interface Countdown {
   request: EndRequest;
   deadline: number;
   timer: number;
+  returnTo: HTMLElement | null;
 }
 export const countdowns = new Map<string, Countdown>();
 const checking = new Set<string>();
 
-export function cancelEnding(key: string) {
-  clearTimeout(countdowns.get(key)?.timer);
+export function cancelEnding(key: string, restoreFocus = false) {
+  const pending = countdowns.get(key);
+  if (!pending) return;
+  clearTimeout(pending.timer);
   countdowns.delete(key);
   redraw();
+  if (restoreFocus) {
+    if (pending.returnTo?.isConnected) focus(pending.returnTo);
+    else if (pending.request.kind !== 'close-workspace') focusTerminal(key);
+  }
 }
 
 export function finishEnding(request: EndRequest) {
@@ -576,7 +583,8 @@ function beforeEnding(key: string, request: EndRequest) {
   if (choice === 'ask') return open(request);
   const deadline = Date.now() + 10_000;
   const timer = window.setTimeout(() => finishEnding(request), 10_000);
-  countdowns.set(key, { request, deadline, timer });
+  const returnTo = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  countdowns.set(key, { request, deadline, timer, returnTo });
   redraw();
 }
 

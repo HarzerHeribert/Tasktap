@@ -23,7 +23,7 @@ function RunProgress({started,label,typical,stop}:{started:number;label:string;t
   },[started]);
   return <div class="challenge-run" role="status">{label}
     {elapsed >= 10 ? <><progress aria-label={label} max={typical} value={typical && elapsed<typical ? elapsed : undefined}/><time>{typical && elapsed<typical ? 'About '+(typical-elapsed)+' s left' : elapsed+' s elapsed'}</time></> : <Loading local label={label}/>}
-    <button class="btn" onClick={stop}>Stop</button>
+    <button class="btn danger" onClick={stop}>Stop</button>
   </div>;
 }
 

@@ -21,12 +21,15 @@ export async function popup(e: Event, items: Item[], under?: Element) {
   e.stopPropagation();
   shown.items = items;
   if (shown.dry) return;
+  document.documentElement.classList.add('system-menu-open');
   try {
     const menu = await Menu.new({ items: await Promise.all(items.map(build)) });
     const r = under?.getBoundingClientRect();
     await menu.popup(r && new LogicalPosition(r.left, r.bottom + 2));
   } catch {
     // No host to draw it (the pages rendered without one): nothing to show.
+  } finally {
+    document.documentElement.classList.remove('system-menu-open');
   }
 }
 

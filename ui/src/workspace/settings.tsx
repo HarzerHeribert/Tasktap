@@ -236,8 +236,7 @@ function VoicePane() {
   );
 }
 
-/** The chrome and its light, with the form itself to look at, and how much of it moves. The owner froze these
- *  controls: their look, their words and what they do are as they were; only their place is new. */
+/** The microphone trial shows the selected form responding to the live level. */
 function AppearancePane() {
   const look = lookOf(records.prefs);
   // Leaving the section, or the sheet, ends the trial there and then (not after the next frame, which a window not

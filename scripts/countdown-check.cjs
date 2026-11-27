@@ -16,13 +16,14 @@ async function check() {
   fs.mkdirSync(project);
   for (const name of ['rehearsal', 'cues'])
     fs.writeFileSync(path.join(project, name + '.log'), name + ' is ready\n');
-  const core = await planService(tmp, undefined, { ...process.env, SHELL:'/bin/sh' });
+  const core = await planService(tmp, undefined, { ...process.env, SHELL:'/bin/zsh', ZDOTDIR:path.join(tmp,'home') });
   const site = await serve(path.join(root, 'ui/dist'));
   const browser = await require('./check-browser.cjs').launch();
   const size = {width:1100, height:660};
   const context = await browser.newContext({viewport:size, ...(film ? {recordVideo:{dir:tmp,size}} : {})});
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
+  if (process.argv.includes('--webkit')) await page.emulateMedia({reducedMotion:'reduce'});
   const tab = id => page.locator('.tab[data-id="' + id + '"]');
   const ending = id => page.locator('[data-ending="' + id + '"]');
   const state = id => core.rpc('terminal.runs', {id});
@@ -35,6 +36,7 @@ async function check() {
     if (film) {
       fs.mkdirSync(shots, {recursive:true});
       await page.screenshot({path:path.join(shots, name + '.png')});
+      await page.waitForTimeout(950);
     }
   };
   const menu = async (key, item) => {
@@ -56,6 +58,7 @@ async function check() {
     await page.keyboard.press('Meta+w');
     await tab(idle).waitFor({state:'detached'});
     assert.equal(await page.locator('.ending-row,.sheet').count(), 0);
+    assert.equal((await state(idle)).state, 'ended');
     const a = await launch('Rehearsal log');
     await run(a, 'tail -f rehearsal.log');
     const b = await launch('Cue log', 'x');
@@ -70,6 +73,9 @@ async function check() {
     assert.equal(await page.locator('.pane:has(.ending-row)').count(), 2);
     for (const pane of await page.locator('.pane:has(.ending-row)').all()) {
       assert((await pane.locator('.surface').boundingBox()).height > 400, 'Scrollback stays visible during the countdown');
+    }
+    if (process.argv.includes('--webkit')) {
+      assert.equal(await ending(a).evaluate(row => row.getAnimations({subtree:true}).length), 0);
     }
     await shot('both');
     await ending(a).getByRole('button',{name:'Undo'}).click();
@@ -123,20 +129,27 @@ async function check() {
     };
     const c = await launch('Cue log');
     await run(c,'tail -f cues.log');
-    await choice('Ask');
     await tab(c).click();
+    await page.keyboard.press('Meta+Backspace');
+    await ending(c).getByRole('button',{name:'Stop now'}).click();
+    await page.waitForFunction(id => __ws.records.terminals.get(id).state !== 'running', c);
+    assert.equal(await tab(c).count(),1);
+    const confirm = await launch('Cue log');
+    await run(confirm,'tail -f cues.log');
+    await choice('Ask');
+    await tab(confirm).click();
     await page.keyboard.press('Meta+w');
     const dialog = page.getByRole('dialog');
     await dialog.getByText('Stop and close').waitFor();
     assert(!(await dialog.innerText()).includes('background'));
     await dialog.getByText('Cancel').click();
-    assert.equal((await state(c)).state,'running');
+    assert.equal((await state(confirm)).state,'running');
     await choice('Count down 10 s');
-    await tab(c).click();
+    await tab(confirm).click();
     await page.keyboard.press('Meta+w');
-    await ending(c).waitFor();
+    await ending(confirm).waitFor();
     await page.keyboard.press('Meta+w');
-    await tab(c).waitFor({state:'detached'});
+    await tab(confirm).waitFor({state:'detached'});
     const sidebar = await launch('Rehearsal log');
     await run(sidebar,'tail -f rehearsal.log');
     await menu(tab(sidebar),'Move to sidebar');
@@ -146,6 +159,15 @@ async function check() {
     await menu(projectRow,'Close Project…');
     await projectRow.waitFor({state:'detached'});
     for (const id of [sidebar,pane]) assert.equal((await state(id)).state,'ended');
+    assert.equal(await page.locator('[role=dialog],.ending-row').count(), 0);
+    await choice('Count down 10 s');
+    await page.getByRole('button', {name:'Open a folder…',exact:true}).click();
+    await projectRow.waitFor();
+    const quiet = await launch('Idle shell');
+    await page.waitForFunction(async id => (await __ws.call('terminal.runs', {id})).state === 'idle', quiet);
+    await menu(projectRow, 'Close Project…');
+    await projectRow.waitFor({state:'detached',timeout:3000});
+    assert.equal((await state(quiet)).state, 'ended');
     assert.equal(await page.locator('[role=dialog],.ending-row').count(), 0);
     console.log('Idle close, two live deadlines, Undo, focused Esc, second press, expiry, retained history, sidebar shutdown and all three saved choices passed.');
   } finally {

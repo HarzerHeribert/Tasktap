@@ -9,7 +9,7 @@
 [data-sign=arrived]{display:inline-flex;flex:none;vertical-align:middle;color:var(--arrived)}
 [data-sign=arrived] svg{overflow:visible;filter:drop-shadow(0 0 3px var(--arrived))}
 [data-sign=arrived]::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--tool-look) 24%,transparent) 30%,color-mix(in srgb,var(--tool-package) 26%,transparent) 65%,transparent);opacity:0;pointer-events:none}
-[data-sign=needs-you]{display:inline-block;width:7px;height:7px;flex:none;border-radius:var(--r-round);background:var(--asks)}
+[data-sign=needs-you]{display:inline-block;width:7px;height:7px;flex:none;fill:var(--asks)}
 [data-sign=failed]:not([data-marked])::before{content:"";display:inline-block;vertical-align:middle;width:7px;height:7px;margin-inline-end:var(--sp2);border-radius:var(--r-round);background:var(--fail)}
 [data-sign=refused]{color:var(--fg2)}
 [data-sign=done]{display:inline-flex;align-items:center;gap:var(--sp1)}

@@ -38,10 +38,7 @@ i{font-style:normal}
 .i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:var(--i-w);stroke-linecap:var(--i-cap);stroke-linejoin:var(--i-join)}
 .ib{display:inline-grid;place-items:center;flex:none;width:28px;height:var(--ctl-h);border-radius:var(--r1);color:var(--fg3)}
 
-/* the state mark (ui.tsx Mark) in 14 × 14: while something works, Tasktap's mark with its light passing (.brand-m);
-   otherwise a seat with no agent in it, the ring in the state's colours (.ring-o, below) holding a pip of the state's
-   colour. The words are its tooltip and accessible name. --ring-px is the box it is shown in, so that its circle is
-   drawn at the icons' weight. */
+/* A terminal state fits the 14 px seat. Its tooltip and accessible name carry the words. */
 /* One weight: an icon's strokes are --i-w on the screen at whatever size its box is shown. */
 .i>*{vector-effect:non-scaling-stroke}
 .st{display:inline-flex;align-items:center;justify-content:center;flex:none;width:14px;height:14px;color:var(--fg3);--ring-px:14}
@@ -57,16 +54,11 @@ i{font-style:normal}
 .st.of{width:calc(var(--seat,16) * 1px);height:calc(var(--seat,16) * 1px);gap:0}
 .st[data-s=later]::before{content:"";width:5px;height:5px;border-radius:var(--r-round);box-shadow:inset 0 0 0 1px var(--fg2)}
 
-/* Tasktap's mark (ui.tsx Brand): a slab of the chrome set, four pictures drawn once from the motion engine (at rest,
-   and the light three steps further down its face), --m square. Still at rest. It is a picture, not an icon: no
-   stroke of it is held to the icons' weight. */
+/* The voice meter blends four light positions according to microphone level. */
 .brand-m{position:relative;isolation:isolate;display:inline-grid;place-items:center;flex:none;width:var(--m,14px);height:var(--m,14px)}
 .brand-m>img{grid-area:1/1;width:var(--m,14px);height:var(--m,14px)}
 .brand-m>img:not(.p0){opacity:0}
-/* At work the light passes down the face and back: each step fades in over the one before it, the whole way down in
-   2.4 s and back up in as long. Only opacity moves. */
-/* Below Full on the effects control (motion.tsx effectsOf) the marks of work hold a pose, in the window and the notch
-   alike: the mark at rest, and an agent's ring without its turning arc's motion. */
+/* Still and Off hold the current pose. */
 :root:is([data-effects=still],[data-effects=off]) :is(.brand-m>img,.ring-o .turn,.amark){animation:none}
 
 /* ——— Materials (tokens.css; NOTES §5). Every control is one of these ———
@@ -93,6 +85,7 @@ kbd .i{width:12px;height:12px}
 .ans,.act{display:inline-flex;align-items:center;gap:var(--sp2);height:var(--row-h);padding:0 var(--sp2) 0 var(--sp2);border-radius:var(--r1);font:var(--f-text);color:var(--fg);white-space:nowrap;flex:none}
 .ans.primary span,.act.primary span{font:var(--f-title)}
 .act.danger span{color:var(--fail)}
+.btn.danger{color:var(--fail)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp2);height:var(--ctl-h);padding:0 var(--sp3);border-radius:var(--r1);font:var(--f-small);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2);white-space:nowrap;flex:none}
 /* A label and its key (ui.tsx Key): the hint after the label, at one distance, in the key's own role. Where a row has
    no room for both, the hint goes: it wraps under the label and is cut off there, and stays in the tooltip and the

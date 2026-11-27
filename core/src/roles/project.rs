@@ -569,14 +569,17 @@ fn execute(command: Command) -> Result<(), Fail> {
                 let key = plan.board_place(&at).map_err(failure)?.key.clone();
                 let pins = plan.pins_text(&at).map_err(failure)?;
                 print!("{}", plan::stages::words(&facts, Some(&key)));
-                println!("{pins}\n{}", plan.challenge_words(Some(&key)));
+                println!("{pins}");
+                let points = plan.challenge_words(Some(&key));
+                if !points.is_empty() {
+                    println!("{points}");
+                }
             } else {
-                print!(
-                    "{}\n{}\n{}",
-                    plan.markdown(),
-                    plan::stages::words(&facts, None),
-                    plan.challenge_words(None)
-                );
+                print!("{}\n{}", plan.markdown(), plan::stages::words(&facts, None));
+                let points = plan.challenge_words(None);
+                if !points.is_empty() {
+                    println!("{points}");
+                }
                 for line in plan.board_notes() {
                     println!("{line}");
                 }

@@ -135,6 +135,8 @@ fn return_worker(
             .is_some()
     });
     let t = scene.w.model.thought(id).clone();
+    assert!(t.text.contains("Changed from the plan"));
+    assert!(!t.text.contains("\nReuse: \n"));
     let copy = PathBuf::from(t.workdir.unwrap().path);
     let s = scene.w.model.session(t.session_id.unwrap());
     assert_eq!(s.name.as_deref(), Some(name));
@@ -398,7 +400,10 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
         assert_eq!(refused.code, Code::Denied);
     }
     let request = format!("package-build-{}", send.attempt.uuid());
-    agent.ask(&request, "Build package/face with fixture?");
+    agent.ask(
+        &request,
+        "Build package/face with the builder chosen in Settings?",
+    );
     let id = s.shown();
     s.w.ok::<call::QuestionAnswer>(&AnswerQuestion {
         id,

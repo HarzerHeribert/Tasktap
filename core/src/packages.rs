@@ -333,8 +333,13 @@ pub(crate) fn dispatch(cx: &mut Cx, a: DispatchPackage) -> Result<ThoughtId, Err
             let q = effects::read(cx.core, |tx| {
                 tx.question_by_request(&crate::state::ask_key(session.id, &request))
             })?;
+            // A question asked by an older CLI named an agent. Honour it only
+            // when it names the builder that will actually run.
+            let role = effects::read(cx.core, crate::plan::challenge::roles)?.build;
+            let legacy_prompt = (a.agent == crate::plan::challenge::identity(&role))
+                .then(|| format!("Build {} with {}?", a.package, a.agent));
             if !q.is_some_and(|q| {
-                q.prompt == send_prompt(&a)
+                (q.prompt == send_prompt(&a) || legacy_prompt.as_ref() == Some(&q.prompt))
                     && q.kind == QuestionKind::Confirm
                     && q.answer
                         .is_some_and(|a| a.device_id.is_some() && a.response == Response::Affirm)
@@ -364,7 +369,7 @@ pub(crate) fn send_request(a: &DispatchPackage) -> String {
     format!("package-build-{}", a.attempt.uuid())
 }
 pub(crate) fn send_prompt(a: &DispatchPackage) -> String {
-    format!("Build {} with {}?", a.package, a.agent)
+    format!("Build {} with the builder chosen in Settings?", a.package)
 }
 
 pub(crate) fn post(cx: &mut Cx, m: PostMessage) -> Result<(), Error> {

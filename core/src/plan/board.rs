@@ -363,6 +363,12 @@ impl Plan {
                 lines.push(Self::pin_text(item)?);
             }
         }
+        for block in self
+            .part_blocks(&place.key)
+            .filter(|b| b.element.key != place.key)
+        {
+            lines.push(block.raw.trim_end().to_owned());
+        }
         for pic in &self.element(&place.key)?.pictures {
             lines.push(format!("{} ({})", pic.sentence, pic.file));
         }

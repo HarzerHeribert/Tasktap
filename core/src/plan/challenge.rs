@@ -157,39 +157,47 @@ fn parent(body: &ElementBody) -> Option<&str> {
     }
 }
 impl Plan {
+    /// The part and entries attached to it, in the order they appear in the plan.
+    pub(super) fn part_blocks<'a>(&'a self, part: &'a str) -> impl Iterator<Item = &'a Block> {
+        let parents: BTreeMap<_, _> = self
+            .blocks()
+            .filter_map(|b| Some((b.element.key.as_str(), parent(&b.element.body)?)))
+            .collect();
+        self.blocks().filter(move |b| {
+            let mut at = b.element.key.as_str();
+            let mut seen = HashSet::new();
+            while seen.insert(at) {
+                if at == part {
+                    return true;
+                }
+                let Some(next) = parents.get(at) else { break };
+                at = next;
+            }
+            false
+        })
+    }
     // Include the diagram and links that explain a part. A layout-only move
     // changes no review material. A removed entry gets a line in the delta.
     fn material(&self, part: &str) -> Result<BTreeMap<String, (String, String)>, Error> {
         if self.element(part)?.body != ElementBody::Part {
             return Err(invalid("Choose a part to challenge."));
         }
-        let elements: BTreeMap<_, _> = self.blocks().map(|b| (b.element.key.as_str(), b)).collect();
         let mut rows = BTreeMap::new();
-        for (&key, block) in &elements {
-            let mut at = key;
-            let mut seen = HashSet::new();
-            while seen.insert(at) {
-                if at == part {
-                    let mut hash = self.hashes[key].clone();
-                    if let ElementBody::Look {
-                        tokens: Some(file), ..
-                    } = &block.element.body
-                    {
-                        hash.push_str(
-                            self.assets
-                                .get(file)
-                                .and_then(Option::as_deref)
-                                .unwrap_or("missing"),
-                        );
-                    }
-                    rows.insert(key.to_string(), (hash, block.raw.clone()));
-                    break;
-                }
-                let Some(next) = elements.get(at).and_then(|b| parent(&b.element.body)) else {
-                    break;
-                };
-                at = next;
+        for block in self.part_blocks(part) {
+            let key = &block.element.key;
+            let mut hash = self.hashes[key].clone();
+            if let ElementBody::Look {
+                tokens: Some(file), ..
+            } = &block.element.body
+            {
+                hash.push_str(
+                    self.assets
+                        .get(file)
+                        .and_then(Option::as_deref)
+                        .unwrap_or("missing"),
+                );
             }
+            rows.insert(key.clone(), (hash, block.raw.clone()));
         }
         for item in self.board.items.values() {
             if item.part.as_deref() == Some(part)

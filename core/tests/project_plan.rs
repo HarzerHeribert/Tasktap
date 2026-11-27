@@ -953,6 +953,24 @@ fn token_file_save_wakes_the_look_strip() {
 }
 
 #[test]
+fn a_scoped_read_gives_the_drawer_its_steps_and_nested_decisions_once() {
+    let b = Bench::new();
+    let path = b.root.join(".tasktap/project/decided.md");
+    let existing = fs::read_to_string(&path).unwrap_or_default();
+    fs::write(path, format!("{existing}\n## One reply\nKey: decision/one-reply\nAt: flow/project-surface/agree\n\nKeep the person's reply.\n")).unwrap();
+    let words = stdout(cli(&b.root, &["read", "--at", "Project surface"]));
+    for line in [
+        "flow/project-surface/agree",
+        "The person takes the picture",
+        "Keep the person's reply.",
+    ] {
+        assert!(words.contains(line), "missing {line}: {words}");
+    }
+    assert_eq!(words.matches("Keep the person's reply.").count(), 1);
+    assert!(!words.contains("## Speech"));
+}
+
+#[test]
 fn board_edits_share_the_plan_revision_and_pins_are_readable_without_a_proposal() {
     let mut b = Bench::new();
     let before = b.read();

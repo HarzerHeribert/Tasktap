@@ -27,7 +27,7 @@ tasktap project map <path> [--symbol <name>] --at <element>
 tasktap project propose change <element> --says <sentence>
 ```
 
-Use `read --at` to see the part’s pinned words, drawing files and pictures, followed by its connections. Connections to an attached pin belong to the part’s read as well. For example, `tasktap project join "Tea picker" "Tea list" --as refers-to --says reads` adds “Tea picker refers to Tea list: reads” to both parts. Use a part’s name or key, or the pin key printed by `read --at`. Use a word or two for the label, such as “reads” or “starts”. Selecting the connection shows its author. A successful `pin` prints a pin key. Pass that key to `point` to bring the pin into view beside the terminal.
+Use `read --at` to see the part’s steps, states, attached decisions, packages, pinned words, drawing files and pictures, followed by its connections. Connections to an attached pin belong to the part’s read as well. For example, `tasktap project join "Tea picker" "Tea list" --as refers-to --says reads` adds “Tea picker refers to Tea list: reads” to both parts. Use a part’s name or key, or the pin key printed by `read --at`. Use a word or two for the label, such as “reads” or “starts”. Selecting the connection shows its author. A successful `pin` prints a pin key. Pass that key to `point` to bring the pin into view beside the terminal.
 
 The project vision has four lines. Purpose stays in `purpose.md`. For whom, Done when and Left out are entries in `vision.md`. Use `tasktap project propose vision for-whom --says "Harbour crews."` to draft a line. The person can reword the draft before taking it. A full `tasktap project read` prints all the saved lines and their agreement count. A “leads to” connection orders the parts’ packages in Build. The board order adds no dispatch requirement.
 
@@ -127,7 +127,7 @@ The nearest mapped folder supplies the default owner. A file can have its own ow
 
 `tasktap project note --at <element> <sentence>` proposes a decision pinned to the element. Take or Leave it on the Project page.
 
-A session can run `tasktap package build <package-key> <agent>`. Sending off work in Behaviour determines whether the core declines, asks the person or starts the worker. A final message can use the headings Built, Learned, Changed from the plan and Waits. A worker can also run `tasktap package report --help` for a JSON example and pipe its build report to `tasktap package report`. The JSON fields are `built`, `learned`, `turned`, `waits`, `plan_changes` and `matches_picture`. Each turn has text and an optional undo edit. Package results also accept those four headings in the final answer.
+A session can run `tasktap package build <package-key>`. The Build role in Settings under Agents chooses the worker. Sending off work in Behaviour determines whether the core declines, asks the person or starts the worker. A final message can use the headings Built, Learned, Changed from the plan and Waits. A worker can also run `tasktap package report --help` for a JSON example and pipe its build report to `tasktap package report`. The JSON fields are `built`, `learned`, `turned`, `waits`, `plan_changes` and `matches_picture`. Each turn has text and an optional undo edit. Package results also accept those four headings in the final answer.
 
 Use `tasktap message handoff <package-key> <text>`, `heads-up` or `claim` to post on a package. Use `tasktap message read <package-key>` to read its messages. Bring disagreements to the person under Waits.
 

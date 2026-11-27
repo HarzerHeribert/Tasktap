@@ -15,7 +15,7 @@ use tasktap_proto::{
 pub const DIRECT_WRITE: &str =
     "Change the project plan through tasktap project. Run tasktap project --help for its commands.";
 const LEVELS: &str = "Just do it for invisible changes. Do it and note it for small turns (tasktap project note --at <element> <sentence>). Show first for parts, interactions, visible changes, decisions, money, user data, secrets, public interfaces or invented rules.";
-const COMMAND: &str = "Read with tasktap project read. Change plans only through tasktap project; text is required. Propose a missing purpose only if the project has none. Propose a part for code you touch only if no existing part covers it. For visible changes, create ./mock.html in the project, tasktap project show ./mock.html --at <element> --says <sentence>, then tasktap project wait <placed-file> --at <element>; keep the placed copy and build after Agreed. Use tasktap project point <place> --says <sentence> to direct attention to your result before finishing, or to pad when a sketch answers faster than words. For dependencies, read the parts and draw with tasktap project join. The endpoints and kind already form the sentence. Give --says just the verb: reads, starts, shows, inherits. See tasktap project --help. Send ready work with tasktap package build <package-key> <agent>.";
+const COMMAND: &str = "Read the part with tasktap project read --at <part>, or read the whole plan with tasktap project read. Change it through tasktap project propose with text. Propose a purpose or part only when missing. For visible changes, show the appropriate picture with tasktap project show <file> --at <element> --says <sentence>, then tasktap project wait <placed-file> --at <element>. Keep the placed copy and build after Agreed. Put a note or file on the board with tasktap project pin <file-or-words> --at <place> --says <sentence>. Direct attention with tasktap project point <place> --says <sentence>. Connect parts with tasktap project join <from> <to> --as <kind> --says <verb>. See tasktap project --help for keys and kinds. Send ready work with tasktap package build <package-key>.";
 
 #[derive(Default)]
 pub struct Runs {
@@ -68,14 +68,26 @@ fn project_text(root: &Path, task: &str) -> Result<String, Error> {
     for e in brief_elements(root)? {
         match e.body {
             ElementBody::Purpose => purpose = e.text,
-            ElementBody::Vision => vision.push(format!("{}: {}", e.name, e.text)),
+            ElementBody::Vision => vision.push(if e.name == e.text {
+                e.text.clone()
+            } else {
+                format!("{}: {}", e.name, e.text)
+            }),
             ElementBody::Part => {
                 if task.contains(&format!(" {} ", words(&e.name))) {
-                    scoped.push(format!("{}: {}", e.name, e.text));
+                    scoped.push(if e.name == e.text {
+                        e.text.clone()
+                    } else {
+                        format!("{}: {}", e.name, e.text)
+                    });
                 }
                 parts.push(e.name);
             }
-            ElementBody::Decision { .. } => decisions.push(format!("{}: {}", e.name, e.text)),
+            ElementBody::Decision { .. } => decisions.push(if e.name == e.text {
+                e.text.clone()
+            } else {
+                format!("{}: {}", e.name, e.text)
+            }),
             _ => (),
         }
     }

@@ -289,7 +289,11 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
         "The project lasts",
         "The notch brings questions",
         "Show first",
-        "tasktap project read",
+        "tasktap project read --at",
+        "tasktap project pin",
+        "tasktap project join",
+        "tasktap project point",
+        "tasktap project propose",
         "Record frame time.",
     ] {
         assert!(

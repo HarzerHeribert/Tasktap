@@ -99,7 +99,7 @@ export function ToolTray({
         ms: duration('--t-row'),
       }),
     );
-    svg.querySelectorAll('.dr').forEach((el, i) => scene.draw(el, duration('--t-row') + i * 160, 620, curve().glide));
+    svg.querySelectorAll('.dr').forEach((el, i) => scene.draw(el, duration('--t-row') + i * duration('--t-step'), duration('--t-card'), curve().glide));
     return () => scene.stop();
   }, [tip?.play]);
   useLayoutEffect(() => {

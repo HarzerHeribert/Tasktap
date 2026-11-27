@@ -871,7 +871,14 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
       )}
     </div>
     <div class="board-command-row">
-      <div class="board-actions" aria-label="Selection actions">
+      <div class="board-actions" aria-label="Selection actions" onFocusIn={e => {
+        const row = e.currentTarget;
+        const key = (e.target as HTMLElement).closest('button');
+        if (!key) return;
+        const bounds = row.getBoundingClientRect(), rect = key.getBoundingClientRect();
+        if (rect.right > bounds.right || rect.left < bounds.left)
+          key.scrollIntoView({block:'nearest', inline:'nearest', behavior:'instant'});
+      }}>
         {selected.length > 1 && selectedPins.length > 0 && !edit && ink === null && (
           <button class="btn" onClick={erase}>{deleteLabel}</button>
         )}

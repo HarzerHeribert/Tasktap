@@ -26,6 +26,7 @@ const said = (t: Thought) => {
 };
 /** The changes are in their branch and only tidying is left: the core says so first. */
 const landed = (t: Thought) => !!said(t)?.why.startsWith('The changes are in ');
+const cleanupFailed = (t: Thought) => landed(t) && said(t)!.why.includes('. The copy stays, since ');
 
 /** The terminal a thought's session still runs in, if it runs. */
 export function running(t: Thought) {
@@ -75,14 +76,15 @@ export async function settle(t: Thought, keep: boolean) {
 
 /** The main action on changes that wait: Keep; Tidy up, once the changes are in and only that is left; Remove the
  *  copy, where nothing in it is there to keep. */
-export const next = (t: Changed) => (leftover(t) ? { label: 'Remove the copy', keep: false } : { label: landed(t) ? 'Tidy up' : 'Keep', keep: true });
+export const next = (t: Changed) => (leftover(t) ? { label: 'Remove the copy', keep: false } : { label: cleanupFailed(t) ? 'Remove working copy' : 'Keep', keep: true });
 
 /** The words for what Discard deletes. */
 export function lost(t: Changed) {
   const w = t.workdir;
   if (leftover(t)) return `The copy of the project that was left over is removed, with whatever is still in it and its branch ${w.branch}. Nothing in it differs from where it started. This cannot be undone.`;
   if (landed(t)) return `The changes stay in ${w.destination}. What is left of the copy is removed, with the branch ${w.branch}.`;
-  return `${w.files} ${w.files === 1 ? 'file' : 'files'} with ${w.insertions} lines added and ${w.deletions} removed are deleted, with the branch ${w.branch}. This cannot be undone.`;
+  const count = (n: number, unit: string) => n + ' ' + unit + (n === 1 ? '' : 's');
+  return `Discard removes the working copy and branch ${w.branch}. ${count(w.files, 'changed file')}, ${count(w.insertions, 'added line')}, ${count(w.deletions, 'removed line')}.`;
 }
 
 /** One line for a result's changes: what is under way, the diffstat while they wait, or where they ended. */
@@ -129,7 +131,11 @@ export function Told({ t }: { t: Changed }) {
   if (settling.get(t.id) && !s) return null;
   if (!s) return leftover(t) ? <p class="told">A copy of the project is left over: it could not be removed by itself. Nothing in it differs from where it started.</p> : null;
   const why = s.why.replace(/^./, (c) => c.toUpperCase()).replace(/([^.])$/, '$1.');
-  if (landed(t)) return <p class="told" role="status"><b>Kept, with one thing left.</b> <Words text={why} /></p>;
+  if (cleanupFailed(t)) {
+    const reason = why.split('. The copy stays, since ')[1]!.split(': Keep again tidies up')[0]!;
+    return <Failed class="told"><b>Changes were kept in {w.destination ?? 'the project'}, but the working copy could not be removed.</b> <Words text={reason}/></Failed>;
+  }
+  if (landed(t)) return <p class="told" role="status"><Words text={why}/></p>;
   if (s.why.includes('when git merged there')) return <Failed class="told warn"><b>The changes went into another branch.</b> <Words text={why} /></Failed>;
   return <Failed class="told"><b>{s.keep ? `Not kept: ${w.destination ?? 'the project'} is as it was.` : 'Not discarded.'}</b> <Words text={why} /></Failed>;
 }
@@ -165,9 +171,11 @@ const concat = (cs: Uint8Array[]) => {
 /** `git diff` text into files and numbered lines, up to MAX_LINES drawn. */
 export function parse(text: string): { parsed: FileDiff[]; shown: number; total: number } {
   const parsed: FileDiff[] = [];
-  let f: FileDiff | null = null, a = 0, b = 0, shown = 0, total = 0;
+  let f: FileDiff | null = null, a = 0, b = 0, drawn = 0, shown = 0, total = 0;
+  let inHunk = false;
   for (const raw of text.split('\n')) {
     if (raw.startsWith('diff --git ')) {
+      inHunk = false;
       const m = / b\/(.*)$/.exec(raw);
       parsed.push((f = { path: m?.[1] ?? raw.slice(11), change: 'modified', lines: [], binary: false }));
       continue;
@@ -177,16 +185,16 @@ export function parse(text: string): { parsed: FileDiff[]; shown: number; total:
     else if (raw.startsWith('deleted file')) f.change = 'deleted';
     else if (raw.startsWith('Binary files')) f.binary = true;
     else if (raw.startsWith('@@')) {
+      inHunk = true;
       const m = /@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(raw);
       [a, b] = [Number(m?.[1] ?? 0), Number(m?.[2] ?? 0)];
-      total++;
-      if (shown < MAX_LINES) (f.lines.push({ k: '@', t: raw.replace(/^@@[^@]*@@ ?/, '') }), shown++);
-    } else if (/^[ +-]/.test(raw) && !raw.startsWith('+++') && !raw.startsWith('---')) {
+      if (drawn++ < MAX_LINES) f.lines.push({ k: '@', t: raw.replace(/^@@[^@]*@@ ?/, '') });
+    } else if (inHunk && /^[ +-]/.test(raw)) {
       const k = raw[0] as ' ' | '+' | '-';
-      total++;
-      if (shown < MAX_LINES) {
+      if (k !== ' ') total++;
+      if (drawn++ < MAX_LINES) {
         f.lines.push({ k, t: raw.slice(1), a: k === '+' ? undefined : a, b: k === '-' ? undefined : b });
-        shown++;
+        if (k !== ' ') shown++;
       }
       if (k !== '+') a++;
       if (k !== '-') b++;

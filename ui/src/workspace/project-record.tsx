@@ -31,6 +31,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
   const [reading, busy] = useState(false);
   const [attempt, retry] = useState(0);
   const generation = useRef(0);
+  const [usedFilter, setUsedFilter] = useState(false);
   async function read(before?: string) {
     const current = ++generation.current;
     busy(true);
@@ -62,9 +63,9 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
   return <section class="project-record" aria-label="Project record">
     <header class="part-heading path-heading">
       <h1><button type="button" title={name} onClick={back}>{name}</button><span aria-hidden="true">›</span>Record</h1>
-      {!historical && (decisions || !!page?.lines.length) && <nav class="plan-view-switch" aria-label="Record filter">
+      {!historical && (usedFilter || !!page?.lines.length) && <nav class="plan-view-switch" aria-label="Record filter">
         {['All', 'Decisions'].map((label, i) => <button key={label} type="button" aria-pressed={decisions === !!i}
-          onClick={() => { if (decisions !== !!i) { setPage(undefined); filter(!!i); } }}>{label}</button>)}
+          onClick={() => { if (decisions !== !!i) { setUsedFilter(true); setPage(undefined); filter(!!i); } }}>{label}</button>)}
       </nav>}
       <button class="path-up" onClick={back}><kbd>esc</kbd>Board</button>
     </header>
@@ -84,8 +85,9 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
           const words = who + ' ' + actionText(line) + ' at ' + clock.format(line.when) + (detail ? '. ' + detail : '');
           return <button type="button" class="record-row" key={line.id} onClick={() => visit(line)} title={words} aria-label={words}>
             <span class="record-who">{!actors[line.who] && <Glyph agent={line.who} size={14}/>}<span>{who}</span></span>
-            <span class="record-action">{actionText(line)}</span><span class="record-tool"><RecordTool name={line.tool}/>{detail}</span>
-            <time dateTime={new Date(line.when).toISOString()}>{clock.format(line.when)}</time>
+            <span class="record-action">{actionText(line)}</span>
+            <time dateTime={new Date(line.when).toISOString()}>at {clock.format(line.when)}{detail && '.'}</time>
+            {detail && <span class="record-tool"><RecordTool name={line.tool}/>{detail}</span>}
           </button>;
         })}
       </section>)}

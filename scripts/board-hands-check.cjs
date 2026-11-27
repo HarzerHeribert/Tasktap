@@ -542,7 +542,7 @@ async function main() {
   const native = process.argv.includes('--native');
   const name = native ? 'mac' : process.argv.includes('--webkit') ? 'webkit' : 'chromium';
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hands-' + name + '-'));
-  const exe = path.join(root, 'core/target/debug/tasktap');
+  const exe = process.env.TASKTAP_TEST_CORE || path.resolve(process.env.CARGO_TARGET_DIR || path.join(root, 'core/target'), 'debug/tasktap');
   const dest = path.join(root, 'output/rebuild/motion');
   let core,
     app,

@@ -81,7 +81,7 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
           <textarea rows={1} ref={field} aria-label={label} value={edit.text} disabled={busy}
             onInput={e => setEdit({...edit, text:e.currentTarget.value})}/>
           {edit.rev !== page.rev ? <Refused>{label} changed while you were editing. <button type="button" class="btn" onClick={() => {
-            setEdit({...edit, compared:true, rev:page.rev, element:element ?? edit.element});
+            setEdit({...edit, compared:true, rev:page.rev, element:element ?? edit.element, proposal:proposed?.id});
             field.current?.focus();
           }}>Compare edits</button></Refused> : edit.compared && <div class="edit-comparison"><h3>Current {label.toLowerCase()}</h3><p>{text || '—'}</p></div>}
           {error && <Refused>{error}</Refused>}
@@ -92,7 +92,7 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
           </div>
         </div> : interactive && (!proposals.length || element) ? <button type="button" class="vision-value"
           aria-label={'Edit ' + label} title={text || label}
-          onPointerDown={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}
+          onPointerDown={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
           onClick={e => { e.stopPropagation(); say(''); setEdit({
             element: element ?? {key, name:label, text:'', body:{kind:key === 'purpose' ? 'purpose' : 'vision'}, pictures:[]},
             proposal:proposed?.id, text, rev:page.rev,

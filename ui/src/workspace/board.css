@@ -182,9 +182,12 @@
   gap: var(--sp1);
   min-width: 0;
   overflow-x: auto;
+  padding: var(--sp1);
+  margin: calc(0px - var(--sp1));
   white-space: nowrap;
 }
 .board-actions > * { flex: none; }
+.board-actions button { min-height: var(--ctl-h); scroll-margin-inline: var(--sp1); }
 .board-actions .plan-actions { margin: 0; flex-wrap: nowrap; }
 .board-writing,
 .board-feedback input {

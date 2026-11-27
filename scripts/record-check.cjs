@@ -30,6 +30,9 @@ async function check(browser, url) {
     const lines = page.locator('.record-row');
     await lines.nth(2).waitFor();
     assert.equal(await lines.count(),3);
+    const row = lines.first();
+    assert.equal(await row.getAttribute('aria-label'),await row.getAttribute('title'));
+    assert.equal((await row.innerText()).replace(/\s+/g,' ').trim(),await row.getAttribute('aria-label'));
     await page.setViewportSize({width:360,height:760});
     assert.ok(await lines.first().locator('.record-who span').evaluate(el => el.scrollWidth <= el.clientWidth),
       'The actor name fits at 360 pixels');

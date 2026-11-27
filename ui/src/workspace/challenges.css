@@ -4,7 +4,11 @@
 .challenge-count {display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-num);color:var(--fg2);white-space:nowrap}
 .challenge-who,.challenge-run {display:flex;align-items:center;gap:var(--sp2);color:var(--fg2);font:var(--f-small)}
 .challenge-who {margin-left:auto;min-width:0;white-space:nowrap;overflow:hidden}
-.challenge-row {display:grid;grid-template-columns:max-content minmax(0,1fr) fit-content(45%);align-items:center;gap:var(--sp3);min-height:var(--row-h);border-bottom:1px solid var(--line)}
+.challenge-points {display:grid;grid-template-columns:max-content minmax(0,1fr) fit-content(45%);column-gap:var(--sp3)}
+.challenge-point,.challenge-row {grid-column:1/-1;display:grid;grid-template-columns:subgrid}
+.challenge-detail {grid-column:1/-1}
+.challenge-row>.btn {justify-self:end}
+.challenge-row {align-items:center;gap:var(--sp3);min-height:var(--row-h);border-bottom:1px solid var(--line)}
 .challenge-kind,.challenge-result {color:var(--fg2);font:var(--f-small)}
 .challenge-result {min-width:0}
 .challenge-kind {display:inline-flex;align-items:center;gap:var(--sp2)}
@@ -15,7 +19,8 @@
 .challenge-detail textarea {width:100%;background:transparent;color:var(--fg);border:0;border-bottom:1px solid var(--line);font:var(--f-text)}
 .challenge-run {min-height:var(--row-h)}
 @container (max-width:420px) {
-  .challenge-row {grid-template-columns:minmax(0,1fr) auto;gap:var(--sp2)}
+  .challenge-points {grid-template-columns:minmax(0,1fr) fit-content(44%);gap:var(--sp2)}
+  .challenge-row{column-gap:var(--sp2)}
   .challenge-kind {display:none}
   .challenge-result {max-width:24ch}
 }

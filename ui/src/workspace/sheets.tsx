@@ -204,8 +204,8 @@ function ChangeReview({ t }: {t:Thought}) {
                   )}
                 </section>
               ))}
-              {r.total > r.shown && <p class="said cut">Showing the first {r.shown.toLocaleString()} of {r.total.toLocaleString()} lines. All of it is on the branch <code>{t.workdir?.branch}</code>.</p>}
-              {r.cut && <p class="said cut">The diff is larger than this view reads; it stops here. All of it is on the branch <code>{t.workdir?.branch}</code>.</p>}
+              {!r.cut && r.total > r.shown ? <p class="said cut">Showing {r.shown.toLocaleString()} of {r.total.toLocaleString()} changed lines on <code>{t.workdir?.branch}</code>.</p>
+                : r.cut && <p class="said cut">The preview shows the beginning of the diff on <code>{t.workdir?.branch}</code>.</p>}
             </div>
           </>
         )}
@@ -269,7 +269,7 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
       return <SessionSheet id={d.id} />;
     case 'settle': {
       const t = records.thoughts.get(d.thought);
-      if (!pending(t)) return <Frame title="Settled" acts={[{ k: 'esc', label: 'Close', do: dismiss }]}><p>{t?.workdir?.changes === 'kept' ? `Its changes are in ${t.workdir.destination ?? 'their branch'}.` : 'Its changes were discarded.'}</p></Frame>;
+      if (!pending(t)) return <Frame title="Settled" acts={[{ k: 'esc', label: 'Close', do: dismiss }]}><p>{t?.workdir?.changes === 'kept' ? `Changes were kept in ${t.workdir.destination ?? 'the project'}.` : t?.workdir?.changes === 'discarded' ? 'The working copy was discarded.' : 'The working copy is no longer pending.'}</p></Frame>;
       const live = running(t);
       const go = () => (dismiss(), void settle(t, d.keep));
       const s = t.session_id ? records.sessions.get(t.session_id) : undefined;
@@ -279,7 +279,7 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
         </Frame>
       ) : (
         <Frame title={next(t).keep ? `Discard the changes of ${quote(title(t))}?` : `Remove the copy left by ${quote(title(t))}?`} acts={[{ k: '⌘⌫', label: live ? 'Stop and discard' : next(t).keep ? 'Discard' : 'Remove the copy', kind: 'danger', do: go }, cancel]}>
-          <p>{live ? 'Its session is stopped first. ' : ''}{lost(t)}</p>
+          <p>{live ? agentName(s?.agent ?? t.agent) + ' stops first. ' : ''}{lost(t)}</p>
         </Frame>
       );
     }

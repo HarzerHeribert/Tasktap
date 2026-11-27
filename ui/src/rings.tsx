@@ -6,7 +6,7 @@ import type { AgentHealth } from '../../core/proto/protocol.ts';
 import { localChoice } from './model-options.ts';
 import { cap } from './capture.tsx';
 import { agent, agentName, call, core, openQuestions, page, records, redraw, runs } from './page.ts';
-import { spell } from './keys.ts';
+import { shortcut } from './keys.ts';
 import { Glyph, I, Key } from './ui.tsx';
 import { WeightControl } from './weights.tsx';
 import { listed, ring } from './way.ts';
@@ -45,14 +45,15 @@ export function AgentControl({ session }: { session?: string }) {
   if (!a) return null;
   const s = says().get(a.id) ?? { n: 0, s: '' as const };
   const off = !cap.local && s.s === 'off';
-  const words = `${agentName(a.id)}${a.version ? ` ${a.version}` : ''}, ${fixed ? 'runs this follow-up, as it runs its session' : off ? 'not signed in. Click to choose a different agent, or to sign in' : a.id === agent()?.id ? 'runs the next task. Click to choose a different agent for this task' : 'runs this task only. Click to choose a different agent'}`;
+  const displayName = agentName(a.id) + (!fixed && cap.local ? ' on ' + cap.local.model : '');
+  const words = (fixed ? 'Session agent: ' : 'Agent for the next task: ') + displayName;
   return (
     <button type="button" class="cap-agent" data-agent={a.id} data-s={s.s || undefined} aria-haspopup={fixed ? undefined : 'listbox'} aria-expanded={fixed ? undefined : cap.agents} aria-disabled={fixed || undefined}
-      title={words} aria-label={words} aria-keyshortcuts={fixed ? undefined : AGENT_KEY.replace('⌘', 'Meta+')}
+      title={words} aria-label={fixed ? words : `Choose agent, ${displayName}`} aria-keyshortcuts={fixed ? undefined : shortcut(AGENT_KEY)}
       onClick={() => !fixed && open(!cap.agents)}
       onKeyDown={(e) => !fixed && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), open(true))}>
       <Glyph agent={a.id} size={16} />
-      <span class="nm">{agentName(a.id)}{cap.local && ` on ${cap.local.model}`}</span>
+      <span class="nm">{displayName}</span>
       {off && <span class="fix">signed out</span>}
       {!fixed && <I n="chev" />}
 
@@ -122,7 +123,7 @@ export function AgentList({ signIn, weights }: { signIn?: () => void; weights?: 
       // A row pressed keeps the keyboard where it is: a WebKit button takes none, and the list would close under it.
       onMouseDown={(e) => !(e.target as HTMLElement).closest('input') && e.preventDefault()}
       onFocusOut={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && cap.agents && ((cap.agents = false), redraw())}>
-      <div role="listbox" aria-label="Who runs this task" class="agent-options">
+      <div role="listbox" aria-label="Choose agent" class="agent-options">
       {all.length > FIND_FROM && (
         <label class="cap-find">
           <I n="search" />

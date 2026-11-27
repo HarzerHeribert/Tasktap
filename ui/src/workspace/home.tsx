@@ -88,7 +88,7 @@ function Row({ t, kind, bg, card, summary }: { summary?: string; t: Thought; kin
   const r = resultOf(t);
   const failed = kind === 'res' && t.status === 'failed';
   // The second line, only when there is something to say: how it failed, else the first line of what the agent answered.
-  const fact = kind === 'run' ? (s?.activity.at(-1) ?? 'Starting') : failed ? `${why(t)}${r?.summary ? `: ${firstLine(r.summary)}` : ''}` : unheard(t) ? endedSays(t) : r?.summary ? firstLine(r.summary) : '';
+  const fact = kind === 'run' ? (s?.activity.at(-1) ?? 'Starting') : failed ? `${why(t)}${r?.summary ? `. ${firstLine(r.summary)}` : ''}` : unheard(t) ? endedSays(t) : r?.summary ? firstLine(r.summary) : '';
   const changes = pending(t) ? t : null;
   const retry = () => void call('thought.retry', { id: t.id }).catch(fail);
   const go = () => {
@@ -103,8 +103,7 @@ function Row({ t, kind, bg, card, summary }: { summary?: string; t: Thought; kin
     </div>
   ) : failed && !t.read ? (
     <div class="hr-a">
-      {t.session_id && <button type="button" class="btn" onClick={go}>Open terminal</button>}
-      <button type="button" class="btn" onClick={retry}>Try again</button>
+      {s?.terminal_id && t.reason !== 'launch' ? <button type="button" class="btn" onClick={go}>Open terminal</button> : <button type="button" class="btn" onClick={retry}>Try again</button>}
     </div>
   ) : null;
   const k = kind === 'run' ? 'working' : stateOf(t);
@@ -114,13 +113,13 @@ function Row({ t, kind, bg, card, summary }: { summary?: string; t: Thought; kin
     unpeek();
     Object.assign(cap, { usual: s?.project_id ?? t.project_id, current: t.session_id });
     page.focus = '#capture-input';
-    open({ kind: 'capture' });
+    open({ kind: 'capture', session: t.session_id ?? undefined });
   };
   return (
     <div ref={ref} class={`hr task ${kind}${bg ? ' bgd' : ''}${card ? ' card' : ''}${kind === 'res' && t.read && !changes ? ' seen' : ''}`} data-nav tabIndex={0} data-thought={t.id}
       {...(card ? { role: 'group', 'aria-label': `${who}: ${said(k, bg)}` } : glance(t, kind))}
       onClick={(e) => !(e.target as HTMLElement).closest('button') && go()}
-      onContextMenu={(e) => t.session_id && popup(e, [{ text: 'Open Terminal', do: go }, { text: 'Session Details…', do: () => void details(t.session_id ?? undefined) }])}
+      onContextMenu={(e) => t.session_id && popup(e, [{ text: 'Open terminal', do: go }, { text: 'Session details', do: () => void details(t.session_id ?? undefined) }])}
       onKeyDown={(e) => {
         if ((e.target as HTMLElement) !== e.currentTarget || e.metaKey || e.ctrlKey) return;
         const key = e.key.toLowerCase();
@@ -138,8 +137,8 @@ function Row({ t, kind, bg, card, summary }: { summary?: string; t: Thought; kin
           <Body t={t} kind={kind} summary={summary} />
           {changes && <Told t={changes} />}
           <div class="hr-a">
-            <button type="button" class="btn pri" onClick={go}>{t.session_id && s ? 'Open' : 'Mark read'}</button>
-            {failed && <button type="button" class="btn" onClick={retry}>Try again</button>}
+            <button type="button" class="btn pri" onClick={go}>{t.session_id && s ? 'Open terminal' : 'Mark read'}</button>
+            {failed && (!s?.terminal_id || t.reason === 'launch') && <button type="button" class="btn" onClick={retry}>Try again</button>}
             {t.session_id && <button type="button" class="btn" onClick={follow}>Follow up</button>}
             {changes && <ChangeActs t={changes} />}
           </div>
@@ -148,7 +147,7 @@ function Row({ t, kind, bg, card, summary }: { summary?: string; t: Thought; kin
         <>
           <Seat agent={agent} s={k} bg={bg} size={20} label={`${who}: ${said(k, bg)}`} />
           <span class="hr-t">{title(t)}</span>
-          <span class="hr-p">{middle(projectName(t.project_id))}</span>
+          <span class="hr-p" title={projectName(t.project_id)}>{projectName(t.project_id)}</span>
           <time>{kind === 'run' ? elapsed(t.created) : when(t.updated)}</time>
           {fact && (failed ? <Failed as="span" class="hr-x fail" hasMark>{fact}</Failed> : <span class="hr-x">{fact}</span>)}
           {kind === 'res' && t.workdir && <span class="hr-d"><Status t={{ ...t, workdir: t.workdir }} /></span>}
@@ -350,7 +349,8 @@ export function Earlier() {
   const groups = new Map<string, Thought[]>();
   for (const t of rows) {
     const k = day(t.updated);
-    groups.set(k, [...(groups.get(k) ?? []), t]);
+    const group = groups.get(k);
+    if (group) group.push(t); else groups.set(k, [t]);
   }
   useLayoutEffect(() => void (page.focus = '#find-thought'), []);
   return (
@@ -361,7 +361,7 @@ export function Earlier() {
         else homeKeys(e);
       }}>
         <label class="find"><I n="search" />
-          <input id="find-thought" type="search" placeholder="Find a task" aria-label="Find a task" autocomplete="off" spellcheck={false}
+          <input id="find-thought" type="search" placeholder="Find in Earlier" aria-label="Find in Earlier" autocomplete="off" spellcheck={false}
             value={earlier.query} onInput={(e) => ((earlier.query = e.currentTarget.value), redraw())} />
         </label>
         {later.length > 0 && (
@@ -377,7 +377,8 @@ export function Earlier() {
           </section>
         ))}
         {!rows.length && !later.length && words.length > 0 && <p class="none">Nothing matches “{earlier.query.trim()}”.</p>}
-        {past.more && h.results.length + pages.length >= 200 && (
+        {past.error && <Failed>{past.error} <button class="btn" onClick={() => void older()}>Read earlier results again</button></Failed>}
+        {!past.error && past.more && h.results.length + pages.length >= 200 && (
           <button type="button" class="more" data-nav onClick={() => void older()}>Earlier results{past.loading && <Loading local label="Reading earlier results" />}<I n="chev" /></button>
         )}
       </div>

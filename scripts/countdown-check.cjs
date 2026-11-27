@@ -8,7 +8,7 @@ const { connectPage } = require('./rebuild-loop.cjs');
 const { serve } = require('./motion-pages.cjs');
 const root = path.resolve(__dirname, '..');
 const film = process.argv.includes('--record');
-const shots = path.join(root, 'output/rebuild/p31/countdowns');
+const shots = process.env.TASKTAP_COUNTDOWN_OUT || path.join(root, 'output/rebuild/p31/countdowns');
 
 async function check() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-end-'));
@@ -33,7 +33,7 @@ async function check() {
     await page.waitForFunction(async id => (await __ws.call('terminal.runs', {id})).state === 'running', id);
   };
   const shot = async name => {
-    if (film) {
+    if (film || process.env.TASKTAP_COUNTDOWN_OUT) {
       fs.mkdirSync(shots, {recursive:true});
       await page.screenshot({path:path.join(shots, name + '.png')});
       await page.waitForTimeout(950);
@@ -104,7 +104,7 @@ async function check() {
     await tab(a).waitFor({state:'detached'});
     assert.equal((await state(a)).state,'running');
     const projectRow = page.locator('section.ws[data-workspace="'+projectId+'"] .row.w');
-    await menu(projectRow, 'Close Project…');
+    await menu(projectRow, 'Close project');
     await ending(projectId).getByText('in 10 s').waitFor();
     assert((await ending(projectId).innerText()).includes('rehearsal.log'));
     assert((await page.locator('.deck').boundingBox()).height > 400, 'Closing the project keeps its layout visible');
@@ -113,7 +113,7 @@ async function check() {
     await ending(projectId).waitFor({state:'detached'});
     assert.equal((await state(a)).state,'running');
     await shot('project-undo');
-    await menu(projectRow, 'Close Project…');
+    await menu(projectRow, 'Close project');
     await ending(projectId).waitFor();
     await page.locator('.bar .newt').focus();
     await page.keyboard.press('Escape');
@@ -162,7 +162,7 @@ async function check() {
     const pane = await launch('Cue log');
     await run(pane,'tail -f cues.log');
     await choice('End at once');
-    await menu(projectRow,'Close Project…');
+    await menu(projectRow,'Close project');
     await projectRow.waitFor({state:'detached'});
     for (const id of [sidebar,pane]) assert.equal((await state(id)).state,'ended');
     assert.equal(await page.locator('[role=dialog],.ending-row').count(), 0);
@@ -171,7 +171,7 @@ async function check() {
     await projectRow.waitFor();
     const quiet = await launch('Idle shell');
     await page.waitForFunction(async id => (await __ws.call('terminal.runs', {id})).state === 'idle', quiet);
-    await menu(projectRow, 'Close Project…');
+    await menu(projectRow, 'Close project');
     await projectRow.waitFor({state:'detached',timeout:3000});
     assert.equal((await state(quiet)).state, 'ended');
     assert.equal(await page.locator('[role=dialog],.ending-row').count(), 0);

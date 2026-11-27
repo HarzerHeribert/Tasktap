@@ -6,7 +6,7 @@
 // The notch's Composer has none: a task from there runs on Standard.
 import type { Weight } from '../../core/proto/protocol.ts';
 import { cap } from './capture.tsx';
-import { spell } from './keys.ts';
+import { shortcut, spell } from './keys.ts';
 import { agentName, page, pref, redraw } from './page.ts';
 import { arrows, chosen } from './rings.tsx';
 import { I, Key } from './ui.tsx';
@@ -51,10 +51,10 @@ export function open(on: boolean) {
 /** The control: the bars, the weight's name, a chevron and its key where there is room (the agent control's rules, parts.css). */
 export function WeightControl({ session }: { session?: string }) {
   if (!shows(session)) return null;
-  const name = named(weight()), words = `The weight of this task: ${name}. Click to choose another weight, for this task only`;
+  const name = named(weight()), words = `Task weight: ${name}`;
   return (
-    <button type="button" class="cap-agent cap-weight" data-weight={weight()} aria-haspopup="listbox" aria-expanded={false} title={`${words}  ${spell(WEIGHT_KEY)}`} aria-label={words}
-      aria-keyshortcuts={WEIGHT_KEY.replace('⌘', 'Meta+')} onClick={() => open(true)}
+    <button type="button" class="cap-agent cap-weight" data-weight={weight()} aria-haspopup="listbox" aria-expanded={false} title={`${words}  ${spell(WEIGHT_KEY)}`} aria-label={`Choose task weight, ${name}`}
+      aria-keyshortcuts={shortcut(WEIGHT_KEY)} onClick={() => open(true)}
       onKeyDown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), open(true))}>
       <Bars w={weight()} />
       <span class="nm">{name}</span>
@@ -75,7 +75,7 @@ function says(agent: string, w: Weight): string {
 export function WeightList({ session }: { session?: string }) {
   const agent = chosen(session).a?.id ?? '', on = weight();
   return (
-    <div key="weights" class="cap-row cap-list agent-list weight-list" role="listbox" aria-label="Weight of this task" data-keys onKeyDown={arrows}
+    <div key="weights" class="cap-row cap-list agent-list weight-list" role="listbox" aria-label="Choose task weight" data-keys onKeyDown={arrows}
       onMouseDown={(e) => e.preventDefault()}
       onFocusOut={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && cap.weights && ((cap.weights = false), redraw())}>
       {WEIGHTS.map(([w, name]) => (

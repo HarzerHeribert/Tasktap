@@ -32,12 +32,15 @@ function EndingRow({ id, deadline }: { id: string; deadline: number }) {
   const pending = countdowns.get(id);
   if (!pending) return null;
   const request = pending.request;
-  const what = request.kind === 'close-workspace'
-    ? 'Closes ' + projectName(request.project) + ' and stops ' + request.busy.map(t => t.runs.what.join(', ') || label(t.id)).join(', ')
-    : 'Stops ' + (request.runs?.what.join(', ') || label(id));
-  return <div class="ending-row" data-ending={id} role="group" aria-label={what}>
-    <span class="ending-what" title={what}>{what}</span>
+  const project = request.kind === 'close-workspace';
+  const name = project ? projectName(request.project) : label(id);
+  const what = (request.kind === 'stop' ? 'Stop ' : 'Close ') + name;
+  const details = project ? request.busy.map(t => [label(t.id), ...t.runs.what].join(' — ')).join(', ') : request.runs?.what.join(', ');
+  const description = details ? what + ' — ' + details : what;
+  return <div class="ending-row" data-ending={id} role="group" data-description={description} aria-label={description}>
+    <span class="ending-what" tabIndex={0} aria-label={description}>{what}</span>
     <span class="ending-time" role="timer">in {seconds} s</span>
+    {details && <span class="ending-program">{details}</span>}
     <button type="button" class="btn" onClick={() => cancelEnding(id, true)}>Undo</button>
     <button type="button" class="btn danger" onClick={() => finishEnding(request)}>{request.kind === 'stop' ? 'Stop now' : 'Close now'}</button>
   </div>;

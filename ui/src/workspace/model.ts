@@ -25,7 +25,7 @@ export type Sheet =
   | { kind: 'stop'; project: string; id: string; runs?: Runs }
   | { kind: 'close-workspace'; project: string; busy: { id: string; runs: Runs }[] }
   | { kind: 'move'; project: string; id: string }
-  | { kind: 'capture' }
+  | { kind: 'capture'; session?: string }
   | { kind: 'reply'; question: string }
   | { kind: 'settings'; at?: 'thoughts' | 'behaviour' | 'models' | 'projects' | 'voice' | 'agents' | 'appearance' | 'terminal' | 'about' }
   | { kind: 'speech' }
@@ -67,6 +67,7 @@ export const ui = {
   stopping: new Set<string>(),
   /** Terminals the core would not show here, each with its reason: one is open in as many places as it allows. */
   full: new Map<string, string>(),
+  openErrors: new Map<string, string>(),
   /** What the core would not show beside a terminal, by that terminal: its sentence, and what was asked for. */
   refused: new Map<string, { said: string; target: string; cwd: string }>(),
   /** Workspaces whose sessions are folded away in the sidebar. */
@@ -111,13 +112,17 @@ export const open = (d: Sheet | PaneCommand | { kind:'review'; thought:string; r
     setLayout(project,L.open(layout(project),'result:'+d.thought));
     return show(project);
   }
-  if (!ui.sheet) opener = document.activeElement;
+  if (!ui.sheet) {
+    const trigger = window.event?.target;
+    opener = trigger instanceof Element && window.event?.type === 'click' ? trigger.closest('button,[role=button]') ?? document.activeElement : document.activeElement;
+  }
   ui.sheet = d;
   redraw();
 };
 /** “The workspace”: closing a sheet returns the Composer to its visible project. */
 export const dismiss = () => {
   if (ui.sheet && opener instanceof HTMLElement && opener !== document.body && opener.isConnected) focus(opener);
+  else if (ui.sheet) page.focus = ui.view === 'home' ? '.bar .newt' : ui.view === 'earlier' ? '#find-thought' : '.pane.focus .tab[aria-selected=true]';
   opener = null;
   ui.sheet = null;
   const usual = ui.view === 'home' ? localStorage.getItem('tasktap.lastProject') : ui.view;
@@ -248,6 +253,7 @@ export function reconcile(widening?: boolean) {
     e.dispose();
     engines.delete(id);
     ui.full.delete(id);
+    ui.openErrors.delete(id);
   }
 }
 
@@ -285,6 +291,7 @@ export function cue(id: string): Cue {
   // What an agent of the plain tier ran has ended: nothing says whether the work was done, so it is no result.
   if (th && unheard(th) && (!th.read || th.workdir?.changes === 'pending')) return { s: 'ended', words: th.workdir?.changes === 'pending' ? 'Ended, changes to keep' : 'Ended', activity: endedSays(th) };
   if (th && th.status === 'done' && (!th.read || th.workdir?.changes === 'pending')) return { s: 'ready', words: th.workdir?.changes === 'pending' ? 'Result ready, changes to keep' : 'Result ready' };
+  if (ui.openErrors.has(id)) return { s: 'failed', words: 'Terminal unavailable' };
   if (ui.starting.has(id) || (!t && !ui.stopping.has(id))) return { s: 'working', words: 'Opening' };
   if (!t || t.state !== 'running' || ui.stopping.has(id)) {
     const words = ui.stopping.has(id) ? 'Stopping' : t?.state === 'lost' ? 'Not running' : t?.exit === null ? 'Stopped' : t?.exit === 0 ? 'Exited' : `Exited (${t?.exit})`;
@@ -462,7 +469,9 @@ export function switchProject(project: string) {
 export function focusTerminal(id: string) {
   requestAnimationFrame(() => {
     const e = engines.get(id);
-    if (!ui.sheet && current()?.id === id && e?.element.isConnected) focus(e.term.textarea);
+    if (ui.sheet) return;
+    if (current()?.id === id && e?.element.isConnected) focus(e.term.textarea);
+    else if (L.selectedPane(layout(ui.view))?.active === id) focus('.pane.focus .tab[aria-selected=true]');
   });
 }
 
@@ -487,11 +496,12 @@ const attaching = new Set<string>();
  *  more place (`conflict`) says so in its pane, in the core's words, and is not asked for again until the person does. */
 export async function attach(id: string, again = false) {
   const e = engine(id);
-  if (e.attached || attaching.has(id) || (ui.full.has(id) && !again)) return;
+  if (e.attached || attaching.has(id) || ((ui.full.has(id) || ui.openErrors.has(id)) && !again)) return;
   attaching.add(id);
   const start = ui.starting.get(id);
   try {
     await e.attach(start);
+    ui.openErrors.delete(id);
     ui.full.delete(id);
     ui.starting.delete(id);
     const typed = ui.typing.get(id);
@@ -500,11 +510,8 @@ export async function attach(id: string, again = false) {
       e.type(typed + '\r');
     }
   } catch (err) {
-    if (!start && err instanceof CallError && err.code === 'conflict') (ui.full.set(id, sentence(err.message)), redraw());
-    if (!start) return;
-    ui.starting.delete(id);
-    setLayout(projectOf(id), L.close(layout(projectOf(id)), id));
-    fail(err);
+    if (!start && err instanceof CallError && err.code === 'conflict') ui.full.set(id, sentence(err.message));
+    else ui.openErrors.set(id, err instanceof Error ? err.message : String(err));
   } finally {
     attaching.delete(id);
   }
@@ -604,6 +611,10 @@ export async function closeTerminal(project: string, id: string, kind: 'stop' | 
 /** A terminal out of its workspace: its tab, or its row in the background, and its surface. The keyboard goes to the
  *  tab now in front. */
 function closed(project: string, id: string) {
+  ui.starting.delete(id);
+  ui.typing.delete(id);
+  ui.openErrors.delete(id);
+  ui.full.delete(id);
   setLayout(project, L.close(layout(project), id));
   engines.get(id)?.dispose();
   engines.delete(id);

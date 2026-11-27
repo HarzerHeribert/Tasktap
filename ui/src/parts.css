@@ -184,12 +184,6 @@ kbd .i{width:12px;height:12px}
 .capture:not(.raised):is(:focus-within,.has) .cap::after{opacity:.9}
 .capture:not(.raised) .cap-row{padding-top:var(--optical-inset);border-top:0}
 .capture:not(.raised) textarea::placeholder{color:var(--fg-field)}
-/* The empty field's line rolling to the next (lines.ts rollIn): the field's own placeholder, already the next line, is
-   hidden while two copies laid exactly over it move, one going up as the next comes from below, seen only within the
-   field's text box; at rest there is only the placeholder. (The field's box, .cap, is positioned on Home and on a sheet alike.) */
-.capture .cap textarea[data-rolling]::placeholder{color:transparent}
-.cap-lines{position:absolute;overflow:hidden;pointer-events:none}
-.cap .cap-lines>textarea{position:absolute;max-height:none;margin:0;background:none;overflow:hidden}
 .capture:not(.raised) :is(.cap-to,.cap-list button,.cap-agent,.mic){border-radius:var(--r-in)}
 .cap-to,.cap-list button{display:inline-flex;align-items:center;gap:var(--sp1);height:var(--row-h);padding:0 var(--sp2) 0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2);white-space:nowrap}
 .cap-to{min-width:0;margin-left:calc(-1 * var(--sp2));padding-right:var(--sp1)}
@@ -309,7 +303,7 @@ kbd:not(button kbd){background:var(--raised);border-radius:var(--r1);padding-inl
 
 .agent-list:popover-open{position:fixed;inset:auto;z-index:var(--layer-menu);width:min(300px,calc(100vw - 16px));max-height:55vh;min-width:0;overflow:auto;margin:0;padding:var(--sp2);border:1px solid var(--line2);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);color:var(--fg)}
 .agent-list:popover-open button{margin:0;max-width:100%;width:100%}
-.agent-list:popover-open [aria-selected=true]{background:transparent;color:var(--fg)}
-.agent-list:popover-open [role=option]:focus-visible{outline:1px solid var(--line2)}
+.agent-list:popover-open [aria-selected=true]{background:var(--sel);color:var(--fg)}
+.agent-list:popover-open [role=option]:focus-visible{outline:1px solid var(--accent)}
 
 button kbd.keycap{background:transparent;padding-inline:0}

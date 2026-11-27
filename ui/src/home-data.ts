@@ -92,6 +92,7 @@ export function useHomeData(on = true) {
 export const projectOfResult = (t: Thought) => t.project_id ?? records.sessions.get(t.session_id ?? '')?.project_id;
 export function usageValue(row: HomeNumbers['usage'][number]) {
   const format = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  const unit = row.unit === 'percent' ? '%' : ' ' + row.unit;
+  const amount = row.limit ?? row.used;
+  const unit = row.unit === 'percent' ? '%' : ' ' + (amount === 1 && row.unit === 'tokens' ? 'token' : row.unit);
   return format(row.used) + (row.limit === null ? '' : ' / ' + format(row.limit)) + unit;
 }

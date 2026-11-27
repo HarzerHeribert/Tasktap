@@ -75,14 +75,15 @@ export async function settle(t: Thought, keep: boolean) {
 
 /** The main action on changes that wait: Keep; Tidy up, once the changes are in and only that is left; Remove the
  *  copy, where nothing in it is there to keep. */
-export const next = (t: Changed) => (leftover(t) ? { label: 'Remove the copy', keep: false } : { label: landed(t) ? 'Tidy up' : 'Keep', keep: true });
+export const next = (t: Changed) => (leftover(t) ? { label: 'Remove working copy', keep: false } : { label: landed(t) ? 'Remove working copy' : 'Keep', keep: true });
 
 /** The words for what Discard deletes. */
 export function lost(t: Changed) {
   const w = t.workdir;
   if (leftover(t)) return `The copy of the project that was left over is removed, with whatever is still in it and its branch ${w.branch}. Nothing in it differs from where it started. This cannot be undone.`;
   if (landed(t)) return `The changes stay in ${w.destination}. What is left of the copy is removed, with the branch ${w.branch}.`;
-  return `${w.files} ${w.files === 1 ? 'file' : 'files'} with ${w.insertions} lines added and ${w.deletions} removed are deleted, with the branch ${w.branch}. This cannot be undone.`;
+  const count = (n: number, words: string) => `${n} ${words}${n === 1 ? '' : 's'}`;
+  return `Discard removes the working copy and branch ${w.branch}. ${count(w.files, 'changed file')}, ${count(w.insertions, 'added line')}, ${count(w.deletions, 'removed line')}.`;
 }
 
 /** One line for a result's changes: what is under way, the diffstat while they wait, or where they ended. */
@@ -129,7 +130,7 @@ export function Told({ t }: { t: Changed }) {
   if (settling.get(t.id) && !s) return null;
   if (!s) return leftover(t) ? <p class="told">A copy of the project is left over: it could not be removed by itself. Nothing in it differs from where it started.</p> : null;
   const why = s.why.replace(/^./, (c) => c.toUpperCase()).replace(/([^.])$/, '$1.');
-  if (landed(t)) return <p class="told" role="status"><b>Kept, with one thing left.</b> <Words text={why} /></p>;
+  if (landed(t)) return <p class="told" role="status"><b>Changes were kept in {w.destination ?? 'the destination branch'}, but the working copy could not be removed.</b> <Words text={why} /></p>;
   if (s.why.includes('when git merged there')) return <Failed class="told warn"><b>The changes went into another branch.</b> <Words text={why} /></Failed>;
   return <Failed class="told"><b>{s.keep ? `Not kept: ${w.destination ?? 'the project'} is as it was.` : 'Not discarded.'}</b> <Words text={why} /></Failed>;
 }

@@ -78,7 +78,7 @@ async function visit(browser, url, screen, state) {
           await page.evaluate(id => __ws.focusSession(id), ids.id);
           await page.locator('.xterm:visible').first().waitFor();
           await page.evaluate(id => __ws.open({kind:'find',id}), ids.id);
-          if (state !== 'empty') await page.getByRole('textbox',{name:'Find',exact:true})
+          if (state !== 'empty') await page.locator('.terminal-find input')
             .fill(state === 'failing' ? 'Missing cue' : state === 'longest' ? 'Rehearsal cue sheet for the first violins' : 'timer');
         }
         if (screen === 'preview') {

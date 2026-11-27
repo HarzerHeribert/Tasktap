@@ -96,80 +96,16 @@ async function leftWhileAsking(browser, url, system) {
   await done(page, at);
 }
 
-async function typedMidRoll(browser, url, system) {
-  const at = `${system}, a letter typed in one go with the empty field's line rolling`;
-  const page = await open(browser, { label: 'workspace', records: scene('normal'), url, dpr: 1, system });
-  await page.evaluate(() => window.__fake.emit({ do: 'where', front: true, notch: false }));
+async function stablePrompt(browser, url, system) {
+  const page = await open(browser, {label:'workspace', records:scene('normal'), url, system});
   await page.locator('.bar .newt').click();
-  await page.focus('#capture-input');
-  await settled(page, 150);
-  const left = () => [document.querySelectorAll('.cap-lines').length, document.querySelectorAll('[data-rolling]').length, window.__lines.rolling].join(' ');
-  const now = await page.evaluate(new Function(`return (async () => {
-    const f = document.activeElement;
-    window.__lines.next(true);
-    const rolled = !!document.querySelector('.cap-lines');
-    f.value = 'a';
-    f.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: 'a' }));
-    ${RENDERED}
-    return [rolled, (${left})()];
-  })()`));
-  expect(now[0] && now[1] === '0 0 false', `${at}: the roll was ${now[0] ? 'under way' : 'not under way'}, and after the letter copies, hidden lines and the timer are ${now[1]}, not 0 0 false`);
-  await settled(page);
-  expect((await page.evaluate(left)) === '0 0 false' && (await page.inputValue('#capture-input')) === 'a', `${at}: a moment later something of the roll is back, or the letter is lost`);
-  // A real key, pressed while a roll moves.
-  await page.keyboard.press('Backspace');
-  await settled(page, 150);
-  await page.evaluate(() => window.__lines.next(true));
-  await page.keyboard.press('KeyB');
-  const real = await page.evaluate(left);
-  expect(real === '0 0 false' && (await page.inputValue('#capture-input')) === 'b', `${at}, with a real key: what is left of the roll is ${real}, the field "${await page.inputValue('#capture-input')}"`);
-  await done(page, at);
-}
-
-async function goneMidRoll(browser, url, system) {
-  const left = () => [document.querySelectorAll('.cap-lines').length, document.querySelectorAll('[data-rolling]').length, window.__lines.rolling, document.getAnimations().filter((a) => !a.effect?.target?.isConnected).length].join(' ');
-  // The New Task sheet put away while its line rolls, in one go.
-  let at = `${system}, the New Task sheet put away in one go while its line rolls`;
-  let page = await open(browser, { label: 'workspace', records: scene('normal'), url, dpr: 1, system });
-  await page.evaluate(() => window.__fake.emit({ do: 'where', front: true, notch: false }));
-  await page.evaluate(() => ((window.__ws.ui.sheet = { kind: 'capture' }), window.__motion.redraw()));
-  await page.waitForSelector('.sheet #capture-input');
-  await page.focus('.sheet #capture-input');
-  await settled(page, 150);
-  const sheet = await page.evaluate(new Function(`return (async () => {
-    window.__lines.next(true);
-    const rolled = !!document.querySelector('.cap-lines');
-    window.__ws.dismiss();
-    ${RENDERED}
-    return [rolled, (${left})()];
-  })()`));
-  expect(sheet[0] && sheet[1] === '0 0 false 0', `${at}: the roll was ${sheet[0] ? 'under way' : 'not under way'}; after, copies, hidden lines, the timer and animations left: ${sheet[1]}`);
-  // A composition begun in the sheet's field goes with it: Home's field rolls again.
-  at = `${system}, the New Task sheet put away during a composition`;
-  await page.evaluate(() => ((window.__ws.ui.sheet = { kind: 'capture' }), window.__motion.redraw()));
-  await page.waitForSelector('.sheet #capture-input');
-  await page.focus('.sheet #capture-input');
-  await page.evaluate(() => document.activeElement.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })));
-  await page.evaluate(() => (window.__ws.dismiss(), window.__motion.redraw()));
-  await settled(page, 300);
-  await page.locator('.bar .newt').click();
-  await page.focus('#capture-input');
-  await settled(page, 150);
-  expect(await page.evaluate(() => window.__lines.rolling), `${at}: the next New task field schedules its prompt`);
-  await done(page, at);
-  // A page that is not shown (a display asleep): no timer; shown again, the line rolls again.
-  at = `${system}, the page not shown`;
-  page = await open(browser, { label: 'workspace', records: scene('normal'), url, dpr: 1, system });
-  await page.evaluate(() => window.__fake.emit({ do: 'where', front: true, notch: false }));
-  await page.locator('.bar .newt').click();
-  await page.focus('#capture-input');
-  await settled(page, 150);
-  await page.evaluate(() => (Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }), document.dispatchEvent(new Event('visibilitychange'))));
-  const hidden = await page.evaluate(() => window.__lines.rolling);
-  await page.evaluate(() => (Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }), document.dispatchEvent(new Event('visibilitychange'))));
-  expect(!hidden && (await page.evaluate(() => window.__lines.rolling)), `${at}: the timer ${hidden ? 'ran' : 'did not run'} while hidden, and ${(await page.evaluate(() => window.__lines.rolling)) ? 'runs' : 'does not run'} once shown`);
-  await done(page, at);
-
+  const field = page.locator('#capture-input');
+  await field.focus();
+  await page.waitForTimeout(5100);
+  expect(await field.getAttribute('placeholder') === 'Describe a task', 'The empty task field keeps its prompt.');
+  await field.press('a');
+  expect(await field.inputValue() === 'a', 'The first key reaches the task field.');
+  await done(page, system + ' stable task field');
 }
 
 async function main() {
@@ -192,8 +128,7 @@ async function main() {
           await sectionKeys(browser, server.url, system);
           await trial(browser, server.url, system);
           await leftWhileAsking(browser, server.url, system);
-          await typedMidRoll(browser, server.url, system);
-          await goneMidRoll(browser, server.url, system);
+          await stablePrompt(browser, server.url, system);
         }
       } finally {
         await browser.close();

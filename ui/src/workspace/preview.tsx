@@ -191,7 +191,7 @@ export function swap() {
  *  the editor, anything else shown in Finder. */
 /** Shows a file among its neighbours, in the system's words. */
 const REVEAL = `Show in ${FILES}`;
-const elsewhere = (p: Row, kind?: FileKind) => (p.kind === 'web' ? 'Open in Browser' : kind && TEXTS.includes(kind) ? 'Open in Editor' : REVEAL);
+const elsewhere = (p: Row, kind?: FileKind) => (p.kind === 'web' ? 'Open in browser' : kind && TEXTS.includes(kind) ? 'Open in editor' : REVEAL);
 const open = (p: Row, reveal = false) => void call('host.open', { target: p.target, reveal }).catch(fail);
 const tilde = (path: string) => shownPath(path);
 /** Who opened it, when it was the agent in its terminal. */
@@ -201,12 +201,12 @@ export const openedBy = (p: Row) => (p.by !== 'agent' ? '' : sessionOf(p.termina
 export function previewMenu(project: string, p: Row, several: boolean, move: () => void): Item[] {
   const how = elsewhere(p, views.get(p.id)?.file?.kind);
   return [
-    { text: 'Reload', key: '⌘R', do: () => reload(p.id) },
+    { text: 'Reload preview', key: '⌘R', do: () => reload(p.id) },
     { text: how, do: () => open(p, how === REVEAL) },
     ...(p.kind === 'file' && how !== REVEAL ? [{ text: REVEAL, do: () => open(p, true) }] : []),
     '-',
-    ...(several ? [{ text: 'Move Tab To…', do: move }] : []),
-    { text: 'Close Tab', key: '⌘W', do: () => closeTab(project, p.id) },
+    ...(several ? [{ text: 'Move tab to…', do: move }] : []),
+    { text: 'Close tab', key: '⌘W', do: () => closeTab(project, p.id) },
   ];
 }
 
@@ -293,7 +293,6 @@ function FilePreview({ p, project, select }: { p: Row; project: string; select: 
     void follow(p.terminal_id, { kind: web ? 'web' : 'path', target: web ? target : path }, p.target.replace(/\/[^/]*$/, ''), e);
   };
   const act = (label: string, f: () => void, k?: string) => <button type="button" class="btn" onClick={f}><span>{label}</span>{k && <Key k={k} />}</button>;
-  const shut = () => closeTab(project, p.id);
   return (
     <div class="pv" data-preview={p.id} data-kind={v.said ? 'said' : web ? 'web' : (kind ?? 'loading')} role="tabpanel" aria-label={p.title}>
       <div class="pv-h">
@@ -301,23 +300,22 @@ function FilePreview({ p, project, select }: { p: Row; project: string; select: 
         <span class="pv-at" title={p.target}><bdi>{web ? p.target : tilde(p.target)}</bdi></span>
         {v.size && v.picture && <span class="pv-n">{v.size}</span>}
         <span class="pv-do">
-          {v.picture && !v.said && act(v.real ? 'Fit' : 'Real Size', () => ((v.real = !v.real), redraw()))}
-          {act('Reload', () => reload(p.id), '⌘R')}
+          {v.picture && !v.said && act(v.real ? 'Fit image' : 'Show original size', () => ((v.real = !v.real), redraw()))}
+          {act('Reload preview', () => reload(p.id), '⌘R')}
           <span class="pv-external">{act(how, () => open(p, how === REVEAL))}</span>
           <button class="btn pv-more" aria-label="Preview actions" onClick={e=>void popup(e,[{text:how,do:()=>open(p,how===REVEAL)}],e.currentTarget)}>…</button>
         </span>
       </div>
       {v.said ? (
         <div class="pv-b pv-s" tabIndex={-1} role="status">
-          <b>{v.gone ? 'It is gone' : 'Not shown'}</b>
+          <b>{v.gone ? p.title + ' is no longer available.' : 'Tasktap could not preview ' + p.title + '.'}</b>
           <Failed>{v.said}</Failed>
-          <div class="qa">{v.gone && act('Reload', () => reload(p.id))}{act('Close', shut)}</div>
+          <div class="qa">{act('Reload preview', () => reload(p.id))}</div>
         </div>
       ) : web && v.listens === false ? (
         <div class="pv-b pv-s" tabIndex={-1} role="status">
-          <b>Nothing answers yet</b>
-          <p>No server answers at {p.title}. It is asked again when this terminal has printed something and gone quiet, when you come back to this window, and with Reload; once one answers, it is shown here.</p>
-          <div class="qa">{act('Reload', () => reload(p.id))}{act('Close', shut)}</div>
+          <b>No server is responding at {p.target}.</b>
+          <div class="qa">{act('Reload preview', () => reload(p.id))}</div>
         </div>
       ) : p.by === 'agent' && kind === 'html' ? (
         <SealedFrame html={v.text ?? ''} title={p.title} />
@@ -326,27 +324,25 @@ function FilePreview({ p, project, select }: { p: Row; project: string; select: 
           src={web ? p.target : v.base + encodeURI(asAddress(p.target)).replace(/[?#]/g, encodeURIComponent) + (kind === 'pdf' ? '?pdf' : '')} />
       ) : v.picture ? (
         <div class={`pv-b pv-p${v.real ? ' real' : ''}`} tabIndex={-1}>
-          <img src={v.picture} alt={p.title} draggable={false} title={v.real ? 'Click to fit it' : 'Click for its real size'}
+          <img src={v.picture} alt={p.title} draggable={false} title={v.real ? 'Fit image' : 'Show original size'}
             onClick={() => ((v.real = !v.real), redraw())}
             onLoad={(e) => ((v.size = `${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight}`), redraw())} />
         </div>
       ) : text !== undefined ? (
         <div class={`pv-b ${kind === 'markdown' ? 'md' : 'pv-t'}`} tabIndex={-1}>
           {kind === 'markdown' ? <Blocks blocks={parse(text)} to={to} /> : <pre>{text}</pre>}
-          {cut && <p class="pv-cut"><span>It goes on: only its beginning is shown here.</span>{act('Open in Editor', () => open(p))}</p>}
+          {cut && <p class="pv-cut"><span>The preview shows the beginning of {p.title}.</span>{act('Open in editor', () => open(p))}</p>}
         </div>
       ) : kind === 'other' ? (
         <div class="pv-b pv-s" tabIndex={-1} role="status">
-          <b>No preview</b>
-          <p>A file of this kind is not shown here.</p>
-          <div class="qa">{act(REVEAL, () => open(p, true))}{act('Close', shut)}</div>
+          <b>Tasktap cannot preview {p.title}.</b>
+          <div class="qa">{act(REVEAL, () => open(p, true))}</div>
         </div>
       ) : <div class="pv-b pv-s" tabIndex={-1} role="status"><Loading label="Opening preview" /></div>}
       {stopped && framed && (
         <div class="strip" role="status">
-          <p class="meta"><b>Stopped</b></p>
-          <p class="said">What is shown here asked for <b>{stopped}</b>, which is not on {HERE}. A preview goes nowhere else.</p>
-          <div class="qa">{act('Open in Browser', () => (void call('host.open', { target: stopped }).catch(fail), stop('')))}{act('Dismiss', () => stop(''))}</div>
+          <p class="said">The preview requested an external address, {stopped}.</p>
+          <div class="qa">{act('Open in browser', () => (void call('host.open', { target: stopped }).catch(fail), stop('')))}</div>
         </div>
       )}
     </div>

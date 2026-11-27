@@ -52,7 +52,7 @@ export function Draw({ project }: { project: string }) {
                 void reader.read();
               }}
             >
-              Read again
+              Read drawing again
             </button>
           </Failed>
         ) : (

@@ -24,7 +24,7 @@
 .capture.raised .mic{padding:0 var(--sp2);border-radius:var(--r-in)}
 .task-actions>.mic{margin-left:auto}
 .cap-row .mic+.key{margin-left:var(--sp1)}
-.reply .mic{height:22px;padding:0 var(--sp1);margin-right:calc(-1 * var(--optical-inset));color:var(--fg3)}
+.reply .mic{height:var(--ctl-h);padding:0 var(--sp1);margin-right:calc(-1 * var(--optical-inset));color:var(--fg3)}
 
 /* The mark as loud as the voice (ui.tsx Level): the light behind the slab, the palette's two lights, swells and
    brightens with the level, and the slab's face turns into it; eased between the core's ten reports a second by the

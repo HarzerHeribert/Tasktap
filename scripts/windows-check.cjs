@@ -1,6 +1,6 @@
 // A workspace in a window of its own (docs/rebuild-plan.md, windows). Headless, from ui/dist on fixture records, with
 // real pointer and key events, against a stand-in host that keeps what the page asks of its window. It fails when
-// - a workspace's row in the sidebar has no icon that opens it in a new window ("Open in new window"), or shows it at
+// - a workspace's row in the sidebar has no icon that opens it in a new window ("Open project in new window"), or shows it at
 //   rest, or not under the pointer or with keyboard focus on the row, or its target is smaller than 20 px, or a click
 //   on it does not ask the host to take that workspace out (`host.window pop`, with the project and a size);
 // - ⇧⌘N (Ctrl+Shift+N on Windows) does not ask for the same, for the workspace in view;
@@ -46,7 +46,7 @@ async function main() {
   await page.mouse.move(2, 2);
   await page.waitForTimeout(150);
   const icon = page.locator(row(cuegrid) + ' .pop');
-  check((await icon.getAttribute('aria-label')) === 'Open in new window', 'the row has an icon named "Open in new window"');
+  check((await icon.getAttribute('aria-label')) === 'Open project in new window', 'the row has an icon named "Open project in new window"');
   check(+(await icon.evaluate((e) => getComputedStyle(e).opacity)) === 0, 'the icon is not shown at rest');
   await page.locator(row(cuegrid)).hover();
   await page.waitForTimeout(200);

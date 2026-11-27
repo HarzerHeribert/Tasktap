@@ -3,14 +3,15 @@
 // where its rows stop fitting, also among one thought's questions and results: then the next is asked for from there
 // (`after`). A short page is not the end; an empty one is.
 import type { Question, Thought } from '../../../core/proto/protocol.ts';
-import { call, fail, records, redraw } from '../page.ts';
+import { call, records, redraw } from '../page.ts';
 
-export const past = { thoughts: [] as Thought[], questions: new Map<string, Question>(), more: true, loading: false };
+export const past = { thoughts: [] as Thought[], questions: new Map<string, Question>(), more: true, loading: false, error: '' };
 let before: string | null = null, after: string | undefined;
 
 /** Reads the next page, older than everything read so far. */
 export async function older() {
   if (past.loading || !past.more) return;
+  past.error = '';
   past.loading = true;
   redraw();
   try {
@@ -23,7 +24,7 @@ export async function older() {
     before = p.thoughts.at(-1)?.id ?? before;
     after = p.after;
   } catch (e) {
-    fail(e);
+    past.error = e instanceof Error ? e.message : String(e);
   } finally {
     past.loading = false;
     redraw();

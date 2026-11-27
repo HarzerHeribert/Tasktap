@@ -8,36 +8,14 @@ import { useEffect, useLayoutEffect, useState, useRef } from 'preact/hooks';
 import { uuid7 } from './client.ts';
 import { hit, keyName, spell } from './keys.ts';
 import { type Icon, rows } from './place.ts';
-import { inFront, talkKey } from './page.ts';
-import { Roll, rollIn, rolls, stopRoll } from './lines.ts';
-import { effectsOf } from './motion/motion.tsx';
+import { talkKey } from './page.ts';
 
 import { AGENT_KEY, AgentControl, AgentList, chosen, open as openAgents } from './rings.tsx';
 import { WEIGHT_KEY, WeightList, open as openWeights, shows as weighs } from './weights.tsx';
 import { cancel, control, end, follow, mine, needs, place, setAim, talk, voiced } from './speech/record.ts';
 import { I, Key, Level, Mark, madeAt } from './ui.tsx';
-import { call, core, coreIn, fail, focus, page, placeArgs, pref, projectName, projects, serves, records, redraw, sentence, sessionName } from './page.ts';
+import { call, core, coreIn, fail, focus, page, placeArgs, pref, projectName, projects, serves, records, redraw, sessionName } from './page.ts';
 import { clock } from './way.ts';
-
-/** The line in the empty field (lines.ts), one for every Composer of the page, and the one owner of its timer: the
- *  line with the key held to talk where talking is set up, the line about a second task while one runs. A line rolls in
- *  over the field with the keyboard; any other field showing the line simply has the new words. */
-export const invite = new Roll(
-  () => ({ key: voiced() ? keyName(talkKey()) : null, running: [...records.thoughts.values()].some((t) => t.status === 'working') }),
-  (line, roll) => {
-    stopRoll();
-    for (const f of document.querySelectorAll<HTMLTextAreaElement>('textarea[data-lines]')) roll && f === document.activeElement ? rollIn(f, f.placeholder, line) : (f.placeholder = line);
-  },
-  stopRoll,
-);
-/** An input method's composition is under way in the field: its first letters are not the field's value yet. */
-let composing = false;
-const dictating = () => talk.asking || [...records.dictations.values()].some((x) => x.phase === 'recording' || x.phase === 'transcribing');
-/** Whether the line rolls in field `el` (the one with the keyboard, by default) now: never before the core has
- *  answered (the person's effects are not known yet), nor while the page is not shown (a display asleep). */
-export const rollsHere = (el = document.activeElement) =>
-  core.in && el instanceof HTMLTextAreaElement && el.id === 'capture-input' && el.hasAttribute('data-lines')
-  && rolls({ empty: !cap.draft, held: document.activeElement === el, front: inFront(), shown: document.visibilityState === 'visible', dictating: dictating(), composing, effects: effectsOf(pref('motion_ambient')) });
 
 // “Routing”: the field, its project and the agent chosen for this one thought.
 export const cap = {
@@ -123,7 +101,7 @@ async function send(e:Event,hooks:Hooks,board?:{project:string;details:string},s
   const {dest,usual,agent,weight,local}=cap;
   const id=uuid7();
   Object.assign(cap,{draft:'',agent:undefined,local:undefined,weight:undefined,dest:undefined,hint:null,refused:'',sending:cap.sending+1});
-  invite.next(rollsHere());redraw();
+  redraw();
   try{
     if(!core.in) await coreIn;
     const match=session ? undefined : await call('route.hint',{text});
@@ -140,7 +118,7 @@ async function send(e:Event,hooks:Hooks,board?:{project:string;details:string},s
     if(to && to!=='later') hooks.started?.();
   }catch(e){
     if(!cap.draft){Object.assign(cap,{draft:text,dest,agent,weight,local});}else cap.draft=text+'\n'+cap.draft;
-    cap.refused=sentence(String(e));
+    cap.refused = e instanceof Error && e.message ? e.message : typeof e === 'string' && e ? e : 'Tasktap could not send the task.';
   }finally{cap.sending--;redraw();}
 }
 
@@ -227,7 +205,7 @@ function Places({ w, later, raised, hooks }: { w: ReturnType<typeof where>; late
   const list=rows({open:recent().filter(p=>[p.name,...p.aliases].some(n=>n.toLowerCase().includes(typed))),moving:!!cap.moving});
   const on=(to:string)=>to===w;
   return (
-    <div key="list" class="cap-row cap-list" role="listbox" aria-label={cap.moving ? 'Send the task to' : 'Where the task goes'} data-keys onKeyDown={arrows}
+    <div key="list" class="cap-row cap-list" role="listbox" aria-label="Choose destination" data-keys onKeyDown={arrows}
       // A row pressed keeps the keyboard in the field. A button takes none in WebKit (the Mac's web view): the field lost
       // it, the list closed under the pointer, and the click on "Open another folder…" or a project never landed.
       onMouseDown={(e) => !(e.target as HTMLElement).closest('input') && e.preventDefault()}
@@ -282,7 +260,7 @@ export function followSpeech(){
 }
 const here=()=>!talk.field || talk.field.id==='capture-input';
 /** What a dictation is doing, in a word. */
-const hears = (d: Dictation | undefined) => (d?.phase === 'transcribing' ? 'Writing it down…' : d ? 'Listening' : 'Opening the microphone…');
+const hears = (d: Dictation | undefined) => (d?.phase === 'transcribing' ? 'Transcribing…' : d ? 'Listening' : 'Opening the microphone…');
 
 /** The row while the person speaks and while their words are written down: the mark as loud as the voice, how long it
  *  has run once that matters, what letting go does, the key that ends a new thought as words to edit first (E), the
@@ -302,7 +280,7 @@ function Hearing({ d, raised, said }: { d: Dictation | undefined; raised: boolea
       {time && <time>{time}</time>}
       {/* What is written down while the person speaks on (speech on this Mac): the last of it. */}
       {!writing && d?.text && <span class="hear-t">{d.text.slice(-90)}</span>}
-      <span class="hear-x">{!writing && !talk.latched && d && (talk.kind === 'thought' ? 'Let go to send' : 'Let go to add it')}</span>
+      <span class="hear-x">{!writing && !talk.latched && d && (talk.kind === 'thought' ? 'Release to send task' : 'Release to insert words')}</span>
       {!writing && d && talk.kind === 'thought' && <button type="button" class="act" onClick={() => end(true)}><Key k="E" cap /><span>Edit first</span></button>}
       <button type="button" class="act" onClick={cancel}><Key k="esc" cap /><span>Cancel</span></button>
       {!writing && talk.latched && <button type="button" class={`key${raised ? ' lg' : ''}`} onClick={() => end()}><I n="ret" /><span>Done</span></button>}
@@ -325,7 +303,7 @@ function Failed({ d }: { d: Dictation }) {
 }
 
 /** `line`: the one line the empty field shows where the Composer is a project's (it does not roll there). */
-export function Capture({ raised = false, asks = false, weights = false, line, part, project, visibleProject = project, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean; line?: string; part?: string; project?: string; visibleProject?: string }) {
+export function Capture({ raised = false, asks = false, weights = false, line, part, project, session, visibleProject = project, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean; line?: string; session?: string; part?: string; project?: string; visibleProject?: string }) {
   // The Composer that owns the microphone opens its voice settings.
   useEffect(() => {
     if (talk.said === 'service' && hooks.speech) {
@@ -333,15 +311,15 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
       hooks.speech();
     }
   });
-  const w=where(),later=w==='later',session=undefined;
+  const w=session ? records.sessions.get(session)?.project_id ?? where() : where(),later=w==='later';
   const [removed, remove] = useState(false);
   const board = project === w && !later ? selectionBrief(planFor(w).page, part ? (removed ? [] : [part]) : undefined) : undefined;
   const context=board?{project:w,details:board.details}:undefined;
   const chip={name:later?'For later':projectName(w),mark:(later?'later':'folder') as Icon};
   const has=!!cap.draft.trim(),busy=!has&&cap.sending>0;
   const d=mine(),service=voiced(),hearing=here()&&(talk.asking||d?.phase==='recording'||d?.phase==='transcribing'),said=hearing&&!raised&&!cap.draft;
-  const related = useSessionHint(w, cap.draft);
-  const does=core.in&&later?'Save for later':'Start';
+  const related = useSessionHint(w, session ? '' : cap.draft);
+  const does = cap.refused ? 'Send again' : session ? 'Send' : core.in && later ? 'Save for later' : 'Start';
   // The field is as high as its words, a line at a time. It is measured when they change, typed or put there, or its
   // width or the text size does (set on the page's root once the core has said it, or the person changed it), and on
   // no other render: a measure makes the page lay itself out there and then.
@@ -355,25 +333,6 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
   };
   useLayoutEffect(() => fit());
 
-  // The line rolls while this field may (lines.ts `rolls`): told on every render, as the field gains or loses the
-  // keyboard, as the window does, and as Reduce Motion changes; the field gone, its roll goes with it.
-  const sync = () => invite.run(rollsHere(area.current), area.current);
-  useLayoutEffect(sync);
-  useLayoutEffect(() => {
-    const motion = matchMedia('(prefers-reduced-motion: reduce)'), field = area.current;
-    addEventListener('focus', sync);
-    addEventListener('blur', sync);
-    document.addEventListener('visibilitychange', sync);
-    motion.addEventListener('change', sync);
-    return () => {
-      removeEventListener('focus', sync);
-      removeEventListener('blur', sync);
-      document.removeEventListener('visibilitychange', sync);
-      motion.removeEventListener('change', sync);
-      composing = false;
-      invite.stop(field);
-    };
-  }, []);
   useLayoutEffect(() => {
     let frame = 0;
     const watch = new ResizeObserver(([e]) => {
@@ -405,7 +364,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
           field.dispatchEvent(new Event('input', {bubbles:true}));
         }
       })}
-      onSubmit={(e) => void send(e,hooks,context)}
+      onSubmit={(e) => void send(e,hooks,context,session)}
       onKeyDown={(e) => {
         if (hit(AGENT_KEY, e) && !chosen(session).fixed && !hearing) {
           // Who runs it, from anywhere in the Composer (the agent control's key).
@@ -421,15 +380,11 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
       <div class="cap" onPointerDown={(e) => e.target === e.currentTarget && (e.preventDefault(), focus('#capture-input'))}>
         {!hearing && <AgentControl session={session} />}
         {!raised && hearing && d?.phase === 'recording' && <Level size={28} l={d.level / 100} />}
-        <textarea id="capture-input" data-refused={!!cap.refused} aria-invalid={!!cap.refused} aria-describedby={cap.refused ? "capture-refused" : undefined} ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" data-board-context={context?.details} placeholder={said ? hears(d) : line ?? invite.line} data-lines={said || line ? undefined : ''}
+        <textarea id="capture-input" data-refused={!!cap.refused} aria-invalid={!!cap.refused} aria-describedby={cap.refused ? "capture-refused" : undefined} ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" data-board-context={context?.details} placeholder={said ? hears(d) : line ?? 'Describe a task'}
           value={cap.draft}
-          onFocus={sync} onBlur={sync}
-          onCompositionStart={() => ((composing = true), sync())} onCompositionEnd={() => ((composing = false), sync())}
           onInput={(e) => {
             const first = !cap.draft.trim();
             cap.draft = e.currentTarget.value;
-            // The first letter: the line is gone at once, never left half rolled.
-            if (cap.draft) invite.run(false, e.currentTarget);
             if (!cap.draft.trim()) cap.refused = '';
             fit();
 
@@ -441,8 +396,8 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
             // Return sends, once however long it is held, and Shift-Return starts a new line; or, as the person set it
             // (`return_sends`), Return starts a new line and Command-Return sends (Control-Return off the Mac).
             const sends = e.key === 'Enter' && !e.isComposing && (pref('return_sends') ? !e.shiftKey : e.metaKey || e.ctrlKey);
-            if (sends) e.repeat ? e.preventDefault() : void send(e, hooks, context);
-            else if (hit('⌘K', e)) {
+            if (sends) e.repeat ? e.preventDefault() : void send(e, hooks, context, session);
+            else if (!session && hit('⌘K', e)) {
               // The list, from the field: where it goes, chosen without the pointer.
               e.preventDefault();
               choose(true);
@@ -461,15 +416,15 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
           <div key="foot" class="cap-row task-actions">
             {board && <button type="button" class="btn board-task-chip" title={board.label + " — Remove board selection from task"}
               onClick={() => part ? remove(true) : selectBoard(w, [])}><span class="selection-name">{board.label}</span> <span aria-hidden="true">×</span></button>}
-            {w !== visibleProject && <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={false} data-starting={!core.in || undefined}
-              title="Choose a project" onClick={() => choose(true)}
+            {!session && w !== visibleProject && <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={false} data-starting={!core.in || undefined}
+              aria-label={`Choose destination, ${chip.name}`} title="Choose destination" onClick={() => choose(true)}
               onKeyDown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), choose(true))}>
               {icon(chip.mark)}<b>{chip.name}</b>
               <I n="chev" />
             </button>}
             {!line && (!core.in || serves('picture.pad')) && <button type="button" class="cap-draw" data-starting={!core.in || undefined} disabled={!core.in} title="Draw" onClick={() => draw(folder(w), hooks)}>Draw</button>}
             <button type="button" class="mic" data-off={(core.in && !service) || undefined} aria-label="Talk"
-              title={!core.in ? undefined : service ? `Hold to talk, or hold ${keyName(talkKey())}. A click keeps it on until the next` : 'Voice needs setting up first'}
+              title={!core.in ? undefined : service ? 'Hold to record, or click to start and stop recording' : 'Voice needs setting up first'}
               onPointerDown={(e) => control.down(e, area.current)} onClick={(e) => control.key(e, area.current)}>
               <span><I n="mic" /></span><Key k={keyName(talkKey())} />
             </button>

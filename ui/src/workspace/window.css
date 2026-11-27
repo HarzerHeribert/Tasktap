@@ -135,7 +135,7 @@ button.row:active{background:var(--sel)}
 .tabw.on .tab{color:var(--fg)}
 .tabw.on::before{content:"";position:absolute;z-index:var(--layer-row);left:0;right:0;top:0;height:2px;background:var(--line2);pointer-events:none}
 .pane.focus .tabw.on::before{background:var(--lit)}
-.tabw .x{position:absolute;left:11px;top:7px;display:inline-grid;place-items:center;width:16px;height:16px;border-radius:var(--r-small);color:var(--fg2);opacity:0}
+.tabw .x{position:absolute;left:var(--sp2);top:50%;transform:translateY(-50%);display:inline-grid;place-items:center;width:var(--ctl-h);height:var(--ctl-h);border-radius:var(--r-small);color:var(--fg2);opacity:0}
 .tabw .x .i{width:12px;height:12px}
 .tabw:is(:hover,:focus-within) .x{opacity:.75}
 .tabw .x:hover{opacity:1;background:var(--line2);color:var(--fg)}
@@ -279,7 +279,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .rail-l span{color:var(--fg2)}
 .rail-l .err{overflow:hidden;text-overflow:ellipsis;color:var(--fail)}
 .rail-r{display:flex;align-items:center;gap:var(--sp1);flex:none}
-.rail button{height:20px;padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-num);color:var(--fg3)}
+.rail button{height:var(--ctl-h);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-num);color:var(--fg3)}
 .rail button:hover{background:var(--hover);color:var(--fg)}
 .rail .newer{color:var(--fg2)} /* a new version waits (update.tsx): quiet, a step above the rest */
 
@@ -470,7 +470,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 
 /* “Frames”. The two flexible tracks place a small popup one third down.
    A taller popup borrows the spare room and scrolls only its body. */
-.popup-layer{position:absolute;inset:0;z-index:var(--layer-sheet);display:grid;grid-template-rows:minmax(0,1fr) auto minmax(0,2fr);justify-items:center;padding:var(--sp4);isolation:isolate}
+.popup-layer{position:absolute;inset:0;z-index:var(--layer-sheet);display:grid;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);justify-items:center;padding:var(--sp4);isolation:isolate}
 .scrim{position:absolute;inset:0;background:var(--scrim)}
 .popup-layer[inert]{pointer-events:none}
 .sheet{--w:var(--sheet-s);--pad:var(--sp4);position:relative;grid-row:2;display:flex;flex-direction:column;min-height:0;width:min(var(--w),100%);max-height:calc(100dvh - 2 * var(--sp4));
@@ -802,9 +802,34 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .ending-row{display:flex;align-items:center;flex:none;gap:var(--sp2);height:var(--ctl-l);padding-inline:var(--sp2);border-block:1px solid var(--line);font:var(--f-small);color:var(--fg)}
 .tabs+.ending-rows .ending-row:first-child{border-top:0}
 .ending-what{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ending-program{min-width:0;flex:1;color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ending-time{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--fg2);margin-right:auto}
-.ending-row .btn{padding-inline:var(--sp2)}
+.ending-row .btn{flex:none;padding-inline:var(--sp2)}
 
 :is(.main,.pane){--ending-track: ;}
 :is(.main,.pane):has(>.ending-rows){--ending-track:auto}
 .ending-row+.ending-row{border-top:0}
+
+.project-label{min-height:var(--ctl-h);align-self:center}
+.project-label .full-path{display:none;position:absolute;inset:100% var(--sp2) auto;z-index:var(--layer-menu);width:fit-content;max-width:calc(100% - 2 * var(--sp2));padding:var(--sp2) var(--sp3);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);font:var(--f-code);white-space:normal;overflow-wrap:anywhere}
+.project-label:is(:focus,:hover) .full-path{display:block}
+@media(max-width:540px){
+  .project-label .path,.bar:has(.project-label) .new-task-label,.bar:has(.project-label) .newt kbd{display:none}
+  .bar:has(.project-label){gap:var(--sp1)}
+  .bar:has(.project-label) .newt{min-width:var(--ctl-h);padding-inline:var(--sp1);margin:0}
+  .ending-program{display:none}
+  .rail-l>:nth-child(n+3){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
+
+.ending-row{position:relative}
+.ending-row:has(.ending-what:is(:focus-visible,:hover))::after{content:attr(data-description);position:absolute;top:100%;left:var(--sp2);right:var(--sp2);z-index:var(--layer-menu);padding:var(--sp2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);overflow-wrap:anywhere}
+.sh-b>p{overflow-wrap:anywhere}
+
+/* In New task the agent leads on its own line. Even a long model name leaves
+   the whole next line available for the draft. Project panes keep their toolbar. */
+.sheet.bare .cap>.cap-agent{grid-column:1/-1;justify-self:start;margin-top:var(--sp2);background:var(--fill)}
+.sheet.bare .cap>.cap-agent:hover{background:var(--fill-hover)}
+.sheet.bare .cap>.cap-agent:active{background:var(--sel)}
+.sheet.bare .capture .cap>.cap-agent+textarea,.sheet.bare .cap>textarea{grid-row:2;grid-column:1/-1}
+.sheet.bare .sh-h{align-items:center}
+.sheet.bare .sh-h .act{margin-left:auto}

@@ -12,7 +12,7 @@ async function run() {
     server = await serve(path.resolve(__dirname, '../ui/dist')),
     browser = await chromium.launch();
   try {
-    const windowMotions = ['sidebar', 'arrive', 'popup', 'prompt'];
+    const windowMotions = ['sidebar', 'arrive', 'popup'];
     const motions = [...signs, ...tools, ...windowMotions];
     for (const name of motions) {
       const app = windowMotions.includes(name);
@@ -35,15 +35,10 @@ async function run() {
             window.started = [];
             document.addEventListener('animationstart', (e) => started.push(e.animationName));
           });
-          if (name === 'popup' || name === 'prompt') {
+          if (name === 'popup') {
             await page.evaluate(() => __fake.emit({ do: 'where', front: true, notch: false }));
             await page.locator('.bar .newt').click();
-            if (name === 'prompt') {
-              await page.locator('#capture-input').focus();
-              await page.waitForTimeout(350);
-              await page.evaluate(() => __lines.next(true));
-            }
-            const target = name === 'popup' ? '.sheet' : '.cap-lines textarea';
+            const target = '.sheet';
             await page.waitForFunction((s) => document.querySelector(s)?.getAnimations().length > 0, target, {
               polling: 'raf',
               timeout: 2000,

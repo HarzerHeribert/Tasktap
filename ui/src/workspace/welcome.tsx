@@ -172,7 +172,7 @@ function Voice4() {
     <Page title="Talk instead of typing" primary={{ label: 'Done', do: next }}>
       <dl class="wc-d">
         <dt>Hold to talk</dt><dd><Key k={keyName(talkKey())} /></dd>
-        <dt>Try it</dt>
+        <dt>Microphone</dt>
         <dd>
           <button type="button" class="btn" onClick={() => void tryIt()}>{trial ? 'Stop' : 'Listen'}</button>
           {trial && <Level l={trial.level} size={24} />}
@@ -191,7 +191,7 @@ function Voice4() {
     </Page>
   );
 }
-const share = (have: number, of: number) => `${Math.floor((100 * have) / Math.max(1, of))} %`;
+const share = (have: number, of: number) => `${Math.floor((100 * have) / Math.max(1, of))}%`;
 
 // ——— The window ———
 

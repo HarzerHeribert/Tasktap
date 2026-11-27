@@ -34,7 +34,7 @@ import { Deck, startAgent } from './deck.tsx';
 import { follow, refresh, reload, stop, swap } from './preview.tsx';
 import { Earlier, Home, homeCounts, homeKeys } from './home.tsx';
 import { Welcome, firstStart, welcome } from './welcome.tsx';
-import { effects, power, wakeLook } from './light.tsx';
+import { effects, power } from './light.tsx';
 import { setVoice, stats } from '../motion/engine.ts';
 import { debug } from '../motion/motion.tsx';
 import * as L from './layout.ts';
@@ -346,14 +346,6 @@ function App() {
   useLayoutEffect(() => void (ui.only && ui.ready && !project && !leaving && ((leaving = true), call('host.window', { do: 'close' }).catch(() => {}))));
   // The terminals follow their preferences at once and as they change, from this window or another.
   useLayoutEffect(loadLook, [pref('terminal_font'), pref('terminal_size'), pref('terminal_line_height'), pref('terminal_bold_bright'), pref('terminal_contrast')]);
-  // As it slides the sidebar's edge sheds its wake along its foot, where no row is. Opening, the wake lies on the
-  // sidebar's own foot; closing, it lies where the sidebar was, which is the main panel's by then: behind Home's
-  // rows, in its light, and not at all over a terminal, which is text from edge to edge.
-  useLayoutEffect(() => {
-    const side = document.querySelector<HTMLElement>('.side'), foot = side?.querySelector('.spark')?.getBoundingClientRect();
-    const room = ui.slide === 'out' ? document.querySelector('.room') : null;
-    if (ui.slide && side && foot && (ui.slide === 'in' || room)) wake(side, wakeLook(), [foot.top + 28, foot.bottom], room ?? undefined);
-  }, [ui.slide]);
   const side = ui.sidebar && !ui.narrow;
   return (
     <div class={`win${side ? '' : ' solo'}${ui.sheet ? ' dimmed' : ''}${ui.narrow && ui.peek ? ' peek' : ''}`} data-slide={ui.slide || undefined} data-greet={ui.greet || undefined}

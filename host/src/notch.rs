@@ -149,7 +149,7 @@ fn describe(app: &AppHandle, st: &Notch, g: &Geometry, frame: Rect) {
     let side = geometry::FLARE + geometry::BLOOM;
     tell(
         app,
-        json!({"do": "geometry", "width": g.tab.w, "height": g.tab.h, "cutout": g.cutout,
+        json!({"do": "geometry", "width": g.tab.w, "wing": st.wing, "height": g.tab.h, "cutout": g.cutout,
         "surfaceWidth": open.w - 2.0 * side, "surfaceOffset": open.mid_x() - g.tab.mid_x(), "span": open.w,
         "pixel": g.pixel, "corner": g.corner(), "offset": g.tab.mid_x() - frame.mid_x(),
         "available": g.available().max(1.0), "collapsed": st.collapsed}),
@@ -187,7 +187,7 @@ pub fn moved(app: &AppHandle) {
     let top_band = y >= g.tab.y && y <= g.tab.max_y();
     let hit = !native::hidden(st.panel)
         && match st.hit.is_empty() {
-            true => g.tab.contains(x, y),
+            true => false,
             false => geometry::inside(&st.hit, x - g.tab.mid_x(), g.tab.max_y() - y),
         };
     // Open, the top edge beside the tab keeps the notch open; everywhere outside the outline,
@@ -267,24 +267,12 @@ fn fold(app: &AppHandle, st: &mut Notch) {
     }
 }
 
-/// The capture shortcut: open with the keyboard in the field.
+/// “Frames”. Keys and the tray open the workspace at the item itself.
 pub fn capture(app: &AppHandle) {
-    let mut st = NOTCH.lock().unwrap();
-    if st.panel == 0 {
-        return;
-    }
-    st.anchor = None;
-    open(app, &mut st, true);
-    tell(app, json!({"do": "capture"}));
+    crate::workspace::capture(app, "new-task");
 }
 
-/// The answer shortcut: open on the waiting question with the keyboard.
 pub fn answer(app: &AppHandle) {
-    let mut st = NOTCH.lock().unwrap();
-    if st.panel == 0 {
-        return;
-    }
-    open(app, &mut st, true);
     tell(app, json!({"do": "answer"}));
 }
 

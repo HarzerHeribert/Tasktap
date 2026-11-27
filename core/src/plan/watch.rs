@@ -76,7 +76,7 @@ fn paths(entry: &mut Entry, root: &Path, plan: Option<&Plan>) -> Result<(), Erro
     // “The plan follows the branch”: a checkout can replace several files in
     // one filesystem event. HEAD is installed when Git finishes the checkout.
     // Watch its directory so replacing HEAD itself keeps the watch alive.
-    let git = root.join(".git");
+    let git = crate::isolate::record(root).unwrap_or_else(|| root.join(".git"));
     if fs::symlink_metadata(&git).is_ok_and(|m| m.is_dir()) {
         wanted.insert(git, RecursiveMode::NonRecursive);
     }
@@ -139,20 +139,20 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
     let data = core.terminals.data().to_owned();
     let wake = Arc::new(Notify::new());
     let signal = wake.clone();
-    let git = root.join(".git");
+    let git = crate::isolate::record(root).unwrap_or_else(|| root.join(".git"));
     let head = git.join("HEAD");
+    let index = git.join("index.lock");
     let watcher = RecommendedWatcher::new(
         move |event: notify::Result<notify::Event>| {
             if let Ok(event) = &event {
                 if matches!(event.kind, notify::EventKind::Access(_)) {
                     return;
                 }
-                // Index locks and object writes do not change the plan.
+                // HEAD and the end of an index update can complete a checkout.
                 if !event.paths.is_empty()
-                    && event
-                        .paths
-                        .iter()
-                        .all(|path| path.starts_with(&git) && path != &git && path != &head)
+                    && event.paths.iter().all(|path| {
+                        path.starts_with(&git) && path != &git && path != &head && path != &index
+                    })
                 {
                     return;
                 }
@@ -181,6 +181,7 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
     let weak = Arc::downgrade(&wake);
     tokio::task::spawn_local(async move {
         let mut previous = None;
+        let mut pending_settings = false;
         loop {
             let Some(wake) = weak.upgrade() else { return };
             wake.notified().await;
@@ -199,14 +200,16 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
             let root = root.clone();
             let data = data.clone();
             let result = tokio::task::spawn_blocking(move || {
-                locked_drafts(&root, Some(&data), |mut p| {
+                checkout_read(&root, &data, |mut p| {
                     if let Err(e) = p.observe_record(&data) {
                         eprintln!("Could not observe the project record: {}", e.message);
                     }
-                    if previous.is_some_and(|rev| rev != p.rev) {
-                        p.sync_settings(&options.borrow())?;
-                    }
-                    Ok(p)
+                    let sync = if pending_settings || previous.is_some_and(|rev| rev != p.rev) {
+                        p.sync_settings(&options.borrow())
+                    } else {
+                        Ok(())
+                    };
+                    Ok((p, sync))
                 })
             })
             .await;
@@ -220,7 +223,11 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
                 return;
             }
             match result.map_err(files::read_err).and_then(|r| r) {
-                Ok(plan) => {
+                Ok((plan, sync)) => {
+                    pending_settings = sync.is_err();
+                    if let Err(e) = sync {
+                        eprintln!("Project settings need attention: {}", e.message);
+                    }
                     previous = Some(plan.rev);
                     publish(&mut core, id, &plan);
                 }
@@ -286,9 +293,10 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
     if let Some((rev, old, hashes)) = &entry.last
         && *rev != plan.rev
     {
+        let prior: HashMap<_, _> = old.iter().map(|i| (i.element.key.as_str(), i)).collect();
         for item in &current {
             let e = &item.element;
-            let before = old.iter().find(|i| i.element.key == e.key);
+            let before = prior.get(e.key.as_str()).copied();
             let ready_package = |e: &PlanElement| matches!(&e.body, ElementBody::Package { package, .. } if package.state == PackageState::Ready);
             if ready_package(e)
                 && item.agreement != Agreement::Changed
@@ -723,4 +731,32 @@ pub(crate) fn needs(cx: &mut Cx, args: ReadHomeNeeds) -> Result<HomeNeedsPage, E
         needs,
         next: (end < entry.home.len()).then(|| format!("{}/{end}", rev.get())),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_linked_checkout_watches_its_own_head_directory() {
+        let root = crate::plan::review_tests::Folder::new();
+        let git = root.0.join("worktree-metadata");
+        fs::create_dir(&git).unwrap();
+        fs::write(root.0.join(".git"), "gitdir: worktree-metadata\n").unwrap();
+        let mut entry = Entry {
+            home: vec![],
+            settings: tokio::sync::watch::channel(ProjectSettings {
+                agents_md: false,
+                plan_in_git: true,
+            })
+            .0,
+            watcher: notify::recommended_watcher(|_: notify::Result<notify::Event>| {}).unwrap(),
+            paths: HashMap::new(),
+            wake: Arc::new(Notify::new()),
+            observed: None,
+            last: None,
+            challenges: None,
+        };
+        paths(&mut entry, &root.0, None).unwrap();
+        assert!(entry.paths.contains_key(&fs::canonicalize(git).unwrap()));
+    }
 }

@@ -1,0 +1,149 @@
+//! A record is the last file published for an action. Until it exists, each
+//! participating plan folder keeps the old text needed to undo a stopped writer.
+use super::*;
+use serde::{Deserialize, Serialize};
+
+const JOURNAL: &str = ".pending-edit.json";
+
+#[derive(Serialize, Deserialize)]
+struct Journal {
+    receipt: String,
+    receipt_in_project: bool,
+    files: Vec<Original>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Original {
+    name: String,
+    before: Option<String>,
+    after_hash: Option<String>,
+}
+
+fn hash(text: Option<&str>) -> Option<String> {
+    text.map(|s| agreement::digest(s.as_bytes()))
+}
+
+fn file(root: &Path, name: &str) -> Result<PathBuf, Error> {
+    files::valid_relative(name)?;
+    files::path(root, &format!("{DIR}/{name}"))
+}
+
+pub(super) fn recover(project: &Path, root: &Path) -> Result<(), Error> {
+    let journal = file(root, JOURNAL)?;
+    let Some(raw) = files::optional(&journal)? else {
+        return Ok(());
+    };
+    let pending: Journal = serde_json::from_str(&raw).map_err(|e| {
+        files::read_err(format!(
+            "{}: {e}. Restore this pending edit from a backup and reopen the plan.",
+            journal.display()
+        ))
+    })?;
+    let owner = if pending.receipt_in_project {
+        project
+    } else {
+        root
+    };
+    let receipt = file(owner, &pending.receipt)?;
+    let cleanup = |path: &Path| match fs::remove_file(files::staged_name(path, &pending.receipt)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(files::write_err(e)),
+    };
+    // Release staged bytes before restoring old files, including on a full disk.
+    cleanup(&receipt)?;
+    for saved in &pending.files {
+        cleanup(&file(root, &saved.name)?)?;
+    }
+    if !receipt.try_exists().map_err(files::read_err)? {
+        for saved in pending.files.into_iter().rev() {
+            let path = file(root, &saved.name)?;
+            // Binary content from an outside editor cannot match a text edit.
+            let current = match fs::read(&path) {
+                Ok(bytes) => match String::from_utf8(bytes) {
+                    Ok(text) => Some(text),
+                    Err(_) => continue,
+                },
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => return Err(files::read_err(format!("{}: {e}", path.display()))),
+            };
+            // Someone may have saved the file in an editor after the crash.
+            if current != saved.before && hash(current.as_deref()) == saved.after_hash {
+                files::commit(&[files::Replacement {
+                    path,
+                    before: current,
+                    after: saved.before,
+                }])?;
+            }
+        }
+    }
+    fs::remove_file(journal).map_err(files::write_err)
+}
+
+pub(super) fn commit(plan: &Plan, edits: &[files::Replacement]) -> Result<(), Error> {
+    let Some(last) = edits.last() else {
+        return Ok(());
+    };
+    let roots = [Some(plan.root.as_path()), plan.draft_root.as_deref()];
+    let relative = |root: &Path, path: &Path| {
+        path.strip_prefix(root.join(DIR))
+            .ok()
+            .and_then(Path::to_str)
+            .map(|s| s.replace(std::path::MAIN_SEPARATOR, "/"))
+    };
+    let (owner, receipt) = roots
+        .iter()
+        .flatten()
+        .find_map(|root| relative(root, &last.path).map(|name| (*root, name)))
+        .ok_or_else(|| files::write_err("missing project record"))?;
+    if last.before.is_some() || last.after.is_none() || !receipt.starts_with("record/") {
+        return Err(files::write_err("the edit needs its record"));
+    }
+    let mut journals = Vec::new();
+    for root in roots.into_iter().flatten() {
+        let mut originals = Vec::new();
+        for edit in edits
+            .iter()
+            .filter(|e| e.path != last.path && e.before != e.after)
+        {
+            if let Some(name) = relative(root, &edit.path) {
+                originals.push(Original {
+                    name,
+                    before: edit.before.clone(),
+                    after_hash: hash(edit.after.as_deref()),
+                });
+            }
+        }
+        if !originals.is_empty() {
+            let pending = Journal {
+                receipt: receipt.clone(),
+                receipt_in_project: owner == plan.root,
+                files: originals,
+            };
+            journals.push((
+                root,
+                file(root, JOURNAL)?,
+                serde_json::to_vec(&pending).map_err(files::write_err)?,
+            ));
+        }
+    }
+    // Check the whole action before writing anything. Each rename checks its
+    // own old value again in case an editor saved during preparation.
+    for edit in edits {
+        if files::optional(&edit.path)? != edit.before {
+            return Err(conflict());
+        }
+    }
+    for (_, path, data) in &journals {
+        files::atomic(path, data)?;
+    }
+    let result = files::commit_for(edits, Some(&receipt));
+    for (root, path, _) in journals {
+        if result.is_ok() {
+            fs::remove_file(path).map_err(files::write_err)?;
+        } else {
+            recover(&plan.root, root)?;
+        }
+    }
+    result
+}

@@ -866,6 +866,12 @@ fn access_follows_the_authorization_table() {
 
 #[test]
 fn arguments_of_the_wrong_shape_are_invalid() {
+    let named_worker =
+        json!({"package":"package/clock", "attempt":id::<AttemptId>(1), "agent":"codex"});
+    assert_eq!(
+        call::PackageDispatch::args(named_worker).unwrap_err().code,
+        Code::Invalid
+    );
     let err = call::ThoughtStart::args(json!({"id": "not an id"})).unwrap_err();
     assert_eq!(err.code, Code::Invalid);
     assert_eq!(

@@ -7,6 +7,8 @@ pub(crate) mod files;
 pub(crate) mod record;
 mod service;
 pub(crate) mod stages;
+mod transaction;
+mod transfer;
 pub(crate) mod watch;
 pub(crate) use agreement::file_digest;
 use files::{Block, DIR, Doc};
@@ -68,14 +70,21 @@ pub(crate) struct Plan {
 /// Start briefs need only accepted text. Leave pictures, proposals and their
 /// fingerprints to the full plan snapshot.
 pub(crate) fn brief_elements(root: &Path) -> Result<Vec<PlanElement>, Error> {
-    let mut elements = Vec::new();
-    for file in ["purpose.md", "vision.md", "parts.md", "decided.md"] {
-        if let Some(raw) = files::document(root, file)? {
-            let doc = Doc::parse(file.into(), &raw)?;
-            elements.extend(doc.blocks.into_iter().map(|b| b.element));
+    with_lock(root, |root| {
+        let mut elements = Vec::new();
+        for file in ["purpose.md", "vision.md", "parts.md", "decided.md"] {
+            if let Some(raw) = files::document(root, file)? {
+                let doc = Doc::parse(file.into(), &raw)?;
+                elements.extend(doc.blocks.into_iter().map(|b| b.element));
+            }
         }
-    }
-    Ok(elements)
+        Ok(elements)
+    })
+}
+
+fn first_drafts(root: &Path, data: &Path) -> PathBuf {
+    data.join("first-drafts")
+        .join(agreement::digest(root.as_os_str().as_encoded_bytes()))
 }
 
 impl Plan {
@@ -84,14 +93,15 @@ impl Plan {
     }
 
     pub(crate) fn load_drafts(root: &Path, data: Option<&Path>) -> Result<Self, Error> {
+        with_lock(root, |root| Self::load_under_lock(root, data))
+    }
+
+    fn load_under_lock(root: &Path, data: Option<&Path>) -> Result<Self, Error> {
         let observed = std::time::Instant::now();
-        let draft_root = data.map(|dir| {
-            dir.join("first-drafts").join(agreement::digest(
-                crate::terminal::folder(root.to_owned())
-                    .as_os_str()
-                    .as_encoded_bytes(),
-            ))
-        });
+        let draft_root = data.map(|data| first_drafts(root, data));
+        if let Some(dir) = &draft_root {
+            transaction::recover(root, dir)?;
+        }
         let mut staged = HashSet::new();
         if !root.is_dir() {
             return Err(files::read_err("project folder is missing"));
@@ -112,7 +122,8 @@ impl Plan {
                 continue;
             };
             contents.push((file.clone(), agreement::digest(raw.as_bytes())));
-            let doc = Doc::parse(file, &raw)?;
+            let doc =
+                Doc::parse(file.clone(), &raw).map_err(|e| files::damaged(&file, e.message))?;
             for block in &doc.blocks {
                 let e = &block.element;
                 if !keys.insert(e.key.clone()) {
@@ -148,7 +159,8 @@ impl Plan {
             for file in files::listed(source, "proposals", "json")? {
                 let raw = fs::read(files::path(source, &format!("{DIR}/{file}"))?)
                     .map_err(files::read_err)?;
-                let p: PlanProposal = serde_json::from_slice(&raw).map_err(files::read_err)?;
+                let p: PlanProposal =
+                    serde_json::from_slice(&raw).map_err(|e| files::damaged(&file, e))?;
                 if file != proposal_file(p.id) {
                     return Err(files::read_err(format!("proposal ID differs in {file}")));
                 }
@@ -166,7 +178,7 @@ impl Plan {
         let seals = files::optional(&files::path(root, &format!("{DIR}/agreements.json"))?)?
             .map(|s| serde_json::from_str(&s))
             .transpose()
-            .map_err(files::read_err)?
+            .map_err(|e| files::damaged("agreements.json", e))?
             .unwrap_or_default();
         let board = board::Board::load(root, &docs)?;
         // A changed picture pinned to a part invalidates its completed reading
@@ -300,15 +312,19 @@ impl Plan {
         replace_first_draft: bool,
     ) -> Result<(), Error> {
         self.promote_record(writes)?;
-        for id in &self.staged {
-            if taken.contains(id) {
+        let taken: HashSet<_> = taken.iter().copied().collect();
+        for proposal in self
+            .proposals
+            .iter()
+            .filter(|p| self.staged.contains(&p.id))
+        {
+            if taken.contains(&proposal.id) {
                 continue;
             }
-            let path = self.proposal_path(*id)?;
-            let raw = files::optional(&path)?.ok_or_else(conflict)?;
+            let (path, raw) = self.current_proposal(proposal)?;
             if !replace_first_draft {
                 writes.push(files::Replacement {
-                    path: self.document(&proposal_file(*id))?,
+                    path: self.document(&proposal_file(proposal.id))?,
                     before: None,
                     after: Some(raw.clone()),
                 });
@@ -345,14 +361,7 @@ impl Plan {
         Ok(())
     }
     fn prepare(&self, edit: &PlanEdit) -> Result<(Vec<Doc>, String), Error> {
-        self.prepare_before(edit, None)
-    }
-    fn prepare_before(
-        &self,
-        edit: &PlanEdit,
-        before: Option<&str>,
-    ) -> Result<(Vec<Doc>, String), Error> {
-        let (key, mut element, after) = match edit {
+        let (key, element, after) = match edit {
             PlanEdit::Write { element, after } => {
                 (&element.key, Some(element.clone()), after.as_deref())
             }
@@ -413,62 +422,8 @@ impl Plan {
         if let Some(i) = index {
             doc.blocks.remove(i);
         }
-        if let Some(ref mut e) = element {
-            nonblank("name", &e.name)?;
-            if e.key.is_empty()
-                || e.key
-                    .split('/')
-                    .any(|p| p.is_empty() || files::slug(p) != p)
-            {
-                return Err(invalid("Invalid element key."));
-            }
-            let owner = match &e.body {
-                ElementBody::Step { part }
-                | ElementBody::State { part }
-                | ElementBody::Package { part, .. } => Some((part, true)),
-                ElementBody::Decision { at: Some(at) }
-                | ElementBody::Look { at: Some(at), .. }
-                | ElementBody::Question { at, .. } => Some((at, false)),
-                _ => None,
-            };
-            if let Some((owner, part)) = owner {
-                let parent = self.element(owner)?;
-                if part && parent.body != ElementBody::Part {
-                    return Err(invalid(format!("{owner} is not a part.")));
-                }
-            }
-            if let ElementBody::Look {
-                tokens: Some(t), ..
-            } = &e.body
-            {
-                files::path(&self.root, t)?;
-            }
-            for p in &e.pictures {
-                picture_fields(&e.key, &p.sentence)?;
-                let digest = agreement::asset(&self.root, &p.file)?.ok_or_else(|| {
-                    invalid(format!("Cannot read picture {}: file is missing", p.file))
-                })?;
-                if let Ok(old) = self.element(&e.key) {
-                    for previous in &old.pictures {
-                        // “The picture panel”: the person can re-agree an in-place
-                        // edit. Keeping that same entry while posting another
-                        // picture must not demand a new caption for the old one.
-                        if previous == p
-                            && !matches!(edit, PlanEdit::Picture { picture, .. } if picture == p)
-                        {
-                            continue;
-                        }
-                        self.check_caption(previous, p, &digest)?;
-                    }
-                }
-            }
-            let raw = files::render(e);
-            let check = Doc::parse(file.clone(), &raw)?;
-            if check.blocks.len() != 1 || check.blocks[0].element != *e {
-                return Err(invalid(
-                    "The element cannot be represented in its plan file.",
-                ));
-            }
+        if let Some(ref e) = element {
+            let raw = self.validated_raw(&file, e, edit, |key| self.element(key).ok())?;
             let i = match after {
                 Some(a) => doc
                     .blocks
@@ -476,10 +431,7 @@ impl Plan {
                     .position(|b| b.element.key == a)
                     .map(|i| i + 1)
                     .ok_or_else(|| invalid(format!("{a} is not a preceding element in {file}.")))?,
-                None => before
-                    .and_then(|k| doc.blocks.iter().position(|b| b.element.key == k))
-                    .or(index)
-                    .unwrap_or(doc.blocks.len()),
+                None => index.unwrap_or(doc.blocks.len()),
             };
             if i > 0 && !doc.blocks[i - 1].raw.ends_with("\n\n") {
                 doc.blocks[i - 1].raw.push('\n');
@@ -500,6 +452,71 @@ impl Plan {
         docs.push(doc);
         Ok((docs, key.clone()))
     }
+    fn validated_raw<'a>(
+        &self,
+        file: &str,
+        e: &PlanElement,
+        edit: &PlanEdit,
+        lookup: impl Fn(&str) -> Option<&'a PlanElement>,
+    ) -> Result<String, Error> {
+        nonblank("name", &e.name)?;
+        if e.key.is_empty()
+            || e.key
+                .split('/')
+                .any(|p| p.is_empty() || files::slug(p) != p)
+        {
+            return Err(invalid("Invalid element key."));
+        }
+        let owner = match &e.body {
+            ElementBody::Step { part }
+            | ElementBody::State { part }
+            | ElementBody::Package { part, .. } => Some((part, true)),
+            ElementBody::Decision { at: Some(at) }
+            | ElementBody::Look { at: Some(at), .. }
+            | ElementBody::Question { at, .. } => Some((at, false)),
+            _ => None,
+        };
+        if let Some((owner, part)) = owner {
+            let parent = lookup(owner).ok_or_else(|| missing(owner))?;
+            if part && parent.body != ElementBody::Part {
+                return Err(invalid(format!("{owner} is not a part.")));
+            }
+        }
+        if let ElementBody::Look {
+            tokens: Some(t), ..
+        } = &e.body
+        {
+            files::path(&self.root, t)?;
+        }
+        for p in &e.pictures {
+            picture_fields(&e.key, &p.sentence)?;
+            let digest = agreement::asset(&self.root, &p.file)?.ok_or_else(|| {
+                invalid(format!("Cannot read picture {}: file is missing", p.file))
+            })?;
+            if let Some(old) = lookup(&e.key) {
+                for previous in &old.pictures {
+                    // “The picture panel”: the person can re-agree an in-place
+                    // edit. Keeping that same entry while posting another
+                    // picture must not demand a new caption for the old one.
+                    if previous == p
+                        && !matches!(edit, PlanEdit::Picture { picture, .. } if picture == p)
+                    {
+                        continue;
+                    }
+                    self.check_caption(previous, p, &digest)?;
+                }
+            }
+        }
+        let raw = files::render(e);
+        let check = Doc::parse(file.to_owned(), &raw)?;
+        if check.blocks.len() != 1 || check.blocks[0].element != *e {
+            return Err(invalid(
+                "The element cannot be represented in its plan file.",
+            ));
+        }
+        Ok(raw)
+    }
+
     fn replacements(&self, docs: &[Doc]) -> Result<Vec<files::Replacement>, Error> {
         let mut writes = Vec::new();
         let mut board = self.board.clone();
@@ -508,7 +525,7 @@ impl Plan {
                 .iter()
                 .filter(|old| !docs.iter().any(|d| d.file == old.file))
                 .chain(docs),
-        );
+        )?;
         self.board.replacements(&self.root, &board, &mut writes)?;
         let documents: Result<Vec<_>, Error> = docs
             .iter()
@@ -534,6 +551,11 @@ impl Plan {
             let mut history = self.challenges.clone();
             history.forget(&key);
             self.challenges.replacement(self, &history, &mut writes)?;
+            let mut seals = self.seals.clone();
+            if seals.remove(&key).is_some() {
+                writes.push(self.seal_file(&seals)?);
+            }
+            writes.extend(crate::registry::seal(&self.root, &key, true)?);
         }
         // “Three stages”. Saving a vision line is the person's agreement to those words.
         if person
@@ -547,9 +569,17 @@ impl Plan {
                 .find(|b| b.element.key == key)
                 .ok_or_else(conflict)?;
             let mut seals = self.seals.clone();
+            // A saved vision can name a picture which was absent from the previous plan.
+            let mut assets = self.assets.clone();
+            for picture in &element.pictures {
+                if !assets.contains_key(&picture.file) {
+                    let hash = agreement::asset(&self.root, &picture.file)?.ok_or_else(conflict)?;
+                    assets.insert(picture.file.clone(), Some(hash));
+                }
+            }
             seals.insert(
                 key.clone(),
-                agreement::fingerprint(&block.raw, &element.pictures, &self.assets),
+                agreement::fingerprint(&block.raw, &element.pictures, &assets),
             );
             writes.push(self.seal_file(&seals)?);
         }
@@ -614,8 +644,8 @@ impl Plan {
         if draft.is_empty() {
             return Err(conflict());
         }
-        let mut next = self.clone();
-        let mut files = HashSet::new();
+        let mut transfer = transfer::Transfer::new(self.docs.clone(), &[]);
+        let mut seals = self.seals.clone();
         let mut writes = Vec::new();
         let mut taken = Vec::new();
         let mut history = self.challenges.clone();
@@ -623,29 +653,19 @@ impl Plan {
         let mut rows = Vec::new();
         for proposal in draft {
             rows.push(self.proposal_line(proposal, "you", "took")?);
-            let (docs, key) = next.prepare(&proposal.edit)?;
-            if !keys.insert(key.clone()) {
+            let PlanEdit::Write { element, after } = &proposal.edit else {
+                return Err(conflict());
+            };
+            if !keys.insert(&element.key) {
                 return Err(invalid(
                     "Two draft entries have the same key. Leave one before taking the draft.",
                 ));
             }
-            for doc in docs {
-                files.insert(doc.file.clone());
-                next.docs.retain(|old| old.file != doc.file);
-                next.docs.push(doc);
-            }
-            let block = next
-                .blocks()
-                .find(|b| b.element.key == key)
-                .ok_or_else(conflict)?;
-            let hash = agreement::fingerprint(&block.raw, &block.element.pictures, &self.assets);
-            history.accept(&block.element, &proposal.author);
-            next.seals.insert(key, hash);
-            let path = self.proposal_path(proposal.id)?;
-            let raw = files::optional(&path)?.ok_or_else(conflict)?;
-            if serde_json::from_str::<PlanProposal>(&raw).map_err(files::read_err)? != *proposal {
-                return Err(conflict());
-            }
+            let block = transfer.write(self, &proposal.edit, element, after.as_deref())?;
+            let hash = agreement::fingerprint(&block.raw, &element.pictures, &self.assets);
+            history.accept(element, &proposal.author);
+            seals.insert(element.key.clone(), hash);
+            let (path, raw) = self.current_proposal(proposal)?;
             writes.push(files::Replacement {
                 path,
                 before: Some(raw),
@@ -653,13 +673,13 @@ impl Plan {
             });
             taken.push(proposal.id);
         }
-        let docs: Vec<_> = next
-            .docs
+        let (docs, changed) = transfer.finish();
+        let docs: Vec<_> = docs
             .into_iter()
-            .filter(|d| files.contains(&d.file))
+            .filter(|d| changed.contains(&d.file))
             .collect();
         writes.extend(self.replacements(&docs)?);
-        writes.push(self.seal_file(&next.seals)?);
+        writes.push(self.seal_file(&seals)?);
         self.challenges.replacement(self, &history, &mut writes)?;
         self.promote_drafts(&mut writes, &taken, false)?;
         self.record_changes(writes, rows)
@@ -732,29 +752,9 @@ impl Plan {
             self.challenges.replacement(self, &history, &mut writes)?;
             seals.remove(&key);
         }
-        let path = self.document("agreements.json")?;
-        let original = files::optional(&path)?;
-        let current: BTreeMap<String, String> = original
-            .as_deref()
-            .map(serde_json::from_str)
-            .transpose()
-            .map_err(files::read_err)?
-            .unwrap_or_default();
-        if current != self.seals {
-            return Err(conflict());
-        }
-        let changed = format!("{}\n", serde_json::to_string_pretty(&seals).unwrap());
-        writes.push(files::Replacement {
-            path,
-            before: original,
-            after: Some(changed),
-        });
+        writes.push(self.seal_file(&seals)?);
         self.promote_drafts(&mut writes, &[proposal.id], false)?;
-        let path = self.proposal_path(proposal.id)?;
-        let raw = files::optional(&path)?.ok_or_else(conflict)?;
-        if serde_json::from_str::<PlanProposal>(&raw).map_err(files::read_err)? != *proposal {
-            return Err(conflict());
-        }
+        let (path, raw) = self.current_proposal(proposal)?;
         writes.push(files::Replacement {
             path,
             before: Some(raw),
@@ -771,6 +771,52 @@ impl Plan {
             vec![self.proposal_line(&proposal, record::actor(&proposal.author), "proposed")?],
         )?;
         Ok(id)
+    }
+    fn proposal(&self, id: ProposalId) -> Result<&PlanProposal, Error> {
+        self.proposals
+            .iter()
+            .find(|p| p.id == id)
+            .ok_or_else(|| Error::new(Code::Gone, "The proposal is gone."))
+    }
+
+    fn current_proposal(&self, seen: &PlanProposal) -> Result<(PathBuf, String), Error> {
+        let path = self.proposal_path(seen.id)?;
+        let raw = files::optional(&path)?.ok_or_else(conflict)?;
+        if serde_json::from_str::<PlanProposal>(&raw)
+            .map_err(|e| files::damaged(&proposal_file(seen.id), e))?
+            != *seen
+        {
+            return Err(conflict());
+        }
+        Ok((path, raw))
+    }
+
+    fn amend_proposal(&self, id: ProposalId, name: String, text: String) -> Result<(), Error> {
+        let mut proposal = self.proposal(id)?.clone();
+        let (_, raw) = self.current_proposal(&proposal)?;
+        let PlanEdit::Write { element, .. } = &mut proposal.edit else {
+            return Err(invalid("Only a proposed element can be reworded."));
+        };
+        element.name = name;
+        element.text = text;
+        let edit = self.proposal_write(&proposal, Some(raw))?;
+        self.record_changes(
+            vec![edit],
+            vec![self.proposal_line(&proposal, "you", "reworded")?],
+        )
+    }
+    fn leave_proposal(&self, id: ProposalId) -> Result<(), Error> {
+        let proposal = self.proposal(id)?;
+        let (path, raw) = self.current_proposal(proposal)?;
+        let row = self.proposal_line(proposal, "you", "left")?;
+        self.record_changes(
+            vec![files::Replacement {
+                path,
+                before: Some(raw),
+                after: None,
+            }],
+            vec![row],
+        )
     }
     fn proposal_write(
         &self,
@@ -799,18 +845,10 @@ impl Plan {
         }
         let mut seals = self.seals.clone();
         seals.insert(key.into(), self.hashes[key].clone());
-        let path = self.document("agreements.json")?;
         let mut writes: Vec<_> = crate::registry::seal(&self.root, key, false)?
             .into_iter()
             .collect();
-        writes.push(files::Replacement {
-            before: files::optional(&path)?,
-            path,
-            after: Some(format!(
-                "{}\n",
-                serde_json::to_string_pretty(&seals).map_err(files::write_err)?
-            )),
-        });
+        writes.push(self.seal_file(&seals)?);
         let mut row = record::line("you", "Agreement", "agreed to", &e.name, key);
         row.decision = matches!(e.body, ElementBody::Decision { .. });
         self.record_changes(writes, vec![row])
@@ -935,19 +973,75 @@ pub(crate) fn locked_drafts<T>(
     data: Option<&Path>,
     f: impl FnOnce(Plan) -> Result<T, Error>,
 ) -> Result<T, Error> {
-    with_lock(root, |root| f(Plan::load_drafts(root, data)?))
+    with_lock(root, |root| f(Plan::load_under_lock(root, data)?))
+}
+
+// A window and Record both observe a checkout off the service thread. Git
+// replaces tracked files before it publishes the index and HEAD. Keep an
+// intermediate reading out of the person's board and its portable history.
+fn checkout_read<T>(
+    root: &Path,
+    data: &Path,
+    read: impl Fn(Plan) -> Result<T, Error>,
+) -> Result<T, Error> {
+    use std::time::{Duration, Instant};
+    let git = crate::isolate::record(root).unwrap_or_else(|| root.join(".git"));
+    let lock = git.join("index.lock");
+    let checkpoint = || {
+        (
+            fs::read(git.join("HEAD")).ok(),
+            fs::metadata(git.join("index"))
+                .and_then(|m| m.modified())
+                .ok(),
+        )
+    };
+    let mut candidate: Option<(Option<Rev>, Instant)> = None;
+    loop {
+        let value = with_lock(root, |root| {
+            let before = checkpoint();
+            let updating = lock.exists();
+            let plan = Plan::load_under_lock(root, Some(data));
+            if updating || lock.exists() || before != checkpoint() {
+                // An abandoned index lock must still allow a stable plan to open.
+                let rev = plan.as_ref().ok().map(|plan| plan.rev);
+                if candidate.is_none_or(|(old, _)| old != rev) {
+                    candidate = Some((rev, Instant::now()));
+                }
+                if candidate.is_some_and(|(_, since)| since.elapsed() < Duration::from_secs(1)) {
+                    return Ok(None);
+                }
+            }
+            read(plan?).map(Some)
+        })?;
+        if let Some(value) = value {
+            return Ok(value);
+        }
+        // Wait outside the project lock so another Tasktap writer can finish.
+        while lock.exists()
+            && candidate.is_some_and(|(_, since)| since.elapsed() < Duration::from_secs(1))
+        {
+            std::thread::sleep(Duration::from_millis(16));
+        }
+    }
 }
 
 fn with_lock<T>(root: &Path, f: impl FnOnce(&Path) -> Result<T, Error>) -> Result<T, Error> {
     let root = crate::terminal::folder(fs::canonicalize(root).map_err(files::read_err)?);
-    let name = agreement::digest(root.as_os_str().as_encoded_bytes());
-    let lock = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(std::env::temp_dir().join(format!("tasktap-plan-{name}.lock")))
-        .map_err(files::write_err)?;
+    // A directory has the same identity in shells with different temporary folders.
+    #[cfg(unix)]
+    let lock = fs::File::open(&root).map_err(files::read_err)?;
+    #[cfg(not(unix))]
+    let lock = {
+        let name = agreement::digest(root.as_os_str().as_encoded_bytes());
+        fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(std::env::temp_dir().join(format!("tasktap-plan-{name}.lock")))
+            .map_err(files::write_err)?
+    };
     lock.lock().map_err(files::write_err)?;
+    transaction::recover(&root, &root)?;
     f(&root)
 }
 
@@ -1147,7 +1241,7 @@ pub(crate) fn recover_package(
     if !journal.try_exists().map_err(|e| e.to_string())? {
         return Ok(());
     }
-    locked(root, |plan| {
+    with_lock(root, |root| {
         let saved = fs::read(journal).map_err(files::read_err)?;
         let pending: PendingKeep = serde_json::from_slice(&saved).map_err(files::read_err)?;
         if advanced(&pending.destination, &pending.target).map_err(files::read_err)? {
@@ -1157,7 +1251,10 @@ pub(crate) fn recover_package(
                     .path
                     .to_str()
                     .ok_or_else(|| invalid("Invalid pending plan path."))?;
-                edit.path = plan.document(&rel.replace(std::path::MAIN_SEPARATOR, "/"))?;
+                edit.path = files::path(
+                    root,
+                    &format!("{DIR}/{}", rel.replace(std::path::MAIN_SEPARATOR, "/")),
+                )?;
                 if files::optional(&edit.path)? != edit.after {
                     remaining.push(edit);
                 }
@@ -1212,6 +1309,26 @@ pub(crate) fn keep_package(
         let part_exists = plan.blocks().any(|b| b.element.key == changes.part);
         let final_docs = std::mem::replace(&mut plan.docs, original);
         let mut writes = plan.replacements(&final_docs)?;
+        // Keeping the result changes the package's state, even when its agreed
+        // brief and picture are identical. Carry that agreement over the state change.
+        let mut seals = plan.seals.clone();
+        for block in final_docs.iter().flat_map(|doc| &doc.blocks) {
+            let key = &block.element.key;
+            let ElementBody::Package { package, .. } = &block.element.body else { continue; };
+            if package.state != PackageState::Kept || !seals.contains_key(key) || seals.get(key) != plan.hashes.get(key) {
+                continue;
+            }
+            let Some(previous) = current.iter().find(|e| &e.key == key) else { continue; };
+            let mut expected = previous.clone();
+            if let ElementBody::Package { package: old, .. } = &mut expected.body {
+                old.state = package.state;
+                old.kept_with_picture = package.kept_with_picture;
+            }
+            if expected == block.element {
+                seals.insert(key.clone(), agreement::fingerprint(&block.raw, &block.element.pictures, &plan.assets));
+            }
+        }
+        if seals != plan.seals { writes.push(plan.seal_file(&seals)?); }
         if part_exists {
             writes.extend(crate::registry::keep_inherited(root, worker, changes)?);
         }
@@ -1230,4 +1347,544 @@ pub(crate) fn keep_package(
         files::commit(&writes)?;
         fs::remove_file(journal).map_err(files::write_err)
     }).map_err(|e| e.message)
+}
+
+#[cfg(test)]
+mod review_tests {
+    use super::*;
+
+    pub(super) struct Folder(pub(super) PathBuf);
+
+    impl Folder {
+        pub(super) fn new() -> Self {
+            let dir = std::env::temp_dir().join(ProposalId::mint().uuid().to_string());
+            fs::create_dir_all(dir.join(DIR)).unwrap();
+            fs::write(
+                dir.join(DIR).join("purpose.md"),
+                "# Purpose\n\nKeep time.\n",
+            )
+            .unwrap();
+            Self(dir)
+        }
+    }
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).unwrap();
+        }
+    }
+
+    #[test]
+    fn interrupted_vision_recovers_before_a_read_and_preserves_a_later_save() {
+        for outside in [false, true] {
+            let root = Folder::new();
+            let before = Plan::load(&root.0).unwrap();
+            let path = root.0.join(DIR).join("purpose.md");
+            let original = fs::read_to_string(&path).unwrap();
+            let mut element = before.element("purpose").unwrap().clone();
+            element.text = "Read the tide.".into();
+            let edit = PlanEdit::Write {
+                element,
+                after: None,
+            };
+            // The board and Markdown have been published, the agreement and record have not.
+            files::STOP_AFTER.set(Some(2));
+            assert!(std::panic::catch_unwind(|| before.apply_by(&edit, "you", true)).is_err());
+            assert!(
+                fs::read_to_string(&path)
+                    .unwrap()
+                    .contains("Read the tide.")
+            );
+            let expected = if outside {
+                "# Purpose\n\nAn editor's later save.\n"
+            } else {
+                &original
+            };
+            if outside {
+                fs::write(&path, expected).unwrap();
+            }
+            let reopened = Plan::load(&root.0).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+            assert_eq!(reopened.items()[0].agreement, Agreement::Unagreed);
+            assert!(!root.0.join(DIR).join("board/places.jsonl").exists());
+            assert!(
+                files::listed(&root.0, "record", "jsonl")
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+    }
+
+    #[test]
+    fn an_interrupted_first_take_restores_the_private_draft_and_its_record() {
+        let root = Folder::new();
+        fs::remove_dir_all(root.0.join(DIR)).unwrap();
+        let data = Folder::new();
+        let plan = Plan::load_drafts(&root.0, Some(&data.0)).unwrap();
+        let id = plan
+            .propose(
+                PlanEdit::Write {
+                    element: PlanElement {
+                        key: "purpose".into(),
+                        name: "Purpose".into(),
+                        text: "Read the tide.".into(),
+                        body: ElementBody::Purpose,
+                        pictures: vec![],
+                    },
+                    after: None,
+                },
+                ProposalAuthor::Helper,
+            )
+            .unwrap();
+        assert!(!root.0.join(DIR).exists());
+        let plan = Plan::load_drafts(&root.0, Some(&data.0)).unwrap();
+        files::STOP_AFTER.set(Some(3));
+        assert!(
+            std::panic::catch_unwind(|| plan.take(plan.proposal(id).unwrap(), None, None)).is_err()
+        );
+        let recovered = Plan::load_drafts(&root.0, Some(&data.0)).unwrap();
+        assert_eq!(recovered.rev, plan.rev);
+        assert_eq!(recovered.staged, HashSet::from([id]));
+        let args = ReadRecord {
+            project_id: None,
+            before: None,
+            decisions: false,
+        };
+        assert_eq!(recovered.record_page(&args).unwrap().lines.len(), 1);
+        recovered
+            .take(recovered.proposal(id).unwrap(), None, None)
+            .unwrap();
+        let taken = Plan::load(&root.0).unwrap();
+        assert_eq!(taken.items()[0].agreement, Agreement::Agreed);
+        assert_eq!(taken.record_page(&args).unwrap().lines.len(), 2);
+        assert!(
+            files::listed(&first_drafts(&root.0, &data.0), "record", "jsonl")
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_published_receipt_keeps_the_whole_edit_on_reopen() {
+        let root = Folder::new();
+        let before = Plan::load(&root.0).unwrap();
+        let mut element = before.element("purpose").unwrap().clone();
+        element.text = "Read the tide.".into();
+        files::STOP_AFTER.set(Some(4));
+        let edit = PlanEdit::Write {
+            element,
+            after: None,
+        };
+        assert!(std::panic::catch_unwind(|| before.apply_by(&edit, "you", true)).is_err());
+        let reopened = Plan::load(&root.0).unwrap();
+        assert_eq!(reopened.element("purpose").unwrap().text, "Read the tide.");
+        assert_eq!(reopened.items()[0].agreement, Agreement::Agreed);
+        assert_eq!(files::listed(&root.0, "record", "jsonl").unwrap().len(), 1);
+        assert!(!root.0.join(DIR).join(".pending-edit.json").exists());
+    }
+
+    #[test]
+    fn an_unwritable_last_file_leaves_the_first_file_in_place() {
+        let root = Folder::new();
+        let first = root.0.join(DIR).join("purpose.md");
+        let original = fs::read_to_string(&first).unwrap();
+        #[cfg(unix)]
+        let inode = std::os::unix::fs::MetadataExt::ino(&fs::metadata(&first).unwrap());
+        // Its parent is a regular file. The second replacement cannot be staged.
+        let bad = root.0.join(DIR).join("purpose.md/receipt");
+        let result = files::commit(&[
+            files::Replacement {
+                path: first.clone(),
+                before: Some(original.clone()),
+                after: Some("Changed".into()),
+            },
+            files::Replacement {
+                path: bad,
+                before: None,
+                after: Some("record".into()),
+            },
+        ]);
+        assert!(result.is_err());
+        assert_eq!(fs::read_to_string(&first).unwrap(), original);
+        #[cfg(unix)]
+        assert_eq!(
+            std::os::unix::fs::MetadataExt::ino(&fs::metadata(first).unwrap()),
+            inode
+        );
+    }
+
+    #[test]
+    fn removing_an_element_does_not_give_its_old_agreement_to_a_new_one() {
+        let root = Folder::new();
+        let before = Plan::load(&root.0).unwrap();
+        let element = before.element("purpose").unwrap().clone();
+        before.seal("purpose").unwrap();
+        Plan::load(&root.0)
+            .unwrap()
+            .apply(&PlanEdit::Remove {
+                at: "purpose".into(),
+            })
+            .unwrap();
+        Plan::load(&root.0)
+            .unwrap()
+            .apply(&PlanEdit::Write {
+                element,
+                after: None,
+            })
+            .unwrap();
+        assert_eq!(
+            Plan::load(&root.0).unwrap().items()[0].agreement,
+            Agreement::Unagreed
+        );
+    }
+
+    #[test]
+    fn a_damaged_board_identifies_the_file_and_the_line_and_can_be_read_after_repair() {
+        let root = Folder::new();
+        let folder = root.0.join(DIR).join("board");
+        fs::create_dir(&folder).unwrap();
+        let file = folder.join("places.jsonl");
+        let good = r#"{"key":"purpose","x":10,"y":20}"#;
+        fs::write(&file, format!("{good}\n{{")).unwrap();
+        let err = Plan::load(&root.0).err().unwrap();
+        assert!(err.message.contains("board/places.jsonl line 2"), "{err}");
+        assert_eq!(fs::read_to_string(&file).unwrap(), format!("{good}\n{{"));
+        fs::write(file, good).unwrap();
+        assert_eq!(Plan::load(&root.0).unwrap().board.items["purpose"].x, 10);
+    }
+
+    #[test]
+    fn exiting_between_files_recovers_the_board_and_removes_its_staging_files() {
+        const ROOT: &str = "TASKTAP_TEST_EXIT_IN_PLAN_EDIT";
+        if let Some(root) = std::env::var_os(ROOT) {
+            let plan = Plan::load(Path::new(&root)).unwrap();
+            files::STOP_AFTER.set(Some(2));
+            let edit = PlanEdit::Write {
+                element: PlanElement {
+                    text: "Read the tide.".into(),
+                    ..plan.element("purpose").unwrap().clone()
+                },
+                after: None,
+            };
+            plan.apply_by(&edit, "you", true).unwrap();
+            panic!("the child completed the edit");
+        }
+        let root = Folder::new();
+        let test = "plan::review_tests::exiting_between_files_recovers_the_board_and_removes_its_staging_files";
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test])
+            .env(ROOT, &root.0)
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(57));
+        let plan = Plan::load(&root.0).unwrap();
+        assert_eq!(plan.element("purpose").unwrap().text, "Keep time.");
+        for dir in ["", "board", "record"] {
+            for entry in fs::read_dir(root.0.join(DIR).join(dir)).unwrap() {
+                assert!(
+                    !entry
+                        .unwrap()
+                        .file_name()
+                        .to_string_lossy()
+                        .ends_with(".tmp")
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_full_disk_on_the_receipt_keeps_the_old_revision_and_can_be_retried() {
+        let root = Folder::new();
+        let plan = Plan::load(&root.0).unwrap();
+        let edit = PlanEdit::Write {
+            element: PlanElement {
+                text: "Read the tide.".into(),
+                ..plan.element("purpose").unwrap().clone()
+            },
+            after: None,
+        };
+        files::FULL_RECORD.set(true);
+        let refused = plan.apply_by(&edit, "you", true);
+        files::FULL_RECORD.set(false);
+        assert!(refused.is_err());
+        assert_eq!(Plan::load(&root.0).unwrap().rev, plan.rev);
+        assert!(
+            files::listed(&root.0, "record", "jsonl")
+                .unwrap()
+                .is_empty()
+        );
+        plan.apply_by(&edit, "you", true).unwrap();
+        assert_eq!(files::listed(&root.0, "record", "jsonl").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_person_and_two_agents_share_one_revision_and_each_credited_edit_survives() {
+        let root = Folder::new();
+        let initial = Plan::load(&root.0).unwrap();
+        let barrier = std::sync::Barrier::new(3);
+        std::thread::scope(|scope| {
+            let mut writers = Vec::new();
+            for who in ["you", "claude", "codex"] {
+                let barrier = &barrier;
+                let root = &root.0;
+                let rev = initial.rev;
+                writers.push(scope.spawn(move || {
+                    let edit = PlanEdit::Write {
+                        element: PlanElement {
+                            key: format!("part/{who}"),
+                            name: who.into(),
+                            text: "Read the hour.".into(),
+                            body: ElementBody::Part,
+                            pictures: vec![],
+                        },
+                        after: None,
+                    };
+                    barrier.wait();
+                    let first = locked(root, |plan| {
+                        plan.check(Some(rev))?;
+                        plan.apply_by(&edit, who, false)
+                    });
+                    if let Err(e) = &first {
+                        assert_eq!(e.code, Code::Conflict);
+                        locked(root, |plan| plan.apply_by(&edit, who, false)).unwrap();
+                    }
+                    first.is_ok()
+                }));
+            }
+            assert_eq!(
+                writers
+                    .into_iter()
+                    .map(|w| w.join().unwrap())
+                    .filter(|ok| *ok)
+                    .count(),
+                1
+            );
+        });
+        let plan = Plan::load(&root.0).unwrap();
+        let rows = plan
+            .record_page(&ReadRecord {
+                project_id: None,
+                before: None,
+                decisions: false,
+            })
+            .unwrap()
+            .lines;
+        assert_eq!(rows.len(), 3);
+        for who in ["you", "claude", "codex"] {
+            let key = format!("part/{who}");
+            assert!(plan.element(&key).is_ok());
+            assert!(rows.iter().any(|r| r.who == who && r.place == key));
+        }
+    }
+
+    #[test]
+    fn a_two_pin_paste_and_cut_each_restore_as_one_board_action() {
+        let root = Folder::new();
+        let pins: Vec<_> = ["one", "two"]
+            .into_iter()
+            .map(|s| BoardItem {
+                key: format!("pin/{s}"),
+                part: None,
+                x: 0,
+                y: 0,
+                pin: Some(BoardPin {
+                    placed_by_person: Some(true),
+                    says: s.into(),
+                    agent: Some("claude".into()),
+                    body: PinBody::Note { words: s.into() },
+                }),
+            })
+            .collect();
+        let keys: Vec<_> = pins.iter().map(|i| i.key.clone()).collect();
+        for (step, (action, adding)) in [
+            (BoardAction::Paste, true),
+            (BoardAction::Undo, false),
+            (BoardAction::Paste, true),
+            (BoardAction::Cut, false),
+            (BoardAction::Undo, true),
+            (BoardAction::Cut, false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let plan = Plan::load(&root.0).unwrap();
+            let put = if adding { pins.clone() } else { vec![] };
+            let remove = if adding { vec![] } else { keys.clone() };
+            if step == 3 {
+                files::STOP_AFTER.set(Some(2));
+                assert!(
+                    std::panic::catch_unwind(|| plan.edit_board_plan(
+                        Some(action),
+                        put.clone(),
+                        remove.clone(),
+                        vec![],
+                        &[]
+                    ))
+                    .is_err()
+                );
+                let recovered = Plan::load(&root.0).unwrap();
+                assert_eq!(recovered.board.items, plan.board.items);
+            }
+            plan.edit_board_plan(Some(action), put, remove, vec![], &[])
+                .unwrap();
+            let reopened = Plan::load(&root.0).unwrap();
+            assert!(
+                pins.iter()
+                    .all(|p| reopened.board.items.get(&p.key) == adding.then_some(p))
+            );
+            let rows = reopened
+                .record_page(&ReadRecord {
+                    project_id: None,
+                    before: None,
+                    decisions: false,
+                })
+                .unwrap()
+                .lines;
+            assert_eq!(rows.len(), step + 1);
+            assert!(rows.iter().all(|r| r.who == "you"
+                && r.thing.contains("from claude")
+                && r.thing.contains("and 1 more")));
+        }
+    }
+
+    #[test]
+    fn a_reworded_proposal_survives_a_stale_amend_or_leave() {
+        for leave in [false, true] {
+            let root = Folder::new();
+            let plan = Plan::load(&root.0).unwrap();
+            let edit = PlanEdit::Write {
+                element: plan.element("purpose").unwrap().clone(),
+                after: None,
+            };
+            let id = plan.propose(edit, ProposalAuthor::Helper).unwrap();
+            let seen = Plan::load(&root.0).unwrap();
+            let path = seen.proposal_path(id).unwrap();
+            let other = fs::read_to_string(&path)
+                .unwrap()
+                .replace("Keep time.", "Outside change.");
+            fs::write(&path, &other).unwrap();
+            let result = if leave {
+                seen.leave_proposal(id)
+            } else {
+                seen.amend_proposal(id, "Purpose".into(), "My revision.".into())
+            };
+            assert_eq!(result.unwrap_err().code, Code::Conflict);
+            assert_eq!(fs::read_to_string(path).unwrap(), other);
+        }
+    }
+
+    #[test]
+    fn a_board_position_that_overflows_layout_reports_the_file() {
+        let root = Folder::new();
+        let board = root.0.join(DIR).join("board");
+        fs::create_dir(&board).unwrap();
+        fs::write(
+            board.join("places.jsonl"),
+            r#"{"key":"purpose","x":0,"y":2147483647}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            Plan::load(&root.0).unwrap().board.items["purpose"].y,
+            i32::MAX
+        );
+        fs::write(
+            root.0.join(DIR).join("parts.md"),
+            "## Dial\nKey: part/dial\n\nThe dial.\n",
+        )
+        .unwrap();
+        let err = Plan::load(&root.0).err().unwrap();
+        assert!(
+            err.message.contains("board/places.jsonl") && err.message.contains("purpose"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn agreeing_preserves_another_editors_seal() {
+        let root = Folder::new();
+        let before = Plan::load(&root.0).unwrap();
+        let path = root.0.join(DIR).join("agreements.json");
+        let saved = r#"{"part/dial":"another seal"}"#;
+        fs::write(&path, saved).unwrap();
+        assert_eq!(before.seal("purpose").unwrap_err().code, Code::Conflict);
+        assert_eq!(fs::read_to_string(path).unwrap(), saved);
+    }
+
+    #[test]
+    fn saving_vision_with_a_new_picture_seals_the_picture_seen() {
+        let root = Folder::new();
+        fs::write(root.0.join("dial.svg"), "<svg/>").unwrap();
+        let before = Plan::load(&root.0).unwrap();
+        let mut element = before.element("purpose").unwrap().clone();
+        element.pictures.push(PlanPicture {
+            file: "dial.svg".into(),
+            sentence: "A dial.".into(),
+            view: None,
+        });
+        before
+            .apply_by(
+                &PlanEdit::Write {
+                    element,
+                    after: None,
+                },
+                "you",
+                true,
+            )
+            .unwrap();
+        assert_eq!(
+            Plan::load(&root.0).unwrap().items()[0].agreement,
+            Agreement::Agreed
+        );
+        fs::write(root.0.join("dial.svg"), "<svg>later</svg>").unwrap();
+        assert_eq!(
+            Plan::load(&root.0).unwrap().items()[0].agreement,
+            Agreement::Changed
+        );
+    }
+    #[test]
+    fn taking_a_large_first_draft_copies_each_accepted_block_a_bounded_number_of_times() {
+        let root = Folder::new();
+        let dir = root.0.join(DIR).join("proposals");
+        fs::create_dir_all(&dir).unwrap();
+        for n in 0..60 {
+            let key = format!("part/dial-{n}");
+            let proposal = PlanProposal {
+                id: ProposalId::mint(),
+                author: ProposalAuthor::Agent {
+                    agent: "codex".into(),
+                },
+                edit: PlanEdit::Write {
+                    element: PlanElement {
+                        key: key.clone(),
+                        name: key,
+                        text: "A dial.".into(),
+                        body: ElementBody::Part,
+                        pictures: vec![],
+                    },
+                    after: None,
+                },
+            };
+            fs::write(
+                root.0.join(DIR).join(proposal_file(proposal.id)),
+                serde_json::to_vec(&proposal).unwrap(),
+            )
+            .unwrap();
+        }
+        let plan = Plan::load(&root.0).unwrap();
+        files::BLOCK_COPIES.set(0);
+        plan.accept_draft(false).unwrap();
+        assert!(
+            files::BLOCK_COPIES.get() < 4 * 61,
+            "{} block copies",
+            files::BLOCK_COPIES.get()
+        );
+        let plan = Plan::load(&root.0).unwrap();
+        assert!(plan.proposals.is_empty());
+        assert_eq!(
+            plan.items()
+                .iter()
+                .filter(|i| i.element.body == ElementBody::Part && i.agreement == Agreement::Agreed)
+                .count(),
+            60
+        );
+    }
 }

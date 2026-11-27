@@ -127,7 +127,7 @@ The nearest mapped folder supplies the default owner. A file can have its own ow
 
 `tasktap project note --at <element> <sentence>` proposes a decision pinned to the element. Take or Leave it on the Project page.
 
-A session can run `tasktap package build <package-key>`. The Build role in Settings under Agents chooses the worker. Sending off work in Behaviour determines whether the core declines, asks the person or starts the worker. A final message can use the headings Built, Learned, Changed from the plan and Waits. A worker can also run `tasktap package report --help` for a JSON example and pipe its build report to `tasktap package report`. The JSON fields are `built`, `learned`, `turned`, `waits`, `plan_changes` and `matches_picture`. Each turn has text and an optional undo edit. Package results also accept those four headings in the final answer.
+A session can run `tasktap package build <package-key>`. The worker comes from Settings › Agents › Builds packages. A ready package uses the current brief once its dependencies are kept. The worker receives a saved picture only when its agreement still holds. Sending off work in Behaviour determines whether the core declines, asks the person or starts the worker. A final message can use the headings Built, Learned, Changed from the plan and Waits. A worker can also run `tasktap package report --help` for a JSON example and pipe its build report to `tasktap package report`. The JSON fields are `built`, `learned`, `turned`, `waits`, `plan_changes` and `matches_picture`. Each turn has text and an optional undo edit. Package results also accept those four headings in the final answer.
 
 Use `tasktap message handoff <package-key> <text>`, `heads-up` or `claim` to post on a package. Use `tasktap message read <package-key>` to read its messages. Bring disagreements to the person under Waits.
 
@@ -167,7 +167,7 @@ On an open board, a new agent pin lights Note or Picture, and `tasktap project j
 
 The person's shortcuts are V, N, P, I and C for Select, Note, Pen, Picture and Connection. Keys 1 through 6 choose Flow, States, Look, Decision, Package and Challenge. A plan tool pressed in a part writes to that part. Challenge opens the part’s reading. Press Challenge part to start the agent assigned in Settings › Agents. A point names its exact element key. The command takes the author and part from the running session. Only the assigned challenge or trial session can report.
 
-Finish records the reviewed entries, including a reading with no points. A later reading contains added, changed and removed entries. Reading an unchanged part starts no run. Answer, Set aside and Try it keep the person's answer, reason or trial finding in `.tasktap/project/challenges.json`. An assumption trial uses a disposable working copy. Tasktap removes the copy when the run ends.
+Finish records the reviewed entries, including a reading with no points. A later reading contains added, changed and removed entries. If the previous challenger has since drawn the part, the next independent challenger reads the whole part. An unchanged part with a current independent reading starts no run. Answer, Set aside and Try it keep the person's answer, reason or trial finding in `.tasktap/project/challenges.json`. An assumption trial uses a disposable working copy. Tasktap removes the copy when the run ends.
 
 ## Project record
 

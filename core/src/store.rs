@@ -72,6 +72,14 @@ pub const MIGRATIONS: &[&str] = &[
      line TEXT NOT NULL, dirty INTEGER NOT NULL, finished INTEGER NOT NULL) STRICT;
      CREATE UNIQUE INDEX IF NOT EXISTS record_open ON record_runs(run) WHERE finished=0;
      CREATE INDEX IF NOT EXISTS record_pending ON record_runs(dirty) WHERE dirty=1;",
+    // Rename the old default once. The person may choose that name again later.
+    "UPDATE projects SET data=json_set(data,'$.name','Scratch'), rev=(SELECT rev+1 FROM meta)
+       WHERE data->>'kind'='scratch' AND data->>'name'='Scratchpad';
+     UPDATE meta SET rev=rev+1 WHERE changes()>0;
+     DELETE FROM challenge_jobs WHERE thought NOT IN (SELECT id FROM thoughts);
+     CREATE TRIGGER remove_challenge_job AFTER DELETE ON thoughts BEGIN
+       DELETE FROM challenge_jobs WHERE thought=OLD.id;
+     END;",
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
@@ -325,7 +333,7 @@ impl Store {
 }
 
 /// The built-in project's name, as a person reads it everywhere.
-pub const SCRATCHPAD: &str = "Scratchpad";
+pub const SCRATCHPAD: &str = "Scratch";
 
 /// The one built-in scratch project (design §5), seeded with a new store.
 /// Its folder is beside the database; no call removes it or changes its kind.
@@ -2174,7 +2182,6 @@ pub(crate) struct PendingRun {
     pub folder: String,
     pub first: String,
     pub line: tasktap_proto::ProjectRecord,
-    pub generated: bool,
 }
 
 // The first ID lets a return replace its start even after the core restarts.
@@ -2227,10 +2234,8 @@ impl Tx<'_> {
     }
     pub(crate) fn pending_runs(&self) -> Result<Vec<PendingRun>> {
         let mut q = self.db.prepare_cached(
-            "SELECT r.project, p.data->>'folder', r.first_id, r.line,
-                    coalesce(t.data->>'source'='generated', 0)
+            "SELECT r.project, p.data->>'folder', r.first_id, r.line
              FROM record_runs r JOIN projects p ON p.id=r.project
-             LEFT JOIN thoughts t ON t.id=r.run
              WHERE r.dirty=1 AND p.data->>'kind'='folder'",
         )?;
         let rows = q.query_map([], |r| {
@@ -2239,17 +2244,15 @@ impl Tx<'_> {
                 r.get(1)?,
                 r.get(2)?,
                 r.get::<_, String>(3)?,
-                r.get(4)?,
             ))
         })?;
         rows.map(|row| {
-            let (project, folder, first, json, generated) = row?;
+            let (project, folder, first, json) = row?;
             Ok(PendingRun {
                 project: parse(&project)?,
                 folder,
                 first,
                 line: serde_json::from_str(&json)?,
-                generated,
             })
         })
         .collect()

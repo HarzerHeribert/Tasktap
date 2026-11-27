@@ -5,7 +5,7 @@ use std::{ffi::OsString, io::Read, process::ExitCode};
 use tasktap_proto::*;
 
 const MESSAGE: &str = "tasktap message <handoff|heads-up|claim> <package-key> <text>\ntasktap message read <package-key>";
-const PACKAGE: &str = "tasktap package build <package-key>\ntasktap package report\nSupply one JSON object on standard input. Include at least one sentence in built or waits. learned also takes a list of sentences. Each entry in turned describes a change from the plan with text and an optional undo edit. plan_changes takes a list of edits. matches_picture takes true, false or null. Omitted lists are empty.\nExample: {\"built\":[\"The timer plays a chime.\"]}";
+const PACKAGE: &str = "tasktap package build <package-key>\nThe worker comes from Builds packages in Settings.\ntasktap package report\nSupply one JSON object on standard input. Include at least one sentence in built or waits. learned also takes a list of sentences. Each entry in turned describes a change from the plan with text and an optional undo edit. plan_changes takes a list of edits. matches_picture takes true, false or null. Omitted lists are empty.\nExample: {\"built\":[\"The timer plays a chime.\"]}";
 pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
     let help = if role == "message" { MESSAGE } else { PACKAGE };
     if args.as_slice() == ["--help"]
@@ -113,11 +113,9 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
                     .map_err(ended)?
                     .map_err(refused)?;
             }
-            ("package", ["build", key] | ["build", key, _]) => {
+            ("package", ["build", key]) => {
                 let a = DispatchPackage {
                     package: (*key).into(),
-                    // Older callers also supplied an agent. Settings chooses the builder.
-                    agent: args.get(2).copied().unwrap_or_default().into(),
                     attempt: AttemptId::mint(),
                 };
                 let mut c = connect()?;

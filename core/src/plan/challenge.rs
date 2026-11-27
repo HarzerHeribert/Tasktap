@@ -5,6 +5,24 @@ use crate::{calls, calls::Cx, effects, serve::Core, store};
 use serde::{Deserialize, Serialize};
 
 type Snapshot = BTreeMap<String, String>;
+#[derive(Default)]
+struct Material {
+    snapshot: Snapshot,
+    // “Challenge and roles”. The challenger reads the plan in its file order.
+    lines: Vec<(String, String)>,
+}
+
+impl Material {
+    fn add(&mut self, key: &str, hash: String, text: Option<String>) {
+        if self.snapshot.insert(key.into(), hash).is_none()
+            && let Some(text) = text
+        {
+            self.lines.push((key.into(), text));
+        }
+    }
+}
+#[cfg(test)]
+std::thread_local! { static MATERIAL_PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
 
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct History {
@@ -32,6 +50,10 @@ pub(crate) struct Job {
 }
 const FILE: &str = "challenges.json";
 impl History {
+    fn same_reader(&self, part: &str, reading: &Reading) -> bool {
+        reading.reviewer.is_some() && reading.reviewer.as_ref() == self.drawers.get(part)
+    }
+
     pub(super) fn changes(&self, previous: &Self, items: &[PlanItem]) -> Vec<ChangedElement> {
         self.parts
             .iter()
@@ -60,7 +82,7 @@ impl History {
             .map(|raw| serde_json::from_str(&raw))
             .transpose()
             .map(Option::unwrap_or_default)
-            .map_err(files::read_err)
+            .map_err(|e| files::damaged(FILE, e))
     }
     pub(super) fn accept(&mut self, element: &PlanElement, author: &ProposalAuthor) {
         if element.body == ElementBody::Part
@@ -157,34 +179,72 @@ fn parent(body: &ElementBody) -> Option<&str> {
     }
 }
 impl Plan {
-    /// The part and entries attached to it, in the order they appear in the plan.
-    pub(super) fn part_blocks<'a>(&'a self, part: &'a str) -> impl Iterator<Item = &'a Block> {
-        let parents: BTreeMap<_, _> = self
-            .blocks()
-            .filter_map(|b| Some((b.element.key.as_str(), parent(&b.element.body)?)))
-            .collect();
-        self.blocks().filter(move |b| {
-            let mut at = b.element.key.as_str();
-            let mut seen = HashSet::new();
-            while seen.insert(at) {
-                if at == part {
-                    return true;
-                }
-                let Some(next) = parents.get(at) else { break };
-                at = next;
+    // “The Project page” and “Challenge and roles” follow the same attachments.
+    // Cache the end of each chain, including a cycle left by an outside edit.
+    fn block_owners(&self, root: impl Fn(&PlanElement) -> bool) -> BTreeMap<&str, Option<&str>> {
+        let mut owners = BTreeMap::new();
+        let mut parents = BTreeMap::new();
+        for block in self.blocks() {
+            let element = &block.element;
+            let key = element.key.as_str();
+            if root(element) {
+                owners.insert(key, Some(key));
+            } else if let Some(at) = parent(&element.body) {
+                parents.insert(key, at);
             }
-            false
-        })
+        }
+        for &key in parents.keys() {
+            let mut chain = HashSet::new();
+            let mut at = key;
+            let owner = loop {
+                if let Some(owner) = owners.get(at) {
+                    break *owner;
+                }
+                let Some(&next) = parents.get(at) else {
+                    break None;
+                };
+                if !chain.insert(at) {
+                    break None;
+                }
+                at = next;
+            };
+            owners.extend(chain.into_iter().map(|key| (key, owner)));
+        }
+        owners
     }
+
+    pub(super) fn part_blocks<'a>(&'a self, part: &'a str) -> impl Iterator<Item = &'a Block> {
+        let owners = self.block_owners(|element| element.key == part);
+        self.blocks()
+            .filter(move |b| owners.get(b.element.key.as_str()) == Some(&Some(part)))
+    }
+
     // Include the diagram and links that explain a part. A layout-only move
     // changes no review material. A removed entry gets a line in the delta.
-    fn material(&self, part: &str) -> Result<BTreeMap<String, (String, String)>, Error> {
+    fn material(&self, part: &str, with_text: bool) -> Result<Material, Error> {
         if self.element(part)?.body != ElementBody::Part {
             return Err(invalid("Choose a part to challenge."));
         }
-        let mut rows = BTreeMap::new();
-        for block in self.part_blocks(part) {
-            let key = &block.element.key;
+        Ok(self
+            .materials(|p| p == part, with_text)?
+            .remove(part)
+            .unwrap_or_default())
+    }
+
+    fn materials(
+        &self,
+        include: impl Fn(&str) -> bool,
+        with_text: bool,
+    ) -> Result<BTreeMap<&str, Material>, Error> {
+        #[cfg(test)]
+        MATERIAL_PASSES.set(MATERIAL_PASSES.get() + 1);
+        let mut owners = self.block_owners(|e| e.body == ElementBody::Part);
+        let mut parts = BTreeMap::<&str, Material>::new();
+        for block in self.blocks() {
+            let key = block.element.key.as_str();
+            let Some(part) = owners.get(key).copied().flatten().filter(|p| include(p)) else {
+                continue;
+            };
             let mut hash = self.hashes[key].clone();
             if let ElementBody::Look {
                 tokens: Some(file), ..
@@ -197,12 +257,17 @@ impl Plan {
                         .unwrap_or("missing"),
                 );
             }
-            rows.insert(key.clone(), (hash, block.raw.clone()));
+            parts
+                .entry(part)
+                .or_default()
+                .add(key, hash, with_text.then(|| block.raw.clone()));
         }
         for item in self.board.items.values() {
-            if item.part.as_deref() == Some(part)
-                && let Some(pin) = &item.pin
-            {
+            let (Some(part), Some(pin)) = (item.part.as_deref(), &item.pin) else {
+                continue;
+            };
+            owners.insert(&item.key, Some(part));
+            if include(part) {
                 let words = serde_json::to_string(pin).map_err(files::read_err)?;
                 let mut hash = agreement::digest(words.as_bytes());
                 if let PinBody::Picture { file } = &pin.body {
@@ -213,29 +278,44 @@ impl Plan {
                             .unwrap_or("missing"),
                     );
                 }
-                let reading = if matches!(&pin.body, PinBody::Drawing { .. }) {
-                    Self::pin_text(item)?
+                let text = if !with_text {
+                    None
+                } else if matches!(pin.body, PinBody::Drawing { .. }) {
+                    Some(Self::pin_text(item)?)
                 } else {
-                    words
+                    Some(words)
                 };
-                rows.insert(item.key.clone(), (hash, reading));
+                parts.entry(part).or_default().add(&item.key, hash, text);
             }
         }
-        let mut links = Vec::new();
         for item in self.board.items.values() {
-            if let Some(pin) = &item.pin
-                && let PinBody::Line { from, to, .. } = &pin.body
-                && (rows.contains_key(from) || rows.contains_key(to))
-            {
-                let words = serde_json::to_string(pin).map_err(files::read_err)?;
-                links.push((
-                    item.key.clone(),
-                    (agreement::digest(words.as_bytes()), words),
-                ));
+            let Some(pin) = &item.pin else {
+                continue;
+            };
+            let PinBody::Line { from, to, .. } = &pin.body else {
+                continue;
+            };
+            let ends = [from, to].map(|k| {
+                owners
+                    .get(k.as_str())
+                    .copied()
+                    .flatten()
+                    .filter(|p| include(p))
+            });
+            if ends == [None, None] {
+                continue;
+            }
+            let words = serde_json::to_string(pin).map_err(files::read_err)?;
+            let hash = agreement::digest(words.as_bytes());
+            for part in ends.into_iter().flatten() {
+                parts.entry(part).or_default().add(
+                    &item.key,
+                    hash.clone(),
+                    with_text.then(|| words.clone()),
+                );
             }
         }
-        rows.extend(links);
-        Ok(rows)
+        Ok(parts)
     }
     // “Challenge and roles”. A review folder carries the changed entries’
     // drawings beside the reading. The agent can inspect each named file.
@@ -246,11 +326,15 @@ impl Plan {
         folder: &Path,
     ) -> Result<(), Error> {
         let mut names = HashSet::new();
+        let elements: BTreeMap<_, _> = self
+            .blocks()
+            .map(|b| (b.element.key.as_str(), &b.element))
+            .collect();
         for (key, hash) in &job.snapshot {
             if previous.get(key) == Some(hash) {
                 continue;
             }
-            if let Ok(element) = self.element(key) {
+            if let Some(element) = elements.get(key.as_str()) {
                 names.extend(element.pictures.iter().map(|p| &p.file));
                 if let ElementBody::Look {
                     tokens: Some(file), ..
@@ -288,14 +372,11 @@ impl Plan {
         Ok(())
     }
     fn snapshot(&self, part: &str) -> Result<Snapshot, Error> {
-        Ok(self
-            .material(part)?
-            .into_iter()
-            .map(|(k, (hash, _))| (k, hash))
-            .collect())
+        Ok(self.material(part, false)?.snapshot)
     }
     pub(crate) fn stage_facts(&self, runs: &[PackageRun]) -> StageFacts {
         let mut facts = stages::facts(&self.items(), runs);
+        let all = std::cell::OnceCell::new();
         for (part, review) in &self.challenges.parts {
             if let Some(stage) = facts.parts.get_mut(part) {
                 stage.open_challenges = review
@@ -312,7 +393,14 @@ impl Plan {
                         .get(part)
                         .zip(review.reviewer.as_ref())
                         .is_some_and(|(drawer, reader)| drawer != reader && drawer != "external")
-                    && self.snapshot(part).is_ok_and(|s| s == review.snapshot);
+                    && all
+                        .get_or_init(|| {
+                            self.materials(|p| self.challenges.parts.contains_key(p), false)
+                        })
+                        .as_ref()
+                        .ok()
+                        .and_then(|parts| parts.get(part.as_str()))
+                        .is_some_and(|m| m.snapshot == review.snapshot);
             }
         }
         facts.tested_parts = facts.parts.values().filter(|p| p.tested).count();
@@ -417,7 +505,7 @@ pub(crate) fn read(cx: &mut Cx, args: ChallengePart) -> Result<ChallengeView, Er
         .unwrap_or_default();
     let job = effects::read(cx.core, |tx| tx.last_challenge(project.id, &args.part))?;
     Ok(ChallengeView {
-        changed: snapshot != reading.snapshot,
+        changed: snapshot != reading.snapshot || plan.challenges.same_reader(&args.part, &reading),
         reviewed: reading.reviewed,
         reviewer: reading.reviewer,
         running: job.as_ref().map(|j| j.id),
@@ -531,7 +619,7 @@ fn prepare(
     roles: &AgentRoles,
 ) -> Result<Option<(Job, String)>, Error> {
     let plan = Plan::load(root)?;
-    let material = plan.material(&part)?;
+    let material = plan.material(&part, trial.is_none())?;
     let agent = identity(&roles.challenge);
     if agent == identity(&roles.draw)
         || plan
@@ -550,6 +638,14 @@ fn prepare(
         .get(&part)
         .cloned()
         .unwrap_or_default();
+    // If the last reviewer has since drawn the part, that reading cannot
+    // count towards Tested. Give the new challenger the full material.
+    let empty = Snapshot::new();
+    let previous = if plan.challenges.same_reader(&part, &reading) {
+        &empty
+    } else {
+        &reading.snapshot
+    };
     let name = &plan.element(&part)?.name;
     let id = ThoughtId::mint();
     let cwd = data.join("challenge-runs").join(id.uuid().to_string());
@@ -569,15 +665,15 @@ fn prepare(
         )
     } else {
         let mut lines: Vec<_> = material
+            .lines
             .iter()
-            .filter(|(key, (hash, _))| reading.snapshot.get(*key) != Some(hash))
-            .map(|(key, (_, line))| format!("{key}\n{line}"))
+            .filter(|(key, _)| previous.get(key) != material.snapshot.get(key))
+            .map(|(key, line)| format!("{key}\n{line}"))
             .collect();
         lines.extend(
-            reading
-                .snapshot
+            previous
                 .keys()
-                .filter(|k| !material.contains_key(*k))
+                .filter(|k| !material.snapshot.contains_key(*k))
                 .map(|k| format!("Removed: {k}")),
         );
         if lines.is_empty() {
@@ -596,10 +692,7 @@ fn prepare(
         part,
         cwd: cwd.to_string_lossy().into_owned(),
         agent: agent.into(),
-        snapshot: material
-            .into_iter()
-            .map(|(k, (hash, _))| (k, hash))
-            .collect(),
+        snapshot: material.snapshot,
         trial,
     };
     let result = (|| {
@@ -607,7 +700,7 @@ fn prepare(
             copy_project(root, &cwd, data)?;
         }
         if trial.is_none() {
-            plan.copy_reading_assets(&job, &reading.snapshot, &cwd)?;
+            plan.copy_reading_assets(&job, previous, &cwd)?;
             fs::write(cwd.join("reading.txt"), &prompt).map_err(files::write_err)?;
         }
         if prompt.len() > MAX_TEXT / 2 {
@@ -797,4 +890,198 @@ pub(crate) fn report(cx: &mut Cx, report: ChallengeReport) -> Result<Empty, Erro
     })?;
     cx.core.plans.signal(p.id);
     Ok(Empty {})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::review_tests::Folder;
+    use super::*;
+
+    #[test]
+    fn a_new_challenger_can_read_unchanged_words_after_the_reviewer_draws_the_part() {
+        let root = Folder::new();
+        fs::write(
+            root.0.join(DIR).join("parts.md"),
+            "## Dial\nKey: part/dial\n\nRead the hour.\n",
+        )
+        .unwrap();
+        let plan = Plan::load(&root.0).unwrap();
+        let key = "part/dial";
+        let mut history = History::default();
+        history.drawers.insert(key.into(), "claude".into());
+        history.parts.insert(
+            key.into(),
+            Reading {
+                reviewer: Some("claude".into()),
+                reviewed: Some(ThoughtId::mint()),
+                snapshot: plan.snapshot(key).unwrap(),
+                points: vec![],
+            },
+        );
+        fs::write(
+            root.0.join(DIR).join(FILE),
+            serde_json::to_vec(&history).unwrap(),
+        )
+        .unwrap();
+        let job = prepare(
+            &root.0,
+            &root.0.join("data"),
+            ProjectId::mint(),
+            key.into(),
+            None,
+            &AgentRoles::default(),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(job.1.contains("Read the hour."));
+        history.parts.get_mut(key).unwrap().reviewer = Some("codex".into());
+        fs::write(
+            root.0.join(DIR).join(FILE),
+            serde_json::to_vec(&history).unwrap(),
+        )
+        .unwrap();
+        assert!(
+            prepare(
+                &root.0,
+                &root.0.join("data"),
+                ProjectId::mint(),
+                key.into(),
+                None,
+                &AgentRoles::default()
+            )
+            .unwrap()
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn a_challenge_keeps_step_order_and_detects_a_redrawn_stroke_with_the_same_caption() {
+        let root = Folder::new();
+        let dir = root.0.join(DIR);
+        for folder in ["flow", "board/pins"] {
+            fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let part = "part/clock";
+        fs::write(
+            dir.join("parts.md"),
+            "## Clock\nKey: part/clock\n\nShow time.\n",
+        )
+        .unwrap();
+        fs::write(dir.join("flow/clock.md"),
+            "## Wind\nKey: flow/clock/wind\n\nWind the spring.\n\n## Check\nKey: flow/clock/check\n\nCheck the hands.\n").unwrap();
+        fs::write(
+            dir.join("decided.md"),
+            "## Direction\nKey: decision/wind\nAt: flow/clock/wind\n\nWind clockwise.\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("board/places.jsonl"),
+            r#"{"key":"pin/dial","part":"part/clock","x":0,"y":0}"#,
+        )
+        .unwrap();
+        let file = "board/pins/dial.json";
+        let mut pin = serde_json::json!({"says":"Dial","body":{"kind":"drawing","width":100,"pad":{
+            "drawing":ProposalId::mint(),"part":part,"caption":"Clock hands","names":["Hour"],
+            "colors":[],"strokes":[{"color":0,"points":[[12,34]]}],"version":1
+        }}});
+        fs::write(dir.join(file), pin.to_string()).unwrap();
+        let project = ProjectId::mint();
+        let challenge = || {
+            prepare(
+                &root.0,
+                &root.0.join("data"),
+                project,
+                part.into(),
+                None,
+                &AgentRoles::default(),
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let (first, words) = challenge();
+        assert!(words.find("Wind the spring.").unwrap() < words.find("Check the hands.").unwrap());
+        assert_eq!(words.matches("Wind clockwise.").count(), 1);
+        assert!(words.contains("Clock hands") && words.contains("Hour") && words.contains(file));
+        assert!(!words.contains(r#""points""#));
+
+        let mut history = History::default();
+        history.parts.insert(
+            part.into(),
+            Reading {
+                reviewer: Some(first.agent),
+                reviewed: Some(first.id),
+                snapshot: first.snapshot,
+                points: vec![],
+            },
+        );
+        fs::write(dir.join(FILE), serde_json::to_vec(&history).unwrap()).unwrap();
+        pin["body"]["pad"]["strokes"][0]["points"][0][0] = 42.into();
+        fs::write(dir.join(file), pin.to_string()).unwrap();
+        let (second, delta) = challenge();
+        assert!(delta.contains("Clock hands") && !delta.contains("Wind the spring."));
+        let frozen = Path::new(&second.cwd).join(DIR).join(file);
+        assert_eq!(fs::read_to_string(frozen).unwrap(), pin.to_string());
+    }
+
+    #[test]
+    fn a_changed_connection_clears_only_its_two_tested_parts_on_a_large_board() {
+        let root = Folder::new();
+        let docs = (0..300)
+            .map(|i| format!("## Dial {i}\nKey: part/dial-{i}\n\nRead the hour.\n"))
+            .collect::<String>();
+        fs::write(root.0.join(DIR).join("parts.md"), docs).unwrap();
+        let mut plan = Plan::load(&root.0).unwrap();
+        plan.seals.clone_from(&plan.hashes);
+        for i in 1..300 {
+            let key = format!("pin/edge-{i}");
+            plan.board.items.insert(
+                key.clone(),
+                BoardItem {
+                    key,
+                    part: None,
+                    x: 0,
+                    y: 0,
+                    pin: Some(BoardPin {
+                        placed_by_person: None,
+                        agent: None,
+                        says: "reads".into(),
+                        body: PinBody::Line {
+                            from: format!("part/dial-{}", i - 1),
+                            to: format!("part/dial-{i}"),
+                            relation: Default::default(),
+                        },
+                    }),
+                },
+            );
+        }
+        let materials = plan.materials(|_| true, false).unwrap();
+        let mut history = History::default();
+        for (part, rows) in materials {
+            history.drawers.insert(part.into(), "claude".into());
+            history.parts.insert(
+                part.into(),
+                Reading {
+                    reviewer: Some("codex".into()),
+                    reviewed: Some(ThoughtId::mint()),
+                    snapshot: rows.snapshot,
+                    points: vec![],
+                },
+            );
+        }
+        plan.challenges = history;
+        MATERIAL_PASSES.set(0);
+        assert_eq!(plan.stage_facts(&[]).tested_parts, 300);
+        assert_eq!(MATERIAL_PASSES.get(), 1);
+        plan.board
+            .items
+            .get_mut("pin/edge-99")
+            .unwrap()
+            .pin
+            .as_mut()
+            .unwrap()
+            .says = "stops".into();
+        let facts = plan.stage_facts(&[]);
+        assert_eq!(facts.tested_parts, 298);
+        assert!(!facts.parts["part/dial-98"].tested && !facts.parts["part/dial-99"].tested);
+    }
 }

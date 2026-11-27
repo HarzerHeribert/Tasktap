@@ -22,6 +22,8 @@ struct Receipt {
     row: ProjectRecord,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     changes: Marks,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    previous: Marks,
 }
 
 fn collect(file: &str, raw: &str) -> Result<Items, Error> {
@@ -86,6 +88,25 @@ fn collect(file: &str, raw: &str) -> Result<Items, Error> {
             &format!("pin/{leaf}"),
             &serde_json::to_string(&p).unwrap(),
         );
+    } else if file == "challenges.json" {
+        let history: challenge::History =
+            serde_json::from_str(raw).map_err(|e| files::damaged(file, e))?;
+        for point in history.points() {
+            let place = format!("challenge/{}", point.id.uuid());
+            let detail = match &point.resolution {
+                ChallengeState::Open => point.words.clone(),
+                ChallengeState::Answered { words } => format!("{} — {words}", point.words),
+                ChallengeState::Aside { reason } => format!("{} — {reason}", point.words),
+                ChallengeState::Tried { finding, .. } => format!("{} — {finding}", point.words),
+            };
+            add(
+                &place,
+                "Challenge",
+                &detail,
+                &place,
+                &serde_json::to_string(point).unwrap(),
+            );
+        }
     } else if file == "agreements.json" {
         let seals: BTreeMap<String, String> = serde_json::from_str(raw).map_err(files::read_err)?;
         for (key, hash) in seals {
@@ -127,6 +148,7 @@ pub(super) fn receipt(
     root: &Path,
 ) -> Result<files::Replacement, Error> {
     let mut changes = Marks::new();
+    let mut previous = Marks::new();
     // Fold the staged removals before the project writes. A promoted proposal
     // has the same semantic key in both locations.
     let changed = || writes.iter().filter(|w| w.before != w.after);
@@ -152,24 +174,39 @@ pub(super) fn receipt(
         let after = parse(&w.after)?;
         for key in before.keys().chain(after.keys()) {
             if before.get(key) != after.get(key) {
+                previous
+                    .entry(key.clone())
+                    .or_insert_with(|| before.get(key).map(|i| i.hash.clone()));
                 changes.insert(key.clone(), after.get(key).map(|i| i.hash.clone()));
             }
         }
     }
-    marked(root, row, changes)
+    marked(root, row, changes, previous)
 }
 
-fn marked(root: &Path, row: ProjectRecord, changes: Marks) -> Result<files::Replacement, Error> {
+fn marked(
+    root: &Path,
+    row: ProjectRecord,
+    changes: Marks,
+    previous: Marks,
+) -> Result<files::Replacement, Error> {
     let mut write = replacement(root, &row)?;
     write.after = Some(format!(
         "{}\n",
-        serde_json::to_string(&Receipt { row, changes }).map_err(files::write_err)?
+        serde_json::to_string(&Receipt {
+            row,
+            changes,
+            previous
+        })
+        .map_err(files::write_err)?
     ));
     Ok(write)
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
 struct Observed {
+    #[serde(default)]
+    includes_challenges: bool,
     items: Items,
     records: BTreeSet<String>,
 }
@@ -195,30 +232,45 @@ impl Plan {
         for (key, raw) in &self.board.pins {
             items.extend(collect(&board::pin_file(key)?, raw)?);
         }
+        items.extend(collect(
+            "challenges.json",
+            &serde_json::to_string(&self.challenges).map_err(files::read_err)?,
+        )?);
         for file in ["scratch/pad.json", "code.json"] {
             if let Some(raw) = files::document(&self.root, file)? {
-                items.extend(collect(file, &raw)?);
+                items.extend(collect(file, &raw).map_err(|e| files::damaged(file, e.message))?);
+            }
+        }
+        let mut asset = |key: &str, file: &str, tool: &str, name: &str, place: String| {
+            items.insert(
+                format!("asset#{key}#{file}"),
+                Item {
+                    hash: self
+                        .assets
+                        .get(file)
+                        .and_then(Clone::clone)
+                        .unwrap_or_default(),
+                    tool: tool.into(),
+                    name: name.into(),
+                    place,
+                },
+            );
+        };
+        for item in self.board.items.values() {
+            if let Some(BoardPin {
+                body: PinBody::Picture { file },
+                says,
+                ..
+            }) = &item.pin
+            {
+                asset(&item.key, file, "Picture", says, item.key.clone());
             }
         }
         for block in self.blocks() {
             let element = &block.element;
-            let mut asset = |file: &str, tool: &str, name: &str, place: String| {
-                items.insert(
-                    format!("asset#{}#{file}", element.key),
-                    Item {
-                        hash: self
-                            .assets
-                            .get(file)
-                            .and_then(Clone::clone)
-                            .unwrap_or_default(),
-                        tool: tool.into(),
-                        name: name.into(),
-                        place,
-                    },
-                );
-            };
             for picture in &element.pictures {
                 asset(
+                    &element.key,
                     &picture.file,
                     "Picture",
                     &picture.sentence,
@@ -229,7 +281,13 @@ impl Plan {
                 tokens: Some(file), ..
             } = &element.body
             {
-                asset(file, "Look", &element.name, element.key.clone());
+                asset(
+                    &element.key,
+                    file,
+                    "Look",
+                    &element.name,
+                    element.key.clone(),
+                );
             }
         }
         Ok(items)
@@ -244,6 +302,7 @@ impl Plan {
             }
         }
         let mut next = Observed {
+            includes_challenges: true,
             items: self.observed_files()?,
             records: names.keys().cloned().collect(),
         };
@@ -256,29 +315,59 @@ impl Plan {
         let cache = data
             .join("record-observations")
             .join(agreement::digest(&identity));
-        let last: Option<Observed> = files::optional(&cache)?
-            .map(|s| serde_json::from_str(&s))
-            .transpose()
-            .map_err(files::read_err)?;
+        // The cache can be rebuilt from the plan. Without a readable baseline
+        // we cannot credit any differences to an outside editor.
+        let before = files::optional(&cache)?;
+        let last: Option<Observed> = before.as_deref().and_then(|s| serde_json::from_str(s).ok());
         if last.as_ref() == Some(&next) {
             return Ok(());
         }
         let mut writes = vec![];
         if let Some(last) = &last {
             let mut known = Marks::new();
+            let mut older_format = BTreeSet::new();
+            let mut arrivals = BTreeMap::<String, i64>::new();
             for name in next.records.difference(&last.records) {
                 let raw = files::document(names[name], name)?.ok_or_else(conflict)?;
-                let r: Receipt = serde_json::from_str(&raw).map_err(files::read_err)?;
+                let r: Receipt = serde_json::from_str(&raw).map_err(|e| files::damaged(name, e))?;
+                // A clock change or a shared millisecond can sort receipts in
+                // reverse. Count transitions into and out of the observed value.
+                for (key, after) in &r.changes {
+                    if let Some(before) = r.previous.get(key) {
+                        let current = next.items.get(key).map(|i| &i.hash);
+                        *arrivals.entry(key.clone()).or_default() +=
+                            i64::from(after.as_ref() == current)
+                                - i64::from(before.as_ref() == current);
+                    } else {
+                        older_format.insert(key.clone());
+                    }
+                }
                 known.extend(r.changes);
             }
             let keys: BTreeSet<_> = next.items.keys().chain(last.items.keys()).collect();
+            let decisions: BTreeSet<_> = self
+                .challenges
+                .points()
+                .filter(|p| {
+                    matches!(
+                        p.resolution,
+                        ChallengeState::Answered { .. } | ChallengeState::Aside { .. }
+                    )
+                })
+                .map(|p| format!("challenge/{}", p.id.uuid()))
+                .collect();
             for key in keys {
                 let old = last.items.get(key);
                 let new = next.items.get(key);
-                if old == new
-                    || known
-                        .get(key)
-                        .is_some_and(|hash| hash.as_ref() == new.map(|i| &i.hash))
+                if (!last.includes_challenges && key.starts_with("challenges.json#"))
+                    || old == new
+                    || if older_format.contains(key) {
+                        known
+                            .get(key)
+                            .is_some_and(|hash| hash.as_ref() == new.map(|i| &i.hash))
+                    } else {
+                        arrivals.get(key).is_some_and(|n| *n > 0)
+                    }
                 {
                     continue;
                 }
@@ -294,25 +383,185 @@ impl Plan {
                     _ => "changed",
                 };
                 let mut row = line("outside", &item.tool, verb, &item.name, &item.place);
-                row.decision =
-                    new.is_some() && item.tool == "Decision" && !key.starts_with("proposals/");
+                row.decision = new.is_some()
+                    && (item.tool == "Decision" && !key.starts_with("proposals/")
+                        || item.tool == "Challenge" && decisions.contains(&item.place));
                 if row.decision {
                     row.replaces = old.filter(|i| i.name != item.name).map(|i| i.name.clone());
                 }
                 next.records.insert(format!("record/{}.jsonl", row.id));
                 // Another core watching this checkout can recognize this save too.
                 let mark = Marks::from([(key.clone(), new.map(|item| item.hash.clone()))]);
-                writes.push(marked(&self.root, row, mark)?);
+                let previous = Marks::from([(key.clone(), old.map(|i| i.hash.clone()))]);
+                writes.push(marked(&self.root, row, mark, previous)?);
             }
         }
         // Keep the cache in the same rollback group as newly observed edits.
         writes.push(files::Replacement {
-            before: files::optional(&cache)?,
+            before,
             path: cache,
             after: Some(serde_json::to_string(&next).map_err(files::write_err)?),
         });
         files::commit(&writes)?;
         self.record_version = version(&self.root, draft)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plan::review_tests::Folder;
+
+    #[test]
+    fn coalesced_edits_keep_their_credit_when_the_clock_steps_back() {
+        for outside in [false, true] {
+            let root = Folder::new();
+            let data = root.0.join("device");
+            let mut plan = Plan::load(&root.0).unwrap();
+            plan.observe_record(&data).unwrap();
+            let mut first = None;
+            for (index, words) in ["Second reading.", "Third reading."].iter().enumerate() {
+                let element = PlanElement {
+                    text: words.to_string(),
+                    ..plan.element("purpose").unwrap().clone()
+                };
+                let edit = PlanEdit::Write {
+                    element,
+                    after: None,
+                };
+                plan.apply_by(&edit, "codex", false).unwrap();
+                plan = Plan::load(&root.0).unwrap();
+                let file = files::listed(&root.0, "record", "jsonl")
+                    .unwrap()
+                    .into_iter()
+                    .find(|name| Some(name) != first.as_ref())
+                    .unwrap();
+                let path = plan.document(&file).unwrap();
+                let mut rec: serde_json::Value =
+                    serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+                let id = if index == 0 {
+                    "0000000000000002-a"
+                } else {
+                    "0000000000000001-b"
+                };
+                rec["id"] = id.into();
+                rec["when"] = (2 - index).into();
+                let renamed = format!("record/{id}.jsonl");
+                fs::write(plan.document(&renamed).unwrap(), rec.to_string()).unwrap();
+                fs::remove_file(path).unwrap();
+                first = Some(renamed);
+            }
+            if outside {
+                fs::write(
+                    plan.document("purpose.md").unwrap(),
+                    "# Purpose\n\nSecond reading.\n",
+                )
+                .unwrap();
+            }
+            let mut plan = Plan::load(&root.0).unwrap();
+            plan.observe_record(&data).unwrap();
+            let page = plan
+                .record_page(&ReadRecord {
+                    project_id: None,
+                    before: None,
+                    decisions: false,
+                })
+                .unwrap();
+            assert_eq!(
+                page.lines
+                    .iter()
+                    .filter(|r| r.who == "outside" && r.place == "purpose")
+                    .count(),
+                usize::from(outside)
+            );
+        }
+    }
+
+    #[test]
+    fn a_damaged_device_cache_restarts_with_the_current_files_as_its_baseline() {
+        let root = Folder::new();
+        let data = root.0.join("device");
+        let mut plan = Plan::load(&root.0).unwrap();
+        plan.observe_record(&data).unwrap();
+        let cache = fs::read_dir(data.join("record-observations"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        fs::write(&cache, "{").unwrap();
+        plan.observe_record(&data).unwrap();
+        assert!(serde_json::from_slice::<Observed>(&fs::read(&cache).unwrap()).is_ok());
+        assert!(!root.0.join(DIR).join("record").exists());
+    }
+
+    #[test]
+    fn outside_challenge_answers_and_replaced_board_pictures_have_their_own_credit() {
+        let root = Folder::new();
+        let data = root.0.join("device");
+        let dir = root.0.join(DIR);
+        fs::create_dir_all(dir.join("board/pins")).unwrap();
+        fs::write(
+            dir.join("board/places.jsonl"),
+            r#"{"key":"pin/dial","x":0,"y":0}"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.join("board/pins/dial.json"),
+            r#"{"says":"The dial.","agent":"codex","body":{"kind":"picture","file":"dial.svg"}}"#,
+        )
+        .unwrap();
+        fs::write(root.0.join("dial.svg"), "<svg/>").unwrap();
+        let id = ProposalId::mint();
+        let mut point = ChallengePoint {
+            id,
+            run: ThoughtId::mint(),
+            part: "part/dial".into(),
+            at: "part/dial".into(),
+            kind: ChallengeKind::Gap,
+            words: "Which hour?".into(),
+            agent: "claude".into(),
+            resolution: ChallengeState::Open,
+        };
+        let history = |point: &ChallengePoint| {
+            serde_json::json!({"parts":{"part/dial":{"snapshot":{}, "points":[point]}}}).to_string()
+        };
+        fs::write(dir.join("challenges.json"), history(&point)).unwrap();
+        Plan::load(&root.0).unwrap().observe_record(&data).unwrap();
+        point.resolution = ChallengeState::Answered {
+            words: "Local time.".into(),
+        };
+        fs::write(dir.join("challenges.json"), history(&point)).unwrap();
+        fs::write(root.0.join("dial.svg"), "<svg>12</svg>").unwrap();
+        let mut plan = Plan::load(&root.0).unwrap();
+        plan.observe_record(&data).unwrap();
+        plan.observe_record(&data).unwrap();
+        let rows = plan
+            .record_page(&ReadRecord {
+                project_id: None,
+                before: None,
+                decisions: false,
+            })
+            .unwrap()
+            .lines;
+        assert_eq!(rows.len(), 2);
+        let decisions = plan
+            .record_page(&ReadRecord {
+                project_id: None,
+                before: None,
+                decisions: true,
+            })
+            .unwrap();
+        assert_eq!(decisions.lines.len(), 1);
+        assert_eq!(decisions.lines[0].place, format!("challenge/{}", id.uuid()));
+        assert!(rows.iter().all(|r| r.who == "outside"));
+        assert!(rows.iter().any(|r| r.tool == "Challenge"
+            && r.thing.contains("Local time.")
+            && r.place == format!("challenge/{}", id.uuid())));
+        assert!(
+            rows.iter()
+                .any(|r| r.tool == "Picture" && r.place == "pin/dial")
+        );
     }
 }

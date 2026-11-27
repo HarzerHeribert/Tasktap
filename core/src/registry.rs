@@ -625,12 +625,22 @@ pub(crate) fn read(cx: &mut Cx, a: ReadRegistry) -> Option<Control> {
         Err(e) => return Some(call::RegistryRead::reply(cx.id, Err(e))),
     };
     let root = PathBuf::from(&p.folder);
+    let watching = cx.core.registry.watches.contains_key(&p.id);
     calls::off_thread::<call::RegistryRead, _>(
         cx,
-        move || snapshot(Path::new(&p.folder), &credits),
-        move |core, rows| {
-            let rows = rows?;
-            core.registry.paths(p.id, &root, &rows)?;
+        move || {
+            let root = Path::new(&p.folder);
+            let rows = snapshot(root, &credits)?;
+            let dirs = if watching {
+                watch::directories(root)?
+            } else {
+                BTreeSet::new()
+            };
+            Ok((rows, dirs))
+        },
+        move |core, result: Result<_, Error>| {
+            let (rows, dirs) = result?;
+            core.registry.paths(p.id, &root, &rows, dirs)?;
             let version = digest(&serde_json::to_vec(&rows).map_err(failed)?);
             core.registry.pages.insert(p.id, (version.clone(), rows));
             core.registry.page(p.id, &version, 0)

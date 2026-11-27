@@ -9,6 +9,34 @@ pub(super) struct Changes {
     waiting: Vec<(Rc<crate::conn::Link>, CallId)>,
 }
 
+// A directory can acquire its first source while Registry is open. Find
+// these directories off the core thread, pruning Git ignores at each depth.
+pub(super) fn directories(root: &Path) -> Result<BTreeSet<PathBuf>, Error> {
+    let mut found = BTreeSet::new();
+    let mut layer = vec![root.to_path_buf()];
+    while !layer.is_empty() {
+        let mut next = BTreeSet::new();
+        for parent in layer.drain(..) {
+            for item in fs::read_dir(parent).map_err(failed)? {
+                let item = item.map_err(failed)?;
+                if item.file_type().map_err(failed)?.is_dir()
+                    && let Some(rel) = relative(root, &item.path())
+                    && !inventory::reserved(&rel)
+                {
+                    next.insert(rel);
+                }
+            }
+        }
+        let ignored = inventory::ignored_set(root, &next)?;
+        for rel in next.difference(&ignored) {
+            let dir = root.join(rel);
+            found.insert(dir.clone());
+            layer.push(dir);
+        }
+    }
+    Ok(found)
+}
+
 impl Registry {
     // Watch the source directories and individually mapped files. An ignored build
     // directory can contain many more files than the project itself.
@@ -17,6 +45,7 @@ impl Registry {
         id: ProjectId,
         root: &Path,
         rows: &[RegistryEntry],
+        directories: BTreeSet<PathBuf>,
     ) -> Result<(), Error> {
         let Some(w) = self.watches.get_mut(&id) else {
             return Ok(());
@@ -27,6 +56,10 @@ impl Registry {
             root.join(FILE),
             root.join(".gitignore"),
         ]);
+        for dir in directories {
+            wanted.insert(dir.join(".gitignore"));
+            wanted.insert(dir);
+        }
         for row in rows {
             let path = root.join(path_of(&row.code));
             if row.ownership != CodeOwnership::NoPartYet {
@@ -185,4 +218,31 @@ pub(crate) fn watch(cx: &mut Cx, a: WatchCode) -> Option<Control> {
     result
         .transpose()
         .map(|r| call::RegistryWatch::reply(cx.id, r))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn watchers_include_empty_source_folders_and_skip_ignored_folders() {
+        let root = std::env::temp_dir().join(format!("tasktap-watch-dirs-{}", std::process::id()));
+        fs::create_dir_all(root.join("src/empty")).unwrap();
+        fs::create_dir_all(root.join("build/omitted")).unwrap();
+        assert!(
+            std::process::Command::new("git")
+                .args(["init", "-q"])
+                .current_dir(&root)
+                .status()
+                .unwrap()
+                .success()
+        );
+        fs::write(root.join(".gitignore"), "build/\n").unwrap();
+        let dirs = directories(&root).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(
+            dirs,
+            BTreeSet::from([root.join("src"), root.join("src/empty")])
+        );
+    }
 }

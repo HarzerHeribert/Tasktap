@@ -14,5 +14,5 @@
 .record-tool,.record-row time{color:var(--fg2)}
 .record-row time{text-align:right;font:var(--f-num);font-variant-numeric:tabular-nums}
 .record-entry,.record-older{margin-top:var(--sp5)}
-@container(max-width:680px){.record-row{grid-template-columns:96px minmax(0,1fr) 40px}.record-tool{display:none}}
-@container(max-width:400px){.record-row{grid-template-columns:min(100px,36%) minmax(0,1fr);gap:var(--sp2)}.record-row time{display:none}}
+@container(max-width:680px){.record-row{grid-template-columns:112px minmax(0,1fr) 40px}.record-tool{display:none}}
+@container(max-width:400px){.record-row{grid-template-columns:min(112px,38%) minmax(0,1fr);gap:var(--sp2)}.record-row time{display:none}}

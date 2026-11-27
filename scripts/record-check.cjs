@@ -30,6 +30,10 @@ async function check(browser, url) {
     const lines = page.locator('.record-row');
     await lines.nth(2).waitFor();
     assert.equal(await lines.count(),3);
+    await page.setViewportSize({width:360,height:760});
+    assert.ok(await lines.first().locator('.record-who span').evaluate(el => el.scrollWidth <= el.clientWidth),
+      'The actor name fits at 360 pixels');
+    await page.setViewportSize({width:1280,height:760});
     await page.getByRole('button',{name:'Earlier entries'}).click();
     await lines.nth(5).waitFor();
     assert.equal(await page.locator('.record-day').count(),3);
@@ -40,7 +44,7 @@ async function check(browser, url) {
     await page.getByRole('button',{name:'Decisions',exact:true}).click();
     await page.waitForFunction(()=>document.querySelectorAll('.record-row').length===1);
     assert.equal(calls.at(-1).decisions,true);
-    assert.match(await lines.first().getAttribute('title'),/Replaces “Reset the tempo/);
+    assert.match(await lines.first().getAttribute('title'),/Replaces “Reset each cue/);
     await lines.first().focus();
     await page.keyboard.press('Enter');
     await page.locator('[data-element="decided/tempo"]').waitFor();

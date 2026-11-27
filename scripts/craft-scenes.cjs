@@ -245,7 +245,7 @@ function fixture(state, screen) {
         ['claude','added','the first rehearsal cue','Note','part/timer',false,90000000],
       ].slice(0,empty ? 0 : one ? 1 : 5).map(([who,action,name,tool,place,decision,ago],i) => ({
         id:'record-'+i, when:now-ago, who, action, thing:longest ? long : name, tool,place,decision,
-        replaces:decision ? 'Reset the tempo after each cue' : null,proposal:null,
+        replaces:decision ? 'Reset each cue' : null,proposal:null,
       }));
       return {lines:lines.filter(line => !args.decisions || line.decision),next:null};
     }

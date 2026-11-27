@@ -257,7 +257,7 @@ impl Agent for Claude {
             version: &["--version"],
             version_of: |out| out.split_whitespace().next().map(Into::into),
             account: &["auth", "status", "--json"],
-            account_of: |code, out| match serde_json::from_str::<Value>(out.trim()) {
+            account_of: |_, out| match serde_json::from_str::<Value>(out.trim()) {
                 Ok(status) => {
                     let signed_in = status.get("loggedIn").and_then(Value::as_bool);
                     let who = ["email", "authMethod", "apiProvider"]
@@ -265,8 +265,8 @@ impl Agent for Claude {
                         .find_map(|key| status.get(key)?.as_str().filter(|s| !s.is_empty()));
                     (signed_in, signed_in.filter(|s| *s).and(who.map(Into::into)))
                 }
-                // Older versions print no JSON: only a failure says anything.
-                Err(_) => ((code.is_some() && code != Some(0)).then_some(false), None),
+                // A failed check may mean the credential store could not be read.
+                Err(_) => (None, None),
             },
         }
     }

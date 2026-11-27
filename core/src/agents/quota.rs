@@ -92,7 +92,7 @@ pub fn until(back: Back, now: Time, offset: i64) -> Time {
     let at = match back {
         Back::Unsaid => None,
         Back::At(at) => Some(at),
-        Back::After(secs) => Some(now_s + secs),
+        Back::After(secs) => now_s.checked_add(secs),
         Back::Clock {
             date: None,
             minutes,
@@ -189,7 +189,7 @@ fn clock(text: &str) -> Option<Back> {
 /// A length of time at the start of `text`: `2h30m5s`, `2 hours 5 minutes`,
 /// `45 min`, in seconds.
 fn length(text: &str) -> Option<i64> {
-    let mut total = 0;
+    let mut total = 0i64;
     let mut found = false;
     let mut rest = text.trim_start();
     loop {
@@ -210,7 +210,7 @@ fn length(text: &str) -> Option<i64> {
             "s" | "sec" | "secs" | "second" | "seconds" => 1,
             _ => break,
         };
-        total += n.checked_mul(secs)?;
+        total = total.checked_add(n.checked_mul(secs)?)?;
         found = true;
         rest = after[unit..]
             .trim_start_matches([' ', ','])

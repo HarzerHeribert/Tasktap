@@ -570,13 +570,16 @@ pub fn check_commands(
     list: &[tasktap_proto::AgentCommand],
     was: &[tasktap_proto::AgentCommand],
 ) -> Result<(), String> {
-    for (i, command) in list.iter().enumerate().filter(|(_, c)| !was.contains(c)) {
+    for (i, command) in list.iter().enumerate() {
         let id = command.agent.as_str();
+        if list[..i].iter().any(|other| other.agent == id) {
+            return Err(format!("Keep one start command for {id}."));
+        }
+        if was.contains(command) {
+            continue;
+        }
         let agent = AGENTS.iter().find(|agent| agent.id() == id);
         let agent = agent.ok_or_else(|| format!("Tasktap brings no agent named {id}"))?;
-        if list[..i].iter().any(|other| other.agent == id) {
-            return Err(format!("{} has two commands", agent.name()));
-        }
         judge(*agent, &command.command)?;
     }
     Ok(())
@@ -920,18 +923,18 @@ pub(crate) fn digest(parts: &[&[u8]]) -> String {
 /// `text` cut at a character boundary so that it takes at most `limit`
 /// bytes as a JSON string, which is how the protocol bounds a text.
 pub(crate) fn fit(text: &str, limit: usize) -> String {
-    let json = |s: &str| serde_json::to_string(s).map_or(usize::MAX, |j| j.len());
-    let mut end = text.len().min(limit);
-    loop {
-        while !text.is_char_boundary(end) {
-            end -= 1;
+    let mut bytes = 2; // JSON includes both quotation marks.
+    for (at, ch) in text.char_indices() {
+        bytes += match ch {
+            '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+            '\0'..='\u{1f}' => 6,
+            _ => ch.len_utf8(),
+        };
+        if bytes > limit {
+            return text[..at].to_owned();
         }
-        let over = json(&text[..end]).saturating_sub(limit);
-        if over == 0 {
-            return text[..end].to_owned();
-        }
-        end = end.saturating_sub(over.max(1));
     }
+    text.to_owned()
 }
 
 /// The first line of `text`, cut to `chars` characters, with an ellipsis
@@ -1195,7 +1198,8 @@ mod tests {
         assert_eq!(fit("short", 100), "short");
         let quotes = "\"".repeat(100);
         let cut = fit(&quotes, 50);
-        assert!(serde_json::to_string(&cut).unwrap().len() <= 50, "{cut}");
+        assert_eq!(cut, "\"".repeat(24));
+        assert_eq!(fit("猫\n\u{0001}z", 13), "猫\n\u{0001}");
         let wide = "é".repeat(100);
         let cut = fit(&wide, 51);
         assert!(serde_json::to_string(&cut).unwrap().len() <= 51);

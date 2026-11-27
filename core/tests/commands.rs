@@ -343,7 +343,7 @@ fn a_stored_command_this_build_refuses_harms_only_its_own_agent() {
     let twice = [good.clone(), line("codex", "codex")];
     assert_eq!(
         agents::check_commands(&twice, &[]).unwrap_err(),
-        "Codex has two commands"
+        "Keep one start command for codex."
     );
     // Taken as the core starts: the good one holds, the bad one is not used
     // and its row says why.
@@ -586,4 +586,17 @@ fn an_agent_typed_in_a_shell_runs_as_typed_and_the_shim_reads_no_file_of_command
         "{text}"
     );
     screen.line("exit");
+}
+
+#[test]
+fn adding_a_second_command_for_an_existing_agent_fails_in_either_order() {
+    let old = line("claude", "claude");
+    let other = line("claude", "claude --verbose");
+    for list in [
+        vec![old.clone(), other.clone()],
+        vec![other, old.clone()],
+        vec![old.clone(), old.clone()],
+    ] {
+        assert!(tasktap_core::agents::check_commands(&list, std::slice::from_ref(&old)).is_err());
+    }
 }

@@ -565,6 +565,10 @@ fn each_agent_says_whether_it_is_signed_in_and_as_whom() {
         (Some(false), None)
     );
     assert_eq!((claude.account_of)(Some(0), "fine"), (None, None));
+    assert_eq!(
+        (claude.account_of)(Some(1), "Keychain unavailable"),
+        (None, None)
+    );
 
     let codex = agents::find("codex").unwrap().detect();
     assert_eq!(
@@ -580,6 +584,15 @@ fn each_agent_says_whether_it_is_signed_in_and_as_whom() {
         (Some(false), None)
     );
     assert_eq!((codex.account_of)(None, ""), (None, None));
+    assert_eq!((codex.account_of)(Some(0), "warning only"), (None, None));
+    assert_eq!(
+        (codex.account_of)(Some(1), "warning\nNot logged in"),
+        (Some(false), None)
+    );
+    assert_eq!(
+        (codex.account_of)(Some(0), "warning\nLogged in using ChatGPT"),
+        (Some(true), Some("ChatGPT".into()))
+    );
 }
 
 // Antigravity says what state it is in, not what happened (design §7).
@@ -1531,6 +1544,8 @@ fn the_time_a_tool_names_is_read_on_the_persons_clock_and_an_hour_where_it_names
     for text in [
         "Try again later.",
         "resets soon",
+        "resets in 9223372036854775807s",
+        "resets in 9223372036854775807s 1s",
         "resets 25pm",
         "usage limit reached|1700000000",
         "usage limit reached|1899999999",

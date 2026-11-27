@@ -268,16 +268,18 @@ impl Agent for Codex {
             // "Logged in using ChatGPT", or "Not logged in" and exit 1.
             account: &["login", "status"],
             account_of: |code, out| {
-                let said = out.lines().map(str::trim).find(|l| !l.is_empty());
-                match (code, said) {
-                    (Some(0), Some(said)) => {
-                        let how = said.strip_prefix("Logged in using ").unwrap_or(said);
-                        (Some(true), Some(how.into()))
+                for line in out.lines().map(str::trim) {
+                    if code.is_some() && line == "Not logged in" {
+                        return (Some(false), None);
                     }
-                    (Some(0), None) => (Some(true), None),
-                    (Some(_), Some(said)) if said.contains("Not logged in") => (Some(false), None),
-                    _ => (None, None),
+                    if code == Some(0)
+                        && let Some(method) = line.strip_prefix("Logged in using ")
+                        && !method.is_empty()
+                    {
+                        return (Some(true), Some(method.into()));
+                    }
                 }
+                (None, None)
             },
         }
     }

@@ -128,6 +128,7 @@ fn a_command_line_is_words_apart_by_spaces_and_no_shell_reads_it() {
 fn an_agent_of_the_persons_own_needs_a_name_a_program_and_a_place_for_the_thought() {
     let refused = |agent: OwnAgent| plain::own(&[agent]).err().unwrap();
     assert!(plain::own(&[own("own-a1", "Goose", "goose run -t {prompt}")]).is_ok());
+    assert!(plain::own(&[own("own-a1", "Goose", "'' {prompt}")]).is_err());
     assert_eq!(
         refused(own("own-a1", "  ", "goose run -t {prompt}")),
         "Give the agent a name of up to 40 characters"

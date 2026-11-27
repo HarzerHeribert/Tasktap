@@ -71,6 +71,15 @@ class WorkflowTest < Minitest::Test
     end
   end
 
+  def test_the_scripts_ship_source_without_python_caches
+    root = File.expand_path('..', __dir__)
+    caches, status = Open3.capture2e('git', 'ls-files', '--', ':(glob)scripts/**/*.pyc', chdir: root)
+    assert status.success?, caches
+    assert_empty caches
+    _, ignored = Open3.capture2e('git', 'check-ignore', '--no-index', 'scripts/__pycache__/build-site.cpython-314.pyc', chdir: root)
+    assert ignored.success?
+  end
+
   def test_a_failed_host_or_smoke_check_blocks_the_site
     pipeline = jobs('verify-and-publish')
     pending = ['deploy']

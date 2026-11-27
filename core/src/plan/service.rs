@@ -191,7 +191,7 @@ pub(crate) fn change(cx: &mut Cx, args: EditPlan) -> Option<Control> {
         cx,
         args.project_id,
         args.if_rev,
-        move |p| p.apply(&args.edit).map(drop),
+        move |p| p.apply_edit(&args.edit, true).map(drop),
         revision,
     )
 }
@@ -243,6 +243,21 @@ pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
                 body: ElementBody::Purpose,
                 pictures: vec![],
             }];
+            if let Some(vision) = args.draft.vision {
+                for (slug, name, text) in [
+                    ("for-whom", "For whom", vision.for_whom),
+                    ("done-when", "Done when", vision.done_when),
+                    ("left-out", "Left out", vision.left_out),
+                ] {
+                    elements.push(PlanElement {
+                        key: format!("vision/{slug}"),
+                        name: name.into(),
+                        text: nonblank(name, &text)?.into(),
+                        body: ElementBody::Vision,
+                        pictures: vec![],
+                    });
+                }
+            }
             for part in args.draft.parts {
                 let key = new_key("part", &part.name, &elements, &[]);
                 elements.push(PlanElement {
@@ -287,7 +302,7 @@ pub(crate) fn take_draft(cx: &mut Cx, args: TakeDraft) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        Plan::accept_draft,
+        move |p| p.accept_draft(args.vision_only == Some(true)),
         revision,
     )
 }

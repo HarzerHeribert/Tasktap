@@ -62,6 +62,9 @@ pub const MIGRATIONS: &[&str] = &[
      PRIMARY KEY(project, part)) STRICT;",
     "CREATE TABLE challenge_jobs (thought TEXT PRIMARY KEY, project TEXT NOT NULL, part TEXT NOT NULL, data TEXT NOT NULL) STRICT;
      CREATE INDEX challenge_part ON challenge_jobs(project, part);",
+    "CREATE TABLE package_usage (thought TEXT NOT NULL REFERENCES package_runs(thought) ON DELETE CASCADE,
+     session TEXT NOT NULL, reading TEXT NOT NULL, tokens INTEGER NOT NULL,
+     PRIMARY KEY(thought, session, reading)) STRICT;",
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
@@ -2212,6 +2215,28 @@ impl Tx<'_> {
             params![serde_json::to_string(job)?, key(&id)?],
         )?;
         Ok(())
+    }
+    /// “Vision and Build”. The same observation can arrive twice. An absolute
+    /// session counter uses one key, while individual steps have provider IDs.
+    pub(crate) fn package_usage(
+        &self,
+        thought: ThoughtId,
+        session: SessionId,
+        row: &tasktap_proto::RunUsage,
+    ) -> Result<bool> {
+        Ok(self.db.execute(
+            "INSERT INTO package_usage SELECT thought, ?2, ?3, ?4 FROM package_runs WHERE thought=?1
+             ON CONFLICT(thought,session,reading) DO UPDATE SET tokens=excluded.tokens WHERE excluded.tokens > tokens",
+            params![key(&thought)?, key(&session)?, row.reading, row.tokens as i64],
+        )? != 0)
+    }
+
+    pub(crate) fn package_tokens(&self, thought: ThoughtId) -> Result<Option<u64>> {
+        Ok(self.db.query_row(
+            "SELECT sum(tokens) FROM package_usage WHERE thought=?1",
+            [key(&thought)?],
+            |r| Ok(r.get::<_, Option<i64>>(0)?.map(|n| n as u64)),
+        )?)
     }
     pub(crate) fn package_jobs(&self, project: ProjectId) -> Result<Vec<ThoughtId>> {
         let mut q = self.db.prepare_cached(

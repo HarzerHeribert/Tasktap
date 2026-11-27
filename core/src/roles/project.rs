@@ -21,6 +21,7 @@ pub const HELP: &str = "Usage:
   tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
   tasktap project pin <file or words> --at <part or pin> --says <sentence>
   tasktap project propose purpose --says <sentence>
+  tasktap project propose vision <for-whom|done-when|left-out> --says <sentence>
   tasktap project propose part <name> [--says <sentence>]
   tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
   tasktap project note --at <element> <sentence>
@@ -74,6 +75,11 @@ pub enum Command {
         text: String,
     },
     ProposePurpose(String),
+    ProposeVision {
+        slug: String,
+        name: String,
+        says: String,
+    },
     ProposePart {
         name: String,
         says: Option<String>,
@@ -200,6 +206,21 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 .take("--says")
                 .ok_or_else(|| Fail(USAGE, "A purpose needs --says <sentence>.".into()))?,
         ),
+        ["propose", "vision", slug] => {
+            let name = match *slug {
+                "for-whom" => "For whom",
+                "done-when" => "Done when",
+                "left-out" => "Left out",
+                _ => return Err(Fail(USAGE, "Use for-whom, done-when or left-out.".into())),
+            };
+            Command::ProposeVision {
+                slug: (*slug).into(),
+                name: name.into(),
+                says: flags
+                    .take("--says")
+                    .ok_or_else(|| Fail(USAGE, "A vision line needs --says <sentence>.".into()))?,
+            }
+        }
         ["propose", "part", name] => Command::ProposePart {
             name: (*name).into(),
             says: flags.take("--says"),
@@ -622,6 +643,13 @@ fn execute(command: Command) -> Result<(), Fail> {
                     None,
                     String::new(),
                 ),
+                Command::ProposeVision { slug, name, says } => (
+                    name,
+                    Some(says),
+                    ElementBody::Vision,
+                    None,
+                    format!("vision/{slug}"),
+                ),
                 Command::ProposePart { name, says } => {
                     (name, says, ElementBody::Part, None, "part".into())
                 }
@@ -675,6 +703,8 @@ fn execute(command: Command) -> Result<(), Fail> {
                 .to_owned();
             let key = if body == ElementBody::Purpose {
                 "purpose".into()
+            } else if body == ElementBody::Vision {
+                prefix
             } else {
                 plan::new_key(&prefix, &name, &elements, &plan.proposals)
             };

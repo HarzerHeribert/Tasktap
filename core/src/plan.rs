@@ -67,7 +67,7 @@ pub(crate) struct Plan {
 /// fingerprints to the full plan snapshot.
 pub(crate) fn brief_elements(root: &Path) -> Result<Vec<PlanElement>, Error> {
     let mut elements = Vec::new();
-    for file in ["purpose.md", "parts.md", "decided.md"] {
+    for file in ["purpose.md", "vision.md", "parts.md", "decided.md"] {
         if let Some(raw) = files::document(root, file)? {
             let doc = Doc::parse(file.into(), &raw)?;
             elements.extend(doc.blocks.into_iter().map(|b| b.element));
@@ -94,7 +94,7 @@ impl Plan {
         if !root.is_dir() {
             return Err(files::read_err("project folder is missing"));
         }
-        let mut names = vec!["purpose.md".into(), "parts.md".into()];
+        let mut names = vec!["purpose.md".into(), "vision.md".into(), "parts.md".into()];
         for dir in ["flow", "states", "look"] {
             names.extend(files::listed(root, dir, "md")?);
         }
@@ -508,12 +508,34 @@ impl Plan {
         Ok(writes)
     }
     pub(crate) fn apply(&self, edit: &PlanEdit) -> Result<String, Error> {
+        self.apply_edit(edit, false)
+    }
+
+    fn apply_edit(&self, edit: &PlanEdit, person: bool) -> Result<String, Error> {
         let (docs, key) = self.prepare(edit)?;
         let mut writes = self.replacements(&docs)?;
         if matches!(edit, PlanEdit::Remove { .. }) {
             let mut history = self.challenges.clone();
             history.forget(&key);
             self.challenges.replacement(self, &history, &mut writes)?;
+        }
+        // “Three stages”. Saving a vision line is the person's agreement to those words.
+        if person
+            && let PlanEdit::Write { element, .. } = edit
+            && matches!(element.body, ElementBody::Purpose | ElementBody::Vision)
+        {
+            nonblank("vision line", &element.text)?;
+            let block = docs
+                .iter()
+                .flat_map(|doc| &doc.blocks)
+                .find(|b| b.element.key == key)
+                .ok_or_else(conflict)?;
+            let mut seals = self.seals.clone();
+            seals.insert(
+                key.clone(),
+                agreement::fingerprint(&block.raw, &element.pictures, &self.assets),
+            );
+            writes.push(self.seal_file(&seals)?);
         }
         // A purpose written over the first draft asks for fresh parts.
         let replaces_draft = key == "purpose" && self.proposals.iter().any(|p| self.staged.contains(&p.id)
@@ -532,14 +554,47 @@ impl Plan {
             .filter(|p| {
                 p.author != ProposalAuthor::Person
                     && matches!(&p.edit, PlanEdit::Write {element, ..} if
-                matches!(element.body, ElementBody::Purpose | ElementBody::Part)
+                matches!(element.body, ElementBody::Purpose | ElementBody::Vision | ElementBody::Part)
                 && self.element(&element.key).is_err())
             })
             .collect()
     }
 
-    fn accept_draft(&self) -> Result<(), Error> {
-        let draft = self.initial_draft();
+    fn seal_file(&self, seals: &BTreeMap<String, String>) -> Result<files::Replacement, Error> {
+        let path = self.document("agreements.json")?;
+        let before = files::optional(&path)?;
+        if before
+            .as_deref()
+            .map(serde_json::from_str::<BTreeMap<String, String>>)
+            .transpose()
+            .map_err(files::read_err)?
+            .unwrap_or_default()
+            != self.seals
+        {
+            return Err(conflict());
+        }
+        Ok(files::Replacement {
+            path,
+            before,
+            after: Some(format!(
+                "{}\n",
+                serde_json::to_string_pretty(seals).unwrap()
+            )),
+        })
+    }
+
+    fn accept_draft(&self, vision_only: bool) -> Result<(), Error> {
+        let draft = if vision_only {
+            self.proposals
+                .iter()
+                .filter(|p| {
+                    matches!(&p.edit, PlanEdit::Write {element, ..}
+                if matches!(element.body, ElementBody::Vision | ElementBody::Purpose))
+                })
+                .collect()
+        } else {
+            self.initial_draft()
+        };
         if draft.is_empty() {
             return Err(conflict());
         }
@@ -548,9 +603,10 @@ impl Plan {
         let mut writes = Vec::new();
         let mut taken = Vec::new();
         let mut history = self.challenges.clone();
+        let mut keys = HashSet::new();
         for proposal in draft {
             let (docs, key) = next.prepare(&proposal.edit)?;
-            if next.element(&key).is_ok() {
+            if !keys.insert(key.clone()) {
                 return Err(invalid(
                     "Two draft entries have the same key. Leave one before taking the draft.",
                 ));
@@ -585,26 +641,7 @@ impl Plan {
             .filter(|d| files.contains(&d.file))
             .collect();
         writes.extend(self.replacements(&docs)?);
-        let path = self.document("agreements.json")?;
-        let before = files::optional(&path)?;
-        if before
-            .as_deref()
-            .map(serde_json::from_str::<BTreeMap<String, String>>)
-            .transpose()
-            .map_err(files::read_err)?
-            .unwrap_or_default()
-            != self.seals
-        {
-            return Err(conflict());
-        }
-        writes.push(files::Replacement {
-            path,
-            before,
-            after: Some(format!(
-                "{}\n",
-                serde_json::to_string_pretty(&next.seals).unwrap()
-            )),
-        });
+        writes.push(self.seal_file(&next.seals)?);
         self.challenges.replacement(self, &history, &mut writes)?;
         self.promote_drafts(&mut writes, &taken, false)?;
         files::commit(&writes)

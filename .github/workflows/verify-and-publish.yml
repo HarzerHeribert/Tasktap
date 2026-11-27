@@ -161,6 +161,8 @@ jobs:
         run: |
           node scripts/packages-check.cjs
           node scripts/packages-check.cjs --webkit
+      - name: Vision and package order in Build
+        run: node scripts/vision-build-check.cjs
       - name: Home and the notch show needs across projects
         run: node scripts/home-shots.cjs "$RUNNER_TEMP/pages/home"
       - name: Part rows sort, the Composer names its agent and a failed package save keeps the draft

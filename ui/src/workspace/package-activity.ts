@@ -18,7 +18,9 @@ function readActivity(project: string, stamp: string) {
 export function usePackageActivity(project: string) {
   const [data, setData] = useState<PackageActivity>();
   const [error, setError] = useState('');
+  const [attempt, retry] = useState(0);
   const stamp = [
+    attempt,
     records.projects.get(project)?.rev,
     ...[...records.thoughts.values()].filter((t) => t.project_id === project).map((t) => t.rev),
     ...[...records.sessions.values()].filter((s) => s.project_id === project).map((s) => s.rev),
@@ -34,14 +36,14 @@ export function usePackageActivity(project: string) {
           }
         },
         (e) => {
-          if (active) setError(String(e));
+          if (active) setError(e instanceof Error ? e.message : String(e));
         },
       );
     return () => {
       active = false;
     };
   }, [project, stamp]);
-  return { data, error };
+  return { data, error, reload: () => retry(n => n + 1) };
 }
 
 export function usePackageReturn(t: Thought) {

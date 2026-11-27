@@ -213,12 +213,40 @@ function fixture(state, screen) {
   }
   let plan = { project_id: id, rev: 1, items, board: [], proposals: [], next: null };
   if ((empty && ['board','list','build','vision'].includes(screen)) || screen === 'draft') plan.items = [];
-  if (screen === 'draft' && !empty)
-    plan.proposals = items.slice(0, one ? 1 : 4).map(({ element }, i) => ({
-      id: 'draft-' + i,
-      author: { kind: 'helper' },
-      edit: { kind: 'write', after: null, element },
-    }));
+  const vision = [
+    element('vision/for-whom','For whom',longest
+      ? 'Stage managers calling a rehearsal from the wings and musicians who cannot see the conductor from their stand.'
+      : 'The stage manager and the performers.',{kind:'vision'}),
+    element('vision/done-when','Done when',longest
+      ? 'When the conductor skips a passage, the new cue and remaining time reach every stand before the next entrance.'
+      : 'Every stand shows the same cue when the conductor advances.',{kind:'vision'}),
+    element('vision/left-out','Left out',longest
+      ? 'Ticket sales, seat assignments and rehearsal bookings stay with the theatre. Cuegrid handles the calls on stage.'
+      : 'Ticket sales and seating plans.',{kind:'vision'}),
+  ];
+  if (['vision','draft','board'].includes(screen) && !empty) {
+    if (screen === 'draft') {
+      const entries = [purpose, ...vision, ...items.filter(i => i.element.body.kind === 'part').slice(0, one ? 0 : 3)];
+      plan.proposals = entries.map(({element}, i) => ({id:'draft-'+i,author:{kind:'agent',agent:'claude'},
+        edit:{kind:'write',after:null,element:{...element,pictures:[]}}}));
+    } else if (!one) plan.items.push(...vision);
+  }
+  const buildRuns = [];
+  if (screen === 'build' && !empty) {
+    body.package.state = 'ready';
+    if (!one) {
+      for (const [key,name,state] of [['sheet','Import the cue sheet','kept'],['stands','Show the cue on each stand','ready'],
+        ['bell','Sound the interval bell','ready'],['changes','Keep late cue changes','ready']]) {
+        const partKey = key === 'sheet' ? 'part/list' : part.element.key;
+        plan.items.push(element('package/'+key,longest ? name+' when the conductor changes the running order during a performance' : name,name,{...body,part:partKey,
+          package:{...body.package,state,depends_on:key === 'changes' ? ['package/timer'] : []}}));
+      }
+      const building = records.thoughts.find(t => t.status === 'working');
+      if (building) building.created = now - 14 * 60000;
+      for (const [key,state,agent,used] of [['sheet','kept','codex',180418],['timer','building','claude',14221],
+        ['stands','returned','codex',212098]]) buildRuns.push({package:'package/'+key,state,agent,used,thought:state === 'building' && building ? building.id : key,picture_path:null,result:state==='returned'? result.id:null});
+    }
+  }
   plan.board = plan.items
     .filter((i) => ['purpose', 'part'].includes(i.element.body.kind))
     .map(({ element }, i) => ({
@@ -228,6 +256,8 @@ function fixture(state, screen) {
       part: null,
       pin: null,
     }));
+  if (screen === 'build' && !empty && !one) plan.board.push({key:'pin/order',part:null,x:0,y:0,
+    pin:{body:{kind:'line',from:'part/list',to:'part/timer',relation:'leads-to'},says:'supplies',agent:null}});
   records.reads = {
     [project.folder + '/timer.svg']: failing
       ? { err: { code: 'failed', message: 'The timer drawing could not be read.' } }
@@ -255,8 +285,8 @@ function fixture(state, screen) {
       }
       const parts = Object.fromEntries(plan.items.filter(i => i.element.body.kind === 'part').map(({element:e},i) =>
         [e.key, {sketched:true,agreed:i<2,tested:false,open_challenges:(plan.challenges ?? []).filter(p=>p.part===e.key && p.resolution.state==='open').length,building:screen!=='challenge' && i===0 && !one && !empty,built:false,changed:i<2 ? now-(1-i)*86400000 : null}]));
-      return {parts,current:Object.keys(parts).length ? 'plan' : 'vision', vision_lines_taken:1,
-        total_parts:Object.keys(parts).length,tested_parts:0,built_parts:0,building_packages:0,returned_packages:0,next:null};
+      return {parts,current:screen === 'build' && buildRuns.length ? 'build' : Object.keys(parts).length ? 'plan' : 'vision', vision_lines_taken:plan.items.filter(i => ['purpose','vision'].includes(i.element.body.kind)).length,
+        total_parts:Object.keys(parts).length,tested_parts:0,built_parts:0,building_packages:buildRuns.filter(r=>r.state==='building').length,returned_packages:buildRuns.filter(r=>r.state==='returned').length,next:null};
     }
     if (name === 'package.result') {
       if (failing) throw Error('The returned brief could not be read.');
@@ -310,9 +340,11 @@ function fixture(state, screen) {
       reg.no_part_yet = reg.entries.filter((e) => e.ownership.kind === 'no_part_yet').length;
       return reg;
     }
+    if (name === 'plan.change' && screen === 'vision' && failing) throw Error('The finish changed before it could be saved.');
     if (name === 'plan.change' && screen === 'package-edit' && failing) throw Error('The package changed before it could be saved.');
     if (name === 'package.activity') {
-      if (failing && screen === 'package') throw Error('The package activity could not be read.');
+      if (failing && ['package','build'].includes(screen)) throw Error('The package activity could not be read.');
+      if (screen === 'build') return {runs:buildRuns,checks:[],messages:[],choose_reviewer:false};
       const runs = ['package-return','result'].includes(screen) && !empty ? [{package:pkg.element.key,thought:result.id,result:sample('package.result').id,
         picture_path:project.folder+'/timer.svg',state:'returned'}] : [];
       return { runs, checks: [], messages: [], choose_reviewer: false };

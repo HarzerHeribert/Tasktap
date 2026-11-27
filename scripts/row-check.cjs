@@ -16,6 +16,7 @@ function measure() {
     '.part-list tr',
     '.challenge-row',
     '.agent-role',
+    '.stage-packages tr',
     '.brief-line>span',
     '.fold-h',
     '.plan-line',

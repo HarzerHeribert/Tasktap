@@ -10,6 +10,7 @@ tasktap project challenge finding <holds|fails> --says <observation>
 tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
 tasktap project pin <file or words> --at <part or pin> --says <sentence>
 tasktap project propose purpose --says <sentence>
+tasktap project propose vision <for-whom|done-when|left-out> --says <sentence>
 tasktap project propose part <name> [--says <sentence>]
 tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
 tasktap project note --at <element> <sentence>
@@ -26,6 +27,8 @@ tasktap project propose change <element> --says <sentence>
 ```
 
 Use `read --at` to see the part’s pinned words, drawing files and pictures, followed by its connections. Connections to an attached pin belong to the part’s read as well. For example, `tasktap project join "Tea picker" "Tea list" --as refers-to --says reads` adds “Tea picker refers to Tea list: reads” to both parts. Use a part’s name or key, or the pin key printed by `read --at`. Use a word or two for the label, such as “reads” or “starts”. Selecting the connection shows its author. A successful `pin` prints a pin key. Pass that key to `point` to bring the pin into view beside the terminal.
+
+The project vision has four lines. Purpose stays in `purpose.md`. For whom, Done when and Left out are entries in `vision.md`. Use `tasktap project propose vision for-whom --says "Harbour crews."` to draft a line. The person can reword the draft before taking it. A full `tasktap project read` prints all the saved lines and their agreement count. A “leads to” connection orders the parts’ packages in Build. The board order adds no dispatch requirement.
 
 ## The folder and the words
 

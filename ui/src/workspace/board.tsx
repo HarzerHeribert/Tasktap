@@ -16,6 +16,7 @@ import { useToolArrival } from './tool-arrivals.ts';
 import { shortcut, toolName, type PlanTool } from './plan-tools.ts';
 import { uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
+import { VisionLines } from './vision.tsx';
 import { PartMark } from './part-list.tsx';
 import { BoardPinView } from './board-pin.tsx';
 import { selection, selectBoard, isLine } from './board-selection.ts';
@@ -642,10 +643,10 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
               {arrival?.at === i.key && agent && <ToolPlace agent={agent} action={arrival.action}/>}
               <div
                 class={'board-card' + (e?.body.kind === 'part' ? ' part-card' : '')}
-                role="button"
+                role={e?.body.kind === 'purpose' && chosen ? 'group' : 'button'}
                 tabIndex={0}
                 aria-description={e?.text}
-                aria-pressed={chosen}
+                aria-pressed={e?.body.kind === 'purpose' && chosen ? undefined : chosen}
                 aria-label={e?.name ?? i.pin?.says ?? 'Drawing'}
                 onFocus={(event) => {
                   if (!event.currentTarget.matches(':focus-visible')) return;
@@ -666,12 +667,9 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
                     {e.body.kind === 'part' && (
                       <PartFace page={page} part={e} card index={faceIndex[e.key]} />
                     )}
-                    <div class="board-copy">{reader.changing.has(i.key) && <Arrived key={reader.changing.get(i.key)?.revision} arrival={reader.changing.get(i.key)} />}
+                    <div class="board-copy">{e.body.kind !== 'purpose' && reader.changing.has(i.key) && <Arrived key={reader.changing.get(i.key)?.revision} arrival={reader.changing.get(i.key)} />}
                       {e.body.kind === 'purpose' ? (
-                        <>
-                          <span class="board-label">Purpose</span>
-                          <strong class="purpose">{e.text}</strong>
-                        </>
+                        <VisionLines page={page} card interactive={chosen && tool === 'select'}/>
                       ) : (
                         <>
                           <strong>{e.name}</strong>

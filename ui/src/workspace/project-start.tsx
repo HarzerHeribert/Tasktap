@@ -17,6 +17,7 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: st
       ? 'The person gave this purpose: ' + purpose
       : (sketch ? 'Read the sketch and caption.' : 'Read the README and source folders.') +
         ' Propose one purpose with tasktap project propose purpose --says "<sentence>".',
+    'Draft the three remaining vision lines with tasktap project propose vision <for-whom|done-when|left-out> --says "<sentence>". Use the person’s purpose and any evidence in the folder. Name the intended user, an observable finish and the scope left out.',
     sketch,
     'Propose the functional parts one by one with tasktap project propose part "<name>" --says "<what it does>".',
     reader.facts?.sources
@@ -95,7 +96,7 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
       }
       await requestParts(page, typed ?? purpose);
     } catch (e) {
-      reader.draftError = 'Could not draft the parts. ' + (e instanceof Error ? e.message : String(e));
+      reader.draftError = 'The project draft failed. ' + (e instanceof Error ? e.message : String(e));
       redraw();
     } finally {
       setBusy(false);
@@ -127,18 +128,18 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
           />
           <div class="plan-actions">
             <button class="key" disabled={busy || working || reader.drafting || (!code && !value.trim())}>
-              {value.trim() || !code ? 'Set purpose and draft parts' : 'Draft with ' + agent}
+              {value.trim() || !code ? 'Draft vision and parts' : 'Draft with ' + agent}
             </button>
           </div>
         </form>
       )}
       {purpose && !working && !proposed && thought?.status !== 'needs_you' && (
         <button class="key" disabled={busy} onClick={() => void send()}>
-          Draft parts with {agent}
+          Draft with {agent}
         </button>
       )}
       {(reader.drafting || working) && (
-        <p role="status">{reader.drafting ? 'Reading the folder for a first draft…' : agent + ' is drafting parts…'}</p>
+        <p role="status">{reader.drafting ? 'Reading the folder for a first draft…' : agent + ' is drafting the vision and parts…'}</p>
       )}
       {(reader.draftError || declined) && <Failed>{reader.draftError || declined}</Failed>}
       {!proposed && thought?.status === 'needs_you' && thought.session_id && (

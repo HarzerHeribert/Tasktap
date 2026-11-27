@@ -753,3 +753,61 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
     assert_eq!(page.total_parts, 1);
     assert!(page.parts.is_empty());
 }
+
+#[test]
+fn build_usage_counts_each_worker_reading_once() {
+    let (mut s, _) = setup();
+    let id = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
+    s.w.until("the worker has its terminal", |m| {
+        m.thought(id)
+            .session_id
+            .and_then(|id| m.session(id).terminal_id)
+            .is_some()
+    });
+    let terminal =
+        s.w.model
+            .session(s.w.model.thought(id).session_id.unwrap())
+            .terminal_id
+            .unwrap();
+    let mut screen = Screen::open(&s.core, terminal);
+    screen.until("Build Clock face");
+    let activity = |s: &mut Scene| {
+        s.w.ok::<call::PackageActivity>(&Some(s.project))
+            .runs
+            .remove(0)
+    };
+    assert_eq!(activity(&mut s).used, None);
+    for (reading, tokens) in [
+        ("request-one", 0),
+        ("request-one", 10),
+        ("request-one", 8),
+        ("request-two", 15),
+    ] {
+        let usage = PlanUsage {
+            agent: "fixture".into(),
+            plan: "Last request".into(),
+            unit: "tokens".into(),
+            used: tokens as f64,
+            limit: None,
+            resets: None,
+            run: Some(RunUsage {
+                reading: reading.into(),
+                tokens,
+            }),
+        };
+        screen.line(&format!("usage:{}", serde_json::to_string(&usage).unwrap()));
+        screen.until(&format!("usage accepted:{tokens}"));
+        if tokens == 0 {
+            assert_eq!(activity(&mut s).used, Some(0));
+        }
+    }
+    let run = activity(&mut s);
+    assert_eq!(run.used, Some(25));
+    assert_eq!(run.agent.as_deref(), Some("fixture"));
+    assert!(
+        s.w.ok::<call::HomeNumbers>(&Empty {})
+            .usage
+            .iter()
+            .all(|u| u.run.is_none())
+    );
+}

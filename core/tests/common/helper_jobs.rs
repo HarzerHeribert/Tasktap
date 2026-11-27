@@ -62,7 +62,7 @@ Draw the next tide in `clock.rs`.",
         (
             "helper.draft",
             json!({"id":project}),
-            json!({"purpose":"Show the next tide.","parts":[{"name":"Clock","text":"Display the time."}]}),
+            json!({"purpose":"Show the next tide.","vision":{"for_whom":"Harbour crews.","done_when":"The clock shows the next tide.","left_out":"Weather forecasts."},"parts":[{"name":"Clock","text":"Display the time."}]}),
         ),
         (
             "helper.part",

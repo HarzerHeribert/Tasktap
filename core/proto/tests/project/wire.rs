@@ -327,6 +327,7 @@ pub fn calls(seen: &mut Vec<Name>) {
             if_rev: rev(9),
             draft: DraftProject {
                 purpose: "Agree on what to build.".into(),
+                vision: None,
                 parts: vec![],
             },
         },
@@ -353,6 +354,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     };
     example::<call::PlanTakeDraft>(
         TakeDraft {
+            vision_only: None,
             project_id: project,
             if_rev: rev(9),
         },
@@ -639,6 +641,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         Ref { id: project },
         Some(DraftProject {
             purpose: "Agree on what to build.".into(),
+            vision: None,
             parts: vec![DraftPart {
                 name: "Core".into(),
                 text: "The service starts agents.".into(),
@@ -703,6 +706,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     example::<call::SessionUsage>(
         PlanUsage {
+            run: None,
             agent: "agy".into(),
             plan: "gemini-5h".into(),
             unit: "percent".into(),
@@ -717,6 +721,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         Empty {},
         HomeNumbers {
             usage: vec![PlanUsage {
+                run: None,
                 agent: "codex".into(),
                 plan: "Weekly".into(),
                 unit: "percent".into(),

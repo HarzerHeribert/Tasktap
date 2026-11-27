@@ -1,0 +1,35 @@
+/* “Vision and Build”. Both vision surfaces share the same line and editor.
+   Prose may wrap in the stage. The board keeps a compact, movable card. */
+.vision-lines { max-width: 720px; min-width: 0; }
+.vision-line { display: grid; grid-template-columns: min(110px, 25%) minmax(0, 1fr); align-items: baseline; gap: var(--sp3); border-bottom: 1px solid var(--line); padding-block: var(--sp2); }
+.vision-label { color: var(--fg2); font: var(--f-small); }
+.vision-value, .vision-edit textarea { display: block; min-width: 0; width: 100%; min-height: var(--ctl-h); align-content: center; background: transparent; color: var(--fg); text-align: left; font: var(--f-text); overflow-wrap: anywhere; white-space: pre-wrap; }
+.vision-value { padding: 0; }
+button.vision-value:hover, button.vision-value:focus-visible { background: var(--hover); }
+.vision-edit textarea { border: 0; border-radius: 0; padding: 0; resize: none; field-sizing: content; }
+.vision-edit .plan-actions { margin-top: var(--sp2); }
+.vision-line[data-proposal] { border-bottom-style: dashed; }
+.card-lines .vision-line { padding-block: var(--sp1); }
+.card-lines .vision-line:last-child { border-bottom: 0; }
+.card-lines .vision-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project-page .project-draft { padding: 0; border: 0; background: transparent; }
+.project-page article:has(.stage-packages) { max-width: 1200px; }
+.stage-packages table { width: 100%; table-layout: fixed; border-collapse: collapse; font: var(--f-text); }
+.stage-packages :is(td, th) { height: var(--ctl-l); padding-inline: var(--sp2); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stage-packages th { color: var(--fg2); font: var(--f-section); }
+.stage-packages td { color: var(--fg2); border-block: 1px solid var(--line); }
+.stage-packages tbody tr { cursor: pointer; }
+.stage-packages tbody tr:is(:hover,:focus-within) { background: var(--hover); }
+.stage-packages [data-column="Package"] { width: 28%; color: var(--fg); }
+.stage-packages [data-column="Agent"] { width: 124px; }
+.stage-packages [data-column="State"] { width: 112px; }
+.stage-packages [data-column="Used"] { width: 68px; text-align: right; font-variant-numeric: tabular-nums; }
+.package-name { width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; min-height: var(--ctl-h); }
+.build-agent { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.build-mark { display: inline-flex; vertical-align: middle; margin-inline-end: var(--sp2); }
+@container(max-width: 760px) { .stage-packages [data-column="Used"] { display: none; } }
+@container(max-width: 640px) { .stage-packages [data-column="Agent"] { display: none; } }
+@container(max-width: 520px) { .stage-packages [data-column="Waits for"] { display: none; } }
+@container(max-width: 400px) { .stage-packages [data-column="Part"] { display: none; } .stage-packages [data-column="Package"] { width: auto; } }
+
+.stage-packages thead th { height: var(--row-h); }

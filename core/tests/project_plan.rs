@@ -1196,3 +1196,81 @@ fn connections_survive_reopen_and_scoped_reads_include_attached_ends() {
         .success()
     );
 }
+
+#[test]
+fn an_agent_drafts_three_vision_lines_beside_an_existing_purpose() {
+    let mut b = Bench::new();
+    for (slug, sentence) in [
+        ("for-whom", "The harbour crew."),
+        ("done-when", "The next tide is visible."),
+        ("left-out", "Weather forecasts."),
+    ] {
+        stdout(cli(
+            &b.root,
+            &["propose", "vision", slug, "--says", sentence],
+        ));
+    }
+    stdout(cli(
+        &b.root,
+        &[
+            "propose",
+            "part",
+            "Navigation light",
+            "--says",
+            "Find the beacon.",
+        ],
+    ));
+    let pending = b.read();
+    ok::<call::PlanTakeDraft>(
+        &mut b.device,
+        &TakeDraft {
+            project_id: b.id,
+            if_rev: pending.rev,
+            vision_only: Some(true),
+        },
+    );
+    let page = b.read();
+    assert!(page.proposals.iter().any(|p| matches!(&p.edit,
+        PlanEdit::Write { element, .. } if element.name == "Navigation light")));
+    let read = stdout(cli(&b.root, &["read"]));
+    for line in [
+        "The harbour crew.",
+        "The next tide is visible.",
+        "Weather forecasts.",
+    ] {
+        assert!(read.contains(line));
+    }
+    let mut element = item(&page, "purpose").element.clone();
+    element.text = "Track the next tide.".into();
+    ok::<call::PlanChange>(
+        &mut b.device,
+        &EditPlan {
+            project_id: Some(b.id),
+            if_rev: Some(page.rev),
+            edit: PlanEdit::Write {
+                element,
+                after: None,
+            },
+        },
+    );
+    let count = |b: &mut Bench| {
+        ok::<call::PlanStages>(
+            &mut b.device,
+            &ReadStages {
+                project_id: Some(b.id),
+                after: None,
+            },
+        )
+        .vision_lines_taken
+    };
+    assert_eq!(count(&mut b), 4);
+    let file = b.root.join(".tasktap/project/vision.md");
+    fs::write(
+        &file,
+        fs::read_to_string(&file)
+            .unwrap()
+            .replace("Weather forecasts.", "Fishing forecasts."),
+    )
+    .unwrap();
+    assert_eq!(count(&mut b), 3);
+}

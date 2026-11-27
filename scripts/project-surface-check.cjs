@@ -112,7 +112,7 @@ async function main() {
     for await (const chunk of req) body += chunk;
     const input = JSON.parse(body);
     assert.ok(JSON.stringify(input.messages).includes('harbour tide times'));
-    const answer = { purpose: 'Show harbour tide times.', parts: [{ name: 'Clock', text: 'Show the next high tide.' }] };
+    const answer = { purpose: 'Show harbour tide times.', vision:{for_whom:'Harbour crews.',done_when:'The clock shows the next tide.',left_out:'Weather forecasts.'}, parts: [{ name: 'Clock', text: 'Show the next high tide.' }] };
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ answer }) } }] }));
   });
@@ -304,7 +304,7 @@ async function main() {
         await page.locator('.plan-proposal').first().waitFor({ timeout: 75000 });
         const first = core.calls.find((c) => c.name === 'plan.draft');
         assert.ok(first.args.draft.purpose && first.args.draft.parts.length);
-        assert.ok(await page.locator('.plan-proposal').count() >= 2);
+        assert.equal(await page.locator('.vision-line[data-proposal]').count(), 4);
         assert.deepEqual(fs.readdirSync(records.pick), ['README.md']);
         assert.equal(fs.existsSync(path.join(records.pick, '.tasktap/project/purpose.md')), false);
         await core.rpc('own_model.remove', {});

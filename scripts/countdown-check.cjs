@@ -113,6 +113,12 @@ async function check() {
     await ending(projectId).waitFor({state:'detached'});
     assert.equal((await state(a)).state,'running');
     await shot('project-undo');
+    await menu(projectRow, 'Close Project…');
+    await ending(projectId).waitFor();
+    await page.locator('.bar .newt').focus();
+    await page.keyboard.press('Escape');
+    await ending(projectId).waitFor({state:'detached'});
+    assert.equal((await state(a)).state,'running');
     await page.locator('.srow[data-id="'+a+'"] .row').click();
     await page.keyboard.press('Meta+w');
     await ending(a).waitFor();

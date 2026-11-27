@@ -58,5 +58,7 @@ export function endingAt(target: Element | null) {
     return pane.querySelector<HTMLElement>('[data-ending]')?.dataset.ending ??
       (countdowns.has(ui.view) ? ui.view : undefined);
   }
+  // A native project menu can return focus to the window instead of a tab.
+  if ((target === document.body || target?.closest('.bar')) && countdowns.get(ui.view)?.request.kind === 'close-workspace') return ui.view;
   return undefined;
 }

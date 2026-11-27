@@ -45,7 +45,7 @@ How to use this file: give it to the agent that designs or builds a screen, and 
 
 ### Icon and text in a round-ended key
 
-Source: a reel by Ariakit (ariakitjs), "You (and Claude) have been styling pill buttons wrong all along." Read from its pictures and code; its spoken text was not transcribed.
+Source: a reel by Ariakit (ariakitjs), 2026-11-27, "You (and Claude) have been styling pill buttons wrong all along." (https://www.instagram.com/reel/DgQdaYhCFeA/). The rule and the CSS below agree with its pictures, its code and its spoken text.
 
 Equal padding on both sides of a pill is wrong twice.
 
@@ -87,7 +87,7 @@ button > :last-child  { margin-inline-end: var(--edge); }
 
 Notes for use:
 - Do not write `border-radius: 999px` when the radius enters a calculation. Use the real half-height, as `--pill` does.
-- The same rule covers icon left, icon right, text only and icon only, because the first and the last child each bring their own `--edge`.
+- The same rule covers icon left, icon right, text only and icon only, because the first and the last child each bring their own `--edge`. A margin written on the icon or the label itself only knows "start" and "end", so it breaks as soon as the icon moves to the other end. That is why each part only names its room at the edge and the two child rules apply it.
 - `lh`, `cap`, `pi` and dividing one length by another inside `calc()` need a recent browser engine. Check the target, or compute the factor once and write the number.
 - The gap between icon and text subtracts the empty space inside the icon's line-high box, so icon and text do not drift apart.
 

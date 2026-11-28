@@ -243,7 +243,10 @@ async function main() {
     );
     await taskName('Draft the parts');
     await shot('start-empty-draft-after');
-    const take = page.getByRole('button',{name:'Take draft',exact:true});
+    // “Starting a project”. The proposals arrive before the worker's final
+    // status. Keyboard activation needs the enabled key, including after Home.
+    const take = page.getByRole('button',{name:'Take draft',exact:true}).and(page.locator(':enabled'));
+    await take.waitFor();
     assert.equal(await page.locator('.project-draft .key').count(),1);
     const entries = page.locator('.project-draft .proposal-entry');
     await entries.first().focus();

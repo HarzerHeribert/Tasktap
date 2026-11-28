@@ -173,13 +173,13 @@ function mouseFocus(event: MouseEvent) {
   taking(event);
 }
 
-function ChipMenu({id, anchor, close, name, options, value, checked, disabled, choose}: ChipChoices & {
-  id:string; anchor:HTMLButtonElement; close:(cancel:boolean)=>void;
+function ChipMenu({id, anchor, keyboard, close, name, options, value, checked, disabled, choose}: ChipChoices & {
+  id:string; anchor:HTMLButtonElement; keyboard:boolean; close:(cancel:boolean)=>void;
 }) {
   const panel = usePicker(() => anchor,close);
   useLayoutEffect(() => {
     const menu = panel.current!;
-    (menu.querySelector<HTMLButtonElement>('[aria-checked=true]:enabled') ?? menu.querySelector<HTMLButtonElement>('button:enabled'))?.focus();
+    (menu.querySelector<HTMLButtonElement>('[aria-checked=true]:enabled') ?? menu.querySelector<HTMLButtonElement>('button:enabled'))?.focus({focusVisible:keyboard});
   },[]);
   return <div id={id} ref={panel} data-picker popover="manual" class="surface-menu" role="menu" aria-label={name}
     onKeyDown={e=>{
@@ -187,7 +187,7 @@ function ChipMenu({id, anchor, close, name, options, value, checked, disabled, c
       const index = rows.indexOf(document.activeElement as HTMLButtonElement);
       const target = e.key==='ArrowDown' ? (index+1)%rows.length : e.key==='ArrowUp' ? (index+rows.length-1)%rows.length :
         e.key==='Home' ? 0 : e.key==='End' ? rows.length-1 : -1;
-      if(target>=0){e.preventDefault();e.stopPropagation();rows[target]?.focus();}
+      if(target>=0){e.preventDefault();e.stopPropagation();rows[target]?.focus({focusVisible:true});}
     }}>
     {options.map(o=><button type="button" role={checked ? "menuitemcheckbox" : "menuitemradio"} disabled={disabled?.(o.value)} key={o.value} aria-checked={checked ? checked.includes(o.value) : o.value===value}
       title={o.label} onMouseDown={mouseFocus} onClick={()=>{if (!checked) close(true); choose(o.value);}}>{o.label}</button>)}
@@ -200,13 +200,14 @@ export function MenuChip(props:ChipChoices) {
   const [expanded, expand] = useState(false);
   const [menuId] = useState(() => 'choices-' + crypto.randomUUID());
   const close = (cancel:boolean) => { expand(false); if (cancel) button.current?.focus(); };
-  const reveal = () => expand(!expanded);
+  const keyboard = useRef(false);
+  const reveal = (fromKey:boolean) => { keyboard.current=fromKey; expand(!expanded); };
   const current = label ?? options.find(o=>o.value===value)?.label ?? value;
   return <>
     <button type="button" ref={button} disabled={!options.length} title={current} class="surface-chip" aria-label={name} aria-haspopup="menu" aria-expanded={expanded}
-      aria-controls={expanded ? menuId : undefined} onMouseDown={mouseFocus} onClick={reveal} onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();reveal();}}}>
+      aria-controls={expanded ? menuId : undefined} onMouseDown={mouseFocus} onClick={e=>reveal(e.detail===0)} onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();reveal(true);}}}>
       {mark}<span class="choice-name">{current}</span><I n="chev" />
     </button>
-    {expanded && button.current && <ChipMenu {...props} id={menuId} anchor={button.current} close={close} />}
+    {expanded && button.current && <ChipMenu {...props} id={menuId} anchor={button.current} keyboard={keyboard.current} close={close} />}
   </>;
 }

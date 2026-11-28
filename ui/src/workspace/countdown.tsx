@@ -1,12 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cancelEnding, countdowns, finishEnding, label, layout, projectName, ui } from './model.ts';
-import { createPortal } from 'preact/compat';
 import { Failed } from '../signs/index.tsx';
-import { paneOf } from './layout.ts';
+import { paneOf, type Rect } from './layout.ts';
 
 /** A pending close follows its pane through tab moves and splits. A project
  * or session with no visible pane has its row directly under the window bar. */
-export function EndingRows({ pane, width }: { pane?: string; width?: number }) {
+export function EndingRows({ pane, sizes }: { pane?: string; sizes?: ReadonlyMap<string,Rect> }) {
   const rows = [...countdowns].filter(([id, {request, phase}]) => {
     // Package 31 closes an idle terminal without a countdown. Its refusal still belongs here.
     const idle = request.kind === 'close-workspace' ? request.busy.every(t => t.runs.state === 'idle') : request.runs?.state === 'idle';
@@ -14,15 +13,15 @@ export function EndingRows({ pane, width }: { pane?: string; width?: number }) {
     const tree = layout(request.project);
     const place = request.kind !== 'close-workspace' && request.project === ui.view ? paneOf(tree, id)?.id : undefined;
     const visible = tree.focus && place !== tree.selected ? undefined : place;
-    return pane === visible;
+    // “Ending running work”. When the split cannot fit both keys, its row belongs to the window.
+    // Both locations read the same measured geometry, so exactly one renders each countdown.
+    const fits = visible && (sizes?.get(visible)?.w ?? 0) >= 180;
+    return pane === (fits ? visible : undefined);
   });
   const contents = rows.map(([id, pending]) => <EndingRow key={id} id={id} deadline={pending.deadline} />);
   if (!pane) return <div class="ending-rows window-endings">{contents}</div>;
   if (!rows.length) return null;
-  // “Ending running work”. A split can be dragged narrower than a single labelled key.
-  // Keep the ordinary one-line countdown at the window bar when its controls cannot fit.
-  const bar = width !== undefined && width < 180 && document.querySelector('.window-endings');
-  return bar ? createPortal(contents, bar) : <div class="ending-rows">{contents}</div>;
+  return <div class="ending-rows">{contents}</div>;
 }
 
 function EndingRow({ id, deadline }: { id: string; deadline: number }) {

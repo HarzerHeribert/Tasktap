@@ -103,26 +103,36 @@ export function Deck({ project }: { project: string }) {
   useLayoutEffect(() => {
     const take = (w: number, h: number) => setSize((s) => (s && s.w === w && s.h === h ? s : { w, h }));
     take(area.current!.clientWidth, area.current!.clientHeight);
-    const observer = new ResizeObserver(([entry]) => entry && take(entry.contentRect.width, entry.contentRect.height));
+    // “Ending running work”. Moving a countdown to the window changes the deck's
+    // height as well. Apply the measured size outside this resize delivery.
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => take(area.current!.clientWidth, area.current!.clientHeight));
+    });
     observer.observe(area.current!);
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, []);
   const g = L.geometry(l, size?.w ?? 0, size?.h ?? 0);
   const all = size ? L.panes(l) : [];
   return (
-    <div class="deck" ref={area}>
-      {!l.tree && (
-        <div class="deck-empty">
-          <span data-keys="window"><Answer k="⌘T" label="New terminal" onClick={() => newTerminal(project)} /></span>
-        </div>
-      )}
-      {all.map((pane, i) => <Pane key={pane.id} project={project} pane={pane} index={i} rect={g.panes.get(pane.id)} focused={pane.id === l.selected || all.length === 1} />)}
-      {g.dividers.map((d) => <Divider key={d.id} project={project} d={d} />)}
-    </div>
+    <>
+      <EndingRows sizes={g.panes} />
+      <div class="deck" ref={area}>
+        {!l.tree && (
+          <div class="deck-empty">
+            <span data-keys="window"><Answer k="⌘T" label="New terminal" onClick={() => newTerminal(project)} /></span>
+          </div>
+        )}
+        {all.map((pane, i) => <Pane key={pane.id} project={project} pane={pane} index={i} sizes={g.panes} focused={pane.id === l.selected || all.length === 1} />)}
+        {g.dividers.map((d) => <Divider key={d.id} project={project} d={d} />)}
+      </div>
+    </>
   );
 }
 
-function Pane({ project, pane, index, rect, focused }: { project: string; pane: L.Pane; index: number; rect?: L.Rect; focused: boolean }) {
+function Pane({ project, pane, index, sizes, focused }: { project: string; pane: L.Pane; index: number; sizes: ReadonlyMap<string,L.Rect>; focused: boolean }) {
+  const rect = sizes.get(pane.id);
   const surface = useRef<HTMLDivElement>(null);
   const id = pane.active;
   // A tab is a terminal or a preview (preview.tsx): a preview is drawn in the terminals' place while it is in front.
@@ -182,7 +192,7 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
           <I n="plus" />
         </button>
       </div>
-      <EndingRows pane={pane.id} width={rect?.w} />
+      <EndingRows pane={pane.id} sizes={sizes} />
       <Pointer session={s}/>
       <div class="surface" ref={surface} role="tabpanel" hidden={!!shows || id === L.PROJECT || id === L.DRAW || id?.startsWith('result:')} />
       {id && ui.find === id && <TerminalFind key={id} id={id} />}

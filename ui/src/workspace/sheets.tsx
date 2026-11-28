@@ -370,7 +370,8 @@ export function Sheets() {
     const trap = (e: KeyboardEvent) => {
       const sheet = layer.current?.querySelector<HTMLElement>('[role=dialog]');
       if (!sheet || topPicker()) return;
-      if (e.key === 'Tab') cycleTab(e, sheet);
+      // Settings groups use arrow keys within the group. Other popups tab through every enabled answer.
+      if (e.key === 'Tab') cycleTab(e, sheet, d.kind !== 'settings');
       if (e.key === 'Escape' && !sheet.contains(e.target as Node)) {
         // A removed or disabled field can leave focus on the window between renders.
         e.preventDefault();

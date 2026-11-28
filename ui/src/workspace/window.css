@@ -329,14 +329,10 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .capture.raised textarea{grid-column:1/-1;max-height:calc(6*round(28px*var(--ts),1px) + 14px);padding:var(--sp2) var(--sp3) var(--sp2);font:var(--f-thought);letter-spacing:var(--ls-thought);color:var(--fg)}
 .capture.raised textarea::placeholder{color:var(--fg-field)}
 .capture.raised .cap-row{gap:var(--sp1);padding:0;border:0}
-.capture.raised :is(.cap-to,.cap-list button,.cap-agent){border-radius:var(--r-in)}
-.capture.raised :is(.cap-to,.cap-list button){gap:var(--sp2);padding:0 var(--sp3);margin:0;font:var(--f-text)}
-.capture.raised .cap-list{display:grid;gap:var(--sp1)}
-.capture.raised .cap-find{gap:var(--sp2);padding:0 var(--sp3);margin:0;border-radius:var(--r-in)}
-.capture.raised .cap-find input{font:var(--f-text)}
+.capture.raised :is(.cap-to,.cap-agent){border-radius:var(--r-in)}
+.capture.raised .cap-to{gap:var(--sp2);padding:0 var(--sp3);margin:0;font:var(--f-text)}
 .capture.raised .cap-agent{gap:var(--sp2);padding:0 var(--sp3) 0 var(--sp2);font:var(--f-text)}
 .capture.raised .cap-agent :is(.ring-o,.wmark){--ring-px:24}
-.capture.raised .agent-list :is(.ring-o,.wmark){--ring-px:22}
 .capture.raised .cap-said{margin-top:var(--sp2);padding:0 var(--sp3) 0 var(--sp5)}
 .hx.first{padding-top:max(var(--sp5),calc(44vh - var(--home-optical-centre)))}
 .hx.first .cols{width:min(100%,var(--cap-w));margin-inline:auto}
@@ -916,7 +912,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .core-state [aria-hidden]{visibility:hidden}
 .core-actions{display:flex;align-items:center;gap:var(--sp2);margin-top:var(--sp2)}
 .core-actions .btn{gap:var(--sp1)}
-.waiting-core .core-update{grid-row:2;width:min(100%,var(--cap-w));max-height:calc(100dvh - 2 * var(--sp4));overflow:auto;border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow)}
+.waiting-core .core-update{grid-row:2;width:min(100%,var(--sheet-s));max-height:calc(100dvh - 2 * var(--sp4));overflow:auto;border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow)}
 @media(max-width:520px){.core-impact{display:none}}
 
 .starting-room{padding:var(--sp5) var(--home-gutter)}

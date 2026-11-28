@@ -25,6 +25,8 @@ async function run(browser, url) {
     try {
       await page.setViewportSize(viewport);
       await page.emulateMedia({reducedMotion:'reduce'});
+      // The deck lays out its panes on the frame following the observed window resize.
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
       await exercise(page);
       assert.deepEqual(page.errors,[]);
       console.log('passed',name,state);
@@ -54,8 +56,10 @@ async function run(browser, url) {
     const count = await p.getByText('2 live sessions',{exact:true}).boundingBox();
     assert(count.y >= build.y+build.height,'The core build and session count occupy separate lines');
     const banner=await p.locator('.core-update').boundingBox();
-    assert(banner.y>=0 && banner.y+banner.height<=viewport.height);
+    const inset=await p.locator('.waiting-core').evaluate(el=>parseFloat(getComputedStyle(el).paddingTop));
+    assert(Math.abs(banner.y-inset-(viewport.height-2*inset-banner.height)/3)<1);
     const end=button(p,'Restart now (ends 2 sessions)'), wait=button(p,'Wait for sessions to end');
+    const restartBox=await end.boundingBox();
     const color=key=>key.evaluate(el=>getComputedStyle(el).color);
     const fill=key=>key.evaluate(el=>getComputedStyle(el).backgroundColor);
     const red=await color(end);
@@ -75,6 +79,7 @@ async function run(browser, url) {
     await p.getByText('Waiting for sessions to end').waitFor();
     const after=await p.locator('.core-update').boundingBox();
     assert.deepEqual(after,banner,'Waiting leaves the restart panel in place');
+    assert.deepEqual(await end.boundingBox(),restartBox,'Waiting leaves the restart key in place');
     await p.evaluate(()=>__fake.records.coreStatus.terminals=1);
     await button(p,'Restart now (ends 2 sessions)').click();
     assert.deepEqual(await p.evaluate(()=>__fake.retirements),['idle']);

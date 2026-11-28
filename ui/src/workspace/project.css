@@ -186,6 +186,10 @@
   .project-composer .capture.raised :is(.cap-agent,.cap-to,.mic){padding-inline:var(--sp1)}
   .project-composer .task-actions .key{min-width:var(--ctl-h);height:var(--ctl-h);padding-inline:var(--sp1)}
 }
+/* Craft rule 1. A small split gives the agent its name; its full activity is in the row title. */
+@container workspace-composer (max-width:240px){
+  .project-composer .agent-options em{display:none}
+}
 .project-composer #capture-refused{padding:var(--sp1) var(--sp1) var(--sp2)}
 @container workspace-composer (max-width:390px){
   .project-composer .capture.raised .cap:has(.task-actions){grid-template-columns:minmax(0,1fr) auto}

@@ -81,8 +81,8 @@ kbd .i{width:12px;height:12px}
 .lg:is(.key,.btn){height:var(--ctl-l);gap:var(--sp2);padding:0 var(--sp4) 0 var(--sp3);border-radius:var(--r-in);font:var(--f-title)}
 /* Quiet: every other control. Text, with a fill only under the pointer, deeper while pressed. An answer is a cap and
    its label; a button among words has a hairline round it. */
-:is(.btn,.ans,.act,.reply,.ib,.cap-to,.cap-draw,.cap-agent:where(:not([aria-disabled])),.cap-list button):hover{background:var(--hover);color:var(--fg)}
-:is(.btn,.ans,.act,.ib,.cap-to,.cap-draw,.cap-agent:where(:not([aria-disabled])),.cap-list button):active{background:var(--sel)}
+:is(.btn,.ans,.act,.reply,.ib,.cap-to,.cap-draw,.cap-agent:where(:not([aria-disabled])),.cap-list button,.mic):hover{background:var(--hover);color:var(--fg)}
+:is(.btn,.ans,.act,.ib,.cap-to,.cap-draw,.cap-agent:where(:not([aria-disabled])),.cap-list button,.mic):active{background:var(--sel)}
 .ans,.act{display:inline-flex;align-items:center;gap:var(--sp2);height:var(--row-h);padding:0 var(--sp2) 0 var(--sp2);border-radius:var(--r1);font:var(--f-text);color:var(--fg);white-space:nowrap;flex:none}
 .ans.primary span,.act.primary span{font:var(--f-title)}
 .act.danger span,.btn.danger{color:var(--fail)}
@@ -199,7 +199,7 @@ button:is(.act,.btn).danger:active{color:var(--fail);background:color-mix(in srg
 :is(.cap-to,.cap-list) .i{width:14px;height:14px;color:var(--fg3)}
 .cap-to .i:last-child{width:12px;height:12px;transform:rotate(90deg)}
 .cap-list{display:grid;gap:0}
-.cap-list button{margin:0}
+.cap-list button{min-width:0;max-width:100%;margin:0}
 .cap-list [aria-selected=true]{background:var(--sel);color:var(--fg)}
 /* The list's field to find a project, and what a row says of why it is there: one line each, cut, never wrapped. */
 .cap-find{display:flex;align-items:center;gap:var(--sp1);height:var(--row-h);padding:0 var(--sp2);border-radius:var(--r1);color:var(--fg)}
@@ -207,7 +207,6 @@ button:is(.act,.btn).danger:active{color:var(--fail);background:color-mix(in srg
 .cap-find input{flex:1;min-width:0;width:0;font:var(--f-small);color:var(--fg)}
 .cap-find input::placeholder{color:var(--fg3)}
 .cap-find .i{width:14px;height:14px;color:var(--fg3);flex:none}
-.cap-list button{min-width:0;max-width:100%}
 .cap-list button span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .cap-list button em{min-width:0;overflow:hidden;text-overflow:ellipsis;font-style:normal;color:var(--fg3);flex-shrink:1000}
 /* A row's dim words, each a phrase of its own, set apart by a gap, no dot. */
@@ -281,18 +280,16 @@ kbd:not(button kbd){background:var(--raised);border-radius:var(--r1);padding-inl
 
 :is(.agent-list,.places-list,.weight-list):popover-open{position:fixed;inset:auto;z-index:var(--layer-menu);min-width:0;overflow:auto;margin:0;padding:var(--sp2);border:1px solid var(--line2);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);color:var(--fg)}
 .agent-list:popover-open{width:max-content;min-width:min(300px,var(--picker-width,calc(100vw - var(--sp2))));max-width:min(var(--sheet-s),var(--picker-width,calc(100vw - var(--sp2))))}
-.agent-list:popover-open button{margin:0;max-width:100%;width:100%}
-.agent-list:popover-open .agent-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.agent-list:popover-open button{width:100%}
 /* “Twelve rules of craft”, Rows. The name stays first and the reading yields. */
 .agent-list:popover-open [role=option]{height:var(--row-h);justify-content:flex-start}
 .agent-list:popover-open [role=option] em{white-space:nowrap;text-overflow:ellipsis}
-.agent-list .cap-find,.agent-list .cap-none{padding-inline:var(--sp2)}
+.agent-list .cap-none{padding-inline:var(--sp2)}
 .agent-list .cap-find>.i,.agent-list .sign>.i,.agent-list .wmark{width:16px}
 .agent-list [data-s=off] .amark{color:var(--asks)}
 .places-list:popover-open,.weight-list:popover-open{width:min(var(--picker-width,100vw),300px,calc(100vw - 2 * var(--sp2)))}
-.cap .cap-list:popover-open .cap-weight{position:relative;border-top:0}
+.cap-weight{position:relative}
 .cap-weight::before{content:"";position:absolute;inset:0 0 auto;height:var(--hairline);background:var(--line)}
-.agent-list:popover-open [aria-selected=true]{background:var(--sel);color:var(--fg)}
 .agent-list:popover-open [role=option]:focus-visible{outline:1px solid var(--accent)}
 
 button kbd.keycap{background:transparent;padding-inline:0}

@@ -72,7 +72,15 @@ async function toolbar(page) {
     assert(enter?reading.end>reading.start:reading.end<reading.start);
   }
   await motion(true); await motion(false);
-  await chip.press('ArrowDown');
+  const reversed = await chip.evaluate(async key=>{
+    const opacity = getComputedStyle(key.parentElement.querySelector('[data-folding-picker]')).opacity;
+    key.click();
+    await new Promise(queueMicrotask);
+    const menu = key.parentElement.querySelector('[data-picker]');
+    return {opacity,start:menu.getAnimations()[0].effect.getKeyframes()[0].opacity,focused:menu.contains(document.activeElement)};
+  });
+  assert.equal(Number(reversed.start),Number(reversed.opacity),'Reopening starts from the interrupted exit frame');
+  assert(reversed.focused);
   await page.keyboard.press('End');
   assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Changed');
   await page.keyboard.press('Enter');
@@ -83,6 +91,7 @@ async function toolbar(page) {
   await page.emulateMedia({reducedMotion:'reduce'});
   await chip.press('ArrowDown');
   assert.equal(await menu.evaluate(el=>el.getAnimations().length),0);
+  assert(await menu.locator('[aria-checked=true]').evaluate(el=>el.matches(':focus-visible')));
   await page.keyboard.press('Escape');
   assert(!await menu.isVisible());
 }
@@ -208,6 +217,13 @@ module.exports=async function checkPlanControls(browser,url){
     await list.setViewportSize({width:360,height:760});
     await toolbar(list);
   } finally {await list.context().close();}
+  const settings=await visit(browser,url,'settings-agents','many');
+  try {
+    for(const width of [360,720,1180]){
+      await settings.setViewportSize({width,height:760});
+      await ring(settings,settings.locator('.agent-role .surface-chip:enabled').first());
+    }
+  } finally {await settings.context().close();}
   await challenge(browser,url);
   await packages(browser,url);
   for (const state of ['kept','discarded']) await settled(browser,url,state,false);

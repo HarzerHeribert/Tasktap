@@ -27,8 +27,7 @@
 
 .challenge-run progress {max-width:6em;accent-color:var(--fg2)}
 .set.agent-role {align-items:center}
-.set.agent-role>.t,.set.agent-role>.c {min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.set.agent-role .surface-chip {max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.set.agent-role>.t {min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 @media (max-width:500px) {
   .set.agent-role {grid-template-columns:minmax(0,max-content) minmax(0,1fr)}

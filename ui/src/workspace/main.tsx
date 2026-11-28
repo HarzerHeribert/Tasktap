@@ -438,7 +438,7 @@ function App() {
       <main class="main">
         <Bar project={project} />
         {records.glance?.retiring && <CoreUpdate />}
-        <EndingRows />
+        {(!project || drawWindow || planWindow) && <EndingRows />}
         {project && drawWindow ? <Draw project={project} /> : project && planWindow ? <ProjectPage key={project} project={project} /> : project ? <Deck key={project} project={project} /> : ui.view === 'earlier' ? <Earlier /> : welcome.on ? <Welcome /> : <Home />}
       </main>
       <Rail />

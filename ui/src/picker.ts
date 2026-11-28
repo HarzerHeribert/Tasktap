@@ -5,9 +5,9 @@ import { motionAllowed, timing, token } from './motion/timing.ts';
 
 export const topPicker = () => [...document.querySelectorAll<HTMLElement>('[data-picker]:popover-open:not([inert])')].at(-1);
 
-export function cycleTab(e: KeyboardEvent, root: HTMLElement) {
+export function cycleTab(e: KeyboardEvent, root: HTMLElement, allButtons = true) {
   const controls = [...root.querySelectorAll<HTMLElement>('button,input,textarea,select,a[href],[tabindex],[contenteditable=true]')]
-    .filter(el => (el.tabIndex >= 0 || el.matches('button:not([tabindex])')) && !el.matches(':disabled,[aria-disabled=true]') && !el.closest('[inert]') &&
+    .filter(el => (el.tabIndex >= 0 || allButtons && el.matches('button')) && !el.matches(':disabled,[aria-disabled=true]') && !el.closest('[inert]') &&
       el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
   const i = controls.indexOf(document.activeElement as HTMLElement);
   const next = e.shiftKey ? (i <= 0 ? controls.length - 1 : i - 1) : (i + 1) % controls.length;
@@ -50,6 +50,8 @@ export function departingFace(live: HTMLElement) {
   return copy;
 }
 
+// Each key can interrupt its own fold without disturbing another pane's menu.
+const folds = new WeakMap<HTMLElement,HTMLElement>();
 export function usePicker(trigger: (menu: HTMLElement) => HTMLElement | null, close: (cancel:boolean) => void, preferAbove = false) {
   const panel = useRef<HTMLDivElement>(null);
   const handler = useRef(close);
@@ -58,7 +60,12 @@ export function usePicker(trigger: (menu: HTMLElement) => HTMLElement | null, cl
     const menu = panel.current, key = menu && trigger(menu);
     if (!menu || !key) return;
     // Reopening interrupts the previous fold before it can cover the new menu.
-    document.querySelectorAll('[data-folding-picker]').forEach(el => el.remove());
+    const small = 'scale(.94)';
+    const previous = folds.get(key);
+    const style = previous?.isConnected && previous.className === menu.className ? getComputedStyle(previous) : null;
+    const start = {opacity:style?.opacity ?? '0',transform:style?.transform ?? small};
+    previous?.remove();
+    folds.delete(key);
     menu.showPopover();
     const gap = parseFloat(token('--sp1'));
     // “The workspace”. A project Composer's menus stay in the pane that owns the draft.
@@ -105,8 +112,7 @@ export function usePicker(trigger: (menu: HTMLElement) => HTMLElement | null, cl
     document.addEventListener('scroll',scroll,true);
     document.addEventListener('keydown',keys,true);
     document.addEventListener('pointerdown',outside,true);
-    const small = 'scale(.94)';
-    const entrance = motionAllowed() ? menu.animate({opacity:[0,1],transform:[small,'scale(1)']},timing('--t-menu-in','--spring')) : null;
+    const entrance = motionAllowed() ? menu.animate([start,{opacity:1,transform:'scale(1)'}],timing('--t-menu-in','--spring')) : null;
     // The popup's own entrance can still be moving the key. Follow those frames only.
     let follow = 0;
     const track = () => {
@@ -130,7 +136,11 @@ export function usePicker(trigger: (menu: HTMLElement) => HTMLElement | null, cl
         copy.showPopover();
         copy.scrollTop = menu.scrollTop;
         const fold = copy.animate({opacity:[Number(copy.style.opacity),0],transform:[copy.style.transform,small]},timing('--t-menu-out','--ease-fold'));
-        fold.onfinish = () => copy.remove();
+        folds.set(key,copy);
+        fold.onfinish = () => {
+          copy.remove();
+          if (folds.get(key) === copy) folds.delete(key);
+        };
       }
       entrance?.cancel();
       if (menu.matches(':popover-open')) menu.hidePopover();

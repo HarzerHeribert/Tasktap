@@ -47,7 +47,7 @@ const root = path.resolve(process.env.TASKTAP_PAGES || path.join(__dirname, '../
 const prefix = '/Tasktap/';
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8' };
 const STEPS = ['say', 'place', 'work', 'ask', 'result'];
-const NAMES = { say: 'Say', place: 'Start', work: 'Work', ask: 'Answer', result: 'Keep' };
+const NAMES = { say: 'Say', place: 'Start', work: 'Work', ask: 'Ask', result: 'Result' };
 const PICTURE = { rest: 'open', say: 'say', place: 'place', work: 'work', ask: 'ask', result: 'result' };
 const MAC = 'curl -fsSL https://harzerheribert.github.io/Tasktap/install.sh | sh', WIN = 'irm https://harzerheribert.github.io/Tasktap/install.ps1 | iex';
 /** Where the stage is held: a window wide and tall enough for the notch with the chrome under it, or beside it. */
@@ -170,7 +170,7 @@ function state() {
         const size = `${width}×${height}`, held = holds(width, height);
         const page = await open({ viewport: { width, height } });
         assert.equal(await page.evaluate(() => document.documentElement.classList.contains('held')), held, `${size}: the stage is ${held ? '' : 'not '}held`);
-        assert.equal((await page.locator('h1').innerText()).replace(/\s+/g, ' '), 'Agree on the picture before agents build.', `${size}: the headline`);
+        assert.equal((await page.locator('h1').innerText()).replace(/\s+/g, ' '), 'See what your coding agents plan and build.', `${size}: the headline`);
         assert.deepEqual(await inView(page, 'h1'), [true], `${size}: the headline is on the first screen`);
         assert.deepEqual(await inView(page, '.top pre'), [true], `${size}: the install line is on the first screen`);
         assert.deepEqual(await inView(page, '.top .copy'), [true], `${size}: and its Copy`);
@@ -266,8 +266,8 @@ function state() {
       }
       await page.evaluate(() => scrollTo(0, 0));
       await settle(page, 'rest', 'back at the top');
-      await page.locator('.chapters-nav a', { hasText: 'Answer' }).click();
-      await settle(page, 'ask', "by the list's Answer");
+      await page.locator('.chapters-nav a', { hasText: 'Ask' }).click();
+      await settle(page, 'ask', "by the list's Ask");
       // WebKit reports no layout shift at all: asserted where it can be measured, and said where it cannot.
       if (kind === 'chromium') {
         const shift = await page.evaluate(() => window.__shift);
@@ -418,7 +418,7 @@ function state() {
       const page = await open();
       await live(page);
       await settle(page, 'rest', 'at the top');
-      const HEADS = ['Say the task.', 'Start in your project.', 'Agents work while you work.', 'The count opens the question.', 'Review the result in Tasktap.'];
+      const HEADS = ['Say the task.', 'Start in your project.', 'Agents work while you work.', 'An agent asks in its terminal.', 'Clean changes are kept.'];
       // What each chapter's two stills say, from the page's own source: the words a reader is to find.
       const alts = await page.evaluate(() => [...document.querySelectorAll('.chapter')].map((ch) => [...ch.querySelectorAll('noscript')].flatMap((n) => {
         const t = document.createElement('template');
@@ -438,7 +438,7 @@ function state() {
           for (const alt of alts[i]) assert.ok(tree.indexOf(alt, at) > at, `at ${where}: and under “${head}” what its picture shows (“${alt}…”)`);
           last = at;
         }
-        assert.ok(tree.includes('heading "Agree on the picture before agents build." [level=1]'), `at ${where}: the headline`);
+        assert.ok(tree.includes('heading "See what your coding agents plan and build." [level=1]'), `at ${where}: the headline`);
         assert.ok(tree.includes(MAC), `at ${where}: the install line`);
         assert.ok(tree.includes('button "Copy the Mac install line"'), `at ${where}: and its Copy`);
         assert.ok(tree.includes('Tasktap runs on Macs with Apple silicon'), `at ${where}: and what Tasktap runs on`);
@@ -557,14 +557,14 @@ function state() {
           assert.equal(s.step, a, `${a}, then ${b}, back to ${a} after ${gap} ms: the notch shows ${s.step}`);
         }
       }
-      // Keep in the list within 0.6 s of going to the top.
+      // Result in the list within 0.6 s of going to the top.
       await centre(page, 'work');
       await settle(page, 'work', 'at work');
       await page.evaluate(() => scrollTo(0, 0));
       await page.waitForTimeout(500);
-      await page.locator('.chapters-nav a', { hasText: 'Keep' }).click();
+      await page.locator('.chapters-nav a', { hasText: 'Result' }).click();
       await page.waitForTimeout(2800);
-      assert.equal((await page.evaluate(state)).step, 'result', 'Keep clicked 0.5 s after going to the top');
+      assert.equal((await page.evaluate(state)).step, 'result', 'Result clicked 0.5 s after going to the top');
     });
 
     await part('still until live', async () => {

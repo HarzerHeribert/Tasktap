@@ -130,6 +130,26 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       return reply(id, (records.behaviour ?? terms.behaviour).sentences);
     }
     if (name === 'home.needs') return reply(id, { needs: records.homeNeeds?.[args.project_id] || [], next: null });
+    // “Terminals first” (docs/build/z0.md): usage per agent for Settings › Agents (`usage`), the project the window opens
+    // into (`startup`, else the remembered project while it is open, else the newest open folder), and Behaviour's
+    // sentences on their own.
+    if (name === 'agents.usage') return reply(id, records.usage ?? records.homeNumbers?.usage ?? []);
+    if (name === 'project.startup') {
+      if (records.startup !== undefined) return reply(id, records.startup);
+      const folders = (records.projects || []).filter((p) => p.open !== false && p.kind === 'folder');
+      return reply(id, folders.some((p) => p.id === args.last) ? args.last : (folders.map((p) => p.id).sort().at(-1) ?? null));
+    }
+    if (name === 'settings.sentences') {
+      const current = records.behaviour ?? terms.behaviour;
+      if (args.set) {
+        const { sentences, expected_sentences } = args.set;
+        if (expected_sentences && JSON.stringify(expected_sentences) !== JSON.stringify(current.sentences))
+          return toCore({t:'reply',id,err:{code:'conflict',message:'The start sentences changed in another window.'}});
+        if (sentences.some((s) => !s.text.trim())) return toCore({t:'reply',id,err:{code:'invalid',message:'A start sentence is empty.'}});
+        records.behaviour = { ...current, sentences };
+      }
+      return reply(id, (records.behaviour ?? terms.behaviour).sentences);
+    }
     if (name === 'home.numbers') return reply(id, records.homeNumbers || {
       usage: [], waiting_agents: new Set((records.questions || []).filter(q => q.state === 'open' && q.session_id).map(q => q.session_id)).size,
       matched_results: 0, kept_results: 0, discarded_results: 0,
@@ -142,8 +162,8 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       }
       return reply(id, null);
     }
-    if (name === 'plan.stages') {
-      const fallback = {current:'vision',vision_lines_taken:0,total_parts:0,tested_parts:0,built_parts:0,
+    if (name === 'plan.stages' || name === 'plan.facts') {
+      const fallback = {current:'vision',vision_lines_taken:0,vision_lines_written:0,total_parts:0,tested_parts:0,built_parts:0,
         building_packages:0,returned_packages:0,parts:{},next:null};
       return window.__projectFixture
         ? void window.__projectFixture(name,args).then(v => reply(id,v ?? records.stages?.[args.project_id] ?? fallback), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}))
@@ -155,7 +175,8 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
         (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: e instanceof Error ? e.message : String(e) } }));
       if (name === 'plan.start') return reply(id, {readme:null,sources:0,folders:[]});
       if (name === 'plan.read' && args.since != null) return;
-      if (name === 'plan.read') return reply(id, { project_id: args.project_id, rev: 1, items: [], proposals: [], next: null });
+      if (name === 'plan.read') return reply(id, { project_id: args.project_id, rev: 1, items: [], proposals: [], next: null, unseen: [] });
+      if (name === 'plan.seen' || name === 'challenge.change') return reply(id, {});
       if (name === 'settings.project') return reply(id, args.set || { plan_in_git: true, agents_md: true });
       if (name === 'package.activity') return reply(id, { runs: [], checks: [], messages: [], choose_reviewer: false });
       if (name === 'helper.draft' || name === 'helper.picture') return reply(id, null);
@@ -702,7 +723,10 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
 }
 
-const CALLS = ['agents.usage','project.startup','settings.sentences','challenge.read','challenge.act','package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.stages','plan.record','plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
+const CALLS = ['challenge.read','challenge.act','package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.stages','plan.record','plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list',
+  // The written-plan contract (docs/build/z0.md): the seventeen calls of the realignment.
+  'plan.write', 'plan.board_write', 'plan.seen', 'plan.take_back', 'plan.mark', 'plan.write_draft', 'plan.facts', 'picture.write', 'picture.present',
+  'registry.write_review', 'challenge.change', 'package.launch', 'package.read_result', 'package.revert_turn', 'agents.usage', 'project.startup', 'settings.sentences'];
 /** What a core of 2.0.0 does not answer, and the preferences it refuses: the core an update keeps using while its
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {

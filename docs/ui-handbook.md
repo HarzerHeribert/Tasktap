@@ -6,24 +6,28 @@ How to use this file: give it to the agent that designs or builds a screen, and 
 
 ## 1. What a screen shows
 
-1. **Show what exists and at most one next step.** Nothing stands in an empty place. An empty section is left out. A draft is one thing with one key.
+1. **Show what exists and at most one next step.** Nothing stands in an empty place. An empty section is left out. What an agent drafted stands in its place with the agent’s mark, without a key to take the draft.
 2. **No standing explanations.** No muted sentence around or inside an element that explains it. A row is its label and its control or value. If a control needs a note, its words are wrong.
 3. **Flat, not nested.** No box inside a box: no bordered field inside a card inside a raised panel. Lay content on the page as a heading, rows between hairlines, and one key. A text field is a row with hairlines. Set groups apart with space.
 4. **Each kind of data has its own place.** Use a column and an alignment instead of joining project, agent and state into one muted line. No "·" between two things: separate by tone, spacing or wording.
-5. **One bright thing per screen.** One primary key. One accent colour that means "needs you", used nowhere else. Red marks a failure and the key that ends running work or discards work.
+5. **One bright thing per screen.** One primary key. One accent colour that means "a terminal waits for the person at an agent’s prompt", used nowhere else. Red marks a failure and the key that ends running work or discards work.
 6. **A surface the person acts on looks worth pressing.** The whole card or row is the target and answers pointer and keyboard focus. A known product is shown by its maker's own mark, not by letters or a generic icon.
 7. **Set-once choices go into Settings**, not onto the surface the person works on every day.
-8. **Work opens beside work.** In an app built around panes, a new view is a pane or tab. A sheet over everything is only for Settings and for a question that blocks everything. Keep discard confirmations. For running work use a ten-second row at its pane or window, with Undo and a red immediate action. Offer a confirmation popup or immediate ending as a behaviour choice.
+8. **Work opens beside work.** In an app built around panes, a new view is a pane or tab. A sheet over everything is only for Settings and for confirming a discard the person asked for. For running work use a ten-second row at its pane or window, with Undo and a red immediate action; the countdown is the one behaviour, not a choice.
 9. **A feature is a tool with a drawing of what it makes.** When a feature is unclear, do not rename it. Show a drawing of the result and a small example. People learn features by seeing an agent use them, not from invitations in every corner.
 10. **Decoration has a job or goes.** A drawing names a tool, shows a stage, or explains an empty pane once. One hand draws them all.
 11. **A control appears with its situation.** Zoom keys appear while the person zooms, the keys of a selection at the selection, Undo for a few seconds after an edit, a failure at the thing that failed. Each shows its shortcut, stays while the pointer or keyboard is on it, and leaves a moment after the situation ends. A hidden control takes no pointer events, and its shortcut works anyway. A row that stands at every moment needs a reason that holds at every moment; a control that might be needed one day is no such reason.
+12. **The surface shows; it never asks.** In an app where agents work, no key, row, list, badge or screen asks the person to take, leave, agree, answer, permit or confirm before work goes on. Agents work in their own unattended mode. An agent that wants the person's word asks in its own chat, the way its own tool does. A list of things the person owes (an inbox) is the wrong shape for this: show the work where it happens instead.
+13. **An agent's write holds at once and is marked.** What an agent writes stands in its place immediately, with the agent's own mark and a quiet "new" mark until the person has looked at it. The person can change anything directly, and each change by an agent can be taken back in one step at the changed place and in the record.
+14. **A worker is always visible.** Work an agent does on the app's behalf runs where the person can watch it from its first second: in a pane beside the person's own, or as the selected tab where the window is narrow. Nothing that runs an agent runs out of sight.
+15. **One system in one place.** A page that has a rail of tools has no second row of word keys that does the same things. Each action on a thing is a tool in the rail with the rail's hint, and text is edited where it stands.
 
 ## 2. Words
 
 1. Lead with what the person gets, in words a stranger to the product uses. Mechanics second.
 2. Every sentence, heading and label names its thing. No "another", "that one", "this" or "it" whose thing stands in a different sentence.
 3. Short is good. Cryptic is not.
-4. A key says what happens ("Take draft", "Read again", "Find folder…"). After the action the key names the outcome.
+4. A key says what happens ("Take back", "Read again", "Find folder…"). After the action the key names the outcome.
 5. A failure is one plain sentence without "Error:", a red mark, and one key for the next step, at the place of the failure.
 
 ## 3. Rows, space and type
@@ -118,7 +122,7 @@ One sign for one meaning, at the place the sign is about. The sign paints its st
 | An agent is working | Its own mark breathes at the place of work | The mark stands still, the words stay |
 | A page loads for more than a second | Grey lines with a light passing over them | The lines without the light |
 | Something arrived that the person did not do | The place lights once and fades, a mark stays | The mark stays |
-| Something needs the person | The accent mark and one key, standing still, until answered | The same |
+| A terminal waits for the person at an agent's prompt | The accent mark at that terminal and its session, standing still, until the prompt is answered in the terminal | The same |
 | Something failed | A red mark, what failed, and the next step, at the place | The same |
 | An entry was refused | The field shakes once, the reason stands beside the field | Only the reason |
 | An action worked | The key names the outcome, a check draws itself once | The check stands |
@@ -126,7 +130,7 @@ One sign for one meaning, at the place the sign is about. The sign paints its st
 ## 8. Colour and cost
 
 1. All colours come from one token file. A new look fits the app's existing theme: it uses the app's ground, lines and palette instead of bringing its own.
-2. Colours with a meaning (accent for "needs you", red for a failure or the key that ends running work or discards work) are never reused for decoration or for a category. Check category colours at their smallest size against the meaning colours.
+2. Colours with a meaning (accent for "a terminal waits", red for a failure or the key that ends running work or discards work) are never reused for decoration or for a category. Check category colours at their smallest size against the meaning colours.
 3. Graphics cost is judged against what the person gets for it, not against zero. A few watts while something animates is a fair price. Something drawing while nothing on screen changes is worth a look.
 
 ## 9. Working with agents on UI
@@ -142,7 +146,7 @@ One sign for one meaning, at the place the sign is about. The sign paints its st
 
 ## 10. Tasktap's values, as an example
 
-Tasktap is a dark drafting table: rows between hairlines, numbers in columns, amber only where the person is needed. Its values live in `ui/src/tokens.css`; the short form for briefs is `docs/ui-rules.md`.
+Tasktap is a dark drafting table: rows between hairlines, numbers in columns, amber only where a terminal waits at an agent’s prompt. Its values live in `ui/src/tokens.css`; the short form for briefs is `docs/ui-rules.md`.
 
 | Motion | Value |
 | --- | --- |
@@ -163,4 +167,4 @@ Drawings use one 24-unit hand. White light draws what is there; one muted colour
 
 The project toolbar puts stages and facts on one line beside the view keys. A narrow pane moves the stage facts into the tooltips and accessible names. A key and its shortcut share a single face.
 
-Slats belong on Home and in readings such as voice level and usage. Use a plain popup ground and hide the Home band behind it. Keep plain dividers neutral. Reserve lit edges for white keys, selected rows, stages and cards, keyboard focus and the Composer.
+Slats belong in readings such as voice level and usage. Popups use a plain ground. Keep plain dividers neutral. Reserve lit edges for white keys, selected rows, stages and cards, keyboard focus and the Composer.

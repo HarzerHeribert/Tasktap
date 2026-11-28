@@ -45,7 +45,6 @@ pub const HELP: &str = "Usage:
   tasktap project pin --text <words> --at <part or pin> --says <sentence>
   tasktap project pin <file or words> --at <part or pin> --says <sentence>
   tasktap project note --at <element> <sentence>
-  tasktap project ask --at <element> <question> [--answer <choice>]...
   tasktap project show <file> --at <element> --says <sentence>
   tasktap project point <place> --says <sentence>
     Places: an element key or heading, package key, picture file, result, pad, look, registry,

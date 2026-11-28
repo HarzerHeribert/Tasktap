@@ -1,5 +1,9 @@
 // Package 2, “The Project surface”. Exercise the built window through the same
 // host bridge as the other page checks, backed by the real plan service.
+// “Terminals first” (docs/rebuild-plan.md, 2026-11-28): an older plan's proposal becomes plan content when the project
+// opens, credited to its agent and new until the person opens its part; nothing on the page is taken, left or agreed
+// to; the purpose card has no word keys; an outside agent's decision holds at once, is credited by name and is taken
+// back from its Record line; the helper's first draft holds with the Helper mark.
 const { temporaryFolder, onFixtureExit } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,7 +13,12 @@ const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const root = path.join(__dirname, '..');
-const sample = require('../core/proto/samples/reply-plan.read.json').ok;
+/** A proposal as an older Tasktap left it in `proposals/` (decision 12 converts it when the project opens). */
+const legacy = {
+  id: '01930000-0000-7000-8000-0000000000aa', author: { kind: 'agent', agent: 'codex' },
+  edit: { kind: 'write', after: 'flow/project-surface/point', element: { key: 'flow/project-surface/arrive', name: 'Arrive',
+    text: 'An agent’s entry stands on the board with its mark.', body: { kind: 'step', part: 'part/project-surface' }, pictures: [] } },
+};
 
 // Only the shell and its terminal records are simulated. Each page has its own
 // device connection, as it would in a separate workspace window.
@@ -93,6 +102,12 @@ async function planService(temp, programs, environment = process.env, executable
   }
 }
 
+/** Poll until `holds` is true, as the core settles a write the window started. */
+async function until(holds, what) {
+  for (let i = 0; i < 100; i++) { if (await holds()) return; await new Promise((ok) => setTimeout(ok, 100)); }
+  throw new Error('Timed out waiting for ' + what);
+}
+
 async function main() {
   const temp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-project-surface-'));
   const projectRoot = path.join(temp, 'Tea card');
@@ -107,9 +122,16 @@ async function main() {
   fs.mkdirSync(records.pick);
   fs.writeFileSync(path.join(records.pick, 'README.md'), 'Show harbour tide times and the next high tide.');
   fs.mkdirSync(path.join(folder, 'proposals'), { recursive: true });
-  const proposal = sample.proposals[0];
-  fs.writeFileSync(path.join(folder, 'proposals', proposal.id + '.json'), JSON.stringify(proposal));
+  fs.writeFileSync(path.join(folder, 'proposals', legacy.id + '.json'), JSON.stringify(legacy));
   await core.rpc('project.add', { id, folder: projectRoot });
+  // The proposal is plan content now, credited to Codex, new on this device, and its folder is gone.
+  const opened = await core.rpc('plan.read', { project_id: id });
+  const arrived = opened.items.find((i) => i.element.key === legacy.edit.element.key);
+  assert.ok(arrived, 'the older proposal became plan content');
+  assert.deepEqual(arrived.element.author, legacy.author);
+  assert.ok(opened.unseen.some((u) => u.at === legacy.edit.element.key), 'the converted entry is new until seen');
+  assert.equal(fs.existsSync(path.join(folder, 'proposals')), false, 'the proposals folder went with the conversion');
+  assert.match(fs.readFileSync(path.join(folder, 'flow/project-surface.md'), 'utf8'), /By: codex/);
   const planPage = async (state, query = '') => open(browser, {
     label: 'workspace', viewport:{width:1200,height:760}, dpr:1, records: state, url: server.url, projectFixture: await core.connect(), query,
   });
@@ -133,9 +155,9 @@ async function main() {
     const resting = await planPage(idle);
     await resting.locator(`[data-workspace="${id}"] .name`).click();
     await resting.locator('[data-part="part/core"]').waitFor();
-    const facts = await core.rpc('plan.stages', {project_id:id});
+    const facts = await core.rpc('plan.facts', {project_id:id});
     const line = resting.getByRole('navigation', {name:'Project stages'});
-    await line.getByText(facts.vision_lines_taken + ' of 4 lines taken').waitFor();
+    await line.getByText(facts.vision_lines_written + ' of 4 lines written').waitFor();
     await line.getByText(facts.tested_parts + ' of ' + facts.total_parts + (facts.total_parts === 1 ? ' part tested' : ' parts tested')).waitFor();
     await line.getByText(facts.building_packages + ' building, ' + facts.returned_packages + ' returned').waitFor();
     assert.equal(await resting.locator('.tab').count(), 1);
@@ -192,30 +214,18 @@ async function main() {
     await page.keyboard.press('Escape');
     await page.getByRole('heading',{name:'Project path'}).getByRole('button',{name:'Core'}).waitFor();
     await page.keyboard.press('Escape');
+    // The converted entry stands in the part's flow as an ordinary row with Codex's mark. Opening the part tells the
+    // core that this device has seen the entry (lead's decision 1).
     await page.locator('[data-part="part/project-surface"]').dblclick();
-    const proposal = page.locator('.plan-proposal');
-    assert.equal(await proposal.evaluate((el) => getComputedStyle(el).borderTopStyle), 'dashed');
-    assert.match(await proposal.innerText(), /Codex/);
-    await proposal.locator('svg').first().waitFor({ state: 'attached' });
-    await picture('flow');
-    await require('./surface-inventory.cjs')(page, 'full-proposal');
-    assert.equal(await button('Change proposal', proposal).count(),0);
-    await proposal.locator('.proposal-entry').focus();
-    await page.keyboard.press('Tab');
-    assert.ok(await button('Take',proposal).evaluate(el=>el===document.activeElement));
-    await page.keyboard.press('Shift+Tab');
-    await proposal.locator('.proposal-entry').press('Enter');
-    await button('Change proposal', proposal).click();
-    await page.getByLabel('Sentence', { exact: true }).fill('Keep the agreed picture on its part.');
-    await button('Save').click();
-    await proposal.getByText('Keep the agreed picture on its part.').waitFor();
-    assert.equal(await proposal.locator('[data-sign=arrived]').count(), 0, 'amending a proposal is a local change');
-    assert.match(await proposal.innerText(), /Codex/);
-    await button('Take', proposal).click();
-    await proposal.waitFor({ state: 'detached' });
-    await page.locator('[data-element="flow/project-surface/agree"]').getByText('Agreed', { exact: true }).waitFor();
-    await page.locator('.face-caption').first().waitFor();
+    const written = page.locator('[data-element="' + legacy.edit.element.key + '"]');
+    await written.getByText(legacy.edit.element.text).waitFor();
+    assert.ok(await written.evaluate((el) => /Codex/.test(el.innerText + ' ' + [...el.querySelectorAll('[aria-label],[title]')].map((n) => n.getAttribute('aria-label') ?? n.title).join(' '))), 'the entry names its agent');
+    assert.equal(await page.locator('.plan-proposal, [data-proposal]').count(), 0, 'nothing on the page is a proposal');
+    for (const word of ['Take', 'Leave', 'Change proposal', 'Agree', 'Point', 'Decide', 'Try']) assert.equal(await button(word).count(), 0, word + ' stands on the part');
     await page.getByRole('heading', {name:'Flow', exact:true}).waitFor();
+    await picture('flow');
+    await require('./surface-inventory.cjs')(page, 'full-written');
+    await until(async () => !(await core.rpc('plan.read', { project_id: id })).unseen.some((u) => u.at === legacy.edit.element.key), 'the opened part to be seen');
     await page.keyboard.press('Escape');
     await page.locator('[data-element="purpose"] .board-card').click();
     await button('Edit Purpose').click();
@@ -224,7 +234,6 @@ async function main() {
     await button('Compare edits').waitFor();
     assert.ok(!(await button('Save').isVisible()) || await button('Save').isDisabled());
     assert.equal(await page.getByRole('textbox',{name:'Purpose',exact:true}).inputValue(), 'A plan edited in the Project tab.');
-    const priorAgreement = (await core.rpc('plan.read',{project_id:id})).items.find(i=>i.element.key==='purpose').agreement;
 
     await button('Compare edits').click();
     assert.equal(await page.locator('.edit-comparison p').innerText(), 'A newer sentence from another editor.');
@@ -234,40 +243,31 @@ async function main() {
     assert.match(fs.readFileSync(path.join(folder, 'purpose.md'), 'utf8'), /edited in the Project tab/);
     await button('Go back').click();
     await page.getByText('A newer sentence from another editor.', { exact: true }).waitFor();
-    assert.equal((await core.rpc('plan.read',{project_id:id})).items.find(i=>i.element.key==='purpose').agreement,priorAgreement);
-    await page.locator('[data-element="purpose"] .board-card').press('Enter');
-    await button('Try').click();
-    await page.getByLabel('Sentence', { exact: true }).fill('A draft for discussion.');
-    await button('Propose draft').click();
+    // One system (lead's decision 9): a selected purpose offers Project details and no word keys.
     await page.locator('[data-element="purpose"] .board-card').click();
-    await button('Project details').click();
-    await page.locator('.plan-proposal').getByText('A draft for discussion.').waitFor();
-    assert.ok(fs.readFileSync(purposeFile, 'utf8').includes('A newer sentence from another editor.'));
-    await page.locator('.plan-proposal .proposal-entry').press('Enter');
-    await button('Leave').click();
-    await page.locator('.plan-proposal').getByText('A draft for discussion.').waitFor({state:'detached'});
+    await button('Project details').waitFor();
+    for (const word of ['Point', 'Decide', 'Try', 'Agree', 'Change']) assert.equal(await button(word).count(), 0, word + ' stands at the purpose');
     await page.keyboard.press('Escape');
-    for (const [power, label, action] of [['Point','Question or mark','Pin'], ['Decide','Decision','Save']]) {
-      await page.locator('[data-element="purpose"] .board-card').click();
-      await button(power).click();
-      await page.getByRole('textbox',{ name:label, exact:true }).fill(power + ' from the page.');
-      await button(action).click();
-      await page.locator('[data-element="purpose"] .board-card').click();
-      await button('Project details').click();
-      await page.getByText(power + ' from the page.', { exact: true }).first().waitFor();
-      await page.keyboard.press('Escape');
-    }
 
-    // Package 28. Follow the decision just written by this window through
-    // the real core, its file-backed record and the ordinary Project tab.
+    // Package 28 and lead's decisions 2 and 11. An agent outside a Tasktap terminal writes a decision: the decision
+    // holds at once, is credited to the named agent, stands under Record's Decisions, and its line takes it back.
+    const { execFileSync } = require('node:child_process');
+    const outside = { ...process.env };
+    for (const name of ['TASKTAP_SOCKET', 'TASKTAP_TOKEN', 'CODEX_THREAD_ID', 'CLAUDECODE', 'CURSOR_AGENT', 'GEMINI_CLI', 'OPENCODE']) delete outside[name];
+    const said = execFileSync(core.exe, ['project', '--as', 'codex', 'decide', '--at', 'Purpose', 'Decide from an agent.'], { cwd: projectRoot, env: outside, encoding: 'utf8' });
+    assert.match(said, /^Wrote .+ \(decided\/[^)]+\)\.\n$/);
+    const decided = said.match(/\((decided\/[^)]+)\)/)[1];
+    assert.match(fs.readFileSync(path.join(folder, 'decided.md'), 'utf8'), /By: codex/);
     await button('Record').click();
     await page.getByRole('tab', {name:'Record', exact:true}).waitFor();
     await button('Decisions').click();
-    const taken = page.locator('.record-row').filter({hasText:'Decide from the page.'});
-    await taken.waitFor();
+    const recorded = page.locator('.record-row').filter({hasText:'Decide from an agent.'});
+    await recorded.waitFor();
+    assert.match(await recorded.innerText(), /codex|Codex/);
     if (process.env.TASKTAP_FLAT_LOG) await require('./flat-check.cjs').checkpoint(page,'record-decisions');
-    await taken.press('Enter');
-    await page.locator('[data-element^="decided/"]').filter({hasText:'Decide from the page.'}).waitFor();
+    await recorded.getByRole('button', { name: /^Take back/ }).click();
+    await until(async () => !(await core.rpc('plan.read', { project_id: id })).items.some((i) => i.element.key === decided), 'the decision to be taken back');
+    assert.doesNotMatch(fs.readFileSync(path.join(folder, 'decided.md'), 'utf8'), /Decide from an agent\./);
     await page.keyboard.press('Escape');
 
     // Drag Project onto its terminal. An external file write must reach the
@@ -325,19 +325,21 @@ async function main() {
       assert.equal(await page.locator('.xterm').count(), 0);
       assert.equal(await page.evaluate(() => window.__ws.records.projects.get(window.__ws.ui.view).name), create ? 'Fresh' : 'Folder');
       if (!create) {
-        await page.locator('.plan-proposal').first().waitFor({ timeout: 75000 });
-        const first = core.calls.find((c) => c.name === 'plan.draft');
+        // The helper's first draft holds at once with the Helper mark (lead's decision 6 of the contract, plan.write_draft):
+        // its purpose, vision lines and part stand on the board, and the first written entry creates the plan folder.
+        await page.getByText('Show harbour tide times.', { exact: true }).first().waitFor({ timeout: 75000 });
+        const first = core.calls.find((c) => c.name === 'plan.write_draft');
         assert.ok(first.args.draft.purpose && first.args.draft.parts.length);
-        assert.equal(await page.locator('.vision-line[data-proposal]').count(), 4);
-        assert.deepEqual(fs.readdirSync(records.pick), ['README.md']);
-        assert.equal(fs.existsSync(path.join(records.pick, '.tasktap/project/purpose.md')), false);
+        await page.locator('[data-part]').first().waitFor();
+        assert.equal(await page.locator('.plan-proposal, [data-proposal]').count(), 0);
+        assert.match(fs.readFileSync(path.join(records.pick, '.tasktap/project/purpose.md'), 'utf8'), /By: helper/);
         await core.rpc('own_model.remove', {});
       }
     }
     await page.waitForFunction(() => window.__fake.calls.filter((name) => name === 'helper.draft').length === 1);
-    assert.equal(core.calls.filter((c) => c.name === 'plan.draft').length, 1);
+    assert.equal(core.calls.filter((c) => c.name === 'plan.write_draft').length, 1);
     assert.deepEqual(page.errors, []);
-    console.log('Project surface passed: paged plan, parts, powers, agreement, file edits, keyboard, split, windows, settings and both folder actions.');
+    console.log('Project surface passed: converted proposal, paged plan, parts, written entries with their agent, seen, take-back from Record, file edits, keyboard, split, windows, settings and both folder actions.');
   } finally {
     await browser.close(); await core.close(); provider.close(); await server.close(); fs.rmSync(temp, { recursive: true, force: true });
   }
@@ -373,31 +375,22 @@ async function nativeWindows() {
     await app.ask(label, `(__ws.command('project-tab'), true)`);
     const returned = await app.until('workspace', `__ws.current().id === '${last}' && document.activeElement === __ws.engines.get('${last}').term.textarea`, 'true');
     assert.ok(returned, JSON.stringify(await ask(`({expected:'${last}', current:__ws.current(), field:document.activeElement?.className, focused:[...__ws.engines].filter(([,e])=>e.term.textarea===document.activeElement).map(([id])=>id)})`)));
-    await ask(`(__ws.type('tasktap project propose part Delivery --says "Delivery publishes the result."'), true)`);
-    await app.ask(label, `document.querySelector('[data-element="purpose"] .board-card').click()`);
-    await app.ask(label, `[...document.querySelectorAll('.selection-keys button')].find(b => b.textContent.trim() === 'Project details').click()`);
-    const proposed = `[...document.querySelectorAll('.plan-proposal')].find(p => p.querySelector('strong')?.textContent === 'Delivery')`;
-    assert.ok(await app.until(label, `!!(${proposed})`, 'true'), await ask('__ws.text()'));
+    // A part written from the terminal holds at once: its card stands on the detached board, and the keyboard stays in
+    // the terminal.
+    await ask(`(__ws.type('tasktap project part Delivery --says "Delivery publishes the result."'), true)`);
+    assert.ok(await app.until(label, `!!document.querySelector('[data-part="part/delivery"]')`, 'true'), await ask('__ws.text()'));
     assert.ok(await ask(`document.activeElement === __ws.engines.get('${last}').term.textarea`));
-    const press = (scope, name) => app.ask(label, `[...(${scope}).querySelectorAll('button')].find(b => b.textContent === '${name}').click()`);
-    await app.ask(label, `(${proposed}).querySelector('.proposal-entry').click()`);
-    await press(proposed, 'Change proposal');
-    await app.ask(label, `(() => { const f = document.querySelector('.plan-editor textarea'); f.value = 'Delivery ships the reviewed result.'; f.dispatchEvent(new Event('input', {bubbles:true})); })()`);
-    await press("document.querySelector('.plan-editor')", 'Save');
-    assert.ok(await app.until(label, `(${proposed})?.querySelector('.proposal-sentence')?.textContent`, 'Delivery ships the reviewed result.'));
-    await press(proposed, 'Take');
-    await app.ask(label, `[...document.querySelectorAll('button')].find(b => b.matches('.path-up'))?.click()`);
-    assert.ok(await app.until(label, `!!document.querySelector('[data-part="part/delivery"]')`, 'true'));
-    assert.match(fs.readFileSync(path.join(folder, 'parts.md'), 'utf8'), /Delivery ships the reviewed result/);
+    assert.equal(await app.ask(label, `document.querySelectorAll('.plan-proposal, [data-proposal]').length`), 0);
+    assert.match(fs.readFileSync(path.join(folder, 'parts.md'), 'utf8'), /Delivery publishes the result/);
     app.send('eval ' + label + ' __ws.call("host.window",{do:"close"})');
     await until(`!!document.querySelector('.tab[data-id="project"]') && !!document.activeElement.closest('.xterm')`);
     await ask(`(__ws.command('project-tab'), true)`);
     await until(`!!document.querySelector('[data-part="part/delivery"]')`);
     await ask(`document.querySelector('[data-part="part/delivery"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
-    await until(`document.querySelector('[data-element="part/delivery"]')?.textContent.includes('Agreed')`);
+    await until(`document.querySelector('[data-element="part/delivery"]')?.textContent.includes('Delivery publishes the result.')`);
     await ask(`(__ws.command('open-workspace'), true)`);
     await until(`!document.querySelector('[role=dialog]') && __ws.records.projects.get(__ws.ui.view)?.name === 'Tea card'`);
-    console.log('Native host passed: opened folder, switched to the last terminal from the detached Project window, folded it back with terminal focus, took a reworded terminal proposal and reopened its agreement, direct picker returned to the project.');
+    console.log('Native host passed: opened folder, switched to the last terminal from the detached Project window, folded it back with terminal focus, a part written from the terminal stood on the board at once, direct picker returned to the project.');
   } finally { await app.quit(); }
 }
 module.exports = { planService };

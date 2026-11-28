@@ -90,24 +90,25 @@ export function inkKind({ points }: ScratchStroke): ConnectionKind {
 
 // “Hands on the board”: the core owns the inverse. Each successful reversal
 // returns the identity for the opposite direction, including after reopening a tab.
-type Histories = { undo: string[]; redo: string[] };
+type BoardStep = { id: string; before: string[]; after: string[] };
+type Histories = { undo: BoardStep[]; redo: BoardStep[] };
 const boardHistories = new Map<string, Histories>();
 export function useBoardHistory(project: string, select: (keys: string[]) => void) {
   const history = boardHistories.get(project) ?? { undo: [], redo: [] } as Histories;
   boardHistories.set(project, history);
   return {
-    remember(id: string | null) {
+    remember(id: string | null, before: string[], after: string[]) {
       if (!id) return;
-      history.undo.push(id);
+      history.undo.push({id, before, after});
       history.redo.length = 0;
     },
     async reverse(direction: 'undo' | 'redo') {
-      const id = history[direction].at(-1);
-      if (!id) return;
-      const result = await call('plan.board_history', { project_id: project, action_id: id, direction });
+      const step = history[direction].at(-1);
+      if (!step) return;
+      const result = await call('plan.board_history', { project_id: project, action_id: step.id, direction });
       history[direction].pop();
-      if (result.action_id) history[direction === 'undo' ? 'redo' : 'undo'].push(result.action_id);
-      select([]);
+      if (result.action_id) history[direction === 'undo' ? 'redo' : 'undo'].push({...step, id:result.action_id});
+      select(direction === 'undo' ? step.before : step.after);
     },
   };
 }
@@ -162,8 +163,17 @@ export function useConnectionEdit(
       pin: { says: '', agent: null, body: { kind: 'line', from, to, relation } },
     };
     save(async () => {
-      history.remember((await reader.editBoard([edge], [], rev)).action_id);
-      saved?.();
+      // “Connections”. The ink is a real drawing before it becomes a line.
+      // If conversion is interrupted, the stroke remains editable on the board.
+      if (stroke) {
+        const ink = await reader.editBoard([stroke], [], rev);
+        history.remember(ink.action_id, [], [stroke.key]);
+        rev = ink.rev;
+        edge.key = stroke.key;
+        saved?.();
+      }
+      const line = await reader.editBoard([edge], [], rev);
+      history.remember(line.action_id, stroke ? [stroke.key] : [], [edge.key]);
       select([edge.key]);
     });
   }
@@ -178,7 +188,7 @@ export function useConnectionEdit(
         pin = item?.pin;
       if (!now || !item || !pin || pin.body.kind !== 'line') return;
       const next = { ...item, pin: { ...pin, ...fn(pin.body, pin) } };
-      history.remember((await reader.editBoard([next], [], rev ?? now.rev)).action_id);
+      history.remember((await reader.editBoard([next], [], rev ?? now.rev)).action_id, [key], [key]);
       if (next.pin.body.kind === 'line' && next.pin.body.relation !== pin.body.relation)
         localStorage.setItem(preference, next.pin.body.relation);
     });
@@ -188,7 +198,7 @@ export function useConnectionEdit(
       const now = reader.page,
         item = now?.board?.find((i) => i.key === key);
       if (!now || item?.pin?.body.kind !== 'line') return;
-      history.remember((await reader.editBoard([], [key], now.rev)).action_id);
+      history.remember((await reader.editBoard([], [key], now.rev)).action_id, [key], []);
       select([]);
     });
   }

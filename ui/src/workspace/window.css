@@ -1,6 +1,7 @@
 /* The workspace window in Instrument: sidebar, title bar, panes, rail, Home and its layers, and the sheets that hang
    from the title bar. Values come from tokens.css; the terminals keep the person's own colours. */
-html{background:transparent}
+/* The workspace uses the window ground from first paint, including while the core connects. */
+html{background:var(--bg)}
 .win::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--side-w);background:var(--bg)}
 .win.solo::before{content:none}
 .win{position:relative;height:100%;display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--rail-h);isolation:isolate}
@@ -374,7 +375,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .hr-m>.hr-x{flex:0 1 auto;min-width:0;color:var(--fg2)}
 /* A task's row: the project at the right of the title, in one column for every row, and then the time. Under the title
    only what there is to say: how it failed, or the first line of its answer, quietly. */
-.hr.task{grid-template-columns:var(--lead) minmax(0,1fr) calc(var(--pj,10) * 1ch + var(--sp3)) 48px;cursor:pointer}
+.hr.task{grid-template-columns:var(--lead) minmax(0,1fr) calc(var(--pj,10) * 1ch + var(--sp3)) calc(64px * var(--ts));cursor:pointer}
 .hr.task:hover{background:var(--fill)}
 .hr.task:hover .hr-t{color:var(--fg)}
 .hr.task .hr-t{grid-area:1/2}

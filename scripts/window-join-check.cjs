@@ -31,7 +31,20 @@ async function run(browser, url) {
     } finally {await page.context().close();}
   }
   const records = fixture('many','home').records;
-  const boot = options => open(browser,{url, label:'workspace',dpr:1, viewport, ...options});
+  const ground = async page => assert(await page.evaluate(() => {
+    const style = getComputedStyle(document.documentElement);
+    const token = document.createElement('span');
+    token.style.backgroundColor = 'var(--bg)';
+    document.body.append(token);
+    const expected = getComputedStyle(token).backgroundColor;
+    token.remove();
+    return expected !== 'rgba(0, 0, 0, 0)' && style.backgroundColor === expected;
+  }), 'The workspace paints the token ground while waiting and connected');
+  const boot = async options => {
+    const page = await open(browser,{url, label:'workspace',dpr:1, viewport, ...options});
+    await ground(page);
+    return page;
+  };
   let p = await boot({records:{...records,protocolVersion:0,coreStatus:{v:[0,0],build:'earlier build',terminals:2}}});
   try {
     await p.getByText('Core earlier build, 2 live sessions').waitFor();
@@ -162,6 +175,8 @@ async function run(browser, url) {
     await option.focus();
     assert((await option.getAttribute('title')).includes('Codex'));
     assert.equal(await option.locator('.agent-name').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    for (const reading of await p.locator('.agent-options em').all())
+      assert(await reading.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1),'The whole reading is visible without hovering');
     await picture(p,'agents');
     await option.press('Enter');
     await p.locator('.cap>.cap-agent').filter({hasText:'Codex'}).waitFor();
@@ -182,6 +197,7 @@ async function run(browser, url) {
     await field.fill('Keep this draft while connecting');
     await p.evaluate(()=>__fake.welcome());
     await p.waitForFunction(()=>__ws.ui.ready);
+    await ground(p);
     assert.equal(await field.inputValue(),'Keep this draft while connecting');
     console.log('passed delayed startup and retained draft');
   } finally {await p.context().close();}

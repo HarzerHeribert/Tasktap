@@ -51,7 +51,7 @@ export function BehaviourPane() {
       const saved = await call('settings.behaviour', { set: { ...patch, ...(patch.sentences ? {expected_sentences:current.sentences} : {}) } });
       if (mounted.current && latest.current === version) show(saved);
     };
-    pending = pending.then(() => navigator.locks ? navigator.locks.request('tasktap.behaviour', write) : write()).catch(error => {
+    pending = pending.then(write).catch(error => {
       if (!mounted.current) return;
       retrySave.current = () => save(edit);
       report(error instanceof Error ? error.message : String(error));

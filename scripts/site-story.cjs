@@ -8,7 +8,7 @@ function story(step) {
   const thought = records.thoughts.find(t => t.id === timer.thought);
   const session = records.sessions.find(s => s.id === timer.session);
   const terminal = records.terminals.find(t => t.id === timer.terminal);
-  const task = 'Keep the timer digits on one line on phones.';
+  const task = 'Fit the timer digits on phones.';
   Object.assign(thought, {text:task, brief:task});
   terminal.title = 'Rehearsal timer';
   const question = {...records.questions[0], thought_id:thought.id, session_id:session.id,

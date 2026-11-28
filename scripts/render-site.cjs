@@ -137,7 +137,7 @@ async function shots(only) {
         for (const dpr of small ? [1,2,3] : [1,2]) {
           const records = story(step);
           const page = await open(browser,{label:'workspace', records, url:app.url, dpr,
-            viewport:{width:width-16,height:small ? 272 : 300},fixed:NINE_41()});
+            viewport:small ? {width:390,height:340} : {width:464,height:300},fixed:NINE_41()});
           const at = step === 'ask' ? 'question:'+records.questions[0].id
             : step === 'result' ? 'report:'+records.ids.timer.thought : records.ids.timer.session;
           await page.evaluate(at => window.__fake.emit({do:'focus',at}), at);
@@ -214,10 +214,16 @@ async function shots(only) {
         await header.scrollIntoViewIfNeeded();
         if (w < 800) {
           // Pan the narrow board to the timer so the drawing stays at reading size.
-          const timer = await page.locator('[data-part="part/timer"]').boundingBox();
-          const board = await page.locator('.project-board').boundingBox();
-          await page.mouse.move(board.x + board.width / 2, board.y + board.height / 2);
-          await page.mouse.wheel(timer.x + timer.width / 2 - (board.x + board.width * 0.58), 0);
+          await page.locator('.project-board').evaluate(board => {
+            const timer = board.querySelector('[data-part="part/timer"]').getBoundingClientRect();
+            const view = board.getBoundingClientRect();
+            const deltaX = timer.left + timer.width / 2 - (view.left + view.width * 0.58);
+            board.dispatchEvent(new WheelEvent('wheel',{deltaX,deltaMode:WheelEvent.DOM_DELTA_PIXEL,cancelable:true}));
+          });
+          await page.waitForFunction(() => {
+            const timer = document.querySelector('[data-part="part/timer"]').getBoundingClientRect();
+            return timer.left >= 0 && timer.right <= innerWidth;
+          });
         }
         for (const label of ['Vision','Plan','Build','Board','List','Record']) {
           const key = header.getByRole('button',{name:new RegExp('^'+label+'(?:$|\\b)')});

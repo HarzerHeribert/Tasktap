@@ -46,7 +46,7 @@ export function ScratchCanvas({ pad, palette, color, locked, update }: {
       {selected !== undefined && <button type="button" class="btn" onClick={remove}>Remove label</button>}
     </div>}
     <svg ref={canvas} class="scratch-ink" viewBox="0 0 640 400" aria-label="Drawing canvas"
-      tabIndex={locked ? -1 : 0} fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"
+      tabindex={locked ? -1 : 0} fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"
       onKeyDown={e => {
         if (locked || editing || e.target instanceof HTMLInputElement) return;
         if (e.key === 'Delete' || e.key === 'Backspace') {

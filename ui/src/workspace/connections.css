@@ -50,15 +50,16 @@
   stroke-width: var(--ctl-h);
   vector-effect: non-scaling-stroke;
 }
+/* A caption paints only its words. Its own wire is cut beneath them by the wire's mask. */
 .board-wires text {
   fill: var(--fg);
   font: var(--f-small);
   text-anchor: middle;
   dominant-baseline: central;
-  paint-order: stroke;
-  stroke: var(--bg);
-  stroke-width: 5px;
-  stroke-linejoin: round;
+}
+/* “Pen”: the ink being drawn lies above the cards until the stroke ends. */
+.board-wires.board-ink {
+  z-index: var(--layer-menu);
 }
 .board-wires [data-caption] {
   pointer-events: bounding-box;
@@ -114,12 +115,16 @@
   border-color: var(--sketch-green);
   box-shadow: inset 0 0 0 1px var(--sketch-green);
 }
+/* UI rules 4 and 5: the selected connection's keys float on a popover's own ground, edge and
+   shadows, and cover the wires and paper beneath them. */
 .connection-keys {
   position: absolute;
-  z-index:var(--layer-sheet);
+  z-index: var(--layer-menu);
   width: max-content;
-  background: var(--bg);
-  padding: var(--optical-inset);
+  background: var(--raised);
+  border: 1px solid var(--line2);
+  border-radius: var(--r2);
+  box-shadow: var(--floating-edge), var(--floating-shadow);
   color: var(--fg);
   max-width: 95%;
 }
@@ -171,6 +176,6 @@
   font: var(--f-small);
   color: var(--fg2);
 }
-.connection-keys { width: min(23ch, 95%); box-sizing: border-box; padding:0; }
+.connection-keys { width: min(23ch, 95%); box-sizing: border-box; padding: var(--sp1); }
 .connection-keys > div:first-child { justify-content: space-between; gap: 0; }
 .connection-keys button[aria-pressed] { padding-inline: var(--optical-inset); }

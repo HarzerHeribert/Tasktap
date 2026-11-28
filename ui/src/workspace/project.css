@@ -174,12 +174,13 @@
 .project-composer .capture.raised{width:100%;margin:0}
 .project-composer .capture.raised::before,.project-composer .cap::after{display:none}
 .project-composer .capture.raised .cap{background:none;box-shadow:none;border-radius:0;padding:var(--sp1) 0}
-.project-composer .capture.raised .cap:has(.task-actions){grid-template-columns:auto minmax(0,1fr) auto;column-gap:var(--sp2)}
+/* UI rule 1: the field keeps its one line; the agent's name and the board selection's words give way first. */
+.project-composer .capture.raised .cap:has(.task-actions){grid-template-columns:auto minmax(min(8.5em,40cqw),1fr) auto;column-gap:var(--sp2)}
 .project-composer .capture.raised .cap textarea{font:var(--f-label);letter-spacing:normal;align-self:center;padding:var(--sp1);max-height:4.8em}
 .project-composer .capture.raised .cap .task-actions{grid-row:1;grid-column:3}
 .project-composer .cap>.cap-agent{max-width:min(49cqw,250px)}
 .project-composer .key:disabled{display:none}
-.project-composer .board-task-chip{font:var(--f-small);max-width:min(25cqw,150px)}
+.project-composer .board-task-chip{font:var(--f-small);max-width:min(40cqw,36ch);flex:0 1 auto}
 @container workspace-composer (max-width:680px){
   .project-composer .task-actions .key::before,.project-composer .task-actions kbd,.project-composer .task-actions .capture-action{display:none}
   .project-composer .capture.raised .cap{column-gap:var(--sp1)}
@@ -301,6 +302,10 @@
 .path-heading h1 button:not(:last-child){color:var(--fg2)}
 .path-heading h1 span,.path-up{color:var(--fg3)}
 .path-up{display:flex;align-items:center;gap:var(--sp1);min-height:24px;white-space:nowrap}
+/* Handbook 1.6: the breadcrumb's keys light a ground under the pointer as every other key does. The padding gives
+   their focus ring room; the margin gives it back, so the words keep the column's edges. */
+.path-heading h1 button,.path-up{padding-inline:var(--sp1);margin-inline:calc(-1 * var(--sp1));border-radius:var(--r1)}
+.path-heading h1 button:hover,.path-up:hover{background:var(--hover);color:var(--fg)}
 @container(max-width:480px){.part-heading.path-heading{gap:var(--sp2)}.path-up kbd{display:none}}
 
 .stage-packages .plan-line{border-bottom:1px solid var(--line)}

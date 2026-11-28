@@ -166,6 +166,8 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
           return;
         }
         if (e.key === 'Escape' && selected) { e.preventDefault(); select(undefined); return; }
+        // With Text in hand, Return opens a label in the middle of the paper: the keyboard's way to write without a press.
+        if (e.key === 'Enter' && tool === 'text' && !selected) { e.preventDefault(); place(260, 200); return; }
         if (e.key === 'Enter' && chosenShape && (holdsWords(chosenShape.kind) || chosenShape.kind === 'text')) {
           e.preventDefault();
           word({ index: selected!.index, text: chosenShape.text });

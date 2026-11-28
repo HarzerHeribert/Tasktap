@@ -151,12 +151,14 @@ async function main() {
     assert.ok(await app.until(padWindow,'document.querySelectorAll("button.ink").length','4'));
     app.send('resize '+padWindow+' 720 560');
     await app.ask(padWindow,`document.querySelector('[aria-label="Add colour"]').click()`);
-    const areas=await app.ask(padWindow,`[...document.querySelectorAll('button.ink,input.scratch-field')].map(el=>{
+    // y-board: Add colour opens the app's own colour field (a hue bar and a hex field) on its own ground.
+    await app.until(padWindow,'!!document.querySelector(".colour-field")','true');
+    const areas=await app.ask(padWindow,`[...document.querySelectorAll('button.ink,.colour-field input')].map(el=>{
       const r=el.getBoundingClientRect();
       return r.width>=24 && r.height>=24 && [r.top+1,r.bottom-1].every(y=>el.contains(document.elementFromPoint(r.x+r.width/2,y)));
     })`);
-    assert.equal(areas.length,5);
-    assert(areas.every(Boolean),'Four ink colours and the new colour field take a full press');
+    assert.equal(areas.length,6);
+    assert(areas.every(Boolean),'Four ink colours, the hue bar and the hex field take a full press');
     await app.snapshot(padWindow,path.join(out,'detached-ink.png'));
     app.send('eval '+padWindow+" __ws.call('host.window',{do:'close'})");
     await until('!!document.querySelector(".scratch-ink")');

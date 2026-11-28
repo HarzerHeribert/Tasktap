@@ -23,7 +23,6 @@ import { PartMark } from './part-list.tsx';
 import { BoardPinView } from './board-pin.tsx';
 import { selection, selectBoard, isLine } from './board-selection.ts';
 import { useBoardView, type XY } from './board-view.ts';
-import { MenuChip } from './form.tsx';
 import { openPad } from './model.ts';
 import { drawing, inkKind, useBoardHistory, useConnectionEdit } from './connection-edit.ts';
 import { Connections, ConnectionKeys, Ends, Handles, connectionLayout, edgesInBox } from './connections.tsx';
@@ -35,8 +34,7 @@ import { references, startReference } from './board-drag.ts';
 import { inkColors as colors, line } from './scratch-canvas.tsx';
 import { OfferKey, SelectionKeys, ZoomControl, standingOffer } from './board-keys.tsx';
 import { DrawingBar, type Swatch } from './drawing-bar.tsx';
-import { ShapeOutline, bounds, clickShape, dragShape, dragged, holdsWords, isLine as lineShape, penShortcut, shapeName, strokeWidth, weights, type Geometry, type PenTool } from './shapes.tsx';
-import { WeightGlyph } from './shapes.tsx';
+import { ShapeOutline, WeightGlyph, bounds, clickShape, dragShape, dragged, holdsWords, isLine as lineShape, penShortcut, shapeName, strokeWidth, weights, type Geometry, type PenTool } from './shapes.tsx';
 import './board.css';
 
 /** A shape resized by one of its grips: a box kind keeps the opposite corner where it is, a line keeps its other end.
@@ -298,10 +296,8 @@ export function ProjectBoard(props: Props) {
       connections.make(from, to!, kind === 'arrow' ? 'leads-to' : 'joins', rev);
       return;
     }
-    const part = from.startsWith('part/') ? from : byKey.get(from)?.part ?? null;
     const item: BoardItem = { key: 'pin/' + uuid7(), x: g.x, y: g.y, part: null,
       pin: { says: '', agent: null, body: { kind: 'shape', shape: kind, w: g.w || 1, h: kind === 'line' || kind === 'arrow' ? g.h : g.h || 1, color: colourAt(color), weight: penWeight } } };
-    void part;
     if (kind === 'text') return setEdit({ item, value: '', fresh: true, rev: page.rev });
     attempt(async () => {
       const result = await write([item]);

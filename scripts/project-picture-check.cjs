@@ -552,7 +552,9 @@ async function main() {
     await label('Has marks',464,165);
     await stroke('pink',[[438,250],[562,252],[560,307],[436,305],[438,250]]);
     await stroke('pink',[[533,288],[532,272],[479,270],[493,260],[479,270],[492,281]]);
-    await page.getByRole('button',{name:'Add text'}).click();
+    // “The drawing bar”: Text (T), then a press where the words go.
+    await page.locator('.scratch-bar [data-pen=text]').click();
+    await page.mouse.click(...await coordinates(260,200));
     await page.getByLabel('Drawing label').fill('Temporary');
     await page.getByLabel('Drawing label').press('Enter');
     const tempLabel=pad.locator('text').filter({hasText:'Temporary'});
@@ -563,7 +565,9 @@ async function main() {
     await page.mouse.move(...center); await page.mouse.down();
     await page.mouse.move(center[0]+40,center[1]+20,{steps:4}); await page.mouse.up();
     await page.waitForFunction(()=>Number(document.querySelector('text[data-label="2"]')?.getAttribute('x'))>275);
-    await page.getByRole('button',{name:'Remove label'}).click();
+    // The selected label goes with ⌫.
+    await pad.focus();
+    await page.keyboard.press('Backspace');
     assert.equal(await tempLabel.count(),0);
     await page.getByLabel('Name the green colour').fill('Ready to build');
     await page.getByLabel('Name the pink colour').fill('Needs another drawing');

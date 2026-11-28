@@ -319,6 +319,14 @@ cases.zoombar = async (browser,url) => {
   await page.keyboard.press('f');
   assert.notEqual(await page.locator('.board-plane').getAttribute('data-zoom'), scaled, 'F fits while the control is hidden');
   assert(!(await state()).shown, 'Fitting is no gesture: the control stays hidden');
+  // The zoom shortcuts (the window's ⌘= ⌘- ⌘0) zoom the board in the focused project pane and bring the control.
+  await page.waitForTimeout(1800);
+  await page.locator('.project-board').focus();
+  const fitted = Number(await page.locator('.board-plane').getAttribute('data-zoom'));
+  await page.keyboard.press('Meta+Equal');
+  assert(Math.abs(Number(await page.locator('.board-plane').getAttribute('data-zoom')) - fitted * Math.SQRT2) < 1e-6 && (await state()).shown, 'Command-plus zooms the board in and shows the control');
+  await page.keyboard.press('Meta+Digit0');
+  assert.equal(Number(await page.locator('.board-plane').getAttribute('data-zoom')), 1, 'Command-0 returns to 100%');
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.mouse.move(port.x + port.width/2, port.y + port.height/2);
   await page.keyboard.down('Meta'); await page.mouse.wheel(0, 20); await page.keyboard.up('Meta');

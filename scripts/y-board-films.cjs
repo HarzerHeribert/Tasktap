@@ -182,7 +182,7 @@ async function webkitFilms() {
       await page.locator('.project-board').focus();
       await page.keyboard.press('p');
       await page.waitForTimeout(400);
-      for (const n of ['Draw in Green', 'Draw in Pink', 'Draw in Blue']) (await page.locator('.board-ink-tools [aria-label="' + n + '"]').click(), await page.waitForTimeout(350));
+      for (const n of ['Draw in green', 'Draw in pink', 'Draw in blue']) (await page.locator('.board-ink-tools [aria-label="' + n + '"]').click(), await page.waitForTimeout(350));
       await page.locator('.board-ink-tools [aria-label="Add colour"]').click();
       await page.waitForTimeout(400);
       const hue = await page.locator('.colour-field .hue').boundingBox();
@@ -325,7 +325,10 @@ async function nativeFilms() {
       await h.up();
       await sleep(500);
       if (words) {
-        await ask(`(()=>{const f=document.querySelector('.shape-writing');f.value=${JSON.stringify(words)};f.dispatchEvent(new Event('input',{bubbles:true}));f.blur();return true})()`);
+        // The words go in as typed text would (the field's input), then Return keeps them.
+        await ask(`(()=>{const f=document.querySelector('.shape-writing');f.value=${JSON.stringify(words)};f.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+        await sleep(300);
+        await ask(`(document.querySelector('.shape-writing').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})),true)`);
         await sleep(500);
       }
     };

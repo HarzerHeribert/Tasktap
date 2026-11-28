@@ -54,7 +54,8 @@ async function sheet(browser, n, title, figures, columns = 2) {
     pre{margin:0;padding:12px;border:1px solid #33343a;font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#c4c5cb}
   </style><h1>${esc(title)}</h1><div class="grid">${figures
     .filter((f) => f.img || f.text)
-    .map((f) => `<figure style="${f.span ? 'grid-column:1/-1' : ''}">${f.img ? `<img src="file://${f.img}">` : `<pre>${esc(f.text)}</pre>`}<figcaption>${f.caption}</figcaption></figure>`)
+    // A WebKit film draws the page at nine tenths of its frame: the frame is cut to the page.
+    .map((f) => `<figure style="${f.span ? 'grid-column:1/-1' : ''}">${f.img ? (/-webkit\//.test(f.img) ? `<div style="aspect-ratio:576/342;overflow:hidden;border:1px solid #33343a"><img style="width:111.12%;border:0" src="file://${f.img}"></div>` : `<img src="file://${f.img}">`) : `<pre>${esc(f.text)}</pre>`}<figcaption>${f.caption}</figcaption></figure>`)
     .join('')}</div>`;
   const page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
   const file = path.join(work, 'sheet-' + n + '.html');
@@ -97,7 +98,7 @@ async function sheet(browser, n, title, figures, columns = 2) {
       { img: frame('y-board-zoom-webkit', 3), caption: 'WebKit film, zooming with the real wheel.' },
       { img: frame('y-board-zoom-webkit', 7), caption: 'Same film 1.5 s later: the control has left.' },
       { img: frame('y-board-shapes-webkit', -1), caption: 'After an edit: <b>Undo ⌘Z</b> stands at the lower left for five seconds; a selected shape shows its colours and weights at the selection.' },
-      { img: frame('y-board-zoom-native', 3), caption: 'Native window, real Command-scroll: the same control.' },
+      { img: frame('y-board-zoom-native', 2), caption: 'Native window, real Command-scroll: the same control.' },
     ], 2);
     // 3. The tool rail: hover moves nothing; a compact hint.
     const hoverPen = async (page) => { await page.locator('.tool-tray [data-tool=pen]').hover(); await page.waitForTimeout(700); };
@@ -105,7 +106,7 @@ async function sheet(browser, n, title, figures, columns = 2) {
     await sheet(browser, 3, 'Section 2. Resting on a tool: the drawing plays in its key, a compact hint, the board stays put', [
       { img: hb, caption: '<b>Before</b>: a large example opens beside the rail and the board shrinks by its width and fits again: every card jumps (native, real pointer: the board went from 984 to 660 px wide, the purpose card from x 371 to 636).' },
       { img: ha, caption: '<b>After</b>: the hint gives the name, the key cap and one line of what Pen makes; the cards keep their place to the pixel (native, WebKit and Chromium checks).' },
-      { img: frame('y-board-rail-native', 6), caption: 'Native window, the system\'s own pointer resting on the rail.' },
+      { img: frame('y-board-rail-native', 3), caption: 'Native window, the system\'s own pointer resting on Pen.' },
       { img: frame('y-board-rail-webkit', 8), caption: 'WebKit film along the rail: the next tool\'s hint follows at once.' },
     ], 2);
     // 4. The drawing bar.
@@ -124,7 +125,7 @@ async function sheet(browser, n, title, figures, columns = 2) {
     const read = fs.existsSync(path.join(frames, 'y-board-shapes-read.txt')) ? fs.readFileSync(path.join(frames, 'y-board-shapes-read.txt'), 'utf8') : '';
     const lines = read.split('\n').filter((l) => /^pin\//.test(l)).map((l) => l.replace(/ \(\.tasktap[^)]*\)$/, '').replace(/^pin\/[0-9a-f-]{8}[0-9a-f-]*/, (k) => k.slice(0, 12) + '…')).join('\n');
     await sheet(browser, 5, 'Section 3. Shapes are things of their own and read back in words', [
-      { img: frame('y-board-shapes-webkit', 12), caption: 'WebKit film: a diamond "Signed in?" drawn and typed into right after drawing.' },
+      { img: frame('y-board-shapes-webkit', 12), caption: 'WebKit film: the box "Home" takes the words typed right after drawing it; the drawing bar at the board\'s top left.' },
       { img: frame('y-board-shapes-webkit', -1), caption: 'The decision: an arrow from the diamond to the box became a connection; the box is selected, recoloured and resized by its corner.' },
       { img: frame('y-board-shapes-native', -1), caption: 'Native window: the same shapes drawn with the system\'s own pointer.' },
       { text: '$ tasktap project read\n…\n' + lines, caption: 'What an agent reads: sentences, never points.' },
@@ -153,10 +154,10 @@ async function sheet(browser, n, title, figures, columns = 2) {
     ], 2);
     // 8. The native window.
     await sheet(browser, 8, 'The native window, with the system\'s own pointer events', [
-      { img: frame('y-board-rail-native', 2), caption: 'Rail: Select\'s hint.' },
-      { img: frame('y-board-zoom-native', 2), caption: 'Zoom: a real Command-scroll.' },
-      { img: frame('y-board-shapes-native', 10), caption: 'Shapes drawn by real drags.' },
-      { img: frame('y-board-composer-native', -1), caption: 'Composer after a real press inside the field.' },
+      { img: frame('y-board-rail-native', 3), caption: 'Rail: Pen\'s hint under the real pointer.' },
+      { img: frame('y-board-zoom-native', 2), caption: 'Zoom: a real Command-scroll brings the zoom control.' },
+      { img: frame('y-board-shapes-native', -1), caption: 'A decision drawn by real drags: diamond, box, ellipse, a connection, a line, an arrow, a free line; Undo at the lower left.' },
+      { img: frame('y-board-composer-native', -1), caption: 'Composer after a real press inside the field, with words and ↵ Start.' },
     ], 2);
   } finally {
     await browser.close();

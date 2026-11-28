@@ -9,6 +9,7 @@
   padding: var(--sp1);
   width: max-content;
   max-width: 100%;
+  min-width: 0;
   box-sizing: border-box;
   background: var(--raised);
   border: 1px solid var(--line2);
@@ -18,8 +19,10 @@
 }
 .drawing-bar .bar-keys {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0;
+  min-width: 0;
 }
 .drawing-bar .bar-colours {
   gap: 0;

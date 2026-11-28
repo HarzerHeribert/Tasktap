@@ -52,7 +52,7 @@ export function DrawingBar({ tool, pick, weight, weigh, palette, color, choose, 
       </div>
       <div class="bar-keys bar-colours" role="group" aria-label="Colour">
         {palette.map((c, i) => (
-          <button key={c.value + i} type="button" class="ink" style={{ '--ink': c.value }} aria-label={'Draw in ' + c.name}
+          <button key={c.value + i} type="button" class="ink" style={{ '--ink': c.value }} aria-label={'Draw in ' + c.name.toLowerCase()}
             title={c.name} aria-pressed={color === i} onClick={() => choose(i)} />
         ))}
         <button type="button" class="bar-key" aria-label="Add colour" title="Add colour" aria-expanded={adding} onClick={() => setAdding(!adding)}>

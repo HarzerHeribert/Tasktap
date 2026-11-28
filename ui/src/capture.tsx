@@ -15,7 +15,7 @@ import { AGENT_KEY, AgentControl, AgentList, chosen, open as openAgents } from '
 import { WEIGHT_KEY, WeightList, open as openWeights, shows as weighs } from './weights.tsx';
 import { cancel, control, end, follow, mine, needs, place, recoverVoice, setAim, talk, voiced, voiceRecovery } from './speech/record.ts';
 import { I, Key, Level, Mark, madeAt } from './ui.tsx';
-import { call, core, coreIn, fail, focus, page, placeArgs, pref, projectName, projects, serves, records, redraw, sessionName } from './page.ts';
+import { call, core, coreIn, fail, page, placeArgs, pref, projectName, projects, serves, records, redraw, sessionName } from './page.ts';
 import { clock } from './way.ts';
 
 // “Routing”: the field, its project and the agent chosen for this one thought.

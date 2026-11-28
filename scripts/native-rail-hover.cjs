@@ -16,13 +16,14 @@ async function railHover(app, hand, label = 'workspace', { expectHint = true } =
   const tools = await ask("[...document.querySelectorAll('.tool-tray [data-tool]')].map(b=>b.dataset.tool)");
   assert.equal(tools.length, 11, 'eleven tools in the rail');
   const moved = [];
-  let hinted = 0;
+  let hinted = 0, missed = '';
   for (const tool of tools) {
     await hand.move(`.tool-tray [data-tool=${tool}]`);
     await sleep(520);
     const now = await ask(places);
     const hint = await ask(`document.querySelector('[role=tooltip]')?.textContent ?? ''`);
     if (hint) hinted++;
+    else if (!missed) missed = await ask(`(()=>{const b=document.querySelector('.tool-tray [data-tool=${tool}]');return JSON.stringify({hover:b.matches(':hover'),hovered:document.querySelectorAll(':hover').length,front:document.hasFocus(),vis:document.visibilityState})})()`);
     if (JSON.stringify(now) !== JSON.stringify(before)) moved.push({ tool, board: now.board, camera: now.camera, first: now.cards[0] });
   }
   await hand.away();
@@ -30,7 +31,7 @@ async function railHover(app, hand, label = 'workspace', { expectHint = true } =
   const after = await ask(places);
   assert.deepEqual(moved, [], 'hovering a tool moved the board: ' + JSON.stringify({ before: { board: before.board, camera: before.camera, first: before.cards[0] }, moved }));
   assert.deepEqual(after, before, 'the board came back to another place after the pointer left the rail');
-  if (expectHint) assert.equal(hinted, tools.length, 'each real hover shows the tool hint');
+  if (expectHint) assert.equal(hinted, tools.length, 'each real hover shows the tool hint ' + missed);
   return { tools: tools.length, hinted, cards: before.cards.length };
 }
 module.exports = { railHover, places };

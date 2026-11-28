@@ -146,7 +146,9 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
   });
   // The tab in front is in view, however many tabs the pane has.
   useLayoutEffect(() => surface.current?.parentElement?.querySelector('.tabw.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [id]);
-  const select = () => {
+  const select = (event?: Event) => {
+    // Package 31. Acting on a countdown or tab cross keeps the person's selected pane.
+    if (event?.target instanceof Element && event.target.closest('[data-ending], .tabw>.x')) return;
     const l = layout(project);
     if (l.selected !== pane.id) setLayout(project, L.select(l, pane.id));
   };
@@ -161,7 +163,7 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
     <section class={`pane${focused ? ' focus' : ''}`} hidden={!rect} style={style} data-pane={pane.id} aria-label={`Pane ${index + 1}`}
       onPointerDownCapture={(e) => {
         if ((e.target as Element).closest('.project-page, [aria-label="Open Project tab in new window"]') && document.activeElement?.closest('.xterm')) return;
-        select();
+        select(e);
       }} onFocusIn={select}>
       <div class="tabs" role="tablist" aria-label={`Pane ${index + 1}`}>
         {pane.tabs.map((tab) => <Tab key={tab} project={project} pane={pane} id={tab} />)}

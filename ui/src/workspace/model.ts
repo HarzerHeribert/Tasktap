@@ -570,7 +570,9 @@ export function cancelEnding(key: string, restoreFocus = false) {
   countdowns.delete(key);
   redraw();
   if (restoreFocus) {
-    if (pending.returnTo?.isConnected) focus(pending.returnTo);
+    const active = current()?.id;
+    if (pending.request.kind !== 'close-workspace' && active && active !== key) focusTerminal(active);
+    else if (pending.returnTo?.isConnected) focus(pending.returnTo);
     else if (pending.request.kind !== 'close-workspace') focusTerminal(key);
   }
 }
@@ -588,10 +590,10 @@ export async function finishEnding(request: EndRequest) {
   redraw();
   try {
     if (request.kind === 'close-workspace') {
+      await finishClose(project, request.busy.length > 0);
       for (const [key, other] of countdowns) {
         if (key !== id && other.request.project === project) cancelEnding(key);
       }
-      await finishClose(project, request.busy.length > 0);
     } else {
       await stop(project, id, request.kind === 'close-tab');
     }

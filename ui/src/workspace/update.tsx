@@ -56,6 +56,16 @@ export function UpdateRow() {
   };
   useEffect(() => void askUpdate(checks()), []);
   const u = update.now;
+  useEffect(() => {
+    if (u.state !== 'looking') return;
+    // “Updates”. The host's check has a one-minute network timeout. Recover a
+    // missed completion event without asking GitHub to check a second time.
+    const poll = window.setInterval(() => { if (!document.hidden) void askUpdate(); }, 3000);
+    const limit = window.setTimeout(() => {
+      if (update.now.state === 'looking') heard({state:'failed', version:null, why:'The update check did not return a result.'});
+    }, 65000);
+    return () => { clearInterval(poll); clearTimeout(limit); };
+  }, [u.state]);
   const restarts = mac ? 'Tasktap restarts to finish; your agents keep working.' : 'Tasktap closes while it installs and opens again; your agents keep working.';
   if (u.state === 'off') return <Row name={NAME} hint="This copy was built on this computer, so it never checks for new versions."><span class="v">Not for this copy</span></Row>;
   const toggle = <Switch on={on} name={NAME} set={allow} />;

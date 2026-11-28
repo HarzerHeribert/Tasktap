@@ -319,6 +319,7 @@ export function Sheets() {
     if (live) {
       const copy = live.cloneNode(true) as HTMLElement;
       // Focus can already move to an answer behind the fading popup.
+      copy.inert = true;
       copy.removeAttribute('role');
       copy.setAttribute('aria-hidden', 'true');
       copy.style.transform = getComputedStyle(live).transform;

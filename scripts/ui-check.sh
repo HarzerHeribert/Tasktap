@@ -7,6 +7,8 @@ node scripts/motion-check.cjs
 node scripts/row-check.cjs
 node scripts/frames-check.cjs
 node scripts/record-check.cjs
+node scripts/window-join-check.cjs
+node scripts/window-join-check.cjs --webkit
 # Final joins leave picture regeneration to the joined window. Still run the live
 # route and layout checks above and validate every saved picture below.
 if [ "${1:-}" = "--existing-pictures" ]; then

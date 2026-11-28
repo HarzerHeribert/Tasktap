@@ -35,6 +35,8 @@ async function run(browser, url) {
   let p = await boot({records:{...records,protocolVersion:0,coreStatus:{v:[0,0],build:'earlier build',terminals:2}}});
   try {
     await p.getByText('Core earlier build, 2 live sessions').waitFor();
+    const banner=await p.locator('.core-update').boundingBox();
+    assert(banner.y>=0 && banner.y+banner.height<=viewport.height);
     assert.deepEqual(await p.evaluate(()=>__fake.retirements ?? []),[]);
     assert(!await p.evaluate(()=>__fake.calls.includes('sub')));
     await button(p,'Wait for sessions to end').click();
@@ -46,6 +48,17 @@ async function run(browser, url) {
     await p.getByText('Restarting the core…').waitFor();
     assert.deepEqual(await p.evaluate(()=>__fake.retirements),['idle','now']);
     console.log('passed incompatible welcome, wait, changed count and explicit restart');
+  } finally {await p.context().close();}
+  p=await boot({records:{...records,glance:{...records.glance,retiring:true},coreStatus:{v:[1,1],build:'compatible build',terminals:2}}});
+  try {
+    await p.getByText('Core compatible build, 2 live sessions').waitFor();
+    assert((await p.locator('.dashboard').boundingBox()).height>400);
+    assert.deepEqual(await p.evaluate(()=>__fake.retirements ?? []),[]);
+  } finally {await p.context().close();}
+  p=await boot({records:{...records,protocolVersion:0,coreStatus:{v:[4,5],build:'newer build',terminals:2}}});
+  try {
+    await p.getByText('The running core needs a newer version of Tasktap').waitFor();
+    assert.equal(await p.locator('.core-update button').count(),0);
   } finally {await p.context().close();}
   p=await boot({records,init:() => {
     const add=window.setInterval, clear=window.clearInterval;
@@ -65,11 +78,54 @@ async function run(browser, url) {
     await p.waitForFunction(()=>homeTimers.size===0);
     console.log('passed hidden, visible and covered Home clock');
   } finally {await p.context().close();}
+  await screen('home','many',async p=>{
+    await p.setViewportSize({width:1100,height:760});
+    const scratch=p.locator('.tree > :last-child .name .lbl');
+    assert.equal(await scratch.innerText(),'My loose sessions');
+  },({records})=>{records.projects.find(r=>r.kind==='scratch').name='My loose sessions';});
+  await screen('part','many',async p=>{
+    const heading=p.locator('.path-heading h1');
+    for (const [value,size] of [['small',18],['default',20],['large',23]]) {
+      await p.evaluate(value=>__ws.call('put',{c:'prefs',id:'text_size',patch:value}),value);
+      await p.waitForFunction(size=>getComputedStyle(document.querySelector('.path-heading h1')).fontSize===size+'px',size);
+      assert(await heading.isVisible());
+    }
+  });
+  await screen('earlier','many',async p=>{
+    assert.equal(await p.locator('.light,.band').count(),0);
+    await p.locator('#find-thought').focus();
+    await p.keyboard.press('Meta+[');
+    await p.getByRole('status').filter({hasText:'working'}).first().waitFor();
+    const status = await p.locator('.rail-l').innerText();
+    assert(status.includes('need you') && status.includes('new result'));
+  });
+  await screen('send','many',async p=>{
+    const dest=p.locator('.choices button').first();
+    await dest.click();
+    await p.getByText(/Tasktap could not send the task. Folder unavailable/).waitFor();
+    await p.evaluate(()=>delete __fake.records.faults['thought.update']);
+    await dest.click();
+    await p.getByRole('dialog').waitFor({state:'detached'});
+  },({records})=>{records.faults={'thought.update':'Folder unavailable'};});
   await screen('settings-about','one',async p=>{
     await p.getByText('Tasktap could not check for updates.').waitFor();
     await p.evaluate(()=>{delete __fake.records.faults['host.update'];__fake.records.checked={state:'current',version:'4.1'};});
     await button(p,'Check again').click();
     await p.getByText('Up to date').waitFor();
+    // The host finished checking but the page missed its completion event.
+    await p.evaluate(()=>{
+      __fake.emit({do:'update',state:'looking'});
+      __fake.records.update={state:'current',version:'4.2'};
+    });
+    await p.getByText('Checking…').waitFor();
+    await p.getByText('Up to date').waitFor();
+    await p.evaluate(()=>{
+      __fake.records.faults['host.restart']='This host has no restart operation';
+      __fake.emit({do:'update',state:'restart_failed',why:'Could not start the installed app.'});
+    });
+    await button(p,'Restart Tasktap').click();
+    await p.getByText('Quit Tasktap and open Tasktap again to finish the update.').waitFor();
+    assert.equal(await p.evaluate(()=>__fake.updates.filter(a=>a.install).length),0);
   },({records})=>{records.faults={'host.update':'Update service unavailable'};});
   await screen('capture','empty',async p=>{
     const field=p.locator('#capture-input');

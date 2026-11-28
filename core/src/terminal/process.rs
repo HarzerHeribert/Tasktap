@@ -352,18 +352,28 @@ fn read(slave: Slave, plan: Plan, mut reader: Box<dyn Read + Send>, tx: mpsc::Se
 /// what ends its tree.
 #[cfg(unix)]
 fn spawn(slave: Slave, plan: Plan, tx: &mpsc::Sender<Report>) -> Result<Group, String> {
-    let (slave, tty) = slave;
-    let (group, mut owner, mut reports) =
-        crate::terminal_owner::start(plan, tty).map_err(|e| e.to_string())?;
-    drop(slave);
+    let (started, result) = plain::sync_channel(1);
     let exited = tx.clone();
+    // Make the waiter first. Even a machine that refuses another thread
+    // cannot start a session without a parent to reap its owner.
     thread("terminal-exit", move || {
-        let code = crate::terminal_owner::exit_code(&mut reports);
-        let _ = exited.blocking_send(Report::Exited(code));
-        let _ = owner.wait();
+        let (slave, tty) = slave;
+        let launch = crate::terminal_owner::start(plan, tty);
+        drop(slave);
+        match launch {
+            Ok((group, mut owner, mut reports)) => {
+                let _ = started.send(Ok(group));
+                let code = crate::terminal_owner::exit_code(&mut reports);
+                let _ = exited.blocking_send(Report::Exited(code));
+                let _ = owner.wait();
+            }
+            Err(e) => {
+                let _ = started.send(Err(e.to_string()));
+            }
+        }
     })
     .map_err(|e| e.to_string())?;
-    Ok(group)
+    result.recv().map_err(|e| e.to_string())?
 }
 
 /// On Windows the child is made in its job, so that whatever it starts,

@@ -1920,6 +1920,16 @@ fn a_crash_ends_a_background_group_before_recovery() {
             false,
         );
         taken(&ready);
+        #[cfg(unix)]
+        {
+            let starts = std::fs::read_to_string(data.0.join("starts")).unwrap();
+            let pid: i32 = starts.trim().parse().unwrap();
+            // SAFETY: only the fixture core's own detached group is targeted.
+            unsafe {
+                assert!(pid > 1 && libc::getpgid(pid) == pid && libc::getpgrp() != pid);
+                assert_eq!(libc::killpg(pid, libc::SIGKILL), 0);
+            }
+        }
     }
     let replacement = Core::start(&data);
     assert_eq!(

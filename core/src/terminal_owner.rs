@@ -23,12 +23,23 @@ pub(crate) fn start(
     plan: Plan,
     tty: PathBuf,
 ) -> io::Result<(Group, Child, BufReader<ChildStdout>)> {
+    let cwd = if plan.cwd.is_dir() {
+        plan.cwd
+    } else {
+        // portable-pty started the shell in its home if its working folder disappeared.
+        plan.env
+            .iter()
+            .find(|(key, _)| key == "HOME")
+            .map(|(_, path)| PathBuf::from(path))
+            .unwrap_or_else(|| PathBuf::from("/"))
+    };
     let mut owner = Command::new(std::env::current_exe()?);
     owner
+        .process_group(0)
         .arg("terminal-owner")
         .arg(tty)
         .args(plan.argv)
-        .current_dir(plan.cwd)
+        .current_dir(cwd)
         .env_clear()
         .envs(plan.env)
         .stdin(Stdio::piped())

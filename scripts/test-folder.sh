@@ -3,7 +3,9 @@
 fixture_folder() {
   fixture_parent=${TMPDIR:-/tmp}
   # Some checks nest sockets below their project. Keep their absolute paths short on the Mac.
-  if [ "$(uname -s)" = Darwin ]; then fixture_parent=/private/tmp; fi
+  if [ -n "${2:-}" ]; then fixture_parent=$2
+  elif [ "$(uname -s)" = Darwin ]; then fixture_parent=/private/tmp
+  fi
   case "$1" in
     tasktap-*|ttup) fixture_name=$1 ;;
     *) fixture_name=ttup.$1 ;;

@@ -5,10 +5,12 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { createInterface } = require('node:readline');
-const { temporaryFolder } = require('./test-folder.cjs');
+const { temporaryFolder, onFixtureExit } = require('./test-folder.cjs');
 
 async function main() {
-  const sibling = temporaryFolder();
+  const parent = temporaryFolder();
+  const sibling = path.join(parent, 'neighbour');
+  fs.mkdirSync(sibling);
   const shell = path.join(__dirname, 'test-folder.sh');
   for (const language of ['node', ...(process.platform === 'win32' ? [] : ['shell'])]) {
     for (const mode of ['success', 'failure', ...(process.platform === 'win32' ? [] : ['SIGTERM','SIGINT','SIGHUP'])]) {
@@ -24,19 +26,26 @@ async function main() {
         if (process.argv[2].startsWith('SIG')) setInterval(()=>{},1000);
       `, require.resolve('./test-folder.cjs'), mode] : ['-c', `
         . "$1"
-        fixture_folder tasktap-cleanup
+        fixture_folder tasktap-cleanup "$TMPDIR"
         mkdir "$fixture_tmp/board"
         echo Core > "$fixture_tmp/board/card"
         chmod 555 "$fixture_tmp/board"
         echo "$fixture_root"
-        case "$2" in failure) exit 7;; SIG*) while :; do read -r line; done;; esac
+        case "$2" in failure) exit 7;; SIG*) read -r line || :;; esac
       `, 'check', shell, mode];
-      const child = spawn(command,args,{stdio:['pipe','pipe','ignore']});
+      const child = spawn(command, args, {stdio:['pipe','pipe','ignore'],
+        env:{...process.env,TMPDIR:parent,TMP:parent,TEMP:parent}});
+      const stop = onFixtureExit(() => child.kill('SIGTERM'));
       const closed = once(child,'close');
       const lines = createInterface({input:child.stdout});
       const [folder] = await once(lines,'line');
-      if (mode.startsWith('SIG')) child.kill(mode);
+      if (mode.startsWith('SIG')) {
+        child.kill(mode);
+        // Wake a shell blocked in read so it delivers its pending signal.
+        child.stdin.end();
+      }
       const [code] = await closed;
+      stop();
       assert.equal(code === 0, mode === 'success', language+' '+mode);
       assert.ok(!fs.existsSync(folder), language+' leaked '+folder+' after '+mode);
       assert.ok(fs.existsSync(sibling), 'Neighbouring folder survives');

@@ -696,9 +696,8 @@ until_has workspace "text .terminal-find [role=status]" 3 "No matches" && pass "
 press workspace "#find-text" Escape >/dev/null
 until_has workspace "eval String(!document.querySelector('.terminal-find') && !!document.activeElement.closest('.xterm'))" 3 true && pass "Escape returns the keyboard to the terminal" || fail "Find dismissal"
 # Copy and Paste go through a pasteboard of the check's own: the person's clipboard is never touched.
-js workspace "(__ws.engines.get('$shell').term.selectAll(), 1)" >/dev/null
-js workspace "(__ws.command('copy'), 1)" >/dev/null
-until_has workspace "eval await __ws.call('host.clipboard', {})" 3 "smoke-42" && pass "Copy puts the terminal's selection on the clipboard" || fail "copy"
+selected=$(js workspace "(t => { t.selectAll(); const text=t.getSelection(); __ws.command('copy'); return [__ws.current()?.id=== '$shell',text.includes('smoke-42'),text.length].join(' '); })(__ws.engines.get('$shell').term)")
+until_has workspace "eval await __ws.call('host.clipboard', {})" 3 "smoke-42" && pass "Copy puts the terminal's selection on the clipboard" || fail "copy" "$selected"
 js workspace "(await __ws.call('host.clipboard', {text: 'echo pasted-one\\necho pasted-two'}), 1)" >/dev/null
 js workspace "(__ws.command('paste'), 1)" >/dev/null
 until_has workspace "$(screen)" 5 "echo pasted-two" && ! ask workspace "$(screen)" | grep -qx "pasted-one" \
@@ -722,17 +721,18 @@ until_has workspace "eval String(document.querySelector('.home .needs')?.textCon
 press workspace "#find-thought" Escape >/dev/null
 until_has workspace "eval __ws.ui.view" 3 "home" && ! ask workspace "text .bar" | grep -q "Earlier" && pass "Escape goes back to Home" || fail "back from Earlier"
 new_task
-js workspace "(document.querySelector('.sheet #capture-input').focus(), document.execCommand('insertText', false, 'A thought typed in New task that runs long enough to need a second line of the field, which grows to hold it'), 1)" >/dev/null
-until_has workspace "eval String(document.querySelector('.sheet #capture-input').clientHeight > 44 && !!document.querySelector('.sheet .capture #dest-chip'))" 3 "true" \
+short=$(js workspace "document.querySelector('.sheet #capture-input').clientHeight")
+js workspace "(document.querySelector('.sheet #capture-input').focus(), document.execCommand('insertText', false, 'A thought typed in New task needs room for a second line. '.repeat(4)), 1)" >/dev/null
+until_has workspace "eval String(document.querySelector('.sheet #capture-input').clientHeight > $short && !!document.querySelector('.sheet #dest-chip'))" 3 "true" \
   && [ "$(js workspace "(b => b.textContent + ' ' + b.disabled)(document.querySelector('.sheet .cap-row .key'))")" = "Start false" ] \
-  && pass "Home's capture field grows a line for a longer thought, its destination a chip inside it, its key saying that Return starts it" || fail "Home's capture field"
-# Choosing a destination opens in the field's own row: nothing under the field is covered.
+  && pass "New task grows to fit a longer thought and keeps its destination and Start key available" || fail "Home's capture field"
+# “Routing”. The anchored picker is in the top layer. Escape returns to the key that opened it.
 js workspace "(document.querySelector('.sheet #dest-chip').click(), 1)" >/dev/null
-inside="((l, f) => l.top >= f.top && l.bottom <= f.bottom && l.left >= f.left && l.right <= f.right)(document.querySelector('.sheet .cap-list').getBoundingClientRect(), document.querySelector('.sheet .cap').getBoundingClientRect())"
-until_has workspace "text .sheet .cap-list" 3 "project" && [ "$(js workspace "String($inside)")" = true ] \
-  && press workspace ".sheet .cap-list [aria-selected=true]" Escape >/dev/null \
-  && until_has workspace "eval String(!document.querySelector('.cap-list') && document.activeElement.id === 'capture-input')" 3 "true" \
-  && pass "the destinations open inside the field, covering no row, and Escape returns to the thought" || fail "choosing a destination on Home"
+inside="(r => r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth)(document.querySelector('.places-list:popover-open').getBoundingClientRect())"
+until_has workspace "text .sheet .places-list" 3 "project" && [ "$(js workspace "String($inside)")" = true ] \
+  && press workspace ".sheet #cap-find" Escape >/dev/null \
+  && until_has workspace "eval String(!document.querySelector('.places-list:popover-open:not([inert])') && document.activeElement.id === 'dest-chip')" 3 "true" \
+  && pass "the destination list stays inside the window and Escape returns to its opener" || fail "choosing a destination on Home"
 # "Open a folder…" in that list, pressed as WebKit presses a button (design/ui-directions/NOTES.md §13): the
 # press takes no keyboard, and before, the field lost it, the list closed under the pointer and the click never
 # landed. Here the press is the app's web view's own event (not a real pointer, which this check never moves): the list
@@ -743,7 +743,7 @@ until_has workspace "text .sheet .cap-list" 3 "Open a folder" && [ "$(js workspa
   && until_has workspace "eval document.querySelector('.sheet #dest-chip b')?.textContent + ' ' + document.activeElement?.id" 5 "project capture-input" \
   && pass "a press on Open a folder… in the chip's list keeps the keyboard, its click lands, and the folder the panel gives is where the thought goes" || fail "Open a folder… from the chip's list" "$(js workspace "document.querySelector('.sheet #dest-chip')?.textContent")"
 js workspace "(__speech.cap.dest = undefined, __motion.redraw(), 1)" >/dev/null
-js workspace "(document.execCommand('selectAll'), document.execCommand('delete'), 1)" >/dev/null
+js workspace "(document.querySelector('.sheet #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('delete'), 1)" >/dev/null
 js workspace "(__ws.dismiss(),1)" >/dev/null
 ask workspace "click .home .earlier-link" >/dev/null
 seen_row="(document.querySelector('[data-thought=' + CSS.escape([...__ws.records.thoughts.values()].find(t => t.text === 'Hello from the smoke').id) + ']'))"
@@ -891,7 +891,7 @@ record() {
   js workspace "(r => (r.querySelector('.rec').dispatchEvent(new KeyboardEvent('keydown', { key: '${2#Key}', code: '$2', ctrlKey: ${3:-false}, altKey: ${4:-false}, shiftKey: ${5:-false}, metaKey: ${6:-false}, bubbles: true, cancelable: true })), 1))($(setting "$1"))" >/dev/null
   sleep 0.6
 }
-key_row() { echo "eval (r => [r.querySelector('.rec kbd')?.textContent ?? 'no key', r.querySelector('.rec').getAttribute('aria-pressed'), r.querySelector('.hint.err')?.textContent ?? ''].join(' | '))($(setting "$1"))"; }
+key_row() { echo "eval (r => [r.querySelector('.rec kbd')?.textContent ?? 'no key', r.querySelector('.rec').getAttribute('aria-pressed'), document.querySelector('.sheet .sh-hint [data-sign=refused]')?.textContent ?? ''].join(' | '))($(setting "$1"))"; }
 
 pref() { echo "eval JSON.stringify(__ws.records.prefs.get('$1')?.value ?? null)"; }
 js workspace "(__ws.show('home'), __ws.open({ kind: 'settings', at: 'thoughts' }), 1)" >/dev/null
@@ -926,7 +926,7 @@ record "Key to start a task, from any app" KeyK
 bare="$(ask workspace "$(key_row "Key to start a task, from any app")")"
 record "Key to start a task, from any app" Space false false false true
 kept="$(ask workspace "$(key_row "Key to start a task, from any app")")"
-case "$bare|$kept" in *"A shortcut needs Control, Option (Alt) or Command (the Windows key) held with its key."*"|"*"The system keeps that combination for itself."*) pass "a bare key and a combination the system keeps are refused under the recorder in the rule's own sentences, and the key in use stays (${at_start%% |*})" ;; *) fail "the recorder's refusals" "$bare || $kept" ;; esac
+case "$bare|$kept" in *"A shortcut needs Control, Option (Alt) or Command (the Windows key) held with its key."*"|"*"The system keeps that combination for itself."*) pass "a bare key and a combination the system keeps are refused in the Settings foot, and the key in use stays (${at_start%% |*})" ;; *) fail "the recorder's refusals" "$bare || $kept" ;; esac
 shot settings-key-refused workspace
 js workspace "(r => (r.querySelector('.rec').click(), 1))($(setting "Key to start a task, from any app"))" >/dev/null
 sleep 0.3

@@ -2066,3 +2066,19 @@ fn twelve_historical_proposals_migrate_exactly_once_on_a_copy() {
     assert_eq!(stdout(cli(&root, &["read"])), before);
     assert_eq!(history(), rows);
 }
+
+#[test]
+fn taking_back_a_new_part_preserves_later_steps_attached_to_it() {
+    let b = Bench::new();
+    stdout(cli(&b.root, &["part", "Pot"]));
+    let rows = stdout(cli(&b.root, &["record"]));
+    let part: ProjectRecord = rows
+        .lines()
+        .map(|line| serde_json::from_str::<ProjectRecord>(line).unwrap())
+        .find(|row| row.place == "part/pot")
+        .unwrap();
+    stdout(cli(&b.root, &["step", "Pour", "--at", "Pot"]));
+    let result = cli(&b.root, &["take-back", &part.id]);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(stdout(cli(&b.root, &["read", "--at", "Pot"])).contains("Pour"));
+}

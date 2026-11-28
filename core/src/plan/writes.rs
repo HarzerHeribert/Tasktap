@@ -389,14 +389,64 @@ impl Plan {
         if only.is_some() && blocks.is_empty() {
             return Err(changed());
         }
-        let touched: BTreeSet<_> = blocks.iter().map(|b| &b.at).collect();
+        // “Powers over the plan”. Taking back a newly added part or pin cannot
+        // orphan a later step, attached note, dependency or connection.
+        let touched: BTreeSet<_> = blocks.iter().map(|b| b.at.as_str()).collect();
+        let structural =
+            |b: &&RecordedBlock| document_kind(&b.file) || b.file.starts_with("board/pins/");
+        let restored: BTreeSet<_> = blocks
+            .iter()
+            .filter(structural)
+            .filter(|b| b.previous.is_some())
+            .map(|b| b.at.as_str())
+            .collect();
+        let removed: BTreeSet<_> = blocks
+            .iter()
+            .filter(structural)
+            .map(|b| b.at.as_str())
+            .filter(|at| !restored.contains(at))
+            .collect();
+        if !removed.is_empty() {
+            for element in self
+                .blocks()
+                .map(|b| &b.element)
+                .filter(|e| !touched.contains(e.key.as_str()))
+            {
+                if challenge::parent(&element.body).is_some_and(|at| removed.contains(at)) {
+                    return Err(changed());
+                }
+                if let ElementBody::Package { package, .. } = &element.body
+                    && package
+                        .depends_on
+                        .iter()
+                        .any(|k| removed.contains(k.as_str()))
+                {
+                    return Err(changed());
+                }
+            }
+            for item in self
+                .board
+                .items
+                .values()
+                .filter(|i| !touched.contains(i.key.as_str()))
+            {
+                if item.part.as_deref().is_some_and(|at| removed.contains(at)) {
+                    return Err(changed());
+                }
+                if let Some(PinBody::Line { from, to, .. }) = item.pin.as_ref().map(|p| &p.body)
+                    && (removed.contains(from.as_str()) || removed.contains(to.as_str()))
+                {
+                    return Err(changed());
+                }
+            }
+        }
         for name in names.iter().filter(|n| *n > &target) {
             let later = read(name)?;
             if later
                 .blocks
                 .iter()
                 .flatten()
-                .any(|b| touched.contains(&b.at))
+                .any(|b| touched.contains(b.at.as_str()))
             {
                 return Err(changed());
             }

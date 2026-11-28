@@ -907,9 +907,9 @@ impl Plan {
         if seals != self.seals {
             writes.push(self.seal_file(&seals)?);
         }
-        if !removed.is_empty() {
-            writes.extend(crate::registry::forget(&self.root, &removed)?);
-        }
+        writes.extend(crate::registry::written_entries(
+            &self.root, &self.root, &edits, None,
+        )?);
         plan.board.sync_cards(&plan.docs)?;
         let (next, mut rows) = plan.board_with(put, remove, who)?;
         for row in &mut plan_rows {

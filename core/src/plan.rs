@@ -1322,12 +1322,18 @@ pub(crate) fn keep_package(
                 if applied {
                     continue;
                 }
-                return Err(Error::new(
+                let mut err = Error::new(
                     Code::Conflict,
-                    format!(
-                        "{key} changed after the build started. Review the result before keeping it."
-                    ),
-                ));
+                    format!("{key} changed after the build started."),
+                );
+                if let Some(element) = existing.or(was) {
+                    let (file, _) = files::location(element)?;
+                    err.details = Some(
+                        serde_json::to_string(&[format!("{DIR}/{file}")])
+                            .map_err(files::write_err)?,
+                    );
+                }
+                return Err(err);
             }
             let (mut docs, _) = plan.prepare(edit)?;
             for doc in &mut docs {
@@ -1386,9 +1392,13 @@ pub(crate) fn keep_package(
         if seals != plan.seals {
             writes.push(plan.seal_file(&seals)?);
         }
-        if part_exists {
-            writes.extend(crate::registry::keep_inherited(root, worker, changes)?);
-        }
+        let inherit = part_exists.then_some((changes.part.as_str(), &changes.inherited));
+        writes.extend(crate::registry::written_entries(
+            root,
+            worker,
+            &changes.edits,
+            inherit,
+        )?);
         writes.retain(|w| w.before != w.after);
         let mut row = record::line(
             &changes.agent,

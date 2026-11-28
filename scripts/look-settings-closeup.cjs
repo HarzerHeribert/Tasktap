@@ -141,6 +141,10 @@ async function closeUp(browser, url) {
       await pause(page);
       assert.ok(await page.evaluate(() => { const h = document.querySelector('.sh-hint>span'); return h.textContent.endsWith('Full behaves as Still.') && h.scrollHeight <= h.clientHeight + 1 && h.getBoundingClientRect().bottom <= document.querySelector('.sh-f').getBoundingClientRect().bottom; }), `${where} ${width}: the Effects hint in full`);
       assert.equal(await foot(), rest, `${where} ${width}: the foot keeps its height`);
+      // ... and no more than its longest hint takes.
+      const [room, longest] = await page.evaluate(() => [document.querySelector('.sh-say').getBoundingClientRect().height,
+        Math.max(...[...document.querySelectorAll('.sh-room>span')].map((s) => { const r = document.createRange(); r.selectNodeContents(s); return r.getBoundingClientRect().height; }))]);
+      assert.ok(room <= Math.max(longest, 28 * (text === 'large' ? 1.15 : 1)) + 2, `${where} ${width}: the foot's room is the longest hint's (${room} for ${longest})`);
     });
   }
   // Keyboard: after Arrow and ⌘ and a number in the list, the ring as after Tab.

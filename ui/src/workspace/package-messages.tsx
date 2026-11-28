@@ -3,7 +3,7 @@
 import { useRef, useState } from 'preact/hooks';
 import type { PackageMessage } from '../../../core/proto/protocol.ts';
 import { call } from '../page.ts';
-import { Failed } from '../signs/index.tsx';
+import { Failed, Loading } from '../signs/index.tsx';
 
 export function PackageMessages({project, at, count, legacy}: {
   project:string; at:string; count:number; legacy?:PackageMessage[];
@@ -16,13 +16,13 @@ export function PackageMessages({project, at, count, legacy}: {
   const [error, fail] = useState('');
   const read = async (after:number|null) => {
     if (lock.current) return;
-    lock.current = true; wait(true); fail('');
+    lock.current = true; wait(true);
     if (after === null) {show([]);cursor(null);}
     try {
       const page = legacy ? {messages:legacy.filter(m=>m.message.package===at),next:null}
         : await call('package.messages',{project_id:project,package:at,after});
       show(old=>after === null ? page.messages : [...old,...page.messages]);
-      cursor(page.next);
+      cursor(page.next); fail('');
     } catch(e) { fail(e instanceof Error ? e.message : String(e)); }
     finally {lock.current=false;wait(false);}
   };
@@ -30,14 +30,14 @@ export function PackageMessages({project, at, count, legacy}: {
   return <section aria-label="Package messages">
     <button class="btn" aria-expanded={opened} onClick={()=>{
       open(!opened);
-      if (!opened) void read(null);
-    }}>{count} {count===1?'message':'messages'}</button>
+      if (!opened && !busy) void read(null);
+    }}>{count} {count===1?'message':'messages'}{opened && busy && !error && next === null && <Loading local label="Reading package messages"/>}</button>
     {opened && <>{rows.map((m,i)=><div class="plan-row" key={i}>
       <strong>{{claim:'Claim',heads_up:'Heads-up',handoff:'Handoff'}[m.message.kind]}</strong>{' '}
       <span>{m.agent}</span><p>{m.message.text}</p>
     </div>)}
-    {error ? <Failed>{error} <button class="btn" disabled={busy} onClick={()=>void read(next)}>Read messages again</button></Failed>
-      : next !== null && <button class="btn" disabled={busy} onClick={()=>void read(next)}>More messages</button>}
+    {error ? <Failed>{error} <button class="btn" disabled={busy} onClick={()=>void read(next)}>Read messages again{busy && <Loading local label="Reading package messages"/>}</button></Failed>
+      : next !== null && <button class="btn" disabled={busy} onClick={()=>void read(next)}>More messages{busy && <Loading local label="Reading package messages"/>}</button>}
     </>}
   </section>;
 }

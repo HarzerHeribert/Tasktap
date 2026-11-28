@@ -71,6 +71,12 @@
 .package-browser nav button{min-height:34px;padding-inline:var(--sp2)}
 .package-browser nav [aria-pressed=true]{background:var(--sel);box-shadow:inset 1px 0 var(--accent)}
 .package-detail{min-width:0}
+.package-detail .package-result-title{display:flex;align-items:baseline;gap:var(--sp2);justify-content:space-between}
+.package-result-title strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-page button.btn:disabled:has(.loading-spinner){opacity:1;color:var(--fg3)}
+.package-detail .package-agree{min-width:0;max-width:100%}
+.package-agree>span:first-child{overflow:hidden;text-overflow:ellipsis}
+.package-working{display:flex;align-items:center;min-height:var(--row-h);font:var(--f-small);color:var(--fg2)}
 .package-detail select{font:var(--f-text);color:var(--fg);background:var(--fill);border:1px solid var(--line);border-radius:var(--r2);padding:var(--sp1)}
 .package-compare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp4)}
 .package-picture{margin:var(--sp2) 0;max-width:332px}
@@ -248,7 +254,16 @@
 /* “Frames”. The head stays with its pane when a project shares the window. */
 .stage-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--sp2);height:var(--row-h);padding-inline:var(--sp3);border-bottom:1px solid var(--line)}
 .stage-head .stage-line{gap:var(--sp6);min-width:0}
-.stage-head .stage-line button{min-width:0}
+.stage-head .stage-line button{min-width:0;padding-inline:var(--sp1)}
+.stage-head .stage-line button[aria-current=step]::after{inset-inline:var(--sp1)}
+/* Foundry rules 1 and 10. Controls against a pane or clipping cell carry
+   their focus line inside the hit area. Each path button clips its own text. */
+.project-page :is(.stage-line button,.step-card>.plan-line,.part-list th button,.part-list td button,.stage-packages td button):focus-visible{outline-offset:-2px}
+/* Flat plan keys use the same immediate feedback as the window’s quiet keys. */
+.project-page :is(.stage-line button,.plan-view-switch button,.path-heading button,.part-list th button,.brief-lines button,.challenge-words,.challenge-result,.registry-path):enabled:hover{background:var(--hover);color:var(--fg)}
+.project-page :is(.stage-line button,.plan-view-switch button,.path-heading button,.part-list th button,.brief-lines button,.challenge-words,.challenge-result,.registry-path,.vision-value,.record-row,.plan-line,.part-package,.proposal-entry):enabled:active,
+.project-page :is(.part-list,.stage-packages) tbody tr:active{background:var(--sel)}
+.project-page .plan-view-switch button[aria-pressed=true]:active{background:var(--fill-hover)}
 .stage-head .stage-line span{overflow:hidden;text-overflow:ellipsis}
 .stage-head .plan-view-switch{margin-left:auto;height:var(--ctl-h);padding:0}
 .path-heading h1{font:var(--f-question)}
@@ -275,10 +290,11 @@
 .stage-packages .plan-line span{white-space:nowrap;min-width:0;text-overflow:ellipsis;overflow:hidden}
 /* Foundry change 11. The name and brief stay on the page while the person types. */
 .package-editor,.brief-lines{min-width:0}
-.brief-lines .brief-name{display:block;width:100%;min-height:var(--ctl-l);text-align:left;font:var(--f-question);overflow-wrap:anywhere}
+.brief-lines{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:var(--sp3)}
+.brief-lines .brief-name{grid-column:1/-1;display:block;width:100%;min-height:var(--ctl-l);text-align:left;font:var(--f-question);overflow-wrap:anywhere}
 .brief-lines input,.brief-lines textarea{background:transparent;border:0;border-radius:0;box-shadow:none;color:var(--fg);font:inherit}
-.brief-line{display:grid;grid-template-columns:minmax(94px,24%) minmax(0,1fr);align-items:start;gap:var(--sp3);border-top:1px solid var(--line);padding-block:var(--sp2)}
-.brief-line>span{padding-block-start:var(--optical-inset);font:var(--f-small);color:var(--fg2)}
+.brief-line{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:start;gap:var(--sp3);border-top:1px solid var(--line);padding-block:var(--sp2)}
+.brief-line>span{white-space:nowrap;padding-block-start:var(--optical-inset);font:var(--f-small);color:var(--fg2)}
 .brief-line :is(button,textarea){min-width:0;min-height:var(--ctl-h);width:100%;padding:0;text-align:left;font:var(--f-text);white-space:pre-wrap;overflow-wrap:anywhere}
 .brief-line textarea{field-sizing:content;resize:none}
 .brief-line:focus-within{border-top-color:var(--fg2)}
@@ -297,7 +313,7 @@
    every width. The full part name is available on its heading. */
 .part-heading:has(.part-stage){flex-wrap:nowrap}
 .part-heading:has(.part-stage)>:not(h1){flex:none}
-.part-heading:has(.part-stage) h1{min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.part-heading:has(.part-stage) h1{min-width:0;max-width:100%;white-space:nowrap}
 /* Foundry rule 1. A split Result tab measures its own pane. When the two
    columns become too short to read, the agreed picture follows the brief. */
 .result-pane{container:result/inline-size;min-width:0}

@@ -63,8 +63,6 @@ async function check() {
     await wait("document.querySelector('.stage-packages td[data-column=Used]')?.textContent.trim()==='180k'");
     await wait("document.querySelector('.stage-packages td[data-column=Agent]')?.textContent.includes('Fixture')");
     await ask("document.querySelector('.stage-packages tr .package-name').click()");
-    await wait("!!document.querySelector('.package-browser nav button')");
-    await ask("document.querySelector('.package-browser nav button').click()");
     const keep = "[...document.querySelectorAll('[aria-label=\"Package result\"] button')].find(b=>b.textContent.trim()==='Keep')";
     await wait('!!(' + keep + ') && !(' + keep + ').disabled');
     if (process.argv.includes('--record')) {
@@ -88,7 +86,9 @@ async function check() {
       (${keep}).click();
       return true;
     })()`);
-    await wait("document.querySelector('.package-browser nav')?.textContent.includes('Kept') === true");
+    await wait("document.querySelector('.package-result-title .plan-status')?.textContent === 'Kept'");
+    await wait(`!!document.querySelector('[aria-label="Package result"] dl')`);
+    assert.equal(await ask(`[...document.querySelectorAll('[aria-label="Package result"] button')].some(b=>b.textContent==='Result')`),false);
     await wait('window.keepSparks && !document.querySelector(".prism-sparks")');
     if (finishFilm) {
       await sleep(700);

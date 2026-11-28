@@ -17,8 +17,9 @@ const dir = process.env.PROJECT_PICTURES || (before ? path.join(work, 'before') 
 // The workspace applies the saved preference on every redraw, including resize.
 // Set it through the fixture core and check the computed scale at capture time.
 async function chooseText(page, size) {
+  if (await page.evaluate(size => document.documentElement.dataset.text === size,size)) return;
   await page.evaluate(size => __ws.call('put',{c:'prefs',id:'text_size',patch:size}),size);
-  await page.waitForFunction(size => document.documentElement.dataset.text === size,size);
+  await page.waitForFunction(size => document.documentElement.dataset.text === size,size,{polling:50});
 }
 async function checkText(page, size) {
   const scale = await page.evaluate(() => Number(getComputedStyle(document.documentElement).getPropertyValue('--ts')));

@@ -125,7 +125,8 @@ export function PartList({
         <>
           <div class="compact-sort">
             <MenuChip
-              name="Sort parts"
+              name={'Sort parts, ' + sort.by + ', ' + (sort.desc ? 'descending' : 'ascending')}
+              label={sort.by + (sort.desc ? ' ↓' : ' ↑')}
               value={sort.by}
               options={columns.map((c) => ({ value: c, label: c }))}
               choose={(s) => by(s as Column)}

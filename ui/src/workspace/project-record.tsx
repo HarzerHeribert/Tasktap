@@ -71,7 +71,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     </header>
     {historical ? <div class="record-entry">
       <h2>{speaker(historical.who)} {actionText(historical)}</h2>
-      <p class="record-tool"><RecordTool name={historical.tool}/>{historical.tool} <time>{date.format(historical.when)} {clock.format(historical.when)}</time></p>
+      <p class="record-tool"><RecordTool name={historical.tool}/>{historical.tool} <time dateTime={new Date(historical.when).toISOString()}>{date.format(historical.when)} {clock.format(historical.when)}</time></p>
       {historical.replaces && <p>Replaces “{historical.replaces}”</p>}
       <button type="button" class="btn" onClick={() => visit(historical)}>Back to record</button>
     </div> : <>
@@ -91,7 +91,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
           </button>;
         })}
       </section>)}
-      {page?.next && <button class="btn record-older" disabled={reading} onClick={() => void read(page.next!)}>Earlier entries</button>}
+      {page?.next && <button class="btn record-older" disabled={reading} onClick={() => void read(page.next!)}>Earlier entries{reading && <Loading local label="Reading project record"/>}</button>}
     </>}
   </section>;
 }

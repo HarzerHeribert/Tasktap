@@ -175,14 +175,12 @@ async function closeUp(browser, url) {
   await at('voice', {state: 'empty'}, async (page) => {
     await page.getByRole('button', {name: 'Download model'}).focus();
     await page.keyboard.press('Enter');
-    await pause(page, 400);
-    assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'BODY', `${where}: Download model leaves the keyboard on Stop`);
+    await page.getByRole('button', {name:'Stop', exact:true}).and(page.locator(':focus-visible')).waitFor();
   });
   await at('about', {state: 'failing', prepare: (s) => { s.records.checked = {state: 'current', version: '2.1.0'}; }}, async (page) => {
     await page.getByRole('button', {name: 'Check again'}).focus();
     await page.keyboard.press('Enter');
-    await pause(page, 400);
-    assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'BODY', `${where}: Check again leaves the keyboard in its row`);
+    await page.getByRole('switch', {name:'Check for new versions'}).and(page.locator(':focus-visible')).waitFor();
     // About's keys to other sections share their edge.
     const right = await page.evaluate(() => [...document.querySelectorAll('.set-pane .btn.to')].map((b) => Math.round(b.getBoundingClientRect().right)));
     assert.equal(new Set(right).size, 1, `${where}: About's keys on one edge: ${right}`);

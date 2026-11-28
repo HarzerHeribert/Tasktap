@@ -1,3 +1,4 @@
+import { cycleTab, departingFace, topPicker } from '../picker.ts';
 import { dragWords } from './board-drag.ts';
 import { motionAllowed, timing as motionTiming } from '../motion/timing.ts';
 import { Failed, Loading } from '../signs/index.tsx';
@@ -19,7 +20,7 @@ import { hit, spell } from '../keys.ts';
 import { mac, plain } from '../system.ts';
 import * as L from './layout.ts';
 import {
-  agentName, call, dismiss, fail, finishEnding, focus, focusSession, focusTerminal, label, layout, open,
+  agentName, call, core, dismiss, fail, finishEnding, focus, focusSession, focusTerminal, label, layout, open,
   projectName, projects, QUIET, byPerson, records, redraw, setLayout, title, ui,
 } from './model.ts';
 import { SpeechSheet } from './consent.tsx';
@@ -252,16 +253,16 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
       const from = L.paneOf(l, d.id);
       const others = L.panes(l).filter((p) => p !== from);
       return (
-        <Frame title={`Move ${quote(label(d.id))} to`} acts={[cancel]} choices={others.slice(0, 9).map((p, i) => ({ k: String(i + 1), label: p.active ? `Beside ${label(p.active)}` : 'An empty pane', do: () => {
+        <Frame title={`Move ${quote(label(d.id))}${others.length ? ' to' : ''}`} acts={[cancel]} choices={others.slice(0, 9).map((p, i) => ({ k: String(i + 1), label: p.active ? `Beside ${label(p.active)}` : 'An empty pane', do: () => {
           setLayout(d.project, L.move(layout(d.project), d.id, p.id));
           dismiss();
           focusTerminal(d.id);
-        } }))} />
+        } }))}>{!others.length && <p>No other pane is open.</p>}</Frame>
       );
     }
     case 'capture':
       return (
-        <Frame bare title={d.session ? 'Follow up' : 'New task'}>
+        <Frame bare title={d.session ? 'Follow up' : 'New task'} aside={!core.in && <span class="cap-starting" role="status">Starting…</span>}>
           <Capture session={d.session} visibleProject={ui.view} draw={openPad} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => open({ kind: 'settings', at: 'voice' })} />
         </Frame>
       );
@@ -291,7 +292,7 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
       const s = t.session_id ? records.sessions.get(t.session_id) : undefined;
       return d.keep ? (
         <Frame title="Stop the session and keep?" acts={[{ k: '↩', label: 'Stop and keep', kind: 'danger', do: go }, cancel]}>
-          <p>{agentName(s?.agent ?? t.agent)} is still running in its terminal. Its changes can be kept once it has stopped; its history stays.</p>
+          <p>{agentName(s?.agent ?? t.agent)} is still running. Stopping the session keeps the changes and the terminal history.</p>
         </Frame>
       ) : (
         <Frame title={next(t).keep ? `Discard the changes of ${quote(title(t))}?` : `Remove the working copy left by ${quote(title(t))}?`} acts={[{ k: '⌘⌫', label: live ? 'Stop and discard' : next(t).keep ? 'Discard' : 'Remove the copy', kind: 'danger', do: go }, cancel]}>
@@ -317,14 +318,7 @@ export function Sheets() {
   if (!d && previous.current && !exit.current && motionAllowed()) {
     const live = layer.current?.querySelector<HTMLElement>('.sheet');
     if (live) {
-      const copy = live.cloneNode(true) as HTMLElement;
-      // Focus can already move to an answer behind the fading popup.
-      copy.inert = true;
-      copy.removeAttribute('role');
-      copy.setAttribute('aria-hidden', 'true');
-      copy.style.transform = getComputedStyle(live).transform;
-      copy.style.opacity = getComputedStyle(live).opacity;
-      exit.current = copy;
+      exit.current = departingFace(live);
     }
   }
   useLayoutEffect(() => {
@@ -367,13 +361,14 @@ export function Sheets() {
   useLayoutEffect(() => {
     if (!d) return undefined;
     const trap = (e: KeyboardEvent) => {
-      const sheet = document.querySelector<HTMLElement>('.sheet');
-      if (e.key !== 'Tab' || !sheet) return;
-      const all = [...sheet.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex="0"]')].filter(x => x.tabIndex >= 0 && !x.matches(':disabled') && x.getClientRects().length && !x.closest('[inert]'));
-      const at = all.indexOf(document.activeElement as HTMLElement);
-      if (at === -1 || (e.shiftKey ? at === 0 : at === all.length - 1)) {
+      const sheet = layer.current?.querySelector<HTMLElement>('[role=dialog]');
+      if (!sheet || topPicker()) return;
+      if (e.key === 'Tab') cycleTab(e, sheet);
+      if (e.key === 'Escape' && !sheet.contains(e.target as Node)) {
+        // A removed or disabled field can leave focus on the window between renders.
         e.preventDefault();
-        all[e.shiftKey ? all.length - 1 : 0]?.focus();
+        e.stopImmediatePropagation();
+        sheet.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}));
       }
     };
     document.addEventListener('keydown', trap, true);

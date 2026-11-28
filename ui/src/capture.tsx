@@ -1,3 +1,4 @@
+import { usePicker } from './picker.ts';
 import { dropReference, referenceOver } from './workspace/board-drag.ts';
 import { Failed as Failure, Loading, Refused } from './signs/index.tsx';
 import { selectBoard, selectionBrief } from './workspace/board-selection.ts';
@@ -141,7 +142,9 @@ function askRoute() {
   }, 150);
 }
 
-export function choose(open: boolean) {
+let destinationOpener: HTMLElement | null = null;
+export function choose(open: boolean, source?:HTMLElement) {
+  if (open) destinationOpener = source ?? document.activeElement as HTMLElement;
   cap.choosing = open;
   if (open) Object.assign(cap, { agents: false, weights: false });
   cap.find = '';
@@ -167,7 +170,6 @@ function pick(dest: string) {
 /** The arrows move from the field through the destinations under it and back; Return in the field takes the first,
  *  the browser's Enter and Space press a row; Escape leaves everything as it was. Left and Right stay the field's. */
 function arrows(e: KeyboardEvent) {
-  if (e.key === 'Escape') return (e.preventDefault(), e.stopPropagation(), choose(false));
   const list = e.currentTarget as HTMLElement, field = list.querySelector<HTMLInputElement>('#cap-find');
   const items = [...list.querySelectorAll<HTMLElement>('button')];
   if (e.target === field && e.key === 'Enter' && !e.isComposing) {
@@ -193,23 +195,18 @@ function recent() {
   return projects().sort((a, b) => Number(a.kind === 'scratch') - Number(b.kind === 'scratch') || (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0) || a.name.localeCompare(b.name));
 }
 
-/** The list the chip opens, in the Composer's row (docs/projects-design.md, the owner's decisions of 2026-11-19 and
- *  2026-11-21): only what is in use, Auto, the open folders, the Scratchpad and For later (place.ts `rows`), under a
- *  field that finds any project Tasktap knows, by its names or the line about it. A project not open appears only as
- *  an answer: to what is typed in the field or, with a thought already written, as the places (three at most) its words
- *  name or describe, first; none when they point at none, and never one only because it was worked on lately. Never a
- *  row of every folder, and nothing "more" to page through: the field reaches the rest. In the notch it is three rows of
- *  each. */
-function Places({ w, later, raised, hooks }: { w: ReturnType<typeof where>; later: boolean; raised: boolean; hooks: Hooks }) {
+/** “Routing”. Search the open projects; the anchored list also offers a folder and For later. */
+function Places({ w, hooks }: { w: ReturnType<typeof where>; hooks: Hooks }) {
   const typed=cap.find.trim().toLowerCase();
   const list=rows({open:recent().filter(p=>[p.name,...p.aliases].some(n=>n.toLowerCase().includes(typed))),moving:!!cap.moving});
   const on=(to:string)=>to===w;
+  const panel = usePicker(menu => menu.closest('.cap')?.querySelector('#dest-chip') ?? menu.closest('.cap')?.querySelector('textarea') ?? null, cancel => {
+    choose(false);
+    page.focus = cancel && destinationOpener?.isConnected ? destinationOpener : '';
+  });
   return (
-    <div key="list" class="cap-row cap-list" role="listbox" aria-label="Choose destination" data-keys onKeyDown={arrows}
-      // A row pressed keeps the keyboard in the field. A button takes none in WebKit (the Mac's web view): the field lost
-      // it, the list closed under the pointer, and the click on "Open another folder…" or a project never landed.
-      onMouseDown={(e) => !(e.target as HTMLElement).closest('input') && e.preventDefault()}
-      onFocusOut={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && cap.choosing && ((cap.choosing = false), (cap.moving = null), redraw())}>
+    <div key="list" ref={panel} popover="manual" data-picker class="cap-list places-list" role="listbox" aria-label="Choose destination" data-keys onKeyDown={arrows}
+      onMouseDown={e => !(e.target as HTMLElement).closest('input') && e.preventDefault()}>
       <label class="cap-find">
         <I n="search" />
         <input id="cap-find" autocomplete="off" spellcheck={false} aria-label="Find a project" placeholder="Find a project" value={cap.find}
@@ -404,34 +401,29 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
             }
           }} />
         {cap.agents && <AgentList signIn={hooks.agents} weights={weights} />}
-        {cap.choosing ? (
-          // The choice has the field's row to itself, so it covers nothing the person is reading. Return then picks, so
-          // the key that sends is away until one is picked. An element of its own (`key`), never the chip's: the chip
-          // had the keyboard, and losing it as the list took the chip's place would close the list again where the
-          // engine says so (Chromium, so Windows). The list takes the keyboard; Escape and a choice give it back to the
-          // field. Opened from a kept thought's line, it sends that one.
-          <Places w={w} later={later} raised={raised} hooks={hooks} />
-        ) : cap.weights && weights && weighs(session) ? <WeightList session={session} /> : hearing ? <Hearing d={d} raised={raised} said={said} /> : (
+        {cap.choosing && <Places w={w} hooks={hooks} />}
+        {!cap.agents && cap.weights && weights && weighs(session) && <WeightList session={session} />}
+        {hearing ? <Hearing d={d} raised={raised} said={said} /> : (
           // Foundry changes 13–14 keep the selected place beside the task and leave its full name on the chip.
           <div key="foot" class="cap-row task-actions">
             {board && <button type="button" class="btn board-task-chip" title={board.label + " — Remove board selection from task"}
               onClick={() => part ? remove(true) : selectBoard(w, [])}><span class="selection-name">{board.label}</span> <span aria-hidden="true">×</span></button>}
-            {!session && w !== visibleProject && <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={false} data-starting={!core.in || undefined}
-              aria-label={`Choose destination, ${chip.name}`} title="Choose destination" onClick={() => choose(true)}
-              onKeyDown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), choose(true))}>
+            {!session && w !== visibleProject && <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={cap.choosing} data-starting={!core.in || undefined}
+              aria-label={`Choose destination, ${chip.name}`} title="Choose destination" onClick={e => choose(!cap.choosing,e.currentTarget)}
+              onKeyDown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), choose(true,e.currentTarget))}>
               {icon(chip.mark)}<b>{chip.name}</b>
               <I n="chev" />
             </button>}
             {!line && (!core.in || serves('picture.pad')) && <button type="button" class="cap-draw" data-starting={!core.in || undefined} disabled={!core.in} title="Draw" onClick={() => draw(folder(w), hooks)}>Draw</button>}
-            <button type="button" class="mic" data-off={(core.in && !service) || undefined} aria-label="Talk"
+            <button type="button" class="mic" disabled={!core.in} data-off={(core.in && !service) || undefined} aria-label="Talk"
               title={!core.in ? undefined : service ? 'Hold to record, or click to start and stop recording' : 'Voice needs setting up first'}
               onPointerDown={(e) => control.down(e, area.current)} onClick={(e) => control.key(e, area.current)}>
               <span><I n="mic" /></span><Key k={keyName(talkKey())} />
             </button>
             {/* The dashboard and project line reveal their key when a thought is ready. */}
             <button type="submit" class={`key${raised ? ' lg' : ''}`} disabled={!has} data-empty={!has && !busy || undefined} aria-busy={busy || undefined}>
-              {busy ? <Loading local label="Sending task" /> : <i class="key-ret">{!pref('return_sends') && spell('⌘↩').replace('↩', '')}<I n="ret" /></i>}
-              <span class="capture-action">{does}</span>
+              <span class="capture-key-face">{busy ? <Loading local label="Sending task" /> : <i class="key-ret">{!pref('return_sends') && spell('⌘↩').replace('↩', '')}<I n="ret" /></i>}
+              <span class="capture-action">{does}</span></span>
             </button>
           </div>
         )}

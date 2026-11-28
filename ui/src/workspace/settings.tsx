@@ -402,9 +402,9 @@ export function Settings({ at: requested }: { at: Section }) {
       if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
         const sheet = nav.current?.closest('.sheet');
         if (!sheet) return;
-        const menu = sheet.querySelector<HTMLElement>('.surface-menu:popover-open');
-        const from = menu ? sheet.querySelector('[aria-controls="' + menu.id + '"]') : document.activeElement;
-        menu?.hidePopover();
+        // The top picker owns its keyboard until Escape or a selection.
+        if (sheet.querySelector('[data-picker]:popover-open:not([inert])')) return;
+        const from = document.activeElement;
         const stops = [...sheet.querySelectorAll<HTMLElement>('button,input,textarea,select,[tabindex="0"]')]
           .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length);
         if (!stops.length) return;

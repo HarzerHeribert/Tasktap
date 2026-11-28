@@ -57,7 +57,7 @@ export function Answers({ q, terminal, who, on }: { q: Question; terminal?: () =
   const field = (e: Event) => (e.currentTarget as HTMLElement).closest('.reply')!.querySelector('input');
   return (
     <div class="qa">
-      {answers(q).map((label, i) => (i < 9 ? <Answer k={String(i + 1)} label={label} onClick={() => void choose(q, i)} /> : null))}
+      {answers(q).map((label, i) => (i < 9 ? <Answer k={String(i + 1)} title={label} label={label} onClick={() => void choose(q, i)} /> : null))}
       <label class="reply" data-hears={hears || undefined}>
         {d?.phase === 'recording' ? <Level size={14} l={d.level / 100} /> : <Key k="T" cap />}
         <input aria-label="Reply" placeholder={d?.phase === 'recording' ? 'Listening' : hears ? 'Transcribing…' : q.kind === 'text' ? 'Your answer' : 'Reply in your own words'} autocomplete="off" spellcheck={false}
@@ -66,7 +66,7 @@ export function Answers({ q, terminal, who, on }: { q: Question; terminal?: () =
               const text = e.currentTarget.value.trim();
               if (text) void reply(q, { kind: 'text', text });
               e.preventDefault();
-            } else if (e.key === 'Escape') {
+            } else if (e.key === 'Escape' && !e.currentTarget.closest('[role=dialog]')) {
               e.preventDefault();
               e.stopPropagation();
               focus(e.currentTarget.closest<HTMLElement>('[data-question]'));

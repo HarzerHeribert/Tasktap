@@ -101,7 +101,6 @@ button.row:active{background:var(--sel)}
 .asks-line .what{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .asks-line .more{flex:none;color:var(--fg3)}
 .asks-line kbd{flex:none}
-.win.dimmed .bar::after{content:"";position:absolute;inset:0;background:var(--scrim);pointer-events:none}
 /* Windows (chrome.tsx). The top row is the title bar: the window is dragged by it, a double click maximises it and a
    right click opens the window's own menu (WebView2 takes app-region for the system's title bar), and what is pressed
    in it is not part of that. The menu button stands where the Mac's three buttons do; the caption buttons are
@@ -480,17 +479,17 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .sh-hint{flex:1 1 0;min-width:0;display:flex;align-items:center;height:round(28px * var(--ts),1px);margin:0;padding:0 var(--sp2);font:var(--f-cap);color:var(--fg3);text-wrap:pretty}
 .sh-hint>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .sh-f:has(>.sh-hint){flex-wrap:nowrap}
-.sh-f .key{margin-left:var(--sp2)}
+.sh-f .key{height:var(--row-h);margin-left:var(--sp2)}
 /* A key the sheet held back while the person was typing (Frame `guard`), said where its keys are. */
 .sh-held{min-width:0;padding:0 var(--sp2);font:var(--f-small);color:var(--asks);text-wrap:pretty}
 /* Answers that are a list of their own: where to move, where to send. */
-.choices{display:flex;flex-direction:column;padding:0 var(--sp3) var(--sp2)}
+.choices{display:flex;flex-direction:column;padding:var(--sp1) var(--sp3) var(--sp2)}
 .choices .act{width:100%;height:32px;gap:var(--sp2);color:var(--fg)}
 .choices .act>span{min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 .choices kbd.keycap{min-width:30px}
 /* The Composer in a sheet: it has its own key, so the sheet has no title to read and no foot. */
 .sheet.bare .sh-h{display:none}
-.sheet.bare .sh-b{padding:var(--sp4) var(--pad);overflow:visible}
+.sheet.bare .sh-b{padding:0 var(--pad) var(--sp4);overflow:auto}
 @keyframes arrive{from{opacity:0}}
 /* A row or a receipt that comes to Home arrives, and the light under its words gives way in the same time
    (engine.ts CLEAR). */
@@ -505,7 +504,9 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 #find-state{font:var(--f-cap);color:var(--fg3)}
 .sh-b>.ask-notch{padding:0 var(--pad) var(--sp3)}
 .sheet .ask-notch .qp{margin-top:0;text-wrap:wrap}
-.sheet .ask-notch .qa{flex-direction:column;align-items:stretch;margin-top:var(--sp3)}
+.sheet .ask-notch .qa{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;margin:var(--sp3) 0 0}
+.sheet .ask-notch .ans{height:auto;min-height:var(--row-h);padding-block:var(--sp1);white-space:normal}
+.sheet .ask-notch .ans>span{min-width:0;overflow-wrap:anywhere}
 .sheet .ask-notch .reply{flex:none}
 .sh-b>.list:first-child,.sh-b>:first-child>.list:first-child{border-top:1px solid var(--line)}
 .list{display:grid}
@@ -548,7 +549,11 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 /* A session's details (session.tsx), to read: two lines of what it is, what can be done with it, then its turns, the
    newest first. A turn is one set of columns for every line in it: the time, the mark, the words. Nothing is boxed;
    a hairline parts the turns. */
-.sx .line .x+.x{padding-left:var(--sp3);text-align:right}
+.sx .list{display:grid;grid-template-columns:calc(var(--sp4) + var(--sp5)) minmax(0,1fr) minmax(0,1.5fr) auto;column-gap:var(--sp2)}
+.sx .line{grid-column:1/-1;grid-template-columns:subgrid}
+.sx .line>.x:last-child:nth-child(3){grid-column:3/-1}
+.sx .line>:first-child{justify-self:center}
+.sx .line .x+.x{text-align:right}
 .sx-s{display:inline-flex;align-items:center;gap:var(--sp1);color:var(--fg)}
 .sx-d{display:flex;justify-content:flex-end;gap:var(--sp3)}
 .sx>.told{margin:var(--sp3) var(--sp4) 0}
@@ -750,6 +755,8 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .sheet .capture:not(.raised) .cap::after{display:none}
 .sheet .capture .cap:focus-within{border-bottom-color:var(--fg2)}
 .sheet .capture .cap-row{padding-block:var(--sp2)}
+.sheet .task-actions .cap-to{margin-left:0}
+.cap-starting{margin-right:auto;font:var(--f-small);color:var(--fg2)}
 .sheet .cap-find,.project-composer .cap-find{border-radius:0;border-block:1px solid var(--line);background:transparent}
 .sheet .cap-find:focus-within,.project-composer .cap-find:focus-within{border-bottom-color:var(--fg2)}
 
@@ -796,12 +803,14 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 @container(max-width:440px){
   .sheet.bare .cap-row{gap:var(--sp1)}
   .sheet.bare .cap-row .mic kbd,.sheet.bare .cap-row .key .k-in,.sheet.bare .cap-row .cap-agent kbd{display:none}
-  .sheet.bare .cap-row .mic{min-width:24px;padding-inline:0}
+  .sheet.bare .cap-row .mic{min-width:24px;padding-inline:var(--sp1);justify-content:center}
   .sheet.bare .cap-row .key{min-width:0;flex:none}
 }
 
 @media(max-width:520px){
-  .sx .line:has(.sx-turns){grid-template-columns:20px minmax(0,1fr) max-content}
+  .sx .list{grid-template-columns:calc(var(--sp4) + 20px) minmax(0,1fr) minmax(0,1.25fr) fit-content(30%);column-gap:var(--sp1)}
+  .sx .line:has(.sx-turns)>.x:nth-child(3){grid-column:3/-1}
+  .sx .sx-d{justify-content:start}
   .sx .line .sx-turns{display:none}
 }
 @media(min-width:850px){.settings .set{grid-template-columns:minmax(270px,42%) minmax(0,1fr)}}
@@ -848,12 +857,13 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 
 /* In New task the agent leads on its own line. Even a long model name leaves
    the whole next line available for the draft. Project panes keep their toolbar. */
-.sheet.bare .cap>.cap-agent{grid-column:1/-1;justify-self:start;margin-top:var(--sp2);background:var(--fill)}
-.sheet.bare .cap>.cap-agent:hover{background:var(--fill-hover)}
+.sheet.bare .cap>.cap-agent{grid-column:1/-1;justify-self:start;margin-top:var(--sp2);height:var(--row-h);background:transparent}
+.sheet.bare .cap>.cap-agent:hover{background:var(--hover)}
 .sheet.bare .cap>.cap-agent:active{background:var(--sel)}
-.sheet.bare .cap>textarea{grid-column:1/-1}
+/* “Rows”. The scrollport ends at a whole line; keep the breathing room outside it. */
+.sheet.bare .cap>textarea{grid-column:1/-1;margin-block:var(--sp3);padding-block:0;max-height:3lh}
 .sheet.bare .capture .cap>.cap-agent+textarea{grid-row:2;grid-column:1/-1}
-.sheet.bare .sh-h{align-items:center}
+.sheet.bare .sh-h{align-items:center;padding-block:var(--sp3)}
 .sheet.bare .sh-h .act{margin-left:auto}
 
 .settings .project-folder{display:flex;max-width:100%;white-space:nowrap}
@@ -866,9 +876,14 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .settings .set:has(.sentence-list)>.t>span{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 var(--sp2)}
 
 .main:has(>.core-update){grid-template-rows:var(--bar-h) auto var(--ending-track,) minmax(0,1fr)}
-.main.waiting-core{min-height:100vh;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:var(--sp3);background:var(--bg)}
-.core-update{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2);padding:var(--sp3);background:var(--surface);font:var(--f-text)}
-.waiting-core .core-update{max-width:var(--cap-w)}
+.main.waiting-core{min-height:100vh;grid-template:minmax(0,1fr) auto minmax(0,2fr)/minmax(0,1fr);justify-items:center;padding:var(--sp4);background:var(--bg)}
+.core-update{display:grid;justify-items:start;align-content:start;gap:var(--sp1);padding:var(--sp4);background:var(--surface);font:var(--f-small);color:var(--fg2)}
+.core-update h2{font:var(--f-title);color:var(--fg)}
+.core-actions{display:flex;align-items:center;gap:var(--sp2);margin-top:var(--sp2)}
+.core-actions .btn{gap:var(--sp1)}
+.waiting-core .core-update{grid-row:2;max-width:100%;max-height:calc(100dvh - 2 * var(--sp4));overflow:auto;border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow)}
+@media(max-width:520px){.core-impact{display:none}}
+
 .ending-row:has([data-sign=failed]){height:auto;min-height:var(--ctl-l)}
 
 /* Foundry headings follow Vision's text size in the window and its project panes. */
@@ -876,6 +891,6 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .rail-l{flex-wrap:wrap;align-content:flex-start;max-height:var(--rail-h);line-height:var(--rail-h);column-gap:var(--sp4);row-gap:var(--sp4)}
 .rail-l>*{flex:none}
 .choices .act:focus-visible>span{white-space:normal;overflow-wrap:anywhere}
-.choices .act:focus-visible{height:auto;min-height:32px}
+.choices .act:focus-visible{height:auto;min-height:32px;padding-block:var(--sp1)}
 
 .terms code{overflow-wrap:anywhere}

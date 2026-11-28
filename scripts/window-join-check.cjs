@@ -30,6 +30,7 @@ async function run(browser, url) {
       console.log('passed',name,state);
     } finally {await page.context().close();}
   }
+  await require('./popup-check.cjs').popupChecks(browser,url);
   const records = fixture('many','home').records;
   const ground = async page => assert(await page.evaluate(() => {
     const style = getComputedStyle(document.documentElement);
@@ -47,7 +48,10 @@ async function run(browser, url) {
   };
   let p = await boot({records:{...records,protocolVersion:0,coreStatus:{v:[0,0],build:'earlier build',terminals:2}}});
   try {
-    await p.getByText('Core earlier build, 2 live sessions').waitFor();
+    await p.getByText('Core earlier build',{exact:true}).waitFor();
+    const build = await p.getByText('Core earlier build',{exact:true}).boundingBox();
+    const count = await p.getByText('2 live sessions',{exact:true}).boundingBox();
+    assert(count.y >= build.y+build.height,'The core build and session count occupy separate lines');
     const banner=await p.locator('.core-update').boundingBox();
     assert(banner.y>=0 && banner.y+banner.height<=viewport.height);
     assert.deepEqual(await p.evaluate(()=>__fake.retirements ?? []),[]);
@@ -64,7 +68,7 @@ async function run(browser, url) {
   } finally {await p.context().close();}
   p=await boot({records:{...records,glance:{...records.glance,retiring:true},coreStatus:{v:[1,1],build:'compatible build',terminals:2}}});
   try {
-    await p.getByText('Core compatible build, 2 live sessions').waitFor();
+    await p.getByText('Core compatible build',{exact:true}).waitFor();
     assert((await p.locator('.dashboard').boundingBox()).height>400);
     assert.deepEqual(await p.evaluate(()=>__fake.retirements ?? []),[]);
   } finally {await p.context().close();}
@@ -241,7 +245,8 @@ async function run(browser, url) {
     assert((await option.getAttribute('title')).includes('Codex'));
     assert.equal(await option.locator('.agent-name').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     for (const reading of await p.locator('.agent-options em').all())
-      assert(await reading.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1),'The whole reading is visible without hovering');
+      assert(await reading.evaluate(el=>el.closest('button').offsetHeight===28 && el.closest('button').title.includes(el.textContent)),
+        'An agent reading keeps one row and its full text is available on hover');
     await picture(p,'agents');
     await option.press('Enter');
     await p.locator('.cap>.cap-agent').filter({hasText:'Codex'}).waitFor();

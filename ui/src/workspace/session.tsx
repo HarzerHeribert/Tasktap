@@ -76,6 +76,10 @@ export function SessionSheet({ id }: { id: string }) {
   const home = (path: string) => shownPath(path);
   // The copy it works in is its thoughts': the newest that has one says what became of the changes.
   const copy = turns.find((t) => t.workdir), w = copy?.workdir;
+  const place = project?.name ?? 'the project folder';
+  const folder = w ? `A copy of ${place}` : place;
+  const branch = w ? `${w.branch}${w.destination ? ` → ${w.destination}` : ''}` : home(s.cwd || project?.folder || '');
+  const model = [s.weight && named(s.weight), s.model, s.effort && `${s.effort} effort`].filter(Boolean).join(', ');
   const changes = turns.find((t) => pending(t));
   const live = records.terminals.get(term)?.state === 'running';
   const all = (t: Thought) => [...records.questions.values(), ...past.questions.values()].filter((q, i, a) => q.thought_id === t.id && a.findIndex((x) => x.id === q.id) === i);
@@ -105,13 +109,13 @@ export function SessionSheet({ id }: { id: string }) {
           <div class="line">
             <I n="weight" />
             <span class="t">Model</span>
-            <span class="x">{[s.weight && named(s.weight), s.model, s.effort && `${s.effort} effort`].filter(Boolean).join(', ')}</span>
+            <span class="x" title={model}>{model}</span>
           </div>
         )}
         <div class="line">
           <I n={w ? 'bg' : 'folder'} />
-          <span class="t">{w ? `A copy of ${project?.name ?? 'its folder'}` : (project?.name ?? 'Its folder')}</span>
-          <span class="x mono" title={plain(w ? w.path : project?.folder ?? '')}>{w ? `${w.branch}${w.destination ? ` → ${w.destination}` : ''}` : home(s.cwd || project?.folder || '')}</span>
+          <span class="t" title={folder}>{folder}</span>
+          <span class="x mono" title={w ? branch + " — " + plain(w.path) : plain(s.cwd || project?.folder || '')}>{branch}</span>
           <span class="x sx-d">{copy && w && <Status t={{ ...copy, workdir: w }} />}</span>
         </div>
         </div>

@@ -9,7 +9,8 @@ import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PrefPatch, Shortcut } from '../../../core/proto/protocol.ts';
 import { heldNow, isModifier, keyName, pressed, recorder } from '../keys.ts';
-import { Key } from '../ui.tsx';
+import { usePicker } from '../picker.ts';
+import { I, Key } from '../ui.tsx';
 import './form.css';
 import { call, fail, redraw, sentence, ui } from './model.ts';
 
@@ -159,61 +160,46 @@ export function setPref(p: PrefPatch) {
 
 // “The picture panel”: the same compact choice as the Composer, with the
 // menu in the top layer so a short pane or a scrolling row cannot clip it.
-export function MenuChip({ name, value, options, choose, mark, label, checked, disabled }: {
+type ChipChoices = {
   label?:string; checked?:string[]; disabled?:(value:string)=>boolean;
   name: string; value: string; options: { value: string; label: string }[];
   choose: (value: string) => void; mark?: ComponentChildren;
+};
+
+function ChipMenu({id, anchor, close, name, options, value, checked, disabled, choose}: ChipChoices & {
+  id:string; anchor:HTMLButtonElement; close:(cancel:boolean)=>void;
 }) {
-  const button = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
+  const panel = usePicker(() => anchor,close);
+  useLayoutEffect(() => {
+    const menu = panel.current!;
+    (menu.querySelector<HTMLButtonElement>('[aria-checked=true]:enabled') ?? menu.querySelector<HTMLButtonElement>('button:enabled'))?.focus();
+  },[]);
+  return <div id={id} ref={panel} data-picker popover="manual" class="surface-menu" role="menu" aria-label={name}
+    onKeyDown={e=>{
+      const rows = [...panel.current!.querySelectorAll<HTMLButtonElement>('button:enabled')];
+      const index = rows.indexOf(document.activeElement as HTMLButtonElement);
+      const target = e.key==='ArrowDown' ? (index+1)%rows.length : e.key==='ArrowUp' ? (index+rows.length-1)%rows.length :
+        e.key==='Home' ? 0 : e.key==='End' ? rows.length-1 : -1;
+      if(target>=0){e.preventDefault();e.stopPropagation();rows[target]?.focus();}
+    }}>
+    {options.map(o=><button type="button" role={checked ? "menuitemcheckbox" : "menuitemradio"} disabled={disabled?.(o.value)} key={o.value} aria-checked={checked ? checked.includes(o.value) : o.value===value}
+      title={o.label} onClick={()=>{if (!checked) close(true); choose(o.value);}}>{o.label}</button>)}
+  </div>;
+}
+
+export function MenuChip(props:ChipChoices) {
+  const {name, value, options, mark, label} = props;
+  const button = useRef<HTMLButtonElement>(null);
   const [expanded, expand] = useState(false);
   const [menuId] = useState(() => 'choices-' + crypto.randomUUID());
-  const hide = () => panel.current?.hidePopover();
-  const items = () => Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
-  const position = () => {
-    const menu = panel.current, anchor = button.current?.getBoundingClientRect();
-    if (!menu?.matches(':popover-open') || !anchor) return;
-    if (!anchor.width) return hide();
-    const box = menu.getBoundingClientRect();
-    menu.style.left = Math.max(4, Math.min(anchor.left, innerWidth - box.width - 4)) + 'px';
-    menu.style.top = (anchor.bottom + box.height < innerHeight ? anchor.bottom : Math.max(4, anchor.top - box.height)) + 'px';
-  };
-  useLayoutEffect(() => {
-    if (!expanded || !button.current) return;
-    const observer = new ResizeObserver(position);
-    observer.observe(button.current);
-    window.addEventListener('resize', position);
-    const scroll = (e: Event) => { if (!panel.current?.contains(e.target as Node)) position(); };
-    document.addEventListener('scroll', scroll, true);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', position);
-      document.removeEventListener('scroll', scroll, true);
-    };
-  }, [expanded]);
-  const reveal = () => {
-    const menu = panel.current!;
-    if (menu.matches(':popover-open')) return hide();
-    menu.showPopover();
-    position();
-    (items().find(b => b.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus();
-  };
+  const close = (cancel:boolean) => { expand(false); if (cancel) button.current?.focus(); };
+  const reveal = () => expand(!expanded);
   const current = options.find(o=>o.value===value)?.label ?? label ?? value;
   return <>
     <button type="button" ref={button} disabled={!options.length} title={current} class="surface-chip" aria-label={name} aria-haspopup="menu" aria-expanded={expanded}
       aria-controls={menuId} onClick={reveal} onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();reveal();}}}>
-      {mark}<span class="choice-name">{current}</span><span aria-hidden="true">⌄</span>
+      {mark}<span class="choice-name">{current}</span><I n="chev" />
     </button>
-    <div id={menuId} ref={panel} popover="auto" class="surface-menu" role="menu" aria-label={name}
-      onToggle={e=>expand(e.newState==='open')} onKeyDown={e=>{
-        const rows = items(), index = rows.indexOf(document.activeElement as HTMLButtonElement);
-        const target = e.key==='ArrowDown' ? (index+1)%rows.length : e.key==='ArrowUp' ? (index+rows.length-1)%rows.length :
-          e.key==='Home' ? 0 : e.key==='End' ? rows.length-1 : -1;
-        if(target>=0){e.preventDefault();rows[target]?.focus();}
-        if(e.key==='Escape'){e.preventDefault();e.stopPropagation();hide();button.current?.focus();}
-        if(e.key==='Tab') hide();
-      }}>
-      {options.map(o=><button type="button" role={checked ? "menuitemcheckbox" : "menuitemradio"} disabled={disabled?.(o.value)} key={o.value} aria-checked={checked ? checked.includes(o.value) : o.value===value}
-        title={o.label} onClick={()=>{if (!checked) {hide();button.current?.focus();} choose(o.value);}}>{o.label}</button>)}
-    </div>
+    {expanded && button.current && <ChipMenu {...props} id={menuId} anchor={button.current} close={close} />}
   </>;
 }

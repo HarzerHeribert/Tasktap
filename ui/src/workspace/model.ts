@@ -121,9 +121,10 @@ export const open = (d: Sheet | PaneCommand | { kind:'review'; thought:string; r
 };
 /** “The workspace”: closing a sheet returns the Composer to its visible project. */
 export const dismiss = () => {
-  if (ui.sheet && opener instanceof HTMLElement && opener !== document.body && opener.isConnected) focus(opener);
+  if (ui.sheet && opener instanceof HTMLElement && opener !== document.body && opener.isConnected) page.focus = opener;
   else if (ui.sheet) page.focus = ui.view === 'home' ? '.bar .newt,.empty-home .key' : ui.view === 'earlier' ? '#find-thought' : '.pane.focus .tab[aria-selected=true]';
   opener = null;
+  Object.assign(cap, {agents:false, weights:false, choosing:false, moving:null});
   ui.sheet = null;
   const usual = ui.view === 'home' ? localStorage.getItem('tasktap.lastProject') : ui.view;
   Object.assign(cap, { current: null, usual: usual && records.projects.get(usual)?.kind === 'folder' ? usual : undefined });

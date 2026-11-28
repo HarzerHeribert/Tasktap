@@ -51,12 +51,15 @@ export function CoreUpdate({ waiting = false }: { waiting?: boolean }) {
     } finally { setBusy(false); }
   }
   const newer = !!status && status.v[0] > VERSION;
+  const headline = !status ? 'Core update' : newer ? 'The running core needs a newer version of Tasktap' : accepted === 'now' ? 'Restarting the core…'
+    : accepted === 'idle' ? 'Waiting for sessions to end' : 'Finishes updating when running work ends';
+  const restart = status?.terminals ? `Restart now (ends ${plural(status.terminals, 'session', 'sessions')})` : 'Restart now';
   return <section class="core-update" aria-label="Core update">
-    <strong>{newer ? 'The running core needs a newer version of Tasktap' : 'Finishes updating when running work ends'}</strong>
-    {status && <><span role="status">Core {status.build}, {plural(status.terminals, 'live session', 'live sessions')}</span>
-      {accepted && <span role="status">{accepted === 'idle' ? 'Waiting for sessions to end' : 'Restarting the core…'}</span>}
-      {waiting && !newer && !accepted && <button class="btn" disabled={busy} onClick={() => void retire('idle')}>Wait for sessions to end</button>}
-      {!newer && <button class="btn danger" disabled={busy || accepted === 'now'} onClick={() => void retire('now')}>Restart now (ends {plural(status.terminals, 'session', 'sessions')})</button>}</>}
+    <h2 aria-live="polite">{headline}</h2>
+    {status && <><span>Core {status.build}</span><span>{plural(status.terminals, 'live session', 'live sessions')}</span>
+      {!newer && <div class="core-actions">
+        {waiting && !accepted && <button class="btn" disabled={busy} onClick={() => void retire('idle')}>Wait for sessions to end</button>}
+        <button aria-label={restart} title={restart} class={status.terminals ? 'btn danger' : 'btn'} disabled={busy || accepted === 'now'} onClick={() => void retire('now')}>Restart now{status.terminals > 0 && <span class="core-impact"> (ends {plural(status.terminals, 'session', 'sessions')})</span>}</button></div>}</>}
     {readError && <Failed>Tasktap could not read the running core. {readError} <button class="btn" onClick={() => retry(n => n + 1)}>Read core status again</button></Failed>}
     {actionError && <Failed>Tasktap could not change when the core restarts. {actionError}</Failed>}
   </section>;

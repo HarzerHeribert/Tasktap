@@ -13,6 +13,7 @@ mod transaction;
 mod transfer;
 mod vision;
 pub(crate) mod watch;
+mod writes;
 pub(crate) use agreement::file_digest;
 use files::{Block, DIR, Doc};
 pub(crate) use service::*;
@@ -24,12 +25,6 @@ use tasktap_proto::*;
 fn invalid(s: impl Into<String>) -> Error {
     Error::new(Code::Invalid, s)
 }
-pub(crate) fn not_built(name: Name) -> Error {
-    Error::new(
-        Code::NotBuilt,
-        format!("{} is not built yet.", name.as_str()),
-    )
-}
 fn conflict() -> Error {
     Error::new(
         Code::Conflict,
@@ -37,7 +32,6 @@ fn conflict() -> Error {
     )
 }
 pub(crate) const NO_PROJECT: &str = "This command needs a project folder. Run it from a folder with a Tasktap plan or from its Tasktap terminal.";
-pub(crate) const NO_ANSWER: &str = "The project question ended without an answer.";
 
 pub(crate) fn nonblank<'a>(field: &str, s: &'a str) -> Result<&'a str, Error> {
     let s = s.trim();
@@ -73,6 +67,7 @@ pub(crate) struct Plan {
     challenges: challenge::History,
     pub rev: Rev,
     record_version: Option<String>,
+    latest: BTreeMap<String, Option<String>>,
     observed: std::time::Instant,
 }
 
@@ -146,6 +141,10 @@ fn adopt_drafts(draft: &Path) -> Result<(), Error> {
 use assets::{load_asset, pending_asset};
 
 impl Plan {
+    // The caller already holds the project write lock.
+    pub(crate) fn snapshot_revision(root: &Path) -> Result<Rev, Error> {
+        Ok(Self::load_under_lock(root, None)?.rev)
+    }
     pub fn load(root: &Path) -> Result<Self, Error> {
         Self::load_drafts(root, None)
     }
@@ -155,6 +154,24 @@ impl Plan {
     }
 
     fn load_under_lock(root: &Path, data: Option<&Path>) -> Result<Self, Error> {
+        loop {
+            let plan = Self::snapshot_under_lock(root, data)?;
+            let Some(proposal) = plan.proposals.iter().min_by_key(|p| p.id) else {
+                return Ok(plan);
+            };
+            // “The project's folder”. Removing the legacy entry shares the
+            // receipt with the write. Reopening resumes at the first remaining ID.
+            plan.apply_write(&proposal.edit, &proposal.author, Some(proposal))?;
+            let dir = plan
+                .proposal_path(proposal.id)?
+                .parent()
+                .unwrap()
+                .to_owned();
+            let _ = fs::remove_dir(dir);
+        }
+    }
+
+    fn snapshot_under_lock(root: &Path, data: Option<&Path>) -> Result<Self, Error> {
         let observed = std::time::Instant::now();
         let draft_root = data.map(|data| first_drafts(root, data)).transpose()?;
         if let Some(dir) = &draft_root {
@@ -264,6 +281,7 @@ impl Plan {
         let rev = Rev::new(u64::from_str_radix(&hash[..13], 16).unwrap()).unwrap();
         let record_version = record::version(root, draft_root.as_deref())?;
         Ok(Self {
+            latest: record::latest(root)?,
             record_version,
             root: root.into(),
             draft_root,
@@ -321,18 +339,11 @@ impl Plan {
         Ok(path.to_string_lossy().into_owned())
     }
     pub fn markdown(&self) -> String {
-        let mut sections: Vec<_> = self
+        let sections: Vec<_> = self
             .docs
             .iter()
             .map(|d| d.raw().trim_end_matches(['\r', '\n']).to_owned())
             .collect();
-        for p in &self.proposals {
-            sections.push(format!(
-                "## Proposal {}\n\n{}",
-                p.id.uuid(),
-                serde_json::to_string(p).unwrap()
-            ));
-        }
         format!("{}\n", sections.join("\n\n"))
     }
     pub(crate) fn check(&self, expected: Option<Rev>) -> Result<(), Error> {
@@ -1124,43 +1135,28 @@ fn with_lock<T>(root: &Path, f: impl FnOnce(&Path) -> Result<T, Error>) -> Resul
     f(&root)
 }
 
-pub(crate) fn pin(
-    plan: &Plan,
-    at: String,
-    prompt: String,
-    answers: Vec<String>,
-    who: &str,
-) -> Result<String, Error> {
-    nonblank("question", &prompt)?;
-    for answer in &answers {
-        nonblank("answer", answer)?;
-    }
-    let key = format!("open/{}", ProposalId::mint().uuid());
-    question_row(&key, &prompt, &at, &answers, None)?;
-    plan.apply_by(
-        &PlanEdit::Write {
-            element: PlanElement {
-                author: None,
-                key: key.clone(),
-                name: prompt,
-                text: String::new(),
-                body: ElementBody::Question { at, answers },
-                pictures: vec![],
-            },
-            after: None,
-        },
-        who,
-        false,
-    )?;
-    Ok(key)
-}
-
+#[cfg(test)]
 pub(crate) fn place(
     plan: &Plan,
     source: &Path,
     args: &PlacePicture,
     author: Option<ProposalAuthor>,
 ) -> Result<PlacedPicture, Error> {
+    let written = write_picture(plan, source, args, &author.unwrap_or(PlanAuthor::Person))?;
+    Ok(PlacedPicture {
+        at: written.write.at,
+        picture: written.picture,
+        terminal: written.terminal,
+        proposal: None,
+    })
+}
+
+pub(crate) fn write_picture(
+    plan: &Plan,
+    source: &Path,
+    args: &PlacePicture,
+    author: &PlanAuthor,
+) -> Result<WrittenPicture, Error> {
     picture_fields(&args.at, &args.sentence)?;
     let e = plan.element(&args.at)?;
     let failed = |e: io::Error| {
@@ -1208,29 +1204,42 @@ pub(crate) fn place(
     if !dest.exists() {
         staged.keep(&dest)?;
     }
+    if name.to_ascii_lowercase().ends_with(".svg") {
+        use std::io::Read;
+        let mut header = Vec::new();
+        fs::File::open(&dest)
+            .map_err(failed)?
+            .take(16384)
+            .read_to_end(&mut header)
+            .map_err(failed)?;
+        let header = String::from_utf8_lossy(&header).to_ascii_lowercase();
+        if let Some(tag) = header
+            .split_once("<svg")
+            .and_then(|(_, rest)| rest.split_once('>'))
+            .map(|(tag, _)| tag)
+            && let Some(value) = tag
+                .split_once("data-view")
+                .and_then(|(_, r)| r.trim_start().strip_prefix('='))
+                .map(str::trim_start)
+            && let Some(q) = value.chars().next().filter(|c| matches!(c, '\'' | '"'))
+        {
+            picture.view = match value[1..].split(q).next() {
+                Some("flow") => Some(DrawingView::Flow),
+                Some("looks") => Some(DrawingView::Looks),
+                Some("states") => Some(DrawingView::States),
+                _ => None,
+            };
+        }
+    }
     let edit = PlanEdit::Picture {
         at: args.at.clone(),
         picture: picture.clone(),
     };
-    let proposal = match author {
-        Some(author) => match plan
-            .proposals
-            .iter()
-            .find(|p| p.author == author && p.edit == edit)
-        {
-            Some(p) => Some(p.id),
-            None => Some(plan.propose(edit, author)?),
-        },
-        None => {
-            plan.apply(&edit)?;
-            None
-        }
-    };
-    Ok(PlacedPicture {
-        at: args.at.clone(),
+    let write = plan.authored(&edit, author)?;
+    Ok(WrittenPicture {
+        write,
         picture,
         terminal: args.terminal,
-        proposal,
     })
 }
 
@@ -1240,54 +1249,6 @@ pub(crate) fn read_error(e: io::Error) -> Error {
 
 // A question without a live session remains a portable pin. Its body takes
 // the person's answer and removing the pin withdraws it.
-pub(crate) fn wait_for_pin(root: &Path, key: &str) -> Result<String, Error> {
-    wait_for_plan(root, |plan| {
-        let e = plan
-            .element(key)
-            .map_err(|_| Error::new(Code::Gone, NO_ANSWER))?;
-        Ok((!e.text.is_empty()).then(|| e.text.clone()))
-    })
-}
-
-/// A separate wait lets a credential-free shell's completion hook publish the
-/// picture before the agent sleeps. No idle model turn is needed for agreement.
-pub(crate) fn wait_for_picture(root: &Path, key: &str, file: &str) -> Result<(), Error> {
-    wait_for_plan(root, |plan| {
-        if plan.proposals.iter().any(
-            |p| matches!(&p.edit, PlanEdit::Picture {at,picture} if at==key && picture.file==file),
-        ) {
-            return Ok(None);
-        }
-        if plan.items().iter().any(|i| {
-            i.element.key == key
-                && i.agreement == Agreement::Agreed
-                && i.element.pictures.iter().any(|p| p.file == file)
-        }) {
-            return Ok(Some(()));
-        }
-        Err(Error::new(
-            Code::Gone,
-            "That picture has no pending proposal or agreement.",
-        ))
-    })
-}
-fn wait_for_plan<T>(
-    root: &Path,
-    check: impl Fn(&Plan) -> Result<Option<T>, Error>,
-) -> Result<T, Error> {
-    // A standalone shell waits for one answer. Recheck the actual condition
-    // without mounting the project tree or reserving a watcher per CLI.
-    loop {
-        if let Some(answer) = locked(root, |plan| check(&plan))? {
-            return Ok(answer);
-        }
-        std::thread::sleep(std::time::Duration::from_millis(500));
-    }
-}
-
-/// “Packages, send-off and results”: record the plan edits before advancing
-/// Git. After a restart the destination commit determines whether to finish
-/// them. Checking each original file protects later edits by an outside editor.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct PendingKeep {
     destination: String,

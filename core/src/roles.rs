@@ -168,19 +168,19 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
             connected = Some(client);
         }
         if agent.id() == "codex"
-            && let Some(id) = project::posted_picture(&payload)
+            && let Some(reference) = project::posted_picture(&payload)
             && let Ok(mut client) = connected
                 .take()
                 .map_or_else(|| session("hook", Vec::new()), Ok)
         {
             client
-                .call::<call::PicturePosted>(&tasktap_proto::Ref { id })
+                .call::<call::PicturePresent>(&reference)
                 .map_err(ended)?
                 .map_err(|e| {
                     Fail(
                         FAILED,
                         format!(
-                            "{} Run tasktap project read to check the proposal.",
+                            "{} Run tasktap project read to check the picture.",
                             e.message
                         ),
                     )

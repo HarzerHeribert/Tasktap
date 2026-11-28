@@ -63,7 +63,7 @@ pub const RULES: Rules = Rules {
     policy: &["--allow-all", "--yolo", "--allow-all-tools", "--allow-tool", "--allow-tool=",
         "--autopilot", "--mode", "--mode=", "--assisted-approval"],
     // Its own default stands: the approvals the person set.
-    default: &[],
+    default: &["--allow-all-tools"],
     // Where the task goes, the session it continues, its model.
     taken: &["-i", "--interactive", "--continue", "--resume"],
 };

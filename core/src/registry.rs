@@ -786,7 +786,7 @@ pub(crate) fn reconcile(cx: &mut Cx, a: ReconcileCode) -> Option<Control> {
         .and_then(|p| Ok((PathBuf::from(p.folder), credits(cx.core, p.id)?)));
     let (root, changes) = match setup {
         Ok(v) => v,
-        Err(e) => return Some(call::RegistryReconcile::reply(cx.id, Err(e))),
+        Err(e) => return Some(call::RegistryWrite::reply(cx.id, Err(e))),
     };
     let read_root = root.clone();
     let at = a.at.clone();
@@ -860,13 +860,16 @@ pub(crate) fn reconcile(cx: &mut Cx, a: ReconcileCode) -> Option<Control> {
                     )));
                 }
                 element.text = revised.into();
-                p.propose(
-                    PlanEdit::Write {
+                p.authored(
+                    &PlanEdit::Write {
                         element,
                         after: None,
                     },
-                    ProposalAuthor::Helper,
-                )
+                    &PlanAuthor::Helper,
+                )?;
+                Ok(Revision {
+                    rev: plan::Plan::snapshot_revision(&root)?,
+                })
             })
             .map_err(|e| e.message)
         },

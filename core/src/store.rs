@@ -82,6 +82,9 @@ pub const MIGRATIONS: &[&str] = &[
      END;",
     // Rebuild plan, “Routing”: these settings belonged to the retired placer.
     "DELETE FROM prefs WHERE id IN ('route_by', 'show_target');",
+    "CREATE TABLE plan_seen (device TEXT NOT NULL, project TEXT NOT NULL, place TEXT NOT NULL, receipt TEXT NOT NULL, PRIMARY KEY(device,project,place)) STRICT;
+     DELETE FROM questions WHERE request_key LIKE 'plan %';
+     DELETE FROM prefs WHERE id='before_ending';",
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
@@ -945,6 +948,35 @@ impl<'s> Tx<'s> {
             "INSERT OR REPLACE INTO part_changes VALUES (?1, ?2, ?3)",
             params![key(&project)?, part, now.get() as i64],
         )?;
+        Ok(())
+    }
+
+    pub fn seen_writes(
+        &self,
+        device: DeviceId,
+        project: ProjectId,
+    ) -> Result<BTreeMap<String, String>> {
+        let mut stmt = self
+            .db
+            .prepare("SELECT place,receipt FROM plan_seen WHERE device=?1 AND project=?2")?;
+        Ok(stmt
+            .query_map(params![key(&device)?, key(&project)?], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+    pub fn see_writes(
+        &self,
+        device: DeviceId,
+        project: ProjectId,
+        writes: &[tasktap_proto::SeenWrite],
+    ) -> Result<()> {
+        for w in writes {
+            self.db.execute(
+                "INSERT OR REPLACE INTO plan_seen VALUES (?1,?2,?3,?4)",
+                params![key(&device)?, key(&project)?, w.at, w.record],
+            )?;
+        }
         Ok(())
     }
 

@@ -387,7 +387,7 @@ impl Plan {
     }
 
     pub(crate) fn stage_facts(&self, runs: &[PackageRun]) -> StageFacts {
-        self.read_stage_facts(runs, stages::StageReading::Legacy)
+        self.read_stage_facts(runs, stages::StageReading::Written)
     }
 
     pub(super) fn read_stage_facts(
@@ -473,7 +473,7 @@ impl Plan {
                         ),
                     };
                     lines.push(format!(
-                        "{part} — {} raised {} at {}: {} — {outcome}",
+                        "{part} — {} raised {} at {}: {} — {outcome} ({})",
                         point.agent,
                         match point.kind {
                             ChallengeKind::Gap => "gap",
@@ -482,7 +482,8 @@ impl Plan {
                             ChallengeKind::Unclear => "unclear",
                         },
                         point.at,
-                        point.words
+                        point.words,
+                        point.id.uuid()
                     ));
                 }
             }
@@ -499,6 +500,17 @@ impl Plan {
         let reading = next.parts.entry(part.into()).or_default();
         change(reading)?;
         let before = self.challenges.parts.get(part);
+        for point in &mut reading.points {
+            let old = before.and_then(|r| r.points.iter().find(|p| p.id == point.id));
+            if old.is_none_or(|p| p.resolution != point.resolution) {
+                point.resolved_by = (point.resolution != ChallengeState::Open).then(|| match who {
+                    "you" => PlanAuthor::Person,
+                    agent => PlanAuthor::Agent {
+                        agent: agent.into(),
+                    },
+                });
+            }
+        }
         let mut rows = Vec::new();
         for point in &reading.points {
             let old = before.and_then(|r| r.points.iter().find(|p| p.id == point.id));
@@ -623,6 +635,111 @@ fn words(field: &str, s: &str) -> Result<String, Error> {
     Ok(s.into())
 }
 
+impl Plan {
+    fn action_part(&self, action: &PointAction, who: &PlanAuthor) -> Result<String, Error> {
+        let point = match action {
+            PointAction::Start { part } => {
+                self.element(part)?;
+                return Ok(part.clone());
+            }
+            PointAction::Answer { point, .. }
+            | PointAction::Aside { point, .. }
+            | PointAction::Try { point }
+            | PointAction::Revise { point, .. } => point,
+        };
+        let part = &self
+            .challenges
+            .points()
+            .find(|p| p.id == *point)
+            .ok_or_else(|| invalid("The challenge point is missing."))?
+            .part;
+        if let PlanAuthor::Agent { agent } = who
+            && self.challenges.drawers.get(part) != Some(agent)
+        {
+            return Err(Error::new(
+                Code::Denied,
+                "Only the agent that drew this part can change its point.",
+            ));
+        }
+        Ok(part.clone())
+    }
+    pub(crate) fn change_point(&self, action: PointAction, who: &PlanAuthor) -> Result<(), Error> {
+        let part = self.action_part(&action, who)?;
+        self.update_review(&part, record::actor(who), |r| match action {
+            PointAction::Answer {
+                point,
+                words: answer,
+            } => resolve_point(
+                r,
+                point,
+                ChallengeState::Answered {
+                    words: words("answer", &answer)?,
+                },
+            ),
+            PointAction::Aside { point, reason } => resolve_point(
+                r,
+                point,
+                ChallengeState::Aside {
+                    reason: words("reason", &reason)?,
+                },
+            ),
+            PointAction::Revise {
+                point,
+                expected,
+                resolution,
+            } => correct_point(r, point, expected, resolution),
+            _ => Err(invalid("Start the worker in a Tasktap project terminal.")),
+        })
+    }
+}
+
+pub(crate) fn change(cx: &mut Cx, args: ChangeChallenge) -> Option<Control> {
+    let setup = (|| {
+        Ok((
+            project(cx, args.project_id)?,
+            author(cx)?,
+            effects::read(cx.core, roles)?,
+        ))
+    })();
+    let (project, who, roles) = match setup {
+        Ok(v) => v,
+        Err(e) => return Some(call::ChallengeChange::reply(cx.id, Err(e))),
+    };
+    let root = PathBuf::from(project.folder);
+    let data = cx.core.terminals.data().to_owned();
+    let role = roles.challenge.clone();
+    calls::off_thread::<call::ChallengeChange, _>(
+        cx,
+        move || {
+            let part = locked(&root, |p| {
+                let part = p.action_part(&args.action, &who)?;
+                let trial = match args.action {
+                    PointAction::Start { .. } => None,
+                    PointAction::Try { point } => Some(point),
+                    action => {
+                        p.change_point(action, &who)?;
+                        return Ok(None);
+                    }
+                };
+                Ok(Some((part, trial)))
+            })?;
+            match part {
+                Some((part, trial)) => prepare(&root, &data, project.id, part, trial, &roles),
+                None => Ok(None),
+            }
+        },
+        move |core, result| {
+            if let Some((job, prompt)) = result?
+                && let Err(e) = start(core, &job, prompt, &role)
+            {
+                dispose(core.terminals.data(), &job);
+                return Err(e);
+            }
+            core.plans.signal(project.id);
+            Ok(Empty {})
+        },
+    )
+}
 pub(crate) fn act(cx: &mut Cx, args: ActOnChallenge) -> Option<Control> {
     let p = match project(cx, Some(args.project_id)) {
         Ok(p) => p,
@@ -903,7 +1020,7 @@ pub(crate) fn report(cx: &mut Cx, report: ChallengeReport) -> Result<Empty, Erro
         tx.challenge_job(id)
     })?
     .filter(|j| j.agent == session.agent && j.project == session.project_id)
-    .ok_or_else(|| invalid("Start a challenge with the Challenge tool."))?;
+    .ok_or_else(|| invalid("Raise points from the assigned challenge terminal."))?;
     let p = project(cx, None)?;
     locked(Path::new(&p.folder), |plan| {
         plan.element(&job.part)?;

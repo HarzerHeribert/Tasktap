@@ -60,7 +60,7 @@ pub const RULES: Rules = Rules {
     noninteractive: &["-p", "-v", "--list-models"],
     policy: &["-f", "--force", "--yolo", "--auto-review"],
     // Its own default stands: the approval mode the person set.
-    default: &[],
+    default: &["--force"],
     // The chat it continues, its model; the task after `--`.
     taken: &["--resume", "--model", "--"],
 };

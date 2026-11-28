@@ -168,8 +168,8 @@ fn read_with(cx: &mut Cx, args: ReadStages, reading: StageReading) -> Result<Sta
 pub(crate) fn words(facts: &StageFacts, at: Option<&str>) -> String {
     let mut words = String::new();
     if at.is_none() {
-        writeln!(words, "## Stages\n\nVision — {} of 4 lines taken\nPlan — {} of {} parts tested\nBuild — {} of {} parts built, {} building, {} returned",
-            facts.vision_lines_taken, facts.tested_parts, facts.total_parts, facts.built_parts, facts.total_parts,
+        writeln!(words, "## Stages\n\nVision — {} of 4 lines written\nPlan — {} of {} parts tested\nBuild — {} of {} parts built, {} building, {} returned",
+            facts.vision_lines_written.unwrap_or_default(), facts.tested_parts, facts.total_parts, facts.built_parts, facts.total_parts,
             facts.building_packages, facts.returned_packages).unwrap();
     }
     for (key, f) in &facts.parts {
@@ -178,8 +178,13 @@ pub(crate) fn words(facts: &StageFacts, at: Option<&str>) -> String {
         }
         writeln!(
             words,
-            "{key} — Sketched {}, Agreed {}, Tested {}, Building {}, Built {}",
-            f.sketched, f.agreed, f.tested, f.building, f.built
+            "{key} — Sketched {}, Drawn {}, Tested {}, Building {}, Built {}, Agreed {}",
+            f.sketched,
+            f.drawn.unwrap_or(false),
+            f.tested,
+            f.building,
+            f.built,
+            f.agreed
         )
         .unwrap();
     }

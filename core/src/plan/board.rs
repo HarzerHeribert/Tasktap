@@ -782,8 +782,49 @@ impl Plan {
         edits: Vec<PlanEdit>,
         order: &[String],
     ) -> Result<Option<ProposalId>, Error> {
+        self.board_action(action, put, remove, edits, order, &PlanAuthor::Person)
+            .map(|pair| pair.0)
+    }
+
+    pub(crate) fn write_board(
+        &self,
+        a: EditBoard,
+        author: &PlanAuthor,
+    ) -> Result<WriteReceipt, Error> {
+        self.check(Some(a.if_rev))?;
+        self.board_action(
+            a.action,
+            a.put,
+            a.remove,
+            a.plan.unwrap_or_default(),
+            a.restore_order.as_deref().unwrap_or_default(),
+            author,
+        )
+        .map(|pair| pair.1)
+    }
+
+    fn board_action(
+        &self,
+        action: Option<BoardAction>,
+        mut put: Vec<BoardItem>,
+        remove: Vec<String>,
+        mut edits: Vec<PlanEdit>,
+        order: &[String],
+        author: &PlanAuthor,
+    ) -> Result<(Option<ProposalId>, WriteReceipt), Error> {
+        for item in &mut put {
+            if let Some(pin) = &mut item.pin {
+                pin.author = Some(author.clone());
+            }
+        }
+        for edit in &mut edits {
+            if let PlanEdit::Write { element, .. } = edit {
+                element.author = Some(author.clone());
+            }
+        }
+        let who = record::actor(author);
         if edits.is_empty() {
-            return self.edit_board_by(put, remove, "you", action);
+            return self.edit_board_by(put, remove, who, action);
         }
         // Prepare every plan file and board position against the same revision.
         // A refusal on the last pin must leave the first part in place.
@@ -860,7 +901,10 @@ impl Plan {
             writes.extend(crate::registry::forget(&self.root, &removed)?);
         }
         plan.board.sync_cards(&plan.docs)?;
-        let (next, mut rows) = plan.board_with(put, remove, "you")?;
+        let (next, mut rows) = plan.board_with(put, remove, who)?;
+        for row in &mut plan_rows {
+            row.who = who.into();
+        }
         rows.extend(plan_rows);
         self.board.replacements(&self.root, &next, &mut writes)?;
         self.promote_drafts(&mut writes, &[], false)?;
@@ -873,7 +917,7 @@ impl Plan {
         remove: Vec<String>,
         who: &str,
         action: Option<BoardAction>,
-    ) -> Result<Option<ProposalId>, Error> {
+    ) -> Result<(Option<ProposalId>, WriteReceipt), Error> {
         let (next, rows) = self.board_with(put, remove, who)?;
         let mut writes = Vec::new();
         self.board.replacements(&self.root, &next, &mut writes)?;
@@ -888,7 +932,7 @@ impl Plan {
         mut writes: Vec<files::Replacement>,
         mut rows: Vec<ProjectRecord>,
         action: Option<BoardAction>,
-    ) -> Result<Option<ProposalId>, Error> {
+    ) -> Result<(Option<ProposalId>, WriteReceipt), Error> {
         if let Some(action) = action {
             let count = rows.iter().map(|r| &r.place).collect::<BTreeSet<_>>().len();
             if let Some(first) = rows.first_mut() {
@@ -911,8 +955,12 @@ impl Plan {
         } else {
             None
         };
-        self.record_changes(writes, rows)?;
-        Ok(id)
+        let row = rows
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| record::line("you", "Select", "wrote", "Board", "board"));
+        let receipt = self.commit_written(writes, row)?;
+        Ok((id, receipt))
     }
 
     fn board_with(

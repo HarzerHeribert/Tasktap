@@ -50,7 +50,7 @@ pub const RULES: Rules = Rules {
     noninteractive: &["-p", "--prompt"],
     policy: &["--mode", "--dangerously-skip-permissions"],
     // Its own default stands: the mode the person set, `auto` where it has one.
-    default: &[],
+    default: &["--mode", "auto"],
     // Where the task goes, the settings its hooks are in, the conversation it
     // continues, its model.
     taken: &["-i", "--prompt-interactive", "--settings", "--conversation"],

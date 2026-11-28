@@ -1,7 +1,7 @@
 //! “The project's folder”: CLI arguments, project selection and the words
 //! returned to an agent. A session token always wins over the current folder.
 
-use super::{Bound, FAILED, Fail, Flags, OUTSIDE, USAGE, WITHDRAWN, exit};
+use super::{Bound, FAILED, Fail, Flags, OUTSIDE, USAGE, exit};
 use crate::{
     client::Client,
     plan::{self},
@@ -46,28 +46,21 @@ pub const HELP: &str = "Usage:
   tasktap project pin --file <path> --at <part or pin> --says <sentence>
   tasktap project pin --text <words> --at <part or pin> --says <sentence>
   tasktap project pin <file or words> --at <part or pin> --says <sentence>
-  tasktap project propose purpose --says <sentence>
-  tasktap project propose vision <for-whom|done-when|left-out> --says <sentence>
-  tasktap project propose part <name> [--says <sentence>]
-  tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
   tasktap project note --at <element> <sentence>
   tasktap project ask --at <element> <question> [--answer <choice>]...
   tasktap project show <file> --at <element> --says <sentence>
-  tasktap project wait <placed-file> --at <element>
   tasktap project point <place> --says <sentence>
     Places: an element key or heading, package key, picture file, result, pad, look, registry,
     settings/tasks, settings/agents, settings/behaviour, settings/models, settings/projects,
     settings/voice, settings/appearance, settings/terminal, settings/about
   tasktap project unmapped
   tasktap project map <path> [--symbol <name>] --at <element>
-  tasktap project propose change <element> --says <sentence>
 
-Create the picture in your project or worker folder. The show command copies the picture into the plan. Pass the printed picture path to wait. Keep the placed picture after agreement.
+Create the picture in your project or worker folder. The show command copies the picture into the plan.
 A step needs a part or a preceding step. An element can be named by its heading or its key.";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
-    Write(Box<Command>),
     Scope {
         name: String,
         at: String,
@@ -99,11 +92,6 @@ pub enum Command {
         at: String,
         says: String,
     },
-    /// Deprecated. Package A removes the blocking picture wait.
-    Wait {
-        file: String,
-        at: String,
-    },
     Point(proto::ProjectPointer),
     Challenge(proto::ChallengeReport),
     Unmapped,
@@ -112,8 +100,7 @@ pub enum Command {
         symbol: Option<String>,
         at: String,
     },
-    /// Deprecated as a blocking or proposed write. Package A keeps the direct verb.
-    ProposeChange {
+    Change {
         at: String,
         says: String,
     },
@@ -121,27 +108,22 @@ pub enum Command {
         at: String,
         text: String,
     },
-    /// Deprecated as a blocking or proposed write. Package A keeps the direct verb.
-    ProposePurpose(String),
-    /// Deprecated as a blocking or proposed write. Package A keeps the direct verb.
-    ProposeVision {
+    Purpose(String),
+    Vision {
         slug: String,
         name: String,
         says: String,
     },
-    /// Deprecated as a blocking or proposed write. Package A keeps the direct verb.
-    ProposePart {
+    Part {
         name: String,
         says: Option<String>,
     },
-    /// Deprecated as a blocking or proposed write. Package A keeps the direct verb.
-    ProposeStep {
+    Step {
         name: String,
         at: Option<String>,
         after: Option<String>,
         says: Option<String>,
     },
-    /// Deprecated as a blocking or proposed write. Package A keeps the direct verb.
     Ask {
         at: String,
         question: String,
@@ -172,30 +154,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
     let mut flags = Flags::parse(args, &["--clear"])?;
     let words = std::mem::take(&mut flags.words);
     let words: Vec<_> = words.iter().map(String::as_str).collect();
-    // “The contract”. Direct writes and legacy proposals share their spelling of
-    // names, anchors and sentences. Only the direct verbs use plan.write.
-    let direct = matches!(
-        words.first(),
-        Some(
-            &("purpose"
-                | "vision"
-                | "part"
-                | "step"
-                | "change"
-                | "state"
-                | "look"
-                | "package"
-                | "question"
-                | "decide")
-        )
-    );
-    let mut syntax = words.clone();
-    if matches!(
-        words.first(),
-        Some(&("purpose" | "vision" | "part" | "step" | "change"))
-    ) {
-        syntax.insert(0, "propose");
-    }
+    let syntax = words;
     let command = match syntax.as_slice() {
         ["board", file] => Command::BoardFile((*file).into()),
         ["take-back", record] => Command::TakeBack((*record).into()),
@@ -280,12 +239,6 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 .take("--says")
                 .ok_or_else(|| Fail(USAGE, "A challenge needs --says <sentence>.".into()))?,
         }),
-        ["wait", file] => Command::Wait {
-            file: (*file).into(),
-            at: flags
-                .take("--at")
-                .ok_or_else(|| Fail(USAGE, "Waiting for a picture needs --at <element>.".into()))?,
-        },
         ["point", place] => Command::Point(proto::ProjectPointer {
             place: (*place).into(),
             says: flags
@@ -300,7 +253,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 .take("--at")
                 .ok_or_else(|| Fail(USAGE, "Code needs --at <element>.".into()))?,
         },
-        ["propose", "change", at] => Command::ProposeChange {
+        ["change", at] => Command::Change {
             at: (*at).into(),
             says: flags
                 .take("--says")
@@ -366,19 +319,19 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                     .ok_or_else(|| Fail(USAGE, "Pin needs --says <sentence>.".into()))?,
             }
         }
-        ["propose", "purpose"] => Command::ProposePurpose(
+        ["purpose"] => Command::Purpose(
             flags
                 .take("--says")
                 .ok_or_else(|| Fail(USAGE, "A purpose needs --says <sentence>.".into()))?,
         ),
-        ["propose", "vision", slug] => {
+        ["vision", slug] => {
             let name = match *slug {
                 "for-whom" => "For whom",
                 "done-when" => "Done when",
                 "left-out" => "Left out",
                 _ => return Err(Fail(USAGE, "Use for-whom, done-when or left-out.".into())),
             };
-            Command::ProposeVision {
+            Command::Vision {
                 slug: (*slug).into(),
                 name: name.into(),
                 says: flags
@@ -386,25 +339,20 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                     .ok_or_else(|| Fail(USAGE, "A vision line needs --says <sentence>.".into()))?,
             }
         }
-        ["propose", "part", name] => Command::ProposePart {
+        ["part", name] => Command::Part {
             name: (*name).into(),
             says: flags.take("--says"),
         },
-        ["propose", "step", name] => {
+        ["step", name] => {
             let at = flags.take("--at");
             let after = flags.take("--after");
             if at.is_none() && after.is_none() {
                 return Err(Fail(
                     USAGE,
-                    if direct {
-                        "A step needs --at <part> or --after <step>."
-                    } else {
-                        "A proposed step needs --at <part> or --after <step>."
-                    }
-                    .into(),
+                    "A step needs --at <part> or --after <step>.".into(),
                 ));
             }
-            Command::ProposeStep {
+            Command::Step {
                 name: (*name).into(),
                 at,
                 after,
@@ -438,11 +386,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
         return Err(Fail(USAGE, format!("{flag} is not known here")));
     }
     flags.done()?;
-    Ok(if direct {
-        Command::Write(Box::new(command))
-    } else {
-        command
-    })
+    Ok(command)
 }
 
 /// “The project's folder”. Only markers for an active tool identify the writer.
@@ -491,7 +435,7 @@ pub fn run(mut args: Vec<OsString>) -> ExitCode {
             !s.is_empty()
                 && s.trim() == s
                 && !s.contains(['\r', '\n'])
-                && !matches!(s.as_str(), "person" | "helper" | "external")
+                && !matches!(s.as_str(), "person" | "you" | "helper" | "external")
         }) {
             Some(name) => Some(name),
             None => return exit(Err(Fail(USAGE, "Use an agent name with --as.".into()))),
@@ -558,7 +502,7 @@ fn ran_project_command(input: &serde_json::Value, command: &str) -> bool {
 }
 
 /// A Codex tool can return plain terminal output or a JSON-wrapped text block.
-pub(super) fn posted_picture(payload: &[u8]) -> Option<proto::ProposalId> {
+pub(super) fn posted_picture(payload: &[u8]) -> Option<proto::PictureReference> {
     let event: serde_json::Value = serde_json::from_slice(payload).ok()?;
     if event["hook_event_name"] != "PostToolUse"
         || !event["agent_id"].is_null()
@@ -567,9 +511,13 @@ pub(super) fn posted_picture(payload: &[u8]) -> Option<proto::ProposalId> {
         return None;
     }
     let output = event.get("tool_response")?.to_string();
-    let (_, receipt) = output.split_once("Tasktap picture proposal ")?;
-    let id = receipt.get(..36)?;
-    proto::Uuid::parse_str(id).ok()?.try_into().ok()
+    let (_, placed) = output.split_once("Placed ")?;
+    let (file, rest) = placed.split_once(" on ")?;
+    let at = rest.split_once('.')?.0;
+    Some(proto::PictureReference {
+        at: at.into(),
+        file: file.into(),
+    })
 }
 
 fn failure(e: proto::Error) -> Fail {
@@ -638,7 +586,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
     }
     let in_terminal =
         std::env::var_os(super::SOCKET).is_some() || std::env::var_os(super::TOKEN).is_some();
-    let bound = in_terminal.then(|| Bound::new(super::UNREACHABLE.into()));
+    let _bound = in_terminal.then(|| Bound::new(super::UNREACHABLE.into()));
     let mut client = if in_terminal {
         Some(super::session("project", vec![])?)
     } else {
@@ -670,21 +618,10 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
     .map_err(failure)?;
     let elements = plan.elements();
     let resolve = |name: &str| plan::resolve(&elements, name).map_err(failure);
-    let (command, direct) = match command {
-        Command::Write(c) => (*c, true),
-        other => (other, false),
-    };
-    let attributed = direct
-        || matches!(
-            &command,
-            Command::Remove(_)
-                | Command::Mark { .. }
-                | Command::TakeBack(_)
-                | Command::Ready(_)
-                | Command::BoardFile(_)
-                | Command::Reopen(_)
-                | Command::PointAction(_)
-        );
+    let attributed = !matches!(
+        command,
+        Command::Read | Command::ReadAt(_) | Command::Record(_) | Command::Unmapped
+    );
     let outside_writer = if !in_terminal && attributed {
         outside_agent(outside_name, |key| std::env::var(key).ok())?
     } else {
@@ -699,17 +636,22 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
             PlanEdit::Remove { at } => format!("Removed {at}."),
             PlanEdit::Picture { at, picture } => format!("Placed {} on {at}.", picture.file),
         };
-        let client = client
-            .as_mut()
-            .ok_or_else(|| failure(plan::not_built(proto::Name::PlanWrite)))?;
-        rpc::<call::PlanWrite>(
-            client,
-            &proto::EditPlan {
-                project_id: None,
-                if_rev: Some(plan.rev),
-                edit,
-            },
-        )?;
+        if let Some(c) = client {
+            rpc::<call::PlanWrite>(
+                c,
+                &proto::EditPlan {
+                    project_id: None,
+                    if_rev: Some(plan.rev),
+                    edit,
+                },
+            )?;
+        } else {
+            plan::locked(&root, |p| {
+                p.check(Some(plan.rev))?;
+                p.authored(&edit, &author)
+            })
+            .map_err(failure)?;
+        }
         println!("{words}");
         Ok(())
     };
@@ -719,39 +661,44 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                 .map_err(|e| Fail(FAILED, format!("Cannot read board edit {file}: {e}")))?;
             let args = serde_json::from_slice::<proto::EditBoard>(&raw)
                 .map_err(|e| Fail(USAGE, format!("Invalid board edit: {e}")))?;
-            let client = client
-                .as_mut()
-                .ok_or_else(|| failure(plan::not_built(proto::Name::BoardWrite)))?;
-            let receipt = rpc::<call::BoardWrite>(client, &args)?;
+            let receipt = match &mut client {
+                Some(c) => rpc::<call::BoardWrite>(c, &args)?,
+                None => plan::locked(&root, |p| p.write_board(args, &author)).map_err(failure)?,
+            };
             println!("Wrote the board ({}).", receipt.record);
         }
         Command::TakeBack(record) => {
-            let client = client
-                .as_mut()
-                .ok_or_else(|| failure(plan::not_built(proto::Name::PlanTakeBack)))?;
-            let w = rpc::<call::PlanTakeBack>(
-                client,
-                &proto::TakeBackWrite {
-                    project_id: None,
-                    record: record.clone(),
-                },
-            )?;
+            let w = match &mut client {
+                Some(c) => rpc::<call::PlanTakeBack>(
+                    c,
+                    &proto::TakeBackWrite {
+                        project_id: None,
+                        record: record.clone(),
+                    },
+                )?,
+                None => plan::locked(&root, |p| p.take_back(&record, &author)).map_err(failure)?,
+            };
             println!("Took back {record} ({}).", w.at);
         }
         Command::Mark { at, agreed } => {
             let at = resolve(&at)?.key.clone();
-            let client = client
-                .as_mut()
-                .ok_or_else(|| failure(plan::not_built(proto::Name::PlanMarkAgreement)))?;
-            rpc::<call::PlanMarkAgreement>(
-                client,
-                &proto::MarkAgreement {
-                    project_id: None,
-                    at: at.clone(),
-                    agreed,
-                    if_rev: plan.rev,
-                },
-            )?;
+            if let Some(c) = &mut client {
+                rpc::<call::PlanMarkAgreement>(
+                    c,
+                    &proto::MarkAgreement {
+                        project_id: None,
+                        at: at.clone(),
+                        agreed,
+                        if_rev: plan.rev,
+                    },
+                )?;
+            } else {
+                plan::locked(&root, |p| {
+                    p.check(Some(plan.rev))?;
+                    p.mark(&at, agreed, &author)
+                })
+                .map_err(failure)?;
+            }
             println!(
                 "{} {at}.",
                 if agreed {
@@ -801,23 +748,18 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                 }
                 _ => unreachable!(),
             };
-            let client = client
-                .as_mut()
-                .ok_or_else(|| failure(plan::not_built(proto::Name::ChallengeChange)))?;
-            rpc::<call::ChallengeChange>(
-                client,
-                &proto::ChangeChallenge {
-                    project_id: None,
-                    action,
-                },
-            )?;
+            if let Some(c) = &mut client {
+                rpc::<call::ChallengeChange>(
+                    c,
+                    &proto::ChangeChallenge {
+                        project_id: None,
+                        action,
+                    },
+                )?;
+            } else {
+                plan::locked(&root, |p| p.change_point(action, &author)).map_err(failure)?;
+            }
             println!("Recorded the challenge action.");
-        }
-        Command::Wait { file, at } => {
-            let key = resolve(&at)?.key.clone();
-            drop(bound);
-            plan::wait_for_picture(&root, &key, &file).map_err(failure)?;
-            println!("Agreed.");
         }
         Command::Unmapped => {
             for p in crate::registry::unmapped(&root).map_err(failure)? {
@@ -846,33 +788,14 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
             }
             println!("Mapped code to {at}.");
         }
-        Command::ProposeChange { at, says } => {
+        Command::Change { at, says } => {
             let mut element = resolve(&at)?.clone();
             element.text = plan::nonblank("sentence", &says).map_err(failure)?.into();
             let edit = PlanEdit::Write {
                 element,
                 after: None,
             };
-            if direct {
-                return write(&mut client, edit);
-            }
-            let id = if let Some(c) = &mut client {
-                rpc::<call::PlanPropose>(
-                    c,
-                    &proto::EditPlan {
-                        project_id: None,
-                        if_rev: Some(plan.rev),
-                        edit,
-                    },
-                )?
-            } else {
-                plan::locked(&root, |p| {
-                    p.check(Some(plan.rev))?;
-                    p.propose(edit, author)
-                })
-                .map_err(failure)?
-            };
-            println!("Proposed {at} ({}).", id.uuid());
+            return write(&mut client, edit);
         }
         Command::Record(decisions) => {
             let mut args = proto::ReadRecord {
@@ -901,10 +824,10 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                         project_id: None,
                         after: None,
                     };
-                    let mut facts = rpc::<call::PlanStages>(c, &request)?;
+                    let mut facts = rpc::<call::PlanFacts>(c, &request)?;
                     while let Some(after) = facts.next.take() {
                         request.after = Some(after);
-                        let page = rpc::<call::PlanStages>(c, &request)?;
+                        let page = rpc::<call::PlanFacts>(c, &request)?;
                         facts.parts.extend(page.parts);
                         facts.next = page.next;
                     }
@@ -989,21 +912,24 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                 cwd: Some(cwd.to_string_lossy().into_owned()),
                 sentence: says.unwrap_or_default(),
             };
-            let placed = match &mut client {
-                Some(c) => rpc::<call::PicturePlace>(c, &args)?,
+            let written = match &mut client {
+                Some(c) => rpc::<call::PictureWrite>(c, &args)?,
                 None => plan::locked(&root, |p| {
-                    plan::place(&p, &cwd.join(file), &args, Some(author))
+                    let source = cwd.join(file).canonicalize().map_err(plan::read_error)?;
+                    if !source.starts_with(&root)
+                        && !crate::isolate::Git::worker_project(&cwd)
+                            .is_some_and(|main| main == root && source.starts_with(&cwd))
+                    {
+                        return Err(proto::Error::new(
+                            proto::Code::Denied,
+                            "The picture is outside this project and its worker's copy.",
+                        ));
+                    }
+                    plan::write_picture(&p, &source, &args, &author)
                 })
                 .map_err(failure)?,
             };
-            println!("Placed {} on {}.", placed.picture.file, placed.at);
-            // “The picture panel”: a shell may keep only its core environment.
-            // Its authenticated tool hook can open this existing project proposal.
-            if client.is_none()
-                && let Some(id) = placed.proposal
-            {
-                println!("Tasktap picture proposal {}", id.uuid());
-            }
+            println!("Placed {} on {}.", written.picture.file, written.write.at);
         }
         Command::Ask {
             at,
@@ -1011,7 +937,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
             answers,
         } => {
             let at = resolve(&at)?.key.clone();
-            if direct {
+            {
                 plan::nonblank("question", &question).map_err(failure)?;
                 for choice in &answers {
                     plan::nonblank("answer", choice).map_err(failure)?;
@@ -1032,38 +958,6 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                     },
                 );
             }
-            drop(bound);
-            let answer = match &mut client {
-                Some(c) => {
-                    let args = proto::AskAt {
-                        project_id: None,
-                        at,
-                        prompt: question,
-                        answers: answers.clone(),
-                    };
-                    match c.call::<call::PlanAsk>(&args).map_err(super::ended)? {
-                        Ok(answer) => super::said(&answer, &answers),
-                        Err(e) if e.code == proto::Code::Gone => {
-                            return Err(Fail(WITHDRAWN, plan::NO_ANSWER.into()));
-                        }
-                        Err(e) => return Err(failure(e)),
-                    }
-                }
-                None => {
-                    let key = plan::locked(&root, |p| {
-                        plan::pin(&p, at, question, answers, &outside_writer)
-                    })
-                    .map_err(failure)?;
-                    plan::wait_for_pin(&root, &key).map_err(|e| {
-                        if e.code == proto::Code::Gone {
-                            Fail(WITHDRAWN, e.message)
-                        } else {
-                            failure(e)
-                        }
-                    })?
-                }
-            };
-            println!("{answer}");
         }
         command => {
             let (name, says, body, after, prefix) = match command {
@@ -1109,24 +1003,24 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                         "decided".into(),
                     )
                 }
-                Command::ProposePurpose(says) => (
+                Command::Purpose(says) => (
                     "Purpose".into(),
                     Some(says),
                     ElementBody::Purpose,
                     None,
                     String::new(),
                 ),
-                Command::ProposeVision { slug, name, says } => (
+                Command::Vision { slug, name, says } => (
                     name,
                     Some(says),
                     ElementBody::Vision,
                     None,
                     format!("vision/{slug}"),
                 ),
-                Command::ProposePart { name, says } => {
+                Command::Part { name, says } => {
                     (name, says, ElementBody::Part, None, "part".into())
                 }
-                Command::ProposeStep {
+                Command::Step {
                     name,
                     says,
                     at,
@@ -1192,25 +1086,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                 },
                 after,
             };
-            if direct {
-                return write(&mut client, edit);
-            }
-            let id = match &mut client {
-                Some(c) => rpc::<call::PlanPropose>(
-                    c,
-                    &proto::EditPlan {
-                        project_id: None,
-                        edit,
-                        if_rev: Some(plan.rev),
-                    },
-                )?,
-                None => plan::locked(&root, |p| {
-                    p.check(Some(plan.rev))?;
-                    p.propose(edit, author)
-                })
-                .map_err(failure)?,
-            };
-            println!("Proposed {name} ({}).", id.uuid());
+            return write(&mut client, edit);
         }
     }
     Ok(())
@@ -1247,7 +1123,6 @@ mod tests {
     fn the_step_keeps_its_part_anchor_and_sentence() {
         assert_eq!(
             parsed(&[
-                "propose",
                 "step",
                 "Agree",
                 "--at",
@@ -1257,7 +1132,7 @@ mod tests {
                 "--says",
                 "The person takes the picture."
             ]),
-            Command::ProposeStep {
+            Command::Step {
                 name: "Agree".into(),
                 at: Some("Project surface".into()),
                 after: Some("Point".into()),

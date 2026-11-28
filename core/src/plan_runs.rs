@@ -8,14 +8,15 @@ use crate::calls::{Caller, Cx};
 use crate::plan::{brief_elements, file_digest};
 use crate::{behaviour, effects, questions, serve::Core};
 use tasktap_proto::{
-    Code, Departure, ElementBody, Empty, Error, FOLLOW_PLAN, PlanChanges, PlanHook, PlanHookAnswer,
-    ProjectId, ProjectKind, Rev, Session, SessionId, SessionState,
+    Code, ElementBody, Empty, Error, FOLLOW_PLAN, PlanChanges, PlanHook, PlanHookAnswer, ProjectId,
+    ProjectKind, Rev, Session, SessionId, SessionState,
 };
 
 pub const DIRECT_WRITE: &str =
     "Change the project plan through tasktap project. Run tasktap project --help for its commands.";
-const LEVELS: &str = "Do the task for invisible changes. Do the task and leave a note for small turns (tasktap project note --at <element> <sentence>). Show the plan first for parts, interactions, visible changes, decisions, money, user data, secrets, public interfaces or invented rules.";
-const COMMAND: &str = "Read the part with tasktap project read --at <part>, or read the whole plan with tasktap project read. Change the plan only through tasktap project. Use tasktap project propose with text. Propose a missing purpose or a part for code no existing part covers. For visible changes, show the appropriate picture with tasktap project show <file> --at <element> --says <sentence>, then tasktap project wait <placed-file> --at <element>. Keep the placed copy and build after Agreed. Put a note or file on the board with tasktap project pin <file-or-words> --at <place> --says <sentence>. Point to your result with tasktap project point <place> --says <sentence>, or point to pad when a sketch answers faster than words. Connect parts with tasktap project join <from> <to> --as <kind> --says <verb>. See tasktap project --help for keys and kinds. Send ready work to the worker set in Builds packages with tasktap package build <package-key>.";
+const LEVELS: &str =
+    "Do the task. Leave a note for a small turn. Show a picture of a visible change and continue.";
+const COMMAND: &str = "Read the plan with tasktap project read. Change the plan through tasktap project. Write a missing purpose or part. Show a picture with tasktap project show <file> --at <element> --says <sentence>. Pin a note or file with tasktap project pin. Point to the result with tasktap project point <place> --says <sentence>. Connect parts with tasktap project join. Read and answer points on the part you drew with tasktap project challenge answer <point> --says <sentence>. Build a ready package with tasktap package build <package-key>. See tasktap project --help.";
 
 #[derive(Default)]
 pub struct Runs {
@@ -381,7 +382,11 @@ pub fn answer(cx: &mut Cx, hook: PlanHook) -> Result<PlanHookAnswer, Error> {
         return Ok(reply);
     }
     if hook == PlanHook::Stop {
-        reply.refuse = departure(core, s.id);
+        reply.context = core
+            .plan_runs
+            .shown
+            .get_mut(&s.id)
+            .and_then(|shown| different(shown, true));
         return Ok(reply);
     }
     let mut context = Vec::new();
@@ -429,18 +434,6 @@ fn different(shown: &mut [Shown], hold: bool) -> Option<String> {
         crate::packages::PICTURE_DIFFERENCE,
         different.join(", ")
     ))
-}
-
-fn departure(core: &mut Core, id: SessionId) -> Option<String> {
-    let reason = different(core.plan_runs.shown.get_mut(&id)?, true)?;
-    let settings = behaviour::read(core.terminals.data()).unwrap_or_else(|_| behaviour::defaults());
-    let action = match settings.departure {
-        Departure::FinishAndSaySo => {
-            "Show the changed result or name the departure in your result."
-        }
-        Departure::StopAndWait => "Stop and ask the person about the departure.",
-    };
-    Some(format!("{reason} {action}"))
 }
 
 pub fn result_note(core: &mut Core, id: SessionId) -> Option<String> {

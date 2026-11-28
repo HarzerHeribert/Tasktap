@@ -164,7 +164,7 @@ fn answer_schema(job: Name, input: &Value) -> Value {
         }
         Name::HelperPicture => json!({"anyOf":[mark,{"type":"null"}]}),
         Name::HelperReview => array(mark),
-        Name::HelperResult | Name::RegistryReconcile => string,
+        Name::HelperResult | Name::RegistryWrite | Name::RegistryReconcile => string,
         _ => unreachable!("only the five helper calls generate answers"),
     };
     object(json!({"answer":answer}))
@@ -700,9 +700,9 @@ pub fn result(cx: &mut Cx, a: Ref<ResultId>) -> Option<Control> {
 pub(crate) fn reconcile(
     cx: &mut Cx,
     input: impl FnOnce() -> Result<Value, String> + Send + 'static,
-    finish: impl FnOnce(String) -> Result<ProposalId, String> + Send + 'static,
+    finish: impl FnOnce(String) -> Result<Revision, String> + Send + 'static,
 ) -> Option<Control> {
-    generate::<call::RegistryReconcile, String, ProposalId>(
+    generate::<call::RegistryWrite, String, Revision>(
         cx,
         |jobs| jobs.loose_code,
         "A person is reconciling an existing plan element with code changed outside Tasktap. Use the current source as evidence. Identify the concrete behaviour that changed, including meaningful values and names. Rewrite the old text to describe what the code does now. Keep other facts that still hold. Return the revised plan sentence as the answer string.",

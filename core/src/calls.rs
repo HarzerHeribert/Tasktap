@@ -141,22 +141,44 @@ fn handler(name: Name) -> Option<Handler> {
         Name::ProjectClose => {
             |cx, args| now::<call::ProjectClose>(cx, args, terminal::close_project)
         }
-        Name::PlanWrite => pending::<call::PlanWrite>,
-        Name::PlanSeen => pending::<call::PlanSeen>,
-        Name::PlanTakeBack => pending::<call::PlanTakeBack>,
-        Name::PlanMarkAgreement => pending::<call::PlanMarkAgreement>,
-        Name::PlanWriteDraft => pending::<call::PlanWriteDraft>,
+        Name::PlanWrite => {
+            |cx, args| later::<call::PlanWrite>(cx, args, crate::plan::write_element)
+        }
+        Name::PlanSeen => |cx, args| now::<call::PlanSeen>(cx, args, crate::plan::watch::seen),
+        Name::PlanTakeBack => {
+            |cx, args| later::<call::PlanTakeBack>(cx, args, crate::plan::take_back)
+        }
+        Name::PlanMarkAgreement => {
+            |cx, args| later::<call::PlanMarkAgreement>(cx, args, crate::plan::mark)
+        }
+        Name::PlanWriteDraft => {
+            |cx, args| later::<call::PlanWriteDraft>(cx, args, crate::plan::write_draft)
+        }
         Name::PlanFacts => {
             |cx, args| now::<call::PlanFacts>(cx, args, crate::plan::stages::written)
         }
-        Name::PictureWrite => pending::<call::PictureWrite>,
-        Name::PicturePresent => pending::<call::PicturePresent>,
-        Name::RegistryWrite => pending::<call::RegistryWrite>,
-        Name::ChallengeChange => pending::<call::ChallengeChange>,
-        Name::PackageLaunch => pending::<call::PackageLaunch>,
-        Name::PackageRevertTurn => pending::<call::PackageRevertTurn>,
+        Name::PictureWrite => {
+            |cx, args| later::<call::PictureWrite>(cx, args, crate::plan::write_picture_call)
+        }
+        Name::PicturePresent => {
+            |cx, args| now::<call::PicturePresent>(cx, args, crate::plan::present)
+        }
+        Name::RegistryWrite => {
+            |cx, args| later::<call::RegistryWrite>(cx, args, crate::registry::reconcile)
+        }
+        Name::ChallengeChange => {
+            |cx, args| later::<call::ChallengeChange>(cx, args, crate::plan::challenge::change)
+        }
+        Name::PackageLaunch => {
+            |cx, args| now::<call::PackageLaunch>(cx, args, crate::packages::launch_package)
+        }
+        Name::PackageRevertTurn => {
+            |cx, args| now::<call::PackageRevertTurn>(cx, args, crate::packages::revert_turn)
+        }
         Name::AgentsUsage => |cx, args| now::<call::AgentsUsage>(cx, args, crate::home::usage),
-        Name::BoardWrite => pending::<call::BoardWrite>,
+        Name::BoardWrite => {
+            |cx, args| later::<call::BoardWrite>(cx, args, crate::plan::write_board)
+        }
         Name::PackageReadResult => {
             |cx, args| now::<call::PackageReadResult>(cx, args, crate::packages::read_result)
         }
@@ -270,7 +292,7 @@ fn handler(name: Name) -> Option<Handler> {
             |cx, args| later::<call::RegistrySuggest>(cx, args, crate::registry::suggest)
         }
         Name::RegistryReconcile => {
-            |cx, args| later::<call::RegistryReconcile>(cx, args, crate::registry::reconcile)
+            |cx, args| retired::<call::RegistryReconcile>(cx, args, "Use registry.write_review.")
         }
         Name::HelperDraft => |cx, args| later::<call::HelperDraft>(cx, args, crate::helper::draft),
         Name::HelperPart => |cx, args| later::<call::HelperPart>(cx, args, crate::helper::part),
@@ -398,9 +420,11 @@ fn now<C: Call>(
 }
 
 /// “The contract”. Validate the request before naming the implementation still due in A.
-fn pending<C: Call>(cx: &mut Cx, args: Value) -> Option<Control> {
-    let result = C::args(args).and_then(|_| Err(crate::plan::not_built(C::NAME)));
-    Some(C::reply(cx.id, result))
+fn retired<C: Call>(cx: &mut Cx, args: Value, message: &str) -> Option<Control> {
+    Some(C::reply(
+        cx.id,
+        C::args(args).and_then(|_| Err(Error::new(Code::Invalid, message))),
+    ))
 }
 
 fn startup_project(

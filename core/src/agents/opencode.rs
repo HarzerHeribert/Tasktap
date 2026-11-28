@@ -58,7 +58,7 @@ pub const RULES: Rules = Rules {
     noninteractive: &["-v", "--completions", "--completions=", "--wizard"],
     policy: &["--auto"],
     // Its own default stands: the permissions the person configured.
-    default: &[],
+    default: &["--auto"],
     // The session it continues, where the task goes.
     taken: &["--continue", "--session", "--prompt"],
 };

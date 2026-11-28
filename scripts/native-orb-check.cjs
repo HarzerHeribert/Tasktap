@@ -62,7 +62,14 @@ async function main() {
       await keys.down();
       await keys.up();
     };
-    const inspect = () => JSON.parse(native());
+    const inspect = () => {
+      // A redraw can invalidate a WebKit accessibility element during traversal.
+      // Start a fresh walk. An incomplete tree never counts as an empty result.
+      for (let attempt = 1; ; attempt++) {
+        try { return JSON.parse(native()); }
+        catch (error) { if (error.status !== 8 || attempt === 3) throw error; }
+      }
+    };
     const policy = async label => {
       app.send('writing-tools ' + label);
       for (let i = 0; i < 30 && !app.events.some(e => e.event === 'writing-tools' && e.label === label); i++) await sleep(100);
@@ -73,9 +80,16 @@ async function main() {
     const sample = async (name, selector, empty = false) => {
       const field = 'document.querySelector(' + JSON.stringify(selector) + ')';
       await until('!!' + field);
+      const focus = async () => {
+        // AppKit may still be handing the keyboard back from a system panel.
+        // Raise only our workspace and require the real caret before typing or timing a rest.
+        if (!await ask('document.hasFocus()')) app.send('show');
+        await ask(`${field}.focus()`);
+        await until(`document.hasFocus() && document.activeElement===${field}`);
+      };
+      await focus();
       await app.ask('workspace', sel => {
         const input = document.querySelector(sel);
-        input.focus();
         delete input.dataset.orbTyped;
         input.addEventListener('input', event => {
           if (event.isTrusted) input.dataset.orbTyped = 'yes';
@@ -95,15 +109,21 @@ async function main() {
       }
       await until(name === 'terminal' ? "__ws.text().includes('paper')" : `${field}?.dataset.orbTyped==='yes'`);
       const matches = new Set();
-      const rest = Date.now();
+      let rest = Date.now(), interruptions = 0;
+      let ax;
       do {
         await sleep(450);
-        for (const match of inspect().matches) matches.add(match);
+        ax = inspect();
+        for (const match of ax.matches) matches.add(match);
+        if (!ax.active) {
+          assert.ok(++interruptions <= 2, name + ' could not keep keyboard focus for five seconds');
+          await focus();
+          rest = Date.now();
+        }
       } while (Date.now() - rest < 5000);
-      const ax = inspect();
       ax.matches = [...new Set([...matches, ...ax.matches])];
-      const focus = await ask(`({ page:document.hasFocus(), field:document.activeElement===${field}, target:document.activeElement?.outerHTML.slice(0,180) })`);
-      assert.ok(focus.field && (focus.page || ax.matches.length), name + ' lost the caret ' + JSON.stringify({focus, ax}));
+      const caret = await ask(`({ page:document.hasFocus(), field:document.activeElement===${field}, target:document.activeElement?.outerHTML.slice(0,180) })`);
+      assert.ok(caret.field && (caret.page || ax.matches.length), name + ' lost the caret ' + JSON.stringify({caret, ax}));
       assert.ok(ax.active && ax.elements > 1 && ['AXTextArea', 'AXTextField'].includes(ax.role), name + ' needs the active fixture and an AX tree: ' + JSON.stringify(ax));
       const state = screens(app.pid);
       const win = state.windows[0];
@@ -129,8 +149,8 @@ async function main() {
     await click('.project-composer .cap-agent');
     await click('.agent-list [data-agent=claude]');
     await sleep(1500);
-    await focusByClick('.project-composer textarea');
     if (!before) { await policy('workspace'); await policy('notch'); }
+    await focusByClick('.project-composer textarea');
     await sample('composer', '.project-composer textarea');
     await sample('composer-empty', '.project-composer textarea', true);
     await ask("__ws.command('new-task')");
@@ -138,6 +158,17 @@ async function main() {
     await ask("__ws.command('close-tab')");
     await ask("__ws.open({kind:'settings',at:'behaviour'})");
     await sample('settings', '.settings textarea');
+    // This extra check needs a Mac whose current settings enable spelling.
+    if (process.argv.includes('--spelling')) {
+      await ask("document.querySelector('.settings textarea').select()");
+      const word = 'qzxteazzzypx';
+      await keys.type('The ' + word + ' trial. ');
+      await until(`document.activeElement?.value?.includes('${word}')`);
+      const marked = () => JSON.parse(native('spelling')).includes(word);
+      for (let i = 0; i < 20 && !marked(); i++) await sleep(200);
+      assert.ok(marked(), 'The native spelling service marked the word in Settings');
+      console.log('WebKit marked the misspelling', word);
+    }
     await ask("__ws.command('close-tab')");
     await click('[data-tool=note]');
     await ask(`(()=>{const board=document.querySelector('.project-board'),r=board.getBoundingClientRect();
@@ -175,20 +206,26 @@ async function main() {
       await ask('__ws.show(' + JSON.stringify(project) + ')');
       await click('.tab[data-id=project]');
       await until("!!document.querySelector('.project-composer textarea')");
+      app.send('show');
+      await focusByClick(field);
       await app.ask('workspace', selector => {
         const input = document.querySelector(selector);
-        input.focus();
-        input.select();
+        input.setSelectionRange(input.value.length, input.value.length);
         window.composition = [];
         for (const type of ['compositionstart', 'compositionend']) {
-          input.addEventListener(type, event => { if (event.isTrusted) window.composition.push(event.type); });
+          document.addEventListener(type, event => {
+            if (event.isTrusted && event.target.matches(selector)) window.composition.push([event.type, event.data]);
+          }, { once: true });
         }
       }, field);
+      await until(`document.hasFocus() && document.activeElement.matches('${field}')`);
       const [dead, modifier, letter, expected] = native('accent').trim().split(' ');
       await keys.key(Number(dead), modifier === '8' ? ['alt'] : modifier === '2' ? ['shift'] : []);
       await keys.key(Number(letter));
-      await until(`document.querySelector('${field}').value===${JSON.stringify(expected)}`);
-      assert.deepEqual(await ask('window.composition'), ['compositionstart', 'compositionend']);
+      await until(`document.querySelector('${field}').value.endsWith(${JSON.stringify(expected)})`);
+      const composition = await ask('window.composition');
+      assert.deepEqual(composition.map(([type]) => type), ['compositionstart', 'compositionend']);
+      assert.equal(composition[1][1], expected, 'The input method committed the composed letter');
       console.log('Composed', expected);
       const prior = JSON.parse(native('emoji'));
       await keys.key(49, ['cmd', 'ctrl']);

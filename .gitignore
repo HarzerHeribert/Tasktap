@@ -23,3 +23,5 @@ node_modules/
 !/output/rebuild/look-window-sheet-*.jpg
 !/output/rebuild/y-board-sheet-*.jpg
 !/output/rebuild/y-join-sheet-*.jpg
+!/output/rebuild/y-orb/
+!/output/rebuild/y-orb-sheet-1.jpg

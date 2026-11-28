@@ -58,6 +58,7 @@ func value(_ item: AXUIElement, _ name: String) -> CFTypeRef? {
     switch error {
     case .success: return result
     case .noValue, .attributeUnsupported: return nil
+    case .invalidUIElement: exit(8) // The page redrew during this walk. Read the new tree.
     default: fputs("Cannot read \(name): AX error \(error.rawValue)\n", stderr); exit(3)
     }
 }
@@ -65,6 +66,24 @@ func value(_ item: AXUIElement, _ name: String) -> CFTypeRef? {
 let app = AXUIElementCreateApplication(pid)
 let windows = value(app, "AXWindows") as? [AXUIElement] ?? []
 let focused = value(app, "AXFocusedUIElement")
+
+// A spelling-enabled field exposes WebKit's marked ranges to assistive tools.
+if args.last == "spelling" {
+    guard let focused else { exit(7) }
+    let field = focused as! AXUIElement
+    guard let count = value(field, "AXNumberOfCharacters") as? Int else { exit(7) }
+    var range = CFRange(location: 0, length: count)
+    guard let parameter = AXValueCreate(.cfRange, &range) else { exit(7) }
+    var result: CFTypeRef?
+    guard AXUIElementCopyParameterizedAttributeValue(field, kAXAttributedStringForRangeParameterizedAttribute as CFString,
+              parameter, &result) == .success, let text = result as? NSAttributedString else { exit(7) }
+    var misspelled = [String]()
+    text.enumerateAttribute(NSAttributedString.Key("AXMisspelled"), in: NSRange(location: 0, length: text.length)) { flag, span, _ in
+        if flag as? Bool == true { misspelled.append(text.attributedSubstring(from: span).string) }
+    }
+    FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: misspelled))
+    exit(0)
+}
 
 var found = Set<String>(), dialogs = [String]()
 var visited = Set<AXUIElement>()

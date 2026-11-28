@@ -81,12 +81,13 @@ Paths in this table are relative to `ui/src/`. A directory ending in a slash con
 | Menus, agent readings, context menus | `capture.tsx`, `workspace/menu.ts`, `workspace/sidebar.tsx`, `workspace/deck.tsx` | New task agent menu, project Composer, terminal tab, session row |
 | Popups, modal actions, scrim and focus trap | `workspace/sheets.tsx`, `workspace/settings.tsx`, `workspace/welcome.tsx` | New task, move, reply, send, settle, stop, close, Settings and Welcome |
 | Text, speech, search and inline editing fields | `capture.tsx`, `question.tsx`, `workspace/terminal-find.tsx`, `workspace/vision.tsx`, `workspace/packages.tsx`, `workspace/draw.tsx` | Capture, Composer, Reply, Find, Vision, package edit, drawing pad |
-| Switches, segmented choices, model menus and shortcut editing | `workspace/form.tsx`, `workspace/settings.tsx`, `workspace/behaviour.tsx`, `workspace/agents.tsx`, `workspace/models.tsx` | Settings panes, Behaviour sentence list and agent details |
+| Switches, segmented choices, Hue slider, model menus and shortcut editing | `workspace/form.tsx`, `workspace/settings.tsx`, `workspace/behaviour.tsx`, `workspace/agents.tsx`, `workspace/models.tsx` | Settings panes, Behaviour sentence list and agent details |
 | Window, project, preview and drawing toolbars | `workspace/main.tsx`, `workspace/project.tsx`, `workspace/preview.tsx`, `workspace/draw.tsx` | Workspace, board/list, preview, pad |
 | Eleven board tools, active tool and example | `workspace/tool-tray.tsx`, `drawings/`, `prism/` | Board tool rail and tool example |
 | Board cards, selection, pins, attachments and drop target | `workspace/board.tsx`, `workspace/board-hands.tsx`, `workspace/board-pin.tsx`, `workspace/part-face.tsx` | Board, part, picture |
 | Connections, anchors, label, arrow and stroke | `workspace/connections.tsx`, `workspace/connection-route.ts`, `workspace/connection-edit.ts` | Board with Connection or Pen selected |
 | Countdown row and cancel/retry controls | `workspace/countdown.tsx`, `workspace/deck.tsx`, `workspace/sidebar.tsx` | Running terminal tab or background session after Close or Stop |
+| Terminal question, answer keys and expanded answer labels | `question.tsx`, `ui.tsx`, `workspace/window.css` | `shot terminal longest --width 360`. Open the question, then focus an answer with the arrow keys. |
 | Status marks, readings, model and stage marks | `signs/`, `drawings/`, `workspace/card.tsx`, `workspace/stage-data.ts`, `workspace/tool-arrivals.ts`, `workspace/light.tsx`, `notch/main.tsx` | Home working band, agent picker, notch, Record, Build, stage line and tool arrival |
 | Numbered decisions, challenge actions and package return | `workspace/picture.tsx`, `workspace/challenges.tsx`, `workspace/package-result.tsx` | Picture, Challenge, Build and returned brief |
 | Permission and update actions | `workspace/consent.tsx`, `workspace/update.tsx`, `workspace/core-update.tsx` | Models, About, incompatible-core window |

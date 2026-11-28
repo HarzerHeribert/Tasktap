@@ -298,6 +298,13 @@ async function matrix({ dist, out, selected = screens, variants = states, sizes 
                     'Voice failure must fit its page',
                   );
                 }
+                // A resized Composer fits its draft after the resize observer runs. Photograph its final height.
+                if (['capture','agent-menu'].includes(screen)) {
+                  await page.waitForFunction(()=>{
+                    const field=document.querySelector('#capture-input');
+                    return !field || field.clientHeight+1>=Math.min(field.scrollHeight,parseFloat(getComputedStyle(field).maxHeight));
+                  });
+                }
                 if (screen === 'editor' && state !== 'failing') {
                   const field = page.locator('.vision-edit textarea');
                   assert(await field.evaluate(el => {const r=el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth+1;}),'The open board editor stays in view after resizing');

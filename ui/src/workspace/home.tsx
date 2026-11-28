@@ -42,7 +42,7 @@ const stateOf = (t: Thought): State => (t.status === 'failed' ? 'failed' : !t.re
 function NeedRow({ project, text, action, choose, thought }: {
   project: string; text: string; action: string; choose: () => void; thought?: string;
 }) {
-  return <button type="button" data-nav data-thought={thought} class="home-need" onClick={choose}>
+  return <button type="button" data-nav data-thought={thought} class="home-need" title={project + " — " + text} aria-label={[project, text, action].join(", ")} onClick={choose}>
     <NeedsYou /><b title={project}>{project}</b>
     <span class="need-title" title={text}>{text}</span><span class="btn need-key">{action}</span>
   </button>;
@@ -147,7 +147,7 @@ function Row({ t, kind, bg, card, summary }: { summary?: string; t: Thought; kin
       ) : (
         <>
           <Seat agent={agent} s={k} bg={bg} size={20} label={`${who}: ${said(k, bg)}`} />
-          <span class="hr-t">{title(t)}</span>
+          <span class="hr-t" title={[title(t), projectName(t.project_id)].filter(Boolean).join(" — ")}>{title(t)}</span>
           <span class="hr-p" title={projectName(t.project_id)}>{projectName(t.project_id)}</span>
           <time title={new Date(kind === 'run' ? t.created : t.updated).toLocaleString()}>{kind === 'run' ? elapsed(t.created) : when(t.updated)}</time>
           {fact && (failed ? <Failed as="span" class="hr-x fail" hasMark>{fact}</Failed> : <span class="hr-x">{fact}</span>)}
@@ -180,9 +180,10 @@ export function ChangeActs({ t }: { t: Changed }) {
 function LaterRow({ t }: { t: Thought }) {
   const [expanded, expand] = useState(false);
   return <div data-thought={t.id} class={`hr later${t.id === cap.sent?.id ? ' new' : ''}`}>
-    <Mark s="later" />
-    <button class="hr-t later-title" type="button" data-nav aria-expanded={expanded} onClick={() => expand(!expanded)}>{title(t)}</button>
-    <time title={new Date(t.created).toLocaleString()}>{when(t.created)}</time>
+    <button class="later-title" type="button" data-nav aria-expanded={expanded} onClick={() => expand(!expanded)}>
+      <Mark s="later" /><span class="hr-t" title={title(t)}>{title(t)}</span>
+      <time title={new Date(t.created).toLocaleString()}>{when(t.created)}</time>
+    </button>
     {expanded && <div class="hr-a">
       <button type="button" class="btn" onClick={() => open({ kind: 'send', thought: t.id })}>Send to project…</button>
       <button type="button" class="btn" onClick={() => void call('delete', { c: 'thoughts', id: t.id }).catch(fail)}>Drop</button>
@@ -242,7 +243,7 @@ function ProjectRow({ project, attention, workers }: { project: Project; attenti
   const summary = !project.available ? 'Folder unavailable' : stage.error ? 'Stage unavailable' : stage.facts ? projectStage(stage.facts) : '';
   const needs = attention ? attention + (attention === 1 ? ' needs you' : ' need you') : '';
   const active = workers.length ? workers.length + ' working' : '';
-  if (!project.available) return <div class="home-project missing-folder">
+  if (!project.available) return <div class="home-project missing-folder" title={project.name + " — Folder unavailable"}>
     <b title={project.name}>{project.name}</b><Failed as="span">Folder unavailable</Failed>
     <button class="btn" data-nav onClick={() => void pickFolder()}>Find folder…</button>
   </div>;
@@ -311,7 +312,7 @@ export function Home() {
       <div class="hx" style={{ '--pj': column(results) }}>
         <div class="cols"><div class="col">
           {needs > 0 && <section class="hsec needs" aria-label="Needs you">
-            <h3><Mark s="asks" label="" /><span>Needs you</span><i>{needs}</i><button class="btn earlier-link" data-nav onClick={() => show('earlier')}>Earlier</button></h3>
+            <h3><NeedsYou /><span>Needs you</span><i>{needs}</i><button class="btn earlier-link" data-nav onClick={() => show('earlier')}>Earlier</button></h3>
             <div class="hrs">{questions.map(q => <QuestionRow key={q.id} q={q} open={q === shownQ}
               choose={() => { ui.homeQuestion = q.id; page.focus = `[data-question="${q.id}"]`; redraw(); }} />)}
               {plans.map(({ project, row }) => <NeedRow key={project + row.key} project={projectName(project)}
@@ -326,18 +327,18 @@ export function Home() {
           </section>}
           {!needs && (h.results.length > 0 || !!n?.kept_results || !!n?.discarded_results) &&
             <button type="button" class="btn earlier-link" data-nav onClick={() => show('earlier')}>Earlier</button>}
-          {!!n?.usage.length && <section class="hsec" aria-label="Usage"><h3><span>Usage</span></h3>
-            <div class="home-usage">{n.usage.map(u => {
+          {(!!n?.usage.length || homeFigures.error) && <section class="hsec" aria-label="Usage"><h3><span>Usage</span></h3>
+            {homeFigures.error && <Failed class="usage-error">{homeFigures.error} <button class="btn" onClick={homeFigures.retry}>Read usage again</button></Failed>}
+            {!!n?.usage.length && <div class="home-usage">{n.usage.map(u => {
               const reset = u.resets == null ? '' : 'Resets ' + new Date(u.resets).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
               const reading = [agentName(u.agent), usageValue(u), u.plan, reset].filter(Boolean).join(' — ');
               return <div key={u.agent + '/' + u.plan} tabIndex={0} aria-label={reading} title={reading}>
                 <span class="usage-agent"><Glyph agent={u.agent} size={16}/>{agentName(u.agent)}</span>
                 <strong>{usageValue(u)}</strong><span>{u.plan}</span>{reset && <time>{reset}</time>}<span class="usage-full" aria-hidden="true">{reading}</span>
               </div>;
-            })}</div>
+            })}</div>}
           </section>}
           {serves('home.numbers') && !n && folders.length > 0 && !homeFigures.error && <Loading label="Reading usage" />}
-          {homeFigures.error && <Failed>{homeFigures.error} <button class="btn" onClick={homeFigures.retry}>Read usage again</button></Failed>}
           {h.later.length > 0 && <section class="hsec" aria-label="For later"><h3><span>For later</span><i>{h.later.length}</i></h3>
             <div class="hrs">{h.later.map(t => <LaterRow key={t.id} t={t} />)}</div>
           </section>}
@@ -377,9 +378,16 @@ export function Earlier() {
     <div class="room">
     <div class="home paged" id="main" tabIndex={-1} onScroll={unpeek}>
       <div class="hx" style={{ '--pj': column(rows) }} onKeyDown={(e) => {
-        if (e.key === 'Escape') (e.preventDefault(), show('home'));
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          if (e.target instanceof HTMLInputElement && earlier.query) {
+            earlier.query = '';
+            redraw();
+          } else show('home');
+        }
         else homeKeys(e);
       }}>
+        <div class="cols"><div class="col">
         <label class="find"><I n="search" />
           <input id="find-thought" type="search" placeholder="Find in Earlier" aria-label="Find in Earlier" autocomplete="off" spellcheck={false}
             value={earlier.query} onInput={(e) => ((earlier.query = e.currentTarget.value), redraw())} />
@@ -401,6 +409,7 @@ export function Earlier() {
         {!past.error && past.more && h.results.length + pages.length >= 200 && (
           <button type="button" class="more" data-nav onClick={() => void older()}>Earlier results{past.loading && <Loading local label="Reading earlier results" />}<I n="chev" /></button>
         )}
+        </div></div>
       </div>
     </div>
     <Peek />

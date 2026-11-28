@@ -468,7 +468,9 @@ export function switchProject(project: string) {
 export function focusTerminal(id: string) {
   requestAnimationFrame(() => {
     const e = engines.get(id);
-    if (ui.sheet) return;
+    // “Before ending a running session”. A tab activation can reach this frame
+    // after the person has already moved to Stop, Close or their retry key.
+    if (ui.sheet || document.activeElement?.closest('[data-ending]')) return;
     if (current()?.id === id && e?.element.isConnected) focus(e.term.textarea);
     else if (L.selectedPane(layout(ui.view))?.active === id) focus('.pane.focus .tab[aria-selected=true]');
   });

@@ -47,13 +47,15 @@ async function run(browser, url) {
   };
   let p = await boot({records:{...records,protocolVersion:0,coreStatus:{v:[0,0],build:'earlier build',terminals:2}}});
   try {
-    await p.getByText('Core earlier build, 2 live sessions').waitFor();
+    await p.getByText('Running core earlier build, 2 live sessions').waitFor();
     const banner=await p.locator('.core-update').boundingBox();
     assert(banner.y>=0 && banner.y+banner.height<=viewport.height);
     assert.deepEqual(await p.evaluate(()=>__fake.retirements ?? []),[]);
     assert(!await p.evaluate(()=>__fake.calls.includes('sub')));
     await button(p,'Wait for sessions to end').click();
     await p.getByText('Waiting for sessions to end').waitFor();
+    const after=await p.locator('.core-update').boundingBox();
+    assert.deepEqual(after,banner,'Waiting leaves the restart panel in place');
     await p.evaluate(()=>__fake.records.coreStatus.terminals=1);
     await button(p,'Restart now (ends 2 sessions)').click();
     assert.deepEqual(await p.evaluate(()=>__fake.retirements),['idle']);
@@ -64,7 +66,7 @@ async function run(browser, url) {
   } finally {await p.context().close();}
   p=await boot({records:{...records,glance:{...records.glance,retiring:true},coreStatus:{v:[1,1],build:'compatible build',terminals:2}}});
   try {
-    await p.getByText('Core compatible build, 2 live sessions').waitFor();
+    await p.getByText('Running core compatible build, 2 live sessions').waitFor();
     assert((await p.locator('.dashboard').boundingBox()).height>400);
     assert.deepEqual(await p.evaluate(()=>__fake.retirements ?? []),[]);
   } finally {await p.context().close();}
@@ -257,14 +259,17 @@ async function run(browser, url) {
     const key=p.locator('.bar .newt');
     await key.waitFor();
     await picture(p,'startup');
-    await key.click();
-    const field=p.locator('#capture-input');
-    await field.fill('Keep this draft while connecting');
+    assert(await key.isDisabled());
+    assert.equal(await p.locator('.empty-home,.side .new-project').count(),0);
+    await p.keyboard.press('Meta+n');
+    assert.equal(await p.locator('#capture-input').count(),0);
     await p.evaluate(()=>__fake.welcome());
     await p.waitForFunction(()=>__ws.ui.ready);
     await ground(p);
-    assert.equal(await field.inputValue(),'Keep this draft while connecting');
-    console.log('passed delayed startup and retained draft');
+    await key.click();
+    await p.locator('#capture-input').fill('Write a task after startup');
+    console.log('passed delayed startup and first connected task');
+
   } finally {await p.context().close();}
   await screen('welcome-projects','empty',async p=>{
     await button(p,'Open a folder…').click();
@@ -302,6 +307,11 @@ async function run(browser, url) {
     assert.equal(await p.getByRole('dialog').count(),0);
     const retry=row.getByRole('button',{name:background?'Stop again':'Close again'});
     assert(await retry.evaluate(el=>el===document.activeElement),'Retry should keep focus; active element: '+await p.evaluate(()=>document.activeElement?.outerHTML.slice(0,160)));
+    if (!background) assert(await retry.evaluate((el,id)=>{
+      document.querySelector('.tab[data-id="'+id+'"]').click();
+      el.focus();
+      return new Promise(done=>requestAnimationFrame(()=>done(el===document.activeElement)));
+    },id),'A pending tab activation respects the newly focused retry key');
     await p.evaluate(()=>__fake.records.faults={});
     await retry.click(); await row.waitFor({state:'detached'});
     if (!background) await tab.waitFor({state:'detached'});
@@ -310,5 +320,5 @@ async function run(browser, url) {
 (async()=>{
   const site=await serve(path.resolve('ui/dist'));
   const browser=await engine.launch();
-  try {await run(browser,site.url);} finally {await browser.close();await site.close();}
+  try {await run(browser,site.url);await require('./home-layout-check.cjs')(browser,site.url);} finally {await browser.close();await site.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -41,6 +41,7 @@ button.row:active{background:var(--sel)}
 .row.w .fold[aria-expanded=true] .i{transform:rotate(90deg)}
 .row.w .name{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:max-content;column-gap:var(--sp1);align-items:baseline;align-content:center;flex:1;min-width:0;height:100%;font:var(--f-label);text-align:left}
 .row.w .cnt{font:var(--f-num);color:var(--fg3);opacity:0}
+.row.w .cnt:empty{display:none}
 .row.w:hover .cnt{opacity:1}
 .row.w.on .name{color:var(--fg)}
 .row.s{padding-left:var(--sp6)}
@@ -48,7 +49,10 @@ button.row:active{background:var(--sel)}
 /* “Agents on a local model”: the model and session share the flexible name
    column. A long model name cannot cover the session or its time. */
 .row.s[data-local]{height:var(--row-h)}
-.row.s[data-local] .lbl{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--sp1);align-items:baseline}
+/* “The workspace”. Wrap the model out of the single visible line when the session needs the room. */
+.row.s[data-local] .lbl{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--sp1);height:1lh}
+.row.s .session-name{max-width:100%}
+.row.s .model-name{flex:1 1 6ch}
 .row.s .session-name,.row.s .model-name{overflow:hidden;text-overflow:ellipsis}
 .row.s .model-name{font:var(--f-num);color:var(--fg3)}
 .row.s .meta{font:var(--f-num);color:var(--fg3)}
@@ -77,7 +81,7 @@ button.row:active{background:var(--sel)}
 .bar.bare{border-bottom-color:transparent}
 .win.dimmed .bar.bare{border-bottom-color:var(--line)}
 .main:has(>.bare)::before{content:"";position:absolute;z-index:var(--layer-bar);inset:var(--bar-h) 0 auto;height:var(--fade);background:linear-gradient(var(--bg),#0000);pointer-events:none}
-.bar .lead{display:flex;justify-content:flex-end;flex:none;width:92px;overflow:hidden}
+.bar .lead{display:flex;justify-content:flex-end;flex:none;width:92px}
 /* Where the bar has too little room, the folder's path gives way first: the line that leads to a question, which
    says what needs the person, keeps its words (a window 1024 points wide took them all). */
 .crumb{display:flex;align-items:center;flex-shrink:100;min-width:0}
@@ -281,6 +285,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .rail-l .err{overflow:hidden;text-overflow:ellipsis;color:var(--fail)}
 .rail-r{display:flex;align-items:center;gap:var(--sp1);flex:none}
 .rail button{height:var(--ctl-h);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-num);color:var(--fg3)}
+.rail button:focus-visible,.tree button:focus-visible{outline-offset:-2px}
 .rail button:hover{background:var(--hover);color:var(--fg)}
 .rail .newer{color:var(--fg2)} /* a new version waits (update.tsx): quiet, a step above the rest */
 
@@ -731,7 +736,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 /* A workspace's own window (sidebar.tsx Workspace): the icon that opens it stands in the row's trailing place while the
    pointer or keyboard focus is on the row, over the count, which gives way; a workspace that is out shows the same icon
    always, after its name. Its row brings the window forward: the row is the target, the mark only says it. */
-.row.w>.pop{position:absolute;right:8px;top:calc((var(--row-h) - 20px) / 2);display:inline-grid;place-items:center;width:20px;height:20px;border-radius:var(--r-small);color:var(--fg2);opacity:0;pointer-events:none}
+.row.w>.pop{position:absolute;right:var(--sp2);top:calc((var(--row-h) - var(--ctl-h)) / 2);display:inline-grid;place-items:center;width:var(--ctl-h);height:var(--ctl-h);border-radius:var(--r-small);color:var(--fg2);opacity:0;pointer-events:none}
 .row.w>.pop .i{width:12px;height:12px}
 .row.w:is(:hover,:focus-within)>.pop{opacity:.75;pointer-events:auto}
 .row.w>.pop:hover{opacity:1;background:var(--line2);color:var(--fg)}
@@ -867,8 +872,16 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 
 .main:has(>.core-update){grid-template-rows:var(--bar-h) auto var(--ending-track,) minmax(0,1fr)}
 .main.waiting-core{min-height:100vh;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:var(--sp3);background:var(--bg)}
-.core-update{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2);padding:var(--sp3);background:var(--surface);font:var(--f-text)}
-.waiting-core .core-update{max-width:var(--cap-w)}
+.core-update{display:grid;gap:var(--sp2);min-width:0;padding:var(--sp4);background:var(--surface);font:var(--f-text)}
+.core-update h1{font:var(--f-title)}
+.core-update .update-state{display:grid}
+.core-update .update-state>span{grid-area:1/1}
+.core-update .update-state [aria-hidden=true]{visibility:hidden}
+.core-update .update-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2)}
+.waiting-core .core-update{width:min(100%,var(--cap-w))}
+@media(max-width:540px){.core-update .update-actions{flex-direction:column;align-items:start}}
+.starting-room{padding:var(--sp5) var(--home-gutter)}
+.bar .newt:disabled,.rail button:disabled{color:var(--fg3);cursor:default;background:transparent}
 .ending-row:has([data-sign=failed]){height:auto;min-height:var(--ctl-l)}
 
 /* Foundry headings follow Vision's text size in the window and its project panes. */

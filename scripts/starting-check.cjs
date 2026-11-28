@@ -1,24 +1,4 @@
-// While the core has not answered (a first start held up, a slow machine), the window may be up already: the page must
-// not look ready. Headless, from ui/dist on fixture records, with the stand-in core's welcome held back until the check
-// lets it go (motion-pages.cjs `holdWelcome`), in Chromium and, where Playwright's WebKit is installed, WebKit. It
-// fails when
-// - Home's status line does not say "Starting…" in place of the counts while the core has not answered, or still says
-//   it once the core has;
-// - anything on the page claims what the page does not know yet: the chip's words ("No project yet", "saved for
-//   later"), the key saying "Save for later", the "Finish setup" line, "Nothing running"; in the New Task sheet as on Home; or once the core has answered they are not as before; or the Composer is not where it
-//   was (a first start, whose Home is as empty after as before);
-// - a task started while the core has not answered is lost, shows an error, is not shown as being placed meanwhile, goes
-//   out before the core is there or more than once, or is kept for later rather than placed (on Home, in the New Task
-//   sheet);
-// - with the core answering as it does (at once, or within the page's own 1.5 s), the window is shown saying
-//   "Starting…"; or a core slower than that does not have the window shown saying it;
-// - before the core has answered the empty field's line rolls (the person's effects are not known yet), the microphone
-//   says it is off or why, or the Composer's bottom row is laid out otherwise than once the core has answered (the
-//   usual case: the chip's usual words, one agent), in the workspace;
-// - a task held for a core whose records then never come stays held (busy for ever), not given back to the field;
-//   a second Start during the wait sends the task twice; the words typed during the wait are asked about more than
-//   once when the core comes.
-// usage: node scripts/starting-check.cjs [--dist folder]   (ui/dist must be built)
+// “Home”. Hold the first snapshot and drive the controls on both sides of startup.
 const path = require('node:path');
 const { serve, open } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
@@ -42,7 +22,7 @@ const captures = (p) => p.evaluate(() => window.__fake.calls.filter((c) => c ===
 const welcome = (p) => p.evaluate(() => window.__fake.welcome());
 
 async function home(browser, url) {
-  // 1 and 2: the status line, and nothing claimed, on a first start (whose Home stays empty): the New task key stays put.
+  // The empty folder invitation follows the first complete snapshot.
   let page = await open(browser, { label: 'workspace', records: { ...projects('first-agents'), prefs: [{ id: 'setup_hidden', value: false, rev: 9 }], holdWelcome: true }, url, dpr: 1 });
   await page.waitForSelector('.bar .newt');
   expect((await rail(page)) === 'Starting…', `Home while the core has not answered: the status line says "${await rail(page)}", not "Starting…"`);
@@ -59,43 +39,19 @@ async function home(browser, url) {
   for (const e of page.errors) failures.push(`[${ENGINE}] Home, a first start: page: ${e}`);
   await page.context().close();
 
-  // 4: a task started while the core has not answered, on Home: shown as being placed, then sent once, and placed.
-  page = await open(browser, { label: 'workspace', records: { ...scene('normal'), holdWelcome: true }, url, dpr: 1 });
-  await page.locator('.bar .newt').click();
-  await page.focus('#capture-input');
-  await page.keyboard.type('fix the export in ledger-api');
-  await page.keyboard.press('Enter');
-  const meanwhile = await page.evaluate(() => [document.querySelector('#capture-input').value, document.querySelector('.sheet form.capture').getAttribute('aria-busy')].join(' | '));
-  expect(meanwhile === ' | true', `Home, Start while the core has not answered: the field and the Composer say "${meanwhile}", not empty and being placed`);
-  await page.waitForTimeout(600);
-  expect((await captures(page)) === 0 && !(await claims(page)), `Home, Start while the core has not answered: ${await captures(page)} captures went out, or the page says "${await claims(page)}"`);
+  // Keyboard and host menu commands share the toolbar's readiness gate.
+  page = await open(browser, {label:'workspace',records:{...scene('normal'),holdWelcome:true},url,dpr:1});
+  await page.locator('.newt:disabled').waitFor();
+  for (const id of ['new-task','settings','open-workspace','find','new-terminal'])
+    await page.evaluate(id=>__fake.emit({do:'menu',id}),id);
+  await page.keyboard.press('Meta+n');
+  expect(await page.locator('button:enabled:not(.wb),.empty-home, [role=dialog]').count()===0,'Startup exposed a command before the snapshot');
+  expect(await captures(page)===0,'Startup sent a task before the snapshot');
   await welcome(page);
-  const sent = await until(() => captures(page), (n) => n > 0);
-  await page.waitForTimeout(800);
-  const capture = await page.evaluate(() => window.__fake.sent);
-  expect(sent === 1 && (await captures(page)) === 1 && capture?.text === 'fix the export in ledger-api' && capture?.mode === 'note',
-    `Home, Start while the core has not answered: once it has, ${await captures(page)} captures went out (${JSON.stringify(capture && { text: capture.text, mode: capture.mode })}), expected one note in For later`);
-  expect(!(await page.evaluate(() => document.querySelector('.rail-l .err')?.textContent ?? '')), 'Home, Start while the core has not answered: an error is shown');
-  for (const e of page.errors) failures.push(`[${ENGINE}] Home, Start during the wait: page: ${e}`);
-  await page.context().close();
-
-  // The New Task sheet, open while the core has not answered: nothing claimed, and Start waits for it.
-  page = await open(browser, { label: 'workspace', records: { ...scene('normal'), holdWelcome: true }, url, dpr: 1 });
-  await page.evaluate(() => ((window.__ws.ui.sheet = { kind: 'capture' }), window.__motion.redraw()));
-  await page.waitForSelector('.sheet #capture-input');
-  expect(await chipHidden(page, '.sheet '), 'the New Task sheet while the core has not answered: its chip shows');
-  const sheetSaid = await page.evaluate((re) => (document.querySelector('.sheet').innerText.match(new RegExp(re, 'i')) ?? [''])[0], CLAIMS.source);
-  expect(!sheetSaid, `the New Task sheet while the core has not answered says "${sheetSaid}"`);
-  await page.focus('.sheet #capture-input');
-  await page.keyboard.type('add offline sync');
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(300);
-  expect((await captures(page)) === 0, 'the New Task sheet: a capture went out before the core had answered');
-  await welcome(page);
-  await until(() => captures(page), (n) => n > 0);
-  await page.waitForTimeout(800);
-  expect((await captures(page)) === 1 && (await page.evaluate(() => window.__fake.sent?.mode)) === 'note', `the New Task sheet, Start while the core has not answered: ${await captures(page)} captures, mode ${await page.evaluate(() => window.__fake.sent?.mode)}`);
-  for (const e of page.errors) failures.push(`[${ENGINE}] the New Task sheet during the wait: page: ${e}`);
+  await page.locator('.newt:enabled').click();
+  await page.locator('#capture-input').fill('fix the export in ledger-api');
+  await page.locator('#capture-input').press('Enter');
+  expect(await until(()=>captures(page),n=>n>0)===1,'The first connected task was not sent once');
   await page.context().close();
 
   // “Frames”. Capture opens the workspace even while the notch is waiting for its first records.
@@ -107,58 +63,13 @@ async function home(browser, url) {
   expect(await page.locator('textarea').count() === 0, 'The notch opened a Composer.');
   await page.context().close();
 
-  // No roll before the core has answered, however long the field has the keyboard in front: no timer, no copy.
-  {
-    const label = 'workspace';
-    page = await open(browser, { label, records: { ...scene('normal'), holdWelcome: true }, url, dpr: 1 });
-    await page.evaluate(() => __fake.emit({do:'where',front:true,notch:false}));
-    await page.locator('.bar .newt').click();
-    await page.waitForSelector('#capture-input');
-    await page.focus('#capture-input');
-    await page.waitForTimeout(6000);
-    expect(await page.locator('#capture-input').getAttribute('placeholder') === 'Describe a task', 'The new task field keeps its label while the core starts.');
-    // The microphone says nothing it does not know: not off, no reason.
-    const mic = await page.evaluate(() => { const m = document.querySelector('.capture .mic'); return [m?.hasAttribute('data-off'), m?.getAttribute('title')].join(' | '); });
-    expect(mic === 'false | ', `${label} while the core has not answered: the microphone is "${mic}" (off | its words), not neutral`);
-    // The bottom row, where each control stands in it, during the wait and once the core has answered.
-    const row = () => page.evaluate(() => {
-      const r = document.querySelector('.capture .cap-row:not(.hear):not(.cap-list)'), o = r.getBoundingClientRect();
-      return ['#dest-chip', '.cap-agent', '.mic', '.key'].map((s) => { const scope = s === '.cap-agent' ? r.closest('.cap') : r; const e = scope.querySelector(s)?.getBoundingClientRect(); return e ? `${s} ${(e.x - o.x).toFixed(1)}+${e.width.toFixed(1)}` : `${s} none`; }).join(', ');
-    });
-    const during = await row();
-    await welcome(page);
-    await until(() => page.evaluate(() => !!document.querySelector('.capture .cap-agent:not([data-starting])')), (v) => v);
-    await page.waitForTimeout(300);
-    const after = await row();
-    expect(during === after, `${label}: the Composer's bottom row moved when the core answered: during "${during}", after "${after}"`);
-    for (const e of page.errors) failures.push(`[${ENGINE}] ${label}, no roll before the core: page: ${e}`);
-    await page.context().close();
-  }
-
-  // A task held for records that never come is given back to the field, and nothing stays busy.
-  page = await open(browser, { label: 'workspace', records: { ...scene('normal'), holdWelcome: true, subRefuse: 'the store is locked' }, url, dpr: 1 });
-  await page.locator('.bar .newt').click();
-  await page.focus('#capture-input');
-  await page.keyboard.type('fix the export in ledger-api');
-  await page.keyboard.press('Enter');
+  // A refused snapshot keeps the actual failure and its retry in the window.
+  page = await open(browser, {label:'workspace',records:{...scene('normal'),holdWelcome:true,subRefuse:'the store is locked'},url,dpr:1});
+  await page.locator('.newt:disabled').waitFor();
   await welcome(page);
-  const back = await until(() => page.evaluate(() => [document.querySelector('#capture-input').value, document.querySelector('.sheet form.capture').getAttribute('aria-busy')].join(' | ')), (v) => v.startsWith('fix the export'));
-  expect(back === 'fix the export in ledger-api | false' && (await captures(page)) === 0, `the core's records refused with a task held: the field and the Composer say "${back}", ${await captures(page)} captures`);
-  await page.context().close();
-
-  // Start pressed twice during the wait sends the task once; the words typed meanwhile are asked about once.
-  page = await open(browser, { label: 'workspace', records: { ...scene('normal'), holdWelcome: true }, url, dpr: 1 });
-  await page.locator('.bar .newt').click();
-  await page.focus('#capture-input');
-  await page.keyboard.type('fix the export in ledger-api');
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
-  await page.keyboard.type('and the timer too');
-  await welcome(page);
-  await until(() => captures(page), (n) => n > 0);
-  await page.waitForTimeout(800);
-  const hints = await page.evaluate(() => window.__fake.calls.filter((c) => c === 'route.hint').length);
-  expect((await captures(page)) === 1 && hints <= 1, `Start twice during the wait: ${await captures(page)} captures went out, and ${hints} questions where the typed words go, not one and at most one`);
+  await page.getByRole('alert').filter({hasText:'the store is locked'}).waitFor();
+  expect(await page.getByRole('button',{name:'Try again'}).isEnabled(),'The refused snapshot has no retry');
+  expect(await page.locator('.newt').isDisabled(),'The refused snapshot enabled task capture');
   await page.context().close();
 
   // 5: the window is shown (host.ready) with the counts when the core answers at once or within the page's 1.5 s,
@@ -195,7 +106,7 @@ async function main() {
     await server.close();
   }
   for (const f of failures) console.log('FAIL  ' + f);
-  console.log(failures.length ? `FAIL  while the core starts: ${failures.length} things wrong` : 'PASS  while the core starts the page says "Starting…" and claims nothing it does not know, keeps what is started and sends it once the core is there, and a core that answers in time is never seen starting');
+  console.log(failures.length ? `FAIL  while the core starts: ${failures.length} things wrong` : 'PASS  while the core starts the page says "Starting…" and claims nothing it does not know, enables actions with the first records, and a core that answers in time is never seen starting');
   process.exitCode = failures.length ? 1 : 0;
 }
 main().catch((e) => (console.error(e), process.exit(1)));

@@ -75,6 +75,9 @@ async function toolbar(page) {
   assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Changed');
   await page.keyboard.press('Enter');
   await menu.waitFor({state:'hidden'});
+  await chip.click();
+  await menu.getByRole('menuitemradio',{name:'Stage',exact:true}).click();
+  assert.match(await chip.innerText(),/Stage/);
   await page.emulateMedia({reducedMotion:'reduce'});
   await chip.press('ArrowDown');
   assert.equal(await menu.evaluate(el=>el.getAnimations().length),0);

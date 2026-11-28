@@ -238,9 +238,16 @@ export function MenuChip({ name, value, options, choose, mark, label, checked, d
     (items().find(b => b.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus();
   };
   const current = label ?? options.find(o=>o.value===value)?.label ?? value;
+  // WebKit sends mouse focus to the surrounding sheet between down and up.
+  // Keep it on the pressed key so the menu can receive the completed click.
+  const mouseFocus = (event: MouseEvent) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    (event.currentTarget as HTMLButtonElement).focus();
+  };
   return <>
     <button type="button" ref={button} disabled={!options.length} title={current} class="surface-chip" aria-label={name} aria-haspopup="menu" aria-expanded={expanded}
-      aria-controls={menuId} onClick={reveal} onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();reveal();}}}>
+      aria-controls={menuId} onMouseDown={mouseFocus} onClick={reveal} onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();reveal();}}}>
       {mark}<span class="choice-name">{current}</span><span aria-hidden="true">⌄</span>
     </button>
     <div id={menuId} ref={panel} popover="manual" class="surface-menu" role="menu" aria-label={name}
@@ -253,7 +260,7 @@ export function MenuChip({ name, value, options, choose, mark, label, checked, d
         if(e.key==='Tab') {hide();button.current?.focus();}
       }}>
       {options.map(o=><button type="button" role={checked ? "menuitemcheckbox" : "menuitemradio"} disabled={disabled?.(o.value)} key={o.value} aria-checked={checked ? checked.includes(o.value) : o.value===value}
-        title={o.label} onClick={()=>{if (!checked) {hide();button.current?.focus();} choose(o.value);}}>{o.label}</button>)}
+        title={o.label} onMouseDown={mouseFocus} onClick={()=>{if (!checked) {hide();button.current?.focus();} choose(o.value);}}>{o.label}</button>)}
     </div>
   </>;
 }

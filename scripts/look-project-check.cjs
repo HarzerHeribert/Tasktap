@@ -287,7 +287,7 @@ cases.result = async (browser,url) => {
   const page = await prepared(browser,url,'result',null,setup);
   page.setDefaultTimeout(20000);
   await page.evaluate(id=>__ws.open({kind:'review',thought:id}),thought);
-  await page.getByRole('button',{name:'Changes',exact:true,pressed:true}).waitFor();
+  await page.locator('.result-pane > header').getByRole('button',{name:'Changes',exact:true,pressed:true}).waitFor();
   // The Changes tab appears before the streamed diff. Find the notice in the
   // document without walking all 3,000 rendered rows for every review width.
   const cut=await page.waitForFunction(()=>document.querySelector('.code .cut'),null,{polling:50,timeout:20000});
@@ -306,7 +306,7 @@ cases.result = async (browser,url) => {
     });
     assert(visible,'The diff ending is visible within the review');
   });
-  await page.getByRole('button',{name:'Discard',exact:true}).click();
+  await page.locator('.result-pane > footer').getByRole('button',{name:'Discard',exact:true}).click();
   if (!before) await page.getByText(/1 changed file, 1 added line, 1 removed line/).waitFor();
   await capture(page,'settle','single-counts');
   await page.getByRole('button',{name:/Cancel/}).press('Enter');

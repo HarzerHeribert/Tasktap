@@ -42,7 +42,7 @@ export const onRedraw = (f: () => void) => (redrawn = f);
 
 export const page = {
   /** The element to focus after the next render, by selector. */
-  focus: '',
+  focus: '' as string | HTMLElement,
   /** The last call that failed, said once. */
   error: '',
 };
@@ -79,7 +79,7 @@ export const sentence = (s: string) => s.replace(/^./, (c) => c.toUpperCase()).r
 export function focus(target: string | HTMLElement | null | undefined) {
   const sheet = typeof target === 'string' ? document.querySelector('.sheet[role=dialog]') : null;
   if (sheet && typeof target === 'string') {
-    const el = [...sheet.querySelectorAll<HTMLElement>(target)][0];
+    const el = [...sheet.querySelectorAll<HTMLElement>(target)].find(node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible');
     el?.focus({ preventScroll: true, focusVisible: false });
     return true;
   }

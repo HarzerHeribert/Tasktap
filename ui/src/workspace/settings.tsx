@@ -30,7 +30,7 @@ import { WelcomeRow } from './welcome.tsx';
 import { ModelsPane } from './models.tsx';
 import { Speech, serviceName } from './consent.tsx';
 import { Choice, Recorder, Row, Switch, setPref, unfoot } from './form.tsx';
-import { agent, agentName, call, dismiss, fail, loadTerms, page, pref, records, redraw, sentence, ui } from './model.ts';
+import { agent, agentName, call, closeSettings, fail, loadTerms, page, pref, records, redraw, sentence, ui } from './model.ts';
 
 export const SECTIONS = [['thoughts', 'Tasks'], ['agents', 'Agents'], ['behaviour', 'Behaviour'], ['models', 'Models'], ['projects', 'Projects'], ['voice', 'Voice'], ['appearance', 'Appearance'], ['terminal', 'Terminal'], ['about', 'About']] as const;
 export type Section = (typeof SECTIONS)[number][0];
@@ -398,22 +398,7 @@ export function Settings({ at: requested }: { at: Section }) {
     const keys = (e: KeyboardEvent) => {
       // A recorder owns every combination it hears, including the close key.
       if (recorder.on || e.isComposing) return;
-      if (hit('⌘W', e)) { e.preventDefault(); e.stopPropagation(); dismiss(); return; }
-      if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
-        const sheet = nav.current?.closest('.sheet');
-        if (!sheet) return;
-        const menu = sheet.querySelector<HTMLElement>('.surface-menu:popover-open:not([inert])');
-        const trigger = menu && sheet.querySelector<HTMLButtonElement>('[aria-controls="' + menu.id + '"]');
-        const from = trigger ?? document.activeElement;
-        trigger?.click();
-        const stops = [...sheet.querySelectorAll<HTMLElement>('button,input,textarea,select,[tabindex="0"]')]
-          .filter(el => el.tabIndex >= 0 && !el.closest('[inert]') && !el.matches(':disabled') && el.getClientRects().length);
-        if (!stops.length) return;
-        const index = stops.findIndex(el => el === from);
-        e.preventDefault(); e.stopPropagation();
-        stops[(index + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
-        return;
-      }
+      if (hit('⌘W', e)) { e.preventDefault(); e.stopPropagation(); closeSettings(); return; }
       const to = sections.find((_, i) => hit(`⌘${i + 1}`, e));
       if (to) (e.preventDefault(), go(to[0]));
     };

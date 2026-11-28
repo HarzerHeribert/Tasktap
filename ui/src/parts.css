@@ -76,17 +76,18 @@ kbd .i{width:12px;height:12px}
 .key kbd{color:rgb(13 13 14/.7)}
 .key:hover{filter:brightness(1.07)}
 .key:active{transform:translateY(1px);box-shadow:var(--key-down);filter:brightness(.93)}
-.key:disabled{opacity:1;background:var(--fill);color:var(--fg3);box-shadow:none}
+.key:disabled,.win.dimmed .home .capture .cap-row .key{opacity:1;background:var(--fill);color:var(--fg3);box-shadow:none;filter:none}
 .key[aria-busy]{pointer-events:none}
 .lg:is(.key,.btn){height:var(--ctl-l);gap:var(--sp2);padding:0 var(--sp4) 0 var(--sp3);border-radius:var(--r-in);font:var(--f-title)}
 /* Quiet: every other control. Text, with a fill only under the pointer, deeper while pressed. An answer is a cap and
    its label; a button among words has a hairline round it. */
-:is(.btn,.ans,.act,.reply,.ib,.cap-to,.cap-list button):hover{background:var(--hover);color:var(--fg)}
-:is(.btn,.ans,.act,.ib,.cap-to,.cap-list button):active{background:var(--sel)}
+:is(.btn,.ans,.act,.reply,.ib,.cap-to,.cap-draw,.cap-agent:where(:not([aria-disabled])),.cap-list button):hover{background:var(--hover);color:var(--fg)}
+:is(.btn,.ans,.act,.ib,.cap-to,.cap-draw,.cap-agent:where(:not([aria-disabled])),.cap-list button):active{background:var(--sel)}
 .ans,.act{display:inline-flex;align-items:center;gap:var(--sp2);height:var(--row-h);padding:0 var(--sp2) 0 var(--sp2);border-radius:var(--r1);font:var(--f-text);color:var(--fg);white-space:nowrap;flex:none}
 .ans.primary span,.act.primary span{font:var(--f-title)}
-.act.danger span{color:var(--fail)}
-.btn.danger{color:var(--fail)}
+.act.danger span,.btn.danger{color:var(--fail)}
+button:is(.act,.btn).danger:hover{color:var(--fail);background:color-mix(in srgb,var(--fail) 12%,var(--surface))}
+button:is(.act,.btn).danger:active{color:var(--fail);background:color-mix(in srgb,var(--fail) 22%,var(--surface))}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp2);height:var(--ctl-h);padding:0 var(--sp3);border-radius:var(--r1);font:var(--f-small);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2);white-space:nowrap;flex:none}
 /* A label and its key (ui.tsx Key): the hint after the label, at one distance, in the key's own role. Where a row has
    no room for both, the hint goes: it wraps under the label and is cut off there, and stays in the tooltip and the
@@ -96,7 +97,7 @@ kbd .i{width:12px;height:12px}
 /* A field is a line: a hairline at rest, the lit edge while it has the keyboard. */
 .reply{display:inline-flex;align-items:center;gap:var(--sp2);flex:1 1 180px;min-width:0;height:var(--row-h);padding:0 var(--sp2);border-radius:var(--r1);color:var(--fg)}
 .reply input{flex:1;min-width:0;width:0;font:var(--f-text)}
-.reply:focus-within{background:var(--lit) 0 100%/100% 1px no-repeat,var(--hover)}
+.reply:has(input:focus){background:var(--lit) 0 100%/100% 1px no-repeat,var(--hover)}
 
 /* An agent's plain mark (ui.tsx Glyph): its glyph or letters with no circle, --g px wide, in the colour of what it stands in;
    a tone says what the agent did (it failed, it asks, it is signed out or not here), and while its work goes on it
@@ -122,8 +123,6 @@ kbd .i{width:12px;height:12px}
 .cap-agent[data-s=asks] .ring-o{--ring:var(--asks)}
 .cap-agent .fix{flex:none;font:var(--f-small);color:var(--asks)}
 .cap-agent[aria-disabled]{pointer-events:none}
-.cap-agent:not([aria-disabled]):hover{background:var(--hover)}
-.cap-agent:not([aria-disabled]):active{background:var(--sel)}
 .agent-list .ring-o{flex:none}
 /* The weight's mark (weights.tsx): three bars in the ring's place and size, as many lit as the weight is heavy; in the list the
    one chosen is lit whole, as the agent's ring is. */
@@ -167,7 +166,7 @@ kbd .i{width:12px;height:12px}
 
 /* The Composer puts the task above the destination and send controls. */
 .cap{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:var(--sp3);min-width:0;cursor:text}
-.cap textarea{grid-column:2;min-width:0;max-height:calc(3*round(22px*var(--ts),1px) + 20px);padding:var(--sp3) 0;resize:none;overflow:auto;font:var(--f-question);letter-spacing:var(--ls-question);caret-color:var(--accent)}
+.cap textarea{grid-column:2;min-width:0;max-height:calc(3*round(22px*var(--ts),1px) + 2 * var(--sp3));padding:var(--sp3) 0;resize:none;overflow:auto;font:var(--f-question);letter-spacing:var(--ls-question);caret-color:var(--accent)}
 .cap-row{grid-column:1/-1;display:flex;align-items:center;gap:var(--sp2);min-width:0;padding-top:var(--sp2);border-top:1px solid var(--line);cursor:default}
 .capture:is(:focus-within,.has) .cap-row{border-image:var(--lit) 1}
 /* Package 31, Lit edges. A single line marks the active Composer on its dark ground. */
@@ -200,15 +199,15 @@ kbd .i{width:12px;height:12px}
 :is(.cap-to,.cap-list) .i{width:14px;height:14px;color:var(--fg3)}
 .cap-to .i:last-child{width:12px;height:12px;transform:rotate(90deg)}
 .cap-list{display:grid;gap:0}
-.cap-list button{margin-left:calc(-1 * var(--sp2))}
+.cap-list button{margin:0}
 .cap-list [aria-selected=true]{background:var(--sel);color:var(--fg)}
 /* The list's field to find a project, and what a row says of why it is there: one line each, cut, never wrapped. */
-.cap-find{display:flex;align-items:center;gap:var(--sp1);height:var(--row-h);margin-left:calc(-1 * var(--sp2));padding:0 var(--sp2);border-radius:var(--r1);color:var(--fg)}
+.cap-find{display:flex;align-items:center;gap:var(--sp1);height:var(--row-h);padding:0 var(--sp2);border-radius:var(--r1);color:var(--fg)}
 .cap-find:focus-within{background:var(--lit) 0 100%/100% 1px no-repeat,var(--hover)}
 .cap-find input{flex:1;min-width:0;width:0;font:var(--f-small);color:var(--fg)}
 .cap-find input::placeholder{color:var(--fg3)}
 .cap-find .i{width:14px;height:14px;color:var(--fg3);flex:none}
-.cap-list button{min-width:0;max-width:calc(100% + 6px)}
+.cap-list button{min-width:0;max-width:100%}
 .cap-list button span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .cap-list button em{min-width:0;overflow:hidden;text-overflow:ellipsis;font-style:normal;color:var(--fg3);flex-shrink:1000}
 /* A row's dim words, each a phrase of its own, set apart by a gap, no dot. */
@@ -219,18 +218,9 @@ kbd .i{width:12px;height:12px}
 .qa.elsewhere{display:grid;gap:0}
 .cap-row .key{margin-left:auto}
 /* “Routing”: reserve both labels so choosing For later never moves the microphone. */
-.capture-action{display:inline-grid;text-align:center}
-.capture-action::after{content:"Save for later";height:0;overflow:hidden;visibility:hidden}
-/* The Composer's key is metal in every state (NOTES §13): Home's one key, and the notch's and the capture sheet's.
-   With nothing to do it is the same key; it only does nothing. */
-.capture .cap-row .key:disabled{background:var(--lit) 0 100%/100% 1px no-repeat,var(--key);color:var(--ink);box-shadow:var(--key-edge)}
-.capture .cap-row .key:disabled:hover{filter:none}
-/* Behind a sheet Home's Composer is not the one in use: its key is quiet, and the sheet's is the one metal key in view
-   (the review's R9). */
-.win.dimmed .home .capture .cap-row .key{background:var(--fill);color:var(--fg3);box-shadow:none;filter:none}
-/* A question just come to the Composer: its key says what Return will do, quiet until Return does it (capture.tsx
-   `answers`; the review's N2), so the key is metal exactly when Return acts. */
-.capture .cap-row .key[data-waits]{background:var(--fill);color:var(--fg3);box-shadow:none;filter:none}
+.task-actions > .key{display:inline-grid;padding-inline:var(--sp2)}
+.task-actions > .key::before{content:"Save for later";visibility:hidden;grid-area:1/1;height:0;padding-left:var(--sp5)}
+.task-actions > .key .capture-key-face{grid-area:1/1;display:inline-flex;align-items:center;justify-content:center;gap:var(--sp1)}
 /* Behind a sheet Home's keys are not Home's: its caps and the agent control's key go (the review's N4), in place. */
 .win.dimmed .home [data-keys] kbd.keycap{display:none}
 .win.dimmed .home .cap-agent>kbd{visibility:hidden}
@@ -272,13 +262,7 @@ kbd .i{width:12px;height:12px}
 .capture.asks .cap::after{--edge:linear-gradient(90deg,var(--asks),#f3d3a6 40%,var(--asks));opacity:.9}
 
 /* “The picture panel”: Draw accompanies the Composer in the notch and window. */
-.cap-draw {
-  font: var(--f-small);
-  color: var(--fg-field);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
+.cap-draw{height:var(--row-h);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
 
 /* “Tools” and “Three stages”. Keep drawn geometry in drawings/index.tsx. */
 .stage-line{display:flex;align-items:stretch;gap:var(--sp3);height:100%}
@@ -295,12 +279,19 @@ kbd:not(button kbd){background:var(--raised);border-radius:var(--r1);padding-inl
 
 
 
-.agent-list:popover-open{position:fixed;inset:auto;z-index:var(--layer-menu);width:min(300px,calc(100vw - 16px));max-height:55vh;min-width:0;overflow:auto;margin:0;padding:var(--sp2);border:1px solid var(--line2);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);color:var(--fg)}
+:is(.agent-list,.places-list,.weight-list):popover-open{position:fixed;inset:auto;z-index:var(--layer-menu);min-width:0;overflow:auto;margin:0;padding:var(--sp2);border:1px solid var(--line2);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);color:var(--fg)}
+.agent-list:popover-open{width:max-content;min-width:min(300px,var(--picker-width,calc(100vw - var(--sp2))));max-width:min(var(--sheet-s),var(--picker-width,calc(100vw - var(--sp2))))}
 .agent-list:popover-open button{margin:0;max-width:100%;width:100%}
-.agent-list:popover-open .agent-name{flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis}
-/* “Twelve rules of craft”. Keep the name first and give a longer reading its own line. */
-.agent-list:popover-open [role=option]{flex-wrap:wrap;height:auto;min-height:var(--row-h);justify-content:flex-start}
-.agent-list:popover-open [role=option] em{flex:0 0 auto;max-width:100%;white-space:normal;text-align:left}
+.agent-list:popover-open .agent-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* “Twelve rules of craft”, Rows. The name stays first and the reading yields. */
+.agent-list:popover-open [role=option]{height:var(--row-h);justify-content:flex-start}
+.agent-list:popover-open [role=option] em{white-space:nowrap;text-overflow:ellipsis}
+.agent-list .cap-find,.agent-list .cap-none{padding-inline:var(--sp2)}
+.agent-list .cap-find>.i,.agent-list .sign>.i,.agent-list .wmark{width:16px}
+.agent-list [data-s=off] .amark{color:var(--asks)}
+.places-list:popover-open,.weight-list:popover-open{width:min(var(--picker-width,100vw),300px,calc(100vw - 2 * var(--sp2)))}
+.cap .cap-list:popover-open .cap-weight{position:relative;border-top:0}
+.cap-weight::before{content:"";position:absolute;inset:0 0 auto;height:var(--hairline);background:var(--line)}
 .agent-list:popover-open [aria-selected=true]{background:var(--sel);color:var(--fg)}
 .agent-list:popover-open [role=option]:focus-visible{outline:1px solid var(--accent)}
 

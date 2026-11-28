@@ -89,6 +89,8 @@ export const ui = {
 /** What had the keyboard when a sheet came down: it has it again when the sheet is put away, unless what put it
  *  away sends the keyboard somewhere else. */
 let opener: Element | null = null;
+// “Frames”. Setup opened from a draft returns to that draft and its opening key.
+let draftBehindSettings: {sheet:Extract<Sheet,{kind:'capture'}>; key:string; agentMenu:boolean} | null = null;
 export const reportViews = new Map<string, boolean>();
 type PaneCommand = { kind: 'find'; id: string } | { kind: 'open-workspace'; drawing?: DrawIntent };
 export const open = (d: Sheet | PaneCommand | { kind:'review'; thought:string; report?:boolean }) => {
@@ -116,19 +118,40 @@ export const open = (d: Sheet | PaneCommand | { kind:'review'; thought:string; r
     const trigger = window.event?.target;
     opener = trigger instanceof Element && window.event?.type === 'click' ? trigger.closest('button,[role=button]') ?? document.activeElement : document.activeElement;
   }
+  if (d.kind !== 'settings' && d.kind !== 'speech') draftBehindSettings = null;
   ui.sheet = d;
   redraw();
 };
 /** “The workspace”: closing a sheet returns the Composer to its visible project. */
 export const dismiss = () => {
-  if (ui.sheet && opener instanceof HTMLElement && opener !== document.body && opener.isConnected) focus(opener);
+  draftBehindSettings = null;
+  if (ui.sheet && opener instanceof HTMLElement && opener !== document.body && opener.isConnected) page.focus = opener;
   else if (ui.sheet) page.focus = ui.view === 'home' ? '.bar .newt,.empty-home .key' : ui.view === 'earlier' ? '#find-thought' : '.pane.focus .tab[aria-selected=true]';
   opener = null;
+  Object.assign(cap, {agents:false, weights:false, choosing:false, moving:null});
   ui.sheet = null;
   const usual = ui.view === 'home' ? localStorage.getItem('tasktap.lastProject') : ui.view;
   Object.assign(cap, { current: null, usual: usual && records.projects.get(usual)?.kind === 'folder' ? usual : undefined });
   redraw();
 };
+
+export function openDraftSettings(sheet:Extract<Sheet,{kind:'capture'}>, row?:HTMLButtonElement) {
+  // The sign-in control can disappear after setup. Its selected agent is then the return key.
+  const choice = row?.dataset.agent ? `button[data-agent="${CSS.escape(row.dataset.agent)}"]` : 'button.sign';
+  const key = row ? `.agent-list ${choice},.agent-list:not(:has(${choice})) [aria-selected=true]` : '.task-actions .mic';
+  draftBehindSettings = {sheet,key,agentMenu:!!row};
+  open({kind:'settings',at:row ? 'agents' : 'voice'});
+}
+
+export function closeSettings() {
+  const draft = draftBehindSettings;
+  if (!draft) return dismiss();
+  draftBehindSettings = null;
+  cap.agents = draft.agentMenu;
+  ui.sheet = draft.sheet;
+  page.focus = draft.key;
+  redraw();
+}
 
 // ——— Layouts, written through to the core ———
 

@@ -49,11 +49,13 @@ async function toolbar(page) {
   // Sample the animation on the input event, independently of how fast the
   // test driver can take a screenshot. Keyboard input already has a target.
   async function motion(enter) {
-    const reading = await menu.evaluate((menu,enter)=>{
-      const key = menu.previousElementSibling;
+    const reading = await chip.evaluate(async (key,enter)=>{
       if (enter) key.click();
       else document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
-      const animation = menu.getAnimations()[0];
+      // Preact mounts the live menu on open and keeps an inert face during exit.
+      await new Promise(queueMicrotask);
+      const menu = key.parentElement.querySelector(enter ? '[data-picker]' : '[data-folding-picker]');
+      const animation = menu?.getAnimations()[0];
       if (!animation) return null;
       const time = animation.effect.getTiming().duration;
       animation.pause();

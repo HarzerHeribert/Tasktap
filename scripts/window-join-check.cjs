@@ -31,6 +31,7 @@ async function run(browser, url) {
     } finally {await page.context().close();}
   }
   await require('./plan-control-check.cjs')(browser,url);
+  await require('./popup-check.cjs').popupChecks(browser,url);
   const records = fixture('many','home').records;
   const ground = async page => assert(await page.evaluate(() => {
     const style = getComputedStyle(document.documentElement);
@@ -48,9 +49,26 @@ async function run(browser, url) {
   };
   let p = await boot({records:{...records,protocolVersion:0,coreStatus:{v:[0,0],build:'earlier build',terminals:2}}});
   try {
-    await p.getByText('Running core earlier build, 2 live sessions').waitFor();
+    await p.getByText('Running core earlier build',{exact:true}).waitFor();
+    const build = await p.getByText('Running core earlier build',{exact:true}).boundingBox();
+    const count = await p.getByText('2 live sessions',{exact:true}).boundingBox();
+    assert(count.y >= build.y+build.height,'The core build and session count occupy separate lines');
     const banner=await p.locator('.core-update').boundingBox();
     assert(banner.y>=0 && banner.y+banner.height<=viewport.height);
+    const end=button(p,'Restart now (ends 2 sessions)'), wait=button(p,'Wait for sessions to end');
+    const color=key=>key.evaluate(el=>getComputedStyle(el).color);
+    const fill=key=>key.evaluate(el=>getComputedStyle(el).backgroundColor);
+    const red=await color(end);
+    assert.notEqual(red,await color(wait));
+    assert.equal(Math.round((await end.boundingBox()).y),Math.round((await wait.boundingBox()).y));
+    await end.hover();
+    assert.equal(await color(end),red);
+    const hover=await fill(end);
+    await p.mouse.down();
+    assert.equal(await color(end),red);
+    assert.notEqual(await fill(end),hover,'Press deepens the destructive key');
+    await p.mouse.move(0,0);
+    await p.mouse.up();
     assert.deepEqual(await p.evaluate(()=>__fake.retirements ?? []),[]);
     assert(!await p.evaluate(()=>__fake.calls.includes('sub')));
     await button(p,'Wait for sessions to end').click();
@@ -62,12 +80,13 @@ async function run(browser, url) {
     assert.deepEqual(await p.evaluate(()=>__fake.retirements),['idle']);
     await button(p,'Restart now (ends 1 session)').click();
     await p.getByText('Restarting the core…').waitFor();
+    assert.equal(await color(button(p,'Restart now (ends 1 session)')),red);
     assert.deepEqual(await p.evaluate(()=>__fake.retirements),['idle','now']);
     console.log('passed incompatible welcome, wait, changed count and explicit restart');
   } finally {await p.context().close();}
   p=await boot({records:{...records,glance:{...records.glance,retiring:true},coreStatus:{v:[1,1],build:'compatible build',terminals:2}}});
   try {
-    await p.getByText('Running core compatible build, 2 live sessions').waitFor();
+    await p.getByText('Running core compatible build',{exact:true}).waitFor();
     assert((await p.locator('.dashboard').boundingBox()).height>400);
     assert.deepEqual(await p.evaluate(()=>__fake.retirements ?? []),[]);
   } finally {await p.context().close();}
@@ -246,7 +265,8 @@ async function run(browser, url) {
     assert((await option.getAttribute('title')).includes('Codex'));
     assert.equal(await option.locator('.agent-name').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     for (const reading of await p.locator('.agent-options em').all())
-      assert(await reading.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1),'The whole reading is visible without hovering');
+      assert(await reading.evaluate(el=>el.closest('button').offsetHeight===28 && el.closest('button').title.includes(el.textContent)),
+        'An agent reading keeps one row and its full text is available on hover');
     await picture(p,'agents');
     await option.press('Enter');
     await p.locator('.cap>.cap-agent').filter({hasText:'Codex'}).waitFor();

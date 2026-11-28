@@ -117,6 +117,12 @@ async function main() {
 
     // From the New task sheet the Talk key opens the same speech setup in Settings.
     page = await start({ supported: true, model: 'none', have: 0, of: OF, error: null });
+    await page.mouse.move(...(await talkKeyCentre(page)));
+    await page.mouse.down();
+    await page.waitForTimeout(450);
+    await hold(page.locator('.sheet .task-actions .mic:active').count().then(n=>n===1),'Holding Talk before setup keeps the pressed key in the draft');
+    await page.mouse.up();
+    await hold(page.locator('.sheet .task-actions .mic').count().then(n=>n===1),'Releasing a held Talk key before setup keeps New task open');
     await page.mouse.click(...(await talkKeyCentre(page)));
     await page.waitForTimeout(400);
     await hold(page.evaluate(() => /Needs a model first/.test(document.querySelector('.settings')?.textContent ?? '')

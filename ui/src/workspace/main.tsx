@@ -133,7 +133,14 @@ export function command(id: string) {
 
 /** Rule 10 moves the sidebar by transform and fits the terminal once at rest. */
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+// “The workspace”. The visible sidebar key inherits the keyboard when its twin leaves.
+const sidebarKeys = '.lead button[aria-label$="sidebar"],.side-top button[aria-label$="sidebar"]';
+let sidebarKeyFocus: boolean | undefined;
+function rememberSidebarKey() {
+  if (document.activeElement?.matches(sidebarKeys)) sidebarKeyFocus = document.activeElement.matches(':focus-visible');
+}
 function toggleSidebar() {
+  rememberSidebarKey();
   if (ui.narrow) return void ((ui.peek = !ui.peek), redraw());
   if (ui.slide) { ui.slide = ui.slide === 'in' ? 'out' : 'in'; redraw(); return; }
   if (reduced.matches || effects() !== 'full' || document.hidden) return void ((ui.sidebar = !ui.sidebar), redraw());
@@ -145,6 +152,7 @@ reduced.addEventListener('change', () => {
   if (reduced.matches && ui.slide) slid();
 });
 function slid() {
+  rememberSidebarKey();
   ui.sidebar = ui.slide === 'in';
   ui.slide = '';
   redraw();
@@ -392,6 +400,10 @@ function App() {
     if (ui.slide && effects() !== 'full') slid();
     document.documentElement.dataset.text = pref('text_size');
     settleFocus();
+    if (sidebarKeyFocus !== undefined) {
+      document.querySelector<HTMLButtonElement>(sidebarKeys)?.focus({preventScroll:true,focusVisible:sidebarKeyFocus});
+      sidebarKeyFocus = undefined;
+    }
     tellShows(project);
   });
   // “The workspace”: the Composer starts work in the visible project and

@@ -137,7 +137,8 @@ export function ProjectPage({ project }: { project: string }) {
   });
   const issue = error || reader.error;
   if (!page) return <div class="project-page"><article>{issue
-    ? <Failed>{issue} <button class="btn" onClick={() => void reader.read()}>Read plan again</button></Failed>
+    ? <><Failed>{issue} <button class="btn" onClick={() => void reader.read()}>Read plan again</button></Failed>
+      {reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}</>
     : <Loading label="Reading project plan" />}</article></div>;
   const elements = page.items.map((i) => i.element);
   const get = (key: string) => elements.find((e) => e.key === key);

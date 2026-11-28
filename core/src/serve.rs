@@ -155,15 +155,9 @@ impl Core {
 /// at once, successfully, when another core holds the folder.
 pub fn run(opts: Options) -> io::Result<()> {
     #[cfg(unix)]
-    if let Err(error) = sys::service_file_limit() {
-        // ready is the first line on stdout/stderr for clients starting the core.
-        // Log a limit refusal after the handshake below.
-        return run_with_limit(opts, Some(error));
-    }
-    run_with_limit(opts, None)
-}
-
-fn run_with_limit(opts: Options, limit_error: Option<io::Error>) -> io::Result<()> {
+    let limit_error = sys::service_file_limit().err();
+    #[cfg(not(unix))]
+    let limit_error = None;
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_io()
         .enable_time()

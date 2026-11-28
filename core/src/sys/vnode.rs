@@ -60,10 +60,9 @@ impl Watcher {
                     }
                     break;
                 }
-                if n < batch.len() as i32 {
+                if n == 0 {
                     ready.clear_ready();
-                }
-                if n > 0 {
+                } else {
                     wake();
                 }
             }

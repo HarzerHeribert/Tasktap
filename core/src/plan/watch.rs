@@ -69,9 +69,15 @@ impl Plans {
 // Record receipts are immutable. One directory reports all their arrivals.
 fn paths(root: &Path, plan: Option<&Plan>) -> BTreeSet<PathBuf> {
     let mut wanted = BTreeSet::new();
-    let dir = root.join(DIR);
+    let Ok(dir) = files::path(root, DIR) else {
+        return BTreeSet::from([root.into()]);
+    };
     // Keep the nearest existing parent when a checkout removes the plan.
-    if let Some(parent) = dir.ancestors().find(|p| p.is_dir()) {
+    if let Some(parent) = dir
+        .ancestors()
+        .take_while(|p| p.starts_with(root))
+        .find(|p| p.is_dir())
+    {
         wanted.insert(parent.into());
     }
     let git = crate::isolate::record(root).unwrap_or_else(|| root.join(".git"));
@@ -88,8 +94,9 @@ fn paths(root: &Path, plan: Option<&Plan>) -> BTreeSet<PathBuf> {
         "board/pins",
         "record",
     ] {
-        let path = dir.join(sub);
-        if path.is_dir() {
+        if let Ok(path) = files::path(root, &format!("{DIR}/{sub}"))
+            && path.is_dir()
+        {
             wanted.insert(path);
         }
     }
@@ -118,7 +125,12 @@ fn paths(root: &Path, plan: Option<&Plan>) -> BTreeSet<PathBuf> {
         for asset in plan.assets.keys() {
             if let Ok(path) = files::path(root, asset) {
                 watches::file(&mut wanted, &path);
-                if let Some(existing) = path.ancestors().skip(1).find(|p| p.is_dir()) {
+                if let Some(existing) = path
+                    .ancestors()
+                    .skip(1)
+                    .take_while(|p| p.starts_with(root))
+                    .find(|p| p.is_dir())
+                {
                     wanted.insert(existing.into());
                 }
             }

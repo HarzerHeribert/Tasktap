@@ -201,10 +201,10 @@ pub(super) fn restore_displaced(saved: &Path, edit: &Replacement) -> Result<(), 
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
             if !exchanged(saved, &edit.path)? {
-                return Err(invalid(format!(
-                    "Recover the outside edit from {}.",
-                    recovery.display()
-                )));
+                return Err(Error::new(
+                    Code::Failed,
+                    format!("Recover the outside edit from {}.", recovery.display()),
+                ));
             }
             if fs::read(saved).ok().as_deref() != edit.after.as_deref().map(str::as_bytes) {
                 fs::rename(saved, recovery.with_extension("later")).map_err(write_err)?;
@@ -212,16 +212,22 @@ pub(super) fn restore_displaced(saved: &Path, edit: &Replacement) -> Result<(), 
         }
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
-            return Err(invalid(format!(
-                "The file changed again. Recover the outside edit from {}.",
-                recovery.display()
-            )));
+            return Err(Error::new(
+                Code::Failed,
+                format!(
+                    "The file changed again. Recover the outside edit from {}.",
+                    recovery.display()
+                ),
+            ));
         }
     } else {
-        return Err(invalid(format!(
-            "The file changed again. Recover the outside edit from {}.",
-            recovery.display()
-        )));
+        return Err(Error::new(
+            Code::Failed,
+            format!(
+                "The file changed again. Recover the outside edit from {}.",
+                recovery.display()
+            ),
+        ));
     }
     remove_synced(&recovery)
 }

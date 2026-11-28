@@ -103,6 +103,17 @@ export class CallError extends Error {
     this.details = details;
   }
 
+  // During an update the previous core can still put an OS cause in its message.
+  static reply(name: Name, error: { code: Code; message: string; details?: string }) {
+    if (!error.details && /\(os error \d+\)/.test(error.message)) {
+      const action = name === 'plan.board_edit' || name === 'plan.board_history' ? 'save the board change'
+        : name === 'plan.read' ? 'read the project plan' : name === 'registry.read' ? 'read Map code'
+        : name === 'terminal.open' ? 'open the terminal' : `complete the ${name.replace(/[._]/g, ' ')}`;
+      return new CallError(error.code, `Tasktap could not ${action}. Try again.`, error.message);
+    }
+    return new CallError(error.code, error.message, error.details);
+  }
+
   // Workspace controls that render a refusal as text use its action sentence.
   override toString(): string { return this.message; }
 }
@@ -224,7 +235,7 @@ export class Client {
   incompatible = false;
   private greeted?: { ok: (w: Welcome) => void; no: (e: Error) => void };
   private next = 0;
-  private readonly waiting = new Map<number, { ok: (v: unknown) => void; no: (e: CallError) => void }>();
+  private readonly waiting = new Map<number, { name: Name; ok: (v: unknown) => void; no: (e: CallError) => void }>();
   private readonly streams = new Map<number, Stream>();
   /** Frames of a transaction marked `more`, applied whole with its last. */
   private partial: RowSet[] = [];
@@ -306,7 +317,7 @@ export class Client {
     }
     const id = (this.next = (this.next + 1) >>> 0);
     const frame = JSON.stringify({ t: 'call', id, name, args });
-    const reply = new Promise<T>((ok, no) => this.waiting.set(id, { ok: (v: unknown) => ok(map(v)), no }));
+    const reply = new Promise<T>((ok, no) => this.waiting.set(id, { name, ok: (v: unknown) => ok(map(v)), no }));
     if (name.startsWith('host.')) this.bridge.host(frame);
     else this.bridge.send(frame);
     return reply;
@@ -337,7 +348,7 @@ export class Client {
       case 'reply': {
         const waiter = this.waiting.get(c.id);
         this.waiting.delete(c.id);
-        if ('err' in c) waiter?.no(new CallError(c.err.code, c.err.message, c.err.details));
+        if ('err' in c) waiter?.no(CallError.reply(waiter.name, c.err));
         else waiter?.ok(c.ok);
         return;
       }

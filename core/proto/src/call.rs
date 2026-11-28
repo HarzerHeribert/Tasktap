@@ -322,10 +322,15 @@ impl Error {
     // Older adapters pass io::Error through strings (including paths and OS
     // numbers). Keep their diagnostic available to Details at the wire seam.
     fn for_action(mut self, name: Name) -> Self {
-        if self.details.is_none() && self.message.contains("(os error ") {
+        let legacy = self.message.contains("(os error ");
+        let detail = self.details.as_deref().unwrap_or(&self.message);
+        if detail.contains("(os error ")
+            && (legacy || matches!(name, Name::BoardEdit | Name::BoardHistory | Name::PlanRead))
+        {
             let action = match name {
                 Name::BoardEdit | Name::BoardHistory => "save the board change".into(),
                 Name::PlanRead => "read the project plan".into(),
+                Name::RegistryRead => "read Map code".into(),
                 Name::TerminalOpen => "open the terminal".into(),
                 Name::ProjectAdd => "open the project folder".into(),
                 other => {
@@ -340,10 +345,16 @@ impl Error {
                     )
                 }
             };
-            self.details = Some(std::mem::replace(
+            let retry = if detail.contains("(os error 24)") || detail.contains("(os error 23)") {
+                "Close an unused terminal and try again."
+            } else {
+                "Try again."
+            };
+            let previous = std::mem::replace(
                 &mut self.message,
-                format!("Tasktap could not {action}. Try again."),
-            ));
+                format!("Tasktap could not {action}. {retry}"),
+            );
+            self.details.get_or_insert(previous);
         }
         self
     }

@@ -7,9 +7,20 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
+
+// Across open projects, leave at least half of a small Unix limit for
+// terminals, clients and actual I/O. Count a directory registration even
+// where the kernel shares one descriptor across many directories.
+static BUDGET: AtomicUsize = AtomicUsize::new(1024);
+static RESERVED: AtomicUsize = AtomicUsize::new(0);
+
+#[cfg(unix)]
+pub fn service_budget(soft: libc::rlim_t) {
+    BUDGET.store((soft / 2).min(1024) as usize, Ordering::Relaxed);
+}
 
 pub(crate) struct Paths {
     native: Option<native::Watcher>,
@@ -17,6 +28,7 @@ pub(crate) struct Paths {
     failed: Arc<AtomicBool>,
     label: &'static str,
     wake: Arc<dyn Fn() + Send + Sync>,
+    reserved: usize,
     warned: bool,
     retry: Option<std::time::Instant>,
 }
@@ -43,6 +55,7 @@ impl Paths {
             failed: Default::default(),
             label,
             wake: Arc::new(wake),
+            reserved: 0,
             warned: false,
             retry: None,
         }
@@ -56,14 +69,23 @@ impl Paths {
             return;
         }
         if let Err(error) = self.install(wanted, limit) {
-            self.native = None;
-            self.installed.clear();
-            if !self.warned {
-                eprintln!("{} changes will be read on demand: {error}", self.label);
-                self.warned = true;
-            }
-            self.retry = Some(std::time::Instant::now() + std::time::Duration::from_secs(1));
+            self.degrade(error);
         }
+    }
+
+    pub fn degrade(&mut self, error: impl std::fmt::Display) {
+        self.native = None;
+        self.installed.clear();
+        self.release();
+        if !self.warned {
+            eprintln!("{} changes will be read on demand: {error}", self.label);
+            self.warned = true;
+        }
+        self.retry = Some(std::time::Instant::now() + std::time::Duration::from_secs(1));
+    }
+
+    fn release(&mut self) {
+        RESERVED.fetch_sub(std::mem::take(&mut self.reserved), Ordering::Relaxed);
     }
 
     pub fn on_demand(&self) -> bool {
@@ -81,6 +103,23 @@ impl Paths {
         if wanted.len() > limit {
             return Err(io::Error::other("the live watch limit was reached"));
         }
+        // Charge four slots for the event queue and backend control channels.
+        let needed = wanted.len() + 4;
+        if needed > self.reserved {
+            RESERVED
+                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+                    let next = used + needed - self.reserved;
+                    (next <= BUDGET.load(Ordering::Relaxed)).then_some(next)
+                })
+                .map_err(|_| {
+                    io::Error::other(
+                        "the service is keeping handles for open projects and terminals",
+                    )
+                })?;
+        } else {
+            RESERVED.fetch_sub(self.reserved - needed, Ordering::Relaxed);
+        }
+        self.reserved = needed;
         if self.native.is_none() {
             self.native = Some(native::Watcher::new(
                 self.wake.clone(),
@@ -116,7 +155,7 @@ impl Paths {
                         self.installed.insert(path.clone(), id);
                         added = true;
                     }
-                    Err(_) if !path.exists() => (),
+                    Err(_) if matches!(path.try_exists(), Ok(false)) => (),
                     Err(e) => return Err(e),
                 }
             }
@@ -126,6 +165,12 @@ impl Paths {
         }
         self.retry = None;
         Ok(())
+    }
+}
+
+impl Drop for Paths {
+    fn drop(&mut self) {
+        self.release();
     }
 }
 

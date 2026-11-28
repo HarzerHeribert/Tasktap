@@ -29,12 +29,14 @@ pub fn service_file_limit() -> std::io::Result<()> {
     if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 {
         return Err(std::io::Error::last_os_error());
     }
+    crate::watch::service_budget(limit.rlim_cur);
     let target = limit.rlim_max.min(4096);
     if target > limit.rlim_cur {
         limit.rlim_cur = target;
         if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) } != 0 {
             return Err(std::io::Error::last_os_error());
         }
+        crate::watch::service_budget(target);
     }
     Ok(())
 }

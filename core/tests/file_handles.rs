@@ -72,8 +72,40 @@ fn limit(command: &mut Command, soft: libc::rlim_t, hard: Option<libc::rlim_t>) 
     }
 }
 
+// PTY startup and asynchronous plan reads use temporary descriptors. For
+// per-session costs, compare the resting counts after those have closed.
+fn resting(pid: u32) -> usize {
+    (0..8)
+        .map(|_| {
+            std::thread::sleep(Duration::from_millis(25));
+            handles(pid)
+        })
+        .min()
+        .unwrap()
+}
+
 fn ok<C: Call>(c: &mut Client, args: &C::Args) -> C::Result {
     c.call::<C>(args).unwrap().unwrap()
+}
+fn open_terminal(c: &mut Client, id: ProjectId, argv: Vec<String>) {
+    c.opened::<call::TerminalOpen>(
+        &OpenTerminal {
+            id: TerminalId::mint(),
+            start: Some(StartTerminal {
+                project: Some(id),
+                argv,
+                title: None,
+            }),
+            cols: 80,
+            rows: 24,
+            from: None,
+            credit: 4096,
+        },
+        4096,
+        false,
+    )
+    .unwrap()
+    .unwrap();
 }
 fn read(id: ProjectId) -> ReadPlan {
     ReadPlan {
@@ -106,7 +138,19 @@ fn large_tree(root: &Path) {
         "vendor/copy",
         "notes",
     ];
-    fs::create_dir_all(root.join("vendor/copy/.git")).unwrap();
+    // The parent index can still contain a path that is now another working copy.
+    fs::create_dir_all(root.join("vendor/copy")).unwrap();
+    fs::write(root.join("vendor/copy/other.rs"), "fn other() {}").unwrap();
+    assert!(
+        Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(["add", "vendor/copy/other.rs"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    fs::create_dir(root.join("vendor/copy/.git")).unwrap();
     for i in 0..3000 {
         let folder = root.join(groups[i % groups.len()]).join(i.to_string());
         fs::create_dir_all(&folder).unwrap();
@@ -149,7 +193,17 @@ fn a_large_project_leaves_room_for_the_board_and_terminals() {
         Duration::from_secs(240),
     );
     let pid = core.pid();
-    let base = handles(pid);
+    let base = resting(pid);
+    let (stop, stopped) = std::sync::mpsc::channel::<()>();
+    let sampler = std::thread::spawn(move || {
+        let mut high = 0;
+        while stopped.recv_timeout(Duration::from_millis(10))
+            == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        {
+            high = high.max(handles(pid));
+        }
+        high
+    });
     let mut s = Scene::in_folder(core, data, &root, "fixture");
     let id = s.project;
     let mut reader = s.core.device();
@@ -178,7 +232,7 @@ fn a_large_project_leaves_room_for_the_board_and_terminals() {
         .unwrap()
         .clone();
     let mut rev = ok::<call::PlanRead>(&mut reader, &read(id)).rev;
-    let project = handles(pid);
+    let project = resting(pid);
     let mut peak = project;
     for n in 1..=200 {
         item.x = n;
@@ -225,7 +279,7 @@ fn a_large_project_leaves_room_for_the_board_and_terminals() {
     );
     std::thread::sleep(Duration::from_millis(500));
     let generation = ok::<call::RegistryWatch>(&mut reader, &watch(id, None));
-    let before_ignored = handles(pid);
+    let before_ignored = resting(pid);
     fs::create_dir_all(root.join("scratch-cache/new/deeper")).unwrap();
     fs::write(root.join("scratch-cache/new/deeper/clock.rs"), "ignored").unwrap();
     std::thread::sleep(Duration::from_millis(350));
@@ -233,7 +287,7 @@ fn a_large_project_leaves_room_for_the_board_and_terminals() {
         ok::<call::RegistryWatch>(&mut reader, &watch(id, None)),
         generation
     );
-    assert_eq!(handles(pid), before_ignored);
+    assert_eq!(resting(pid), before_ignored);
     reader
         .send(&call::RegistryWatch::request(
             CallId(891),
@@ -253,32 +307,33 @@ fn a_large_project_leaves_room_for_the_board_and_terminals() {
         rows.entries[0].ownership,
         CodeOwnership::ChangedOutside { .. }
     ));
-    let before_window = handles(pid);
+    let before_window = resting(pid);
     let mut window = s.core.watch();
-    let with_window = handles(pid);
+    let with_window = resting(pid);
     let mut one = 0;
     for n in 0..10 {
-        ok::<call::TerminalOpen>(
-            &mut window.c,
-            &OpenTerminal {
-                id: TerminalId::mint(),
-                start: Some(StartTerminal {
-                    project: Some(id),
-                    argv: vec![EXE.into(), "fixture-terminal".into(), "serve".into()],
-                    title: None,
-                }),
-                cols: 80,
-                rows: 24,
-                from: None,
-                credit: 4096,
-            },
-        );
+        let argv = vec![EXE.to_owned(), "fixture-terminal".into(), "serve".into()];
+        #[cfg(unix)]
+        let argv = if n == 0 {
+            let mut wrapped = vec![
+                "/bin/sh".into(),
+                "-c".into(),
+                r#"ulimit -n > "$1"; shift; exec "$@""#.into(),
+                "probe".into(),
+                s.data.0.join("limit").to_string_lossy().into_owned(),
+            ];
+            wrapped.extend(argv);
+            wrapped
+        } else {
+            argv
+        };
+        open_terminal(&mut window.c, id, argv);
         if n == 0 {
-            one = handles(pid);
+            one = resting(pid);
         }
         peak = peak.max(handles(pid));
     }
-    let ten = handles(pid);
+    let ten = resting(pid);
     let thought = s.capture("wait");
     s.w.until("the fixture agent owns its terminal", |m| {
         m.thought(thought)
@@ -287,14 +342,139 @@ fn a_large_project_leaves_room_for_the_board_and_terminals() {
             .is_some()
     });
     std::thread::sleep(Duration::from_millis(350));
-    let session = handles(pid);
-    peak = peak.max(session);
+    let session = resting(pid);
+    drop(stop);
+    peak = peak.max(session).max(sampler.join().unwrap());
+    #[cfg(unix)]
+    {
+        let soft = fs::read_to_string(s.data.0.join("limit"))
+            .unwrap()
+            .trim()
+            .parse::<u64>()
+            .unwrap();
+        let mut inherited = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        assert_eq!(
+            unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut inherited) },
+            0
+        );
+        assert_eq!(soft, inherited.rlim_max.min(4096));
+        println!("service soft limit after starting at 256: {soft}");
+    }
     println!(
         "handles: base={base} project={project} before_window={before_window} window={with_window} first_terminal={one} ten_terminals={ten} with_agent={session} sampled_peak={peak}"
     );
     assert!(peak < if cfg!(windows) { 400 } else { 160 }, "peak {peak}");
     drop(reader);
     s.core.stop();
+}
+
+#[cfg(unix)]
+#[test]
+fn optional_watches_yield_to_reads_and_the_service_recovers_after_emfile() {
+    let data = Folder::new("tt-fd48");
+    let root = data.0.join("app");
+    let dir = root.join(".tasktap/project");
+    fs::create_dir_all(&dir).unwrap();
+    // Even on inotify (one descriptor per watcher), these independent asset
+    // parents exceed half of this deliberately small service limit.
+    let mut parts = String::from("## Clock\nKey: part/clock\n");
+    for n in 0..32 {
+        let asset = format!("art-{n}/clock.svg");
+        fs::create_dir(root.join(format!("art-{n}"))).unwrap();
+        fs::write(root.join(&asset), "<svg/>").unwrap();
+        parts.push_str(&format!("Picture: {asset} | Clock {n}\n"));
+    }
+    fs::write(dir.join("parts.md"), format!("{parts}\nKeep time.\n")).unwrap();
+    let mut cmd = client::serve_command(Path::new(EXE), &data.0);
+    limit(&mut cmd, 48, Some(48));
+    let core = Core::start_command(cmd, &data.0, &[], &[], Duration::from_secs(60));
+    let pid = core.pid();
+    let mut c = core.device();
+    let id = ok::<call::ProjectAdd>(
+        &mut c,
+        &AddProject {
+            id: ProjectId::mint(),
+            folder: root.to_string_lossy().into(),
+            name: None,
+            create: false,
+        },
+    );
+    let page = ok::<call::PlanRead>(&mut c, &read(id));
+    ok::<call::RegistryWatch>(&mut c, &watch(id, None));
+    ok::<call::RegistryRead>(
+        &mut c,
+        &ReadRegistry {
+            project_id: id,
+            cursor: None,
+        },
+    );
+    let mut item = page.board[0].clone();
+    item.x = 444;
+    ok::<call::BoardEdit>(
+        &mut c,
+        &EditBoard {
+            project_id: id,
+            if_rev: page.rev,
+            put: vec![item.clone()],
+            remove: vec![],
+            action: None,
+            plan: None,
+            restore_order: None,
+        },
+    );
+    assert!(
+        ok::<call::PlanRead>(&mut c, &read(id))
+            .board
+            .contains(&item)
+    );
+    assert_eq!(
+        core.said
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|l| l.starts_with("Plan changes will be read on demand"))
+            .count(),
+        1
+    );
+    resting(pid);
+    // Connections can queue before hello. In particular, registering the last
+    // accepted socket with the runtime may itself need a temporary descriptor.
+    // Keep the listener busy without requiring another successful handshake.
+    let clients: Vec<_> = (0..60).map(|_| client::connect(&data.0).unwrap()).collect();
+    std::thread::sleep(Duration::from_millis(100));
+    let failed = c.call::<call::PlanRead>(&read(id)).unwrap().unwrap_err();
+    assert!(
+        failed.message.contains("Close an unused terminal"),
+        "{failed:?}"
+    );
+    assert!(!failed.message.contains("os error"), "{failed:?}");
+    assert!(
+        failed
+            .details
+            .as_deref()
+            .is_some_and(|s| s.contains("(os error 24)")),
+        "{failed:?}"
+    );
+    drop(clients);
+
+    assert!(
+        ok::<call::PlanRead>(&mut core.device(), &read(id))
+            .board
+            .contains(&item)
+    );
+    assert_eq!(
+        core.said
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|l| l.starts_with("Plan changes will be read on demand"))
+            .count(),
+        1
+    );
+    core.stop();
 }
 
 /// Both binaries run under the same read-only macOS policy. The OS rejects
@@ -342,9 +522,9 @@ fn measure_read_only_project() {
         "read-only {}: PID {pid}, {} descriptors, plan={:?}, watch={generation:?}, registry={:?}, reread={:?}",
         root.display(),
         handles(pid),
-        page.map(|p| p.rev),
-        registry.map(|r| r.no_part_yet),
-        again.map(|p| p.rev)
+        page.as_ref().map(|p| p.rev),
+        registry.as_ref().map(|r| r.no_part_yet),
+        again.as_ref().map(|p| p.rev)
     );
     let output = Command::new("lsof")
         .args(["-nP", "-a", "-p", &pid.to_string(), "-Fft"])
@@ -357,4 +537,27 @@ fn measure_read_only_project() {
         listing.lines().filter(|s| *s == "tDIR").count(),
         listing.lines().filter(|s| *s == "tKQUEUE").count()
     );
+    if std::env::var_os("TASKTAP_MEASURE_EXE").is_none() {
+        let rev = page.unwrap().rev;
+        generation.unwrap();
+        registry.unwrap();
+        assert_eq!(again.unwrap().rev, rev);
+        // The real project's board belongs to the owner. Exercise its read
+        // path repeatedly, then open disposable PTYs without editing it.
+        for _ in 0..200 {
+            assert_eq!(ok::<call::PlanRead>(&mut c, &read(id)).rev, rev);
+        }
+        let mut window = core.watch();
+        for _ in 0..10 {
+            open_terminal(
+                &mut window.c,
+                id,
+                vec![EXE.into(), "fixture-terminal".into(), "serve".into()],
+            );
+        }
+        let with_terminals = resting(pid);
+        println!("200 read-only plan reads and ten terminals: {with_terminals} descriptors");
+        assert!(with_terminals < 170);
+        core.stop();
+    }
 }

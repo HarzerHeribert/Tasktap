@@ -122,6 +122,10 @@ const OMIT: &[&str] = &[
     ".git",
     ".tasktap",
     ".claude",
+    ".agents",
+    ".cursor",
+    ".worktrees",
+    ".playwright-mcp",
     ".codex",
     ".gemini",
     ".cache",
@@ -152,8 +156,17 @@ fn git(root: &Path) -> Command {
     cmd.current_dir(root).env("GIT_OPTIONAL_LOCKS", "0");
     cmd
 }
+// A tracked subtree may have become a separate checkout since the index was
+// written. Check its parents once per source folder during an inventory.
+fn nested(root: &Path, parent: &Path) -> bool {
+    parent
+        .ancestors()
+        .take_while(|p| !p.as_os_str().is_empty())
+        .any(|p| root.join(p).join(".git").exists())
+}
 pub(super) fn ignored(root: &Path, path: &str) -> bool {
     reserved(path)
+        || nested(root, Path::new(path.trim_end_matches('/')))
         || (git_project(root)
             && git(root)
                 .args(["check-ignore", "-q", "--", &format!("./{path}")])
@@ -221,13 +234,19 @@ pub(super) fn files(root: &Path) -> Result<BTreeSet<String>, Error> {
         if !result.status.success() {
             return Err(failed(String::from_utf8_lossy(&result.stderr)));
         }
+        let mut checkout = std::collections::HashMap::new();
         for name in result
             .stdout
             .split(|b| *b == 0)
             .filter_map(|b| std::str::from_utf8(b).ok())
             .filter(|s| !s.is_empty() && !reserved(s))
         {
-            if safe_file(root, name) {
+            let parent = Path::new(name).parent().unwrap_or(Path::new(""));
+            if !*checkout
+                .entry(parent)
+                .or_insert_with(|| nested(root, parent))
+                && safe_file(root, name)
+            {
                 out.insert(name.into());
             }
         }

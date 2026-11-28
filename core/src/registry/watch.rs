@@ -26,7 +26,6 @@ pub(super) fn directories(root: &Path) -> Result<BTreeSet<PathBuf>, Error> {
                 if item.file_type().map_err(failed)?.is_dir()
                     && let Some(rel) = relative(root, &item.path())
                     && !inventory::excluded_dir(&rel)
-                    && !item.path().join(".git").exists()
                 {
                     next.insert(rel);
                 }
@@ -36,10 +35,16 @@ pub(super) fn directories(root: &Path) -> Result<BTreeSet<PathBuf>, Error> {
             }
         }
         let ignored = inventory::ignored_set(root, &next)?;
-        for rel in next.difference(&ignored).take(24 - found.len()) {
+        for rel in next.difference(&ignored) {
             let dir = root.join(rel);
+            if dir.join(".git").exists() {
+                continue;
+            }
             found.insert(dir.clone());
             layer.push(dir);
+            if found.len() == 24 {
+                break;
+            }
         }
         if layer.is_empty() || remaining == 0 || found.len() == 24 {
             break;
@@ -51,11 +56,8 @@ pub(super) fn directories(root: &Path) -> Result<BTreeSet<PathBuf>, Error> {
 // “The code registry”: mapped pieces have first claim on live updates.
 // Then watch source folders and a few nearby folders for their first file.
 // Reading Map code always compares the full inventory, including overflow.
-fn selected(
-    root: &Path,
-    rows: &[RegistryEntry],
-    directories: BTreeSet<PathBuf>,
-) -> BTreeSet<PathBuf> {
+pub(super) fn selected(root: &Path, rows: &[RegistryEntry]) -> Result<BTreeSet<PathBuf>, Error> {
+    let directories = directories(root)?;
     let mut wanted = BTreeSet::from([root.to_owned()]);
     watches::file(&mut wanted, &root.join(FILE));
     watches::file(&mut wanted, &root.join(".gitignore"));
@@ -70,7 +72,7 @@ fn selected(
                 continue;
             }
             if wanted.len() + 2 > LIMIT {
-                return wanted;
+                return Ok(wanted);
             }
             if matches!(row.code, CodePiece::Folder { .. }) {
                 wanted.insert(path);
@@ -90,19 +92,18 @@ fn selected(
             watches::file(&mut wanted, &dir.join(".gitignore"));
         }
     }
-    wanted
+    Ok(wanted)
 }
 
 impl Registry {
-    pub(super) fn paths(
-        &mut self,
-        id: ProjectId,
-        root: &Path,
-        rows: &[RegistryEntry],
-        dirs: BTreeSet<PathBuf>,
-    ) {
+    pub(super) fn paths(&mut self, id: ProjectId, dirs: Result<BTreeSet<PathBuf>, Error>) {
         if let Some(w) = self.watches.get_mut(&id) {
-            w.watcher.update(&selected(root, rows, dirs), LIMIT);
+            match dirs {
+                Ok(dirs) => w.watcher.update(&dirs, LIMIT),
+                Err(e) => w
+                    .watcher
+                    .degrade(e.details.as_deref().unwrap_or(&e.message)),
+            }
         }
     }
     pub(crate) fn signal(&mut self, id: ProjectId) {

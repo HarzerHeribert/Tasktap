@@ -107,7 +107,7 @@ impl Paths {
         let needed = wanted.len() + 4;
         if needed > self.reserved {
             RESERVED
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
                     let next = used + needed - self.reserved;
                     (next <= BUDGET.load(Ordering::Relaxed)).then_some(next)
                 })

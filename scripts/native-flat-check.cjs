@@ -18,7 +18,10 @@ async function main() {
     prefs: { setup_hidden: true, agent: 'fixture', agent_roles: {draw:'fixture',build:'fixture',challenge:'codex',check:'codex'} },
   });
   const ask = (expression) => app.ask('workspace', expression, undefined, 6000);
-  const rpc = (name, args) => ask('__ws.call(' + JSON.stringify(name) + ',' + JSON.stringify(args) + ')');
+  // Host operations belong to the window. Probe the core on the driver's own
+  // device link, so the observer cannot displace the displayed project watch.
+  const rpc = (name,args) => name.startsWith('host.')
+    ? ask('__ws.call('+JSON.stringify(name)+','+JSON.stringify(args)+')') : app.rpc(name,args);
   const until = async (expression, seconds = 10) =>
     assert.ok(await app.until('workspace', expression, 'true', seconds), expression);
   const click = (selector) => ask('document.querySelector(' + JSON.stringify(selector) + ').click()');
@@ -101,7 +104,7 @@ async function main() {
     await ask('document.querySelector("[data-part]").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))');
     await until('!!document.querySelector(".part-section")');
     await shot('part-with-pins');
-    for (const view of ['Flow', 'States', 'Look', 'Decision', 'Package']) {
+    for (const view of ['Flow', 'States', 'Screen drawings', 'Decision', 'Package']) {
       await ask('document.querySelector(\'.part-section[aria-label="' + view + '"]\').scrollIntoView()');
       await shot('part-' + view.toLowerCase());
     }
@@ -194,6 +197,12 @@ async function main() {
     await click('.project-pointer');
     await until('!!document.querySelector(".board-thing.selected")');
     await shot('pointer-followed');
+    if (process.argv.includes('--pointers')) {
+      const page = await rpc('plan.read',{project_id:id});
+      const picture = page.proposals.find(p=>p.edit.kind==='picture');
+      if (picture) await rpc('plan.take',{project_id:id,proposal:picture.id,if_rev:page.rev});
+      await require('./native-pointer-check.cjs')({app,ask,until,fixture:true});
+    }
     await ask("__ws.open({kind:'session',id:[...__ws.records.sessions.keys()].at(-1)})");
     await until('!!document.querySelector(".sheet")');
     await shot('sheet-running-session');
@@ -239,6 +248,15 @@ function fixtureReply() {
       'The steep time.',
     ).trim();
     project('point', key, '--says', 'See the steep time.');
+    // The fixture uses the working agent's real CLI and waits for each visit.
+    let index = 0;
+    const fs = require('node:fs');
+    const pointers = setInterval(() => {
+      if (!fs.existsSync('pointer-destinations.json') || (index && !fs.existsSync('pointer-followed-'+index))) return;
+      const places = JSON.parse(fs.readFileSync('pointer-destinations.json','utf8'));
+      if (index === places.length) return clearInterval(pointers);
+      project('point',places[index++],'--says','Visit '+index);
+    },100);
   }, 100);
   process.stdin.resume();
 }

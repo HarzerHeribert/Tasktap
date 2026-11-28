@@ -190,6 +190,8 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       if (args.set) {
         const current = records.behaviour ?? terms.behaviour;
         const {expected_sentences, ...edit} = args.set;
+        if (records.wholeBehaviour && Object.keys(current).some(key => !(key in edit)))
+          return toCore({t:'reply',id,err:{code:'invalid',message:'This core needs every Behaviour field.'}});
         if (expected_sentences && JSON.stringify(expected_sentences) !== JSON.stringify(current.sentences))
           return toCore({t:'reply',id,err:{code:'conflict',message:'The start sentences changed in another window.'}});
         records.behaviour = {...current, ...edit};
@@ -729,7 +731,7 @@ const scaled = (px) => Math.round(px * SCALE);
 // caller names no size. `system: 'windows'`: the page is told it runs on Windows (ui/src/system.ts reads the browser's
 // own account of itself), so its keys and paths are Windows'.
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0';
-async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, projectFixture, query = '', earlier = false, inContext, extraCalls = [] }) {
+async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, projectFixture, query = '', earlier = false, inContext }) {
   if (earlier) records = asEarlier(records);
   const size = viewport || (label === 'notch' ? { width: 560, height: 520 } : { width: Number(process.env.WIDTH) || 1180, height: 760 });
   if (TEXT !== 'default' && !(records.prefs || []).some((p) => p.id === 'text_size')) records = { ...records, prefs: [...(records.prefs || []), { id: 'text_size', value: TEXT, rev: 1 }] };
@@ -750,11 +752,15 @@ async function open(browser, { label, records = {}, viewport, dpr = 2, url, vide
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') page.errors.push(m.text()); });
-  const welcome = earlier ? { v: VERSION, calls: CALLS.filter((c) => !EARLIER.calls.includes(c)), earlier: EARLIER } : { v: VERSION, calls: [...CALLS,...extraCalls] };
+  const welcome = earlier ? { v: VERSION, calls: CALLS.filter((c) => !EARLIER.calls.includes(c)), earlier: EARLIER } : { v: VERSION, calls: projectFixture?.calls || CALLS };
   // 2.0.0's terms say nothing of what is cut, and list no ChatGPT.
   const terms = earlier ? { ...TERMS, route: (({ cuts, ...route }) => ({ ...route, tools: route.tools.filter((t) => t.agent !== 'chatgpt') }))(TERMS.route) } : TERMS;
   await page.addInitScript(fakeRuntime, { label, records, welcome, terms, keys: OWN_KEYS });
-  await page.goto(`${url}/${label}.html${query}`);
+  // Fixture routes wait for their own controls. A live preview's load event can
+  // outlast the workspace that embeds it, including in a disconnected project.
+  await page.goto(`${url}/${label}.html${query}`, {waitUntil:'commit', timeout:60000});
+  // The document can arrive before its module, especially in a WebKit process starting cold.
+  await page.waitForFunction(label => label === 'workspace' ? !!window.__ws : !!window.__speech, label, {timeout:60000,polling:50});
   if (label === 'notch') await page.evaluate(() => { document.documentElement.style.setProperty('background','#3a4048','important'); });
   await page.waitForTimeout(400); // welcome, sub and first paint
   return page;

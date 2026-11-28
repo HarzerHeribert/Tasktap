@@ -36,7 +36,7 @@ async function check(browser, url, record) {
     const pos = await sheet.boundingBox();
     const size = await page.evaluate(()=>({w:innerWidth,h:innerHeight}));
     assert(Math.abs(pos.x+pos.width/2-size.w/2)<1);
-    assert(Math.abs(pos.y-(size.h-pos.height)/2)<1);
+    assert(Math.abs(pos.y-(16+(size.h-32-pos.height)/3))<1);
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.sheet[role=dialog]').count(),0, 'A dismissed popup immediately releases dialog focus.');
     assert((await sample()).some(a=>a.time===140 && a.frames[1].includes('.96')), 'popup shrinks back');

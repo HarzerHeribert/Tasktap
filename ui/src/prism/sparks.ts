@@ -27,6 +27,9 @@ export interface Burst {
 let canvas: HTMLCanvasElement | undefined,
   pen: CanvasRenderingContext2D | null = null,
   all: Spark[] = [],
+  frame = 0,
+  timer = 0,
+  expires = 0,
   last = 0,
   ratio = 1;
 const size = () => {
@@ -35,6 +38,18 @@ const size = () => {
   canvas.width = Math.round(innerWidth * ratio);
   canvas.height = Math.round(innerHeight * ratio);
 };
+// A suspended window can stop receiving frames mid-burst. Release the canvas
+// at the last spark's deadline even if the compositor never requests a frame.
+function finish() {
+  cancelAnimationFrame(frame);
+  clearTimeout(timer);
+  removeEventListener('resize', size);
+  canvas?.remove();
+  canvas = undefined;
+  pen = null;
+  expires = 0;
+  all = [];
+}
 function tick(now: number) {
   if (!canvas || !pen) return;
   const dt = Math.min(0.034, Math.max(0.001, (now - last) / 1000));
@@ -58,13 +73,8 @@ function tick(now: number) {
     pen.lineTo(p.x - p.vx * 0.05, p.y - p.vy * 0.05);
     pen.stroke();
   }
-  if (all.length) requestAnimationFrame(tick);
-  else {
-    removeEventListener('resize', size);
-    canvas.remove();
-    canvas = undefined;
-    pen = null;
-  }
+  if (all.length) frame = requestAnimationFrame(tick);
+  else finish();
 }
 /** Sparks from a point of the window. */
 export function sparks(x: number, y: number, o: Burst = {}) {
@@ -79,12 +89,18 @@ export function sparks(x: number, y: number, o: Burst = {}) {
     addEventListener('resize', size);
     size();
     last = performance.now();
-    requestAnimationFrame(tick);
+    frame = requestAnimationFrame(tick);
   }
   // Token colours that are plain values: the two mixed tool colours are left to the drawings.
   const colours = ['--lit-white', '--tool-flow', '--tool-look', '--tool-decision', '--tool-challenge', '--lit-ice', '--lit-mauve'].map(token);
   const life = (o.life ?? duration('--t-cheer')) / 1000,
     arc = o.arc ?? Math.PI * 2;
+  const end = performance.now() + life * 1000;
+  if (end > expires) {
+    expires = end;
+    clearTimeout(timer);
+    timer = window.setTimeout(finish, life * 1000);
+  }
   for (let i = 0; i < (o.n ?? 18); i++) {
     const a = (o.dir ?? 0) + (Math.random() - 0.5) * arc,
       v = (o.speed ?? 260) * (0.35 + Math.random() * 0.65);

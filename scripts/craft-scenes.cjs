@@ -4,7 +4,7 @@ const { scene } = require('./motion-pages.cjs');
 const { sheetStates } = require('./flat-check.cjs');
 const sample = (name) => structuredClone(require('../core/proto/samples/reply-' + name + '.json').ok);
 const states = ['empty', 'one', 'many', 'longest', 'failing'];
-const widths = [360, 768, 1280];
+const widths = [360, 720, 1180];
 const settings = sheetStates({})
   .filter((s) => s.at)
   .map((s) => s.at);

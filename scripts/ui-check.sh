@@ -22,6 +22,22 @@ else
   pictures=$(mktemp -d "${TMPDIR:-/tmp}/tasktap-states.XXXXXX")
   trap 'rm -rf "$pictures"' EXIT
 fi
-TASKTAP_STATE_OUT="$pictures" node scripts/state-pictures.cjs
-node scripts/states-check.cjs "$pictures"
-node scripts/states-check.cjs
+# Rule 8. Keep one canonical inventory. Other engine and text-size frames are
+# review evidence and can be retained by giving the run a review directory.
+review=${TASKTAP_STATE_REVIEW:-}
+if [ -z "$review" ]; then review=$(mktemp -d "${TMPDIR:-/tmp}/tasktap-state-review.XXXXXX"); fi
+cleanup() {
+  if [ -z "${TASKTAP_STATE_OUT:-}" ]; then rm -rf "$pictures"; fi
+  if [ -z "${TASKTAP_STATE_REVIEW:-}" ]; then rm -rf "$review"; fi
+}
+trap cleanup EXIT
+for engine in chromium webkit; do
+  for size in default small large; do
+    dir="$review/$engine/$size"
+    if [ "$engine/$size" = chromium/default ]; then dir="$pictures"; fi
+    set --
+    if [ "$engine" = webkit ]; then set -- --webkit; fi
+    TEXT="$size" TASKTAP_STATE_OUT="$dir" node scripts/state-pictures.cjs "$@"
+    node scripts/states-check.cjs "$dir"
+  done
+done

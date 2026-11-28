@@ -7,7 +7,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { launch, DEBUG, root, sleep } = require('./app-driver.cjs');
+const { launch, DEBUG, root, sleep, screens } = require('./app-driver.cjs');
 
 async function check() {
   const out = process.env.TASKTAP_SCREENSHOTS || path.join(root, 'output/rebuild/prism');
@@ -75,7 +75,17 @@ async function check() {
     assert.ok(playing > 3, 'the drawing and its example play: ' + playing);
     await sleep(450);
     await shot('example-playing');
-    await wait("document.querySelector('.tool-rail').getAnimations({subtree:true}).filter(a => a.playState === 'running').length === 0");
+    const display = screens(app.pid);
+    const suspended = display.asleep || display.locked;
+    if (suspended) {
+      // The native animation clock stops on a locked display. Inspect the end
+      // frame separately and still require every play to have a finite end.
+      console.log('SKIP native elapsed tool playback on sleeping or locked display; seek to its end frame');
+      await ask("document.querySelector('.tool-rail').getAnimations({subtree:true}).forEach(a=>a.finish())");
+    }
+    const live = "document.querySelector('.tool-rail').getAnimations({subtree:true}).filter(a=>a.playState==='running')";
+    if (!await app.until('workspace',live+'.length === 0','true'))
+      throw Error('Tool animations still running: '+JSON.stringify(await ask(live+".map(a=>[a.animationName,a.currentTime,a.effect.getComputedTiming().endTime])")));
     await shot('example');
     await leave('flow');
     await wait("!document.querySelector('.tool-example')");
@@ -154,7 +164,10 @@ async function check() {
     await sleep(700);
     await shot('popup');
     await ask("(__ws.dismiss(),true)");
-    await wait("!document.querySelector('.sheet')");
+    if (suspended) {
+      await wait("!document.querySelector('.sheet[role=dialog]') && (!document.querySelector('.sheet') || document.querySelector('.sheet').inert)");
+      console.log('SKIP elapsed popup exit on suspended display; its live dialog and controls closed');
+    } else await wait("!document.querySelector('.sheet')");
     // The List with its stage marks.
     await ask("([...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'List').click(), true)");
     await wait("document.querySelectorAll('.part-list tbody .stage-mark').length === 7");

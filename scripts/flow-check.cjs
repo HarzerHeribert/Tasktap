@@ -188,6 +188,13 @@ async function headless(levels) {
       if (tracing) out.trace = attribute(JSON.parse(String(await browser.stopTracing())));
       out[level] = { quiet, flow };
       print('Headless', level, quiet, flow);
+      if (level === 'full') {
+        await page.evaluate(() => { __ws.dismiss(); __ws.show('home'); Object.assign(__motion.debug,{state:'working',active:true,breathe:true}); __motion.redraw(); });
+        await page.locator('.sheet').waitFor({state:'detached'});
+        await page.locator('.band .motion').waitFor();
+        await page.waitForTimeout(1500);
+        out[level].band = await page.evaluate(CADENCE, {seconds:RUN});
+      }
       for (const e of page.errors) console.log('page error: ' + e);
       await page.context().close();
     }

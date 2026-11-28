@@ -1626,7 +1626,7 @@ until_has workspace "eval __ws.call('terminal.runs', {id:'$pshell'}).then(r => r
 # The workspace's own menu is the system's; the check runs its item as choosing it would.
 js workspace "(document.querySelector('[data-workspace=\"$project\"] .row.w').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true})), 1)" >/dev/null
 js workspace "__ws.choose('Close project')" >/dev/null
-until_has workspace "text .sheet" 5 "sleep 600" && until_has workspace "eval document.querySelector('.sheet h2')?.textContent === 'Close ' + __ws.records.projects.get('$project').name + '?'" 3 "true" \
+until_has workspace "text .sheet" 5 "sleep 600" && until_has workspace "eval String(document.querySelector('.sheet h2')?.textContent === 'Close ' + __ws.records.projects.get('$project').name + '?')" 3 "true" \
   && pass "closing a workspace where something runs asks once, naming what runs where" || fail "close workspace asks" "$(ask workspace "text .sheet")"
 press workspace ".sheet" Backspace true >/dev/null
 until_has workspace "eval String(__ws.records.projects.get('$project').open) + ' ' + [...__ws.records.terminals.values()].filter(t=>t.project_id==='$project'&&t.state==='running').length" 10 "false 0" \

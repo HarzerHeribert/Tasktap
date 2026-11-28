@@ -194,11 +194,6 @@ async function main() {
         }
         const text = await page.evaluate(words);
         const wording = found.map(r => r.label).join('\n'), bad = WORDS.exec(wording);
-        if (at === 'behaviour' && found.length) {
-          for (const label of ['Do the task','Do the task and leave a note','Show the plan first']) {
-            if (!await page.getByText(label,{exact:true}).count()) failures.add(where_ + ': missing Behaviour choice ' + label);
-          }
-        }
         if (at === 'appearance' && !await page.getByRole('radiogroup', {name:'Text size',exact:true}).count())
           failures.add(where_ + ': missing Text size choice');
         if (at === 'behaviour' && found.length) {

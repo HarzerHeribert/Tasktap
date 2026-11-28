@@ -187,7 +187,22 @@ impl Plan {
             .filter(|d| !changed_docs.contains(&d.file))
             .flat_map(|d| &d.blocks)
             .any(|b| challenge::parent(&b.element.body).is_some_and(|p| removed.contains(p)));
-        if dependent || child {
+        let touches = |name: &str| {
+            writes
+                .iter()
+                .any(|w| w.path == self.root.join(DIR).join(name))
+        };
+        let new_seal =
+            !touches("agreements.json") && removed.iter().any(|key| self.seals.contains_key(key));
+        let new_reading = !touches("challenges.json")
+            && self
+                .challenges
+                .points()
+                .any(|p| removed.contains(&p.part) || removed.contains(&p.at));
+        let new_mapping = !removed.is_empty()
+            && !touches("code.json")
+            && crate::registry::forget(&self.root, &removed)?.is_some();
+        if dependent || child || new_seal || new_reading || new_mapping {
             return Err(conflict());
         }
         let root = self.draft_root.as_ref().ok_or_else(conflict)?;

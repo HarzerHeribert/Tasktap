@@ -104,7 +104,8 @@ export function BehaviourPane() {
       </div>)}
       {adding && <input class="text" ref={newSentence} aria-label="New start sentence" value={draft} onInput={e => write(e.currentTarget.value)}
         onKeyDown={e => { if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); focusAfterEdit.current = 'add'; write(''); add(false); } else if (e.key === 'Enter') { e.preventDefault(); append(); } }} />}
-      {(!adding || draft.trim()) && <button type="button" class="btn sentence-add" onClick={() => adding ? append() : add(true)}>{adding ? 'Save sentence' : 'Add a sentence'}</button>}</div>
+      {/* A focused sentence expands. Keep it open until the click lands, or blur moves the button between pointer-down and release. */}
+      {(!adding || draft.trim()) && <button type="button" class="btn sentence-add" onMouseDown={e => { if (e.button === 0) e.preventDefault(); }} onClick={() => adding ? append() : add(true)}>{adding ? 'Save sentence' : 'Add a sentence'}</button>}</div>
     </Row>
     {saveError && <Failed>Tasktap could not save Behaviour. {saveError}
       <button class="btn" onClick={() => retrySave.current?.()}>Save again</button>

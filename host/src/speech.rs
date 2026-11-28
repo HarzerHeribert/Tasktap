@@ -617,3 +617,19 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 }
+
+#[test]
+fn speech_download_failures_name_the_failed_operation() {
+    for (code, why) in [
+        (Some(7), "Tasktap could not connect to the speech model server."),
+        (Some(28), "The speech model download stalled."),
+        (Some(22), "The server refused the speech model download."),
+        (Some(23), "Tasktap could not save the speech model."),
+        (Some(1), "The speech model download failed."),
+        (None, "The speech model download was interrupted."),
+    ] {
+        assert_eq!(told(code), why);
+    }
+    assert!(include_str!("../Info.plist")
+        .contains("microphone for dictation, the microphone test and voice effects in Appearance"));
+}

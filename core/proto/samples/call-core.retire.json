@@ -1,1 +1,1 @@
-{"t":"call","id":2,"name":"core.retire","args":{"when":"idle"}}
+{"t":"call","id":2,"name":"core.retire","args":{"expected_terminal_set":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","when":"now"}}

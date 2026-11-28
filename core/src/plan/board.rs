@@ -550,7 +550,15 @@ impl Plan {
                 .unwrap_or("")
                 .to_lowercase();
             PinBody::Picture {
-                file: keep_image(&self.root, src, &ext)?,
+                file: keep_image(
+                    self.draft_root
+                        .as_ref()
+                        .map(|d| d.join("uploads"))
+                        .as_deref()
+                        .unwrap_or(&self.root),
+                    src,
+                    &ext,
+                )?,
             }
         } else {
             PinBody::Note {

@@ -135,7 +135,13 @@ fn load_asset(root: &Path, draft: Option<&Path>, file: &str) -> Result<Option<St
             let staged = files::Staged::copy(&source, parent).map_err(files::write_err)?;
             staged.keep(&dest)?;
         }
-        fs::remove_file(source).map_err(files::write_err)?;
+        // An outside editor can change an already published picture. Keep the
+        // private original until the public name really holds those bytes.
+        if file_digest(&dest).map_err(files::read_err)?
+            == file_digest(&source).map_err(files::read_err)?
+        {
+            files::remove_synced(&source)?;
+        }
     }
     agreement::asset(root, file)
 }
@@ -648,10 +654,9 @@ impl Plan {
         if person
             && let PlanEdit::Write { element, .. } = edit
             && matches!(element.body, ElementBody::Vision | ElementBody::Purpose)
+            && let Some(entry) = self.remember_vision(&key, &docs, &writes)?
         {
-            if let Some(entry) = self.remember_vision(&key, &docs, &writes)? {
-                writes.push(entry);
-            }
+            writes.push(entry);
         }
         self.record_changes(writes, vec![self.edit_line(who, edit, None)?])?;
         Ok(key)
@@ -1106,10 +1111,9 @@ fn with_lock<T>(root: &Path, f: impl FnOnce(&Path) -> Result<T, Error>) -> Resul
     #[cfg(not(unix))]
     let lock = {
         let name = agreement::digest(root.as_os_str().as_encoded_bytes());
-        let directory = crate::sys::local_app_data()
+        let directory = crate::move_gate::lock_path()
             .map_err(files::write_err)?
-            .join("Tasktap")
-            .join("plan-locks");
+            .with_file_name(".tasktap-plan-locks");
         fs::create_dir_all(&directory).map_err(files::write_err)?;
         fs::OpenOptions::new()
             .write(true)

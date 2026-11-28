@@ -56,16 +56,32 @@ pub(super) fn recover(project: &Path, root: &Path) -> Result<(), Error> {
         let path = file(root, &saved.name)?;
         let staged = files::staged_name(&path, &pending.receipt);
         for displaced in [staged.clone(), staged.with_extension("previous")] {
-            if let Ok(bytes) = fs::read(&displaced) {
+            {
+                let bytes = match fs::read(&displaced) {
+                    Ok(bytes) => bytes,
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                    Err(e) => return Err(files::read_err(e)),
+                };
                 let digest = agreement::digest(&bytes);
                 if Some(&digest) != saved.after_hash.as_ref()
                     && Some(&digest) != hash(saved.before.as_deref()).as_ref()
                 {
                     // A crash after exchange may have left an outside edit at the
                     // staging name. Preserve those actual bytes before recovery.
-                    let candidate = fs::read(&path).ok().map(|b| agreement::digest(&b));
+                    let actual = match fs::read(&path) {
+                        Ok(bytes) => Some(bytes),
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+                        Err(e) => return Err(files::read_err(e)),
+                    };
+                    let candidate = actual.as_ref().map(|b| agreement::digest(b));
                     if candidate.is_none() || candidate == saved.after_hash {
-                        fs::rename(&displaced, &path).map_err(files::write_err)?;
+                        let edit = files::Replacement {
+                            path: path.clone(),
+                            before: None,
+                            after: actual.and_then(|b| String::from_utf8(b).ok()),
+                        };
+                        files::restore_displaced(&displaced, &edit)?;
+                        files::remove_synced(&displaced)?;
                     } else {
                         fs::rename(
                             &displaced,

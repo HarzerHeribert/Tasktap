@@ -1893,3 +1893,54 @@ fn go_back_restores_just_the_saved_vision_line_and_its_prior_agreement() {
             .any(|item| item.element.key == new.key)
     );
 }
+
+#[test]
+fn replacing_a_pin_by_an_identical_new_action_invalidates_the_old_undo() {
+    let mut b = Bench::new();
+    let id = b.id;
+    let pin = BoardItem {
+        key: "pin/clock".into(),
+        x: 10,
+        y: 20,
+        part: None,
+        pin: Some(BoardPin {
+            says: "Clock".into(),
+            agent: None,
+            placed_by_person: Some(true),
+            body: PinBody::Note {
+                words: "Read the time".into(),
+            },
+        }),
+    };
+    let mut edit = EditBoard {
+        project_id: id,
+        if_rev: b.read().rev,
+        put: vec![pin.clone()],
+        remove: vec![],
+        plan: None,
+        restore_order: None,
+        action: None,
+    };
+    let first = ok::<call::BoardEdit>(&mut b.device, &edit);
+    edit.if_rev = first.rev;
+    edit.put.clear();
+    edit.remove.push(pin.key.clone());
+    let cut = ok::<call::BoardEdit>(&mut b.device, &edit);
+    edit.if_rev = cut.rev;
+    edit.remove.clear();
+    edit.put.push(pin);
+    ok::<call::BoardEdit>(&mut b.device, &edit);
+    assert_eq!(
+        b.device
+            .call::<call::BoardHistory>(&BoardHistory {
+                project_id: id,
+                action_id: first.action_id.unwrap(),
+                direction: BoardDirection::Undo
+            })
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    assert!(b.read().board.iter().any(|i| i.key == "pin/clock"));
+}

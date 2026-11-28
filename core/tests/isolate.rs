@@ -1969,6 +1969,7 @@ fn review_9_a_folder_that_switches_branch_during_a_keep_is_reported_as_it_is_and
     work.git(&repo, &["checkout", "-q", "other"]);
     work.release("keep");
     let e = s.w.reply::<call::ThoughtSettle>(call).unwrap_err();
+    assert_eq!(e.code, Code::KeptOtherBranch);
     for part in ["merged into other", "ORIG_HEAD", w.branch.as_str()] {
         assert!(e.message.contains(part), "{e}");
     }
@@ -2005,6 +2006,7 @@ fn review_9_a_folder_that_switches_branch_during_a_keep_is_reported_as_it_is_and
     work.git(&repo, &["checkout", "-q", "main"]);
     work.release("keep");
     let e = s.w.reply::<call::ThoughtSettle>(call).unwrap_err();
+    assert_eq!(e.code, Code::KeptCheckoutChanged);
     assert!(e.message.contains("The changes are in main"), "{e}");
     let now = work.git(&repo, &["rev-parse", "main"]);
     assert_eq!(work.git(&repo, &["rev-parse", "main^"]), tip);

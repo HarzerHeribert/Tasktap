@@ -67,7 +67,7 @@ pub(crate) fn optional(path: &Path) -> Result<Option<String>, Error> {
 
 // Prepare every new file before publishing the first one. A full disk while
 // writing the last pin or receipt then leaves all the old files in place.
-struct Prepared(PathBuf);
+struct Prepared(PathBuf, std::cell::Cell<bool>);
 
 #[derive(Clone, Copy)]
 pub(super) enum Publication<'a> {
@@ -97,7 +97,7 @@ impl Prepared {
             _ => parent.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid())),
         };
         let mut file = fs::File::create_new(&tmp).map_err(write_err)?;
-        let prepared = Self(tmp);
+        let prepared = Self(tmp, std::cell::Cell::new(true));
         #[cfg(test)]
         if FULL_RECORD.get() && parent.ends_with("record") {
             return Err(write_err(io::Error::from(io::ErrorKind::StorageFull)));
@@ -164,7 +164,23 @@ fn link_new(from: &Path, to: &Path) -> Result<(), Error> {
     sync_parent(to)
 }
 
-fn restore_displaced(saved: &Path, edit: &Replacement) -> Result<(), Error> {
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn exchanged(saved: &Path, path: &Path) -> Result<bool, Error> {
+    match crate::sys::exchange(saved, path) {
+        Ok(()) => Ok(true),
+        Err(e)
+            if e.kind() == io::ErrorKind::Unsupported
+                || e.raw_os_error().is_some_and(|c| {
+                    c == libc::ENOSYS || c == libc::EINVAL || c == libc::EOPNOTSUPP
+                }) =>
+        {
+            Ok(false)
+        }
+        Err(e) => Err(write_err(e)),
+    }
+}
+
+pub(super) fn restore_displaced(saved: &Path, edit: &Replacement) -> Result<(), Error> {
     if !saved.exists() {
         return Ok(());
     }
@@ -180,7 +196,12 @@ fn restore_displaced(saved: &Path, edit: &Replacement) -> Result<(), Error> {
     } else if optional(&edit.path).ok().flatten() == edit.after {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
-            crate::sys::exchange(saved, &edit.path).map_err(write_err)?;
+            if !exchanged(saved, &edit.path)? {
+                return Err(write_err(format!(
+                    "Recover the outside edit from {}.",
+                    recovery.display()
+                )));
+            }
             if fs::read(saved).ok().as_deref() != edit.after.as_deref().map(str::as_bytes) {
                 fs::rename(saved, recovery.with_extension("later")).map_err(write_err)?;
             }
@@ -210,15 +231,22 @@ fn publish_checked(
         return link_new(&staged.ok_or_else(conflict)?.0, &edit.path);
     }
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    if let Some(file) = staged {
-        crate::sys::exchange(&file.0, &edit.path).map_err(write_err)?;
+    if let Some(file) = staged
+        && exchanged(&file.0, &edit.path)?
+    {
+        // The staged name now holds the actual displaced inode. Retain it on
+        // an I/O error until journal recovery can identify its contents.
+        file.1.set(false);
         if fs::read(&file.0).map_err(read_err)?.as_slice()
             != edit.before.as_deref().unwrap().as_bytes()
         {
             restore_displaced(&file.0, edit)?;
+            file.1.set(true);
             return Err(conflict());
         }
-        return sync_parent(&edit.path);
+        sync_parent(&edit.path)?;
+        file.1.set(true);
+        return Ok(());
     }
     // Removing a file (and replacing one without exchange support) first
     // captures the actual name. No unchecked unlink can erase an editor's save.
@@ -247,7 +275,9 @@ fn publish_checked(
 
 impl Drop for Prepared {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
+        if self.1.get() {
+            let _ = fs::remove_file(&self.0);
+        }
     }
 }
 

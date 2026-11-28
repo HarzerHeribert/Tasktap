@@ -1,6 +1,7 @@
 //! “Packages, send-off and results” through a real fixture terminal, a real
 //! worktree and the same device calls as the Project tab.
 mod common;
+use common::returns::queued_return;
 use common::*;
 use std::{
     fs,
@@ -580,11 +581,19 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
         }],
         ..Default::default()
     };
-    worker
-        .c
-        .call::<call::PackageReport>(&report)
+    let token = s
+        .log()
+        .launched
+        .into_iter()
+        .find(|l| l.session == session)
         .unwrap()
-        .unwrap();
+        .token;
+    queued_return(
+        &s.data.0,
+        &token,
+        &["package", "report"],
+        &serde_json::to_vec(&report).unwrap(),
+    );
     worker.finish("Clock done.");
     let run =
         s.w.ok::<call::PackageActivity>(&Some(s.project))
@@ -1053,4 +1062,48 @@ fn an_agent_can_send_a_ready_package_by_key_to_the_assigned_worker() {
         serde_json::from_value(String::from_utf8(started.stdout).unwrap().trim().into()).unwrap();
     scene.w.sync();
     assert_eq!(scene.w.model.thought(id).agent.as_deref(), Some("fixture"));
+}
+
+#[test]
+fn a_package_summary_cursor_keeps_its_snapshot_when_a_message_arrives() {
+    let (mut s, _) = setup();
+    let db = rusqlite::Connection::open(s.data.0.join("core.db")).unwrap();
+    let append = |n| {
+        let row = PackageMessage {
+            session: SessionId::mint(),
+            agent: "codex".into(),
+            message: PostMessage {
+                package: format!("package/set-{n:03}"),
+                kind: MessageKind::Claim,
+                text: "Started".into(),
+            },
+        };
+        db.execute(
+            "INSERT INTO package_messages(project,data) VALUES(?1,?2)",
+            rusqlite::params![
+                s.project.uuid().to_string(),
+                serde_json::to_string(&row).unwrap()
+            ],
+        )
+        .unwrap();
+    };
+    for n in 0..65 {
+        append(n);
+    }
+    let mut req = ReadPackageSummary {
+        project_id: s.project,
+        cursor: None,
+    };
+    let first = s.w.ok::<call::PackageSummary>(&req);
+    let mut counts = first.message_counts;
+    req.cursor = first.next;
+    assert!(req.cursor.is_some());
+    append(64);
+    while req.cursor.is_some() {
+        let page = s.w.ok::<call::PackageSummary>(&req);
+        counts.extend(page.message_counts);
+        req.cursor = page.next;
+    }
+    assert_eq!(counts.len(), 65);
+    assert_eq!(counts["package/set-064"], 1);
 }

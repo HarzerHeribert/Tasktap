@@ -22,6 +22,7 @@ use tasktap_proto::{
     TurnResult, VERSION, Versions, When,
 };
 
+pub mod returns;
 pub mod watchdog;
 pub use watchdog::Watchdog;
 

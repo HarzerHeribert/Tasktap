@@ -40,14 +40,45 @@ pub(crate) fn close(dir: &Path) {
     let _ = fs::remove_dir(dir);
 }
 
+#[derive(serde::Serialize, serde::Deserialize, PartialEq)]
+struct Listener {
+    thread: Option<String>,
+    owner: String,
+}
+
+fn listener(dir: &Path) -> Result<Listener, Fail> {
+    serde_json::from_slice(&fs::read(dir.join("listening")).map_err(failed)?).map_err(failed)
+}
+
+fn owner() -> Result<String, Fail> {
+    let token = std::env::var(TOKEN).map_err(failed)?;
+    use sha2::{Digest, Sha256};
+    Ok(Sha256::digest(token.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
+}
+
 pub(super) fn send(value: Return) -> Result<(), Fail> {
     if let Some(dir) = directory().filter(|d| d.join("listening").is_file()) {
+        let bound = listener(&dir)?;
+        if let (Some(expected), Ok(actual)) = (&bound.thread, std::env::var("CODEX_THREAD_ID"))
+            && expected != &actual
+        {
+            return Err(failed("This hook belongs to a different Codex task."));
+        }
         let id = ProposalId::mint().uuid().to_string();
         let bytes = serde_json::to_vec(&value).map_err(failed)?;
         if bytes.len() > tasktap_proto::MAX_FRAME {
             return Err(failed("Shorten the task return."));
         }
-        crate::agents::checks::whole(&dir.join(id), &bytes).map_err(failed)?;
+        crate::agents::checks::whole(&dir.join(&id), &bytes).map_err(failed)?;
+        if listener(&dir).ok().as_ref() != Some(&bound) && dir.join(&id).exists() {
+            let _ = fs::remove_file(dir.join(id));
+            return Err(failed(
+                "The task ended before its hook could accept the return.",
+            ));
+        }
         println!("Task return queued for the Tasktap hook.");
     } else {
         let _bound = Bound::new(i32::from(UNREACHABLE));
@@ -85,20 +116,41 @@ pub(super) fn hook(payload: &[u8]) -> Result<(), Fail> {
         Some("SessionStart") => {
             // Authentication establishes that this hook actually has a recipient.
             let _client = session("hook", vec![])?;
-            let mut folder = fs::DirBuilder::new();
+            let folder = fs::DirBuilder::new();
             #[cfg(unix)]
-            {
+            let folder = {
                 use std::os::unix::fs::DirBuilderExt;
+                let mut folder = folder;
                 folder.mode(0o700);
-            }
+                folder
+            };
             match folder.create(&dir) {
                 Ok(()) => Ok(()),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists && dir.is_dir() => Ok(()),
                 Err(e) => Err(failed(e)),
             }?;
-            fs::write(dir.join("listening"), []).map_err(failed)
+            let bound = Listener {
+                thread: event["session_id"].as_str().map(str::to_owned),
+                owner: owner()?,
+            };
+            if dir.join("listening").exists() && listener(&dir)? != bound {
+                return Err(failed(
+                    "This return folder already belongs to another task.",
+                ));
+            }
+            crate::agents::checks::whole(
+                &dir.join("listening"),
+                &serde_json::to_vec(&bound).map_err(failed)?,
+            )
+            .map_err(failed)
         }
         Some("PostToolUse" | "Stop") if dir.is_dir() => {
+            let bound = listener(&dir)?;
+            if bound.owner != owner()?
+                || matches!((event["session_id"].as_str(),bound.thread.as_deref()),(Some(actual),Some(expected)) if actual!=expected)
+            {
+                return Err(failed("This hook belongs to another task."));
+            }
             let mut pending = Vec::new();
             for entry in fs::read_dir(&dir).map_err(failed)? {
                 let entry = entry.map_err(failed)?;

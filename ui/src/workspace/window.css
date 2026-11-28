@@ -475,11 +475,18 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .sh-f{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp1);flex:none;margin-top:calc(-1 * var(--hairline));padding:var(--sp2) var(--sp3);border-top:1px solid var(--line)}
 .sh-r{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--sp1);margin-left:auto}
 .sh-f .act{color:var(--fg2)}
-/* The line Settings' foot has for the hint of the row pointed at or focused: two lines of room whether it says anything or
-   not, so that nothing moves; the rest of the foot keeps to the right. */
-.sh-hint{flex:1 1 0;min-width:0;display:flex;align-items:center;height:round(28px * var(--ts),1px);margin:0;padding:0 var(--sp2);font:var(--f-cap);color:var(--fg3);text-wrap:pretty}
-.sh-hint>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.sh-f:has(>.sh-hint){flex-wrap:nowrap}
+/* The place Settings' foot has for the hint of the row pointed at or focused: two lines of room whether it says anything
+   or not, and as many as the longest hint of the section shown takes at this width (form.tsx room, laid under it unseen),
+   so a hint is read in full and nothing moves from row to row; its words start on the edge of the title. The rest of the
+   foot keeps to the right. */
+.sh-say{flex:1 1 0;min-width:0;display:grid;align-items:center;min-height:round(28px * var(--ts),1px)}
+.sh-say>p{grid-area:1/1;min-width:0;margin:0;padding:0 var(--sp2) 0 calc(var(--pad) - var(--sp3));font:var(--f-cap);color:var(--fg3);text-wrap:pretty}
+.sh-room{display:grid;visibility:hidden}
+.sh-room>span{grid-area:1/1}
+.sh-f:has(>.sh-say){flex-wrap:nowrap}
+/* The room is as tall as the hints take at the width they have, so the keys beside it keep their width while the
+   keyboard is between two places (a click moves it through the sheet): a cap not shown then keeps its place. */
+[data-keys]:not([data-held]) .sh-f:has(>.sh-say) kbd.keycap{display:inline-grid;visibility:hidden}
 .sh-f .key{margin-left:var(--sp2)}
 /* A key the sheet held back while the person was typing (Frame `guard`), said where its keys are. */
 .sh-held{min-width:0;padding:0 var(--sp2);font:var(--f-small);color:var(--asks);text-wrap:pretty}
@@ -524,6 +531,12 @@ button.line:hover{background:var(--hover)}
 /* An agent's line: its mark, name and version (or the start command that is kept, in mono), what wants the person, and the
    chevron that opens it. Opened, its facts stand under it as the rows of Settings do, and are part of the line above. */
 .line.ag{grid-template-columns:28px 190px minmax(0,1fr) auto 40px}
+/* In Settings an agent's line stands on the section's two columns (.set-pane): its mark on the labels' edge and its name
+   after it, as wide as a label; its version on the answers' edge, then what wants the person, then the chevron. A line
+   that opens something has its icon where the marks are and its words where the names are. */
+.ag-n{display:flex;align-items:center;gap:var(--sp2);min-width:0}
+.ag-n>.i{flex:none;width:18px;height:14px;color:var(--fg3)}
+.ag-v{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;align-items:center;min-width:0}
 .line.ag .x{color:var(--fg3)}
 .line.ag .x.err{color:var(--fail)}
 .line.ag .x.warn{color:var(--asks)}
@@ -532,7 +545,6 @@ button.line:hover{background:var(--hover)}
 .line.ag .chev:is(:hover,:active){background:none;color:var(--fg)}
 .line.ag .chev .i{width:14px;height:14px;transition:transform var(--t-fast) var(--ease)}
 .line.ag .chev[aria-expanded=true] .i{transform:rotate(90deg)}
-.line.ag:has(+ :is(.ag-d,.own)){border-bottom-color:transparent}
 .line-n{margin:0;padding:0 var(--sp4) var(--sp3) var(--sp7);font:var(--f-cap);color:var(--fg3);text-wrap:pretty}
 /* A line that opens something: the agents that are not here, the form for one of the person's own. */
 button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
@@ -540,11 +552,18 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .line.fold-l[aria-expanded=true] .i{transform:rotate(90deg)}
 .line.fold-l .t{color:var(--fg2)}
 .line.fold-l:hover .t{color:var(--fg)}
-:is(.own,.ag-d){border-bottom:1px solid var(--line)}
-:is(.own,.ag-d) .set{border-bottom:0;padding-block:var(--sp2)}
-:is(.own,.ag-d) .set:first-child{padding-top:var(--sp3)}
-:is(.own,.ag-d) .set:last-child{padding-bottom:var(--sp3)}
+/* An opened agent's facts and the form for an agent of the person's own are rows as every row of Settings is, each
+   between hairlines; a fact's label is quieter than a setting's. A form's keys have no label. */
 .ag-d .set>.t{color:var(--fg3)}
+/* An agent's ladder (agents.tsx Ladder): a model and an effort at each weight, the fields of one kind under each other,
+   named once above them. */
+.ladder{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:var(--sp3);width:100%;min-width:0}
+.ladder>span{padding-left:var(--sp2);font:var(--f-small);color:var(--fg3)}
+.set .ladder .text{width:100%;min-width:0}
+.set.ladder-h{padding-bottom:0;border-bottom:0}
+/* The version an opened agent shows again only where its line does not show it in full (agents.tsx marks the line). */
+.ag-d .set.ver{display:none}
+:is(.line.ag[data-cut]+.ag-d,.line.ag[data-cut]+.ag-own+.ag-d) .set.ver{display:grid}
 /* A session's details (session.tsx), to read: two lines of what it is, what can be done with it, then its turns, the
    newest first. A turn is one set of columns for every line in it: the time, the mark, the words. Nothing is boxed;
    a hairline parts the turns. */
@@ -578,7 +597,19 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .set-nav button[aria-selected=true]{background:var(--lit-v) 0 0/2px 100% no-repeat,var(--sel);color:var(--fg)}
 .set-nav button:focus-visible{outline-offset:-2px}
 .set-nav button:not([aria-selected=true]) kbd{color:var(--fg3)}
-.set-pane{min-width:0;min-height:0;overflow:auto}
+/* A section is one grid of two columns (handbook 3.3, 3.7): the labels' column as wide as the longest label of the
+   section shown, the answers' column the rest and never narrower than its widest control; a label is cut only when the
+   answers have no room left. Every row, and every group of rows, takes the two columns as a subgrid, so the labels of
+   a section start on one edge and its answers on another. Where the sheet is narrow there is one column, and every row
+   stands its label above its answer (form.tsx Row). */
+.set-pane{display:grid;grid-template-columns:minmax(0,max-content) minmax(min-content,1fr);align-content:start;column-gap:var(--sp3);min-width:0;min-height:0;overflow:auto}
+.set-pane>*,.set-pane :is(.list,.ag-d,.ag-own,section,.project-settings,.model-options)>*{grid-column:1/-1;min-width:0}
+.set-pane .set,.set-pane .list,.set-pane .ag-d,.set-pane .ag-own,.set-pane section,.set-pane .project-settings,.set-pane .model-options,.set-pane .line.ag,.set-pane .line.fold-l{display:grid;grid-template-columns:subgrid}
+.set-pane .line.ag,.set-pane .line.fold-l{column-gap:var(--sp3);height:auto;min-height:calc(var(--ctl-h) + 2 * var(--sp3) + 1px)}
+.set-pane .line>.ag-n{grid-column:1}
+.set-pane .line>:is(.ag-v,.x){grid-column:2}
+.set-pane .set.fail>.c{grid-column:1/-1}
+.set-pane .model-options{border:0;margin:0;padding:0}
 .set-pane>.set:last-child{border-bottom-color:transparent}
 .set-pane>.note{margin:var(--sp3) var(--pad) var(--sp4)}
 .set .btn .i{width:12px;height:12px;margin-right:calc(-1 * var(--sp1));color:var(--fg3)}
@@ -592,12 +623,18 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .mono{font:var(--f-num)}
 .set .hint{flex-basis:100%;margin:0;font:var(--f-cap);color:var(--fg3)}
 .set .hint.err{color:var(--fail)}
+/* A key of About that leads to the section deciding a row stands at the row's end, on one edge in every row. */
+.set .c>.to{margin-left:auto}
 /* A key recorded (form.tsx Recorder): the key in use on its cap, and the way to change it; while it listens, the lit
    edge it has the keyboard by, and what to do. */
 .rec{display:inline-flex;align-items:center;gap:var(--sp2);height:var(--ctl-h);padding:0 var(--sp2) 0 var(--sp1);border-radius:var(--r1);background:var(--fill);font:var(--f-small);color:var(--fg2)}
 .rec:hover{background:var(--fill-hover);color:var(--fg)}
 .rec>span:first-child{padding-left:var(--sp2)}
-.rec[aria-pressed=true]{background:var(--lit) 0 100%/100% 1px no-repeat,var(--sel);color:var(--fg)}.seg{display:inline-flex;flex-wrap:wrap;gap:var(--sp1)}
+.rec[aria-pressed=true]{background:var(--lit) 0 100%/100% 1px no-repeat,var(--sel);color:var(--fg)}
+/* The key on a recorder's cap is the setting's value, not a key to press here: it shows whether the keyboard is in the
+   sheet or not (parts.css hides the caps of keys that act only while it is). */
+[data-keys]:not([data-held]) .rec>kbd.keycap{display:inline-grid}
+.seg{display:inline-flex;flex-wrap:wrap;gap:var(--sp1)}
 .seg button{display:inline-flex;align-items:center;gap:var(--sp1);height:var(--ctl-h);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
 .seg button:hover{background:var(--hover);color:var(--fg)}
 .seg button:is([aria-checked=true],[aria-pressed=true]){background:var(--sel);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2)}
@@ -613,6 +650,8 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .hue{appearance:none;background:transparent;width:100%;height:var(--ctl-h);--chosen:hsl(var(--hue) 90% 62%);--stop:calc(var(--hue) / 359 * 100%)}
 .hue::-webkit-slider-runnable-track{height:var(--sp1);border-radius:var(--r1);background:linear-gradient(to right,var(--chosen) var(--stop),var(--line2) var(--stop))}
 .hue::-webkit-slider-thumb{appearance:none;width:var(--sp3);height:var(--sp3);margin-top:calc(-1 * var(--sp1));border-radius:var(--r-round);background:var(--key);box-shadow:var(--key-edge)}
+/* The keyboard on the slider: the ring every control has (parts.css), which text fields leave out for their own line. */
+input.hue:focus-visible{outline:1.5px solid var(--accent);outline-offset:1px}
 .set .fld{display:inline-flex;align-items:center;gap:var(--sp2);min-width:0}
 .set .fld>span{font:var(--f-small);color:var(--fg3)}
 .set .fld .text{width:150px}
@@ -756,15 +795,17 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .sheet.lg,.sheet.md:has(.terms){container:settings-sheet/inline-size}
 @container settings-sheet (max-width:780px){
   .settings{grid-template-columns:minmax(104px,20%) minmax(0,1fr)}
-  .set-nav button{padding-inline:var(--sp2)}
+  .set-nav button{padding:0 var(--sp2) 0 var(--pad)}
   .set-nav kbd{display:none}
-  .settings .wide-choices{display:none}
-  .settings .compact-choices{display:block;min-width:0;max-width:100%}
 }
 @container settings-sheet (max-width:660px){
   .set{grid-template-columns:minmax(0,1fr);row-gap:var(--sp1);padding-inline:var(--sp3)}
   .set .text,.set .fld{max-width:100%}
-  .settings .line.ag{grid-template-columns:20px minmax(68px,1fr) minmax(0,1fr) auto 28px;padding-inline:var(--sp2)}
+  .set-pane{grid-template-columns:minmax(0,1fr)}
+  .set-pane .set{padding-inline:var(--sp4)}
+  .set-pane .set>.t:empty{display:none}
+  .settings .line.ag,.settings .line.fold-l{grid-template-columns:minmax(0,1fr) auto}
+  .settings .line>:is(.ag-v,.x){grid-column:2}
   .settings button.line.pj{grid-template-columns:20px minmax(75px,1fr) minmax(0,1fr);padding-inline:var(--sp2)}
   .settings button.line.pj time{display:none}
   .settings .pj-c{padding-inline:var(--sp3)}
@@ -773,13 +814,11 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 
 @container settings-sheet (max-width:480px){
   .settings{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
-  .set-nav{flex-direction:row;overflow-x:auto;scrollbar-width:thin;padding:0;border:0;border-bottom:1px solid var(--line)}
+  .set-nav{flex-direction:row;overflow-x:auto;scrollbar-width:thin;padding:0 0 0 calc(var(--pad) - var(--sp3));border:0;border-bottom:1px solid var(--line)}
   .set-nav button{flex:none;padding-inline:var(--sp3);height:var(--ctl-l)}
   .set-nav button[aria-selected=true]{background:var(--lit) 0 100%/100% 2px no-repeat,var(--sel)}
-  .settings .set:has(.switch:only-child,.compact-choices,.rec){grid-template-columns:minmax(0,1fr) auto;align-items:center}
-  .settings .set:has(.compact-choices)>.c{max-width:45cqw}
-  .settings .line.ag{grid-template-columns:20px minmax(0,1fr) auto 28px;gap:var(--sp2)}
-  .settings .line.ag>.x{display:none}
+  .settings .line.ag .ag-v>.x{display:none}
+  .settings .line.ag .ag-v{grid-template-columns:auto 28px}
   .settings .line.ag .acts{min-width:0}
   .settings .line.ag .acts .x{display:none}
 }
@@ -804,7 +843,6 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
   .sx .line:has(.sx-turns){grid-template-columns:20px minmax(0,1fr) max-content}
   .sx .line .sx-turns{display:none}
 }
-@media(min-width:850px){.settings .set{grid-template-columns:minmax(270px,42%) minmax(0,1fr)}}
 .pv-tools{display:inline-flex;gap:var(--sp1)}
 .pv-more{display:none}
 @container(max-width:480px){.pv-do .pv-external{display:none}.pv-more:not(.cut){display:inline-flex}.pv-do{flex:none}}

@@ -29,16 +29,19 @@ import { ASKS, UpdateRow, checks, update } from './update.tsx';
 import { WelcomeRow } from './welcome.tsx';
 import { ModelsPane } from './models.tsx';
 import { Speech, serviceName } from './consent.tsx';
-import { Choice, Recorder, Row, Switch, setPref, unfoot } from './form.tsx';
+import { Choice, FailedRow, Recorder, Row, Switch, setPref, unfoot } from './form.tsx';
 import { agent, agentName, call, dismiss, fail, loadTerms, page, pref, records, redraw, sentence, ui } from './model.ts';
 
 export const SECTIONS = [['thoughts', 'Tasks'], ['agents', 'Agents'], ['behaviour', 'Behaviour'], ['models', 'Models'], ['projects', 'Projects'], ['voice', 'Voice'], ['appearance', 'Appearance'], ['terminal', 'Terminal'], ['about', 'About']] as const;
 export type Section = (typeof SECTIONS)[number][0];
 /** The section last shown: Settings opens there again unless a link asks for another. */
 export const shown = { at: 'thoughts' as Section };
-/** Shows a section. The keyboard goes to its place in the list: what had it may be a control of the section left. */
-function go(at: Section) {
+/** Shows a section. The keyboard goes to its place in the list: what had it may be a control of the section left. Gone
+ *  to by a key (an arrow in the list, ⌘ and its number), the keyboard is moved there at once, in the key's own event, so
+ *  it shows its ring as after Tab; a move made after the render is a script's, which shows none (page.ts focus). */
+function go(at: Section, byKey = false) {
   ui.sheet = { kind: 'settings', at };
+  if (byKey) document.getElementById(`set-tab-${at}`)?.focus({ preventScroll: true });
   // Once it has rendered, not in the next frame: a window that is not drawn (a locked screen, a runner) has none.
   page.focus = `#set-tab-${at}`;
   redraw();
@@ -78,9 +81,8 @@ function useSetting<T>(read: () => Promise<T>, available = true) {
   }, [available, attempt, read]);
   return { value, set, failed, retry: () => { failRead(false); attemptRead(n => n + 1); } };
 }
-function ReadFailure({ name, label, retry }: { name: string; label: string; retry: () => void }) {
-  return <Row name={label}><Failed as="span">Tasktap could not read {name}.</Failed>
-    <button type="button" class="btn" onClick={() => { document.querySelector<HTMLButtonElement>('.set-nav [aria-selected=true]')?.focus(); retry(); }}>Read setting again</button></Row>;
+function ReadFailure({ name, retry }: { name: string; retry: () => void }) {
+  return <FailedRow keys={<button type="button" class="btn" onClick={() => { document.querySelector<HTMLButtonElement>('.set-nav [aria-selected=true]')?.focus(); retry(); }}>Read setting again</button>}>Tasktap could not read {name}.</FailedRow>;
 }
 const readCapture = () => call('host.capture_key', {});
 const readLogin = () => call('host.login', {});
@@ -101,10 +103,10 @@ const NOT_HERE: Record<Extract<HostLogin, { state: 'unavailable' }>['why'], stri
 function LoginRow({ tabOff }: { tabOff: boolean }) {
   const { value: login, set: keep, failed, retry } = useSetting(readLogin);
   const [said, say] = useState('');
-  if (failed) return <ReadFailure label={LOGIN} name="login status" retry={retry} />;
+  if (failed) return <ReadFailure name="login status" retry={retry} />;
   if (!login) return null;
   const set = (on: boolean) => void call('host.login', { on }).then((r) => (keep(r), say('')), (e: unknown) => say(sentence(e instanceof Error ? e.message : String(e))));
-  const err = said && <Failed class="hint err">{said}</Failed>;
+  const err = said && <Failed as="span" class="v">{said}</Failed>;
   if (login.state === 'unavailable') return <Row name={LOGIN} hint={NOT_HERE[login.why]}><span class="v">{{review: 'Unavailable in Tasktap Review', check: 'Unavailable in a test build', unsigned: 'Requires a signed Tasktap app', uninstalled: 'Requires an installed copy of Tasktap'}[login.why]}</span>{err}</Row>;
   const toggle = <Switch on={login.state !== 'off'} name={LOGIN} set={set} />;
   if (login.state === 'approve') {
@@ -189,13 +191,13 @@ function ThoughtsPane() {
 
   return (
     <>
-      {globalKey.failed ? <ReadFailure label={KEY} name="the capture key" retry={globalKey.retry} /> : !takes ? <Row name={KEY} hint={NO_KEYS}><span class="v">None for this copy</span></Row> : <Row name={KEY} hint={lost ? `${keyName(stored!)} is taken by another app or ${SYSTEM}, so ${capture ? `${keyName(capture)} still opens Tasktap; record a different one.` : `no key opens Tasktap; record a different one, or use ${keyName(USUAL)}.`}`
+      {globalKey.failed ? <ReadFailure name="the capture key" retry={globalKey.retry} /> : !takes ? <Row name={KEY} hint={NO_KEYS}><span class="v">None for this copy</span></Row> : <Row name={KEY} hint={lost ? `${keyName(stored!)} is taken by another app or ${SYSTEM}, so ${capture ? `${keyName(capture)} still opens Tasktap; record a different one.` : `no key opens Tasktap; record a different one, or use ${keyName(USUAL)}.`}`
         : capture === null ? `${keyName(USUAL)} is taken by another app or ${SYSTEM}, so no key opens Tasktap; record a different one.`
           : !mac && tab?.display === 'off' ? 'Press the key to open New task.' : 'Tap the key to open New task. Hold the key in another app to speak.'}>
         {capture !== undefined && <Recorder name={KEY} value={capture} own={!!stored} usual={USUAL} set={setCapture} />}
       </Row>}
       <LoginRow tabOff={tab?.display === 'off'} />
-      {answerKeys.failed && <ReadFailure label="Waiting question keys" name="the answer keys" retry={answerKeys.retry} />}
+      {answerKeys.failed && <ReadFailure name="the answer keys" retry={answerKeys.retry} />}
       {answers && ANSWER_ROWS.map(([which, name, hint]) => (
         answers.takes !== false && takes ? (
           <Row key={which} name={name} hint={hint}>
@@ -203,7 +205,7 @@ function ThoughtsPane() {
           </Row>
         ) : <Row key={which} name={name} hint={NO_KEYS}><span class="v">None for this copy</span></Row>
       ))}
-      {display.failed && <ReadFailure label={TAB} name="the Windows display" retry={display.retry} />}
+      {display.failed && <ReadFailure name="the Windows display" retry={display.retry} />}
       {tab && (
         <Row name={TAB} hint={tab.display === 'off' ? 'No tab: the key brings Tasktap’s window forward, and its icon stays in the notification area.'
           : tab.display === 'main' ? 'The tab hangs at the top of the main display, and the key opens it on the display the pointer is on.'
@@ -266,11 +268,12 @@ function AppearancePane() {
         <Choice name="Effects" value={pref('motion_ambient')} all={effects} set={(v) => setPref({ id: 'motion_ambient', patch: v })} />
       </Row>
       <Row name="Microphone" hint="The form listens while this is on and this sheet is open. Nothing is recorded or sent anywhere.">
-        <button type="button" class="btn" aria-pressed={!!trial} disabled={asking} onClick={() => void toggleTrial()}>
+        {/* Quiet while the system asks, and keeps the keyboard: a disabled key would drop it to the page. */}
+        <button type="button" class={asking ? 'btn is-off' : 'btn'} aria-pressed={!!trial} aria-disabled={asking} onClick={() => void toggleTrial()}>
           {trial ? 'Stop listening' : 'Try with the microphone'}
         </button>
         {trial && <Motion class="preview" look={look} state="listening" />}
-        {said && <Failed class="hint err">{said}</Failed>}
+        {said && <Failed as="span" class="v">{said}</Failed>}
       </Row>
     </>
   );
@@ -319,7 +322,7 @@ function Licence({ name, what, file }: { name: string; what: string; file: strin
     </Row>
   );
 }
-const To = ({ at, children }: { at: Section; children: ComponentChildren }) => <button type="button" class="btn" onClick={() => go(at)}>{children}<I n="chev" /></button>;
+const To = ({ at, children }: { at: Section; children: ComponentChildren }) => <button type="button" class="btn to" onClick={() => go(at)}>{children}<I n="chev" /></button>;
 
 /** What the app is, and an honest account of what leaves this Mac, each line leading to the section that decides it. */
 function AboutPane() {
@@ -331,7 +334,7 @@ function AboutPane() {
   const kept = `${KEYS_KEPT[0]!.toLowerCase()}${KEYS_KEPT.slice(1)}`;
   return (
     <>
-      {version.failed ? <ReadFailure label="Tasktap version" name="the Tasktap version" retry={version.retry} /> :
+      {version.failed ? <ReadFailure name="the Tasktap version" retry={version.retry} /> :
         <Row name="Tasktap version">{version.value ? <span class="v">{version.value}</span> : <Loading local label="Reading Tasktap version" />}</Row>}
       <UpdateRow />
       <WelcomeRow />
@@ -414,7 +417,7 @@ export function Settings({ at: requested }: { at: Section }) {
         return;
       }
       const to = sections.find((_, i) => hit(`⌘${i + 1}`, e));
-      if (to) (e.preventDefault(), go(to[0]));
+      if (to) (e.preventDefault(), go(to[0], true));
     };
     window.addEventListener('keydown', keys, true);
     return () => window.removeEventListener('keydown', keys, true);
@@ -425,12 +428,36 @@ export function Settings({ at: requested }: { at: Section }) {
     const to = (e.key === 'ArrowDown' || horizontal && e.key === 'ArrowRight') ? sections[i + 1] : (e.key === 'ArrowUp' || horizontal && e.key === 'ArrowLeft') ? sections[i - 1] : e.key === 'Home' ? sections[0] : e.key === 'End' ? sections[sections.length - 1] : undefined;
     if (!to) return;
     e.preventDefault();
-    go(to[0]);
+    go(to[0], true);
   };
+  // After an action the keyboard stays with the person: where the control that had it goes (Download model becomes
+  // Stop, Check again goes while it checks) or becomes disabled, the control in its place in the same row takes it,
+  // else the row's last, else the section's tab. It never falls to the page, where no key of the sheet acts.
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = root.current!;
+    let had: { at: HTMLElement; row: Element | null; index: number } | null = null;
+    const stops = (row: Element) => [...row.querySelectorAll<HTMLElement>('button,input,textarea,select,[tabindex="0"]')]
+      .filter((x) => x.tabIndex >= 0 && !x.matches(':disabled') && x.getClientRects().length);
+    const seen = (e: FocusEvent) => {
+      const at = e.target as HTMLElement, row = at.closest('.set,.line,.behaviour-sentence');
+      had = { at, row, index: row ? stops(row).indexOf(at) : -1 };
+    };
+    const keep = () => {
+      const now = document.activeElement;
+      if (!had || (now && now !== document.body && now !== had.at) || (had.at.isConnected && !had.at.matches(':disabled'))) return;
+      const near = had.row?.isConnected ? stops(had.row) : [];
+      (near[Math.min(Math.max(had.index, 0), near.length - 1)] ?? el.querySelector<HTMLElement>('.set-nav [aria-selected=true]'))?.focus({ preventScroll: true });
+    };
+    const watch = new MutationObserver(keep);
+    el.addEventListener('focusin', seen);
+    watch.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+    return () => { watch.disconnect(); el.removeEventListener('focusin', seen); };
+  }, []);
   return (
     // A press of any button here takes the keyboard to it, as `taking` does (form.tsx): WebKit gives none to a button
     // it clicked, so the keys after a click would start from the sheet.
-    <div class="settings" onClickCapture={(e) => (e.detail > 0 && (e.target as HTMLElement).closest?.('button')?.focus())}>
+    <div ref={root} class="settings" onClickCapture={(e) => (e.detail > 0 && (e.target as HTMLElement).closest?.('button')?.focus())}>
       <div ref={nav} class="set-nav" role="tablist" aria-label="Settings" aria-orientation={horizontal ? 'horizontal' : 'vertical'} onKeyDown={arrows}>
         {sections.map(([id, name], i) => (
           <button type="button" role="tab" id={`set-tab-${id}`} aria-selected={id === at} title={tip(name, `⌘${i + 1}`)} aria-controls="set-pane" tabIndex={id === at ? 0 : -1} onClick={() => go(id)}>

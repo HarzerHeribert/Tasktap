@@ -1,15 +1,16 @@
-import { Refused } from '../signs/index.tsx';
+import { Failed, Refused } from '../signs/index.tsx';
 // The parts of a form, wherever one is: Settings, and the sheets that ask before something leaves this Mac. One row
 // for every setting: its question at the left, the answer at the right (a value to read, a control to change it). What
 // the choice means (what is sent, what is stored, what costs power) is its hint, which Settings says in the foot of its
 // window while the row has the pointer or the keyboard, and the sheets that ask before something leaves this Mac under
 // the answer.
-// Every row shares the two columns (window.css .set), so labels stand on one edge and answers on another.
-import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+// Every row shares the two columns of its section (window.css .set-pane), so labels stand on one edge and answers on
+// another.
+import { type ComponentChildren, createContext } from 'preact';
+import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PrefPatch, Shortcut } from '../../../core/proto/protocol.ts';
 import { heldNow, isModifier, keyName, pressed, recorder } from '../keys.ts';
-import { Key } from '../ui.tsx';
+import { I, Key } from '../ui.tsx';
 import './form.css';
 import { call, fail, redraw, sentence, ui } from './model.ts';
 
@@ -17,15 +18,25 @@ import { call, fail, redraw, sentence, ui } from './model.ts';
  *  keyboard, else nothing (`footing`; Frame `hint`). Nothing else says what a row's choice means. Each is kept with the
  *  row it is of, so that a hint that changes with the row's state (a sentence) is said as it changes. */
 type Said = { by: object; hint: ComponentChildren } | null;
-export const foot: { focus: Said; point: Said } = { focus: null, point: null };
+/** `all`: the hint of every row of the section shown, for which the foot keeps room (`room`, Frame): it is as tall as
+ *  the longest of them at the window's width, so a hint is read in full and the foot does not change height as the
+ *  pointer goes from row to row (docs/ui-rules.md, rule 1: the full text one interaction away). */
+export const foot: { focus: Said; point: Said; all: Map<object, ComponentChildren> } = { focus: null, point: null, all: new Map() };
 const wordsOf = (h: ComponentChildren): string => (h == null || typeof h === 'boolean' ? '' : Array.isArray(h) ? h.map(wordsOf).join('') : typeof h === 'object' ? wordsOf((h as { props?: { children?: ComponentChildren } }).props?.children) : String(h));
 export const footing = () => (foot.point ?? foot.focus)?.hint ?? null;
+export const room = () => [...foot.all.values()];
 export const unfoot = () => ((foot.focus = foot.point = null), undefined);
+/** What a control in a row refuses (a recorder's key taken), said where the row's hint is said, in its place, until the
+ *  next try: in Settings the foot, so nothing under the row moves (docs/ui-rules.md, Refused: the reason stays). */
+const RowSays = createContext<((said: ComponentChildren) => void) | null>(null);
 /** In Settings a row's hint is not drawn in the row: the foot says it while the row has the pointer or the keyboard.
- *  Elsewhere (the sheets that ask before something leaves this Mac) it stands under the answer. */
-export function Row({ name, hint, children, class: extra }: { class?:string; name: ComponentChildren; hint?: ComponentChildren; children: ComponentChildren }) {
+ *  Elsewhere (the sheets that ask before something leaves this Mac) it stands under the answer. A row without a name
+ *  (the keys of a form) keeps the label's column empty, and has no line for it where the label stands above. */
+export function Row({ name, hint: usual, children, class: extra }: { class?:string; name: ComponentChildren; hint?: ComponentChildren; children: ComponentChildren }) {
   const settings = ui.sheet?.kind === 'settings', me = useRef({}).current;
   const label = useRef<HTMLSpanElement>(null);
+  const [refusal, refuse] = useState<ComponentChildren>(null);
+  const hint = refusal ?? usual;
   const fullHint = () => {
     const el = label.current;
     return el && el.scrollWidth > el.clientWidth && wordsOf(name)
@@ -47,27 +58,61 @@ export function Row({ name, hint, children, class: extra }: { class?:string; nam
         if (wordsOf(now.hint) !== wordsOf(text)) { foot[at] = text ? {by:me,hint:text} : null; changed = true; }
       }
     }
+    if (settings) {
+      const text = fullHint();
+      if (wordsOf(foot.all.get(me)) !== wordsOf(text)) { if (text) foot.all.set(me, text); else foot.all.delete(me); changed = true; }
+    }
     if (changed) redraw();
   });
   useLayoutEffect(() => () => {
     for (const at of ['focus', 'point'] as const) if (foot[at]?.by === me) foot[at] = null;
+    foot.all.delete(me);
   }, [me]);
   return (
     <div class={extra ? 'set '+extra : 'set'} onFocusIn={settings ? () => say('focus') : undefined} onFocusOut={settings ? (e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && lose('focus') : undefined}
       onPointerEnter={settings ? () => say('point') : undefined} onPointerLeave={settings ? () => lose('point') : undefined}>
       <span ref={label} class="t" title={wordsOf(name)}>{name}</span>
-      <div class="c">{children}{hint && !settings && <p class="hint">{hint}</p>}</div>
+      <div class="c"><RowSays.Provider value={refuse}>{children}</RowSays.Provider>{hint && !settings && <p class="hint">{hint}</p>}</div>
     </div>
   );
 }
 /** A press of a control takes the keyboard to it, as Chromium does by itself and WebKit, the Mac's engine, does not: so
  *  that the keys after a click (Tab to the next choice, Space again) start where the person pressed. */
 export const taking = (e: MouseEvent) => (e.currentTarget as HTMLElement).focus();
-/** One of a few: the choices side by side, the chosen one marked. */
+/** The choices of a few of the section shown that do not fit side by side on one line in their place. */
+const cramped = new Set<object>();
+/** One of a few: the choices side by side, the chosen one marked. In Settings one kind of choice has one form, by the
+ *  number of its choices: two or three side by side, four or more a chip that opens the menu of them, each with its
+ *  mark (a palette its colours). A row keeps one line (docs/ui-rules.md, rule 1): where the choices of a few of one
+ *  row do not fit side by side, those of every row of the section are chips, so a section shows one form of them.
+ *  Whether they fit is measured as the window and the text size change, not guessed from their words; the place they
+ *  are measured in has no width of its own, so the label's column does not give way to them. */
 export function Choice<T extends string | number | boolean>({ name, value, all, set }: { name: string; value: T; all: [T, ComponentChildren][]; set: (v: T) => void }) {
   const selected = all.findIndex(([id]) => id === value);
   const names = all.map(([, label]) => wordsOf(label));
-  const compact = ui.sheet?.kind === 'settings' && names.join(' ').length > 23 && all.length > 1;
+  const settings = ui.sheet?.kind === 'settings', many = all.length > 3;
+  const place = useRef<HTMLDivElement>(null), side = useRef<HTMLDivElement>(null), me = useRef({}).current;
+  // What this one was drawn with: once the section's measure says otherwise, the page is drawn again.
+  const drawn = useRef(false);
+  drawn.current = cramped.size > 0;
+  // Measured against the row's whole answer cell: side by side the choices take a line of it, as wide as they are (the
+  // other answers of the row go beside them or under them), whatever else stands in the row.
+  useLayoutEffect(() => {
+    const box = place.current, row = side.current, cell = box?.parentElement;
+    if (!box || !row || !cell || many) return;
+    const fit = () => {
+      const width = row.getBoundingClientRect().width;
+      box.style.setProperty('--side', `${Math.ceil(width)}px`);
+      if (width > cell.clientWidth + 0.5) cramped.add(me); else cramped.delete(me);
+      if (drawn.current !== cramped.size > 0) redraw();
+    };
+    const watch = new ResizeObserver(fit);
+    watch.observe(cell);
+    watch.observe(row);
+    fit();
+    return () => { watch.disconnect(); cramped.delete(me); };
+  }, [settings, many]);
+  const compact = settings && all.length > 1 && (many || cramped.size > 0);
   const arrows = (e: KeyboardEvent) => {
     const radio = (e.target as HTMLElement).closest<HTMLButtonElement>('[role=radio]');
     if (!radio || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -80,25 +125,38 @@ export function Choice<T extends string | number | boolean>({ name, value, all, 
     e.preventDefault();
     buttons[next]?.click();
   };
-  return <>
-    <div class={compact ? "seg wide-choices" : "seg"} role="radiogroup" aria-label={name} onKeyDown={arrows}>
+  const sideBySide = (
+    <div ref={side} class="seg" role="radiogroup" aria-label={name} aria-hidden={compact || undefined} onKeyDown={arrows}>
       {all.map(([id, label], i) => <button key={String(id)} type="button" role="radio" aria-checked={value === id}
-        tabIndex={i === Math.max(0, selected) ? 0 : -1} onClick={(e) => (taking(e), set(id))}>{label}</button>)}
+        tabIndex={compact ? -1 : i === Math.max(0, selected) ? 0 : -1} onClick={(e) => (taking(e), set(id))}>{label}</button>)}
     </div>
-    {compact && <div class="compact-choices"><MenuChip name={name} value={String(value)}
-      options={all.map(([id], i) => ({value:String(id), label:names[i]!}))}
-      choose={id => { const choice = all.find(([v]) => String(v) === id); if (choice) set(choice[0]); }} /></div>}
-  </>;
+  );
+  if (!settings) return sideBySide;
+  return (
+    <div ref={place} class={compact ? 'choice compact' : 'choice'}>
+      <span class="choice-side">{sideBySide}</span>
+      {compact && <MenuChip name={name} value={String(value)}
+        options={all.map(([id, label], i) => ({value:String(id), label:names[i]!, content: typeof label === 'object' && label ? label : undefined}))}
+        choose={id => { const choice = all.find(([v]) => String(v) === id); if (choice) set(choice[0]); }} />}
+    </div>
+  );
 }
-export const Switch = ({ on, name, set }: { on: boolean; name: string; set: (on: boolean) => void }) => (
-  <button type="button" role="switch" class="switch" aria-checked={on} aria-label={name} onClick={(e) => (taking(e), set(!on))}><span /></button>
+/** `disabled`: the switch does nothing now (what it is part of is off), and says so by being quiet, as a key does. */
+export const Switch = ({ on, name, set, disabled }: { on: boolean; name: string; set: (on: boolean) => void; disabled?: boolean }) => (
+  <button type="button" role="switch" class="switch" aria-checked={on} aria-label={name} disabled={disabled} onClick={(e) => (taking(e), set(!on))}><span /></button>
+);
+/** What could not be read or saved (a setting, a group of rows, a section): a row of its own at the place of what it
+ *  stands for, across both columns from the labels' edge and as tall as a row: the red mark, what failed in a sentence
+ *  that names it, and the key for the next step (handbook 2.5). Every section says a failure so. */
+export const FailedRow = ({ children, keys }: { children: ComponentChildren; keys?: ComponentChildren }) => (
+  <div class="set fail"><div class="c"><Failed as="span" class="v">{children}</Failed>{keys}</div></div>
 );
 
 /** A key combination, recorded: the one in use is shown as a key; a click (or Return, or Space) listens, and the next
  *  combination pressed is tried with `set`. Starting to listen takes the keyboard to the recorder itself: WebKit, the
  *  Mac's engine, gives none to a button it clicked, and the keys would go past it to the sheet (Escape would close it).
- *  Whoever keeps the key decides whether it may be one: a refusal is shown under the key in their own words, and the
- *  key that was in use stays. Escape stops listening and changes nothing, and goes no further; so does leaving the
+ *  Whoever keeps the key decides whether it may be one: a refusal is said in their own words where the row's hint is
+ *  (in Settings the foot, so nothing under the row moves), the recorder shakes once, and the key that was in use stays. Escape stops listening and changes nothing, and goes no further; so does leaving the
  *  control, or the sheet closing. `own`: the person chose this key, so there is a way back to the default, named by its
  *  key (`usual`). `value` null: no key is in use. */
 export function Recorder({ name, value, own, usual, set }: { name: string; value: Shortcut | null; own: boolean; usual?: Shortcut; set: (key: Shortcut | null) => Promise<unknown> }) {
@@ -106,6 +164,9 @@ export function Recorder({ name, value, own, usual, set }: { name: string; value
   const [held, hold] = useState<string | null>(null);
   const [said, say] = useState('');
   const listens = held !== null;
+  const refuse = useContext(RowSays);
+  useLayoutEffect(() => refuse?.(said ? <span data-sign="refused" role="alert">{said}</span> : null), [said]);
+  useLayoutEffect(() => () => refuse?.(null), []);
   // Which recorder listens is kept by the recorder itself: another one going (the section it was in left) leaves it
   // listening, and its own going ends it there and then. (Preact runs an effect's end after the next frame, and a
   // window not drawn has none: a recorder of the section left ended the listening of one pressed in the meantime.)
@@ -139,7 +200,7 @@ export function Recorder({ name, value, own, usual, set }: { name: string; value
           : value ? <><Key k={keyName(value)} cap /><span>Change</span></> : <span>Record a key</span>}
       </button>
       {own && !listens && <button type="button" class="btn" onClick={() => { trigger.current?.focus(); tries(null); }}>{usual ? `Use ${keyName(usual)}` : 'Use the default'}</button>}
-      {said && <Refused class="hint err">{said}</Refused>}
+      {said && !refuse && <Refused class="hint">{said}</Refused>}
     </>
   );
 }
@@ -159,9 +220,12 @@ export function setPref(p: PrefPatch) {
 
 // “The picture panel”: the same compact choice as the Composer, with the
 // menu in the top layer so a short pane or a scrolling row cannot clip it.
+// The chip's chevron is the icon set's, turned down, on the text's centre line as the Composer's agent chip has it.
+// `content`: what an option shows where its words alone do not say it (a palette's colours before its name); the chip
+// shows the chosen one's.
 export function MenuChip({ name, value, options, choose, mark, label, checked, disabled }: {
   label?:string; checked?:string[]; disabled?:(value:string)=>boolean;
-  name: string; value: string; options: { value: string; label: string }[];
+  name: string; value: string; options: { value: string; label: string; content?: ComponentChildren }[];
   choose: (value: string) => void; mark?: ComponentChildren;
 }) {
   const button = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
@@ -197,11 +261,12 @@ export function MenuChip({ name, value, options, choose, mark, label, checked, d
     position();
     (items().find(b => b.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus();
   };
-  const current = options.find(o=>o.value===value)?.label ?? label ?? value;
+  const chosen = options.find(o=>o.value===value);
+  const current = chosen?.label ?? label ?? value;
   return <>
     <button type="button" ref={button} disabled={!options.length} title={current} class="surface-chip" aria-label={name} aria-haspopup="menu" aria-expanded={expanded}
       aria-controls={menuId} onClick={reveal} onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();reveal();}}}>
-      {mark}<span class="choice-name">{current}</span><span aria-hidden="true">⌄</span>
+      {mark}<span class="choice-name">{chosen?.content ?? current}</span><I n="chev" />
     </button>
     <div id={menuId} ref={panel} popover="auto" class="surface-menu" role="menu" aria-label={name}
       onToggle={e=>expand(e.newState==='open')} onKeyDown={e=>{
@@ -213,7 +278,7 @@ export function MenuChip({ name, value, options, choose, mark, label, checked, d
         if(e.key==='Tab') hide();
       }}>
       {options.map(o=><button type="button" role={checked ? "menuitemcheckbox" : "menuitemradio"} disabled={disabled?.(o.value)} key={o.value} aria-checked={checked ? checked.includes(o.value) : o.value===value}
-        title={o.label} onClick={()=>{if (!checked) {hide();button.current?.focus();} choose(o.value);}}>{o.label}</button>)}
+        title={o.label} onClick={()=>{if (!checked) {hide();button.current?.focus();} choose(o.value);}}>{o.content ?? o.label}</button>)}
     </div>
   </>;
 }

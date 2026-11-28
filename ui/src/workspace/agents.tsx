@@ -1,4 +1,4 @@
-import { Failed, Loading } from '../signs/index.tsx';
+import { Failed, Loading, Refused } from '../signs/index.tsx';
 // Settings › Agents: the agents this Mac has, however many. First, which of those that can run now starts new tasks. Then
 // the agents that are installed, each one line: its mark, its name and its version, and at the right only what wants the
 // person (signed out, with Sign in; a start command that fails, and why; Change for one of their own). A chevron opens a
@@ -77,8 +77,8 @@ function Start({ a }: { a: AgentHealth }) {
   return (
     <Row name="Start command" hint={why ? undefined : hint}>
       <input id={'command-' + a.id} class="text wide" aria-label={name} placeholder={p} spellcheck={false} autocomplete="off" maxLength={2000} defaultValue={commandOf(a.id)}
-        onChange={(e) => void keepCommand(a, e.currentTarget.value).then(say)} />
-      {why && <Failed class="hint err">{why}</Failed>}
+        data-refused={!!why} onChange={(e) => void keepCommand(a, e.currentTarget.value).then(say)} />
+      {why && <Refused class="hint">{why}</Refused>}
     </Row>
   );
 }
@@ -87,7 +87,8 @@ function Start({ a }: { a: AgentHealth }) {
 const ALIAS: Record<string, string[]> = { claude: ['haiku', 'sonnet', 'opus'] };
 /** The ladder of an agent (`agent_weights`): what it starts a new task with at each weight, a model and an effort as the
  *  agent itself takes them; empty is the agent's own. Where the person's own start command already names a model or an
- *  effort, the foot says that one wins. A refusal belongs to the field it came from: it goes with the next line kept. */
+ *  effort, the foot says that one wins. A refusal belongs to the field it came from: it goes with the next line kept.
+ *  The fields of one kind stand under each other, Model and Effort named once above them, so each weight is one row. */
 function Ladder({ a }: { a: AgentHealth }) {
   const [bad, say] = useState<[Weight, string] | null>(null), p = a.passes!;
   const lines = (w: Weight) => pref('agent_weights').find((l) => l.agent === a.id && l.weight === w);
@@ -101,22 +102,19 @@ function Ladder({ a }: { a: AgentHealth }) {
   return (
     <>
       {ALIAS[a.id] && <datalist id={`${a.id}-models`}>{ALIAS[a.id]!.map((m) => <option value={m} />)}</datalist>}
+      <Row name="" class="ladder-h"><span class="ladder" aria-hidden="true" style={{ '--n': p.effort ? 2 : 1 }}><span>Model</span>{p.effort && <span>Effort</span>}</span></Row>
       {WEIGHTS.map(([w, label]) => {
         const why = bad?.[0] === w ? bad[1] : '', hint = why ? undefined : named ? `The command that starts ${a.name} names ${named}, so ${a.name} runs on that at every weight.`
           : `The model and the effort ${a.name} starts a ${label.toLowerCase()} task with; leave a field empty for ${a.name}'s own.`;
         return (
           <Row key={w} name={label} hint={hint}>
-            <label class="fld"><span>Model</span>
+            <span class="ladder" style={{ '--n': p.effort ? 2 : 1 }}>
               <input class="text" aria-label={`${a.name}, ${label}: model`} list={ALIAS[a.id] ? `${a.id}-models` : undefined} placeholder={own} spellcheck={false} autocomplete="off" maxLength={250} defaultValue={lines(w)?.model ?? ''}
-                onChange={(e) => keep(w, 'model', e.currentTarget.value)} />
-            </label>
-            {p.effort && (
-              <label class="fld"><span>Effort</span>
-                <input class="text short" aria-label={`${a.name}, ${label}: effort`} placeholder={own} spellcheck={false} autocomplete="off" maxLength={250} defaultValue={lines(w)?.effort ?? ''}
-                  onChange={(e) => keep(w, 'effort', e.currentTarget.value)} />
-              </label>
-            )}
-            {why && <Failed class="hint err">{why}</Failed>}
+                data-refused={!!why} onChange={(e) => keep(w, 'model', e.currentTarget.value)} />
+              {p.effort && <input class="text" aria-label={`${a.name}, ${label}: effort`} placeholder={own} spellcheck={false} autocomplete="off" maxLength={250} defaultValue={lines(w)?.effort ?? ''}
+                data-refused={!!why} onChange={(e) => keep(w, 'effort', e.currentTarget.value)} />}
+            </span>
+            {why && <Refused class="hint">{why}</Refused>}
           </Row>
         );
       })}
@@ -125,33 +123,42 @@ function Ladder({ a }: { a: AgentHealth }) {
 }
 
 const NAME = 'Name shown in Tasktap', COMMAND = 'Command that runs it';
-/** The form for an agent of the person's own, new (`at` null) or one of theirs to change or remove. */
+/** The form for an agent of the person's own, new (`at` null) or one of theirs to change or remove. What the form lacks
+ *  is refused at the field it is about (the name, or the command), which shakes once; what the core refuses as it keeps
+ *  the agent is said at the keys that asked it. */
 function Own({ at, done }: { at: OwnAgent | null; done: () => void }) {
-  const [name, setName] = useState(at?.name ?? ''), [command, setCommand] = useState(at?.command ?? ''), [error, say] = useState('');
+  const [name, setName] = useState(at?.name ?? ''), [command, setCommand] = useState(at?.command ?? '');
+  const [error, say] = useState<{ at: 'name' | 'command' | 'keys'; said: string } | null>(null);
   const own = pref('own_agents');
-  const keep = (all: OwnAgent[]) => keepOwn(all).then(done, (e: Error) => say(sentence(e.message)));
+  const keep = (all: OwnAgent[]) => keepOwn(all).then(done, (e: Error) => say({ at: 'keys', said: sentence(e.message) }));
   const save = () => {
     const lacks = ownAgentLacks(name, command);
-    if (lacks) return say(sentence(lacks));
+    // The name is checked first: what is said of a good name with a good command is said of the name.
+    if (lacks) return say({ at: ownAgentLacks(name, 'program {prompt}') ? 'name' : 'command', said: sentence(lacks) });
     void keep(at ? own.map((o) => (o.id === at.id ? { ...o, name, command } : o)) : [...own, { id: mint(), name, command, removed: false }]);
   };
   const enter = (e: KeyboardEvent) => e.key === 'Enter' && !e.isComposing && (e.preventDefault(), save());
-  // Opened by a click on Add or Change, the keyboard is in its first field: the button that had it is gone.
-  useEffect(() => document.getElementById('own-name')?.focus(), []);
+  // Opened by a click on Add or Change, the keyboard is in its first field: the button that had it is gone. Before the
+  // window is drawn, so the keyboard is never on the page in between.
+  useLayoutEffect(() => document.getElementById('own-name')?.focus(), []);
+  const refused = (field: 'name' | 'command') => error?.at === field && <Refused class="hint">{error.said}</Refused>;
   return (
-    <div class="own" role="group" aria-label={at ? `Change ${at.name}` : 'Add an agent'}>
-      <Row name={NAME} hint="Shown wherever you choose who runs a task, and on the work the agent has done.">
-        <input class="text" id="own-name" aria-label={NAME} spellcheck={false} autocomplete="off" maxLength={40} value={name} onInput={(e) => (setName(e.currentTarget.value), say(''))} onKeyDown={enter} />
+    <div class="ag-own" role="group" aria-label={at ? `Change ${at.name}` : 'Add an agent'}>
+      <Row name={NAME} hint={error?.at === 'name' ? undefined : 'Shown wherever you choose who runs a task, and on the work the agent has done.'}>
+        <input class="text" id="own-name" aria-label={NAME} spellcheck={false} autocomplete="off" maxLength={40} value={name} data-refused={error?.at === 'name'}
+          onInput={(e) => (setName(e.currentTarget.value), say(null))} onKeyDown={enter} />
+        {refused('name')}
       </Row>
-      <Row name={COMMAND} hint={error ? undefined : <>Put <code>{'{prompt}'}</code> where the command takes the task. Tasktap records the exit status. Read the terminal output for the outcome.</>}>
-        <input class="text wide" aria-label={COMMAND} placeholder="goose run -t {prompt}" spellcheck={false} autocomplete="off" maxLength={2000} value={command}
-          onInput={(e) => (setCommand(e.currentTarget.value), say(''))} onKeyDown={enter} />
-        {error && <Failed class="hint err">{error}</Failed>}
+      <Row name={COMMAND} hint={error?.at === 'command' ? undefined : <>Put <code>{'{prompt}'}</code> where the command takes the task. Tasktap records the exit status. Read the terminal output for the outcome.</>}>
+        <input class="text wide" aria-label={COMMAND} placeholder="goose run -t {prompt}" spellcheck={false} autocomplete="off" maxLength={2000} value={command} data-refused={error?.at === 'command'}
+          onInput={(e) => (setCommand(e.currentTarget.value), say(null))} onKeyDown={enter} />
+        {refused('command')}
       </Row>
       <Row name="">
         <button type="button" class="btn" onClick={save}>{at ? 'Save' : 'Add'}</button>
         <button type="button" class="btn" onClick={done}>Cancel</button>
         {at && <button type="button" class="btn" onClick={() => void keep(own.map((o) => (o.id === at.id ? { ...o, removed: true } : o)))}>Remove</button>}
+        {error?.at === 'keys' && <Failed as="span" class="v">{error.said}</Failed>}
       </Row>
     </div>
   );
@@ -165,6 +172,23 @@ export function AgentsPane() {
   const agents = [...records.agents.values()];
   const returnTo = useRef<HTMLButtonElement | null>(null);
   const addKey = useRef<HTMLButtonElement>(null);
+  // An opened agent says its version again only where its line does not show it in full (cut, left out where narrow,
+  // or the line shows the start command in its place): the line is marked, and window.css shows the Version row.
+  const list = useRef<HTMLDivElement>(null);
+  const mark = () => {
+    for (const line of list.current?.querySelectorAll<HTMLElement>('.line.ag') ?? []) {
+      const x = line.querySelector<HTMLElement>('.ag-v>.x');
+      line.toggleAttribute('data-cut', !!x && (x.classList.contains('mono') || !x.getClientRects().length || x.scrollWidth > x.clientWidth + 1));
+    }
+  };
+  useLayoutEffect(mark);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const watch = new ResizeObserver(mark);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [!!list.current]);
   useLayoutEffect(() => {
     if (form === null && returnTo.current) {
       (returnTo.current.isConnected ? returnTo.current : addKey.current)?.focus();
@@ -192,22 +216,23 @@ export function AgentsPane() {
     return (
       <>
         <div class="line ag" data-s={on || off || mine(a) ? undefined : 'none'} data-agent={a.id}>
-          <Glyph agent={a.id} tone={on ? undefined : 'quiet'} />
-          <span class="t" title={a.name}>{a.name}</span>
-          {command ? <span class="x mono" title={command}>{command}</span> : <span class="x" title={a.version ?? undefined}>{a.version}</span>}
-          <span class="acts">
-            {off && <span class="x warn">Signed out</span>}
-            {off && canSignIn(a) && <button type="button" class="btn" onClick={() => signInTo(a)}>Sign in</button>}
-            {wants && (fails ? <Failed as="span" class="x err">{wants}</Failed> : <span class="x warn" title={wants}>{wants}</span>)}
-            {a.own && <button type="button" class="btn" onClick={e => { returnTo.current = e.currentTarget; setForm(a.id); }}>Change</button>}
+          <span class="ag-n"><Glyph agent={a.id} tone={on ? undefined : 'quiet'} /><span class="t" title={a.name}>{a.name}</span></span>
+          <span class="ag-v">
+            {command ? <span class="x mono" title={command}>{command}</span> : <span class="x" title={a.version ?? undefined}>{a.version}</span>}
+            <span class="acts">
+              {off && <span class="x warn">Signed out</span>}
+              {off && canSignIn(a) && <button type="button" class="btn" onClick={() => signInTo(a)}>Sign in</button>}
+              {wants && (fails ? <Failed as="span" class="x">{wants}</Failed> : <span class="x warn" title={wants}>{wants}</span>)}
+              {a.own && <button type="button" class="btn" onClick={e => { returnTo.current = e.currentTarget; setForm(a.id); }}>Change</button>}
+            </span>
+            <button type="button" class="ib chev" aria-expanded={open} aria-label={`${a.name}, details`} onClick={() => openRows(open ? opened.filter((x) => x !== a.id) : [...opened, a.id])}><I n="chev" /></button>
           </span>
-          <button type="button" class="ib chev" aria-expanded={open} aria-label={`${a.name}, details`} onClick={() => openRows(open ? opened.filter((x) => x !== a.id) : [...opened, a.id])}><I n="chev" /></button>
         </div>
         {form === a.id && <Own key={a.id} at={own.find((o) => o.id === a.id) ?? null} done={() => setForm(null)} />}
         {open && (
           <div class="ag-d">
-            {a.version && <Row name="Version"><span class="v">{a.name} {a.version}</span></Row>}
-            {wants && <Row name="Agent status">{fails ? <><Failed as="span">{wants}</Failed>
+            {a.version && <Row name="Version" class="ver"><span class="v">{a.name} {a.version}</span></Row>}
+            {wants && <Row name="Agent status">{fails ? <><Failed as="span" class="v">{wants}</Failed>
               {a.program && <button type="button" class="btn" onClick={() => document.getElementById('command-' + a.id)?.focus()}>Edit start command</button>}</> : <span class="v">{wants}</span>}</Row>}
             {a.identity && <Row name="Account"><span class="v">{a.identity}</span></Row>}
             {about(a).map(([k, v]) => <Row name={k}><span class="v">{v}</span></Row>)}
@@ -245,38 +270,38 @@ export function AgentsPane() {
         return <Row name={label} key={role} class="agent-role"><MenuChip name={label} label={current.label} value={current.value} options={options}
           mark={<Glyph agent={current.agent} size={14}/>} choose={save}/></Row>;
       })}
-      <div class="list">
+      <div class="list" ref={list}>
         {here.map(line)}
         {rest.length + gone.length > 0 && (
           <button type="button" class="line fold-l" aria-expanded={!folded} onClick={() => fold(!folded)}>
-            <I n="chev" />
-            <span class="t">{rest.length ? `Not on ${HERE}` : 'Removed'}</span>
+            <span class="ag-n"><I n="chev" /><span class="t">{rest.length ? `Not on ${HERE}` : 'Removed'}</span></span>
             <span class="x">{rest.length + gone.length}</span>
           </button>
         )}
         {!folded && rest.map(line)}
         {!folded && gone.map((o) => (
           <div class="line ag" data-s="none" data-agent={o.id}>
-            <Glyph agent={o.id} tone="quiet" />
-            <span class="t">{o.name}</span>
-            <span class="x">Removed</span>
-            <span class="acts">
-              <button type="button" class="btn" onClick={() => void keepOwn(own.map((x) => (x.id === o.id ? { ...x, removed: false } : x))).catch(fail)}>Add back</button>
-              <button type="button" class="btn" onClick={() => void keepOwn(own.filter((x) => x.id !== o.id)).catch(fail)}>Forget</button>
+            <span class="ag-n"><Glyph agent={o.id} tone="quiet" /><span class="t">{o.name}</span></span>
+            <span class="ag-v">
+              <span class="x">Removed</span>
+              <span class="acts">
+                <button type="button" class="btn" onClick={() => void keepOwn(own.map((x) => (x.id === o.id ? { ...x, removed: false } : x))).catch(fail)}>Add back</button>
+                <button type="button" class="btn" onClick={() => void keepOwn(own.filter((x) => x.id !== o.id)).catch(fail)}>Forget</button>
+              </span>
+              <span />
             </span>
-            <span />
           </div>
         ))}
         {form === '' ? <Own key="new" at={null} done={() => setForm(null)} /> : (
           <button type="button" class="line fold-l" ref={addKey} onClick={e => { returnTo.current = e.currentTarget; setForm(''); }}>
-            <I n="plus" />
-            <span class="t">Add your own agent</span>
+            <span class="ag-n"><I n="plus" /><span class="t">Add your own agent</span></span>
           </button>
         )}
       </div>
       <Row name="Check which agents are signed in" hint="Each agent is asked once after Tasktap starts, when you first open Agents or give an agent a task; Check now asks all again.">
-        {looking.error && <Failed as="span">Tasktap could not check the agents.</Failed>}
-        <button type="button" class="btn" disabled={looking.on} onClick={() => look(true)}>Check now</button>
+        {looking.error && <Failed as="span" class="v">Tasktap could not check the agents.</Failed>}
+        {/* Quiet while it asks, and keeps the keyboard: a disabled key would drop it to the page. */}
+        <button type="button" class={looking.on ? 'btn is-off' : 'btn'} aria-disabled={looking.on} onClick={() => look(true)}>Check now</button>
       </Row>
     </>
   );

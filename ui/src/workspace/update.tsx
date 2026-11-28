@@ -96,7 +96,7 @@ export function UpdateRow() {
     case 'restart_failed':
       return <Row name={NAME} hint={u.details}>{toggle}<Failed as="span" class="v">{u.why}</Failed>
         <button type="button" class="btn" onClick={restart}>Restart Tasktap</button>
-        {restartError && <Failed>{restartError}</Failed>}</Row>;
+        {restartError && <Failed as="span" class="v">{restartError}</Failed>}</Row>;
     case 'failed':
       return <Row name={NAME} hint={u.details}>{toggle}<Failed as="span" class="v">{u.why}</Failed>
         <button type="button" class="btn" onClick={() => void askUpdate(true, true)}>Check again</button></Row>;

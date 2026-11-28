@@ -69,6 +69,7 @@ i{font-style:normal}
 kbd.keycap{background:var(--raised);color:var(--fg2);box-shadow:none;display:inline-grid;grid-auto-flow:column;place-items:center;min-width:var(--key-h);height:var(--key-h);padding:0 var(--sp1);border-radius:var(--r1)}
 kbd .i{width:12px;height:12px}
 .key{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp1);flex:none;height:var(--ctl-h);padding:0 var(--sp3) 0 var(--sp2);border-radius:var(--r1);font:var(--f-title);white-space:nowrap}
+.key:not(:has(>*)){padding-inline:var(--sp3)}
 .key .i{width:14px;height:14px;stroke-width:var(--i-w-key)}
 /* What sends: Return, with Command before it where the person set Return to start a new line. */
 .key .key-ret{display:inline-flex;align-items:center;gap:var(--sp1)}

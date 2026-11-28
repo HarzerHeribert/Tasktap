@@ -209,7 +209,7 @@ export class Engine {
       if (this.tip.dataset.at !== at || !real || real === shown.trim()) return;
       const path = document.createElement('b'), how = document.createElement('i');
       path.textContent = to.kind === 'web' ? real : shownPath(real);
-      how.textContent = to.kind === 'web' ? '' : `${spell('⇧')} shows it in ${FILES}`;
+      how.textContent = to.kind === 'web' ? '' : `${spell('⇧')} shows the file in ${FILES}`;
       this.tip.replaceChildren(path, how);
       this.tip.hidden = false;
     });

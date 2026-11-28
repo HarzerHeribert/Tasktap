@@ -313,13 +313,13 @@ function FilePreview({ p, project, select }: { p: Row; project: string; select: 
         {p.by === 'agent' && <span class="pv-by">{openedBy(p)}</span>}
         <span class="pv-at" title={p.target}><bdi>{web ? p.target : tilde(p.target)}</bdi></span>
         {v.size && v.picture && <span class="pv-n">{v.size}</span>}
-        {!recoverInBody && <span class="pv-do">
+        {!recoverInBody && <span class={`pv-do${v.picture ? ' image-tools' : ''}`}>
           <span class="pv-tools">
             {v.picture && act(zoomLabel,zoom)}
             {act('Reload preview', () => reload(p.id), '⌘R')}
           </span>
           {!cut && <span class="pv-external">{act(how, () => open(p, how === REVEAL))}</span>}
-          <button class={`btn pv-more${cut ? ' cut' : ''}`} aria-label="Preview actions" aria-haspopup="menu" onClick={moreActions}>…</button>
+          <button class={`btn pv-more${cut ? ' cut' : ''}`} aria-label="Preview actions" aria-haspopup="menu" onClick={moreActions}><svg class="i" viewBox="0 0 16 16" aria-hidden="true">{[3,8,13].map(x=><circle cx={x} cy="8" r="1" fill="currentColor" />)}</svg></button>
         </span>}
       </div>
       {v.said ? (

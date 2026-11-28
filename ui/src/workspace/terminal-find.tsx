@@ -33,8 +33,8 @@ export function TerminalFind({ id }: { id: string }) {
   }}>
     <input ref={input} id="find-text" type="text" aria-label="Find in terminal" placeholder="Find in terminal" autoComplete="off" spellcheck={false} onInput={() => search(false,true)} />
     <span role="status">{count}</span>
-    <button title="Previous match (Shift+Enter)" aria-label="Previous match" onClick={() => search(true)}>‹</button>
-    <button title="Next match (Enter)" aria-label="Next match" onClick={() => search()}>›</button>
-    <button title="Close Find (Esc)" aria-label="Close Find" onClick={close}>×</button>
+    <button type="button" class="ib" title="Previous match (Shift+Enter)" aria-label="Previous match" onClick={() => search(true)}>‹</button>
+    <button type="button" class="ib" title="Next match (Enter)" aria-label="Next match" onClick={() => search()}>›</button>
+    <button type="button" class="ib" title="Close Find (Esc)" aria-label="Close Find" onClick={close}>×</button>
   </div>;
 }

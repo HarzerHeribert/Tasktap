@@ -310,6 +310,8 @@ export function label(id: string): string {
   if (id === L.DRAW) return 'Draw';
   if (id.startsWith('result:')) return 'Result';
   if (id === L.PROJECT) return 'Project';
+  const preview = records.previews.get(id);
+  if (preview) return preview.title;
   const s = sessionOf(id);
   const name = s && (s.name || thoughtOf(s)?.text.trim().split('\n', 1)[0] || agentName(s.agent));
   return name || records.terminals.get(id)?.title || ui.starting.get(id)?.title || 'Terminal';

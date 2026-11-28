@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cancelEnding, countdowns, finishEnding, label, layout, projectName, ui } from './model.ts';
+import { createPortal } from 'preact/compat';
 import { Failed } from '../signs/index.tsx';
 import { paneOf } from './layout.ts';
 
 /** A pending close follows its pane through tab moves and splits. A project
  * or session with no visible pane has its row directly under the window bar. */
-export function EndingRows({ pane }: { pane?: string }) {
+export function EndingRows({ pane, width }: { pane?: string; width?: number }) {
   const rows = [...countdowns].filter(([id, {request, phase}]) => {
     // Package 31 closes an idle terminal without a countdown. Its refusal still belongs here.
     const idle = request.kind === 'close-workspace' ? request.busy.every(t => t.runs.state === 'idle') : request.runs?.state === 'idle';
@@ -15,8 +16,13 @@ export function EndingRows({ pane }: { pane?: string }) {
     const visible = tree.focus && place !== tree.selected ? undefined : place;
     return pane === visible;
   });
-  return rows.length ? <div class="ending-rows">{rows.map(([id, pending]) =>
-    <EndingRow key={id} id={id} deadline={pending.deadline} />)}</div> : null;
+  const contents = rows.map(([id, pending]) => <EndingRow key={id} id={id} deadline={pending.deadline} />);
+  if (!pane) return <div class="ending-rows window-endings">{contents}</div>;
+  if (!rows.length) return null;
+  // “Ending running work”. A split can be dragged narrower than a single labelled key.
+  // Keep the ordinary one-line countdown at the window bar when its controls cannot fit.
+  const bar = width !== undefined && width < 180 && document.querySelector('.window-endings');
+  return bar ? createPortal(contents, bar) : <div class="ending-rows">{contents}</div>;
 }
 
 function EndingRow({ id, deadline }: { id: string; deadline: number }) {
@@ -54,12 +60,12 @@ function EndingRow({ id, deadline }: { id: string; deadline: number }) {
   const failed = pending.phase === 'failed', sending = pending.phase === 'sending';
   const verb = request.kind === 'stop' ? 'Stop' : 'Close';
   return <div class="ending-row" data-ending={id} role="group" data-description={description} aria-label={description}>
-    {failed ? <Failed as="span">{what} failed. {pending.reason}</Failed> :
+    {failed ? <Failed as="span"><span>{what} failed. {pending.reason}</span></Failed> :
       <span class="ending-what" tabIndex={0} aria-label={description}>{what}{sending ? '…' : ''}</span>}
     {pending.phase === 'countdown' && <><span class="ending-time" role="timer">in {seconds} s</span>
       {details && <span class="ending-program">{details}</span>}</>}
     {!sending && <button key="undo" type="button" class="btn" onClick={() => cancelEnding(id, true)}>{failed ? 'Dismiss' : 'Undo'}</button>}
-    <button key="end" ref={endButton} type="button" class={failed ? 'btn' : 'btn danger'} aria-disabled={sending}
+    <button key="end" ref={endButton} type="button" class={sending ? 'btn danger is-off' : 'btn danger'} aria-disabled={sending}
       onClick={e => { e.currentTarget.focus(); if (!sending) { sentFromButton.current = true; void finishEnding(request); } }}>{verb}{failed ? ' again' : sending ? '…' : ' now'}</button>
   </div>;
 }
@@ -76,7 +82,8 @@ export function endingAt(target: Element | null) {
   if (pane) {
     const active = pane.querySelector<HTMLElement>('.tabw.on .tab')?.dataset.id;
     if (active && countdowns.has(active)) return active;
-    return pane.querySelector<HTMLElement>('[data-ending]')?.dataset.ending ??
+    const sibling = [...countdowns.keys()].find(key => paneOf(layout(ui.view),key)?.id === pane.getAttribute('data-pane'));
+    return sibling ??
       (countdowns.has(ui.view) ? ui.view : undefined);
   }
   // A native project menu can return focus to the window instead of a tab.

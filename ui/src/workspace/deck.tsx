@@ -59,15 +59,16 @@ const starts = (project: string, into?: string): Item[] => [
 function tabMenu(project: string, id: string): Item[] {
   const t = records.terminals.get(id), shows = records.previews.get(id);
   const several = L.panes(layout(project)).length > 1;
-  if (id.startsWith('result:')) return [{text:'Close result tab',do:()=>closeTab(project,id)}];
+  const move: Item[] = several ? [{ text:'Move tab to…', do:()=>open({kind:'move',project,id}) }] : [];
+  if (id.startsWith('result:')) return [...move, {text:'Close result tab',key:'⌘W',do:()=>closeTab(project,id)}];
   if (id === L.DRAW) return [
     {text:'Open Draw in new window',do:()=>popOut(project,'draw')},
-    ...(several ? [{text:'Move tab to…',do:()=>open({kind:'move',project,id})}] : []),
-    {text:'Close Draw tab',do:()=>closeTab(project,id)},
+    ...move,
+    {text:'Close Draw tab',key:'⌘W',do:()=>closeTab(project,id)},
   ];
   if (id === L.PROJECT) return [
     { text: 'Open Project tab in new window', do: () => popOut(project, 'project') },
-    ...(several ? [{ text: 'Move tab to…', do: () => open({ kind: 'move', project, id }) }] : []),
+    ...move,
   ];
   if (shows) return previewMenu(project, shows, several, () => open({ kind: 'move', project, id }));
   return [
@@ -81,7 +82,7 @@ function tabMenu(project: string, id: string): Item[] {
     { text: 'Reset terminal text size', key: '⌘0', do: () => textSizeBy(id, 0) },
     { text: 'Release mouse capture', do: () => engines.get(id)?.release() },
     '-',
-    ...(several ? [{ text: 'Move tab to…', do: () => open({ kind: 'move', project, id }) }] : []),
+    ...move,
     ...(t?.state === 'running' ? [
       { text: 'Move to sidebar', do: () => keepInBackground(project, id) },
       { text: 'Stop session', do: () => closeTerminal(project, id, 'stop') },
@@ -145,7 +146,16 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
     }
   });
   // The tab in front is in view, however many tabs the pane has.
-  useLayoutEffect(() => surface.current?.parentElement?.querySelector('.tabw.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [id]);
+  useLayoutEffect(() => {
+    const strip = surface.current?.parentElement?.querySelector<HTMLElement>('.tabs');
+    const tab = strip?.querySelector<HTMLElement>('.tabw.on');
+    if (!strip || !tab || !rect) return;
+    // Scroll only the tab strip. scrollIntoView also moves a clipped ancestor in WebKit.
+    const left = tab.offsetLeft;
+    if (left < strip.scrollLeft) strip.scrollLeft = left;
+    else if (left + tab.offsetWidth > strip.scrollLeft + strip.clientWidth)
+      strip.scrollLeft = left + tab.offsetWidth - strip.clientWidth;
+  }, [id, rect?.w, pane.tabs.length]);
   const select = (event?: Event) => {
     // Package 31. Acting on a countdown or tab cross keeps the person's selected pane.
     if (event?.target instanceof Element && event.target.closest('[data-ending], .tabw>.x')) return;
@@ -172,7 +182,7 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
           <I n="plus" />
         </button>
       </div>
-      <EndingRows pane={pane.id} />
+      <EndingRows pane={pane.id} width={rect?.w} />
       <Pointer session={s}/>
       <div class="surface" ref={surface} role="tabpanel" hidden={!!shows || id === L.PROJECT || id === L.DRAW || id?.startsWith('result:')} />
       {id && ui.find === id && <TerminalFind key={id} id={id} />}
@@ -259,7 +269,8 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   // A preview's tab says what it shows, and by its mark who opened it: the agent's own mark when the agent did.
   const shows = records.previews.get(id);
   const plan = id === L.PROJECT;
-  const c = id === L.DRAW ? {s:'shell' as const,words:'Draw'} : plan ? { s: 'shell' as const, words: tip('Switch between Project and terminal', '⌘U') } : shows ? { s: 'shell' as const, words: [shows.kind === 'web' ? shows.target : shownPath(shows.target), openedBy(shows)].filter(Boolean).join('\n') } : cue(id);
+  const result = id.startsWith('result:');
+  const c = result ? {s:'ready' as const,words:'Result'} : id === L.DRAW ? {s:'shell' as const,words:'Draw'} : plan ? { s: 'shell' as const, words: tip('Switch between Project and terminal', '⌘U') } : shows ? { s: 'shell' as const, words: [shows.kind === 'web' ? shows.target : shownPath(shows.target), openedBy(shows)].filter(Boolean).join('\n') } : cue(id);
   const reader = plan ? planFor(project) : undefined;
   const item = reader?.page?.items.find(i => i.element.key === reader.review)?.element;
   const partKey = item?.body.kind === 'package' ? item.body.part : undefined;
@@ -268,7 +279,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   const partName = partKey ? reader?.page?.items.find(i => i.element.key === partKey)?.element.name : item?.body.kind === 'part' ? item.name : proposedName;
   const name = reader?.review === 'record' ? 'Record' : partName ?? shows?.title ?? label(id);
   return (
-    <div class={`tabw${active ? ' on' : ''}${plan ? ' plan-tab' : c.s === 'shell' && !shows ? ' shl' : ''}`}>
+    <div class={`tabw${active ? ' on' : ''}${plan ? ' plan-tab' : c.s === 'shell' && !shows && id !== L.DRAW ? ' shl' : ''}`}>
       <button type="button" role="tab" class="tab" aria-label={plan ? name : undefined} data-id={id} aria-selected={active} tabIndex={active ? 0 : -1}
         title={[name, c.words].filter(Boolean).join('\n')} aria-description="Drag onto a terminal to share its space, onto tabs to join them. Right-click for its commands"
         onPointerDown={(e) => grab(e, project, pane.id, id)}
@@ -290,7 +301,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
           setLayout(project, L.select(layout(project), pane.id, next));
           requestAnimationFrame(() => document.querySelector<HTMLElement>(`.tab[data-id="${next}"]`)?.focus());
         }}>
-        {id === L.DRAW ? <I n="pad" /> : plan ? <i class="st plan-tab-icon" aria-hidden="true"><i class="plan-mark" /></i> : shows ? <i class="st by" data-by={shows.by} role="img" aria-label={openedBy(shows) || 'Preview'}>{shows.by !== 'agent' ? <I n="view" /> : sessionOf(shows.terminal_id) ? <Glyph agent={sessionOf(shows.terminal_id)!.agent} size={14} /> : <I n="term" />}</i>
+        {result || id === L.DRAW ? <i class="st" aria-hidden="true"><I n={result ? 'ret' : 'pad'} /></i> : plan ? <i class="st plan-tab-icon" aria-hidden="true"><i class="plan-mark" /></i> : shows ? <i class="st by" data-by={shows.by} role="img" aria-label={openedBy(shows) || 'Preview'}>{shows.by !== 'agent' ? <I n="view" /> : sessionOf(shows.terminal_id) ? <Glyph agent={sessionOf(shows.terminal_id)!.agent} size={14} /> : <I n="term" />}</i>
           : <Seat agent={sessionOf(id)?.agent} s={c.s} label={c.words} />}<span class="lbl">{name}</span>{plan && pane.tabs.length > 1 && <Key k="⌘U" />}{plan && !active && planFor(project).unread && <i class="plan-unread" aria-label="Plan changed" />}
       </button>
       {plan ? <button type="button" class="x" title="Open Project tab in new window" aria-label="Open Project tab in new window" onMouseDown={(e) => e.preventDefault()} onClick={() => popOut(project, 'project')}><I n="window" /></button>

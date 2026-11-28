@@ -106,8 +106,18 @@ export function AgentList({ signIn, weights }: { signIn?: () => void; weights?: 
     const key = menu?.closest('.cap')?.querySelector('.cap-agent');
     if (!menu || !key) return;
     menu.showPopover();
+    const pane = key.closest('.project-composer')?.closest('.pane,.main');
     const position = () => {
       const at = key.getBoundingClientRect();
+      if (pane) {
+        const box = pane.getBoundingClientRect();
+        menu.style.maxWidth = Math.max(0,box.width-8)+'px';
+        const above = at.top-box.top-8, below = box.bottom-at.bottom-8;
+        menu.style.maxHeight = Math.max(0,above,below)+'px';
+        menu.style.left = Math.max(box.left+4,Math.min(at.left,box.right-menu.offsetWidth-4))+'px';
+        menu.style.top = (above >= menu.offsetHeight || above >= below ? at.top-menu.offsetHeight-4 : at.bottom+4)+'px';
+        return;
+      }
       menu.style.left = Math.max(4, Math.min(at.left, innerWidth-menu.offsetWidth-4))+'px';
       const above = at.top - menu.offsetHeight - 4;
       const fitsBelow = at.bottom + menu.offsetHeight + 4 <= innerHeight;
@@ -116,7 +126,7 @@ export function AgentList({ signIn, weights }: { signIn?: () => void; weights?: 
     };
     position();
     const bounds = new ResizeObserver(position);
-    bounds.observe(menu); bounds.observe(key);
+    bounds.observe(menu); bounds.observe(key); if (pane) bounds.observe(pane);
     addEventListener('resize',position);
     return () => { bounds.disconnect();removeEventListener('resize',position); };
   }, []);

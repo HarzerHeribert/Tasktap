@@ -4,15 +4,18 @@
 html{background:var(--bg)}
 .win::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--side-w);background:var(--bg)}
 .win.solo::before{content:none}
-.win{position:relative;height:100%;display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--rail-h);isolation:isolate}
+.win{--window-lead:92px;position:relative;height:100%;display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--rail-h);isolation:isolate}
 .win.solo{grid-template-columns:minmax(0,1fr)}
 .win.peek .side{position:absolute;z-index:var(--layer-menu);top:0;bottom:var(--rail-h);left:0;width:var(--side-w);box-shadow:var(--sheet-shadow)}
-.main{position:relative;display:grid;grid-template-rows:var(--bar-h) var(--ending-track,) minmax(0,1fr);min-width:0;min-height:0}
-/* “Twelve rules of craft”, rule 10. The sidebar slides on its own layer.
-   The terminal fits once at the end of the gesture. */
-.win[data-slide] .side{animation:sidebar var(--t-pane-in) var(--ease) both;z-index:var(--layer-menu)}
-.win[data-slide=out] .side{animation-direction:reverse;animation-duration:var(--t-pane-out);animation-timing-function:var(--ease-fold)}
-@keyframes sidebar{from{transform:translateX(-100%)}to{transform:none}}
+.main{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:var(--bar-h) var(--ending-track,) minmax(0,1fr);min-width:0;min-height:0}
+/* Craft rule 10. The pane layout follows the sidebar's transformed edge.
+   Keep one toggle in reach as the edge passes the window controls. */
+.win[data-slide]{grid-template-columns:var(--side-visible,var(--side-w)) minmax(0,1fr)}
+.win[data-slide] .side{position:absolute;inset:0 auto var(--rail-h) 0;width:var(--side-w);z-index:var(--layer-menu);transform:translateX(calc(var(--side-visible,var(--side-w)) - var(--side-w)))}
+.win[data-slide] .main{grid-column:2}
+.win[data-slide] .bar .lead{display:none}
+:root:not(.windows) .win[data-slide] .bar{padding-left:max(var(--sp4),calc(var(--window-lead) + var(--sp4) + var(--sp3) - var(--side-visible,0%)))}
+:root:not(.windows) .win[data-slide] .side-top>.ib{transform:translateX(max(0px,calc(var(--window-lead) + var(--sp4) + var(--sp2) - var(--side-visible,0%))))}
 
 /* ——— sidebar ——— */
 .side{position:relative;z-index:var(--layer-bar);display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg);border-right:1px solid var(--line)}
@@ -77,7 +80,7 @@ button.row:active{background:var(--sel)}
 .bar.bare{border-bottom-color:transparent}
 .win.dimmed .bar.bare{border-bottom-color:var(--line)}
 .main:has(>.bare)::before{content:"";position:absolute;z-index:var(--layer-bar);inset:var(--bar-h) 0 auto;height:var(--fade);background:linear-gradient(var(--bg),#0000);pointer-events:none}
-.bar .lead{display:flex;justify-content:flex-end;flex:none;width:92px;overflow:hidden}
+.bar .lead{display:flex;justify-content:flex-end;flex:none;width:var(--window-lead);overflow:hidden}
 /* Where the bar has too little room, the folder's path gives way first: the line that leads to a question, which
    says what needs the person, keeps its words (a window 1024 points wide took them all). */
 .crumb{display:flex;align-items:center;flex-shrink:100;min-width:0}
@@ -88,6 +91,8 @@ button.row:active{background:var(--sel)}
 .crumb .back .i{width:14px;height:14px;transform:rotate(180deg)}
 .crumb .back:hover{background:var(--hover);color:var(--fg)}
 .crumb .sub{margin-left:var(--sp3);padding-left:var(--sp3);border-left:1px solid var(--line2)}
+.pane-focus.on{color:var(--fg)}
+.pane-focus .focus-count{display:none;font-variant-numeric:tabular-nums}
 .bar-r{display:flex;align-items:center;gap:var(--sp1);margin-left:auto}
 .bar .ib{color:var(--fg2)}
 .newt{display:inline-flex;align-items:center;gap:var(--sp2);height:var(--ctl-h);margin-left:var(--sp2);padding:0 var(--sp2) 0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg)}
@@ -122,11 +127,11 @@ button.row:active{background:var(--sel)}
 :root.inactive .wb:not(:hover,.over){color:var(--fg3)}
 
 /* ——— panes ——— */
-.deck{position:relative;min-width:0;min-height:0}
+.deck{position:relative;isolation:isolate;min-width:0;min-height:0}
 .deck-empty{position:absolute;inset:0;display:grid;place-items:center;background:var(--bg)}
-.pane{position:absolute;display:grid;grid-template-rows:var(--tab-h) var(--ending-track,) minmax(0,1fr) auto;min-width:0;min-height:0;background:var(--bg)}
-.pane:has(> .project-pointer){grid-template-rows:var(--tab-h) var(--ending-track,) auto minmax(0,1fr) auto}
-.tabs{display:flex;align-items:stretch;min-width:0;overflow-x:auto;background:var(--bg);border-bottom:1px solid var(--line)}
+.pane{position:absolute;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:var(--tab-h) var(--ending-track,) minmax(0,1fr) fit-content(60%);min-width:0;min-height:0;background:var(--bg)}
+.pane:has(> .project-pointer){grid-template-rows:var(--tab-h) var(--ending-track,) auto minmax(0,1fr) fit-content(60%)}
+.tabs{position:relative;display:flex;align-items:stretch;min-width:0;overflow-x:auto;background:var(--bg);border-bottom:1px solid var(--line)}
 .tabw{position:relative;display:flex;flex:0 1 auto;min-width:72px;max-width:232px;overflow:hidden;border-right:1px solid var(--line)}
 .tab{display:flex;align-items:center;gap:var(--sp2);width:100%;min-width:0;padding:0 var(--sp4) 0 var(--sp3);font:var(--f-small);color:var(--fg2);white-space:nowrap}
 .tab .lbl{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -138,11 +143,12 @@ button.row:active{background:var(--sel)}
 .pane.focus .tabw.on::before{background:var(--lit)}
 .tabw .x{position:absolute;left:var(--sp2);top:50%;transform:translateY(-50%);display:inline-grid;place-items:center;width:var(--ctl-h);height:var(--ctl-h);border-radius:var(--r-small);color:var(--fg2);opacity:0}
 .tabw .x .i{width:12px;height:12px}
-.tabw:is(:hover,:focus-within) .x{opacity:.75}
+.tabw:is(:hover,:has(:focus-visible)) .x{opacity:.75}
 .tabw .x:hover{opacity:1;background:var(--line2);color:var(--fg)}
-.tabw:is(:hover,:focus-within) .tab .st{visibility:hidden}
+.tabw:is(:hover,:has(:focus-visible)) .tab .st{visibility:hidden}
+.tabs :is(.tab-add,.x),.pv-h button,.terminal-find button{outline-offset:-2px}
 .tab-add{flex:none;width:30px;height:auto;border-radius:0}
-.surface{position:relative;min-height:0;overflow:hidden;background:color-mix(in srgb,var(--deck-bg) calc(var(--window-opacity,1) * 100%),transparent)}
+.surface{position:relative;isolation:isolate;min-height:0;overflow:hidden;background:color-mix(in srgb,var(--deck-bg) calc(var(--window-opacity,1) * 100%),transparent)}
 @media(prefers-reduced-transparency:reduce){.surface{background:var(--deck-bg)}}
 .pane:not(.focus) .surface{opacity:.84}
 /* The terminal: the person's font, colours and padding; a slim scrollbar that shows while it scrolls. */
@@ -168,9 +174,10 @@ button.row:active{background:var(--sel)}
 :root:not([data-cmd]) .xterm-rows span.xterm-underline-5[style*="text-decoration: underline"]{text-decoration:dashed underline!important}
 :root:not([data-cmd]) .xterm .xterm-cursor-pointer{cursor:inherit}
 .term-link{position:absolute;z-index:var(--layer-bar);left:14px;bottom:10px;max-width:calc(100% - 28px);display:flex;align-items:baseline;gap:var(--sp3);padding:var(--sp1) var(--sp3);border-radius:var(--r1);
-  background:var(--bg);box-shadow:inset 0 0 0 1px var(--line2);font:var(--f-num);color:var(--fg);pointer-events:none}
+  flex-wrap:wrap;background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);font:var(--f-num);color:var(--fg);pointer-events:none}
+.term:has(.term-more:not([hidden])) .term-link{bottom:calc(10px + var(--ctl-h) + var(--sp2))}
 .term-link b{overflow-wrap:anywhere}
-.term-link i{flex:none;font-style:normal;color:var(--fg3)}
+.term-link i{font-style:normal;color:var(--fg3)}
 .term-link i:empty,.term-link[hidden],:root:not([data-cmd]) .term-link{display:none}
 .term-more{position:absolute;z-index:var(--layer-bar);left:50%;bottom:10px;transform:translateX(-50%);background:var(--bg);color:var(--fg2)}
 /* The seam between panes is the divider's own line; a pane below another needs none: its tab bar is the edge. */
@@ -184,17 +191,19 @@ button.row:active{background:var(--sel)}
 body[data-resize=x]{cursor:col-resize}body[data-resize=y]{cursor:row-resize}
 body[data-resize] .term{pointer-events:none}
 .drag-ghost{position:fixed;z-index:var(--layer-toast);max-width:220px;padding:0 var(--sp3);height:var(--tab-h);display:flex;align-items:center;overflow:hidden;text-overflow:ellipsis;
-  white-space:nowrap;font:var(--f-small);color:var(--fg);background:var(--sel);border-radius:var(--r1);pointer-events:none}
+  white-space:nowrap;font:var(--f-small);color:var(--fg);background:var(--raised);border-radius:var(--r1);box-shadow:var(--floating-edge),var(--floating-shadow);pointer-events:none}
 .drop{position:fixed;z-index:var(--layer-sheet);background:color-mix(in srgb,var(--accent) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent);pointer-events:none}
 .drop.at-tab{background:var(--accent);box-shadow:none}
 body.dragging,body.dragging *{cursor:grabbing!important}
 
 /* A question or a result under its terminal. */
-.strip{position:relative;min-width:0;padding:var(--sp3) var(--sp4) var(--sp3);background:var(--bg)}
+.strip{position:relative;min-width:0;min-height:0;max-height:100%;overflow:auto;padding:var(--sp3) var(--sp4) var(--sp3);background:var(--bg)}
 .strip::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:var(--line2)}
 .strip.attn::after{content:"";position:absolute;left:0;right:0;top:-28px;height:28px;pointer-events:none;background:linear-gradient(to top,rgb(234 182 118/.2),rgb(169 192 223/.06) 60%,transparent)}
-.strip .meta{display:flex;align-items:center;gap:var(--sp2);font:var(--f-cap);color:var(--fg3)}
-.strip .meta b{color:var(--fg2)}
+.strip .meta{white-space:nowrap;display:flex;align-items:center;gap:var(--sp2);font:var(--f-cap);color:var(--fg3)}
+.strip .meta b,.strip .meta time,.strip .meta .end{overflow:hidden;text-overflow:ellipsis}
+.strip .meta b{color:var(--fg2);flex-shrink:0;max-width:100%}
+.strip .meta time{flex-shrink:2}
 .strip.attn .meta b{color:var(--asks)}
 .strip .meta time{font:var(--f-num)}
 .strip .meta .end{display:flex;gap:var(--sp3);margin-left:auto;min-width:0}
@@ -223,7 +232,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .pv-do{display:flex;flex:0 1 auto;gap:var(--sp1);min-width:0;margin-left:auto;overflow-x:auto}
 @container (width < 480px){.pv-h>.pv-by{display:none}}
 @container (width < 360px){.pv-h>.pv-n{display:none}}
-.pv .btn{box-shadow:none;color:var(--fg2)}
+.pv-h .btn{box-shadow:none;color:var(--fg2)}
 .pv-b{min-width:0;min-height:0;overflow:auto;outline:0;-webkit-user-select:text;user-select:text;cursor:auto}
 /* A page in a frame: on the pane's dark ground until its page is there (preview.tsx `drawn`), then on the white a
    page without a ground of its own is given. Its scrollers show no bar: the host gives every frame a style for that
@@ -234,7 +243,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .pv-s{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp1);padding:var(--sp5) var(--sp4);-webkit-user-select:none;user-select:none;cursor:default}
 .pv-s b{font:var(--f-label);color:var(--fg)}
 .pv-s p{max-width:62ch;font:var(--f-small);color:var(--fg2);text-wrap:pretty;overflow-wrap:anywhere}
-.pv-s .qa{margin:var(--sp2) 0 0 calc(-1 * var(--sp3))}
+.pv-s .qa{margin:var(--sp2) 0 0}
 /* A picture: fitted, on a ground that shows where it ends; at its real size it scrolls. */
 .pv-p{display:grid;place-items:center;padding:var(--sp4)}
 .pv-p img{display:block;max-width:100%;max-height:100%;object-fit:contain;background:repeating-conic-gradient(#1b1b1e 0 25%,#141416 0 50%) 0 0/16px 16px;cursor:zoom-in}
@@ -242,7 +251,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .pv-p.real img{max-width:none;max-height:none;cursor:zoom-out}
 /* Text as it is, and what says it is cut. */
 .pv-t pre{margin:0;padding:var(--sp3) var(--sp4);font:var(--f-code);color:var(--deck-fg);white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
-.pv-cut{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2);margin:0 var(--sp4) var(--sp4);padding-top:var(--sp2);border-top:1px solid var(--line);font:var(--f-small);color:var(--fg2);-webkit-user-select:none;user-select:none}
+.pv-cut{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp2);margin:0 var(--sp4) var(--sp4);padding-top:var(--sp2);border-top:1px solid var(--line);font:var(--f-small);color:var(--fg2);-webkit-user-select:none;user-select:none}
 /* Markdown, in the type roles: a title is a question's size, a heading the title's weight, the rest running text. */
 .pv-b.md{padding:var(--sp4) var(--sp5) var(--sp5);font:var(--f-text);color:var(--fg)}
 .pv-b.md>*{max-width:76ch}
@@ -316,7 +325,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .capture.raised:is(:focus-within,.has) .cap::after{opacity:.9}
 .capture.raised textarea{grid-column:1/-1;max-height:calc(6*round(28px*var(--ts),1px) + 14px);padding:var(--sp2) var(--sp3) var(--sp2);font:var(--f-thought);letter-spacing:var(--ls-thought);color:var(--fg)}
 .capture.raised textarea::placeholder{color:var(--fg-field)}
-.capture.raised .cap-row{gap:var(--sp1);padding:0;border:0}
+.capture.raised .cap-row:not(:popover-open){gap:var(--sp1);padding:0;border:0}
 .capture.raised :is(.cap-to,.cap-list button,.cap-agent){border-radius:var(--r-in)}
 .capture.raised :is(.cap-to,.cap-list button){gap:var(--sp2);padding:0 var(--sp3);margin:0;font:var(--f-text)}
 .capture.raised .cap-list{display:grid;gap:var(--sp1)}
@@ -787,7 +796,8 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 /* Craft rule 1. The label has its full name on hover. */
 .set>.t{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:var(--ctl-h)}
 .terminal-find{position:absolute;z-index:var(--layer-menu);top:calc(var(--tab-h,32px) + var(--sp2));right:var(--sp2);display:flex;align-items:center;gap:var(--sp1);height:28px;max-width:calc(100% - 2 * var(--sp2));padding-inline:var(--sp2);border-radius:var(--r1);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow)}
-.terminal-find input{width:14ch;min-width:2ch;color:var(--fg);border:0;border-bottom:1px solid var(--line2);background:transparent;font:inherit}
+.terminal-find input{width:14ch;min-width:0;height:var(--ctl-h);color:var(--fg);border:0;border-bottom:1px solid var(--line2);background:transparent;font:inherit}
+.terminal-find input:focus{outline:0;background:var(--lit) bottom/100% 2px no-repeat;border-bottom-color:transparent}
 .terminal-find span{color:var(--fg2);font:var(--f-small);white-space:nowrap;font-variant-numeric:tabular-nums}
 .terminal-find button{flex:none;width:24px;height:24px}
 .side-stage{flex:none;font:var(--f-small);color:var(--fg3);text-transform:capitalize}
@@ -806,7 +816,8 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 }
 @media(min-width:850px){.settings .set{grid-template-columns:minmax(270px,42%) minmax(0,1fr)}}
 .pv-tools{display:inline-flex;gap:var(--sp1)}
-.pv-more{display:none}
+.pv-more{display:none;width:var(--ctl-h);padding:0;align-items:center;justify-content:center}
+@container(max-width:520px){.pv-do.image-tools .pv-tools,.pv-do.image-tools .pv-external{display:none}.pv-do.image-tools .pv-more{display:inline-flex}}
 @container(max-width:480px){.pv-do .pv-external{display:none}.pv-more:not(.cut){display:inline-flex}.pv-do{flex:none}}
 @container(max-width:280px){.pv-tools{display:none}.pv-more.cut{display:inline-flex}.pv-h>.pv-at{min-width:0}}
 /* Craft rule 1. Clamp prose inside the button. WebKit lays out the button itself at its full text height. */
@@ -815,35 +826,53 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .ask-pane .qa{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
 .ask-pane .qa .ans{justify-self:start;max-width:100%;white-space:nowrap}
 .ask-pane .qa .ans :is(span,i){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ask-pane .qa .ans:is(:focus-visible,:hover){height:auto;min-height:var(--row-h)}
+.ask-pane .qa .ans:is(:focus-visible,:hover){height:auto;min-height:var(--row-h);padding-block:var(--sp1);align-items:baseline}
+.ask-pane .reply kbd.keycap{padding-inline:0;background:transparent}
 .ask-pane .qa .ans:is(:focus-visible,:hover)>span{white-space:normal;overflow-wrap:anywhere}
+
+.ending-rows{container:ending/inline-size;min-width:0}
 
 .ending-row{display:flex;align-items:center;flex:none;gap:var(--sp2);height:var(--ctl-l);padding-inline:var(--sp2);border-block:1px solid var(--line);font:var(--f-small);color:var(--fg)}
 .tabs+.ending-rows .ending-row:first-child{border-top:0}
 .ending-what{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ending-program{min-width:0;flex:1;color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ending-time{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--fg2);margin-right:auto}
+.ending-time{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--fg2)}
 .ending-row .btn{flex:none;padding-inline:var(--sp2)}
+.ending-row .btn:first-of-type{margin-inline-start:auto}
+.ending-row [data-sign=failed]{display:flex;align-items:baseline;min-width:0;overflow-wrap:anywhere}
+.ending-row [data-sign=failed]::before{flex:none;align-self:flex-start;margin-top:var(--sp1)}
+@container ending (max-width:520px){.ending-program{display:none}}
+@container ending (max-width:320px){
+  .ending-row{gap:var(--sp1);padding-inline:var(--sp1)}
+  .ending-row .btn{padding-inline:var(--sp1)}
+  .ending-row:has([data-sign=failed]){flex-wrap:wrap}
+  .ending-row [data-sign=failed]{flex-basis:100%}
+}
 
-:is(.main,.pane){--ending-track: ;}
-:is(.main,.pane):has(>.ending-rows){--ending-track:auto}
+.main{--ending-track:auto}
+.pane{--ending-track: ;}
+.pane:has(>.ending-rows){--ending-track:auto}
 .ending-row+.ending-row{border-top:0}
 
 .project-label{min-width:clamp(24px,12vw,12ch);min-height:var(--ctl-h);align-self:center}
-.project-label .full-path{display:none;position:absolute;inset:100% var(--sp2) auto;z-index:var(--layer-menu);width:fit-content;max-width:calc(100% - 2 * var(--sp2));padding:var(--sp2) var(--sp3);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);font:var(--f-code);white-space:normal;overflow-wrap:anywhere}
+.project-label>b{flex:none;max-width:100%}
+.project-label .full-path{display:none;position:absolute;inset:100% var(--sp2) auto;z-index:var(--layer-menu);width:fit-content;pointer-events:none;max-width:calc(100% - 2 * var(--sp2));padding:var(--sp2) var(--sp3);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);font:var(--f-code);white-space:normal;overflow-wrap:anywhere}
 .project-label:is(:focus,:hover) .full-path{display:block}
 @media(max-width:540px){
   .project-label .path,.bar:has(.project-label) .new-task-label,.bar:has(.project-label) .newt kbd{display:none}
   .bar:has(.project-label){gap:var(--sp1)}
+  .bar:has(.pane-focus.on) .asks-line{display:none}
+  .bar .pane-focus.on{padding-inline:var(--sp1)}
+  .pane-focus .focus-count{display:inline}
+  .pane-focus .focus-label{display:none}
   .bar:has(.project-label) .newt{min-width:var(--ctl-h);padding-inline:var(--sp1);margin:0}
   .asks-line .more,.asks-line .what{display:none}
   .asks-line b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-  .ending-program{display:none}
   .rail-l>:nth-child(n+3){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 
 .ending-row{position:relative}
-.ending-row:has(.ending-what:is(:focus-visible,:hover))::after{content:attr(data-description);position:absolute;top:100%;left:var(--sp2);right:var(--sp2);z-index:var(--layer-menu);padding:var(--sp2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);overflow-wrap:anywhere}
+.ending-row:has(.ending-what:is(:focus-visible,:hover))::after{content:attr(data-description);position:absolute;top:100%;left:var(--sp2);right:var(--sp2);z-index:var(--layer-menu);padding:var(--sp2);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);overflow-wrap:anywhere;pointer-events:none}
 .sh-b>p{overflow-wrap:anywhere}
 
 /* In New task the agent leads on its own line. Even a long model name leaves
@@ -869,7 +898,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .main.waiting-core{min-height:100vh;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:var(--sp3);background:var(--bg)}
 .core-update{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2);padding:var(--sp3);background:var(--surface);font:var(--f-text)}
 .waiting-core .core-update{max-width:var(--cap-w)}
-.ending-row:has([data-sign=failed]){height:auto;min-height:var(--ctl-l)}
+.ending-row:has([data-sign=failed],[aria-disabled=true]){height:auto;min-height:var(--ctl-l);padding-block:var(--sp2)}
 
 /* Foundry headings follow Vision's text size in the window and its project panes. */
 .win .path-heading h1,.win .empty-home h1,.win .part-heading h1{font:var(--f-thought);letter-spacing:var(--ls-thought)}

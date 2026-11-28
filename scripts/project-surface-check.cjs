@@ -93,6 +93,7 @@ async function main() {
   const folder = path.join(projectRoot, '.tasktap/project');
   fs.cpSync(path.join(root, '.tasktap/project'), folder, { recursive: true });
   const records = scene('busy'), id = records.ids.projects.cuegrid;
+  records.projects.find(p=>p.kind==='scratch').name = 'Loose sessions';
   const project = records.projects.find((p) => p.id === id);
   project.name = 'Tea card'; project.folder = projectRoot;
   records.pick = temp + '/Folder';
@@ -156,7 +157,7 @@ async function main() {
     assert.equal(await group.locator('.cnt').innerText(), String(needs));
     assert.equal(await group.locator('.srow').count(), 0);
     await group.locator('.fold').click();
-    assert.equal(await page.locator('.tree > :last-child .name .lbl').textContent(), 'Scratch');
+    assert.equal(await page.locator('.tree > :last-child .name .lbl').textContent(), 'Loose sessions');
     assert.equal(await page.locator('.tree > :nth-last-child(2)').textContent(), 'New project');
     await page.locator(`[data-workspace="${id}"] .name`).click();
     const projectTab = page.getByRole('tab', { name: 'Project', exact: true });
@@ -217,6 +218,10 @@ async function main() {
     await button('Compare edits').waitFor();
     assert.ok(!(await button('Save').isVisible()) || await button('Save').isDisabled());
     assert.equal(await page.getByRole('textbox',{name:'Purpose',exact:true}).inputValue(), 'A plan edited in the Project tab.');
+    // This service supports restoring an agreed line directly. Exercise the
+    // earlier unagreed seal separately against the final join's device call.
+    await core.rpc('plan.agree',{project_id:id,at:'purpose',if_rev:(await core.rpc('plan.read',{project_id:id})).rev});
+
     await button('Compare edits').click();
     assert.equal(await page.locator('.edit-comparison p').innerText(), 'A newer sentence from another editor.');
     await button('Save').click();

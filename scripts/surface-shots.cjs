@@ -23,9 +23,11 @@ function worker() {
   const cli = process.argv[process.argv.indexOf('--hook') + 1];
   const send = (args, data) => require('node:child_process').execFileSync(cli, args, { input: JSON.stringify(data) });
   const prompt = process.argv[process.argv.indexOf('--instructions') + 1];
-  if (prompt.includes('Draw the part part/project-surface')) {
+  if (prompt.includes('tasktap project read --at part/project-surface')) {
     const fs = require('node:fs');
-    fs.writeFileSync('drawing-request.txt',prompt);
+    const part = require('node:child_process').execFileSync(cli, ['project','read','--at','part/project-surface'], {encoding:'utf8'});
+    const code = fs.readFileSync('.tasktap/project/code.json','utf8');
+    fs.writeFileSync('drawing-request.txt',[prompt,part,code].join('\n'));
     fs.writeFileSync('project-face.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 150" data-kind="Screen" data-view="Looks"><rect x="2" y="2" width="296" height="146" rx="9" fill="#19191c" stroke="#53535c" stroke-width="2"/><g font-family="system-ui" fill="#f1f1f4"><text x="18" y="30" font-size="17">Project</text><text x="18" y="59" font-size="12" fill="#bcbcc5">Purpose</text><path d="M18 69h225" stroke="#aaa1c7" stroke-width="4"/><rect x="18" y="88" width="123" height="40" rx="5" fill="#29282e"/><rect x="152" y="88" width="128" height="40" rx="5" fill="#29282e"/><text x="29" y="113" font-size="15">Parts</text><text x="164" y="113" font-size="15">Decisions</text></g></svg>');
     require('node:child_process').execFileSync(cli, ['project','show','project-face.svg','--at','part/project-surface','--says','Purpose leads into parts and decisions.']);
     process.stdin.resume();
@@ -167,7 +169,7 @@ async function main() {
       await page.locator('.side .srow').getByText('Draw Project surface', {exact:true}).waitFor();
       await page.locator('.tab').getByText('Draw Project surface', {exact:true}).waitFor();
       const prompt = fs.readFileSync(path.join(folder,'drawing-request.txt'),'utf8');
-      for (const term of ["a project's purpose",'Draw back','Waiting','The terminal keeps the keyboard','surface.ts'])
+      for (const term of ['tasktap project read --at part/project-surface','Draw back','Waiting','The terminal keeps the keyboard','surface.ts'])
         assert.ok(prompt.includes(term),term);
       await btn('Close Draw').click();
       await page.locator('.tab[data-id="project"]').click();

@@ -171,6 +171,6 @@
   font: var(--f-small);
   color: var(--fg2);
 }
-.connection-keys { width: min(32ch, 95%); box-sizing: border-box; padding:0; }
+.connection-keys { width: min(23ch, 95%); box-sizing: border-box; padding:0; }
 .connection-keys > div:first-child { justify-content: space-between; gap: 0; }
 .connection-keys button[aria-pressed] { padding-inline: var(--optical-inset); }

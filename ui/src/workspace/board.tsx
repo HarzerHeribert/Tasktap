@@ -60,13 +60,12 @@ type Props = {
   openPart: (key: string) => void;
   addPart: (then?: PlanTool) => void;
   usePlanTool: (tool: PlanTool, part: string | null) => void;
-  onSaved: (key:string, rev:number) => void;
   actions: (e: PlanElement) => ComponentChildren;
   details?: () => void;
   status: (key: string) => string | undefined;
   children?: ComponentChildren;
 };
-export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onSaved, actions, details, status, children }: Props) {
+export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, actions, details, status, children }: Props) {
   const project = page.project_id,
     reader = planFor(project);
   const { port, plane, camera, draw, local, world, fit, resized, stopFollowing } = useBoardView(project);
@@ -154,7 +153,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
       const added = plan.flatMap(e => e.kind === 'write' ? [e.element] : []);
       for (const e of lost) keys.add(e.key);
       const result = await reader.editBoard(put, remove, rev, plan, undefined, action);
-      history.remember(before.board?.filter(i => keys.has(i.key)) ?? [], put, remove, lost.reverse(), added, lost.length ? before.items.map(i => i.element.key) : undefined);
+      history.remember(before.board?.filter(i => keys.has(i.key)) ?? [], put, lost.reverse(), added, lost.length ? before.items.map(i => i.element.key) : undefined, action);
       return result;
     } finally {
       busy.current = false;
@@ -345,7 +344,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
-      connections.undo();
+      if (e.shiftKey) connections.redo();
+      else connections.undo();
       return;
     }
     if (['Delete', 'Backspace'].includes(e.key)) {
@@ -775,7 +775,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
                     )}
                     <div class="board-copy">{e.body.kind !== 'purpose' && reader.changing.has(i.key) && <Arrived key={reader.changing.get(i.key)?.revision} arrival={reader.changing.get(i.key)} />}
                       {e.body.kind === 'purpose' ? (
-                        <VisionLines page={page} onSaved={onSaved} card interactive={chosen && tool === 'select'}/>
+                        <VisionLines page={page} card interactive={chosen && tool === 'select'}/>
                       ) : (
                         <>
                           <strong>{e.name}</strong>

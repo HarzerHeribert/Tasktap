@@ -12,7 +12,7 @@ import { ui, open, openPad, focusSession } from './model.ts';
 import { selectBoard } from './board-selection.ts';
 import { ChallengeCount } from '../signs/index.tsx';
 import { StageLine } from '../drawings/index.tsx';
-import { VisionLines } from './vision.tsx';
+import { rememberVisionLine, VisionLines } from './vision.tsx';
 import { BuildTable } from './build-table.tsx';
 import './vision-build.css';
 import { PartList } from './part-list.tsx';
@@ -158,7 +158,8 @@ export function ProjectPage({ project }: { project: string }) {
     setChallenge(tool === 'challenge' ? at ?? '' : '');
     if (tool !== 'challenge') add(planBody(tool, at), undefined, rev);
   };
-  const remember = (key: string, rev: number) => {
+  const remember = (key: string, rev: number, after?: PlanElement) => {
+    if (rememberVisionLine(page,key,after,rev)) return;
     const original = get(key);
     undoByProject.set(project, { rev, inverse: original ? write(original) : { kind: 'remove', at: key } });
   };
@@ -187,7 +188,7 @@ export function ProjectPage({ project }: { project: string }) {
     else if (power === 'Try') await changePlan('plan.propose', args);
     else {
       rev = (await changePlan('plan.change', args)).rev;
-      remember(key, rev);
+      remember(key, rev, element);
     }
     edit(null);
     select('');
@@ -274,7 +275,7 @@ export function ProjectPage({ project }: { project: string }) {
     const who = author.kind === 'agent' ? agentName(author.agent) : author.kind === 'helper' ? 'Helper' : 'Your draft';
     const review = (take: boolean) => run(p.id, async () => {
       const args = { project_id: project, proposal: p.id, if_rev: page.rev };
-      if (take) remember(key, (await changePlan('plan.take', args)).rev);
+      if (take) remember(key, (await changePlan('plan.take', args)).rev, wanted.kind === 'write' ? wanted.element : undefined);
       else await changePlan('plan.leave', args);
     });
     if (wanted.kind === 'picture') return <div class="plan-proposal" key={p.id} data-proposal={p.id}>
@@ -388,7 +389,7 @@ export function ProjectPage({ project }: { project: string }) {
       {firstDraft}
 
       {onBoard && list && !!parts.length && <PartList page={page} facts={stages.facts} error={stages.error} retry={stages.reload} open={to}/>}
-      {onBoard && (!list || !parts.length) && <ProjectBoard onSaved={remember} stages={stages.facts?.parts} key={project} page={page} openPart={to}
+      {onBoard && (!list || !parts.length) && <ProjectBoard stages={stages.facts?.parts} key={project} page={page} openPart={to}
         addPart={then=>add({kind:'part'},then)} usePlanTool={usePlanTool} actions={controls}
         details={()=>{reader.review='details';selectBoard(project,[]);}}
         status={key=>ownedBy(registry.entries,page,key).some(r=>r.ownership.kind==='changed_outside')?'Changed outside Tasktap':page.items.find(i=>i.element.key===key)?.agreement==='changed'?'Agreement changed':undefined}>

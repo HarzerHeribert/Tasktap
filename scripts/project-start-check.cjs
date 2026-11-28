@@ -425,7 +425,13 @@ async function main() {
     await page.locator('.side .srow button.row').filter({hasText:'Write a tide reader'}).click();
     await term.evaluate(el=>el.focus());
     await page.waitForFunction(() => [...__ws.engines.keys()].some(id => __ws.text(id)?.includes('Write a tide reader')));
+<<<<<<< HEAD
     // “The project's folder”: the first run already has a Record entry on this device.
+||||||| 345741a9
+    // An ordinary Composer run writes its one record line before its first edit.
+=======
+    // Before the first plan entry the core keeps the run receipt privately.
+>>>>>>> build/j-surface
     const running = (await rpc('plan.record', {project_id:workId})).lines;
     assert.equal(running.length, 1);
     assert.equal(running[0].action, 'started');

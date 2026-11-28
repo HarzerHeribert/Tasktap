@@ -67,9 +67,9 @@ function controls(tin) {
     Object.defineProperty(e, 'clipboardData', { value: dt });
     return el.dispatchEvent(e);
   };
-  const key = (key, el = board()) => {
+  const key = (key, el = board(), shiftKey = false) => {
     el.focus();
-    el.dispatchEvent(new KeyboardEvent('keydown', { key, metaKey: true, bubbles: true, cancelable: true }));
+    el.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, metaKey: true, bubbles: true, cancelable: true }));
   };
   const pick = (id, shiftKey = false) => {
     const el = node(id),
@@ -167,6 +167,10 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   );
   assert.equal(positions[0][1], positions[1][1]);
   assert.equal(Math.abs(positions[0][0] - positions[1][0]), 240);
+  await ask("hand.key('z')");
+  await check(pins(0));
+  await ask("hand.key('z',hand.board(),true)");
+  await check(pins(2), 'Redo restores both files together');
   await ask("hand.key('z')");
   await check(pins(0));
   if (browserPage && !process.argv.includes('--webkit')) {
@@ -313,6 +317,11 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   assert.equal(page.board.filter((i) => i.pin?.body.words === 'Steep for three minutes.').length, 2);
   await ask("hand.key('z')");
   await check("!hand.node('part/tea-picker-2')");
+  await ask("hand.key('z',hand.board(),true)");
+  await check("hand.node('part/tea-picker-2')");
+  verifyCopy(await read(first),'part/tea-picker-2');
+  await ask("hand.key('z')");
+  await check("!hand.node('part/tea-picker-2')");
   await ask("hand.pick('part/tea-picker')");
   await ask('hand.pick(' + JSON.stringify(note) + ',true)');
   await ask("hand.clip('copy',window.plainClip=new DataTransfer())");
@@ -363,6 +372,11 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   await check("hand.node('part/tea-picker')", 'Undo the cut in the original project');
   verifyCopy(await read(first), 'part/tea-picker');
   assert.deepEqual(originalPartOrder(), originalOrder);
+  await ask("hand.key('z',hand.board(),true)");
+  await check("!hand.node('part/tea-picker')", 'Redo cuts the same group');
+  await ask("hand.key('z')");
+  await check("hand.node('part/tea-picker')");
+  assert.deepEqual(originalPartOrder(),originalOrder);
   await ask("hand.q('.board-fit').click()");
   await ask(`(() => { const el=hand.node('part/tea-picker'), a=hand.xy(el), b={clientX:a.clientX+55,clientY:a.clientY+28};
     hand.pointer('pointerdown',el,a,{altKey:true}); hand.pointer('pointermove',el,b,{altKey:true}); hand.pointer('pointerup',el,b,{altKey:true}); return true })()`);

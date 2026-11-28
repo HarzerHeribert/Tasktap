@@ -111,7 +111,7 @@ export function Sidebar() {
         <div class="sec"><span>Projects</span></div>
         {open_.filter((p) => p.kind === 'folder').map((p) => <Workspace key={p.id} id={p.id} name={p.name} folder={p.folder} />)}
         <button type="button" class="row new-project" title={tip('New project', '⌘O')} onClick={() => open({ kind: 'open-workspace' })}><I n="plus" /><span class="lbl">New project</span></button>
-        <Workspace id={scratch?.id ?? LOOSE} name="Scratch" loose={!!scratch} />
+        <Workspace id={scratch?.id ?? LOOSE} name={scratch?.name ?? 'Scratch'} loose={!!scratch} />
       </nav>
     </aside>
   );

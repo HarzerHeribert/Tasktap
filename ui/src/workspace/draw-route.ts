@@ -10,6 +10,7 @@ export type DrawingRoute = {
   terminal?: string;
   part?: string;
   request?: string;
+  savedAnswer?: {part:string; text:string; request:string};
   before?: Record<string, number>;
   answer?: { id: string; rev: number; picture: PlanPicture; at: string; proposal: string | null };
 };

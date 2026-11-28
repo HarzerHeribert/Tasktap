@@ -18,9 +18,9 @@ function helperOn() {
   if (choices && !choices.jobs.loose_code) return false;
   switch (choices?.helper?.kind) {
     case 'off': return false;
-    case 'chatgpt': return !!pref('chatgpt');
+    case 'chatgpt': return pref('chatgpt')?.state === 'signed_in';
     case 'local': return !!pref('own_model');
-    default: return !!pref('chatgpt') || !!pref('own_model');
+    default: return pref('chatgpt')?.state === 'signed_in' || !!pref('own_model');
   }
 }
 export function useRegistry(project: string, ready: boolean) {
@@ -29,11 +29,11 @@ export function useRegistry(project: string, ready: boolean) {
   const [error, setError] = useState('');
   const [retry, reload] = useState(0);
   const asked = useRef('');
-  const [missingHints, setMissingHints] = useState(new Set<string>());
+  const [missingHints, setMissingHints] = useState(new Map<string,string>());
   const generation = useRef(0);
   useEffect(() => {
     let current = true;
-    generation.current++; asked.current = ''; setMissingHints(new Set());
+    generation.current++; asked.current = ''; setMissingHints(new Map());
     setEntries([]); setHints(new Map()); setError('');
     if (!ready || !serves('registry.map')) return;
     const load = async () => {
@@ -52,10 +52,15 @@ export function useRegistry(project: string, ready: boolean) {
     return () => { current = false; generation.current++; };
   }, [project, ready, retry]);
   async function suggest(piece?: CodePiece) {
-    if (!helperOn() || (!piece && asked.current === project)) return;
-    asked.current = project;
+    if (!helperOn()) {
+      if (piece) throw Error('The code suggestion helper is unavailable in Settings › Models.');
+      return;
+    }
+    if (!piece && asked.current === project) return;
     const request = generation.current;
     const pieces = piece ? [piece] : entries.filter(r => r.ownership.kind === 'no_part_yet').map(r => r.code);
+    if (!pieces.length) return;
+    asked.current = project;
     for (let start = 0; start < pieces.length && request === generation.current; start += 64) {
       const batch = pieces.slice(start, start + 64);
       try {
@@ -63,12 +68,12 @@ export function useRegistry(project: string, ready: boolean) {
         if (request !== generation.current) return;
         if (found) setHints(old => new Map([...old, ...found.map(h => [key(h.code), h.part] as const)]));
         setMissingHints(old => {
-          const next = new Set(old);
+          const next = new Map(old);
           for (const code of batch) next.delete(key(code));
           return next;
         });
-      } catch {
-        if (request === generation.current) setMissingHints(old => new Set([...old, ...batch.map(key)]));
+      } catch (error) {
+        if (request === generation.current) setMissingHints(old => new Map([...old, ...batch.map(code => [key(code), message(error)] as const)]));
       }
     }
   }
@@ -98,7 +103,7 @@ function Source({project, code, entries}: {project:string; code: CodePiece; entr
     let current = true;
     void call('registry.show', {project_id:project, code}).then(result => {
       if (current) { show(result); say(''); }
-    }, () => { if (current) { show(null); say('Tasktap could not read ' + code.path + '.'); } });
+    }, e => { if (current) { show(null); say('Tasktap could not read ' + code.path + '. ' + message(e)); } });
     return () => { current = false; };
   }, [project, key(code), entries, attempt]);
   if (error) return <Failed>{error} <button class="btn" onClick={() => retry(n => n+1)}>Read code again</button></Failed>;
@@ -122,6 +127,9 @@ export function RegistryRows({registry, page, part, all = false, changes = false
     finally { lock.current = false; setBusy(''); }
   };
   const loose = !part && !changes;
+  useEffect(() => {
+    if (loose && expanded && entries.length) void registry.suggest();
+  }, [project, loose, expanded, entries, helperOn()]);
   const heading = all ? 'Files' : part ? 'Code' : changes ? 'Changed outside Tasktap' : 'No part yet';
   const rows = all ? entries : part ? ownedBy(entries, page, part.key) : entries.filter(e => changes ? e.ownership.kind === 'changed_outside' : !owner(e));
   const outside = rows.filter(r => r.ownership.kind === 'changed_outside');
@@ -155,7 +163,7 @@ export function RegistryRows({registry, page, part, all = false, changes = false
   const allUnmapped = loose && rows.length > 0 && rows.every(row => !owner(row));
   return <section class={'plan-group registry' + (busy ? ' changing' : '')} aria-label={heading} data-registry-part={part?.key}>
     <header>{part && <Drawing name="connection"/>}<h2>{heading}</h2>{rows.length > 0 && <span>{rows.length}</span>}
-      {rows.length > 0 && <button class="btn" aria-expanded={expanded} onClick={() => { open(!expanded); if (!expanded && loose) void registry.suggest(); }}>{expanded ? 'Hide code' : loose ? 'Map code' : 'Show code'}</button>}
+      {rows.length > 0 && <button class="btn" aria-expanded={expanded} onClick={() => open(!expanded)}>{expanded ? 'Hide code' : loose ? 'Map code' : 'Show code'}</button>}
     </header>
     {owners.map(at => <div key={at} class="plan-actions">{!changes && <span class="plan-status">Changed outside Tasktap</span>}
       {!busy && agentMenu(owners.length > 1 ? 'Review ' + (page.items.find(i=>i.element.key===at)?.element.name ?? at) : 'Review',at)}</div>)}
@@ -177,7 +185,7 @@ export function RegistryRows({registry, page, part, all = false, changes = false
           {loose && !owner({code,ownership}) && <>{likely && title && <button class="key" disabled={!!busy} onClick={() => void map(code,likely)}>Use {title}</button>}
             {!busy && parts.length>0 && <MenuChip name="Choose part" value="Choose part" options={parts.map(p=>({value:p.key,label:p.name}))} choose={at=>void map(code,at)}/>}</>}
           </div>
-          {loose && ownership.kind === 'no_part_yet' && registry.missingHints.has(id) && <Failed>The helper could not suggest a part for {code.path}. <button class="btn" onClick={() => void act(id, () => registry.suggest(code))} disabled={busy === id}>Ask for a suggestion</button></Failed>}
+          {loose && ownership.kind === 'no_part_yet' && registry.missingHints.has(id) && <Failed>The helper could not suggest a part for {code.path}. {registry.missingHints.get(id)} <button class="btn" onClick={() => void act(id, () => registry.suggest(code))} disabled={busy === id}>Ask for a suggestion</button></Failed>}
           {excerpt === id && <Source project={project} code={code} entries={entries} />}
         </div>;
       })}

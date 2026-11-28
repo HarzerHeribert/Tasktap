@@ -12,7 +12,7 @@ const root = path.resolve(__dirname, '..');
 const work = path.join(root, 'output/rebuild/look-project-work');
 const before = process.argv.includes('--before');
 const pictures = before || process.argv.includes('--pictures');
-const out = before ? path.join(work, 'before') : path.join(root, 'output/rebuild/states');
+const out = process.env.PROJECT_PICTURES || (before ? path.join(work, 'before') : path.join(root, 'output/rebuild/states'));
 const cases = {};
 async function capture(page, screen, state, check) {
   const engine = page.context().browser().browserType().name();
@@ -27,6 +27,8 @@ async function capture(page, screen, state, check) {
         const folder = path.join(out,screen,'review',engine+'-'+size);
         fs.mkdirSync(folder, {recursive:true});
         await page.screenshot({path:path.join(folder,state+'-'+width+'.jpg'), quality:88, animations:'disabled', caret:'hide'});
+        if (process.env.PROJECT_PICTURES && screen==='board' && state==='connection')
+          await page.locator('.connection-keys').screenshot({path:path.join(folder,'connection-field-'+width+'.png')});
       }
     }
   }
@@ -99,7 +101,15 @@ cases.connection = async (browser,url) => {
   await capture(page,'board','connection',async () => {
     const group = page.getByRole('group',{name:'Selected connection'});
     assert(await group.getByRole('button',{name:'Delete connection',exact:true}).isVisible());
-    assert(await group.getByRole('textbox',{name:'Connection label'}).isVisible());
+    const input = group.getByRole('textbox',{name:'Connection label'});
+    assert(await input.isVisible());
+    assert(await input.evaluate(el=>{
+      const ruler=document.createElement('span');
+      ruler.style.font=getComputedStyle(el).font; ruler.style.width='15ch';ruler.style.display='inline-block';
+      el.parentElement.append(ruler);
+      const fits=el.offsetWidth >= ruler.offsetWidth;
+      ruler.remove(); return fits;
+    }), 'The selected connection has at least fifteen characters of label width');
     assert.equal(await page.locator('.wire-hit').first().evaluate(el => getComputedStyle(el).vectorEffect),'non-scaling-stroke');
   });
   await page.context().close();
@@ -153,7 +163,7 @@ cases.conflicts = async (browser,url) => {
       }
       await capture(page,screen,'comparing');
       await button('Cancel').press('Enter');
-      if (!before) assert(await page.evaluate(() => document.activeElement !== document.body),'Cancel restores the editing control');
+      if (!before) await page.waitForFunction(() => document.activeElement !== document.body,null,{timeout:1500}).catch(()=>{throw Error('Cancel lost focus in '+screen);});
     } else {
       await page.getByText(before ? /Cancel to read the current brief/ : 'The package brief changed.').waitFor();
       await capture(page,screen,'conflict');
@@ -196,6 +206,7 @@ cases.failures = async (browser,url) => {
   await reg.getByRole('button',{name:'Map code'}).click();
   await reg.locator('.registry-path').last().click();
   await reg.getByRole('alert').first().waitFor();
+  await reg.getByRole('alert').filter({hasText:'Suggestion unavailable.'}).waitFor();
   await capture(reg,'registry','read-failures');
   if (!before) {
     await reg.getByRole('button',{name:'Read code again'}).click();
@@ -267,7 +278,7 @@ cases.result = async (browser,url) => {
     return (name,args) => name === 'package.result' ? {...f.fixtureCall(name,args),agreed:null} : undefined;
   };
   const detached = await prepared(browser,url,'package-return','package/timer',setup);
-  await detached.getByRole('button',{name:'Result details'}).click();
+  await detached.getByRole('button',{name:'Result',exact:true}).click();
   const review = detached.getByRole('button',{name:before?'Review the build changes':'Review changes',exact:true});
   await review.focus();
   await capture(detached,'package-return','details');
@@ -276,6 +287,7 @@ cases.result = async (browser,url) => {
   const page = await prepared(browser,url,'result',null,setup);
   page.setDefaultTimeout(20000);
   await page.evaluate(id=>__ws.open({kind:'review',thought:id}),thought);
+  await page.getByRole('button',{name:'Changes',exact:true,pressed:true}).waitFor();
   const cut=page.locator('.code .cut');
   await cut.evaluate(el=>el.scrollIntoView({block:'end',behavior:'instant'}));
   if (!before) assert.match(await cut.textContent(),/Showing 2,998 of 3,002 changed lines on /);

@@ -96,51 +96,55 @@ function sameRecord(a: unknown, b: unknown): boolean {
   const fields = Object.entries(a);
   return fields.length === Object.keys(b).length && fields.every(([k,v]) => Object.hasOwn(b,k) && sameRecord(v,Reflect.get(b,k)));
 }
-type Undo = { before: BoardItem[]; after: BoardItem[]; removed: string[]; lost: PlanElement[]; added: PlanElement[]; order?: string[] };
-// Keep undo with its project while the person switches tabs or pastes elsewhere.
-const boardHistories = new Map<string, Undo[]>();
+type BoardSide = { items: BoardItem[]; elements: PlanElement[]; order?: string[] };
+type BoardChange = { before: BoardSide; after: BoardSide; action?: import('../../../core/proto/protocol.ts').BoardAction };
+type BoardHistory = { undo: BoardChange[]; redo: BoardChange[] };
+// “Hands on the board”. History belongs to this window and project. Compare
+// the touched records in either direction before applying one atomic edit.
+const boardHistories = new Map<string, BoardHistory>();
 export function useBoardHistory(project: string, select: (keys: string[]) => void) {
-  const history = boardHistories.get(project) ?? [];
+  const history = boardHistories.get(project) ?? {undo:[], redo:[]};
   boardHistories.set(project, history);
+  async function replay(direction: 'undo' | 'redo') {
+    const change = history[direction].at(-1);
+    const reader = planFor(project), page = reader.page;
+    if (!change || !page) return;
+    const undo = direction === 'undo';
+    const from = undo ? change.after : change.before, to = undo ? change.before : change.after;
+    const current = new Map(page.board?.map(item => [item.key,item]));
+    const elements = new Map(page.items.map(i => [i.element.key,i.element]));
+    const keysOf = (side: BoardSide) => new Set(side.items.map(i => i.key));
+    const fromKeys = keysOf(from), toKeys = keysOf(to);
+    if (from.items.some(i => !sameRecord(current.get(i.key),i)) ||
+        to.items.some(i => !fromKeys.has(i.key) && current.has(i.key)) ||
+        from.elements.some(e => !sameRecord(elements.get(e.key),e)) ||
+        to.elements.some(e => elements.has(e.key)))
+      throw Error('The board selection changed since this edit.');
+    const remove = from.items.filter(i => i.pin && !toKeys.has(i.key)).map(i => i.key);
+    const deleted = new Set([...remove, ...from.elements.map(e => e.key)]);
+    // Removing a pin also removes its lines in the core. A line added by
+    // another window after this edit must survive a stale Undo or Redo.
+    if (page.board?.some(i => !fromKeys.has(i.key) && i.pin?.body.kind === 'line' &&
+        (deleted.has(i.pin.body.from) || deleted.has(i.pin.body.to))))
+      throw Error('A new connection uses this board selection.');
+    await reader.editBoard(to.items, remove, page.rev, [
+      ...from.elements.slice().reverse().map(e => ({kind:'remove' as const, at:e.key})),
+      ...to.elements.map(write),
+    ], to.order, undo ? 'undo' : change.action);
+    history[direction].pop();
+    history[undo ? 'redo' : 'undo'].push(change);
+    select(to.items.map(i => i.key));
+  }
   return {
-    remember(before: BoardItem[], after: BoardItem[], removed: string[] = [], lost: PlanElement[] = [], added: PlanElement[] = [], order?: string[]) {
-      history.push({ before, after, removed, lost, added, order });
+    remember(before: BoardItem[], after: BoardItem[], lost: PlanElement[] = [], added: PlanElement[] = [],
+      order?: string[], action?: BoardChange['action']) {
+      if (!lost.length && !added.length && sameRecord(before,after)) return;
+      const afterOrder = added.length ? planFor(project).page?.items.map(i=>i.element.key) : undefined;
+      history.undo.push({before:{items:before,elements:lost,order},after:{items:after,elements:added,order:afterOrder},action});
+      history.redo.length = 0;
     },
-    async undo() {
-      const edit = history.at(-1),
-        reader = planFor(project),
-        page = reader.page;
-      if (!edit || !page) return;
-      const byKey = new Map(page.board?.map((i) => [i.key, i]));
-      if (
-        edit.added.some(e => !sameRecord(page.items.find(i => i.element.key === e.key)?.element,e)) ||
-        edit.lost.some(e => page.items.some(i => i.element.key === e.key)) ||
-        edit.removed.some((k) => byKey.has(k)) ||
-        edit.after.some((i) => {
-          const current = byKey.get(i.key);
-          return (
-            !current ||
-            current.x !== i.x ||
-            current.y !== i.y ||
-            current.part !== i.part ||
-            current.pin?.says !== i.pin?.says ||
-            current.pin?.agent !== i.pin?.agent ||
-            !sameRecord(current.pin?.body,i.pin?.body)
-          );
-        })
-      )
-        throw Error('The board selection changed since this edit.');
-      await reader.editBoard(
-        edit.before,
-        edit.after.filter((i) => i.pin && !edit.before.some((b) => b.key === i.key)).map((i) => i.key),
-        page.rev,
-        [...edit.added.slice().reverse().map(e => ({kind:'remove' as const, at:e.key})), ...edit.lost.map(write)],
-        edit.order,
-        'undo',
-      );
-      history.pop();
-      select(edit.before.map((i) => i.key));
-    },
+    undo: () => replay('undo'),
+    redo: () => replay('redo'),
   };
 }
 export type LooseEnd = {
@@ -211,6 +215,7 @@ export function useConnectionEdit(
         pin = item?.pin;
       if (!now || !item || !pin || pin.body.kind !== 'line') return;
       const next = { ...item, pin: { ...pin, ...fn(pin.body, pin) } };
+      if (sameRecord(item,next)) return;
       await reader.editBoard([next], [], rev ?? now.rev);
       history.remember([item], [next]);
       if (next.pin.body.kind === 'line' && next.pin.body.relation !== pin.body.relation)
@@ -223,7 +228,7 @@ export function useConnectionEdit(
         item = now?.board?.find((i) => i.key === key);
       if (!now || item?.pin?.body.kind !== 'line') return;
       await reader.editBoard([], [key], now.rev);
-      history.remember([item], [], [key]);
+      history.remember([item], []);
       select([]);
     });
   }
@@ -262,6 +267,7 @@ export function useConnectionEdit(
     change,
     erase,
     undo: () => save(history.undo),
+    redo: () => save(history.redo),
     kindFor,
   };
 }

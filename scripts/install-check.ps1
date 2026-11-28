@@ -35,7 +35,8 @@ if (Get-Process -Name 'tasktap-app' -ErrorAction SilentlyContinue | Where-Object
 }
 $elevated = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
-$work = Join-Path ([IO.Path]::GetTempPath()) ('tasktap-install-check-' + [guid]::NewGuid().ToString('N').Substring(0, 12))
+. (Join-Path $PSScriptRoot './test-folder.ps1')
+$work = Get-FixtureFolder 'tasktap-install-check'
 $good = Join-Path $work 'good'; $wrong = Join-Path $work 'wrong'; $half = Join-Path $work 'half'
 $local = Join-Path $work 'local'; $tmp = Join-Path $work 'tmp'; $registry = Join-Path $work 'registry.txt'
 $copy = Join-Path $work 'install-stood-in.ps1'
@@ -199,7 +200,7 @@ Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
   }
 } finally {
   if ($running) { Stop-Process -Id $running.Id -Force -ErrorAction SilentlyContinue }
-  Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-FixtureFolder $work
 }
 if ($failed) { Write-Host 'install-check: FAILED'; exit 1 }
 Write-Host 'install-check: every case holds.'

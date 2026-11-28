@@ -102,7 +102,7 @@ impl Folder {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         // Short: a socket path has a length limit.
-        let path = std::env::temp_dir().join(format!("{prefix}-{}-{n}", std::process::id()));
+        let path = tasktap_test_folder::root().join(format!("{prefix}-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Folder(path)
@@ -205,6 +205,11 @@ impl Core {
         let home = data.join("home");
         std::fs::create_dir_all(&home).unwrap();
         serve.env("HOME", &home).env("SHELL", "/bin/sh");
+        let scratch = tasktap_test_folder::root();
+        serve
+            .env("TMPDIR", &scratch)
+            .env("TEMP", &scratch)
+            .env("TMP", &scratch);
         if cfg!(windows) {
             let named = env.iter().find(|(key, _)| *key == "HOME");
             serve.env(

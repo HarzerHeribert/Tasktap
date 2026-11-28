@@ -402,7 +402,8 @@ fn its_plugin_is_kept_in_tasktaps_folder_and_runs_the_hook() {
     }
     // Written below its folder in the data folder, where `--plugin-dir`
     // points, and written again only when it differs.
-    let home = std::env::temp_dir().join(format!("tasktap-copilot-test-{}", std::process::id()));
+    let home =
+        tasktap_test_folder::root().join(format!("tasktap-copilot-test-{}", std::process::id()));
     agents::checks::keep(&home, &files).unwrap();
     let plugin = PathBuf::from(&copilot().attach(exe, &home)[1]);
     for (name, content) in &files {
@@ -423,7 +424,8 @@ fn its_plugin_is_kept_in_tasktaps_folder_and_runs_the_hook() {
 #[test]
 fn its_hook_commands_are_told_where_its_sessions_are_and_never_fail() {
     use std::os::unix::fs::PermissionsExt;
-    let dir = std::env::temp_dir().join(format!("tasktap-copilot-sh-{}", std::process::id()));
+    let dir =
+        tasktap_test_folder::root().join(format!("tasktap-copilot-sh-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join("it's tasktap");
     std::fs::write(&exe, "#!/bin/sh\nprintf '%s|' \"$@\"\nexit 69\n").unwrap();

@@ -1,4 +1,5 @@
 // Capture the two interactive repairs and present the state inventory and reviewed film frames at reading size.
+const { temporaryFolder } = require('./test-folder.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -13,7 +14,7 @@ const out = path.join(root, 'output/rebuild');
 const state = (screen, kind = 'many') => path.join(out,'states',screen,kind+'-1280.png');
 
 async function main() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'tasktap-join5-sheets-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(),'tasktap-join5-sheets-'));
   const local = name => path.join(tmp, name+'.png');
   const server = await serve(path.join(root,'ui/dist'));
   const browser = await chromium.launch();

@@ -25,6 +25,7 @@
 // an English and a mixed sentence, said by the Mac's voices into files (trials/speech/recordings.py): each ends as a
 // thought with the right words, one as words in a field, and after each the page hears nothing and the helper's
 // process is gone. It prints how long each took from the end of the recording, and the helper's memory.
+const { temporaryFolder } = require('./test-folder.cjs');
 const { execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -95,7 +96,7 @@ function page(app) {
 }
 
 async function withFixture(shots) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-speech-app-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-speech-app-'));
   const model = path.join(tmp, 'model.bin'), says = path.join(tmp, 'says'), log = path.join(tmp, 'log');
   fs.writeFileSync(model, crypto.randomBytes(300000));
   fs.writeFileSync(says, 'Make the header stay on one line');
@@ -249,7 +250,7 @@ async function withFixture(shots) {
 
 async function withModel(model, shots) {
   const bytes = fs.statSync(model).size;
-  const rec = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-speech-rec-'));
+  const rec = temporaryFolder(path.join(os.tmpdir(), 'tasktap-speech-rec-'));
   // Sentences the trial found each engine could be held to; `say` writes them to files, nothing is played.
   execFileSync('python3', [path.join(root, 'trials/speech/recordings.py'), rec, 'de-5', 'en-5', 'mixs-1', 'de-8'], { stdio: 'ignore' });
   const clip = (name) => fs.readFileSync(path.join(rec, name + '.wav')).subarray(44);

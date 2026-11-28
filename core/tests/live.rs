@@ -5,10 +5,8 @@
 //!
 //! Each test captures thoughts through the protocol, lets the real launcher
 //! start the agent in a real terminal, and follows the records to the
-//! result. The project is a throwaway git repository at one fixed place
-//! (`<temp>/tasktap-live-agents/project`, or `TASKTAP_LIVE_PROJECT`), made
-//! anew each time, so that an agent that asks once whether to trust a folder
-//! asks about this one only; the data folder is a new temporary one. A
+//! result. Each test owns one throwaway repository, optionally under the existing
+//! directory named by TASKTAP_LIVE_PROJECT. The data folder is temporary too. A
 //! terminal client stands in for the workspace page: it answers the
 //! terminal's queries as a terminal does, and types what a test tells it to
 //! when the screen shows something.
@@ -33,16 +31,18 @@ const PATIENCE: Duration = Duration::from_secs(15 * 60);
 
 /// The throwaway project, made anew.
 fn project() -> PathBuf {
-    let folder = std::env::var_os("TASKTAP_LIVE_PROJECT").map_or_else(
-        || std::env::temp_dir().join("tasktap-live-agents/project"),
-        PathBuf::from,
-    );
-    repository(folder)
+    thread_local! {
+        static PROJECT: PathBuf = {
+            let parent = std::env::var_os("TASKTAP_LIVE_PROJECT").map(PathBuf::from);
+            let root = parent.as_deref().map_or_else(tasktap_test_folder::root, tasktap_test_folder::under);
+            repository(root.join("project"))
+        };
+    }
+    PROJECT.with(Clone::clone)
 }
 
-/// A new git repository at `folder`, made anew.
+/// A new git repository inside a folder the test owns.
 fn repository(folder: PathBuf) -> PathBuf {
-    let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let init = std::process::Command::new("git")
         .args(["init", "-q"])
@@ -1178,7 +1178,7 @@ fn opencode_runs_asks_follows_up_and_resumes() {
 #[ignore = "starts Claude Code in a folder it has not seen; uses no turn"]
 fn claude_in_a_new_folder_asks_to_be_trusted_there() {
     let unique = format!("tasktap-live-trust/{}", ThoughtId::mint().uuid());
-    let folder = repository(std::env::temp_dir().join(unique));
+    let folder = repository(tasktap_test_folder::root().join(unique));
     let mut s = Live::in_folder("live-claude-trust", folder.clone());
     let t = s.ask("claude", "Reply with the single word trusted.");
     until(

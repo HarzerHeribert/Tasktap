@@ -15,6 +15,7 @@
 //   headless Chromium on the GPU (ui/dist must be built for the last part). --out: slow-motion strips of the worst
 //   moment of each run: the truth, the carried picture and their difference eight times over, refresh by refresh.
 //   --late: every timer fires up to that many ms late. --quick: Slats only, 16 s. Exit status 1 on a failure.
+const { temporaryFolder } = require('./test-folder.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -37,7 +38,7 @@ const LIMIT = { mean: (moved) => 1.25 * moved.mean + 0.05, p999: (moved) => 1.5 
 
 async function rigServer() {
   const { createServer } = await import(path.join(root, 'ui/node_modules/vite/dist/node/index.js'));
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'carry-check-')));
+  const dir = fs.realpathSync(temporaryFolder(path.join(os.tmpdir(), 'carry-check-')));
   fs.writeFileSync(path.join(dir, 'rig.html'), `<!doctype html><meta charset="utf-8">
 <link rel="stylesheet" href="/@fs${path.join(root, 'ui/src/tokens.css')}">
 <link rel="stylesheet" href="/@fs${path.join(root, 'ui/src/motion/motion.css')}">

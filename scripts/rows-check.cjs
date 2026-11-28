@@ -1,5 +1,6 @@
 // Foundry changes 5–7, 10–11, 13–14 and 20. Exercise real window controls,
 // including pagination, independent stage facts and a failed save with a draft.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -166,7 +167,7 @@ async function attention(browser, url, output) {
   const question = records.questions.shift();
   records.prefs = records.prefs.filter((p) => p.id !== 'motion_ambient');
   const viewport = { width: 768, height: 480 };
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rows-motion-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'rows-motion-'));
   try {
     const page = await open(browser, {
       url,

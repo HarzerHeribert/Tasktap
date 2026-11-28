@@ -1,4 +1,5 @@
 // Drive the actual terminal processes through the UI and a core with its own data and home.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -11,7 +12,7 @@ const film = process.argv.includes('--record');
 const shots = process.env.TASKTAP_COUNTDOWN_OUT || path.join(root, 'output/rebuild/p31/countdowns');
 
 async function check() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-end-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'tt-end-'));
   const project = path.join(tmp, 'Rehearsal');
   fs.mkdirSync(project);
   for (const name of ['rehearsal', 'cues'])

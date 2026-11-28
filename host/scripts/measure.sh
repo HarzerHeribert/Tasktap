@@ -20,7 +20,7 @@
 # covered screen; DISPLAY_HZ=144 puts the window on the display of that rate.
 set -u
 host="$(cd "$(dirname "$0")/.." && pwd)"
-exe="$host/target/release/bundle/macos/Tasktap.app/Contents/MacOS/tasktap-app"
+exe="$host/target/bundles.noindex/release/tasktap-app"
 [ -x "$exe" ] || { echo "Build the app first: host/scripts/build.sh"; exit 1; }
 root="$(cd "$host/.." && pwd)"
 on=${DISPLAY_HZ:+--display $DISPLAY_HZ}
@@ -28,8 +28,13 @@ on=${DISPLAY_HZ:+--display $DISPLAY_HZ}
 [ -n "${FLOW:-}" ] && exec node "$root/scripts/flow-check.cjs" --app $on
 [ -n "${CADENCE:-}" ] && exec node "$root/scripts/cadence-check.cjs" --app $on
 webkit() { pgrep -f 'com.apple.WebKit' | sort; }
+. "$root/scripts/test-folder.sh"
+fixture_folder tasktap-measure
+export TMPDIR="$fixture_tmp" HOME="$fixture_tmp/home"
+mkdir -p "$HOME"
+fixture_stop() { [ -z "${app:-}" ] || kill "$app" 2>/dev/null; pkill -f "$fixture_tmp/" 2>/dev/null || :; }
 for run in $(seq 1 "${1:-3}"); do
-  tmp="$(mktemp -d)"
+  tmp="$fixture_tmp/$run"
   mkdir -p "$tmp/project"
   mkfifo "$tmp/in"
   before="$(webkit)"

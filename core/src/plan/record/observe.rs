@@ -75,16 +75,26 @@ fn collect(file: &str, raw: &str) -> Result<Items, Error> {
         .and_then(|s| s.strip_suffix(".json"))
     {
         let p: BoardPin = serde_json::from_str(raw).map_err(files::read_err)?;
+        let shape_thing = match &p.body {
+            PinBody::Shape { shape, .. } if p.says.is_empty() => {
+                let word = serde_json::to_value(shape)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_owned))
+                    .unwrap_or_default();
+                word[..1].to_uppercase() + &word[1..]
+            }
+            _ => p.says.clone(),
+        };
         let tool = match p.body {
             PinBody::Note { .. } => "Note",
             PinBody::Picture { .. } => "Picture",
-            PinBody::Drawing { .. } => "Pen",
+            PinBody::Drawing { .. } | PinBody::Shape { .. } => "Pen",
             PinBody::Line { .. } => "Connection",
         };
         add(
             "",
             tool,
-            &p.says,
+            &shape_thing,
             &format!("pin/{leaf}"),
             &serde_json::to_string(&p).unwrap(),
         );

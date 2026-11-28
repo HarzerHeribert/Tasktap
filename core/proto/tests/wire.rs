@@ -1101,7 +1101,7 @@ fn only_this_machines_own_addresses_are_local_by_the_shared_table() {
 #[test]
 fn a_path_is_inside_a_folder_the_person_opened_only_with_its_links_followed() {
     use std::fs;
-    let base = std::env::temp_dir().join(format!("tasktap-rules-{}", std::process::id()));
+    let base = tasktap_test_folder::root().join(format!("tasktap-rules-{}", std::process::id()));
     let _ = fs::remove_dir_all(&base);
     let (project, other) = (base.join("my project"), base.join("other"));
     fs::create_dir_all(project.join("src")).unwrap();

@@ -66,3 +66,6 @@ strip = true
 lto = true
 codegen-units = 1
 opt-level = "s"
+
+[dev-dependencies]
+tasktap-test-folder = { path = "../core/test-folder" }

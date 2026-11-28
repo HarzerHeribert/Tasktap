@@ -3,6 +3,7 @@
 // The scrolling story, stills and guide all use the checked-out app.
 // Run on a Mac: (cd ui && npm run build) && node scripts/render-site.cjs
 // Usage: node scripts/render-site.cjs [embed] [shots] [stamp] [--only name,name]
+const { temporaryFolder } = require('./test-folder.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -254,7 +255,7 @@ async function main(args) {
   if (all || args.includes('embed')) embed();
   if (all || args.includes('shots')) await shots(only);
   if ((all || args.includes('shots')) && (!only || only.includes('guide'))) {
-    const temp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tasktap-guide-'));
+    const temp = temporaryFolder(path.join(require('node:os').tmpdir(), 'tasktap-guide-'));
     try {
       execFileSync(process.execPath, [path.join(__dirname,'project-picture-check.cjs'),'--pictures',temp,'--guide'], {stdio:'inherit'});
     } finally { fs.rmSync(temp,{recursive:true,force:true}); }

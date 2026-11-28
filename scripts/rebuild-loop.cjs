@@ -1,6 +1,7 @@
 // “The premise”: record the built Workspace talking to the real service. Only
 // the native window is substituted. Terminal bytes, agent tools, proposals,
 // drawings, workers and the final Keep all travel over the ordinary protocol.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -119,7 +120,7 @@ async function packageWorkerDirectory(core, page, projectId, temp) {
 
 async function record() {
   const temporaryRoot = hosted && process.platform === 'darwin' ? '/private/tmp' : os.tmpdir();
-  const temp = fs.realpathSync(fs.mkdtempSync(path.join(temporaryRoot, 'tasktap-loop-')));
+  const temp = fs.realpathSync(temporaryFolder(path.join(temporaryRoot, 'tasktap-loop-')));
   const home = path.join(temp, 'home'), project = path.join(temp, 'Tea card');
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
   fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
@@ -162,7 +163,7 @@ async function record() {
       env.LOGNAME = env.USER;
       for (const key of ['XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_CACHE_HOME']) delete env[key];
     }
-    const binary = process.env.TASKTAP_CORE_EXE || path.join(root, 'host/target/release/bundle/macos/Tasktap.app/Contents/MacOS/tasktap');
+    const binary = process.env.TASKTAP_CORE_EXE || path.join(root, 'host/target/bundles.noindex/release/tasktap');
     assert.ok(fs.existsSync(binary), 'Build the app with host/scripts/build.sh or set TASKTAP_CORE_EXE to a production core');
     core = await planService(temp, undefined, env, binary, hosted);
     await core.rpc('project.add', { id, folder });

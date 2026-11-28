@@ -119,6 +119,8 @@
   --t-ambient:12s; --ambient:1;
   --t-working:2800ms; --t-loading-delay:1000ms; --t-progress-delay:10s; --t-loading:1100ms; --t-spinner:800ms;
   --t-arrived:1600ms; --t-feedback:300ms;
+  --t-linger:1500ms;   /* a situational control stays after its gesture ends (the zoom control) */
+  --t-offer:5000ms;    /* Undo or Go back stands this long after the edit it takes back */
   --t-sheet:var(--t-pane-in); --t-fast:var(--t-menu-out); --t-side:var(--t-pane-in);
   --t-notch-open:var(--t-pane-in); --t-notch-fold:var(--t-pane-out);
   --ease:cubic-bezier(.16,1,.3,1); --ease-fold:cubic-bezier(.4,0,1,1);

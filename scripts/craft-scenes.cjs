@@ -315,7 +315,8 @@ function fixture(state, screen) {
       resolution:i>1?{state:'answered',words:'The conductor gives the final cue.'}:{state:'open'},
     }));
   }
-  const fixtureCall = (name, args) => {
+  let savedPad;
+  const fixtureCall = (name, args = {}) => {
     if(name==='challenge.read') {
       if(failing && screen==='challenge') throw Error('The challenge reading could not be opened.');
       return {running:null,trial:null,reviewer:plan.challenges?.length?'codex':null,reviewed:plan.challenges?.[0]?.id ?? null,changed:!plan.challenges?.length};
@@ -364,6 +365,9 @@ function fixture(state, screen) {
     }
     if (name === 'picture.pad') {
       if (failing) throw Error('The saved drawing could not be read.');
+      // A saved pad comes back as the core gives it: with the next version.
+      if (args.set) return (savedPad = { ...args.set, version: args.set.version + 1 });
+      if (savedPad) return savedPad;
       if (empty) return null;
       const stroke = (n) => ({
         color: 0,
@@ -384,6 +388,12 @@ function fixture(state, screen) {
         colors: ['#b79cf2'],
         strokes: (one ? [0] : [0, 220]).map(stroke),
         labels: [],
+        // “The drawing bar”: many holds a small decision drawn with shapes beside the strokes.
+        shapes: one ? [] : [
+          { kind: 'diamond', color: 1, weight: 2, x: 460, y: 40, w: 140, h: 110, text: 'Signed in?' },
+          { kind: 'box', color: 2, weight: 2, x: 470, y: 270, w: 120, h: 60, text: 'Home' },
+          { kind: 'arrow', color: 2, weight: 2, x: 530, y: 156, w: 0, h: 108, text: '' },
+        ],
       };
     }
     if (name === 'registry.watch') return args.since == null ? '1' : new Promise(() => {});

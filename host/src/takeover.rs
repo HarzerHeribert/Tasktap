@@ -103,7 +103,7 @@ fn finished_elsewhere(old: &Path, data: &Path) -> bool {
 
 #[test]
 fn two_hosts_can_finish_the_same_takeover_without_a_spurious_failure() {
-    let root = std::env::temp_dir().join(format!("tt-takeover-{}", std::process::id()));
+    let root = tasktap_test_folder::root().join(format!("tt-takeover-{}", std::process::id()));
     let old = root.join("old");
     let new = root.join("new");
     std::fs::create_dir_all(&old).unwrap();

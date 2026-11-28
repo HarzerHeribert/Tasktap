@@ -15,7 +15,7 @@ async function check() {
     );
   try {
     const plan = path.join(app.project, '.tasktap/project');
-    fs.cpSync(path.join(root, '.tasktap/project'), plan, { recursive: true });
+    fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), plan, { recursive: true });
     await app.prepare();
     await wait("!!document.querySelector('.home-project .project-stage')?.textContent");
     assert.match(
@@ -71,7 +71,7 @@ async function check() {
       });
       document.querySelector('[data-tool=flow]').dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}));
     })()`);
-    await wait("!!document.querySelector('[role=tooltip] .tool-figure[data-drawing=flow]') && !document.querySelector('[role=tooltip] p')");
+    await wait("!!document.querySelector('[role=tooltip].tool-hint') && document.querySelector('[role=tooltip] strong')?.textContent === 'Flow' && !document.querySelector('[role=tooltip] p')");
     const tipBeside = await ask(`(() => {
       const a = document.querySelector('[data-tool=flow]').getBoundingClientRect();
       const b = document.querySelector('[role=tooltip]').getBoundingClientRect();

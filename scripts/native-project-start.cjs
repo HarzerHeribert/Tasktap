@@ -10,7 +10,7 @@ async function main() {
   const dest = path.resolve(process.argv[2] || 'output/rebuild/surface');
   fs.mkdirSync(dest, { recursive: true });
   const contentOnly = process.argv.includes('--window-content');
-  const debugBundle = path.join(path.dirname(DEBUG), 'bundle/macos/Tasktap Review.app/Contents/MacOS/tasktap-app');
+  const debugBundle = path.join(path.dirname(DEBUG), '../review.noindex/release/tasktap-app');
   const fixture = process.argv.includes('--debug');
   const exe = fixture ? DEBUG : fs.existsSync(debugBundle) ? debugBundle : RELEASE;
   const app = await launch({ exe, fixture, isolated: true, firstWindow: true, active: !contentOnly });
@@ -75,8 +75,8 @@ async function main() {
         'document.querySelector(".scratch-pad").closest("[data-pane]") !== document.querySelector(".xterm").closest("[data-pane]")',
       ),
     );
-    await until('!!document.querySelector(".scratch-text-tools button")');
-    await ask("(document.querySelector('.scratch-text-tools button').click(),true)");
+    await until('!!document.querySelector(".scratch-bar [data-pen=text]")');
+    await ask("(document.querySelector('.scratch-bar [data-pen=text]').click(), document.querySelector('.scratch-ink').focus(), document.querySelector('.scratch-ink').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})), true)");
     await until("!!document.querySelector('.label-editor')");
     await ask(
       "(() => { const f=document.querySelector('.label-editor'); f.value='Choose a harbour'; f.dispatchEvent(new Event('input',{bubbles:true})); return true; })()",

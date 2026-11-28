@@ -61,11 +61,8 @@
 # these runs alone, to ask before a shell command and which model to use
 # (TASKTAP_LIVE_OPENCODE_MODEL, one of `opencode models`). Pi runs
 # with a temporary home, so it keeps its sessions there and reads none of
-# the person's settings or skills. The project is a throwaway git repository at
-# $TMPDIR/tasktap-live-agents/project (TASKTAP_LIVE_PROJECT moves it), made
-# anew each time at the same place, so that Claude Code, which asks once
-# whether to trust a folder, asks about that one only. Each run's core has a
-# new temporary data folder and is stopped at the end.
+# the person's settings or skills. Each run owns its temporary project and data.
+# TASKTAP_LIVE_PROJECT selects an existing parent for the throwaway repositories.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -104,7 +101,9 @@ for agent in claude codex agy pi opencode; do
 done
 
 cargo test --quiet --test live --no-run
-logs=$(mktemp -d "${TMPDIR:-/tmp}/tasktap-live-logs.XXXXXX")
+. ../scripts/test-folder.sh
+fixture_folder tasktap-live-logs
+logs="$fixture_tmp"
 failed=0
 for name in "$@"; do
   read -r test agent turns <<<"$(run_of "$name")"

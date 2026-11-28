@@ -136,6 +136,11 @@ pub struct BoardPin {
     pub body: PinBody,
 }
 
+words! {
+    /// The kinds of shape the drawing bar draws. A free line stays a stroke of a drawing.
+    pub enum ShapeKind { Line, Arrow, Box, Ellipse, Diamond, Text }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -155,6 +160,19 @@ pub enum PinBody {
         to: String,
         #[serde(default)]
         relation: ConnectionKind,
+    },
+    /// For box, ellipse, diamond and text the pin's x,y is the top-left corner and
+    /// w,h (both at least 1) the size. For line and arrow x,y is the start and
+    /// (x+w, y+h) the end, so w and h may be negative but not both zero. `color`
+    /// is one of the sketch colour names "violet", "green", "pink", "blue" or a
+    /// lowercase "#rrggbb". `weight` is 1, 2 or 3 (thin, medium, bold). The words
+    /// inside the shape, or the text of a text shape, are the pin's `says`.
+    Shape {
+        shape: ShapeKind,
+        w: i32,
+        h: i32,
+        color: String,
+        weight: u8,
     },
 }
 
@@ -444,6 +462,10 @@ pub struct PlacePicture {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ScratchStroke {
     pub color: u16,
+    /// 1 to 3 (thin, medium, bold); missing means the medium weight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub weight: Option<u8>,
     pub points: Vec<(u16, u16)>,
 }
 
@@ -453,6 +475,21 @@ pub struct ScratchLabel {
     pub color: u16,
     pub x: u16,
     pub y: u16,
+    pub text: String,
+}
+
+/// A shape on the pad, in the pad's 640 x 400 space. The w and h rule is the pin's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ScratchShape {
+    pub kind: ShapeKind,
+    pub color: u16,
+    pub weight: u8,
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    #[serde(default)]
     pub text: String,
 }
 
@@ -468,6 +505,8 @@ pub struct ScratchPad {
     pub strokes: Vec<ScratchStroke>,
     #[serde(default)]
     pub labels: Vec<ScratchLabel>,
+    #[serde(default)]
+    pub shapes: Vec<ScratchShape>,
     pub version: u32,
 }
 

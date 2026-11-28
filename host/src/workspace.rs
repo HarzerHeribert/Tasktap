@@ -789,7 +789,7 @@ mod tests {
     #[test]
     fn a_reader_of_window_positions_sees_one_complete_save() {
         use std::io::Read;
-        let dir = std::env::temp_dir().join(format!("tt-frame-{}", tasktap_proto::DeviceId::mint().uuid()));
+        let dir = tasktap_test_folder::root().join(format!("tt-frame-{}", tasktap_proto::DeviceId::mint().uuid()));
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("host.json");
         write_settings(&path, &Settings::default()).unwrap();

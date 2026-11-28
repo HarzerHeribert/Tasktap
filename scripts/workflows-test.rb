@@ -5,6 +5,9 @@ require 'fileutils'
 require 'open3'
 require 'minitest/autorun'
 
+# Let Dir.mktmpdir's ensure block run when the test runner is interrupted.
+%w[HUP TERM].each { |signal| Signal.trap(signal) { raise Interrupt, signal } } unless Gem.win_platform?
+
 class WorkflowTest < Minitest::Test
   def jobs(name)
     YAML.load_file(File.join(__dir__, "../.github/workflows/#{name}.yml")).fetch('jobs')

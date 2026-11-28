@@ -14,18 +14,22 @@ triple="$(rustc -vV | sed -n 's/^host: //p')"
 core="$host/binaries/tasktap-$triple"
 [ -x "$exe" ] && [ -x "$core" ] || { echo "Build first: (cd host && cargo build) and host/scripts/build-core.sh"; exit 1; }
 # Short: a data folder's socket path must fit in 104 bytes.
-tmp="$(mktemp -d -t tt)"
+. "$host/../scripts/test-folder.sh"
+fixture_folder ttup
+tmp="$fixture_tmp"
+export TMPDIR="$tmp" HOME="$tmp/home"
+mkdir -p "$HOME"
+export GIT_CONFIG_GLOBAL="$HOME/.gitconfig" GIT_CONFIG_NOSYSTEM=1
 fails=0
 pass() { echo "PASS $*"; }
 fail() { echo "FAIL $*"; fails=$((fails + 1)); }
-cleanup() {
+fixture_stop() {
   # Only what this check started, by its own folder.
   pkill -f "$tmp/" 2>/dev/null
   sleep 1
   pkill -9 -f "$tmp/" 2>/dev/null
-  if [ "$fails" = 0 ]; then rm -rf "$tmp"; else echo "Kept for a look: $tmp"; fi
 }
-trap cleanup EXIT
+
 
 # Runs the app passive on data folder $1 taking over $2 (or nothing), sends it $3 seconds later `quit`; its log in $4.
 run() {

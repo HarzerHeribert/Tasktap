@@ -1596,7 +1596,7 @@ export type PicturePanel = { shown: PlacedPicture, waiting: Array<ProposalId>, }
 
 export type PinAt = { at: string, says: string, words: string, file: string | null, if_rev: Rev, };
 
-export type PinBody = { "kind": "note", words: string, } | { "kind": "picture", file: string, } | { "kind": "drawing", pad: ScratchPad, width: number, } | { "kind": "line", from: string, to: string, relation: ConnectionKind, };
+export type PinBody = { "kind": "note", words: string, } | { "kind": "picture", file: string, } | { "kind": "drawing", pad: ScratchPad, width: number, } | { "kind": "line", from: string, to: string, relation: ConnectionKind, } | { "kind": "shape", shape: ShapeKind, w: number, h: number, color: string, weight: number, };
 
 /**
  * Where a thought goes: a new run in a project, or a follow-up to a session.
@@ -2162,9 +2162,18 @@ export type ScratchLabel = { color: number, x: number, y: number, text: string, 
 /**
  * “The picture panel”: unfinished ink can be saved before it has a caption or a part.
  */
-export type ScratchPad = { drawing: ProposalId, part: string, caption: string, names: Array<string>, colors: Array<string>, strokes: Array<ScratchStroke>, labels: Array<ScratchLabel>, version: number, };
+export type ScratchPad = { drawing: ProposalId, part: string, caption: string, names: Array<string>, colors: Array<string>, strokes: Array<ScratchStroke>, labels: Array<ScratchLabel>, shapes: Array<ScratchShape>, version: number, };
 
-export type ScratchStroke = { color: number, points: Array<[number, number]>, };
+/**
+ * A shape on the pad, in the pad's 640 x 400 space. The w and h rule is the pin's.
+ */
+export type ScratchShape = { kind: ShapeKind, color: number, weight: number, x: number, y: number, w: number, h: number, text: string, };
+
+export type ScratchStroke = { color: number,
+/**
+ * 1 to 3 (thin, medium, bold); missing means the medium weight.
+ */
+weight?: number, points: Array<[number, number]>, };
 
 /**
  * 32 random bytes as 64 hex digits: a device key or a session token.
@@ -2269,6 +2278,11 @@ export type SettingsValues<T> = { set?: T | null, };
  * once its session has ended. The attempt makes a repeat answer from its record.
  */
 export type Settle = { id: ThoughtId, attempt: AttemptId, keep: boolean, };
+
+/**
+ * The kinds of shape the drawing bar draws. A free line stays a stroke of a drawing.
+ */
+export type ShapeKind = "line" | "arrow" | "box" | "ellipse" | "diamond" | "text";
 
 /**
  * `shim.hold`, which the core calls on the shim of an adopted session before

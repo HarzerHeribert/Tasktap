@@ -10,7 +10,7 @@ const agent = process.argv[2];
 assert.ok(['claude','codex'].includes(agent) && process.argv.includes('--signed-in'));
 const model = agent === 'claude' ? 'claude-haiku-5-5' : 'gpt-5.6-luna';
 const dest = path.resolve(process.argv[3]);
-const bundle = path.join(root,'host/target/debug/bundle/macos/Tasktap Review.app/Contents/MacOS/tasktap-app');
+const bundle = path.join(root,'host/target/review.noindex/release/tasktap-app');
 
 const {captureSource,recordWindow,contentOnly}=require('./native-recording.cjs');
 

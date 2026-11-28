@@ -1447,7 +1447,7 @@ mod review_tests {
 
     impl Folder {
         pub(super) fn new() -> Self {
-            let dir = std::env::temp_dir().join(ProposalId::mint().uuid().to_string());
+            let dir = tasktap_test_folder::root().join(ProposalId::mint().uuid().to_string());
             fs::create_dir_all(dir.join(DIR)).unwrap();
             fs::write(
                 dir.join(DIR).join("purpose.md"),

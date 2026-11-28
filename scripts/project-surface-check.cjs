@@ -1,5 +1,6 @@
 // Package 2, “The Project surface”. Exercise the built window through the same
 // host bridge as the other page checks, backed by the real plan service.
+const { temporaryFolder, onFixtureExit } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -26,9 +27,11 @@ async function planService(temp, programs, environment = process.env, executable
     .find((event) => event.target?.name === 'tasktap' && event.executable)?.executable;
   assert.ok(exe, 'Cargo produced the tasktap binary');
   const child = spawn(exe, ['serve', '--data', data, ...(executable ? [] : ['--idle-ms', '600000'])], {
-    env: { ...environment, ...(programs ? { PATH: programs + path.delimiter + environment.PATH } : {}), ...(signedIn ? {} : { HOME: home, USERPROFILE: home, CODEX_HOME: path.join(home, '.codex'), CLAUDE_CONFIG_DIR: path.join(home, '.claude') }) },
+    env: { ...environment, TMPDIR: temp, TMP: temp, TEMP: temp, ...(programs ? { PATH: programs + path.delimiter + environment.PATH } : {}), ...(signedIn ? {} : { HOME: home, USERPROFILE: home, CODEX_HOME: path.join(home, '.codex'), CLAUDE_CONFIG_DIR: path.join(home, '.claude') }) },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
+  const forget = onFixtureExit(() => child.kill());
+  child.once('exit', forget);
   const ready = await Promise.race([once(child.stdout, 'data'), once(child, 'exit')]);
   assert.equal(String(ready[0]).trim(), 'ready');
   const address = process.platform === 'win32'
@@ -91,10 +94,10 @@ async function planService(temp, programs, environment = process.env, executable
 }
 
 async function main() {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-project-surface-'));
+  const temp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-project-surface-'));
   const projectRoot = path.join(temp, 'Tea card');
   const folder = path.join(projectRoot, '.tasktap/project');
-  fs.cpSync(path.join(root, '.tasktap/project'), folder, { recursive: true });
+  fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), folder, { recursive: true });
   const records = scene('busy'), id = records.ids.projects.cuegrid;
   records.projects.find(p=>p.kind==='scratch').name = 'Loose sessions';
   const project = records.projects.find((p) => p.id === id);
@@ -346,7 +349,7 @@ async function nativeWindows() {
   const app = await launch({ exe: path.join(root, 'host/target/debug/tasktap-app'), fixture: true });
   try {
     const folder = path.join(app.project, '.tasktap/project');
-    fs.cpSync(path.join(root, '.tasktap/project'), folder, { recursive: true });
+    fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), folder, { recursive: true });
     const ask = (expr) => app.ask('workspace', expr);
     const until = async (expr) => assert.ok(await app.until('workspace', expr, 'true'), expr);
     await ask(`(__ws.command('open-workspace'), true)`);
@@ -371,7 +374,7 @@ async function nativeWindows() {
     assert.ok(returned, JSON.stringify(await ask(`({expected:'${last}', current:__ws.current(), field:document.activeElement?.className, focused:[...__ws.engines].filter(([,e])=>e.term.textarea===document.activeElement).map(([id])=>id)})`)));
     await ask(`(__ws.type('tasktap project propose part Delivery --says "Delivery publishes the result."'), true)`);
     await app.ask(label, `document.querySelector('[data-element="purpose"] .board-card').click()`);
-    await app.ask(label, `[...document.querySelectorAll('.board-actions button')].find(b => b.textContent.trim() === 'Project details').click()`);
+    await app.ask(label, `[...document.querySelectorAll('.selection-keys button')].find(b => b.textContent.trim() === 'Project details').click()`);
     const proposed = `[...document.querySelectorAll('.plan-proposal')].find(p => p.querySelector('strong')?.textContent === 'Delivery')`;
     assert.ok(await app.until(label, `!!(${proposed})`, 'true'), await ask('__ws.text()'));
     assert.ok(await ask(`document.activeElement === __ws.engines.get('${last}').term.textarea`));

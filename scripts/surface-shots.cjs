@@ -1,5 +1,6 @@
 // “The surface in the app's own hand”: the pictures use a disposable Git project,
 // an isolated fixture worker and the built pages on a real device connection.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -47,7 +48,7 @@ function worker() {
   event('turn_finished', { answer: 'The contract names the plan files and their calls.' });
 }
 async function main() {
-  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-surface-')));
+  const temp = fs.realpathSync(temporaryFolder(path.join(os.tmpdir(), 'tasktap-surface-')));
   const folder = path.join(temp, 'Tea card'),
     programs = path.join(temp, 'bin');
   const plan = path.join(folder, '.tasktap/project');
@@ -57,7 +58,7 @@ async function main() {
   fs.writeFileSync(path.join(programs, 'fixture-agent'), '#!' + process.execPath + '\n(' + worker.toString() + ')();', {
     mode: 0o755,
   });
-  fs.cpSync(path.join(root, '.tasktap/project'), plan, { recursive: true });
+  fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), plan, { recursive: true });
   for (const f of [
     'ui/src/tokens.css',
     'site/app/shots/story-place.webp',
@@ -195,10 +196,10 @@ async function main() {
       assert.equal(await card.locator('.part-face').count(),1);
       const cover=await card.locator('figure').getAttribute('data-picture');
       await card.locator('.board-card').click();
-      await btn('Next picture',page.locator('.board-actions')).click();
+      await btn('Next picture',page.locator('.selection-keys')).click();
       assert.notEqual(await card.locator('figure').getAttribute('data-picture'),cover);
       // Returning to the primary face does not create another board pin or file.
-      for(let i=0;i<12 && await card.locator('figure').getAttribute('data-picture')!==cover;i++)await btn('Next picture',page.locator('.board-actions')).click();
+      for(let i=0;i<12 && await card.locator('figure').getAttribute('data-picture')!==cover;i++)await btn('Next picture',page.locator('.selection-keys')).click();
       assert.equal(await card.locator('figure').getAttribute('data-picture'),cover);
       await card.locator('.part-face img').evaluate(i=>i.decode());
       await scroller.evaluate(el => el.scrollTo(0,0));
@@ -207,7 +208,7 @@ async function main() {
       await page.waitForFunction(()=>!document.querySelector('.project-page .changing'));
       await page.locator('.project-board').focus();
       await page.keyboard.press('Escape');
-      await btn('Fit board').click();
+      await page.locator('.board-fit').dispatchEvent('click');
       await shot('project-faces-after');
       await shot('board-full-after');
     }

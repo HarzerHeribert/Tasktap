@@ -1,5 +1,6 @@
 // Build a disposable page against the actual UI components. It is never bundled
 // into either window. Rule 11's seven signs keep exactly the same resting DOM.
+const { temporaryFolder } = require('./test-folder.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -9,7 +10,7 @@ async function specimen() {
   const { build } = await import(
     require('node:url').pathToFileURL(require.resolve('../ui/node_modules/vite/dist/node/index.js'))
   );
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-craft-'));
+  const dir = temporaryFolder(path.join(os.tmpdir(), 'tasktap-craft-'));
   try {
     await build({
       root: ui,

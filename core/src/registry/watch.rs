@@ -191,7 +191,8 @@ mod tests {
 
     #[test]
     fn watchers_include_empty_source_folders_and_skip_ignored_folders() {
-        let root = std::env::temp_dir().join(format!("tasktap-watch-dirs-{}", std::process::id()));
+        let root =
+            tasktap_test_folder::root().join(format!("tasktap-watch-dirs-{}", std::process::id()));
         fs::create_dir_all(root.join("src/empty")).unwrap();
         fs::create_dir_all(root.join("build/omitted")).unwrap();
         assert!(

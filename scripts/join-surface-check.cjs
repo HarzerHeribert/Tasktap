@@ -1,4 +1,5 @@
 // Final join. Drive saved plan changes through the running core. Provider failures use fixtures.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {chromium, webkit} = require('playwright');
@@ -114,7 +115,7 @@ async function drawnAnswer(browser,url) {
 // The real socket supplies the welcome, revision watches, action results and
 // message cursors. Only the project files and past messages are seeded.
 async function joined(browser,url) {
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tasktap-joined-'));
+  const tmp=temporaryFolder(path.join(os.tmpdir(),'tasktap-joined-'));
   const folder=path.join(tmp,'Tide clock'), plan=path.join(folder,'.tasktap/project');
   const id=fixture('many','board').id, key='package/the-contract', part='part/core';
   const uuid=n=>'01930000-0000-7000-8000-'+String(n).padStart(12,'0');

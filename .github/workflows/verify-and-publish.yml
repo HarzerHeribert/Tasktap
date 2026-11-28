@@ -213,7 +213,7 @@ jobs:
         working-directory: host
       - name: The app carries its core and its identity, and seals with every program in it signed
         run: |
-          app="host/target/release/bundle/macos/Tasktap.app"
+          app="host/target/bundles.noindex/release/bundle/macos/Tasktap.app"
           test -x "$app/Contents/MacOS/tasktap-app"
           codesign --verify --strict "$app/Contents/MacOS/tasktap"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = io.github.harzerheribert.tasktap

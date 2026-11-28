@@ -1,11 +1,12 @@
 // “Package 30”. Lay frames of recordings side by side so a person can look at a motion without playing it:
 //   node scripts/prism-film-frames.cjs out.jpg clip.webm[:from:to] ...   (seconds; eight frames per clip)
+const { temporaryFolder } = require('./test-folder.cjs');
 const { execFileSync } = require('node:child_process'),
   fs = require('node:fs'),
   os = require('node:os'),
   path = require('node:path');
 const [out, ...clips] = process.argv.slice(2),
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-frames-')),
+  dir = temporaryFolder(path.join(os.tmpdir(), 'prism-frames-')),
   rows = [];
 for (const [i, spec] of clips.entries()) {
   const [file, from, to] = spec.split(':');

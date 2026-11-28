@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn captures_share_one_check_per_local_date_across_restarts() {
-        let dir = std::env::temp_dir().join(format!("tt-update-day-{}", tasktap_proto::DeviceId::mint().uuid()));
+        let dir = tasktap_test_folder::root().join(format!("tt-update-day-{}", tasktap_proto::DeviceId::mint().uuid()));
         std::fs::create_dir(&dir).unwrap();
         let today = chrono::NaiveDate::from_ymd_opt(2026, 11, 28).unwrap();
         std::thread::scope(|scope| {

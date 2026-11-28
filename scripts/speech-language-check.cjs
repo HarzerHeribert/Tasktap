@@ -6,6 +6,7 @@
 // is the Mac's own voices, said into files (trials/speech/recordings.py): never a microphone, nothing aloud.
 //
 //   node scripts/speech-language-check.cjs <ggml-large-v3-turbo-q5_0.bin>
+const { temporaryFolder } = require('./test-folder.cjs');
 const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -32,7 +33,7 @@ const heard = (pcm, languages) => new Promise((ok, no) => {
 });
 
 (async () => {
-  const rec = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-speech-lang-'));
+  const rec = temporaryFolder(path.join(os.tmpdir(), 'tasktap-speech-lang-'));
   const failures = [];
   try {
     execFileSync('python3', [path.join(root, 'trials/speech/recordings.py'), rec, 'de-3', 'de-4', 'de-5', 'en-3', 'en-4', 'en-5', 'mixs-4', 'mixs-7'], { stdio: 'ignore' });

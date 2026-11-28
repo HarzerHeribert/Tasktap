@@ -572,7 +572,7 @@ fn a_held_stop_prints_the_helpers_likely_part_beside_its_file() {
     std::fs::create_dir_all(root.join(".tasktap/project")).unwrap();
     std::fs::write(
         root.join(".tasktap/project/parts.md"),
-        include_str!("../../.tasktap/project/parts.md"),
+        include_str!("fixtures/project-plan/parts.md"),
     )
     .unwrap();
     let script = FixtureScript {

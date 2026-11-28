@@ -16,6 +16,7 @@ How to use this file: give it to the agent that designs or builds a screen, and 
 8. **Work opens beside work.** In an app built around panes, a new view is a pane or tab. A sheet over everything is only for Settings and for a question that blocks everything. Keep discard confirmations. For running work use a ten-second row at its pane or window, with Undo and a red immediate action. Offer a confirmation popup or immediate ending as a behaviour choice.
 9. **A feature is a tool with a drawing of what it makes.** When a feature is unclear, do not rename it. Show a drawing of the result and a small example. People learn features by seeing an agent use them, not from invitations in every corner.
 10. **Decoration has a job or goes.** A drawing names a tool, shows a stage, or explains an empty pane once. One hand draws them all.
+11. **A control appears with its situation.** Zoom keys appear while the person zooms, the keys of a selection at the selection, Undo for a few seconds after an edit, a failure at the thing that failed. Each shows its shortcut, stays while the pointer or keyboard is on it, and leaves a moment after the situation ends. A hidden control takes no pointer events, and its shortcut works anyway. A row that stands at every moment needs a reason that holds at every moment; a control that might be needed one day is no such reason.
 
 ## 2. Words
 

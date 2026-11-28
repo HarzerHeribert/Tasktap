@@ -3,13 +3,14 @@
 // a line on its standard input, one JSON event a line on its output), and quit at the end with its core.
 // `fixture`: the core built with the fixture agent (host/binaries/fixtures), and a project that is a git repository.
 // Library: launch, awake, table.
+const { temporaryFolder, onFixtureExit } = require('./test-folder.cjs');
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const host = path.join(root, 'host');
-const RELEASE = path.join(host, 'target/release/bundle/macos/Tasktap.app/Contents/MacOS/tasktap-app');
+const RELEASE = path.join(host, 'target/bundles.noindex/release/tasktap-app');
 const DEBUG = path.join(host, 'target/debug/tasktap-app');
 
 /** The displays (displays.swift): whether the main one is asleep, whether the screen is locked, and each one's frame
@@ -31,9 +32,9 @@ const awake = () => (({ asleep, locked }) => !asleep && !locked)(screens());
  *  `display`: the refresh rate of the display the window opens on, the main one otherwise. The window is put where
  *  the fewest other windows are, since it opens behind those of the app in use and a covered window draws nothing
  *  (the app's remembered frame, written into its temporary data folder: nothing of the person's is moved). */
-async function launch({ exe = RELEASE, fixture = false, isolated = false, env = {}, display = 0, width = 1180, height = 760, prefs = {}, firstWindow = false, active = false, front = process.argv.includes('--front') } = {}) {
+async function launch({ exe = RELEASE, fixture = false, isolated = false, fixturePrograms = {}, env = {}, display = 0, width = 1180, height = 760, prefs = {}, firstWindow = false, active = false, front = process.argv.includes('--front') } = {}) {
   if (!fs.existsSync(exe)) throw new Error(`Build the app first (host/scripts/build.sh): ${exe}`);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-measure-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-measure-'));
   const project = path.join(tmp, 'Tea card');
   fs.mkdirSync(project);
   const webkit = () => { try { return execFileSync('pgrep', ['-f', 'com.apple.WebKit'], { encoding: 'utf8' }).split('\n').filter(Boolean); } catch { return []; } };
@@ -55,7 +56,7 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, env = 
     for (let y = on.y + 30; least && y + h <= on.y + on.height; y += 40) for (let x = on.x; x + w <= on.x + on.width; x += 40) if (under(x, y) < least) (least = under(x, y)), (best = [x, y]);
     fs.writeFileSync(path.join(tmp, 'data', 'host.json'), JSON.stringify({ frame: [...best, w, h] }));
   }
-  const vars = { ...process.env, TASKTAP_DEBUG: '1', TASKTAP_PASSIVE: '1', TASKTAP_DATA: path.join(tmp, 'data'), TASKTAP_PICK: project, ...env };
+  const vars = { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp, TASKTAP_DEBUG: '1', TASKTAP_PASSIVE: '1', TASKTAP_DATA: path.join(tmp, 'data'), TASKTAP_PICK: project, ...env };
   if (active) delete vars.TASKTAP_PASSIVE;
   if (fixture || isolated) {
     // A first start is the same on every machine (as smoke.sh gives it): a home of its own with no projects in it, which
@@ -70,6 +71,8 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, env = 
       const core = path.join(host, 'binaries/fixtures/tasktap');
       if (!fs.existsSync(core)) throw new Error('Build the fixture core first: FIXTURES=1 host/scripts/build-core.sh');
       fs.mkdirSync(path.join(tmp, 'agents'));
+      for (const [name, program] of Object.entries(fixturePrograms))
+        fs.writeFileSync(path.join(tmp, 'agents', name), program, {mode:0o755});
       for (const name of ['fixture-agent', 'fixture']) fs.linkSync(core, path.join(tmp, 'agents', name));
       Object.assign(vars, { PATH: `${path.join(tmp, 'agents')}:${process.env.PATH}`,
         TASKTAP_CORE_EXE: core, TASKTAP_CORE_BUILD: fs.readFileSync(path.join(host, 'binaries/fixtures/build.txt'), 'utf8') });
@@ -81,16 +84,31 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, env = 
   // Preferences the app is to start with: a first launch with no window writes them into the core's data, and quits.
   if (Object.keys(prefs).length) {
     const first = spawn(exe, [], { env: vars, stdio: ['pipe', 'pipe', 'ignore'] });
-    await new Promise((ok) => first.stdout.on('data', (d) => /"event":"ready"/.test(d) && ok()));
-    for (const [id, value] of Object.entries(prefs)) first.stdin.write(`call put ${JSON.stringify({ c: 'prefs', id, patch: value })}\n`);
-    await sleep(600);
-    first.stdin.write('quit\n');
-    await sleep(800);
-    first.kill();
-    try { execFileSync('pkill', ['-f', `${tmp}/`]); } catch {}
+    const forgetFirst = onFixtureExit(() => first.kill());
+    first.once('exit', forgetFirst);
+    try {
+      await new Promise((ok,no) => {
+        const timer = setTimeout(() => no(Error('The preference fixture did not start')),15000);
+        first.once('exit', () => {clearTimeout(timer); no(Error('The preference fixture exited before it was ready'));});
+        first.stdout.on('data', data => {
+          if (/"event":"ready"/.test(data)) {clearTimeout(timer); ok();}
+        });
+      });
+      for (const [id, value] of Object.entries(prefs)) first.stdin.write(`call put ${JSON.stringify({ c: 'prefs', id, patch: value })}\n`);
+      await sleep(600);
+      if (first.stdin.writable) first.stdin.write('quit\n');
+      await sleep(800);
+    } finally {
+      first.kill();
+      try { execFileSync('pkill', ['-f', tmp + '/'], {stdio:'ignore'}); } catch {}
+    }
     await sleep(500);
   }
   const child = spawn(exe, [], { env: vars, stdio: ['pipe', 'pipe', 'pipe'] });
+  const stopFixture = onFixtureExit(() => {
+    if (child.exitCode === null) child.kill();
+    try { execFileSync('pkill', ['-KILL', '-f', tmp + '/'], {stdio:'ignore'}); } catch {}
+  });
   const events = [], waiting = [];
   let buffer = '';
   child.stdout.on('data', (d) => {
@@ -129,7 +147,10 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, env = 
   /** The value of a page expression, awaited; or of a function of the page's, called with `arg`. Several may wait at once. */
   const ask = async (label, expr, arg, ms = 120000) => {
     const id = ++n, src = typeof expr === 'function' ? `(${String(expr)})(${JSON.stringify(arg ?? null)})` : expr;
-    send(`eval ${label} (async()=>{try{return{__n:${id},v:await (${src.replace(/\s*\n\s*/g, ' ')})}}catch(e){return{__n:${id},err:String(e)}}})()`);
+    // Keep the debug command on one line without changing newlines in comments,
+    // template strings or functions sent to the fixture's own web view.
+    const expression = JSON.stringify('(async()=>(' + src + '\n))()');
+    send(`eval ${label} (async()=>{try{return{__n:${id},v:await eval(${expression})}}catch(e){return{__n:${id},err:String(e)}}})()`);
     const e = await event((x) => x.event === 'report' && x.label === label && x.data?.__n === id, ms);
     if (e.data.err) throw new Error(e.data.err);
     return e.data.v;
@@ -149,6 +170,7 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, env = 
     try { execFileSync('pkill', ['-f', `${tmp}/`]); } catch {}
     await sleep(300);
     try { execFileSync('pkill', ['-9', '-f', `${tmp}/`]); } catch {}
+    stopFixture();
     fs.rmSync(tmp, { recursive: true, force: true });
   };
   /** Where the workspace window is and whether it can be seen: the display it is on, its refresh rate, and the share

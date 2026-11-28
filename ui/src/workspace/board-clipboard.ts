@@ -1,7 +1,7 @@
 // “Hands on the board”. Follow ownership, not the spelling of a key. Include
 // attached pins and internal connections. Boundary lines return only on undo.
 import type { BoardItem, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
-import { uuid7 } from '../client.ts';
+import { CallError, uuid7 } from '../client.ts';
 import { filename } from './picture-data.ts';
 import { boardFileBytes, uploadBoardFile } from './board-file.ts';
 import type { XY } from './board-view.ts';
@@ -101,7 +101,7 @@ export function placeGroup(
         keys.get(key) ?? (same && page.board?.some((i) => i.key === key) ? key : null);
       const a = end(b.from),
         z = end(b.to);
-      if (!a || !z) throw Error('Copy both ends of this connection to paste it in this project.');
+      if (!a || !z) throw new CallError('invalid', 'Copy both ends of this connection to paste it in this project.');
       b.from = a;
       b.to = z;
       i.part = null;
@@ -191,7 +191,7 @@ export function copyGroup(data: DataTransfer, group: BoardGroup, image: HTMLImag
       // replace a newer clipboard entry, even across detached windows.
       copies.delete(IDBKeyRange.upperBound(id, true));
       tx.oncomplete = () => resolve();
-      tx.onabort = () => reject(tx.error ?? Error('The board copy could not be saved.'));
+      tx.onabort = () => reject(tx.error ?? new CallError('failed', 'The board copy could not be saved.'));
     });
     return snapshot;
   })();
@@ -217,7 +217,7 @@ export async function readGroup(
     new Promise<Snapshot>((resolve, reject) => {
       const request = store.transaction('copies').objectStore('copies').get(id);
       request.onsuccess = () =>
-        request.result ? resolve(request.result) : reject(Error('Copy the board selection again.'));
+        request.result ? resolve(request.result) : reject(new CallError('gone', 'Copy the board selection again.'));
       request.onerror = () => reject(request.error);
     }));
   const group = structuredClone(snapshot.group);

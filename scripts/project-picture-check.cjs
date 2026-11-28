@@ -1,6 +1,7 @@
 // Package 5, “The picture panel”. The browser uses a real plan service and a
 // posting terminal and a second agent launched from the Composer. The browser
 // supplies its window, file transport and local model response.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -166,10 +167,10 @@ function drawAgent(nested) {
 }
 
 async function main() {
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-picture-'))),
+  const tmp = fs.realpathSync(temporaryFolder(path.join(os.tmpdir(), 'tasktap-picture-'))),
     dir = path.join(tmp, 'Tea card');
   fs.mkdirSync(dir);
-  fs.cpSync(path.join(root, '.tasktap/project'), path.join(dir, '.tasktap/project'), { recursive: true });
+  fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), path.join(dir, '.tasktap/project'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'ui/src'), { recursive: true });
   fs.copyFileSync(path.join(root, 'ui/src/tokens.css'), path.join(dir, 'ui/src/tokens.css'));
   for (const file of ['story-place.webp', 'story-result.webp', 'chrome-mark.webp']) {
@@ -552,7 +553,9 @@ async function main() {
     await label('Has marks',464,165);
     await stroke('pink',[[438,250],[562,252],[560,307],[436,305],[438,250]]);
     await stroke('pink',[[533,288],[532,272],[479,270],[493,260],[479,270],[492,281]]);
-    await page.getByRole('button',{name:'Add text'}).click();
+    // “The drawing bar”: Text (T), then a press where the words go.
+    await page.locator('.scratch-bar [data-pen=text]').click();
+    await page.mouse.click(...await coordinates(260,200));
     await page.getByLabel('Drawing label').fill('Temporary');
     await page.getByLabel('Drawing label').press('Enter');
     const tempLabel=pad.locator('text').filter({hasText:'Temporary'});
@@ -563,7 +566,9 @@ async function main() {
     await page.mouse.move(...center); await page.mouse.down();
     await page.mouse.move(center[0]+40,center[1]+20,{steps:4}); await page.mouse.up();
     await page.waitForFunction(()=>Number(document.querySelector('text[data-label="2"]')?.getAttribute('x'))>275);
-    await page.getByRole('button',{name:'Remove label'}).click();
+    // The selected label goes with ⌫.
+    await pad.focus();
+    await page.keyboard.press('Backspace');
     assert.equal(await tempLabel.count(),0);
     await page.getByLabel('Name the green colour').fill('Ready to build');
     await page.getByLabel('Name the pink colour').fill('Needs another drawing');
@@ -809,7 +814,7 @@ async function native() {
   const ask = (expr) => app.ask('workspace', expr);
   const until = async (expr) => assert.ok(await app.until('workspace', expr, 'true', 15), expr);
   try {
-    fs.cpSync(path.join(root, '.tasktap/project'), path.join(app.project, '.tasktap/project'), { recursive: true });
+    fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), path.join(app.project, '.tasktap/project'), { recursive: true });
     assets(app.project, 'http://127.0.0.1:1');
     fs.writeFileSync(path.join(app.project, 'note.rtf'), String.raw`{\rtf1\ansi Project drawing}`);
     // A complete, one-page PDF with an ordinary cross-reference table.

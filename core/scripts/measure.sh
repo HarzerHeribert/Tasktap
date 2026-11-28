@@ -42,15 +42,15 @@ TERMINALS=10
 COMMITS=500
 
 core=$(cd "$(dirname "$0")/.." && pwd)
-tmp=$(mktemp -d /tmp/tm.XXXXXX) # short: a socket path has a length limit
+. "$core/../scripts/test-folder.sh"
+fixture_folder tm
+tmp="$fixture_tmp"
 pids=""
 
-cleanup() {
+fixture_stop() {
     # shellcheck disable=SC2086
     [ -n "$pids" ] && kill $pids 2>/dev/null || true
-    rm -rf "$tmp"
 }
-trap cleanup EXIT
 
 say() { echo "measure: $*" >&2; }
 die() { echo "measure: $*" >&2; exit 2; }

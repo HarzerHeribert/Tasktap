@@ -554,7 +554,7 @@ mod tests {
     #[test]
     fn a_refused_config_and_a_missing_start_command_name_the_failed_target() {
         let folder =
-            std::env::temp_dir().join(tasktap_proto::ProposalId::mint().uuid().to_string());
+            tasktap_test_folder::root().join(tasktap_proto::ProposalId::mint().uuid().to_string());
         assert_eq!(
             keep(&folder, &[("../settings.json", String::new())]).unwrap_err(),
             "The configuration file “../settings.json” is outside the agent’s folder."
@@ -602,7 +602,7 @@ mod tests {
     /// nothing each time: every write succeeds and leaves them whole.
     #[test]
     fn runs_launched_at_once_all_keep_their_agents_files() {
-        let home = std::env::temp_dir().join(format!("tt-keep-{}", std::process::id()));
+        let home = tasktap_test_folder::root().join(format!("tt-keep-{}", std::process::id()));
         let files = [("kept/note.txt", "kept for the fixture agent\n".to_owned())];
         let at_once = std::sync::Barrier::new(8);
         for _ in 0..50 {

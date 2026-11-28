@@ -4,7 +4,7 @@
 # half in place of tauri.conf.json's:
 #   ui/node_modules/.bin/tauri signer generate --ci -w <scratch>/throwaway.key
 #   TASKTAP_UPDATES=1 TASKTAP_UPDATE_KEY="$(cat <scratch>/throwaway.key.pub)" host/scripts/build.sh
-#   host/scripts/sign-mac.sh host/target/release/bundle/macos/Tasktap.app
+#   host/scripts/sign-mac.sh host/target/bundles.noindex/release/bundle/macos/Tasktap.app
 # A copy of that app runs passive on a temporary data folder; a second copy, called 2.0.1 and signed with the key, is
 # what the feed offers. Then: a look finds 2.0.1 and the rail says so; nothing is installed until install is asked;
 # asked, the download is checked and the copy is replaced in place, and the new version starts. PASS or FAIL lines.
@@ -12,22 +12,30 @@ set -u
 host="$(cd "$(dirname "$0")/.." && pwd)"
 root="$(cd "$host/.." && pwd)"
 key="${1:?usage: update-check.sh <updater key file (its password empty)>}"
-built="$host/target/release/bundle/macos/Tasktap.app"
+built="$host/target/bundles.noindex/release/bundle/macos/Tasktap.app"
 [ -d "$built" ] || { echo "Build the app first (see the head of this script)"; exit 1; }
 # Its real path: the updater refuses to run from a path that passes through a link (/var is one).
-tmp="$(cd "$(mktemp -d -t ttup)" && pwd -P)"
+. "$host/../scripts/test-folder.sh"
+fixture_folder ttup
+tmp="$fixture_tmp"
+export TMPDIR="$tmp" HOME="$tmp/home"
+mkdir -p "$HOME"
+export GIT_CONFIG_GLOBAL="$HOME/.gitconfig" GIT_CONFIG_NOSYSTEM=1
 fails=0
 pass() { echo "PASS $*"; }
 fail() { echo "FAIL $*"; fails=$((fails + 1)); }
-cleanup() {
+fixture_stop() {
   trap '' PIPE
-  kill "$server" 2>/dev/null
+  [ -z "${server:-}" ] || kill "$server" 2>/dev/null
   pkill -f "$tmp/" 2>/dev/null
   sleep 1
   pkill -9 -f "$tmp/" 2>/dev/null
-  if [ "$fails" = 0 ]; then rm -rf "$tmp"; else echo "Kept for a look: $tmp"; fi
+  # Relaunching the updated bundle can register it. Remove only this fixture's registration.
+  if [ -d "$tmp/apps/Tasktap.app" ]; then
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$tmp/apps/Tasktap.app" >/dev/null
+  fi
 }
-trap cleanup EXIT
+
 
 mkdir -p "$tmp/apps" "$tmp/new" "$tmp/feed"
 ditto "$built" "$tmp/apps/Tasktap.app"

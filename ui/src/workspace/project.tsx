@@ -27,6 +27,8 @@ import { parentOf } from './part-face.tsx';
 import { FolderEvidence, ProjectStart } from './project-start.tsx';
 import { Part } from './part.tsx';
 import { changePlan, editKey, newKey, planFor, write } from './plan-reader.ts';
+import { offer } from './board-keys.tsx';
+import { spell } from '../keys.ts';
 import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
 import './project.css';
 
@@ -34,6 +36,8 @@ type Power = 'Change' | 'Point' | 'Decide' | 'Try';
 type Editor = { compared?: boolean; field?: string; then?: PlanTool; proposal?: string; power: Power; original: PlanElement; fresh: boolean; rev: number; name: string; text: string };
 type Undo = { inverse: PlanEdit; rev: number };
 const undoByProject = new Map<string, Undo>();
+/** The key that puts the caret into the project pane's Composer. */
+export const COMPOSER_KEY = '/';
 const names: Record<ElementBody['kind'], string> = { purpose: 'purpose', vision: 'vision line', part: 'part', question: 'question', decision: 'decision', step: 'step', state: 'state', look: 'look', package: 'package' };
 function prefix(body: ElementBody) {
   switch (body.kind) {
@@ -90,12 +94,29 @@ export function ProjectPage({ project }: { project: string }) {
       const target = element?.isConnected && element !== document.body ? element :
         (field && row?.querySelector<HTMLElement>('[aria-label="Edit ' + CSS.escape(field) + '"]')) ||
         row?.querySelector<HTMLElement>('.plan-line,.board-card,button') ||
-        scroller.current?.querySelector<HTMLElement>('.path-up,.board-fit,.stage-line button');
+        scroller.current?.querySelector<HTMLElement>('.path-up,.stage-line button');
       target?.focus({preventScroll:true});
     }
   }, [editor?.original.key, editor?.power, editor?.field]);
   const [error, say] = useState('');
   useEffect(() => reader.listen(), [reader]);
+  // Section 4 of the owner's first try: one key puts the caret into the Composer from anywhere in the project pane
+  // (board, list, part), as long as the keyboard is not in a field or a terminal. Its cap stands in the field at rest.
+  useEffect(() => {
+    const type = (e: KeyboardEvent) => {
+      if (e.key !== COMPOSER_KEY || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || e.isComposing) return;
+      const at = e.target as Element, pane = scroller.current?.parentElement;
+      if (!pane || at.closest('input,textarea,select,[contenteditable=true],.xterm,[role=menu],[popover]:popover-open')) return;
+      if (at !== document.body && !pane.contains(at)) return;
+      if (at === document.body && !pane.getClientRects().length) return;
+      const field = pane.querySelector<HTMLTextAreaElement>('.project-composer textarea');
+      if (!field) return;
+      e.preventDefault();
+      field.focus();
+    };
+    window.addEventListener('keydown', type);
+    return () => window.removeEventListener('keydown', type);
+  }, []);
   useEffect(() => { reader.unread = false; }, [reader, page]);
   const run = async (key: string, action: () => Promise<unknown>) => {
     if (locked.current) return;
@@ -162,7 +183,17 @@ export function ProjectPage({ project }: { project: string }) {
   const remember = (key: string, rev: number, after?: PlanElement) => {
     if (rememberVisionLine(page,key,after,rev)) return;
     const original = get(key);
-    undoByProject.set(project, { rev, inverse: original ? write(original) : { kind: 'remove', at: key } });
+    const undo = { rev, inverse: original ? write(original) : { kind: 'remove', at: key } } as Undo;
+    undoByProject.set(project, undo);
+    // Section 1 of the owner's first try: Go back stands at the board's lower left for a moment after the change
+    // (board-keys.tsx), and ⌘Z on the board takes it while it stands. A later change of the plan ends it.
+    offer(project, 'Go back', () => {
+      const now = planFor(project).page;
+      if (!now || undoByProject.get(project) !== undo || undo.rev !== now.rev) return;
+      return run(editKey(undo.inverse), async () => {
+        await changePlan('plan.change', { project_id: project, if_rev: now.rev, edit: undo.inverse }); undoByProject.delete(project);
+      });
+    }, spell('⌘Z'));
   };
   const save = (form: Editor) => run(form.original.key || 'new', async () => {
     const { power, original } = form;
@@ -307,7 +338,6 @@ export function ProjectPage({ project }: { project: string }) {
   const proposedEdit = editor?.proposal && page.proposals.find(p => p.id === editor.proposal)?.edit;
   const currentEdit = proposedEdit && proposedEdit.kind === 'write' ? proposedEdit.element : editor && get(editor.original.key);
   const fieldName = editor?.power === 'Point' ? 'Question or mark' : editor?.power === 'Decide' ? 'Decision' : editor?.original.body.kind === 'package' ? 'Outcome' : 'Sentence';
-  const undo = undoByProject.get(project);
   const onBoard = !part && !showLook && !reader.review && !draft.length && (!!purpose || parts.length > 0 || !!page.board?.length);
   const back = () => to();
   const projectName = records.projects.get(project)?.name ?? 'Project';
@@ -437,12 +467,9 @@ export function ProjectPage({ project }: { project: string }) {
             remember(key, result.rev); edit(null); select('');
           })}>Remove {names[editor.original.body.kind]}</button>}</div>
     </form>}
-    {!reader.review && !part && !showLook && !editor && undo?.rev === page.rev && <button class="btn plan-back" type="button" onClick={() => run(editKey(undo.inverse), async () => {
-      await changePlan('plan.change', { project_id: project, if_rev: page.rev, edit: undo.inverse }); undoByProject.delete(project);
-    })}>Go back</button>}
   </article></div>
     {(onBoard || part) && !editor && !ui.sheet && <div class="project-composer">
-      <Capture key={part?.key ?? 'board'} raised weights line="Describe a task" part={part?.key} project={project}
+      <Capture key={part?.key ?? 'board'} raised weights line="Describe a task" part={part?.key} project={project} shortcut={COMPOSER_KEY}
         agents={() => open({ kind:'settings', at:'agents' })} speech={() => open({ kind:'settings', at:'voice' })} />
     </div>}</>;
 }

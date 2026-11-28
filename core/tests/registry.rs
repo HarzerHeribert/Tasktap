@@ -16,7 +16,7 @@ fn plan(root: &Path) {
     put(
         root,
         ".tasktap/project/parts.md",
-        include_str!("../../.tasktap/project/parts.md"),
+        include_str!("fixtures/project-plan/parts.md"),
     );
 }
 fn map(s: &mut Scene, code: CodePiece, at: &str) {

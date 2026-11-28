@@ -5,7 +5,9 @@
 # must not be built again while this runs. Prints each check's last line; exits non-zero when any failed.
 # usage: scripts/text-sizes.sh
 cd "$(dirname "$0")/.." || exit 1
-out="$(mktemp -d)"
+. ./scripts/test-folder.sh
+fixture_folder tasktap-text
+out="$fixture_tmp"
 run_check() {
   local name="$1"
   shift

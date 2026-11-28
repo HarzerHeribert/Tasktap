@@ -1,5 +1,6 @@
 // Foundry 29. Drive the same board, terminal and Composer in both browser
 // engines and the isolated Mac host. DataTransfer keeps the test's clip local.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -232,13 +233,47 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
       };
     });
     await ask("hand.watch('purpose',false)");
-    await check("hand.q('.board-feedback [data-sign=failed]')?.textContent.includes('Tasktap could not save the board change. Try again.')");
-    const details = browserPage.locator('.board-feedback details');
+    await check("hand.q('.board-refusal [data-sign=refused]')?.textContent.includes('Tasktap could not save the board change. Try again.')");
+    const details = browserPage.locator('.board-refusal details');
     assert.equal(await details.getAttribute('open'), null);
     await details.locator('summary').click();
     assert.match(await details.innerText(), /Too many open files \(os error 24\)/);
-    assert.doesNotMatch(await browserPage.locator('.board-feedback [data-sign=failed]').innerText(), /Error:|os error/);
+    assert.doesNotMatch(await browserPage.locator('.board-refusal [data-sign=refused]').innerText(), /Error:|os error/);
   }
+  // y-board, sections 1 and 5: a move the core refuses takes the card back and shows the reason at the card, in
+  // plain words without "Error:"; another failed action is one line over the board's lower edge; both leave when
+  // the next action works. The board's folder is made read-only for the refusal, so the core truly fails.
+  const boardDir = path.join(folder, '.tasktap/project/board');
+  const mode = fs.statSync(boardDir).mode & 0o777;
+  const held = await placed('part/tea-picker');
+  fs.chmodSync(boardDir, 0o555);
+  try {
+    await ask('hand.watch("part/tea-picker", false)');
+    await check('window.__drop.done', 'refused drop frames');
+    await check("document.querySelector('[data-board-key=\"part/tea-picker\"] .board-refusal')", 'the reason stands at the refused card');
+    const refused = await ask("[document.querySelector('.board-refusal [role=alert]').textContent, document.querySelector('[data-board-key=\"part/tea-picker\"] .board-card').dataset.refused]");
+    assert.ok(refused[0] === 'Tasktap could not save the board change. Try again.' && refused[1] === 'true', 'A refused move says why at the card, without "Error:": ' + refused);
+    const run = await ask('window.__drop');
+    assert.ok(Math.abs(run.frames.at(-1)[0] - run.start[0]) < 3 && Math.abs(run.frames.at(-1)[1] - run.start[1]) < 3, 'The refused card went back to its place');
+    assert.deepEqual([(await placed('part/tea-picker')).x, (await placed('part/tea-picker')).y], [held.x, held.y], 'Nothing was saved');
+    assert.equal(await ask("document.querySelectorAll('.board-command-row,.board-actions').length"), 0, 'No standing row under the board');
+    // Another action fails: its reason is one line over the board's lower edge.
+    await ask("(document.querySelector('[data-board-key=\"part/tea-picker\"] .board-card').focus(), document.querySelector('[data-board-key=\"part/tea-picker\"] .board-card').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true})), true)");
+    await check("document.querySelector('.board-foot .board-failure')", 'a failed nudge says why over the board');
+    const line = await ask("(()=>{const f=document.querySelector('.board-failure'),b=document.querySelector('.project-board').getBoundingClientRect(),r=f.getBoundingClientRect();return [f.querySelector('[role=alert]').textContent,r.bottom<=b.bottom+0.5&&r.bottom>=b.bottom-48,getComputedStyle(f).whiteSpace]})()");
+    assert.ok(line[0] === 'Tasktap could not save the board change. Try again.' && line[1] && line[2] === 'nowrap', 'One line over the lower edge, without "Error:": ' + line);
+    assert.equal(await ask("!!document.querySelector('.board-refusal')"), false, 'Only the current failure is shown');
+    await ask("document.querySelector('.board-failure summary').click()");
+    await check("document.querySelector('.board-failure details[open]')?.innerText.includes('os error')", 'The failed save keeps its system diagnosis');
+  } finally {
+    fs.chmodSync(boardDir, mode);
+  }
+  await ask('hand.watch("part/tea-picker", false)');
+  await check('window.__drop.done', 'drop after the refusal');
+  await check("!document.querySelector('.board-refusal') && !document.querySelector('.board-failure')", 'the reasons leave once the next action works');
+  await ask("hand.key('z')");
+  for (let i = 0; i < 60 && (await placed('part/tea-picker')).x !== held.x; i++) await wait(80);
+  assert.deepEqual([(await placed('part/tea-picker')).x, (await placed('part/tea-picker')).y], [held.x, held.y], 'Undo takes the card back after the refusal');
   await ask("hand.pointer('pointermove',hand.board(),hand.empty())");
   await ask("hand.clip('paste',hand.words('Steep for three minutes.'))");
   await check("hand.q('.board-note-words')?.textContent === 'Steep for three minutes.'");
@@ -290,6 +325,26 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     await ask("hand.key('z')");
     await check(pins(0));
   }
+  // The browser itself can refuse a file before a single byte reaches the core.
+  await ask(`(() => {
+    const file = new File(['file'], 'Leaf.svg', {type:'image/svg+xml'});
+    const slice = Blob.prototype.slice;
+    Blob.prototype.slice = function (...args) {
+      const part = slice.apply(this,args);
+      part.arrayBuffer = () => Promise.reject(new DOMException('Device read failed', 'NotReadableError'));
+      return part;
+    };
+    window.restoreFileRead = () => { Blob.prototype.slice = slice; };
+    const data = new DataTransfer();
+    data.items.add(file);
+    hand.drop(data);
+    return true;
+  })()`);
+  try {
+    await check("hand.q('.board-transfer [role=alert]')?.textContent === 'Tasktap could not save the board change. Try again.'");
+    await ask("hand.q('.board-transfer summary').click()");
+    await check("hand.q('.board-transfer details[open]')?.innerText.includes('Device read failed')");
+  } finally { await ask("window.restoreFileRead()"); }
   await ask("hand.over(hand.files('Leaf.svg'),'part/tea-picker')");
   await check("hand.q('[data-attach-target]')?.dataset.boardKey === 'part/tea-picker'");
   await record('drag over part');
@@ -646,7 +701,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
 async function main() {
   const native = process.argv.includes('--native');
   const name = native ? 'mac' : process.argv.includes('--webkit') ? 'webkit' : 'chromium';
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hands-' + name + '-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'hands-' + name + '-'));
   const exe = process.env.TASKTAP_TEST_CORE || path.resolve(process.env.CARGO_TARGET_DIR || path.join(root, 'core/target'), 'debug/tasktap');
   const dest = path.join(root, 'output/rebuild/motion');
   let core,

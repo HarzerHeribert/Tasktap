@@ -4,6 +4,7 @@
 // 2. Side by side, the lab page and the app's engine draw each style in each state at the app's two sizes, and the
 //    pairs are saved for the eye.
 // node scripts/motion-fidelity.cjs <outdir>
+const { temporaryFolder } = require('./test-folder.cjs');
 const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const os = require('node:os');
@@ -22,7 +23,7 @@ const GPU = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
 // A page that loads the app's motion modules and the lab's shaders through Vite, which serves TypeScript as it is.
 async function appServer() {
   const { createServer } = await import(path.join(root, 'ui/node_modules/vite/dist/node/index.js'));
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'motion-fidelity-'));
+  const dir = temporaryFolder(path.join(os.tmpdir(), 'motion-fidelity-'));
   const at = (p) => '/@fs' + path.join(root, p);
   fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><meta charset="utf-8">
 <style>body{margin:0;background:#000}.motion{display:block;position:relative}.motion-canvas{position:absolute;inset:0;width:100%;height:100%}</style>

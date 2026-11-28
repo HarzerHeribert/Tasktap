@@ -210,12 +210,12 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
     for (file, body) in [
         (
             "purpose.md",
-            include_str!("../../.tasktap/project/purpose.md"),
+            include_str!("fixtures/project-plan/purpose.md"),
         ),
-        ("parts.md", include_str!("../../.tasktap/project/parts.md")),
+        ("parts.md", include_str!("fixtures/project-plan/parts.md")),
         (
             "decided.md",
-            include_str!("../../.tasktap/project/decided.md"),
+            include_str!("fixtures/project-plan/decided.md"),
         ),
     ] {
         fs::write(plan.join(file), body).unwrap();

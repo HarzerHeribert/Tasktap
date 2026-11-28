@@ -1,5 +1,6 @@
 // First visits through the built Workspace and a real core. Only folder selection,
 // a fixture agent, and (unless --ollama-repo is given) the model are supplied.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -93,7 +94,7 @@ function worker() {
   finish('Proposed both parts.');
 }
 async function main() {
-  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-first-')));
+  const temp = fs.realpathSync(temporaryFolder(path.join(os.tmpdir(), 'tasktap-first-')));
   const bin = path.join(temp, 'bin');
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, 'fixture-agent'), '#!' + process.execPath + '\n(' + worker.toString() + ')();', {
@@ -103,7 +104,7 @@ async function main() {
   const rpc = core.rpc;
   const server = await serve(path.join(__dirname, '../ui/dist'));
   const browser = await require('./check-browser.cjs').launch();
-  const page = await browser.newPage({ viewport: { width: 1200, height: 760 } });
+  const page = await browser.newPage({ locale: 'en-US', timezoneId: 'UTC', viewport: { width: 1200, height: 760 } });
   page.setDefaultTimeout(14000);
   const calls = [];
   let refuse = false;
@@ -144,6 +145,10 @@ async function main() {
     await page.waitForFunction(() => !document.querySelector('.project-page .changing'));
     await require('./surface-inventory.cjs')(page,name);
     await page.screenshot({ path: path.join(dest, name + '.png'), animations: 'disabled', scale: 'css' });
+  };
+  const clockAt = async hour => {
+    const now = Date.UTC(2026, 10, 28, hour, 59);
+    await rpc('fixture.clock', {now});
   };
   const taskName = async name => {
     for (const scope of ['.side .srow', '.tab']) {
@@ -233,6 +238,7 @@ async function main() {
     await page.locator('.home-project').click();
     await field.fill('Show the next tide for my favourite harbours.');
     await require('./surface-inventory.cjs')(page,'start-empty-typed');
+    await clockAt(1);
     await click('Draft vision and parts');
     const proposals = page.locator('.project-draft .plan-proposal');
     await proposals.nth(1).waitFor();
@@ -272,6 +278,7 @@ async function main() {
     await draft.waitFor();
     await shot('start-code-no-helper-after');
     assert.deepEqual(snapshot(code), before);
+    await clockAt(12);
     await draft.click();
     await proposals.nth(1).waitFor();
     assert.deepEqual(snapshot(code), before);
@@ -282,6 +289,11 @@ async function main() {
     const draftRun = line => line.tool === 'Run' && line.thing === 'Draft from folder';
     assert.equal((await history()).lines.filter(draftRun).length, 1);
     await taskName('Draft from folder');
+    // Read the actual rendered time, once the draft worker has finished.
+    const time = page.locator('.srow').filter({has:page.getByText('Draft from folder',{exact:true})})
+      .locator('.meta').filter({hasText:'12:59 PM'}).first();
+    await time.waitFor();
+    assert.ok(await time.evaluate(el => el.scrollWidth <= el.clientWidth), 'Two-digit hour fits in full');
     await take.click();
     await page.locator('[data-part="part/tide-clock"]').dblclick();
     const receipts = fs.readdirSync(path.join(code,'.tasktap/project/record'))

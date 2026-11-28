@@ -1,4 +1,5 @@
 // Run once per engine, against a disposable folder and a real plan service.
+const { temporaryFolder } = require('./test-folder.cjs');
 const fs = require('node:fs'),
   os = require('node:os'),
   path = require('node:path'),
@@ -147,7 +148,7 @@ async function benchmark(page, original, previous, edit, click) {
 async function main() {
   fs.mkdirSync(dest, { recursive: true });
   fs.mkdirSync(evidence, { recursive: true });
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p19-connections-')),
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'p19-connections-')),
     folder = path.join(tmp, 'Tea card'),
     programs = path.join(tmp, 'bin');
   fs.mkdirSync(folder);
@@ -173,8 +174,10 @@ async function main() {
       .locator('.project-board')
       .evaluate(
         (n) =>
+          // The board's own controls at rest. Undo after an edit and the zoom control come and go with their
+          // situation (y-board, section 1), so they are not counted as standing controls.
           [...n.querySelectorAll('button,[role=button]')].filter(
-            (b) => b.getClientRects().length && !b.closest('[data-edge]'),
+            (b) => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden' && !b.closest('[data-edge],.board-offer,.board-zoom'),
           ).length,
       );
   const press = async (key) => {

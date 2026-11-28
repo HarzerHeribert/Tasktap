@@ -32,7 +32,7 @@ The Mac build needs stable Rust, Node 22 and macOS 13 or later. Windows build in
 
     # The app: builds the pages, the core and the host
     host/scripts/build.sh
-    open "host/target/release/bundle/macos/Tasktap.app"      # or: host/scripts/build.sh --open
+    open "host/target/bundles.noindex/release/bundle/macos/Tasktap.app"      # or: host/scripts/build.sh --open
 
     # The host: format, lint and the notch geometry tests (after building the embedded pages and core)
     (cd host && cargo fmt --check && cargo clippy -- -D warnings && cargo test)

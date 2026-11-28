@@ -36,27 +36,171 @@
   height: 0;
   transform-origin: 0 0;
 }
-.board-ink-tools,
-.board-feedback {
+.board-ink-tools {
   position: absolute;
   z-index:var(--layer-sheet);
 }
-.board-fit {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--sp2);
-}
-.board-fit kbd {
-  font: var(--f-small);
-  color: var(--fg3);
-}
-.board-ink-tools,
 .board-task-chip {
   background: var(--raised);
   border: 1px solid var(--line2);
   border-radius: var(--r2);
 }
+/* Section 1 of the owner's first try (2026-11-28): no standing row under the board. What a situation needs is laid
+   over the board on the floating ground (UI rule 4) and takes no room in its layout. */
+.board-zoom,
+.selection-keys,
+.board-offer {
+  position: absolute;
+  z-index: var(--layer-menu);
+  background: var(--raised);
+  border: 1px solid var(--line2);
+  border-radius: var(--r2);
+  box-shadow: var(--floating-edge), var(--floating-shadow);
+  color: var(--fg);
+}
+/* The zoom control: the zoom as a bar to drag, the percentage, and Fit with its key. It appears while the person
+   zooms or pans and leaves --t-linger after; hidden, it takes no pointer and no keyboard. */
+.board-zoom {
+  right: var(--sp3);
+  bottom: var(--sp3);
+  display: flex;
+  align-items: center;
+  gap: var(--sp2);
+  padding: var(--sp1) var(--sp1) var(--sp1) var(--sp3);
+}
+/* Hidden, the control is inert (no keyboard) and takes no pointer; it fades in --t-menu-in and out --t-menu-out. */
+.board-zoom:not([data-shown]) {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-effects='still'], [data-effects='off']) .board-zoom {
+    transition: opacity var(--t-menu-in) var(--ease);
+  }
+  :root:not([data-effects='still'], [data-effects='off']) .board-zoom:not([data-shown]) {
+    transition-duration: var(--t-menu-out);
+  }
+}
+.zoom-bar {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  width: 96px;
+  height: var(--ctl-h);
+  margin: 0;
+}
+.zoom-bar::-webkit-slider-runnable-track {
+  height: var(--sp1);
+  border-radius: var(--r1);
+  background: linear-gradient(to right, var(--fg2) var(--stop), var(--line2) var(--stop));
+}
+.zoom-bar::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--sp3);
+  height: var(--sp3);
+  margin-top: calc(-1 * var(--sp1));
+  border-radius: var(--r-round);
+  background: var(--key);
+  box-shadow: var(--key-edge);
+}
+.zoom-bar::-moz-range-track { height: var(--sp1); border-radius: var(--r1); background: var(--line2); }
+.zoom-bar::-moz-range-thumb { width: var(--sp3); height: var(--sp3); border: 0; border-radius: var(--r-round); background: var(--key); }
+.zoom-bar:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; border-radius: var(--r1); }
+.zoom-value {
+  min-width: 4ch;
+  text-align: right;
+  font: var(--f-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg2);
+}
+/* Package 31, point 2: Fit and its F are one key; the shortcut inside the key is plain muted text. */
+.board-fit,
+.board-offer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp2);
+  box-shadow: none;
+}
+.board-fit kbd,
+.board-offer kbd {
+  font: var(--f-small);
+  color: var(--fg3);
+  background: none;
+  padding: 0;
+}
+/* The keys of a selection, at the selection (placed by board-keys.tsx). */
+.selection-keys {
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp1);
+  padding: var(--sp1);
+  width: max-content;
+  max-width: calc(100% - var(--sp2));
+  box-sizing: border-box;
+  /* In a narrow board the keys wrap onto a second line rather than running off the board; each keeps its words. */
+  flex-wrap: wrap;
+  white-space: nowrap;
+}
+.selection-keys[hidden] { display: none; }
+.selection-keys .btn { box-shadow: none; min-height: var(--ctl-h); display: flex; align-items: center; gap: var(--sp2); }
+.selection-keys .btn kbd { font: var(--f-small); color: var(--fg3); background: none; padding: 0; }
+.selection-keys .plan-actions { display: contents; }
+/* Undo after an edit and a failed action's line share the board's lower left. */
+.board-foot {
+  position: absolute;
+  left: var(--sp3);
+  bottom: var(--sp3);
+  z-index: var(--layer-menu);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp2);
+  max-width: calc(100% - 2 * var(--sp3));
+  pointer-events: none;
+}
+/* While the zoom control stands in the lower right, the lower left keeps clear of it. */
+.project-board:has(> .board-zoom[data-shown]) > .board-foot {
+  max-width: calc(100% - 3 * var(--sp3) - var(--zoom-w, 232px));
+}
+.board-foot > * { pointer-events: auto; }
+.board-offer {
+  position: relative;
+  min-height: var(--ctl-h);
+  padding: 0 var(--sp2);
+}
+/* Signs. The sentence stays at the failed action. Details opens within the same ground. */
+.board-failure, .board-refusal {
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--sp1) var(--sp2);
+  background: var(--raised);
+  border-radius: var(--r1);
+  font: var(--f-small);
+}
+.board-failure { display: flex; align-items: baseline; gap: var(--sp2); white-space: nowrap; }
+.board-failure [role=alert], .board-refusal [role=alert] { margin: 0; }
+.board-failure [role=alert] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.board-refusal {
+  position: absolute;
+  left: 0;
+  top: calc(100% + var(--sp1));
+  width: max-content;
+  box-sizing: border-box;
+  z-index: var(--layer-menu);
+}
+.board-thing:has(> .board-refusal) { z-index: var(--layer-menu); }
+:is(.board-refusal,.board-failure) summary { cursor: pointer; min-height: var(--ctl-h); }
+:is(.board-refusal,.board-failure) details div {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-height: 20vh;
+  overflow: auto;
+}
+.board-failure:has(details[open]) { display: block; white-space: normal; }
 .board-thing {
   position: absolute;
   width: 254px;
@@ -166,30 +310,6 @@
 .board-thing.drawing .board-caption {
   display: none;
 }
-/* One row under the board whatever is selected: a selection changes the keys in it, never the
-   board's size or the place of Fit (UI rule 10). */
-.board-command-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp2);
-  padding: var(--sp1) var(--sp3);
-  border-top: 1px solid var(--line);
-  min-width: 0;
-}
-.board-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--sp1);
-  min-width: 0;
-  overflow-x: auto;
-  padding: var(--sp1);
-  margin: calc(-1 * var(--sp1));
-  white-space: nowrap;
-}
-.board-actions > * { flex: none; }
-.board-actions button { min-height: var(--ctl-h); scroll-margin-inline: var(--sp1); }
-.board-actions .plan-actions { margin: 0; flex-wrap: nowrap; }
 .board-writing,
 .board-feedback input {
   width: 100%;
@@ -212,25 +332,100 @@
   background: color-mix(in srgb, var(--sketch-violet) 12%, transparent);
   border: 1px solid var(--sketch-violet);
 }
+/* The drawing bar stands at the board's top left, beside the tool rail, as it stands at the Draw pane's canvas. */
 .board-ink-tools {
-  left: 78px;
-  top: 14px;
-  display: flex;
-  gap: var(--sp1);
-  padding: var(--optical-inset);
+  left: var(--sp3);
+  top: var(--sp3);
+  max-width: calc(100% - 2 * var(--sp3));
 }
-/* Handbook 1.3: keys in the floating bar are flat, as the colour chip beside them is. */
-.board-ink-tools .btn {
+/* “The drawing bar”: a shape is a thing of its own. Its outline and words, no card ground. A line or an arrow takes
+   the pointer only on its stroke, so the cards under its box stay reachable. */
+.board-thing.shape { min-width: 1px; min-height: 1px; }
+.board-card.board-shape {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
   box-shadow: none;
+  display: grid;
+  place-items: center;
+  overflow: visible;
 }
+.board-thing.shape-line,
+.board-thing.shape-line .board-card { pointer-events: none; }
+.board-thing.shape-line .shape-hit,
+.board-thing.shape-line .shape-words { pointer-events: stroke; }
+.board-thing.shape-line .shape-words { pointer-events: auto; }
+.shape-art { position: absolute; left: 0; top: 0; overflow: visible; }
+.shape-words {
+  position: relative;
+  max-width: calc(100% - var(--sp3));
+  padding: var(--sp1);
+  text-align: center;
+  font: var(--f-label);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.board-thing.shape-line .shape-words { background: var(--bg); max-width: none; white-space: nowrap; }
+.board-thing.shape-text .board-card.board-shape { place-items: start; }
+.board-thing.shape-text .shape-words { text-align: left; font: var(--f-text); max-width: 100%; padding: var(--sp1) 0; }
+.board-thing.selected .board-card.board-shape,
+.board-card.board-shape:focus-visible {
+  border: 0;
+  box-shadow: none;
+  outline: 1px dashed var(--sketch-violet);
+  outline-offset: var(--sp1);
+}
+.board-thing.selected.shape-line .board-card.board-shape { outline: 0; }
+.shape-grip {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  border-radius: var(--r-round);
+  background: var(--bg);
+  border: 1.5px solid var(--sketch-violet);
+  pointer-events: auto;
+  cursor: nwse-resize;
+  z-index: var(--layer-bar);
+}
+.shape-grip[data-grip='ne'],
+.shape-grip[data-grip='sw'] { cursor: nesw-resize; }
+.shape-grip[data-grip='start'],
+.shape-grip[data-grip='end'] { cursor: move; }
+/* A grip's target is 24 px however small its ring is drawn (UI rule 6). */
+.shape-grip::before { content: ''; position: absolute; inset: -7px; }
+.shape-writing {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: max(120px, calc(100% - var(--sp4)));
+  min-height: var(--ctl-h);
+  field-sizing: content;
+  box-sizing: border-box;
+  padding: var(--sp1);
+  border: 0;
+  border-bottom: 1px solid var(--line2);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: var(--f-label);
+  text-align: center;
+  resize: none;
+  z-index: var(--layer-bar);
+}
+.board-thing.shape-text .shape-writing { left: 0; top: 0; transform: none; text-align: left; font: var(--f-text); }
+.shape-sketch { position: absolute; overflow: visible; pointer-events: none; }
 .project-board.inking,
 .project-board.inking .board-card {
   cursor: crosshair;
 }
 .board-feedback {
-  left: 16px;
-  bottom: 12px;
-  max-width: 75%;
+  flex-basis: 100%;
   background: var(--bg);
 }
 .board-feedback .project-start {
@@ -259,12 +454,6 @@
 .board-thing.picture .face-art :is(img,iframe) { display:block; width:100%; max-height:148px; }
 .project-page .board-card .changing { border-radius:0; }
 .board-thing.selected.drawing .board-card { border-color:var(--sketch-violet); }
-.board-page .plan-back {
-  position: absolute;
-  bottom: 12px;
-  left: 12px;
-  z-index:var(--layer-sheet);
-}
 
 /* A sketch can cross a card. Only ink receives the pointer in that area. */
 .board-thing.drawing,
@@ -274,9 +463,6 @@
 .board-sketch path,
 .board-sketch text {
   pointer-events: visiblePainted;
-}
-.board-thing.drawing .board-actions {
-  pointer-events: auto;
 }
 .project-board:focus-visible { border-radius:0; }
 

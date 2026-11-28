@@ -631,7 +631,7 @@ mod tests {
 
     #[test]
     fn host_preparation_and_reconnect_both_refuse_an_interrupted_move() {
-        let root = std::env::temp_dir().join(format!("tt-unfinished-{}", DeviceId::mint().uuid()));
+        let root = tasktap_test_folder::root().join(format!("tt-unfinished-{}", DeviceId::mint().uuid()));
         fs::create_dir(&root).unwrap();
         let from = root.join("from");
         let to = root.join("to");
@@ -650,7 +650,7 @@ mod tests {
 
     #[test]
     fn two_hosts_preparing_the_same_folder_share_one_complete_identity_and_core() {
-        let root = std::env::temp_dir().join(format!("tt-prepare-{}", DeviceId::mint().uuid()));
+        let root = tasktap_test_folder::root().join(format!("tt-prepare-{}", DeviceId::mint().uuid()));
         fs::create_dir(&root).unwrap();
         let bundled = root.join("bundle");
         let bytes = vec![b'x'; 1 << 20];
@@ -687,7 +687,7 @@ mod tests {
 
     #[test]
     fn a_build_name_cannot_copy_a_core_outside_its_folder() {
-        let root = std::env::temp_dir().join(format!("tt-bad-build-{}", DeviceId::mint().uuid()));
+        let root = tasktap_test_folder::root().join(format!("tt-bad-build-{}", DeviceId::mint().uuid()));
         for name in ["", "..", "../other", "/absolute", "./nested"] {
             let e = Core::prepare(root.join("data"), &root, name.into()).err().unwrap();
             assert_eq!(e.kind(), io::ErrorKind::InvalidInput, "{name}");
@@ -713,7 +713,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn an_older_window_subscribes_to_a_newer_core_without_requesting_retirement() {
-        let root = std::env::temp_dir().join(format!("tt-b-{}", std::process::id()));
+        let root = tasktap_test_folder::root().join(format!("tt-b-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let bundled = root.join("bundle");
         fs::write(&bundled, "unused").unwrap();
@@ -865,7 +865,7 @@ mod tests {
     #[test]
     fn a_core_of_another_build_keeps_its_terminals_and_retires_once_they_have_ended() {
         let bundled = bundled().expect("Build the bundled core before testing the host (host/scripts/build-core.sh).");
-        let data = std::env::temp_dir().join(format!("tasktap-host-update-{}", std::process::id()));
+        let data = tasktap_test_folder::root().join(format!("tasktap-host-update-{}", std::process::id()));
         let _ = fs::remove_dir_all(&data);
         let core = Arc::new(Core::prepare(data.clone(), &bundled, "99999.0.0+fixture".into()).unwrap());
         let mut serve = Command::new(&bundled);

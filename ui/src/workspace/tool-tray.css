@@ -1,22 +1,15 @@
-/* “Tools”. Keep the tray in the pane's margin so it never covers fitted
-   cards. An open example has its own space beside the tray. */
+/* “Tools”. The tray keeps the pane's margin, so it never covers fitted cards, and that margin has one width: the
+   hint a hovered key shows is laid over the board and never changes the board's size or place (the owner,
+   2026-11-28: hovering the rail must not move the canvas). */
 .board-worktable {
   position: relative;
   height: 100%;
   --rail-space: calc(var(--sp7) + var(--sp5));
-  --example-width: min(324px, calc((100cqw - var(--rail-space)) * 0.68));
-  grid-template-columns: var(--rail-space) minmax(0, 1fr);
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-.board-worktable:has(> .tool-rail .tool-example) {
-  grid-template-columns: calc(var(--rail-space) + var(--example-width)) minmax(0, 1fr);
+  grid-template-columns: var(--rail-space) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 .board-worktable > .project-board { grid-column: 2; }
-.board-worktable > .board-command-row { grid-column: 1 / -1; }
-.board-worktable .tool-example {
-  width: var(--example-width);
-}
 .tool-rail {
   position: relative;
   z-index: var(--layer-menu);
@@ -24,7 +17,7 @@
 }
 /* A short window: the eleven tools scroll together inside the rail, which never grows past the board's
    height, so reaching the last tool moves neither the stage row nor the board. The tray is the rail's one
-   flex child, so it shrinks to the rail and scrolls; the example beside it is placed absolutely. */
+   flex child, so it shrinks to the rail and scrolls; the hint beside it is placed absolutely. */
 .board-worktable > .tool-rail {
   position: absolute;
   top: var(--sp3);
@@ -32,9 +25,8 @@
   max-height: calc(100% - 2 * var(--sp3));
   display: flex;
   flex-direction: column;
-  /* Placed in the board's row, so the rail ends with the board and leaves the selection row under it free. */
-  grid-row: 1 / 2;
-  grid-column: 1 / 2;
+  grid-row: 1;
+  grid-column: 1;
 }
 .board-worktable > .tool-rail > .tool-tray {
   min-height: 0;
@@ -90,10 +82,10 @@
   opacity: 0.7;
   pointer-events: none;
 }
-.tool-tray button[data-tool='flow']:not(:first-child) {
+.tool-tray button[data-tool='flow']:not(:first-of-type) {
   margin-top: var(--sp2);
 }
-.tool-tray button[data-tool='flow']:not(:first-child)::before {
+.tool-tray button[data-tool='flow']:not(:first-of-type)::before {
   content: '';
   position: absolute;
   top: calc(0px - var(--sp1));
@@ -119,8 +111,11 @@
 .tool-tray .tool-drawing {
   width: 24px;
   height: 24px;
+  /* The drawing replays inside the key as the pointer arrives; a press must land on the key itself, or WebKit drops
+     the click when the play replaces the node the press began on. */
+  pointer-events: none;
 }
-.tool-example,
+.tool-hint,
 .tool-targets {
   position: absolute;
   left: calc(100% + var(--sp2));
@@ -131,27 +126,37 @@
   padding: var(--sp3);
   color: var(--fg);
 }
-.tool-example {
+/* The hint: the tool's name and its key cap on one line, the line of what it makes under them. Compact, laid over the
+   board beside the key, and never under the pointer's way (it takes no pointer events). */
+.tool-hint {
   top: 0;
+  width: max-content;
+  max-width: min(400px, calc(100vw - 98px));
+  box-sizing: border-box;
+  padding: var(--sp2) var(--sp3);
   pointer-events: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp1) var(--sp2);
+  z-index: var(--layer-menu);
 }
-.tool-example header,
+.tool-hint > strong {
+  font: var(--f-label);
+  font-weight: 600;
+}
+.tool-hint > kbd.keycap {
+  background: var(--hover);
+}
+.tool-hint > span {
+  flex-basis: 100%;
+  font: var(--f-small);
+  color: var(--fg2);
+}
 .part-tool-heading {
   display: flex;
   align-items: center;
   gap: var(--sp2);
-}
-.tool-example header {
-  justify-content: space-between;
-}
-.tool-example kbd {
-  font: var(--f-num);
-  color: var(--fg2);
-}
-.tool-sample {
-  display: grid;
-  gap: var(--sp2);
-  margin-block: var(--sp3);
 }
 .tool-targets {
   z-index: var(--layer-menu);
@@ -248,11 +253,12 @@
 .part-worktable .package-browser nav button {
   max-width: 100%;
 }
-.tool-example {
+/* The hint grows from its key as a menu does (UI rule 9) and leaves with the pointer at once. */
+.tool-hint {
   transform-origin: left center;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-effects='still'], [data-effects='off']) .tool-example {
+  :root:not([data-effects='still'], [data-effects='off']) .tool-hint {
     transition:
       transform var(--t-menu-in) var(--ease),
       opacity var(--t-menu-in) var(--ease);
@@ -260,11 +266,6 @@
       opacity: 0;
       transform: scale(0.96);
     }
-  }
-  :root:not([data-effects='still'], [data-effects='off']) .tool-example[aria-hidden='true'] {
-    opacity: 0;
-    transform: scale(0.96);
-    transition-duration: var(--t-menu-out);
   }
 }
 .part-worktable .face-caption svg {

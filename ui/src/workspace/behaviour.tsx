@@ -2,7 +2,7 @@
 import './behaviour.css';
 import { Failed, Loading } from '../signs/index.tsx';
 import type { BehaviourSettings, BriefSentence } from '../../../core/proto/protocol.ts';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { I } from '../ui.tsx';
 import { Choice, Row, Switch, setPref } from './form.tsx';
 import { call, fail, pref } from './model.ts';
@@ -16,6 +16,17 @@ export function BehaviourPane() {
   const [attempt, retry] = useState(0);
   const [adding, add] = useState(false);
   const [draft, write] = useState('');
+  const focusAfterEdit = useRef<number | 'add' | null>(null);
+  const group = useRef<HTMLDivElement>(null);
+  const newSentence = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => { if (adding) newSentence.current?.focus(); }, [adding]);
+  useLayoutEffect(() => {
+    const next = focusAfterEdit.current;
+    if (next === null) return;
+    focusAfterEdit.current = null;
+    const row = typeof next === 'number' && group.current?.querySelectorAll<HTMLTextAreaElement>('textarea')[next];
+    (row || group.current?.querySelector<HTMLButtonElement>('.sentence-add'))?.focus();
+  }, [settings?.sentences, adding]);
   const mounted = useRef(false);
   const latest = useRef(0);
   useEffect(() => {
@@ -48,6 +59,7 @@ export function BehaviourPane() {
   const append = () => {
     if (!draft.trim()) return;
     save({ sentences: [...settings.sentences, { text: draft.trim(), enabled: true }] });
+    focusAfterEdit.current = 'add';
     write(''); add(false);
   };
   return <>
@@ -57,15 +69,19 @@ export function BehaviourPane() {
     <Row name="Before ending a running session"><Choice name="Before ending a running session" value={pref('before_ending')}
       all={[['countdown', 'Count down 10 s'], ['ask', 'Ask'], ['immediate', 'End at once']]} set={patch => setPref({id:'before_ending', patch})} /></Row>
     <Row name={<span>Told to every agent at its start<span class="v behaviour-words">{words} {words === 1 ? 'word' : 'words'} a run</span></span>}>
-      {settings.sentences.map((s, i) => <div class="behaviour-sentence" key={i}>
+      <div ref={group} class="sentence-list">{settings.sentences.map((s, i) => <div class="behaviour-sentence" key={i}>
         <Switch name={s.text} on={s.enabled} set={enabled => edit(i, { enabled })} />
-        <textarea class="text" rows={2} aria-label={`Start sentence ${i + 1}`} value={s.text}
-          onChange={e => { const text = e.currentTarget.value.trim(); if (text) edit(i, { text }); else e.currentTarget.value = s.text; }} />
-        <button type="button" class="ib remove-sentence" aria-label={`Remove start sentence ${i + 1}`} onClick={() => save({ sentences: settings.sentences.filter((_, n) => n !== i) })}><I n="x"/></button>
+        <div class="sentence-text"><span aria-hidden="true">{s.text}</span>
+        <textarea class="text" rows={1} title={s.text} aria-label={`Start sentence ${i + 1}`} value={s.text}
+          onChange={e => { const text = e.currentTarget.value.trim(); if (text) edit(i, { text }); else e.currentTarget.value = s.text; }} /></div>
+        <button type="button" class="ib remove-sentence" aria-label={`Remove start sentence ${i + 1}`} onClick={() => {
+          focusAfterEdit.current = settings.sentences.length > 1 ? Math.min(i, settings.sentences.length - 2) : 'add';
+          save({ sentences: settings.sentences.filter((_, n) => n !== i) });
+        }}><I n="x"/></button>
       </div>)}
-      {adding && <input class="text" autoFocus aria-label="New start sentence" value={draft} onInput={e => write(e.currentTarget.value)}
-        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); append(); } }} />}
-      {(!adding || draft.trim()) && <button type="button" class="btn" onClick={() => adding ? append() : add(true)}>{adding ? 'Save sentence' : 'Add a sentence'}</button>}
+      {adding && <input class="text" ref={newSentence} aria-label="New start sentence" value={draft} onInput={e => write(e.currentTarget.value)}
+        onKeyDown={e => { if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); focusAfterEdit.current = 'add'; write(''); add(false); } else if (e.key === 'Enter') { e.preventDefault(); append(); } }} />}
+      {(!adding || draft.trim()) && <button type="button" class="btn sentence-add" onClick={() => adding ? append() : add(true)}>{adding ? 'Save sentence' : 'Add a sentence'}</button>}</div>
     </Row>
   </>;
 }

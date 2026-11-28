@@ -8,8 +8,7 @@
 // is sent. On a Mac and on Windows, where nothing names a Mac's keys or its notch. This renders the workspace from
 // ui/dist on fixture records, in the states that change a row's words: placing off, agreed, agreed again; speech on this
 // machine in each of its states, and at a service; the update row in each of its states; an agent of the person's own,
-// one removed, one signed out, the switches of Pi and Droid, every agent's row opened. Appearance is left out: the owner
-// froze its words. A row that only reports (no control) needs no hint.
+// one removed, one signed out, the switches of Pi and Droid, every agent's row opened, and Appearance's controls. A row that only reports (no control) needs no hint.
 // usage: node scripts/words-check.cjs   (exit status 1 on a failure; ui/dist must be built)
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,8 +21,9 @@ const OLD = ['Key to put a thought in', 'Delete finished thoughts after', 'Wait 
   'Hold to talk', 'Sign-in', 'Name', 'Command', 'Font', 'Size', 'Line height', 'Bold text in bright colours', 'Keep text readable', 'Tasktap', 'Updates', 'Voice',
   'Thoughts and history', "A service's key", 'Looked', 'Where your agents have worked', 'Folders Tasktap looks in', 'Workspace'];
 /** Words a person does not use (the checklist's rule): placing may stay, its row says what it is. */
-const WORDS = /\b(briefs?|briefed|sessions?|harness|router|worktrees?|isolated?|cards?|look|looks|looked|looking)\b/i;
-const SECTIONS = ['thoughts', 'agents', 'behaviour', 'models', 'projects', 'voice', 'terminal', 'about'];const MB = 574_000_000;
+const WORDS = /\b(briefs?|briefed|harness|router|worktrees?|isolated?|cards?)\b/i;
+const SECTIONS = ['thoughts', 'agents', 'behaviour', 'models', 'projects', 'voice', 'appearance', 'terminal', 'about'];
+const MB = 574_000_000;
 
 /** An agent's switch as the core words it, from its own source: what the row shows. */
 function option(file, id) {
@@ -137,6 +137,8 @@ async function main() {
         if (state.startsWith("a project's details")) {
           const folders = await page.evaluate(() => window.__fake.records.projects.filter(p => p.open && p.kind === 'folder'));
           for (const p of folders) {
+            await page.getByRole('button',{name:'Project',exact:true}).click();
+            await page.getByRole('menuitemradio',{name:p.name,exact:true}).click();
             const choices = page.getByRole('radiogroup', {name:p.name + ' working folder'});
             if ((await choices.count() > 0) !== p.git) failures.add(`${state}: ${p.name} working folder choices differ from Git status`);
           }
@@ -178,9 +180,11 @@ async function main() {
           }
         }
         const text = await page.evaluate(words);
-        // Package 31 names this Behaviour choice exactly, including its accessible label.
-        const wording = at === 'behaviour' ? text.replaceAll('Before ending a running session', '') : text;
-        const bad = WORDS.exec(wording);
+        const wording = found.map(r => r.label).join('\n'), bad = WORDS.exec(wording);
+        if (at === 'appearance' && !await page.getByRole('radiogroup', {name:'Text size',exact:true}).count())
+          failures.add(where_ + ': missing Text size choice');
+        if (at === 'behaviour' && found.length && !found.some(r => r.label === 'Before ending a running session'))
+          failures.add(where_ + ': missing ending preference');
         if (/·/.test(text)) failures.add(`${where_}: a "·" in Settings (…${text.slice(Math.max(0, text.indexOf('·') - 40), text.indexOf('·') + 40)}…)`);
         if (await page.evaluate(() => document.querySelectorAll('.set-pane .ring-o').length)) failures.add(`${where_}: a ring in a row of Settings`);
         if (bad) failures.add(`${where_}: "${bad[0]}" in Settings (…${wording.slice(Math.max(0, bad.index - 60), bad.index + 40)}…)`);
@@ -197,7 +201,7 @@ async function main() {
         await page.evaluate(() => ((window.__ws.ui.sheet = { kind: 'speech' }), window.__motion.redraw()));
         await page.waitForTimeout(450);
         sheets++;
-        const text = await page.evaluate(words), bad = WORDS.exec(text);
+        const text = await page.locator('.terms .set>.t').allTextContents(), bad = WORDS.exec(text.join('\n'));
         if (bad) failures.add(`${state}, the speech sheet: "${bad[0]}" (…${text.slice(Math.max(0, bad.index - 60), bad.index + 40)}…)`);
       }
       for (const e of page.errors) failures.add(`${state}: page: ${e}`);

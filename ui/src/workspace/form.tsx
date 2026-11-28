@@ -25,7 +25,16 @@ export const unfoot = () => ((foot.focus = foot.point = null), undefined);
  *  Elsewhere (the sheets that ask before something leaves this Mac) it stands under the answer. */
 export function Row({ name, hint, children, class: extra }: { class?:string; name: ComponentChildren; hint?: ComponentChildren; children: ComponentChildren }) {
   const settings = ui.sheet?.kind === 'settings', me = useRef({}).current;
-  const say = (at: 'focus' | 'point') => hint && foot[at]?.by !== me && ((foot[at] = { by: me, hint }), redraw());
+  const label = useRef<HTMLSpanElement>(null);
+  const fullHint = () => {
+    const el = label.current;
+    return el && el.scrollWidth > el.clientWidth && wordsOf(name)
+      ? <>{wordsOf(name)}{hint && <> — {hint}</>}</> : hint;
+  };
+  const say = (at: 'focus' | 'point') => {
+    const text = fullHint();
+    if (text && foot[at]?.by !== me) { foot[at] = { by: me, hint:text }; redraw(); }
+  };
   const lose = (at: 'focus' | 'point') => foot[at]?.by === me && ((foot[at] = null), redraw());
   // A hint that changes with its row (a sentence or a few words of markup) is said as it changes, the pointer or the
   // keyboard being on the row all the while; compared by its words, since markup is new at every draw.
@@ -33,14 +42,20 @@ export function Row({ name, hint, children, class: extra }: { class?:string; nam
     let changed = false;
     for (const at of ['focus', 'point'] as const) {
       const now = foot[at];
-      if (now?.by === me && wordsOf(now.hint) !== wordsOf(hint)) (foot[at] = hint ? { by: me, hint } : null, (changed = true));
+      if (now?.by === me) {
+        const text = fullHint();
+        if (wordsOf(now.hint) !== wordsOf(text)) { foot[at] = text ? {by:me,hint:text} : null; changed = true; }
+      }
     }
     if (changed) redraw();
   });
+  useLayoutEffect(() => () => {
+    for (const at of ['focus', 'point'] as const) if (foot[at]?.by === me) foot[at] = null;
+  }, [me]);
   return (
     <div class={extra ? 'set '+extra : 'set'} onFocusIn={settings ? () => say('focus') : undefined} onFocusOut={settings ? (e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && lose('focus') : undefined}
       onPointerEnter={settings ? () => say('point') : undefined} onPointerLeave={settings ? () => lose('point') : undefined}>
-      <span class="t" title={wordsOf(name)}>{name}</span>
+      <span ref={label} class="t" title={wordsOf(name)}>{name}</span>
       <div class="c">{children}{hint && !settings && <p class="hint">{hint}</p>}</div>
     </div>
   );
@@ -50,11 +65,30 @@ export function Row({ name, hint, children, class: extra }: { class?:string; nam
 export const taking = (e: MouseEvent) => (e.currentTarget as HTMLElement).focus();
 /** One of a few: the choices side by side, the chosen one marked. */
 export function Choice<T extends string | number | boolean>({ name, value, all, set }: { name: string; value: T; all: [T, ComponentChildren][]; set: (v: T) => void }) {
-  return (
-    <div class="seg" role="radiogroup" aria-label={name}>
-      {all.map(([id, label]) => <button type="button" role="radio" aria-checked={value === id} onClick={(e) => (taking(e), set(id))}>{label}</button>)}
+  const selected = all.findIndex(([id]) => id === value);
+  const names = all.map(([, label]) => wordsOf(label));
+  const compact = ui.sheet?.kind === 'settings' && names.join(' ').length > 23 && all.length > 1;
+  const arrows = (e: KeyboardEvent) => {
+    const radio = (e.target as HTMLElement).closest<HTMLButtonElement>('[role=radio]');
+    if (!radio || e.altKey || e.ctrlKey || e.metaKey) return;
+    const buttons = Array.from(radio.parentElement!.querySelectorAll('button'));
+    const index = buttons.indexOf(radio);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1
+      : ['ArrowRight','ArrowDown'].includes(e.key) ? (index + 1) % buttons.length
+      : ['ArrowLeft','ArrowUp'].includes(e.key) ? (index + buttons.length - 1) % buttons.length : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    buttons[next]?.click();
+  };
+  return <>
+    <div class={compact ? "seg wide-choices" : "seg"} role="radiogroup" aria-label={name} onKeyDown={arrows}>
+      {all.map(([id, label], i) => <button key={String(id)} type="button" role="radio" aria-checked={value === id}
+        tabIndex={i === Math.max(0, selected) ? 0 : -1} onClick={(e) => (taking(e), set(id))}>{label}</button>)}
     </div>
-  );
+    {compact && <div class="compact-choices"><MenuChip name={name} value={String(value)}
+      options={all.map(([id], i) => ({value:String(id), label:names[i]!}))}
+      choose={id => { const choice = all.find(([v]) => String(v) === id); if (choice) set(choice[0]); }} /></div>}
+  </>;
 }
 export const Switch = ({ on, name, set }: { on: boolean; name: string; set: (on: boolean) => void }) => (
   <button type="button" role="switch" class="switch" aria-checked={on} aria-label={name} onClick={(e) => (taking(e), set(!on))}><span /></button>
@@ -68,6 +102,7 @@ export const Switch = ({ on, name, set }: { on: boolean; name: string; set: (on:
  *  control, or the sheet closing. `own`: the person chose this key, so there is a way back to the default, named by its
  *  key (`usual`). `value` null: no key is in use. */
 export function Recorder({ name, value, own, usual, set }: { name: string; value: Shortcut | null; own: boolean; usual?: Shortcut; set: (key: Shortcut | null) => Promise<unknown> }) {
+  const trigger = useRef<HTMLButtonElement>(null);
   const [held, hold] = useState<string | null>(null);
   const [said, say] = useState('');
   const listens = held !== null;
@@ -98,12 +133,12 @@ export function Recorder({ name, value, own, usual, set }: { name: string; value
   };
   return (
     <>
-      <button type="button" class="rec" data-refused={!!said} aria-pressed={listens} aria-label={`${name}: ${value ? keyName(value) : 'no key'}. ${listens ? 'Press the keys, or Escape to leave it' : 'Press to change it'}`}
+      <button type="button" ref={trigger} class="rec" data-refused={!!said} aria-pressed={listens} aria-label={`${name}: ${value ? keyName(value) : 'no key'}. ${listens ? 'Press the keys, or Escape to leave it' : 'Press to change it'}`}
         onClick={(e) => (listens ? listen(false) : (taking(e), listen(true)))} onKeyDown={keys} onKeyUp={keys} onBlur={() => listens && listen(false)}>
         {listens ? <>{held && <Key k={held} cap />}<span>{held ? 'and a key' : 'Press the keys'}</span><Key k="esc" /></>
           : value ? <><Key k={keyName(value)} cap /><span>Change</span></> : <span>Record a key</span>}
       </button>
-      {own && !listens && <button type="button" class="btn" onClick={() => tries(null)}>{usual ? `Use ${keyName(usual)}` : 'Use the default'}</button>}
+      {own && !listens && <button type="button" class="btn" onClick={() => { trigger.current?.focus(); tries(null); }}>{usual ? `Use ${keyName(usual)}` : 'Use the default'}</button>}
       {said && <Refused class="hint err">{said}</Refused>}
     </>
   );
@@ -134,19 +169,39 @@ export function MenuChip({ name, value, options, choose, mark, label, checked, d
   const [menuId] = useState(() => 'choices-' + crypto.randomUUID());
   const hide = () => panel.current?.hidePopover();
   const items = () => Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
-  const reveal = () => {
-    const menu = panel.current!, anchor = button.current!.getBoundingClientRect();
-    if (menu.matches(':popover-open')) return hide();
-    menu.showPopover();
+  const position = () => {
+    const menu = panel.current, anchor = button.current?.getBoundingClientRect();
+    if (!menu?.matches(':popover-open') || !anchor) return;
+    if (!anchor.width) return hide();
     const box = menu.getBoundingClientRect();
     menu.style.left = Math.max(4, Math.min(anchor.left, innerWidth - box.width - 4)) + 'px';
     menu.style.top = (anchor.bottom + box.height < innerHeight ? anchor.bottom : Math.max(4, anchor.top - box.height)) + 'px';
+  };
+  useLayoutEffect(() => {
+    if (!expanded || !button.current) return;
+    const observer = new ResizeObserver(position);
+    observer.observe(button.current);
+    window.addEventListener('resize', position);
+    const scroll = (e: Event) => { if (!panel.current?.contains(e.target as Node)) position(); };
+    document.addEventListener('scroll', scroll, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', position);
+      document.removeEventListener('scroll', scroll, true);
+    };
+  }, [expanded]);
+  const reveal = () => {
+    const menu = panel.current!;
+    if (menu.matches(':popover-open')) return hide();
+    menu.showPopover();
+    position();
     (items().find(b => b.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus();
   };
+  const current = options.find(o=>o.value===value)?.label ?? label ?? value;
   return <>
-    <button type="button" ref={button} class="surface-chip" aria-label={name} aria-haspopup="menu" aria-expanded={expanded}
+    <button type="button" ref={button} disabled={!options.length} title={current} class="surface-chip" aria-label={name} aria-haspopup="menu" aria-expanded={expanded}
       aria-controls={menuId} onClick={reveal} onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();reveal();}}}>
-      {mark}{options.find(o=>o.value===value)?.label ?? label ?? value}<span aria-hidden="true">⌄</span>
+      {mark}<span class="choice-name">{current}</span><span aria-hidden="true">⌄</span>
     </button>
     <div id={menuId} ref={panel} popover="auto" class="surface-menu" role="menu" aria-label={name}
       onToggle={e=>expand(e.newState==='open')} onKeyDown={e=>{
@@ -158,7 +213,7 @@ export function MenuChip({ name, value, options, choose, mark, label, checked, d
         if(e.key==='Tab') hide();
       }}>
       {options.map(o=><button type="button" role={checked ? "menuitemcheckbox" : "menuitemradio"} disabled={disabled?.(o.value)} key={o.value} aria-checked={checked ? checked.includes(o.value) : o.value===value}
-        onClick={()=>{if (!checked) {hide();button.current?.focus();} choose(o.value);}}>{o.label}</button>)}
+        title={o.label} onClick={()=>{if (!checked) {hide();button.current?.focus();} choose(o.value);}}>{o.label}</button>)}
     </div>
   </>;
 }

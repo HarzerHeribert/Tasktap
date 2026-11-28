@@ -1,8 +1,8 @@
 import { Failed, Loading } from '../signs/index.tsx';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { type Local, local, model, watch } from '../speech/local.ts';
 import { call, fail, loadTerms, open, serves, pref, redraw, terms } from './model.ts';
-import { MenuChip, Row } from './form.tsx';
+import { Choice, MenuChip, Row } from './form.tsx';
 
 import { type Act, Frame } from './sheets.tsx';
 import { HERE, KEYS_KEPT, mac } from '../system.ts';
@@ -103,9 +103,16 @@ export function OwnFields({ then }: { then?: () => void }) {
  *  of the list like the others (`Ranks`). The fields open under it. */
 export function OwnRow(){
   useFound();
+  const button = useRef<HTMLButtonElement>(null), wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (own.open) document.getElementById('own-address')?.focus();
+    else if (wasOpen.current) button.current?.focus();
+    wasOpen.current = own.open;
+  }, [own.open]);
+  useLayoutEffect(() => () => { own.open = false; own.key = ''; clearTimeout(timer); }, []);
   const set=pref('own_model');
-  return <>{set && <span class="v">{set.address}</span>}{!own.open && <button type="button" class="btn" onClick={()=>openOwn(!set&&foundOllama()?OLLAMA:undefined)}>{set?'Change':foundOllama()?`Ollama on ${HERE}`:'Set up…'}</button>}
-    {set && <button type="button" class="btn" onClick={takeAway}>Remove</button>}<OwnFields/></>;
+  return <>{set && <span class="v">{set.address}</span>}{!own.open && <button type="button" ref={button} class="btn" onClick={()=>openOwn(!set&&foundOllama()?OLLAMA:undefined)}>{set?'Change':foundOllama()?`Ollama on ${HERE}`:'Set up…'}</button>}
+    {set && !own.open && <button type="button" class="btn" onClick={takeAway}>Remove</button>}<OwnFields/></>;
 }
 
 const SERVICES = [
@@ -163,7 +170,7 @@ function OnThisMac({ l, used }: { l: Local | null; used: boolean }) {
       {l.model === 'none' && (
         <>
           <span class="v">{part ? `Stopped at ${Math.floor((100 * l.have) / l.of)}% of ${mb(l.of)}` : `Needs a model first: ${MODEL}, ${mb(l.of)}`}</span>
-          <button type="button" class="btn" onClick={() => act('install')}>{part ? 'Continue' : 'Download'}</button>
+          <button type="button" class="btn" onClick={() => act('install')}>{part ? 'Continue' : 'Download model'}</button>
           {part && <button type="button" class="btn" onClick={() => act('remove')}>Remove</button>}
         </>
       )}
@@ -208,10 +215,7 @@ export function Speech() {
   return (
     <>
       <Row name={WHERE} hint={hint}>
-        <div class="seg" role="radiogroup" aria-label={WHERE}>
-          <button type="button" role="radio" aria-checked={here} onClick={() => choose('local')}>On {HERE}</button>
-          <button type="button" role="radio" aria-checked={!here} onClick={() => choose('service')}>At a speech service</button>
-        </div>
+        <Choice name={WHERE} value={here ? 'local' : 'service'} all={[['local', 'On ' + HERE], ['service', 'At a speech service']]} set={choose} />
         {here ? <OnThisMac l={l} used={!by} /> : <><span class="v">By {svc}, {by.model}</span><button type="button" class="btn" onClick={() => open({ kind: 'speech' })}>Change…</button></>}
       </Row>
       {by && !here && <Row name={`Key for ${svc}`} hint={`Sent only to ${svc}, with each recording, and never shown again.`}><Key server={by.server} /></Row>}
@@ -250,17 +254,21 @@ export function SpeechSheet() {
   const acts: Act[] = same
     ? [{ k: '⌘⌫', label: 'Turn off', do: () => void call('delete', { c: 'prefs', id: 'speech_by' }).then(done, fail) }, { k: 'esc', label: 'Close', do: done }]
     : [{ k: '↩', label: by ? 'Use this service' : 'Allow', kind: 'primary', do: () => void allow() }, { k: 'esc', label: by ? 'Close' : 'Not now', do: done }];
+  const selectService = (value: string) => {
+    const service = SERVICES.find(s => s.server === value);
+    setOther(!service);
+    if (service) { setServer(service.server); setModel(service.model); }
+    else if (SERVICES.some(s => s.server === at)) { setServer(''); setModel(''); }
+    say('');
+  };
   const enter = (e: KeyboardEvent) => e.key === 'Enter' && !e.isComposing && (e.preventDefault(), void allow());
   return (
     <Frame size="md" title={by ? 'The speech service' : 'Use a speech service'} acts={acts}>
       <div class="terms">
-        <p>The speech service receives the recording when you stop dictation.</p>
+        <p>The speech service receives the recording when you stop dictation and returns the text. Tasktap keeps no recording.</p>
         <Row name="Service">
-          <div class="seg" role="radiogroup" aria-label="Service">
-            {SERVICES.map((s) => <button type="button" role="radio" aria-checked={!other && at === s.server} onClick={() => (setOther(false), setServer(s.server), setModel(s.model), say(''))}>{s.name}</button>)}
-            <button type="button" role="radio" aria-checked={other || !SERVICES.some((s) => s.server === at)}
-              onClick={() => (setOther(true), SERVICES.some((s) => s.server === at) && (setServer(''), setModel('')), say(''))}>Another server</button>
-          </div>
+          <Choice name="Service" value={!other && SERVICES.some(s => s.server === at) ? at : ''}
+            all={[...SERVICES.map(s => [s.server, s.name] as [string, string]), ['', 'Another server']]} set={selectService} />
         </Row>
         <Row name="Address">
           <input class="text wide" aria-label="Address" spellcheck={false} autocomplete="off" maxLength={200} placeholder="https://" value={server} readOnly={!other && SERVICES.some((s) => s.server === at)}

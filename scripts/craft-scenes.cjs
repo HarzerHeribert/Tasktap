@@ -119,6 +119,40 @@ function fixture(state, screen) {
     };
     records.screens[terminal.id] = 'The rehearsal command failed.\r\nThe cue sheet could not be read.';
   }
+  if (screen.startsWith('settings-')) {
+    const set = (id,value) => { records.prefs = records.prefs.filter(p=>p.id!==id).concat({id,value,rev:2}); };
+    const words = '京都の設計図 🫖 Répétition — ' + long;
+    if (screen === 'settings-thoughts') {
+      records.login = {state:one ? 'on' : 'off'};
+      if (longest) set('keep_days', 12345);
+      if (failing) for (const name of ['host.capture_key','host.login','host.answer_key','host.tab']) records.faults[name] = 'Host unavailable';
+    }
+    if (screen === 'settings-about') {
+      records.update = empty ? {state:'off'} : failing ? {state:'failed',version:null,why:'Offline'} :
+        longest || many ? {state:'available',version:'2.1.326',notes:words.repeat(8)} : {state:'current',version:'2.1.0'};
+      if (failing) records.faults.version = 'Version unavailable';
+    }
+    if (screen === 'settings-projects' && empty) records.projects = records.projects.filter(p=>p.kind!=='folder');
+    if (screen === 'settings-behaviour') {
+      records.behaviour = sample('settings.behaviour');
+      if (empty) records.behaviour.sentences = [];
+      if (one) records.behaviour.sentences = records.behaviour.sentences.slice(0,1);
+      if (longest) records.behaviour.sentences[0].text = words;
+    }
+    if (screen === 'settings-agents' && longest) records.agents[0].name = words;
+    if (screen === 'settings-terminal' && longest) set('terminal_font', words);
+    if (screen === 'settings-appearance' && (longest || many)) set('motion_palette','custom');
+    if (screen === 'settings-models' && (one || many || longest)) {
+      set('own_model',{address:'http://127.0.0.1:11434/v1',model:longest ? words : 'qwen3:4b'});
+      records.localAgents = one ? ['codex'] : ['claude','codex'];
+      if (!one) set('chatgpt',{state:'signed_in',name:'Rehearsal studio',model:null,error:null});
+    }
+    if (screen === 'settings-voice' && !failing) {
+      records.speech = {supported:true,model:empty?'none':'ready',have:empty?0:574000000,of:574000000,error:null};
+      if (many || longest) set('speech_languages',['de','en','fr','pl']);
+      if (longest) set('speech_by',{server:'https://speech.example',model:words});
+    }
+  }
   if (screen === 'find') {
     records.terminals = [terminal];
     records.screens[terminal.id] = (empty ? '' : Array.from({ length: many ? 8 : 1 }, (_, i) =>

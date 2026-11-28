@@ -86,6 +86,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   const answer = (call) => {
     const { id, name, args } = call;
     calls.push(name);
+    if (records.pendingReads?.includes(name)) return;
     if (records.faults?.[name]) return toCore({ t:'reply',id,err:{code:'failed',message:records.faults[name]} });
     if (name === 'put') puts.push(args);
     // A core of 2.0.0 (`earlier`), as an update leaves it running: what it does not know it refuses, as it refuses it.
@@ -533,6 +534,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     return key;
   };
   const hostValue = (name, a) => {
+    if (records.faults?.[name]) throw records.faults[name];
     // The page's word that it has drawn, which shows the window: when, and what its status line said then.
     if (name === 'host.show') {
       window.__fake.shown = a;
@@ -636,7 +638,10 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
         return null;
       }
       if (cmd === 'plugin:window|is_focused') return true;
-      if (cmd === 'plugin:app|version') return '0.1.0';
+      if (cmd === 'plugin:app|version') {
+        if (records.faults?.version) throw Error(records.faults.version);
+        return '0.1.0';
+      }
       // The host's speech on this machine, when the check has one (`records.speech`, its status): `said` is the
       // helper's line for the dictation it listens to, `fed` the samples it was given, `ended` how each ended.
       if (cmd.startsWith('speech_') && records.speech) {

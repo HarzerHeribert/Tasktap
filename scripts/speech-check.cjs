@@ -84,7 +84,7 @@ async function main() {
     await hold(row().then((t) => /Needs a model first: Whisper large-v3 turbo, 574 MB/.test(t) && /Download/.test(t) && /huggingface\.co/.test(t) && /until it is here, OpenAI goes on turning your speech into text/.test(t)), `not set up, the row does not say what it needs: ${await row()}`);
     await hold(page.evaluate(() => !window.__fake.speech.acts.includes('install') && window.__fake.records.prefs.some((p) => p.id === 'speech_by')), 'something was fetched, or the service let go, before the person asked');
     await shot(page, 'settings-needs', ROW);
-    await press('Download');
+    await press('Download model');
     await tell({ model: 'fetching', have: Math.round(OF * 0.41) });
     await page.waitForTimeout(150);
     await hold(row().then((t) => /Downloading 41% of 574 MB/.test(t) && /Stop/.test(t)), `while it downloads the row does not say how far: ${await row()}`);
@@ -120,7 +120,7 @@ async function main() {
     await page.mouse.click(...(await talkKeyCentre(page)));
     await page.waitForTimeout(400);
     await hold(page.evaluate(() => /Needs a model first/.test(document.querySelector('.settings')?.textContent ?? '')
-      && [...document.querySelectorAll('.settings button')].some(b => b.textContent === 'Download')), 'Talk does not open speech setup with the model download');
+      && [...document.querySelectorAll('.settings button')].some(b => b.textContent === 'Download model')), 'Talk does not open speech setup with the model download');
     await hold(state(page).then((s) => s.asked === 0 && s.rows === 0), 'the microphone was asked for with nothing to write it down');
     await shot(page, 'voice-needs', ROW);
     await page.context().close();

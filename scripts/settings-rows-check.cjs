@@ -79,11 +79,8 @@ const section = async (page, at) => {
 };
 const lastPut = (page) => page.evaluate(() => JSON.stringify(window.__fake.puts.at(-1) ?? null));
 const focused = (page) => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
-/** Tab, to a button: Playwright's WebKit moves it only between fields, as Safari does unless told otherwise (the app's
- *  own web view lets it reach every button, host/src/native.rs); there the check takes the keyboard to the control
- *  Tab would reach, and holds the rest of the way by the keys. */
-async function tab(page, to, back = false) {
-  if (ENGINE === 'webkit') return to.focus();
+/** The Settings sheet gives Tab the same visible control sequence in both engines. */
+async function tab(page, _to, back = false) {
   await key(page, back ? 'Shift+Tab' : 'Tab');
 }
 async function picture(page, name, system) {
@@ -136,7 +133,7 @@ async function login(browser, url, system) {
   for (const why of mac ? ['unsigned', 'review'] : ['uninstalled', 'review']) {
     const not = await start({ login: { state: 'unavailable', why } });
     const r = not.locator(`.set-pane .set:has(> .t:text-is("${NAME}"))`);
-    expect(await r.locator('[role=switch]').count() === 0 && await r.locator('.v').textContent() === 'Not for this copy', `${at}: a copy that cannot (${why}) has no switch and says so: "${await hintOf(not, r)}}"`);
+    expect(await r.locator('[role=switch]').count() === 0 && await r.locator('.v').textContent() === ({review:'Unavailable in Tasktap Review', unsigned:'Requires a signed Tasktap app', uninstalled:'Requires an installed copy of Tasktap'})[why], `${at}: a copy that cannot (${why}) has no switch and says so: "${await hintOf(not, r)}}"`);
     if (why !== 'review') await picture(not, 'thoughts-login-not-here', system);
     await not.context().close();
   }
@@ -148,6 +145,8 @@ async function where(browser, url, system) {
   const page = await open(browser, { label: 'workspace', records, url, dpr: 2, system });
   await section(page, 'projects');
   const openFolder = records.projects.find(p => p.open && p.kind === 'folder' && p.git);
+  await page.getByRole('button',{name:'Project',exact:true}).click();
+  await page.getByRole('menuitemradio',{name:openFolder.name,exact:true}).click();
   const radios = page.getByRole('radiogroup', {name: openFolder.name + ' working folder'});
   expect(await radios.getByRole('radio').count() === 3, `${system}: an opened repository offers three working folders`);
   expect(await page.locator('.line.pj').count() === 0, `${system}: discovered cards are gone`);
@@ -291,7 +290,7 @@ async function noKeys(browser, url, system) {
   for (const name of ['Key to start a task, from any app', 'Key to go to an agent’s question, from any app', 'Key to answer Yes, from any app', 'Key to answer No, from any app']) {
     const row = page.locator(`.set-pane .set:has(> .t:text-is("${name}"))`);
     const v = await row.locator('.v').textContent().catch(() => ''), hint = await hintOf(page, row).catch(() => '');
-    expect(await row.locator('.rec').count() === 0 && v === 'None for this copy' && hint === NO, `${at}: "${name}" has no recorder and says so: "${v}" / "${hint}"`);
+    expect(await row.locator('.rec').count() === 0 && v === 'None for this copy' && hint === (await row.locator('> .t').evaluate(el=>el.scrollWidth>el.clientWidth) ? name + ' — ' + NO : NO), `${at}: "${name}" has no recorder and says so: "${v}" / "${hint}"`);
   }
   await picture(page, 'thoughts-no-keys', system);
   await page.evaluate(() => ((window.__ws.ui.sheet = null), window.__motion.redraw()));
@@ -434,7 +433,7 @@ async function starts(browser, url, system) {
   const lost = await open(browser, { label: 'workspace', records, url, dpr: 2, system });
   await section(lost, 'agents');
   const line = lost.locator('.set-pane .line.ag[data-agent=codex]');
-  const said = (await line.count()) ? await line.locator('.acts .x.warn').first().textContent() : '';
+  const said = (await line.count()) ? await line.locator('.acts [data-sign=failed]').first().textContent() : '';
   expect(await line.isVisible() && said.startsWith('Tasktap finds no program named op for the command of Codex.'), `${at}: Codex, whose command starts with op, which is not found, stays in sight and says so: "${said}"`);
   expect(await line.locator('.x.mono').textContent() === 'op run -- codex', `${at}: its closed row shows its command in place of its version`);
   await click(lost, line.locator('.chev'));

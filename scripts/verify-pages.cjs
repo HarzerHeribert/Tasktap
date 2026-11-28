@@ -311,20 +311,26 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
           await notch.locator('html[data-step='+step+']').waitFor({state:'attached'});
           assert.equal(await badge.getByRole('button').count(), 0, 'running work alone shows no count');
         }
-        for (const [step, route] of [['ask','question:'],['result','report:']]) {
+        // Only a terminal that waits at its agent's own prompt is counted (amber), and a returned result has its own
+        // button: no plan entry "needs you", and neither button asks for an answer.
+        for (const [step, route, name, text] of [['ask','question:','Open waiting terminal','1'],['result','report:','Open result for Fit the timer digits on phones.','Result']]) {
           await to(live, step);
           await live.locator('.stage.count-waits').waitFor();
           // A real pointer press on the screen edge. Scrolling the nested iframe
           // into view would itself advance the page to the next story beat.
-          const hit = await badge.getByRole('button',{name:'Open waiting terminal'}).boundingBox();
+          const hit = await badge.getByRole('button',{name}).boundingBox();
+          assert.equal(await badge.getByRole('button',{name:'Open waiting terminal'}).count(), step === 'ask' ? 1 : 0, 'only a waiting terminal is the waiting count');
           await live.mouse.click(hit.x + hit.width / 2, hit.y + hit.height / 2);
           await notch.locator('#window:not([hidden]) img[srcset*="window-'+step+'"]').waitFor();
           const state = await badge.locator('body').evaluate(body => {
             const fake = body.ownerDocument.defaultView.__fake;
-            return {target:fake.shown, question:fake.records.questions[0]?.id, thought:fake.records.thoughts[0].id};
+            return {target:fake.shown, question:fake.records.questions[0], thought:fake.records.thoughts[0].id, needs:fake.records.thoughts.filter(t => t.status === 'needs_you').length};
           });
-          assert.deepEqual(state.target, {surface:'workspace', at:route+(step === 'ask' ? state.question : state.thought)});
-          assert.equal(await badge.getByRole('button',{name:'Open waiting terminal'}).innerText(), '1');
+          assert.deepEqual(state.target, {surface:'workspace', at:route+(step === 'ask' ? state.question.id : state.thought)});
+          if (step === 'ask') assert.equal(state.question.reply_via, 'terminal', 'the question is the agent\'s own prompt, answered in its terminal');
+          assert.equal(state.needs, 0, 'no task is counted as needing the person');
+          assert.equal(await badge.getByRole('button',{name}).innerText(), text);
+          if (step === 'ask') assert.equal(await badge.getByRole('button',{name}).getAttribute('title'), '1 terminal waits');
           assert.equal(await badge.locator('#sheet,[data-question],.result-pane,textarea').count(), 0);
         }
         // The story demonstrates a click. The reader's keyboard stays on the page.

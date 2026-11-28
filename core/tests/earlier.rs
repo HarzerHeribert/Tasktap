@@ -317,7 +317,6 @@ fn this_builds_page_runs_every_step_of_a_task_on_an_earlier_core() {
 
     // i. preferences only this build knows are refused as invalid.
     for patch in [
-        PrefPatch::ShowTarget(true),
         PrefPatch::AgentWeights(Vec::new()),
         PrefPatch::AgentCommands(Vec::new()),
     ] {

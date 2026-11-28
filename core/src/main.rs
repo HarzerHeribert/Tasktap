@@ -62,6 +62,8 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let result = match role {
+        #[cfg(unix)]
+        Some("terminal-owner") => return tasktap_core::terminal_owner::run(args),
         Some("serve") => serve(args),
         #[cfg(feature = "fixtures")]
         Some("fixture-terminal") => tasktap_core::fixture_terminal(args),

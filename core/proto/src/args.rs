@@ -8,8 +8,8 @@ use crate::ids::{
 };
 use crate::records::{
     Collection, Isolate, Mode, MotionAmbient, MotionPalette, MotionStyle, PrefKey, PrefValue,
-    Question, QuestionKind, QuestionSource, Response, RouteBy, Set, Shortcut, Source, Stroke,
-    TextSize, Thought, TurnResult,
+    Question, QuestionKind, QuestionSource, Response, Set, Shortcut, Source, Stroke, TextSize,
+    Thought, TurnResult,
 };
 use crate::{MAX_LINE, MAX_TEXT};
 use serde::{Deserialize, Serialize};
@@ -91,7 +91,6 @@ pub enum PutTarget {
 pub enum PrefPatch {
     Hold(u32),
     Agent(#[serde(deserialize_with = "crate::within::<MAX_LINE, _, _>")] Option<String>),
-    RouteBy(Option<RouteBy>),
     MotionStyle(MotionStyle),
     MotionPalette(MotionPalette),
     MotionHue(u16),
@@ -122,7 +121,6 @@ pub enum PrefPatch {
     ),
     SetupHidden(bool),
     UpdateChecks(bool),
-    ShowTarget(bool),
     /// Refused by the core unless each is as [`crate::records::AgentWeight`] says.
     AgentRoles(#[serde(deserialize_with = "crate::within::<MAX_LINE, _, _>")] crate::AgentRoles),
     AgentWeights(
@@ -174,7 +172,6 @@ impl From<PrefPatch> for PrefValue {
         match patch {
             PrefPatch::Hold(seconds) => PrefValue::Hold(seconds),
             PrefPatch::Agent(agent) => PrefValue::Agent(agent),
-            PrefPatch::RouteBy(by) => PrefValue::RouteBy(by),
             PrefPatch::MotionStyle(v) => PrefValue::MotionStyle(v),
             PrefPatch::MotionPalette(v) => PrefValue::MotionPalette(v),
             PrefPatch::MotionHue(v) => PrefValue::MotionHue(v),
@@ -200,7 +197,6 @@ impl From<PrefPatch> for PrefValue {
             PrefPatch::OwnAgents(v) => PrefValue::OwnAgents(v),
             PrefPatch::SetupHidden(v) => PrefValue::SetupHidden(v),
             PrefPatch::UpdateChecks(v) => PrefValue::UpdateChecks(v),
-            PrefPatch::ShowTarget(v) => PrefValue::ShowTarget(v),
             PrefPatch::AgentCommands(v) => PrefValue::AgentCommands(v),
             PrefPatch::AgentRoles(v) => PrefValue::AgentRoles(v),
             PrefPatch::AgentWeights(v) => PrefValue::AgentWeights(v),
@@ -903,8 +899,7 @@ pub struct FixtureScript {
 }
 
 /// `route.terms`: what placing by a model sends and to whom (design §8),
-/// for the person to read before they agree with the `route_by`
-/// preference.
+/// retained for readers of the earlier protocol.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct RouteTerms {

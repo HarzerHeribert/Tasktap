@@ -66,9 +66,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
         <dl class="plan-fields">
           {fields.map((field) => (
             <div key={field}>
-              <dt>{field === fields[0]
-                ? <button class="plan-line" aria-label="Result details" aria-expanded={details} onClick={()=>expand(!details)}>{labels[field]} <span aria-hidden="true">⌄</span></button>
-                : labels[field]}</dt>
+              <dt>{labels[field]}</dt>
               {field === 'turned'
                 ? result.turned.map((t, i) => (
                     <dd key={i}>
@@ -118,7 +116,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
             : 'The build differs from its agreed picture.'}
         </p>
       )}
-      {!fields.length && <button class="btn" aria-expanded={details} onClick={()=>expand(!details)}>Result details</button>}
+      <button class="btn" aria-expanded={details} onClick={()=>expand(!details)}>Result</button>
       {details && !result.agreed && thought?.workdir && <button class="btn" onClick={()=>open({kind:'review',thought:run.thought})}>Review changes</button>}
       {state?.step === 'said' && <Failed>{state.why}</Failed>}
       {confirm ? (

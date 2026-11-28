@@ -12,7 +12,8 @@ const screens = ['board', 'list', 'part', 'vision', 'build', 'challenge', 'look'
 const root = path.resolve(__dirname, '..');
 const before = process.argv.includes('--before');
 const work = path.join(root, 'output/rebuild/look-project-work');
-const dir = before ? path.join(work, 'before') : path.join(root, 'output/rebuild/states');
+const sizes = process.argv.includes('--text-extremes') ? ['small','large'] : ['default','small','large'];
+const dir = process.env.PROJECT_PICTURES || (before ? path.join(work, 'before') : path.join(root, 'output/rebuild/states'));
 // The workspace applies the saved preference on every redraw, including resize.
 // Set it through the fixture core and check the computed scale at capture time.
 async function chooseText(page, size) {
@@ -32,12 +33,12 @@ async function run(engine, url) {
     try {
       for (let i = 0; i < screens.length; i += 2) {
         const results = await Promise.allSettled(screens.slice(i, i + 2).map(async screen => {
-          const complete = ['default','small','large'].every(size => [1280,720,360].every(width =>
+          const complete = sizes.every(size => [1280,720,360].every(width =>
             fs.existsSync(path.join(dir,screen,'review',engine.name()+'-'+size,state+'-'+width+'.jpg'))));
           if (process.argv.includes('--missing') && complete) return;
           const page = await visit(browser, url, screen, state);
           try {
-            for (const size of ['default', 'small', 'large']) {
+            for (const size of sizes) {
               await chooseText(page,size);
               for (const width of [1280, 720, 360]) {
                 await page.setViewportSize({width, height:760});

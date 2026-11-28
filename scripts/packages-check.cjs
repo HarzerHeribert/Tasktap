@@ -65,7 +65,7 @@ async function main() {
       } else {
         const report = detail.getByRole('region', { name: 'Package result' });
         if (format === 'none') {
-          await report.getByRole('button',{name:'Result details'}).click();
+          await report.getByRole('button',{name:'Result',exact:true}).click();
           assert.equal(await report.locator('.package-picture').count(),0);
           await report.getByRole('button',{name:'Review changes'}).click();
           await page.locator('.review').waitFor();
@@ -95,7 +95,7 @@ async function main() {
         const [text, image] = await Promise.all([report.locator('dl').boundingBox(), visual.boundingBox()]);
         assert.ok(image.x >= text.x + text.width - 1, `The agreed picture is beside the result: ${JSON.stringify({text,image})}`);
         await shot('package-result-' + format);
-        await report.getByRole('button',{name:'Result details'}).press('Enter');
+        await report.getByRole('button',{name:'Result',exact:true}).press('Enter');
         await report.getByRole('button', { name: 'Open', exact: true }).click();
         await page.waitForFunction(path => window.__fake.opened.some(o => o.target === path && o.reveal), thought.workdir.path);
         await report.getByRole('button', { name: 'Discard', exact: true }).click();

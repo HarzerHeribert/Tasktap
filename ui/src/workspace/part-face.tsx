@@ -4,8 +4,6 @@ import { drawingInstructions } from './drawing-request.ts';
 import { openPad } from './model.ts';
 import { FacePicture } from './picture.tsx';
 import { scratchPicture } from './picture-data.ts';
-import { readRegistry } from './registry-data.ts';
-import { ownedBy } from './registry.tsx';
 
 export const parentOf = (e: PlanElement) => 'part' in e.body ? e.body.part : 'at' in e.body ? e.body.at : null;
 export function onPart(e: PlanElement, part: string, items: PlanPage['items']) {
@@ -43,16 +41,10 @@ export function facesFor(part: PlanElement, page: PlanPage, all = false) {
   return all ? [...cover,...gallery.values()] : cover;
 }
 export async function askForDrawing(part: PlanElement, page: PlanPage) {
-  const registry = await readRegistry(page.project_id, () => true);
-  const content = page.items.map(i => i.element).filter(e => onPart(e, part.key, page.items) &&
-    ['step','state','decision'].includes(e.body.kind));
   const brief = [
     'Draw ' + part.name,
-    'Draw the part ' + part.key + ' from its plan and registered code. Choose the kind that best explains it.',
-    part.name + ' — ' + part.text,
-    ...content.map(e => e.body.kind + ': ' + e.name + ' — ' + e.text),
-    'Inspect these registered pieces in the project before drawing: ' +
-      JSON.stringify(ownedBy(registry ?? [], page, part.key).map(r => r.code)),
+    'Read the part, steps, states, decisions and pinned drawings with tasktap project read --at ' + part.key + '.',
+    'If .tasktap/project/code.json exists, read the bindings for this part and inspect their source files. Choose the drawing kind that best explains the part.',
     drawingInstructions(part.key, {kind:'Misread', x:50, y:50, question:'Does this relationship match the part?', answers:[]}),
   ].join('\n');
   openPad(page.project_id, {...cap, face: {part: part.key, brief}});

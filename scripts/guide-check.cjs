@@ -29,7 +29,8 @@ test('the first-run directions use the actual project and role keys', () => {
 test('package directions distinguish a ready package from an ordinary task', () => {
   assert.match(section('first-package'), /Git repository with (?:at least )?one commit/i);
   assert.match(section('workspace'), /Fresh-eyes check.{1,120}(?:enabled|on)/i);
-  assert.match(section('workspace'), /Result details/);
+  assert.match(section('workspace'), /Press Result on the package/);
+  assert.match(section('first-package'), /Press Build on the package or in the Build table/);
   assert.match(section('results'), /A copy when busy/);
 });
 

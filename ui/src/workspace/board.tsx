@@ -60,13 +60,12 @@ type Props = {
   openPart: (key: string) => void;
   addPart: (then?: PlanTool) => void;
   usePlanTool: (tool: PlanTool, part: string | null) => void;
-  onSaved: (key:string, rev:number) => void;
   actions: (e: PlanElement) => ComponentChildren;
   details?: () => void;
   status: (key: string) => string | undefined;
   children?: ComponentChildren;
 };
-export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onSaved, actions, details, status, children }: Props) {
+export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, actions, details, status, children }: Props) {
   const project = page.project_id,
     reader = planFor(project);
   const { port, plane, camera, draw, local, world, fit, resized, stopFollowing } = useBoardView(project);
@@ -770,7 +769,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
                     )}
                     <div class="board-copy">{e.body.kind !== 'purpose' && reader.changing.has(i.key) && <Arrived key={reader.changing.get(i.key)?.revision} arrival={reader.changing.get(i.key)} />}
                       {e.body.kind === 'purpose' ? (
-                        <VisionLines page={page} onSaved={onSaved} card interactive={chosen && tool === 'select'}/>
+                        <VisionLines page={page} card interactive={chosen && tool === 'select'}/>
                       ) : (
                         <>
                           <strong>{e.name}</strong>

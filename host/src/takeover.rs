@@ -51,7 +51,8 @@ fn old_folder(data: &Path) -> Option<(PathBuf, bool)> {
         None if data.file_name().is_none_or(|name| name != "Tasktap") => return None,
         None => (data.with_file_name(OLD), false),
     };
-    (old.is_dir() && data.symlink_metadata().is_err()).then_some((old, check))
+    let pending = crate::move_gate::journal(data).is_ok_and(|j| j.is_file());
+    (pending || old.is_dir() && data.symlink_metadata().is_err()).then_some((old, check))
 }
 
 /// Takes over Tasktap Next's folder if there is one to take over. Called before anything is made in `data`.
@@ -89,8 +90,29 @@ pub fn before_start(data: &Path, core: &Path) -> Outcome {
             "Tasktap Next's sessions are still running",
             "Running sessions in Tasktap Next are keeping the old data folder open. End the sessions in Tasktap Next, quit Tasktap Next and reopen Tasktap.",
         )),
+        _ if finished_elsewhere(&old, data) => Outcome::Nothing,
         _ => Outcome::Stopped(failure(&old, data, said)),
     }
+}
+
+/// Two hosts can both notice the old folder before either starts move-data.
+fn finished_elsewhere(old: &Path, data: &Path) -> bool {
+    let Ok(_held) = crate::move_gate::enter(data) else { return false };
+    matches!(old.try_exists(), Ok(false)) && data.is_dir()
+}
+
+#[test]
+fn two_hosts_can_finish_the_same_takeover_without_a_spurious_failure() {
+    let root = std::env::temp_dir().join(format!("tt-takeover-{}", std::process::id()));
+    let old = root.join("old");
+    let new = root.join("new");
+    std::fs::create_dir_all(&old).unwrap();
+    assert!(!finished_elsewhere(&old, &new));
+    std::fs::rename(&old, &new).unwrap();
+    assert!(finished_elsewhere(&old, &new));
+    std::fs::write(crate::move_gate::journal(&new).unwrap(), b"[]").unwrap();
+    assert!(!finished_elsewhere(&old, &new));
+    std::fs::remove_dir_all(&root).unwrap();
 }
 
 const FAILED: &str = "Tasktap could not take over from Tasktap Next";

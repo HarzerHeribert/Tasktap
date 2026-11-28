@@ -1,7 +1,8 @@
 // “Vision and Build”. The card, stage and first draft read the same four plan
 // entries. A proposed line stays a proposal when the person rewords it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { PlanElement, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
+import type { PlanElement, PlanItem, PlanPage, PlanProposal } from '../../../core/proto/protocol.ts';
+import { serves } from '../page.ts';
 import { Drawing } from '../drawings/index.tsx';
 import { Arrived, Refused } from '../signs/index.tsx';
 import { changePlan, planFor, write } from './plan-reader.ts';
@@ -15,8 +16,23 @@ const fields = [
 
 type LineEdit = { compared?: boolean; element: PlanElement; proposal?: string; text: string; rev: number };
 
-export function VisionLines({page, proposals = [], interactive = true, card = false, onEditing, onSaved}: {
-  page: PlanPage; proposals?: PlanProposal[]; interactive?: boolean; card?: boolean; onEditing?: (active:boolean) => void; onSaved?: (key:string,rev:number) => void;
+// “Powers over the plan”. Remember one edit per line across board and Vision
+// tabs. Only the element that was saved can invalidate its own undo.
+type SavedLine = { before?:PlanItem; after?:PlanElement; rev:number };
+const undoLines = new Map<string,SavedLine>();
+export function rememberVisionLine(page:PlanPage, key:string, after:PlanElement|undefined, rev:number) {
+  if (!fields.some(([at]) => at === key)) return false;
+  undoLines.set(page.project_id+'/'+key,{before:page.items.find(i=>i.element.key===key),after,rev});
+  return true;
+}
+function matchesLine(item: PlanItem | undefined, saved: SavedLine) {
+  if (!saved.after) return !item;
+  return item?.agreement === 'agreed' && item.element.text === saved.after.text &&
+    item.element.name === saved.after.name && JSON.stringify(item.element.pictures) === JSON.stringify(saved.after.pictures);
+}
+
+export function VisionLines({page, proposals = [], interactive = true, card = false, onEditing}: {
+  page: PlanPage; proposals?: PlanProposal[]; interactive?: boolean; card?: boolean; onEditing?: (active:boolean) => void;
 }) {
   const [edit, setEdit] = useState<LineEdit>();
   const [busy, setBusy] = useState(false);
@@ -43,13 +59,21 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
       else if (proposal) await changePlan('plan.amend', {...args, proposal, name:element.name, text});
       else {
         const result = await changePlan('plan.change', {...args, edit:write({...element,text})});
-        onSaved?.(element.key, result.rev);
+        rememberVisionLine(page,element.key,{...element,text},result.rev);
       }
       close();
     } catch (e) {
       say(e instanceof Error ? e.message : String(e));
     } finally { setBusy(false); }
   };
+  useEffect(() => {
+    for (const [key] of fields) {
+      const id = page.project_id + '/' + key, undo = undoLines.get(id);
+      if (!undo || page.rev === undo.rev) continue;
+      const current = page.items.find(i=>i.element.key===key);
+      if (!matchesLine(current,undo)) undoLines.delete(id);
+    }
+  }, [page]);
   const reader = planFor(page.project_id);
   // “Signs”. A group of lines arriving together shares one flash. Each
   // changed line keeps its own mark when the person comes back to the card.
@@ -61,7 +85,24 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
   return <div ref={lines} class={'vision-lines' + (card ? ' card-lines' : '')} aria-label="Vision lines">
     {fields.map(([key, label]) => {
       const proposed = proposals.find(p => p.edit.kind === 'write' && p.edit.element.key === key);
-      const saved = page.items.find(i => i.element.key === key)?.element;
+      const item = page.items.find(i => i.element.key === key);
+      const saved = item?.element;
+      const historyKey = page.project_id + '/' + key;
+      const undo = undoLines.get(historyKey);
+      const matches = undo && matchesLine(item,undo);
+      const restore = async () => {
+        if (!undo || busy || !matches) return;
+        setBusy(true); say('');
+        try {
+          const args = {project_id:page.project_id, if_rev:page.rev};
+          if (serves('plan.restore')) await changePlan('plan.restore',{...args,at:key,change_rev:undo.rev});
+          else if (!undo.before || undo.before.agreement === 'agreed')
+            await changePlan('plan.change',{...args,edit:undo.before ? write(undo.before.element) : {kind:'remove',at:key}});
+          else throw Error('This core cannot restore the earlier agreement for '+label+'.');
+          undoLines.delete(historyKey);
+        } catch (e) { say(e instanceof Error ? e.message : String(e)); }
+        finally { setBusy(false); }
+      };
       const element = proposed?.edit.kind === 'write' ? proposed.edit.element : saved;
       const text = element?.text ?? '';
       const editing = edit?.element.key === key;
@@ -98,7 +139,9 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
             proposal:proposed?.id, text, rev:page.rev,
           }); }}>{text || '—'}</button>
           : <span class="vision-value" title={text || label}>{text || '—'}</span>}
+        {interactive && !editing && !proposed && matches && <button class="btn" disabled={busy} title={'Restore '+label} onClick={e=>{e.stopPropagation();void restore();}}>Go back</button>}
       </div>;
     })}
+    {!edit && error && <Refused>{error}</Refused>}
   </div>;
 }

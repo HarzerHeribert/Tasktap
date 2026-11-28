@@ -1616,6 +1616,13 @@ until_has workspace "eval [...document.querySelectorAll('.tab .lbl')].map(s=>s.t
   && pass "the run's tab is back with its name" || fail "the run's tab"
 shot relaunched workspace
 until_has workspace "eval document.querySelector('.srow[data-id=\"$loose\"]')?.closest('.ws')?.querySelector('.name .lbl')?.textContent" 5 "Scratch" && pass "a sign-in terminal still running is listed again" || fail "the sign-in terminal is listed again"
+# The default choice counts down. Exercise the confirmation choice here
+# with a known foreground job, even if every other shell is idle.
+send 'call put {"c":"prefs","id":"before_ending","patch":"ask"}'
+until_has workspace "eval __ws.records.prefs.get('before_ending')?.value" 5 "ask" || fail "selecting confirmation before closing"
+js workspace "__ws.focusSession('$pshell')" >/dev/null
+term_line "sleep 600"
+until_has workspace "eval __ws.call('terminal.runs', {id:'$pshell'}).then(r => r.what.join(' '))" 5 "sleep 600" || fail "the job in the project to close"
 # The workspace's own menu is the system's; the check runs its item as choosing it would.
 js workspace "(document.querySelector('[data-workspace=\"$project\"] .row.w').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true})), 1)" >/dev/null
 js workspace "__ws.choose('Close Project…')" >/dev/null

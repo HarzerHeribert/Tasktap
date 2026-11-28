@@ -451,6 +451,10 @@ async function main() {
     await until('document.querySelector("[data-edge]").textContent==="fetches"');
     await press('Meta+z');
     await until('document.querySelector("[data-edge]").textContent==="reads"');
+    await press('Meta+Shift+z');
+    await until('document.querySelector("[data-edge]").textContent==="fetches"');
+    await press('Meta+z');
+    await until('document.querySelector("[data-edge]").textContent==="reads"');
     for (const [end, k] of [
       ['start', base[2]],
       ['end', note],
@@ -543,6 +547,11 @@ async function main() {
     await page.locator('.board-thing.drawing').waitFor();
     const ink = (await read()).board.find((i) => i.pin?.body.kind === 'drawing');
     assert.ok(ink.pin.body.pad.strokes[0].points.length >= 15);
+    await press('Meta+Shift+z');
+    await page.locator('.board-thing.drawing').waitFor({state:'detached'});
+    await page.locator('[data-kind="leads-to"]').first().waitFor();
+    await press('Meta+z');
+    await page.locator('.board-thing.drawing').waitFor();
     await press('Delete');
     await page.locator('.board-thing.drawing').waitFor({ state: 'detached' });
     await press('Escape');

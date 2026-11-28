@@ -190,8 +190,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       return reply(id, { ...terms.route, tools: records.tools || [...terms.route.tools, ...(mine ? [{ agent: 'own', model: mine.model, pays: 'plan', ms: null }] : [])] });
     }
     // The sign-in with ChatGPT (core chatgpt.rs): the address of OpenAI's page, and the wait for the browser, one at a
-    // time; the check pushes how it ends. Signing out takes the record and ChatGPT's row of the agreement away, and an
-    // agreement left with no row goes with it.
+    // time; the check pushes how it ends. Signing out clears the sign-in.
     if (name === 'chatgpt.sign_in' || name === 'chatgpt.sign_out') {
       const set = (key, value) => {
         rev++;
@@ -200,8 +199,6 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       };
       const now = (key) => (records.prefs || []).find((p) => p.id === key)?.value;
       if (name === 'chatgpt.sign_out') {
-        const by = now('route_by'), left = by?.agents.filter((a) => a.agent !== 'chatgpt');
-        if (by) set('route_by', left.length ? { ...by, agents: left } : undefined);
         set('chatgpt', null);
         return reply(id, null);
       }
@@ -228,14 +225,8 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       return models ? reply(id, { models }) : refuse('failed', 'the server could not be reached');
     }
     if (name === 'own_model.set' || name === 'own_model.remove') {
-      const by = (records.prefs || []).find((p) => p.id === 'route_by')?.value, others = (by?.agents || []).filter((a) => a.agent !== 'own');
-      const row = name === 'own_model.set' ? [{ agent: 'own', model: args.model, on: true }] : [];
       pref('own_model', name === 'own_model.set' ? { address: args.address, model: args.model } : null);
       if (args.key) pref('keys', [...keys().filter((s) => s !== args.address), args.address]);
-      if (name === 'own_model.remove' || (by && by.terms === terms.route.terms)) {
-        const agents = [...row, ...others];
-        if (agents.length) pref('route_by', { agents, terms: terms.route.terms }); else if (by) pref('route_by');
-      } else if (row.length) pref('route_by', { agents: row, terms: terms.route.terms });
       return reply(id, null);
     }
     if (name === 'delete' && args.c === 'prefs') return pref(args.id), reply(id, null);
@@ -671,7 +662,7 @@ const CALLS = ['challenge.read','challenge.act','package.activity', 'package.bui
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {
   calls: ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.stages','plan.record','plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
-  prefs: ['show_target', 'agent_weights', 'agent_commands', 'chatgpt', 'own_model'],
+  prefs: ['agent_weights', 'agent_commands', 'chatgpt', 'own_model'],
 };
 /** Records as a core of 2.0.0 sends them: an agent names no program, no ladder and no failing command. */
 const asEarlier = (records) => ({ ...records, agents: (records.agents || []).map(({ program, passes, command_fails, ...a }) => a) });
@@ -727,7 +718,7 @@ const scaled = (px) => Math.round(px * SCALE);
 // caller names no size. `system: 'windows'`: the page is told it runs on Windows (ui/src/system.ts reads the browser's
 // own account of itself), so its keys and paths are Windows'.
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0';
-async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, projectFixture, query = '', earlier = false, inContext }) {
+async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, projectFixture, query = '', earlier = false, inContext, extraCalls = [] }) {
   if (earlier) records = asEarlier(records);
   const size = viewport || (label === 'notch' ? { width: 560, height: 520 } : { width: Number(process.env.WIDTH) || 1180, height: 760 });
   if (TEXT !== 'default' && !(records.prefs || []).some((p) => p.id === 'text_size')) records = { ...records, prefs: [...(records.prefs || []), { id: 'text_size', value: TEXT, rev: 1 }] };
@@ -748,7 +739,7 @@ async function open(browser, { label, records = {}, viewport, dpr = 2, url, vide
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') page.errors.push(m.text()); });
-  const welcome = earlier ? { v: VERSION, calls: CALLS.filter((c) => !EARLIER.calls.includes(c)), earlier: EARLIER } : { v: VERSION, calls: CALLS };
+  const welcome = earlier ? { v: VERSION, calls: CALLS.filter((c) => !EARLIER.calls.includes(c)), earlier: EARLIER } : { v: VERSION, calls: [...CALLS,...extraCalls] };
   // 2.0.0's terms say nothing of what is cut, and list no ChatGPT.
   const terms = earlier ? { ...TERMS, route: (({ cuts, ...route }) => ({ ...route, tools: route.tools.filter((t) => t.agent !== 'chatgpt') }))(TERMS.route) } : TERMS;
   await page.addInitScript(fakeRuntime, { label, records, welcome, terms, keys: OWN_KEYS });

@@ -220,7 +220,7 @@ fn a_person_who_updates_from_2_0_0_keeps_every_record_and_what_they_chose() {
         data.0.join("host.json"),
     )
     .unwrap();
-    let before = rows(&db);
+    let mut before = rows(&db);
     assert_eq!(user_version(&db), V2);
     let count = |table: &str| before[table].len();
     assert_eq!(
@@ -245,6 +245,12 @@ fn a_person_who_updates_from_2_0_0_keeps_every_record_and_what_they_chose() {
 
     // Every row is there as it was, but for what any start after a crash
     // changes; no table went, and the one new table is empty.
+    // Routing in rebuild plan 2 retired two writable preferences. The
+    // migration backup above still contains every original 2.0.0 record.
+    before
+        .get_mut("prefs")
+        .unwrap()
+        .retain(|_, row| !matches!(row["id"].as_str(), Some("route_by" | "show_target")));
     let first = rows(&db);
     for (table, was) in &before {
         let now = &first[table];

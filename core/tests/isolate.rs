@@ -679,6 +679,53 @@ fn keep_into_a_branch_checked_out_nowhere_moves_only_the_branch() {
 }
 
 #[test]
+fn a_stopped_terminal_releases_its_worktree_for_discard() {
+    if !have_git() {
+        return;
+    }
+    let work = Work::new("isx");
+    let repo = work.repo("app");
+    let mut s = scene("isx", &work, &repo, TALKS);
+    isolate(&mut s, Isolate::Always);
+    let t = capture(&mut s, "start");
+    s.w.until("its terminal is open", |m| {
+        m.thoughts[&t]
+            .session_id
+            .and_then(|id| m.sessions[&id].terminal_id)
+            .is_some()
+    });
+    let terminal =
+        s.w.model
+            .session(s.w.model.thought(t).session_id.unwrap())
+            .terminal_id
+            .unwrap();
+    let mut agent = Screen::open(&s.core, terminal);
+    agent.until("fixture-agent");
+    for step in [
+        "event:ready",
+        "event:turn_started:go",
+        "write:new.txt:edit",
+        "event:turn_finished:done",
+    ] {
+        agent.line(step);
+    }
+    s.w.until("the edit can be discarded", |m| {
+        m.thoughts[&t]
+            .workdir
+            .as_ref()
+            .is_some_and(|w| w.changes == Changes::Pending)
+    });
+    let copy = workdir(&s, t);
+    s.w.ok::<call::TerminalStop>(&Ref { id: terminal });
+    s.w.until("the terminal stopped", |m| {
+        m.terminals[&terminal].state == tasktap_proto::TerminalState::Exited
+    });
+    settle(&mut s, t, false).unwrap();
+    assert!(!Path::new(&copy.path).exists());
+    assert!(!repo.join("new.txt").exists());
+}
+
+#[test]
 fn keep_and_discard_wait_until_nothing_runs_in_the_worktree() {
     if !have_git() {
         return;

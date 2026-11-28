@@ -36,7 +36,7 @@ async function check(browser, url, record) {
     const pos = await sheet.boundingBox();
     const size = await page.evaluate(()=>({w:innerWidth,h:innerHeight}));
     assert(Math.abs(pos.x+pos.width/2-size.w/2)<1);
-    assert(Math.abs(pos.y-(size.h-pos.height)/3)<8);
+    assert(Math.abs(pos.y-(size.h-pos.height)/2)<1);
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.sheet[role=dialog]').count(),0, 'A dismissed popup immediately releases dialog focus.');
     assert((await sample()).some(a=>a.time===140 && a.frames[1].includes('.96')), 'popup shrinks back');
@@ -57,7 +57,7 @@ async function check(browser, url, record) {
     await page.evaluate(id=>__ws.focusSession(id),ids.id);
     await page.waitForFunction(id=>__ws.text(id)?.includes('cue three'),ids.id);
     await page.evaluate(()=>__ws.command('find'));
-    const field = page.getByRole('textbox',{name:'Find',exact:true});
+    const field = page.getByRole('textbox',{name:'Find in terminal',exact:true});
     await field.fill('cue');
     await page.locator('.terminal-find [role=status]').getByText('1 of 3').waitFor();
     await field.press('Enter');
@@ -146,7 +146,7 @@ async function check(browser, url, record) {
       const next = await open(browser,{label:'notch',records:pending,url,dpr:1});
       try {
         const waiting = planItem ? 2 : 1;
-        await next.getByRole('button',{name:'Open next item, '+waiting+' waiting'}).click();
+        await next.getByRole('button',{name:'Open next item. '+waiting+(waiting === 1 ? ' item needs attention' : ' items need attention')}).click();
         assert.equal(await next.evaluate(() => __fake.shown.at), planItem ? 'review:'+id+'/picture/timer' : 'report:'+result.id);
       } finally {await next.context().close();}
     }

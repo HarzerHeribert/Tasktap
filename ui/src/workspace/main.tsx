@@ -15,7 +15,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useHomeData } from '../home-data.ts';
 import { render } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
-import { cap, followSpeech, invite, takeDrawing } from '../capture.tsx';
+import { cap, followSpeech, takeDrawing } from '../capture.tsx';
 import { AGENT_KEY, open as openAgents } from '../rings.tsx';
 import { WEIGHT_KEY, open as openWeights } from '../weights.tsx';
 import { type HostUpdate, uuid7 } from '../client.ts';
@@ -33,7 +33,7 @@ import { ProjectPage } from './project.tsx';
 import { EndingRows, endingAt } from './countdown.tsx';
 import { Deck, startAgent } from './deck.tsx';
 import { follow, refresh, reload, stop, swap } from './preview.tsx';
-import { Earlier, Home, homeCounts, homeKeys } from './home.tsx';
+import { Earlier, Home, emptyHome, homeCounts, homeKeys } from './home.tsx';
 import { Welcome, firstStart, welcome } from './welcome.tsx';
 import { effects, power } from './light.tsx';
 import { setVoice, stats } from '../motion/engine.ts';
@@ -104,7 +104,7 @@ export function command(id: string) {
     case 'preview':
       return swap();
     case 'find':
-      if (ui.view === 'earlier' || ui.view === 'home') return show('earlier');
+      if (ui.view === 'earlier' || ui.view === 'home') { show('earlier'); focus('#find-thought'); return; }
       return c?.id && open({ kind: 'find', id: c.id });
     case 'copy':
       return c?.id && void copy(c.id);
@@ -223,7 +223,7 @@ document.addEventListener('keydown', (e) => {
   const name = Object.keys(KEYS).find((n) => hit(KEYS[n]!, e)) ?? (commands(e) && e.key === '+' ? 'bigger' : undefined);
   if (!name) return;
   // In a text field, only the commands that are not editing keys.
-  if ((e.target as HTMLElement).closest?.('input, textarea:not(.xterm-helper-textarea)') && ['bigger', 'smaller', 'reset', 'back'].includes(name)) return;
+  if ((e.target as HTMLElement).closest?.('input, textarea:not(.xterm-helper-textarea)') && ['bigger', 'smaller', 'reset'].includes(name)) return;
   e.preventDefault();
   e.stopPropagation();
   if (name === 'close-tab' && e.repeat) return;
@@ -262,24 +262,25 @@ function Bar({ project }: { project: string | null }) {
   const p = project ? records.projects.get(project) : undefined;
   const side = ui.sidebar && !ui.narrow && !ui.slide;
   const overview = ui.view === 'home' && !welcome.on;
-  const newTask = <button type="button" class="newt" onKeyDown={overview ? homeKeys : undefined} title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><I n="plus" />New task</span><Key k="⌘N" /></button>;
+  const newTask = <button type="button" class="newt" aria-label="New task" onKeyDown={overview ? homeKeys : undefined} title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><I n="plus" /><span class="new-task-label">New task</span></span><Key k="⌘N" /></button>;
   return (
     <header class={`bar${project || overview || ui.view === 'earlier' ? '' : ' bare'}`} data-tauri-drag-region>
       {/* Room for the window's buttons, and the way back to the sidebar: there while it is away, and on its way. */}
-      {!side && <span class="lead">{!mac && <MenuButton run={command} />}{!ui.only && <button type="button" class="ib" title={tip('Show sidebar', '⌃⌘S')} aria-label="Show sidebar" onClick={() => command('sidebar')}><I n="sidebar" /></button>}</span>}
+      {!side && <span class="lead">{!mac && <MenuButton run={command} />}{!ui.only && <button type="button" class="ib" title={tip(ui.peek ? 'Hide sidebar' : 'Show sidebar', '⌃⌘S')} aria-label={ui.peek ? 'Hide sidebar' : 'Show sidebar'} onClick={() => command('sidebar')}><I n="sidebar" /></button>}</span>}
       {project ? (
-        <span class="crumb" data-tauri-drag-region>
-          {!(p?.folder && current()?.projectTab) && <b title={p?.name}>{p?.kind === 'folder' ? p.name : 'Scratch'}</b>}{p && <span class="path">{shownPath(p.folder)}</span>}
+        <span class="crumb project-label" tabIndex={0} aria-label={p?.folder ? `${p.name}, ${p.folder}` : 'Scratch'}>
+          <b>{p?.kind === 'folder' ? p.name : 'Scratch'}</b>
+          {p?.folder && <><span class="path">{shownPath(p.folder)}</span><span class="full-path" aria-hidden="true">{p.folder}</span></>}
         </span>
       ) : ui.view === 'earlier' ? (
         <span class="crumb">
-          <button type="button" class="back" title={tip('Back to Home', '⌘[')} onClick={() => show('home')}><kbd>esc</kbd><span>Home</span></button>
+          <button type="button" class="back" title={tip('Back to Home', '⌘[')} onClick={() => show('home')}><span>Back to Home</span><Key k={COMMANDS.back!} /></button>
           <b class="sub">Earlier</b>
         </span>
       ) : <span class="crumb" data-tauri-drag-region>{!side && <b>Home</b>}</span>}
       {where.place === 'line' && ui.active && <AsksLine />}
 
-      {(overview || project) && (
+      {((overview && (!core.in || !emptyHome())) || project) && (
         <span class="bar-r">
           {serves('picture.pad') && !drawWindow && <button type="button" class="ib" title="Draw" aria-label="Draw" onClick={() => openPad(project ?? undefined)}><I n="pad" /></button>}
           {project && !planWindow && !drawWindow && <><button type="button" class="ib" title={tip('Split right', '⌘D')} aria-label="Split right" onClick={() => command('split-right')}><I n="splitr" /></button>
@@ -312,7 +313,7 @@ function AsksLine() {
       <Mark s="asks" label="" />
       <b>{who}</b>
       <span class="what">{router ? title(t) : q.prompt}</span>
-      {more > 0 && <span class="more">{plural(more, 'more waits', 'more wait')}</span>}
+      {more > 0 && <span class="more">{plural(more, 'more question', 'more questions')}</span>}
       {key && <span data-keys="window"><Key k={key} cap /></span>}
     </button>
   );
@@ -586,7 +587,5 @@ Object.assign(window, {
   __ws: { uuid7, ui, records, layout, command, greet, slide, engines, focusSession, show, newTerminal, startAgent, call, echo, burst, text, type, current, dismiss, open, menu, choose, LOOSE, L, follow, refresh },
   __motion: { debug, stats, redraw },
   __speech: { talk, live, cap, audio },
-  // The Composer's line and its one timer (lines.ts).
-  __lines: invite,
   __where: where,
 });

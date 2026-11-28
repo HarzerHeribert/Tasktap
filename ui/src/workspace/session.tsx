@@ -47,14 +47,14 @@ function Turn({ t, s, questions, results }: { t: Thought; s: Session; questions:
       {brief && <p class="way-b"><span>Brief{t.route?.title && <b>{t.route.title}</b>}</span>{brief}</p>}
       {events.map((e) => 'q' in e ? (
         <>
-          <time>{clock(e.at)}</time><Mark s="asks" label="" />
+          <time>{clock(e.at)}</time><Mark s={e.q.state === 'open' ? 'asks' : 'ended'} label="" />
           <p class="tn-q">{e.q.prompt}</p>
           <p class="way-w">{e.q.answer && <span>Answered {clock(e.q.answer.created)}</span>}{answered(e.q)}</p>
         </>
       ) : (
         <>
           <time>{clock(e.at)}</time><Mark s={e.r.kind === 'failure' ? 'failed' : 'ready'} label="" />
-          {e.r.kind === 'failure' ? <Failed class="tn-r" hasMark>{why(t)}{e.r.summary && `: ${unmarked(e.r.summary)}`}</Failed> : <p class="tn-r" draggable onDragStart={event => dragWords(event, e.r.summary, s.agent)}>{unmarked(e.r.summary)}</p>}
+          {e.r.kind === 'failure' ? <Failed class="tn-r" hasMark>{why(t)}{e.r.summary && `. ${unmarked(e.r.summary)}`}</Failed> : <p class="tn-r" draggable onDragStart={event => dragWords(event, e.r.summary, s.agent)}>{unmarked(e.r.summary)}</p>}
         </>
       ))}
       {runs && <><time /><Mark s="working" label="" /><p class="tn-r">{s.activity.at(-1) ?? 'Working'}</p></>}
@@ -72,7 +72,7 @@ export function SessionSheet({ id }: { id: string }) {
   const pages = useRef(0);
   const missing = !!s && turns.length < s.turn && past.more;
   useEffect(() => {
-    if (missing && !past.loading && pages.current < 12) (pages.current++, void older());
+    if (missing && !past.loading && !past.error && pages.current < 12) (pages.current++, void older());
   });
   if (!s) return <Frame title="This session is gone" acts={[{ k: 'esc', label: 'Close', do: dismiss }]} />;
   const term = s.terminal_id ?? '', c = cue(term), project = records.projects.get(s.project_id);
@@ -83,16 +83,16 @@ export function SessionSheet({ id }: { id: string }) {
   const live = records.terminals.get(term)?.state === 'running';
   const all = (t: Thought) => [...records.questions.values(), ...past.questions.values()].filter((q, i, a) => q.thought_id === t.id && a.findIndex((x) => x.id === q.id) === i);
   const acts: Act[] = [
-    ...(term ? [{ k: '↩', label: 'Open its terminal', kind: 'primary' as const, do: () => (dismiss(), void focusSession(id)) }] : []),
+    ...(term ? [{ k: '↩', label: 'Open terminal', kind: 'primary' as const, do: () => (dismiss(), void focusSession(id)) }] : []),
     { k: 'F', label: 'Follow up', do: () => {
       dismiss();
       // A thought begun here is this session's follow-up unless its words say otherwise.
       Object.assign(cap, { usual: s.project_id, current: id });
       page.focus = '#capture-input';
-      open({ kind: 'capture' });
+      open({ kind: 'capture', session: id });
     } },
     ...(changes ? [{ k: 'R', label: 'Review changes', do: () => open({ kind: 'review', thought: changes.id }) }] : []),
-    ...(live ? [{ k: '⌘⌫', label: 'Stop…', kind: 'danger' as const, do: () => (dismiss(), closeTerminal(projectOf(term), term, 'stop')) }] : []),
+    ...(live ? [{ k: '⌘⌫', label: 'Stop session', kind: 'danger' as const, do: () => (dismiss(), closeTerminal(projectOf(term), term, 'stop')) }] : []),
   ];
   return (
     <Frame size="md" title={term ? label(term) : s.name || agentName(s.agent)} acts={acts}>
@@ -120,8 +120,8 @@ export function SessionSheet({ id }: { id: string }) {
         </div>
         {changes && <Told t={changes} />}
         {turns.map((t) => <Turn key={t.id} t={t} s={s} questions={all(t)} results={[...records.results.values()].filter((r) => r.thought_id === t.id)} />)}
-        {!turns.length && !missing && <p class="sx-n">Nothing was asked of it through Tasktap yet.</p>}
-        {missing && (past.loading || pages.current < 12 ? <p class="sx-n" role="status">Reading its earlier turns…</p>
+        {missing && past.error && <Failed>{past.error} <button class="btn" onClick={() => void older()}>Read earlier turns again</button></Failed>}
+        {missing && !past.error && (past.loading || pages.current < 12 ? <p class="sx-n" role="status">Reading its earlier turns…</p>
           : <button type="button" class="more" onClick={() => ((pages.current = 0), void older())}>Read further back<I n="chev" /></button>)}
       </div>
     </Frame>

@@ -115,7 +115,7 @@ export class CallError extends Error {
 
 /** Every collection a page can hold, each row by its id; `glance` is one row. */
 /** The built-in project (kind `scratch`) as a person reads it everywhere, whatever name is stored. */
-export const SCRATCHPAD = 'Scratchpad';
+export const SCRATCHPAD = 'Scratch';
 
 export class Records {
   thoughts = new Map<string, Thought>();

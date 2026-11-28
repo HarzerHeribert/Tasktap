@@ -8,7 +8,7 @@ import { usePackageReturn } from './package-activity.ts';
 import { planFor } from './plan-reader.ts';
 import { openPad, reportViews } from './model.ts';
 import type { ComponentChildren } from 'preact';
-import type { Runs, Thought } from '../../../core/proto/protocol.ts';
+import type { Thought } from '../../../core/proto/protocol.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Capture, cap } from '../capture.tsx';
 import { uuid7 } from '../client.ts';
@@ -19,7 +19,7 @@ import { hit, spell } from '../keys.ts';
 import { mac, plain } from '../system.ts';
 import * as L from './layout.ts';
 import {
-  agentName, call, dismiss, fail, finishEnding, focus, focusTerminal, label, layout, open,
+  agentName, call, dismiss, fail, finishEnding, focus, focusSession, focusTerminal, label, layout, open,
   projectName, projects, QUIET, byPerson, records, redraw, setLayout, title, ui,
 } from './model.ts';
 import { SpeechSheet } from './consent.tsx';
@@ -70,10 +70,10 @@ export function Frame({ title: name, aside, children, choices = [], acts = [], s
     hold('');
     act.do();
   };
-  const answer = (x: Act) => <Answer cls="act" k={x.k} label={x.label} danger={x.kind === 'danger'} onClick={x.do} />;
+  const answer = (x: Act) => <Answer cls="act" title={x.label} k={x.k} label={x.label} danger={x.kind === 'danger'} onClick={x.do} />;
   return (
     <div class={`sheet ${size}${bare ? ' bare' : ''}`} role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="sheet-body" tabIndex={-1} data-keys onKeyDown={keys}>
-      <header class="sh-h"><h2 id="sheet-title">{name}</h2>{aside}</header>
+      <header class="sh-h"><h2 id="sheet-title">{name}</h2>{aside}{bare && answer(out)}</header>
       <div class="sh-b" id="sheet-body">
         {children}
         {choices.length > 0 && <div class="choices">{choices.map(answer)}</div>}
@@ -112,29 +112,10 @@ function matches(k: string, e: KeyboardEvent, typing: boolean) {
   if (k.startsWith('⌘')) return hit(k, e);
   return !typing && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === k.toLowerCase();
 }
-const quote = (s: string) => `“${s.length > 60 ? s.slice(0, 59) + '…' : s}”`;
+const quote = (s: string) => `“${s}”`;
 
 /** Names in a sentence: "a", "a and b", "a, b and c". */
 const and = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
-/** A program's command line, cut where a sentence would lose it. */
-const program = (what: string) => (what.length > 48 ? what.slice(0, 47) + '…' : what);
-
-/** What the core says runs in one terminal, as the sentence a close begins with. */
-function runsWords(runs: Runs) {
-  if (runs.state === 'unknown') return 'Tasktap cannot tell what runs in it.';
-  const what = runs.what.map(program);
-  return `${and(what)} ${what.length > 1 ? 'are' : 'is'} running in it.`;
-}
-
-/** What runs where in a workspace, in one sentence: "Still running: npm run dev in “zsh”, and Claude Code in “Fix
- *  the login”." */
-function runsWhere(busy: { id: string; runs: Runs }[]) {
-  if (!busy.length) return '';
-  const parts = busy.map(({ id, runs }) => `${runs.state === 'unknown' ? 'what Tasktap cannot name' : and(runs.what.map(program))} in ${quote(label(id))}`);
-  const last = parts.length > 1 ? `, and ${parts.pop()}` : '';
-  return `Still running: ${parts.join(', ')}${last}.`;
-}
-
 /** The changes of a thought: its files, then the diff, each line marked by its sign as well as its shade. */
 export function ResultPane({ id }: { id: string }) {
   const thought = records.thoughts.get(id);
@@ -223,16 +204,16 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
     case 'close-tab': {
       return <Frame title={`Close ${quote(label(d.id))}?`} acts={[
         { k: '⌘⌫', label: 'Stop and close', kind: 'danger', do: () => finishEnding(d) }, cancel,
-      ]}><p>{runsWords(d.runs)}</p></Frame>;
+      ]}><p>{d.runs.state === 'unknown' ? `Tasktap could not identify the process in ${label(d.id)}.` : `${label(d.id)} is running in ${projectName(d.project)}.`}{d.runs.what.length > 0 && ' ' + and(d.runs.what) + '.'}</p></Frame>;
     }
     case 'stop':
       return <Frame title={`Stop ${quote(label(d.id))}?`} acts={[
         { k: '⌘⌫', label: 'Stop session', kind: 'danger', do: () => finishEnding(d) }, cancel,
-      ]}><p>{d.runs && runsWords(d.runs)} The terminal keeps its history.</p></Frame>;
+      ]}><p>{d.runs?.what.length ? `Stopping ${label(d.id)} ends ${and(d.runs.what)}.` : `Tasktap could not identify the process in ${label(d.id)}.`} The terminal keeps its history.</p></Frame>;
     case 'close-workspace':
       return <Frame title={`Close ${projectName(d.project)}?`} acts={[
         { k: '⌘⌫', label: 'Stop and close', kind: 'danger', do: () => finishEnding(d) }, cancel,
-      ]}><p>{runsWhere(d.busy)} Closing the project stops its sessions in panes and in the sidebar.</p></Frame>;
+      ]}><p>Closing {projectName(d.project)} stops {d.busy.length} running {d.busy.length === 1 ? 'session' : 'sessions'}.</p>{d.busy.map(t => <p key={t.id}>{label(t.id)}{t.runs.what.length > 0 && ' — ' + and(t.runs.what)}</p>)}</Frame>;
     case 'move': {
       const l = layout(d.project);
       const from = L.paneOf(l, d.id);
@@ -247,8 +228,8 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
     }
     case 'capture':
       return (
-        <Frame bare title="New task">
-          <Capture visibleProject={ui.view} draw={openPad} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => open({ kind: 'settings', at: 'voice' })} />
+        <Frame bare title={d.session ? 'Follow up' : 'New task'}>
+          <Capture session={d.session} visibleProject={ui.view} draw={openPad} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => open({ kind: 'settings', at: 'voice' })} />
         </Frame>
       );
     case 'settings':
@@ -261,7 +242,7 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
       const t = q.thought_id ? records.thoughts.get(q.thought_id) : undefined;
       return (
         <Frame title={t ? quote(title(t)) : 'A question'} acts={[cancel]}>
-          <Ask q={q} size="notch" />
+          <Ask q={q} size="notch" terminal={q.session_id ? () => { dismiss(); void focusSession(q.session_id!); } : undefined} />
         </Frame>
       );
     }
@@ -269,7 +250,9 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
       return <SessionSheet id={d.id} />;
     case 'settle': {
       const t = records.thoughts.get(d.thought);
-      if (!pending(t)) return <Frame title="Settled" acts={[{ k: 'esc', label: 'Close', do: dismiss }]}><p>{t?.workdir?.changes === 'kept' ? `Changes were kept in ${t.workdir.destination ?? 'the project'}.` : t?.workdir?.changes === 'discarded' ? 'The working copy was discarded.' : 'The working copy is no longer pending.'}</p></Frame>;
+      const changes = t?.workdir?.changes;
+      if (changes === 'kept' || changes === 'discarded') return <Frame title="Settled" acts={[{ k: 'esc', label: 'Close', do: dismiss }]}><p>{changes === 'kept' ? `Changes were kept in ${t?.workdir?.destination ?? 'the project'}.` : 'The working copy was discarded.'}</p></Frame>;
+      if (!pending(t)) return <Frame title="No changes to settle" acts={[{ k: 'esc', label: 'Close', do: dismiss }]} />;
       const live = running(t);
       const go = () => (dismiss(), void settle(t, d.keep));
       const s = t.session_id ? records.sessions.get(t.session_id) : undefined;
@@ -278,7 +261,7 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
           <p>{agentName(s?.agent ?? t.agent)} is still running in its terminal. Its changes can be kept once it has stopped; its history stays.</p>
         </Frame>
       ) : (
-        <Frame title={next(t).keep ? `Discard the changes of ${quote(title(t))}?` : `Remove the copy left by ${quote(title(t))}?`} acts={[{ k: '⌘⌫', label: live ? 'Stop and discard' : next(t).keep ? 'Discard' : 'Remove the copy', kind: 'danger', do: go }, cancel]}>
+        <Frame title={next(t).keep ? `Discard the changes of ${quote(title(t))}?` : `Remove the working copy left by ${quote(title(t))}?`} acts={[{ k: '⌘⌫', label: live ? 'Stop and discard' : next(t).keep ? 'Discard' : 'Remove the copy', kind: 'danger', do: go }, cancel]}>
           <p>{live ? agentName(s?.agent ?? t.agent) + ' stops first. ' : ''}{lost(t)}</p>
         </Frame>
       );
@@ -323,8 +306,6 @@ export function Sheets() {
       // Focus can already move to an answer behind the fading popup.
       copy.removeAttribute('role');
       copy.setAttribute('aria-hidden', 'true');
-      copy.querySelectorAll('.cap-lines').forEach(el => el.remove());
-      copy.querySelectorAll('[data-rolling]').forEach(el => el.removeAttribute('data-rolling'));
       copy.style.transform = getComputedStyle(live).transform;
       copy.style.opacity = getComputedStyle(live).opacity;
       exit.current = copy;
@@ -372,7 +353,7 @@ export function Sheets() {
     const trap = (e: KeyboardEvent) => {
       const sheet = document.querySelector<HTMLElement>('.sheet');
       if (e.key !== 'Tab' || !sheet) return;
-      const all = [...sheet.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex="0"]')].filter((x) => !x.hidden && x.tabIndex >= 0);
+      const all = [...sheet.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex="0"]')].filter(x => x.tabIndex >= 0 && !x.matches(':disabled') && x.getClientRects().length && !x.closest('[inert]'));
       const at = all.indexOf(document.activeElement as HTMLElement);
       if (at === -1 || (e.shiftKey ? at === 0 : at === all.length - 1)) {
         e.preventDefault();

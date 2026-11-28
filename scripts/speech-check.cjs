@@ -87,7 +87,7 @@ async function main() {
     await press('Download');
     await tell({ model: 'fetching', have: Math.round(OF * 0.41) });
     await page.waitForTimeout(150);
-    await hold(row().then((t) => /Downloading 41 % of 574 MB/.test(t) && /Stop/.test(t)), `while it downloads the row does not say how far: ${await row()}`);
+    await hold(row().then((t) => /Downloading 41% of 574 MB/.test(t) && /Stop/.test(t)), `while it downloads the row does not say how far: ${await row()}`);
     // The craft waiting rule shows a measured bar after ten seconds.
     await page.locator('.settings progress.got').waitFor({timeout: 15000});
     await hold(page.evaluate(() => { const p = document.querySelector('.settings progress.got'); return !!p && Math.abs(p.value / p.max - 0.41) < 0.01 && window.__fake.speech.acts.includes('install'); }), 'the download shows no progress, or was not asked for');
@@ -108,7 +108,7 @@ async function main() {
     await hold(row().then((t) => /Needs a model first/.test(t)).then(async (ok) => ok && (await page.evaluate(() => window.__fake.speech.acts.includes('remove')))), `Remove does not remove the model: ${await row()}`);
     await tell({ model: 'none', have: Math.round(OF * 0.25) });
     await page.waitForTimeout(150);
-    await hold(row().then((t) => /Stopped at 25 % of 574 MB/.test(t) && /Continue/.test(t)), `a stopped download does not offer to continue: ${await row()}`);
+    await hold(row().then((t) => /Stopped at 25% of 574 MB/.test(t) && /Continue/.test(t)), `a stopped download does not offer to continue: ${await row()}`);
     await tell({ supported: false, model: 'none', have: 0 });
     await page.waitForTimeout(150);
     await hold(row().then((t) => /Not available on this system/.test(t) && !/Download/.test(t)), `a system without the helper is offered a download: ${await row()}`);
@@ -155,7 +155,7 @@ async function main() {
     const h = await page.evaluate(fed);
     if (h.odd || Math.abs(h.seconds - held) > 0.6 || Math.abs(h.hz - HZ) > 6 || Math.abs(h.peak - 16383) > 1200) failures.push(`what the helper was fed is not 16 kHz mono 16-bit with the tone in it: ${JSON.stringify(h)}`);
     await hold(state(page).then((s) => s.ended.length === 1 && !s.ended[0].cancel && s.ended[0].bytes === window_bytes(h) && s.calls.includes('dictation.finish') && s.rows === 1), 'letting go does not end the helper\'s input after the last samples and tell the core');
-    await hold(page.evaluate(() => /Writing it down/.test(document.querySelector('#capture-input')?.placeholder ?? '')), 'the row does not say the words are being written down');
+    await hold(page.evaluate(() => /Transcribing/.test(document.querySelector('#capture-input')?.placeholder ?? '')), 'the row does not say the words are being written down');
     await shot(page, 'voice-writing', '.capture');
     // A late line of the words so far is not taken for the transcript.
     await page.evaluate(() => window.__fake.speech.said({ partial: 'Make the header stay on' }));
@@ -184,14 +184,16 @@ async function main() {
     await again();
     await page.evaluate(() => window.__fake.speech.said({ error: 'engine' }));
     await page.waitForTimeout(200);
-    await hold(state(page).then((s) => !s.hears && !s.live && s.rows === 0 && /Speech on this Mac could not start\. Try again/.test(s.said)), `a helper that fails is not said, or leaves the microphone on: ${JSON.stringify(await state(page))}`);
+    await hold(state(page).then((s) => !s.hears && !s.live && s.rows === 0 && /^Local speech recognition could not start\.$/.test(s.said)), `a helper that fails is not said, or leaves the microphone on: ${JSON.stringify(await state(page))}`);
+    await page.getByRole('button',{name:'Try again',exact:true}).waitFor();
     await shot(page, 'voice-failed', '.capture');
     // The model gone or unreadable: said with where to get it again; the microphone is closed again at once.
     await page.evaluate(() => (window.__fake.records.speech.refuses = 'model'));
     await page.keyboard.press('Escape');
     await page.mouse.click(...(await talkKeyCentre(page)));
     await page.waitForTimeout(900);
-    await hold(state(page).then((s) => !s.hears && !s.live && s.rows === 0 && /missing or damaged\. Download it again in Settings › Voice/.test(s.said)), `a missing model is not said: ${JSON.stringify(await state(page))}`);
+    await hold(state(page).then((s) => !s.hears && !s.live && s.rows === 0 && /^The local speech model is missing or damaged\.$/.test(s.said)), `a missing model is not said: ${JSON.stringify(await state(page))}`);
+    await page.getByRole('button',{name:'Download model',exact:true}).waitFor();
     await page.evaluate(() => delete window.__fake.records.speech.refuses);
     await page.keyboard.press('Escape');
 

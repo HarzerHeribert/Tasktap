@@ -6,7 +6,7 @@ import { COMMANDS, spell } from '../keys.ts';
 import { call, fail, redraw } from '../page.ts';
 import { I } from '../ui.tsx';
 import { type Item, popup } from './menu.ts';
-import { current, open } from './model.ts';
+import { current, layout, open, ui } from './model.ts';
 import { engines } from './terminal.ts';
 
 type Run = (command: string) => void;
@@ -36,18 +36,18 @@ export function menus(run: Run): Item[] {
   const does = (text: string, id: string): Item => ({ text, key: COMMANDS[id], do: () => run(id) });
   const edits = (text: string, key: string, what: Parameters<typeof edit>[0]): Item => ({ text, key, do: () => edit(what, run) });
   return [
-    { text: 'File', items: [does('New Task', 'new-task'), does('New Terminal', 'new-terminal'), does('New Project…', 'open-workspace'), does('Open Project in New Window', 'pop-out'), '-', does('Close Tab', 'close-tab'),
-      { text: 'Close Window', key: '⌥F4', do: () => windowDoes('close') }] },
+    { text: 'File', items: [does('New task', 'new-task'), does('New terminal', 'new-terminal'), does('New project', 'open-workspace'), does('Open project in new window', 'pop-out'), '-', does('Close tab', 'close-tab'),
+      { text: 'Close window', key: '⌥F4', do: () => windowDoes('close') }] },
     { text: 'Edit', items: [edits('Undo', '⌃Z', 'undo'), edits('Redo', '⌃Y', 'redo'), '-', edits('Cut', '⌃X', 'cut'), edits('Copy', '⌃C', 'copy'), edits('Paste', '⌃V', 'paste'),
-      edits('Select All', '⌃A', 'selectAll'), '-', does('Find in Terminal…', 'find')] },
-    { text: 'View', items: [does('Toggle Sidebar', 'sidebar'), does('Focus Surface', 'focus'), does('Split Right', 'split-right'), does('Split Down', 'split-down'), '-',
-      does('Switch Project and Terminal', 'project-tab'), does('Switch Terminal and Preview', 'preview'), does('Reload Preview', 'reload-preview'), '-',
-      does('Increase Text Size', 'bigger'), does('Decrease Text Size', 'smaller'), does('Reset Text Size', 'reset'), '-', does('Settings…', 'settings')] },
+      edits('Select all', '⌃A', 'selectAll'), '-', does(ui.view === 'home' || ui.view === 'earlier' ? 'Find in Earlier' : 'Find in terminal', 'find')] },
+    { text: 'View', items: [does((ui.narrow ? ui.peek : ui.sidebar) ? 'Hide sidebar' : 'Show sidebar', 'sidebar'), does(layout(ui.view).focus ? 'Show all panes' : 'Focus pane', 'focus'), does('Split right', 'split-right'), does('Split down', 'split-down'), '-',
+      does('Switch between Project and terminal', 'project-tab'), does('Switch between terminal and preview', 'preview'), does('Reload preview', 'reload-preview'), '-',
+      does('Increase terminal text size', 'bigger'), does('Decrease terminal text size', 'smaller'), does('Reset terminal text size', 'reset'), '-', does('Settings', 'settings')] },
     { text: 'Window', items: [{ text: 'Minimize', do: () => windowDoes('minimize') }, { text: caption.max ? 'Restore' : 'Maximize', do: () => windowDoes('maximize') }] },
     '-',
     { text: 'About Tasktap', do: () => open({ kind: 'settings', at: 'about' }) },
     // Closing the window leaves Tasktap in the notification area, with its tab at the top of the screen; this ends it.
-    { text: 'Exit', do: () => windowDoes('quit') },
+    { text: 'Quit Tasktap', do: () => windowDoes('quit') },
   ];
 }
 
@@ -78,7 +78,7 @@ export function Caps() {
       {cap('maximize', caption.max ? 'Restore' : 'Maximize', caption.max
         ? <><path d="M2.5 2.5V1.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1" /><rect x=".5" y="2.5" width="7" height="7" rx="1" /></>
         : <rect x=".5" y=".5" width="9" height="9" rx="1" />)}
-      {cap('close', 'Close', <path d="M.5.5l9 9M9.5.5l-9 9" />)}
+      {cap('close', 'Close window', <path d="M.5.5l9 9M9.5.5l-9 9" />)}
     </span>
   );
 }

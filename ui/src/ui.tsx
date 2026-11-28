@@ -181,7 +181,7 @@ export function when(ms: number, now = Date.now()) {
 /** How long something has run: 40s, 6m, 2h. */
 export function elapsed(since: number, now = Date.now()) {
   const s = Math.max(0, Math.round((now - since) / 1000));
-  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`;
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`;
 }
 export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** When a record with a UUID v7 id was made: its first 48 bits are milliseconds. */

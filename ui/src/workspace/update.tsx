@@ -3,11 +3,12 @@ import { Failed } from '../signs/index.tsx';
 // while the person lets Tasktap ask by itself (the `update_checks` preference, its switch), and one quiet line in the
 // rail while a new version waits. With the switch off nothing asks but the person's own Check now. Nothing is
 // installed but from About, at the person's word; nothing interrupts.
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { HostUpdate } from '../client.ts';
+import { I } from '../ui.tsx';
 import { mac } from '../system.ts';
 import { Row, Switch, setPref } from './form.tsx';
-import { call, fail, pref, redraw } from './model.ts';
+import { call, pref, redraw } from './model.ts';
 
 export const update = { now: { state: 'unknown' } as HostUpdate };
 
@@ -24,9 +25,12 @@ export function heard(said: HostUpdate | null) {
 }
 
 /** Where things stand; with `look`, the host asks GitHub now if the person lets it ask by itself; `now`: they asked. */
-export const askUpdate = (look = false, now = false) => call('host.update', look ? { look, ...(now ? { now } : {}) } : {}).then(heard, () => {});
+export const askUpdate = (look = false, now = false) => call('host.update', look ? { look, ...(now ? { now } : {}) } : {}).then(heard, reason => heard({state:'failed', version:null, why:reason instanceof Error ? reason.message : String(reason)}));
 
-const install = () => void call('host.update', { install: true }).then(heard, fail);
+const install = () => {
+  const version = update.now.state === 'available' ? update.now.version : null;
+  void call('host.update', { install: true }).then(heard, reason => heard({state:'failed', version, why:reason instanceof Error ? reason.message : String(reason)}));
+};
 /** Whether the person lets Tasktap ask by itself: on until they turn it off. */
 export const checks = () => pref('update_checks');
 
@@ -44,6 +48,7 @@ const allow = (on: boolean) => {
 /** About's row: the switch, where things stand in words, and the one thing to do now. Off, Check now asks once. */
 export function UpdateRow() {
   const on = checks();
+  const [notesVersion, showNotes] = useState('');
   useEffect(() => void askUpdate(checks()), []);
   const u = update.now;
   const restarts = mac ? 'Tasktap restarts to finish; your agents keep working.' : 'Tasktap closes while it installs and opens again; your agents keep working.';
@@ -61,21 +66,25 @@ export function UpdateRow() {
         : <Row name={NAME} hint={`Version ${u.version} is the newest; Tasktap asks GitHub again only when you check now.`}>{toggle}<span class="v">Up to date</span>{now}</Row>;
     case 'available':
       return (
-        <Row name={NAME} hint={<>{u.notes && <>{u.notes.length > 400 ? `${u.notes.slice(0, 400)}…` : u.notes} </>}{restarts}</>}>
+        <Row name={NAME} hint={restarts}>
           {toggle}<span class="v">Version {u.version} is ready</span>
           <button type="button" class="btn" onClick={install}>{mac ? 'Install and restart' : 'Install'}</button>
+          {u.notes && <button type="button" class="disc" aria-expanded={notesVersion === u.version} onClick={() => showNotes(notesVersion === u.version ? '' : u.version)}><I n="chev" /><span>Release notes for {u.version}</span></button>}
+          {u.notes && notesVersion === u.version && <pre class="instr" tabIndex={0}>{u.notes}</pre>}
         </Row>
       );
     case 'downloading':
-      return <Row name={NAME} hint={restarts}>{toggle}<span class="v">Downloading version {u.version}{u.percent == null ? '…' : `, ${u.percent} %`}</span></Row>;
+      return <Row name={NAME} hint={restarts}>{toggle}<span class="v">Downloading version {u.version}{u.percent == null ? '…' : `, ${u.percent}%`}</span></Row>;
     case 'installing':
       return <Row name={NAME} hint="Tasktap opens again by itself.">{toggle}<span class="v">Installing version {u.version}…</span></Row>;
-    case 'failed':
+    case 'failed': {
+      const restartFailed = !u.version && u.why.startsWith('The new version could not be started');
       return (
-        <Row name={NAME} hint={`${u.why}.`}>
-          {toggle}<Failed as="span" class="v">{u.version ? `Version ${u.version} was not installed` : 'Could not ask for a new version'}</Failed>
-          <button type="button" class="btn" onClick={() => void askUpdate(true, true)}>Try again</button>
+        <Row name={NAME} hint={u.why}>
+          {toggle}<Failed as="span" class="v">{u.version ? `Version ${u.version} was not installed` : restartFailed ? 'The update was installed, but Tasktap could not restart.' : 'Tasktap could not check for updates.'}</Failed>
+          {!restartFailed && <button type="button" class="btn" onClick={() => void askUpdate(true, true)}>Check again</button>}
         </Row>
       );
+    }
   }
 }

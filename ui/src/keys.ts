@@ -60,6 +60,11 @@ export function spell(k: string, onMac = mac): string {
   const c = local(k, false);
   return [...words(c), PRINTED[c.key] ?? (c.key.length === 1 ? c.key.toUpperCase() : c.key)].filter(Boolean).join('+');
 }
+/** aria-keyshortcuts spells modifiers as KeyboardEvent names on both systems. */
+export function shortcut(k: string) {
+  const c = local(k);
+  return [c.control && 'Control', c.alt && 'Alt', c.shift && 'Shift', c.meta && 'Meta', c.key].filter(Boolean).join('+');
+}
 /** A control's tooltip: what it does, and its key. */
 export const tip = (does: string, k: string) => `${does}  ${spell(k)}`;
 

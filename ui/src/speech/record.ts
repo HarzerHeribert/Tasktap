@@ -58,11 +58,11 @@ export const talk = {
 export const voiced = () => !!pref('speech_by') || ready();
 /** Why not, in words. */
 export const needs = () =>
-  local.now?.model === 'fetching' ? `Speech on ${HERE} is still downloading (${Math.floor((100 * local.now.have) / local.now.of)} %).` : `Voice needs setting up first: on ${HERE}, or with a speech service.`;
+  local.now?.model === 'fetching' ? `Speech on ${HERE} is still downloading (${Math.floor((100 * local.now.have) / local.now.of)}%).` : `Voice needs setting up first: on ${HERE}, or with a speech service.`;
 /** What the host says when its helper cannot write a dictation down. */
 const WHY: Record<string, string> = {
-  model: `The speech model on ${HERE} is missing or damaged. Download it again in Settings › Voice.`,
-  engine: `Speech on ${HERE} could not start. Try again; if it keeps failing, choose a speech service in Settings › Voice.`,
+  model: 'The local speech model is missing or damaged.',
+  engine: 'Local speech recognition could not start.',
   busy: 'Another window is recording. Finish there first.',
 };
 
@@ -325,6 +325,18 @@ let aim: (field: Field | null) => DictationTarget = () => ({ kind: 'text' });
 /** The Composer says what a dictation into `field` is for. */
 export const setAim = (f: typeof aim) => (aim = f);
 const speak = (field: Field | null) => void begin(aim(field), field);
+
+export const voiceRecovery = () => talk.said === WHY.model ? 'Download model' : talk.said === WHY.engine ? 'Try again' : '';
+export function recoverVoice(field: Field | null) {
+  if (talk.said === WHY.model) {
+    cancel();
+    void model('install').catch(reason => { talk.said = reason instanceof Error ? reason.message : String(reason); redraw(); });
+  } else if (talk.said === WHY.engine) {
+    cancel();
+    talk.latched = true;
+    speak(field);
+  }
+}
 
 /** The field speech goes to: the one with the keyboard, else the Composer's; none inside a terminal. */
 function fieldNow(): Field | null {

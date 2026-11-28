@@ -231,7 +231,7 @@ function Transcript({ text }: { text: string }) {
 export function FacePicture({ project, picture, rev }: { project: string; picture: PlanPicture; rev: number }) {
   const { asset, error, reload, unreadable } = useAsset(project, picture, rev);
   return <figure class="face-art" data-picture={picture.file} data-format={asset?.kind}>
-    {error ? <Failed as="span">{error} <button class="btn" onClick={e=>{e.stopPropagation();reload();}}>Read again</button></Failed> : !asset ? <Loading /> :
+    {error ? <Failed as="span">{error} <button class="btn" onClick={e=>{e.stopPropagation();reload();}}>Read picture again</button></Failed> : !asset ? <Loading /> :
       asset.kind === 'video' ? <Recording url={asset.url!}/> :
       asset.kind === 'html' ? <div inert><SealedFrame thumbnail html={asset.text!} title={picture.sentence}/></div> :
       <img alt={picture.sentence} src={asset.url} onError={unreadable}/>}
@@ -339,7 +339,7 @@ export function Picture({
   let content;
   if (scratch && original) content = <Picture project={project} at={at} rev={rev} picture={original} />;
   else if (!asset)
-    content = error ? <Failed>{error} <button class="btn" onClick={reload}>Read again</button></Failed> : <Loading label="Reading picture" />;
+    content = error ? <Failed>{error} <button class="btn" onClick={reload}>Read picture again</button></Failed> : <Loading label="Reading picture" />;
   else
     switch (asset.kind) {
       case 'html':

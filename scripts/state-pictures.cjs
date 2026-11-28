@@ -8,8 +8,10 @@ const { open, serve } = require('./motion-pages.cjs');
 const { states, widths, screens, comparison, projectViews, now, fixture } = require('./craft-scenes.cjs');
 
 const root = path.resolve(__dirname, '..');
-async function visit(browser, url, screen, state) {
-  const { records, ids, fixtureCall, id, project, result } = fixture(state, screen);
+async function visit(browser, url, screen, state, prepare) {
+  const scene = fixture(state, screen);
+  prepare?.(scene);
+  const { records, ids, fixtureCall, id, project, result } = scene;
   const view = {
     record: 'record',
     part: 'part/timer',
@@ -78,7 +80,7 @@ async function visit(browser, url, screen, state) {
           await page.evaluate(id => __ws.focusSession(id), ids.id);
           await page.locator('.xterm:visible').first().waitFor();
           await page.evaluate(id => __ws.open({kind:'find',id}), ids.id);
-          if (state !== 'empty') await page.getByRole('textbox',{name:'Find',exact:true})
+          if (state !== 'empty') await page.locator('.terminal-find input')
             .fill(state === 'failing' ? 'Missing cue' : state === 'longest' ? 'Rehearsal cue sheet for the first violins' : 'timer');
         }
         if (screen === 'preview') {
@@ -139,6 +141,9 @@ async function visit(browser, url, screen, state) {
           if (screen === 'welcome-' + step) break;
           await page.locator('.wc-skip').click();
         }
+      } else if (screen === 'capture') {
+        await page.evaluate(() => __ws.command('new-task'));
+        await page.locator('#capture-input').waitFor();
       } else if (screen === 'agent-menu') {
         await page.evaluate(() => __ws.open({kind:'capture'}));
         if (state !== 'empty') await page.locator('.cap>.cap-agent').click();
@@ -149,8 +154,10 @@ async function visit(browser, url, screen, state) {
               ...ids,
               kind: screen,
               id: screen === 'session' ? ids.session : ids.id,
-              runs: { state: 'known', what: state === 'empty' ? [] : ['Shell'], session: state !== 'empty' },
-              busy: [],
+              runs: { state: state === 'empty' ? 'unknown' : 'running', what: state === 'empty' ? [] : ['tail -f rehearsal.log'], session: ids.session },
+              busy: records.terminals.filter(t => t.project_id === id && t.state === 'running').map(t => ({
+                id: t.id, runs: {state:'running', what:[state === 'longest' ? 'tail -f ' + 'rehearsal-'.repeat(6) + t.id + '.log' : t.title], session:null}
+              })),
               keep: false,
             };
         await page.evaluate((s) => __ws.open(s), sheet);

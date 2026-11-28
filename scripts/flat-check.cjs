@@ -162,7 +162,7 @@ async function sheets() {
     });
     await page.waitForFunction(() => window.__ws?.ui.ready);
     await page.evaluate(() => __ws.show('earlier'));
-    await page.getByRole('searchbox', { name: 'Find a task' }).waitFor();
+    await page.getByRole('searchbox', { name: 'Find in Earlier' }).waitFor();
     await checkpoint(page, 'home-earlier');
     await page.evaluate((id) => __ws.focusSession(id), terminal.id);
     await page.locator('.xterm-helper-textarea:visible').first().focus();

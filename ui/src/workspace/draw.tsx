@@ -52,7 +52,7 @@ export function Draw({ project }: { project: string }) {
                 void reader.read();
               }}
             >
-              Read again
+              Read drawing again
             </button>
           </Failed>
         ) : (
@@ -158,7 +158,7 @@ export function Draw({ project }: { project: string }) {
       await sendDrawing(project, at, text);
       if (cap.draft === intent.draft) cap.draft = '';
     } catch (e) {
-      say(String(e));
+      say(e instanceof Error ? e.message : String(e));
     } finally {
       wait(false);
       redraw();
@@ -213,7 +213,7 @@ export function Draw({ project }: { project: string }) {
             choose={(part) => update({ part })}
           />
         )}
-        {!sent && at && !used.length && !intent.question && <button class="btn" onClick={()=>void askForDrawing(parts.find(i=>i.element.key===at)!.element,page).catch(e=>say(String(e)))}>Ask for a drawing</button>}
+        {!sent && at && !used.length && !intent.question && <button class="btn" onClick={()=>void askForDrawing(parts.find(i=>i.element.key===at)!.element,page).catch(e=>say(e instanceof Error ? e.message : String(e)))}>Ask for a drawing</button>}
         {sent && <button type="button" class="btn new-sketch" onClick={startAgain}>New sketch</button>}
         {!sent && (
           <div class="draw-palette">

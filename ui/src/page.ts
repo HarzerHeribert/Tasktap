@@ -149,7 +149,7 @@ export const OWN = 'own';
 /** An agent's name, as the core says it: its row of the agents carries it, so no page keeps a list of its own. ChatGPT,
  *  which is no agent and has no row, by its own name. */
 export const agentName = (id: string | null | undefined) =>
-  (id ? (id === CHATGPT ? 'ChatGPT' : id === OWN ? 'Your own model' : (records.agents.get(id)?.name ?? ownName(id) ?? id)) : 'Agent');
+  (id ? (id === CHATGPT ? 'ChatGPT' : id === OWN ? 'Local model' : (records.agents.get(id)?.name ?? ownName(id) ?? id)) : 'Agent');
 /** Whether a thought was run by an agent Tasktap hears nothing of but its end (the plain tier: Aider, and the ones
  *  the person added). Such a thought is not done, it has ended: nothing says whether the work was done, so no page
  *  calls it a result, and where its outcome would stand is the one sentence that says so (`endedSays`). */
@@ -158,7 +158,7 @@ export const unheard = (t: Pick<Thought, 'agent' | 'status'>) => {
   return t.status === 'done' && (a ? !a.events : !!ownName(t.agent));
 };
 export const endedSays = (t: Pick<Thought, 'agent'>) =>
-  records.agents.get(t.agent ?? '')?.note ?? 'Its terminal says what it did: Tasktap heard only that it ended.';
+  `${agentName(t.agent)} ended without reporting an outcome.`;
 /** Whether an agent can be picked to run something: its program is here, and it runs on this system. */
 export const runs = (a: AgentHealth | undefined) => !!a?.installed && a.supported;
 /** What a project is called: a workspace, or a project Tasktap knows that is not open (ids never meet). */
@@ -195,10 +195,9 @@ export const sessionName = (id: string | null | undefined) => {
 };
 
 const reasons: Record<string, string> = {
-  launch: 'It could not start',
   turn_failed: 'The agent reported a failure',
-  interrupted: 'It was interrupted',
+  interrupted: 'The task was interrupted',
   exited: 'The agent exited before it finished',
-  stopped: 'It was stopped',
+  stopped: 'The task was stopped',
 };
-export const why = (t: Thought) => reasons[t.reason ?? ''] ?? 'It failed';
+export const why = (t: Thought) => t.reason === 'launch' ? `${agentName(t.agent)} could not start the task` : reasons[t.reason ?? ''] ?? 'The task failed';

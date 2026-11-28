@@ -225,7 +225,7 @@ async function check() {
       const question=section.locator('.challenge-row').filter({hasText:'What shows the elapsed time?'});
       await question.getByRole('button',{name:'Answer',exact:true}).click();
       await key('Draw answer').click();
-      const pad=page.getByLabel('Scratch pad');
+      const pad=page.getByLabel('Drawing canvas');
       const line=await pad.evaluate(el=>[[140,110],[240,160]].map(([x,y])=>{
         const at=new DOMPoint(x,y).matrixTransform(el.getScreenCTM());return [at.x,at.y];
       }));

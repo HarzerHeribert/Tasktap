@@ -76,7 +76,7 @@ export async function settle(t: Thought, keep: boolean) {
 
 /** The main action on changes that wait: Keep; Tidy up, once the changes are in and only that is left; Remove the
  *  copy, where nothing in it is there to keep. */
-export const next = (t: Changed) => (leftover(t) ? { label: 'Remove the copy', keep: false } : { label: cleanupFailed(t) ? 'Remove working copy' : 'Keep', keep: true });
+export const next = (t: Changed) => (leftover(t) ? { label: 'Remove working copy', keep: false } : { label: cleanupFailed(t) ? 'Remove working copy' : 'Keep', keep: true });
 
 /** The words for what Discard deletes. */
 export function lost(t: Changed) {

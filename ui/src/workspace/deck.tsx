@@ -1,3 +1,4 @@
+import { Failed } from '../signs/index.tsx';
 import { dragWords } from './board-drag.ts';
 import { Pointer } from './pointer.tsx';
 import { localChoice } from '../model-options.ts';
@@ -11,13 +12,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { next, pending, running, settle, settling, Status, Told } from '../changes.tsx';
 import { Ask } from '../question.tsx';
 import { plain } from './markdown.ts';
-import { Answer, Glyph, I, Seat, ago, madeAt, when } from '../ui.tsx';
+import { Answer, Glyph, I, Key, Seat, ago, madeAt, when } from '../ui.tsx';
 import { tip } from '../keys.ts';
 import { shownPath } from '../system.ts';
 import * as L from './layout.ts';
 import { type Item, popup } from './menu.ts';
 import {
-  LOOSE, agentName, attach, call, closeTerminal, closeTab, copy, cue, details, fail, focusTerminal, keepInBackground, label, layout, newTerminal, popOut, open, paste, questionOf,
+  LOOSE, agentName, attach, call, closeTerminal, closeTab, projectName, copy, cue, details, fail, focusTerminal, keepInBackground, label, layout, newTerminal, popOut, open, paste, questionOf,
   endedSays, readSoon, records, redraw, resultOf, runs, sessionOf, setLayout, show, store, textSize, textSizeBy, thoughtOf, ui, unheard,
 } from './model.ts';
 import { EndingRows } from './countdown.tsx';
@@ -44,13 +45,13 @@ export function agentStarts(project: string, into?: string): Item[] {
   return [...records.agents.values()].filter(runs).flatMap(agent => {
     const local = localChoice(agent.id);
     const name = agentName(agent.id);
-    const choices: Item[] = [{text: `New ${name} Session`, do: () => void startAgent(project, agent.id, into)}];
+    const choices: Item[] = [{text: `New ${name} session`, do: () => void startAgent(project, agent.id, into)}];
     if (local) choices.push({text: `${name} on ${local.model}`, do: () => void startAgent(project, agent.id, into, local)});
     return choices;
   });
 }
 const starts = (project: string, into?: string): Item[] => [
-  { text: 'New Terminal', key: '⌘T', do: () => newTerminal(project, { into }) },
+  { text: 'New terminal', key: '⌘T', do: () => newTerminal(project, { into }) },
   ...(project === LOOSE ? [] : agentStarts(project,into)),
 ];
 
@@ -58,34 +59,34 @@ const starts = (project: string, into?: string): Item[] => [
 function tabMenu(project: string, id: string): Item[] {
   const t = records.terminals.get(id), shows = records.previews.get(id);
   const several = L.panes(layout(project)).length > 1;
-  if (id.startsWith('result:')) return [{text:'Close result',do:()=>closeTab(project,id)}];
+  if (id.startsWith('result:')) return [{text:'Close result tab',do:()=>closeTab(project,id)}];
   if (id === L.DRAW) return [
     {text:'Open Draw in new window',do:()=>popOut(project,'draw')},
-    ...(several ? [{text:'Move Tab To…',do:()=>open({kind:'move',project,id})}] : []),
-    {text:'Close Draw',do:()=>closeTab(project,id)},
+    ...(several ? [{text:'Move tab to…',do:()=>open({kind:'move',project,id})}] : []),
+    {text:'Close Draw tab',do:()=>closeTab(project,id)},
   ];
   if (id === L.PROJECT) return [
     { text: 'Open Project tab in new window', do: () => popOut(project, 'project') },
-    ...(several ? [{ text: 'Move Tab To…', do: () => open({ kind: 'move', project, id }) }] : []),
+    ...(several ? [{ text: 'Move tab to…', do: () => open({ kind: 'move', project, id }) }] : []),
   ];
   if (shows) return previewMenu(project, shows, several, () => open({ kind: 'move', project, id }));
   return [
-    ...(sessionOf(id) ? [{ text: 'Session Details…', key: '⌘I', do: () => void details(id) }, '-' as const] : []),
-    { text: 'Find…', key: '⌘F', do: () => open({ kind: 'find', id }) },
+    ...(sessionOf(id) ? [{ text: 'Session details', key: '⌘I', do: () => void details(id) }, '-' as const] : []),
+    { text: 'Find in terminal', key: '⌘F', do: () => open({ kind: 'find', id }) },
     { text: 'Copy', key: '⌘C', do: () => void copy(id), off: !engines.get(id)?.term.hasSelection() },
     { text: 'Paste', key: '⌘V', do: () => void paste(id) },
     '-',
-    { text: 'Larger Text', key: '⌘=', do: () => textSizeBy(id, 1) },
-    { text: 'Smaller Text', key: '⌘-', do: () => textSizeBy(id, -1) },
-    { text: 'Actual Size', key: '⌘0', do: () => textSizeBy(id, 0) },
-    { text: 'Release Mouse Capture', do: () => engines.get(id)?.release() },
+    { text: 'Increase terminal text size', key: '⌘=', do: () => textSizeBy(id, 1) },
+    { text: 'Decrease terminal text size', key: '⌘-', do: () => textSizeBy(id, -1) },
+    { text: 'Reset terminal text size', key: '⌘0', do: () => textSizeBy(id, 0) },
+    { text: 'Release mouse capture', do: () => engines.get(id)?.release() },
     '-',
-    ...(several ? [{ text: 'Move Tab To…', do: () => open({ kind: 'move', project, id }) }] : []),
+    ...(several ? [{ text: 'Move tab to…', do: () => open({ kind: 'move', project, id }) }] : []),
     ...(t?.state === 'running' ? [
       { text: 'Move to sidebar', do: () => keepInBackground(project, id) },
-      { text: 'Stop Session…', do: () => closeTerminal(project, id, 'stop') },
+      { text: 'Stop session', do: () => closeTerminal(project, id, 'stop') },
     ] : []),
-    { text: 'Close Tab', key: '⌘W', do: () => closeTab(project, id) },
+    { text: 'Close tab', key: '⌘W', do: () => closeTab(project, id) },
   ];
 }
 
@@ -177,21 +178,25 @@ function Pane({ project, pane, index, rect, focused }: { project: string; pane: 
       {id === L.DRAW && <Draw project={project} />}
       {id === L.PROJECT && <ProjectPage project={project} />}
       {shows && <Preview key={shows.id} p={shows} project={project} select={select} />}
-      {refused && id ? (
+      {id && ui.openErrors.has(id) ? <div class="strip" data-open-error={id}>
+        <Failed>Tasktap could not open a terminal in {project === LOOSE ? 'Scratch' : projectName(project)}.</Failed>
+        <p class="said">{ui.openErrors.get(id)}</p>
+        <button type="button" class="btn" onClick={() => void attach(id, true)}>Open terminal again</button>
+      </div> : refused && id ? (
         // What the core would not show beside this terminal: said here, in its words, with the way it can be opened.
         <div class="strip" role="status" data-refused={id}>
-          <p class="meta"><b>No preview</b></p>
+          <p class="meta"><b>Tasktap could not preview {refused.target}.</b></p>
           <p class="said">{refused.said}</p>
           <div class="qa">
-            <button type="button" class="btn" onClick={() => (ui.refused.delete(id), redraw(), void call('host.open', { target: refused.target, cwd: refused.cwd }).catch(fail))}>Open It Instead</button>
+            <button type="button" class="btn" onClick={() => (ui.refused.delete(id), redraw(), void call('host.open', { target: refused.target, cwd: refused.cwd }).catch(fail))}>Open {refused.target}</button>
             <button type="button" class="btn" onClick={() => (ui.refused.delete(id), redraw())}>Dismiss</button>
           </div>
         </div>
       ) : full && id ? (
         // One more view than the core allows of a terminal: said where it would have opened.
         <div class="strip" role="status" data-full={id}>
-          <p class="meta"><b>Not shown here</b></p>
-          <p class="qp">{full} Close it in one of them, then try again.</p>
+          <p class="meta"><b>{label(id)} is already open in the maximum number of panes.</b></p>
+          <p class="qp">Close a view of {label(id)} in another pane, then try again.</p>
           <div class="qa"><button type="button" class="btn" onClick={() => void attach(id, true)}>Try again</button></div>
         </div>
       ) : q ? <QuestionStrip q={q} terminal={id} /> : pending(th) ? <ResultStrip t={th} /> : null}
@@ -252,7 +257,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   // A preview's tab says what it shows, and by its mark who opened it: the agent's own mark when the agent did.
   const shows = records.previews.get(id);
   const plan = id === L.PROJECT;
-  const c = id === L.DRAW ? {s:'shell' as const,words:'Scratch pad'} : plan ? { s: 'shell' as const, words: tip('Switch Project and terminal', '⌘U') } : shows ? { s: 'shell' as const, words: [shows.kind === 'web' ? shows.target : shownPath(shows.target), openedBy(shows)].filter(Boolean).join('\n') } : cue(id);
+  const c = id === L.DRAW ? {s:'shell' as const,words:'Draw'} : plan ? { s: 'shell' as const, words: tip('Switch between Project and terminal', '⌘U') } : shows ? { s: 'shell' as const, words: [shows.kind === 'web' ? shows.target : shownPath(shows.target), openedBy(shows)].filter(Boolean).join('\n') } : cue(id);
   const reader = plan ? planFor(project) : undefined;
   const item = reader?.page?.items.find(i => i.element.key === reader.review)?.element;
   const partKey = item?.body.kind === 'package' ? item.body.part : undefined;
@@ -282,7 +287,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
           requestAnimationFrame(() => document.querySelector<HTMLElement>(`.tab[data-id="${next}"]`)?.focus());
         }}>
         {id === L.DRAW ? <I n="pad" /> : plan ? <i class="st plan-tab-icon" aria-hidden="true"><i class="plan-mark" /></i> : shows ? <i class="st by" data-by={shows.by} role="img" aria-label={openedBy(shows) || 'Preview'}>{shows.by !== 'agent' ? <I n="view" /> : sessionOf(shows.terminal_id) ? <Glyph agent={sessionOf(shows.terminal_id)!.agent} size={14} /> : <I n="term" />}</i>
-          : <Seat agent={sessionOf(id)?.agent} s={c.s} label={c.words} />}<span class="lbl">{name}</span>{plan && !active && planFor(project).unread && <i class="plan-unread" aria-label="Plan changed" />}
+          : <Seat agent={sessionOf(id)?.agent} s={c.s} label={c.words} />}<span class="lbl">{name}</span>{plan && pane.tabs.length > 1 && <Key k="⌘U" />}{plan && !active && planFor(project).unread && <i class="plan-unread" aria-label="Plan changed" />}
       </button>
       {plan ? <button type="button" class="x" title="Open Project tab in new window" aria-label="Open Project tab in new window" onMouseDown={(e) => e.preventDefault()} onClick={() => popOut(project, 'project')}><I n="window" /></button>
         : <button type="button" class="x" title={tip('Close tab', '⌘W')} aria-label={`Close ${name}`} onClick={() => closeTab(project, id)}><I n="x" /></button>}

@@ -29,13 +29,13 @@ function Session({ project, id, bg }: { project: string; id: string; bg: boolean
   const q = questionOf(s);
   const time = shell ? '' : q ? elapsed(madeAt(q.id)) : c.s === 'working' ? elapsed(t?.created ?? Date.now()) : when(t?.updated ?? Date.now());
   // ⌘W closes the terminal in front, which is this row's when it is selected.
-  const shut = selected ? tip('Close', '⌘W') : 'Close';
+  const shut = selected ? tip('Close tab', '⌘W') : 'Close tab';
   const menu: Item[] = [
-    { text: 'Show', do: () => focusSession(id) },
-    ...(s ? [{ text: 'Session Details…', do: () => void details(id) }] : []),
+    { text: 'Open terminal', do: () => focusSession(id) },
+    ...(s ? [{ text: 'Session details', do: () => void details(id) }] : []),
     ...(term?.state === 'running' && !bg ? [{ text: 'Move to sidebar', do: () => keepInBackground(project, id) }] : []),
-    ...(term?.state === 'running' ? [{ text: 'Stop Session…', do: () => closeTerminal(project, id, 'stop') }] : []),
-    '-' as const, { text: bg ? 'Close' : 'Close Tab', ...(selected ? { key: '⌘W' } : {}), do: () => closeTab(project, id) },
+    ...(term?.state === 'running' ? [{ text: 'Stop session', do: () => closeTerminal(project, id, 'stop') }] : []),
+    '-' as const, { text: 'Close tab', ...(selected ? { key: '⌘W' } : {}), do: () => closeTab(project, id) },
   ];
   // The cross stands in the row's trailing place, over its time, on hover and focus: a sibling of the row's button,
   // so neither holds the other, and the row's words and mark stay where they are.
@@ -68,12 +68,12 @@ function Workspace({ id, name, folder, loose = false }: { id: string; name: stri
   const out = ui.out.has(id);
   // A workspace that is out is arranged in its own window: here its row brings that window forward, or closes the workspace.
   const menu: Item[] = out ? [
-    { text: 'Show Window', do: () => show(id) },
-    '-' as const, { text: 'Close Project…', do: () => closeWorkspace(id) },
+    { text: 'Show window', do: () => show(id) },
+    '-' as const, { text: 'Close project', do: () => closeWorkspace(id) },
   ] : [
-    { text: 'New Terminal', do: () => newTerminal(id) },
+    { text: 'New terminal', do: () => newTerminal(id) },
     ...(id === LOOSE ? [] : agentStarts(id)),
-    ...(id === LOOSE ? [] : [{ text: 'Open in New Window', ...(ui.view === id ? { key: '⇧⌘N' } : {}), do: () => popOut(id) }, '-' as const, { text: 'Close Project…', do: () => closeWorkspace(id) }]),
+    ...(id === LOOSE ? [] : [{ text: 'Open project in new window', ...(ui.view === id ? { key: '⇧⌘N' } : {}), do: () => popOut(id) }, '-' as const, { text: 'Close project', do: () => closeWorkspace(id) }]),
   ];
   return (
     <section class="ws" data-workspace={id}>
@@ -85,7 +85,7 @@ function Workspace({ id, name, folder, loose = false }: { id: string; name: stri
         <button type="button" class="name" title={folder} aria-current={ui.view === id ? 'page' : undefined} onClick={() => showTerminals(id)}>
           <span class="lbl">{name}</span>{stage && <span class="side-stage">{stage}</span>}<span class={folded ? "cnt needs" : "cnt"}>{(folded ? rows.filter(({ t }) => cue(t).s === 'asks').length : rows.length) || ''}</span>{out && <span class="mark"><I n="window" /></span>}
         </button>
-        {!out && id !== LOOSE && <button type="button" class="pop" title="Open in new window" aria-label="Open in new window" onClick={() => popOut(id)}><I n="window" /></button>}
+        {!out && id !== LOOSE && <button type="button" class="pop" title="Open project in new window" aria-label="Open project in new window" onClick={() => popOut(id)}><I n="window" /></button>}
       </div>
       {!folded && rows.map(({ t, bg, project }) => <Session key={t} project={project} id={t} bg={bg} />)}
     </section>

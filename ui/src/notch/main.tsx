@@ -59,11 +59,14 @@ function App() {
   const project = records.projects.get(localStorage.getItem('tasktap.lastProject') ?? '');
   const label = project?.open ? project.name : 'For later';
   const at = firstNeed();
+  const attention = count === 1 ? '1 item needs attention' : count + ' items need attention';
   const height = Math.max(24, geom.height);
   useLayoutEffect(() => {
     const width = ref.current?.offsetWidth ?? 0;
-    // Reserve room for the recording before measuring it in a narrow native window.
-    const wing = recording ? 160 : geom.cutout ? width : 0;
+    // Measure the complete label even before the host has made room for it.
+    const words = recording ? ref.current?.lastElementChild : null;
+    const content = width + (words ? words.scrollWidth - words.clientWidth : 0);
+    const wing = recording ? Math.min(160, content) : geom.cutout ? width : 0;
     const left = geom.cutout ? (geom.width - 2*geom.wing)/2 : -width/2;
     const right = left + width;
     const hit = count && !recording ? [left,0,right,0,right,height,left,height] : [];
@@ -79,7 +82,7 @@ function App() {
     maxWidth: recording && geom.cutout ? 'min(160px, calc(50% - '+anchor+'px))' : undefined,
     transform: geom.cutout ? undefined : 'translateX(-50%)'};
   if (recording) return <span class="notch-voice" style={style} ref={el => {ref.current=el;}} role="status"><Level l={loudness()} /><span title={label}>{label}</span></span>;
-  return count && at ? <button class="notch-count" style={style} ref={el => {ref.current=el;}} title={count+' need attention'} aria-label={'Open next item, '+count+' waiting'} onClick={() => workspace(at)}>{count}</button> : null;
+  return count && at ? <button class="notch-count" style={style} ref={el => {ref.current=el;}} title={attention} aria-label={'Open next item. '+attention} onClick={() => workspace(at)}>{count}</button> : null;
 }
 records.onchange = () => { follow(); if (mine()?.phase === 'failed') { cancel(); workspace('settings:voice'); } redraw(); };
 void listen<typeof geom & {do:string}>('ui', ({payload}) => {

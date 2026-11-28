@@ -31,10 +31,10 @@ export function TerminalFind({ id }: { id: string }) {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
     else if (e.key === 'Enter' && e.target === input.current) { e.preventDefault(); search(e.shiftKey); }
   }}>
-    <input ref={input} id="find-text" type="text" aria-label="Find" placeholder="Find" autoComplete="off" spellcheck={false} onInput={() => search(false,true)} />
+    <input ref={input} id="find-text" type="text" aria-label="Find in terminal" placeholder="Find in terminal" autoComplete="off" spellcheck={false} onInput={() => search(false,true)} />
     <span role="status">{count}</span>
-    <button title="Previous match" aria-label="Previous match" onClick={() => search(true)}>‹</button>
-    <button title="Next match" aria-label="Next match" onClick={() => search()}>›</button>
-    <button title="Close Find" aria-label="Close Find" onClick={close}>×</button>
+    <button title="Previous match (Shift+Enter)" aria-label="Previous match" onClick={() => search(true)}>‹</button>
+    <button title="Next match (Enter)" aria-label="Next match" onClick={() => search()}>›</button>
+    <button title="Close Find (Esc)" aria-label="Close Find" onClick={close}>×</button>
   </div>;
 }

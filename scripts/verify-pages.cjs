@@ -259,7 +259,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
     if (shots) await bare.screenshot({ path: path.join(shots, 'home-noscript-390.png'), fullPage: true });
     await bare.goto(url + 'docs/');
     assert.ok(await bare.locator('.contents a[href="#results"]').isVisible());
-    assert.equal(await bare.locator('article section:visible').count(), 12);
+    assert.equal(await bare.locator('article section:visible').count(), 13, 'the guide has its thirteen sections, How work goes first');
     await plain.close();
 
     // ---- no graphics card: the chrome's stills stand for the chrome, never larger than they were drawn ----

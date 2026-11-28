@@ -23,14 +23,17 @@ const shot = async (page, name) => {
   if (process.argv.includes('--guide') && (name === 'draw' || name === 'picture-points')) {
     // The guide shows the workspace at its own size, without the temporary folder path.
     const file = name === 'draw' ? 'workspace-draw.webp' : 'workspace-draw-back.webp';
-    const crop = path.join(dir, name + '-guide.png');
-    await page.locator('.deck').screenshot({path: crop, scale: 'css'});
-    try {
-      require('node:child_process').execFileSync('cwebp', [
-        '-quiet', '-lossless', '-exact', crop, '-o', path.join(root, 'site/assets/product', file),
-      ]);
-    } finally {
-      fs.unlinkSync(crop);
+    // The phone shows the drawing pane at reading size. The linked full
+    // picture retains the terminal beside it (“The picture panel”).
+    const pane = page.locator('.pane').filter({has:page.locator('.scratch-head')});
+    for (const [surface, output] of [[page.locator('.deck'),file],[pane,file.replace('.webp','-pane.webp')]]) {
+      const crop = path.join(dir, output+'.png');
+      await surface.screenshot({path:crop, scale:'css'});
+      try {
+        require('node:child_process').execFileSync('cwebp', [
+          '-quiet', '-lossless', '-exact', crop, '-o', path.join(root, 'site/assets/product', output),
+        ]);
+      } finally { fs.unlinkSync(crop); }
     }
   }
 };

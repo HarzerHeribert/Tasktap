@@ -17,7 +17,7 @@ SCRIPTS = ('install.sh', 'install.ps1')
 
 # Everything the pages name must be there: a picture or a script that is missing fails here, not on the public site.
 missing = []
-for page in (site / 'index.html', site / 'docs' / 'index.html', site / 'app' / 'notch.html'):
+for page in (site / 'index.html', site / 'docs' / 'index.html', site / 'app' / 'notch.html', site / 'app' / 'count.html'):
     if not page.is_file():
         missing.append(str(page.relative_to(root)))
         continue

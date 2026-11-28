@@ -1,21 +1,13 @@
-// Makes what the public site takes from the app, into site/app (committed, so the site is published exactly as it was
-// looked at; scripts/build-site.py only copies it):
-//   embed   the app's own notch page from ui/dist with a stand-in for the host and the core (site/src/stage.js and
-//           motion-pages.cjs `fakeRuntime`), which the site's story moves from state to state as the page scrolls;
-//           and the site's chrome (site/src/chrome.js), with the head every style of the app's motion shares
-//           (ui/src/motion/head.ts) pasted in as it is: the app's metal, its studio and its tone curve
-//   shots   the notch from that embed in each state of the story, at the sizes the site shows them and at 1x and 2x,
-//           never scaled: the first screen's frame, and the stills that stand in each chapter where nothing is held
-//           (Reduce Motion, a phone, no scripts); the chrome's form in each chapter, and the mark, drawn by that
-//           chrome with the seats the page lays by it; and the Workspace open on Tasktap's own Project page,
-//           read from its plan by a temporary core. Sidebar sessions come from instrument-fixtures.cjs.
-//   stamp   what it was all made from (`inputs`), into site/app/SOURCE, which verify-pages.cjs holds the pictures to
-// Run on a Mac, where the system face is the app's: (cd ui && npm run build) && node scripts/render-site.cjs
-// usage: node scripts/render-site.cjs [embed] [shots] [stamp] [--only name,name]   (with no step: all three)
+// “Frames”, change 15. Build the site’s real notch with fixture records, and
+// photograph the workspace to which the host sends a waiting question or result.
+// The scrolling story, stills and guide all use the checked-out app.
+// Run on a Mac: (cd ui && npm run build) && node scripts/render-site.cjs
+// Usage: node scripts/render-site.cjs [embed] [shots] [stamp] [--only name,name]
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
+const { story } = require('./site-story.cjs');
 const dist = path.join(root, 'ui/dist');
 const out = path.join(root, 'site/app');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -24,7 +16,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
  *  the core with its records, the protocol, the fixtures and this recipe. One hash of every file's path and bytes, in
  *  order; tests left out. When it differs from the one in site/app/SOURCE, something here would make other pictures. */
 const INPUTS = ['.tasktap/project', 'scripts/project-surface-check.cjs', 'ui/src', 'ui/public', 'ui/notch.html', 'ui/workspace.html', 'ui/vite.config.ts', 'ui/package-lock.json', 'site/src', 'site/site.css', 'site/index.html',
-  'scripts/render-site.cjs', 'scripts/motion-pages.cjs', 'scripts/instrument-fixtures.cjs', 'core/proto/protocol.ts'];
+  'site/site.js', 'scripts/render-site.cjs', 'scripts/site-story.cjs', 'scripts/craft-scenes.cjs', 'scripts/project-picture-check.cjs', 'scripts/surface-fixtures.cjs', 'scripts/motion-pages.cjs', 'scripts/instrument-fixtures.cjs', 'core/proto/protocol.ts'];
 function inputs(base = root) {
   // The files git keeps, so a stray local file counts for nothing, read as they are in the working tree.
   const files = execFileSync('git', ['-C', base, 'ls-files', '-z', '--', ...INPUTS], { encoding: 'utf8' }).split('\0').filter((f) => f && !/\.test\.ts$/.test(f));
@@ -58,14 +50,21 @@ function embed() {
   const runtime = pages.slice(start, pages.indexOf('\n}\n', start) + 2);
   const version = Number(/export const VERSION = (\d+)/.exec(read('core/proto/protocol.ts'))[1]);
   const calls = /const CALLS = (\[[^\]]*\]);/.exec(pages)[1];
-  const terms = "{ route: { instructions: '', sends: [], terms: 3, tools: [{ agent: 'claude', model: 'haiku', pays: 'plan', ms: 3700 }] }, speech: { sent: [], path: '/v1/audio/transcriptions', seconds: 300 } }";
-  const stage = read('site/src/stage.js').replace('/*FAKE_RUNTIME*/', `(${runtime})({ label: 'notch', records, welcome: { v: ${version}, calls: ${calls} }, terms: ${terms} });`);
+
+  const storyRecords = {};
+  for (const step of ['rest','say','place','work','ask','result']) {
+    const {projects, thoughts, questions, sessions, results, dictations, glance} = story(step);
+    if (step === 'say') dictations.push({id:projects[0].id,rev:1,phase:'recording',level:62,text:'',target:{kind:'thought'}});
+    storyRecords[step] = {projects, thoughts, questions, sessions, results, dictations, glance, prefs:[], agents:[]};
+  }
+  const stage = read('site/src/stage.js').replace('/*STORY_RECORDS*/{}', JSON.stringify(storyRecords)).replace('/*FAKE_RUNTIME*/', `(${runtime})({ label: 'notch', records, welcome: { v: ${version}, calls: ${calls} }, terms: {} });`);
   if (!stage.includes('__TAURI_INTERNALS__')) throw new Error('fakeRuntime was not found in scripts/motion-pages.cjs');
   fs.writeFileSync(path.join(out, 'stage.js'), stage);
   const links = files.filter((f) => f.endsWith('.css')).map((f) => `<link rel="stylesheet" href="${f}">`).join('');
   // While the page around it says hold (out of sight, or the tab hidden), what loops in here stands still too.
   const style = '<style>html{background:transparent}[data-held] *,[data-held] ::before,[data-held] ::after{animation-play-state:paused!important}</style>';
-  fs.writeFileSync(path.join(out, 'notch.html'),
+  for (const file of ['notch.html', 'scene.js']) fs.copyFileSync(path.join(root, 'site/src', file), path.join(out, file));
+  fs.writeFileSync(path.join(out, 'count.html'),
     `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8"><meta name="color-scheme" content="dark"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>Tasktap’s notch, live</title>\n${links}${style}\n<script src="stage.js"></script>\n<script type="module" src="${script}"></script>\n</head>\n<body class="native-host notch-first">\n</body>\n</html>\n`);
   // The site's chrome: its forms after the app's shader head, as that is, with what only a reader needs (comments,
@@ -83,10 +82,8 @@ function embed() {
 }
 
 // ---- pictures ----
-/** The notch from the site's own embed, in each state of the story: the first screen's frame (a task being said, its
- *  first words heard), which stands until the live notch takes its place, and the stills of the chapters, for where
- *  nothing is held (Reduce Motion, a phone, no scripts): [name, step, width]. The wide one stands in a column of 480 px
- *  or more, the narrow one on a phone. */
+/** The first screen has an idle notch. Each chapter has a still for phones,
+ * saved data, reduced motion and readers with scripts off. */
 const STILLS = [];
 /** The narrow stills are for phones, whose screens have three device pixels to one: they are made at 3x too. */
 for (const step of ['rest', 'say', 'place', 'work', 'ask', 'result']) STILLS.push([`story-${step === 'rest' ? 'open' : step}`, step, 480], ...(step === 'rest' ? [] : [[`story-${step}-s`, step, 328]]));
@@ -109,11 +106,9 @@ const chrome = mount(document.querySelector('canvas'));
 window.draw = (b, G) => { chrome.size(innerWidth, innerHeight, devicePixelRatio); const P = pose(b, { W: innerWidth, H: innerHeight, ...G }); chrome.draw(P, 0.62); lay([...document.querySelectorAll('.seat')], P); return new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))); };
 window.ready = !!chrome;</script>`;
 /** The notch's clock in the pictures: 9:41, whenever they are made. */
-const NINE_41 = () => { const d = new Date(); d.setHours(9, 41, 30, 0); return d; };
-/** Tasktap's window: the workspace on fixture records, terminals in splits and a question under its terminal, with the
- *  keyboard in it as when the person answers it there (its answers' caps show only then: page.ts markHeld). The site
- *  scales it to its column: [name, width, height]. */
-const WINDOWS = [['workspace', 1040, 700], ['workspace-720', 720, 540]];
+const NINE_41 = () => new Date(Date.UTC(2026, 10, 28, 9, 41, 30));
+/** The same rehearsal project as the story, with its plan and agreed timer drawing. */
+const WINDOWS = [['workspace', 1040, 700], ['workspace-720', 720, 540], ['workspace-390', 390, 580]];
 const TRAFFIC = 'body::after{content:"";position:fixed;z-index:99;left:14px;top:13px;width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:20px 0 #febc2e,40px 0 #28c840;pointer-events:none}';
 
 async function shots(only) {
@@ -124,7 +119,6 @@ async function shots(only) {
   const site = await serve(path.join(root, 'site')), app = await serve(dist);
   const browser = await chromium.launch({ headless: true });
   const sizes = {};
-  let projectCore, projectTemp;
   // Words and lines are kept exactly; the chrome, which has neither, as near as the eye can tell.
   const save = async (page, name, dpr, opts, soft = false) => {
     const png = path.join(dir, `${name}.png`), webp = path.join(dir, `${name}${dpr > 1 ? `@${dpr}x` : ''}.webp`);
@@ -134,6 +128,29 @@ async function shots(only) {
     console.log(path.relative(root, webp), fs.statSync(webp).size);
   };
   try {
+    // The site shows the working terminal and the destinations the real count opens.
+    // Photograph the whole workspace so its tab and the screen edge stay distinct.
+    for (const step of ['place','work','ask','result']) {
+      for (const width of [480,328]) {
+        const small = width === 328, name = 'window-'+step+(small ? '-s' : '');
+        if (only && !only.includes(name) && !only.includes('story-'+step+(small ? '-s' : ''))) continue;
+        for (const dpr of small ? [1,2,3] : [1,2]) {
+          const records = story(step);
+          const page = await open(browser,{label:'workspace', records, url:app.url, dpr,
+            viewport:small ? {width:390,height:340} : {width:464,height:300},fixed:NINE_41()});
+          const at = step === 'ask' ? 'question:'+records.questions[0].id
+            : step === 'result' ? 'report:'+records.ids.timer.thought : records.ids.timer.session;
+          await page.evaluate(at => window.__fake.emit({do:'focus',at}), at);
+          const visible = step === 'ask' ? '[data-question] .ans' : step === 'result' ? '.result-pane' : '.xterm';
+          await page.locator(visible).first().waitFor();
+          await page.evaluate(() => document.fonts.ready);
+          await page.waitForTimeout(700);
+          if (page.errors.length) throw Error(page.errors.join('\n'));
+          await save(page,name,dpr,{});
+          await page.context().close();
+        }
+      }
+    }
     for (const [name, step, w] of STILLS) {
       if (only && !only.includes(name)) continue;
       for (const dpr of w < 400 ? [1, 2, 3] : [1, 2]) {
@@ -143,10 +160,10 @@ async function shots(only) {
         page.on('pageerror', (e) => console.error(`${name}: ${e.message}`));
         await page.clock.setFixedTime(NINE_41());
         await page.goto(`${site.url}/app/notch.html?show=${step}`);
-        await page.waitForTimeout(1800);
+        await page.waitForFunction(step => document.documentElement.dataset.step === step, step);
+        await page.locator('#window:not([hidden]) img').evaluateAll(images => Promise.all(images.map(i => i.decode())));
         await page.evaluate(() => document.fonts.ready);
-        // The sheet and the glow under it; the height a whole number of pixels at 1x, the same at 2x.
-        const bottom = 28 + await page.evaluate(() => Math.ceil(document.getElementById('sheet').getBoundingClientRect().bottom));
+        const bottom = await page.evaluate(() => Math.ceil(document.body.getBoundingClientRect().bottom) + 8);
         sizes[name] = [w, bottom];
         await save(page, name, dpr, { clip: { x: 0, y: 0, width: w, height: bottom }, omitBackground: true });
         await context.close();
@@ -154,7 +171,7 @@ async function shots(only) {
     }
     // The chrome is drawn by the graphics card, as a visitor's browser draws it (without one the page shows these
     // pictures instead: site/src/chrome.js `mount`).
-    const metal = await chromium.launch({ headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+    const metal = FORMS.some(([name]) => !only || only.includes(name)) && await chromium.launch({ headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
     for (const [name, b, w, h, G] of FORMS) {
       if (only && !only.includes(name)) continue;
       for (const dpr of [1, 2]) {
@@ -183,46 +200,45 @@ async function shots(only) {
         await context.close();
       }
     }
-    await metal.close();
-    const { scene } = require('./instrument-fixtures.cjs');
-    const template = scene('workspace');
-    if (WINDOWS.some(([name]) => !only || only.includes(name))) {
-      projectTemp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tasktap-site-project-'));
-      const folder = path.join(projectTemp, 'Tea card');
-      fs.cpSync(path.join(root, '.tasktap/project'), path.join(folder, '.tasktap/project'), {recursive: true});
-      projectCore = await require('./project-surface-check.cjs').planService(projectTemp);
-      await projectCore.rpc('project.add', {id: template.ids.projects.cuegrid, folder});
-    }
+    if (metal) await metal.close();
     for (const [name, w, h] of WINDOWS) {
       if (only && !only.includes(name)) continue;
       for (const dpr of [1, 2]) {
-        const records = structuredClone(template);
-        const id = records.ids.projects.cuegrid;
-        records.terminals = records.terminals.filter(t => t.project_id !== id);
-        records.layouts = records.layouts.filter(l => l.id !== id);
-        records.sessions = records.sessions.filter(s => s.project_id !== id);
-        records.thoughts = records.thoughts.filter(t => t.project_id !== id);
-        const project = records.projects.find(p => p.id === id);
-        project.name = 'Tea card';
-        project.folder = '/Users/example/projects/Tea card';
-        records.reads = { [project.folder + '/ui/src/tokens.css']: {kind: 'text', text: read('ui/src/tokens.css')} };
-        const page = await open(browser, { label: 'workspace', records, url: app.url, dpr, viewport: { width: w, height: h },
-          fixed: NINE_41(), projectFixture: await projectCore.connect() });
-        await page.addStyleTag({ content: TRAFFIC });
-        await page.evaluate(id => window.__ws.show(id), id);
-        await page.getByRole('tab', {name: 'Project', exact: true}).click();
-        await page.locator('[data-part="part/core"]').waitFor();
-        await page.getByRole('button',{name:'Fit board'}).click();
+        const {records, id, fixtureCall} = require('./craft-scenes.cjs').fixture('many','board');
+        const page = await open(browser, {label:'workspace', records, url:app.url, dpr,
+          viewport:{width:w,height:h}, query:'?project='+id+'&tab=project', projectFixture:fixtureCall});
+        await page.addStyleTag({content:TRAFFIC});
+        await page.locator('[data-part="part/timer"] .face-art').waitFor();
         await page.evaluate(() => document.fonts.ready);
+        const header = page.locator('.stage-head');
+        await header.scrollIntoViewIfNeeded();
+        if (w < 800) {
+          // Pan the narrow board to the timer so the drawing stays at reading size.
+          await page.locator('.project-board').evaluate(board => {
+            const timer = board.querySelector('[data-part="part/timer"]').getBoundingClientRect();
+            const view = board.getBoundingClientRect();
+            const deltaX = timer.left + timer.width / 2 - (view.left + view.width * 0.58);
+            board.dispatchEvent(new WheelEvent('wheel',{deltaX,deltaMode:WheelEvent.DOM_DELTA_PIXEL,cancelable:true}));
+          });
+          await page.waitForFunction(() => {
+            const timer = document.querySelector('[data-part="part/timer"]').getBoundingClientRect();
+            return timer.left >= 0 && timer.right <= innerWidth;
+          });
+        }
+        for (const label of ['Vision','Plan','Build','Board','List','Record']) {
+          const key = header.getByRole('button',{name:new RegExp('^'+label+'(?:$|\\b)')});
+          await key.waitFor();
+          const box = await key.boundingBox();
+          if (box.x < 0 || box.x + box.width > w + 1 || box.y < 0) throw Error(name+' clips '+label);
+        }
+        await page.waitForTimeout(600);
         sizes[name] = [w, h];
         await save(page, name, dpr, {});
-        for (const e of page.errors) console.error(`${name}: ${e}`);
+        if (page.errors.length) throw Error(page.errors.join('\n'));
         await page.context().close();
       }
     }
   } finally {
-    if (projectCore) await projectCore.close();
-    if (projectTemp) fs.rmSync(projectTemp, {recursive: true, force: true});
     await browser.close();
     await site.close();
     await app.close();
@@ -237,6 +253,12 @@ async function main(args) {
   const all = !args.length;
   if (all || args.includes('embed')) embed();
   if (all || args.includes('shots')) await shots(only);
+  if ((all || args.includes('shots')) && (!only || only.includes('guide'))) {
+    const temp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tasktap-guide-'));
+    try {
+      execFileSync(process.execPath, [path.join(__dirname,'project-picture-check.cjs'),'--pictures',temp,'--guide'], {stdio:'inherit'});
+    } finally { fs.rmSync(temp,{recursive:true,force:true}); }
+  }
   if (all || args.includes('stamp')) stamp();
 }
 if (require.main === module) main(process.argv.slice(2)).catch((e) => (console.error(e), process.exit(1)));

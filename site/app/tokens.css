@@ -22,7 +22,7 @@
   /* meaning */
   --accent:#dfe4ec;    /* keyboard focus ring only */
   --asks:#eab676;      /* needs you */
-  --fail:#f0716e;      /* failed */
+  --fail:#f0716e;      /* failure, or the key that ends running work or discards work */
   --plus:var(--fg2); --minus:var(--fg3);              /* a diffstat's counts */
   --add:rgb(155 203 167/.09); --del:rgb(240 113 110/.09);  /* a diff's lines, under the sign that marks them */
   /* Materials (NOTES §5): every control is one of four, on the ground above.
@@ -43,6 +43,22 @@
   --lit-v:linear-gradient(180deg,#f7f8fa,#a9c0df 55%,#b98a5e);
   --bloom:#c46f3c,#dc9a52 16%,#dfe4ec 33%,#8fb2d8 50%,#5f7fc0 66%,#a7789a 83%,#c46f3c;
   --sheet-shadow:0 0 0 1px var(--line),0 30px 70px rgb(0 0 0/.7);
+  /* Prism, the picked hand (plan, “Package 30”; docs/design/prism-hand.md). White light draws what is there, and one
+     of six colours draws what a plan tool makes. The stops --lit and --bloom already contain, by name, and the one
+     green the chromatic lacked. The warm stops stay inside --lit and --bloom only: beside --asks they read as
+     "needs you". No tool colour is amber or red. */
+  --lit-white:#f7f8fa; --bloom-white:#dfe4ec; --lit-ice:#a9c0df; --bloom-ice:#8fb2d8;
+  --lit-steel:#7b92c4; --bloom-steel:#5f7fc0; --lit-mauve:#a58aa6; --bloom-mauve:#a7789a;
+  --patina:#9bcba7;    /* the green --add carries at 9 % */
+  --tool-flow:var(--patina);
+  --tool-states:color-mix(in oklch,var(--patina),var(--bloom-ice));
+  --tool-look:var(--bloom-ice);
+  --tool-decision:var(--bloom-steel);
+  --tool-package:color-mix(in oklch,var(--bloom-steel),var(--bloom-mauve));
+  --tool-challenge:var(--bloom-mauve);
+  --ramp:linear-gradient(90deg,var(--tool-flow),var(--tool-states),var(--tool-look),var(--tool-decision),var(--tool-package),var(--tool-challenge));  /* the stage mark and the stage line: further along shows more */
+  --tool-line:var(--fg-field);   /* the line that draws what is there */
+  --arrived:var(--lit-ice);      /* the mark and the light where something arrived that the person did not do */
   /* type. One family at its normal width for everything said in words; the monospace face for figures, keys, counts
      and code only. Hierarchy is size, weight and colour. Each role is one size, weight, line height and letter
      spacing, and nothing in either page sets a font outside these (scripts/type-check.cjs holds both pages to it).
@@ -67,10 +83,10 @@
   --f-term:400 13px/18px var(--mono);    /* a terminal's default; the person's terminal settings win */
   --ls-thought:-.014em; --ls-question:-.008em;  /* the two large roles are set a hair tighter; every other role at 0 */
   /* measure: a 4 px grid */
-  --sp1:4px; --sp2:8px; --sp3:12px; --sp4:16px; --sp5:24px; --sp6:32px;
+  --sp1:4px; --sp2:8px; --sp3:12px; --sp4:16px; --sp5:24px; --sp6:32px; --sp7:48px;
   --side-w:224px; --bar-h:38px; --tab-h:30px; --row-h:28px; --rail-h:26px; --ctl-h:24px; --ctl-l:34px; --key-h:max(18px,round(18px*var(--ts),1px));
   --fade:24px;         /* how far content dissolves at an edge it scrolls beyond */
-  --home-wide:calc(var(--cap-w) * 11 / 6 + var(--sp6)); --row-read:calc(var(--lead) + 48px + var(--sp3) + round(560px * var(--ts),1px)); --home-w:var(--cap-w); --home-row:36px; --home-gutter:36px; --cap-w:720px;
+  --home-optical-centre:118px; --home-wide:calc(var(--cap-w) * 11 / 6 + var(--sp6)); --row-read:calc(var(--lead) + 48px + var(--sp3) + round(560px * var(--ts),1px)); --home-w:var(--cap-w); --home-row:36px; --home-gutter:36px; --cap-w:720px;
   --lead:32px;         /* what leads a row on Home (a seat, a mark, a chevron): one column, one centre line; every word starts after it */
   --notch-w:420px;
   --sheet-s:480px; --sheet-m:640px; --sheet-l:900px;  /* a sheet: a quick decision, a form or a list, a view to read */
@@ -79,18 +95,37 @@
   --r2:6px;   /* host-drawn panels */
   --r3:10px;  /* bottom corners of sheets and of the notch */
   --r4:20px;  /* the Composer's surface */
-  --r-in:8px; /* a control standing 12 px inside that surface */
+  --hairline:1px; --optical-inset:2px;
+  --r-tick:1px; --r-small:2px; --r-round:50%;
+  --r-in:calc(var(--r4) - var(--sp3)); /* a control standing 12 px inside that surface */
   /* icons: one owned set on a 16 px grid, and one weight: every stroke of an icon and of an agent's ring is this wide on
      the screen whatever size it is shown at (parts.css), which is the weight of the text beside it at each text size */
   --i-w:calc(1.2px * var(--ts));
   --i-w-key:calc(1.35px * var(--ts));  /* the one heavier stroke: Return's arrow on the metal key, beside its word in 600 */ --i-cap:butt; --i-join:miter;
-  /* time */
-  --t-fast:120ms; --t-sheet:220ms; --t-side:280ms; --t-notch-open:510ms; --t-notch-fold:320ms; --t-bloom:12s;
-  --t-ambient:12s;     /* one breath of the ambient light; its glyphs sway and its chrome drifts in the same time */
-  --ambient:1;         /* how far everything ambient travels: the owner's "calmer" (1.5 was calm, .6 calmest) */
-  --ease:cubic-bezier(.19,.76,.19,1);
-  --ease-fold:cubic-bezier(.45,0,.5,1);
-  --ease-slide:cubic-bezier(.4,0,.2,1);  /* the sidebar: it gathers way, then settles, so its whole travel is seen */
+  /* “Twelve rules of craft”, rules 5 and 10. A decorative underlay belongs
+     inside its own stacking context, one level below the page. */
+  --layer-page:0; --layer-row:1; --layer-bar:2; --layer-menu:3; --layer-sheet:4; --layer-toast:5;
+  --layer-under:calc(var(--layer-page) - 1);
+  --floating-edge:0 0 0 1px rgb(255 255 255/.09), inset 0 1px 0 rgb(255 255 255/.06);
+  --floating-shadow:0 1px 2px rgb(0 0 0/.6), 0 14px 32px rgb(0 0 0/.5);
+  /* Motion is Prism's (plan, “Package 30”, point 5). A thing arrives fast and settles; everything leaves in
+     --t-menu-out. No motion holds a key back: a popup, a menu and a field take keys from their first frame. */
+  --t-instant:0ms; --t-switch:100ms; --t-menu-in:220ms; --t-menu-out:140ms;
+  --t-pane-in:440ms; --t-pane-out:140ms; --t-card:560ms;
+  --t-row:380ms;       /* a row arriving in a list */
+  --t-cheer:700ms;     /* the light after an action that worked */
+  --t-play:1200ms;     /* a tool's drawing, once */
+  --t-step:70ms;       /* between two things that arrive together */
+  --t-ambient:12s; --ambient:1;
+  --t-working:2800ms; --t-loading-delay:1000ms; --t-progress-delay:10s; --t-loading:1100ms; --t-spinner:800ms;
+  --t-arrived:1600ms; --t-feedback:300ms;
+  --t-sheet:var(--t-pane-in); --t-fast:var(--t-menu-out); --t-side:var(--t-pane-in);
+  --t-notch-open:var(--t-pane-in); --t-notch-fold:var(--t-pane-out);
+  --ease:cubic-bezier(.16,1,.3,1); --ease-fold:cubic-bezier(.4,0,1,1);
+  --ease-glide:cubic-bezier(.65,0,.35,1);   /* along a path */
+  --ease-slide:var(--ease); --ease-linear:linear; --ease-breathe:ease-in-out;
+  --spring:linear(0,.039,.134,.258,.393,.524,.644,.748,.833,.901,.952,.989,1.013,1.028,1.036,1.038,1.037,1.034,1.029,1.024,1.019,1.014,1.01,1.007,1);  /* growing: 4 % past the end */
+  --spring-drop:linear(0,.055,.192,.372,.564,.744,.897,1.016,1.097,1.144,1.162,1.158,1.139,1.111,1.08,1.049,1.023,1.002,.987,.978,.974,.974,.976,.981,.986,.991,.995,.999,1.002,1.003,1.004,1.004,1);  /* landing: 16 % past the end and back */
   color-scheme:dark;
 }
 :root[data-text=small]{--ts:.92}

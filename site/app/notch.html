@@ -1,11 +1,16 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="color-scheme" content="dark"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tasktap’s notch, live</title>
-<link rel="stylesheet" href="markdown-BmSU9o6Y.css"><link rel="stylesheet" href="notch-Ct1mLUo0.css"><style>html{background:transparent}[data-held] *,[data-held] ::before,[data-held] ::after{animation-play-state:paused!important}</style>
-<script src="stage.js"></script>
-<script type="module" src="notch-Bg-mmty0.js"></script>
+<meta charset="utf-8"><meta name="color-scheme" content="dark"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tasktap’s notch and workspace</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+html,body{margin:0;background:transparent}#count{display:block;width:100%;height:32px;border:0}
+#window{display:block;margin:24px auto 0;width:calc(100% - 16px);border-radius:var(--r3);box-shadow:0 0 0 1px var(--line);overflow:hidden}
+#window[hidden]{display:none}img{width:100%;display:block}
+</style>
+<script defer src="scene.js"></script>
 </head>
-<body class="native-host notch-first">
-</body>
+<body><iframe id="count" src="count.html" tabindex="-1" title="Tasktap’s notch"></iframe>
+<picture id="window" hidden><source media="(max-width:400px)"><img alt="Tasktap workspace"></picture></body>
 </html>

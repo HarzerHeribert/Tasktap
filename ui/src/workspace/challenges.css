@@ -39,3 +39,4 @@
   .challenge-says .challenge-kind{display:none}
   .challenge-reply,.challenge-thread .challenge-detail{margin-left:var(--sp3)}
 }
+.challenge-thread :is(.challenge-words,.challenge-result):focus-visible{outline:1.5px solid var(--accent);outline-offset:-2px}

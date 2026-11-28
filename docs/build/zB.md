@@ -125,4 +125,28 @@ The rows of the inventory's headings 1, 2, 4, 5 and 7, in the window:
 | 7.17 Theme file field | Built: in the in-place look entry. |
 | 7.18 Which key duplicates which tool | Built: one system. |
 
-Checks (results filled in below).
+### Checks
+
+Run in this copy, against the z0 core of this branch (built with `--features fixtures`) and the JS fixture of the craft scenes.
+
+| Check | Result |
+| --- | --- |
+| `(cd ui && npm run check && npm run build)` | Passes: type check and 89 tests, bundle built. |
+| `align-check`, `type-check`, `value-check` | Pass. |
+| `row-check`, `--webkit` | Pass. |
+| `window-join-check`, `--webkit` (runs `plan-control-check`) | Pass. Changed expectation: no "Agree to" key before Build (row 2.15). |
+| `record-check`, `--webkit` | Pass. |
+| `vision-build-check`, `--webkit` | Pass. |
+| `composer-check`, `--webkit` | Pass. |
+| `packages-check` | Passes. Changed expectations: Open instead of Waits; no Keep or Stop and keep (decision 7); the part's newest picture shows as the build's picture (row 2.10). |
+| `board-check`, `--webkit` | Pass. Changed expectation: the helper's draft holds at once, no Take draft (row 1.14). |
+| `board-hands-check`, `--webkit` | Pass. |
+| `connection-check`, `--webkit` | Pass. Changed expectation: the draft holds at once (`connection-story.cjs`). |
+| `look-project-check`, `--webkit` | LOOKPROJECT |
+| `tools-check` | TOOLS |
+| `words-check` | Fails before its end on `no switch commands in core/src/agents/dialect.rs`: the z0 base removed Droid's switch (decision 10) and the check still reads it; that row is A's and D's. The project screens it visits before that point (challenge, part, package) pass; changed expectation: the person opens a point before Test assumption shows (rule 6). |
+| `project-picture-check`, `--webkit` | Waits for A: the first `tasktap project show` makes a proposal in this core, so the panel finds no written picture. Changed expectations for the join: one receipt line and no proposal receipt, no "Picture waiting", no word keys on a row, no Agree keys in the panel, the drawing view moves a written picture, Agreed set and set again on the stage mark after an outside edit, the draw-back brief's new sentence. |
+| `challenge-check` | Waits for A: the drawing agent's `tasktap project part` answers `not_built`. Changed expectations for the join: the agent writes its part and its correction with the write verbs, the person steps in by opening a point, no read-back chain, the draw-back holds on the part. |
+| `flat-check` | Waits for A, C and D: its drivers include `project-start-check.cjs` (old draft gate throughout, see Waits), `project-picture-check.cjs` and `project-surface-check.cjs`. |
+| `close-up-parts.cjs` on board, part, list, vision, build, package, challenge, record at 360, 720 and 1180 px in WebKit | Run; sheets looked at. Fixes from them: card marks inline, Agreed word hidden on a narrow part heading, List's Agreed as a check, result keys in one row, focus ring on challenge points. |
+| Comparison sheets | `output/rebuild/zB-sheet-1.jpg` to `-6.jpg`, each under 300 kB. |

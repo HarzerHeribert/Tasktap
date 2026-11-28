@@ -92,22 +92,24 @@ export function ProjectPage({ project }: { project: string }) {
   }, [destination]);
   const [error, say] = useState('');
   // The in-place editor takes the caret where it opens; closing it gives the caret back to its row.
-  const opener = useRef<string | undefined>(undefined);
+  const opener = useRef<{ key: string; field?: string } | undefined>(undefined);
   useLayoutEffect(() => {
     const root = scroller.current;
     if (editing) {
       const form = root?.querySelector<HTMLElement>('.entry-editor, .package-editor');
       (form?.querySelector<HTMLElement>('[data-first]') ?? form?.querySelector<HTMLElement>('input, textarea'))?.focus();
     } else if (opener.current !== undefined) {
-      const key = opener.current;
+      const { key, field } = opener.current;
       opener.current = undefined;
       if (document.activeElement !== document.body) return;
       const row = key ? root?.querySelector('[data-element="' + CSS.escape(key) + '"]') : null;
-      (row?.querySelector<HTMLElement>('.plan-line,button') ?? root?.querySelector<HTMLElement>('.path-up,.stage-line button'))?.focus({preventScroll:true});
+      // A package line gives the caret back to the line it was opened from.
+      ((field && row?.querySelector<HTMLElement>('[aria-label="Edit ' + CSS.escape(field) + '"]')) || row?.querySelector<HTMLElement>('.plan-line,button') ||
+        root?.querySelector<HTMLElement>('.path-up,.stage-line button'))?.focus({preventScroll:true});
     }
   }, [editing?.key, editing?.body.kind, editing?.field, !!editing]);
-  const startEditing = (entry: Entry) => { opener.current = entry.key || selected; say(''); edit(entry); };
-  const stopEditing = () => { if (editing) opener.current = editing.key || selected; say(''); edit(null); };
+  const startEditing = (entry: Entry) => { opener.current = { key: entry.key || selected, field: entry.field }; say(''); edit(entry); };
+  const stopEditing = () => { if (editing) opener.current = { key: editing.key || selected, field: editing.field }; say(''); edit(null); };
   useEffect(() => reader.listen(), [reader]);
   // Section 4 of the owner's first try: one key puts the caret into the Composer from anywhere in the project pane
   // (board, list, part), as long as the keyboard is not in a field or a terminal. Its cap stands in the field at rest.
@@ -271,7 +273,7 @@ export function ProjectPage({ project }: { project: string }) {
     const element = { key, body, name, text, pictures: form.original?.pictures ?? [] };
     const receipt = await writePlan(project, write(element), form.rev);
     remember(key, receipt, element);
-    opener.current = key;
+    opener.current = { key, field: form.field };
     edit(null);
     if (form.then) usePlanTool(form.then, key, receipt.rev);
     else if (!form.key && body.kind === 'part') to(key);

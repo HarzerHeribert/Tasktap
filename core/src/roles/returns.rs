@@ -33,8 +33,15 @@ fn directory() -> Option<PathBuf> {
     std::env::var_os(ROUTE).map(PathBuf::from)
 }
 
+pub(crate) fn close(dir: &Path) {
+    // A shell left open after the task ends cannot queue another return. Keep
+    // any unconfirmed payload for recovery, even if the agent exited abruptly.
+    let _ = fs::remove_file(dir.join("listening"));
+    let _ = fs::remove_dir(dir);
+}
+
 pub(super) fn send(value: Return) -> Result<(), Fail> {
-    if let Some(dir) = directory().filter(|d| d.is_dir()) {
+    if let Some(dir) = directory().filter(|d| d.join("listening").is_file()) {
         let id = ProposalId::mint().uuid().to_string();
         let bytes = serde_json::to_vec(&value).map_err(failed)?;
         if bytes.len() > tasktap_proto::MAX_FRAME {
@@ -43,14 +50,15 @@ pub(super) fn send(value: Return) -> Result<(), Fail> {
         crate::agents::checks::whole(&dir.join(id), &bytes).map_err(failed)?;
         println!("Task return queued for the Tasktap hook.");
     } else {
+        let _bound = Bound::new(i32::from(UNREACHABLE));
         let mut c = session("project", vec![])?;
-        deliver(&mut c, &value)?;
+        deliver(&mut c, &value)?.map_err(|e| Fail(FAILED, e.message))?;
         println!("Task return delivered.");
     }
     Ok(())
 }
 
-fn deliver(client: &mut Client, value: &Return) -> Result<(), Fail> {
+fn deliver(client: &mut Client, value: &Return) -> Result<Result<(), tasktap_proto::Error>, Fail> {
     let result = match value {
         Return::Point(point) => client
             .call::<call::ProjectPoint>(point)
@@ -62,7 +70,7 @@ fn deliver(client: &mut Client, value: &Return) -> Result<(), Fail> {
             .call::<call::PackageReport>(report)
             .map(|r| r.map(drop)),
     };
-    result.map_err(ended)?.map_err(|e| Fail(FAILED, e.message))
+    result.map_err(ended)
 }
 
 pub(super) fn hook(payload: &[u8]) -> Result<(), Fail> {
@@ -87,7 +95,8 @@ pub(super) fn hook(payload: &[u8]) -> Result<(), Fail> {
                 Ok(()) => Ok(()),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists && dir.is_dir() => Ok(()),
                 Err(e) => Err(failed(e)),
-            }
+            }?;
+            fs::write(dir.join("listening"), []).map_err(failed)
         }
         Some("PostToolUse" | "Stop") if dir.is_dir() => {
             let mut pending = Vec::new();
@@ -104,19 +113,30 @@ pub(super) fn hook(payload: &[u8]) -> Result<(), Fail> {
                 return Ok(());
             }
             let mut c = session("hook", vec![])?;
+            let mut refused = None;
             for path in pending {
-                let file = fs::File::open(&path).map_err(failed)?;
+                let file = match fs::File::open(&path) {
+                    Ok(file) => file,
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                    Err(e) => return Err(failed(e)),
+                };
                 file.lock().map_err(failed)?;
                 if !path.exists() {
                     continue;
                 }
                 let value =
-                    serde_json::from_reader((&file).take(tasktap_proto::MAX_FRAME as u64 + 1))
-                        .map_err(failed)?;
-                deliver(&mut c, &value)?;
+                    serde_json::from_reader((&file).take(tasktap_proto::MAX_FRAME as u64 + 1));
+                match value {
+                    Ok(value) => {
+                        if let Err(e) = deliver(&mut c, &value)? {
+                            refused = Some(Fail(FAILED, e.message));
+                        }
+                    }
+                    Err(e) => refused = Some(failed(e)),
+                }
                 fs::remove_file(path).map_err(failed)?;
             }
-            Ok(())
+            refused.map_or(Ok(()), Err)
         }
         _ => Ok(()),
     }

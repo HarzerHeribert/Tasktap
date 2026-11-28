@@ -124,6 +124,7 @@ pub struct Seams {
     /// Git work running on its own threads (`isolate.rs`).
     git: usize,
     /// The `thought.settle` calls waiting for their attempt's git work.
+    return_routes: HashMap<TerminalId, PathBuf>,
     settling: HashMap<AttemptId, Vec<(Rc<Link>, CallId)>>,
     /// The projects whose folder `project.add` made for a task, while this
     /// core runs: Undo of that task takes an empty one back.
@@ -537,12 +538,20 @@ fn begin(core: &mut Core, launch: Launch, token: Secret) -> Option<Outcome> {
         connection.model = launch.model.clone().unwrap_or(connection.model);
         prepared.local = Some((core.own.clone(), connection));
     }
+    let route = prepared
+        .env
+        .iter()
+        .find(|(name, _)| *name == crate::roles::returns::ROUTE)
+        .map(|(_, path)| PathBuf::from(path));
     let look = prepared.look(&launch);
     crate::calls::aside(core, look, move |core, found| {
         let lost = || "the check before the start ended without an answer".to_owned();
         let found = found.ok_or_else(lost).flatten();
         let started =
             found.and_then(|argv| crate::launch::start(core, &launch, prepared, argv, &token));
+        if let (Ok(terminal), Some(dir)) = (&started, route) {
+            core.seams.return_routes.insert(terminal.id, dir);
+        }
         launched(core, attempt, started, &token);
     });
     None
@@ -676,6 +685,9 @@ fn kill(core: &mut Core, terminal: TerminalId) {
 /// A terminal ended: its row records it, with the offset its output ended
 /// at when known.
 pub(crate) fn ended(core: &mut Core, terminal: TerminalId, code: Option<u32>, end: Option<Offset>) {
+    if let Some(route) = core.seams.return_routes.remove(&terminal) {
+        crate::roles::returns::close(&route);
+    }
     let written = write(core, |tx| {
         if let Some(mut t) = tx.terminal(terminal).map_err(stored)? {
             t.state = TerminalState::Exited;
@@ -787,14 +799,15 @@ fn settle(core: &mut Core, attempt: AttemptId, thought: ThoughtId, keep: bool) -
     // A discard that finds all of it kept already reports it kept.
     let work = move |git: &Git| {
         let result = if keep {
-            match git.keep_with_plan(&repo, &workdir, &title, plan.as_ref())? {
-                crate::isolate::KeepOutcome::Removed => Ok(true),
-                crate::isolate::KeepOutcome::CopyRemains(why) => {
-                    Err(Error::new(Code::KeptCopyRemains, why))
-                }
-            }
+            git.keep_with_plan(&repo, &workdir, &title, plan.as_ref())
+                .and_then(|outcome| match outcome {
+                    crate::isolate::KeepOutcome::Removed => Ok(true),
+                    crate::isolate::KeepOutcome::CopyRemains(why) => {
+                        Err(Error::new(Code::KeptCopyRemains, why))
+                    }
+                })
         } else {
-            Ok(git.discard(&repo, &workdir)?)
+            git.discard(&repo, &workdir)
         };
         Ok(result)
     };

@@ -304,6 +304,7 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
             // A terminal can run before anyone writes or takes the first entry.
             // Its receipt waits beside the first drafts until a plan exists.
             let draft = first_drafts(root, &data);
+            adopt_drafts(&draft)?;
             transaction::recover(root, &draft)?;
             let destination = receipt_root(root, &draft)?;
             let mut new = replacement(destination, row)?;

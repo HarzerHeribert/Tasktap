@@ -88,8 +88,9 @@ impl Prepared {
             {
                 return Err(write_err(e));
             }
+            sync_parent(parent)?;
         } else {
-            fs::create_dir_all(parent).map_err(write_err)?;
+            directories(parent)?;
         }
         let tmp = match publication {
             Publication::PlanEdit(receipt) => staged_name(path, receipt),
@@ -138,6 +139,20 @@ pub(super) fn remove_synced(path: &Path) -> Result<(), Error> {
 
 // Publish a new name only if it is still absent. An editor creating the file
 // during preparation wins even when it ignores Tasktap's project lock.
+pub(super) fn directories(path: &Path) -> Result<(), Error> {
+    if path.is_dir() {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        directories(parent)?;
+    }
+    match fs::create_dir(path) {
+        Ok(()) => sync_parent(path),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
+        Err(e) => Err(write_err(e)),
+    }
+}
+
 fn link_new(from: &Path, to: &Path) -> Result<(), Error> {
     fs::hard_link(from, to).map_err(|e| {
         if e.kind() == io::ErrorKind::AlreadyExists {
@@ -349,9 +364,16 @@ impl Staged {
         Ok(staged)
     }
     pub fn keep(&self, to: &Path) -> Result<(), Error> {
-        fs::create_dir_all(to.parent().expect("picture has a parent")).map_err(write_err)?;
-        fs::rename(&self.path, to).map_err(write_err)?;
-        sync_parent(to)
+        directories(to.parent().expect("picture has a parent"))?;
+        match link_new(&self.path, to) {
+            Err(e)
+                if e.code == Code::Conflict
+                    && agreement::file_digest(to).ok().as_ref() == Some(&self.digest) =>
+            {
+                Ok(())
+            }
+            other => other,
+        }
     }
 }
 impl Drop for Staged {

@@ -158,6 +158,9 @@ struct Book {
     bindings: Vec<Binding>,
 }
 
+#[cfg(test)]
+thread_local! { static AFTER_PARSE: std::cell::Cell<Option<PathBuf>> = const { std::cell::Cell::new(None) }; }
+
 impl Book {
     fn load(root: &Path) -> Result<Self, Error> {
         let path = plan::files::path(root, FILE)?;
@@ -170,6 +173,10 @@ impl Book {
             return Ok(Self::default());
         };
         let book: Self = serde_json::from_str(raw).map_err(failed)?;
+        #[cfg(test)]
+        if let Some(path) = AFTER_PARSE.take() {
+            fs::write(path, r#"{"bindings":[]}"#).unwrap();
+        }
         let mut unique = BTreeSet::new();
         for b in &book.bindings {
             valid_code(&b.code)?;
@@ -871,4 +878,27 @@ pub(crate) fn unmapped(root: &Path) -> Result<Vec<String>, Error> {
         .filter(|e| e.ownership == CodeOwnership::NoPartYet)
         .map(|e| path_of(&e.code).to_string())
         .collect())
+}
+
+#[test]
+fn agree_cannot_overwrite_a_mapping_saved_after_the_parse() {
+    let root = std::env::temp_dir().join(ProjectId::mint().uuid().to_string());
+    let path = root.join(FILE);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mut original = Book::default();
+    original.bindings.push(Binding {
+        at: "part/a".into(),
+        code: file("a.rs"),
+        samples: BTreeMap::new(),
+    });
+    fs::write(&path, serde_json::to_vec(&original).unwrap()).unwrap();
+    fs::write(root.join("a.rs"), "fn main(){}").unwrap();
+    AFTER_PARSE.set(Some(path.clone()));
+    let edit = seal(&root, "part/a", false).unwrap().unwrap();
+    assert_eq!(
+        plan::files::commit(&[edit]).unwrap_err().code,
+        Code::Conflict
+    );
+    assert!(Book::load(&root).unwrap().bindings.is_empty());
+    fs::remove_dir_all(root).unwrap();
 }

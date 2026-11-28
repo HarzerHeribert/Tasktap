@@ -313,6 +313,12 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+impl From<String> for Error {
+    fn from(message: String) -> Self {
+        Self::new(Code::Failed, message)
+    }
+}
+
 words! {
     pub enum Code {
         /// No call by that name.
@@ -327,6 +333,12 @@ words! {
         Gone,
         /// Git has kept the code and plan, and the copy still needs removal.
         KeptCopyRemains,
+        /// The destination advanced while a checkout kept its old files.
+        KeptCheckoutChanged,
+        /// Git merged on a different branch after the checkout switched.
+        KeptOtherBranch,
+        /// A process still has the working copy open.
+        CopyInUse,
         Failed,
     }
 }

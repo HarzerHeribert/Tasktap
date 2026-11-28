@@ -96,6 +96,22 @@ fn first_drafts(root: &Path, data: &Path) -> PathBuf {
     base.join("branches").join(agreement::digest(&head))
 }
 
+// Older versions stored drafts by folder alone. Adopt the unassigned entries on
+// the first branch opened with them, under the same project lock as a writer.
+fn adopt_drafts(draft: &Path) -> Result<(), Error> {
+    let Some(branches) = draft.parent().filter(|p| p.ends_with("branches")) else {
+        return Ok(());
+    };
+    let old = branches.parent().ok_or_else(conflict)?.join(DIR);
+    if old.try_exists().map_err(files::read_err)? {
+        files::directories(draft.join(DIR).parent().ok_or_else(conflict)?)?;
+        fs::rename(&old, draft.join(DIR)).map_err(files::write_err)?;
+        files::sync_parent(&old)?;
+        files::sync_parent(&draft.join(DIR))?;
+    }
+    Ok(())
+}
+
 // An upload stays on the device until its reference is committed. Reopening a
 // committed action completes publication if the process stopped just after its receipt.
 fn pending_asset(draft: Option<&Path>, file: &str) -> Result<Option<PathBuf>, Error> {
@@ -114,7 +130,7 @@ fn load_asset(root: &Path, draft: Option<&Path>, file: &str) -> Result<Option<St
     if let Some(source) = pending_asset(draft, file)? {
         if !dest.exists() {
             let parent = dest.parent().ok_or_else(conflict)?;
-            fs::create_dir_all(parent).map_err(files::write_err)?;
+            files::directories(parent)?;
             let staged = files::Staged::copy(&source, parent).map_err(files::write_err)?;
             staged.keep(&dest)?;
         }
@@ -136,6 +152,7 @@ impl Plan {
         let observed = std::time::Instant::now();
         let draft_root = data.map(|data| first_drafts(root, data));
         if let Some(dir) = &draft_root {
+            adopt_drafts(dir)?;
             transaction::recover(root, dir)?;
         }
         let mut staged = HashSet::new();
@@ -203,10 +220,7 @@ impl Plan {
                 }
                 for picture in edit_pictures(&p.edit) {
                     if !assets.contains_key(&picture.file) {
-                        assets.insert(
-                            picture.file.clone(),
-                            load_asset(root, draft_root.as_deref(), &picture.file)?,
-                        );
+                        assets.insert(picture.file.clone(), agreement::asset(root, &picture.file)?);
                     }
                 }
                 if pending {
@@ -224,9 +238,7 @@ impl Plan {
         // A changed picture pinned to a part invalidates its completed reading
         // even when its name and caption are unchanged (“Challenge and roles”).
         for item in board.items.values() {
-            if let Some(PinBody::Picture { file }) = item.pin.as_ref().map(|pin| &pin.body)
-                && !assets.contains_key(file)
-            {
+            if let Some(PinBody::Picture { file }) = item.pin.as_ref().map(|pin| &pin.body) {
                 assets.insert(file.clone(), load_asset(root, draft_root.as_deref(), file)?);
             }
         }
@@ -1330,8 +1342,8 @@ pub(crate) fn keep_package(
     journal: &Path,
     destination: &str,
     target: &str,
-    advance: impl FnOnce() -> Result<(), String>,
-) -> Result<(), String> {
+    advance: impl FnOnce() -> Result<(), Error>,
+) -> Result<(), Error> {
     locked(root, |mut plan| {
         let original = plan.docs.clone();
         let mut rows = vec![];
@@ -1346,12 +1358,21 @@ pub(crate) fn keep_package(
             let was = changes.baseline.iter().find(|e| e.key == *key);
             if touched.insert(key) && existing != was {
                 let applied = match edit {
-                    PlanEdit::Write {element,..} => existing == Some(element),
-                    PlanEdit::Remove {..} => existing.is_none(),
-                    PlanEdit::Picture {picture,..} => existing.is_some_and(|e|e.pictures.contains(picture)),
+                    PlanEdit::Write { element, .. } => existing == Some(element),
+                    PlanEdit::Remove { .. } => existing.is_none(),
+                    PlanEdit::Picture { picture, .. } => {
+                        existing.is_some_and(|e| e.pictures.contains(picture))
+                    }
                 };
-                if applied { continue; }
-                return Err(Error::new(Code::Conflict, format!("{key} changed after the build started. Review the result before keeping it.")));
+                if applied {
+                    continue;
+                }
+                return Err(Error::new(
+                    Code::Conflict,
+                    format!(
+                        "{key} changed after the build started. Review the result before keeping it."
+                    ),
+                ));
             }
             rows.push(plan.edit_line("you", edit, Some("kept"))?);
             let (docs, _) = plan.prepare(edit)?;
@@ -1371,21 +1392,33 @@ pub(crate) fn keep_package(
         let mut seals = plan.seals.clone();
         for block in final_docs.iter().flat_map(|doc| &doc.blocks) {
             let key = &block.element.key;
-            let ElementBody::Package { package, .. } = &block.element.body else { continue; };
-            if package.state != PackageState::Kept || !seals.contains_key(key) || seals.get(key) != plan.hashes.get(key) {
+            let ElementBody::Package { package, .. } = &block.element.body else {
+                continue;
+            };
+            if package.state != PackageState::Kept
+                || !seals.contains_key(key)
+                || seals.get(key) != plan.hashes.get(key)
+            {
                 continue;
             }
-            let Some(previous) = current.iter().find(|e| &e.key == key) else { continue; };
+            let Some(previous) = current.iter().find(|e| &e.key == key) else {
+                continue;
+            };
             let mut expected = previous.clone();
             if let ElementBody::Package { package: old, .. } = &mut expected.body {
                 old.state = package.state;
                 old.kept_with_picture = package.kept_with_picture;
             }
             if expected == block.element {
-                seals.insert(key.clone(), agreement::fingerprint(&block.raw, &block.element.pictures, &plan.assets));
+                seals.insert(
+                    key.clone(),
+                    agreement::fingerprint(&block.raw, &block.element.pictures, &plan.assets),
+                );
             }
         }
-        if seals != plan.seals { writes.push(plan.seal_file(&seals)?); }
+        if seals != plan.seals {
+            writes.push(plan.seal_file(&seals)?);
+        }
         if part_exists {
             writes.extend(crate::registry::keep_inherited(root, worker, changes)?);
         }
@@ -1393,17 +1426,32 @@ pub(crate) fn keep_package(
         plan.add_record(&mut writes, rows)?;
         let dir = plan.root.join(files::DIR);
         for w in &mut writes {
-            if files::optional(&w.path)? != w.before { return Err(conflict()); }
-            w.path = w.path.strip_prefix(&dir).map_err(files::write_err)?.to_owned();
+            if files::optional(&w.path)? != w.before {
+                return Err(conflict());
+            }
+            w.path = w
+                .path
+                .strip_prefix(&dir)
+                .map_err(files::write_err)?
+                .to_owned();
         }
-        let pending = PendingKeep { destination: destination.into(), target: target.into(), writes };
-        files::atomic(journal, &serde_json::to_vec(&pending).map_err(files::write_err)?)?;
-        advance().map_err(|reason| Error::new(Code::Conflict,reason))?;
+        let pending = PendingKeep {
+            destination: destination.into(),
+            target: target.into(),
+            writes,
+        };
+        files::atomic(
+            journal,
+            &serde_json::to_vec(&pending).map_err(files::write_err)?,
+        )?;
+        advance()?;
         let mut writes = pending.writes;
-        for w in &mut writes { w.path = dir.join(&w.path); }
+        for w in &mut writes {
+            w.path = dir.join(&w.path);
+        }
         files::commit(&writes)?;
         fs::remove_file(journal).map_err(files::write_err)
-    }).map_err(|e| e.message)
+    })
 }
 
 #[cfg(test)]
@@ -1428,6 +1476,104 @@ mod review_tests {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).unwrap();
         }
+    }
+
+    #[test]
+    fn separate_temp_folders_do_not_admit_two_project_writers() {
+        use std::process::Command;
+        use std::time::{Duration, Instant};
+        let var = "TASKTAP_TEST_LOCKED_PROJECT";
+        if let Some(root) = std::env::var_os(var) {
+            let root = PathBuf::from(root);
+            fs::write(root.join("child-ready"), []).unwrap();
+            with_lock(&root, |_| {
+                fs::write(root.join("child-entered"), []).unwrap();
+                Ok(())
+            })
+            .unwrap();
+            return;
+        }
+        let root = Folder::new();
+        let private_temp = Folder::new();
+        let mut child = with_lock(&root.0, |_| {
+            let child = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "plan::review_tests::separate_temp_folders_do_not_admit_two_project_writers",
+                ])
+                .env(var, &root.0)
+                .env("TMPDIR", &private_temp.0)
+                .env("TEMP", &private_temp.0)
+                .env("TMP", &private_temp.0)
+                .spawn()
+                .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !root.0.join("child-ready").exists() {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            std::thread::sleep(Duration::from_millis(150));
+            assert!(!root.0.join("child-entered").exists());
+            Ok(child)
+        })
+        .unwrap();
+        assert!(child.wait().unwrap().success());
+        assert!(root.0.join("child-entered").is_file());
+    }
+
+    #[test]
+    fn private_drafts_and_completed_records_follow_the_originating_branch() {
+        let root = Folder::new();
+        let data = Folder::new();
+        fs::remove_dir_all(root.0.join(DIR)).unwrap();
+        let load = || Plan::load_drafts(&root.0, Some(&data.0)).unwrap();
+        let id = load()
+            .propose(
+                PlanEdit::Write {
+                    element: PlanElement {
+                        key: "purpose".into(),
+                        name: "Purpose".into(),
+                        text: "Private draft".into(),
+                        body: ElementBody::Purpose,
+                        pictures: vec![],
+                    },
+                    after: None,
+                },
+                ProposalAuthor::Helper,
+            )
+            .unwrap();
+        let receipt = record::line("worker", "Package", "completed", "A build", "part/a");
+        let unassigned = first_drafts(
+            &crate::terminal::folder(fs::canonicalize(&root.0).unwrap()),
+            &data.0,
+        );
+        files::commit(&[record::replacement(&unassigned, &receipt).unwrap()]).unwrap();
+        fs::create_dir(root.0.join(".git")).unwrap();
+        let head = root.0.join(".git/HEAD");
+        fs::write(&head, "ref: refs/heads/main").unwrap();
+        fs::create_dir_all(root.0.join(DIR)).unwrap();
+        fs::write(
+            root.0.join(DIR).join("purpose.md"),
+            "# Purpose\n\nFrom Git.\n",
+        )
+        .unwrap();
+        let records = |p: &Plan| {
+            p.record_page(&ReadRecord {
+                project_id: None,
+                before: None,
+                decisions: false,
+            })
+            .unwrap()
+            .lines
+        };
+        assert!(load().staged.contains(&id));
+        assert!(records(&load()).contains(&receipt));
+        fs::write(&head, "ref: refs/heads/topic").unwrap();
+        assert!(load().staged.is_empty());
+        assert!(!records(&load()).contains(&receipt));
+        fs::write(&head, "ref: refs/heads/main").unwrap();
+        assert!(load().staged.contains(&id));
+        assert!(records(&load()).contains(&receipt));
     }
 
     #[test]

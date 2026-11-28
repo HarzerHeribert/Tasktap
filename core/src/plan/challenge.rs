@@ -172,7 +172,7 @@ pub(crate) fn model(core: &mut Core, role: &str) -> Result<Option<(String, Strin
         server.address,
     )))
 }
-fn parent(body: &ElementBody) -> Option<&str> {
+pub(super) fn parent(body: &ElementBody) -> Option<&str> {
     match body {
         ElementBody::Step { part }
         | ElementBody::State { part }
@@ -540,6 +540,30 @@ fn resolve_point(
     point.resolution = state;
     Ok(())
 }
+fn correct_point(
+    reading: &mut Reading,
+    point: ProposalId,
+    previous: ChallengeState,
+    resolution: ChallengeState,
+) -> Result<(), Error> {
+    let current = point_mut(reading, point)?;
+    if current.resolution != previous {
+        return Err(conflict());
+    }
+    current.resolution = match resolution {
+        ChallengeState::Open => ChallengeState::Open,
+        ChallengeState::Answered { words: text } => ChallengeState::Answered {
+            words: words("answer", &text)?,
+        },
+        ChallengeState::Aside { reason } => ChallengeState::Aside {
+            reason: words("reason", &reason)?,
+        },
+        ChallengeState::Tried { .. } => {
+            return Err(invalid("Start a trial to record a finding."));
+        }
+    };
+    Ok(())
+}
 fn words(field: &str, s: &str) -> Result<String, Error> {
     let s = nonblank(field, s)?;
     if s.len() > MAX_LINE {
@@ -586,27 +610,7 @@ pub(crate) fn act(cx: &mut Cx, args: ActOnChallenge) -> Option<Control> {
                                 point,
                                 previous,
                                 resolution,
-                            } => {
-                                let current = point_mut(reading, point)?;
-                                if current.resolution != previous {
-                                    return Err(conflict());
-                                }
-                                current.resolution = match resolution {
-                                    ChallengeState::Open => ChallengeState::Open,
-                                    ChallengeState::Answered { words: text } => {
-                                        ChallengeState::Answered {
-                                            words: words("answer", &text)?,
-                                        }
-                                    }
-                                    ChallengeState::Aside { reason } => ChallengeState::Aside {
-                                        reason: words("reason", &reason)?,
-                                    },
-                                    ChallengeState::Tried { .. } => {
-                                        return Err(invalid("Start a trial to record a finding."));
-                                    }
-                                };
-                                Ok(())
-                            }
+                            } => correct_point(reading, point, previous, resolution),
                             _ => unreachable!(),
                         })
                     })
@@ -1114,4 +1118,38 @@ mod tests {
         assert_eq!(facts.tested_parts, 298);
         assert!(!facts.parts["part/dial-98"].tested && !facts.parts["part/dial-99"].tested);
     }
+}
+
+#[test]
+fn a_corrected_challenge_refuses_the_stale_answer_and_can_reopen() {
+    let id = ProposalId::mint();
+    let old = ChallengeState::Answered {
+        words: "Earlier".into(),
+    };
+    let mut reading = Reading {
+        points: vec![ChallengePoint {
+            id,
+            run: ThoughtId::mint(),
+            part: "part/a".into(),
+            at: "part/a".into(),
+            kind: ChallengeKind::Unclear,
+            words: "How?".into(),
+            agent: "codex".into(),
+            resolution: old.clone(),
+        }],
+        ..Default::default()
+    };
+    let changed = ChallengeState::Aside {
+        reason: "Next release".into(),
+    };
+    correct_point(&mut reading, id, old.clone(), changed.clone()).unwrap();
+    assert_eq!(
+        correct_point(&mut reading, id, old, ChallengeState::Open)
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    assert_eq!(reading.points[0].resolution, changed);
+    correct_point(&mut reading, id, changed, ChallengeState::Open).unwrap();
+    assert_eq!(reading.points[0].resolution, ChallengeState::Open);
 }

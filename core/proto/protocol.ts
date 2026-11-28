@@ -642,7 +642,7 @@ export type CloseProject = { id: ProjectId, stop: boolean, };
 
 export type CloseWhy = "done" | "overflow" | "gone" | "denied";
 
-export type Code = "unknown" | "invalid" | "denied" | "conflict" | "gone" | "kept_copy_remains" | "failed";
+export type Code = "unknown" | "invalid" | "denied" | "conflict" | "gone" | "kept_copy_remains" | "kept_checkout_changed" | "kept_other_branch" | "copy_in_use" | "failed";
 
 export type CodeExcerpt = { first_line: number, text: string, };
 

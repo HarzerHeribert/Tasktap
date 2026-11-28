@@ -10,7 +10,7 @@ use crate::calls::Cx;
 pub fn defaults() -> BehaviourSettings {
     let sentences = [
         "When you leave the plan, say so in your result, not in a comment or a new document.",
-        "A correction applies to the thing it was given on. Do not make a general rule of it.",
+        "Apply each correction only to the subject the person named.",
         "Bring a screenshot or recording of what you built.",
         "Do not invent a rule or a fallback. Ask.",
         "Write no comment that explains or justifies a change. The reason goes in your result.",

@@ -590,14 +590,15 @@ impl Git {
         w: &Workdir,
         title: &str,
         plan: Option<&crate::packages::PlanChangeset>,
-    ) -> Result<KeepOutcome, String> {
+    ) -> Result<KeepOutcome, tasktap_proto::Error> {
         let own = self.own(w)?;
         self.recover_plan(repo, &own)?;
         if !repo.is_dir() {
             return Err(format!(
                 "the folder {} is not there, so nothing can be kept into it",
                 repo.display()
-            ));
+            )
+            .into());
         }
         let by_hand = format!(
             "Branch {} holds this task's changes: merge the branch yourself and press Keep again, which then only tidies up, or Discard",
@@ -606,7 +607,7 @@ impl Git {
         let Some(to) = &w.destination else {
             return Err(format!(
                 "the folder was on no branch (a detached HEAD) when this run started, so there is no branch to keep it into. {by_hand}"
-            ));
+            ).into());
         };
         self.tip(repo, &own)?;
         if own.path.symlink_metadata().is_ok() {
@@ -615,7 +616,7 @@ impl Git {
                     "{} is no longer the copy on the branch {}: its link to git is gone or changed. Discard it, or take what is in it yourself",
                     own.path.display(),
                     own.branch
-                ));
+                ).into());
             };
             pause("commit");
             if status.changed {
@@ -626,11 +627,12 @@ impl Git {
             return Err(format!(
                 "the branch {} is gone, so nothing is left to keep",
                 own.branch
-            ));
+            )
+            .into());
         };
         let destination = format!("refs/heads/{to}");
         let Some(head) = self.commit_of(repo, to)? else {
-            return Err(format!("the branch {to} is gone. {by_hand}"));
+            return Err(format!("the branch {to} is gone. {by_hand}").into());
         };
         let target = if self.contains(repo, &destination, &tip)? {
             head.clone()
@@ -654,7 +656,8 @@ impl Git {
             if self.line(repo, &["symbolic-ref", "HEAD"])? != destination {
                 return Err(format!(
                     "Switch the project back to {to} to keep its plan and code together."
-                ));
+                )
+                .into());
             }
             if target != head {
                 let diff = self.run(
@@ -665,7 +668,7 @@ impl Git {
                     ERRORS,
                 )?;
                 if diff.code != Some(0) {
-                    return Err("The worker changed plan files directly. Submit the edits in the package report before keeping this build.".into());
+                    return Err("The worker changed plan files directly. Submit the edits in the package report before keeping this build.".to_owned().into());
                 }
             }
             crate::plan::keep_package(
@@ -686,7 +689,7 @@ impl Git {
         }
         // Kept. The worktree goes only as git lets it: with something new
         // in it, or a process working there, it stays and is said to.
-        let removed = self.free(&own, true);
+        let removed = self.free(&own, true).map_err(|e| e.message);
         let removed = removed.and_then(|()| self.remove(repo, &own, false, &tip));
         Ok(match removed {
             Ok(()) => KeepOutcome::Removed,
@@ -791,12 +794,12 @@ impl Git {
         head: &str,
         target: &str,
         by_hand: &str,
-    ) -> Result<(), String> {
+    ) -> Result<(), tasktap_proto::Error> {
         let branch = format!("refs/heads/{to}");
         let folder = match &self.holding(repo, &branch)?[..] {
             [] => None,
             [folder] => Some(folder.clone()),
-            _ => return Err(format!("{to} is checked out in more than one folder")),
+            _ => return Err(format!("{to} is checked out in more than one folder").into()),
         };
         pause("keep");
         let Some(folder) = folder else {
@@ -810,9 +813,12 @@ impl Git {
             for folder in self.holding(repo, &branch)? {
                 let index = ["diff-index", "--cached", "--quiet", head, "--"];
                 if self.run(&folder, &index, LOOK, &[], 0)?.code == Some(0) {
-                    return Err(format!(
-                        "The changes are in {to}, but {} checked {to} out at that moment and still holds the files from before: `git read-tree -m -u {head} {target}` there brings them in and touches nothing you changed. Keep again tidies up",
-                        folder.display()
+                    return Err(tasktap_proto::Error::new(
+                        tasktap_proto::Code::KeptCheckoutChanged,
+                        format!(
+                            "The changes are in {to}, but {} checked {to} out at that moment and still holds the files from before: `git read-tree -m -u {head} {target}` there brings them in and touches nothing you changed. Keep again tidies up",
+                            folder.display()
+                        ),
                     ));
                 }
             }
@@ -857,7 +863,8 @@ impl Git {
                 "git did not bring the changes into {}: {}. {by_hand}",
                 folder.display(),
                 said.join(" ")
-            ));
+            )
+            .into());
         }
         if self.contains(repo, &branch, target)? {
             return Ok(());
@@ -865,9 +872,12 @@ impl Git {
         // The folder went to another branch at that moment. Nothing is undone.
         let on = self.line(&folder, &["rev-parse", "--abbrev-ref", "HEAD"]);
         let on = on.unwrap_or_else(|_| "another branch".into());
-        Err(format!(
-            "{} was no longer on {to} when git merged there: it merged into {on}, which the folder had switched to, and {to} is as it was. Nothing was undone: `git reset --keep ORIG_HEAD` there takes the changes out of {on} again, if it gained them. {by_hand}",
-            folder.display()
+        Err(tasktap_proto::Error::new(
+            tasktap_proto::Code::KeptOtherBranch,
+            format!(
+                "{} was no longer on {to} when git merged there: it merged into {on}, which the folder had switched to, and {to} is as it was. Nothing was undone: `git reset --keep ORIG_HEAD` there takes the changes out of {on} again, if it gained them. {by_hand}",
+                folder.display()
+            ),
         ))
     }
 
@@ -875,7 +885,7 @@ impl Git {
     /// and its branch, commits that are nowhere else too. The project
     /// folder's files are never touched. Returns whether all of it was in
     /// its destination already, which is then a Keep that only tidied up.
-    pub fn discard(&self, repo: &Path, w: &Workdir) -> Result<bool, String> {
+    pub fn discard(&self, repo: &Path, w: &Workdir) -> Result<bool, tasktap_proto::Error> {
         let own = self.own(w)?;
         self.recover_plan(repo, &own)?;
         let tip = match repo.is_dir() {
@@ -904,7 +914,7 @@ impl Git {
         let own = self.own(w)?;
         pause("tidy");
         // In use: it stays as it is, for a later look.
-        self.free(&own, false)?;
+        self.free(&own, false).map_err(|e| e.message)?;
         if self.spare(repo, &own, &w.base).is_ok() {
             return Ok(None);
         }
@@ -922,16 +932,19 @@ impl Git {
     /// Refuses while a process works in the worktree or below it. Where the
     /// system does not say, a removal the person asked for goes on, and one
     /// they did not ask for does not.
-    fn free(&self, own: &Own, asked: bool) -> Result<(), String> {
+    fn free(&self, own: &Own, asked: bool) -> Result<(), tasktap_proto::Error> {
         if own.path.symlink_metadata().is_err() {
             return Ok(());
         }
         match crate::sys::in_use(&own.path, &self.sessions) {
             Some(false) => Ok(()),
             None if asked => Ok(()),
-            _ => Err(format!(
-                "{} is in use by a process working there",
-                own.path.display()
+            _ => Err(tasktap_proto::Error::new(
+                tasktap_proto::Code::CopyInUse,
+                format!(
+                    "{} is in use by a process working there",
+                    own.path.display()
+                ),
             )),
         }
     }

@@ -53,7 +53,7 @@ fn extension(s: &str) -> Result<&str, Error> {
 pub(super) fn keep_image(root: &Path, source: &Path, ext: &str) -> Result<String, Error> {
     let ext = extension(ext)?;
     let dir = files::path(root, &format!("{DIR}/board/files"))?;
-    fs::create_dir_all(&dir).map_err(files::write_err)?;
+    files::directories(&dir)?;
     let staged = files::Staged::copy(source, &dir).map_err(files::read_err)?;
     let file = format!("{DIR}/board/files/{}.{ext}", staged.digest);
     let dest = files::path(root, &file)?;
@@ -70,7 +70,7 @@ pub(super) fn keep_plan_asset(root: &Path, source: &Path, name: &str) -> Result<
         return Err(invalid("The asset needs a filename."));
     }
     let dir = files::path(root, &format!("{DIR}/scratch"))?;
-    fs::create_dir_all(&dir).map_err(files::write_err)?;
+    files::directories(&dir)?;
     let staged = files::Staged::copy(source, &dir).map_err(files::read_err)?;
     let file = format!("{DIR}/scratch/{}/{name}", staged.digest);
     let dest = files::path(root, &file)?;

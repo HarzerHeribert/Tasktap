@@ -277,8 +277,10 @@ fn observe(
     {
         run.arg("--standalone");
     }
+    let mut return_route = None;
     if agent.id() == "codex" {
         let (route, setting) = super::returns::route();
+        return_route = Some(PathBuf::from(&route));
         run.args(["-c", &setting]).env(super::returns::ROUTE, route);
     }
     run.args(agent.attach(&exe, &home));
@@ -331,6 +333,9 @@ fn observe(
         let _interrupts = sys::ignore_interrupts();
         child.wait()
     };
+    if let Some(dir) = return_route {
+        super::returns::close(&dir);
+    }
     let typed = hold.ended();
     if let Some(modes) = &modes {
         // Leaves the modes a full-screen agent set, without clearing the screen.

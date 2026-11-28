@@ -231,7 +231,13 @@ pub fn calls(seen: &mut Vec<Name>) {
         ActOnChallenge {
             project_id: project,
             part: part.into(),
-            action: ChallengeAction::Start,
+            action: ChallengeAction::Correct {
+                point: id(15),
+                previous: ChallengeState::Answered {
+                    words: "Use the smaller key.".into(),
+                },
+                resolution: ChallengeState::Open,
+            },
         },
         Empty {},
         seen,
@@ -804,12 +810,21 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     let behaviour = BehaviourSettings { unclear: TaskLevel::DoItAndNoteIt, send_off: SendOff::AgentsAskYou, departure: Departure::FinishAndSaySo, sentences: [
         ("When you leave the plan, say so in your result, not in a comment or a new document.", true),
-        ("A correction applies to the thing it was given on. Do not make a general rule of it.", true),
+        ("Apply each correction only to the subject the person named.", true),
         ("Bring a screenshot or recording of what you built.", true),
         ("Do not invent a rule or a fallback. Ask.", true),
         ("Write no comment that explains or justifies a change. The reason goes in your result.", false),
     ].into_iter().map(|(text, enabled)| BriefSentence {text: text.into(), enabled}).collect() };
-    example::<call::SettingsBehaviour>(SettingsValues { set: None }, behaviour, seen);
+    example::<call::SettingsBehaviour>(
+        SettingsValues {
+            set: Some(BehaviourPatch {
+                unclear: Some(TaskLevel::DoItAndNoteIt),
+                ..Default::default()
+            }),
+        },
+        behaviour,
+        seen,
+    );
     let models = ModelChoices {
         helper: Some(HelperModel::Local {
             model: "qwen3-coder".into(),

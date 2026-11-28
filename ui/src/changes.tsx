@@ -18,15 +18,15 @@ export const pending = (t: Thought | undefined): t is Changed =>
 export const leftover = (t: Changed) => t.workdir.files + t.workdir.insertions + t.workdir.deletions === 0;
 
 /** What is under way for a thought (stopping its session, settling), or what the core said when it stopped short. */
-export type Settling = { keep: boolean; step: 'stopping' | 'settling' } | { keep: boolean; step: 'said'; why: string; copyRemains?: boolean };
+export type Settling = { keep: boolean; step: 'stopping' | 'settling' } | { keep: boolean; step: 'said'; why: string; code?: CallError['code'] };
 export const settling = new Map<string, Settling>();
 const said = (t: Thought) => {
   const s = settling.get(t.id);
   return s?.step === 'said' ? s : undefined;
 };
 /** The changes are in their branch and only tidying is left: the core says so first. */
-const cleanupFailed = (t: Thought) => !!said(t)?.copyRemains;
-const landed = (t: Thought) => cleanupFailed(t) || !!said(t)?.why.startsWith('The changes are in ');
+const cleanupFailed = (t: Thought) => said(t)?.code === 'kept_copy_remains';
+const landed = (t: Thought) => cleanupFailed(t) || said(t)?.code === 'kept_checkout_changed';
 
 /** The terminal a thought's session still runs in, if it runs. */
 export function running(t: Thought) {
@@ -62,14 +62,14 @@ export async function settle(t: Thought, keep: boolean) {
         continue;
       }
       // Just after an agent stops, a process of its own may still be in the copy: once its terminal has ended, once more.
-      if (again && why.includes('in use by a process working there')) {
+      if (again && e instanceof CallError && e.code === 'copy_in_use') {
         again = false;
         const id = records.sessions.get(t.session_id ?? '')?.terminal_id;
         for (let n = 0; n < 25 && id && records.terminals.get(id)?.state === 'running'; n++) await sleep(200);
         await sleep(1500);
         continue;
       }
-      return set(t.id, { keep, step: 'said', why, copyRemains: e instanceof CallError && e.code === 'kept_copy_remains' });
+      return set(t.id, { keep, step: 'said', why, code: e instanceof CallError ? e.code : undefined });
     }
   }
 }
@@ -135,7 +135,7 @@ export function Told({ t }: { t: Changed }) {
     return <Failed class="told"><b>Changes were kept in {w.destination ?? 'the project'}, but the working copy could not be removed.</b> <Words text={why}/></Failed>;
   }
   if (landed(t)) return <p class="told" role="status"><Words text={why}/></p>;
-  if (s.why.includes('when git merged there')) return <Failed class="told warn"><b>The changes went into another branch.</b> <Words text={why} /></Failed>;
+  if (s.code === 'kept_other_branch') return <Failed class="told warn"><b>The changes went into another branch.</b> <Words text={why} /></Failed>;
   return <Failed class="told"><b>{s.keep ? `Not kept: ${w.destination ?? 'the project'} is as it was.` : 'Not discarded.'}</b> <Words text={why} /></Failed>;
 }
 // ——— The diff: the files in the reply, the text on its stream ———

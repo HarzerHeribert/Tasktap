@@ -10,6 +10,7 @@ pub(crate) enum Channel {
     OpenCode,
     Goose,
     ReadFile,
+    #[cfg(feature = "fixtures")]
     Fixture,
     Message,
 }
@@ -50,6 +51,7 @@ impl Channel {
             Self::Append => {
                 argv.splice(1..1, ["--append-system-prompt".into(), instructions.into()]);
             }
+            #[cfg(feature = "fixtures")]
             Self::Fixture => {
                 let message = argv.len() - 1;
                 argv.splice(

@@ -6,7 +6,7 @@
 .record-day{margin-top:var(--sp5)}
 .project-record .record-day h2{margin:0 0 var(--sp2)}
 .record-row{display:grid;width:100%;grid-template-columns:112px minmax(0,1fr) max-content minmax(80px,190px);gap:var(--sp3);align-items:center;text-align:left;min-height:var(--ctl-l);padding:0 var(--sp1);border-top:1px solid var(--line);font:var(--f-text)}
-.record-row:last-child{border-bottom:1px solid var(--line)}
+.record-line:last-child>.record-row{border-bottom:1px solid var(--line)}
 .record-row:hover,.record-row:focus-visible{background:var(--hover)}
 .record-row span,.record-row time{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .record-who{display:flex;align-items:center;gap:var(--sp2);font:var(--f-label)}
@@ -18,3 +18,10 @@
 @container(max-width:400px){.record-row{grid-template-columns:min(112px,38%) minmax(0,1fr);gap:var(--sp2)}.record-row time{display:none}}
 
 .record-tool svg {width:16px;height:16px;display:inline-block;vertical-align:middle;margin-inline-end:var(--sp2)}
+
+/* “Realignment”, decision 2: Take back appears on the line the pointer or the keyboard is on, over the line's end,
+   and takes no pointer or keyboard while hidden. */
+.record-line{position:relative}
+.record-line>.take-back{position:absolute;right:var(--sp1);top:calc((var(--ctl-l) - var(--ctl-h)) / 2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow)}
+.record-line:not(:hover,:focus-within)>.take-back{visibility:hidden}
+.record-line>[role=alert]{margin:var(--sp1) 0 var(--sp2)}

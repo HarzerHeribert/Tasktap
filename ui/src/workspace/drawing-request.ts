@@ -8,6 +8,8 @@ export function drawingInstructions(at: string | undefined, point: {kind: string
     'Run tasktap project show <your-new-file.svg> --at ' + (at ?? '<chosen-part>') +
       ' --says "<what the drawing shows>" to post the drawing beside this terminal.',
     'Use SVG metadata with a JSON array of numbered points. Each point has kind ("Misread", "Made up" or "Left out"), x and y as percentages of the drawing, question, and answers (choices or [] for free text). Put each point on the branch, arrow, label or shape it refers to.',
-    'Example: <metadata id="tasktap-points">' + JSON.stringify([point]) + '</metadata>. Wait for agreement.',
+    'Example: <metadata id="tasktap-points">' + JSON.stringify([point]) + '</metadata>.',
+    // “Realignment”, rules 2 and 10: the picture holds once shown. An agent that needs the person's word asks in its terminal.
+    'The picture holds on its element as soon as it is shown. Continue with the task; if you need an answer from the person, ask in your terminal.',
   ].join('\n');
 }

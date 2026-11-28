@@ -22,7 +22,7 @@ export const toolLines: Record<ToolName, string> = {
   flow: 'A flow lays out the steps of a part in order.',
   states: 'States list what a part can be in, from idle to done.',
   look: 'Look keeps the theme, pictures and rules a screen follows.',
-  decision: 'A decision records what was agreed, so no agent guesses again.',
+  decision: 'A decision records what was settled, so no agent guesses again.',
   package: 'A package is one piece of work an agent can build.',
   challenge: 'A challenge has a second agent find gaps before anything is built.',
 };
@@ -57,7 +57,7 @@ export function ToolPlace({ agent, action, tool }: { agent: string; action: stri
     const lit = label?.closest('.board-worktable')?.querySelector('.tool-tray button:has([data-sign=arrived])');
     if (!label || label.hidden || !lit) return;
     const impact = tool === 'challenge'
-      ? label.parentElement?.querySelector('.challenge-count [data-sign=needs-you]') ?? label
+      ? label.parentElement?.querySelector('.challenge-count [data-sign=challenge-point]') ?? label
       : undefined;
     return travel(lit, label, impact);
   }, [agent, action, tool]);
@@ -74,11 +74,14 @@ export function ToolTray({
   choose,
   part,
   arrival,
+  onHint,
 }: {
   value?: ToolName;
   choose: (tool: ToolName) => void;
   part?: boolean;
   arrival?: ToolArrival;
+  /** The tool whose hint stands, so a part's page can light the section that tool adds to. */
+  onHint?: (tool?: ToolName) => void;
 }) {
   const id = useId();
   // `play` counts the plays of the drawing in the key under the pointer or keyboard; `hint` is the tool whose hint
@@ -103,6 +106,7 @@ export function ToolTray({
     tip.style.top = top - rail.getBoundingClientRect().top + 'px';
   }, [hint]);
   useLayoutEffect(() => () => (clearTimeout(timer.current), clearTimeout(gap.current)), []);
+  useLayoutEffect(() => onHint?.(hint), [hint]);
   const rest = () => {
     clearTimeout(timer.current);
     shown.current = false;
@@ -150,8 +154,10 @@ export function ToolTray({
         }}
       >
         <Lamp />
-        {(part ? planTools : boardTools).map((tool) => (
+        {/* “Realignment”, decision 9: a part's rail is the board's rail. The plan tools follow a hairline. */}
+        {boardTools.map((tool) => (
           <button
+            data-group={planTools.some((t) => t === tool) ? 'plan' : 'board'}
             key={tool}
             type="button"
             data-tool={tool}

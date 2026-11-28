@@ -4,11 +4,7 @@
 .challenge-count {display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-num);color:var(--fg2);white-space:nowrap}
 .challenge-who,.challenge-run {display:flex;align-items:center;gap:var(--sp2);color:var(--fg2);font:var(--f-small)}
 .challenge-who {margin-left:auto;min-width:0;white-space:nowrap;overflow:hidden}
-.challenge-points {display:grid;grid-template-columns:max-content minmax(0,1fr) fit-content(45%);column-gap:var(--sp3)}
-.challenge-point,.challenge-row {grid-column:1/-1;display:grid;grid-template-columns:subgrid}
 .challenge-detail {grid-column:1/-1}
-.challenge-row>.btn {justify-self:end}
-.challenge-row {align-items:center;gap:var(--sp3);min-height:var(--row-h);border-bottom:1px solid var(--line)}
 .challenge-kind,.challenge-result {color:var(--fg2);font:var(--f-small)}
 .challenge-result {min-width:0}
 .challenge-kind {display:inline-flex;align-items:center;gap:var(--sp2)}
@@ -19,11 +15,27 @@
 .challenge-detail textarea {width:100%;background:transparent;color:var(--fg);border:0;border-bottom:1px solid var(--line);font:var(--f-text)}
 .challenge-run {min-height:var(--row-h)}
 @container (max-width:420px) {
-  .challenge-points {grid-template-columns:minmax(0,1fr) fit-content(44%);gap:var(--sp2)}
-  .challenge-row{column-gap:var(--sp2)}
   .challenge-kind {display:none}
   .challenge-result {max-width:24ch}
 }
 
 .challenge-run progress {max-width:6em;accent-color:var(--fg2)}
 .project-page .challenge-section button.btn:disabled {display:inline-flex}
+/* “Realignment”, rule 6: the open count is a fact in the Challenge tool's colour, never amber. */
+.challenge-count [data-sign=challenge-point]{display:inline-block;width:7px;height:7px;flex:none;fill:var(--tool-challenge)}
+/* “Realignment”, rule 6: the points read as a conversation between two agents. The challenger's line, then the
+   answer under it, set in by one step with a hairline, each with its writer's mark. */
+.challenge-thread{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:max-content max-content minmax(0,1fr);column-gap:var(--sp3)}
+.challenge-thread .challenge-point{display:grid;grid-column:1/-1;grid-template-columns:subgrid;padding:var(--sp2) 0;border-bottom:1px solid var(--line)}
+.challenge-says{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;min-height:var(--row-h)}
+.challenge-reply{grid-column:1/-1;display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;column-gap:var(--sp3);min-height:var(--row-h);margin-left:var(--sp5);padding-left:var(--sp3);border-left:1px solid var(--line2)}
+.challenge-reply[data-open] .challenge-result{color:var(--fg3)}
+.thread-who{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-small);color:var(--fg2);white-space:nowrap}
+.challenge-at{margin-left:var(--sp2);color:var(--fg3);overflow:hidden;text-overflow:ellipsis;max-width:16ch}
+.challenge-thread .challenge-words{color:var(--fg)}
+.challenge-thread .challenge-detail{grid-column:1/-1;margin-left:var(--sp5);padding-left:var(--sp3)}
+@container (max-width:420px){
+  .challenge-thread{grid-template-columns:max-content minmax(0,1fr)}
+  .challenge-says .challenge-kind{display:none}
+  .challenge-reply,.challenge-thread .challenge-detail{margin-left:var(--sp3)}
+}

@@ -1,6 +1,7 @@
 // Shared by the real window and the two browser engines.
 const assert = require('node:assert/strict');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { writtenDraft } = require('./written-plan.cjs');
 const parts = [
   ['Tea picker', 'Choose a tea to brew.', 0, 155],
   ['Tea list', 'Keep teas and steep times.', 550, 215],
@@ -12,7 +13,8 @@ const pk = (name) => 'part/' + name.toLowerCase().replaceAll(' ', '-');
 const note = 'pin/water';
 async function setup(rpc, id, click, until) {
   const read = () => rpc('plan.read', { project_id: id });
-  await rpc('plan.draft', {
+  // “Realignment”: the draft holds at once and stands on the board; no Take draft key.
+  await writtenDraft(rpc, {
     project_id: id,
     if_rev: (await read()).rev,
     draft: {
@@ -20,8 +22,6 @@ async function setup(rpc, id, click, until) {
       parts: parts.map(([name, text]) => ({ name, text, folders: [] })),
     },
   });
-  await until('!!document.querySelector(".project-draft > .key")');
-  await click('.project-draft > .key');
   await until('document.querySelectorAll("[data-part]").length===5');
   const page = await read();
   const put = page.board.map((i) => {

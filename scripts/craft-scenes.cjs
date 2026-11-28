@@ -246,6 +246,15 @@ function fixture(state, screen) {
       items.push(element('part/cue-' + i, 'Cue ' + i, 'Keep the stage cue visible.', {kind:'part'}));
   }
   let plan = { project_id: id, rev: 1, items, board: [], proposals: [], next: null };
+  // “Realignment”, decisions 1 and 2: the writers' marks and this device's unseen writes, so every picture shows an
+  // agent's entry with its mark, a new sign where the person has not looked yet, and the person's own entries plain.
+  if (!empty) {
+    const by = (key, agent) => { const item = items.find(i => i.element.key === key); if (item) item.element.author = agent ? {kind:'agent',agent} : {kind:'person'}; };
+    by('part/timer', 'claude'); by('look/timer', 'codex'); by('package/timer', 'claude'); by('part/list', null); by('purpose', null);
+    items.filter(i => i.element.key.startsWith('flow/timer/')).forEach((i, n) => { i.element.author = {kind:'agent',agent:n % 2 ? 'codex' : 'claude'}; });
+    if (!one) plan.unseen = [{at:'flow/timer/1',record:'record-new-step'},{at:'look/timer',record:'record-new-look'},{at:'vision/done-when',record:'record-new-vision'},{at:'part/list',record:'record-new-part'}];
+    items.find(i => i.element.key === 'part/list') && (items.find(i => i.element.key === 'part/list').agreement = 'unagreed');
+  }
   if (!empty && ['board','list','vision','build','record'].includes(screen)) plan.record_version = '1';
   if ((empty && ['board','list','build','vision'].includes(screen)) || screen === 'draft') plan.items = [];
   const vision = [
@@ -264,7 +273,7 @@ function fixture(state, screen) {
       const entries = [purpose, ...vision, ...items.filter(i => i.element.body.kind === 'part').slice(0, one ? 0 : 3)];
       plan.proposals = entries.map(({element}, i) => ({id:'draft-'+i,author:{kind:'agent',agent:'claude'},
         edit:{kind:'write',after:null,element:{...element,pictures:[]}}}));
-    } else if (!one) plan.items.push(...vision);
+    } else if (!one) { vision.forEach(v => { v.element.author = {kind:'agent',agent:'claude'}; }); plan.items.push(...vision); }
   }
   const buildRuns = [];
   if (screen === 'build' && !empty) {
@@ -313,6 +322,7 @@ function fixture(state, screen) {
     plan.challenges = empty || failing ? [] : lines.slice(0, one ? 1 : 4).map((words,i)=>({
       part:'part/timer', at:'part/timer', id:(now-86400000).toString(16).padStart(12,'0').replace(/(.{8})(.{4})/,'$1-$2')+'-7000-8000-00000000000'+i, run:id, agent:'codex',kind:kinds[i],words,
       resolution:i>1?{state:'answered',words:'The conductor gives the final cue.'}:{state:'open'},
+      ...(i>1 ? {resolved_by:{kind:'agent',agent:'claude'}} : {}),
     }));
   }
   let savedPad;
@@ -332,6 +342,7 @@ function fixture(state, screen) {
       ].slice(0,empty ? 0 : one ? 1 : 5).map(([who,action,name,tool,place,decision,ago],i) => ({
         id:'record-'+i, when:now-ago, who, action, thing:longest ? long : name, tool,place,decision,
         replaces:decision ? 'Reset each cue' : null,proposal:null,
+        ...(i < 3 ? {blocks:[{at:place,file:'parts.md',previous:null,previous_after:null,written_digest:'0'.repeat(64)}]} : {}),
       }));
       return {lines:lines.filter(line => !args.decisions || line.decision),next:null};
     }
@@ -343,8 +354,9 @@ function fixture(state, screen) {
           total_parts:build ? 6 : 0,tested_parts:0,built_parts:build ? 4 : 0,building_packages:build ? 1 : 0,returned_packages:0,next:null};
       }
       const parts = Object.fromEntries(plan.items.filter(i => i.element.body.kind === 'part').map(({element:e},i) =>
-        [e.key, {sketched:true,agreed:i<2,tested:false,open_challenges:(plan.challenges ?? []).filter(p=>p.part===e.key && p.resolution.state==='open').length,building:screen!=='challenge' && i===0 && !one && !empty,built:false,changed:i<2 ? now-(1-i)*86400000 : null}]));
+        [e.key, {sketched:true,drawn:i<2,agreed:i<1,tested:false,open_challenges:(plan.challenges ?? []).filter(p=>p.part===e.key && p.resolution.state==='open').length,building:screen!=='challenge' && i===0 && !one && !empty,built:false,changed:i<2 ? now-(1-i)*86400000 : null}]));
       return {parts,current:screen === 'build' && buildRuns.length ? 'build' : Object.keys(parts).length ? 'plan' : 'vision', vision_lines_taken:plan.items.filter(i => ['purpose','vision'].includes(i.element.body.kind)).length,
+        vision_lines_written:plan.items.filter(i => ['purpose','vision'].includes(i.element.body.kind)).length,
         total_parts:Object.keys(parts).length,tested_parts:0,built_parts:0,building_packages:buildRuns.filter(r=>r.state==='building').length,returned_packages:buildRuns.filter(r=>r.state==='returned').length,next:null};
     }
     if (name === 'package.result') {

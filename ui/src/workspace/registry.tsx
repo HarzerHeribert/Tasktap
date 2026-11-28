@@ -8,6 +8,7 @@ import { uuid7 } from '../client.ts';
 import { agentName, call, pref, records, runs, serves } from '../page.ts';
 import { localChoice } from '../model-options.ts';
 import { MenuChip } from './form.tsx';
+import { writeReview } from './plan-reader.ts';
 
 const key = (c: CodePiece) => JSON.stringify(c);
 const name = (c: CodePiece) => c.kind === 'symbol' ? c.path + ' › ' + c.name : c.path;
@@ -139,13 +140,13 @@ export function RegistryRows({registry, page, part, all = false, changes = false
     const changed = outside.filter(r => owner(r) === at);
     const folder = JSON.stringify(records.projects.get(project)?.folder);
     const prompt = at
-      ? 'Review the plan element ' + JSON.stringify(at) + ' with the current code in ' + changed.map(r => name(r.code)).join(', ') + '. Read the plan, the current source in the main project folder ' + folder + ' and its uncommitted changes. Propose the revised text with tasktap project propose change <element> --says <sentence>.'
+      ? 'Review the plan element ' + JSON.stringify(at) + ' with the current code in ' + changed.map(r => name(r.code)).join(', ') + '. Read the plan, the current source in the main project folder ' + folder + ' and its uncommitted changes. Write the revised text with tasktap project change <element> --says <sentence>. The change holds at once.'
       : 'Read the project plan and run tasktap project unmapped. Map these files to their elements with tasktap project map <path> --at <element>. Map a shared folder with a trailing slash.';
     const task = at ? 'Review ' + (page.items.find(i => i.element.key === at)?.element.name ?? at) : 'Map code to parts';
     const start = (agent: string, local?: ReturnType<typeof localChoice>) => act('agent', () => call('thought.capture', {id:uuid7(), project_id:project, source:'generated', strokes:[], text:task + '\n' + prompt, agent, ...local}));
     const items: {text:string; do:()=>void}[] = [];
     if (at && helperOn()) items.push({text:'Helper', do:() => void act('helper', async () => {
-      const result = await call('registry.reconcile', {project_id:project, at, if_rev:page.rev});
+      const result = await writeReview(project, at, page.rev);
       if (!result) throw new Error('The helper is off.');
     })});
     for (const agent of records.agents.values()) {

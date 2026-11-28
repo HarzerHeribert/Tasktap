@@ -45,9 +45,11 @@ figure.plan-picture.rendered {
 .picture-point {
   margin-block: var(--sp2);
 }
+/* “Realignment”: a numbered point and the helper's mark are annotations, never something owed; amber stays for a
+   terminal that waits at an agent's prompt. */
 .picture-point strong,
 .picture-mark {
-  color: var(--asks);
+  color: var(--fg2);
 }
 .picture-point b,
 .picture-pin {
@@ -260,7 +262,7 @@ button.ink[aria-pressed=true]::before{outline:1px solid var(--fg);outline-offset
 .draw-wait{padding:var(--sp2) var(--sp3);color:var(--fg2);font:var(--f-small)}
 .scratch-answer{flex:1;min-height:0;overflow:auto}
 .picture-panel>.pv-b{padding:var(--sp3)}
-.picture-by{margin:0 0 var(--sp3);color:var(--asks)}
+.picture-by{margin:0 0 var(--sp3);color:var(--fg2);display:flex;align-items:center;gap:var(--sp2)}
 figure.proposed-picture,.picture-panel figure.proposed-picture{border:0;border-block:1px dashed var(--line2);border-radius:0;padding:var(--sp3) 0}
 .plan-proposal:has(figure.rendered){border:0;border-top:1px dashed var(--line2);background:none;border-radius:0}
 .plan-flow .step-card:has(figure.rendered){background:none;box-shadow:none;border:0;border-radius:0;padding-inline:0}
@@ -270,7 +272,7 @@ figure.proposed-picture,.picture-panel figure.proposed-picture{border:0;border-b
 .picture-point strong{font:var(--f-section)}
 .picture-point>span{grid-column:3;font:var(--f-label)}
 .picture-point :is(.btn,output,input){grid-column:3;justify-self:start}
-.picture-point output{color:var(--asks);font:var(--f-small)}
+.picture-point output{color:var(--fg2);font:var(--f-small)}
 .picture-point input{max-width:100%}
 .picture-recording .btn,.picture-audio .btn{margin-top:var(--sp2)}
 .picture-audio{display:flex;align-items:center;gap:var(--sp3);flex-direction:row-reverse}

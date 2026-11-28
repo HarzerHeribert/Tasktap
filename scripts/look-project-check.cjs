@@ -473,7 +473,8 @@ cases.project = async (browser,url) => {
   await blank.context().close();
   const part = await visit(browser,url,'part','many');
   if (!before) {
-    const sign=part.locator('.part-tool-heading [data-sign=needs-you]').first();
+    // “Realignment”, rule 6: the open challenge count is a fact in the Challenge tool's colour, not amber.
+    const sign=part.locator('.part-tool-heading [data-sign=challenge-point]').first();
     assert((await sign.boundingBox()).width <= 8);
   }
   await part.context().close();

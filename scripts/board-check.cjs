@@ -9,6 +9,7 @@ const { planService } = require('./project-surface-check.cjs'),
   { connectPage } = require('./rebuild-loop.cjs'),
   { serve } = require('./motion-pages.cjs');
 const { boardStory } = require('./board-story.cjs');
+const { writtenDraft } = require('./written-plan.cjs');
 const dest = process.argv[2],
   root = path.join(__dirname, '..');
 function worker() {
@@ -73,7 +74,8 @@ async function main() {
     await page.locator('.purpose-entry').waitFor();
     assert.deepEqual(fs.readdirSync(folder), []);
     id = await page.evaluate(() => __ws.ui.view);
-    await core.rpc('plan.draft', {
+    // “Realignment”: the draft holds at once and stands on the board; no Take draft key.
+    await writtenDraft(core.rpc, {
       project_id: id,
       if_rev: (await read()).rev,
       draft: {
@@ -85,7 +87,7 @@ async function main() {
         ],
       },
     });
-    await page.getByRole('button', { name: 'Take draft' }).click();
+    assert.equal(await page.getByRole('button', { name: 'Take draft' }).count(), 0);
     const part = 'part/tea-picker';
     await el(part).waitFor();
     await page.waitForFunction(() => !document.querySelector('.changing'));

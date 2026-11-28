@@ -273,3 +273,16 @@
   height: 18px;
   flex: none;
 }
+/* “Realignment”, decision 9: one rail on the board and in a part. The six plan tools follow the five board tools
+   after a hairline, so the two groups read apart without a second tray. */
+.tool-tray button[data-group='board'] + button[data-group='plan'] {
+  margin-top: var(--sp2);
+}
+.tool-tray button[data-group='board'] + button[data-group='plan']::before {
+  content: '';
+  position: absolute;
+  top: calc(-1 * var(--sp1));
+  left: var(--sp2);
+  right: var(--sp2);
+  border-top: 1px solid var(--line);
+}

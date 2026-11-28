@@ -102,16 +102,14 @@ export function Deck({ project }: { project: string }) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   useLayoutEffect(() => {
     const take = (w: number, h: number) => setSize((s) => (s && s.w === w && s.h === h ? s : { w, h }));
-    take(area.current!.clientWidth, area.current!.clientHeight);
-    // “Ending running work”. Moving a countdown to the window changes the deck's
-    // height as well. Apply the measured size outside this resize delivery.
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => take(area.current!.clientWidth, area.current!.clientHeight));
-    });
+    // “The workspace”. WebKit can suspend animation frames in a covered native
+    // window. Measure the deck on window resize as well as changes inside it.
+    const measure = () => take(area.current!.clientWidth, area.current!.clientHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(area.current!);
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+    window.addEventListener('resize', measure);
+    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
   }, []);
   const g = L.geometry(l, size?.w ?? 0, size?.h ?? 0);
   const all = size ? L.panes(l) : [];

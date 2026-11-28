@@ -9,3 +9,6 @@ html,body{background:transparent!important}
 :is(.notch-count,.notch-voice)[data-cutout]{border-bottom-left-radius:0}
 :is(.notch-count,.notch-voice)[data-cutout]::before{content:"";position:absolute;inset:0 100% 0 auto;width:var(--housing-corner);background:var(--sheet);pointer-events:none}
 .notch-count:focus-visible{outline-offset:-2px}
+/* “Frames”. An explicitly expanded debug fixture lists the same needs as its count. */
+.notch-needs{position:absolute;inset-inline:var(--sp4);bottom:var(--sp4);overflow:auto;margin:0;padding:0 var(--sp3);list-style:none;background:var(--sheet);color:var(--fg);border-radius:var(--r2)}
+.notch-needs li{padding-block:var(--sp2);border-bottom:1px solid var(--line);font:var(--f-label);overflow-wrap:anywhere}

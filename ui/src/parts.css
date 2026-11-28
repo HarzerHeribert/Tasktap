@@ -96,7 +96,7 @@ button:is(.act,.btn).danger:active{color:var(--fail);background:color-mix(in srg
 :is(.btn,.key,.newt,.mic):has(>kbd)>span{display:inline-flex;align-items:center;gap:inherit;height:100%}
 /* A field is a line: a hairline at rest, the lit edge while it has the keyboard. */
 .reply{display:inline-flex;align-items:center;gap:var(--sp2);flex:1 1 180px;min-width:0;height:var(--row-h);padding:0 var(--sp2);border-radius:var(--r1);color:var(--fg)}
-.reply input{flex:1;min-width:0;width:0;font:var(--f-text)}
+.reply input{min-height:var(--ctl-h);flex:1;min-width:0;width:0;font:var(--f-text)}
 .reply:has(input:focus){background:var(--lit) 0 100%/100% 1px no-repeat,var(--hover)}
 
 /* An agent's plain mark (ui.tsx Glyph): its glyph or letters with no circle, --g px wide, in the colour of what it stands in;

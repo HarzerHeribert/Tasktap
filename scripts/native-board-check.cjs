@@ -50,6 +50,23 @@ async function main() {
     const file = path.resolve(process.argv[2] || 'output/rebuild/surface/native-board.png');
     fs.mkdirSync(path.dirname(file), { recursive: true });
     await captureSource(app)(file);
+    // “Tools”. The rail scrolls in a short native window while the board and its stages stay put.
+    await rpc('put',{c:'prefs',id:'text_size',patch:'large'});
+    app.send('resize workspace 640 400');
+    await until('innerHeight<=400 && document.documentElement.dataset.text==="large"',8,'Short window at large text');
+    await until('document.querySelector(".pane").clientHeight<=document.querySelector(".deck").clientHeight+1',5,'Pane follows the resized window');
+    const rail = await ask(`(()=>{
+      const last=document.querySelector('[data-tool=challenge]'), tray=last.closest('.tool-tray');
+      const stage=document.querySelector('.stage-line'), before=stage.getBoundingClientRect().top;
+      tray.scrollTop=tray.scrollHeight;last.focus();
+      const r=last.getBoundingClientRect();
+      return {scroll:tray.scrollTop,before,after:stage.getBoundingClientRect().top,
+        sizes:[last,tray,tray.parentElement,tray.closest('.board-worktable'),document.querySelector('.project-board'),document.querySelector('.board-page'),document.querySelector('.pane')].map(e=>[e.className,e.clientHeight,e.scrollHeight,e.getBoundingClientRect().y]),
+        viewport:[innerWidth,innerHeight],hit:last.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+    })()`);
+    await app.snapshot('workspace',path.join(path.dirname(file),'native-short-rail.png'));
+    assert(rail.scroll>0 && rail.hit && rail.before===rail.after,JSON.stringify(rail));
+    console.log('Short board: Challenge receives the hit and the stage row stays at',rail.before);
     const positions =
       '[...document.querySelectorAll("[data-board-key]")].map(e=>[e.dataset.boardKey,e.offsetLeft,e.offsetTop])';
     const before = await ask(positions);

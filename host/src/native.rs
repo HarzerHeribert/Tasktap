@@ -12,6 +12,23 @@ use objc2_app_kit::{
 use objc2_foundation::{NSObject, NSPoint, NSRect, NSSize};
 use std::{path::PathBuf, ptr::NonNull};
 
+/// “The workspace”. Keep Tasktap’s printed shortcuts on every keyboard layout.
+pub fn keep_shortcut_labels() {
+    let Some(bar) = NSApplication::sharedApplication(mtm()).mainMenu() else { return };
+    for heading in bar.itemArray().iter() {
+        let Some(menu) = heading.submenu() else { continue };
+        for item in menu.itemArray().iter() {
+            if tasktap_proto::keys::APP_KEYS
+                .iter()
+                .any(|command| command.menu && command.name == item.title().to_string())
+            {
+                item.setAllowsAutomaticKeyEquivalentLocalization(false);
+                item.setAllowsAutomaticKeyEquivalentMirroring(false);
+            }
+        }
+    }
+}
+
 define_class!(
     // NotchPanel in main.swift: borderless panels refuse key status unless a subclass allows it.
     #[unsafe(super(NSPanel, NSWindow, NSResponder, NSObject))]

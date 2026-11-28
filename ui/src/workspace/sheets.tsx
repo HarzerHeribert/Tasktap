@@ -25,7 +25,7 @@ import {
 } from './model.ts';
 import { SpeechSheet } from './consent.tsx';
 import { SessionSheet } from './session.tsx';
-import { footing } from './form.tsx';
+import { footing, room } from './form.tsx';
 import { Settings } from './settings.tsx';
 
 export type Act = { k: string; label: string; do: () => void; kind?: 'primary' | 'danger' };
@@ -81,7 +81,7 @@ export function Frame({ title: name, aside, children, choices = [], acts = [], s
       </div>
       {!bare && (
         <footer class="sh-f">
-          {hint !== undefined && <p class="sh-hint"><span>{hint}</span></p>}
+          {hint !== undefined && <div class="sh-say"><p class="sh-room" aria-hidden="true">{room().map((h) => <span>{h}</span>)}</p><p class="sh-hint"><span>{hint}</span></p></div>}
           {rest.filter((x) => x !== main).map(answer)}
           {held && <span class="sh-held" role="status">{held}</span>}
           <span class="sh-r">

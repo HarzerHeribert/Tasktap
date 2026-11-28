@@ -5,6 +5,7 @@ const {chromium,webkit} = require('playwright');
 const {serve} = require('./motion-pages.cjs');
 const {visit} = require('./state-pictures.cjs');
 const {special,usage} = require('./look-settings-states.cjs');
+const {closeUp} = require('./look-settings-closeup.cjs');
 
 async function check(browser,url) {
   const checkPage = async (make,section,state,test) => {
@@ -111,6 +112,7 @@ async function check(browser,url) {
     assert.ok(await value.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Full usage fits');
   } finally {await home.context().close();}
   console.log(browser.browserType().name()+': failed reads and retry, release notes, restart failure, full agent version, menu positioning, hit areas, focus and long usage passed');
+  await closeUp(browser,url);
 }
 (async()=>{
   const server=await serve(path.resolve('ui/dist'));

@@ -216,6 +216,14 @@ module.exports=async function checkPlanControls(browser,url){
   try {
     await list.setViewportSize({width:360,height:760});
     await toolbar(list);
+    // “Frames”. A project can take half of a 360 px window beside a terminal.
+    await list.setViewportSize({width:180,height:760});
+    const header=list.locator('.stage-head');
+    assert(await header.evaluate(el=>[...el.querySelectorAll('button')].every(key=>{
+      const r=key.getBoundingClientRect(), text=key.querySelector('b')?.getBoundingClientRect();
+      return (!text || (text.left>=r.left && text.right<=r.right+0.5))
+        && key.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    })), 'Each stage name fits its own key beside a narrow List');
   } finally {await list.context().close();}
   const settings=await visit(browser,url,'settings-agents','many');
   try {

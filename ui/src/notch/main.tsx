@@ -12,7 +12,7 @@ import { begin, cancel, end, follow, live, loudness, mine, talk } from '../speec
 import { call, client, fail, onRedraw, openQuestions, pref, records, recordsFailed, recordsIn, redraw } from '../page.ts';
 import { Level } from '../ui.tsx';
 
-let geom = {width: 0, height: 32, cutout: false, offset: 0, wing: 0, corner: 0};
+let geom = {width: 0, height: 32, cutout: false, offset: 0, wing: 0, corner: 0, inspectNeeds: false};
 const workspace = (at: string) => void call('host.show', {surface:'workspace', at}).catch(fail);
 function firstNeed() {
   const question = openQuestions()[0];
@@ -82,7 +82,14 @@ function App() {
     maxWidth: recording && geom.cutout ? 'min(160px, calc(50% - '+anchor+'px))' : undefined,
     transform: geom.cutout ? undefined : 'translateX(-50%)'};
   if (recording) return <span class="notch-voice" data-cutout={geom.cutout || undefined} style={style} ref={el => {ref.current=el;}} role="status"><Level l={loudness()} /><span title={label}>{label}</span></span>;
-  return count && at ? <button class="notch-count" data-cutout={geom.cutout || undefined} style={style} ref={el => {ref.current=el;}} title={attention} aria-label={'Open next item. '+attention} onClick={() => workspace(at)}>{count}</button> : null;
+  // “Frames”, change 15. The debug host can expand its fixture to inspect the records behind the count.
+  // The desktop opens an item in the workspace when the person presses the count.
+  const inspection = geom.inspectNeeds && count > 0 && <ul class="notch-needs" style={{top:height+'px'}} aria-label="Needs you">
+    {openQuestions().map(q=><li key={q.id}>{q.prompt}</li>)}
+    {planNeeds().map(({project,row})=><li key={project+'/'+row.key}>{row.title}</li>)}
+    {resultNeeds().map(t=><li key={t.id}>{t.text}</li>)}
+  </ul>;
+  return count && at ? <><button class="notch-count" data-cutout={geom.cutout || undefined} style={style} ref={el => {ref.current=el;}} title={attention} aria-label={'Open next item. '+attention} onClick={() => workspace(at)}>{count}</button>{inspection}</> : null;
 }
 records.onchange = () => { follow(); if (mine()?.phase === 'failed') { cancel(); workspace('settings:voice'); } redraw(); };
 void listen<typeof geom & {do:string}>('ui', ({payload}) => {

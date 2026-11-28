@@ -113,9 +113,15 @@ The single-screen commands use the film option above. The automated commands ope
 
 `node scripts/terminal-controls-check.cjs` measures the countdown, question, Find, project Composer, Result, title bar and moving sidebar at all three widths and text sizes. Add `--webkit` to run the same checks in WebKit. Set `TASKTAP_TERMINAL_PICTURES` to a temporary directory to save control close-ups.
 
+For a slow first visit, reload, usage retry and a 360 px Composer with a long board selection, run `SLOW_CORE=1200 TASKTAP_JOIN_PICTURES=/tmp/tasktap-join node scripts/join-controls-check.cjs`. Repeat with `--webkit`. The fixture holds the retry for 2.8 seconds. It saves the working and finished states and the Composer at each text size.
+
+In Settings, open Appearance and arrow down on Colour to photograph the selected swatch and ring. A short choice shows its options side by side while they fit. Resize or narrow the pane to see its menu. On List the sort headers give way to the same menu in a narrow pane. In a wide workspace, split the project pane to reach it. At 360 px, a half-width pane puts Board, List and Record below the stage names. `node scripts/look-settings-check.cjs` covers the Settings close-ups in both engines. For the speech Key, open the speech-service sheet and choose **Another server**.
+
 ## Native window with disposable data
 
 On this Mac, `host/scripts/smoke.sh` builds the pages, normal and fixture cores, speech helper and debug host. It starts and removes its own test home. For a short build and native launch use `host/scripts/smoke.sh --only 'Capture in a project'`. For photos, run `node scripts/native-flat-check.cjs /tmp/tasktap-native --pointers` after the build. It photographs the native panes and operates the eight pointer destinations. `node scripts/native-board-check.cjs /tmp/tasktap-board.png --debug --window-content` saves the WKWebView content directly.
+
+`TASKTAP_JOIN_PICTURES=/tmp/tasktap-native node scripts/native-menu-check.cjs` compares the fixture’s actual macOS menu with the command table, saves the shortcut readings and photographs the count, then the expanded notch with two rows. The native board check resizes its fixture to 640 × 400 and hit-tests Challenge. The native flat check photographs the detached ink controls and checks their press areas.
 
 For a window that stays open for photography, run this in an interactive terminal after building. The fixture agent, project, preferences, sockets and shell home belong to the temporary launch. Return closes it.
 

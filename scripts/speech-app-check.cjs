@@ -113,7 +113,10 @@ async function withFixture(shots) {
     await sleep(400);
     // New task opens Voice settings when no speech service is configured.
     await p.type('');
-    await p.down(), await p.up();
+    // A short pointer press ends in a click. A hold leaves the draft open until release.
+    await p.ask(`(()=>{const b=document.querySelector('.sheet .mic');
+      for(const type of ['pointerdown','pointerup','click']) b.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,button:0,pointerId:1,detail:1}));
+    })()`);
     check(await app.until('workspace', `document.querySelector('.sheet .settings')?.innerText ?? ''`, 'Where your speech becomes text', 3) && !fs.existsSync(file),
       'with nothing set up the microphone opens Voice settings, and nothing was fetched');
     await p.settings();
@@ -202,20 +205,25 @@ async function withFixture(shots) {
     await p.type('');
     // The Mac host sends the two edges to the notch while Tasktap is in the background.
     // Exercise that native webview and its real core with the generated tone.
+    const project = await p.ask("[...__ws.records.projects.values()].find(p => p.kind === 'folder' && p.open).id");
+    await p.ask(`(__ws.show(${JSON.stringify(project)}), 1)`);
     await p.home();
     await app.ask('notch', "(__speech.talk.source = 'tone', true)");
-    const lastProject = await app.ask('notch', "localStorage.getItem('tasktap.lastProject')");
-    const beforeHold = await p.ask("__ws.records.thoughts.size");
+    const lastProject = await app.until('notch', "localStorage.getItem('tasktap.lastProject')", project, 5);
+    const beforeHold = await p.ask("[...__ws.records.thoughts.keys()]");
     const edge = (action) => app.ask('notch', `__TAURI_INTERNALS__.invoke('plugin:event|emit_to',{
       target:{kind:'WebviewWindow',label:'notch'},event:'ui',payload:{do:${JSON.stringify(action)}}})`.replace(/\n/g,' '));
     await edge('capture-down');
     const live = await app.until('notch', "!!document.querySelector('.notch-voice') && __speech.live()", 'true', 5);
     await sleep(600);
     await edge('capture-up');
-    const saved = await app.until('workspace', `String(__ws.records.thoughts.size === ${beforeHold + 1} &&
-      [...__ws.records.thoughts.values()].some(t=>t.source==='voice' && t.project_id===${JSON.stringify(lastProject)}))`.replace(/\n/g,' '), 'true', 10);
-    check(lastProject && live && saved && await app.until('notch', "__speech.live()", 'false', 5),
-      'holding and releasing at the native notch records once for the last project and stops the microphone');
+    const saved = await app.until('workspace', `String(__ws.records.thoughts.size === ${beforeHold.length + 1} &&
+      [...__ws.records.thoughts.values()].some(t=>!${JSON.stringify(beforeHold)}.includes(t.id) &&
+      t.source==='voice' && t.project_id===${JSON.stringify(project)}))`.replace(/\n/g,' '), 'true', 10);
+    const stopped = await app.until('notch', "__speech.live()", 'false', 5);
+    check(lastProject && live && saved && stopped,
+      'holding and releasing at the native notch records once for the last project and stops the microphone',
+      JSON.stringify({lastProject, live, saved, stopped, speech:await app.ask('notch', '__speech.talk.said')}));
     // Removed: the file is gone and Settings offers it again.
     await p.settings();
     await p.press('Remove');

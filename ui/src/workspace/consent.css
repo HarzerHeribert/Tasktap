@@ -71,4 +71,6 @@
 .model-jobs label { display: flex; align-items: center; gap: var(--sp3); min-height: 24px; }
 .own[role=group]{display:flex;flex-direction:column;align-items:stretch;max-width:28rem;padding:var(--sp2) 0;gap:var(--sp2);border:0}
 .model-jobs label{gap:var(--sp2);font:var(--f-small)}
-.project-settings .set{padding-block:var(--sp2)}
+.model-jobs label:has(.switch:disabled){color:var(--fg3)}
+/* A field's placeholder that does not fit ends in "…", never in the middle of a word. */
+.set .text{text-overflow:ellipsis}

@@ -25,7 +25,7 @@ export function SignIn() {
   const c=pref('chatgpt');
   return <>{c?.state==='signed_in' ? <><span class="v">{c.name??'Signed in'}</span><button type="button" class="btn" onClick={signOut}>Sign out</button></> :
     c?.state==='waiting' ? <button type="button" class="btn" onClick={signOut}>Cancel sign-in</button> :
-      <><button type="button" class="btn" onClick={signInWithChatGPT}>Sign in with ChatGPT</button>{c?.error && <Failed as="span">{c.error}</Failed>}</>}</>;
+      <><button type="button" class="btn" onClick={signInWithChatGPT}>Sign in with ChatGPT</button>{c?.error && <Failed as="span" class="v">{c.error}</Failed>}</>}</>;
 }
 // ——— The own model ———
 
@@ -88,7 +88,7 @@ export function OwnFields({ then }: { then?: () => void }) {
       {models ? <MenuChip name="Model" value={own.model} options={models.map(m=>({value:m,label:m}))} choose={m=>{own.model=m;redraw();}} />
         : <input id="own-model" class="text" aria-label="Model" placeholder="Model name" spellcheck={false} autocomplete="off" maxLength={200} value={own.model} onInput={type('model')} onKeyDown={enter} />}
       <input id="own-key" class="text" aria-label="Key" type="password" autocomplete="off" spellcheck={false} maxLength={512} placeholder={keyed ? '••••••••' : 'Server key (optional)'} value={own.key} onInput={type('key')} onKeyDown={enter} />
-      {own.err && <Failed class="warn">{own.err}</Failed>}
+      {own.err && <Failed class="v">{own.err}</Failed>}
       <div class="rank-f">
         <button type="button" class="btn" onClick={() => setUp(then)}>Use</button>
         <button type="button" class="btn" onClick={() => ((own.open = false), redraw())}>Cancel</button>
@@ -111,7 +111,8 @@ export function OwnRow(){
   }, [own.open]);
   useLayoutEffect(() => () => { own.open = false; own.key = ''; clearTimeout(timer); }, []);
   const set=pref('own_model');
-  return <>{set && <span class="v">{set.address}</span>}{!own.open && <button type="button" ref={button} class="btn" onClick={()=>openOwn(!set&&foundOllama()?OLLAMA:undefined)}>{set?'Change':foundOllama()?`Ollama on ${HERE}`:'Set up…'}</button>}
+  // While the fields are open the address is in its own field, not said twice.
+  return <>{set && !own.open && <span class="v">{set.address}</span>}{!own.open && <button type="button" ref={button} class="btn" onClick={()=>openOwn(!set&&foundOllama()?OLLAMA:undefined)}>{set?'Change':foundOllama()?`Ollama on ${HERE}`:'Set up…'}</button>}
     {set && !own.open && <button type="button" class="btn" onClick={takeAway}>Remove</button>}<OwnFields/></>;
 }
 
@@ -130,14 +131,14 @@ function Key({ server, value, onInput }: { server: string; value?: string; onInp
     return <><span class="v">Saved {KEYS_KEPT[0]!.toLowerCase()}{KEYS_KEPT.slice(1)}</span><button type="button" class="btn" onClick={() => void call('key.remove', { server }).catch(fail)}>Remove</button></>;
   return (
     <>
-      <input class="text" type="password" aria-label="Key" autocomplete="off" spellcheck={false} maxLength={512} placeholder={onInput ? 'Paste a key, if the service wants one' : `Paste the key, then press ${mac ? 'Return' : 'Enter'}`}
+      <input class="text wide" type="password" aria-label="Key" autocomplete="off" spellcheck={false} maxLength={512} placeholder={onInput ? 'Paste a key, if the service wants one' : `Paste the key, then press ${mac ? 'Return' : 'Enter'}`}
         value={value} onInput={(e) => (say(''), onInput?.(e.currentTarget.value))}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || onInput || !e.currentTarget.value.trim()) return;
           const field = e.currentTarget;
           void setKey(server, field.value.trim()).then(() => (field.value = ''), (x) => say(said(x)));
         }} />
-      {err && <Failed class="hint warn">{err}</Failed>}
+      {err && <Failed as="span" class="v">{err}</Failed>}
     </>
   );
 }
@@ -176,13 +177,13 @@ function OnThisMac({ l, used }: { l: Local | null; used: boolean }) {
       )}
       {l.model === 'failed' && (
         <>
-          <Failed as="span" class="v warn">{l.error}</Failed>
+          <Failed as="span" class="v">{l.error}</Failed>
           {part && <span class="v">{mb(l.have)} saved</span>}
           <button type="button" class="btn" onClick={() => act('install')}>{part ? 'Resume download' : 'Try again'}</button>
           {l.have > 0 && <button type="button" class="btn" onClick={() => act('remove')}>Remove</button>}
         </>
       )}
-      {err && <Failed class="hint warn">{err}</Failed>}
+      {err && <Failed as="span" class="v">{err}</Failed>}
     </>
   );
 }
@@ -284,7 +285,7 @@ export function SpeechSheet() {
         </Row>
         <Row name="Model"><input class="text wide" aria-label="Model" spellcheck={false} autocomplete="off" maxLength={100} value={model} onInput={(e) => (setModel(e.currentTarget.value), say(''))} onKeyDown={enter} /></Row>
         <Row name="Key"><Key server={at} value={key} onInput={typeKey} /></Row>
-        {err && <Failed class="warn">{err}</Failed>}
+        {err && <Failed class="v">{err}</Failed>}
         <h3>{at ? `Data sent to ${serviceName(at)}` : 'Data sent to the speech service'}</h3>
         <ul class="sends">{(t?.sent ?? []).map((s) => <li>{s}</li>)}</ul>
         {t && <p>Sent to <code>{at || 'the address above'}{t.path}</code>. One recording is at most {t.seconds % 60 ? `${t.seconds} s` : `${t.seconds / 60} min`}.</p>}

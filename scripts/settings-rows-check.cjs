@@ -175,7 +175,8 @@ async function answerKeys(browser, url, system) {
   const row = (n) => page.locator(`.set-pane .set:has(> .t:text-is("${LABELS[n]}"))`);
   const rec = (n) => row(n).locator('.rec');
   const shown = async (n) => /: (.*)\. Press/.exec(await rec(n).getAttribute('aria-label'))?.[1];
-  const said = (n) => row(n).locator('.hint.err').textContent().catch(() => '');
+  // A recorder's refusal is said in the foot, where its row's words are (form.tsx Recorder).
+  const said = async () => ((await page.locator('.sheet .sh-hint [data-sign=refused]').textContent().catch(() => '')) ?? '').trim();
   const stored = (id) => page.evaluate((i) => JSON.stringify((window.__fake.records.prefs || []).find((p) => p.id === i)?.value ?? null), id);
   const own = mac ? ['⌃⌥J', '⌃⌥Y', '⌃⌥N'] : ['Alt+Shift+J', 'Alt+Shift+Y', 'Alt+Shift+N'];
   expect(JSON.stringify([await shown(1), await shown(2), await shown(3)]) === JSON.stringify(own), `${at}: each system's own to begin with: ${own.join(', ')}`);
@@ -196,7 +197,7 @@ async function answerKeys(browser, url, system) {
     await rec(3).focus();
     await key(page, 'Enter');
     await key(page, keys);
-    expect(await said(3) === why && await shown(3) === own[2] && await stored('no_key') === 'null', `${at}: ${what} is refused: "${await said(3)}"`);
+    expect(await said() === why && await shown(3) === own[2] && await stored('no_key') === 'null', `${at}: ${what} is refused: "${await said()}"`);
   };
   await tries('KeyN', 'A shortcut needs Control, Option (Alt) or Command (the Windows key) held with its key.', 'a key with no modifier');
   await tries('Control+Alt+KeyT', 'That key is taken by the system or another app.', 'a key another app holds');
@@ -236,7 +237,7 @@ async function answerKeys(browser, url, system) {
     await talk.locator('.rec').focus();
     await key(page, 'Enter');
     await key(page, keys);
-    const err = await talk.locator('.hint.err').textContent().catch(() => '');
+    const err = ((await page.locator('.sheet .sh-hint [data-sign=refused]').textContent().catch(() => '')) ?? '').trim();
     expect(err === why && await stored('talk_key') === 'null', `${at}: as the key held to talk, ${what} is refused: "${err}"`);
   };
   await talkTries(mac ? 'Control+Alt+KeyN' : 'Alt+Shift+KeyN', 'Tasktap already uses that combination to answer No.', 'the No key');
@@ -405,7 +406,7 @@ async function starts(browser, url, system) {
   await field.selectText();
   await page.keyboard.type('claude --resume abc');
   await key(page, 'Enter');
-  const err = row('Claude Code').locator('.hint.err');
+  const err = row('Claude Code').locator('[data-sign=refused]');
   const why = (await err.count()) ? await err.textContent() : '';
   expect(why === 'Tasktap sets --resume itself for Claude Code: take --resume out of the command.' && await stored() === kept, `${at}: a command with --resume, then Return, is refused under the field and the one before stays: "${why}"`);
   await picture(page, 'agents-refused', system);
@@ -416,7 +417,7 @@ async function starts(browser, url, system) {
   await section(page, 'agents');
   await opened();
   const again = await row('Claude Code').locator('input').inputValue();
-  expect(again === 'caffeinate -i claude --verbose' && await row('Claude Code').locator('.hint.err').count() === 0, `${at}: Agents shown again, the field holds the command kept and no refusal: "${again}"`);
+  expect(again === 'caffeinate -i claude --verbose' && await row('Claude Code').locator('[data-sign=refused]').count() === 0, `${at}: Agents shown again, the field holds the command kept and no refusal: "${again}"`);
   // Emptied, the command goes, and with it the refusal.
   await field.selectText();
   await key(page, 'Backspace');

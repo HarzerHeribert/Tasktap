@@ -7,7 +7,7 @@ import { CallError } from './client.ts';
 import { call, core, fail, openQuestions, projects, records, redraw, serves, unheard } from './page.ts';
 
 const plans = new Map<string, { rev: number; rows: HomePlanNeed[] }>();
-export const homeFigures = { value: undefined as HomeNumbers | undefined, error: '', retry: () => {} };
+export const homeFigures = { value: undefined as HomeNumbers | undefined, error: '', retrying: false, retry: () => {} };
 export function questionProject(q: Question) {
   return records.sessions.get(q.session_id ?? '')?.project_id ?? records.thoughts.get(q.thought_id ?? '')?.project_id
     ?? [...plans].find(([, p]) => p.rows.some(n => n.question === q.id))?.[0];
@@ -73,18 +73,25 @@ export function useHomeData(on = true) {
   const [reset, setReset] = useState(0);
   const numbersReady = ready && serves('home.numbers');
   useEffect(() => {
-    if (!numbersReady) return;
+    if (!numbersReady) { homeFigures.retrying = false; return; }
     let cancelled = false;
     let timer: number | undefined;
-    homeFigures.retry = () => setReset(v => v + 1);
+    // “Twelve rules of craft”, waiting. Keep the recovery key in place while its read is pending.
+    homeFigures.retry = () => {
+      if (homeFigures.retrying) return;
+      homeFigures.retrying = true;
+      setReset(v => v + 1);
+      redraw();
+    };
     void call('home.numbers', {}).then(n => {
       if (cancelled || !n) return;
       homeFigures.value = n;
+      homeFigures.retrying = false;
       homeFigures.error = '';
       const ends = n.usage.flatMap(u => u.resets === null ? [] : [u.resets]).filter(t => t > Date.now());
       if (ends.length) timer = window.setTimeout(() => setReset(v => v + 1), Math.min(2_147_483_647, Math.min(...ends) - Date.now() + 1));
       redraw();
-    }, e => { if (!cancelled) { homeFigures.error = e instanceof Error ? e.message : String(e); redraw(); } });
+    }, e => { if (!cancelled) { homeFigures.retrying = false; homeFigures.error = e instanceof Error ? e.message : String(e); redraw(); } });
     return () => { cancelled = true; clearTimeout(timer); };
   }, [numbersReady, changes, reset, projectRevision]);
 }

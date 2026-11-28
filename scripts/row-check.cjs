@@ -100,11 +100,11 @@ async function main() {
       // A clipped version in the agent row must have a keyboard-operated
       // detail that actually displays the full value (“Twelve rules of craft”).
       for (const row of await page.locator('.line.ag').all()) {
-        const version = row.locator(':scope > .x[title]:not(.mono)');
+        const version = row.locator(':scope > .ag-v > .x[title]:not(.mono)');
         if (!await version.count()) continue;
         const hidden = await version.evaluate(e => e.textContent.trim() && (e.clientWidth === 0 || e.scrollWidth > e.clientWidth + 1));
         if (!hidden) continue;
-        const name = await row.locator(':scope > .t').innerText();
+        const name = await row.locator(':scope > .ag-n > .t').innerText();
         const full = name + ' ' + (await version.textContent()).trim();
         const trigger = row.locator('button[aria-expanded]');
         if (!await trigger.count() || !await trigger.isVisible() || await trigger.evaluate(e=>e.tabIndex < 0)) {

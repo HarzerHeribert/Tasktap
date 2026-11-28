@@ -13,7 +13,8 @@ export function ProjectsPane() {
   const folders = projects().filter(p => p.kind === 'folder');
   const [choice, choose] = useState(ui.view);
   const p = folders.find(p => p.id === choice) ?? folders[0];
-  if (!p) return null;
+  // No project yet: what is true, in the row's place, and nothing more (handbook 1.1).
+  if (!p) return <Row name="Project"><span class="v">No project</span></Row>;
   const end = Math.max(0, p.folder.lastIndexOf('/'), p.folder.lastIndexOf('\\'));
   return <>
     <Row name="Project"><MenuChip name="Project" value={p.id}

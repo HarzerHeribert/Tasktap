@@ -292,6 +292,11 @@
   .stage-head .stage-line{gap:var(--sp2)}
   .stage-head .plan-view-switch button{padding-inline:var(--sp1)}
 }
+/* “Frames”. In a split, wrap the view keys before the stage names run together. */
+@container(max-width:300px){
+  .stage-head{height:auto;min-height:var(--row-h);flex-wrap:wrap;row-gap:0}
+  .stage-head .stage-line{flex:none;height:var(--row-h)}
+}
 .project-page.board-page{display:flex;flex-direction:column}
 .project-page.board-page>article{flex:1;min-height:0}
 .part-heading.path-heading{flex-wrap:nowrap;gap:var(--sp3)}

@@ -276,9 +276,14 @@ export function Connections({
       const length = route.points
         .slice(1)
         .reduce((sum, p, i) => sum + Math.hypot(p.x - route.points[i]!.x, p.y - route.points[i]!.y), 0);
+      // The arrowhead is not cut by the caption: keep the words off it, as off a card.
+      const kind = el.closest('[data-edge]')?.getAttribute('data-kind'),
+        angle = (route.arrivalAngle * Math.PI) / 180;
+      const head = kind && kind !== 'joins' ? { tip: route.to, dx: Math.cos(angle), dy: Math.sin(angle) } : undefined;
       return {
         el,
         cut,
+        head,
         width: 2 * Math.max(-bounds.x, bounds.x + bounds.width) + 8,
         height: 2 * Math.max(-bounds.y, bounds.y + bounds.height) + 6,
         others: strokes.filter((s) => s.route !== route),
@@ -291,7 +296,9 @@ export function Connections({
     });
     const positions = () => {
       const cards = [...boxes.values()],
-        occupied = [...cards];
+        occupied = [...cards],
+        // Heads keep their size on screen as the board zooms (board-view.ts), so their room is in screen units.
+        scale = Number(layer.style.getPropertyValue('--connection-scale')) || 1;
       // “A connection says what it means”. Move captions around the selected line's keys
       // just as they move around cards. The keys themselves stay by the wire.
       const board = layer.closest('.project-board');
@@ -308,20 +315,23 @@ export function Connections({
       // pushed past a card would read as that card's title.
       const inSight = (c: XY, p: XY) =>
         cards.every((b) => !touchesBox(c, p, { x: b.x + 1, y: b.y + 1 }, { x: b.x + b.w - 1, y: b.y + b.h - 1 }));
-      for (const { el, cut, width: w, height: h, spots, others } of captions) {
+      for (const { el, cut, head, width: w, height: h, spots, others } of captions) {
         // Captions are paper: they scale with the board as the cards' words do.
+        const blocked = head
+          ? [...occupied, { x: head.tip.x - head.dx * 6 * scale - 8 * scale, y: head.tip.y - head.dy * 6 * scale - 8 * scale, w: 16 * scale, h: 16 * scale }]
+          : occupied;
         const middle = spots[0]!.p;
-        let found = { x: middle.x, y: freePaperY(middle, w, h, occupied, others) },
+        let found = { x: middle.x, y: freePaperY(middle, w, h, blocked, others) },
           best = Math.abs(found.y - middle.y);
         if (best) {
           // Off the middle, the caption stays on or beside its line, nearer the arrow than the start.
           best = Infinity;
-          const sideways = occupied.map(across),
+          const sideways = blocked.map(across),
             othersAcross = others.map((s) => s.across);
           for (const { p, along: distance, start } of spots) {
             const cost = distance * (start ? 0.6 : 0.2);
             if (cost >= best) continue;
-            const y = freePaperY(p, w, h, occupied, others);
+            const y = freePaperY(p, w, h, blocked, others);
             const x = freePaperY({ x: p.y, y: p.x }, h, w, sideways, othersAcross);
             for (const c of [{ x: p.x, y }, { x, y: p.y }]) {
               const total = cost + Math.hypot(c.x - p.x, c.y - p.y);

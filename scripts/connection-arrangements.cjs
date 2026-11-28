@@ -288,6 +288,12 @@ function measure(lines) {
     // caption's centre to the nearest point of its wire crosses no card.
     const caption = captions.find((c) => c.key === key);
     if (caption) {
+      // Nor does it lie on its own arrowhead, which its cut does not reach.
+      const headShape = wire.parentElement.querySelector('.connection-head');
+      if (headShape) {
+        const h = world(headShape.getBoundingClientRect()), l = caption.box;
+        if (h.x < l.x + l.w && l.x < h.x + h.w && h.y < l.y + l.h && l.y < h.y + h.h) errors.push([key, 'caption on its arrowhead']);
+      }
       const c = { x: caption.box.x + caption.box.w / 2, y: caption.box.y + caption.box.h / 2 };
       let p = ends[0];
       for (let t = 0; t <= length; t += 2) {

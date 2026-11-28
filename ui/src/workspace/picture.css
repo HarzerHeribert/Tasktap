@@ -249,6 +249,8 @@ button.ink[aria-pressed=true]::before{outline:1px solid var(--fg);outline-offset
 .scratch-field:focus-visible{border-bottom-color:var(--fg2)}
 /* The palette holds one line, anchored at the right: an opening colour field narrows before anything moves. */
 .scratch-head .draw-palette{flex-wrap:nowrap;max-width:100%;min-width:0}
+/* A pane narrower than one line of the palette lets it wrap rather than scroll the pane sideways. */
+@container (max-width:320px){.scratch-head .draw-palette{flex-wrap:wrap}}
 .draw-palette .scratch-field{flex:0 1 10ch;width:10ch;min-width:6ch;font:var(--f-num)}
 .draw-legend input{width:100%;font:var(--f-small);height:var(--ctl-h)}
 .draw-legend input::placeholder{text-transform:capitalize}

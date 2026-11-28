@@ -972,8 +972,10 @@ fn unfinished_ink_is_in_the_project_and_an_old_window_cannot_overwrite_it() {
             caption: String::new(),
             colors: vec![],
             names: vec![],
+            shapes: vec![],
             strokes: vec![ScratchStroke {
                 color: 0,
+                weight: None,
                 points: vec![(12, 35)],
             }],
             version: 0,
@@ -1176,6 +1178,64 @@ fn board_edits_share_the_plan_revision_and_pins_are_readable_without_a_proposal(
 }
 
 #[test]
+fn shapes_put_through_the_board_edit_are_read_as_sentences() {
+    let mut b = Bench::new();
+    let shape = |key: &str, kind, at: (i32, i32), size: (i32, i32), says: &str| BoardItem {
+        key: key.into(),
+        x: at.0,
+        y: at.1,
+        part: None,
+        pin: Some(BoardPin {
+            placed_by_person: None,
+            says: says.into(),
+            agent: None,
+            body: PinBody::Shape {
+                shape: kind,
+                w: size.0,
+                h: size.1,
+                color: "blue".into(),
+                weight: 2,
+            },
+        }),
+    };
+    let rev = b.read().rev;
+    ok::<call::BoardEdit>(
+        &mut b.device,
+        &EditBoard {
+            action: None,
+            restore_order: None,
+            plan: None,
+            project_id: b.id,
+            if_rev: rev,
+            put: vec![
+                shape(
+                    "pin/signed-in",
+                    ShapeKind::Diamond,
+                    (0, 0),
+                    (120, 80),
+                    "Signed in?",
+                ),
+                shape("pin/home", ShapeKind::Box, (300, 0), (120, 80), "Home"),
+                shape("pin/yes", ShapeKind::Arrow, (125, 40), (170, 0), ""),
+            ],
+            remove: vec![],
+        },
+    );
+    let words = stdout(cli(&b.root, &["read"]));
+    assert!(
+        words.contains("a diamond \"Signed in?\" with an arrow to the box \"Home\""),
+        "{words}"
+    );
+    assert!(words.contains("an arrow from the diamond \"Signed in?\" to the box \"Home\""));
+    let at = stdout(cli(&b.root, &["read", "--at", "pin/signed-in"]));
+    assert!(
+        at.contains("pin/signed-in — a diamond \"Signed in?\" with an arrow to the box \"Home\""),
+        "{at}"
+    );
+    assert!(!at.contains("pin/home"));
+}
+
+#[test]
 fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
     let mut b = Bench::new();
     let rev = b.read().rev;
@@ -1199,8 +1259,10 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
                     labels: vec![],
                     colors: vec![],
                     names: vec!["Review".into()],
+                    shapes: vec![],
                     strokes: vec![ScratchStroke {
                         color: 0,
+                        weight: None,
                         points: vec![(10, 10), (15, 20)],
                     }],
                 },

@@ -98,7 +98,7 @@ The checked-in example is [Tasktap's project](../.tasktap/project/). Files use U
 | `proposals/<uuid-v7>.json` | One pending edit as the wire type `PlanProposal`. Take applies the edit and removes the proposal. Leave removes the proposal. |
 | `agreements.json` | Map from element key to its last agreed SHA-256 fingerprint. A missing key means unagreed. Package 1 owns the fingerprint procedure. |
 | `board/places.jsonl` | One sorted line per board item. Attached pins use coordinates relative to their part. |
-| `board/pins/<id>.json` | One note, image reference, drawing with pad strokes, or labelled connection. Agent pins include their author. |
+| `board/pins/<id>.json` | One note, image reference, drawing with pad strokes and pad shapes, shape, or labelled connection. A shape has its kind (line, arrow, box, ellipse, diamond or text), its size, its colour, its weight and its words. Agent pins include their author. |
 | `board/files/` | Content-addressed media shared by pins. Undo reuses the original file. |
 | `code.json` | Package 7's portable code-to-element mappings and agreed fingerprints. Session provenance stays in the local store. |
 
@@ -176,6 +176,8 @@ Finish records the reviewed entries, including a reading with no points. A later
 `tasktap project record` prints one JSON object per line, newest first. Each line contains the timestamp in Unix milliseconds, actor, tool, action, item name, stable place and decision flag. Use `tasktap project record decisions` for accepted decisions and their previous wording. To add one, use `tasktap project note --at "Tea picker" "Keep the last selection"`. The proposal appears in All. Take adds the decision to Decisions. A change to an existing decision keeps its key and records its previous text.
 
 The portable lines live in `.tasktap/project/record/`. A run has one line. Its return replaces its start. When the plan folder is absent, run receipts and observed removals stay with the first draft on the device. Writing or taking the first plan entry through Tasktap moves that history into the project. An outside command in a folder whose plan was removed gets exit 78. A worker reads the owning project's record, including from its own copy. The window groups timestamps by the reader's local day.
+
+`tasktap project read` describes a shape in words and never as a list of points. A box, ellipse, diamond or text shape reads as its noun with its words, followed by the arrows and lines that start on it, for example `a diamond "Signed in?" with an arrow to the box "Home"`. An arrow or line shape reads as the things its two ends touch, for example `an arrow from the diamond "Signed in?" to the box "Home"`. An end touches a thing when it lies within 24 board units of that thing. A connection between two shapes reads the same way as an arrow drawn between them. A drawing pin lists the shapes of its pad in the same words.
 
 A board reference is a command such as `tasktap project read --at pin/<id>`. Read it in the project that owns the board. The reply gives the pin’s words or picture path, its saved file and its speaker when known. A full read includes loose pins as well as pins attached to parts. A dropped terminal selection carries the session’s agent name. A person who pins an agent’s words keeps that credit. The tool tray lights when the agent itself adds a pin.
 

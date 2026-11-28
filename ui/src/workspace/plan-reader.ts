@@ -130,7 +130,7 @@ export class PlanReader {
     };
   }
   async editBoard(put: BoardItem[], remove: string[], rev: number, plan: PlanEdit[] = [], restore_order?: string[], action?: import('../../../core/proto/protocol.ts').BoardAction) {
-    const result = await this.ownWrite('plan.board_edit',{project_id:this.project,if_rev:rev,put,remove,action,...(plan.length ? {plan,restore_order} : {})});
+    const result = await this.ownWrite('plan.board_write',{project_id:this.project,if_rev:rev,put,remove,action,...(plan.length ? {plan,restore_order} : {})});
     // The reply can precede the watched page. A second keystroke or pen stroke
     // may build on our own acknowledged write, while foreign revisions win.
     if(this.page?.rev===rev) {
@@ -148,7 +148,7 @@ export class PlanReader {
       this.page={...this.page,rev:result.rev,items:entries,board:[...items.values()]};
       redraw();
     }
-    return result;
+    return {...result, action_id: result.action_id ?? null};
   }
   async read() {
     if (this.waiting || !this.readers) return;
@@ -231,7 +231,7 @@ export function planFor(project: string) {
 }
 
 
-type PlanWrite = 'plan.restore' | 'plan.board_edit' | 'plan.write' | 'plan.take_back' | 'plan.mark';
+type PlanWrite = 'plan.restore' | 'plan.board_write' | 'plan.write' | 'plan.take_back' | 'plan.mark';
 export function changePlan<N extends PlanWrite>(name: N, args: Args<N>): Promise<Result<N>> {
   const reader = args.project_id && readers.get(args.project_id);
   return reader ? reader.ownWrite(name, args) : call(name, args);

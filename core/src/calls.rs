@@ -193,7 +193,6 @@ fn handler(name: Name) -> Option<Handler> {
         Name::BoardHistory => {
             |cx, args| later::<call::BoardHistory>(cx, args, crate::plan::board_history)
         }
-        Name::BoardEdit => |cx, args| later::<call::BoardEdit>(cx, args, crate::plan::edit_board),
         Name::BoardJoin => |cx, args| later::<call::BoardJoin>(cx, args, crate::plan::join),
         Name::BoardPinAt => |cx, args| later::<call::BoardPinAt>(cx, args, crate::plan::pin_at),
         Name::BoardReadFile => {
@@ -780,7 +779,9 @@ fn changes(cx: &mut Cx, args: tasktap_proto::ReadChanges) -> Option<Control> {
         let open = |w: &tasktap_proto::Workdir| {
             matches!(
                 w.changes,
-                tasktap_proto::Changes::Clean | tasktap_proto::Changes::Pending
+                tasktap_proto::Changes::Clean
+                    | tasktap_proto::Changes::Pending
+                    | tasktap_proto::Changes::Kept
             )
         };
         let project = t.project_id.map(|p| tx.project(p)).transpose()?.flatten();
@@ -789,7 +790,7 @@ fn changes(cx: &mut Cx, args: tasktap_proto::ReadChanges) -> Option<Control> {
     let (project, workdir) = match found {
         Ok(Some(found)) => found,
         Ok(None) => {
-            let gone = "the task has no copy, or its changes were kept or discarded";
+            let gone = "The task has no working copy or kept result to review.";
             return Some(call::ThoughtChanges::reply(
                 cx.id,
                 Err(Error::new(Code::Gone, gone)),

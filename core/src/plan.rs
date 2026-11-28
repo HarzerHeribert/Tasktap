@@ -79,8 +79,8 @@ pub(crate) struct Plan {
     observed: std::time::Instant,
 }
 
-/// Start briefs need only accepted text. Leave pictures, proposals and their
-/// fingerprints to the full plan snapshot.
+/// Start briefs read the current plan text. The full snapshot also reads pictures
+/// and fingerprints for changes.
 pub(crate) fn brief_elements(root: &Path) -> Result<Vec<PlanElement>, Error> {
     with_lock(root, |root| {
         let mut elements = Vec::new();
@@ -421,7 +421,7 @@ impl Plan {
             PlanEdit::Picture { at, picture } => {
                 let mut e = self.element(at)?.clone();
                 // “The picture panel”: the last placement is the one just reviewed.
-                // Keep the earlier scratch for comparison when its draw-back is taken.
+                // Keep the earlier scratch for comparison when its draw-back is written.
                 e.pictures.retain(|p| {
                     !same_picture(p, picture)
                         || (p.file != picture.file

@@ -35,7 +35,7 @@ async function setup(rpc, id, click, until) {
     part: null,
     pin: { says: 'Use fresh water.', agent: null, body: { kind: 'note', words: 'Use fresh water.' } },
   });
-  await rpc('plan.board_edit', { project_id: id, if_rev: page.rev, put, remove: [] });
+  await rpc('plan.board_write', { project_id: id, if_rev: page.rev, put, remove: [] });
   await until('!!document.querySelector(".board-thing.note")');
   await click('.board-fit');
   return read;

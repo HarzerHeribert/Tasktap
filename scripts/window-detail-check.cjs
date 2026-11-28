@@ -152,7 +152,6 @@ async function run(browser,url) {
       await rows.last().getByRole('button',{name:'Undo'}).click();
       assert.equal(await rows.count(),expected-1);
     },({records})=>{
-      records.prefs.push({id:'before_ending',value:'countdown',rev:45});
     });
   }
   assert.deepEqual(errors,[]);

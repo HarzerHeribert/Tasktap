@@ -1,5 +1,5 @@
 // First-run observation in the packaged Mac window. Input below represents the person.
-// All project commands, proposals, pictures and pointers come from the signed-in CLI.
+// All project writes, pictures and pointers come from the signed-in CLI.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');

@@ -315,6 +315,7 @@ impl Plan {
     ) -> Result<WriteReceipt, Error> {
         row.blocks = Some(blocks(self, &writes)?);
         let receipt = WriteReceipt {
+            action_id: None,
             rev: self.rev,
             at: row.place.clone(),
             record: row.id.clone(),

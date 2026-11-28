@@ -363,7 +363,7 @@ async function main() {
     await page.context().close();
 
     // Give the film the same two-part opening frame as the tooltip example.
-    await core.rpc('plan.board_edit', {
+    await core.rpc('plan.board_write', {
       ...args,
       if_rev: before.rev,
       put: [],

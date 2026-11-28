@@ -75,7 +75,7 @@ async function connectPage(page, core, url, query = '') {
   });
   await page.addInitScript(() => {
     if (window !== window.top) return;
-    const callbacks = new Map();
+    const callbacks = new Map(), listeners = new Map();
     let serial = 0, channel, index = 0;
     window.deliver = bytes => callbacks.get(channel)({ index: index++, message: new Uint8Array(bytes).buffer });
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
@@ -89,9 +89,15 @@ async function connectPage(page, core, url, query = '') {
         else if (cmd === 'bridge_send') await window.windowWire(Array.from(new Uint8Array(args)));
         else if (cmd === 'bridge_host') {
           const { id, name, args: a } = JSON.parse(args.frame);
+          if (name === 'host.show' && a.surface === 'workspace' && a.at) {
+            for (const [id,l] of listeners) if(l.event === 'ui')
+              callbacks.get(l.handler)?.({event:'ui',id,payload:{do:'focus',at:a.at}});
+          }
           const ok = name === 'host.pick' ? window.testFolder : name === 'host.window' && a.do === 'out' ? [] : null;
           return JSON.stringify({ t: 'reply', id, ok });
-        } else if (cmd === 'plugin:event|listen') return ++serial;
+        } else if (cmd === 'plugin:event|listen') {
+          const id = ++serial; listeners.set(id,args); return id;
+        } else if (cmd === 'plugin:event|unlisten') listeners.delete(args.eventId);
       },
     };
   });

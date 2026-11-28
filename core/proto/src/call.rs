@@ -118,7 +118,6 @@ table! {
     ChallengeReport "challenge.report" Session (crate::ChallengeReport) -> Empty;
     PlanRecord "plan.record" Either (ReadRecord) -> RecordPage;
     PlanRead "plan.read" Either (ReadPlan) -> PlanPage;
-    BoardEdit "plan.board_edit" Device (EditBoard) -> BoardRevision;
     BoardHistory "plan.board_history" Device (crate::BoardHistory) -> BoardRevision;
     BoardJoin "plan.join" Session (JoinBoard) -> String;
     BoardPinAt "plan.pin" Session (PinAt) -> String;
@@ -325,10 +324,10 @@ impl Error {
         let legacy = self.message.contains("(os error ");
         let detail = self.details.as_deref().unwrap_or(&self.message);
         if detail.contains("(os error ")
-            && (legacy || matches!(name, Name::BoardEdit | Name::BoardHistory | Name::PlanRead))
+            && (legacy || matches!(name, Name::BoardWrite | Name::BoardHistory | Name::PlanRead))
         {
             let action = match name {
-                Name::BoardEdit | Name::BoardHistory => "save the board change".into(),
+                Name::BoardWrite | Name::BoardHistory => "save the board change".into(),
                 Name::PlanRead => "read the project plan".into(),
                 Name::RegistryRead => "read Map code".into(),
                 Name::TerminalOpen => "open the terminal".into(),
@@ -416,7 +415,7 @@ mod failure_tests {
         let number = if cfg!(windows) { 4 } else { 24 };
         let cause = std::io::Error::from_raw_os_error(number).to_string();
         let error =
-            Error::diagnostic("Could not open the plan.", &cause).for_action(Name::BoardEdit);
+            Error::diagnostic("Could not open the plan.", &cause).for_action(Name::BoardWrite);
         assert_eq!(
             error.message,
             "Tasktap could not save the board change. Close an unused terminal and try again."
@@ -427,7 +426,7 @@ mod failure_tests {
             Code::Failed,
             std::io::Error::from_raw_os_error(unrelated).to_string(),
         )
-        .for_action(Name::BoardEdit);
+        .for_action(Name::BoardWrite);
         assert_eq!(
             error.message,
             "Tasktap could not save the board change. Try again."

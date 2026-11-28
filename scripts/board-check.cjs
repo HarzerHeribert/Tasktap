@@ -332,7 +332,7 @@ async function main() {
         part: null,
         pin: { agent: null, says: 'Note ' + n, body: { kind: 'note', words: 'Board frame sample ' + n } },
       });
-    await core.rpc('plan.board_edit', { project_id: id, if_rev: plan.rev, put, remove: [] });
+    await core.rpc('plan.board_write', { project_id: id, if_rev: plan.rev, put, remove: [] });
     await page.waitForFunction(
       () => document.querySelectorAll('[data-board-key],[data-edge]').length === 200,
     );

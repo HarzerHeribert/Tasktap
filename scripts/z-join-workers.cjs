@@ -85,6 +85,9 @@ async function native() {
         return thought;
       };
       const returned=await build('dial');await build('chime');
+      await app.ask('workspace',id=>(__ws.open({kind:'review',thought:id,report:false}),true),returned);
+      await check("document.querySelector('.result-pane .files')?.textContent.includes('dial.txt') === true");
+      assert.equal(await ask("document.querySelector('.result-pane .files').textContent.includes('chime.txt')"),false);
       await app.ask('workspace',id=>(__ws.open({kind:'settle',thought:id}),true),returned);
       await check("!!document.querySelector('.sheet .danger')");
       await ask("(document.querySelector('.sheet .danger').click(),true)");

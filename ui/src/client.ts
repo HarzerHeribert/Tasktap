@@ -110,7 +110,7 @@ export class CallError extends Error {
   }
 
   static system(name: Name, code: Code, diagnosis: string) {
-    const action = name === 'plan.board_edit' || name === 'plan.board_history' ? 'save the board change'
+    const action = name === 'plan.board_write' || name === 'plan.board_history' ? 'save the board change'
       : name === 'plan.read' ? 'read the project plan' : name === 'registry.read' ? 'read Map code'
       : name === 'terminal.open' ? 'open the terminal' : `complete the ${name.replace(/[._]/g, ' ')}`;
     return new CallError(code, `Tasktap could not ${action}. Try again.`, diagnosis);

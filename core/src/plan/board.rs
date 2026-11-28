@@ -793,6 +793,7 @@ impl Plan {
         )?;
         Ok(key)
     }
+    #[cfg(test)]
     pub(super) fn edit_board_plan(
         &self,
         action: Option<BoardAction>,
@@ -819,7 +820,10 @@ impl Plan {
             a.restore_order.as_deref().unwrap_or_default(),
             author,
         )
-        .map(|pair| pair.1)
+        .map(|(action_id, mut receipt)| {
+            receipt.action_id = action_id;
+            receipt
+        })
     }
 
     fn board_action(

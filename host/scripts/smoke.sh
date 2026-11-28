@@ -590,11 +590,12 @@ shot result workspace
 fi
 
 if part "The workspace"; then
-js workspace "(__ws.command('new-terminal'), 1)" >/dev/null
-until_has workspace "$(screen)" 10 "project" || fail "a new terminal shows its shell"
+js workspace "(window.smokePriorTerminals = new Set(__ws.engines.keys()), __ws.command('new-terminal'), 1)" >/dev/null
+until_has workspace "eval String(!!__ws.current()?.id && !smokePriorTerminals.has(__ws.current().id) && !!__ws.engines.get(__ws.current().id)?.attached)" 10 "true" || fail "the new shell attaches to the selected tab"
 shell=$(js workspace "__ws.current().id")
-term_line "echo smoke-\$((6*7))"
-until_has workspace "$(screen)" 5 "smoke-42" && pass "a new terminal runs a shell that is typed into and answers" || fail "type and read a shell"
+until_has workspace "eval __ws.text('$shell')" 10 "project" || fail "a new terminal shows its shell"
+js workspace "(__ws.engines.get('$shell').term.input('echo smoke-\$((6*7))\\r',true),1)" >/dev/null
+until_has workspace "eval __ws.text('$shell')" 10 "smoke-42" && pass "a new terminal runs a shell that is typed into and answers" || fail "type and read a shell"
 js workspace "(__ws.command('split-right'), 1)" >/dev/null
 sleep 1
 js workspace "(__ws.command('split-down'), 1)" >/dev/null

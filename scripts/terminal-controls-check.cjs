@@ -13,7 +13,6 @@ async function sample(browser, url, width, size) {
   const page = await visit(browser,url,'terminal','many',scene => {
     scene.project.name = 'Tea card';
     scene.project.folder = '/Users/example/projects/'+'rehearsal-project/'.repeat(8)+'Tea card';
-    scene.records.prefs.push({id:'before_ending',value:'countdown',rev:101});
     scene.records.prefs = scene.records.prefs.filter(p=>p.id !== 'text_size' && p.id !== 'motion_ambient');
     scene.records.prefs.push({id:'text_size',value:size,rev:102},{id:'motion_ambient',value:'full',rev:103});
     scene.records.questions[0].prompt = 'Which rehearsal cue should the timer follow? '.repeat(25);

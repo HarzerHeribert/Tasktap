@@ -76,7 +76,7 @@ fn run(mut c: Command, stdin: &str) -> Output {
 }
 
 #[test]
-fn a_picture_receipt_for_a_missing_proposal_reports_the_next_step() {
+fn a_picture_receipt_for_a_missing_file_reports_the_next_step() {
     let mut s = Scene::new("tt-missing-picture");
     let (_, _, token) = started(&mut s, "Show a picture");
     let event = serde_json::json!({

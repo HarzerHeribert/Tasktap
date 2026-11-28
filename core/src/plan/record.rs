@@ -186,8 +186,8 @@ impl Plan {
         rows: Vec<ProjectRecord>,
     ) -> Result<(), Error> {
         if writes.iter().any(|w| w.before != w.after) {
-            // First-draft proposals live beside the core until taken. Their
-            // history follows the same route so opening a folder stays read-only.
+            // “The project’s folder”. Keep a device-local action’s history next to its data.
+            // A change to the portable plan carries its history into the project.
             let root = self
                 .draft_root
                 .as_deref()

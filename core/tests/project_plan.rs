@@ -329,7 +329,7 @@ fn pictures_keep_the_agreed_bytes_until_take_and_name_each_refusal() {
 }
 
 #[test]
-fn proposals_keep_keys_anchors_and_order_and_can_be_left() {
+fn writes_keep_keys_anchors_and_order_and_can_be_taken_back() {
     let mut b = Bench::new();
     stdout(cli(&b.root, &["part", "Core", "--says", "Another part."]));
     let ambiguous = cli(
@@ -397,7 +397,7 @@ fn agent_instructions_follow_the_last_plan_file_and_missing_keys_explain_recover
 }
 
 #[test]
-fn a_full_read_returns_each_pending_edit_as_one_complete_json_line() {
+fn a_full_read_includes_a_written_part_and_its_multiline_sentence() {
     let b = Bench::new();
     let title = "L’été à Köln";
     stdout(cli(
@@ -1024,7 +1024,7 @@ fn a_scoped_read_gives_the_drawer_its_steps_and_nested_decisions_once() {
 }
 
 #[test]
-fn board_edits_share_the_plan_revision_and_pins_are_readable_without_a_proposal() {
+fn board_writes_share_the_plan_revision_and_pins_are_immediately_readable() {
     let mut b = Bench::new();
     let before = b.read();
     assert!(!b.root.join(".tasktap/project/board").exists());
@@ -1065,19 +1065,19 @@ fn board_edits_share_the_plan_revision_and_pins_are_readable_without_a_proposal(
     };
     assert_eq!(
         b.device
-            .call::<call::BoardEdit>(&edit)
+            .call::<call::BoardWrite>(&edit)
             .unwrap()
             .unwrap_err()
             .code,
         Code::Conflict
     );
     edit.if_rev = after.rev;
-    let removed = ok::<call::BoardEdit>(&mut b.device, &edit);
+    let removed = ok::<call::BoardWrite>(&mut b.device, &edit);
     assert!(!b.read().board.iter().any(|i| i.key == key));
     edit.if_rev = removed.rev;
     edit.put = vec![pin.clone()];
     edit.remove.clear();
-    ok::<call::BoardEdit>(&mut b.device, &edit);
+    ok::<call::BoardWrite>(&mut b.device, &edit);
     let mut restored = after.board.clone();
     restored
         .iter_mut()
@@ -1092,7 +1092,7 @@ fn board_edits_share_the_plan_revision_and_pins_are_readable_without_a_proposal(
     edit.remove = vec!["part/core".into()];
     assert_eq!(
         b.device
-            .call::<call::BoardEdit>(&edit)
+            .call::<call::BoardWrite>(&edit)
             .unwrap()
             .unwrap_err()
             .code,
@@ -1123,7 +1123,7 @@ fn shapes_put_through_the_board_edit_are_read_as_sentences() {
         }),
     };
     let rev = b.read().rev;
-    ok::<call::BoardEdit>(
+    ok::<call::BoardWrite>(
         &mut b.device,
         &EditBoard {
             action: None,
@@ -1194,7 +1194,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
             },
         }),
     };
-    ok::<call::BoardEdit>(
+    ok::<call::BoardWrite>(
         &mut b.device,
         &EditBoard {
             action: None,
@@ -1261,7 +1261,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
         .unwrap()
         .clone();
     card.x += 77;
-    ok::<call::BoardEdit>(
+    ok::<call::BoardWrite>(
         &mut b.device,
         &EditBoard {
             action: None,
@@ -1432,7 +1432,7 @@ fn an_agent_drafts_three_vision_lines_beside_an_existing_purpose() {
 }
 
 #[test]
-fn record_keeps_proposals_decisions_replacements_and_observed_edits_once() {
+fn record_keeps_writes_decisions_replacements_and_observed_edits_once() {
     let mut b = Bench::new();
     let record = |root: &Path, decisions| -> Vec<ProjectRecord> {
         let words = if decisions {
@@ -1525,7 +1525,7 @@ fn record_keeps_proposals_decisions_replacements_and_observed_edits_once() {
     let all = record(&b.root, false);
     assert_eq!(all.len(), 4);
     assert_eq!((&*all[0].tool, &*all[0].place), ("Note", pin.trim()));
-    ok::<call::BoardEdit>(
+    ok::<call::BoardWrite>(
         &mut b.device,
         &EditBoard {
             action: None,
@@ -1604,7 +1604,7 @@ fn a_board_transfer_with_an_invalid_pin_leaves_its_part_and_files_alone() {
         }],
         remove: vec![],
     };
-    assert!(b.device.call::<call::BoardEdit>(&args).unwrap().is_err());
+    assert!(b.device.call::<call::BoardWrite>(&args).unwrap().is_err());
     assert_eq!(fs::read(directory.join("parts.md")).unwrap(), original);
     assert_eq!(b.read().board, before.board);
 }
@@ -1715,15 +1715,15 @@ fn an_upload_is_private_until_used_and_history_tickets_are_consumed_once() {
         remove: vec![],
     };
     edit.put[0].part = Some("part/missing".into());
-    assert!(b.device.call::<call::BoardEdit>(&edit).unwrap().is_err());
+    assert!(b.device.call::<call::BoardWrite>(&edit).unwrap().is_err());
     assert!(!b.root.join(&file).exists());
     edit.put[0] = item.clone();
-    let first = ok::<call::BoardEdit>(&mut b.device, &edit);
+    let first = ok::<call::BoardWrite>(&mut b.device, &edit);
     assert_eq!(fs::read(b.root.join(&file)).unwrap(), b"<svg/>");
     item.key = "pin/another".into();
     edit.put = vec![item];
     edit.if_rev = first.rev;
-    ok::<call::BoardEdit>(&mut b.device, &edit);
+    ok::<call::BoardWrite>(&mut b.device, &edit);
     let undo = BoardHistory {
         project_id: project,
         action_id: first.action_id.unwrap(),
@@ -1875,15 +1875,15 @@ fn replacing_a_pin_by_an_identical_new_action_invalidates_the_old_undo() {
         restore_order: None,
         action: None,
     };
-    let first = ok::<call::BoardEdit>(&mut b.device, &edit);
+    let first = ok::<call::BoardWrite>(&mut b.device, &edit);
     edit.if_rev = first.rev;
     edit.put.clear();
     edit.remove.push(pin.key.clone());
-    let cut = ok::<call::BoardEdit>(&mut b.device, &edit);
+    let cut = ok::<call::BoardWrite>(&mut b.device, &edit);
     edit.if_rev = cut.rev;
     edit.remove.clear();
     edit.put.push(pin);
-    ok::<call::BoardEdit>(&mut b.device, &edit);
+    ok::<call::BoardWrite>(&mut b.device, &edit);
     assert_eq!(
         b.device
             .call::<call::BoardHistory>(&BoardHistory {

@@ -557,14 +557,16 @@ fn keep_brings_the_changes_into_the_branch_and_leaves_the_persons_own_work_alone
     // Nothing of the worktree is left.
     assert!(!Path::new(&w.path).exists());
     assert_eq!(work.ours(&repo), "");
-    // Kept: nothing more to show or settle.
-    let read_changes = ReadChanges {
-        id: t,
-        credit: 1024,
-        path: None,
-    };
-    let e = s.w.refused::<call::ThoughtChanges>(&read_changes);
-    assert_eq!(e.code, Code::Gone);
+    // “Packages and workers”. A kept result keeps its diff after its copy is
+    // removed. Later destination work must never appear in that result.
+    write(&repo.join("later.txt"), "another task");
+    work.git(&repo, &["add", "later.txt"]);
+    work.git(&repo, &["commit", "-m", "A later task"]);
+    let (review, patch) = diff(&s, t, Some("new.txt"));
+    assert!(review.files.iter().any(|file| file.path == "new.txt"));
+    assert!(!review.files.iter().any(|file| file.path == "later.txt"));
+    let patch = String::from_utf8(patch).unwrap();
+    assert!(patch.contains("+hello") && !patch.contains("later.txt"));
     assert_eq!(settle(&mut s, t, true).unwrap_err().code, Code::Conflict);
 }
 

@@ -68,6 +68,7 @@ async function fixture(args) {
     const kindOf = (i) => Object.keys(words).find((kind) => read[i].includes(words[kind]));
     const done = new Set();
     read.forEach((line, i) => {
+      if (!line.includes(' — Open (')) return;
       for (const id of line.match(point) ?? []) {
         const kind = kindOf(i);
         if (!kind || done.has(kind)) continue;
@@ -238,7 +239,7 @@ async function check() {
       await page.mouse.move(...line[0]); await page.mouse.down(); await page.mouse.move(...line[1],{steps:6}); await page.mouse.up();
       await page.getByLabel('What the sketch shows').fill('The hand shows elapsed time.');
       await key('Ask for a draw-back').click();
-      // The draw-back holds on the part at once (rule 3): no proposal waits for agreement.
+      // “The picture panel”. The draw-back appears on the part as soon as its agent writes it.
       const drawing=await until('the drawing agent’s picture',async()=>(await read()).items.find(i=>i.element.key===part)?.element.pictures.find(p=>p.file.endsWith('clock-reading.svg')));
       assert.equal((await read()).items.find(i=>i.element.key===part).element.author.agent,roles.draw);
       assert.equal(drawing.sentence,'The face shows elapsed time.');

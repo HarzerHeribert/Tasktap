@@ -58,7 +58,7 @@ type Frame =                                   // kind 0: one JSON object
 
 Calls without a mark are built in Phase 1; (2) and (3) name the phase that added the rest; "not built" marks those no phase has added yet. The protocol crate's test checks this table against the call names in `core/proto/src/call.rs`. The rebuild calls use the typed contract in `core/proto/src/project.rs`. Their implementations are listed below.
 
-| Area | Core calls (118: 103 built, 0 contract only, 9 retired, 6 not built) |
+| Area | Core calls (117: 102 built, 0 contract only, 9 retired, 6 not built) |
 | --- | --- |
 | Records | `sub`, `put`, `delete`, `history` |
 | Thoughts | `thought.capture`, `thought.update`, `thought.start`, `thought.stop`, `thought.retry`, `thought.read`, `thought.settle` (3), `thought.changes` (3) |
@@ -67,7 +67,7 @@ Calls without a mark are built in Phase 1; (2) and (3) name the phase that added
 | Terminals (2) | `terminal.open`, `terminal.resize`, `terminal.stop`, `terminal.runs` (what runs in a terminal, asked when it is closed, §9) |
 | Projects | `project.add`, `project.scan`, `project.close` (2) |
 | Challenge | `challenge.read`, `challenge.report` |
-| Project plan | `plan.start`, `plan.folder`, `plan.record`, `plan.read`, `plan.board_edit`, `plan.board_history`, `plan.restore`, `plan.board_upload`, `plan.board_file`, `plan.pin`, `plan.join`, `project.point`, `project.follow`, `picture.draw`, `picture.pad`, `picture.review`, `settings.project` |
+| Project plan | `plan.start`, `plan.folder`, `plan.record`, `plan.read`, `plan.board_history`, `plan.restore`, `plan.board_upload`, `plan.board_file`, `plan.pin`, `plan.join`, `project.point`, `project.follow`, `picture.draw`, `picture.pad`, `picture.review`, `settings.project` |
 | Runs and Behaviour | `session.plan_hook`, `session.plan_changes` |
 | Models | `helper.draft`, `helper.part`, `helper.picture`, `helper.review`, `helper.result`, `settings.models`, `models.agents` |
 | Retired wire names | `look.add`, `projects.offer`, `projects.look`, `projects.find`, `route.guess`, `route.preview`, `route.terms`, `placings.count`, `placings.clear` |
@@ -106,7 +106,7 @@ The types in `core/proto/src/project.rs` and the request and reply pairs in `cor
 | `session.plan_hook` | A session token identifies the run. A start, prompt or tool boundary can return context. A structured write can return the plan-folder refusal. A stop can hold a changed result. A write-only check leaves context for the next hook the model can hear. An empty answer prints nothing. |
 | `session.plan_changes` | An answering hook receives its own terminal's pending batch. Queue accepted changes for every agent in that project, including workers. With an empty batch say nothing. Otherwise send each element's name, change and new sentence, followed once by “Follow the plan as changed. Give an opinion only when asked.” Use the same batch for an active terminal without an answering hook, or with the person's next message for a waiting session. |
 | `package.launch`, `package.read_result` | Package elements arrive in the plan. Build names the package and a fresh attempt ID, returning its thought ID. Read a returned result using the result ID in the existing results collection. Open uses the thought's copy. Keep or Discard uses `thought.settle` on the returned thought ID. Keep includes the result's plan edits and the ownership of new source files inherited from the package. Discard drops those pending mappings. |
-| `plan.board_edit`, `plan.board_history` | A person’s edit returns `{rev, action_id}`. Pass the ID with `project_id` and `direction` (`undo` or `redo`). Each reversal records an action and issues the next ID. Conflicts leave the board intact. |
+| `plan.board_write`, `plan.board_history` | A person’s edit returns the write receipt with an optional `action_id`. Pass the ID with `project_id` and `direction` (`undo` or `redo`). Each reversal records an action and issues the next ID. Conflicts leave the board intact. |
 | `plan.restore` | Restore one Vision line and its preceding agreement. Supply `project_id`, `at`, the saved `change_rev` and the current `if_rev`. The core compares the line and seal before writing. |
 | `challenge.change` | The drawing agent or person can answer, set aside, test or reopen a point. An expected resolution protects concurrent edits. |
 | `package.summary`, `package.messages` | A summary cursor pages one snapshot of runs, checks and per-package message counts. Devices name the project when paging a conversation. A session defaults to its own project. |
@@ -596,10 +596,10 @@ Claude Code 2.1.326 has no way to trust a folder for one interactive run. Its re
 | | Droid (`droid` 1.14.0, Factory's own download) |
 | --- | --- |
 | Kind of run | one task: `droid exec`, which needs no account of Factory's for a model of the person's own (its terminal interface stops at "Please login with your Factory account") |
-| New run | `droid exec --settings <home>/settings.json [-m M] --auto low -- <prompt>`; after `--` a prompt is taken as it is (`/`, `!` and `@` mean nothing to this form) |
+| New run | `droid exec --settings <home>/settings.json [-m M] --auto medium -- <prompt>`; after `--` a prompt is taken as it is (`/`, `!` and `@` mean nothing to this form) |
 | Follow-up | a new run: the same with `-s <id>`; its model is kept, its level is not, so it is given again |
 | Hooks for one run | `--settings <file>`, "merged for this process only": Claude Code's shape, one entry per event. The person's own hooks fire beside it, their `settings.json` is never written, and its sessions stay with the person's own (`~/.factory/sessions`) |
-| How much it may do | a level, since this form cannot ask: without one it only reads. A run is started at `--auto low` (create and edit files in the project); the switch "Build without asking" in its row (`droid.commands`) starts it at `--auto medium`. What is beyond its level ends the run with exit 1 and its own sentence, which is the thought's reason: "Exec ended early: insufficient permission to proceed. Re-run with --auto medium or --auto high…". **Which command is of which level its model says itself** (`riskLevel` in its own call), so a level is the model's promise and nothing enforces it |
+| How much it may do | Tasktap starts Droid with `--auto medium` for unattended work in its project. |
 | Events | `SessionStart` ready; `UserPromptSubmit` a turn starts with `prompt`; `PreToolUse` activity (`Execute`, `Edit`, `Create`, `Read`); `Stop` the turn's end |
 | The turn's end | `Stop` says nothing of what was said, and it comes when the turn failed too. It names a line of the transcript (`message_id`, `transcript_path`), which is already written then: the hook reads the transcript's end (`Heard::Read`). What its model said there is the answer; a notice of its own in its place ("BYOK Error: 401 …") or its own sentence that the run ended early is why the turn failed |
 | An interrupted turn | no `Stop`; the run exits 130 |

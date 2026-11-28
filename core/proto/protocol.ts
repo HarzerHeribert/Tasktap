@@ -2561,7 +2561,12 @@ export type WorkerKind = "package" | "challenge" | "trial" | "draft" | "read_bac
 
 export type WriteDraft = { project_id: ProjectId, if_rev: Rev, draft: DraftProject, };
 
-export type WriteReceipt = { rev: Rev, at: string, record: string, };
+export type WriteReceipt = {
+/**
+ * “Hands on the board”. A grouped person edit can be undone or redone
+ * from its board history as well as taken back from its Record line.
+ */
+action_id?: BoardId, rev: Rev, at: string, record: string, };
 
 export type WrittenPicture = { write: WriteReceipt, picture: PlanPicture, terminal: TerminalId | null, };
 
@@ -2612,7 +2617,6 @@ export type Calls = {
   "challenge.report": { args: ChallengeReport; result: Empty; access: "session" };
   "plan.record": { args: ReadRecord; result: RecordPage; access: "either" };
   "plan.read": { args: ReadPlan; result: PlanPage; access: "either" };
-  "plan.board_edit": { args: EditBoard; result: BoardRevision; access: "device" };
   "plan.board_history": { args: BoardHistory; result: BoardRevision; access: "device" };
   "plan.join": { args: JoinBoard; result: string; access: "session" };
   "plan.pin": { args: PinAt; result: string; access: "session" };

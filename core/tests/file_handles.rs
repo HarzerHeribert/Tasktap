@@ -236,7 +236,7 @@ fn a_large_project_leaves_room_for_the_board_and_terminals() {
     let mut peak = project;
     for n in 1..=200 {
         item.x = n;
-        rev = ok::<call::BoardEdit>(
+        rev = ok::<call::BoardWrite>(
             &mut reader,
             &EditBoard {
                 project_id: id,
@@ -413,7 +413,7 @@ fn optional_watches_yield_to_reads_and_the_service_recovers_after_emfile() {
     );
     let mut item = page.board[0].clone();
     item.x = 444;
-    ok::<call::BoardEdit>(
+    ok::<call::BoardWrite>(
         &mut c,
         &EditBoard {
             project_id: id,

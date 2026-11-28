@@ -291,7 +291,7 @@ export function Draw({ project }: { project: string }) {
               />
               {(route.savedAnswer || (used.length > 0 && caption.trim())) && !busy && (
                 <button class="key" onClick={() => void submit()}>
-                  {agent && <Glyph agent={agent} size={13} />}{route.savedAnswer ? 'Read answer back' : firstPurpose && !intent.question ? 'Draft project from sketch' : 'Ask for a draw-back'}
+                  {agent && <Glyph agent={agent} size={13} />}{firstPurpose && !intent.question ? 'Draft project from sketch' : 'Ask for a draw-back'}
                 </button>
               )}
             </div>

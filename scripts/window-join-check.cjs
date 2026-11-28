@@ -313,7 +313,7 @@ async function run(browser, url) {
     await p.evaluate(()=>__fake.records.faults={});
     await retry.click(); await row.waitFor({state:'detached'});
     if (!background) await tab.waitFor({state:'detached'});
-  },({records})=>records.prefs.push({id:'before_ending',value:'countdown',rev:50}));
+  });
 }
 (async()=>{
   const site=await serve(path.resolve('ui/dist'));

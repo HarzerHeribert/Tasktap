@@ -102,7 +102,8 @@ async function drawnAnswer(browser,url) {
   try {
     await btn(page,'Ask for a draw-back').click();
     await page.getByRole('alert').filter({hasText:'drawing agent is temporarily unavailable'}).waitFor();
-    await btn(page,'Read answer back').click();
+    assert.equal(await btn(page,'Read answer back').count(),0);
+    await btn(page,'Ask for a draw-back').click();
     await page.getByText('Waiting for the draw-back',{exact:true}).waitFor();
     assert.deepEqual([drawings,answered,sent.length],[1,1,2]);
     assert.equal(sent[0].id,sent[1].id);

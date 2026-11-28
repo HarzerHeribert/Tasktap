@@ -464,7 +464,7 @@ fn droid_runs_one_task_and_the_end_of_its_turn_is_read_from_its_transcript() {
         ["droid", "exec", "--settings", &settings, "--auto", "medium", "--",
          "-x and /y"]
     );
-    let allowed = ["pi.project".to_owned(), "droid.commands".to_owned()];
+    let allowed = ["pi.project".to_owned()];
     let more = Run {
         allowed: &allowed,
         ..run("Go on", Some("custom:DeepSeek-Chat-0"), Some(SESSION))
@@ -476,7 +476,6 @@ fn droid_runs_one_task_and_the_end_of_its_turn_is_read_from_its_transcript() {
          "custom:DeepSeek-Chat-0", "--auto", "medium", "-s", SESSION, "--", "Go on"]
     );
     assert!(droid.options().is_empty());
-    assert!(agents::option("droid.commands").is_none());
     let files = droid.files(Path::new("/opt/tasktap/tasktap"));
     assert_eq!(files[0].0, "settings.json");
     let settings: Value = serde_json::from_str(&files[0].1).unwrap();

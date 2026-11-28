@@ -588,23 +588,6 @@ pub(crate) fn board_history(cx: &mut Cx, args: BoardHistory) -> Option<Control> 
         |action_id, rev| BoardRevision { rev, action_id },
     )
 }
-pub(crate) fn edit_board(cx: &mut Cx, args: EditBoard) -> Option<Control> {
-    write::<call::BoardEdit, _>(
-        cx,
-        Some(args.project_id),
-        Some(args.if_rev),
-        move |p| {
-            p.edit_board_plan(
-                args.action,
-                args.put,
-                args.remove,
-                args.plan.unwrap_or_default(),
-                args.restore_order.as_deref().unwrap_or_default(),
-            )
-        },
-        |action_id, rev| BoardRevision { rev, action_id },
-    )
-}
 pub(crate) fn join(cx: &mut Cx, args: JoinBoard) -> Option<Control> {
     let who = author(cx);
     write::<call::BoardJoin, _>(

@@ -257,22 +257,6 @@ pub fn calls(seen: &mut Vec<Name>) {
         page,
         seen,
     );
-    example::<call::BoardEdit>(
-        EditBoard {
-            action: None,
-            restore_order: None,
-            plan: None,
-            project_id: project,
-            if_rev: rev(9),
-            put: vec![],
-            remove: vec![],
-        },
-        BoardRevision {
-            rev: rev(9),
-            action_id: Some(id(18)),
-        },
-        seen,
-    );
     example::<call::BoardHistory>(
         BoardHistory {
             project_id: project,
@@ -657,6 +641,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     let key = "part/timer";
     let write = WriteReceipt {
+        action_id: None,
         rev: rev(10),
         at: key.into(),
         record: "0000000000000010-timer".into(),
@@ -698,6 +683,7 @@ pub fn calls(seen: &mut Vec<Name>) {
             record: write.record.clone(),
         },
         WriteReceipt {
+            action_id: None,
             rev: rev(11),
             record: "0000000000000011-undo".into(),
             ..write.clone()
@@ -863,6 +849,7 @@ pub fn calls(seen: &mut Vec<Name>) {
             restore_order: None,
         },
         WriteReceipt {
+            action_id: None,
             at: "pin/clock".into(),
             ..write
         },

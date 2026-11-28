@@ -217,10 +217,10 @@ async function main() {
       await shot('board-full-after');
     }
     if (!currentBuild) { await captureEnd(page, dest, 'project', scroller.locator('button:visible').last()); await shot('project'); }
-    // The narrow-pane checkpoint resizes the board. Hit the part's name so
-    // both clicks land on the same element as the card's picture fits again.
+    // The narrow-pane checkpoint can move the picture as the board refits.
+    // Return opens the focused card at every width.
     const partCard = page.locator('[data-part="' + part + '"]');
-    await (currentBuild ? partCard.locator('.board-copy strong').first() : partCard).dblclick();
+    await partCard.press('Enter');
     if (currentBuild) {
       await scroller.locator('.part-worktable').waitFor();
       await scroller.locator('.part-face[data-view="flow"] img').evaluate(i=>i.decode());
@@ -282,10 +282,21 @@ async function main() {
       package: 'package/the-contract',
       attempt: '01930000-0000-7000-8000-000000000113',
     });
-    await page.waitForFunction(() => [...__ws.records.results.values()].length > 0);
-    await page.evaluate(id => __ws.call('host.show', {surface:'workspace', at:'review:'+id+'/build'}),id);
+    await page.waitForFunction(async project=>{
+      const activity=await __ws.call('package.activity',project);
+      return activity.runs.some(r=>r.package==='package/the-contract' && r.state==='kept') && activity.checks.some(c=>c.at==='package/the-contract' && c.readers===2);
+    },id);
+    await page.evaluate(id=>__ws.call('host.show',{surface:'workspace',at:'review:'+id+'/build'}),id);
     await page.locator('.package-name').filter({hasText:'The contract'}).click();
-    await page.getByRole('region', { name: 'Package result' }).waitFor();
+    // The last reviewer can take the foreground between opening the package
+    // and its first paint. Return to the same project tab after that arrival.
+    await page.waitForFunction(()=>{
+      const panel=document.querySelector('section[aria-label="Package result"]');
+      if (panel?.offsetWidth && panel.querySelector('.package-picture img')?.naturalWidth) return true;
+      const tab=document.querySelector('.tab[data-id=project]');
+      if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
+      return false;
+    });
     await page.locator('.package-compare').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.locator('.package-picture img').waitFor();
     await shot('package-result');

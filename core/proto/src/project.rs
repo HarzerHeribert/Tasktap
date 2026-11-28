@@ -5,12 +5,17 @@
 use crate::{
     AttemptId, ChatGpt, OwnModel, ProjectId, ProposalId, ResultId, Rev, SessionId, TerminalId, Time,
 };
+use crate::{PointId, RecordedBlock, SeenWrite};
 use serde::{Deserialize, Serialize};
 
 /// “Three stages”: facts describe the plan at read time and never gate an action.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PartStage {
+    /// “Three stages”. A flow, state or picture exists in plan.facts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub drawn: Option<bool>,
     pub sketched: bool,
     pub agreed: bool,
     pub tested: bool,
@@ -28,7 +33,12 @@ words! { pub enum ProjectStage { Vision, Plan, Build } }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct StageFacts {
+    /// “Three stages”. Counts nonempty vision sentences in plan.facts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub vision_lines_written: Option<u8>,
     pub current: ProjectStage,
+    /// Deprecated. Package A removes this field after B migrates the surface.
     pub vision_lines_taken: u8,
     pub total_parts: usize,
     pub tested_parts: usize,
@@ -51,6 +61,10 @@ pub struct ReadStages {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ProjectRecord {
+    /// “Record”. Inverse data for an atomic write, absent on legacy or informational rows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub blocks: Option<Vec<RecordedBlock>>,
     pub id: String,
     pub when: Time,
     pub who: String,
@@ -60,6 +74,7 @@ pub struct ProjectRecord {
     pub place: String,
     pub decision: bool,
     pub replaces: Option<String>,
+    /// Deprecated. Package A removes this field after B migrates the surface.
     pub proposal: Option<ProposalId>,
 }
 
@@ -97,12 +112,17 @@ pub struct ReadPlan {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PlanPage {
+    /// Device-local marks for items on this page. Selecting a card acknowledges its displayed writes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub unseen: Option<Vec<SeenWrite>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub record_version: Option<String>,
     pub project_id: ProjectId,
     pub rev: Rev,
     pub items: Vec<PlanItem>,
+    /// Deprecated. Package A removes this field after B migrates the surface.
     pub proposals: Vec<PlanProposal>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<BoardItem>>", optional))]
@@ -126,6 +146,10 @@ pub struct BoardItem {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BoardPin {
+    /// The last writer. A quoted agent remains the speaker in agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub author: Option<PlanAuthor>,
     /// “Hands on the board”. The credited agent supplied the content and the
     /// person placed this copy. Only fresh agent actions light the tool tray.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -312,6 +336,10 @@ words! {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PlanElement {
+    /// “The project’s folder”. The By line credits the last writer. Older blocks have no mark.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub author: Option<PlanAuthor>,
     /// The Key line in the file, or `purpose` for the purpose sentence.
     pub key: String,
     pub name: String,
@@ -393,23 +421,25 @@ pub struct EditPlan {
     pub if_rev: Option<Rev>,
 }
 
+/// Deprecated. Package A removes uses of this legacy type.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PlanProposal {
     pub id: ProposalId,
-    pub author: ProposalAuthor,
+    pub author: PlanAuthor,
     pub edit: PlanEdit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub enum ProposalAuthor {
+pub enum PlanAuthor {
     Person,
     Agent { agent: String },
     Helper,
 }
 
+/// Deprecated. Package A removes uses of this legacy type.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ReviewProposal {
@@ -427,6 +457,7 @@ pub struct ReviewProposal {
 
 /// “The project page”: reword a proposed element before Take. Its key, place,
 /// author and proposal ID survive the edit, which still needs the person's Take.
+/// Deprecated. Package A removes uses of this legacy type.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct AmendProposal {
@@ -437,6 +468,7 @@ pub struct AmendProposal {
     pub text: String,
 }
 
+/// Deprecated. A retires this request after B adopts the shared write calls.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct AgreeElement {
@@ -536,6 +568,7 @@ pub struct PlacedPicture {
     pub picture: PlanPicture,
     pub terminal: Option<TerminalId>,
     /// Present while the agent's picture is waiting for Take.
+    /// Deprecated. Package A removes this field after B migrates the surface.
     pub proposal: Option<ProposalId>,
 }
 
@@ -545,6 +578,7 @@ pub struct PlacedPicture {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PicturePanel {
     pub shown: PlacedPicture,
+    /// Deprecated. Package A removes this field after B migrates the surface.
     pub waiting: Vec<ProposalId>,
 }
 
@@ -566,6 +600,7 @@ pub struct PackageFields {
 
 words! { pub enum PackageState { Draft, Ready, Changed, Building, Returned, Kept, Discarded } }
 
+/// Deprecated. A retires this request after B adopts the shared write calls.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BuildPackage {
@@ -577,6 +612,14 @@ pub struct BuildPackage {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PackageResult {
+    /// The newest picture supplied at dispatch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub picture: Option<PlanPicture>,
+    /// Unresolved observations supplied by the worker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub open: Option<Vec<String>>,
     pub id: ResultId,
     pub thought_id: crate::ThoughtId,
     pub project_id: ProjectId,
@@ -584,8 +627,10 @@ pub struct PackageResult {
     pub built: Vec<String>,
     pub learned: Vec<String>,
     pub turned: Vec<ResultTurn>,
+    /// Deprecated. Package A removes this field after B migrates the surface.
     pub waits: Vec<String>,
     /// The copy of the agreed picture captured for this build.
+    /// Deprecated. Package A removes this field after B migrates the surface.
     pub agreed: Option<PlanPicture>,
     pub matches_picture: Option<bool>,
     pub plan_changes: Vec<PlanEdit>,
@@ -594,6 +639,10 @@ pub struct PackageResult {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ResultTurn {
+    /// Original zero-based report position. A reversal never renumbers remaining turns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub index: Option<u32>,
     pub text: String,
     pub undo: Option<PlanEdit>,
 }
@@ -775,6 +824,7 @@ pub struct DraftProject {
 
 /// “The helper”: record the whole first draft as pending Helper proposals
 /// against the empty revision the window opened. Only Take applies an edit.
+/// Deprecated. Package A removes uses of this legacy type.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ProposeDraft {
@@ -822,6 +872,7 @@ pub struct FreshEyes {
 }
 
 /// “Home”: questions and proposed changes that need review in an open project.
+/// Deprecated. Package A and C removes uses of this legacy type.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct HomePlanNeed {
@@ -832,8 +883,11 @@ pub struct HomePlanNeed {
     /// A live pin already has answer controls in the questions collection.
     pub question: Option<crate::QuestionId>,
 }
-words! { pub enum HomeNeedKind { Question, Picture, Proposal } }
+words! {
+/// Deprecated. Package A and C removes this choice.
+pub enum HomeNeedKind { Question, Picture, Proposal } }
 
+/// Deprecated. Package A and C removes uses of this legacy type.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct HomeNeedsPage {
@@ -841,6 +895,7 @@ pub struct HomeNeedsPage {
     pub next: Option<String>,
 }
 
+/// Deprecated. Package A removes uses of this legacy type.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct ReadHomeNeeds {
@@ -873,38 +928,49 @@ pub struct PlanUsage {
     pub resets: Option<Time>,
 }
 
+/// Deprecated. Package A and C removes uses of this legacy type.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct HomeNumbers {
     pub usage: Vec<PlanUsage>,
+    /// Deprecated. Package A removes this field after C migrates the shell.
     pub waiting_agents: u32,
+    /// Deprecated. Package A removes this field after C migrates the shell.
     pub matched_results: u32,
+    /// Deprecated. Package A removes this field after C migrates the shell.
     pub kept_results: u32,
+    /// Deprecated. Package A removes this field after C migrates the shell.
     pub discarded_results: u32,
 }
 
-/// “Settings › Behaviour”: the sentences retain the person's order.
+/// Deprecated. A and C use settings.sentences for the ordered start sentences.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BehaviourSettings {
+    /// Deprecated. Package A removes this field after C migrates the shell.
     pub unclear: TaskLevel,
+    /// Deprecated. Package A removes this field after C migrates the shell.
     pub send_off: SendOff,
+    /// Deprecated. Package A removes this field after C migrates the shell.
     pub departure: Departure,
     pub sentences: Vec<BriefSentence>,
 }
 
-/// Settings windows send only the fields the person edited.
+/// Deprecated. A and C replace the legacy patch with SetSentences.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BehaviourPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
+    /// Deprecated. Package A removes this field after C migrates the shell.
     pub unclear: Option<TaskLevel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
+    /// Deprecated. Package A removes this field after C migrates the shell.
     pub send_off: Option<SendOff>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
+    /// Deprecated. Package A removes this field after C migrates the shell.
     pub departure: Option<Departure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -925,9 +991,15 @@ impl From<BehaviourSettings> for BehaviourPatch {
     }
 }
 
-words! { pub enum TaskLevel { JustDoIt, DoItAndNoteIt, ShowFirst } }
-words! { pub enum SendOff { AgentsNever, AgentsAskYou, AgentsDecide } }
-words! { pub enum Departure { FinishAndSaySo, StopAndWait } }
+words! {
+/// Deprecated. Package A removes this choice.
+pub enum TaskLevel { JustDoIt, DoItAndNoteIt, ShowFirst } }
+words! {
+/// Deprecated. Package A removes this choice.
+pub enum SendOff { AgentsNever, AgentsAskYou, AgentsDecide } }
+words! {
+/// Deprecated. Package A removes this choice.
+pub enum Departure { FinishAndSaySo, StopAndWait } }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -999,6 +1071,7 @@ pub struct ProjectOptions {
 
 /// “The project's folder”: pin a question on the named element. Choices
 /// keep their order for the person's numbered keys. An empty list takes text.
+/// Deprecated. Package A removes uses of this legacy type.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct AskAt {
@@ -1075,12 +1148,13 @@ pub struct RestoreLine {
     pub change_rev: Rev,
     pub if_rev: Rev,
 }
+/// Deprecated. A retires this request after B adopts the shared write calls.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ReviseChallenge {
     pub project_id: ProjectId,
     pub part: String,
-    pub point: ProposalId,
+    pub point: PointId,
     pub expected: ChallengeState,
     pub resolution: ChallengeState,
 }
@@ -1102,6 +1176,7 @@ pub struct PackageMessagePage {
     #[cfg_attr(test, ts(type = "number | null"))]
     pub next: Option<i64>,
 }
+/// Deprecated. A retires this request after B adopts the shared write calls.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
@@ -1115,9 +1190,14 @@ pub struct DispatchPackage {
 #[serde(default)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BuildReport {
+    /// “Packages, send-off and results”. Unresolved observations in the report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub open: Option<Vec<String>>,
     pub built: Vec<String>,
     pub learned: Vec<String>,
     pub turned: Vec<ResultTurn>,
+    /// Deprecated. Package A removes this field after B migrates the surface.
     pub waits: Vec<String>,
     pub plan_changes: Vec<PlanEdit>,
     pub matches_picture: Option<bool>,
@@ -1142,6 +1222,7 @@ pub struct ReviewPackage {
     pub reviewer: String,
 }
 
+/// Deprecated. A retires this request after B adopts the shared write calls.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct UndoPackageTurn {
@@ -1149,6 +1230,7 @@ pub struct UndoPackageTurn {
     pub turn: ResultTurn,
 }
 
+/// Deprecated. Package A removes uses of this legacy type.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct TakeDraft {
@@ -1208,7 +1290,11 @@ pub enum ChallengeState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ChallengePoint {
-    pub id: ProposalId,
+    /// “Challenge and roles”. Who supplied the current resolution.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub resolved_by: Option<PlanAuthor>,
+    pub id: PointId,
     pub run: crate::ThoughtId,
     pub part: String,
     pub at: String,
@@ -1231,18 +1317,20 @@ pub struct ChallengeView {
     pub reviewed: Option<crate::ThoughtId>,
     pub changed: bool,
     pub running: Option<crate::ThoughtId>,
-    pub trial: Option<ProposalId>,
+    pub trial: Option<PointId>,
 }
 
+/// Deprecated. A retires this request after B adopts the shared write calls.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub enum ChallengeAction {
     Start,
-    Answer { point: ProposalId, words: String },
-    Aside { point: ProposalId, reason: String },
-    Try { point: ProposalId },
+    Answer { point: PointId, words: String },
+    Aside { point: PointId, reason: String },
+    Try { point: PointId },
 }
+/// Deprecated. A retires this request after B adopts the shared write calls.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ActOnChallenge {
@@ -1266,3 +1354,6 @@ pub enum ChallengeReport {
         words: String,
     },
 }
+
+/// Deprecated. Package A replaces proposal authors with the same author on a written element.
+pub use PlanAuthor as ProposalAuthor;

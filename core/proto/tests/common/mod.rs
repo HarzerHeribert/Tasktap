@@ -40,6 +40,7 @@ pub fn thought() -> Thought {
         model: None,
         weight: None,
         workdir: Some(Workdir {
+            conflict_files: None,
             path: "/data/worktrees/login".into(),
             branch: "tasktap/login".into(),
             destination: Some("main".into()),
@@ -142,6 +143,7 @@ pub fn change() -> Change {
         activity: vec!["Reading src/login.ts".into()],
     };
     let terminal = Terminal {
+        worker: None,
         id: id(4),
         rev: rev(4),
         project_id: Some(id(2)),
@@ -212,7 +214,108 @@ fn rows<R, I>(put: Vec<R>) -> Rows<R, I> {
 pub fn samples() -> Vec<(&'static str, Frame)> {
     let control = Frame::Control;
     let secret = Secret(std::array::from_fn(|i| i as u8));
+    let mut worker = change();
+    worker.snap = false;
+    worker.sets.retain_mut(|set| {
+        if let Set::Terminals(rows) = set {
+            let t = &mut rows.put[0];
+            t.rev = worker.rev;
+            t.worker = Some(WorkerKind::Reviewer);
+            t.offset = Offset::ZERO;
+            return true;
+        }
+        false
+    });
+    let mut conflict = thought();
+    conflict.workdir.as_mut().unwrap().conflict_files = Some(vec!["src/login.ts".into()]);
+    let at = "part/timer";
+    let author = PlanAuthor::Agent {
+        agent: "codex".into(),
+    };
+    let record = "0001794873600000-01930000-0000-7000-8000-000000000001";
+    let entry = PlanElement {
+        author: Some(author.clone()),
+        key: at.into(),
+        name: "Timer".into(),
+        text: "The timer rings once.".into(),
+        body: ElementBody::Part,
+        pictures: vec![],
+    };
+    let written = PlanPage {
+        project_id: id(2),
+        rev: rev(9),
+        record_version: None,
+        next: None,
+        items: vec![PlanItem {
+            element: entry,
+            agreement: Agreement::Unagreed,
+        }],
+        board: vec![],
+        proposals: vec![],
+        unseen: Some(vec![SeenWrite {
+            at: at.into(),
+            record: record.into(),
+        }]),
+        challenges: vec![ChallengePoint {
+            id: id(8),
+            run: id(1),
+            part: at.into(),
+            at: at.into(),
+            kind: ChallengeKind::Assumption,
+            words: "Will a paused timer ring?".into(),
+            agent: "claude".into(),
+            resolution: ChallengeState::Answered {
+                words: "Only a running timer rings.".into(),
+            },
+            resolved_by: Some(author),
+        }],
+    };
+    let line = ProjectRecord {
+        id: record.into(),
+        who: "codex".into(),
+        when: time(0),
+        action: "wrote".into(),
+        tool: "Part".into(),
+        thing: "Timer".into(),
+        place: at.into(),
+        decision: false,
+        replaces: None,
+        proposal: None,
+        blocks: Some(vec![RecordedBlock {
+            at: at.into(),
+            file: "parts.md".into(),
+            previous: None,
+            previous_after: None,
+            written_digest: Some(
+                "8a2e69c74be307af15143f1041369d89d76046103f2168c162f3164afcee638b".into(),
+            ),
+        }]),
+    };
     vec![
+        ("change-worker.json", control(Control::Change(worker))),
+        (
+            "change-keep-conflict.json",
+            control(Control::Change(Change {
+                rev: rev(9),
+                snap: false,
+                more: false,
+                sets: vec![Set::Thoughts(rows(vec![conflict]))],
+            })),
+        ),
+        (
+            "reply-plan.read-written.json",
+            control(call::PlanRead::reply(CallId(1), Ok(written))),
+        ),
+        (
+            "reply-plan.record-write.json",
+            control(call::PlanRecord::reply(
+                CallId(1),
+                Ok(RecordPage {
+                    lines: vec![line],
+                    next: None,
+                }),
+            )),
+        ),
         (
             "reply-host.open.json",
             control(Control::Reply(Reply {

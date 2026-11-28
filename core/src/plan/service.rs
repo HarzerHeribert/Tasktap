@@ -260,6 +260,7 @@ pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
                 return Err(conflict());
             }
             let mut elements = vec![PlanElement {
+                author: None,
                 key: "purpose".into(),
                 name: "Purpose".into(),
                 text: nonblank("purpose", &args.draft.purpose)?.into(),
@@ -273,6 +274,7 @@ pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
                     ("left-out", "Left out", vision.left_out),
                 ] {
                     elements.push(PlanElement {
+                        author: None,
                         key: format!("vision/{slug}"),
                         name: name.into(),
                         text: nonblank(name, &text)?.into(),
@@ -284,6 +286,7 @@ pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
             for part in args.draft.parts {
                 let key = new_key("part", &part.name, &elements, &[]);
                 elements.push(PlanElement {
+                    author: None,
                     key,
                     name: part.name,
                     text: part.text,

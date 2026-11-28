@@ -505,7 +505,7 @@ pub(crate) fn post(cx: &mut Cx, m: PostMessage) -> Result<(), Error> {
         tx.update_session(&s).map_err(effects::stored)
     })
 }
-pub(crate) fn report(cx: &mut Cx, report: BuildReport) -> Result<(), Error> {
+pub(crate) fn report(cx: &mut Cx, mut report: BuildReport) -> Result<(), Error> {
     let s = session(cx)?;
     let id = s
         .thought_id
@@ -521,6 +521,9 @@ pub(crate) fn report(cx: &mut Cx, report: BuildReport) -> Result<(), Error> {
             .is_some_and(|t| t.phase == Phase::Working && t.session_id == Some(s.id))
         {
             return Err(conflict("The build has already returned."));
+        }
+        if let Some(open) = &report.open {
+            report.waits.clone_from(open);
         }
         if !report
             .built
@@ -548,7 +551,7 @@ fn sections(text: &str) -> BuildReport {
             "built" => section = "built",
             "learned" => section = "learned",
             "changed from the plan" | "turned" => section = "turned",
-            "waits" => section = "waits",
+            "open" | "waits" => section = "waits",
             _ => {
                 push(&mut report, section, line);
                 continue;
@@ -565,7 +568,11 @@ fn push(r: &mut BuildReport, section: &str, line: &str) {
     match section {
         "built" => r.built.push(text),
         "learned" => r.learned.push(text),
-        "turned" => r.turned.push(ResultTurn { text, undo: None }),
+        "turned" => r.turned.push(ResultTurn {
+            index: None,
+            text,
+            undo: None,
+        }),
         _ => r.waits.push(text),
     }
 }
@@ -623,6 +630,7 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         changes.push(PlanEdit::Write {
             after: None,
             element: PlanElement {
+                author: None,
                 key: key.clone(),
                 name: job.element.name.clone(),
                 text: turn.text.clone(),
@@ -640,7 +648,20 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
             changes.push(edit.clone());
         }
     }
-    r.turned.retain(|t| !job.undone.contains(t));
+    r.turned = r
+        .turned
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, mut turn)| {
+            // “Packages, send-off and results”. Only the stored order assigns an index.
+            turn.index = None;
+            if job.undone.contains(&turn) {
+                return None;
+            }
+            turn.index = Some(i as u32);
+            Some(turn)
+        })
+        .collect();
     let mut package = changes
         .iter()
         .rev()
@@ -661,6 +682,8 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         after: None,
     });
     Ok(Some(PackageResult {
+        open: Some(r.waits.clone()),
+        picture: job.agreed.clone(),
         id,
         thought_id: turn.thought_id,
         project_id: job.build.project_id,
@@ -678,7 +701,14 @@ pub(crate) fn result(cx: &mut Cx, a: Ref<ResultId>) -> Result<PackageResult, Err
     effects::read(cx.core, |tx| returned(tx, a.id))?
         .ok_or_else(|| Error::new(Code::Gone, "This result has no package."))
 }
-pub(crate) fn undo(cx: &mut Cx, a: UndoPackageTurn) -> Result<(), Error> {
+/// “Packages, send-off and results”. A session reads the report only in its own project.
+pub(crate) fn read_result(cx: &mut Cx, args: Ref<ResultId>) -> Result<PackageResult, Error> {
+    let result = result(cx, args)?;
+    plan::project(cx, Some(result.project_id))?;
+    Ok(result)
+}
+pub(crate) fn undo(cx: &mut Cx, mut a: UndoPackageTurn) -> Result<(), Error> {
+    a.turn.index = None;
     effects::write(cx.core, |tx| {
         let r = returned(tx, a.result)
             .map_err(effects::stored)?
@@ -707,7 +737,12 @@ pub(crate) fn undo(cx: &mut Cx, a: UndoPackageTurn) -> Result<(), Error> {
         if job.undone.contains(&a.turn) {
             return Ok(());
         }
-        if a.turn.undo.is_none() || !r.turned.contains(&a.turn) {
+        if a.turn.undo.is_none()
+            || !r
+                .turned
+                .iter()
+                .any(|t| t.undo == a.turn.undo && t.text == a.turn.text)
+        {
             return Err(invalid("Choose a turn in this result."));
         }
         job.undone.push(a.turn);

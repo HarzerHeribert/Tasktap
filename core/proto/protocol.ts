@@ -35,6 +35,9 @@ export const WINDOWS_KEYS: Record<string, string> = {"⇧⌘D":"⌃⇧E","⇧⌘
  */
 export type Access = "anyone" | "device" | "session" | "either" | "ability";
 
+/**
+ * Deprecated. A retires this request after B adopts the shared write calls.
+ */
 export type ActOnChallenge = { project_id: ProjectId, part: string, action: ChallengeAction, };
 
 export type Action = "answer.affirm" | "answer.deny";
@@ -234,6 +237,9 @@ export type AgentWeight = { agent: string, weight: Weight, model: string, effort
  */
 export type Agents = { agents: Array<AgentHealth>, };
 
+/**
+ * Deprecated. A retires this request after B adopts the shared write calls.
+ */
 export type AgreeElement = { project_id: ProjectId, at: string, if_rev: Rev, };
 
 /**
@@ -244,6 +250,7 @@ export type Agreement = "unagreed" | "agreed" | "changed";
 /**
  * “The project page”: reword a proposed element before Take. Its key, place,
  * author and proposal ID survive the edit, which still needs the person's Take.
+ * Deprecated. Package A removes uses of this legacy type.
  */
 export type AmendProposal = { project_id: ProjectId, proposal: ProposalId, if_rev: Rev, name: string, text: string, };
 
@@ -280,6 +287,7 @@ source?: QuestionSource | null, } & ({ "kind": "confirm" } | { "kind": "choice",
 /**
  * “The project's folder”: pin a question on the named element. Choices
  * keep their order for the person's numbered keys. An empty list takes text.
+ * Deprecated. Package A removes uses of this legacy type.
  */
 export type AskAt = { project_id?: ProjectId | null, at: string, prompt: string, answers: Array<string>, };
 
@@ -323,17 +331,44 @@ export type Auth = { device: DeviceId, key: Secret,
  */
 register?: Register | null, } | { token: Secret, };
 
+/**
+ * Deprecated. Packages A and C remove the choice and retain the countdown.
+ */
 export type BeforeEnding = "countdown" | "ask" | "immediate";
 
 /**
- * Settings windows send only the fields the person edited.
+ * Deprecated. A and C replace the legacy patch with SetSentences.
  */
-export type BehaviourPatch = { unclear?: TaskLevel, send_off?: SendOff, departure?: Departure, sentences?: Array<BriefSentence>, expected_sentences?: Array<BriefSentence>, };
+export type BehaviourPatch = {
+/**
+ * Deprecated. Package A removes this field after C migrates the shell.
+ */
+unclear?: TaskLevel,
+/**
+ * Deprecated. Package A removes this field after C migrates the shell.
+ */
+send_off?: SendOff,
+/**
+ * Deprecated. Package A removes this field after C migrates the shell.
+ */
+departure?: Departure, sentences?: Array<BriefSentence>, expected_sentences?: Array<BriefSentence>, };
 
 /**
- * “Settings › Behaviour”: the sentences retain the person's order.
+ * Deprecated. A and C use settings.sentences for the ordered start sentences.
  */
-export type BehaviourSettings = { unclear: TaskLevel, send_off: SendOff, departure: Departure, sentences: Array<BriefSentence>, };
+export type BehaviourSettings = {
+/**
+ * Deprecated. Package A removes this field after C migrates the shell.
+ */
+unclear: TaskLevel,
+/**
+ * Deprecated. Package A removes this field after C migrates the shell.
+ */
+send_off: SendOff,
+/**
+ * Deprecated. Package A removes this field after C migrates the shell.
+ */
+departure: Departure, sentences: Array<BriefSentence>, };
 
 export type BoardAction = "paste" | "drop" | "cut" | "duplicate";
 
@@ -346,6 +381,10 @@ export type BoardHistory = { project_id: ProjectId, action_id: ProposalId, direc
 export type BoardItem = { key: string, x: number, y: number, part: string | null, pin: BoardPin | null, };
 
 export type BoardPin = {
+/**
+ * The last writer. A quoted agent remains the speaker in agent.
+ */
+author?: PlanAuthor,
 /**
  * “Hands on the board”. The credited agent supplied the content and the
  * person placed this copy. Only fresh agent actions light the tool tray.
@@ -362,12 +401,23 @@ asset_name?: string, project_id: ProjectId, id: ProposalId, extension: string, o
 
 export type BriefSentence = { text: string, enabled: boolean, };
 
+/**
+ * Deprecated. A retires this request after B adopts the shared write calls.
+ */
 export type BuildPackage = { project_id: ProjectId, package: string, attempt: AttemptId, };
 
 /**
  * A worker supplies its findings. The authenticated session supplies their identity.
  */
-export type BuildReport = { built: Array<string>, learned: Array<string>, turned: Array<ResultTurn>, waits: Array<string>, plan_changes: Array<PlanEdit>, matches_picture: boolean | null, };
+export type BuildReport = {
+/**
+ * “Packages, send-off and results”. Unresolved observations in the report.
+ */
+open?: Array<string>, built: Array<string>, learned: Array<string>, turned: Array<ResultTurn>,
+/**
+ * Deprecated. Package A removes this field after B migrates the surface.
+ */
+waits: Array<string>, plan_changes: Array<PlanEdit>, matches_picture: boolean | null, };
 
 /**
  * A call id, unique among the caller's pending calls.
@@ -575,19 +625,26 @@ main?: boolean | null,
  */
 isolate?: Isolate | null, };
 
-export type ChallengeAction = { "do": "start" } | { "do": "answer", point: ProposalId, words: string, } | { "do": "aside", point: ProposalId, reason: string, } | { "do": "try", point: ProposalId, };
+/**
+ * Deprecated. A retires this request after B adopts the shared write calls.
+ */
+export type ChallengeAction = { "do": "start" } | { "do": "answer", point: PointId, words: string, } | { "do": "aside", point: PointId, reason: string, } | { "do": "try", point: PointId, };
 
 export type ChallengeKind = "gap" | "contradiction" | "assumption" | "unclear";
 
 export type ChallengePart = { project_id: ProjectId, part: string, };
 
-export type ChallengePoint = { id: ProposalId, run: ThoughtId, part: string, at: string, kind: ChallengeKind, words: string, agent: string, resolution: ChallengeState, };
+export type ChallengePoint = {
+/**
+ * “Challenge and roles”. Who supplied the current resolution.
+ */
+resolved_by?: PlanAuthor, id: PointId, run: ThoughtId, part: string, at: string, kind: ChallengeKind, words: string, agent: string, resolution: ChallengeState, };
 
 export type ChallengeReport = { "do": "raise", at: string, kind: ChallengeKind, words: string, } | { "do": "finish" } | { "do": "finding", holds: boolean, words: string, };
 
 export type ChallengeState = { "state": "open" } | { "state": "answered", words: string, } | { "state": "aside", reason: string, } | { "state": "tried", holds: boolean, finding: string, };
 
-export type ChallengeView = { reviewer: string | null, reviewed: ThoughtId | null, changed: boolean, running: ThoughtId | null, trial: ProposalId | null, };
+export type ChallengeView = { reviewer: string | null, reviewed: ThoughtId | null, changed: boolean, running: ThoughtId | null, trial: PointId | null, };
 
 /**
  * One committed transaction, or one chunk of a snapshot.
@@ -601,6 +658,8 @@ export type ChallengeView = { reviewer: string | null, reviewed: ThoughtId | nul
  * applies a transaction whole once its last frame has arrived.
  */
 export type Change = { rev: Rev, snap?: boolean, more?: boolean, sets: Array<Set>, };
+
+export type ChangeChallenge = { project_id?: ProjectId | null, action: PointAction, };
 
 export type ChangedElement = { at: string, name: string, change: string,
 /**
@@ -643,7 +702,7 @@ export type CloseProject = { id: ProjectId, stop: boolean, };
 
 export type CloseWhy = "done" | "overflow" | "gone" | "denied";
 
-export type Code = "unknown" | "invalid" | "denied" | "conflict" | "gone" | "kept_copy_remains" | "kept_checkout_changed" | "kept_other_branch" | "copy_in_use" | "failed";
+export type Code = "unknown" | "invalid" | "denied" | "conflict" | "gone" | "kept_copy_remains" | "not_built" | "kept_checkout_changed" | "kept_other_branch" | "copy_in_use" | "failed";
 
 export type CodeExcerpt = { first_line: number, text: string, };
 
@@ -703,6 +762,9 @@ export type Decided = { to: Place, brief: string | null, agent: string | null, }
  */
 export type Delete = { "c": "prefs", id: PrefKey, } | { "c": "layouts", id: ProjectId, } | { "c": "thoughts", id: ThoughtId, } | { "c": "terminals", id: TerminalId, } | { "c": "previews", id: PreviewId, } | { "c": "cards", id: CardId, } | { "c": "looks", id: LookId, };
 
+/**
+ * Deprecated. Package A removes this choice.
+ */
 export type Departure = "finish_and_say_so" | "stop_and_wait";
 
 /**
@@ -783,6 +845,9 @@ size: number,
  */
 cut: boolean, };
 
+/**
+ * Deprecated. A retires this request after B adopts the shared write calls.
+ */
 export type DispatchPackage = { package: string, attempt: AttemptId, };
 
 export type DraftPart = { name: string, text: string, };
@@ -1135,14 +1200,40 @@ export type HistoryPage = { thoughts: Array<Thought>, questions: Array<Question>
  */
 after?: string, };
 
+/**
+ * Deprecated. Package A and C removes this choice.
+ */
 export type HomeNeedKind = "question" | "picture" | "proposal";
 
+/**
+ * Deprecated. Package A and C removes uses of this legacy type.
+ */
 export type HomeNeedsPage = { needs: Array<HomePlanNeed>, next: string | null, };
 
-export type HomeNumbers = { usage: Array<PlanUsage>, waiting_agents: number, matched_results: number, kept_results: number, discarded_results: number, };
+/**
+ * Deprecated. Package A and C removes uses of this legacy type.
+ */
+export type HomeNumbers = { usage: Array<PlanUsage>,
+/**
+ * Deprecated. Package A removes this field after C migrates the shell.
+ */
+waiting_agents: number,
+/**
+ * Deprecated. Package A removes this field after C migrates the shell.
+ */
+matched_results: number,
+/**
+ * Deprecated. Package A removes this field after C migrates the shell.
+ */
+kept_results: number,
+/**
+ * Deprecated. Package A removes this field after C migrates the shell.
+ */
+discarded_results: number, };
 
 /**
  * “Home”: questions and proposed changes that need review in an open project.
+ * Deprecated. Package A and C removes uses of this legacy type.
  */
 export type HomePlanNeed = { key: string, title: string, kind: HomeNeedKind, agent: string | null,
 /**
@@ -1190,6 +1281,8 @@ export type Input = { action: Action, question: QuestionId, };
 export type Isolate = "busy" | "always" | "never";
 
 export type JoinBoard = { from: string, to: string, relation: ConnectionKind, says: string, if_rev: Rev, };
+
+export type LaunchPackage = { project_id?: ProjectId | null, package: string, attempt: AttemptId, };
 
 /**
  * A project's workspace layout; the tree is the UI's and opaque to the core.
@@ -1329,6 +1422,8 @@ from?: Offset | null,
  * Present once the process exited: its code, or null when it has none.
  */
 exit?: number | null, };
+
+export type MarkAgreement = { project_id?: ProjectId | null, at: string, agreed: boolean, if_rev: Rev, };
 
 export type MessageKind = "handoff" | "heads_up" | "claim";
 
@@ -1536,9 +1631,22 @@ export type PackageMessage = { session: SessionId, agent: string, message: PostM
 
 export type PackageMessagePage = { messages: Array<PackageMessage>, next: number | null, };
 
-export type PackageResult = { id: ResultId, thought_id: ThoughtId, project_id: ProjectId, package: string, built: Array<string>, learned: Array<string>, turned: Array<ResultTurn>, waits: Array<string>,
+export type PackageResult = {
+/**
+ * The newest picture supplied at dispatch.
+ */
+picture?: PlanPicture,
+/**
+ * Unresolved observations supplied by the worker.
+ */
+open?: Array<string>, id: ResultId, thought_id: ThoughtId, project_id: ProjectId, package: string, built: Array<string>, learned: Array<string>, turned: Array<ResultTurn>,
+/**
+ * Deprecated. Package A removes this field after B migrates the surface.
+ */
+waits: Array<string>,
 /**
  * The copy of the agreed picture captured for this build.
+ * Deprecated. Package A removes this field after B migrates the surface.
  */
 agreed: PlanPicture | null, matches_picture: boolean | null, plan_changes: Array<PlanEdit>, };
 
@@ -1551,7 +1659,11 @@ export type PackageSummaryPage = { choose_reviewer: boolean, runs: Array<Package
 /**
  * “Three stages”: facts describe the plan at read time and never gate an action.
  */
-export type PartStage = { sketched: boolean, agreed: boolean, tested: boolean, open_challenges: number, building: boolean, built: boolean,
+export type PartStage = {
+/**
+ * “Three stages”. A flow, state or picture exists in plan.facts.
+ */
+drawn?: boolean, sketched: boolean, agreed: boolean, tested: boolean, open_challenges: number, building: boolean, built: boolean,
 /**
  * Last local observation of a change to this part or its plan entries.
  */
@@ -1592,7 +1704,16 @@ export type Phase = "captured" | "routed" | "working" | "done" | "failed";
  * “The picture panel”: show the latest picture and keep the session amber
  * while any of its picture proposals still awaits the person.
  */
-export type PicturePanel = { shown: PlacedPicture, waiting: Array<ProposalId>, };
+export type PicturePanel = { shown: PlacedPicture,
+/**
+ * Deprecated. Package A removes this field after B migrates the surface.
+ */
+waiting: Array<ProposalId>, };
+
+/**
+ * The hook presents only a picture already written at this project key.
+ */
+export type PictureReference = { at: string, file: string, };
 
 export type PinAt = { at: string, says: string, words: string, file: string | null, if_rev: Rev, };
 
@@ -1646,8 +1767,11 @@ export type Placed = "picked" | "name" | "model" | "follow_up" | "answer" | "kep
 export type PlacedPicture = { at: string, picture: PlanPicture, terminal: TerminalId | null,
 /**
  * Present while the agent's picture is waiting for Take.
+ * Deprecated. Package A removes this field after B migrates the surface.
  */
 proposal: ProposalId | null, };
+
+export type PlanAuthor = { "kind": "person" } | { "kind": "agent", agent: string, } | { "kind": "helper" };
 
 /**
  * “How agents use the surface”: each hook receives the changes for its
@@ -1659,6 +1783,10 @@ export type PlanChanges = { project_id: ProjectId, rev: Rev, changes: Array<Chan
 export type PlanEdit = { "kind": "write", element: PlanElement, after: string | null, } | { "kind": "remove", at: string, } | { "kind": "picture", at: string, picture: PlanPicture, };
 
 export type PlanElement = {
+/**
+ * “The project’s folder”. The By line credits the last writer. Older blocks have no mark.
+ */
+author?: PlanAuthor,
 /**
  * The Key line in the file, or `purpose` for the purpose sentence.
  */
@@ -1683,7 +1811,15 @@ export type PlanItem = { element: PlanElement, agreement: Agreement, };
  */
 export type PlanMark = { at: string, text: string, };
 
-export type PlanPage = { record_version?: string, project_id: ProjectId, rev: Rev, items: Array<PlanItem>, proposals: Array<PlanProposal>, board?: Array<BoardItem>, challenges?: Array<ChallengePoint>, next: string | null, };
+export type PlanPage = {
+/**
+ * Device-local marks for items on this page. Selecting a card acknowledges its displayed writes.
+ */
+unseen?: Array<SeenWrite>, record_version?: string, project_id: ProjectId, rev: Rev, items: Array<PlanItem>,
+/**
+ * Deprecated. Package A removes this field after B migrates the surface.
+ */
+proposals: Array<PlanProposal>, board?: Array<BoardItem>, challenges?: Array<ChallengePoint>, next: string | null, };
 
 /**
  * A file path relative to the project root and the sentence in the plan.
@@ -1691,13 +1827,24 @@ export type PlanPage = { record_version?: string, project_id: ProjectId, rev: Re
  */
 export type PlanPicture = { view?: DrawingView, file: string, sentence: string, };
 
-export type PlanProposal = { id: ProposalId, author: ProposalAuthor, edit: PlanEdit, };
+/**
+ * Deprecated. Package A removes uses of this legacy type.
+ */
+export type PlanProposal = { id: ProposalId, author: PlanAuthor, edit: PlanEdit, };
 
 /**
  * “Home”: a missing agent reports no usage. A missing limit is unknown.
  * The unit and the reporting period belong to the agent's own plan.
  */
 export type PlanUsage = { run?: RunUsage, agent: string, plan: string, unit: string, used: number, limit: number | null, resets: Time | null, };
+
+export type PointAction = { "do": "start", part: string, } | { "do": "answer", point: PointId, words: string, } | { "do": "aside", point: PointId, reason: string, } | { "do": "try", point: PointId, } | { "do": "revise", point: PointId, expected: ChallengeState, resolution: ChallengeState, };
+
+/**
+ * A UUID v7 in text, minted by whoever creates the record.
+ * A challenge point, stable across readings and machines.
+ */
+export type PointId = string;
 
 export type PostMessage = { package: string, kind: MessageKind, text: string, };
 
@@ -1799,23 +1946,30 @@ export type ProjectPointer = { place: string, says: string, };
 /**
  * “Package 28. Record”. A stable place and its name at the time of the action.
  */
-export type ProjectRecord = { id: string, when: Time, who: string, tool: string, action: string, thing: string, place: string, decision: boolean, replaces: string | null, proposal: ProposalId | null, };
+export type ProjectRecord = {
+/**
+ * “Record”. Inverse data for an atomic write, absent on legacy or informational rows.
+ */
+blocks?: Array<RecordedBlock>, id: string, when: Time, who: string, tool: string, action: string, thing: string, place: string, decision: boolean, replaces: string | null,
+/**
+ * Deprecated. Package A removes this field after B migrates the surface.
+ */
+proposal: ProposalId | null, };
 
 export type ProjectSettings = { plan_in_git: boolean, agents_md: boolean, };
 
 export type ProjectStage = "vision" | "plan" | "build";
 
-export type ProposalAuthor = { "kind": "person" } | { "kind": "agent", agent: string, } | { "kind": "helper" };
-
 /**
  * A UUID v7 in text, minted by whoever creates the record.
- * A proposal in the project folder, stable across sessions and branches.
+ * Deprecated for proposals. Package A migrates them and uses PointId for challenge points.
  */
 export type ProposalId = string;
 
 /**
  * “The helper”: record the whole first draft as pending Helper proposals
  * against the empty revision the window opened. Only Take applies an edit.
+ * Deprecated. Package A removes uses of this legacy type.
  */
 export type ProposeDraft = { project_id: ProjectId, if_rev: Rev, draft: DraftProject, };
 
@@ -1906,6 +2060,9 @@ credit: number,
  */
 unless?: string | null, };
 
+/**
+ * Deprecated. Package A removes uses of this legacy type.
+ */
 export type ReadHomeNeeds = { project_id: ProjectId, cursor?: string | null, };
 
 export type ReadPackageMessages = { project_id?: ProjectId, package: string, after: number | null, };
@@ -1943,6 +2100,12 @@ export type Reason = "launch" | "turn_failed" | "interrupted" | "exited" | "stop
 export type ReconcileCode = { project_id: ProjectId, at: string, if_rev: Rev, };
 
 export type RecordPage = { lines: Array<ProjectRecord>, next: string | null, };
+
+/**
+ * The previous Markdown block or pin JSON and its sibling position. A null
+ * previous block means insertion. A null digest means the write removed it.
+ */
+export type RecordedBlock = { at: string, file: string, previous: string | null, previous_after: string | null, written_digest: string | null, };
 
 /**
  * Arguments that name one record.
@@ -2000,7 +2163,11 @@ export type ResultId = string;
 
 export type ResultKind = "answer" | "failure" | "changes";
 
-export type ResultTurn = { text: string, undo: PlanEdit | null, };
+export type ResultTurn = {
+/**
+ * Original zero-based report position. A reversal never renumbers remaining turns.
+ */
+index?: number, text: string, undo: PlanEdit | null, };
 
 /**
  * The arguments of `core.retire`.
@@ -2012,15 +2179,27 @@ export type Retire = { when: When, expected_terminal_set?: string, };
  */
 export type Rev = number;
 
+export type RevertTurn = { result: ResultId,
+/**
+ * Zero-based index in the stored result. The core supplies the inverse.
+ */
+index: number, };
+
 export type ReviewPackage = { check: FreshEyes, worker: string, reviewer: string, };
 
+/**
+ * Deprecated. Package A removes uses of this legacy type.
+ */
 export type ReviewProposal = { board_pin?: string, view?: DrawingView, project_id: ProjectId, proposal: ProposalId,
 /**
  * Take seals exactly the revision the person saw.
  */
 if_rev: Rev, };
 
-export type ReviseChallenge = { project_id: ProjectId, part: string, point: ProposalId, expected: ChallengeState, resolution: ChallengeState, };
+/**
+ * Deprecated. A retires this request after B adopts the shared write calls.
+ */
+export type ReviseChallenge = { project_id: ProjectId, part: string, point: PointId, expected: ChallengeState, resolution: ChallengeState, };
 
 /**
  * The revision a snapshot was taken at, or a write committed at.
@@ -2180,6 +2359,13 @@ weight?: number, points: Array<[number, number]>, };
  */
 export type Secret = string;
 
+export type SeeWrites = { project_id: ProjectId, writes: Array<SeenWrite>, };
+
+export type SeenWrite = { at: string, record: string, };
+
+/**
+ * Deprecated. Package A removes this choice.
+ */
 export type SendOff = "agents_never" | "agents_ask_you" | "agents_decide";
 
 /**
@@ -2269,6 +2455,12 @@ export type SetKey = { server: string, key: string, };
 export type SetOwnModel = { address: string, model: string, key?: string | null, };
 
 /**
+ * “Settings › Behaviour”. The window replaces the ordered start sentences.
+ * The optional expected list protects an edit made in another window.
+ */
+export type SetSentences = { sentences: Array<BriefSentence>, expected_sentences?: Array<BriefSentence> | null, };
+
+/**
  * No `set` reads the values. A write returns the values the core kept.
  */
 export type SettingsValues<T> = { set?: T | null, };
@@ -2277,7 +2469,11 @@ export type SettingsValues<T> = { set?: T | null, };
  * `thought.settle`: keeps or discards the changes of a thought's worktree,
  * once its session has ended. The attempt makes a repeat answer from its record.
  */
-export type Settle = { id: ThoughtId, attempt: AttemptId, keep: boolean, };
+export type Settle = { id: ThoughtId, attempt: AttemptId,
+/**
+ * Deprecated for true. A removes manual Keep and C removes its controls. False discards.
+ */
+keep: boolean, };
 
 /**
  * The kinds of shape the drawing bar draws. A free line stays a stroke of a drawing.
@@ -2356,7 +2552,15 @@ path: string,
  */
 seconds: number, };
 
-export type StageFacts = { current: ProjectStage, vision_lines_taken: number, total_parts: number, tested_parts: number, built_parts: number, building_packages: number, returned_packages: number, parts: { [key in string]?: PartStage }, next: string | null, };
+export type StageFacts = {
+/**
+ * “Three stages”. Counts nonempty vision sentences in plan.facts.
+ */
+vision_lines_written?: number, current: ProjectStage,
+/**
+ * Deprecated. Package A removes this field after B migrates the surface.
+ */
+vision_lines_taken: number, total_parts: number, tested_parts: number, built_parts: number, building_packages: number, returned_packages: number, parts: { [key in string]?: PartStage }, next: string | null, };
 
 /**
  * `thought.start`. The attempt is committed before anything is spawned, so
@@ -2394,6 +2598,12 @@ argv: Array<string>,
 title?: string | null, };
 
 /**
+ * The window remembers its last selection on this device. The core checks
+ * that the folder is still open before the shell restores it.
+ */
+export type StartupProject = { last?: ProjectId | null, };
+
+/**
  * Derived in the same transaction as the phase: `needs_you` while the
  * thought has any open question, otherwise its phase.
  */
@@ -2409,11 +2619,23 @@ export type StreamId = number;
  */
 export type Subscribe = { collections: Array<Collection>, };
 
+export type TakeBackWrite = { project_id?: ProjectId | null, record: string, };
+
+/**
+ * Deprecated. Package A removes uses of this legacy type.
+ */
 export type TakeDraft = { vision_only?: boolean, project_id: ProjectId, if_rev: Rev, };
 
+/**
+ * Deprecated. Package A removes this choice.
+ */
 export type TaskLevel = "just_do_it" | "do_it_and_note_it" | "show_first";
 
-export type Terminal = { id: TerminalId, rev: Rev, project_id: ProjectId | null, kind: TerminalKind, title: string, cwd: string, argv: Array<string>, cols: number, rows: number, state: TerminalState, exit: number | null,
+export type Terminal = {
+/**
+ * “The workspace”. Present in the first terminal row of a core-started worker.
+ */
+worker?: WorkerKind, id: TerminalId, rev: Rev, project_id: ProjectId | null, kind: TerminalKind, title: string, cwd: string, argv: Array<string>, cols: number, rows: number, state: TerminalState, exit: number | null,
 /**
  * Bytes of output, as of the row's last write: at start, at each
  * resize, and at exit, when it is final. A stream counts the rest.
@@ -2474,6 +2696,9 @@ export type Time = number;
  */
 export type TurnResult = { id: ResultId, rev: Rev, thought_id: ThoughtId, session_id: SessionId | null, turn: number | null, kind: ResultKind, summary: string, };
 
+/**
+ * Deprecated. A retires this request after B adopts the shared write calls.
+ */
 export type UndoPackageTurn = { result: ResultId, turn: ResultTurn, };
 
 export type UpdateFailureOperation = "check" | "download" | "install";
@@ -2509,6 +2734,10 @@ export type When = "now" | "idle";
  */
 export type Workdir = {
 /**
+ * “Packages, send-off and results”. Project-relative paths in a failed automatic merge.
+ */
+conflict_files?: Array<string>,
+/**
  * `<data>/worktrees/<name>`, canonical.
  */
 path: string,
@@ -2537,6 +2766,20 @@ left_out: boolean, changes: Changes,
  * last look found them: files changed, lines added, lines removed.
  */
 files: number, insertions: number, deletions: number, };
+
+/**
+ * “The workspace”. Publish the terminal before the worker starts its first turn.
+ */
+export type WorkerKind = "package" | "challenge" | "trial" | "draft" | "read_back" | "reviewer";
+
+export type WriteDraft = { project_id: ProjectId, if_rev: Rev, draft: DraftProject, };
+
+export type WriteReceipt = { rev: Rev, at: string, record: string, };
+
+export type WrittenPicture = { write: WriteReceipt, picture: PlanPicture, terminal: TerminalId | null, };
+
+/** @deprecated Package A moves the author onto the entry. */
+export type ProposalAuthor = PlanAuthor;
 
 /** Every call: its arguments, its result, and who may make it. */
 export type Calls = {
@@ -2582,9 +2825,11 @@ export type Calls = {
   "plan.folder": { args: Empty; result: string; access: "session" };
   "session.plan_hook": { args: PlanHook; result: PlanHookAnswer; access: "session" };
   "challenge.read": { args: ChallengePart; result: ChallengeView; access: "device" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "challenge.act": { args: ActOnChallenge; result: Empty; access: "device" };
   "challenge.report": { args: ChallengeReport; result: Empty; access: "session" };
   "plan.record": { args: ReadRecord; result: RecordPage; access: "either" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "plan.stages": { args: ReadStages; result: StageFacts; access: "either" };
   "plan.read": { args: ReadPlan; result: PlanPage; access: "either" };
   "plan.board_edit": { args: EditBoard; result: BoardRevision; access: "device" };
@@ -2594,31 +2839,46 @@ export type Calls = {
   "plan.board_file": { args: ReadBoardFile; result: BoardFileBytes; access: "device" };
   "plan.board_upload": { args: BoardUpload; result: string; access: "device" };
   "plan.restore": { args: RestoreLine; result: Revision; access: "device" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "challenge.revise": { args: ReviseChallenge; result: Revision; access: "device" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "plan.change": { args: EditPlan; result: Revision; access: "device" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "plan.propose": { args: EditPlan; result: ProposalId; access: "either" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "plan.draft": { args: ProposeDraft; result: Revision; access: "device" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "plan.amend": { args: AmendProposal; result: Revision; access: "device" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "plan.take_draft": { args: TakeDraft; result: Revision; access: "device" };
   "project.point": { args: ProjectPointer; result: Empty; access: "session" };
   "project.follow": { args: FollowPointer; result: Empty; access: "device" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "plan.take": { args: ReviewProposal; result: Revision; access: "device" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "plan.leave": { args: ReviewProposal; result: Revision; access: "device" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "plan.agree": { args: AgreeElement; result: Revision; access: "device" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "plan.ask": { args: AskAt; result: Answer; access: "either" };
   "picture.review": { args: Ref<PreviewId>; result: PicturePanel | null; access: "device" };
   "picture.pad": { args: EditPad; result: ScratchPad | null; access: "device" };
   "picture.draw": { args: DrawPicture; result: PlanPicture; access: "device" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "picture.place": { args: PlacePicture; result: PlacedPicture; access: "either" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "picture.posted": { args: Ref<ProposalId>; result: null; access: "session" };
   "session.plan_changes": { args: Empty; result: PlanChanges; access: "session" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "package.build": { args: BuildPackage; result: ThoughtId; access: "device" };
   "package.activity": { args: ProjectId | null; result: PackageActivity; access: "either" };
   "package.summary": { args: ReadPackageSummary; result: PackageSummaryPage; access: "device" };
   "package.messages": { args: ReadPackageMessages; result: PackageMessagePage; access: "either" };
   "package.report": { args: BuildReport; result: null; access: "session" };
   "package.post": { args: PostMessage; result: null; access: "session" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "package.dispatch": { args: DispatchPackage; result: ThoughtId; access: "session" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "package.undo": { args: UndoPackageTurn; result: null; access: "device" };
   "package.review": { args: ReviewPackage; result: PackageCheck; access: "device" };
   "package.result": { args: Ref<ResultId>; result: PackageResult; access: "device" };
@@ -2627,19 +2887,40 @@ export type Calls = {
   "registry.show": { args: ShowCode; result: CodeExcerpt; access: "device" };
   "registry.watch": { args: WatchCode; result: string; access: "device" };
   "registry.suggest": { args: Empty; result: Array<LikelyPart> | null; access: "session" };
+  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
   "registry.reconcile": { args: ReconcileCode; result: ProposalId | null; access: "device" };
   "helper.draft": { args: Ref<ProjectId>; result: DraftProject | null; access: "device" };
   "helper.part": { args: LooseCode; result: Array<LikelyPart> | null; access: "device" };
   "helper.picture": { args: CheckPicture; result: PlanMark | null; access: "device" };
   "helper.review": { args: FreshEyes; result: Array<PlanMark> | null; access: "device" };
   "helper.result": { args: Ref<ResultId>; result: string | null; access: "device" };
+  /** @deprecated Package A retires this path after C migrates its shell readers. */
   "home.needs": { args: ReadHomeNeeds; result: HomeNeedsPage; access: "device" };
   "session.usage": { args: PlanUsage; result: null; access: "session" };
+  /** @deprecated Package A retires this path after C migrates its shell readers. */
   "home.numbers": { args: Empty; result: HomeNumbers; access: "device" };
+  /** @deprecated Packages A and C move the sentence editor to settings.sentences. */
   "settings.behaviour": { args: SettingsValues<BehaviourPatch>; result: BehaviourSettings; access: "device" };
   "settings.models": { args: SettingsValues<ModelChoices>; result: ModelSettings; access: "device" };
   "models.agents": { args: Empty; result: Array<string>; access: "device" };
   "settings.project": { args: ProjectOptions; result: ProjectSettings; access: "device" };
+  "plan.write": { args: EditPlan; result: WriteReceipt; access: "either" };
+  "plan.seen": { args: SeeWrites; result: Empty; access: "device" };
+  "plan.take_back": { args: TakeBackWrite; result: WriteReceipt; access: "either" };
+  "plan.mark": { args: MarkAgreement; result: Revision; access: "either" };
+  "plan.write_draft": { args: WriteDraft; result: Revision; access: "device" };
+  "plan.facts": { args: ReadStages; result: StageFacts; access: "either" };
+  "picture.write": { args: PlacePicture; result: WrittenPicture; access: "either" };
+  "picture.present": { args: PictureReference; result: null; access: "session" };
+  "registry.write_review": { args: ReconcileCode; result: Revision | null; access: "device" };
+  "challenge.change": { args: ChangeChallenge; result: Empty; access: "either" };
+  "package.launch": { args: LaunchPackage; result: ThoughtId; access: "either" };
+  "package.revert_turn": { args: RevertTurn; result: null; access: "either" };
+  "agents.usage": { args: Empty; result: Array<PlanUsage>; access: "device" };
+  "plan.board_write": { args: EditBoard; result: WriteReceipt; access: "either" };
+  "package.read_result": { args: Ref<ResultId>; result: PackageResult; access: "either" };
+  "project.startup": { args: StartupProject; result: ProjectId | null; access: "device" };
+  "settings.sentences": { args: SettingsValues<SetSentences>; result: Array<BriefSentence>; access: "device" };
   "look.add": { args: AddLook; result: LookId; access: "device" };
   "projects.offer": { args: Empty; result: Offer; access: "device" };
   "projects.look": { args: Empty; result: Looked; access: "device" };

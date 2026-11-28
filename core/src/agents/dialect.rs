@@ -437,13 +437,16 @@ pub const DROID: Dialect = Dialect {
          Its terminal shows nothing until the end.",
     ),
     options: &[Choice {
-        id: "commands",
+        id: DROID_COMMANDS,
         name: "Build without asking",
         allows: "Droid then installs packages, builds, tests and makes local Git commits on its own; \
                  which commands count, its own model decides.",
     }],
     ends: Some(droid_ended),
 };
+
+/// Deprecated. Package A removes the Droid Build without asking setting and its dispatch branch.
+const DROID_COMMANDS: &str = "commands";
 
 const DROID_SETTINGS: &str = "settings.json";
 const DROID_EVENTS: &[(&str, Says)] = &[

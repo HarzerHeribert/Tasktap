@@ -423,6 +423,7 @@ impl Launcher for FixtureLauncher {
             return Err(why.clone());
         }
         Ok(Terminal {
+            worker: None,
             id: TerminalId::try_from(launch.session.uuid()).map_err(|e| e.to_string())?,
             rev: Rev::ZERO,
             project_id: Some(if self.unrecordable {

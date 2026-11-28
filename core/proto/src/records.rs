@@ -243,6 +243,10 @@ words! {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Workdir {
+    /// “Packages, send-off and results”. Project-relative paths in a failed automatic merge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub conflict_files: Option<Vec<String>>,
     /// `<data>/worktrees/<name>`, canonical.
     pub path: String,
     /// `tasktap/<name>`, made for this worktree from `base`.
@@ -491,6 +495,10 @@ words! {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Terminal {
+    /// “The workspace”. Present in the first terminal row of a core-started worker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub worker: Option<crate::WorkerKind>,
     pub id: TerminalId,
     pub rev: Rev,
     pub project_id: Option<ProjectId>,
@@ -557,7 +565,9 @@ pub struct Question {
 }
 
 words! {
-    pub enum QuestionSource { Agent, Permission, Router }
+    pub enum QuestionSource { Agent, Permission,
+        /// Deprecated. A removes router questions and C removes their Home destination.
+        Router }
 }
 
 /// A new project a model proposed: a folder `name` in `place`, the folder
@@ -783,6 +793,7 @@ pub enum PrefValue {
     /// The size of the interface's text: a scale the pages apply to their
     /// type roles.
     TextSize(TextSize),
+    /// Deprecated. A and C remove the Before ending a running session preference.
     BeforeEnding(BeforeEnding),
     /// What the person lets an agent do beyond its default, each as
     /// `<agent>.<option>`, an option its row of the `agents` collection
@@ -1210,11 +1221,14 @@ words! {
         TerminalFont, TerminalSize, TerminalLineHeight, SpeechBy, SpeechLanguages, Keys,
         ReturnSends, CaptureKey, TalkKey, KeepDays, TerminalBoldBright, TerminalContrast, TextSize,
         AgentOptions, OwnAgents, SetupHidden, UpdateChecks, QuestionKey, YesKey, NoKey,
-        AgentCommands, Chatgpt, OwnModel, AgentWeights, ModelChoices, AgentRoles, BeforeEnding
+        AgentCommands, Chatgpt, OwnModel, AgentWeights, ModelChoices, AgentRoles,
+        /// Deprecated. A and C remove the countdown preference.
+        BeforeEnding
     }
 }
 
 words! {
+    /// Deprecated. Packages A and C remove the choice and retain the countdown.
     pub enum BeforeEnding { Countdown, Ask, Immediate }
 }
 

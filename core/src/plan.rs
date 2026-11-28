@@ -24,6 +24,12 @@ use tasktap_proto::*;
 fn invalid(s: impl Into<String>) -> Error {
     Error::new(Code::Invalid, s)
 }
+pub(crate) fn not_built(name: Name) -> Error {
+    Error::new(
+        Code::NotBuilt,
+        format!("{} is not built yet.", name.as_str()),
+    )
+}
 fn conflict() -> Error {
     Error::new(
         Code::Conflict,
@@ -780,6 +786,7 @@ impl Plan {
                 return Err(invalid("The board sketch has changed."));
             }
             item.pin = Some(BoardPin {
+                author: None,
                 placed_by_person: None,
                 body: PinBody::Picture {
                     file: picture.file.clone(),
@@ -1133,6 +1140,7 @@ pub(crate) fn pin(
     plan.apply_by(
         &PlanEdit::Write {
             element: PlanElement {
+                author: None,
                 key: key.clone(),
                 name: prompt,
                 text: String::new(),
@@ -1516,6 +1524,7 @@ mod review_tests {
             .propose(
                 PlanEdit::Write {
                     element: PlanElement {
+                        author: None,
                         key: "purpose".into(),
                         name: "Purpose".into(),
                         text: "Private draft".into(),
@@ -1613,6 +1622,7 @@ mod review_tests {
             .propose(
                 PlanEdit::Write {
                     element: PlanElement {
+                        author: None,
                         key: "purpose".into(),
                         name: "Purpose".into(),
                         text: "Read the tide.".into(),
@@ -1861,6 +1871,7 @@ mod review_tests {
                 writers.push(scope.spawn(move || {
                     let edit = PlanEdit::Write {
                         element: PlanElement {
+                            author: None,
                             key: format!("part/{who}"),
                             name: who.into(),
                             text: "Read the hour.".into(),
@@ -1918,6 +1929,7 @@ mod review_tests {
                 x: 0,
                 y: 0,
                 pin: Some(BoardPin {
+                    author: None,
                     placed_by_person: Some(true),
                     says: s.into(),
                     agent: Some("claude".into()),
@@ -2085,6 +2097,7 @@ mod review_tests {
                 },
                 edit: PlanEdit::Write {
                     element: PlanElement {
+                        author: None,
                         key: key.clone(),
                         name: key,
                         text: "A dial.".into(),

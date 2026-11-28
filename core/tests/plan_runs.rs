@@ -58,6 +58,7 @@ fn edit(project: tasktap_proto::ProjectId, sentence: &str) -> EditPlan {
         if_rev: None,
         edit: PlanEdit::Write {
             element: PlanElement {
+                author: None,
                 key: "part/workspace".into(),
                 name: "Workspace".into(),
                 text: sentence.into(),

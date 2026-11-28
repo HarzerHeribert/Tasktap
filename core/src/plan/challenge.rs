@@ -46,7 +46,7 @@ pub(crate) struct Job {
     pub cwd: String,
     agent: String,
     snapshot: Snapshot,
-    pub(crate) trial: Option<ProposalId>,
+    pub(crate) trial: Option<PointId>,
 }
 const FILE: &str = "challenges.json";
 impl History {
@@ -378,8 +378,46 @@ impl Plan {
     fn snapshot(&self, part: &str) -> Result<Snapshot, Error> {
         Ok(self.material(part, false)?.snapshot)
     }
+    pub(crate) fn point_resolution(&self, id: PointId) -> Result<ChallengeState, Error> {
+        self.challenges
+            .points()
+            .find(|p| p.id == id)
+            .map(|p| p.resolution.clone())
+            .ok_or_else(|| invalid("The challenge point is missing."))
+    }
+
     pub(crate) fn stage_facts(&self, runs: &[PackageRun]) -> StageFacts {
-        let mut facts = stages::facts(&self.items(), runs);
+        self.read_stage_facts(runs, stages::StageReading::Legacy)
+    }
+
+    pub(super) fn read_stage_facts(
+        &self,
+        runs: &[PackageRun],
+        reading: stages::StageReading,
+    ) -> StageFacts {
+        let written = reading == stages::StageReading::Written;
+        let mut facts = stages::facts(&self.items(), runs, reading);
+        if written {
+            let owners = self.block_owners(|e| e.body == ElementBody::Part);
+            for e in self.blocks().map(|b| &b.element) {
+                if (!e.pictures.is_empty()
+                    || matches!(e.body, ElementBody::Step { .. } | ElementBody::State { .. }))
+                    && let Some(Some(part)) = owners.get(e.key.as_str())
+                    && let Some(stage) = facts.parts.get_mut(*part)
+                {
+                    stage.drawn = Some(true);
+                }
+            }
+            for pin in self.board.items.values() {
+                if matches!(
+                    pin.pin.as_ref().map(|p| &p.body),
+                    Some(PinBody::Picture { .. } | PinBody::Drawing { .. })
+                ) && let Some(stage) = pin.part.as_ref().and_then(|p| facts.parts.get_mut(p))
+                {
+                    stage.drawn = Some(true);
+                }
+            }
+        }
         let all = std::cell::OnceCell::new();
         for (part, review) in &self.challenges.parts {
             if let Some(stage) = facts.parts.get_mut(part) {
@@ -388,13 +426,23 @@ impl Plan {
                     .iter()
                     .filter(|p| p.resolution == ChallengeState::Open)
                     .count();
-                stage.tested = stage.agreed
+                stage.tested = (written || stage.agreed)
                     && stage.open_challenges == 0
                     && review.reviewed.is_some()
                     && self
                         .challenges
                         .drawers
                         .get(part)
+                        .map(String::as_str)
+                        .or_else(|| {
+                            if !written {
+                                return None;
+                            }
+                            match self.element(part).ok()?.author.as_ref()? {
+                                PlanAuthor::Agent { agent } => Some(agent.as_str()),
+                                _ => None,
+                            }
+                        })
                         .zip(review.reviewer.as_ref())
                         .is_some_and(|(drawer, reader)| drawer != reader && drawer != "external")
                     && all
@@ -518,18 +566,14 @@ pub(crate) fn read(cx: &mut Cx, args: ChallengePart) -> Result<ChallengeView, Er
     })
 }
 
-fn point_mut(reading: &mut Reading, id: ProposalId) -> Result<&mut ChallengePoint, Error> {
+fn point_mut(reading: &mut Reading, id: PointId) -> Result<&mut ChallengePoint, Error> {
     reading
         .points
         .iter_mut()
         .find(|p| p.id == id)
         .ok_or_else(|| invalid("The challenge point is missing."))
 }
-fn resolve_point(
-    reading: &mut Reading,
-    id: ProposalId,
-    state: ChallengeState,
-) -> Result<(), Error> {
+fn resolve_point(reading: &mut Reading, id: PointId, state: ChallengeState) -> Result<(), Error> {
     let point = point_mut(reading, id)?;
     if point.resolution == state {
         return Ok(());
@@ -542,7 +586,7 @@ fn resolve_point(
 }
 fn correct_point(
     reading: &mut Reading,
-    point: ProposalId,
+    point: PointId,
     previous: ChallengeState,
     resolution: ChallengeState,
 ) -> Result<(), Error> {
@@ -651,7 +695,7 @@ fn prepare(
     data: &Path,
     project: ProjectId,
     part: String,
-    trial: Option<ProposalId>,
+    trial: Option<PointId>,
     roles: &AgentRoles,
 ) -> Result<Option<(Job, String)>, Error> {
     let plan = Plan::load(root)?;
@@ -895,7 +939,8 @@ pub(crate) fn report(cx: &mut Cx, report: ChallengeReport) -> Result<Empty, Erro
                             && p.resolution == ChallengeState::Open
                     }) {
                         reading.points.push(ChallengePoint {
-                            id: ProposalId::mint(),
+                            resolved_by: None,
+                            id: PointId::mint(),
                             run: id,
                             part: job.part.clone(),
                             at,
@@ -938,7 +983,7 @@ mod tests {
         let root = Folder::new();
         fs::write(
             root.0.join(DIR).join("parts.md"),
-            "## Dial\nKey: part/dial\n\nRead the hour.\n",
+            "## Dial\nKey: part/dial\nBy: claude\n\nRead the hour.\n",
         )
         .unwrap();
         let plan = Plan::load(&root.0).unwrap();
@@ -988,6 +1033,18 @@ mod tests {
             .unwrap()
             .is_none()
         );
+        // “How far each part is”. A known outside drawer needs no agreement mark.
+        history.drawers.clear();
+        fs::write(
+            root.0.join(DIR).join(FILE),
+            serde_json::to_vec(&history).unwrap(),
+        )
+        .unwrap();
+        let loaded = Plan::load(&root.0).unwrap();
+        let facts = loaded.read_stage_facts(&[], stages::StageReading::Written);
+        assert!(facts.parts[key].tested);
+        assert!(!facts.parts[key].agreed);
+        assert!(!loaded.stage_facts(&[]).parts[key].tested);
     }
 
     #[test]
@@ -1078,6 +1135,7 @@ mod tests {
                     x: 0,
                     y: 0,
                     pin: Some(BoardPin {
+                        author: None,
                         placed_by_person: None,
                         agent: None,
                         says: "reads".into(),
@@ -1127,6 +1185,7 @@ fn a_challenge_change_counts_the_open_points_on_its_part() {
     let part = PlanItem {
         agreement: Agreement::Unagreed,
         element: PlanElement {
+            author: None,
             key: "part/clock".into(),
             name: "Clock".into(),
             text: String::new(),
@@ -1143,7 +1202,8 @@ fn a_challenge_change_counts_the_open_points_on_its_part() {
         let reading = history.parts.entry(part.element.key.clone()).or_default();
         if n > 0 {
             reading.points.push(ChallengePoint {
-                id: ProposalId::mint(),
+                resolved_by: None,
+                id: PointId::mint(),
                 run: ThoughtId::mint(),
                 part: part.element.key.clone(),
                 at: part.element.key.clone(),
@@ -1160,12 +1220,13 @@ fn a_challenge_change_counts_the_open_points_on_its_part() {
 
 #[test]
 fn a_corrected_challenge_refuses_the_stale_answer_and_can_reopen() {
-    let id = ProposalId::mint();
+    let id = PointId::mint();
     let old = ChallengeState::Answered {
         words: "Earlier".into(),
     };
     let mut reading = Reading {
         points: vec![ChallengePoint {
+            resolved_by: None,
             id,
             run: ThoughtId::mint(),
             part: "part/a".into(),

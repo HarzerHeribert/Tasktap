@@ -58,7 +58,7 @@ type Frame =                                   // kind 0: one JSON object
 
 Calls without a mark are built in Phase 1; (2) and (3) name the phase that added the rest; "not built" marks those no phase has added yet. The protocol crate's test checks this table against the call names in `core/proto/src/call.rs`. The rebuild calls use the typed contract in `core/proto/src/project.rs`. Their implementations are listed below.
 
-| Area | Core calls (123: 108 built, 0 contract only, 9 retired, 6 not built) |
+| Area | Core calls (140: 113 built, 12 contract only, 9 retired, 6 not built) |
 | --- | --- |
 | Records | `sub`, `put`, `delete`, `history` |
 | Thoughts | `thought.capture`, `thought.update`, `thought.start`, `thought.stop`, `thought.retry`, `thought.read`, `thought.settle` (3), `thought.changes` (3) |
@@ -71,6 +71,8 @@ Calls without a mark are built in Phase 1; (2) and (3) name the phase that added
 | Runs and Behaviour | `session.plan_hook`, `session.plan_changes`, `settings.behaviour` |
 | Models | `helper.draft`, `helper.part`, `helper.picture`, `helper.review`, `helper.result`, `settings.models`, `models.agents` |
 | Retired wire names | `look.add`, `projects.offer`, `projects.look`, `projects.find`, `route.guess`, `route.preview`, `route.terms`, `placings.count`, `placings.clear` |
+| Written plan and workspace | `plan.facts`, `agents.usage`, `package.read_result`, `project.startup`, `settings.sentences` |
+| Rebuild contract | `plan.write`, `plan.seen`, `plan.take_back`, `plan.mark`, `plan.write_draft`, `picture.write`, `picture.present`, `registry.write_review`, `challenge.change`, `package.launch`, `package.revert_turn`, `plan.board_write` |
 | Code registry | `registry.read`, `registry.map`, `registry.show`, `registry.watch`, `registry.suggest`, `registry.reconcile` |
 | Packages | `package.summary`, `package.build`, `package.result`, `package.activity`, `package.messages`, `package.report`, `package.dispatch`, `package.post`, `package.review`, `package.undo` |
 | Home | `home.numbers`, `home.needs`, `session.usage` |

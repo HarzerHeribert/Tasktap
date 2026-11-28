@@ -112,6 +112,7 @@ pub enum PrefPatch {
     TerminalBoldBright(bool),
     TerminalContrast(bool),
     TextSize(TextSize),
+    /// Deprecated. A and C remove the Before ending a running session preference.
     BeforeEnding(crate::BeforeEnding),
     AgentOptions(#[serde(deserialize_with = "crate::within::<MAX_LINE, _, _>")] Vec<String>),
     /// Refused by the core unless each is as [`crate::records::OwnAgent`] says.
@@ -520,6 +521,7 @@ pub struct Start {
 pub struct Settle {
     pub id: ThoughtId,
     pub attempt: AttemptId,
+    /// Deprecated for true. A removes manual Keep and C removes its controls. False discards.
     pub keep: bool,
 }
 

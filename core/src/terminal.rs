@@ -276,6 +276,7 @@ fn start_once(
             argv => (TerminalKind::Task, argv),
         };
         let row = Terminal {
+            worker: None,
             id,
             rev: Rev::ZERO,
             project_id,

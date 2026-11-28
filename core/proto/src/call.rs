@@ -15,13 +15,14 @@ use crate::frame::{Control, Outcome, Reply, Request};
 use crate::ids::{CallId, DeviceId, ProjectId, QuestionId, SessionId, TerminalId, ThoughtId};
 use crate::project::*;
 use crate::records::Answer;
+use crate::writes::*;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
 
 macro_rules! table {
-    ($($marker:ident $name:literal $access:ident ($args:ty) -> $result:ty;)*) => {
+    ($($(#[doc = $doc:literal])* $marker:ident $name:literal $access:ident ($args:ty) -> $result:ty;)*) => {
         /// A call name this crate knows.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub enum Name { $($marker),* }
@@ -44,11 +45,13 @@ macro_rules! table {
         }
 
         $(
+            $(#[doc = $doc])*
             #[doc = concat!("`", $name, "`")]
             pub enum $marker {}
 
             impl Call for $marker {
                 const NAME: Name = Name::$marker;
+                const DOC: &'static str = concat!($($doc),*);
                 type Args = $args;
                 type Result = $result;
             }
@@ -112,9 +115,11 @@ table! {
     PlanFolder "plan.folder" Session (Empty) -> String;
     SessionPlanHook "session.plan_hook" Session (PlanHook) -> PlanHookAnswer;
     ChallengeRead "challenge.read" Device (ChallengePart) -> ChallengeView;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     ChallengeAct "challenge.act" Device (ActOnChallenge) -> Empty;
     ChallengeReport "challenge.report" Session (crate::ChallengeReport) -> Empty;
     PlanRecord "plan.record" Either (ReadRecord) -> RecordPage;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PlanStages "plan.stages" Either (ReadStages) -> StageFacts;
     PlanRead "plan.read" Either (ReadPlan) -> PlanPage;
     BoardEdit "plan.board_edit" Device (EditBoard) -> BoardRevision;
@@ -124,31 +129,46 @@ table! {
     BoardReadFile "plan.board_file" Device (ReadBoardFile) -> BoardFileBytes;
     BoardUploadFile "plan.board_upload" Device (BoardUpload) -> String;
     PlanRestore "plan.restore" Device (RestoreLine) -> Revision;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     ChallengeRevise "challenge.revise" Device (ReviseChallenge) -> Revision;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PlanChange "plan.change" Device (EditPlan) -> Revision;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PlanPropose "plan.propose" Either (EditPlan) -> crate::ProposalId;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PlanDraft "plan.draft" Device (ProposeDraft) -> Revision;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PlanAmend "plan.amend" Device (AmendProposal) -> Revision;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PlanTakeDraft "plan.take_draft" Device (TakeDraft) -> Revision;
     ProjectPoint "project.point" Session (ProjectPointer) -> Empty;
     ProjectFollow "project.follow" Device (FollowPointer) -> Empty;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PlanTake "plan.take" Device (ReviewProposal) -> Revision;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PlanLeave "plan.leave" Device (ReviewProposal) -> Revision;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PlanAgree "plan.agree" Device (AgreeElement) -> Revision;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PlanAsk "plan.ask" Either (AskAt) -> Answer;
     PictureReview "picture.review" Device (Ref<crate::PreviewId>) -> Option<PicturePanel>;
     PicturePad "picture.pad" Device (EditPad) -> Option<ScratchPad>;
     PictureDraw "picture.draw" Device (DrawPicture) -> PlanPicture;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PicturePlace "picture.place" Either (PlacePicture) -> PlacedPicture;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PicturePosted "picture.posted" Session (Ref<crate::ProposalId>) -> ();
     SessionPlanChanges "session.plan_changes" Session (Empty) -> PlanChanges;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PackageBuild "package.build" Device (BuildPackage) -> ThoughtId;
     PackageActivity "package.activity" Either (Option<ProjectId>) -> crate::PackageActivity;
     PackageSummary "package.summary" Device (ReadPackageSummary) -> PackageSummaryPage;
     PackageMessages "package.messages" Either (ReadPackageMessages) -> PackageMessagePage;
     PackageReport "package.report" Session (BuildReport) -> ();
     PackagePost "package.post" Session (PostMessage) -> ();
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PackageDispatch "package.dispatch" Session (DispatchPackage) -> ThoughtId;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     PackageUndo "package.undo" Device (UndoPackageTurn) -> ();
     PackageReview "package.review" Device (ReviewPackage) -> PackageCheck;
     PackageResult "package.result" Device (Ref<crate::ResultId>) -> crate::PackageResult;
@@ -157,19 +177,40 @@ table! {
     RegistryShow "registry.show" Device (ShowCode) -> CodeExcerpt;
     RegistryWatch "registry.watch" Device (WatchCode) -> String;
     RegistrySuggest "registry.suggest" Session (Empty) -> Option<Vec<LikelyPart>>;
+    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
     RegistryReconcile "registry.reconcile" Device (ReconcileCode) -> Option<crate::ProposalId>;
     HelperDraft "helper.draft" Device (Ref<ProjectId>) -> Option<DraftProject>;
     HelperPart "helper.part" Device (LooseCode) -> Option<Vec<LikelyPart>>;
     HelperPicture "helper.picture" Device (CheckPicture) -> Option<PlanMark>;
     HelperReview "helper.review" Device (FreshEyes) -> Option<Vec<PlanMark>>;
     HelperResult "helper.result" Device (Ref<crate::ResultId>) -> Option<String>;
+    /// Deprecated. Package A retires this path after C migrates its shell readers.
     HomeNeeds "home.needs" Device (crate::ReadHomeNeeds) -> crate::HomeNeedsPage;
     SessionUsage "session.usage" Session (crate::PlanUsage) -> ();
+    /// Deprecated. Package A retires this path after C migrates its shell readers.
     HomeNumbers "home.numbers" Device (Empty) -> crate::HomeNumbers;
+    /// Deprecated. Packages A and C move the sentence editor to settings.sentences.
     SettingsBehaviour "settings.behaviour" Device (SettingsValues<BehaviourPatch>) -> BehaviourSettings;
     SettingsModels "settings.models" Device (SettingsValues<ModelChoices>) -> ModelSettings;
     LocalAgents "models.agents" Device (Empty) -> Vec<String>;
     SettingsProject "settings.project" Device (ProjectOptions) -> ProjectSettings;
+    PlanWrite "plan.write" Either (EditPlan) -> WriteReceipt;
+    PlanSeen "plan.seen" Device (SeeWrites) -> Empty;
+    PlanTakeBack "plan.take_back" Either (TakeBackWrite) -> WriteReceipt;
+    PlanMarkAgreement "plan.mark" Either (MarkAgreement) -> Revision;
+    PlanWriteDraft "plan.write_draft" Device (WriteDraft) -> Revision;
+    PlanFacts "plan.facts" Either (ReadStages) -> StageFacts;
+    PictureWrite "picture.write" Either (PlacePicture) -> WrittenPicture;
+    PicturePresent "picture.present" Session (PictureReference) -> ();
+    RegistryWrite "registry.write_review" Device (ReconcileCode) -> Option<Revision>;
+    ChallengeChange "challenge.change" Either (ChangeChallenge) -> Empty;
+    PackageLaunch "package.launch" Either (LaunchPackage) -> ThoughtId;
+    PackageRevertTurn "package.revert_turn" Either (RevertTurn) -> ();
+    AgentsUsage "agents.usage" Device (Empty) -> Vec<crate::PlanUsage>;
+    BoardWrite "plan.board_write" Either (EditBoard) -> WriteReceipt;
+    PackageReadResult "package.read_result" Either (Ref<crate::ResultId>) -> crate::PackageResult;
+    ProjectStartup "project.startup" Device (StartupProject) -> Option<ProjectId>;
+    SettingsSentences "settings.sentences" Device (SettingsValues<SetSentences>) -> Vec<BriefSentence>;
     // What Tasktap knows of the person's projects (docs/projects-design.md)
     LookAdd "look.add" Device (crate::args::AddLook) -> crate::ids::LookId;
     ProjectsOffer "projects.offer" Device (Empty) -> crate::args::Offer;
@@ -245,6 +286,7 @@ impl<T: Serialize + DeserializeOwned + ts_rs::TS + 'static> Wire for T {}
 
 pub trait Call {
     const NAME: Name;
+    const DOC: &'static str;
     type Args: Wire;
     type Result: Wire;
 
@@ -395,6 +437,8 @@ words! {
         Gone,
         /// Git has kept the code and plan, and the copy still needs removal.
         KeptCopyRemains,
+        /// A registered rebuild contract whose handler is still due in package A.
+        NotBuilt,
         /// The destination advanced while a checkout kept its old files.
         KeptCheckoutChanged,
         /// Git merged on a different branch after the checkout switched.

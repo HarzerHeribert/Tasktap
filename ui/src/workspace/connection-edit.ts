@@ -130,7 +130,7 @@ export function useConnectionEdit(
   page: PlanPage,
   select: (keys: string[]) => void,
   history: ReturnType<typeof useBoardHistory>,
-  say: (s: string) => void,
+  say: (s: unknown) => void,
 ) {
   const [drag, show] = useState<LooseEnd>();
   const active = useRef<LooseEnd | undefined>(undefined);
@@ -141,7 +141,7 @@ export function useConnectionEdit(
     queue.current = queue.current.then(work).then(
       (rev) => after?.(rev ?? undefined),
       (e) => {
-        say(String(e));
+        say(e);
         after?.();
       },
     );

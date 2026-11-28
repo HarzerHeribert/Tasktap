@@ -102,6 +102,9 @@ export class CallError extends Error {
     this.code = code;
     this.details = details;
   }
+
+  // Workspace controls that render a refusal as text use its action sentence.
+  override toString(): string { return this.message; }
 }
 
 /** Every collection a page can hold, each row by its id; `glance` is one row. */

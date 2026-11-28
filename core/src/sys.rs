@@ -15,6 +15,30 @@ pub use unix::*;
 #[cfg(windows)]
 pub use windows::*;
 
+/// “The workspace”: a Finder launch can inherit only 256 descriptors. Raise
+/// this process's soft limit before creating sockets, PTYs or the runtime.
+/// Leave the hard limit and an already larger soft limit alone.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+pub fn service_file_limit() -> std::io::Result<()> {
+    let mut limit = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: limit is writable for getrlimit and initialized for setrlimit.
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let target = limit.rlim_max.min(4096);
+    if target > limit.rlim_cur {
+        limit.rlim_cur = target;
+        if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
 /// The terminal a shim shares with its agent, through the C library: std
 /// has no terminal modes, process groups or signal dispositions.
 #[cfg(unix)]

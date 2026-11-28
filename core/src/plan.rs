@@ -1246,31 +1246,13 @@ fn wait_for_plan<T>(
     root: &Path,
     check: impl Fn(&Plan) -> Result<Option<T>, Error>,
 ) -> Result<T, Error> {
-    use notify::Watcher;
-    let (changed, events) = std::sync::mpsc::sync_channel(1);
-    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        if !matches!(
-            event,
-            Ok(notify::Event {
-                kind: notify::EventKind::Access(_),
-                ..
-            })
-        ) {
-            let _ = changed.try_send(());
-        }
-    })
-    .map_err(files::read_err)?;
-    watcher
-        .watch(
-            &files::path(root, ".tasktap")?,
-            notify::RecursiveMode::Recursive,
-        )
-        .map_err(files::read_err)?;
+    // A standalone shell waits for one answer. Recheck the actual condition
+    // without mounting the project tree or reserving a watcher per CLI.
     loop {
         if let Some(answer) = locked(root, |plan| check(&plan))? {
             return Ok(answer);
         }
-        events.recv().map_err(files::read_err)?;
+        std::thread::sleep(std::time::Duration::from_millis(500));
     }
 }
 

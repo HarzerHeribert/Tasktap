@@ -667,13 +667,7 @@ fn attach(
         None => {
             let path = terminals.history(t.id);
             let saved = Saved::open(&path, t).map_err(|e| {
-                Error::new(
-                    Code::Failed,
-                    format!(
-                        "Cannot replay scrollback. Check {} and reopen the terminal: {e}",
-                        path.display()
-                    ),
-                )
+                Error::diagnostic("Tasktap could not read the terminal scrollback. Check the history file and reopen the terminal.", format!("{}: {e}", path.display()))
             })?;
             Feed::Saved(saved)
         }

@@ -1,8 +1,9 @@
 //! “Plan and page”: one native watcher per opened plan. Coalesce filesystem
 //! events, read off the service thread, and wake a visible page once per revision.
 use super::*;
+use crate::watch::{self as watches, Paths};
 use crate::{calls::Cx, conn::Link, serve::Core};
-use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use std::collections::BTreeSet;
 use std::{collections::HashMap, rc::Rc, sync::Arc};
 use tokio::sync::Notify;
 
@@ -14,9 +15,8 @@ pub(crate) struct Plans {
 }
 struct Entry {
     home: Vec<HomePlanNeed>,
-    watcher: RecommendedWatcher,
+    watcher: Paths,
     settings: tokio::sync::watch::Sender<ProjectSettings>,
-    paths: HashMap<PathBuf, Option<std::time::SystemTime>>,
     wake: Arc<Notify>,
     observed: Option<std::time::Instant>,
     last: Option<(Rev, Vec<PlanItem>, BTreeMap<String, String>)>,
@@ -64,52 +64,67 @@ impl Plans {
     }
 }
 
-// Watch the plan tree, including new files. A referenced project asset
-// outside it gets its own watch. Reinstall a watch when a checkout or an
-// atomic save replaced the inode under the same name.
-fn paths(entry: &mut Entry, root: &Path, plan: Option<&Plan>) -> Result<(), Error> {
-    let dir = files::path(root, ".tasktap")?;
-    let mut wanted = HashMap::from([(root.to_owned(), RecursiveMode::NonRecursive)]);
-    if dir.is_dir() {
-        wanted.insert(dir.clone(), RecursiveMode::Recursive);
+// “The project's folder”: the reader knows every plan document and asset.
+// Watch those names and the directories where a first entry can appear.
+// Record receipts are immutable. One directory reports all their arrivals.
+fn paths(root: &Path, plan: Option<&Plan>) -> BTreeSet<PathBuf> {
+    let mut wanted = BTreeSet::new();
+    let dir = root.join(DIR);
+    // Keep the nearest existing parent when a checkout removes the plan.
+    if let Some(parent) = dir.ancestors().find(|p| p.is_dir()) {
+        wanted.insert(parent.into());
     }
-    // “The plan follows the branch”: a checkout can replace several files in
-    // one filesystem event. HEAD is installed when Git finishes the checkout.
-    // Watch its directory so replacing HEAD itself keeps the watch alive.
     let git = crate::isolate::record(root).unwrap_or_else(|| root.join(".git"));
-    if fs::symlink_metadata(&git).is_ok_and(|m| m.is_dir()) {
-        wanted.insert(git, RecursiveMode::NonRecursive);
+    if git.is_dir() {
+        watches::file(&mut wanted, &git.join("HEAD"));
+    }
+    for sub in [
+        "flow",
+        "states",
+        "look",
+        "packages",
+        "proposals",
+        "board",
+        "board/pins",
+        "record",
+    ] {
+        let path = dir.join(sub);
+        if path.is_dir() {
+            wanted.insert(path);
+        }
     }
     if let Some(plan) = plan {
+        for file in [
+            "agreements.json",
+            "challenges.json",
+            "board/places.jsonl",
+            "code.json",
+        ] {
+            watches::file(&mut wanted, &dir.join(file));
+        }
+        for doc in &plan.docs {
+            watches::file(&mut wanted, &dir.join(&doc.file));
+        }
+        for p in &plan.proposals {
+            if !plan.staged.contains(&p.id) {
+                watches::file(&mut wanted, &dir.join(proposal_file(p.id)));
+            }
+        }
+        for key in plan.board.pins.keys() {
+            if let Ok(file) = board::pin_file(key) {
+                watches::file(&mut wanted, &dir.join(file));
+            }
+        }
         for asset in plan.assets.keys() {
-            let asset = files::path(root, asset)?;
-            if !asset.starts_with(&dir)
-                && let Some(existing) = asset.ancestors().find(|p| p.exists())
-            {
-                wanted.insert(existing.into(), RecursiveMode::NonRecursive);
+            if let Ok(path) = files::path(root, asset) {
+                watches::file(&mut wanted, &path);
+                if let Some(existing) = path.ancestors().skip(1).find(|p| p.is_dir()) {
+                    wanted.insert(existing.into());
+                }
             }
         }
     }
-    for p in entry.paths.keys() {
-        if !wanted.contains_key(p) {
-            let _ = entry.watcher.unwatch(p);
-        }
-    }
-    let mut watching = HashMap::new();
-    for (p, mode) in wanted {
-        let birth = fs::metadata(&p).map_err(files::read_err)?.created().ok();
-        if entry.paths.get(&p) != Some(&birth) {
-            if entry.paths.contains_key(&p) {
-                let _ = entry.watcher.unwatch(&p);
-            }
-            entry.watcher.watch(&p, mode).map_err(files::read_err)?;
-            // The snapshot could predate registration of an external picture.
-            entry.wake.notify_one();
-        }
-        watching.insert(p, birth);
-    }
-    entry.paths = watching;
-    Ok(())
+    wanted
 }
 
 // Opening an existing plan also keeps its block current when the person's
@@ -139,42 +154,19 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
     let data = core.terminals.data().to_owned();
     let wake = Arc::new(Notify::new());
     let signal = wake.clone();
-    let git = crate::isolate::record(root).unwrap_or_else(|| root.join(".git"));
-    let head = git.join("HEAD");
-    let index = git.join("index.lock");
-    let watcher = RecommendedWatcher::new(
-        move |event: notify::Result<notify::Event>| {
-            if let Ok(event) = &event {
-                if matches!(event.kind, notify::EventKind::Access(_)) {
-                    return;
-                }
-                // HEAD and the end of an index update can complete a checkout.
-                if !event.paths.is_empty()
-                    && event.paths.iter().all(|path| {
-                        path.starts_with(&git) && path != &git && path != &head && path != &index
-                    })
-                {
-                    return;
-                }
-            }
-            signal.notify_one();
-        },
-        notify::Config::default().with_follow_symlinks(false),
-    )
-    .map_err(files::read_err)?;
+    let watcher = Paths::new("Plan", move || signal.notify_one());
     let (settings, options) =
         tokio::sync::watch::channel(crate::effects::read(core, |tx| tx.plan_settings(id))?);
     let mut entry = Entry {
         home: vec![],
         settings,
         watcher,
-        paths: HashMap::new(),
         wake: wake.clone(),
         last: None,
         challenges: None,
         observed: None,
     };
-    paths(&mut entry, root, None)?;
+    entry.watcher.update(&paths(root, None), 96);
     core.plans.entries.insert(id, entry);
     let me = core.me.clone();
     let root = root.to_owned();
@@ -184,7 +176,20 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
         let mut pending_settings = false;
         loop {
             let Some(wake) = weak.upgrade() else { return };
-            wake.notified().await;
+            let waiting = me.upgrade().is_some_and(|core| {
+                let core = core.borrow();
+                core.plans
+                    .entries
+                    .get(&id)
+                    .is_some_and(|e| e.watcher.on_demand())
+                    && core.plans.waits.iter().any(|w| w.project == id)
+            });
+            if waiting {
+                let _ =
+                    tokio::time::timeout(std::time::Duration::from_secs(2), wake.notified()).await;
+            } else {
+                wake.notified().await;
+            }
             tokio::time::sleep(std::time::Duration::from_millis(16)).await;
             let Some(core) = me.upgrade() else { return };
             if !core
@@ -283,10 +288,7 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
         return;
     }
     entry.observed = Some(plan.observed);
-    if let Err(e) = paths(entry, &plan.root, Some(plan)) {
-        answer(core, id, Err(e));
-        return;
-    }
+    entry.watcher.update(&paths(&plan.root, Some(plan)), 96);
     let current = plan.items();
     let mut changes = vec![];
     let mut ready = Vec::new();
@@ -742,21 +744,6 @@ mod tests {
         let git = root.0.join("worktree-metadata");
         fs::create_dir(&git).unwrap();
         fs::write(root.0.join(".git"), "gitdir: worktree-metadata\n").unwrap();
-        let mut entry = Entry {
-            home: vec![],
-            settings: tokio::sync::watch::channel(ProjectSettings {
-                agents_md: false,
-                plan_in_git: true,
-            })
-            .0,
-            watcher: notify::recommended_watcher(|_: notify::Result<notify::Event>| {}).unwrap(),
-            paths: HashMap::new(),
-            wake: Arc::new(Notify::new()),
-            observed: None,
-            last: None,
-            challenges: None,
-        };
-        paths(&mut entry, &root.0, None).unwrap();
-        assert!(entry.paths.contains_key(&fs::canonicalize(git).unwrap()));
+        assert!(paths(&root.0, None).contains(&fs::canonicalize(git).unwrap()));
     }
 }

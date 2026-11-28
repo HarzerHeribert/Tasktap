@@ -265,7 +265,7 @@ pub trait Call {
     fn reply(id: CallId, result: Result<Self::Result, Error>) -> Control {
         let outcome = match result {
             Ok(value) => Outcome::Ok(to_value(&value)),
-            Err(e) => Outcome::Err(e),
+            Err(e) => Outcome::Err(e.for_action(Self::NAME)),
         };
         Control::Reply(Reply { id, outcome })
     }
@@ -310,6 +310,42 @@ impl Error {
             message: message.into(),
             details: None,
         }
+    }
+    pub fn diagnostic(message: impl Into<String>, cause: impl fmt::Display) -> Self {
+        Self {
+            code: Code::Failed,
+            message: message.into(),
+            details: Some(cause.to_string()),
+        }
+    }
+
+    // Older adapters pass io::Error through strings (including paths and OS
+    // numbers). Keep their diagnostic available to Details at the wire seam.
+    fn for_action(mut self, name: Name) -> Self {
+        if self.details.is_none() && self.message.contains("(os error ") {
+            let action = match name {
+                Name::BoardEdit | Name::BoardHistory => "save the board change".into(),
+                Name::PlanRead => "read the project plan".into(),
+                Name::TerminalOpen => "open the terminal".into(),
+                Name::ProjectAdd => "open the project folder".into(),
+                other => {
+                    let (thing, verb) = other
+                        .as_str()
+                        .split_once('.')
+                        .unwrap_or(("record", other.as_str()));
+                    format!(
+                        "complete the {} {}",
+                        thing.replace('_', " "),
+                        verb.replace('_', " ")
+                    )
+                }
+            };
+            self.details = Some(std::mem::replace(
+                &mut self.message,
+                format!("Tasktap could not {action}. Try again."),
+            ));
+        }
+        self
     }
 }
 

@@ -10,9 +10,9 @@ fn position(x: i64, y: i64) -> Option<(i32, i32)> {
 }
 
 fn position_error(key: &str) -> Error {
-    files::damaged(
-        PLACES,
-        format!("move {key} closer to the centre so its board positions fit"),
+    Error::new(
+        Code::Failed,
+        format!("Move {key} closer to the centre in {PLACES} and read the plan again."),
     )
 }
 

@@ -115,8 +115,34 @@ pub(super) fn source_file(root: &Path, path: &str) -> bool {
     fs::File::open(root.join(path))
         .is_ok_and(|mut f| f.read_exact(&mut magic).is_ok() && &magic == b"#!")
 }
+// “Existing code”: generated trees, tool state and other working copies
+// cannot supply source for this project's live map. A file named build is
+// still allowed (it can be an extensionless build script).
+const OMIT: &[&str] = &[
+    ".git",
+    ".tasktap",
+    ".claude",
+    ".codex",
+    ".gemini",
+    ".cache",
+    ".venv",
+    ".next",
+    ".turbo",
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+    "output",
+    "coverage",
+    "__pycache__",
+];
+pub(super) fn excluded_dir(path: &str) -> bool {
+    path.split('/').any(|c| OMIT.contains(&c))
+}
 pub(super) fn reserved(path: &str) -> bool {
-    path.split('/').any(|c| matches!(c, ".git" | ".tasktap"))
+    path.rsplit_once('/')
+        .is_some_and(|(dir, _)| excluded_dir(dir))
+        || matches!(path, ".git" | ".tasktap")
 }
 pub(super) fn git_project(root: &Path) -> bool {
     root.ancestors().any(|p| p.join(".git").exists())
@@ -127,11 +153,12 @@ fn git(root: &Path) -> Command {
     cmd
 }
 pub(super) fn ignored(root: &Path, path: &str) -> bool {
-    git_project(root)
-        && git(root)
-            .args(["check-ignore", "-q", "--", &format!("./{path}")])
-            .status()
-            .is_ok_and(|s| s.success())
+    reserved(path)
+        || (git_project(root)
+            && git(root)
+                .args(["check-ignore", "-q", "--", &format!("./{path}")])
+                .status()
+                .is_ok_and(|s| s.success()))
 }
 // One Git query covers a whole patch, including paths that have not been created yet.
 pub(super) fn ignored_set(
@@ -179,18 +206,18 @@ pub(super) fn ignored_set(
 pub(super) fn files(root: &Path) -> Result<BTreeSet<String>, Error> {
     let mut out = BTreeSet::new();
     if git_project(root) {
-        let result = git(root)
-            .args([
-                "ls-files",
-                "--cached",
-                "--others",
-                "--exclude-standard",
-                "-z",
-                "--",
-                ".",
-            ])
-            .output()
-            .map_err(failed)?;
+        let mut command = git(root);
+        command.args([
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+        ]);
+        for dir in OMIT {
+            command.arg(format!("--exclude={dir}/"));
+        }
+        let result = command.args(["--", "."]).output().map_err(failed)?;
         if !result.status.success() {
             return Err(failed(String::from_utf8_lossy(&result.stderr)));
         }
@@ -216,7 +243,9 @@ pub(super) fn files(root: &Path) -> Result<BTreeSet<String>, Error> {
                     continue;
                 }
                 if kind.is_dir() {
-                    dirs.push(path)
+                    if !excluded_dir(&name) && !path.join(".git").exists() {
+                        dirs.push(path);
+                    }
                 } else if kind.is_file() {
                     out.insert(name);
                 }

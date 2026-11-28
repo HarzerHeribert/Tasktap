@@ -156,6 +156,10 @@ async function run(browser, url) {
     assert(await fits(),'The focused answer wraps inside its pane');
     assert(await answer.locator('span').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   });
+  await screen('result','one',async page=>{
+    const image=page.getByRole('region',{name:'Package result'}).locator('.package-picture img');
+    assert(await image.evaluate(el=>el.complete && el.naturalWidth>0),'A delayed picture stream follows its open reply');
+  },({records})=>{records.lateMs=75;});
   await screen('send','many',async p=>{
     const dest=p.locator('.choices button').first();
     await dest.click();

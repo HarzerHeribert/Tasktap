@@ -220,7 +220,15 @@ async function visit(browser, url, screen, state, prepare, video) {
       await page.locator('.tab[data-id="cue-preview"]').click();
       await page.locator('[data-preview="cue-preview"]:visible').first().waitFor();
     }
-    if (screen === 'package-return' && !['empty','failing'].includes(state)) await page.getByRole('region',{name:'Package result'}).waitFor();
+    // Rule 8 photographs the loaded picture. Its read and decode can finish after the result's caption appears.
+    if (['result','package-return','package','picture'].includes(screen) && ['one','many','longest'].includes(state)) {
+      const scope=['result','package-return'].includes(screen) ? page.getByRole('region',{name:'Package result'}) : page;
+      const picture=scope.locator('figure[data-picture="timer.svg"] img').first();
+      await picture.waitFor();
+      await page.waitForFunction(img=>img.complete && img.naturalWidth>0,await picture.elementHandle());
+    }
+    if (['result','package-return'].includes(screen) && state==='failing')
+      await page.getByRole('button',{name:'Read result again'}).waitFor();
     if (screen === 'challenge') {
       await page.getByRole('toolbar', {name:'Part tools'}).getByRole('button',{name:'Challenge'}).click();
       await page.getByRole('region',{name:'Challenges'}).waitFor();

@@ -791,7 +791,7 @@ fn every_call_round_trips() {
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 140);
+    assert_eq!(Name::ALL.len(), 119);
 }
 
 #[test]
@@ -830,30 +830,22 @@ fn access_follows_the_authorization_table() {
             "plan.join",
             "plan.pin",
             "project.point",
-            "picture.posted",
             "session.plan_changes",
             "package.report",
             "package.post",
-            "package.dispatch",
             "registry.suggest",
             "session.usage",
             "picture.present"
         ]
     );
-    assert!(by(Access::Device).contains(&"plan.draft"));
-    assert!(by(Access::Device).contains(&"home.needs"));
     assert!(by(Access::Device).contains(&"plan.board_file"));
-    assert_eq!(by(Access::Device).len(), 98);
+    assert_eq!(by(Access::Device).len(), 83);
     // An agent shows a preview beside its own terminal, as a device does beside any.
     assert_eq!(
         by(Access::Either),
         [
             "plan.record",
-            "plan.stages",
             "plan.read",
-            "plan.propose",
-            "plan.ask",
-            "picture.place",
             "package.activity",
             "package.messages",
             "registry.map",
@@ -888,11 +880,7 @@ fn a_device_build_carries_only_the_project_package_and_attempt() {
     let device_build = json!({
         "project_id": id::<ProjectId>(2), "package": "package/clock", "attempt": id::<AttemptId>(1)
     });
-    // An older window can still start work. Its cached role never enters the request.
-    let mut older_window = device_build.clone();
-    older_window["agent"] = json!("old-builder");
-    older_window["local_model"] = json!("old-model");
-    let request = call::PackageBuild::args(older_window).unwrap();
+    let request = call::PackageLaunch::args(device_build.clone()).unwrap();
     assert_eq!(serde_json::to_value(request).unwrap(), device_build);
 }
 
@@ -901,7 +889,7 @@ fn arguments_of_the_wrong_shape_are_invalid() {
     let named_worker =
         json!({"package":"package/clock", "attempt":id::<AttemptId>(1), "agent":"codex"});
     assert_eq!(
-        call::PackageDispatch::args(named_worker).unwrap_err().code,
+        call::PackageLaunch::args(named_worker).unwrap_err().code,
         Code::Invalid
     );
     let err = call::ThoughtStart::args(json!({"id": "not an id"})).unwrap_err();

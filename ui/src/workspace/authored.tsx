@@ -44,7 +44,7 @@ export async function takeBackWrite(project: string, write: SeenWrite) {
   const page = planFor(project).page;
   if (!page) return;
   try {
-    await takeBack(project, write.record, page.rev);
+    await takeBack(project, write.record);
   } catch (e) {
     fail(e);
   } finally {

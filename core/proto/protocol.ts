@@ -21,7 +21,7 @@ export const MAX_TEXT = 65536;
 export const MAX_LINE = 8192;
 export const MAX_POINTS = 2048;
 /** The value of each preference while none is stored: deleting one restores it. */
-export const PREF_DEFAULTS: { [K in PrefKey]: Extract<Pref, { id: K }>["value"] } = {"agent":null,"agent_commands":[],"agent_options":[],"agent_roles":{"build":"codex","challenge":"codex","check":"claude","draw":"claude"},"agent_weights":[],"before_ending":"countdown","capture_key":null,"chatgpt":null,"hold":5,"keep_days":0,"keys":[],"model_choices":null,"motion_ambient":"breathing","motion_hue":265,"motion_lumen":false,"motion_palette":"chromatic","motion_style":"slats","no_key":null,"own_agents":[],"own_model":null,"question_key":null,"return_sends":true,"setup_hidden":false,"speech_by":null,"speech_languages":[],"talk_key":null,"terminal_bold_bright":true,"terminal_contrast":true,"terminal_font":"","terminal_line_height":100,"terminal_size":14,"text_size":"default","update_checks":true,"yes_key":null};
+export const PREF_DEFAULTS: { [K in PrefKey]: Extract<Pref, { id: K }>["value"] } = {"agent":null,"agent_commands":[],"agent_options":[],"agent_roles":{"build":"codex","challenge":"codex","check":"claude","draw":"claude"},"agent_weights":[],"capture_key":null,"chatgpt":null,"hold":5,"keep_days":0,"keys":[],"model_choices":null,"motion_ambient":"breathing","motion_hue":265,"motion_lumen":false,"motion_palette":"chromatic","motion_style":"slats","no_key":null,"own_agents":[],"own_model":null,"question_key":null,"return_sends":true,"setup_hidden":false,"speech_by":null,"speech_languages":[],"talk_key":null,"terminal_bold_bright":true,"terminal_contrast":true,"terminal_font":"","terminal_line_height":100,"terminal_size":14,"text_size":"default","update_checks":true,"yes_key":null};
 export type HostUpdateCalls = { 'host.update': { args: HostUpdateArgs; result: HostUpdate }; 'host.restart': { args: Record<string, never>; result: null } };
 /** The keys of Tasktap's own window (core/proto/src/keys.rs): each command's key as the Mac has it, what it does after "for", whether the menu has it, and its key and words on each system. */
 export const APP_KEYS: ({ id: string; key: string; name: string; menu: boolean } & { mac: Shortcut; windows: Shortcut; says: { mac: string; windows: string } })[] = [{"id":"new-task","key":"⌘N","mac":{"alt":false,"code":"KeyN","control":false,"meta":true,"shift":false},"menu":true,"name":"New task","says":{"mac":"⌘N","windows":"Ctrl+Shift+N"},"windows":{"alt":false,"code":"KeyN","control":true,"meta":false,"shift":true}},{"id":"new-terminal","key":"⌘T","mac":{"alt":false,"code":"KeyT","control":false,"meta":true,"shift":false},"menu":true,"name":"New terminal","says":{"mac":"⌘T","windows":"Ctrl+Shift+T"},"windows":{"alt":false,"code":"KeyT","control":true,"meta":false,"shift":true}},{"id":"open-workspace","key":"⌘O","mac":{"alt":false,"code":"KeyO","control":false,"meta":true,"shift":false},"menu":true,"name":"New project","says":{"mac":"⌘O","windows":"Ctrl+Shift+O"},"windows":{"alt":false,"code":"KeyO","control":true,"meta":false,"shift":true}},{"id":"pop-out","key":"⇧⌘N","mac":{"alt":false,"code":"KeyN","control":false,"meta":true,"shift":true},"menu":true,"name":"Open project in new window","says":{"mac":"⇧⌘N","windows":"Ctrl+Shift+M"},"windows":{"alt":false,"code":"KeyM","control":true,"meta":false,"shift":true}},{"id":"close-tab","key":"⌘W","mac":{"alt":false,"code":"KeyW","control":false,"meta":true,"shift":false},"menu":true,"name":"Close tab","says":{"mac":"⌘W","windows":"Ctrl+Shift+W"},"windows":{"alt":false,"code":"KeyW","control":true,"meta":false,"shift":true}},{"id":"find","key":"⌘F","mac":{"alt":false,"code":"KeyF","control":false,"meta":true,"shift":false},"menu":true,"name":"Find in terminal","says":{"mac":"⌘F","windows":"Ctrl+Shift+F"},"windows":{"alt":false,"code":"KeyF","control":true,"meta":false,"shift":true}},{"id":"sidebar","key":"⌃⌘S","mac":{"alt":false,"code":"KeyS","control":true,"meta":true,"shift":false},"menu":true,"name":"Show or hide sidebar","says":{"mac":"⌃⌘S","windows":"Ctrl+Shift+S"},"windows":{"alt":false,"code":"KeyS","control":true,"meta":false,"shift":true}},{"id":"split-right","key":"⌘D","mac":{"alt":false,"code":"KeyD","control":false,"meta":true,"shift":false},"menu":true,"name":"Split right","says":{"mac":"⌘D","windows":"Ctrl+Shift+D"},"windows":{"alt":false,"code":"KeyD","control":true,"meta":false,"shift":true}},{"id":"split-down","key":"⇧⌘D","mac":{"alt":false,"code":"KeyD","control":false,"meta":true,"shift":true},"menu":true,"name":"Split down","says":{"mac":"⇧⌘D","windows":"Ctrl+Shift+E"},"windows":{"alt":false,"code":"KeyE","control":true,"meta":false,"shift":true}},{"id":"project-tab","key":"⌘U","mac":{"alt":false,"code":"KeyU","control":false,"meta":true,"shift":false},"menu":true,"name":"Switch between Project and terminal","says":{"mac":"⌘U","windows":"Ctrl+Shift+U"},"windows":{"alt":false,"code":"KeyU","control":true,"meta":false,"shift":true}},{"id":"preview","key":"⌘P","mac":{"alt":false,"code":"KeyP","control":false,"meta":true,"shift":false},"menu":true,"name":"Switch between terminal and preview","says":{"mac":"⌘P","windows":"Ctrl+Shift+P"},"windows":{"alt":false,"code":"KeyP","control":true,"meta":false,"shift":true}},{"id":"reload-preview","key":"⌘R","mac":{"alt":false,"code":"KeyR","control":false,"meta":true,"shift":false},"menu":true,"name":"Reload preview","says":{"mac":"⌘R","windows":"Ctrl+Shift+R"},"windows":{"alt":false,"code":"KeyR","control":true,"meta":false,"shift":true}},{"id":"bigger","key":"⌘=","mac":{"alt":false,"code":"Equal","control":false,"meta":true,"shift":false},"menu":true,"name":"Increase terminal text size","says":{"mac":"⌘=","windows":"Ctrl+="},"windows":{"alt":false,"code":"Equal","control":true,"meta":false,"shift":false}},{"id":"smaller","key":"⌘-","mac":{"alt":false,"code":"Minus","control":false,"meta":true,"shift":false},"menu":true,"name":"Decrease terminal text size","says":{"mac":"⌘-","windows":"Ctrl+-"},"windows":{"alt":false,"code":"Minus","control":true,"meta":false,"shift":false}},{"id":"reset","key":"⌘0","mac":{"alt":false,"code":"Digit0","control":false,"meta":true,"shift":false},"menu":true,"name":"Reset terminal text size","says":{"mac":"⌘0","windows":"Ctrl+0"},"windows":{"alt":false,"code":"Digit0","control":true,"meta":false,"shift":false}},{"id":"settings","key":"⌘,","mac":{"alt":false,"code":"Comma","control":false,"meta":true,"shift":false},"menu":true,"name":"Settings","says":{"mac":"⌘,","windows":"Ctrl+,"},"windows":{"alt":false,"code":"Comma","control":true,"meta":false,"shift":false}},{"id":"session","key":"⌘I","mac":{"alt":false,"code":"KeyI","control":false,"meta":true,"shift":false},"menu":true,"name":"Session details","says":{"mac":"⌘I","windows":"Ctrl+Shift+I"},"windows":{"alt":false,"code":"KeyI","control":true,"meta":false,"shift":true}},{"id":"section-thoughts","key":"⌘1","mac":{"alt":false,"code":"Digit1","control":false,"meta":true,"shift":false},"menu":false,"name":"Tasks in Settings","says":{"mac":"⌘1","windows":"Ctrl+1"},"windows":{"alt":false,"code":"Digit1","control":true,"meta":false,"shift":false}},{"id":"section-agents","key":"⌘2","mac":{"alt":false,"code":"Digit2","control":false,"meta":true,"shift":false},"menu":false,"name":"Agents in Settings","says":{"mac":"⌘2","windows":"Ctrl+2"},"windows":{"alt":false,"code":"Digit2","control":true,"meta":false,"shift":false}},{"id":"section-behaviour","key":"⌘3","mac":{"alt":false,"code":"Digit3","control":false,"meta":true,"shift":false},"menu":false,"name":"Behaviour in Settings","says":{"mac":"⌘3","windows":"Ctrl+3"},"windows":{"alt":false,"code":"Digit3","control":true,"meta":false,"shift":false}},{"id":"section-models","key":"⌘4","mac":{"alt":false,"code":"Digit4","control":false,"meta":true,"shift":false},"menu":false,"name":"Models in Settings","says":{"mac":"⌘4","windows":"Ctrl+4"},"windows":{"alt":false,"code":"Digit4","control":true,"meta":false,"shift":false}},{"id":"section-projects","key":"⌘5","mac":{"alt":false,"code":"Digit5","control":false,"meta":true,"shift":false},"menu":false,"name":"Projects in Settings","says":{"mac":"⌘5","windows":"Ctrl+5"},"windows":{"alt":false,"code":"Digit5","control":true,"meta":false,"shift":false}},{"id":"section-voice","key":"⌘6","mac":{"alt":false,"code":"Digit6","control":false,"meta":true,"shift":false},"menu":false,"name":"Voice in Settings","says":{"mac":"⌘6","windows":"Ctrl+6"},"windows":{"alt":false,"code":"Digit6","control":true,"meta":false,"shift":false}},{"id":"section-appearance","key":"⌘7","mac":{"alt":false,"code":"Digit7","control":false,"meta":true,"shift":false},"menu":false,"name":"Appearance in Settings","says":{"mac":"⌘7","windows":"Ctrl+7"},"windows":{"alt":false,"code":"Digit7","control":true,"meta":false,"shift":false}},{"id":"section-terminal","key":"⌘8","mac":{"alt":false,"code":"Digit8","control":false,"meta":true,"shift":false},"menu":false,"name":"Terminal in Settings","says":{"mac":"⌘8","windows":"Ctrl+8"},"windows":{"alt":false,"code":"Digit8","control":true,"meta":false,"shift":false}},{"id":"section-about","key":"⌘9","mac":{"alt":false,"code":"Digit9","control":false,"meta":true,"shift":false},"menu":false,"name":"About in Settings","says":{"mac":"⌘9","windows":"Ctrl+9"},"windows":{"alt":false,"code":"Digit9","control":true,"meta":false,"shift":false}},{"id":"agents","key":"⌘J","mac":{"alt":false,"code":"KeyJ","control":false,"meta":true,"shift":false},"menu":false,"name":"Choose agent","says":{"mac":"⌘J","windows":"Ctrl+Shift+J"},"windows":{"alt":false,"code":"KeyJ","control":true,"meta":false,"shift":true}},{"id":"places","key":"⌘K","mac":{"alt":false,"code":"KeyK","control":false,"meta":true,"shift":false},"menu":false,"name":"Choose destination","says":{"mac":"⌘K","windows":"Ctrl+Shift+K"},"windows":{"alt":false,"code":"KeyK","control":true,"meta":false,"shift":true}},{"id":"weights","key":"⌘L","mac":{"alt":false,"code":"KeyL","control":false,"meta":true,"shift":false},"menu":false,"name":"Choose task weight","says":{"mac":"⌘L","windows":"Ctrl+Shift+L"},"windows":{"alt":false,"code":"KeyL","control":true,"meta":false,"shift":true}},{"id":"undo","key":"⌘Z","mac":{"alt":false,"code":"KeyZ","control":false,"meta":true,"shift":false},"menu":false,"name":"Undo","says":{"mac":"⌘Z","windows":"Ctrl+Z"},"windows":{"alt":false,"code":"KeyZ","control":true,"meta":false,"shift":false}},{"id":"copy","key":"⌘C","mac":{"alt":false,"code":"KeyC","control":false,"meta":true,"shift":false},"menu":false,"name":"Copy","says":{"mac":"⌘C","windows":"Ctrl+Shift+C"},"windows":{"alt":false,"code":"KeyC","control":true,"meta":false,"shift":true}},{"id":"paste","key":"⌘V","mac":{"alt":false,"code":"KeyV","control":false,"meta":true,"shift":false},"menu":false,"name":"Paste","says":{"mac":"⌘V","windows":"Ctrl+Shift+V"},"windows":{"alt":false,"code":"KeyV","control":true,"meta":false,"shift":true}},{"id":"stop","key":"⌘⌫","mac":{"alt":false,"code":"Backspace","control":false,"meta":true,"shift":false},"menu":false,"name":"Stop session","says":{"mac":"⌘⌫","windows":"Ctrl+Backspace"},"windows":{"alt":false,"code":"Backspace","control":true,"meta":false,"shift":false}},{"id":"end","key":"⌘↓","mac":{"alt":false,"code":"ArrowDown","control":false,"meta":true,"shift":false},"menu":false,"name":"Go to end of terminal","says":{"mac":"⌘↓","windows":"Ctrl+End"},"windows":{"alt":false,"code":"End","control":true,"meta":false,"shift":false}}];
@@ -34,11 +34,6 @@ export const WINDOWS_KEYS: Record<string, string> = {"⇧⌘D":"⌃⇧E","⇧⌘
  * Who may make a call (design §2): authorization is per call.
  */
 export type Access = "anyone" | "device" | "session" | "either" | "ability";
-
-/**
- * Deprecated. A retires this request after B adopts the shared write calls.
- */
-export type ActOnChallenge = { project_id: ProjectId, part: string, action: ChallengeAction, };
 
 export type Action = "answer.affirm" | "answer.deny";
 
@@ -238,21 +233,9 @@ export type AgentWeight = { agent: string, weight: Weight, model: string, effort
 export type Agents = { agents: Array<AgentHealth>, };
 
 /**
- * Deprecated. A retires this request after B adopts the shared write calls.
- */
-export type AgreeElement = { project_id: ProjectId, at: string, if_rev: Rev, };
-
-/**
  * “Plan and page”: changed means an earlier seal no longer matches.
  */
 export type Agreement = "unagreed" | "agreed" | "changed";
-
-/**
- * “The project page”: reword a proposed element before Take. Its key, place,
- * author and proposal ID survive the edit, which still needs the person's Take.
- * Deprecated. Package A removes uses of this legacy type.
- */
-export type AmendProposal = { project_id: ProjectId, proposal: ProposalId, if_rev: Rev, name: string, text: string, };
 
 /**
  * The receipt of an answer, stored before it is sent.
@@ -283,13 +266,6 @@ request: string, prompt: string, detail?: string | null,
  * asks as the `router`: that is `invalid`.
  */
 source?: QuestionSource | null, } & ({ "kind": "confirm" } | { "kind": "choice", choices: Array<string>, } | { "kind": "text" });
-
-/**
- * “The project's folder”: pin a question on the named element. Choices
- * keep their order for the person's numbered keys. An empty list takes text.
- * Deprecated. Package A removes uses of this legacy type.
- */
-export type AskAt = { project_id?: ProjectId | null, at: string, prompt: string, answers: Array<string>, };
 
 /**
  * `question.withdraw` and `question.received`: the asker names its question
@@ -331,52 +307,19 @@ export type Auth = { device: DeviceId, key: Secret,
  */
 register?: Register | null, } | { token: Secret, };
 
-/**
- * Deprecated. Packages A and C remove the choice and retain the countdown.
- */
-export type BeforeEnding = "countdown" | "ask" | "immediate";
-
-/**
- * Deprecated. A and C replace the legacy patch with SetSentences.
- */
-export type BehaviourPatch = {
-/**
- * Deprecated. Package A removes this field after C migrates the shell.
- */
-unclear?: TaskLevel,
-/**
- * Deprecated. Package A removes this field after C migrates the shell.
- */
-send_off?: SendOff,
-/**
- * Deprecated. Package A removes this field after C migrates the shell.
- */
-departure?: Departure, sentences?: Array<BriefSentence>, expected_sentences?: Array<BriefSentence>, };
-
-/**
- * Deprecated. A and C use settings.sentences for the ordered start sentences.
- */
-export type BehaviourSettings = {
-/**
- * Deprecated. Package A removes this field after C migrates the shell.
- */
-unclear: TaskLevel,
-/**
- * Deprecated. Package A removes this field after C migrates the shell.
- */
-send_off: SendOff,
-/**
- * Deprecated. Package A removes this field after C migrates the shell.
- */
-departure: Departure, sentences: Array<BriefSentence>, };
-
 export type BoardAction = "paste" | "drop" | "cut" | "duplicate";
 
 export type BoardDirection = "undo" | "redo";
 
 export type BoardFileBytes = { bytes: Array<number>, size: number, stamp: string, };
 
-export type BoardHistory = { project_id: ProjectId, action_id: ProposalId, direction: BoardDirection, };
+export type BoardHistory = { project_id: ProjectId, action_id: BoardId, direction: BoardDirection, };
+
+/**
+ * A UUID v7 in text, minted by whoever creates the record.
+ * Deprecated for proposals. Package A migrates them and uses PointId for challenge points.
+ */
+export type BoardId = string;
 
 export type BoardItem = { key: string, x: number, y: number, part: string | null, pin: BoardPin | null, };
 
@@ -391,20 +334,15 @@ author?: PlanAuthor,
  */
 placed_by_person?: boolean, says: string, agent: string | null, body: PinBody, };
 
-export type BoardRevision = { rev: Rev, action_id: ProposalId | null, };
+export type BoardRevision = { rev: Rev, action_id: BoardId | null, };
 
 export type BoardUpload = {
 /**
  * Preserve the filename of an asset copied with a plan element.
  */
-asset_name?: string, project_id: ProjectId, id: ProposalId, extension: string, offset: number, bytes: Array<number>, last: boolean, };
+asset_name?: string, project_id: ProjectId, id: BoardId, extension: string, offset: number, bytes: Array<number>, last: boolean, };
 
 export type BriefSentence = { text: string, enabled: boolean, };
-
-/**
- * Deprecated. A retires this request after B adopts the shared write calls.
- */
-export type BuildPackage = { project_id: ProjectId, package: string, attempt: AttemptId, };
 
 /**
  * A worker supplies its findings. The authenticated session supplies their identity.
@@ -413,11 +351,7 @@ export type BuildReport = {
 /**
  * “Packages, send-off and results”. Unresolved observations in the report.
  */
-open?: Array<string>, built: Array<string>, learned: Array<string>, turned: Array<ResultTurn>,
-/**
- * Deprecated. Package A removes this field after B migrates the surface.
- */
-waits: Array<string>, plan_changes: Array<PlanEdit>, matches_picture: boolean | null, };
+open: Array<string>, built: Array<string>, learned: Array<string>, turned: Array<ResultTurn>, plan_changes: Array<PlanEdit>, matches_picture: boolean | null, };
 
 /**
  * A call id, unique among the caller's pending calls.
@@ -625,11 +559,6 @@ main?: boolean | null,
  */
 isolate?: Isolate | null, };
 
-/**
- * Deprecated. A retires this request after B adopts the shared write calls.
- */
-export type ChallengeAction = { "do": "start" } | { "do": "answer", point: PointId, words: string, } | { "do": "aside", point: PointId, reason: string, } | { "do": "try", point: PointId, };
-
 export type ChallengeKind = "gap" | "contradiction" | "assumption" | "unclear";
 
 export type ChallengePart = { project_id: ProjectId, part: string, };
@@ -763,11 +692,6 @@ export type Decided = { to: Place, brief: string | null, agent: string | null, }
 export type Delete = { "c": "prefs", id: PrefKey, } | { "c": "layouts", id: ProjectId, } | { "c": "thoughts", id: ThoughtId, } | { "c": "terminals", id: TerminalId, } | { "c": "previews", id: PreviewId, } | { "c": "cards", id: CardId, } | { "c": "looks", id: LookId, };
 
 /**
- * Deprecated. Package A removes this choice.
- */
-export type Departure = "finish_and_say_so" | "stop_and_wait";
-
-/**
  * `agents.detect`: whether each agent this core can run is installed on the
  * PATH its terminals get and signed in, as the agent itself says. Without
  * `agents`, every one. Each check runs the agent's own commands, each at
@@ -845,18 +769,13 @@ size: number,
  */
 cut: boolean, };
 
-/**
- * Deprecated. A retires this request after B adopts the shared write calls.
- */
-export type DispatchPackage = { package: string, attempt: AttemptId, };
-
 export type DraftPart = { name: string, text: string, };
 
 export type DraftProject = { purpose: string, vision?: DraftVision, parts: Array<DraftPart>, };
 
 export type DraftVision = { for_whom: string, done_when: string, left_out: string, };
 
-export type DrawPicture = { project_id: ProjectId, if_rev: Rev, drawing: ProposalId, at: string, sentence: string,
+export type DrawPicture = { project_id: ProjectId, if_rev: Rev, drawing: BoardId, at: string, sentence: string,
 /**
  * The scratch pad exports one standalone SVG. It is always displayed as an image.
  */
@@ -885,7 +804,7 @@ export type EditPlan = { project_id?: ProjectId | null, edit: PlanEdit,
  */
 if_rev?: Rev | null, };
 
-export type ElementBody = { "kind": "purpose" } | { "kind": "vision" } | { "kind": "part" } | { "kind": "step", part: string, } | { "kind": "state", part: string, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null, } | { "kind": "question", at: string, answers: Array<string>, } | { "kind": "package", part: string, package: PackageFields, };
+export type ElementBody = { "kind": "other" } | { "kind": "purpose" } | { "kind": "vision" } | { "kind": "part" } | { "kind": "step", part: string, } | { "kind": "state", part: string, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null, } | { "kind": "question", at: string, answers: Array<string>, } | { "kind": "package", part: string, package: PackageFields, };
 
 /**
  * Arguments of a call that takes none: `{}`.
@@ -1199,47 +1118,6 @@ export type HistoryPage = { thoughts: Array<Thought>, questions: Array<Question>
  * in `thoughts`, or the `before` this page was asked with.
  */
 after?: string, };
-
-/**
- * Deprecated. Package A and C removes this choice.
- */
-export type HomeNeedKind = "question" | "picture" | "proposal";
-
-/**
- * Deprecated. Package A and C removes uses of this legacy type.
- */
-export type HomeNeedsPage = { needs: Array<HomePlanNeed>, next: string | null, };
-
-/**
- * Deprecated. Package A and C removes uses of this legacy type.
- */
-export type HomeNumbers = { usage: Array<PlanUsage>,
-/**
- * Deprecated. Package A removes this field after C migrates the shell.
- */
-waiting_agents: number,
-/**
- * Deprecated. Package A removes this field after C migrates the shell.
- */
-matched_results: number,
-/**
- * Deprecated. Package A removes this field after C migrates the shell.
- */
-kept_results: number,
-/**
- * Deprecated. Package A removes this field after C migrates the shell.
- */
-discarded_results: number, };
-
-/**
- * “Home”: questions and proposed changes that need review in an open project.
- * Deprecated. Package A and C removes uses of this legacy type.
- */
-export type HomePlanNeed = { key: string, title: string, kind: HomeNeedKind, agent: string | null,
-/**
- * A live pin already has answer controls in the questions collection.
- */
-question: QuestionId | null, };
 
 /**
  * A question opened, or (`thought` in its place) a thought a model was
@@ -1639,16 +1517,7 @@ picture?: PlanPicture,
 /**
  * Unresolved observations supplied by the worker.
  */
-open?: Array<string>, id: ResultId, thought_id: ThoughtId, project_id: ProjectId, package: string, built: Array<string>, learned: Array<string>, turned: Array<ResultTurn>,
-/**
- * Deprecated. Package A removes this field after B migrates the surface.
- */
-waits: Array<string>,
-/**
- * The copy of the agreed picture captured for this build.
- * Deprecated. Package A removes this field after B migrates the surface.
- */
-agreed: PlanPicture | null, matches_picture: boolean | null, plan_changes: Array<PlanEdit>, };
+open: Array<string>, id: ResultId, thought_id: ThoughtId, project_id: ProjectId, package: string, built: Array<string>, learned: Array<string>, turned: Array<ResultTurn>, matches_picture: boolean | null, plan_changes: Array<PlanEdit>, };
 
 export type PackageRun = { used?: number, agent?: string, followed_picture?: boolean, picture_path: string | null, package: string, thought: ThoughtId, result: ResultId | null, state: PackageState, };
 
@@ -1704,11 +1573,7 @@ export type Phase = "captured" | "routed" | "working" | "done" | "failed";
  * “The picture panel”: show the latest picture and keep the session amber
  * while any of its picture proposals still awaits the person.
  */
-export type PicturePanel = { shown: PlacedPicture,
-/**
- * Deprecated. Package A removes this field after B migrates the surface.
- */
-waiting: Array<ProposalId>, };
+export type PicturePanel = { shown: PlacedPicture, };
 
 /**
  * The hook presents only a picture already written at this project key.
@@ -1717,7 +1582,7 @@ export type PictureReference = { at: string, file: string, };
 
 export type PinAt = { at: string, says: string, words: string, file: string | null, if_rev: Rev, };
 
-export type PinBody = { "kind": "note", words: string, } | { "kind": "picture", file: string, } | { "kind": "drawing", pad: ScratchPad, width: number, } | { "kind": "line", from: string, to: string, relation: ConnectionKind, } | { "kind": "shape", shape: ShapeKind, w: number, h: number, color: string, weight: number, };
+export type PinBody = { "kind": "note", words: string, } | { "kind": "picture", file: string, } | { "kind": "drawing", pad: ScratchPad, width: number, } | { "kind": "line", from: string, to: string, relation: ConnectionKind, } | { "kind": "shape", shape: ShapeKind, w: number, h: number, color: string, weight: number, } | { "kind": "other" };
 
 /**
  * Where a thought goes: a new run in a project, or a follow-up to a session.
@@ -1764,12 +1629,7 @@ ms: number | null, };
  */
 export type Placed = "picked" | "name" | "model" | "follow_up" | "answer" | "kept" | "kept_answer" | "kept_name" | "kept_model";
 
-export type PlacedPicture = { at: string, picture: PlanPicture, terminal: TerminalId | null,
-/**
- * Present while the agent's picture is waiting for Take.
- * Deprecated. Package A removes this field after B migrates the surface.
- */
-proposal: ProposalId | null, };
+export type PlacedPicture = { at: string, picture: PlanPicture, terminal: TerminalId | null, };
 
 export type PlanAuthor = { "kind": "person" } | { "kind": "agent", agent: string, } | { "kind": "helper" };
 
@@ -1815,22 +1675,13 @@ export type PlanPage = {
 /**
  * Device-local marks for items on this page. Selecting a card acknowledges its displayed writes.
  */
-unseen?: Array<SeenWrite>, record_version?: string, project_id: ProjectId, rev: Rev, items: Array<PlanItem>,
-/**
- * Deprecated. Package A removes this field after B migrates the surface.
- */
-proposals: Array<PlanProposal>, board?: Array<BoardItem>, challenges?: Array<ChallengePoint>, next: string | null, };
+unseen?: Array<SeenWrite>, record_version?: string, project_id: ProjectId, rev: Rev, items: Array<PlanItem>, board?: Array<BoardItem>, challenges?: Array<ChallengePoint>, next: string | null, };
 
 /**
  * A file path relative to the project root and the sentence in the plan.
  * A live local preview uses a file containing its local address.
  */
 export type PlanPicture = { view?: DrawingView, file: string, sentence: string, };
-
-/**
- * Deprecated. Package A removes uses of this legacy type.
- */
-export type PlanProposal = { id: ProposalId, author: PlanAuthor, edit: PlanEdit, };
 
 /**
  * “Home”: a missing agent reports no usage. A missing limit is unknown.
@@ -1851,14 +1702,14 @@ export type PostMessage = { package: string, kind: MessageKind, text: string, };
 /**
  * A preference row: `{id, value, rev}`, where the key fixes the value's type.
  */
-export type Pref = { rev: Rev, } & ({ "id": "hold", "value": number } | { "id": "agent", "value": string | null } | { "id": "motion_style", "value": MotionStyle } | { "id": "motion_palette", "value": MotionPalette } | { "id": "motion_hue", "value": number } | { "id": "motion_lumen", "value": boolean } | { "id": "motion_ambient", "value": MotionAmbient } | { "id": "terminal_font", "value": string } | { "id": "terminal_size", "value": number } | { "id": "terminal_line_height", "value": number } | { "id": "speech_by", "value": SpeechBy | null } | { "id": "speech_languages", "value": Array<string> } | { "id": "keys", "value": Array<string> } | { "id": "return_sends", "value": boolean } | { "id": "capture_key", "value": Shortcut | null } | { "id": "talk_key", "value": Shortcut | null } | { "id": "question_key", "value": Shortcut | null } | { "id": "yes_key", "value": Shortcut | null } | { "id": "no_key", "value": Shortcut | null } | { "id": "keep_days", "value": number } | { "id": "terminal_bold_bright", "value": boolean } | { "id": "terminal_contrast", "value": boolean } | { "id": "text_size", "value": TextSize } | { "id": "before_ending", "value": BeforeEnding } | { "id": "agent_options", "value": Array<string> } | { "id": "own_agents", "value": Array<OwnAgent> } | { "id": "agent_commands", "value": Array<AgentCommand> } | { "id": "agent_weights", "value": Array<AgentWeight> } | { "id": "agent_roles", "value": AgentRoles } | { "id": "setup_hidden", "value": boolean } | { "id": "update_checks", "value": boolean } | { "id": "chatgpt", "value": ChatGpt | null } | { "id": "own_model", "value": OwnModel | null } | { "id": "model_choices", "value": ModelChoices | null });
+export type Pref = { rev: Rev, } & ({ "id": "hold", "value": number } | { "id": "agent", "value": string | null } | { "id": "motion_style", "value": MotionStyle } | { "id": "motion_palette", "value": MotionPalette } | { "id": "motion_hue", "value": number } | { "id": "motion_lumen", "value": boolean } | { "id": "motion_ambient", "value": MotionAmbient } | { "id": "terminal_font", "value": string } | { "id": "terminal_size", "value": number } | { "id": "terminal_line_height", "value": number } | { "id": "speech_by", "value": SpeechBy | null } | { "id": "speech_languages", "value": Array<string> } | { "id": "keys", "value": Array<string> } | { "id": "return_sends", "value": boolean } | { "id": "capture_key", "value": Shortcut | null } | { "id": "talk_key", "value": Shortcut | null } | { "id": "question_key", "value": Shortcut | null } | { "id": "yes_key", "value": Shortcut | null } | { "id": "no_key", "value": Shortcut | null } | { "id": "keep_days", "value": number } | { "id": "terminal_bold_bright", "value": boolean } | { "id": "terminal_contrast", "value": boolean } | { "id": "text_size", "value": TextSize } | { "id": "agent_options", "value": Array<string> } | { "id": "own_agents", "value": Array<OwnAgent> } | { "id": "agent_commands", "value": Array<AgentCommand> } | { "id": "agent_weights", "value": Array<AgentWeight> } | { "id": "agent_roles", "value": AgentRoles } | { "id": "setup_hidden", "value": boolean } | { "id": "update_checks", "value": boolean } | { "id": "chatgpt", "value": ChatGpt | null } | { "id": "own_model", "value": OwnModel | null } | { "id": "model_choices", "value": ModelChoices | null });
 
-export type PrefKey = "hold" | "agent" | "motion_style" | "motion_palette" | "motion_hue" | "motion_lumen" | "motion_ambient" | "terminal_font" | "terminal_size" | "terminal_line_height" | "speech_by" | "speech_languages" | "keys" | "return_sends" | "capture_key" | "talk_key" | "keep_days" | "terminal_bold_bright" | "terminal_contrast" | "text_size" | "agent_options" | "own_agents" | "setup_hidden" | "update_checks" | "question_key" | "yes_key" | "no_key" | "agent_commands" | "chatgpt" | "own_model" | "agent_weights" | "model_choices" | "agent_roles" | "before_ending";
+export type PrefKey = "hold" | "agent" | "motion_style" | "motion_palette" | "motion_hue" | "motion_lumen" | "motion_ambient" | "terminal_font" | "terminal_size" | "terminal_line_height" | "speech_by" | "speech_languages" | "keys" | "return_sends" | "capture_key" | "talk_key" | "keep_days" | "terminal_bold_bright" | "terminal_contrast" | "text_size" | "agent_options" | "own_agents" | "setup_hidden" | "update_checks" | "question_key" | "yes_key" | "no_key" | "agent_commands" | "chatgpt" | "own_model" | "agent_weights" | "model_choices" | "agent_roles";
 
 /**
  * A preference write: `{id, patch}`, where the key fixes the value's type.
  */
-export type PrefPatch = { "id": "hold", "patch": number } | { "id": "agent", "patch": string | null } | { "id": "motion_style", "patch": MotionStyle } | { "id": "motion_palette", "patch": MotionPalette } | { "id": "motion_hue", "patch": number } | { "id": "motion_lumen", "patch": boolean } | { "id": "motion_ambient", "patch": MotionAmbient } | { "id": "terminal_font", "patch": string } | { "id": "terminal_size", "patch": number } | { "id": "terminal_line_height", "patch": number } | { "id": "speech_by", "patch": SpeechBy | null } | { "id": "speech_languages", "patch": Array<string> } | { "id": "return_sends", "patch": boolean } | { "id": "capture_key", "patch": Shortcut | null } | { "id": "talk_key", "patch": Shortcut | null } | { "id": "question_key", "patch": Shortcut | null } | { "id": "yes_key", "patch": Shortcut | null } | { "id": "no_key", "patch": Shortcut | null } | { "id": "keep_days", "patch": number } | { "id": "terminal_bold_bright", "patch": boolean } | { "id": "terminal_contrast", "patch": boolean } | { "id": "text_size", "patch": TextSize } | { "id": "before_ending", "patch": BeforeEnding } | { "id": "agent_options", "patch": Array<string> } | { "id": "own_agents", "patch": Array<OwnAgent> } | { "id": "setup_hidden", "patch": boolean } | { "id": "update_checks", "patch": boolean } | { "id": "agent_roles", "patch": AgentRoles } | { "id": "agent_weights", "patch": Array<AgentWeight> } | { "id": "agent_commands", "patch": Array<AgentCommand> };
+export type PrefPatch = { "id": "hold", "patch": number } | { "id": "agent", "patch": string | null } | { "id": "motion_style", "patch": MotionStyle } | { "id": "motion_palette", "patch": MotionPalette } | { "id": "motion_hue", "patch": number } | { "id": "motion_lumen", "patch": boolean } | { "id": "motion_ambient", "patch": MotionAmbient } | { "id": "terminal_font", "patch": string } | { "id": "terminal_size", "patch": number } | { "id": "terminal_line_height", "patch": number } | { "id": "speech_by", "patch": SpeechBy | null } | { "id": "speech_languages", "patch": Array<string> } | { "id": "return_sends", "patch": boolean } | { "id": "capture_key", "patch": Shortcut | null } | { "id": "talk_key", "patch": Shortcut | null } | { "id": "question_key", "patch": Shortcut | null } | { "id": "yes_key", "patch": Shortcut | null } | { "id": "no_key", "patch": Shortcut | null } | { "id": "keep_days", "patch": number } | { "id": "terminal_bold_bright", "patch": boolean } | { "id": "terminal_contrast", "patch": boolean } | { "id": "text_size", "patch": TextSize } | { "id": "agent_options", "patch": Array<string> } | { "id": "own_agents", "patch": Array<OwnAgent> } | { "id": "setup_hidden", "patch": boolean } | { "id": "update_checks", "patch": boolean } | { "id": "agent_roles", "patch": AgentRoles } | { "id": "agent_weights", "patch": Array<AgentWeight> } | { "id": "agent_commands", "patch": Array<AgentCommand> };
 
 /**
  * Something shown beside a terminal (design §9, "Previews"): a file, or a
@@ -1950,28 +1801,11 @@ export type ProjectRecord = {
 /**
  * “Record”. Inverse data for an atomic write, absent on legacy or informational rows.
  */
-blocks?: Array<RecordedBlock>, id: string, when: Time, who: string, tool: string, action: string, thing: string, place: string, decision: boolean, replaces: string | null,
-/**
- * Deprecated. Package A removes this field after B migrates the surface.
- */
-proposal: ProposalId | null, };
+blocks?: Array<RecordedBlock>, id: string, when: Time, who: string, tool: string, action: string, thing: string, place: string, decision: boolean, replaces: string | null, };
 
 export type ProjectSettings = { plan_in_git: boolean, agents_md: boolean, };
 
 export type ProjectStage = "vision" | "plan" | "build";
-
-/**
- * A UUID v7 in text, minted by whoever creates the record.
- * Deprecated for proposals. Package A migrates them and uses PointId for challenge points.
- */
-export type ProposalId = string;
-
-/**
- * “The helper”: record the whole first draft as pending Helper proposals
- * against the empty revision the window opened. Only Take applies an edit.
- * Deprecated. Package A removes uses of this legacy type.
- */
-export type ProposeDraft = { project_id: ProjectId, if_rev: Rev, draft: DraftProject, };
 
 /**
  * `put`: writes plain data. Fields the state machine owns cannot be named
@@ -2059,11 +1893,6 @@ credit: number,
  * file changed.
  */
 unless?: string | null, };
-
-/**
- * Deprecated. Package A removes uses of this legacy type.
- */
-export type ReadHomeNeeds = { project_id: ProjectId, cursor?: string | null, };
 
 export type ReadPackageMessages = { project_id?: ProjectId, package: string, after: number | null, };
 
@@ -2188,20 +2017,6 @@ index: number, };
 export type ReviewPackage = { check: FreshEyes, worker: string, reviewer: string, };
 
 /**
- * Deprecated. Package A removes uses of this legacy type.
- */
-export type ReviewProposal = { board_pin?: string, view?: DrawingView, project_id: ProjectId, proposal: ProposalId,
-/**
- * Take seals exactly the revision the person saw.
- */
-if_rev: Rev, };
-
-/**
- * Deprecated. A retires this request after B adopts the shared write calls.
- */
-export type ReviseChallenge = { project_id: ProjectId, part: string, point: PointId, expected: ChallengeState, resolution: ChallengeState, };
-
-/**
  * The revision a snapshot was taken at, or a write committed at.
  */
 export type Revision = { rev: Rev, };
@@ -2316,6 +2131,7 @@ export type Rows<R, I> = { put?: Array<R>, del?: Array<I>, };
 export type RunState = "idle" | "running" | "ended" | "unknown";
 
 /**
+ * “Home”: questions and proposed changes that need review in an open project.
  * “Vision and Build”. An identified token reading from a single worker session.
  */
 export type RunUsage = { reading: string, tokens: number, };
@@ -2341,7 +2157,7 @@ export type ScratchLabel = { color: number, x: number, y: number, text: string, 
 /**
  * “The picture panel”: unfinished ink can be saved before it has a caption or a part.
  */
-export type ScratchPad = { drawing: ProposalId, part: string, caption: string, names: Array<string>, colors: Array<string>, strokes: Array<ScratchStroke>, labels: Array<ScratchLabel>, shapes: Array<ScratchShape>, version: number, };
+export type ScratchPad = { drawing: BoardId, part: string, caption: string, names: Array<string>, colors: Array<string>, strokes: Array<ScratchStroke>, labels: Array<ScratchLabel>, shapes: Array<ScratchShape>, version: number, };
 
 /**
  * A shape on the pad, in the pad's 640 x 400 space. The w and h rule is the pin's.
@@ -2362,11 +2178,6 @@ export type Secret = string;
 export type SeeWrites = { project_id: ProjectId, writes: Array<SeenWrite>, };
 
 export type SeenWrite = { at: string, record: string, };
-
-/**
- * Deprecated. Package A removes this choice.
- */
-export type SendOff = "agents_never" | "agents_ask_you" | "agents_decide";
 
 /**
  * `key.remove`: the server whose key goes.
@@ -2556,11 +2367,7 @@ export type StageFacts = {
 /**
  * “Three stages”. Counts nonempty vision sentences in plan.facts.
  */
-vision_lines_written?: number, current: ProjectStage,
-/**
- * Deprecated. Package A removes this field after B migrates the surface.
- */
-vision_lines_taken: number, total_parts: number, tested_parts: number, built_parts: number, building_packages: number, returned_packages: number, parts: { [key in string]?: PartStage }, next: string | null, };
+vision_lines_written?: number, current: ProjectStage, total_parts: number, tested_parts: number, built_parts: number, building_packages: number, returned_packages: number, parts: { [key in string]?: PartStage }, next: string | null, };
 
 /**
  * `thought.start`. The attempt is committed before anything is spawned, so
@@ -2620,16 +2427,6 @@ export type StreamId = number;
 export type Subscribe = { collections: Array<Collection>, };
 
 export type TakeBackWrite = { project_id?: ProjectId | null, record: string, };
-
-/**
- * Deprecated. Package A removes uses of this legacy type.
- */
-export type TakeDraft = { vision_only?: boolean, project_id: ProjectId, if_rev: Rev, };
-
-/**
- * Deprecated. Package A removes this choice.
- */
-export type TaskLevel = "just_do_it" | "do_it_and_note_it" | "show_first";
 
 export type Terminal = {
 /**
@@ -2695,11 +2492,6 @@ export type Time = number;
  * A result of a turn.
  */
 export type TurnResult = { id: ResultId, rev: Rev, thought_id: ThoughtId, session_id: SessionId | null, turn: number | null, kind: ResultKind, summary: string, };
-
-/**
- * Deprecated. A retires this request after B adopts the shared write calls.
- */
-export type UndoPackageTurn = { result: ResultId, turn: ResultTurn, };
 
 export type UpdateFailureOperation = "check" | "download" | "install";
 
@@ -2778,9 +2570,6 @@ export type WriteReceipt = { rev: Rev, at: string, record: string, };
 
 export type WrittenPicture = { write: WriteReceipt, picture: PlanPicture, terminal: TerminalId | null, };
 
-/** @deprecated Package A moves the author onto the entry. */
-export type ProposalAuthor = PlanAuthor;
-
 /** Every call: its arguments, its result, and who may make it. */
 export type Calls = {
   "sub": { args: Subscribe; result: Revision; access: "device" };
@@ -2825,12 +2614,8 @@ export type Calls = {
   "plan.folder": { args: Empty; result: string; access: "session" };
   "session.plan_hook": { args: PlanHook; result: PlanHookAnswer; access: "session" };
   "challenge.read": { args: ChallengePart; result: ChallengeView; access: "device" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "challenge.act": { args: ActOnChallenge; result: Empty; access: "device" };
   "challenge.report": { args: ChallengeReport; result: Empty; access: "session" };
   "plan.record": { args: ReadRecord; result: RecordPage; access: "either" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "plan.stages": { args: ReadStages; result: StageFacts; access: "either" };
   "plan.read": { args: ReadPlan; result: PlanPage; access: "either" };
   "plan.board_edit": { args: EditBoard; result: BoardRevision; access: "device" };
   "plan.board_history": { args: BoardHistory; result: BoardRevision; access: "device" };
@@ -2839,47 +2624,17 @@ export type Calls = {
   "plan.board_file": { args: ReadBoardFile; result: BoardFileBytes; access: "device" };
   "plan.board_upload": { args: BoardUpload; result: string; access: "device" };
   "plan.restore": { args: RestoreLine; result: Revision; access: "device" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "challenge.revise": { args: ReviseChallenge; result: Revision; access: "device" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "plan.change": { args: EditPlan; result: Revision; access: "device" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "plan.propose": { args: EditPlan; result: ProposalId; access: "either" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "plan.draft": { args: ProposeDraft; result: Revision; access: "device" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "plan.amend": { args: AmendProposal; result: Revision; access: "device" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "plan.take_draft": { args: TakeDraft; result: Revision; access: "device" };
   "project.point": { args: ProjectPointer; result: Empty; access: "session" };
   "project.follow": { args: FollowPointer; result: Empty; access: "device" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "plan.take": { args: ReviewProposal; result: Revision; access: "device" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "plan.leave": { args: ReviewProposal; result: Revision; access: "device" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "plan.agree": { args: AgreeElement; result: Revision; access: "device" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "plan.ask": { args: AskAt; result: Answer; access: "either" };
   "picture.review": { args: Ref<PreviewId>; result: PicturePanel | null; access: "device" };
   "picture.pad": { args: EditPad; result: ScratchPad | null; access: "device" };
   "picture.draw": { args: DrawPicture; result: PlanPicture; access: "device" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "picture.place": { args: PlacePicture; result: PlacedPicture; access: "either" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "picture.posted": { args: Ref<ProposalId>; result: null; access: "session" };
   "session.plan_changes": { args: Empty; result: PlanChanges; access: "session" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "package.build": { args: BuildPackage; result: ThoughtId; access: "device" };
   "package.activity": { args: ProjectId | null; result: PackageActivity; access: "either" };
   "package.summary": { args: ReadPackageSummary; result: PackageSummaryPage; access: "device" };
   "package.messages": { args: ReadPackageMessages; result: PackageMessagePage; access: "either" };
   "package.report": { args: BuildReport; result: null; access: "session" };
   "package.post": { args: PostMessage; result: null; access: "session" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "package.dispatch": { args: DispatchPackage; result: ThoughtId; access: "session" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "package.undo": { args: UndoPackageTurn; result: null; access: "device" };
   "package.review": { args: ReviewPackage; result: PackageCheck; access: "device" };
   "package.result": { args: Ref<ResultId>; result: PackageResult; access: "device" };
   "registry.read": { args: ReadRegistry; result: RegistryPage; access: "device" };
@@ -2887,20 +2642,12 @@ export type Calls = {
   "registry.show": { args: ShowCode; result: CodeExcerpt; access: "device" };
   "registry.watch": { args: WatchCode; result: string; access: "device" };
   "registry.suggest": { args: Empty; result: Array<LikelyPart> | null; access: "session" };
-  /** @deprecated Package A retires this path after B and the command migrate to the written plan. */
-  "registry.reconcile": { args: ReconcileCode; result: ProposalId | null; access: "device" };
   "helper.draft": { args: Ref<ProjectId>; result: DraftProject | null; access: "device" };
   "helper.part": { args: LooseCode; result: Array<LikelyPart> | null; access: "device" };
   "helper.picture": { args: CheckPicture; result: PlanMark | null; access: "device" };
   "helper.review": { args: FreshEyes; result: Array<PlanMark> | null; access: "device" };
   "helper.result": { args: Ref<ResultId>; result: string | null; access: "device" };
-  /** @deprecated Package A retires this path after C migrates its shell readers. */
-  "home.needs": { args: ReadHomeNeeds; result: HomeNeedsPage; access: "device" };
   "session.usage": { args: PlanUsage; result: null; access: "session" };
-  /** @deprecated Package A retires this path after C migrates its shell readers. */
-  "home.numbers": { args: Empty; result: HomeNumbers; access: "device" };
-  /** @deprecated Packages A and C move the sentence editor to settings.sentences. */
-  "settings.behaviour": { args: SettingsValues<BehaviourPatch>; result: BehaviourSettings; access: "device" };
   "settings.models": { args: SettingsValues<ModelChoices>; result: ModelSettings; access: "device" };
   "models.agents": { args: Empty; result: Array<string>; access: "device" };
   "settings.project": { args: ProjectOptions; result: ProjectSettings; access: "device" };

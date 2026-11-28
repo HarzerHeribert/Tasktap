@@ -256,6 +256,7 @@ impl Board {
         if let Some(pin) = &item.pin {
             let credit = if pin.agent.is_some() { 24 } else { 0 };
             return match &pin.body {
+                PinBody::Other => (216, 38 + credit + text_height(&pin.says, 17)),
                 PinBody::Note { words } => (
                     216,
                     38 + credit
@@ -329,7 +330,12 @@ impl Board {
         let keys: Vec<_> = docs
             .into_iter()
             .flat_map(|d| &d.blocks)
-            .filter(|b| matches!(b.element.body, ElementBody::Purpose | ElementBody::Part))
+            .filter(|b| {
+                matches!(
+                    b.element.body,
+                    ElementBody::Purpose | ElementBody::Part | ElementBody::Other
+                )
+            })
             .map(|b| {
                 let e = &b.element;
                 let size = if e.body == ElementBody::Purpose {
@@ -470,6 +476,14 @@ impl Board {
                 && (pin.is_some() || !self.pins.contains_key(key))
             {
                 continue;
+            }
+            if self
+                .items
+                .get(key)
+                .and_then(|i| i.pin.as_ref())
+                .is_some_and(|p| p.body == PinBody::Other)
+            {
+                return Err(invalid("This pin uses a newer plan format."));
             }
             let after = pin
                 .map(|p| serde_json::to_string_pretty(p).map(|s| s + "\n"))
@@ -753,7 +767,7 @@ impl Plan {
         (x, y): (i32, i32),
         part: Option<String>,
     ) -> Result<String, Error> {
-        let key = format!("pin/{}", ProposalId::mint().uuid());
+        let key = format!("pin/{}", BoardId::mint().uuid());
         let actor = record::actor(&who).to_owned();
         let agent = match &who {
             PlanAuthor::Agent { agent } => Some(agent.clone()),
@@ -786,7 +800,7 @@ impl Plan {
         remove: Vec<String>,
         edits: Vec<PlanEdit>,
         order: &[String],
-    ) -> Result<Option<ProposalId>, Error> {
+    ) -> Result<Option<BoardId>, Error> {
         self.board_action(action, put, remove, edits, order, &PlanAuthor::Person)
             .map(|pair| pair.0)
     }
@@ -816,7 +830,7 @@ impl Plan {
         mut edits: Vec<PlanEdit>,
         order: &[String],
         author: &PlanAuthor,
-    ) -> Result<(Option<ProposalId>, WriteReceipt), Error> {
+    ) -> Result<(Option<BoardId>, WriteReceipt), Error> {
         for item in &mut put {
             if let Some(pin) = &mut item.pin {
                 pin.author = Some(author.clone());
@@ -917,7 +931,7 @@ impl Plan {
         }
         rows.extend(plan_rows);
         self.board.replacements(&self.root, &next, &mut writes)?;
-        self.promote_drafts(&mut writes, &[], false)?;
+        self.promote_record(&mut writes)?;
         self.record_board(writes, rows, action)
     }
 
@@ -927,12 +941,12 @@ impl Plan {
         remove: Vec<String>,
         who: &str,
         action: Option<BoardAction>,
-    ) -> Result<(Option<ProposalId>, WriteReceipt), Error> {
+    ) -> Result<(Option<BoardId>, WriteReceipt), Error> {
         let (next, rows) = self.board_with(put, remove, who)?;
         let mut writes = Vec::new();
         self.board.replacements(&self.root, &next, &mut writes)?;
         if !writes.is_empty() {
-            self.promote_drafts(&mut writes, &[], false)?;
+            self.promote_record(&mut writes)?;
         }
         self.record_board(writes, rows, action)
     }
@@ -942,7 +956,7 @@ impl Plan {
         mut writes: Vec<files::Replacement>,
         mut rows: Vec<ProjectRecord>,
         action: Option<BoardAction>,
-    ) -> Result<(Option<ProposalId>, WriteReceipt), Error> {
+    ) -> Result<(Option<BoardId>, WriteReceipt), Error> {
         if let Some(action) = action {
             let count = rows.iter().map(|r| &r.place).collect::<BTreeSet<_>>().len();
             if let Some(first) = rows.first_mut() {
@@ -998,6 +1012,7 @@ impl Plan {
                 (
                     match pin.body {
                         PinBody::Line { .. } => "Connection",
+                        PinBody::Other => "Pin",
                         PinBody::Note { .. } => "Note",
                         PinBody::Picture { .. } => "Picture",
                         PinBody::Drawing { .. } | PinBody::Shape { .. } => "Pen",

@@ -164,7 +164,7 @@ fn answer_schema(job: Name, input: &Value) -> Value {
         }
         Name::HelperPicture => json!({"anyOf":[mark,{"type":"null"}]}),
         Name::HelperReview => array(mark),
-        Name::HelperResult | Name::RegistryWrite | Name::RegistryReconcile => string,
+        Name::HelperResult | Name::RegistryWrite => string,
         _ => unreachable!("only the five helper calls generate answers"),
     };
     object(json!({"answer":answer}))
@@ -834,7 +834,7 @@ pub(crate) fn check_package(core: &mut crate::serve::Core, a: FreshEyes, event: 
         "Summarize what was built and what waits in one line. Return JSON with a string named answer.",
         |tx|{
             let r=crate::packages::returned(tx,id)?.ok_or(store::Error::NotFound)?;
-            Ok(Box::new(move |_|context(json!({"built":r.built,"waits":r.waits}))))
+            Ok(Box::new(move |_|context(json!({"built":r.built,"open":r.open}))))
         },None).ok().flatten());
     if work.is_empty() && line.is_none() && initial_error.is_none() {
         return;

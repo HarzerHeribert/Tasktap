@@ -2035,7 +2035,7 @@ impl Machine<'_, '_> {
         line.id = format!(
             "{:016}-{}",
             self.now.get(),
-            tasktap_proto::ProposalId::mint().uuid()
+            tasktap_proto::BoardId::mint().uuid()
         );
         self.tx
             .queue_run(s.project_id, &run, &line, action != "started")?;

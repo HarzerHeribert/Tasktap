@@ -384,20 +384,6 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
             .map_or(&[][..], |(_, items, _)| items.as_slice());
         stages::touched_parts(old, &current, &changes)
     };
-    if entry
-        .last
-        .as_ref()
-        .is_none_or(|(rev, _, _)| *rev != plan.rev)
-    {
-        let pending = plan.proposals.iter().map(|proposal| proposal.id).collect();
-        if let Err(error) = crate::effects::write(core, |tx| {
-            tx.settle_picture_marks(id, &pending)
-                .map_err(crate::effects::stored)
-        }) {
-            answer(core, id, Err(error));
-            return;
-        }
-    }
     if !changes.is_empty() {
         let now = core.seams.now();
         if let Err(error) = crate::effects::write(core, |tx| {
@@ -498,7 +484,6 @@ fn page(
         project_id: id,
         rev: plan.rev,
         items: vec![],
-        proposals: vec![],
         board: vec![],
         challenges: vec![],
         next: None,
@@ -584,13 +569,6 @@ pub(crate) fn seen(cx: &mut Cx, args: SeeWrites) -> Result<Empty, Error> {
     })?;
     cx.core.plans.signal(p.id);
     Ok(Empty {})
-}
-
-pub(crate) fn needs(_: &mut Cx, _: ReadHomeNeeds) -> Result<HomeNeedsPage, Error> {
-    Ok(HomeNeedsPage {
-        needs: vec![],
-        next: None,
-    })
 }
 
 #[cfg(test)]

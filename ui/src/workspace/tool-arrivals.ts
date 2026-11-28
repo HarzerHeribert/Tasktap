@@ -14,6 +14,7 @@ export type ToolArrival = {
   action: string;
 };
 const changes: Record<ElementBody['kind'], [ToolName, string]> = {
+  other: ['select', 'wrote an entry'],
   purpose: ['select', 'wrote the purpose'],
   vision: ['select', 'wrote a vision line'],
   part: ['select', 'wrote a part'],
@@ -58,7 +59,7 @@ export function toolArrivals(before: PlanPage, page: PlanPage): ToolArrival[] {
   for (const i of board.values()) {
     if (exists.has(i.key) || !i.pin?.agent || i.pin.placed_by_person) continue;
     const b = i.pin.body;
-    const tool = b.kind === 'line' ? 'connection' : b.kind === 'drawing' || b.kind === 'shape' ? 'pen' : b.kind;
+    const tool = b.kind === 'line' ? 'connection' : b.kind === 'drawing' || b.kind === 'shape' ? 'pen' : b.kind === 'other' ? 'select' : b.kind;
     const action =
       b.kind === 'line'
         ? 'connected to ' + (elements.get(b.to)?.name || board.get(b.to)?.pin?.says || b.to)

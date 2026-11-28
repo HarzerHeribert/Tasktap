@@ -169,7 +169,6 @@ fn typescript() -> String {
         out.push_str(declaration);
         out.push('\n');
     }
-    out.push_str("/** @deprecated Package A moves the author onto the entry. */\nexport type ProposalAuthor = PlanAuthor;\n\n");
     out.push_str("/** Every call: its arguments, its result, and who may make it. */\nexport type Calls = {\n");
     out.push_str(&calls.map);
     out.push_str("};\n");

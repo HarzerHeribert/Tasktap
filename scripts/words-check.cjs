@@ -33,15 +33,6 @@ const MB = 574_000_000;
 /** Words of the asking build: the Behaviour choices that went with lead's decision 10, and the inbox. */
 const GATES = /Needs you|needs you|When a task’s size is unclear|Show the plan first|Do the task and leave a note|Sending off work|Agents ask you|Agents never|When a build leaves its plan|Stop and wait|Before ending a running session|Count down 10 s|End at once|Build without asking/;
 /** Assertions that hold once the named package of the realignment is joined (docs/build/zD.md, "Waits"). */
-const WAITS = {
-  'behaviour-asks': 'C: Settings › Behaviour shows no asking or waiting choice (behaviour.tsx)',
-  'behaviour-sentence': 'A: no start sentence ends in "Ask." (core/src/behaviour.rs defaults and its sample reply-settings.behaviour.json)',
-  'part-rail': 'B: a part\'s page has one rail of the eleven tools (part.tsx, tool-tray.tsx)',
-  'part-word-keys': 'B: a part\'s page has no Point, Change, Decide, Try or Agree key (project.tsx, part.tsx)',
-  'challenge-read-back': 'B: a challenge has no "Read answer back" key (challenges.tsx)',
-  'package-agree': 'B: a package has no "Agree to" key (packages.tsx)',
-};
-const BEFORE_JOIN = process.argv.includes('--before-join');
 
 /** An agent's switch as the core words it, from its own source: what the row shows. */
 function option(file, id) {
@@ -147,9 +138,7 @@ async function main() {
   const engine = require('./check-browser.cjs');
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
   const browser = await engine.launch({ headless: true });
-  const failures = new Set(), waiting = new Set();
-  /** A failure of an assertion that waits for another package: a WAIT before the join, a failure after it. */
-  const owe = (id, message) => (BEFORE_JOIN && WAITS[id] ? waiting.add(WAITS[id].split(':')[0] + ': ' + message) : failures.add(message));
+  const failures = new Set();
   let seen = 0, helped = 0, sheets = 0;
   try {
     const { visit } = require('./state-pictures.cjs');
@@ -160,19 +149,19 @@ async function main() {
           // “Realignment”, rule 6: open points belong to the drawing agent. The person steps in by opening a point.
           await page.locator('.challenge-point .challenge-words').first().click();
           await page.getByRole('button',{name:'Test assumption',exact:true}).first().waitFor();
-          if (await page.getByRole('button',{name:'Read answer back'}).count()) owe('challenge-read-back', 'challenge: a "Read answer back" key stands');
+          if (await page.getByRole('button',{name:'Read answer back'}).count()) failures.add('challenge: a "Read answer back" key stands');
         } else if (screen==='part') {
           await page.getByRole('region',{name:'Screen drawings',exact:true}).waitFor();
           // One rail inside a part (lead's decision 9): the board's five tools and the six plan tools, no word keys.
           const tools = await page.locator('.project-page .tool-tray [data-tool]').evaluateAll((keys) => keys.map((k) => k.dataset.tool));
           const all = ['select','note','pen','picture','connection','flow','states','look','decision','package','challenge'];
-          if (all.some((tool) => !tools.includes(tool))) owe('part-rail', `part: the rail holds ${tools.join(', ') || 'no tool'} instead of all eleven tools`);
+          if (all.some((tool) => !tools.includes(tool))) failures.add(`part: the rail holds ${tools.join(', ') || 'no tool'} instead of all eleven tools`);
           for (const word of ['Point','Change','Decide','Try','Agree'])
-            if (await page.getByRole('button',{name:word,exact:true}).count()) owe('part-word-keys', `part: the word key "${word}" stands beside the rail`);
+            if (await page.getByRole('button',{name:word,exact:true}).count()) failures.add(`part: the word key "${word}" stands beside the rail`);
         } else {
           for (const heading of ['Left out','Already settled','Reuse'])
             await page.getByRole('button',{name:'Edit '+heading,exact:true}).waitFor();
-          if (await page.getByRole('button',{name:/^Agree to\b/}).count()) owe('package-agree', 'package: an "Agree to" key stands before Build');
+          if (await page.getByRole('button',{name:/^Agree to\b/}).count()) failures.add('package: an "Agree to" key stands before Build');
         }
       } finally {await page.context().close();}
     }
@@ -262,12 +251,12 @@ async function main() {
         // Auto is the only mode (lead's decision 10): Behaviour keeps the sentences told to every agent and no choice of
         // how much agents ask, send off work or stop; the countdown before ending a running session is no choice either.
         if (at === 'behaviour' && found.length) {
-          if (await page.locator('.set-pane [role=radiogroup]').count()) owe('behaviour-asks', where_ + ': a choice stands in Behaviour (' + found.map(r => r.label).join(', ') + ')');
+          if (await page.locator('.set-pane [role=radiogroup]').count()) failures.add(where_ + ': a choice stands in Behaviour (' + found.map(r => r.label).join(', ') + ')');
           if (!found.some(r => /Told to every agent at its start/.test(r.label))) failures.add(where_ + ': missing the sentences told to every agent');
-          if (/fallback\. Ask\./.test(text)) owe('behaviour-sentence', where_ + ': a start sentence still ends in "Ask."');
+          if (/fallback\. Ask\./.test(text)) failures.add(where_ + ': a start sentence still ends in "Ask."');
         }
         const gate = GATES.exec(text);
-        if (gate) owe(at === 'behaviour' ? 'behaviour-asks' : 'gates', `${where_}: "${gate[0]}" in Settings`);
+        if (gate) failures.add(`${where_}: "${gate[0]}" in Settings`);
         if (/·/.test(text)) failures.add(`${where_}: a "·" in Settings (…${text.slice(Math.max(0, text.indexOf('·') - 40), text.indexOf('·') + 40)}…)`);
         if (await page.evaluate(() => document.querySelectorAll('.set-pane .ring-o').length)) failures.add(`${where_}: a ring in a row of Settings`);
         if (bad) failures.add(`${where_}: "${bad[0]}" in Settings (…${wording.slice(Math.max(0, bad.index - 60), bad.index + 40)}…)`);
@@ -294,10 +283,9 @@ async function main() {
     await browser.close();
     await server.close();
   }
-  for (const w of waiting) console.log('WAIT  ' + w);
   for (const f of failures) console.log('FAIL  ' + f);
   console.log(failures.size ? `FAIL  Settings' words: ${failures.size} rows or words outside the rule`
-    : `PASS  ${waiting.size ? waiting.size + ' assertions wait for the join; ' : ''}${seen} rows of Settings in ${states().length} states, on a Mac and on Windows: each with a label that is none of the ${OLD.length} fragments it replaced and no sentence in it, ${helped} hints that the foot says only while their row has the pointer or the keyboard, no "·" and no ring, and none of the words a person does not use, here or on ${sheets} sheets it opens`);
+    : `PASS  ${seen} rows of Settings in ${states().length} states, on a Mac and on Windows: each with a label that is none of the ${OLD.length} fragments it replaced and no sentence in it, ${helped} hints that the foot says only while their row has the pointer or the keyboard, no "·" and no ring, and none of the words a person does not use, here or on ${sheets} sheets it opens`);
   process.exitCode = failures.size ? 1 : 0;
 }
 main().catch((e) => (console.error(e), process.exit(1)));

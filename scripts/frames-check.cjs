@@ -157,7 +157,7 @@ async function check(browser, url, record) {
         assert.equal(await next.locator('.prompt-count').count(),0);
         await next.getByRole('button',{name:'Open result for '+result.text}).click();
         assert.equal(await next.evaluate(() => __fake.shown.at),'report:'+result.id);
-        assert(!await next.evaluate(() => __fake.calls.includes('home.needs')));
+        assert.equal(await next.locator('.needs-you, .home').count(),0);
       } finally {await next.context().close();}
     }
     const quiet = fixture('empty','notch');

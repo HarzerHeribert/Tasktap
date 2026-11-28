@@ -44,7 +44,7 @@ async function project(core, id, folder) {
     ['part/home', 'Home screen', 'Show what changed since the last visit.'],
   ]) {
     const { rev } = await core.rpc('plan.read', { project_id: id });
-    await core.rpc('plan.change', { project_id: id, if_rev: rev, edit: { kind: 'write', after: null, element: { key, name, text, pictures: [], body: { kind: key === 'purpose' ? 'purpose' : 'part' } } } });
+    await core.rpc('plan.write', { project_id: id, if_rev: rev, edit: { kind: 'write', after: null, element: { key, name, text, pictures: [], body: { kind: key === 'purpose' ? 'purpose' : 'part' } } } });
   }
 }
 

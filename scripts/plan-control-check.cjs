@@ -142,12 +142,12 @@ async function packages(browser,url) {
       if(name==='package.summary') return {runs:built?[{package:brief.element.key,thought:worker.id,agent:worker.agent,state:'building',result:null,picture_path:null}]:[],
         checks:[],next:null,message_counts:{[brief.element.key]:2},choose_reviewer:false};
       if(name==='package.messages') return args.after ? new Promise(resolve=>{finishRead=()=>resolve({messages:[],next:null});}) : {messages:[],next:1};
-      if(name==='package.build' || name==='package.launch'){
+      if(name==='package.launch'){
         if(!attempt++)return new Promise((_,reject)=>{rejectStart=()=>reject(Error('The worker could not start.'));});
         built=true;return {thought:worker.id};
       }
       return read(name,args);
-    },{calls:['plan.read','plan.facts','package.build','package.launch','package.summary','package.messages','sub','put']});
+    },{calls:['plan.read','plan.facts','package.launch','package.summary','package.messages','sub','put']});
   });
   try {
     await page.setViewportSize({width:360,height:760});

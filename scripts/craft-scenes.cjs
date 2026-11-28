@@ -138,7 +138,7 @@ function fixture(state, screen) {
     }
     if (screen === 'settings-projects' && empty) records.projects = records.projects.filter(p=>p.kind!=='folder');
     if (screen === 'settings-behaviour') {
-      records.behaviour = sample('settings.behaviour');
+      records.behaviour = {sentences:sample('settings.sentences')};
       if (empty) records.behaviour.sentences = [];
       if (one) records.behaviour.sentences = records.behaviour.sentences.slice(0,1);
       if (longest) records.behaviour.sentences[0].text = words;
@@ -366,9 +366,7 @@ function fixture(state, screen) {
       }));
       return {lines:lines.filter(line => !args.decisions || line.decision),next:null};
     }
-    // `plan.facts` (the five facts of decision 13). `plan.stages` is answered the same way only until the window before
-    // the join stops asking for it.
-    if (name === 'plan.facts' || name === 'plan.stages') {
+    if (name === 'plan.facts') {
       if (failing && screen === 'list') throw Error('The part stages could not be read.');
       if (screen === 'startup' && args.project_id !== id) {
         const build = args.project_id === records.projects[1]?.id;
@@ -384,11 +382,9 @@ function fixture(state, screen) {
     if (name === 'package.result' || name === 'package.read_result') {
       if (failing) throw Error('The returned brief could not be read.');
       const report = sample('package.result');
-      // `picture` is the picture the worker was given and `open` what it left unresolved; `agreed` and `waits` are the
-      // deprecated names of the same two fields, kept only for the window before the join.
-      return {...report,picture,open:[],agreed:picture,built:[longest ? long : 'The timer shows the remaining time.'],
+      return {...report,picture,open:[],built:[longest ? long : 'The timer shows the remaining time.'],
         learned:one ? [] : ['The stage clock supplies the time.'],turned:one ? [] : [{text:'The digits stay fixed in width.',undo:null}],
-        waits:[],package:pkg.element.key,project_id:id,thought_id:result.id};
+        package:pkg.element.key,project_id:id,thought_id:result.id};
     }
     if (name === 'plan.read') {
       if (failing && ['editor', 'draft'].includes(screen)) throw Error('The project plan could not be read.');
@@ -435,6 +431,7 @@ function fixture(state, screen) {
     // The written-plan calls: every write holds at once and returns its receipt; seen and take-back answer as the
     // contract says (docs/build/z0.md).
     if (name === 'plan.seen') return {};
+    if (name === 'plan.write' && failing && ['vision','package-edit'].includes(screen)) throw Error(screen === 'vision' ? 'The finish changed before it could be saved.' : 'The package changed before it could be saved.');
     if (['plan.write','plan.board_write','plan.take_back'].includes(name)) return {rev:plan.rev,at:now,record:'record-'+name};
     if (name === 'plan.mark' || name === 'plan.write_draft' || name === 'registry.write_review') return {rev:plan.rev};
     if (name === 'challenge.change') return {};
@@ -452,8 +449,6 @@ function fixture(state, screen) {
       reg.no_part_yet = reg.entries.filter((e) => e.ownership.kind === 'no_part_yet').length;
       return reg;
     }
-    if (name === 'plan.change' && screen === 'vision' && failing) throw Error('The finish changed before it could be saved.');
-    if (name === 'plan.change' && screen === 'package-edit' && failing) throw Error('The package changed before it could be saved.');
     if (name === 'package.activity') {
       if (failing && ['package','build'].includes(screen)) throw Error('The package activity could not be read.');
       if (screen === 'build') return {runs:buildRuns,checks:[],messages:[],choose_reviewer:false};

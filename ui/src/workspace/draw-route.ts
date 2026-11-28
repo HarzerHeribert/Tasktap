@@ -12,7 +12,7 @@ export type DrawingRoute = {
   request?: string;
   savedAnswer?: {part:string; text:string; request:string};
   before?: Record<string, number>;
-  answer?: { id: string; rev: number; picture: PlanPicture; at: string; proposal: string | null };
+  answer?: { id: string; rev: number; picture: PlanPicture; at: string };
 };
 const prefix = 'tasktap.draw-route.';
 const routes = new Map<string, DrawingRoute>();

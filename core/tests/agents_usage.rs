@@ -8,14 +8,24 @@ use std::{
     io::Write,
     process::{Command, Stdio},
 };
-use tasktap_proto::{
-    Assign, Capture, Empty, HomeNumbers, Mode, ReadHomeNeeds, Secret, Status, ThoughtId, call,
-};
+use tasktap_proto::{Assign, Capture, Empty, Mode, PlanUsage, Secret, Status, ThoughtId, call};
 
-fn numbers(scene: &mut Scene) -> HomeNumbers {
-    scene.w.ok::<call::HomeNumbers>(&Empty {})
+fn usage(scene: &mut Scene) -> Vec<PlanUsage> {
+    scene.w.ok::<call::AgentsUsage>(&Empty {})
 }
 
+fn waiting(scene: &mut Scene) -> usize {
+    scene.w.sync();
+    scene
+        .w
+        .model
+        .questions
+        .values()
+        .filter(|q| q.state == tasktap_proto::QuestionState::Open)
+        .filter_map(|q| q.session_id)
+        .collect::<std::collections::HashSet<_>>()
+        .len()
+}
 fn hook(scene: &Scene, agent: &str, token: &Secret, payload: &Value) {
     let mut child = Command::new(EXE)
         .args(["hook", agent])
@@ -44,18 +54,18 @@ fn hook(scene: &Scene, agent: &str, token: &Secret, payload: &Value) {
 #[test]
 fn waiting_counts_sessions_across_projects_and_a_saved_thought_starts_once() {
     let mut s = Scene::new("p8waiting");
-    assert!(numbers(&mut s).usage.is_empty());
+    assert!(usage(&mut s).is_empty());
     let (_, _, mut a) = s.launch("First project");
     a.ask("first", "Which colour?");
     a.ask("second", "Which size?");
     a.sync();
-    assert_eq!(numbers(&mut s).waiting_agents, 1);
+    assert_eq!(waiting(&mut s), 1);
     let project = s.project("second");
     s.script(clear(project), None);
     let (_, _, mut b) = s.launch("Other project");
     b.ask("other", "May I build?");
     b.sync();
-    assert_eq!(numbers(&mut s).waiting_agents, 2);
+    assert_eq!(waiting(&mut s), 2);
 
     let id = ThoughtId::mint();
     let note = Capture {
@@ -132,7 +142,7 @@ fn reports_survive_retries_and_restart_and_expire_at_the_supplied_reset() {
         hook(&s, agent, &token, &event);
         hook(&s, agent, &token, &event);
     }
-    let got = numbers(&mut s).usage;
+    let got = usage(&mut s);
     for (agent, plan, value, limit) in [
         ("agy", "gemini-5h", 25., Some(100.)),
         ("agy", "Last session", 0., None),
@@ -152,7 +162,7 @@ fn reports_survive_retries_and_restart_and_expire_at_the_supplied_reset() {
     }
     assert_eq!(got.len(), 9);
     s.tick(61_000);
-    assert!(!numbers(&mut s).usage.iter().any(|r| r.plan == "5 hours"));
+    assert!(!usage(&mut s).iter().any(|r| r.plan == "5 hours"));
     let dir = s.data;
     drop(s.w);
     s.core.stop();
@@ -160,10 +170,9 @@ fn reports_survive_retries_and_restart_and_expire_at_the_supplied_reset() {
     assert!(
         restarted
             .device()
-            .call::<call::HomeNumbers>(&Empty {})
+            .call::<call::AgentsUsage>(&Empty {})
             .unwrap()
             .unwrap()
-            .usage
             .iter()
             .any(|r| r.agent == "agy" && r.used == 25.)
     );
@@ -189,7 +198,7 @@ fn only_its_own_session_can_report_an_allowance_and_an_older_window_cannot_repla
     row.agent = "another-agent".into();
     assert!(agent.c.call::<call::SessionUsage>(&row).unwrap().is_err());
     assert!(s.w.call::<call::SessionUsage>(&row).is_err());
-    let usage = numbers(&mut s).usage;
+    let usage = usage(&mut s);
     assert_eq!(usage.len(), 1);
     assert_eq!(usage[0].used, 12.5);
 }
@@ -213,15 +222,6 @@ fn another_projects_plan_questions_are_content_and_never_become_terminal_prompts
         cursor: None,
     });
     assert!(page.items.iter().any(|i| i.element.key == "open/label"));
-    assert!(
-        scene
-            .w
-            .ok::<call::HomeNeeds>(&ReadHomeNeeds {
-                project_id: second,
-                cursor: None
-            })
-            .needs
-            .is_empty()
-    );
-    assert_eq!(numbers(&mut scene).waiting_agents, 0);
+
+    assert_eq!(waiting(&mut scene), 0);
 }

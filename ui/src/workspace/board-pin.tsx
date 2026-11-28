@@ -1,5 +1,6 @@
 import type { BoardItem, PlanPage } from '../../../core/proto/protocol.ts';
 import { agentName, call, fail } from '../page.ts';
+import { AuthorMark } from './authored.tsx';
 import { Glyph } from '../ui.tsx';
 import { FacePicture } from './picture.tsx';
 import { PadShapes, inkColors, line } from './scratch-canvas.tsx';
@@ -47,6 +48,7 @@ export function BoardPinView({ item, page }: { item: BoardItem; page: PlanPage }
           ))}
         </svg>
       )}
+      {!pin.agent && pin.author && <span class="board-author"><AuthorMark author={pin.author}/></span>}
       {pin.agent && (
         <span class="board-author">
           <Glyph agent={pin.agent} size={14} />

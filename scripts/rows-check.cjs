@@ -22,7 +22,7 @@ async function check(browser, url) {
   parts.forEach((item, i) => {
     item.element.name = names[i];
   });
-  const facts = fixtureCall('plan.stages', {}),
+  const facts = fixtureCall('plan.facts', {}),
     entries = Object.entries(facts.parts);
   let refuse = true,
     written;
@@ -33,7 +33,7 @@ async function check(browser, url) {
     query: '?project=' + id + '&tab=project',
     dpr: 1,
     projectFixture: (name, args) => {
-      if (name === 'plan.stages') {
+      if (name === 'plan.facts') {
         const rest = !!args.after;
         return {
           ...facts,
@@ -41,7 +41,7 @@ async function check(browser, url) {
           next: rest ? null : entries[0][0],
         };
       }
-      if (name === 'plan.change') {
+      if (name === 'plan.write') {
         if (refuse) throw Error('The brief could not be saved.');
         written = args;
         return { rev: plan.rev + 1 };

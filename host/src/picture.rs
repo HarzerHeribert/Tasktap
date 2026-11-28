@@ -62,7 +62,7 @@ pub fn media(out: &mut impl Write, head: &str, path: &Path) -> io::Result<()> {
 pub fn thumbnail(out: &mut impl Write, path: &Path) -> io::Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     use std::process::{Command, Stdio};
-    let dir = std::env::temp_dir().join(format!("tasktap-ql-{}", tasktap_proto::ProposalId::mint().uuid()));
+    let dir = std::env::temp_dir().join(format!("tasktap-ql-{}", tasktap_proto::BoardId::mint().uuid()));
     std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
     let result = (|| {
         let status = Command::new("/usr/bin/qlmanage")

@@ -67,8 +67,8 @@ ids! {
     DeviceId,
     DictationId,
     PreviewId,
-    /// Deprecated for proposals. Package A migrates them and uses PointId for challenge points.
-    ProposalId,
+    /// Identifies a board action or its portable assets.
+    BoardId,
     /// A challenge point, stable across readings and machines.
     PointId,
     /// What Tasktap knows of one folder that is, or holds a copy of, a project.

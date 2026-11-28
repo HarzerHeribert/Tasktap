@@ -68,7 +68,7 @@ async function main(dist) {
     const enabled = await toggle.getAttribute('aria-checked') === 'true';
     await toggle.click();
     await page.waitForFunction(before => window.__fake.records.behaviour?.sentences[0].enabled === !before, enabled);
-    expect(await page.evaluate(() => !window.__fake.calls.includes('settings.behaviour')),
+    expect(await page.evaluate(() => window.__fake.calls.includes('settings.sentences')),
       'A sentence toggle uses the sentence-only call');
     await page.context().close();
   } finally {

@@ -164,15 +164,6 @@ where
 fn revision(_: (), rev: Rev) -> Revision {
     Revision { rev }
 }
-pub(crate) fn revise(cx: &mut Cx, args: ReviseChallenge) -> Option<Control> {
-    write::<call::ChallengeRevise, _>(
-        cx,
-        Some(args.project_id),
-        None,
-        move |p| challenge::revise_point(p, args),
-        revision,
-    )
-}
 
 pub(crate) fn restore(cx: &mut Cx, args: RestoreLine) -> Option<Control> {
     write::<call::PlanRestore, _>(
@@ -239,46 +230,6 @@ pub(crate) fn mark(cx: &mut Cx, args: MarkAgreement) -> Option<Control> {
     )
 }
 
-pub(crate) fn change(cx: &mut Cx, args: EditPlan) -> Option<Control> {
-    let data = cx.core.terminals.data().to_owned();
-    write::<call::PlanChange, _>(
-        cx,
-        args.project_id,
-        args.if_rev,
-        move |p| {
-            let key = p.authored(&args.edit, &PlanAuthor::Person)?.at;
-            if matches!(&args.edit, PlanEdit::Write {element,..} if matches!(element.body, ElementBody::Vision | ElementBody::Purpose))
-            {
-                // Bind the receipt to the revision about to be returned while the same
-                // write lock is held. A crash here cannot return an unbound revision.
-                let after = Plan::load_under_lock(&p.root, Some(&data))?;
-                after.bind_vision_revision(&key)?;
-            }
-            Ok(())
-        },
-        revision,
-    )
-}
-pub(crate) fn propose(cx: &mut Cx, args: EditPlan) -> Option<Control> {
-    let who = author(cx);
-    write::<call::PlanPropose, _>(
-        cx,
-        args.project_id,
-        args.if_rev,
-        move |p| {
-            p.authored(&args.edit, &who?)?;
-            Ok(ProposalId::mint())
-        },
-        |id, _| id,
-    )
-}
-pub(crate) fn amend(cx: &mut Cx, _args: AmendProposal) -> Option<Control> {
-    Some(call::PlanAmend::reply(
-        cx.id,
-        Err(Error::new(Code::Gone, "The plan entry is already written.")),
-    ))
-}
-
 pub(crate) fn write_draft(cx: &mut Cx, args: WriteDraft) -> Option<Control> {
     write::<call::PlanWriteDraft, _>(
         cx,
@@ -318,7 +269,7 @@ fn apply_first_draft(p: &Plan, draft: DraftProject) -> Result<(), Error> {
         }
     }
     for part in draft.parts {
-        let key = new_key("part", &part.name, &elements, &[]);
+        let key = new_key("part", &part.name, &elements);
         elements.push(PlanElement {
             author: Some(PlanAuthor::Helper),
             key,
@@ -344,46 +295,6 @@ fn apply_first_draft(p: &Plan, draft: DraftProject) -> Result<(), Error> {
         record::line("helper", "Vision", "wrote", "Project draft", "purpose"),
     )?;
     Ok(())
-}
-
-pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
-    write::<call::PlanDraft, _>(
-        cx,
-        Some(args.project_id),
-        Some(args.if_rev),
-        move |p| apply_first_draft(p, args.draft),
-        revision,
-    )
-}
-
-pub(crate) fn agree(cx: &mut Cx, args: AgreeElement) -> Option<Control> {
-    write::<call::PlanAgree, _>(
-        cx,
-        Some(args.project_id),
-        Some(args.if_rev),
-        move |p| p.seal(&args.at),
-        revision,
-    )
-}
-pub(crate) fn take_draft(cx: &mut Cx, _args: TakeDraft) -> Option<Control> {
-    Some(call::PlanTakeDraft::reply(
-        cx.id,
-        Err(Error::new(Code::Gone, "The plan entry is already written.")),
-    ))
-}
-
-pub(crate) fn take(cx: &mut Cx, _args: ReviewProposal) -> Option<Control> {
-    Some(call::PlanTake::reply(
-        cx.id,
-        Err(Error::new(Code::Gone, "The plan entry is already written.")),
-    ))
-}
-
-pub(crate) fn leave(cx: &mut Cx, _args: ReviewProposal) -> Option<Control> {
-    Some(call::PlanLeave::reply(
-        cx.id,
-        Err(Error::new(Code::Gone, "The plan entry is already written.")),
-    ))
 }
 
 pub(crate) fn settings(cx: &mut Cx, args: ProjectOptions) -> Result<ProjectSettings, Error> {
@@ -493,14 +404,6 @@ pub(crate) fn draw(cx: &mut Cx, args: DrawPicture) -> Option<Control> {
     )
 }
 
-pub(crate) fn picture(cx: &mut Cx, args: PlacePicture) -> Option<Control> {
-    picture_call::<call::PicturePlace>(cx, args, |written| PlacedPicture {
-        at: written.write.at,
-        terminal: written.terminal,
-        picture: written.picture,
-        proposal: None,
-    })
-}
 pub(crate) fn write_picture_call(cx: &mut Cx, args: PlacePicture) -> Option<Control> {
     picture_call::<call::PictureWrite>(cx, args, |w| w)
 }
@@ -588,7 +491,6 @@ where
                 at: written.write.at.clone(),
                 picture: written.picture.clone(),
                 terminal: written.terminal,
-                proposal: None,
             };
             watch::written(core, id, &before, &after);
             if let Some(t) = placed.terminal {
@@ -604,18 +506,6 @@ where
             Ok(reply(written))
         },
     )
-}
-
-/// “The picture panel”. A legacy receipt identifies a proposal that has already
-/// migrated. Current tools present a written picture by its place and file.
-pub(crate) fn posted(cx: &mut Cx, _: Ref<ProposalId>) -> Option<Control> {
-    Some(call::PicturePosted::reply(
-        cx.id,
-        Err(Error::new(
-            Code::Gone,
-            "The picture proposal is no longer here.",
-        )),
-    ))
 }
 
 pub(crate) fn present(cx: &mut Cx, args: PictureReference) -> Result<(), Error> {
@@ -643,7 +533,6 @@ pub(crate) fn present(cx: &mut Cx, args: PictureReference) -> Result<(), Error> 
             at: args.at,
             picture: picture.clone(),
             terminal: Some(t),
-            proposal: None,
         },
     )
 }
@@ -688,13 +577,6 @@ fn show_panel(
         )
         .map_err(effects::stored)
     })
-}
-
-pub(crate) fn ask(cx: &mut Cx, _: AskAt) -> Option<Control> {
-    Some(call::PlanAsk::reply(
-        cx.id,
-        Err(invalid("Write a question with tasktap project question.")),
-    ))
 }
 
 pub(crate) fn board_history(cx: &mut Cx, args: BoardHistory) -> Option<Control> {

@@ -113,7 +113,7 @@ async function run() {
     await rpc('put',{c:'prefs',id:'agent_roles',patch:{draw:'fixture-probed',challenge:'fixture',build:'fixture',check:'claude'}});
     const id=await rpc('project.add',{id:await ask('__ws.uuid7()'),folder});
     const args={project_id:id};
-    const step=async text=>rpc('plan.change',{...args,if_rev:(await rpc('plan.read',args)).rev,
+    const step=async text=>rpc('plan.write',{...args,if_rev:(await rpc('plan.read',args)).rev,
       edit:{kind:'write',element:{key:'flow/steep-timer/ring',name:'Ring',text,body:{kind:'step',part},pictures:[]}}});
     await step('Draw the elapsed clock.');
     await ask(id=>(__ws.show(id),__ws.command('project-tab'),true),id);
@@ -123,7 +123,7 @@ async function run() {
     await click('Challenge part');
     await click('Answer');await click('Set aside');
     await fill('.challenge-detail textarea','The rehearsal clock supplies elapsed time.');await click('Save reason');
-    const stage="(await __ws.call('plan.stages',"+JSON.stringify(args)+")).parts['part/steep-timer'].tested";
+    const stage="(await __ws.call('plan.facts',"+JSON.stringify(args)+")).parts['part/steep-timer'].tested";
     await wait(stage);
     const first=(await rpc('challenge.read',{...args,part})).reviewed;
     await step('An early stop clears the timer without ringing.');

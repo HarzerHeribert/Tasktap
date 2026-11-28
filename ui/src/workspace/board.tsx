@@ -97,7 +97,7 @@ export function ProjectBoard(props: Props) {
   const { port, plane, camera, draw, local, world, fit, resized, stopFollowing, zoomTo, gestured } = useBoardView(project);
   const ordered = page.items
     .map((i) => i.element)
-    .filter((e) => e.body.kind === 'purpose' || e.body.kind === 'part');
+    .filter((e) => e.body.kind === 'purpose' || e.body.kind === 'part' || e.body.kind === 'other');
   const byKey = new Map((page.board ?? []).map((i) => [i.key, i]));
   const challenges = new Map<string,number>();
   for (const point of page.challenges ?? []) {
@@ -938,8 +938,8 @@ export function ProjectBoard(props: Props) {
                         <VisionLines page={page} card interactive={chosen && tool === 'select'}/>
                       ) : (
                         <>
-                          <strong><AuthorMark author={e.author} />{e.name}{(reader.newWrites(i.key).length > 0 || reader.changing.has(i.key)) && <NewSign project={project} at={i.key} />}</strong>
-                          <PartMark facts={stages?.[e.key]} agreement={page.items.find((item) => item.element.key === e.key)?.agreement} />
+                          <strong><AuthorMark author={e.author} />{e.name}{reader.newWrites(i.key).length > 0 && <NewSign project={project} at={i.key} />}</strong>
+                          {e.body.kind === 'part' && <PartMark facts={stages?.[e.key]} agreement={page.items.find((item) => item.element.key === e.key)?.agreement} />}
                           <ChallengeCount count={challenges.get(i.key) ?? 0}/>
                           <span>{e.text}</span>
                         </>

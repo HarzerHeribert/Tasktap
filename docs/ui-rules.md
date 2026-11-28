@@ -27,6 +27,8 @@ Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs.
 
 **Situations.** A control appears where and when its situation arises, with its shortcut shown: the zoom control in the board's lower right while the person zooms or pans, the keys of a selection at the selection, Undo at the lower left for a few seconds after an edit, a failure at the thing it concerns. The control leaves a moment after the situation ends and stays while the pointer or the keyboard is on the control. A hidden control takes no pointer and no keyboard, and its shortcut still works. A standing row needs a reason that holds at every moment.
 
+**An unknown kind still shows.** When a newer command writes a plan document, pin or Record entry, the board or Record shows its words and author using a plain card or line. Reading, opening and moving through the board preserves the original file.
+
 **Project toolbar.** Stages and their inline facts share one row with Board, List and Record. At narrow widths the full facts stay in the stage names for assistive technology and in tooltips. A shortcut inside a key is plain text.
 
 **Slats.** The large chromatic band went with Home and stands nowhere else. Popups use a plain ground. Use stripes on small surfaces only to read a level or usage.

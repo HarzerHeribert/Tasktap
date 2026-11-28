@@ -1532,7 +1532,7 @@ fn picker_local_agent_finishes_in_its_own_temporary_home() {
 #[test]
 #[ignore = "requires installed Codex and an explicitly selected loopback Ollama model"]
 fn codex_builds_a_ready_package_on_ollama_in_a_temporary_home() {
-    use tasktap_proto::{AttemptId, BuildPackage, PackageState, SetOwnModel};
+    use tasktap_proto::{AttemptId, LaunchPackage, PackageState, SetOwnModel};
     let address = std::env::var("TASKTAP_TEST_OLLAMA").unwrap();
     assert!(address.starts_with("http://127.0.0.1:"));
     let model = std::env::var("TASKTAP_TEST_MODEL").unwrap();
@@ -1597,8 +1597,8 @@ fn codex_builds_a_ready_package_on_ollama_in_a_temporary_home() {
         })),
         if_rev: None,
     });
-    let id = s.w.ok::<call::PackageBuild>(&BuildPackage {
-        project_id: s.project,
+    let id = s.w.ok::<call::PackageLaunch>(&LaunchPackage {
+        project_id: Some(s.project),
         package: "package/label".into(),
         attempt: AttemptId::mint(),
     });

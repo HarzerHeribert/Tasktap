@@ -166,7 +166,7 @@ test('the page offers only what the core answers: a core of an earlier build lis
   assert.equal(client.offers('chatgpt.sign_in'), false);
 });
 
-test('the window can read the project sample and take the proposal at the revision it saw', async () => {
+test('the window can read the project sample and mark a part at the revision it saw', async () => {
   const { client, sent, push } = fake();
   const sample = new URL('../../core/proto/samples/reply-plan.read.json', import.meta.url);
   const project = '01930000-0000-7000-8000-000000000002';
@@ -178,11 +178,11 @@ test('the window can read the project sample and take the proposal at the revisi
   const page = await reading;
   assert.equal(page.project_id, project);
   assert.equal(page.items.filter(row => row.element.body.kind === 'part').length, 7);
-  const taking = client.call('plan.take', { project_id: page.project_id, if_rev: page.rev, proposal: page.proposals[0]!.id });
+  const taking = client.call('plan.mark', { project_id: page.project_id, if_rev: page.rev, at: 'part/core', agreed:true });
   await settle();
   const take = lastCall(sent);
-  assert.equal(take.name, 'plan.take');
-  assert.deepEqual(take.args, { project_id: page.project_id, if_rev: 9, proposal: page.proposals[0]!.id });
+  assert.equal(take.name, 'plan.mark');
+  assert.deepEqual(take.args, { project_id: page.project_id, if_rev: 9, at: 'part/core', agreed:true });
   push({ t: 'reply', id: take.id, ok: { rev: 10 } });
   assert.equal((await taking).rev, 10);
 });

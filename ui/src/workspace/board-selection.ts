@@ -49,7 +49,7 @@ export function selectionBrief(page?: PlanPage, selected?: string[]) {
               ? [...body.pad.names, ...body.pad.labels.map((l) => l.text)].join(', ')
               : body.kind === 'shape'
                 ? body.shape
-                : body.from + ' → ' + body.to,
+                : body.kind === 'line' ? body.from + ' → ' + body.to : '',
       ]
         .filter(Boolean)
         .join(' — '),

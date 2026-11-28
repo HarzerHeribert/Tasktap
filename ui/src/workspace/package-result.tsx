@@ -9,7 +9,7 @@ import { focusSession, open } from './model.ts';
 import { Picture } from './picture.tsx';
 import { agentName, call, fail, records } from '../page.ts';
 import { hasResultChanges, settling } from '../changes.tsx';
-import { editKey, planFor, revertTurn, writePlan } from './plan-reader.ts';
+import { revertTurn } from './plan-reader.ts';
 
 /** The picture a worker was given: the part's newest picture at dispatch, kept with the result. */
 export function GivenPicture({ title = 'Picture it was given', picture, project, at, path }: { title?: string; picture: PlanPicture; project: string; at: string; path?: string }) {
@@ -39,7 +39,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
     say('');
     expand(false);
     if (run.result)
-      void call('package.result', { id: run.result }).then(
+      void call('package.read_result', { id: run.result }).then(
         (r) => {
           if (active) setResult(r);
         },
@@ -54,28 +54,17 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
   const thought = records.thoughts.get(run.thought);
   const state = settling.get(run.thought);
   const busy = state?.step === 'settling';
-  const reader = planFor(project);
-  const page = reader.page;
   if (!result) return error ? <Failed>{error} <button class="btn" onClick={() => retry(n => n + 1)}>Read result again</button></Failed> : <Loading local label="Reading package result"/>;
-  // “Packages, send-off and results”: open points are shown, never waited on. An older core still calls them waits.
-  const open_ = result.open ?? result.waits;
+  // “Packages, send-off and results”: open points are shown, never waited on.
+  const open_ = result.open ?? [];
   const lists: Record<'built' | 'learned' | 'open', string[]> = { built: result.built, learned: result.learned, open: open_ };
   const fields = (['built', 'learned', 'turned', 'open'] as const).filter(field => field === 'turned' ? result.turned.length : lists[field].length);
   const labels = { built: 'Built', learned: 'Learned', turned: 'Changed from the plan', open: 'Open' };
-  const given = result.picture ?? result.agreed;
-  // One reported turn goes back by its stable index. A kept turn's inverse is the person's own write when the entry
-  // still reads as the worker left it.
-  const turns = result.turned.map((turn, i) => {
-    const edit = turn.undo;
-    if (!edit) return;
-    if (run.state === 'returned') return () => revertTurn(result.id, turn.index ?? i, turn);
-    if (run.state !== 'kept' || !page) return;
-    const key = editKey(edit);
-    const current = page.items.find(i => i.element.key === key)?.element;
-    const change = result.plan_changes.find(e => editKey(e) === key);
-    if (change?.kind === 'write' && JSON.stringify(current && { ...current, author: undefined }) === JSON.stringify({ ...change.element, author: undefined }))
-      return () => writePlan(project, edit, page.rev);
-  });
+  const given = result.picture;
+  // “Packages, send-off and results”. Core checks the recorded inverse against the kept copy.
+  const turns = result.turned.map((turn, i) => turn.undo && ['returned', 'kept'].includes(run.state)
+    ? () => revertTurn(result.id, turn.index ?? i)
+    : undefined);
   const workdir = thought?.workdir;
   const conflicts = workdir?.conflict_files ?? [];
   const canOpen = !!workdir && ['clean','pending'].includes(workdir.changes) && ['building','returned'].includes(run.state);

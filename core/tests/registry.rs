@@ -61,8 +61,9 @@ fn agree(s: &mut Scene, at: &str) {
             since: None,
         })
         .rev;
-    s.w.ok::<call::PlanAgree>(&AgreeElement {
-        project_id: s.project,
+    s.w.ok::<call::PlanMarkAgreement>(&MarkAgreement {
+        agreed: true,
+        project_id: Some(s.project),
         at: at.into(),
         if_rev: rev,
     });

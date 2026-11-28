@@ -89,7 +89,7 @@ async function check() {
     await wait("!!document.querySelector('[data-tool=flow] [data-sign=arrived]')");
     await wait("document.querySelector('[data-board-key=\"part/core\"] .tool-place')?.textContent.includes('External agent') === true");
     assert.ok(await ask("document.activeElement.matches('.project-composer textarea')"));
-    const facts = await ask("__ws.call('plan.stages',{project_id:__ws.ui.view})");
+    const facts = await ask("__ws.call('plan.facts',{project_id:__ws.ui.view})");
     assert.equal(await ask("document.querySelector('.stage-line button:nth-child(2) span').textContent"), facts.tested_parts + ' of 7 parts tested');
     for (const name of ['Vision', 'Build', 'Plan']) {
       await ask(`[...document.querySelectorAll('.stage-line button')].find(b=>b.querySelector('b').textContent==='${name}').click()`);

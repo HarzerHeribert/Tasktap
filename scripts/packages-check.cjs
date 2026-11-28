@@ -66,7 +66,7 @@ async function main() {
         await shot('package-ready');
         await detail.getByRole('button', { name: 'Build', exact: true }).click();
         await page.waitForTimeout(80);
-        const build = calls.find(c => c.name === 'package.launch' || c.name === 'package.build')?.args;
+        const build = calls.find(c => c.name === 'package.launch')?.args;
         assert.equal(build?.package, returned.package);
         assert.equal(build.project_id, project);
         assert.ok(build.attempt);

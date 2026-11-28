@@ -601,9 +601,6 @@ pub fn put(cx: &mut Cx, args: Put) -> Result<Revision, Error> {
             commands = value.key() == PrefKey::AgentCommands;
             // As is a consent to a speech service, and the languages spoken.
             match &value {
-                PrefValue::BeforeEnding(_) => {
-                    Err("Ending a session always uses the countdown.".into())
-                }
                 PrefValue::SpeechBy(Some(by)) => crate::speech::consented(by),
                 PrefValue::SpeechLanguages(languages) => crate::speech::spoken(languages),
                 // One rule for every key, which the host shares (design §12),

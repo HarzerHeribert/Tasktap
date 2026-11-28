@@ -106,7 +106,7 @@ export function StageMark({ facts }: { facts?: PartStage }) {
 export function StageLine({ facts, selected = facts.current, open }: { facts: StageFacts; selected?: ProjectStage; open: (stage: ProjectStage) => void }) {
   const labels = {
     // Decision 13: Vision counts the lines written, not lines the person took.
-    vision: (facts.vision_lines_written ?? facts.vision_lines_taken) + ' of 4 lines written',
+    vision: (facts.vision_lines_written ?? 0) + ' of 4 lines written',
     plan: facts.tested_parts + ' of ' + facts.total_parts + (facts.total_parts === 1 ? ' part tested' : ' parts tested'),
     build: facts.building_packages + ' building, ' + facts.returned_packages + ' returned',
   };

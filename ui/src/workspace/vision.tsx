@@ -102,7 +102,7 @@ export function VisionLines({ page, interactive = true, card = false, onEditing,
       const text = element?.text ?? '';
       const editing = edit?.element.key === key;
       const newWrite = reader.newWrites(key).at(-1) ?? fresh?.get(key);
-      const lit = !!newWrite || reader.changing.has(key);
+      const lit = reader.newWrites(key).length > 0;
       return <div class="vision-line" key={key} data-vision={key}>
         <span class="vision-label">{card && key === 'purpose' && <Drawing name="board"/>}{label}
           {/* Lines that arrived in one revision share one light; the others show the still mark. */}

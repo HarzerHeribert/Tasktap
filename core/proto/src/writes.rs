@@ -111,6 +111,7 @@ pub enum PointAction {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+#[serde(deny_unknown_fields)]
 pub struct LaunchPackage {
     pub project_id: Option<ProjectId>,
     pub package: String,

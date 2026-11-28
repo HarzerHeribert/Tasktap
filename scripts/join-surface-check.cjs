@@ -66,7 +66,7 @@ async function challenge(browser,url) {
   scene.plan.board.push({key:point.at,x:2,y:5,part:point.part,
     pin:{says:'The tide scale',agent:'codex',body:{kind:'note',words:'Scale in feet'}}});
   const {page}=await screen(browser,url,scene,point.part,(name,args,record)=>{
-    if (name==='challenge.act') {
+    if (name==='challenge.change') {
       point.resolution={state:'answered',words:args.action.words};record();return {};
     }
   });
@@ -94,7 +94,7 @@ async function drawnAnswer(browser,url) {
   const {page}=await screen(browser,url,scene,null,(name,args,record)=>{
     if(name==='picture.pad') return pad;
     if(name==='picture.draw'){drawings++;return {file:'scale.svg',sentence:pad.caption};}
-    if(name==='challenge.act'){answered++;point.resolution={state:'answered',words:args.action.words};record();return {};}
+    if(name==='challenge.change'){answered++;point.resolution={state:'answered',words:args.action.words};record();return {};}
     if(name==='thought.capture'){
       sent.push(args);
       if(sent.length===1)throw Error('The drawing agent is temporarily unavailable.');
@@ -148,7 +148,7 @@ async function joined(browser,url) {
     await btn(row,'Save').click();
     await row.getByText('Read the tide clock.',{exact:true}).waitFor();
     const other=(await read()).items.find(i=>i.element.key===part).element;
-    await core.rpc('plan.change',{project_id:id,if_rev:(await read()).rev,edit:{kind:'write',element:{...other,text:'Read the tide gauge.'}}});
+    await core.rpc('plan.write',{project_id:id,if_rev:(await read()).rev,edit:{kind:'write',element:{...other,text:'Read the tide gauge.'}}});
     await p.locator('[data-vision="purpose"] button[title="Restore Purpose"]').waitFor();
     await btn(row,'Go back').click();
     await row.getByText(before.element.text,{exact:true}).waitFor();
@@ -158,7 +158,7 @@ async function joined(browser,url) {
     await c.getByRole('button',{name:/Set aside.*Original scale/}).click();
     const reason=c.getByLabel('Reason',{exact:true});
     await reason.fill('Use metres.');
-    await core.rpc('challenge.revise',{project_id:id,part,point:point.id,expected:point.resolution,resolution:aside('Other reading')});
+    await core.rpc('challenge.change',{project_id:id,action:{do:'revise',point:point.id,expected:point.resolution,resolution:aside('Other reading')}});
     await btn(c,'Compare edits').waitFor();
     assert(await btn(c,'Save reason').isDisabled());
     await btn(c,'Compare edits').click();

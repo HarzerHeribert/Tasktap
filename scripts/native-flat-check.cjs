@@ -93,7 +93,7 @@ async function main() {
       ],
     ];
     for (const [key, body, name] of bodies)
-      await rpc('plan.change', {
+      await rpc('plan.write', {
         project_id: id,
         edit: { kind: 'write', after: null, element: { key, body, name, text: name + '.', pictures: [] } },
       });
@@ -215,9 +215,6 @@ async function main() {
     await until('!!document.querySelector(".board-thing.selected")');
     await shot('pointer-followed');
     if (process.argv.includes('--pointers')) {
-      const page = await rpc('plan.read',{project_id:id});
-      const picture = page.proposals.find(p=>p.edit.kind==='picture');
-      if (picture) await rpc('plan.take',{project_id:id,proposal:picture.id,if_rev:page.rev});
       await require('./native-pointer-check.cjs')({app,ask,until,fixture:true});
     }
     await ask("__ws.open({kind:'session',id:[...__ws.records.sessions.keys()].at(-1)})");

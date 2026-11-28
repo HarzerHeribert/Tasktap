@@ -118,7 +118,7 @@ async function main() {
         { kind: 'decision', at: part },
       ],
     ])
-      await core.rpc('plan.change', {
+      await core.rpc('plan.write', {
         project_id: id,
         if_rev: (await read()).rev,
         edit: { kind: 'write', after: null, element: { key, name, text, body, pictures: [] } },
@@ -135,8 +135,8 @@ async function main() {
         '<path d="M83 48h16l-5-4m5 4-5 4m85-4h16l-5-4m5 4-5 4" fill="none" stroke="#eab676" stroke-width="2"/></svg>');
       const page=await read();
       const at='part/'+key;
-      const rev=await core.rpc('plan.change',{project_id:id,if_rev:page.rev,edit:{kind:'picture',at,picture:{file,sentence,view:'flow'}}});
-      await core.rpc('plan.agree',{project_id:id,at,if_rev:rev.rev});
+      const rev=await core.rpc('plan.write',{project_id:id,if_rev:page.rev,edit:{kind:'picture',at,picture:{file,sentence,view:'flow'}}});
+      await core.rpc('plan.mark',{agreed:true,project_id:id,at,if_rev:rev.rev});
     }
     await core.rpc('thought.capture', {
       id: '01930000-0000-7000-8000-000000000114',
@@ -187,12 +187,12 @@ async function main() {
         sentence: 'The agent draws, the person points and the worker checks the result.',
       },
     ];
-    await core.rpc('plan.change', {
+    await core.rpc('plan.write', {
       project_id: id,
       if_rev: (await read()).rev,
       edit: { kind: 'write', after: null, element },
     });
-    await core.rpc('plan.agree', { project_id: id, if_rev: (await read()).rev, at: part });
+    await core.rpc('plan.mark', { agreed:true, project_id: id, if_rev: (await read()).rev, at: part });
     if (currentBuild) {
       await card.locator('.part-face[data-view="looks"] img').evaluate(i=>i.decode());
       assert.equal(await card.locator('.part-face').count(),1);
@@ -275,7 +275,7 @@ async function main() {
       await shot('reconcile');
       await page.keyboard.press('Escape');
     } else await shot('reconcile');
-    await core.rpc('package.build', {
+    await core.rpc('package.launch', {
       project_id: id,
       package: 'package/the-contract',
       attempt: '01930000-0000-7000-8000-000000000113',

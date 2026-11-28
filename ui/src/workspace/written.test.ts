@@ -9,7 +9,7 @@ import { blockSentence } from './written.ts';
 const element = (key: string, name: string, body: PlanElement['body'], author?: PlanElement['author'], text = name + '.'): PlanElement =>
   ({ key, name, text, body, pictures: [], ...(author ? { author } : {}) });
 const page = (rev: number, items: PlanElement[]): PlanPage => ({
-  project_id: 'p', rev, next: null, proposals: [],
+  project_id: 'p', rev, next: null,
   items: items.map((e) => ({ element: e, agreement: 'unagreed' })),
   board: items.filter((e) => e.body.kind === 'part' || e.body.kind === 'purpose').map((e, i) => ({ key: e.key, x: i * 300, y: 0, part: null, pin: null })),
 });

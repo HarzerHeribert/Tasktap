@@ -50,7 +50,7 @@ fn collect(file: &str, raw: &str) -> Result<Items, Error> {
             add(&e.key, tool(&e.body), name, &e.key, block.raw.trim_end());
         }
     } else if file.starts_with("proposals/") {
-        let p: PlanProposal = serde_json::from_str(raw).map_err(files::read_err)?;
+        let p: LegacyProposal = serde_json::from_str(raw).map_err(files::read_err)?;
         let (tool, name) = match &p.edit {
             PlanEdit::Write { element, .. } => (tool(&element.body), element.name.as_str()),
             PlanEdit::Picture { picture, .. } => ("Picture", picture.sentence.as_str()),
@@ -86,6 +86,7 @@ fn collect(file: &str, raw: &str) -> Result<Items, Error> {
             _ => p.says.clone(),
         };
         let tool = match p.body {
+            PinBody::Other => "Pin",
             PinBody::Note { .. } => "Note",
             PinBody::Picture { .. } => "Picture",
             PinBody::Drawing { .. } | PinBody::Shape { .. } => "Pen",
@@ -347,7 +348,13 @@ impl Plan {
             let mut arrivals = BTreeMap::<String, i64>::new();
             for name in next.records.difference(&last.records) {
                 let raw = files::document(names[name], name)?.ok_or_else(conflict)?;
-                let r: Receipt = serde_json::from_str(&raw).map_err(|e| files::damaged(name, e))?;
+                let r: Receipt = match serde_json::from_str(&raw) {
+                    Ok(r) => r,
+                    Err(_) => {
+                        read_line(name, &raw)?;
+                        continue;
+                    }
+                };
                 // A clock change or a shared millisecond can sort receipts in
                 // reverse. Count transitions into and out of the observed value.
                 for (key, after) in &r.changes {

@@ -115,25 +115,10 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     const old = welcome.earlier;
     if (old?.calls.includes(name)) return toCore({ t: 'reply', id, err: { code: 'unknown', message: `no call ${name}` } });
     if (old && name === 'put' && args.c === 'prefs' && old.prefs.includes(args.id)) return toCore({ t: 'reply', id, err: { code: 'invalid', message: `unknown variant \`${args.id}\`` } });
-    // “Home”: the windows share the core's per-project needs and machine-local figures.
-    if (name === 'project.startup') {
-      const folders = (records.projects || []).filter(p => p.open && p.kind === 'folder');
-      return reply(id, folders.find(p => p.id === args.last)?.id ?? folders.map(p => p.id).sort().at(-1) ?? null);
-    }
-    if (name === 'agents.usage') return reply(id, records.usage ?? records.homeNumbers?.usage ?? []);
-    if (name === 'settings.sentences') {
-      const sentences = (records.behaviour ?? terms.behaviour).sentences;
-      if (args.set) {
-        if (JSON.stringify(sentences) !== JSON.stringify(args.set.expected_sentences)) return toCore({t:'reply',id,err:{code:'conflict',message:'The start sentences changed.'}});
-        records.behaviour = {sentences:args.set.sentences};
-      }
-      return reply(id, (records.behaviour ?? terms.behaviour).sentences);
-    }
-    if (name === 'home.needs') return reply(id, { needs: records.homeNeeds?.[args.project_id] || [], next: null });
     // “Terminals first” (docs/build/z0.md): usage per agent for Settings › Agents (`usage`), the project the window opens
     // into (`startup`, else the remembered project while it is open, else the newest open folder), and Behaviour's
     // sentences on their own.
-    if (name === 'agents.usage') return reply(id, records.usage ?? records.homeNumbers?.usage ?? []);
+    if (name === 'agents.usage') return reply(id, records.usage ?? []);
     if (name === 'project.startup') {
       if (records.startup !== undefined) return reply(id, records.startup);
       const folders = (records.projects || []).filter((p) => p.open !== false && p.kind === 'folder');
@@ -150,10 +135,6 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       }
       return reply(id, (records.behaviour ?? terms.behaviour).sentences);
     }
-    if (name === 'home.numbers') return reply(id, records.homeNumbers || {
-      usage: [], waiting_agents: new Set((records.questions || []).filter(q => q.state === 'open' && q.session_id).map(q => q.session_id)).size,
-      matched_results: 0, kept_results: 0, discarded_results: 0,
-    });
     if (name === 'thought.read') {
       const row = records.thoughts?.find(t => t.id === args.id);
       if (row && !row.read) {
@@ -162,8 +143,8 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       }
       return reply(id, null);
     }
-    if (name === 'plan.stages' || name === 'plan.facts') {
-      const fallback = {current:'vision',vision_lines_taken:0,vision_lines_written:0,total_parts:0,tested_parts:0,built_parts:0,
+    if (name === 'plan.facts') {
+      const fallback = {current:'vision',vision_lines_written:0,total_parts:0,tested_parts:0,built_parts:0,
         building_packages:0,returned_packages:0,parts:{},next:null};
       return window.__projectFixture
         ? void window.__projectFixture(name,args).then(v => reply(id,v ?? records.stages?.[args.project_id] ?? fallback), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}))
@@ -175,7 +156,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
         (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: e instanceof Error ? e.message : String(e) } }));
       if (name === 'plan.start') return reply(id, {readme:null,sources:0,folders:[]});
       if (name === 'plan.read' && args.since != null) return;
-      if (name === 'plan.read') return reply(id, { project_id: args.project_id, rev: 1, items: [], proposals: [], next: null, unseen: [] });
+      if (name === 'plan.read') return reply(id, { project_id: args.project_id, rev: 1, items: [], next: null, unseen: [] });
       if (name === 'plan.seen' || name === 'challenge.change') return reply(id, {});
       if (name === 'settings.project') return reply(id, args.set || { plan_in_git: true, agents_md: true });
       if (name === 'package.activity') return reply(id, { runs: [], checks: [], messages: [], choose_reviewer: false });
@@ -239,18 +220,6 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       return reply(id, match?.page ?? ((!args.before && records.history) || { thoughts: [], questions: [], results: [] }));
     }
     // What a model that places thoughts and a speech service are sent, as the core says it.
-    if (name === 'settings.behaviour') {
-      if (args.set) {
-        const current = records.behaviour ?? terms.behaviour;
-        const {expected_sentences, ...edit} = args.set;
-        if (records.wholeBehaviour && Object.keys(current).some(key => !(key in edit)))
-          return toCore({t:'reply',id,err:{code:'invalid',message:'This core needs every Behaviour field.'}});
-        if (expected_sentences && JSON.stringify(expected_sentences) !== JSON.stringify(current.sentences))
-          return toCore({t:'reply',id,err:{code:'conflict',message:'The start sentences changed in another window.'}});
-        records.behaviour = {...current, ...edit};
-      }
-      return reply(id, records.behaviour ?? terms.behaviour);
-    }
     if (name === 'route.terms') {
       const mine = (records.prefs || []).find((p) => p.id === 'own_model')?.value;
       return reply(id, { ...terms.route, tools: records.tools || [...terms.route.tools, ...(mine ? [{ agent: 'own', model: mine.model, pays: 'plan', ms: null }] : [])] });
@@ -723,14 +692,14 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
 }
 
-const CALLS = ['challenge.read','challenge.act','package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.stages','plan.record','plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list',
+const CALLS = ['challenge.read','package.activity', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'plan.record','plan.read','plan.start', 'settings.project', 'registry.read','registry.map','registry.watch','registry.show','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list',
   // The written-plan contract (docs/build/z0.md): the seventeen calls of the realignment.
   'plan.write', 'plan.board_write', 'plan.seen', 'plan.take_back', 'plan.mark', 'plan.write_draft', 'plan.facts', 'picture.write', 'picture.present',
   'registry.write_review', 'challenge.change', 'package.launch', 'package.read_result', 'package.revert_turn', 'agents.usage', 'project.startup', 'settings.sentences'];
 /** What a core of 2.0.0 does not answer, and the preferences it refuses: the core an update keeps using while its
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {
-  calls: ['agents.usage','project.startup','settings.sentences','package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.stages','plan.record','plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
+  calls: ['agents.usage','project.startup','settings.sentences','package.activity', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'plan.record','plan.read','plan.start', 'settings.project', 'registry.read','registry.map','registry.watch','registry.show','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
   prefs: ['agent_weights', 'agent_commands', 'chatgpt', 'own_model'],
 };
 /** Records as a core of 2.0.0 sends them: an agent names no program, no ladder and no failing command. */
@@ -744,7 +713,7 @@ const OWN_KEYS = (() => {
   return { app: table('APP_KEYS'), field: table('FIELD_KEYS') };
 })();
 const TERMS = {
-  behaviour: require('../core/proto/samples/reply-settings.behaviour.json').ok,
+  behaviour: {sentences:require('../core/proto/samples/reply-settings.sentences.json').ok},
   route: {
     instructions: '',
     // As core/src/route.rs says them (`SENDS`, `TERMS`).

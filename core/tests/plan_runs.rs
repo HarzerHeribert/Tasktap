@@ -1,7 +1,7 @@
 //! “Runs that know the plan” exercises the device and session boundaries on a temporary core.
 mod common;
 use common::{Core, Folder};
-use tasktap_proto::{BehaviourSettings, BriefSentence, SettingsValues, call};
+use tasktap_proto::{BriefSentence, SetSentences, SettingsValues, call};
 
 #[test]
 fn behaviour_round_trips_and_survives_restarting_the_core() {
@@ -9,26 +9,23 @@ fn behaviour_round_trips_and_survives_restarting_the_core() {
     let core = Core::start(&folder);
     let mut device = core.device();
     let original = device
-        .call::<call::SettingsBehaviour>(&SettingsValues { set: None })
+        .call::<call::SettingsSentences>(&SettingsValues { set: None })
         .unwrap()
         .unwrap();
-    assert!(
-        original
-            .sentences
-            .iter()
-            .any(|s| s.text.contains("in your terminal"))
-    );
-    assert_eq!(original.send_off, tasktap_proto::SendOff::AgentsDecide);
-    let mut settings = BehaviourSettings { ..original };
-    settings.sentences[0].enabled = false;
-    settings.sentences.push(BriefSentence {
+    assert!(original.iter().any(|s| s.text.contains("in your terminal")));
+    let mut settings = original;
+    settings[0].enabled = false;
+    settings.push(BriefSentence {
         enabled: true,
         text: "Record the frame time.".into(),
     });
     assert_eq!(
         device
-            .call::<call::SettingsBehaviour>(&SettingsValues {
-                set: Some(settings.clone().into())
+            .call::<call::SettingsSentences>(&SettingsValues {
+                set: Some(SetSentences {
+                    sentences: settings.clone(),
+                    expected_sentences: None
+                })
             })
             .unwrap()
             .unwrap(),
@@ -39,7 +36,7 @@ fn behaviour_round_trips_and_survives_restarting_the_core() {
     let core = Core::start(&folder);
     assert_eq!(
         core.device()
-            .call::<call::SettingsBehaviour>(&SettingsValues { set: None })
+            .call::<call::SettingsSentences>(&SettingsValues { set: None })
             .unwrap()
             .unwrap(),
         settings
@@ -84,7 +81,7 @@ fn two_agents_hear_each_edit_once_and_a_waiting_agent_only_on_its_next_prompt() 
     let token = |id| &log.launched.iter().find(|l| l.session == id).unwrap().token;
     let root = s.data.0.join("app");
     let outside = s.project("elsewhere");
-    s.w.ok::<call::PlanChange>(&edit(outside, "Other project."));
+    s.w.ok::<call::PlanWrite>(&edit(outside, "Other project."));
     for (id, agent) in [(first, "claude"), (second, "codex")] {
         let input = if agent == "claude" {
             json!({"file_path":".tasktap/project/purpose.md"})
@@ -138,8 +135,8 @@ fn two_agents_hear_each_edit_once_and_a_waiting_agent_only_on_its_next_prompt() 
         let read = json!({"cwd":root,"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":".tasktap/project/purpose.md"}});
         assert_eq!(hook(&s.data.0, token(id), agent, read), Value::Null);
     }
-    s.w.ok::<call::PlanChange>(&edit(s.project, "The key switches tabs."));
-    s.w.ok::<call::PlanChange>(&edit(s.project, "The key opens the picture."));
+    s.w.ok::<call::PlanWrite>(&edit(s.project, "The key switches tabs."));
+    s.w.ok::<call::PlanWrite>(&edit(s.project, "The key opens the picture."));
     for (id, agent) in [(first, "claude"), (second, "codex")] {
         let event = json!({"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"readme"}});
         let told = hook(&s.data.0, token(id), agent, event.clone());
@@ -153,7 +150,7 @@ fn two_agents_hear_each_edit_once_and_a_waiting_agent_only_on_its_next_prompt() 
     b.finish("Done");
     s.w.sync();
     let before = s.w.model.session(second).turn;
-    s.w.ok::<call::PlanChange>(&edit(s.project, "Open the key list."));
+    s.w.ok::<call::PlanWrite>(&edit(s.project, "Open the key list."));
     assert_eq!(s.w.model.session(second).state, SessionState::Idle);
     assert_eq!(s.w.model.session(second).turn, before);
     let event = json!({"hook_event_name":"UserPromptSubmit","prompt":"Continue","turn_id":"new","prompt_id":"new"});
@@ -171,7 +168,7 @@ fn two_agents_hear_each_edit_once_and_a_waiting_agent_only_on_its_next_prompt() 
 #[test]
 fn a_changed_picture_is_reported_without_blocking_the_result() {
     let mut s = Scene::new("tt-show");
-    s.w.ok::<call::PlanChange>(&edit(s.project, "Draw the workspace."));
+    s.w.ok::<call::PlanWrite>(&edit(s.project, "Draw the workspace."));
     let (thought, session, mut agent) = s.launch("Draw the workspace");
     let token = s.log().launched[0].token.clone();
     let cwd = s.data.0.join("app");
@@ -184,7 +181,7 @@ fn a_changed_picture_is_reported_without_blocking_the_result() {
     );
     let placed = cwd.join("placed.svg");
     fs::write(&placed, "<svg/>").unwrap();
-    let outcome = agent.raw("picture.place", json!({"at":"part/workspace","file":"placed.svg","cwd":cwd,"sentence":"Show the workspace."}));
+    let outcome = agent.raw("picture.write", json!({"at":"part/workspace","file":"placed.svg","cwd":cwd,"sentence":"Show the workspace."}));
     assert!(
         matches!(outcome, tasktap_proto::Outcome::Ok(_)),
         "{outcome:?}"
@@ -217,15 +214,18 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
         fs::write(plan.join(file), body).unwrap();
     }
     let mut settings =
-        s.w.ok::<call::SettingsBehaviour>(&SettingsValues { set: None });
-    let off = settings.sentences[2].text.clone();
-    settings.sentences[2].enabled = false;
-    settings.sentences.push(BriefSentence {
+        s.w.ok::<call::SettingsSentences>(&SettingsValues { set: None });
+    let off = settings[2].text.clone();
+    settings[2].enabled = false;
+    settings.push(BriefSentence {
         enabled: true,
         text: "Record frame time.".into(),
     });
-    s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-        set: Some(settings.into()),
+    s.w.ok::<call::SettingsSentences>(&SettingsValues {
+        set: Some(SetSentences {
+            sentences: settings,
+            expected_sentences: None,
+        }),
     });
     let decisions = plan.join("decided.md");
     let notes = fs::read_to_string(&decisions).unwrap();
@@ -274,8 +274,7 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
 #[test]
 fn a_challenger_gets_its_rules_and_a_readable_snapshot_of_the_drawing() {
     use tasktap_proto::{
-        ActOnChallenge, AgentRoles, ChallengeAction, ChallengePart, PrefPatch, ProposalId, Put,
-        PutTarget,
+        AgentRoles, BoardId, ChallengePart, ChangeChallenge, PointAction, PrefPatch, Put, PutTarget,
     };
     let mut s = Scene::real("tt-challenge-brief", "fixture");
     let plan = s.data.0.join("app/.tasktap/project");
@@ -296,7 +295,7 @@ fn a_challenger_gets_its_rules_and_a_readable_snapshot_of_the_drawing() {
     )
     .unwrap();
     let pin = json!({"says":"The hands","body":{"kind":"drawing","width":100,"pad":{
-        "drawing":ProposalId::mint(),"part":"part/clock","caption":"Les aiguilles","names":["Hour"],
+        "drawing":BoardId::mint(),"part":"part/clock","caption":"Les aiguilles","names":["Hour"],
         "colors":[],"strokes":[{"color":0,"points":vec![[12,34]; 150]}],"version":1
     }}});
     fs::write(plan.join("board/pins/dial.json"), pin.to_string()).unwrap();
@@ -308,19 +307,21 @@ fn a_challenger_gets_its_rules_and_a_readable_snapshot_of_the_drawing() {
         if_rev: None,
     });
     let mut settings =
-        s.w.ok::<call::SettingsBehaviour>(&SettingsValues { set: None });
-    settings.sentences.push(BriefSentence {
+        s.w.ok::<call::SettingsSentences>(&SettingsValues { set: None });
+    settings.push(BriefSentence {
         enabled: true,
         text: "Write findings in French.".into(),
     });
-    s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-        set: Some(settings.into()),
+    s.w.ok::<call::SettingsSentences>(&SettingsValues {
+        set: Some(SetSentences {
+            sentences: settings,
+            expected_sentences: None,
+        }),
     });
     let part = "part/clock";
-    s.w.ok::<call::ChallengeAct>(&ActOnChallenge {
-        project_id: s.project,
-        part: part.into(),
-        action: ChallengeAction::Start,
+    s.w.ok::<call::ChallengeChange>(&ChangeChallenge {
+        project_id: Some(s.project),
+        action: PointAction::Start { part: part.into() },
     });
     let thought =
         s.w.ok::<call::ChallengeRead>(&ChallengePart {
@@ -376,7 +377,7 @@ fn a_challenger_gets_its_rules_and_a_readable_snapshot_of_the_drawing() {
 #[test]
 fn a_sandboxed_challenger_returns_its_point_to_the_assigned_reading() {
     use tasktap_proto::{
-        ActOnChallenge, AgentRoles, ChallengeAction, ChallengePart, PrefPatch, Put, PutTarget,
+        AgentRoles, ChallengePart, ChangeChallenge, PointAction, PrefPatch, Put, PutTarget,
     };
     let mut s = Scene::new("challenge-return");
     let part = "part/clock";
@@ -394,10 +395,9 @@ fn a_sandboxed_challenger_returns_its_point_to_the_assigned_reading() {
         })),
         if_rev: None,
     });
-    s.w.ok::<call::ChallengeAct>(&ActOnChallenge {
-        project_id: s.project,
-        part: part.into(),
-        action: ChallengeAction::Start,
+    s.w.ok::<call::ChallengeChange>(&ChangeChallenge {
+        project_id: Some(s.project),
+        action: PointAction::Start { part: part.into() },
     });
     let thought =
         s.w.ok::<call::ChallengeRead>(&ChallengePart {
@@ -652,8 +652,8 @@ done
         "{}",
         screen.text()
     );
-    s.w.ok::<call::PlanChange>(&edit(s.project, "Earlier sentence."));
-    s.w.ok::<call::PlanChange>(&edit(s.project, "Use the updated key."));
+    s.w.ok::<call::PlanWrite>(&edit(s.project, "Earlier sentence."));
+    s.w.ok::<call::PlanWrite>(&edit(s.project, "Use the updated key."));
     screen.until("received:Follow the plan as changed.");
     let received = screen.text();
     assert!(
@@ -665,7 +665,7 @@ done
         m.session(id).state == SessionState::Idle
     });
     let turn = s.w.model.session(id).turn;
-    s.w.ok::<call::PlanChange>(&edit(s.project, "Use the spare key."));
+    s.w.ok::<call::PlanWrite>(&edit(s.project, "Use the spare key."));
     std::thread::sleep(std::time::Duration::from_millis(2250));
     s.w.sync();
     assert_eq!(s.w.model.session(id).turn, turn);
@@ -699,7 +699,7 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
             ))),
             if_rev: None,
         });
-        s.w.ok::<call::PlanChange>(&edit(s.project, "Use the original key."));
+        s.w.ok::<call::PlanWrite>(&edit(s.project, "Use the original key."));
         let (_, session, _agent) = s.launch("Change the plan");
         let token = s
             .log()
@@ -716,7 +716,7 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
         // This fixture creates a session without running the launcher. Give its
         // real Codex hook a pending plan edit before the first model request.
         if agent == "codex" {
-            s.w.ok::<call::PlanChange>(&edit(s.project, "Use the starting key."));
+            s.w.ok::<call::PlanWrite>(&edit(s.project, "Use the starting key."));
         }
         let flags = tasktap_core::agents::find(agent)
             .unwrap()
@@ -761,7 +761,7 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        s.w.ok::<call::PlanChange>(&edit(s.project, "Use the updated key."));
+        s.w.ok::<call::PlanWrite>(&edit(s.project, "Use the updated key."));
         fs::write(home.join("published"), "").unwrap();
         let result = child.wait_with_output().unwrap();
         assert!(
@@ -771,23 +771,22 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
         );
         // “Home”: the real clients received counted model responses and wrote
         // their own transcripts under the temporary home.
-        let figures = s.w.ok::<call::HomeNumbers>(&tasktap_proto::Empty {});
+        let figures = s.w.ok::<call::AgentsUsage>(&tasktap_proto::Empty {});
         assert!(
             figures
-                .usage
                 .iter()
                 .any(|r| r.agent == agent && r.unit == "tokens" && r.used >= 20.),
             "{agent}: {:?}",
-            figures.usage
+            figures
         );
         if agent == "codex" {
             assert!(
-                figures.usage.iter().any(|r| r.agent == agent
+                figures.iter().any(|r| r.agent == agent
                     && r.unit == "percent"
                     && r.used == 12.5
                     && r.limit == Some(100.)),
                 "{:?}",
-                figures.usage
+                figures
             );
         }
     }
@@ -795,12 +794,12 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
 
 #[test]
 fn task_points_to_project_places_without_adding_a_need() {
-    use tasktap_proto::{FollowPointer, ProjectPointer, ReadHomeNeeds};
+    use tasktap_proto::{FollowPointer, ProjectPointer};
     let mut s = Scene::new("tt-point");
     let root = s.data.0.join("app/.tasktap/project");
     fs::create_dir_all(root.join("packages")).unwrap();
     fs::write(root.join("purpose.md"), "# Purpose\n\nRead the tide.\n").unwrap();
-    s.w.ok::<call::PlanChange>(&edit(s.project, "Read from the harbour."));
+    s.w.ok::<call::PlanWrite>(&edit(s.project, "Read from the harbour."));
     let sample: Value =
         serde_json::from_str(include_str!("../proto/samples/reply-plan.read.json")).unwrap();
     let mut package: PlanElement = serde_json::from_value(
@@ -818,7 +817,7 @@ fn task_points_to_project_places_without_adding_a_need() {
         *part = "part/workspace".into();
     }
     let package_key = package.key.clone();
-    s.w.ok::<call::PlanChange>(&EditPlan {
+    s.w.ok::<call::PlanWrite>(&EditPlan {
         project_id: Some(s.project),
         if_rev: None,
         edit: PlanEdit::Write {
@@ -828,7 +827,7 @@ fn task_points_to_project_places_without_adding_a_need() {
     });
     fs::write(root.join("dial.svg"), "<svg/>").unwrap();
     let picture = ".tasktap/project/dial.svg";
-    s.w.ok::<call::PlanChange>(&EditPlan {
+    s.w.ok::<call::PlanWrite>(&EditPlan {
         project_id: Some(s.project),
         if_rev: None,
         edit: PlanEdit::Picture {
@@ -938,14 +937,7 @@ fn task_points_to_project_places_without_adding_a_need() {
     });
     s.w.sync();
     assert_eq!(s.w.model.session(session).pointer, Some(p("pad")));
-    assert!(
-        s.w.ok::<call::HomeNeeds>(&ReadHomeNeeds {
-            project_id: s.project,
-            cursor: None
-        })
-        .needs
-        .is_empty()
-    );
+    assert!(s.w.model.questions.is_empty());
     s.w.ok::<call::ProjectFollow>(&FollowPointer {
         session,
         pointer: p("pad"),
@@ -1006,7 +998,7 @@ fn an_agent_can_propose_a_decision_and_read_its_projects_record() {
     let mut scene = Scene::new("record-cli");
     scene
         .w
-        .ok::<call::PlanChange>(&edit(scene.project, "Show the tide."));
+        .ok::<call::PlanWrite>(&edit(scene.project, "Show the tide."));
     let (_, session, _agent) = scene.launch("Decide how to show the tide");
     let launched = scene
         .log()
@@ -1078,7 +1070,7 @@ fn an_ordinary_run_in_an_empty_folder_waits_for_the_first_plan_entry() {
     assert!(!plan.exists());
     scene
         .w
-        .ok::<call::PlanChange>(&edit(scene.project, "Show the tide."));
+        .ok::<call::PlanWrite>(&edit(scene.project, "Show the tide."));
     let saved = scene.w.ok::<call::PlanRecord>(&args);
     assert_eq!(
         saved
@@ -1127,42 +1119,25 @@ fn a_plan_created_outside_during_a_run_replaces_its_private_started_line() {
 
 #[test]
 fn settings_windows_merge_independent_behaviour_edits() {
-    use tasktap_proto::{BehaviourPatch, SendOff, TaskLevel};
-    let folder = Folder::new("tt-behaviour-windows");
+    let folder = Folder::new("tt-sentences-windows");
     let core = Core::start(&folder);
     let (mut left, mut right) = (core.device(), core.device());
-    left.call::<call::SettingsBehaviour>(&SettingsValues {
-        set: Some(BehaviourPatch {
-            send_off: Some(SendOff::AgentsDecide),
-            ..Default::default()
-        }),
-    })
-    .unwrap()
-    .unwrap();
-    let both = right
-        .call::<call::SettingsBehaviour>(&SettingsValues {
-            set: Some(BehaviourPatch {
-                unclear: Some(TaskLevel::ShowFirst),
-                ..Default::default()
-            }),
-        })
+    let both = left
+        .call::<call::SettingsSentences>(&SettingsValues { set: None })
         .unwrap()
         .unwrap();
-    assert_eq!(both.send_off, SendOff::AgentsDecide);
-    assert_eq!(both.unclear, TaskLevel::DoItAndNoteIt);
     let stale = right
-        .call::<call::SettingsBehaviour>(&SettingsValues {
-            set: Some(BehaviourPatch {
-                sentences: Some(vec![]),
+        .call::<call::SettingsSentences>(&SettingsValues {
+            set: Some(SetSentences {
+                sentences: vec![],
                 expected_sentences: Some(vec![]),
-                ..Default::default()
             }),
         })
         .unwrap()
         .unwrap_err();
     assert_eq!(stale.code, tasktap_proto::Code::Conflict);
     assert_eq!(
-        left.call::<call::SettingsBehaviour>(&SettingsValues { set: None })
+        left.call::<call::SettingsSentences>(&SettingsValues { set: None })
             .unwrap()
             .unwrap(),
         both

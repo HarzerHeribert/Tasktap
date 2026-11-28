@@ -794,7 +794,6 @@ pub enum PrefValue {
     /// type roles.
     TextSize(TextSize),
     /// Deprecated. A and C remove the Before ending a running session preference.
-    BeforeEnding(BeforeEnding),
     /// What the person lets an agent do beyond its default, each as
     /// `<agent>.<option>`, an option its row of the `agents` collection
     /// lists (`options`). One that is not here is off.
@@ -1222,14 +1221,7 @@ words! {
         ReturnSends, CaptureKey, TalkKey, KeepDays, TerminalBoldBright, TerminalContrast, TextSize,
         AgentOptions, OwnAgents, SetupHidden, UpdateChecks, QuestionKey, YesKey, NoKey,
         AgentCommands, Chatgpt, OwnModel, AgentWeights, ModelChoices, AgentRoles,
-        /// Deprecated. A and C remove the countdown preference.
-        BeforeEnding
     }
-}
-
-words! {
-    /// Deprecated. Packages A and C remove the choice and retain the countdown.
-    pub enum BeforeEnding { Countdown, Ask, Immediate }
 }
 
 words! {
@@ -1288,7 +1280,6 @@ impl PrefKey {
             PrefKey::KeepDays => PrefValue::KeepDays(0),
             PrefKey::TerminalBoldBright => PrefValue::TerminalBoldBright(true),
             PrefKey::TerminalContrast => PrefValue::TerminalContrast(true),
-            PrefKey::BeforeEnding => PrefValue::BeforeEnding(BeforeEnding::Countdown),
             PrefKey::TextSize => PrefValue::TextSize(TextSize::Default),
             PrefKey::AgentOptions => PrefValue::AgentOptions(Vec::new()),
             PrefKey::OwnAgents => PrefValue::OwnAgents(Vec::new()),
@@ -1329,7 +1320,6 @@ impl PrefValue {
             PrefValue::KeepDays(_) => PrefKey::KeepDays,
             PrefValue::TerminalBoldBright(_) => PrefKey::TerminalBoldBright,
             PrefValue::TerminalContrast(_) => PrefKey::TerminalContrast,
-            PrefValue::BeforeEnding(_) => PrefKey::BeforeEnding,
             PrefValue::TextSize(_) => PrefKey::TextSize,
             PrefValue::AgentOptions(_) => PrefKey::AgentOptions,
             PrefValue::OwnAgents(_) => PrefKey::OwnAgents,

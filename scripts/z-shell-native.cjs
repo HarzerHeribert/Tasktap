@@ -28,14 +28,10 @@ async function main() {
     await check('__ws.ui.ready && __ws.ui.view === '+JSON.stringify(project)+' && !!__ws.engines.get(__ws.current()?.id)?.attached');
     finish=recordWindow(file=>app.snapshot('workspace',file),folder,folder,'zC-shell');
     await sleep(900);
-    // Decorate the first terminal change before the window reconciles its layout.
-    await ask(`(()=>{const rows=__ws.records, update=rows.onchange, known=new Set(rows.terminals.keys());rows.onchange=()=>{
-      for(const [id,t] of rows.terminals) if(!known.has(id)){t.worker='reviewer';t.title='Review rehearsal cues';}
-      update();};return true;})()`);
     const task=await ask('__ws.uuid7()'), note=await ask('__ws.uuid7()');
     fs.writeFileSync(path.join(app.project,'review.steps'),'event:ready\nevent:turn_started\nprint:Reading the rehearsal cues\nsleep:1700\nask:Which cue starts the rehearsal?\n');
     await app.rpc('thought.capture',{id:note,text:'Check the interval bell',mode:'note',source:'typed',strokes:[]});
-    await app.rpc('thought.capture',{id:task,project_id:project,agent:'fixture',text:'script:review.steps',source:'typed',strokes:[]});
+    await app.rpc('thought.capture',{id:task,project_id:project,agent:'fixture',text:'script:review.steps',source:'generated',strokes:[]});
     await check("document.querySelectorAll('.pane:not([hidden])').length>=2");
     await check("!!document.querySelector('.side [aria-label=\"A terminal waits\"]')");
     await sleep(1200);

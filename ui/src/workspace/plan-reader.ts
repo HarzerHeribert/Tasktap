@@ -3,7 +3,7 @@
 import type { BoardItem, DraftProject, FolderStart, PlanEdit, PlanElement, PlanPage, PointAction, SeenWrite, WriteReceipt } from '../../../core/proto/protocol.ts';
 import type { Arrival } from '../signs/index.tsx';
 import { checkPictures } from './picture-marks.ts';
-import { type Args, type Name, type Result, CallError } from '../client.ts';
+import { type Args, type Result, CallError } from '../client.ts';
 import { call, redraw, serves } from '../page.ts';
 
 export const editKey = (edit: PlanEdit) => edit.kind === 'write' ? edit.element.key : edit.at;
@@ -28,7 +28,6 @@ export class PlanReader {
   drafting = false;
   draftError = '';
   agentRequest = '';
-  planTerminalPending = false;
   // The principal workspace reads a restored folder on its first visit. A
   // detached tab reads the same draft without starting another model call.
   private opened = !new URLSearchParams(location.search).has('project');
@@ -77,16 +76,18 @@ export class PlanReader {
     return writes;
   }
   /** Decision 1: the person selected a card or opened a part. Send exactly the displayed pairs; a board repaint never
-   *  calls this. The sign leaves this window at once; a core without the seen store (`not_built`) forgets nothing. */
+   *  calls this. The sign leaves this window at once. */
   see(writes: SeenWrite[]) {
     if (!writes.length || !this.page) return;
     for (const w of writes) this.acknowledged.add(w.record + '\n' + w.at);
     this.page = { ...this.page, unseen: this.page.unseen?.filter((w) => !this.acknowledged.has(w.record + '\n' + w.at)) };
     redraw();
-    if (serves('plan.seen'))
-      void call('plan.seen', { project_id: this.project, writes }).catch((e) => {
-        if (!notBuilt(e)) console.warn('The seen marks could not be saved.', e);
-      });
+    void call('plan.seen', { project_id: this.project, writes }).catch(e => {
+      for (const w of writes) this.acknowledged.delete(w.record + '\n' + w.at);
+      if (this.page) this.page = { ...this.page, unseen: [...this.page.unseen ?? [], ...writes] };
+      console.warn('The seen marks could not be saved.', e);
+      redraw();
+    });
   }
   // “Signs”: an acknowledged change from this window does not light up as an
   // arrival. A watch may answer before the write that woke it returns.
@@ -230,70 +231,34 @@ export function planFor(project: string) {
 }
 
 
-type PlanWrite = 'plan.restore' | 'plan.board_edit' | 'plan.change' | 'plan.agree' | 'plan.write' | 'plan.take_back' | 'plan.mark';
+type PlanWrite = 'plan.restore' | 'plan.board_edit' | 'plan.write' | 'plan.take_back' | 'plan.mark';
 export function changePlan<N extends PlanWrite>(name: N, args: Args<N>): Promise<Result<N>> {
   const reader = args.project_id && readers.get(args.project_id);
   return reader ? reader.ownWrite(name, args) : call(name, args);
 }
 
-// “Realignment” contract (docs/build/z0.md). The window writes through the written-plan calls. Stand-in until
-// package A is joined: a core that does not offer a call, or offers it and still answers `not_built`, gets the old
-// device call with the same effect. The join deletes `legacy` and every branch that uses it.
-const notBuilt = (e: unknown) => e instanceof CallError && e.code === 'not_built';
-async function contract<T>(name: Name, now: () => Promise<T>, legacy: () => Promise<T>): Promise<T> {
-  if (!serves(name)) return legacy();
-  try { return await now(); }
-  catch (e) { if (notBuilt(e)) return legacy(); throw e; }
-}
-/** “What an agent writes holds at once” works the same for the person: one write that holds, with a receipt whose
- *  record names the write for take-back. An empty record means the core kept no inverse for it. */
+// “Terminals first”. Each change uses the same recorded write as the terminal command.
 export function writePlan(project: string, edit: PlanEdit, rev?: number): Promise<WriteReceipt> {
-  return contract('plan.write',
-    () => changePlan('plan.write', { project_id: project, if_rev: rev, edit }),
-    async () => ({ rev: (await changePlan('plan.change', { project_id: project, if_rev: rev ?? null, edit })).rev, at: editKey(edit), record: '' }));
+  return changePlan('plan.write', { project_id: project, if_rev: rev, edit });
 }
-/** Decision 2: take back one recorded write. `inverse` is what the window knew before an edit of its own; the stand-in
- *  needs it because the old core kept no inverse. */
-export function takeBack(project: string, record: string, rev: number, inverse?: PlanEdit): Promise<WriteReceipt> {
-  const old = async () => {
-    if (!inverse) throw new CallError('invalid', 'This record has no write to take back.');
-    return { rev: (await changePlan('plan.change', { project_id: project, if_rev: rev, edit: inverse })).rev, at: editKey(inverse), record: '' };
-  };
-  return record ? contract('plan.take_back', () => changePlan('plan.take_back', { project_id: project, record }), old) : old();
+export function takeBack(project: string, record: string) {
+  return changePlan('plan.take_back', { project_id: project, record });
 }
-/** Decision 3: the optional agreed mark, set or cleared by the person's free choice. Nothing reads it as a condition. */
 export function markAgreed(project: string, at: string, agreed: boolean, rev: number) {
-  return contract('plan.mark', () => changePlan('plan.mark', { project_id: project, at, agreed, if_rev: rev }), async () => {
-    if (!agreed) throw new CallError('not_built', 'plan.mark is not built yet.');
-    return changePlan('plan.agree', { project_id: project, at, if_rev: rev });
-  });
+  return changePlan('plan.mark', { project_id: project, at, agreed, if_rev: rev });
 }
-/** Decision 5: the person may start a challenge or step in on any point; agents do the same through the command. */
 export function changeChallenge(project: string, action: PointAction) {
-  return contract('challenge.change', () => call('challenge.change', { project_id: project, action }), async () => {
-    if (action.do === 'revise')
-      return call('challenge.revise', { project_id: project, part: partOfPoint(project, action.point), point: action.point, expected: action.expected, resolution: action.resolution }).then(() => ({}));
-    if (action.do === 'start') return call('challenge.act', { project_id: project, part: action.part, action: { do: 'start' } });
-    return call('challenge.act', { project_id: project, part: partOfPoint(project, action.point), action });
-  });
+  return call('challenge.change', { project_id: project, action });
 }
-const partOfPoint = (project: string, point: string) => readers.get(project)?.page?.challenges?.find((p) => p.id === point)?.part ?? '';
-/** Decision 7: Build is a tool anyone may use. */
 export function launchPackage(project: string, key: string, attempt: string) {
-  return contract('package.launch', () => call('package.launch', { project_id: project, package: key, attempt }),
-    () => call('package.build', { project_id: project, package: key, attempt }));
+  return call('package.launch', { project_id: project, package: key, attempt });
 }
-/** Undo one reported turn by its stable index. */
-export function revertTurn(result: string, index: number, turn: import('../../../core/proto/protocol.ts').ResultTurn) {
-  return contract('package.revert_turn', () => call('package.revert_turn', { result, index }), () => call('package.undo', { result, turn }));
+export function revertTurn(result: string, index: number) {
+  return call('package.revert_turn', { result, index });
 }
-/** The helper's first draft holds at once with the Helper mark. The stand-in writes it as the old core's draft. */
 export function writeDraft(project: string, rev: number, draft: DraftProject) {
-  return contract('plan.write_draft', () => call('plan.write_draft', { project_id: project, if_rev: rev, draft }),
-    () => call('plan.draft', { project_id: project, if_rev: rev, draft }));
+  return call('plan.write_draft', { project_id: project, if_rev: rev, draft });
 }
-/** Row 1.18: the helper's revision of an element after code changed outside Tasktap holds at once. */
 export function writeReview(project: string, at: string, rev: number) {
-  return contract('registry.write_review', () => call('registry.write_review', { project_id: project, at, if_rev: rev }),
-    async () => (await call('registry.reconcile', { project_id: project, at, if_rev: rev })) ? { rev } : null);
+  return call('registry.write_review', { project_id: project, at, if_rev: rev });
 }

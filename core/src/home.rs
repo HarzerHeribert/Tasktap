@@ -5,26 +5,13 @@ use crate::calls::{Caller, Cx};
 use crate::{effects, questions};
 use serde_json::Value;
 use std::path::Path;
-use tasktap_proto::{Code, Empty, Error, HomeNumbers, PlanUsage, Time};
+use tasktap_proto::{Code, Empty, Error, PlanUsage, Time};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 /// “Settings › Agents”. Only figures reported during their current period are returned.
 pub(crate) fn usage(cx: &mut Cx, _: Empty) -> Result<Vec<PlanUsage>, Error> {
     let now = cx.core.seams.now();
     effects::read(cx.core, |tx| tx.usage(now))
-}
-
-pub(crate) fn numbers(cx: &mut Cx, _: Empty) -> Result<HomeNumbers, Error> {
-    let now = cx.core.seams.now();
-    effects::read(cx.core, |tx| {
-        Ok(HomeNumbers {
-            usage: tx.usage(now)?,
-            waiting_agents: tx.waiting_agents()?,
-            matched_results: 0,
-            kept_results: 0,
-            discarded_results: 0,
-        })
-    })
 }
 
 pub(crate) fn report(cx: &mut Cx, mut row: PlanUsage) -> Result<(), Error> {

@@ -94,7 +94,7 @@ async function main() {
     if (placesOnly) {
       fs.writeFileSync(path.join(app.project,'dial.html'),'<p>Three minutes.</p>');
       const project = await ask('__ws.ui.view');
-      const plan = (edit) => ask('__ws.call("plan.change",'+JSON.stringify({project_id:project,edit})+')');
+      const plan = (edit) => ask('__ws.call("plan.write",'+JSON.stringify({project_id:project,edit})+')');
       await plan({kind:'write',after:null,element:{key:'part/tea',name:'Tea',text:'Time a steep.',body:{kind:'part'},pictures:[]}});
       await plan({kind:'picture',at:'part/tea',picture:{file:'dial.html',sentence:'Three minutes.'}});
       await require('./native-pointer-check.cjs')({app,ask,until,click});
@@ -106,7 +106,7 @@ async function main() {
       for (const element of [
         {key:'purpose',name:'Purpose',text:'Help me choose a tea and time its steep.',body:{kind:'purpose'}},
         {key:'part/tea-card',name:'Tea card',text:'Show the tea and steep time.',body:{kind:'part'}},
-      ]) await ask('__ws.call("plan.change",'+JSON.stringify({project_id:project,edit:{kind:'write',after:null,element:{...element,pictures:[]}}})+')');
+      ]) await ask('__ws.call("plan.write",'+JSON.stringify({project_id:project,edit:{kind:'write',after:null,element:{...element,pictures:[]}}})+')');
     } else {
       await sleep(1500);
       await type('.purpose-entry textarea','Make a small web page with a Tea picker for choosing a tea and a steep timer for brewing it.');

@@ -115,12 +115,8 @@ table! {
     PlanFolder "plan.folder" Session (Empty) -> String;
     SessionPlanHook "session.plan_hook" Session (PlanHook) -> PlanHookAnswer;
     ChallengeRead "challenge.read" Device (ChallengePart) -> ChallengeView;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    ChallengeAct "challenge.act" Device (ActOnChallenge) -> Empty;
     ChallengeReport "challenge.report" Session (crate::ChallengeReport) -> Empty;
     PlanRecord "plan.record" Either (ReadRecord) -> RecordPage;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PlanStages "plan.stages" Either (ReadStages) -> StageFacts;
     PlanRead "plan.read" Either (ReadPlan) -> PlanPage;
     BoardEdit "plan.board_edit" Device (EditBoard) -> BoardRevision;
     BoardHistory "plan.board_history" Device (crate::BoardHistory) -> BoardRevision;
@@ -129,47 +125,17 @@ table! {
     BoardReadFile "plan.board_file" Device (ReadBoardFile) -> BoardFileBytes;
     BoardUploadFile "plan.board_upload" Device (BoardUpload) -> String;
     PlanRestore "plan.restore" Device (RestoreLine) -> Revision;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    ChallengeRevise "challenge.revise" Device (ReviseChallenge) -> Revision;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PlanChange "plan.change" Device (EditPlan) -> Revision;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PlanPropose "plan.propose" Either (EditPlan) -> crate::ProposalId;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PlanDraft "plan.draft" Device (ProposeDraft) -> Revision;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PlanAmend "plan.amend" Device (AmendProposal) -> Revision;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PlanTakeDraft "plan.take_draft" Device (TakeDraft) -> Revision;
     ProjectPoint "project.point" Session (ProjectPointer) -> Empty;
     ProjectFollow "project.follow" Device (FollowPointer) -> Empty;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PlanTake "plan.take" Device (ReviewProposal) -> Revision;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PlanLeave "plan.leave" Device (ReviewProposal) -> Revision;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PlanAgree "plan.agree" Device (AgreeElement) -> Revision;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PlanAsk "plan.ask" Either (AskAt) -> Answer;
     PictureReview "picture.review" Device (Ref<crate::PreviewId>) -> Option<PicturePanel>;
     PicturePad "picture.pad" Device (EditPad) -> Option<ScratchPad>;
     PictureDraw "picture.draw" Device (DrawPicture) -> PlanPicture;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PicturePlace "picture.place" Either (PlacePicture) -> PlacedPicture;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PicturePosted "picture.posted" Session (Ref<crate::ProposalId>) -> ();
     SessionPlanChanges "session.plan_changes" Session (Empty) -> PlanChanges;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PackageBuild "package.build" Device (BuildPackage) -> ThoughtId;
     PackageActivity "package.activity" Either (Option<ProjectId>) -> crate::PackageActivity;
     PackageSummary "package.summary" Device (ReadPackageSummary) -> PackageSummaryPage;
     PackageMessages "package.messages" Either (ReadPackageMessages) -> PackageMessagePage;
     PackageReport "package.report" Session (BuildReport) -> ();
     PackagePost "package.post" Session (PostMessage) -> ();
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PackageDispatch "package.dispatch" Session (DispatchPackage) -> ThoughtId;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    PackageUndo "package.undo" Device (UndoPackageTurn) -> ();
     PackageReview "package.review" Device (ReviewPackage) -> PackageCheck;
     PackageResult "package.result" Device (Ref<crate::ResultId>) -> crate::PackageResult;
     RegistryRead "registry.read" Device (ReadRegistry) -> RegistryPage;
@@ -177,20 +143,12 @@ table! {
     RegistryShow "registry.show" Device (ShowCode) -> CodeExcerpt;
     RegistryWatch "registry.watch" Device (WatchCode) -> String;
     RegistrySuggest "registry.suggest" Session (Empty) -> Option<Vec<LikelyPart>>;
-    /// Deprecated. Package A retires this path after B and the command migrate to the written plan.
-    RegistryReconcile "registry.reconcile" Device (ReconcileCode) -> Option<crate::ProposalId>;
     HelperDraft "helper.draft" Device (Ref<ProjectId>) -> Option<DraftProject>;
     HelperPart "helper.part" Device (LooseCode) -> Option<Vec<LikelyPart>>;
     HelperPicture "helper.picture" Device (CheckPicture) -> Option<PlanMark>;
     HelperReview "helper.review" Device (FreshEyes) -> Option<Vec<PlanMark>>;
     HelperResult "helper.result" Device (Ref<crate::ResultId>) -> Option<String>;
-    /// Deprecated. Package A retires this path after C migrates its shell readers.
-    HomeNeeds "home.needs" Device (crate::ReadHomeNeeds) -> crate::HomeNeedsPage;
     SessionUsage "session.usage" Session (crate::PlanUsage) -> ();
-    /// Deprecated. Package A retires this path after C migrates its shell readers.
-    HomeNumbers "home.numbers" Device (Empty) -> crate::HomeNumbers;
-    /// Deprecated. Packages A and C move the sentence editor to settings.sentences.
-    SettingsBehaviour "settings.behaviour" Device (SettingsValues<BehaviourPatch>) -> BehaviourSettings;
     SettingsModels "settings.models" Device (SettingsValues<ModelChoices>) -> ModelSettings;
     LocalAgents "models.agents" Device (Empty) -> Vec<String>;
     SettingsProject "settings.project" Device (ProjectOptions) -> ProjectSettings;

@@ -356,7 +356,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 says: flags.take("--says"),
             }
         }
-        ["ask" | "question", question] => {
+        ["question", question] => {
             let at = flags
                 .take("--at")
                 .ok_or_else(|| Fail(USAGE, "A project question needs --at <element>.".into()))?;
@@ -939,7 +939,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                 for choice in &answers {
                     plan::nonblank("answer", choice).map_err(failure)?;
                 }
-                let key = plan::new_key("open", &question, &elements, &[]);
+                let key = plan::new_key("open", &question, &elements);
                 return write(
                     &mut client,
                     PlanEdit::Write {
@@ -1088,7 +1088,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
             } else if body == ElementBody::Vision {
                 prefix
             } else {
-                plan::new_key(&prefix, &name, &elements, &[])
+                plan::new_key(&prefix, &name, &elements)
             };
             let edit = PlanEdit::Write {
                 element: PlanElement {
@@ -1160,7 +1160,7 @@ mod tests {
     fn the_questions_numbered_answers_keep_the_callers_order() {
         assert_eq!(
             parsed(&[
-                "ask",
+                "question",
                 "--at",
                 "Send off",
                 "Who starts work?",

@@ -125,7 +125,7 @@ export function PartList({
         </Failed>
       )}
       {jobError && <Failed>{jobError} <button class="btn" onClick={reload}>Read package activity again</button></Failed>}
-      {(serves('plan.facts') || serves('plan.stages')) && !facts && !error && <Loading label="Reading part stages" />}
+      {serves('plan.facts') && !facts && !error && <Loading label="Reading part stages" />}
       {!!rows.length && (
         <>
           <div class="compact-sort">

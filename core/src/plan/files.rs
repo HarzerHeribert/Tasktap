@@ -98,7 +98,7 @@ impl Prepared {
         }
         let tmp = match publication {
             Publication::PlanEdit(receipt) => staged_name(path, receipt),
-            _ => parent.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid())),
+            _ => parent.join(format!(".tasktap-{}.tmp", BoardId::mint().uuid())),
         };
         let mut file = fs::File::create_new(&tmp).map_err(write_err)?;
         let prepared = Self(tmp, std::cell::Cell::new(true));
@@ -190,7 +190,7 @@ pub(super) fn restore_displaced(saved: &Path, edit: &Replacement) -> Result<(), 
     }
     let recovery = edit
         .path
-        .with_file_name(format!(".tasktap-recovered-{}", ProposalId::mint().uuid()));
+        .with_file_name(format!(".tasktap-recovered-{}", BoardId::mint().uuid()));
     // Keep a second outside save too, should an editor replace the name again
     // while its first save is being restored.
     fs::hard_link(saved, &recovery).map_err(write_err)?;
@@ -264,7 +264,7 @@ fn publish_checked(
         Publication::PlanEdit(id) => staged_name(&edit.path, id).with_extension("previous"),
         _ => edit
             .path
-            .with_file_name(format!(".tasktap-{}.previous", ProposalId::mint().uuid())),
+            .with_file_name(format!(".tasktap-{}.previous", BoardId::mint().uuid())),
     };
     fs::rename(&edit.path, &saved).map_err(write_err)?;
     if fs::read(&saved).map_err(read_err)?.as_slice() != edit.before.as_deref().unwrap().as_bytes()
@@ -383,7 +383,7 @@ impl Staged {
         use sha2::{Digest, Sha256};
         use std::io::Read;
         let mut source = fs::File::open(source)?;
-        let path = dir.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid()));
+        let path = dir.join(format!(".tasktap-{}.tmp", BoardId::mint().uuid()));
         let mut file = fs::File::create_new(&path)?;
         let mut staged = Self {
             path,
@@ -420,6 +420,55 @@ impl Drop for Staged {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.path);
     }
+}
+
+// “An unknown kind still shows”. Future document families have the same home as
+// flow and states. Assets, receipts and private bookkeeping are never plan cards.
+pub(super) fn other_documents(root: &Path) -> Result<Vec<String>, Error> {
+    let base = path(root, DIR)?;
+    let entries = match fs::read_dir(&base) {
+        Ok(it) => it,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(read_err(e)),
+    };
+    let reserved = [
+        "flow",
+        "states",
+        "look",
+        "packages",
+        "scratch",
+        "board",
+        "record",
+        "proposals",
+        "history",
+        "transactions",
+        "media",
+        "vision",
+    ];
+    let mut names = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(read_err)?;
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if name.starts_with('.') || reserved.contains(&name.as_str()) {
+            continue;
+        }
+        let kind = entry.file_type().map_err(read_err)?;
+        if kind.is_dir() {
+            names.extend(listed(root, &name, "md")?);
+        } else if kind.is_file()
+            && name.ends_with(".md")
+            && !matches!(
+                name.as_str(),
+                "purpose.md" | "vision.md" | "parts.md" | "open.md" | "decided.md"
+            )
+        {
+            names.push(name);
+        }
+    }
+    names.sort();
+    Ok(names)
 }
 
 pub(super) fn listed(root: &Path, dir: &str, ext: &str) -> Result<Vec<String>, Error> {
@@ -485,7 +534,54 @@ impl Doc {
             head: String::new(),
             blocks: vec![],
         };
-        if doc.file == "purpose.md" || doc.file.starts_with("packages/") {
+        if !writes::document_kind(&doc.file) {
+            let sections: Vec<_> = raw.match_indices("\n## ").map(|(i, _)| i + 1).collect();
+            let mut start = if raw.starts_with("## ") || sections.is_empty() {
+                0
+            } else {
+                sections[0]
+            };
+            doc.head = raw[..start].into();
+            for end in sections.into_iter().chain(std::iter::once(raw.len())) {
+                if end <= start {
+                    continue;
+                }
+                let block = &raw[start..end];
+                let mut lines = block.lines();
+                let first = lines.next().unwrap_or("").trim_start_matches('#').trim();
+                let mut key = None;
+                let mut author = None;
+                let mut words = Vec::new();
+                let mut metadata = true;
+                for line in lines {
+                    if metadata && line.is_empty() {
+                        metadata = false;
+                        continue;
+                    }
+                    if metadata && let Some(value) = line.strip_prefix("Key: ") {
+                        key = Some(value.to_owned());
+                    } else if metadata && let Some(value) = line.strip_prefix("By: ") {
+                        author = Some(parse_author(value));
+                    } else {
+                        words.push(line);
+                    }
+                }
+                let key = key.unwrap_or_else(|| format!("other/{}/{}", doc.file, doc.blocks.len()));
+                let name = if first.is_empty() { &doc.file } else { first };
+                doc.blocks.push(Block {
+                    element: PlanElement {
+                        key,
+                        name: name.into(),
+                        text: words.join("\n").trim().into(),
+                        author,
+                        pictures: vec![],
+                        body: ElementBody::Other,
+                    },
+                    raw: block.into(),
+                });
+                start = end;
+            }
+        } else if doc.file == "purpose.md" || doc.file.starts_with("packages/") {
             let element = parse_block(&doc.file, raw)?;
             doc.blocks.push(Block {
                 element,
@@ -508,6 +604,14 @@ impl Doc {
             }
         }
         Ok(doc)
+    }
+}
+
+fn parse_author(name: &str) -> PlanAuthor {
+    match name {
+        "person" => PlanAuthor::Person,
+        "helper" => PlanAuthor::Helper,
+        _ => PlanAuthor::Agent { agent: name.into() },
     }
 }
 
@@ -627,11 +731,7 @@ fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
         }
     };
     Ok(PlanElement {
-        author: field("By").map(|name| match name.as_str() {
-            "person" => PlanAuthor::Person,
-            "helper" => PlanAuthor::Helper,
-            _ => PlanAuthor::Agent { agent: name },
-        }),
+        author: field("By").as_deref().map(parse_author),
         key,
         name: name.into(),
         text,
@@ -667,6 +767,7 @@ fn leaf(key: &str) -> Result<&str, Error> {
 pub(super) fn location(e: &PlanElement) -> Result<(String, String), Error> {
     use ElementBody::*;
     let (file, title) = match &e.body {
+        Other => return Err(invalid("This document uses a newer plan format.")),
         Purpose => ("purpose.md".into(), "Purpose"),
         Vision
             if matches!(

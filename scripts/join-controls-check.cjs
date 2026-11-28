@@ -43,7 +43,6 @@ async function retry(browser,url) {
     const key = p.getByRole('button',{name:'Read usage again'});
     await p.evaluate(()=>{
       __fake.records.lateMs=2800;
-      delete __fake.records.faults['home.numbers'];
     });
     await key.click();
     assert.equal(await key.getAttribute('aria-busy'),'true');

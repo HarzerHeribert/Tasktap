@@ -605,12 +605,6 @@ fn correct_point(
     };
     Ok(())
 }
-pub(super) fn revise_point(plan: &Plan, args: ReviseChallenge) -> Result<(), Error> {
-    plan.element(&args.part)?;
-    plan.update_review(&args.part, "you", |reading| {
-        correct_point(reading, args.point, args.expected, args.resolution)
-    })
-}
 
 fn words(field: &str, s: &str) -> Result<String, Error> {
     let s = nonblank(field, s)?;
@@ -722,73 +716,6 @@ pub(crate) fn change(cx: &mut Cx, args: ChangeChallenge) -> Option<Control> {
             }
             core.plans.signal(project.id);
             Ok(Empty {})
-        },
-    )
-}
-pub(crate) fn act(cx: &mut Cx, args: ActOnChallenge) -> Option<Control> {
-    let p = match project(cx, Some(args.project_id)) {
-        Ok(p) => p,
-        Err(e) => return Some(call::ChallengeAct::reply(cx.id, Err(e))),
-    };
-    let root = PathBuf::from(p.folder);
-    let part = args.part;
-    let trial = match args.action {
-        ChallengeAction::Start => None,
-        ChallengeAction::Try { point } => Some(point),
-        action => {
-            return calls::off_thread::<call::ChallengeAct, _>(
-                cx,
-                move || {
-                    locked(&root, |plan| {
-                        plan.element(&part)?;
-                        plan.update_review(&part, "you", |reading| match action {
-                            ChallengeAction::Answer {
-                                point,
-                                words: answer,
-                            } => resolve_point(
-                                reading,
-                                point,
-                                ChallengeState::Answered {
-                                    words: words("answer", &answer)?,
-                                },
-                            ),
-                            ChallengeAction::Aside { point, reason } => resolve_point(
-                                reading,
-                                point,
-                                ChallengeState::Aside {
-                                    reason: words("reason", &reason)?,
-                                },
-                            ),
-                            _ => unreachable!(),
-                        })
-                    })
-                },
-                move |core, result| {
-                    result?;
-                    core.plans.signal(p.id);
-                    Ok(Empty {})
-                },
-            );
-        }
-    };
-    let roles = match effects::read(cx.core, roles) {
-        Ok(r) => r,
-        Err(e) => return Some(call::ChallengeAct::reply(cx.id, Err(e))),
-    };
-    let role = roles.challenge.clone();
-    let data = cx.core.terminals.data().to_owned();
-    calls::off_thread::<call::ChallengeAct, _>(
-        cx,
-        move || prepare(&root, &data, p.id, part, trial, &roles),
-        move |core, result| {
-            let Some((job, prompt)) = result? else {
-                return Ok(Empty {});
-            };
-            let started = start(core, &job, prompt, &role);
-            if started.is_err() {
-                dispose(core.terminals.data(), &job);
-            }
-            started.map(|()| Empty {})
         },
     )
 }
@@ -928,12 +855,24 @@ fn start(core: &mut Core, job: &Job, prompt: String, role: &str) -> Result<(), E
     if busy {
         return Err(invalid("A challenge is already running on this part."));
     }
+    let capture = worker_capture(core, job.project, job.id, &job.agent, role, prompt)?;
+    calls::capture_with(core, capture, None, Some(job))
+}
+
+fn worker_capture(
+    core: &mut Core,
+    project: ProjectId,
+    id: ThoughtId,
+    agent: &str,
+    role: &str,
+    prompt: String,
+) -> Result<Capture, Error> {
     let local = model(core, role)?;
-    let capture = Capture {
-        id: job.id,
+    Ok(Capture {
+        id,
         text: prompt,
-        agent: Some(job.agent.clone()),
-        project_id: Some(job.project),
+        agent: Some(agent.into()),
+        project_id: Some(project),
         source: Source::Generated,
         model: local.as_ref().map(|p| p.0.clone()),
         local_server: local.map(|p| p.1),
@@ -947,8 +886,7 @@ fn start(core: &mut Core, job: &Job, prompt: String, role: &str) -> Result<(), E
         auto: false,
         weight: None,
         taken: None,
-    };
-    calls::capture_with(core, capture, None, Some(job))
+    })
 }
 // The core holds its data-folder lock before accepting connections. A copy
 // from a previous core cannot have a session that can still report to it.
@@ -1007,7 +945,8 @@ pub(crate) fn report(cx: &mut Cx, report: ChallengeReport) -> Result<Empty, Erro
     .filter(|j| j.agent == session.agent && j.project == session.project_id)
     .ok_or_else(|| invalid("Raise points from the assigned challenge terminal."))?;
     let p = project(cx, None)?;
-    locked(Path::new(&p.folder), |plan| {
+    let finishing = matches!(report, ChallengeReport::Finish);
+    let read_back = locked(Path::new(&p.folder), |plan| {
         plan.element(&job.part)?;
         if plan.challenges.drawers.get(&job.part) == Some(&job.agent) {
             return Err(invalid("The challenger drew this part."));
@@ -1069,9 +1008,57 @@ pub(crate) fn report(cx: &mut Cx, report: ChallengeReport) -> Result<Empty, Erro
                 _ => return Err(invalid("Use the reporting command in this run’s brief.")),
             }
             Ok(())
-        })
+        })?;
+        if !finishing {
+            return Ok(None);
+        }
+        let Some(drawer) = plan.challenges.drawers.get(&job.part) else {
+            return Ok(None);
+        };
+        let Some(reading) = plan.challenges.parts.get(&job.part) else {
+            return Ok(None);
+        };
+        let points = reading
+            .points
+            .iter()
+            .filter(|p| p.resolution == ChallengeState::Open)
+            .map(|p| format!("{} {}", p.id.uuid(), p.words))
+            .collect::<Vec<_>>();
+        if points.is_empty() {
+            return Ok(None);
+        }
+        let prompt = format!(
+            "Read back the challenge on {}. Read the part with tasktap project read --at {}. Answer each point with tasktap project challenge answer <point> --says <sentence>. Change the plan where the challenge found a gap.\n\n{}",
+            job.part,
+            job.part,
+            points.join("\n")
+        );
+        Ok(Some((drawer.clone(), prompt)))
     })?;
     cx.core.plans.signal(p.id);
+    // “Challenge and roles”. Repeated finish reports name the same read-back.
+    // Outside tools without a launcher can read and answer through the command.
+    if let Some((drawer, prompt)) = read_back
+        && crate::agents::find(&drawer).is_some()
+    {
+        let mut bytes = *job.id.uuid().as_bytes();
+        let digest = agreement::digest(format!("read-back/{}", job.id.uuid()).as_bytes());
+        for (byte, pair) in bytes[8..].iter_mut().zip(digest.as_bytes().chunks_exact(2)) {
+            *byte = u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap();
+        }
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        let id = ThoughtId::try_from(Uuid::from_bytes(bytes)).map_err(files::read_err)?;
+        if effects::read(cx.core, |tx| tx.thought(id))?.is_none() {
+            let roles = effects::read(cx.core, roles)?;
+            let role = if identity(&roles.draw) == drawer {
+                roles.draw.as_str()
+            } else {
+                &drawer
+            };
+            let capture = worker_capture(cx.core, job.project, id, &drawer, role, prompt)?;
+            calls::capture(cx.core, capture)?;
+        }
+    }
     Ok(Empty {})
 }
 
@@ -1176,7 +1163,7 @@ mod tests {
         .unwrap();
         let file = "board/pins/dial.json";
         let mut pin = serde_json::json!({"says":"Dial","body":{"kind":"drawing","width":100,"pad":{
-            "drawing":ProposalId::mint(),"part":part,"caption":"Clock hands","names":["Hour"],
+            "drawing":BoardId::mint(),"part":part,"caption":"Clock hands","names":["Hour"],
             "colors":[],"strokes":[{"color":0,"points":[[12,34]]}],"version":1
         }}});
         fs::write(dir.join(file), pin.to_string()).unwrap();

@@ -42,7 +42,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     const page = planFor(project).page;
     if (!page || taking) return;
     setTaking(line.id); refuse(undefined);
-    try { await takeBack(project, line.id, page.rev); retry(n => n + 1); }
+    try { await takeBack(project, line.id); retry(n => n + 1); }
     catch (e) { refuse({ line: line.id, words: e instanceof Error ? e.message : String(e) }); }
     finally { setTaking(''); }
   };

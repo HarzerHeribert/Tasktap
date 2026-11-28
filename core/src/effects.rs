@@ -583,7 +583,8 @@ fn launched(
                         tx.thought(id)?
                             .filter(|t| t.source == tasktap_proto::Source::Generated)
                             .map(|t| {
-                                if t.text.to_ascii_lowercase().starts_with("read back") {
+                                let words = t.text.to_ascii_lowercase();
+                                if words.starts_with("read back") || words.starts_with("draw back") {
                                     WorkerKind::ReadBack
                                 } else {
                                     WorkerKind::Draft

@@ -214,10 +214,11 @@ fn external_save_wakes_the_window_and_only_the_changed_agreement_breaks() {
     let original = "Owner first\r\n\r\n<!-- tasktap:project -->\r\nObsolete.\r\n<!-- /tasktap:project -->\r\nOwner last";
     fs::write(b.root.join("AGENTS.md"), original).unwrap();
     let first = b.read();
-    let rev = ok::<call::PlanAgree>(
+    let rev = ok::<call::PlanMarkAgreement>(
         &mut b.device,
-        &AgreeElement {
-            project_id: b.id,
+        &MarkAgreement {
+            agreed: true,
+            project_id: Some(b.id),
             at: "part/core".into(),
             if_rev: first.rev,
         },
@@ -255,14 +256,14 @@ fn external_save_wakes_the_window_and_only_the_changed_agreement_breaks() {
             after: None,
         },
     };
-    ok::<call::PlanChange>(&mut b.device, &change);
+    ok::<call::PlanWrite>(&mut b.device, &change);
     assert_eq!(
         fs::read_to_string(b.root.join(".tasktap/project/purpose.md")).unwrap(),
         "# Purpose\nBy: person\n\nGive every part a name.\n"
     );
     assert_eq!(
         b.device
-            .call::<call::PlanChange>(&change)
+            .call::<call::PlanWrite>(&change)
             .unwrap()
             .unwrap_err()
             .code,
@@ -352,7 +353,6 @@ fn proposals_keep_keys_anchors_and_order_and_can_be_left() {
         serde_json::from_str(stdout(cli(&b.root, &["record"])).lines().next().unwrap()).unwrap();
     stdout(cli(&b.root, &["take-back", &latest.id]));
     assert!(!b.read().items.iter().any(|i| i.element.name == "Inspect"));
-    assert!(b.read().proposals.is_empty());
 }
 
 #[test]
@@ -544,7 +544,7 @@ fn written_questions_keep_choice_order_and_return_before_any_answer() {
     let output = stdout(cli(
         &b.root,
         &[
-            "ask",
+            "question",
             "--at",
             "part/core",
             "Which colour?",
@@ -613,7 +613,6 @@ fn a_real_terminal_uses_its_project_and_publishes_its_picture() {
         m.previews.values().any(|p| p.terminal_id == terminal)
     });
     let page = b.read();
-    assert!(page.proposals.is_empty());
     assert_eq!(item(&page, "part/core").element.pictures.len(), 1);
 }
 
@@ -663,9 +662,12 @@ fn a_codex_hook_opens_the_existing_external_picture_in_its_own_terminal() {
         .find(|p| p.terminal_id == terminal)
         .unwrap();
     let panel = ok::<call::PictureReview>(&mut b.device, &Ref { id: preview.id }).unwrap();
-    let page = b.read();
-    assert!(page.proposals.is_empty());
-    assert!(panel.waiting.is_empty());
+    assert!(
+        b.read()
+            .items
+            .iter()
+            .any(|item| item.element.key == panel.shown.at)
+    );
     assert_eq!(panel.shown.at, "part/core");
 }
 
@@ -840,7 +842,7 @@ fn an_empty_project_creates_its_first_files_and_keeps_its_local_settings() {
                 after: None,
             },
         };
-        ok::<call::PlanChange>(&mut c, &write);
+        ok::<call::PlanWrite>(&mut c, &write);
         ok::<call::SettingsProject>(
             &mut c,
             &ProjectOptions {
@@ -890,7 +892,7 @@ fn unfinished_ink_is_in_the_project_and_an_old_window_cannot_overwrite_it() {
                 color: 1,
                 text: "Has marks".into(),
             }],
-            drawing: ProposalId::mint(),
+            drawing: BoardId::mint(),
             part: String::new(),
             caption: String::new(),
             colors: vec![],
@@ -924,7 +926,7 @@ fn scratch_and_caption_survive_reopening_and_a_stale_scratch_cannot_replace_them
     let mut b = Bench::new();
     let mut draw = DrawPicture {
         project_id: b.id,
-        drawing: ProposalId::mint(),
+        drawing: BoardId::mint(),
         if_rev: b.read().rev,
         at: "part/core".into(),
         sentence: "The violet box is the service.".into(),
@@ -1041,7 +1043,6 @@ fn board_edits_share_the_plan_revision_and_pins_are_readable_without_a_proposal(
     assert!(key.starts_with("pin/"));
     let after = b.read();
     assert_ne!(before.rev, after.rev);
-    assert_eq!(before.proposals, after.proposals);
     let pin = after.board.iter().find(|i| i.key == key).unwrap();
     assert_eq!(pin.part.as_deref(), Some("part/core"));
     assert_eq!(pin.pin.as_ref().unwrap().agent.as_deref(), Some("codex"));
@@ -1176,7 +1177,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
             body: PinBody::Drawing {
                 width: 180,
                 pad: ScratchPad {
-                    drawing: ProposalId::mint(),
+                    drawing: BoardId::mint(),
                     part: "part/core".into(),
                     version: 0,
                     caption: "The connection".into(),
@@ -1311,7 +1312,7 @@ fn connections_survive_reopen_and_scoped_reads_include_attached_ends() {
         &b.root,
         &["pin", "Timer note", "--at", "Core", "--says", "Timer note"],
     ));
-    let before = b.read();
+    assert!(b.read().board.iter().any(|item| item.key == pin.trim()));
     let key = stdout(cli(
         &b.root,
         &[
@@ -1335,7 +1336,6 @@ fn connections_survive_reopen_and_scoped_reads_include_attached_ends() {
         .find(|i| i.key == key.trim())
         .unwrap();
     assert_eq!(line.pin.as_ref().unwrap().agent.as_deref(), Some("codex"));
-    assert_eq!(before.proposals, b.read().proposals);
     for part in ["Core", "Workspace window"] {
         let words = stdout(cli(&b.root, &["read", "--at", part]));
         assert!(
@@ -1397,7 +1397,7 @@ fn an_agent_drafts_three_vision_lines_beside_an_existing_purpose() {
     }
     let mut element = item(&page, "purpose").element.clone();
     element.text = "Track the next tide.".into();
-    ok::<call::PlanChange>(
+    ok::<call::PlanWrite>(
         &mut b.device,
         &EditPlan {
             project_id: Some(b.id),
@@ -1409,7 +1409,7 @@ fn an_agent_drafts_three_vision_lines_beside_an_existing_purpose() {
         },
     );
     let count = |b: &mut Bench| {
-        ok::<call::PlanStages>(
+        ok::<call::PlanFacts>(
             &mut b.device,
             &ReadStages {
                 project_id: Some(b.id),
@@ -1622,7 +1622,7 @@ fn a_broken_agents_block_reports_the_saved_edit_and_the_plan_is_still_readable()
     .unwrap();
     let error = b
         .device
-        .call::<call::PlanChange>(&EditPlan {
+        .call::<call::PlanWrite>(&EditPlan {
             project_id: Some(b.id),
             if_rev: Some(page.rev),
             edit: PlanEdit::Write {
@@ -1684,7 +1684,7 @@ fn an_upload_is_private_until_used_and_history_tickets_are_consumed_once() {
         &BoardUpload {
             asset_name: None,
             project_id: project,
-            id: ProposalId::mint(),
+            id: BoardId::mint(),
             extension: "svg".into(),
             offset: 0,
             bytes: b"<svg/>".to_vec(),
@@ -1771,7 +1771,7 @@ fn go_back_restores_just_the_saved_vision_line_and_its_prior_agreement() {
     let prior = item(&old, "purpose").clone();
     let mut next = prior.element.clone();
     next.text = "Edit the purpose".into();
-    let saved = ok::<call::PlanChange>(
+    let saved = ok::<call::PlanWrite>(
         &mut b.device,
         &EditPlan {
             project_id: Some(id),
@@ -1790,7 +1790,7 @@ fn go_back_restores_just_the_saved_vision_line_and_its_prior_agreement() {
         pictures: vec![],
         body: ElementBody::Vision,
     };
-    let second = ok::<call::PlanChange>(
+    let second = ok::<call::PlanWrite>(
         &mut b.device,
         &EditPlan {
             project_id: Some(id),
@@ -1927,8 +1927,7 @@ fn written_facts_credit_the_file_and_keep_agreement_independent() {
     assert_eq!(actual.parts["part/project-surface"].drawn, Some(true));
     assert!(!actual.parts["part/project-surface"].agreed);
     assert_eq!(actual.parts["part/core"].drawn, Some(false));
-    let old = ok::<call::PlanStages>(&mut b.device, &args);
-    assert_eq!(old.vision_lines_taken, 0);
+    let old = ok::<call::PlanFacts>(&mut b.device, &args);
     assert_eq!(old.parts["part/project-surface"].drawn, Some(true));
     assert_eq!(
         ok::<call::ProjectStartup>(
@@ -2013,7 +2012,6 @@ fn direct_writes_can_be_seen_per_device_and_stale_receipts_do_not_revive() {
         cli(&b.root, &["part", "Tea", "--clear"]).status.code(),
         Some(64)
     );
-    assert!(b.read().proposals.is_empty());
 }
 
 /// “The project's folder”. The optional path names a legacy plan directory.
@@ -2030,7 +2028,7 @@ fn twelve_historical_proposals_migrate_exactly_once_on_a_copy() {
         let pending = folder.join("proposals");
         fs::create_dir_all(&pending).unwrap();
         for n in 0..12 {
-            let id = ProposalId::mint();
+            let id = BoardId::mint();
             let sample = serde_json::json!({"id":id,"author":{"kind":"agent","agent":"external"},
                 "edit":{"kind":"write","element":{"key":format!("part/lamp-{n}"),"name":format!("Lamp {n}"),"text":"Show the hour.","pictures":[],"body":{"kind":"part"}},"after":null}});
             fs::write(
@@ -2040,7 +2038,11 @@ fn twelve_historical_proposals_migrate_exactly_once_on_a_copy() {
             .unwrap();
         }
     }
-    let pending: Vec<PlanProposal> = fs::read_dir(folder.join("proposals"))
+    #[derive(serde::Deserialize)]
+    struct OldEntry {
+        edit: PlanEdit,
+    }
+    let pending: Vec<OldEntry> = fs::read_dir(folder.join("proposals"))
         .unwrap()
         .map(|f| serde_json::from_slice(&fs::read(f.unwrap().path()).unwrap()).unwrap())
         .collect();
@@ -2081,4 +2083,65 @@ fn taking_back_a_new_part_preserves_later_steps_attached_to_it() {
     let result = cli(&b.root, &["take-back", &part.id]);
     assert_eq!(result.status.code(), Some(1));
     assert!(stdout(cli(&b.root, &["read", "--at", "Pot"])).contains("Pour"));
+}
+
+#[test]
+fn an_unknown_document_pin_and_record_stay_readable_and_byte_identical() {
+    let data = Folder::new("tt-newer-plan");
+    let root = data.0.join("project");
+    example(&root);
+    let folder = root.join(".tasktap/project");
+    let doc = "# Orbit\nKey: orbit/moon\nBy: nova\n\nShow the lunar period.\n";
+    let pin = r#"{ "agent":null,"author":{"kind":"agent","agent":"nova"},"says":"Moon phase","body":{"kind":"dial","period":29.5} }"#;
+    let line = r#"{"kind":"observation","id":"future","author":"nova","words":"The moon is full","extra":{"phase":1}}"#;
+    let entries = [
+        ("orbits/moon.md", doc),
+        ("board/pins/moon.json", pin),
+        ("record/future.jsonl", line),
+    ];
+    for (file, raw) in entries {
+        let path = folder.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, raw).unwrap();
+    }
+    fs::write(
+        folder.join("board/places.jsonl"),
+        "{\"key\":\"pin/moon\",\"x\":0,\"y\":0}\n",
+    )
+    .unwrap();
+    let mut bench = Bench::open(root, data);
+    let page = bench.read();
+    let orbit = &page
+        .items
+        .iter()
+        .find(|i| i.element.key == "orbit/moon")
+        .unwrap()
+        .element;
+    assert_eq!(orbit.body, ElementBody::Other);
+    assert_eq!(orbit.text, "Show the lunar period.");
+    assert_eq!(
+        orbit.author,
+        Some(PlanAuthor::Agent {
+            agent: "nova".into()
+        })
+    );
+    assert!(page.board.iter().any(|i| i.key == orbit.key));
+    let dial = page.board.iter().find_map(|i| i.pin.as_ref()).unwrap();
+    assert_eq!(dial.says, "Moon phase");
+    assert_eq!(dial.body, PinBody::Other);
+    assert_eq!(dial.author, orbit.author);
+    let history = stdout(cli(&bench.root, &["record"]));
+    let row = history
+        .lines()
+        .map(|l| serde_json::from_str::<ProjectRecord>(l).unwrap())
+        .find(|r| r.id == "future")
+        .unwrap();
+    assert_eq!(
+        (row.who.as_str(), row.thing.as_str()),
+        ("nova", "The moon is full")
+    );
+    stdout(cli(&bench.root, &["part", "Tides"]));
+    for (file, raw) in entries {
+        assert_eq!(fs::read_to_string(folder.join(file)).unwrap(), raw);
+    }
 }

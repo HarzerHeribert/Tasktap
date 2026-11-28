@@ -202,32 +202,16 @@ fn handler(name: Name) -> Option<Handler> {
         Name::ChallengeRead => {
             |cx, args| now::<call::ChallengeRead>(cx, args, crate::plan::challenge::read)
         }
-        Name::ChallengeAct => {
-            |cx, args| later::<call::ChallengeAct>(cx, args, crate::plan::challenge::act)
-        }
         Name::ChallengeReport => {
             |cx, args| now::<call::ChallengeReport>(cx, args, crate::plan::challenge::report)
         }
         Name::PlanRecord => {
             |cx, args| later::<call::PlanRecord>(cx, args, crate::plan::record::read)
         }
-        Name::PlanStages => |cx, args| now::<call::PlanStages>(cx, args, crate::plan::stages::read),
         Name::PlanRead => |cx, args| later::<call::PlanRead>(cx, args, crate::plan::read),
         Name::PlanRestore => |cx, args| later::<call::PlanRestore>(cx, args, crate::plan::restore),
-        Name::ChallengeRevise => {
-            |cx, args| later::<call::ChallengeRevise>(cx, args, crate::plan::revise)
-        }
-        Name::PlanChange => |cx, args| later::<call::PlanChange>(cx, args, crate::plan::change),
-        Name::PlanPropose => |cx, args| later::<call::PlanPropose>(cx, args, crate::plan::propose),
-        Name::PlanTakeDraft => {
-            |cx, args| later::<call::PlanTakeDraft>(cx, args, crate::plan::take_draft)
-        }
         Name::ProjectPoint => |cx, args| now::<call::ProjectPoint>(cx, args, crate::plan::point),
         Name::ProjectFollow => |cx, args| now::<call::ProjectFollow>(cx, args, crate::plan::follow),
-        Name::PlanTake => |cx, args| later::<call::PlanTake>(cx, args, crate::plan::take),
-        Name::PlanLeave => |cx, args| later::<call::PlanLeave>(cx, args, crate::plan::leave),
-        Name::PlanAgree => |cx, args| later::<call::PlanAgree>(cx, args, crate::plan::agree),
-        Name::PlanAsk => |cx, args| later::<call::PlanAsk>(cx, args, crate::plan::ask),
         Name::PictureReview => |cx, args| {
             now::<call::PictureReview>(cx, args, |cx, a| {
                 effects::read(cx.core, |tx| tx.picture_placement(a.id))
@@ -235,12 +219,6 @@ fn handler(name: Name) -> Option<Handler> {
         },
         Name::PicturePad => |cx, args| now::<call::PicturePad>(cx, args, crate::plan::pad),
         Name::PictureDraw => |cx, args| later::<call::PictureDraw>(cx, args, crate::plan::draw),
-        Name::PicturePlace => {
-            |cx, args| later::<call::PicturePlace>(cx, args, crate::plan::picture)
-        }
-        Name::PicturePosted => {
-            |cx, args| later::<call::PicturePosted>(cx, args, crate::plan::posted)
-        }
         Name::SessionPlanChanges => {
             |cx, args| now::<call::SessionPlanChanges>(cx, args, crate::plan_runs::changes)
         }
@@ -250,12 +228,6 @@ fn handler(name: Name) -> Option<Handler> {
         Name::PlanStart => {
             |cx, args| later::<call::PlanStart>(cx, args, crate::helper::folder_start)
         }
-        Name::PlanDraft => |cx, args| later::<call::PlanDraft>(cx, args, crate::plan::draft),
-        Name::PlanAmend => |cx, args| later::<call::PlanAmend>(cx, args, crate::plan::amend),
-        Name::PackageBuild => {
-            |cx, args| now::<call::PackageBuild>(cx, args, crate::packages::build)
-        }
-        Name::PackageUndo => |cx, args| now::<call::PackageUndo>(cx, args, crate::packages::undo),
         Name::PackageReview => {
             |cx, args| later::<call::PackageReview>(cx, args, crate::helper::manual_review)
         }
@@ -275,9 +247,6 @@ fn handler(name: Name) -> Option<Handler> {
             |cx, args| now::<call::PackageReport>(cx, args, crate::packages::report)
         }
         Name::PackagePost => |cx, args| now::<call::PackagePost>(cx, args, crate::packages::post),
-        Name::PackageDispatch => {
-            |cx, args| now::<call::PackageDispatch>(cx, args, crate::packages::dispatch)
-        }
         Name::RegistryRead => {
             |cx, args| later::<call::RegistryRead>(cx, args, crate::registry::read)
         }
@@ -291,9 +260,6 @@ fn handler(name: Name) -> Option<Handler> {
         Name::RegistrySuggest => {
             |cx, args| later::<call::RegistrySuggest>(cx, args, crate::registry::suggest)
         }
-        Name::RegistryReconcile => {
-            |cx, args| retired::<call::RegistryReconcile>(cx, args, "Use registry.write_review.")
-        }
         Name::HelperDraft => |cx, args| later::<call::HelperDraft>(cx, args, crate::helper::draft),
         Name::HelperPart => |cx, args| later::<call::HelperPart>(cx, args, crate::helper::part),
         Name::HelperPicture => {
@@ -305,12 +271,7 @@ fn handler(name: Name) -> Option<Handler> {
         Name::HelperResult => {
             |cx, args| later::<call::HelperResult>(cx, args, crate::helper::result)
         }
-        Name::HomeNumbers => |cx, args| now::<call::HomeNumbers>(cx, args, crate::home::numbers),
         Name::SessionUsage => |cx, args| now::<call::SessionUsage>(cx, args, crate::home::report),
-        Name::HomeNeeds => |cx, args| now::<call::HomeNeeds>(cx, args, crate::plan::watch::needs),
-        Name::SettingsBehaviour => {
-            |cx, args| now::<call::SettingsBehaviour>(cx, args, crate::behaviour::settings)
-        }
         Name::SettingsModels => {
             |cx, args| now::<call::SettingsModels>(cx, args, crate::helper::settings)
         }
@@ -417,14 +378,6 @@ fn now<C: Call>(
 ) -> Option<Control> {
     let result = C::args(args).and_then(|args| handler(cx, args));
     Some(C::reply(cx.id, result))
-}
-
-/// “The contract”. Validate the request before naming the implementation still due in A.
-fn retired<C: Call>(cx: &mut Cx, args: Value, message: &str) -> Option<Control> {
-    Some(C::reply(
-        cx.id,
-        C::args(args).and_then(|_| Err(Error::new(Code::Invalid, message))),
-    ))
 }
 
 fn startup_project(

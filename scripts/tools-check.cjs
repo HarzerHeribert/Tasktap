@@ -193,7 +193,7 @@ async function main() {
         pictures: [],
         body: { kind: key === 'purpose' ? 'purpose' : 'part' },
       };
-      await core.rpc('plan.change', { ...args, edit: { kind: 'write', element, after: null } });
+      await core.rpc('plan.write', { ...args, edit: { kind: 'write', element, after: null } });
     }
     const record = process.argv.includes('--record');
     if (record) {

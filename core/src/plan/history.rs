@@ -15,7 +15,7 @@ struct Ticket {
 }
 
 impl Plan {
-    fn ticket(&self, id: ProposalId) -> Result<PathBuf, Error> {
+    fn ticket(&self, id: BoardId) -> Result<PathBuf, Error> {
         let root = self.draft_root.as_ref().ok_or_else(conflict)?;
         files::path(root, &format!("{DIR}/board-history/{}.json", id.uuid()))
     }
@@ -25,7 +25,7 @@ impl Plan {
         writes: &mut Vec<files::Replacement>,
         row: &ProjectRecord,
         direction: BoardDirection,
-    ) -> Result<Option<ProposalId>, Error> {
+    ) -> Result<Option<BoardId>, Error> {
         if self.draft_root.is_none() {
             return Ok(None);
         }
@@ -48,7 +48,7 @@ impl Plan {
         if changes.is_empty() {
             return Ok(None);
         }
-        let id = ProposalId::mint();
+        let id = BoardId::mint();
         let root = self.draft_root.as_ref().ok_or_else(conflict)?;
         let mut markers = Vec::new();
         for edit in &changes {
@@ -100,7 +100,7 @@ impl Plan {
     fn save_ticket(
         &self,
         writes: &mut Vec<files::Replacement>,
-        id: ProposalId,
+        id: BoardId,
         ticket: Ticket,
     ) -> Result<(), Error> {
         writes.push(files::Replacement {
@@ -111,7 +111,7 @@ impl Plan {
         Ok(())
     }
 
-    pub(super) fn reverse_board(&self, args: BoardHistory) -> Result<Option<ProposalId>, Error> {
+    pub(super) fn reverse_board(&self, args: BoardHistory) -> Result<Option<BoardId>, Error> {
         let path = self.ticket(args.action_id)?;
         let raw = files::optional(&path)?.ok_or_else(conflict)?;
         let ticket: Ticket = serde_json::from_str(&raw).map_err(files::read_err)?;
@@ -224,7 +224,7 @@ impl Plan {
             BoardDirection::Redo => ("redid", BoardDirection::Undo),
         };
         let row = record::line("you", "Board", verb, &ticket.thing, &ticket.place);
-        let id = ProposalId::mint();
+        let id = BoardId::mint();
         self.save_ticket(
             &mut writes,
             id,

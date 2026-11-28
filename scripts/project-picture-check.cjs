@@ -319,13 +319,6 @@ async function main() {
     let pub = 0;
     const observer = await core.connect((change) => {
       const sets = change.sets.filter((s) => ['previews', 'terminals', 'sessions', 'thoughts'].includes(s.c) && (s.put?.length || s.del?.length));
-      // The read-back in this fixture is the single agent this launcher starts.
-      // Package A identifies its role on the first terminal record.
-      for (const set of sets) if (set.c === 'terminals')
-        for (const row of set.put ?? []) if (row.kind === 'agent' && row.id !== terminal && !row.worker) {
-          row.worker = 'read_back';
-          row.title = 'Draw back the sketch';
-        }
       if (sets.length && !page.isClosed())
         page.evaluate((c) => __fake.push(c), { t: 'change', rev: ++pub + 1000, sets }).catch(() => {});
     });

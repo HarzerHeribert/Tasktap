@@ -182,22 +182,6 @@ async function main() {
     const enable = () => rpc('own_model.set', { address, model, key: null });
     await connectPage(page, core, server.url);
     await page.waitForFunction(()=>window.__ws?.ui.ready);
-    // The z0 core does not tag its generated draft worker yet. Supply A's first-row
-    // role only after a draft key is pressed in this disposable window.
-    await page.evaluate(()=>{
-      const r=__ws.records, previous=r.onchange, existing=new Set(r.terminals.keys());
-      let drafting=false;
-      document.addEventListener('click',event=>{
-        if(event.target.closest('button')?.textContent.trim().startsWith('Draft')) drafting=true;
-      },true);
-      r.onchange=()=>{
-        for(const [id,t] of r.terminals) if(!existing.has(id)){
-          if(drafting && t.kind==='agent'){ t.worker='draft'; drafting=false; }
-          existing.add(id);
-        }
-        previous();
-      };
-    });
     await page.getByRole('button', {name:'Open a folder…',exact:true}).waitFor();
     if (live) {
       const dir = folder(path.basename(live));
@@ -326,7 +310,7 @@ async function main() {
     await click('Save');
     await page.getByText('Read the tide before leaving the harbour.',{exact:true}).waitFor();
     assert.deepEqual(snapshot(helper), original);
-    assert.equal((await rpc('home.needs',{project_id:planned})).needs.length,1);
+    assert.ok((await rpc('plan.read',{project_id:planned})).items.some(i=>i.element.key==='purpose'));
     await take.press('Enter');
     await page.locator('[data-element="purpose"]').waitFor();
     assert.ok(fs.existsSync(path.join(helper, '.tasktap/project/purpose.md')));
@@ -477,7 +461,7 @@ async function main() {
     assert.ok(fs.existsSync(path.join(work,'reader.js')));
     const firstPlan = await rpc('plan.read',{project_id:workId});
     assert.deepEqual(firstPlan.proposals.map(p=>p.author.agent),['fixture','fixture','fixture']);
-    assert.equal((await rpc('home.needs',{project_id:workId})).needs.length,1);
+    assert.ok(firstPlan.items.some(i=>i.element.author?.agent==='fixture'));
     assert.equal(await page.locator('.project-draft .key').count(),1);
     await take.press('Enter');
     await part.waitFor();
@@ -487,10 +471,10 @@ async function main() {
     const packageKey = 'package/reader';
     const packageElement = {key:packageKey,name:'Reader package',text:'Return the reader.',pictures:[],
       body:{kind:'package',part:'part/tide-clock',package:{state:'draft',not_handling:[],cleared_first:[],pieces_to_reuse:[],depends_on:[]}}};
-    await rpc('plan.change',{...projectArgs,edit:{kind:'write',element:packageElement,after:null}});
+    await rpc('plan.write',{...projectArgs,edit:{kind:'write',element:packageElement,after:null}});
     fs.writeFileSync(path.join(work,'dial.svg'),'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>');
-    const placed = await rpc('picture.place',{...projectArgs,at:'part/tide-clock',file:'dial.svg',cwd:work,sentence:'The tide dial.'});
-    if (placed.proposal) await rpc('plan.take',{...projectArgs,proposal:placed.proposal,if_rev:(await rpc('plan.read',projectArgs)).rev});
+    const placed = await rpc('picture.write',{...projectArgs,at:'part/tide-clock',file:'dial.svg',cwd:work,sentence:'The tide dial.'});
+    assert.ok((await rpc('plan.read',projectArgs)).items.some(i=>i.element.pictures.some(p=>p.file===placed.picture.file)));
     const places = [
       ['purpose','[data-element="purpose"]'],['part/tide-clock','[data-board-key="part/tide-clock"].selected'],[placed.picture.file,'figure[data-picture]'],
       [packageKey,'.package-detail'],['registry','.registry'],['settings/models','#set-tab-models[aria-selected=true]'],['result','.result-pane']

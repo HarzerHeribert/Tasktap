@@ -982,7 +982,7 @@ pub(crate) fn locked_drafts<T>(
 fn checkout_read<T>(
     root: &Path,
     data: &Path,
-    read: impl Fn(Plan) -> Result<T, Error>,
+    read: impl Fn(Plan, Result<(), Error>) -> Result<T, Error>,
 ) -> Result<T, Error> {
     use std::time::{Duration, Instant};
     let git = crate::isolate::record(root).unwrap_or_else(|| root.join(".git"));
@@ -996,6 +996,7 @@ fn checkout_read<T>(
         )
     };
     let mut candidate: Option<(Option<Rev>, Instant)> = None;
+    let mut outside = None;
     loop {
         let value = with_lock(root, |root| {
             let before = checkpoint();
@@ -1011,12 +1012,18 @@ fn checkout_read<T>(
                     return Ok(None);
                 }
             }
-            read(plan?).map(Some)
+            let mut plan = plan?;
+            let observed = plan.observe_record(data, &mut outside);
+            if matches!(observed, Ok(false)) {
+                return Ok(None);
+            }
+            read(plan, observed.map(drop)).map(Some)
         })?;
         if let Some(value) = value {
             return Ok(value);
         }
         // Wait outside the project lock so another Tasktap writer can finish.
+        std::thread::sleep(Duration::from_millis(16));
         while lock.exists()
             && candidate.is_some_and(|(_, since)| since.elapsed() < Duration::from_secs(1))
         {

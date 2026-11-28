@@ -280,7 +280,14 @@ fn what_a_run_left_goes_once_it_is_older_than_the_person_keeps_it() {
 
 #[test]
 fn a_restart_mid_turn_fails_the_thought_and_starts_nothing() {
-    let mut s = Scene::real("tw", "fixture");
+    // “Package 28. Record”: exercise a portable Record that goes offline.
+    // An empty project keeps its run receipts on the device until its first entry.
+    let data = Folder::new("tw");
+    let root = data.0.join("app");
+    let plan = root.join(".tasktap/project");
+    std::fs::create_dir_all(&plan).unwrap();
+    std::fs::write(plan.join("purpose.md"), "# Purpose\n\nKeep a changelog.\n").unwrap();
+    let mut s = Scene::in_folder(Core::with_agents(&data), data, &root, "fixture");
     let t = s.capture("update the changelog");
     s.tick(HOLD_MS);
     let session = s.w.model.thought(t).session_id.unwrap();
@@ -293,7 +300,7 @@ fn a_restart_mid_turn_fails_the_thought_and_starts_nothing() {
 
     // Package 28 keeps both attempts when the record cannot be written
     // during recovery and the person retries before the folder comes back.
-    let record = s.data.0.join("app/.tasktap/project/record");
+    let record = plan.join("record");
     let saved = s.data.0.join("saved-record");
     std::fs::rename(&record, &saved).unwrap();
     std::fs::write(&record, "offline").unwrap();

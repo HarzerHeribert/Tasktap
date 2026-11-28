@@ -246,6 +246,16 @@ pub(crate) fn replacement(root: &Path, row: &ProjectRecord) -> Result<files::Rep
     })
 }
 
+// “The project's folder”: Record can describe a run or an outside deletion
+// before the next plan entry. Its receipt alone must never create the plan.
+fn receipt_root<'a>(project: &'a Path, draft: &'a Path) -> Result<&'a Path, Error> {
+    if project.join(DIR).try_exists().map_err(files::read_err)? {
+        Ok(project)
+    } else {
+        Ok(draft)
+    }
+}
+
 pub(crate) fn read(cx: &mut Cx, args: ReadRecord) -> Option<Control> {
     let project = match project(cx, args.project_id) {
         Ok(p) => p,
@@ -255,8 +265,8 @@ pub(crate) fn read(cx: &mut Cx, args: ReadRecord) -> Option<Control> {
     calls::off_thread::<call::PlanRecord, _>(
         cx,
         move || {
-            checkout_read(Path::new(&project.folder), &data, |mut p| {
-                p.observe_record(&data)?;
+            checkout_read(Path::new(&project.folder), &data, |p, observed| {
+                observed?;
                 p.record_page(&args)
             })
         },
@@ -288,11 +298,7 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
             // Its receipt waits beside the first drafts until a plan exists.
             let draft = first_drafts(root, &data);
             transaction::recover(root, &draft)?;
-            let destination = if root.join(DIR).try_exists().map_err(files::read_err)? {
-                root
-            } else {
-                &draft
-            };
+            let destination = receipt_root(root, &draft)?;
             let mut new = replacement(destination, row)?;
             new.before = files::optional(&new.path)?;
             let mut writes = vec![new];

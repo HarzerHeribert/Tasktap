@@ -293,8 +293,13 @@ impl Plan {
         Ok(items)
     }
 
-    pub(in crate::plan) fn observe_record(&mut self, data: &Path) -> Result<(), Error> {
-        let draft = self.draft_root.as_deref().filter(|_| self.docs.is_empty());
+    pub(in crate::plan) fn observe_record(
+        &mut self,
+        data: &Path,
+        candidate: &mut Option<String>,
+    ) -> Result<bool, Error> {
+        let draft_root = first_drafts(&self.root, data);
+        let draft = self.docs.is_empty().then_some(draft_root.as_path());
         let mut names = BTreeMap::new();
         for root in std::iter::once(self.root.as_path()).chain(draft) {
             for name in files::listed(root, "record", "jsonl")? {
@@ -320,10 +325,11 @@ impl Plan {
         let before = files::optional(&cache)?;
         let last: Option<Observed> = before.as_deref().and_then(|s| serde_json::from_str(s).ok());
         if last.as_ref() == Some(&next) {
-            return Ok(());
+            return Ok(true);
         }
         let mut writes = vec![];
         if let Some(last) = &last {
+            let destination = receipt_root(&self.root, &draft_root)?;
             let mut known = Marks::new();
             let mut older_format = BTreeSet::new();
             let mut arrivals = BTreeMap::<String, i64>::new();
@@ -393,7 +399,19 @@ impl Plan {
                 // Another core watching this checkout can recognize this save too.
                 let mark = Marks::from([(key.clone(), new.map(|item| item.hash.clone()))]);
                 let previous = Marks::from([(key.clone(), old.map(|i| i.hash.clone()))]);
-                writes.push(marked(&self.root, row, mark, previous)?);
+                writes.push(marked(destination, row, mark, previous)?);
+            }
+            // “The project's folder”: a recursive deletion can remove a picture
+            // before its Markdown. Confirm the outside edit on the next reading
+            // before writing receipts into the tree the editor is changing.
+            if !writes.is_empty() {
+                let bytes = serde_json::to_vec(&(&identity, destination == self.root, &next.items))
+                    .map_err(files::read_err)?;
+                let fingerprint = agreement::digest(&bytes);
+                if candidate.as_ref() != Some(&fingerprint) {
+                    *candidate = Some(fingerprint);
+                    return Ok(false);
+                }
             }
         }
         // Keep the cache in the same rollback group as newly observed edits.
@@ -404,7 +422,7 @@ impl Plan {
         });
         files::commit(&writes)?;
         self.record_version = version(&self.root, draft)?;
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -413,13 +431,54 @@ mod tests {
     use super::*;
     use crate::plan::review_tests::Folder;
 
+    fn observed(root: &Path, data: &Path) -> Plan {
+        checkout_read(root, data, |plan, result| result.map(|()| plan)).unwrap()
+    }
+
+    #[test]
+    fn removing_a_plan_tree_keeps_only_the_settled_removals_on_the_device() {
+        let root = Folder::new();
+        let data = root.0.join("device");
+        let folder = root.0.join(DIR);
+        fs::write(
+            folder.join("parts.md"),
+            "# Parts\n\n## Clock\nKey: part/clock\n\nShow time.\n",
+        )
+        .unwrap();
+        observed(&root.0, &data);
+
+        fs::remove_file(folder.join("parts.md")).unwrap();
+        let mut partial = Plan::load_drafts(&root.0, Some(&data)).unwrap();
+        assert!(!partial.observe_record(&data, &mut None).unwrap());
+        assert!(!folder.join("record").exists());
+        fs::remove_dir_all(&folder).unwrap();
+        let plan = observed(&root.0, &data);
+        let page = plan
+            .record_page(&ReadRecord {
+                project_id: None,
+                before: None,
+                decisions: false,
+            })
+            .unwrap();
+        let mut removed: Vec<_> = page
+            .lines
+            .iter()
+            .map(|r| {
+                assert_eq!((r.who.as_str(), r.action.as_str()), ("outside", "removed"));
+                r.place.as_str()
+            })
+            .collect();
+        removed.sort();
+        assert_eq!(removed, ["part/clock", "purpose"]);
+        assert!(!folder.exists());
+    }
+
     #[test]
     fn coalesced_edits_keep_their_credit_when_the_clock_steps_back() {
         for outside in [false, true] {
             let root = Folder::new();
             let data = root.0.join("device");
-            let mut plan = Plan::load(&root.0).unwrap();
-            plan.observe_record(&data).unwrap();
+            let mut plan = observed(&root.0, &data);
             let mut first = None;
             for (index, words) in ["Second reading.", "Third reading."].iter().enumerate() {
                 let element = PlanElement {
@@ -459,8 +518,7 @@ mod tests {
                 )
                 .unwrap();
             }
-            let mut plan = Plan::load(&root.0).unwrap();
-            plan.observe_record(&data).unwrap();
+            let plan = observed(&root.0, &data);
             let page = plan
                 .record_page(&ReadRecord {
                     project_id: None,
@@ -482,8 +540,7 @@ mod tests {
     fn a_damaged_device_cache_restarts_with_the_current_files_as_its_baseline() {
         let root = Folder::new();
         let data = root.0.join("device");
-        let mut plan = Plan::load(&root.0).unwrap();
-        plan.observe_record(&data).unwrap();
+        observed(&root.0, &data);
         let cache = fs::read_dir(data.join("record-observations"))
             .unwrap()
             .next()
@@ -491,7 +548,7 @@ mod tests {
             .unwrap()
             .path();
         fs::write(&cache, "{").unwrap();
-        plan.observe_record(&data).unwrap();
+        observed(&root.0, &data);
         assert!(serde_json::from_slice::<Observed>(&fs::read(&cache).unwrap()).is_ok());
         assert!(!root.0.join(DIR).join("record").exists());
     }
@@ -528,15 +585,14 @@ mod tests {
             serde_json::json!({"parts":{"part/dial":{"snapshot":{}, "points":[point]}}}).to_string()
         };
         fs::write(dir.join("challenges.json"), history(&point)).unwrap();
-        Plan::load(&root.0).unwrap().observe_record(&data).unwrap();
+        observed(&root.0, &data);
         point.resolution = ChallengeState::Answered {
             words: "Local time.".into(),
         };
         fs::write(dir.join("challenges.json"), history(&point)).unwrap();
         fs::write(root.0.join("dial.svg"), "<svg>12</svg>").unwrap();
-        let mut plan = Plan::load(&root.0).unwrap();
-        plan.observe_record(&data).unwrap();
-        plan.observe_record(&data).unwrap();
+        observed(&root.0, &data);
+        let plan = observed(&root.0, &data);
         let rows = plan
             .record_page(&ReadRecord {
                 project_id: None,

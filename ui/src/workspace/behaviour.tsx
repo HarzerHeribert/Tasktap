@@ -42,7 +42,8 @@ export function BehaviourPane() {
     const version = ++latest.current;
     pending = pending.then(async () => {
       try {
-        await call('settings.behaviour', { set: next });
+        const saved = await call('settings.behaviour', { set: change });
+        if (mounted.current && latest.current === version) show(saved);
       } catch (error) {
         fail(error);
         if (mounted.current && latest.current === version) {
@@ -63,7 +64,7 @@ export function BehaviourPane() {
     write(''); add(false);
   };
   return <>
-    <Row name={size}><Choice name={size} value={settings.unclear} all={[['just_do_it', 'Just do it'], ['do_it_and_note_it', 'Do it and note it'], ['show_first', 'Show first']]} set={unclear => save({ unclear })} /></Row>
+    <Row name={size}><Choice name={size} value={settings.unclear} all={[['just_do_it', 'Do the task'], ['do_it_and_note_it', 'Do the task and leave a note'], ['show_first', 'Show the plan first']]} set={unclear => save({ unclear })} /></Row>
     <Row name={send}><Choice name={send} value={settings.send_off} all={[['agents_never', 'Agents never'], ['agents_ask_you', 'Agents ask you'], ['agents_decide', 'Agents decide']]} set={send_off => save({ send_off })} /></Row>
     <Row name={leave}><Choice name={leave} value={settings.departure} all={[['finish_and_say_so', 'Finish and say so'], ['stop_and_wait', 'Stop and wait']]} set={departure => save({ departure })} /></Row>
     <Row name="Before ending a running session"><Choice name="Before ending a running session" value={pref('before_ending')}

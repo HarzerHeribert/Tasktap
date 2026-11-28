@@ -1545,7 +1545,7 @@ fn codex_builds_a_ready_package_on_ollama_in_a_temporary_home() {
         "# Parts\n\n## Label\nKey: part/label\n\nThe label names a flower.\n",
     )
     .unwrap();
-    std::fs::write(folder.join("packages/label.md"), "# Flower label\nKey: package/label\nAt: part/label\nState: ready\n\n## Outcome\n\nWrite a two-word flower label using INDIGO and MARIGOLD. Deliver the label under Built in your final answer.\n\n## Not handling\n\nFile changes and tools. The label is the complete deliverable.\n").unwrap();
+    std::fs::write(folder.join("packages/label.md"), "# Flower label\nKey: package/label\nAt: part/label\nState: ready\n\n## Outcome\n\nWrite a two-word flower label using INDIGO and MARIGOLD. Deliver the label under Built in your final answer.\n\n## Left out\n\nFile changes and tools. The label is the complete deliverable.\n").unwrap();
     let git = |args: &[&str]| {
         assert!(
             std::process::Command::new("git")

@@ -44,6 +44,7 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
   const [refresh, again] = useState(0);
   const [editing, edit] = useState('');
   const [aside, setAside] = useState(false);
+  const [observedResolution, observed] = useState<ChallengePoint['resolution']>();
   const [words, type] = useState('');
   const [readback,retryReadback] = useState<Extract<ChallengeAction,{do:'answer'}>>();
   const points = (page.challenges ?? []).filter(p => p.part === part.key);
@@ -107,7 +108,7 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
     {points.length > 0 && <div class="challenge-points">{points.map(point => {
       const settled=resolution(point), expanded=editing===point.id;
       const title=page.items.find(i=>i.element.key===point.at)?.element.name ?? point.at;
-      const toggle=()=>{edit(expanded?'':point.id);setAside(false);type('');};
+      const toggle=()=>{edit(expanded?'':point.id);observed(point.resolution);setAside(point.resolution.state==='aside');type(point.resolution.state==='answered'?point.resolution.words:point.resolution.state==='aside'?point.resolution.reason:'');};
       return <div class="challenge-point" key={point.id}>
         <div class="challenge-row" data-challenge-at={point.at}>
           <span class="challenge-kind"><Drawing name="challenge"/>{kinds[point.kind]}</span>
@@ -118,15 +119,17 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
         </div>
         {expanded && <div class="challenge-detail">
           <strong>{kinds[point.kind]} on {title}</strong><p>{agentName(point.agent)} raised this point.</p><p>{point.words}</p>
-          {settled ? <p>{settled}</p> : <form onSubmit={e=>{e.preventDefault();void action(aside
-            ? {do:'aside',point:point.id,reason:words.trim()}:{do:'answer',point:point.id,words:words.trim()});}}>
+          {settled && <p>{settled}</p>}<form onSubmit={e=>{e.preventDefault();void action(observedResolution && observedResolution.state!=='open'
+            ? {do:'correct',point:point.id,previous:observedResolution,resolution:aside?{state:'aside',reason:words.trim()}:{state:'answered',words:words.trim()}}
+            : aside ? {do:'aside',point:point.id,reason:words.trim()}:{do:'answer',point:point.id,words:words.trim()});}}>
             <textarea rows={2} aria-label={aside?'Reason':'Answer'} placeholder={aside?'Reason for setting aside':'Your answer'} value={words}
               onInput={e=>type(e.currentTarget.value)}/>
             <div class="plan-actions"><button class="btn" disabled={busy||!words.trim()}>{aside?'Save reason':'Save answer'}</button>
-              {!aside && <button type="button" class="btn" onClick={()=>openPad(page.project_id,{...cap,
+              {observedResolution && observedResolution.state!=='open' && <button type="button" class="btn" disabled={busy} onClick={()=>void action({do:'correct',point:point.id,previous:observedResolution,resolution:{state:'open'}})}>Reopen challenge</button>}
+              {!settled && !aside && <button type="button" class="btn" onClick={()=>openPad(page.project_id,{...cap,
                 face:{part:part.key},question:point.words,challengePoint:point.id})}>Draw answer</button>}
               <button type="button" class="btn" onClick={()=>setAside(!aside)}>{aside?'Answer instead':'Set aside'}</button></div>
-          </form>}
+          </form>
         </div>}
       </div>;
     })}</div>}

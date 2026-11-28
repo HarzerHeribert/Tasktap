@@ -148,13 +148,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
     busy.current = true;
     say('');
     try {
-      const before = reader.page ?? page;
-      const keys = new Set([...put.map(i => i.key), ...remove]);
-      const lost = plan.flatMap(e => e.kind === 'remove' ? before.items.filter(i => i.element.key === e.at).map(i => i.element) : []);
-      const added = plan.flatMap(e => e.kind === 'write' ? [e.element] : []);
-      for (const e of lost) keys.add(e.key);
       const result = await reader.editBoard(put, remove, rev, plan, undefined, action);
-      history.remember(before.board?.filter(i => keys.has(i.key)) ?? [], put, remove, lost.reverse(), added, lost.length ? before.items.map(i => i.element.key) : undefined);
+      history.remember(result.action_id);
       return result;
     } finally {
       busy.current = false;
@@ -345,7 +340,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, onS
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
-      connections.undo();
+      connections.undo(e.shiftKey);
       return;
     }
     if (['Delete', 'Backspace'].includes(e.key)) {

@@ -109,6 +109,7 @@ fn codex_windows(limits: &Value) -> Vec<PlanUsage> {
         let period = match w["window_minutes"].as_u64() {
             Some(300) => "5 hours".to_string(),
             Some(10080) => "Weekly".to_string(),
+            Some(1) => "1 minute".into(),
             Some(n) => format!("{n} minutes"),
             None => format!("{name} window"),
         };

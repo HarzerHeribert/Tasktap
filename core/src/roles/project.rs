@@ -20,6 +20,8 @@ pub const HELP: &str = "Usage:
   tasktap project challenge finding <holds|fails> --says <observation>
   tasktap project record [decisions]
   tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
+  tasktap project pin --file <path> --at <part or pin> --says <sentence>
+  tasktap project pin --text <words> --at <part or pin> --says <sentence>
   tasktap project pin <file or words> --at <part or pin> --says <sentence>
   tasktap project propose purpose --says <sentence>
   tasktap project propose vision <for-whom|done-when|left-out> --says <sentence>
@@ -52,6 +54,7 @@ pub enum Command {
         says: String,
     },
     Pin {
+        file: Option<bool>,
         value: String,
         at: String,
         says: String,
@@ -196,15 +199,29 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 says: flags.take("--says").ok_or_else(usage)?,
             }
         }
-        ["pin", value] => Command::Pin {
-            value: (*value).into(),
-            at: flags
-                .take("--at")
-                .ok_or_else(|| Fail(USAGE, "Pin needs --at <part or pin>.".into()))?,
-            says: flags
-                .take("--says")
-                .ok_or_else(|| Fail(USAGE, "Pin needs --says <sentence>.".into()))?,
-        },
+        ["pin", rest @ ..] => {
+            let (file, value) = match (rest, flags.take("--file"), flags.take("--text")) {
+                ([value], None, None) => (None, (*value).into()),
+                ([], Some(path), None) => (Some(true), path),
+                ([], None, Some(words)) => (Some(false), words),
+                _ => {
+                    return Err(Fail(
+                        USAGE,
+                        "Pin needs one file or text. See tasktap project pin --help.".into(),
+                    ));
+                }
+            };
+            Command::Pin {
+                file,
+                value,
+                at: flags
+                    .take("--at")
+                    .ok_or_else(|| Fail(USAGE, "Pin needs --at <part or pin>.".into()))?,
+                says: flags
+                    .take("--says")
+                    .ok_or_else(|| Fail(USAGE, "Pin needs --says <sentence>.".into()))?,
+            }
+        }
         ["propose", "purpose"] => Command::ProposePurpose(
             flags
                 .take("--says")
@@ -350,42 +367,6 @@ pub(super) fn posted_picture(payload: &[u8]) -> Option<proto::ProposalId> {
     proto::Uuid::parse_str(id).ok()?.try_into().ok()
 }
 
-// A sandboxed Codex shell may not inherit a session token. Its authenticated
-// PostToolUse hook delivers the pointer to the same task, without touching the project.
-const POINTER_RECEIPT: &str = "Tasktap pointer for this task: ";
-pub(super) fn posted_pointer(payload: &[u8]) -> Option<proto::ProjectPointer> {
-    use serde_json::Value;
-    fn receipt(value: &Value) -> Option<proto::ProjectPointer> {
-        match value {
-            Value::String(s) => {
-                let last = s
-                    .lines()
-                    .find_map(|line| line.trim().strip_prefix(POINTER_RECEIPT));
-                last.and_then(|json| serde_json::from_str(json).ok())
-                    .or_else(|| {
-                        serde_json::from_str::<Value>(s)
-                            .ok()
-                            .and_then(|v| receipt(&v))
-                    })
-            }
-            Value::Array(blocks) => blocks.iter().find_map(receipt),
-            Value::Object(block) => block
-                .get("text")
-                .or_else(|| block.get("output"))
-                .and_then(receipt),
-            _ => None,
-        }
-    }
-    let event: Value = serde_json::from_slice(payload).ok()?;
-    if event["hook_event_name"] != "PostToolUse"
-        || !event["agent_id"].is_null()
-        || !ran_project_command(&event["tool_input"], "point")
-    {
-        return None;
-    }
-    receipt(event.get("tool_response")?)
-}
-
 fn failure(e: proto::Error) -> Fail {
     let code = if e.message == plan::NO_PROJECT {
         OUTSIDE
@@ -433,6 +414,15 @@ fn execute(command: Command) -> Result<(), Fail> {
         );
         return Ok(());
     }
+    match command {
+        Command::Challenge(report) => {
+            return super::returns::send(super::returns::Return::Challenge(report));
+        }
+        Command::Point(pointer) => {
+            return super::returns::send(super::returns::Return::Point(pointer));
+        }
+        _ => {}
+    }
     let in_terminal =
         std::env::var_os(super::SOCKET).is_some() || std::env::var_os(super::TOKEN).is_some();
     let bound = in_terminal.then(|| Bound::new(super::UNREACHABLE.into()));
@@ -441,30 +431,6 @@ fn execute(command: Command) -> Result<(), Fail> {
     } else {
         None
     };
-    if let Command::Challenge(report) = command {
-        let c = client.as_mut().ok_or_else(|| {
-            Fail(
-                OUTSIDE,
-                "Start the challenge with the Challenge tool in Tasktap.".into(),
-            )
-        })?;
-        return rpc::<call::ChallengeReport>(c, &report).map(drop);
-    }
-    if let Command::Point(pointer) = command {
-        if let Some(client) = &mut client {
-            return rpc::<call::ProjectPoint>(client, &pointer).map(drop);
-        }
-        if std::env::var_os("CODEX_THREAD_ID").is_some()
-            || std::env::var_os("CODEX_SANDBOX").is_some()
-        {
-            println!(
-                "{POINTER_RECEIPT}{}",
-                serde_json::to_string(&pointer).map_err(|e| Fail(FAILED, e.to_string()))?
-            );
-            return Ok(());
-        }
-        return Err(Fail(OUTSIDE, "Point from a Tasktap task.".into()));
-    }
     let cwd = std::env::current_dir().map_err(|e| failure(plan::read_error(e)))?;
     if let Command::Show { at, says, .. } = &command {
         plan::picture_fields(
@@ -629,10 +595,23 @@ fn execute(command: Command) -> Result<(), Fail> {
             };
             println!("{key}");
         }
-        Command::Pin { value, at, says } => {
+        Command::Pin {
+            file,
+            value,
+            at,
+            says,
+        } => {
             let path = cwd.join(&value);
+            if file == Some(true) && !path.is_file() {
+                return Err(Fail(
+                    FAILED,
+                    format!("The pin file {} is missing or unreadable.", path.display()),
+                ));
+            }
             let args = proto::PinAt {
-                file: path.is_file().then(|| path.to_string_lossy().into_owned()),
+                file: file
+                    .unwrap_or_else(|| path.is_file())
+                    .then(|| path.to_string_lossy().into_owned()),
                 words: value,
                 at,
                 says,

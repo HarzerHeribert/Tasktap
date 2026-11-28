@@ -305,7 +305,22 @@ pub fn calls(seen: &mut Vec<Name>) {
             put: vec![],
             remove: vec![],
         },
-        Revision { rev: rev(9) },
+        BoardRevision {
+            rev: rev(9),
+            action_id: Some(id(18)),
+        },
+        seen,
+    );
+    example::<call::BoardHistory>(
+        BoardHistory {
+            project_id: project,
+            action_id: id(18),
+            direction: BoardDirection::Undo,
+        },
+        BoardRevision {
+            rev: rev(10),
+            action_id: Some(id(19)),
+        },
         seen,
     );
     example::<call::BoardJoin>(

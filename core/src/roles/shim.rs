@@ -277,6 +277,10 @@ fn observe(
     {
         run.arg("--standalone");
     }
+    if agent.id() == "codex" {
+        let (route, setting) = super::returns::route();
+        run.args(["-c", &setting]).env(super::returns::ROUTE, route);
+    }
     run.args(agent.attach(&exe, &home));
     run.envs(agent.environment(&exe, &home));
     // The check its hooks need, with the agent the shim found. One that

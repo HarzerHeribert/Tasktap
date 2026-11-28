@@ -69,7 +69,11 @@ impl History {
                     at: key.clone(),
                     name: part.element.name.clone(),
                     change: "challenge changed".into(),
-                    sentence: format!("{open} open challenges on {}.", part.element.name),
+                    sentence: format!(
+                        "{open} open challenge{} on {}.",
+                        if open == 1 { "" } else { "s" },
+                        part.element.name
+                    ),
                 })
             })
             .collect()
@@ -454,6 +458,7 @@ impl Plan {
                 continue;
             }
             let (action, detail) = match &point.resolution {
+                ChallengeState::Open if old.is_some() => ("reopened", None),
                 ChallengeState::Open => ("raised", None),
                 ChallengeState::Answered { words } => ("answered", Some(words)),
                 ChallengeState::Aside { reason } => ("set aside", Some(reason)),
@@ -577,6 +582,31 @@ pub(crate) fn act(cx: &mut Cx, args: ActOnChallenge) -> Option<Control> {
                                     reason: words("reason", &reason)?,
                                 },
                             ),
+                            ChallengeAction::Correct {
+                                point,
+                                previous,
+                                resolution,
+                            } => {
+                                let current = point_mut(reading, point)?;
+                                if current.resolution != previous {
+                                    return Err(conflict());
+                                }
+                                current.resolution = match resolution {
+                                    ChallengeState::Open => ChallengeState::Open,
+                                    ChallengeState::Answered { words: text } => {
+                                        ChallengeState::Answered {
+                                            words: words("answer", &text)?,
+                                        }
+                                    }
+                                    ChallengeState::Aside { reason } => ChallengeState::Aside {
+                                        reason: words("reason", &reason)?,
+                                    },
+                                    ChallengeState::Tried { .. } => {
+                                        return Err(invalid("Start a trial to record a finding."));
+                                    }
+                                };
+                                Ok(())
+                            }
                             _ => unreachable!(),
                         })
                     })

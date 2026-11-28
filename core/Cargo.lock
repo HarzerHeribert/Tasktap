@@ -638,6 +638,7 @@ name = "tasktap-core"
 version = "0.1.0"
 dependencies = [
  "conch-parser",
+ "libc",
  "notify",
  "portable-pty",
  "rusqlite",

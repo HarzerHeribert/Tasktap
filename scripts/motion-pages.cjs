@@ -182,7 +182,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     if (name === 'history') return reply(id, (!args.before && records.history) || { thoughts: [], questions: [], results: [] });
     // What a model that places thoughts and a speech service are sent, as the core says it.
     if (name === 'settings.behaviour') {
-      if (args.set) records.behaviour = args.set;
+      if (args.set) records.behaviour = {...(records.behaviour ?? terms.behaviour), ...args.set};
       return reply(id, records.behaviour ?? terms.behaviour);
     }
     if (name === 'route.terms') {

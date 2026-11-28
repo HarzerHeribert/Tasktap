@@ -18,6 +18,7 @@
 
 pub mod message;
 pub mod project;
+pub(crate) mod returns;
 pub mod shim;
 
 #[cfg(feature = "fixtures")]
@@ -123,6 +124,9 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
         }
         // A refusal and a held stop never become activity or a finished result.
         // The core being unavailable cannot veto a tool ("How agents use the surface").
+        if agent.id() == "codex" {
+            returns::hook(&payload)?;
+        }
         let mut connected = None;
         if let Some(boundary) = agents::plan::boundary(agent.id(), args, &payload) {
             let Ok(mut client) = session("hook", Vec::new()) else {
@@ -181,18 +185,6 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
                         ),
                     )
                 })?;
-            connected = Some(client);
-        }
-        if agent.id() == "codex"
-            && let Some(pointer) = project::posted_pointer(&payload)
-            && let Ok(mut client) = connected
-                .take()
-                .map_or_else(|| session("hook", Vec::new()), Ok)
-        {
-            client
-                .call::<call::ProjectPoint>(&pointer)
-                .map_err(ended)?
-                .map_err(|e| Fail(FAILED, e.message))?;
             connected = Some(client);
         }
         // “Home”: forward only measured numbers. A missing reading or a core without

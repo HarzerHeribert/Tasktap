@@ -117,7 +117,8 @@ table! {
     PlanRecord "plan.record" Either (ReadRecord) -> RecordPage;
     PlanStages "plan.stages" Either (ReadStages) -> StageFacts;
     PlanRead "plan.read" Either (ReadPlan) -> PlanPage;
-    BoardEdit "plan.board_edit" Device (EditBoard) -> Revision;
+    BoardEdit "plan.board_edit" Device (EditBoard) -> BoardRevision;
+    BoardHistory "plan.board_history" Device (crate::BoardHistory) -> BoardRevision;
     BoardJoin "plan.join" Session (JoinBoard) -> String;
     BoardPinAt "plan.pin" Session (PinAt) -> String;
     BoardReadFile "plan.board_file" Device (ReadBoardFile) -> BoardFileBytes;
@@ -162,7 +163,7 @@ table! {
     HomeNeeds "home.needs" Device (crate::ReadHomeNeeds) -> crate::HomeNeedsPage;
     SessionUsage "session.usage" Session (crate::PlanUsage) -> ();
     HomeNumbers "home.numbers" Device (Empty) -> crate::HomeNumbers;
-    SettingsBehaviour "settings.behaviour" Device (SettingsValues<BehaviourSettings>) -> BehaviourSettings;
+    SettingsBehaviour "settings.behaviour" Device (SettingsValues<BehaviourPatch>) -> BehaviourSettings;
     SettingsModels "settings.models" Device (SettingsValues<ModelChoices>) -> ModelSettings;
     LocalAgents "models.agents" Device (Empty) -> Vec<String>;
     SettingsProject "settings.project" Device (ProjectOptions) -> ProjectSettings;
@@ -324,6 +325,8 @@ words! {
         Conflict,
         /// The thing named no longer exists or is settled.
         Gone,
+        /// Git has kept the code and plan, and the copy still needs removal.
+        KeptCopyRemains,
         Failed,
     }
 }

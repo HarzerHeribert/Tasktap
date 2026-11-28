@@ -67,7 +67,7 @@ Calls without a mark are built in Phase 1; (2) and (3) name the phase that added
 | Terminals (2) | `terminal.open`, `terminal.resize`, `terminal.stop`, `terminal.runs` (what runs in a terminal, asked when it is closed, §9) |
 | Projects | `project.add`, `project.scan`, `project.close` (2) |
 | Challenge | `challenge.read`, `challenge.act`, `challenge.report` |
-| Project plan | `plan.start`, `plan.folder`, `plan.stages`, `plan.record`, `plan.read`, `plan.change`, `plan.propose`, `plan.amend`, `plan.draft`, `plan.take`, `plan.take_draft`, `plan.board_edit`, `plan.board_upload`, `plan.board_file`, `plan.pin`, `plan.join`, `project.point`, `project.follow`, `plan.leave`, `plan.agree`, `plan.ask`, `picture.place`, `picture.posted`, `picture.draw`, `picture.pad`, `picture.review`, `settings.project` |
+| Project plan | `plan.start`, `plan.folder`, `plan.stages`, `plan.record`, `plan.read`, `plan.change`, `plan.propose`, `plan.amend`, `plan.draft`, `plan.take`, `plan.take_draft`, `plan.board_edit`, `plan.board_history`, `plan.board_upload`, `plan.board_file`, `plan.pin`, `plan.join`, `project.point`, `project.follow`, `plan.leave`, `plan.agree`, `plan.ask`, `picture.place`, `picture.posted`, `picture.draw`, `picture.pad`, `picture.review`, `settings.project` |
 | Runs and Behaviour | `session.plan_hook`, `session.plan_changes`, `settings.behaviour` |
 | Models | `helper.draft`, `helper.part`, `helper.picture`, `helper.review`, `helper.result`, `settings.models`, `models.agents` |
 | Retired wire names | `look.add`, `projects.offer`, `projects.look`, `projects.find`, `route.guess`, `route.preview`, `route.terms`, `placings.count`, `placings.clear` |

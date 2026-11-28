@@ -1885,3 +1885,59 @@ mod windows {
         }
     }
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[allow(unsafe_code)]
+pub(crate) fn exchange(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    use std::{ffi::CString, io};
+    let a = CString::new(from.as_os_str().as_bytes())?;
+    let b = CString::new(to.as_os_str().as_bytes())?;
+    // Both strings live through the call. The exchange leaves the exact inode
+    // we displaced at the staging path, including an intervening outside save.
+    #[cfg(target_os = "macos")]
+    let result = unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_SWAP) };
+    #[cfg(target_os = "linux")]
+    let result = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            a.as_ptr(),
+            libc::AT_FDCWD,
+            b.as_ptr(),
+            libc::RENAME_EXCHANGE,
+        )
+    };
+    if result != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+// “The project's folder”: the same Windows account has the same lock directory
+// even when a terminal or a service has a different environment.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub(crate) fn local_app_data() -> std::io::Result<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::{
+        System::Com::CoTaskMemFree,
+        UI::Shell::{FOLDERID_LocalAppData, SHGetKnownFolderPath},
+    };
+    let mut ptr = std::ptr::null_mut();
+    // The shell allocates a nul-terminated UTF-16 string on success.
+    let status =
+        unsafe { SHGetKnownFolderPath(&FOLDERID_LocalAppData, 0, std::ptr::null_mut(), &mut ptr) };
+    if status < 0 {
+        return Err(std::io::Error::from_raw_os_error(status));
+    }
+    let path = unsafe {
+        let mut len = 0;
+        while *ptr.add(len) != 0 {
+            len += 1
+        }
+        let path = std::ffi::OsString::from_wide(std::slice::from_raw_parts(ptr, len));
+        CoTaskMemFree(ptr.cast());
+        path
+    };
+    Ok(path.into())
+}

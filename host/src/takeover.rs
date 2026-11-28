@@ -87,7 +87,7 @@ pub fn before_start(data: &Path, core: &Path) -> Outcome {
         // A core of Tasktap Next runs in its folder: its terminals keep it running after the app is quit.
         Some(77) => Outcome::Stopped(words(
             "Tasktap Next's sessions are still running",
-            format!("Its terminals keep it running after it is quit. Open Tasktap Next, end its sessions and quit it, {AGAIN}"),
+            "Running sessions in Tasktap Next are keeping the old data folder open. End the sessions in Tasktap Next, quit Tasktap Next and reopen Tasktap.",
         )),
         _ => Outcome::Stopped(failure(&old, data, said)),
     }

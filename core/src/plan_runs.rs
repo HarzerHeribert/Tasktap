@@ -14,7 +14,7 @@ use tasktap_proto::{
 
 pub const DIRECT_WRITE: &str =
     "Change the project plan through tasktap project. Run tasktap project --help for its commands.";
-const LEVELS: &str = "Just do it for invisible changes. Do it and note it for small turns (tasktap project note --at <element> <sentence>). Show first for parts, interactions, visible changes, decisions, money, user data, secrets, public interfaces or invented rules.";
+const LEVELS: &str = "Do the task for invisible changes. Do the task and leave a note for small turns (tasktap project note --at <element> <sentence>). Show the plan first for parts, interactions, visible changes, decisions, money, user data, secrets, public interfaces or invented rules.";
 const COMMAND: &str = "Read the part with tasktap project read --at <part>, or read the whole plan with tasktap project read. Change the plan only through tasktap project. Use tasktap project propose with text. Propose a missing purpose or a part for code no existing part covers. For visible changes, show the appropriate picture with tasktap project show <file> --at <element> --says <sentence>, then tasktap project wait <placed-file> --at <element>. Keep the placed copy and build after Agreed. Put a note or file on the board with tasktap project pin <file-or-words> --at <place> --says <sentence>. Point to your result with tasktap project point <place> --says <sentence>, or point to pad when a sketch answers faster than words. Connect parts with tasktap project join <from> <to> --as <kind> --says <verb>. See tasktap project --help for keys and kinds. Send ready work to the worker set in Builds packages with tasktap package build <package-key>.";
 
 #[derive(Default)]

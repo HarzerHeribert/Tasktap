@@ -72,6 +72,11 @@ const SETTINGS: [&str; 11] = [
 ];
 
 /// Git as the core runs it.
+pub enum KeepOutcome {
+    Removed,
+    CopyRemains(String),
+}
+
 pub struct Git {
     program: PathBuf,
     /// `<data>/worktrees`, canonical.
@@ -579,17 +584,13 @@ impl Git {
     /// else than was asked, because the folder changed at that moment, the
     /// reply says what is where, and the next Keep or Discard goes on from
     /// there.
-    pub fn keep(&self, repo: &Path, w: &Workdir, title: &str) -> Result<(), String> {
-        self.keep_with_plan(repo, w, title, None)
-    }
-
     pub(crate) fn keep_with_plan(
         &self,
         repo: &Path,
         w: &Workdir,
         title: &str,
         plan: Option<&crate::packages::PlanChangeset>,
-    ) -> Result<(), String> {
+    ) -> Result<KeepOutcome, String> {
         let own = self.own(w)?;
         self.recover_plan(repo, &own)?;
         if !repo.is_dir() {
@@ -687,10 +688,9 @@ impl Git {
         // in it, or a process working there, it stays and is said to.
         let removed = self.free(&own, true);
         let removed = removed.and_then(|()| self.remove(repo, &own, false, &tip));
-        removed.map_err(|why| {
-            format!(
-                "The changes are in {to}. The copy stays, since {why}: Keep again tidies up once that is over, and Discard removes what is left"
-            )
+        Ok(match removed {
+            Ok(()) => KeepOutcome::Removed,
+            Err(why) => KeepOutcome::CopyRemains(why),
         })
     }
 

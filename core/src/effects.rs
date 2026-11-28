@@ -785,16 +785,26 @@ fn settle(core: &mut Core, attempt: AttemptId, thought: ThoughtId, keep: bool) -
         None
     };
     // A discard that finds all of it kept already reports it kept.
-    let work = move |git: &Git| match keep {
-        true => match &plan {
-            Some(_) => git.keep_with_plan(&repo, &workdir, &title, plan.as_ref()),
-            None => git.keep(&repo, &workdir, &title),
-        }
-        .map(|()| true),
-        false => git.discard(&repo, &workdir),
+    let work = move |git: &Git| {
+        let result = if keep {
+            match git.keep_with_plan(&repo, &workdir, &title, plan.as_ref())? {
+                crate::isolate::KeepOutcome::Removed => Ok(true),
+                crate::isolate::KeepOutcome::CopyRemains(why) => {
+                    Err(Error::new(Code::KeptCopyRemains, why))
+                }
+            }
+        } else {
+            Ok(git.discard(&repo, &workdir)?)
+        };
+        Ok(result)
     };
     git(core, work, move |core, done| {
-        let outcome = settled(core, attempt, done);
+        let outcome = settled_typed(
+            core,
+            attempt,
+            done.map_err(|why| Error::new(Code::Failed, why))
+                .and_then(|result| result),
+        );
         let reply = match outcome {
             Outcome::Ok(_) => Ok(()),
             Outcome::Err(e) => Err(e),
@@ -809,6 +819,14 @@ fn settle(core: &mut Core, attempt: AttemptId, thought: ThoughtId, keep: bool) -
 /// Records how a settle or a tidy went (whether it kept, or why it did
 /// not happen), and returns it as a call's outcome.
 fn settled(core: &mut Core, attempt: AttemptId, done: Result<bool, String>) -> Outcome {
+    settled_typed(
+        core,
+        attempt,
+        done.map_err(|why| Error::new(Code::Failed, why)),
+    )
+}
+
+fn settled_typed(core: &mut Core, attempt: AttemptId, done: Result<bool, Error>) -> Outcome {
     let error = done.as_ref().err().cloned();
     let event = Event::Settled {
         attempt,
@@ -818,7 +836,7 @@ fn settled(core: &mut Core, attempt: AttemptId, done: Result<bool, String>) -> O
     report(core, event, |_| Ok(()));
     match error {
         None => Outcome::Ok(Value::Null),
-        Some(why) => Outcome::Err(Error::new(Code::Failed, why)),
+        Some(error) => Outcome::Err(error),
     }
 }
 
@@ -1101,7 +1119,10 @@ fn words(core: &mut Core, question: QuestionId) -> Option<tasktap_proto::HostNot
         let name = agent.map_or("An agent", |a| a.name());
         let mut body = cut(&q.prompt);
         if q.reply_via == ReplyVia::Terminal {
-            body.push_str("\nAnswer it in its terminal.");
+            body.push_str(&format!(
+                "\nAnswer in {}’s terminal.",
+                agent.map_or("the agent", |a| a.name())
+            ));
         }
         (format!("{name} asks"), body)
     };

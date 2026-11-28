@@ -87,7 +87,7 @@ export type HostCalls = {
   /** New versions (host/src/update.rs): where things stand; with `look`, a look begins (About is shown); with
    *  `install`, the version found is downloaded and installed, which the person asked for. The host says every change
    *  as the `ui` event `update`. */
-  'host.update': { args: { look?: boolean; now?: boolean; install?: boolean }; result: HostUpdate };
+  'host.update': { args: { look?: boolean; now?: boolean; install?: boolean; restart?: boolean }; result: HostUpdate };
   'host.login': { args: { on?: boolean; open?: boolean }; result: HostLogin };
 };
 /** What the host knows of new versions: `off` in a build that does not update itself. */
@@ -99,7 +99,9 @@ export type HostUpdate =
   | { state: 'available'; version: string; notes: string }
   | { state: 'downloading'; version: string; percent: number | null }
   | { state: 'installing'; version: string }
-  | { state: 'failed'; why: string; version: string | null };
+  | { state: 'restarting'; version: string }
+  | { state: 'restart_failed'; operation: 'restart'; why: string; details: string; version: string }
+  | { state: 'failed'; operation: 'check' | 'install' | 'download'; why: string; details: string; version: string | null };
 type AllCalls = { [K in keyof Calls]: { args: Calls[K]['args']; result: Calls[K]['result'] } } & HostCalls;
 export type Name = keyof AllCalls;
 export type Args<N extends Name> = AllCalls[N]['args'];

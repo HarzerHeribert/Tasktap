@@ -31,7 +31,7 @@ function worker() {
   const prompt = process.argv.at(-1);
   if (prompt.startsWith('print:')) return console.log(prompt.slice(6));
   const instructions = process.argv[process.argv.indexOf('--instructions') + 1];
-  if (prompt.includes('Just do it') || !instructions.includes('tasktap project read')) throw Error('Wrong instruction channel');
+  if (prompt.includes('Do the task') || !instructions.includes('tasktap project read')) throw Error('Wrong instruction channel');
   console.log(prompt);
   const cli = process.argv[process.argv.indexOf('--hook') + 1];
   execFileSync(cli, ['hook', 'fixture'], {

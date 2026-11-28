@@ -37,11 +37,11 @@ pub fn target(
 ) -> Result<Target, String> {
     match web(target) {
         Web::Local | Web::Remote => return Ok(Target::Web(target.to_owned())),
-        Web::Broken => return Err("That is not a web address Tasktap can open".into()),
+        Web::Broken => return Err(format!("Tasktap could not open the address {target}.")),
         Web::No => {}
     }
     if target.is_empty() || target.contains("://") || target.chars().any(char::is_control) {
-        return Err("Tasktap opens web addresses and what is in a folder you opened: this is neither".into());
+        return Err(format!("Tasktap could not open {target} as a project file or web address."));
     }
     let asked = whole(target, cwd, home)
         .ok_or_else(|| format!("{target} is not a whole path, and its terminal's folder is not known"))?;
@@ -83,7 +83,7 @@ pub fn open(args: &Value, roots: &[PathBuf], quiet: bool) -> Result<Value, Strin
             }
             None => system(&found),
         };
-        let mut child = command.spawn().map_err(|e| format!("The system could not open it: {e}"))?;
+        let mut child = command.spawn().map_err(|e| format!("The system could not open {what}. {e}"))?;
         std::thread::spawn(move || drop(child.wait()));
     }
     Ok(json!(what))

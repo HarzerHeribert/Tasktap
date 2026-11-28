@@ -4,6 +4,7 @@ mod agreement;
 mod board;
 pub(crate) mod challenge;
 pub(crate) mod files;
+mod history;
 pub(crate) mod record;
 mod service;
 pub(crate) mod stages;
@@ -83,8 +84,43 @@ pub(crate) fn brief_elements(root: &Path) -> Result<Vec<PlanElement>, Error> {
 }
 
 fn first_drafts(root: &Path, data: &Path) -> PathBuf {
-    data.join("first-drafts")
-        .join(agreement::digest(root.as_os_str().as_encoded_bytes()))
+    let base = data
+        .join("first-drafts")
+        .join(agreement::digest(root.as_os_str().as_encoded_bytes()));
+    let git = crate::isolate::record(root).unwrap_or_else(|| root.join(".git"));
+    let Ok(head) = fs::read(git.join("HEAD")) else {
+        return base;
+    };
+    // “The project's folder”: a private draft belongs to the branch (or detached commit)
+    // where it was written. A pull on that branch may introduce the first public plan.
+    base.join("branches").join(agreement::digest(&head))
+}
+
+// An upload stays on the device until its reference is committed. Reopening a
+// committed action completes publication if the process stopped just after its receipt.
+fn pending_asset(draft: Option<&Path>, file: &str) -> Result<Option<PathBuf>, Error> {
+    let Some(draft) = draft else { return Ok(None) };
+    if !(file.starts_with(&format!("{DIR}/board/files/"))
+        || file.starts_with(&format!("{DIR}/scratch/")))
+    {
+        return Ok(None);
+    }
+    let path = files::path(&draft.join("uploads"), file)?;
+    Ok(path.is_file().then_some(path))
+}
+
+fn load_asset(root: &Path, draft: Option<&Path>, file: &str) -> Result<Option<String>, Error> {
+    let dest = files::path(root, file)?;
+    if let Some(source) = pending_asset(draft, file)? {
+        if !dest.exists() {
+            let parent = dest.parent().ok_or_else(conflict)?;
+            fs::create_dir_all(parent).map_err(files::write_err)?;
+            let staged = files::Staged::copy(&source, parent).map_err(files::write_err)?;
+            staged.keep(&dest)?;
+        }
+        fs::remove_file(source).map_err(files::write_err)?;
+    }
+    agreement::asset(root, file)
 }
 
 impl Plan {
@@ -134,11 +170,14 @@ impl Plan {
                 } = &e.body
                     && !assets.contains_key(file)
                 {
-                    assets.insert(file.clone(), agreement::asset(root, file)?);
+                    assets.insert(file.clone(), load_asset(root, draft_root.as_deref(), file)?);
                 }
                 for p in &e.pictures {
                     if !assets.contains_key(&p.file) {
-                        assets.insert(p.file.clone(), agreement::asset(root, &p.file)?);
+                        assets.insert(
+                            p.file.clone(),
+                            load_asset(root, draft_root.as_deref(), &p.file)?,
+                        );
                     }
                 }
                 hashes.insert(
@@ -150,9 +189,7 @@ impl Plan {
         }
         let mut proposals = vec![];
         let mut sources = vec![(root, false)];
-        if docs.is_empty()
-            && let Some(dir) = draft_root.as_deref()
-        {
+        if let Some(dir) = draft_root.as_deref() {
             sources.push((dir, true));
         }
         for (source, pending) in sources {
@@ -166,7 +203,10 @@ impl Plan {
                 }
                 for picture in edit_pictures(&p.edit) {
                     if !assets.contains_key(&picture.file) {
-                        assets.insert(picture.file.clone(), agreement::asset(root, &picture.file)?);
+                        assets.insert(
+                            picture.file.clone(),
+                            load_asset(root, draft_root.as_deref(), &picture.file)?,
+                        );
                     }
                 }
                 if pending {
@@ -187,7 +227,7 @@ impl Plan {
             if let Some(PinBody::Picture { file }) = item.pin.as_ref().map(|pin| &pin.body)
                 && !assets.contains_key(file)
             {
-                assets.insert(file.clone(), agreement::asset(root, file)?);
+                assets.insert(file.clone(), load_asset(root, draft_root.as_deref(), file)?);
             }
         }
         let challenges = challenge::History::load(root)?;
@@ -204,8 +244,7 @@ impl Plan {
         // Thirteen hex digits fit every window's JSON integer. A content
         // revision survives a restart and changes on a branch checkout.
         let rev = Rev::new(u64::from_str_radix(&hash[..13], 16).unwrap()).unwrap();
-        let record_version =
-            record::version(root, draft_root.as_deref().filter(|_| docs.is_empty()))?;
+        let record_version = record::version(root, draft_root.as_deref())?;
         Ok(Self {
             record_version,
             root: root.into(),
@@ -490,9 +529,15 @@ impl Plan {
         }
         for p in &e.pictures {
             picture_fields(&e.key, &p.sentence)?;
-            let digest = agreement::asset(&self.root, &p.file)?.ok_or_else(|| {
-                invalid(format!("Cannot read picture {}: file is missing", p.file))
-            })?;
+            let digest =
+                if let Some(staged) = pending_asset(self.draft_root.as_deref(), &p.file)? {
+                    Some(file_digest(&staged).map_err(files::read_err)?)
+                } else {
+                    agreement::asset(&self.root, &p.file)?
+                }
+                .ok_or_else(|| {
+                    invalid(format!("Cannot read picture {}: file is missing", p.file))
+                })?;
             if let Some(old) = lookup(&e.key) {
                 for previous in &old.pictures {
                     // “The picture panel”: the person can re-agree an in-place
@@ -1040,11 +1085,16 @@ fn with_lock<T>(root: &Path, f: impl FnOnce(&Path) -> Result<T, Error>) -> Resul
     #[cfg(not(unix))]
     let lock = {
         let name = agreement::digest(root.as_os_str().as_encoded_bytes());
+        let directory = crate::sys::local_app_data()
+            .map_err(files::write_err)?
+            .join("Tasktap")
+            .join("plan-locks");
+        fs::create_dir_all(&directory).map_err(files::write_err)?;
         fs::OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(false)
-            .open(std::env::temp_dir().join(format!("tasktap-plan-{name}.lock")))
+            .open(directory.join(format!("{name}.lock")))
             .map_err(files::write_err)?
     };
     lock.lock().map_err(files::write_err)?;
@@ -1704,10 +1754,10 @@ mod review_tests {
         let keys: Vec<_> = pins.iter().map(|i| i.key.clone()).collect();
         for (step, (action, adding)) in [
             (BoardAction::Paste, true),
-            (BoardAction::Undo, false),
+            (BoardAction::Drop, false),
             (BoardAction::Paste, true),
             (BoardAction::Cut, false),
-            (BoardAction::Undo, true),
+            (BoardAction::Drop, true),
             (BoardAction::Cut, false),
         ]
         .into_iter()

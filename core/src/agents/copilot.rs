@@ -400,7 +400,10 @@ impl Agent for Copilot {
             }
             "errorOccurred" => {
                 let error = p.get("error").and_then(|e| e.get("message")?.as_str());
-                let text = line(&format!("Error: {}", error.unwrap_or("unknown")), 200);
+                let text = error.filter(|s| !s.trim().is_empty()).map_or_else(
+                    || "Copilot reported a failure without details.".into(),
+                    |s| line(&format!("Error: {s}"), 200),
+                );
                 let Heard::Event(event) = said(own, false, resume, Event::Activity { text }) else {
                     return Ok(None);
                 };

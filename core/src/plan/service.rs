@@ -676,6 +676,15 @@ pub(super) fn question_row(
     })
 }
 
+pub(crate) fn board_history(cx: &mut Cx, args: BoardHistory) -> Option<Control> {
+    write::<call::BoardHistory, _>(
+        cx,
+        Some(args.project_id),
+        None,
+        move |p| p.reverse_board(args),
+        |action_id, rev| BoardRevision { rev, action_id },
+    )
+}
 pub(crate) fn edit_board(cx: &mut Cx, args: EditBoard) -> Option<Control> {
     write::<call::BoardEdit, _>(
         cx,
@@ -690,7 +699,7 @@ pub(crate) fn edit_board(cx: &mut Cx, args: EditBoard) -> Option<Control> {
                 args.restore_order.as_deref().unwrap_or_default(),
             )
         },
-        revision,
+        |action_id, rev| BoardRevision { rev, action_id },
     )
 }
 pub(crate) fn join(cx: &mut Cx, args: JoinBoard) -> Option<Control> {
@@ -768,7 +777,13 @@ pub(crate) fn upload_board_file(cx: &mut Cx, args: BoardUpload) -> Result<String
         return Ok(String::new());
     }
     drop(file);
-    let root = Path::new(&project.folder);
+    let project_root = fs::canonicalize(&project.folder).map_err(files::read_err)?;
+    let private = first_drafts(
+        &crate::terminal::folder(project_root),
+        cx.core.terminals.data(),
+    )
+    .join("uploads");
+    let root = private.as_path();
     let result = match args.asset_name {
         Some(name) => board::keep_plan_asset(root, &path, &name),
         None => board::keep_image(root, &path, &args.extension),

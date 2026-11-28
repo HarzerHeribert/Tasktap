@@ -55,7 +55,7 @@ fn setup_with_patience(seconds: u64) -> (Scene, PathBuf) {
         ("Clock face", "face", ""),
         ("Clock alarm", "alarm", "Depends: package/face\n"),
     ] {
-        fs::write(plan.join(format!("packages/{key}.md")),format!("# {name}\nKey: package/{key}\nAt: part/clock\nState: ready\n{dep}\n## Outcome\n\nShow the hours.\n\n## Not handling\n\nMinutes\n\n## Cleared first\n\nClock agreed\n\n## Pieces to reuse\n\n`clock.rs`\n")).unwrap();
+        fs::write(plan.join(format!("packages/{key}.md")),format!("# {name}\nKey: package/{key}\nAt: part/clock\nState: ready\n{dep}\n## Outcome\n\nShow the hours.\n\n## Left out\n\nMinutes\n\n## Already settled\n\nClock agreed\n\n## Reuse\n\n`clock.rs`\n")).unwrap();
     }
     git(&root, &["init", "-q", "-b", "main"]);
     git(&root, &["add", "."]);
@@ -468,7 +468,7 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
     for policy in [SendOff::AgentsNever, SendOff::AgentsAskYou] {
         settings.send_off = policy;
         s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-            set: Some(settings.clone()),
+            set: Some(settings.clone().into()),
         });
         let refused = agent
             .c
@@ -566,7 +566,7 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
     assert!(result.plan_changes.contains(&report.plan_changes[0]));
     settings.send_off = SendOff::AgentsDecide;
     s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-        set: Some(settings),
+        set: Some(settings.into()),
     });
     let blocked = DispatchPackage {
         package: "package/alarm".into(),
@@ -988,7 +988,7 @@ fn an_agent_can_send_a_ready_package_by_key_to_the_assigned_worker() {
         .ok::<call::SettingsBehaviour>(&SettingsValues { set: None });
     settings.send_off = SendOff::AgentsDecide;
     scene.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-        set: Some(settings),
+        set: Some(settings.into()),
     });
     let run = |args: &[&str]| {
         Command::new(EXE)

@@ -30,6 +30,7 @@ async function check(browser,url) {
   });
   await checkPage(special,'about','restart-failed',async page=>{
     await page.getByText('The update was installed, but Tasktap could not restart.').waitFor();
+    await page.getByRole('button',{name:'Restart Tasktap',exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Check again',exact:true}).count(),0);
   });
   await checkPage(visit,'agents','failing',async page=>{

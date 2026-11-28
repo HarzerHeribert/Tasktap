@@ -26,7 +26,7 @@ fn behaviour_round_trips_and_survives_restarting_the_core() {
     assert_eq!(
         device
             .call::<call::SettingsBehaviour>(&SettingsValues {
-                set: Some(settings.clone())
+                set: Some(settings.clone().into())
             })
             .unwrap()
             .unwrap(),
@@ -61,6 +61,7 @@ fn hook(data: &Path, token: &Secret, agent: &str, payload: Value) -> Value {
         .args(["hook", agent])
         .env_clear()
         .env("HOME", data.join("home"))
+        .env("TASKTAP_RETURN_ROUTE", data.join("return-route"))
         .env("TASKTAP_SOCKET", data.join("core.sock"))
         .env(
             "TASKTAP_TOKEN",
@@ -267,7 +268,7 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
         text: "Record frame time.".into(),
     });
     s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-        set: Some(settings),
+        set: Some(settings.into()),
     });
     let decisions = plan.join("decided.md");
     let notes = fs::read_to_string(&decisions).unwrap();
@@ -295,7 +296,7 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
         "shared picture",
         "The project lasts",
         "The notch brings questions",
-        "Show first",
+        "Show the plan first",
         "tasktap project read --at",
         "tasktap project pin",
         "tasktap project join",
@@ -356,7 +357,7 @@ fn a_challenger_gets_its_rules_and_a_readable_snapshot_of_the_drawing() {
         text: "Write findings in French.".into(),
     });
     s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-        set: Some(settings),
+        set: Some(settings.into()),
     });
     let part = "part/clock";
     s.w.ok::<call::ChallengeAct>(&ActOnChallenge {
@@ -925,10 +926,13 @@ fn task_points_to_project_places_without_adding_a_need() {
         .call::<call::ProjectPoint>(&p("look"))
         .unwrap()
         .unwrap();
-    let receipt = Command::new(EXE)
-        .env_clear()
-        .env("CODEX_THREAD_ID", "test-session")
-        .args([
+    let point = |route: Option<&Path>| {
+        let mut cmd = Command::new(EXE);
+        cmd.env_clear().env("CODEX_THREAD_ID", "test-session");
+        if let Some(route) = route {
+            cmd.env("TASKTAP_RETURN_ROUTE", route);
+        }
+        cmd.args([
             "project",
             "point",
             "registry",
@@ -936,13 +940,24 @@ fn task_points_to_project_places_without_adding_a_need() {
             "Read the registry.",
         ])
         .output()
-        .unwrap();
-    assert!(receipt.status.success());
-    let output = String::from_utf8(receipt.stdout).unwrap();
-    let event = json!({"hook_event_name":"PostToolUse","tool_name":"Bash",
-        "tool_input":{"command":"tasktap project point registry --says 'Read the registry.'"},
-        "tool_response":json!([{"type":"text","text":output}]).to_string()});
+        .unwrap()
+    };
+    assert!(!point(None).status.success());
     let token = s.log().launched[0].token.clone();
+    hook(
+        &s.data.0,
+        &token,
+        "codex",
+        json!({"hook_event_name":"SessionStart","session_id":"test-session"}),
+    );
+    let receipt = point(Some(&s.data.0.join("return-route")));
+    assert!(receipt.status.success());
+    assert!(
+        String::from_utf8(receipt.stdout)
+            .unwrap()
+            .contains("queued")
+    );
+    let event = json!({"hook_event_name":"PostToolUse","tool_name":"Bash"});
     hook(&s.data.0, &token, "codex", event);
     s.w.sync();
     assert_eq!(
@@ -1091,4 +1106,31 @@ fn a_plan_created_outside_during_a_run_replaces_its_private_started_line() {
             .join(format!("{started}.jsonl"))
             .exists()
     );
+}
+
+#[test]
+fn settings_windows_merge_independent_behaviour_edits() {
+    use tasktap_proto::{BehaviourPatch, SendOff, TaskLevel};
+    let folder = Folder::new("tt-behaviour-windows");
+    let core = Core::start(&folder);
+    let (mut left, mut right) = (core.device(), core.device());
+    left.call::<call::SettingsBehaviour>(&SettingsValues {
+        set: Some(BehaviourPatch {
+            send_off: Some(SendOff::AgentsDecide),
+            ..Default::default()
+        }),
+    })
+    .unwrap()
+    .unwrap();
+    let both = right
+        .call::<call::SettingsBehaviour>(&SettingsValues {
+            set: Some(BehaviourPatch {
+                unclear: Some(TaskLevel::ShowFirst),
+                ..Default::default()
+            }),
+        })
+        .unwrap()
+        .unwrap();
+    assert_eq!(both.send_off, SendOff::AgentsDecide);
+    assert_eq!(both.unclear, TaskLevel::ShowFirst);
 }

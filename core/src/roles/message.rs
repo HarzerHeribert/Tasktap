@@ -108,10 +108,7 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
                         format!("Invalid report: {e}. See tasktap package report --help."),
                     )
                 })?;
-                connect()?
-                    .call::<call::PackageReport>(&report)
-                    .map_err(ended)?
-                    .map_err(refused)?;
+                super::returns::send(super::returns::Return::Package(report))?;
             }
             ("package", ["build", key]) => {
                 let a = DispatchPackage {

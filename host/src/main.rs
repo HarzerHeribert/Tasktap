@@ -315,7 +315,7 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
         "host.tab" => edge::setting(app, args),
         // Where a preview's frame loads a file from (frames.rs): given only once the web view is held to this
         // machine's own addresses.
-        "host.frame" if !workspace::confined(page) => Err("Showing a page here is not ready yet".into()),
+        "host.frame" if !workspace::confined(page) => Err("The preview frame is unavailable.".into()),
         "host.picture_power" => Ok(json!(picture::watts())),
         "host.frame" => {
             let Some((core, link)) = started(app) else { return reply_to(&id, Err(STARTING.into())) };

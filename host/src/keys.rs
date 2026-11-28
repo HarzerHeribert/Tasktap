@@ -719,7 +719,7 @@ mod tests {
         let mut held = None;
         assert_eq!(take_capture(&mut held, Some(own("⌘N")), &[], NEVER), Err(says("⌘N", "New task")));
         let mut answers = defaults();
-        assert_eq!(answers.try_key(Which::Yes, Some(own("⌘J")), &[], NEVER), Err(says("⌘J", "the list of agents")));
+        assert_eq!(answers.try_key(Which::Yes, Some(own("⌘J")), &[], NEVER), Err(says("⌘J", "Choose agent")));
         let mut talk = None;
         assert_eq!(take_talk(&mut talk, Some(own("⌘,")), &[], NEVER), Err(says("⌘,", "Settings")));
         // The system's command modifier alone takes a key from every app: refused for a global key, not to talk.

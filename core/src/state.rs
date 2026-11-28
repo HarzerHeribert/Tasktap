@@ -91,7 +91,7 @@ pub enum Event {
     Settled {
         kept: bool,
         attempt: AttemptId,
-        error: Option<String>,
+        error: Option<tasktap_proto::Error>,
     },
     /// A launch's worktree was made, or found again, before its run
     /// starts: `owner`'s record, which the run's session works in.
@@ -768,10 +768,12 @@ impl Machine<'_, '_> {
                     }
                 };
                 let reply = match event {
-                    Event::LaunchFailed { error, .. }
-                    | Event::Settled {
+                    Event::LaunchFailed { error, .. } => {
+                        Outcome::Err(tasktap_proto::Error::new(Code::Failed, error.clone()))
+                    }
+                    Event::Settled {
                         error: Some(error), ..
-                    } => Outcome::Err(tasktap_proto::Error::new(Code::Failed, error.clone())),
+                    } => Outcome::Err(error.clone()),
                     _ => Outcome::Ok(Value::Null),
                 };
                 self.tx.set_outcome(a.id, &AttemptOutcome::Reply(reply))?;

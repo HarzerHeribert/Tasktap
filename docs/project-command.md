@@ -9,6 +9,8 @@ tasktap project challenge finish
 tasktap project challenge finding <holds|fails> --says <observation>
 tasktap project record [decisions]
 tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
+tasktap project pin --file <path> --at <part or pin> --says <sentence>
+tasktap project pin --text <words> --at <part or pin> --says <sentence>
 tasktap project pin <file or words> --at <part or pin> --says <sentence>
 tasktap project propose purpose --says <sentence>
 tasktap project propose vision <for-whom|done-when|left-out> --says <sentence>
@@ -91,7 +93,7 @@ The checked-in example is [Tasktap's project](../.tasktap/project/). Files use U
 | `purpose.md` | `# Purpose`, a blank line, one sentence. Its key is `purpose`. |
 | `parts.md`, `flow/<part>.md`, `decided.md`, `open.md` | One level-one heading. Each level-two heading begins an element with a `Key: <key>` line, optional metadata, a blank line and its text. Each part's flow is in file order. |
 | `states/<part>.md`, `look/<part>.md`, `look/theme.md` | The same element format. A look may give `Tokens: <path>`. The global theme lives in `look/theme.md`. |
-| `packages/<name>.md` | The package's name as its heading, then Key, At and State. Its four level-two sections are Outcome, Not handling, Cleared first and Pieces to reuse. One paragraph per item. A repeated `Depends: <package-key>` names each dependency. |
+| `packages/<name>.md` | The package's name as its heading, then Key, At and State. Its four level-two sections are Outcome, Left out, Already settled and Reuse. One paragraph per item. A repeated `Depends: <package-key>` names each dependency. |
 | `scratch/`, `look/mood/`, `look/previews/` | Assets referenced by an element's `Picture: <path> \| <sentence>` line. Split at the first spaced bar. An asset first appears on the page when an entry names it. |
 | `proposals/<uuid-v7>.json` | One pending edit as the wire type `PlanProposal`. Take applies the edit and removes the proposal. Leave removes the proposal. |
 | `agreements.json` | Map from element key to its last agreed SHA-256 fingerprint. A missing key means unagreed. Package 1 owns the fingerprint procedure. |
@@ -159,7 +161,7 @@ The project header and sidebar read the same stage facts that `tasktap project r
 
 The five part facts printed by `tasktap project read` supply the same stage mark on the board, in List and on the part. List sorts by part name, highest reached stage, open questions, package state or last locally observed plan edit. Moving a plan entry dates both the previous and new owning part. A missing observation leaves Changed blank. Home uses the project stage from `plan.stages` and shows usage only for agents that report it.
 
-The package page displays the stored Not handling, Cleared first and Pieces to reuse sections as Left out, Already settled and Reuse. Saving a line updates the same package through `plan.change`. The returned result displays `turned` as Changed from the plan. Review opens the existing registry reconciliation command.
+The package page and the Markdown file use the headings Outcome, Left out, Already settled and Reuse. Saving a line updates the same package through `plan.change`. The returned result displays `turned` as Changed from the plan. Review opens the existing registry reconciliation command.
 
 ## Board tools
 
@@ -178,3 +180,8 @@ The portable lines live in `.tasktap/project/record/`. A run has one line. Its r
 A board reference is a command such as `tasktap project read --at pin/<id>`. Read it in the project that owns the board. The reply gives the pin’s words or picture path, its saved file and its speaker when known. A full read includes loose pins as well as pins attached to parts. A dropped terminal selection carries the session’s agent name. A person who pins an agent’s words keeps that credit. The tool tray lights when the agent itself adds a pin.
 
 The Record credits challenge points and trial findings to the reviewing agent. It links answers and set-aside reasons to their point. A grouped board paste, drop, cut, duplicate or undo has one entry. A person placing a quotation keeps the speaker’s name on the note and in its record.
+
+
+Use `pin --file` when the argument names a file. A missing file stops the command. Use `pin --text` to pin the literal words, even when a file has that name. The shorthand treats an existing file as a picture and other input as text.
+
+Pointers, challenge returns and package reports print “delivered” after the session core accepts them. A sandboxed Codex run may print “queued” when its Tasktap hook will submit the return. Run these commands inside the Tasktap task. A standalone Codex shell has no recipient.

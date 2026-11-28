@@ -166,7 +166,21 @@ pub enum BoardAction {
     Drop,
     Cut,
     Duplicate,
-    Undo,
+}
+words! { pub enum BoardDirection { Undo, Redo } }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BoardHistory {
+    pub project_id: ProjectId,
+    pub action_id: ProposalId,
+    pub direction: BoardDirection,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BoardRevision {
+    pub rev: Rev,
+    pub action_id: Option<ProposalId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -840,6 +854,34 @@ pub struct BehaviourSettings {
     pub sentences: Vec<BriefSentence>,
 }
 
+/// Settings windows send only the fields the person edited.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BehaviourPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub unclear: Option<TaskLevel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub send_off: Option<SendOff>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub departure: Option<Departure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub sentences: Option<Vec<BriefSentence>>,
+}
+impl From<BehaviourSettings> for BehaviourPatch {
+    fn from(s: BehaviourSettings) -> Self {
+        Self {
+            unclear: Some(s.unclear),
+            send_off: Some(s.send_off),
+            departure: Some(s.departure),
+            sentences: Some(s.sentences),
+        }
+    }
+}
+
 words! { pub enum TaskLevel { JustDoIt, DoItAndNoteIt, ShowFirst } }
 words! { pub enum SendOff { AgentsNever, AgentsAskYou, AgentsDecide } }
 words! { pub enum Departure { FinishAndSaySo, StopAndWait } }
@@ -1118,9 +1160,22 @@ pub struct ChallengeView {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub enum ChallengeAction {
     Start,
-    Answer { point: ProposalId, words: String },
-    Aside { point: ProposalId, reason: String },
-    Try { point: ProposalId },
+    Answer {
+        point: ProposalId,
+        words: String,
+    },
+    Aside {
+        point: ProposalId,
+        reason: String,
+    },
+    Try {
+        point: ProposalId,
+    },
+    Correct {
+        point: ProposalId,
+        previous: ChallengeState,
+        resolution: ChallengeState,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]

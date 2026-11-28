@@ -25,11 +25,11 @@ export function heard(said: HostUpdate | null) {
 }
 
 /** Where things stand; with `look`, the host asks GitHub now if the person lets it ask by itself; `now`: they asked. */
-export const askUpdate = (look = false, now = false) => call('host.update', look ? { look, ...(now ? { now } : {}) } : {}).then(heard, reason => heard({state:'failed', version:null, why:reason instanceof Error ? reason.message : String(reason)}));
+export const askUpdate = (look = false, now = false) => call('host.update', look ? { look, ...(now ? { now } : {}) } : {}).then(heard, reason => heard({state:'failed', operation:'check', details:String(reason), version:null, why:reason instanceof Error ? reason.message : String(reason)}));
 
 const install = () => {
   const version = update.now.state === 'available' ? update.now.version : null;
-  void call('host.update', { install: true }).then(heard, reason => heard({state:'failed', version, why:reason instanceof Error ? reason.message : String(reason)}));
+  void call('host.update', { install: true }).then(heard, reason => heard({state:'failed', operation:'install', details:String(reason), version, why:reason instanceof Error ? reason.message : String(reason)}));
 };
 /** Whether the person lets Tasktap ask by itself: on until they turn it off. */
 export const checks = () => pref('update_checks');
@@ -77,12 +77,15 @@ export function UpdateRow() {
       return <Row name={NAME} hint={restarts}>{toggle}<span class="v">Downloading version {u.version}{u.percent == null ? '…' : `, ${u.percent}%`}</span></Row>;
     case 'installing':
       return <Row name={NAME} hint="Tasktap opens again by itself.">{toggle}<span class="v">Installing version {u.version}…</span></Row>;
+    case 'restarting': return <Row name={NAME}>{toggle}<span class="v">Restarting Tasktap…</span></Row>;
+    case 'restart_failed':
+      return <Row name={NAME} hint={u.details}>{toggle}<Failed as="span" class="v">{u.why}</Failed>
+        <button type="button" class="btn" onClick={() => void call('host.update', {restart:true}).then(heard,e=>heard({...u,details:String(e)}))}>Restart Tasktap</button></Row>;
     case 'failed': {
-      const restartFailed = !u.version && u.why.startsWith('The new version could not be started');
       return (
         <Row name={NAME} hint={u.why}>
-          {toggle}<Failed as="span" class="v">{u.version ? `Version ${u.version} was not installed` : restartFailed ? 'The update was installed, but Tasktap could not restart.' : 'Tasktap could not check for updates.'}</Failed>
-          {!restartFailed && <button type="button" class="btn" onClick={() => void askUpdate(true, true)}>Check again</button>}
+          {toggle}<Failed as="span" class="v">{u.operation === 'check' ? 'Tasktap could not check for updates.' : u.why}</Failed>
+          {<button type="button" class="btn" onClick={() => void askUpdate(true, true)}>Check again</button>}
         </Row>
       );
     }

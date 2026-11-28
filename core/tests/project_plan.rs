@@ -1698,3 +1698,121 @@ fn a_broken_agents_block_reports_the_saved_edit_and_the_plan_is_still_readable()
             .contains("Personal words.")
     );
 }
+
+#[test]
+fn pins_disambiguate_files_from_words_and_refuse_a_missing_file() {
+    let folder = Folder::new("tt-pin-form");
+    example(&folder.0);
+    let run = |form: &str| {
+        cli(
+            &folder.0,
+            &[
+                "pin",
+                form,
+                "picture.svg",
+                "--at",
+                "part/core",
+                "--says",
+                "Clock picture.",
+            ],
+        )
+    };
+    assert!(!run("--file").status.success());
+    fs::write(folder.0.join("picture.svg"), "<svg/>").unwrap();
+    for (form, kind) in [("--text", "note"), ("--file", "picture")] {
+        let key = stdout(run(form));
+        let path = folder
+            .0
+            .join(".tasktap/project/board/pins")
+            .join(format!("{}.json", key.trim().strip_prefix("pin/").unwrap()));
+        let pin: BoardPin = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(pin.body).unwrap()["kind"], kind);
+    }
+}
+
+#[test]
+fn an_upload_is_private_until_used_and_history_tickets_are_consumed_once() {
+    let mut b = Bench::new();
+    let project = b.id;
+    let file = ok::<call::BoardUploadFile>(
+        &mut b.device,
+        &BoardUpload {
+            asset_name: None,
+            project_id: project,
+            id: ProposalId::mint(),
+            extension: "svg".into(),
+            offset: 0,
+            bytes: b"<svg/>".to_vec(),
+            last: true,
+        },
+    );
+    assert!(!b.root.join(&file).exists());
+    let mut item = BoardItem {
+        key: "pin/one".into(),
+        x: 0,
+        y: 0,
+        part: None,
+        pin: Some(BoardPin {
+            placed_by_person: Some(true),
+            agent: None,
+            says: "Dial".into(),
+            body: PinBody::Picture { file: file.clone() },
+        }),
+    };
+    let mut edit = EditBoard {
+        action: Some(BoardAction::Drop),
+        plan: None,
+        restore_order: None,
+        project_id: project,
+        if_rev: b.read().rev,
+        put: vec![item.clone()],
+        remove: vec![],
+    };
+    edit.put[0].part = Some("part/missing".into());
+    assert!(b.device.call::<call::BoardEdit>(&edit).unwrap().is_err());
+    assert!(!b.root.join(&file).exists());
+    edit.put[0] = item.clone();
+    let first = ok::<call::BoardEdit>(&mut b.device, &edit);
+    assert_eq!(fs::read(b.root.join(&file)).unwrap(), b"<svg/>");
+    item.key = "pin/another".into();
+    edit.put = vec![item];
+    edit.if_rev = first.rev;
+    ok::<call::BoardEdit>(&mut b.device, &edit);
+    let undo = BoardHistory {
+        project_id: project,
+        action_id: first.action_id.unwrap(),
+        direction: BoardDirection::Undo,
+    };
+    let reverse = ok::<call::BoardHistory>(&mut b.device, &undo);
+    assert!(b.root.join(&file).is_file());
+    assert!(b.read().board.iter().any(|i| i.key == "pin/another"));
+    assert!(!b.read().board.iter().any(|i| i.key == "pin/one"));
+    assert_eq!(
+        b.device
+            .call::<call::BoardHistory>(&undo)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    ok::<call::BoardHistory>(
+        &mut b.device,
+        &BoardHistory {
+            direction: BoardDirection::Redo,
+            action_id: reverse.action_id.unwrap(),
+            ..undo
+        },
+    );
+    assert!(b.read().board.iter().any(|i| i.key == "pin/one"));
+    let record = ok::<call::PlanRecord>(
+        &mut b.device,
+        &ReadRecord {
+            project_id: Some(project),
+            before: None,
+            decisions: false,
+        },
+    );
+    for verb in ["undid", "redid"] {
+        assert!(record.lines.iter().any(|r| r.action == verb));
+    }
+}

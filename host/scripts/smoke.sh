@@ -1091,8 +1091,8 @@ git -C "$tmp/project" worktree lock "$(js workspace "[...__ws.records.thoughts.v
 locked="$(row 'write:locked.txt:n')"
 expand_result "$locked"
 action "$locked" Keep
-until_has workspace "text $locked .told" 30 "Kept, with one thing left" && [ "$(cat "$tmp/project/locked.txt")" = n ] \
-  && [ "$(js workspace "[...document.querySelectorAll(\"$locked .hr-a button\")].find(b => b.textContent === 'Tidy up')?.textContent + ' ' + document.querySelector(\"$locked .told\").getAttribute('role')")" = "Tidy up status" ] \
+until_has workspace "text $locked .told" 30 "Changes were kept in main, but the working copy could not be removed." && [ "$(cat "$tmp/project/locked.txt")" = n ] \
+  && [ "$(js workspace "[...document.querySelectorAll(\"$locked .hr-a button\")].find(b => b.textContent === 'Remove working copy')?.textContent + ' ' + document.querySelector(\"$locked .told\").getAttribute('role')")" = "Remove working copy alert" ] \
   && pass "a Keep whose changes are in while its copy stays says so as a success with one thing left, and offers Tidy up" || fail "Keep with the copy left" "$(ask workspace "text $locked")"
 action "$locked" Discard
 until_has workspace "text .sheet" 3 "The changes stay in main" || fail "the discard sheet after a Keep"
@@ -1108,9 +1108,9 @@ until_has workspace "$(thought 'write:out.log:built' 'workdir?.changes')" 30 "pe
 left="$(row 'write:out.log:built')"
 expand_result "$left"
 until_has workspace "text $left" 5 "Copy left over" && ask workspace "text $left" | grep -q "A copy of the project is left over" \
-  && [ "$(js workspace "[...document.querySelectorAll(\"$left .hr-a button\")].map(b => b.textContent).filter(label => ['Keep','Discard','Review changes','Tidy up','Remove the copy'].includes(label)).join('|')")" = "Remove the copy" ] && ! ask workspace "text $left" | grep -q "0 files" \
+  && [ "$(js workspace "[...document.querySelectorAll(\"$left .hr-a button\")].map(b => b.textContent).filter(label => ['Keep','Discard','Review changes','Remove working copy'].includes(label)).join('|')")" = "Remove working copy" ] && ! ask workspace "text $left" | grep -q "0 files" \
   && pass "a copy left over with nothing in it to keep says so, with Remove the copy as its one action" || fail "a leftover copy" "$(ask workspace "text $left")"
-action "$left" "Remove the copy"
+action "$left" "Remove working copy"
 until_has workspace "text .sheet" 3 "Remove the copy left by" || fail "the sheet for a leftover copy"
 press workspace ".sheet" Backspace true >/dev/null
 until_has workspace "$(thought 'write:out.log:built' 'workdir?.changes')" 30 "discarded" && pass "⌘⌫ removes the leftover copy" || fail "removing a leftover copy"

@@ -31,11 +31,16 @@ impl Waits {
 
 /// The tooltip: the counts, in the words the notch's own label has.
 pub fn says(working: u32, needs_you: u32, done: u32, failed: u32) -> String {
-    let parts: Vec<String> = [(needs_you, "need you"), (working, "working"), (done, "new"), (failed, "failed")]
-        .into_iter()
-        .filter(|(n, _)| *n > 0)
-        .map(|(n, what)| format!("{n} {what}"))
-        .collect();
+    let parts: Vec<String> = [
+        (needs_you, "item needs you", "items need you"),
+        (working, "task running", "tasks running"),
+        (done, "new result", "new results"),
+        (failed, "failed task", "failed tasks"),
+    ]
+    .into_iter()
+    .filter(|(n, ..)| *n > 0)
+    .map(|(n, one, many)| format!("{n} {}", if n == 1 { one } else { many }))
+    .collect();
     format!("Tasktap: {}", if parts.is_empty() { "nothing running".to_owned() } else { parts.join(", ") })
 }
 
@@ -420,8 +425,8 @@ mod tests {
     #[test]
     fn the_tooltip_says_the_counts_in_the_notch_s_words() {
         assert_eq!(says(0, 0, 0, 0), "Tasktap: nothing running");
-        assert_eq!(says(2, 1, 0, 0), "Tasktap: 1 need you, 2 working");
-        assert_eq!(says(0, 0, 3, 1), "Tasktap: 3 new, 1 failed");
+        assert_eq!(says(2, 1, 0, 0), "Tasktap: 1 item needs you, 2 tasks running");
+        assert_eq!(says(0, 0, 3, 1), "Tasktap: 3 new results, 1 failed task");
         assert_eq!(Waits::of(1, 4, 0), Waits::Question);
         assert_eq!(Waits::of(0, 0, 1), Waits::Result);
         assert_eq!(Waits::of(0, 0, 0), Waits::Nothing);

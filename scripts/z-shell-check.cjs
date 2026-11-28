@@ -101,6 +101,18 @@ async function pictures(browser, url, width, folder) {
     await page.evaluate(()=>{delete __fake.records.faults['agents.usage'];});
     await retry.click();
     await page.locator('.agent-usage[title]').first().waitFor();
+    await page.keyboard.press('Escape');
+    await page.evaluate(id=>__ws.show(id),id);
+    for (const [kind,title] of Object.entries({package:'Build the timer',challenge:'Check the timer',trial:'Try the pause',
+      draft:'Draw the timer',read_back:'Read back the sketch',reviewer:'Review the return'})) {
+      const terminal = {...arrival,id:'run-'+kind,project_id:id,worker:kind,title};
+      await push([{c:'terminals',put:[terminal]}]);
+      const announced = page.locator('.tab[data-id="'+terminal.id+'"]');
+      await announced.getByText(title,{exact:true}).waitFor();
+      assert.equal(await announced.getAttribute('aria-selected'),'true');
+      await push([{c:'terminals',del:[terminal.id]}]);
+      await announced.waitFor({state:'detached'});
+    }
   } finally {await page.context().close();}
 }
 async function startup(browser,url,width,folder) {

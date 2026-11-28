@@ -187,7 +187,13 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     if (name === 'history') return reply(id, (!args.before && records.history) || { thoughts: [], questions: [], results: [] });
     // What a model that places thoughts and a speech service are sent, as the core says it.
     if (name === 'settings.behaviour') {
-      if (args.set) records.behaviour = {...(records.behaviour ?? terms.behaviour), ...args.set};
+      if (args.set) {
+        const current = records.behaviour ?? terms.behaviour;
+        const {expected_sentences, ...edit} = args.set;
+        if (expected_sentences && JSON.stringify(expected_sentences) !== JSON.stringify(current.sentences))
+          return toCore({t:'reply',id,err:{code:'conflict',message:'The start sentences changed in another window.'}});
+        records.behaviour = {...current, ...edit};
+      }
       return reply(id, records.behaviour ?? terms.behaviour);
     }
     if (name === 'route.terms') {

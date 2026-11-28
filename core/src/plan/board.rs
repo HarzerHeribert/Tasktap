@@ -549,16 +549,12 @@ impl Plan {
                 .and_then(|s| s.to_str())
                 .unwrap_or("")
                 .to_lowercase();
+            let private = match &self.draft_root {
+                Some(draft) => draft.join("uploads"),
+                None => assets::standalone(&self.root, true)?.ok_or_else(conflict)?,
+            };
             PinBody::Picture {
-                file: keep_image(
-                    self.draft_root
-                        .as_ref()
-                        .map(|d| d.join("uploads"))
-                        .as_deref()
-                        .unwrap_or(&self.root),
-                    src,
-                    &ext,
-                )?,
+                file: keep_image(&private, src, &ext)?,
             }
         } else {
             PinBody::Note {
@@ -570,7 +566,15 @@ impl Plan {
         } else {
             at.part.clone()
         };
-        self.add_pin(body, args.says, who, (x, y), part)
+        let picture = match &body {
+            PinBody::Picture { file } => Some(file.clone()),
+            _ => None,
+        };
+        let key = self.add_pin(body, args.says, who, (x, y), part)?;
+        if let Some(file) = picture {
+            load_asset(&self.root, self.draft_root.as_deref(), &file)?;
+        }
+        Ok(key)
     }
     fn add_pin(
         &self,
@@ -830,7 +834,8 @@ impl Plan {
                 pin_file(&i.key)?;
                 if let PinBody::Picture { file } = &p.body {
                     let path = files::path(&self.root, file)?;
-                    if !path.is_file() && pending_asset(self.draft_root.as_deref(), file)?.is_none()
+                    if !path.is_file()
+                        && pending_asset(&self.root, self.draft_root.as_deref(), file)?.is_none()
                     {
                         return Err(missing(file));
                     }

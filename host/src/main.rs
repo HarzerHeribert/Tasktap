@@ -298,7 +298,7 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
             Some((core, link)) => {
                 let mut roots: Vec<_> = link.folders.lock().unwrap().iter().map(|(_, folder)| folder.clone()).collect();
                 roots.push(core.data.join("worktrees"));
-                open::open(args, &roots, notch::NOTCH.lock().unwrap().passive)
+                return reply_frame(&id, open::open(args, &roots, notch::NOTCH.lock().unwrap().passive));
             }
             None => Err(STARTING.into()),
         },
@@ -342,9 +342,13 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
 
 /// What a page's `host.*` call is answered with, as a frame.
 fn reply_to(id: &Value, outcome: Result<Value, String>) -> String {
+    reply_frame(id, outcome.map_err(|message| tasktap_proto::Error::new(tasktap_proto::Code::Unknown, message)))
+}
+
+fn reply_frame(id: &Value, outcome: Result<Value, tasktap_proto::Error>) -> String {
     match outcome {
         Ok(ok) => json!({"t": "reply", "id": id, "ok": ok}),
-        Err(message) => json!({"t": "reply", "id": id, "err": {"code": "unknown", "message": message}}),
+        Err(error) => json!({"t": "reply", "id": id, "err": error}),
     }
     .to_string()
 }

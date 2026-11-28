@@ -214,6 +214,17 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
     let secret = Secret(std::array::from_fn(|i| i as u8));
     vec![
         (
+            "reply-host.open.json",
+            control(Control::Reply(Reply {
+                id: CallId(7),
+                outcome: Outcome::Err(Error {
+                    code: Code::Failed,
+                    message: "The system could not open dial.svg.".into(),
+                    details: Some("The launcher is unavailable.".into()),
+                }),
+            })),
+        ),
+        (
             "call-host.restart.json",
             control(Control::Call(Request {
                 id: CallId(8),

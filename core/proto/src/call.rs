@@ -297,6 +297,10 @@ pub(crate) trait Visit {
 pub struct Error {
     pub code: Code,
     pub message: String,
+    /// Operating-system diagnostics for Details when the action has a shorter message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub details: Option<String>,
 }
 
 impl Error {
@@ -304,6 +308,7 @@ impl Error {
         Self {
             code,
             message: message.into(),
+            details: None,
         }
     }
 }

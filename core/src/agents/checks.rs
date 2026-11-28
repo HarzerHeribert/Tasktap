@@ -551,6 +551,26 @@ pub(crate) fn fresh_review(
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_refused_config_and_a_missing_start_command_name_the_failed_target() {
+        let folder =
+            std::env::temp_dir().join(tasktap_proto::ProposalId::mint().uuid().to_string());
+        assert_eq!(
+            keep(&folder, &[("../settings.json", String::new())]).unwrap_err(),
+            "The configuration file “../settings.json” is outside the agent’s folder."
+        );
+        let program = format!("no-agent-{}", tasktap_proto::ProposalId::mint().uuid());
+        let check = Probe {
+            argv: vec![program.clone()],
+            input: String::new(),
+            read: Box::new(|_| None),
+        };
+        assert_eq!(
+            probe(check, &folder, false).unwrap_err(),
+            format!("Tasktap could not find {program} on PATH.")
+        );
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_warning_on_stderr_keeps_the_account_json_on_stdout_readable() {

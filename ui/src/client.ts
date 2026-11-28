@@ -96,9 +96,11 @@ export type Result<N extends Name> = AllCalls[N]['result'];
 
 export class CallError extends Error {
   readonly code: Code;
-  constructor(code: Code, message: string) {
+  readonly details?: string;
+  constructor(code: Code, message: string, details?: string) {
     super(message);
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -332,7 +334,7 @@ export class Client {
       case 'reply': {
         const waiter = this.waiting.get(c.id);
         this.waiting.delete(c.id);
-        if ('err' in c) waiter?.no(new CallError(c.err.code, c.err.message));
+        if ('err' in c) waiter?.no(new CallError(c.err.code, c.err.message, c.err.details));
         else waiter?.ok(c.ok);
         return;
       }

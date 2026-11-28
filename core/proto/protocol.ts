@@ -836,7 +836,11 @@ export type Encoding = "utf-8" | "utf-16le" | "utf-16be";
 /**
  * The one error shape of every failed call.
  */
-export type Error = { code: Code, message: string, };
+export type Error = { code: Code, message: string,
+/**
+ * Operating-system diagnostics for Details when the action has a shorter message.
+ */
+details?: string, };
 
 /**
  * Why a folder is taken for a project, strongest first.

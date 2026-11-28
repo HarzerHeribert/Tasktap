@@ -1,6 +1,7 @@
 //! “The project's folder” and “Plan and page”. The disk snapshot is shared
 //! by the command and service. Only the authenticated device handlers seal it.
 mod agreement;
+mod assets;
 mod board;
 pub(crate) mod challenge;
 pub(crate) mod files;
@@ -113,38 +114,7 @@ fn adopt_drafts(draft: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-// An upload stays on the device until its reference is committed. Reopening a
-// committed action completes publication if the process stopped just after its receipt.
-fn pending_asset(draft: Option<&Path>, file: &str) -> Result<Option<PathBuf>, Error> {
-    let Some(draft) = draft else { return Ok(None) };
-    if !(file.starts_with(&format!("{DIR}/board/files/"))
-        || file.starts_with(&format!("{DIR}/scratch/")))
-    {
-        return Ok(None);
-    }
-    let path = files::path(&draft.join("uploads"), file)?;
-    Ok(path.is_file().then_some(path))
-}
-
-fn load_asset(root: &Path, draft: Option<&Path>, file: &str) -> Result<Option<String>, Error> {
-    let dest = files::path(root, file)?;
-    if let Some(source) = pending_asset(draft, file)? {
-        if !dest.exists() {
-            let parent = dest.parent().ok_or_else(conflict)?;
-            files::directories(parent)?;
-            let staged = files::Staged::copy(&source, parent).map_err(files::write_err)?;
-            staged.keep(&dest)?;
-        }
-        // An outside editor can change an already published picture. Keep the
-        // private original until the public name really holds those bytes.
-        if file_digest(&dest).map_err(files::read_err)?
-            == file_digest(&source).map_err(files::read_err)?
-        {
-            files::remove_synced(&source)?;
-        }
-    }
-    agreement::asset(root, file)
-}
+use assets::{load_asset, pending_asset};
 
 impl Plan {
     pub fn load(root: &Path) -> Result<Self, Error> {
@@ -548,15 +518,14 @@ impl Plan {
         }
         for p in &e.pictures {
             picture_fields(&e.key, &p.sentence)?;
-            let digest =
-                if let Some(staged) = pending_asset(self.draft_root.as_deref(), &p.file)? {
-                    Some(file_digest(&staged).map_err(files::read_err)?)
-                } else {
-                    agreement::asset(&self.root, &p.file)?
-                }
-                .ok_or_else(|| {
-                    invalid(format!("Cannot read picture {}: file is missing", p.file))
-                })?;
+            let digest = if let Some(staged) =
+                pending_asset(&self.root, self.draft_root.as_deref(), &p.file)?
+            {
+                Some(file_digest(&staged).map_err(files::read_err)?)
+            } else {
+                agreement::asset(&self.root, &p.file)?
+            }
+            .ok_or_else(|| invalid(format!("Cannot read picture {}: file is missing", p.file)))?;
             if let Some(old) = lookup(&e.key) {
                 for previous in &old.pictures {
                     // “The picture panel”: the person can re-agree an in-place
@@ -1805,6 +1774,48 @@ mod review_tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_refused_standalone_pin_keeps_its_image_out_of_the_project_until_retry() {
+        let root = Folder::new();
+        fs::write(
+            root.0.join(DIR).join("parts.md"),
+            "# Parts\n\n## Clock\nKey: part/clock\n\nRead the hours.\n",
+        )
+        .unwrap();
+        let picture = root.0.join("dial.svg");
+        fs::write(&picture, "<svg/>").unwrap();
+        let pin = || {
+            locked(&root.0, |plan| {
+                plan.pin_at(
+                    PinAt {
+                        at: "part/clock".into(),
+                        says: "The dial.".into(),
+                        file: Some(picture.to_string_lossy().into_owned()),
+                        words: String::new(),
+                        if_rev: plan.rev,
+                    },
+                    ProposalAuthor::Agent {
+                        agent: "external".into(),
+                    },
+                )
+            })
+        };
+        files::FULL_RECORD.set(true);
+        let first = pin();
+        files::FULL_RECORD.set(false);
+        assert!(first.is_err());
+        let public = root.0.join(DIR).join("board/files");
+        assert!(!public.exists() || fs::read_dir(&public).unwrap().next().is_none());
+        pin().unwrap();
+        let file = fs::read_dir(public)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        assert_eq!(fs::read(file).unwrap(), b"<svg/>");
     }
 
     #[test]

@@ -1123,6 +1123,42 @@ mod tests {
 }
 
 #[test]
+fn a_challenge_change_counts_the_open_points_on_its_part() {
+    let part = PlanItem {
+        agreement: Agreement::Unagreed,
+        element: PlanElement {
+            key: "part/clock".into(),
+            name: "Clock".into(),
+            text: String::new(),
+            pictures: vec![],
+            body: ElementBody::Part,
+        },
+    };
+    let mut history = History::default();
+    for (n, expected) in [
+        (0, "0 open challenges"),
+        (1, "1 open challenge"),
+        (2, "2 open challenges"),
+    ] {
+        let reading = history.parts.entry(part.element.key.clone()).or_default();
+        if n > 0 {
+            reading.points.push(ChallengePoint {
+                id: ProposalId::mint(),
+                run: ThoughtId::mint(),
+                part: part.element.key.clone(),
+                at: part.element.key.clone(),
+                kind: ChallengeKind::Gap,
+                words: "Which hour?".into(),
+                agent: "fixture".into(),
+                resolution: ChallengeState::Open,
+            });
+        }
+        let changes = history.changes(&History::default(), std::slice::from_ref(&part));
+        assert_eq!(changes[0].sentence, format!("{expected} on Clock."));
+    }
+}
+
+#[test]
 fn a_corrected_challenge_refuses_the_stale_answer_and_can_reopen() {
     let id = ProposalId::mint();
     let old = ChallengeState::Answered {

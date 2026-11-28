@@ -322,6 +322,16 @@ fn readings(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
 mod tests {
     use super::*;
     #[test]
+    fn provider_windows_count_minutes() {
+        for (n, expected) in [(0, "0 minutes"), (1, "1 minute"), (2, "2 minutes")] {
+            let rows = codex_windows(
+                &serde_json::json!({"primary":{"used_percent":25,"window_minutes":n}}),
+            );
+            assert_eq!(rows[0].plan, expected);
+        }
+    }
+
+    #[test]
     fn claude_counts_each_request_once_including_its_cache() {
         let transcript = br#"{"type":"assistant","message":{"id":"a","usage":{"input_tokens":4,"output_tokens":1}}}
 {"type":"user"}

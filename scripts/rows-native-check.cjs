@@ -6,7 +6,7 @@ const path = require('node:path');
 const { launch, DEBUG, root } = require('./app-driver.cjs');
 
 async function check() {
-  const app = await launch({ exe: DEBUG, fixture: true });
+  const app = await launch({ exe: DEBUG, fixture: true, prefs:{motion_ambient:"still"} });
   const ask = (expr) => app.ask('workspace', expr);
   const wait = async (expr) => assert.ok(await app.until('workspace', expr, 'true'), expr);
   const press = (name) =>
@@ -78,7 +78,7 @@ async function check() {
       return b.top <= a.y + a.height / 2 && b.bottom >= a.y + a.height / 2;
     })()`);
     assert.ok(tipBeside);
-    const still = await ask("matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'off'");
+    const still = await ask("matchMedia('(prefers-reduced-motion: reduce)').matches || ['off','still'].includes(document.documentElement.dataset.effects)");
     if (!still) await wait('window.joinFlowPlays === 1');
     assert.equal(await ask('window.joinFlowPlays'), still ? 0 : 1);
     await ask("document.querySelector('[data-tool=flow]').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");

@@ -148,7 +148,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     say('');
     try {
       const result = await reader.editBoard(put, remove, rev, plan, undefined, action);
-      history.remember(result.action_id);
+      history.remember(result.action_id, selected, put.map(item => item.key));
       return result;
     } finally {
       busy.current = false;

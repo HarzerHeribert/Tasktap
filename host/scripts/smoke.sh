@@ -204,6 +204,14 @@ until_has() {
 }
 # A page expression, for the workspace's debug handle `__ws`: `js workspace "__ws.ui.view"`.
 js() { ask "$1" "eval $2"; }
+# In the full run Send to project opens the fixture folder. A section run on its own needs the same folder.
+fixture_project() {
+  [ -z "${project:-}" ] || return 0
+  js workspace "(__ws.command('open-workspace'), 1)" >/dev/null
+  until_has workspace "eval String([...__ws.records.projects.values()].some(p=>p.kind==='folder'))" 10 "true" || return 1
+  project=$(js workspace "[...__ws.records.projects.values()].find(p=>p.kind==='folder').id")
+}
+
 shot() {
   [ -n "${SHOTS:-}" ] || return 0
   mkdir -p "$SHOTS"; send "snapshot ${2:-notch} $SHOTS/$1.png"; sleep 0.5
@@ -243,14 +251,14 @@ if part "A core that cannot start (a short launch of its own)"; then
 printf '#!/bin/sh\nexit 3\n' > "$tmp/no-core" && chmod +x "$tmp/no-core"
 env HOME="$tmp/home" TASKTAP_DEBUG=1 TASKTAP_PASSIVE=1 TASKTAP_DATA="$tmp/no-core-data" CLAUDE_CONFIG_DIR="$tmp/no-history/claude" CODEX_HOME="$tmp/no-history/codex" \
   TASKTAP_CORE_EXE="$tmp/no-core" TASKTAP_CORE_BUILD="$(cat "$host/binaries/fixtures/build.txt")" \
-  "$host/target/debug/tasktap-app" < /dev/null > "$tmp/no-core.log" 2>&1 &
+  "$host/target/debug/tasktap-app" < /dev/null > "$tmp/no-core.log" 2> "$tmp/no-core.err" &
 failing=$!
 for _ in $(seq 1 100); do kill -0 "$failing" 2>/dev/null || break; sleep 0.1; done
 if kill -0 "$failing" 2>/dev/null; then kill "$failing"; code="still running after 10 s"; else wait "$failing"; code=$?; fi
-said="$(grep -c 'Tasktap failed to start: the core ended before it listened' "$tmp/no-core.log") $(grep -c '"event":"quitting"' "$tmp/no-core.log") $(grep -c '"event":"quit"}' "$tmp/no-core.log")"
+said="$(grep -c 'Tasktap failed to start: the core ended before it listened' "$tmp/no-core.err") $(grep -c '"event":"quitting"' "$tmp/no-core.log") $(grep -c '"event":"quit"}' "$tmp/no-core.log")"
 [ "$code" = 101 ] && [ "$said" = "1 1 1" ] \
   && pass "a core that cannot start: the app says why and ends with 101 through its own exit, as a quit does" \
-  || fail "a core that cannot start" "exit $code; why, quitting, quit said: $said; $(grep -v '"event":"report"' "$tmp/no-core.log" | tail -3 | tr '\n' '|' | cut -c1-300)"
+  || fail "a core that cannot start" "exit $code; why, quitting, quit said: $said; $(cat "$tmp/no-core.err"); $(grep -v '"event":"report"' "$tmp/no-core.log" | tail -3 | tr '\n' '|' | cut -c1-300)"
 fi
 
 section "Driving the app on $tmp/data"
@@ -486,6 +494,7 @@ shot collapsed-working
 fi
 
 if part "Capture in a project"; then
+fixture_project || { fail "the fixture folder opens"; exit 1; }
 js workspace "(__ws.show('$project'), __ws.command('new-task'), 1)" >/dev/null
 until_has workspace "eval String(!!document.querySelector('.sheet #capture-input') && !document.querySelector('.sheet #dest-chip'))" 5 true || fail "the Composer omits its current project"
 until_has workspace "eval String(document.activeElement === document.querySelector('.sheet #capture-input'))" 5 "true" || fail "the project Composer takes the keyboard"
@@ -1344,6 +1353,7 @@ rm -f "$tmp/project/way-out.txt"
 fi
 
 if part "Previews beside a terminal: what a link opens, each kind, what a frame is held to, an agent's own, staying current"; then
+fixture_project || { fail "the fixture folder opens"; exit 1; }
 # A web server of the check's own on this machine, and a project with one file of each kind.
 # It says its port once it has tried how this machine reaches it by another name: `localhost.` asks the resolver,
 # which on a runner takes seconds. Its line is waited for, up to half a minute, not for a moment.
@@ -1466,7 +1476,10 @@ until_has workspace "text .pv .strip" 15 "http://$remote/leak-away" && grep -q "
   && [ "$(cat "$tmp/opened")" = "-u http://$remote/leak-away" ] && ! grep -q "/leak" "$tmp/frames.log" \
   && pass "a frame that tries to go to an address that is not this machine's is stopped by the host; the page says where it wanted to go and the person may open that in the browser" || fail "a frame leaving for the web" "$(ask workspace "text .pv .strip") | $(cat "$tmp/opened")"
 shot preview-stopped workspace
+# The page reports its completed checks before navigating. Wait for that report as well as the host’s redirect decision.
+probes_before="$(js workspace "window.__probe.length")"
 follow web "http://127.0.0.1:$fport/probe.html?remote=$remote&go=redirect"
+until_has workspace "eval String(window.__probe.length > $probes_before)" 40 "true" || fail "the redirecting preview completed its checks" "$(ask workspace "text .pv")"
 for _ in $(seq 1 60); do grep -q "\"stopped\":\"http://$remote/leak-redirect\"" "$log" && break; sleep 0.2; done
 grep -q "\"stopped\":\"http://$remote/leak-redirect\"" "$log" && ! grep -q "/leak" "$tmp/frames.log" \
   && pass "a local address that redirects to one that is not is stopped at the redirect" || fail "a redirect out of this machine"

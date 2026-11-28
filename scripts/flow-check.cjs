@@ -8,7 +8,7 @@
 // given (20 ms where it is given 60 a second, less where it is given more) or one is over 50 ms, when the 95th
 // percentile of the key delays is over 1.8 frames (30 ms) or one is over 100 ms, or when a key is lost or the field
 // refuses one: headless the stand-in answers the capture after 600 ms, so keys fall while it is on its way. In
-// the app at Full it also watches the band through the flow, as cadence-check.cjs does: it fails when the band
+// the app at Full it also watches the band on uncovered Home, as cadence-check.cjs does: it fails when the band
 // waits more than two of its intervals between drawings while it moves, or one of its clocks jumps.
 // In the app the worst frame may take 33 ms and the worst key 67, so that no frame is missed outright. A frame that
 // came late while the page's own thread was free is the machine's (another program had the processor): it is counted
@@ -106,7 +106,7 @@ async function app(levels) {
         return false;
       }
     })();
-    if (out.reduced) console.log('This Mac asks for reduced motion: the light is held still at every level, and so is the band through the flow.');
+    if (out.reduced) console.log('This Mac asks for reduced motion: the light is held still at every level, and so is the band on uncovered Home.');
     if (out.virtual) console.log('This Mac is a virtual machine: its times are printed and not held, since they are its host\'s, shared with others.');
     for (const level of levels) {
       a.send(`call put {"c":"prefs","id":"motion_ambient","patch":"${LEVELS[level]}"}`);
@@ -118,15 +118,22 @@ async function app(levels) {
       await sleep(1500);
       const quiet = await ws(FLOW, { seconds: QUIET, every: KEY });
       await ws(`(document.querySelector('.sheet #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('delete'), 1)`);
-      // At Full the band is watched through the flow as well: its cadence, its steps and its clocks.
-      const band = level === 'full' ? ws(CADENCE, { seconds: RUN + 0.5 }) : null;
       const flow = await ws(FLOW, { seconds: RUN, every: KEY, send: THOUGHT });
       a.seen();
-      out[level] = { quiet, flow, band: await band };
+      out[level] = { quiet, flow };
       print(`The app on the ${out.display.hz} Hz display`, level, quiet, flow);
       // The next round begins at rest.
       await ws("(__ws.dismiss(),1)");
       await a.rest();
+      // “Slats”. The band belongs to uncovered Home. Exercise its working state after typing.
+      if (level === 'full') {
+        await ws("(__ws.show('home'), Object.assign(__motion.debug,{state:'working',active:true,breathe:true}), __motion.redraw(), 1)");
+        if (!await a.until('workspace', "!!document.querySelector('.band .motion') && !document.querySelector('.sheet')", 'true'))
+          throw Error('Home did not uncover the band after closing capture.');
+        await sleep(1500);
+        out[level].band = await ws(CADENCE, {seconds: RUN});
+        await ws("(__motion.debug.state=null, __motion.redraw(), 1)");
+      }
     }
   } finally {
     await a.quit();
@@ -181,6 +188,13 @@ async function headless(levels) {
       if (tracing) out.trace = attribute(JSON.parse(String(await browser.stopTracing())));
       out[level] = { quiet, flow };
       print('Headless', level, quiet, flow);
+      if (level === 'full') {
+        await page.evaluate(() => { __ws.dismiss(); __ws.show('home'); Object.assign(__motion.debug,{state:'working',active:true,breathe:true}); __motion.redraw(); });
+        await page.locator('.sheet').waitFor({state:'detached'});
+        await page.locator('.band .motion').waitFor();
+        await page.waitForTimeout(1500);
+        out[level].band = await page.evaluate(CADENCE, {seconds:RUN});
+      }
       for (const e of page.errors) console.log('page error: ' + e);
       await page.context().close();
     }
@@ -229,10 +243,10 @@ async function main() {
   const failures = [];
   for (const level of levels) judge(level, out[level].quiet, out[level].flow, failures, !out.virtual);
   if (out.full?.band) {
-    console.log('\n== The band through the flow, effects full');
+    console.log('\n== The band on uncovered Home, effects full');
     const band = cadence.print(out.full.band);
-    if (!out.reduced) cadence.judge('the band through the flow', band, failures);
-    else if (band.moves.some((m) => m.drawn >= 4)) failures.push('the band through the flow: it moved, where this Mac asks for reduced motion');
+    if (!out.reduced) cadence.judge('the band on uncovered Home', band, failures);
+    else if (band.moves.some((m) => m.drawn >= 4)) failures.push('the band on uncovered Home: it moved, where this Mac asks for reduced motion');
   }
   console.log('');
   for (const f of failures) console.log('FAIL  ' + f);

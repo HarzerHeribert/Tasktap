@@ -203,12 +203,12 @@ function audit([LISTS, KEY]) {
   return { bad, seen: [...seen] };
 }
 
-/** Every sheet is the window's: centred on both axes, inside it with room at its sides;
+/** Every sheet is the window's: centred horizontally, one third down the free height with room at its sides;
  *  and it stays where it is while the sidebar goes and comes. Measured over the frames of both slides. */
 const hung = () => new Promise((done) => {
   const bad = [], sheet = () => document.querySelector('.sheet').getBoundingClientRect();
   const off = () => (sheet().left + sheet().right) / 2 - innerWidth / 2;
-  const s = sheet(), top = 16 + (innerHeight - 32 - s.height) / 2;
+  const s = sheet(), top = 16 + (innerHeight - 32 - s.height) / 3;
   if (Math.abs(off()) > 0.5) bad.push(`it is ${off().toFixed(1)} px off the window's centre`);
   if (Math.abs(s.top - top) > 1) bad.push(`its top is ${s.top}px, expected ${top}px`);
   if (s.left < 15.5 || s.right > innerWidth - 15.5 || s.bottom > innerHeight - 15.5) bad.push('it does not keep 16 px to the window\'s edges');
@@ -365,7 +365,7 @@ const settle = () => {
 async function main() {
   const engine = require('./check-browser.cjs');
   const server = await serve(path.resolve(process.argv.includes('--dist') ? process.argv[process.argv.indexOf('--dist') + 1] : path.join(__dirname, '../ui/dist')));
-  const browser = await engine.launch({ headless: true });
+  const browsers = require('./matrix-browser.cjs')(engine);
   const failures = [], measured = new Set(), TWO = { two: true };
   /** Measures in the page with its animations settled first (settle). */
   const measure = (page, fn, arg) => page.evaluate(`(${settle})(), (${fn})(${arg === undefined ? '' : JSON.stringify(arg)})`);
@@ -410,7 +410,7 @@ async function main() {
       // The widths the composition is promised at, and a short window, where Home, the sidebar and a sheet all scroll.
       // The flows are measured at the usual width, the widest and the narrowest.
       for (const [width, height] of [[1180, 900], [1800, 900], [1480, 900], [720, 900], [1180, 420]].filter(([w, h]) => (!kind || (w !== 1480 && h !== 420)) && (opts !== TWO || (h === 900 && (w === 1180 || w === 720))))) {
-        const page = await open(browser, { label: 'workspace', records: kind ? flow(scene(state), kind, opts) : scene(state), url: server.url, dpr: 1, viewport: { width, height } });
+        const page = await open(await browsers.batch(), { label: 'workspace', records: kind ? flow(scene(state), kind, opts) : scene(state), url: server.url, dpr: 1, viewport: { width, height } });
         if (act) {
           if (String(act).includes('.hq.open')) await page.locator('.home-need').filter({hasText: 'Answer'}).first().click();
           const needsComposer = /#capture-input|\.cap-agent|#dest-chip|typeIn\(/.test(String(act));
@@ -451,7 +451,7 @@ async function main() {
       }
     // What stands in a row, again at 2x: Home in each state, Earlier, and a workspace with its sidebar and tabs.
     for (const [state, act] of [['busy', null], ['busy', (w) => (w.__ws.ui.fold = 'results')], ['normal', null], ['quiet', null], ['busy', (w) => w.__ws.show('earlier')], ['workspace', (w) => w.__ws.show(w.__fake.records.ids.projects.cuegrid)]]) {
-      const page = await open(browser, { label: 'workspace', records: scene(state), url: server.url, dpr: 2, viewport: { width: 1180, height: 900 } });
+      const page = await open(await browsers.batch(), { label: 'workspace', records: scene(state), url: server.url, dpr: 2, viewport: { width: 1180, height: 900 } });
       if (act) await page.evaluate(`(${act})(window); window.__motion.redraw()`);
       await page.waitForTimeout(500);
       const parts = await measure(page, weights);
@@ -460,7 +460,7 @@ async function main() {
       await page.context().close();
     }
     // “Frames”. Closing and opening the sidebar leaves the project names and stages in place.
-    const moving = await open(browser, { label: 'workspace', records: scene('normal'), url: server.url, dpr: 1 });
+    const moving = await open(await browsers.batch(), { label: 'workspace', records: scene('normal'), url: server.url, dpr: 1 });
     for (let i = 0; i < 2; i++) {
       await moving.evaluate(() => __ws.command('sidebar'));
       await moving.waitForTimeout(350);
@@ -478,7 +478,7 @@ async function main() {
       ['Settings', 'busy', 'plain', `(__ws.ui.sheet = { kind: 'settings', at: 'appearance' })`],
     ])
       for (const [width, height] of [[720, 540], [1180, 760], [1480, 900], [1800, 1100]]) {
-        const page = await open(browser, { label: 'workspace', records: flow(scene(sc), kind, { voice: false }), url: server.url, dpr: 1, viewport: { width, height } });
+        const page = await open(await browsers.batch(), { label: 'workspace', records: flow(scene(sc), kind, { voice: false }), url: server.url, dpr: 1, viewport: { width, height } });
         await page.evaluate(`__motion.debug.active = true; __motion.redraw()`);
         await page.waitForTimeout(300);
         const before = await page.evaluate(`document.querySelector('.light, .spark')?.dataset.moves`);
@@ -537,7 +537,7 @@ async function main() {
     };
     for (const width of [1180, 1512, 1728, 2560, 3440])
         for (const sc of ['busy', 'normal']) {
-          const page = await open(browser, { label: 'workspace', records: scene(sc), url: server.url, dpr: 1, viewport: { width, height: 900 } });
+          const page = await open(await browsers.batch(), { label: 'workspace', records: scene(sc), url: server.url, dpr: 1, viewport: { width, height: 900 } });
           await page.waitForFunction(() => window.__ws?.ui.ready);
           const at = `Home (${sc}) at ${width} px`;
           const side = async (on) => (await page.evaluate((on) => ((window.__ws.ui.sidebar = on), window.__motion.redraw()), on), await page.waitForTimeout(250), measure(page, layout));
@@ -578,7 +578,7 @@ async function main() {
         }
     // A count belongs beside the camera, or at the centre of a plain display.
     for (const cutout of [true, false]) {
-      const page = await open(browser, {label:'notch',records:scene('busy'),url:server.url,dpr:1,viewport:{width:700,height:120}});
+      const page = await open(await browsers.batch(), {label:'notch',records:scene('busy'),url:server.url,dpr:1,viewport:{width:700,height:120}});
       await page.evaluate(cutout => __fake.emit({do:'geometry',cutout,width:180,height:32,wing:0,offset:0}), cutout);
       const count = page.locator('.notch-count');
       await count.waitFor();
@@ -592,7 +592,7 @@ async function main() {
       await page.context().close();
     }
   } finally {
-    await browser.close();
+    await browsers.close();
     await server.close();
   }
   console.log(`measured: ${[...measured].join('; ')}`);

@@ -4,8 +4,9 @@ import { Failed, Loading } from '../signs/index.tsx';
 import type { BehaviourSettings, BriefSentence } from '../../../core/proto/protocol.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { I } from '../ui.tsx';
+import { CallError } from '../client.ts';
 import { Choice, Row, Switch, setPref } from './form.tsx';
-import { call, pref } from './model.ts';
+import { call, pref, serves } from './model.ts';
 
 // A read after reopening Settings waits for writes from the previous visit.
 let pending = Promise.resolve();
@@ -48,10 +49,19 @@ export function BehaviourPane() {
       // The core merges separate fields. A sentence list also names the version being edited.
       const current = await call('settings.behaviour', {});
       const patch = edit(current);
-      const saved = await call('settings.behaviour', { set: { ...patch, ...(patch.sentences ? {expected_sentences:current.sentences} : {}) } });
+      const saved = await call('settings.behaviour', { set: { ...patch, ...(patch.sentences ? {expected_sentences:current.sentences} : {}) } }).catch(error => {
+        // Core design §3. The core that introduced board history also accepts partial Behaviour.
+        // Only an older core that actually rejects a partial write needs the entire document.
+        if (!(error instanceof CallError) || error.code !== 'invalid' || serves('plan.board_history')) throw error;
+        const legacyWrite = async () => {
+          const prior = await call('settings.behaviour', {});
+          return call('settings.behaviour', {set:{...prior, ...edit(prior)}});
+        };
+        return navigator.locks ? navigator.locks.request('tasktap.behaviour', legacyWrite) : legacyWrite();
+      });
       if (mounted.current && latest.current === version) show(saved);
     };
-    pending = pending.then(() => navigator.locks ? navigator.locks.request('tasktap.behaviour', write) : write()).catch(error => {
+    pending = pending.then(write).catch(error => {
       if (!mounted.current) return;
       retrySave.current = () => save(edit);
       report(error instanceof Error ? error.message : String(error));

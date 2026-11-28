@@ -1,12 +1,13 @@
-// Exercise the window side of the final join, including the device calls
-// whose core implementation follows this worktree. Old cores keep their
-// original handshake in the real-service project checks.
+// Final join. Drive saved plan changes through the running core. Provider failures use fixtures.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {chromium, webkit} = require('playwright');
 const {open, serve} = require('./motion-pages.cjs');
 const {fixture} = require('./craft-scenes.cjs');
-const extraCalls = ['package.summary','package.messages','plan.restore','challenge.revise'];
+const {planService} = require('./project-surface-check.cjs');
+const {connectPage} = require('./rebuild-loop.cjs');
+const fs = require('node:fs');
+const os = require('node:os');
 
 async function screen(browser, url, scene, view, handler, tab='project', init) {
   let watcher;
@@ -15,17 +16,15 @@ async function screen(browser, url, scene, view, handler, tab='project', init) {
     watcher?.(structuredClone(scene.plan));
     watcher = undefined;
   };
-  const page = await open(browser,{url, label:'workspace', dpr:1, records:scene.records, extraCalls, init,
+  const page = await open(browser,{url, label:'workspace', dpr:1, records:scene.records, init,
     query:'?project='+scene.id+'&tab='+tab+(view?'&focus=review:'+scene.id+'/'+view:''),
     projectFixture:async (name,args)=>{
       if (name==='plan.read') {
         if (args.since===scene.plan.rev) return new Promise(resolve=>watcher=resolve);
         return scene.plan;
       }
-      if (name==='package.activity') throw Error('Project conversations exceed one reply.');
       const result=await handler(name,args,record);
       if (result!==undefined) return result;
-      if (name==='package.summary') return {runs:[],checks:[],message_counts:{},choose_reviewer:false,next:null};
       return scene.fixtureCall(name,args);
     }});
   page.setDefaultTimeout(4000);
@@ -59,53 +58,26 @@ async function sketch(browser,url,empty) {
   } finally { await page.context().close(); }
 }
 
-async function challenge(browser,url,settled=false) {
+async function challenge(browser,url) {
   const scene=fixture('many','challenge');
   const point=scene.plan.challenges[1];
   point.at='pin/tide';
-  if (settled) point.resolution={state:'answered',words:'Use metres.'};
   scene.plan.board.push({key:point.at,x:2,y:5,part:point.part,
     pin:{says:'The tide scale',agent:'codex',body:{kind:'note',words:'Scale in feet'}}});
-  let refuse=true;
   const {page}=await screen(browser,url,scene,point.part,(name,args,record)=>{
     if (name==='challenge.act') {
       point.resolution={state:'answered',words:args.action.words};record();return {};
     }
-    if (name==='challenge.revise') {
-      assert.deepEqual(args.expected,point.resolution);
-      assert.deepEqual([args.project_id,args.part,args.point],[scene.id,point.part,point.id]);
-      if(refuse){
-        refuse=false;point.resolution={state:'answered',words:'Read the tide gauge.'};record();
-        throw Error('The saved answer changed in the other window.');
-      }
-      point.resolution=args.resolution;record();return {rev:scene.plan.rev};
-    }
   });
   try {
     const row=page.locator('[data-challenge-at="pin/tide"]');
-    if (!settled) {
-      await btn(row,'Answer').click();
-      await page.getByLabel('Answer',{exact:true}).fill('Use metres.');
-      await btn(page,'Save answer').click();
-      await page.waitForFunction(()=>window.__fake.sent);
-      const text=await page.evaluate(()=>__fake.sent.text);
-      assert(text.includes('tasktap project read --at pin/tide'));
-      assert(text.includes('Use metres.') && !text.includes('propose change part/'));
-    }
-    await row.getByText('Answered — Use metres.').click();
-    const field=page.getByLabel('Answer',{exact:true});
-    assert.equal(await field.inputValue(),'Use metres.');
-    await field.fill('Use centimetres.');
+    await btn(row,'Answer').click();
+    await page.getByLabel('Answer',{exact:true}).fill('Use metres.');
     await btn(page,'Save answer').click();
-    await page.getByRole('alert').filter({hasText:'other window'}).waitFor();
-    assert.equal(await field.inputValue(),'Use centimetres.');
-    assert(await btn(page,'Save answer').isDisabled());
-    await btn(page,'Read current resolution').click();
-    assert.equal(await field.inputValue(),'Use centimetres.');
-    await btn(page,'Save answer').click();
-    await row.getByText('Answered — Use centimetres.').click();
-    await btn(page,'Reopen point').click();
-    await btn(row,'Answer').waitFor();
+    await page.waitForFunction(()=>window.__fake.sent);
+    const text=await page.evaluate(()=>__fake.sent.text);
+    assert(text.includes('tasktap project read --at pin/tide'));
+    assert(text.includes('Use metres.') && !text.includes('propose change part/'));
   } finally { await page.context().close(); }
 }
 
@@ -139,101 +111,72 @@ async function drawnAnswer(browser,url) {
   } finally {await page.context().close();}
 }
 
-async function vision(browser,url) {
-  const scene=fixture('many','vision');
-  const line=scene.plan.items.find(i=>i.element.key==='vision/for-whom');
-  line.agreement='unagreed';
-  const prior=structuredClone(line);
-  let savedRev;
-  const {page,record}=await screen(browser,url,scene,'vision',(name,args,update)=>{
-    if(name==='plan.change'){
-      Object.assign(line,{element:args.edit.element,agreement:'agreed'});
-      update();savedRev=scene.plan.rev;return {rev:savedRev};
-    }
-    if(name==='plan.restore'){
-      assert.deepEqual(args,{project_id:scene.id,at:line.element.key,if_rev:scene.plan.rev,change_rev:savedRev});
-      Object.assign(line,structuredClone(prior));update();return {rev:scene.plan.rev};
-    }
-  });
+// The real socket supplies the welcome, revision watches, action results and
+// message cursors. Only the project files and past messages are seeded.
+async function joined(browser,url) {
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tasktap-joined-'));
+  const folder=path.join(tmp,'Tide clock'), plan=path.join(folder,'.tasktap/project');
+  const id=fixture('many','board').id, key='package/the-contract', part='part/core';
+  const uuid=n=>'01930000-0000-7000-8000-'+String(n).padStart(12,'0');
+  const aside=reason=>({state:'aside',reason});
+  const point={id:uuid(2),run:uuid(3),part,at:part,kind:'gap',words:'Which scale?',agent:'fixture',resolution:aside('Original scale')};
+  let core, context;
   try {
-    const row=page.locator('[data-vision="vision/for-whom"]');
-    const save=async(text)=>{
-      await btn(row,'Edit For whom').click();
-      await row.getByRole('textbox').fill(text);
-      await btn(row,'Save').click();
-      await row.getByText(text,{exact:true}).waitFor();
+    fs.cpSync(path.resolve('.tasktap/project'),plan,{recursive:true});
+    fs.writeFileSync(path.join(plan,'challenges.json'),JSON.stringify({parts:{[part]:{snapshot:{},points:[point]}}}));
+    core=await planService(tmp);
+    await core.rpc('project.add',{id,folder});
+    const read=()=>core.rpc('plan.read',{project_id:id});
+    const before=(await read()).items.find(i=>i.element.key==='purpose');
+    const messages=Array.from({length:17},(_,i)=>({session:uuid(4),agent:'fixture',
+      message:{package:key,kind:'handoff',text:('Handoff '+(i+1)+'. ').padEnd(63000,'a')}}));
+    const db=new (require('node:sqlite').DatabaseSync)(path.join(tmp,'data/core.db'));
+    try {
+      const post=db.prepare('INSERT INTO package_messages(project,data) VALUES (?,?)');
+      for(const message of messages) post.run(id,JSON.stringify(message));
+    } finally {db.close();}
+    context=await browser.newContext();
+    const openView=async view=>{
+      const p=await context.newPage();
+      await connectPage(p,core,url,'?project='+id+'&tab=project&focus=review:'+id+'/'+view);
+      return p;
     };
-    await save('Harbour crews.');
-    scene.plan.board[0].x+=15; record();
+    const p=await openView('vision'), row=p.locator('[data-vision="purpose"]');
+    await btn(row,'Edit Purpose').click();
+    await row.getByRole('textbox').fill('Read the tide clock.');
+    await btn(row,'Save').click();
+    await row.getByText('Read the tide clock.',{exact:true}).waitFor();
+    const other=(await read()).items.find(i=>i.element.key===part).element;
+    await core.rpc('plan.change',{project_id:id,if_rev:(await read()).rev,edit:{kind:'write',element:{...other,text:'Read the tide gauge.'}}});
+    await p.locator('[data-vision="purpose"] button[title="Restore Purpose"]').waitFor();
     await btn(row,'Go back').click();
-    await row.getByText(prior.element.text,{exact:true}).waitFor();
-    assert.equal(line.agreement,'unagreed');
-    await save('Harbour pilots.');
-    line.element.text='Pilots on duty.'; record();
-    await row.getByText(line.element.text,{exact:true}).waitFor();
-    assert.equal(await btn(row,'Go back').count(),0);
-  } finally { await page.context().close(); }
-}
-
-async function packages(browser,url,conversationOnly=false) {
-  const scene=fixture('many','build'), key='package/bell';
-  scene.plan.items.find(i=>i.element.key==='part/timer').agreement='changed';
-  const cursors=[], builds=[];
-  // The review's seventeen legal handoffs exceed a whole control frame.
-  const messages=Array.from({length:17},(_,i)=>({
-    session:'s', agent:'worker', message:{package:key,kind:'handoff',text:('Handoff '+(i+1)+'. ').padEnd(63000,'a')},
-  }));
-  const bytes=value=>Buffer.byteLength(JSON.stringify(value));
-  assert(bytes(messages)>1024*1024 && messages.every(m=>bytes(m.message.text)<65536));
-  let fail=true;
-  const {page}=await screen(browser,url,scene,conversationOnly?key:'build',(name,args)=>{
-    if(name==='package.summary') {
-      assert.equal(args.project_id,scene.id);
-      if(args.cursor===null)return {runs:[],checks:[],choose_reviewer:false,message_counts:{},next:'more'};
-      assert.equal(args.cursor,'more');
-      return {...scene.fixtureCall('package.activity'),messages:undefined,message_counts:{[key]:messages.length},next:null};
-    }
-    if(name==='package.build'){builds.push(args);return args.attempt;}
-    if(name==='package.messages'){
-      assert.equal(args.project_id,scene.id);assert.equal(args.package,key);
-      cursors.push(args.after);
-      if(args.after && fail){fail=false;throw Error('Conversation temporarily unavailable.');}
-      const page={messages:args.after?messages.slice(8):messages.slice(0,8), next:args.after?null:150};
-      assert(bytes(page)<1024*1024);
-      return page;
-    }
-  });
-  try {
-    const detail=page.locator('.package-detail');
-    if (!conversationOnly) {
-      const row=page.getByRole('row').filter({hasText:'Sound the interval bell'});
-      await row.getByText('Changed',{exact:true}).waitFor();
-      for(const width of [360,720,1280]) {
-        await page.setViewportSize({width,height:760});
-        assert(await btn(row,'Build').evaluate(el=>{
-          const box=el.getBoundingClientRect();
-          return el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
-        }),'Changed leaves the Build key reachable at '+width);
-      }
-      await btn(row,'Build').click();
-      const waiting=page.getByRole('row').filter({hasText:'Keep late cue changes'});
-      assert.equal(await btn(waiting,'Build').count(),0);
-      await btn(row,'Sound the interval bell').click();
-      await detail.getByText('Changed',{exact:true}).waitFor();
-      await btn(detail,'Build').click();
-      assert.equal(builds.length,2);
-      for(const args of builds)assert.deepEqual(Object.keys(args).sort(),['attempt','package','project_id']);
-    }
-    assert.deepEqual(cursors,[]);
-    await btn(detail,'17 messages').click();
-    await detail.getByText(/^Handoff 1\. /).waitFor();
-    await btn(detail,'More messages').click();
-    await detail.getByRole('alert').filter({hasText:'Conversation temporarily unavailable.'}).waitFor();
-    await btn(detail,'Read messages again').click();
-    await detail.getByText(/^Handoff 17\. /).waitFor();
-    assert.deepEqual(cursors,[null,150,150]);
-    assert.deepEqual(await detail.getByRole('region',{name:'Package messages'}).locator('.plan-row p').allTextContents(),messages.map(m=>m.message.text));
-  } finally { await page.context().close(); }
+    await row.getByText(before.element.text,{exact:true}).waitFor();
+    assert.deepEqual((await read()).items.find(i=>i.element.key==='purpose'),before);
+    await p.close();
+    const c=await openView(part);
+    await c.getByRole('button',{name:/Set aside.*Original scale/}).click();
+    const reason=c.getByLabel('Reason',{exact:true});
+    await reason.fill('Use metres.');
+    await core.rpc('challenge.revise',{project_id:id,part,point:point.id,expected:point.resolution,resolution:aside('Other reading')});
+    await btn(c,'Read current resolution').click();
+    assert.equal(await reason.inputValue(),'Use metres.');
+    await btn(c,'Save reason').click();
+    await c.getByRole('button',{name:/Set aside.*Use metres/}).click();
+    await btn(c,'Reopen point').click();
+    await btn(c,'Answer').waitFor();
+    assert.equal((await read()).challenges[0].resolution.state,'open');
+    await c.close();
+    const conversation=await openView(key);
+    await btn(conversation,'17 messages').click();
+    await btn(conversation,'More messages').click();
+    const rows=conversation.getByRole('region',{name:'Package messages'}).locator('.plan-row p');
+    await rows.nth(16).waitFor();
+    assert.deepEqual(await rows.allTextContents(),messages.map(m=>m.message.text));
+  } finally {
+    await context?.close();
+    await core?.close();
+    fs.rmSync(tmp,{recursive:true,force:true});
+  }
 }
 
 async function registry(browser,url) {
@@ -261,7 +204,7 @@ async function registry(browser,url) {
     for(const engine of [chromium,webkit]){
       const browser=await engine.launch();
       try {
-        for (const [name,check] of Object.entries({draft:(b,u)=>sketch(b,u,true),unassigned:(b,u)=>sketch(b,u,false),challenge,drawnAnswer,correction:(b,u)=>challenge(b,u,true),vision,packages,conversation:(b,u)=>packages(b,u,true),registry})) {
+        for (const [name,check] of Object.entries({draft:(b,u)=>sketch(b,u,true),unassigned:(b,u)=>sketch(b,u,false),challenge,drawnAnswer,joined,registry})) {
           try {await check(browser,server.url);console.log(engine.name(),name,'passed');}
           catch(e){console.error(engine.name(),name,e.message);process.exitCode=1;}
         }

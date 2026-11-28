@@ -288,12 +288,23 @@ cases.result = async (browser,url) => {
   page.setDefaultTimeout(20000);
   await page.evaluate(id=>__ws.open({kind:'review',thought:id}),thought);
   await page.getByRole('button',{name:'Changes',exact:true,pressed:true}).waitFor();
-  const cut=page.locator('.code .cut');
-  await cut.evaluate(el=>el.scrollIntoView({block:'end',behavior:'instant'}));
-  if (!before) assert.match(await cut.textContent(),/Showing 2,998 of 3,002 changed lines on /);
+  // The Changes tab appears before the streamed diff. Find the notice in the
+  // document without walking all 3,000 rendered rows for every review width.
+  const cut=await page.waitForFunction(()=>document.querySelector('.code .cut'),null,{polling:50,timeout:20000});
+  const ending=await cut.evaluate(el=>{
+    el.scrollIntoView({block:'end',behavior:'instant'});
+    return el.textContent;
+  });
+  if (!before) assert.match(ending,/Showing 2,998 of 3,002 changed lines on /);
   await capture(page,'result','truncated',async () => {
-    await cut.evaluate(el=>el.scrollIntoView({block:'end',behavior:'instant'}));
-    assert(await cut.isVisible(),'The diff ending is visible');
+    const visible=await page.evaluate(()=>{
+      const end=document.querySelector('.code .cut');
+      if (!end) return false;
+      end.scrollIntoView({block:'end',behavior:'instant'});
+      const notice=end.getBoundingClientRect(), pane=end.closest('.result-pane').getBoundingClientRect();
+      return notice.height>0 && notice.bottom<=pane.bottom+1 && notice.top>=pane.top-1;
+    });
+    assert(visible,'The diff ending is visible within the review');
   });
   await page.getByRole('button',{name:'Discard',exact:true}).click();
   if (!before) await page.getByText(/1 changed file, 1 added line, 1 removed line/).waitFor();

@@ -20,6 +20,7 @@ const pct = (xs, p) => [...xs].filter((x) => x > 0).sort((a, b) => a - b)[Math.f
 
 /** What a recording says of each movement, in quarter seconds of its progress. */
 function report(rec) {
+  if (!rec?.frames?.length) throw Error(rec?.error || "Home supplied no band frames.");
   const frame = median(rec.frames.map((f) => f[1]).filter((x) => x > 0)), out = [];
   for (const m of rec.moves) {
     const all = rec.frames.filter((f) => f[0] >= m.from - 0.05 && f[0] <= m.to + 0.05), t0 = all[0]?.[0] ?? 0;

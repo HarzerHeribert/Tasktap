@@ -8,7 +8,7 @@ const { open, serve } = require('./motion-pages.cjs');
 const { states, widths, screens, comparison, projectViews, now, fixture } = require('./craft-scenes.cjs');
 
 const root = path.resolve(__dirname, '..');
-async function visit(browser, url, screen, state, prepare) {
+async function visit(browser, url, screen, state, prepare, video) {
   const scene = fixture(state, screen);
   prepare?.(scene);
   const { records, ids, fixtureCall, id, project, result } = scene;
@@ -42,6 +42,7 @@ async function visit(browser, url, screen, state, prepare) {
     url,
     query,
     projectFixture: fixtureCall,
+    video,
     dpr: 1,
     fixed: new Date(now),
     viewport: { width: 1280, height: 760 },
@@ -215,8 +216,19 @@ async function visit(browser, url, screen, state, prepare) {
     }
     if (screen === 'home') await page.locator('.dashboard').waitFor();
     if (screen === 'registry') await page.getByRole('heading', { name: 'Code registry' }).waitFor();
-    if (screen === 'preview') await page.locator('[data-preview="cue-preview"]').first().waitFor();
-    if (screen === 'package-return' && !['empty','failing'].includes(state)) await page.getByRole('region',{name:'Package result'}).waitFor();
+    if (screen === 'preview') {
+      await page.locator('.tab[data-id="cue-preview"]').click();
+      await page.locator('[data-preview="cue-preview"]:visible').first().waitFor();
+    }
+    // Rule 8 photographs the loaded picture. Its read and decode can finish after the result's caption appears.
+    if (['result','package-return','package','picture'].includes(screen) && ['one','many','longest'].includes(state)) {
+      const scope=['result','package-return'].includes(screen) ? page.getByRole('region',{name:'Package result'}) : page;
+      const picture=scope.locator('figure[data-picture="timer.svg"] img').first();
+      await picture.waitFor();
+      await page.waitForFunction(img=>img.complete && img.naturalWidth>0,await picture.elementHandle());
+    }
+    if (['result','package-return'].includes(screen) && state==='failing')
+      await page.getByRole('button',{name:'Read result again'}).waitFor();
     if (screen === 'challenge') {
       await page.getByRole('toolbar', {name:'Part tools'}).getByRole('button',{name:'Challenge'}).click();
       await page.getByRole('region',{name:'Challenges'}).waitFor();
@@ -237,17 +249,21 @@ async function visit(browser, url, screen, state, prepare) {
   }
 }
 
-async function matrix({ dist, out, selected = screens, variants = states, sizes = widths, inspect }) {
-  const server = await serve(dist),
-    browser = await engine.launch();
+async function matrix({ dist, out, selected = screens, variants = states, sizes = widths, inspect, textSize }) {
+  const server = await serve(path.resolve(dist)),
+    browsers = require('./matrix-browser.cjs')(engine);
   try {
     // Each batch uses separate contexts. Every screen has a fresh copy of the
     // records, including the settings and the keyboard focus.
     for (const state of variants) {
       for (let i = 0; i < selected.length; i += 3) {
+        const browser = await browsers.batch();
         const results = await Promise.allSettled(
           selected.slice(i, i + 3).map(async (screen) => {
-            const page = await visit(browser, server.url, screen, state);
+            const page = await visit(browser, server.url, screen, state, textSize && (scene => {
+              scene.records.prefs = scene.records.prefs.filter(p => p.id !== 'text_size');
+              scene.records.prefs.push({id:'text_size', value:textSize, rev:100});
+            }));
             try {
               for (const width of sizes) {
                 await page.setViewportSize({ width, height: 760 });
@@ -282,6 +298,19 @@ async function matrix({ dist, out, selected = screens, variants = states, sizes 
                     'Voice failure must fit its page',
                   );
                 }
+                // A resized Composer fits its draft after the resize observer runs. Photograph its final height.
+                if (['capture','agent-menu'].includes(screen)) {
+                  await page.waitForFunction(()=>{
+                    const field=document.querySelector('#capture-input');
+                    return !field || field.clientHeight+1>=Math.min(field.scrollHeight,parseFloat(getComputedStyle(field).maxHeight));
+                  });
+                }
+                if (screen === 'editor' && state !== 'failing') {
+                  const field = page.locator('.vision-edit textarea');
+                  assert(await field.evaluate(el => {const r=el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth+1;}),'The open board editor stays in view after resizing');
+                }
+                if (textSize) assert.equal(await page.evaluate(() => Number(getComputedStyle(document.documentElement).getPropertyValue('--ts'))),
+                  {small:.92,default:1,large:1.15}[textSize], screen+' rendered text size');
                 if (inspect) await inspect(page, { screen, state, width });
                 if (out) {
                   const dir = path.join(out, screen);
@@ -305,7 +334,7 @@ async function matrix({ dist, out, selected = screens, variants = states, sizes 
       console.log(state + ' — ' + selected.length + ' screens at ' + sizes.join(', '));
     }
   } finally {
-    await browser.close();
+    await browsers.close();
     await server.close();
   }
 }
@@ -316,6 +345,7 @@ if (require.main === module) {
     dist: process.env.TASKTAP_SURFACE_DIST || path.join(root, 'ui/dist'),
     out: process.env.TASKTAP_STATE_OUT || path.join(root, 'output/rebuild/states'),
     selected: process.env.TASKTAP_SCREENS?.split(',') || (before ? comparison : screens),
+    textSize: process.env.TEXT || 'default',
     variants: before ? ['many'] : states,
     sizes: before ? [1280] : widths,
   }).catch((e) => {

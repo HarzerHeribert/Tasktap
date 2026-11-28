@@ -65,11 +65,14 @@ async function planService(temp, programs, environment = process.env, executable
       for (const reply of pending.values()) reply.reject(new Error('Project check connection closed'));
     });
     await once(socket, 'connect');
-    assert.equal((await request(hello)).as, 'device');
-    return (name, args) => {
+    const welcome = await request(hello);
+    assert.equal(welcome.as, 'device');
+    const rpc = (name, args) => {
       calls.push({ name, args });
       return request({ t: 'call', id: next++, name, args });
     };
+    rpc.calls = welcome.calls;
+    return rpc;
   }
   async function close() {
     for (const socket of clients) socket.destroy();
@@ -218,9 +221,7 @@ async function main() {
     await button('Compare edits').waitFor();
     assert.ok(!(await button('Save').isVisible()) || await button('Save').isDisabled());
     assert.equal(await page.getByRole('textbox',{name:'Purpose',exact:true}).inputValue(), 'A plan edited in the Project tab.');
-    // This service supports restoring an agreed line directly. Exercise the
-    // earlier unagreed seal separately against the final join's device call.
-    await core.rpc('plan.agree',{project_id:id,at:'purpose',if_rev:(await core.rpc('plan.read',{project_id:id})).rev});
+    const priorAgreement = (await core.rpc('plan.read',{project_id:id})).items.find(i=>i.element.key==='purpose').agreement;
 
     await button('Compare edits').click();
     assert.equal(await page.locator('.edit-comparison p').innerText(), 'A newer sentence from another editor.');
@@ -230,6 +231,7 @@ async function main() {
     assert.match(fs.readFileSync(path.join(folder, 'purpose.md'), 'utf8'), /edited in the Project tab/);
     await button('Go back').click();
     await page.getByText('A newer sentence from another editor.', { exact: true }).waitFor();
+    assert.equal((await core.rpc('plan.read',{project_id:id})).items.find(i=>i.element.key==='purpose').agreement,priorAgreement);
     await page.locator('[data-element="purpose"] .board-card').press('Enter');
     await button('Try').click();
     await page.getByLabel('Sentence', { exact: true }).fill('A draft for discussion.');

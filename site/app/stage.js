@@ -18,7 +18,8 @@
   };
   // `lateMs` (or SLOW_CORE in the environment): everything the core says comes that much later, in its order, as a
   // core that is far away or busy says it.
-  const toCore = (obj) => (records.lateMs ? setTimeout(() => deliver(obj), records.lateMs) : deliver(obj));
+  const afterTransit = (send) => records.lateMs ? setTimeout(send, records.lateMs) : send();
+  const toCore = (obj) => afterTransit(() => deliver(obj));
   const push = (change) => {
     for (const set of change.sets || []) {
       if (set.c === 'glance') { records.glance = set.put[set.put.length - 1]; continue; }
@@ -38,7 +39,8 @@
     out[4] = 1;
     new DataView(out.buffer).setUint32(5, s, true);
     out.set(p, 9);
-    callbacks.get(channel)({ index: index++, message: out.buffer });
+    // The open reply, bytes and close travel in order even when the fixture delays the wire.
+    afterTransit(() => callbacks.get(channel)({ index: index++, message: out.buffer }));
   };
   const calls = [];
   // What every `put` asked for, in order (settings-rows-check.cjs).
@@ -65,7 +67,13 @@
   const answer = (call) => {
     const { id, name, args } = call;
     calls.push(name);
+    if (records.pendingReads?.includes(name)) return;
     if (records.faults?.[name]) return toCore({ t:'reply',id,err:{code:'failed',message:records.faults[name]} });
+    if (name === 'core.status') return reply(id, records.coreStatus);
+    if (name === 'core.retire') {
+      (window.__fake.retirements ??= []).push(args.when);
+      return reply(id, null);
+    }
     if (name === 'put') puts.push(args);
     // A core of 2.0.0 (`earlier`), as an update leaves it running: what it does not know it refuses, as it refuses it.
     const old = welcome.earlier;
@@ -160,7 +168,15 @@
     if (name === 'history') return reply(id, (!args.before && records.history) || { thoughts: [], questions: [], results: [] });
     // What a model that places thoughts and a speech service are sent, as the core says it.
     if (name === 'settings.behaviour') {
-      if (args.set) records.behaviour = args.set;
+      if (args.set) {
+        const current = records.behaviour ?? terms.behaviour;
+        const {expected_sentences, ...edit} = args.set;
+        if (records.wholeBehaviour && Object.keys(current).some(key => !(key in edit)))
+          return toCore({t:'reply',id,err:{code:'invalid',message:'This core needs every Behaviour field.'}});
+        if (expected_sentences && JSON.stringify(expected_sentences) !== JSON.stringify(current.sentences))
+          return toCore({t:'reply',id,err:{code:'conflict',message:'The start sentences changed in another window.'}});
+        records.behaviour = {...current, ...edit};
+      }
       return reply(id, records.behaviour ?? terms.behaviour);
     }
     if (name === 'route.terms') {
@@ -168,8 +184,7 @@
       return reply(id, { ...terms.route, tools: records.tools || [...terms.route.tools, ...(mine ? [{ agent: 'own', model: mine.model, pays: 'plan', ms: null }] : [])] });
     }
     // The sign-in with ChatGPT (core chatgpt.rs): the address of OpenAI's page, and the wait for the browser, one at a
-    // time; the check pushes how it ends. Signing out takes the record and ChatGPT's row of the agreement away, and an
-    // agreement left with no row goes with it.
+    // time; the check pushes how it ends. Signing out clears the sign-in.
     if (name === 'chatgpt.sign_in' || name === 'chatgpt.sign_out') {
       const set = (key, value) => {
         rev++;
@@ -178,8 +193,6 @@
       };
       const now = (key) => (records.prefs || []).find((p) => p.id === key)?.value;
       if (name === 'chatgpt.sign_out') {
-        const by = now('route_by'), left = by?.agents.filter((a) => a.agent !== 'chatgpt');
-        if (by) set('route_by', left.length ? { ...by, agents: left } : undefined);
         set('chatgpt', null);
         return reply(id, null);
       }
@@ -206,14 +219,8 @@
       return models ? reply(id, { models }) : refuse('failed', 'the server could not be reached');
     }
     if (name === 'own_model.set' || name === 'own_model.remove') {
-      const by = (records.prefs || []).find((p) => p.id === 'route_by')?.value, others = (by?.agents || []).filter((a) => a.agent !== 'own');
-      const row = name === 'own_model.set' ? [{ agent: 'own', model: args.model, on: true }] : [];
       pref('own_model', name === 'own_model.set' ? { address: args.address, model: args.model } : null);
       if (args.key) pref('keys', [...keys().filter((s) => s !== args.address), args.address]);
-      if (name === 'own_model.remove' || (by && by.terms === terms.route.terms)) {
-        const agents = [...row, ...others];
-        if (agents.length) pref('route_by', { agents, terms: terms.route.terms }); else if (by) pref('route_by');
-      } else if (row.length) pref('route_by', { agents: row, terms: terms.route.terms });
       return reply(id, null);
     }
     if (name === 'delete' && args.c === 'prefs') return pref(args.id), reply(id, null);
@@ -512,6 +519,7 @@
     return key;
   };
   const hostValue = (name, a) => {
+    if (records.faults?.[name]) throw records.faults[name];
     // The page's word that it has drawn, which shows the window: when, and what its status line said then.
     if (name === 'host.show') {
       window.__fake.shown = a;
@@ -585,7 +593,7 @@
         channel = args.frames.id;
         // `holdWelcome`: the core has not answered yet (a first start held up, a slow machine) until the check calls
         // window.__fake.welcome(); `welcomeMs`: it answers that many milliseconds after the page connected.
-        const hello = () => toCore({ t: 'welcome', v: welcome.v, core: 'fake-core', build: 'harness', as: 'device', calls: welcome.calls });
+        const hello = () => toCore({ t: 'welcome', v: records.protocolVersion ?? welcome.v, core: 'fake-core', build: 'harness', as: 'device', calls: welcome.calls });
         if (records.holdWelcome) window.__fake.welcome = hello;
         else setTimeout(hello, records.welcomeMs || 0);
         return null;
@@ -615,7 +623,10 @@
         return null;
       }
       if (cmd === 'plugin:window|is_focused') return true;
-      if (cmd === 'plugin:app|version') return '0.1.0';
+      if (cmd === 'plugin:app|version') {
+        if (records.faults?.version) throw Error(records.faults.version);
+        return '0.1.0';
+      }
       // The host's speech on this machine, when the check has one (`records.speech`, its status): `said` is the
       // helper's line for the dictation it listens to, `fed` the samples it was given, `ended` how each ended.
       if (cmd.startsWith('speech_') && records.speech) {

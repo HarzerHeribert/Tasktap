@@ -316,7 +316,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
           await live.locator('.stage.count-waits').waitFor();
           // A real pointer press on the screen edge. Scrolling the nested iframe
           // into view would itself advance the page to the next story beat.
-          const hit = await badge.getByRole('button',{name:'Open next item, 1 waiting'}).boundingBox();
+          const hit = await badge.getByRole('button',{name:'Open next item. 1 item needs attention'}).boundingBox();
           await live.mouse.click(hit.x + hit.width / 2, hit.y + hit.height / 2);
           await notch.locator('#window:not([hidden]) img[srcset*="window-'+step+'"]').waitFor();
           const state = await badge.locator('body').evaluate(body => {
@@ -324,7 +324,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
             return {target:fake.shown, question:fake.records.questions[0]?.id, thought:fake.records.thoughts[0].id};
           });
           assert.deepEqual(state.target, {surface:'workspace', at:route+(step === 'ask' ? state.question : state.thought)});
-          assert.equal(await badge.getByRole('button',{name:'Open next item, 1 waiting'}).innerText(), '1');
+          assert.equal(await badge.getByRole('button',{name:'Open next item. 1 item needs attention'}).innerText(), '1');
           assert.equal(await badge.locator('#sheet,[data-question],.result-pane,textarea').count(), 0);
         }
         // The story demonstrates a click. The reader's keyboard stays on the page.
@@ -350,7 +350,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
         const edge = p.frameLocator('#count');
         await p.locator('html[data-step=rest]').waitFor({state:'attached'});
         await p.evaluate(() => postMessage({tasktap:'page',do:'scene',step:'ask',p:0}, location.origin));
-        const button = edge.getByRole('button',{name:'Open next item, 1 waiting'});
+        const button = edge.getByRole('button',{name:'Open next item. 1 item needs attention'});
         await button.waitFor();
         await p.clock.fastForward(15000);
         assert.ok(await button.isVisible());

@@ -127,7 +127,12 @@ export function useBoardView(project: string) {
       if (el.clientWidth !== width || el.clientHeight !== height) {
         width = el.clientWidth;
         height = el.clientHeight;
-        if (framing.current !== 'manual') fit(focusedPlace.current, framing.current === 'opening');
+        // “The board as a working surface”. Keep the field being edited in the
+        // window when its pane narrows, including after a manual camera move.
+        const editor = plane.current?.querySelector('.vision-edit');
+        const edited = editor?.closest<HTMLElement>('[data-board-key]')?.dataset.boardKey;
+        if (edited) fit(edited);
+        else if (framing.current !== 'manual') fit(focusedPlace.current, framing.current === 'opening');
       }
     });
     resize.observe(el);

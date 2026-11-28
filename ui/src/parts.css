@@ -297,6 +297,9 @@ kbd:not(button kbd){background:var(--raised);border-radius:var(--r1);padding-inl
 .agent-list:popover-open{position:fixed;inset:auto;z-index:var(--layer-menu);width:min(300px,calc(100vw - 16px));max-height:55vh;min-width:0;overflow:auto;margin:0;padding:var(--sp2);border:1px solid var(--line2);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);color:var(--fg)}
 .agent-list:popover-open button{margin:0;max-width:100%;width:100%}
 .agent-list:popover-open .agent-name{flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis}
+/* “Twelve rules of craft”. Keep the name first and give a longer reading its own line. */
+.agent-list:popover-open [role=option]{flex-wrap:wrap;height:auto;min-height:var(--row-h);justify-content:flex-start}
+.agent-list:popover-open [role=option] em{flex:0 0 auto;max-width:100%;white-space:normal;text-align:left}
 .agent-list:popover-open [aria-selected=true]{background:var(--sel);color:var(--fg)}
 .agent-list:popover-open [role=option]:focus-visible{outline:1px solid var(--accent)}
 

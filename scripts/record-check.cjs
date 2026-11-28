@@ -31,6 +31,7 @@ async function check(browser, url) {
     await lines.nth(2).waitFor();
     assert.equal(await lines.count(),3);
     const row = lines.first();
+    assert(!((await row.locator('time').textContent()).endsWith('.')), 'Time ends at its clock reading');
     assert.equal(await row.getAttribute('aria-label'),await row.getAttribute('title'));
     assert.equal((await row.innerText()).replace(/\s+/g,' ').trim(),await row.getAttribute('aria-label'));
     await page.setViewportSize({width:360,height:760});

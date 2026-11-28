@@ -12,7 +12,7 @@ async function check() {
   const page = { evaluate: (fn, arg) => app.ask('workspace', fn, arg) };
   const ask = expr => app.ask('workspace', expr);
   const wait = async expr => assert.ok(await app.until('workspace', expr, 'true', 18), expr);
-  const core = { rpc: (name, args) => ask('__ws.call(' + JSON.stringify(name) + ',' + JSON.stringify(args) + ')') };
+  const core = {rpc:app.rpc};
   let finishFilm;
   try {
     const plan = path.join(app.project, '.tasktap/project');
@@ -30,7 +30,7 @@ async function check() {
     await core.rpc('put',{c:'prefs',id:'agent_roles',patch:{draw:'fixture',build:'fixture',challenge:'codex',check:'codex'}});
     const project = await ask("[...__ws.records.projects.values()].find(p=>p.kind==='folder').id");
     await app.ask('workspace', id=>__ws.call('host.show',{surface:'workspace',at:'review:'+id+'/build'}),project);
-    const start = "[...document.querySelectorAll('.stage-packages button')].find(b=>!b.disabled && b.textContent.trim()==='Start')";
+    const start = "[...document.querySelectorAll('.stage-packages button')].find(b=>!b.disabled && b.textContent.trim()==='Build')";
     await wait('!!(' + start + ')');
     await ask('(' + start + ').click()');
     const run = "(await __ws.call('package.activity'," + JSON.stringify(project) + ")).runs.find(r=>r.package==='package/key')";

@@ -14,10 +14,25 @@ const { VERSION } = (() => {
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json' };
 
 function serve(distDir) {
-  const server = http.createServer((req, res) => {
-    const file = path.join(distDir, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-    if (!file.startsWith(distDir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return res.writeHead(404).end();
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' }).end(fs.readFileSync(file));
+  // Rule 8 compares one build. A native build can replace dist while another
+  // process is photographing it. Keep the files served by this fixture together.
+  const files = new Map();
+  function collect(dir) {
+    for (const entry of fs.readdirSync(dir,{withFileTypes:true})) {
+      const file = path.join(dir,entry.name);
+      if (entry.isDirectory()) collect(file);
+      else if (entry.isFile()) {
+        const name = '/' + path.relative(distDir,file).split(path.sep).join('/');
+        files.set(name,fs.readFileSync(file));
+      }
+    }
+  }
+  collect(distDir);
+  const server = http.createServer((req,res) => {
+    const name = decodeURIComponent(new URL(req.url,'http://fixture').pathname);
+    const body = files.get(name);
+    if (!body) return res.writeHead(404).end();
+    res.writeHead(200,{'content-type':TYPES[path.extname(name)] || 'application/octet-stream'}).end(body);
   });
   return new Promise((ok) => server.listen(0, '127.0.0.1', () =>
     ok({ url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((d) => server.close(d)) })));
@@ -39,7 +54,8 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
   // `lateMs` (or SLOW_CORE in the environment): everything the core says comes that much later, in its order, as a
   // core that is far away or busy says it.
-  const toCore = (obj) => (records.lateMs ? setTimeout(() => deliver(obj), records.lateMs) : deliver(obj));
+  const afterTransit = (send) => records.lateMs ? setTimeout(send, records.lateMs) : send();
+  const toCore = (obj) => afterTransit(() => deliver(obj));
   const push = (change) => {
     for (const set of change.sets || []) {
       if (set.c === 'glance') { records.glance = set.put[set.put.length - 1]; continue; }
@@ -59,7 +75,8 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     out[4] = 1;
     new DataView(out.buffer).setUint32(5, s, true);
     out.set(p, 9);
-    callbacks.get(channel)({ index: index++, message: out.buffer });
+    // The open reply, bytes and close travel in order even when the fixture delays the wire.
+    afterTransit(() => callbacks.get(channel)({ index: index++, message: out.buffer }));
   };
   const calls = [];
   // What every `put` asked for, in order (settings-rows-check.cjs).
@@ -190,6 +207,8 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       if (args.set) {
         const current = records.behaviour ?? terms.behaviour;
         const {expected_sentences, ...edit} = args.set;
+        if (records.wholeBehaviour && Object.keys(current).some(key => !(key in edit)))
+          return toCore({t:'reply',id,err:{code:'invalid',message:'This core needs every Behaviour field.'}});
         if (expected_sentences && JSON.stringify(expected_sentences) !== JSON.stringify(current.sentences))
           return toCore({t:'reply',id,err:{code:'conflict',message:'The start sentences changed in another window.'}});
         records.behaviour = {...current, ...edit};
@@ -729,7 +748,7 @@ const scaled = (px) => Math.round(px * SCALE);
 // caller names no size. `system: 'windows'`: the page is told it runs on Windows (ui/src/system.ts reads the browser's
 // own account of itself), so its keys and paths are Windows'.
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0';
-async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, projectFixture, query = '', earlier = false, inContext, extraCalls = [] }) {
+async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, projectFixture, query = '', earlier = false, inContext }) {
   if (earlier) records = asEarlier(records);
   const size = viewport || (label === 'notch' ? { width: 560, height: 520 } : { width: Number(process.env.WIDTH) || 1180, height: 760 });
   if (TEXT !== 'default' && !(records.prefs || []).some((p) => p.id === 'text_size')) records = { ...records, prefs: [...(records.prefs || []), { id: 'text_size', value: TEXT, rev: 1 }] };
@@ -750,11 +769,15 @@ async function open(browser, { label, records = {}, viewport, dpr = 2, url, vide
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') page.errors.push(m.text()); });
-  const welcome = earlier ? { v: VERSION, calls: CALLS.filter((c) => !EARLIER.calls.includes(c)), earlier: EARLIER } : { v: VERSION, calls: [...CALLS,...extraCalls] };
+  const welcome = earlier ? { v: VERSION, calls: CALLS.filter((c) => !EARLIER.calls.includes(c)), earlier: EARLIER } : { v: VERSION, calls: projectFixture?.calls || CALLS };
   // 2.0.0's terms say nothing of what is cut, and list no ChatGPT.
   const terms = earlier ? { ...TERMS, route: (({ cuts, ...route }) => ({ ...route, tools: route.tools.filter((t) => t.agent !== 'chatgpt') }))(TERMS.route) } : TERMS;
   await page.addInitScript(fakeRuntime, { label, records, welcome, terms, keys: OWN_KEYS });
-  await page.goto(`${url}/${label}.html${query}`);
+  // Fixture routes wait for their own controls. A live preview's load event can
+  // outlast the workspace that embeds it, including in a disconnected project.
+  await page.goto(`${url}/${label}.html${query}`, {waitUntil:'commit', timeout:60000});
+  // The document can arrive before its module, especially in a WebKit process starting cold.
+  await page.waitForFunction(label => label === 'workspace' ? !!window.__ws : !!window.__speech, label, {timeout:60000,polling:50});
   if (label === 'notch') await page.evaluate(() => { document.documentElement.style.setProperty('background','#3a4048','important'); });
   await page.waitForTimeout(400); // welcome, sub and first paint
   return page;

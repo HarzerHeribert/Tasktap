@@ -86,7 +86,7 @@ const SIZES = process.env.TEXT ? [process.env.TEXT] : ['small', 'default', 'larg
 async function main() {
   const engine = require('./check-browser.cjs');
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
-  const browser = await engine.launch({ headless: true });
+  const browsers = require('./matrix-browser.cjs')(engine);
   const all = roles(), used = Object.fromEntries(all.map((r) => [r.name, new Set()])), failures = new Set();
   // The role a font is, for a key or for anything else: at the small text size a label (13 px times .92) comes to the
   // key's 12 px and weight, so where two roles compute alike a key is taken as the key's and the rest as the other's.
@@ -127,7 +127,7 @@ async function main() {
       for (const width of widths) {
         const base = scene(state === 'first-folder' ? 'normal' : state);
         if (state === 'first-folder') Object.assign(base, { thoughts: [], sessions: [], terminals: [], questions: [], results: [], layouts: [] });
-        const page = await open(browser, { label: 'workspace', records: sized(kind ? flow(base, kind, opts) : base, size), url: server.url, dpr: 1, viewport: { width, height: 900 } });
+        const page = await open(await browsers.batch(), { label: 'workspace', records: sized(kind ? flow(base, kind, opts) : base, size), url: server.url, dpr: 1, viewport: { width, height: 900 } });
         if (act) await page.evaluate(`(${act})(window); window.__motion.redraw()`);
         await page.waitForTimeout(500);
         const at = `workspace ${state}${kind ? ` (${kind})` : ''}${act ? ', acted on' : ''}${said}`;
@@ -136,7 +136,7 @@ async function main() {
         await page.context().close();
       }
     for (const [name, spec] of Object.entries(notchShots())) {
-      const page = await open(browser, { label: 'notch', records: sized(spec.records, size), url: server.url, dpr: 1 });
+      const page = await open(await browsers.batch(), { label: 'notch', records: sized(spec.records, size), url: server.url, dpr: 1 });
       await showNotch(page, spec);
       const at = name + said;
       if (all) take(await page.evaluate(fonts), at);
@@ -149,7 +149,7 @@ async function main() {
     await visit(own, process.env.WIDTH ? [Number(process.env.WIDTH)] : [1180, 720], true);
     for (const size of SIZES.filter((s) => s !== own)) await visit(size, [Number(process.env.WIDTH) || 720], false);
   } finally {
-    await browser.close();
+    await browsers.close();
     await server.close();
   }
   console.log('role      face  size  weight  spacing  for, and where it is used');

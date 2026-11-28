@@ -206,7 +206,7 @@ async function main() {
         .fill('Keep the ' + tool + ' with the picker.');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await page
-        .locator('.part-section[aria-label="' + tool[0].toUpperCase() + tool.slice(1) + '"]')
+        .locator('.part-section[aria-label="' + (tool === 'look' ? 'Screen drawings' : tool[0].toUpperCase() + tool.slice(1)) + '"]')
         .waitFor();
       await back();
     }

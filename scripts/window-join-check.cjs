@@ -31,7 +31,20 @@ async function run(browser, url) {
     } finally {await page.context().close();}
   }
   const records = fixture('many','home').records;
-  const boot = options => open(browser,{url, label:'workspace',dpr:1, viewport, ...options});
+  const ground = async page => assert(await page.evaluate(() => {
+    const style = getComputedStyle(document.documentElement);
+    const token = document.createElement('span');
+    token.style.backgroundColor = 'var(--bg)';
+    document.body.append(token);
+    const expected = getComputedStyle(token).backgroundColor;
+    token.remove();
+    return expected !== 'rgba(0, 0, 0, 0)' && style.backgroundColor === expected;
+  }), 'The workspace paints the token ground while waiting and connected');
+  const boot = async options => {
+    const page = await open(browser,{url, label:'workspace',dpr:1, viewport, ...options});
+    await ground(page);
+    return page;
+  };
   let p = await boot({records:{...records,protocolVersion:0,coreStatus:{v:[0,0],build:'earlier build',terminals:2}}});
   try {
     await p.getByText('Core earlier build, 2 live sessions').waitFor();
@@ -93,12 +106,77 @@ async function run(browser, url) {
   });
   await screen('earlier','many',async p=>{
     assert.equal(await p.locator('.light,.band').count(),0);
+    await p.setViewportSize({width:720,height:760});
+    for (const [size,scale] of [['small',.92],['default',1],['large',1.15]]) {
+      await p.evaluate(value=>__ws.call('put',{c:'prefs',id:'text_size',patch:value}),size);
+      await p.waitForFunction(scale=>Number(getComputedStyle(document.documentElement).getPropertyValue('--ts'))===scale,scale);
+      const columns = await p.locator('.hr.task:has(time)').evaluateAll(rows=>rows.map((row,i)=>{
+        const time=row.querySelector('time'), original=time.textContent;
+        time.textContent=i%2 ? '23:59' : '12:14 AM';
+        const range=document.createRange(); range.selectNodeContents(time);
+        const track=time.getBoundingClientRect(), text=range.getBoundingClientRect();
+        const project=row.querySelector('.hr-p').getBoundingClientRect();
+        time.textContent=original;
+        return {fits:text.left>=track.left-1 && text.right<=track.right+1,width:track.width, projectEnd:row.getBoundingClientRect().right-project.right};
+      }));
+      assert(columns.length>=2 && columns.every(c=>c.fits && Math.abs(c.width-columns[0].width)<1 && Math.abs(c.projectEnd-columns[0].projectEnd)<1),size+' Earlier clock and project columns');
+    }
     await p.locator('#find-thought').focus();
     await p.keyboard.press('Meta+[');
     await p.getByRole('status').filter({hasText:'working'}).first().waitFor();
     const status = await p.locator('.rail-l').innerText();
     assert(status.includes('need you') && status.includes('new result'));
   });
+  for (const [route,state,selector] of [['vision','longest','.vision-line'],['package','failing','.brief-line']]) {
+    await screen(route,state,async page=>{
+      const rows=page.locator(selector);
+      assert.equal(await rows.count(),4);
+      for (const row of await rows.all()) {
+        assert(await row.evaluate(el=>{
+          const style=getComputedStyle(el), value=el.querySelector('button').getBoundingClientRect();
+          const top=el.getBoundingClientRect().top+parseFloat(style.borderTopWidth)+parseFloat(style.paddingTop);
+          return Math.abs(top-value.top)<1;
+        }), 'A multiline control starts at its row’s inset');
+      }
+    });
+  }
+  await screen('terminal','longest',async page=>{
+    const question=page.locator('.question-toggle').first();
+    const collapsed=await question.evaluate(el=>el.offsetHeight/parseFloat(getComputedStyle(el).lineHeight));
+    assert.equal(collapsed,3,'A long terminal question occupies three lines until opened');
+    await question.press('Enter');
+    assert(await question.evaluate(el=>el.offsetHeight>3*parseFloat(getComputedStyle(el).lineHeight)));
+    await question.press('Enter');
+    const answer=page.locator('.ask-pane .ans').first();
+    const fits=()=>answer.evaluate(el=>el.lastElementChild.getBoundingClientRect().right<=el.getBoundingClientRect().right);
+    assert(await fits(),'The short answer label stays inside the pane');
+    await answer.focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowUp');
+    assert(await fits(),'The focused answer wraps inside its pane');
+    assert(await answer.locator('span').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  });
+  await screen('result','one',async page=>{
+    const image=page.getByRole('region',{name:'Package result'}).locator('.package-picture img');
+    assert(await image.evaluate(el=>el.complete && el.naturalWidth>0),'A delayed picture stream follows its open reply');
+  },({records})=>{records.lateMs=75;});
+  for (const [route,state,selector] of [['session','longest','.tn-t'],['reply','one','.sheet .qp']]) {
+    await screen(route,state,async page=>{
+      const paragraphs=page.locator(selector);
+      await paragraphs.first().waitFor();
+      for (const paragraph of await paragraphs.all()) {
+        assert(await paragraph.evaluate(el=>{
+          const height=el.offsetHeight;
+          el.style.textWrapStyle='auto';
+          const wrapped=el.offsetHeight;
+          el.style.removeProperty('text-wrap-style');
+          return height===wrapped;
+        }),'Long dialog prose fits the usual number of lines at large text');
+      }
+    },({records})=>{
+      records.prefs=records.prefs.filter(p=>p.id!=='text_size').concat({id:'text_size',value:'large',rev:100});
+    });
+  }
   await screen('send','many',async p=>{
     const dest=p.locator('.choices button').first();
     await dest.click();
@@ -162,6 +240,8 @@ async function run(browser, url) {
     await option.focus();
     assert((await option.getAttribute('title')).includes('Codex'));
     assert.equal(await option.locator('.agent-name').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    for (const reading of await p.locator('.agent-options em').all())
+      assert(await reading.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1),'The whole reading is visible without hovering');
     await picture(p,'agents');
     await option.press('Enter');
     await p.locator('.cap>.cap-agent').filter({hasText:'Codex'}).waitFor();
@@ -182,6 +262,7 @@ async function run(browser, url) {
     await field.fill('Keep this draft while connecting');
     await p.evaluate(()=>__fake.welcome());
     await p.waitForFunction(()=>__ws.ui.ready);
+    await ground(p);
     assert.equal(await field.inputValue(),'Keep this draft while connecting');
     console.log('passed delayed startup and retained draft');
   } finally {await p.context().close();}
@@ -220,7 +301,7 @@ async function run(browser, url) {
     assert.deepEqual(await readOrder(),order);
     assert.equal(await p.getByRole('dialog').count(),0);
     const retry=row.getByRole('button',{name:background?'Stop again':'Close again'});
-    assert(await retry.evaluate(el=>el===document.activeElement));
+    assert(await retry.evaluate(el=>el===document.activeElement),'Retry should keep focus; active element: '+await p.evaluate(()=>document.activeElement?.outerHTML.slice(0,160)));
     await p.evaluate(()=>__fake.records.faults={});
     await retry.click(); await row.waitFor({state:'detached'});
     if (!background) await tab.waitFor({state:'detached'});

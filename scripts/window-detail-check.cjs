@@ -59,7 +59,7 @@ async function run(browser,url) {
       await dialog.waitFor();
       if (!old) {
         const b = await dialog.boundingBox();
-        assert(b.x >= 0 && b.x + b.width <= 360.5 && Math.abs(b.y*2+b.height-760) < 2,'Dialog outside centre');
+        assert(b.x >= 0 && b.x + b.width <= 360.5 && Math.abs(b.y - (16 + (760-32-b.height)/3)) < 2,'Dialog outside its one-third position');
         const controls = dialog.locator('button:visible:enabled,input:visible:enabled,textarea:visible:enabled,select:visible:enabled');
         const count = await controls.count();
         for (let i=0;i<count;i++) {

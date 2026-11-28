@@ -91,7 +91,7 @@ export function Ask({ q, size, terminal, who, class: cls = '', on }: { q: Questi
     </div>
   ) : (
     <div class={`ask-${size} ${cls}`} data-question={q.id} data-keys tabIndex={-1} onKeyDown={(e) => keys(q, e, terminal)}>
-      {size === 'pane' ? <p class="qp"><button type="button" class="question-toggle" title={q.prompt} aria-expanded={expanded} onClick={()=>expand(!expanded)}>{q.prompt}</button></p> : <p class="qp">{q.prompt}</p>}
+      {size === 'pane' ? <p class="qp"><button type="button" class="question-toggle" title={q.prompt} aria-expanded={expanded} onClick={()=>expand(!expanded)}><span>{q.prompt}</span></button></p> : <p class="qp">{q.prompt}</p>}
       {q.detail && <p class="q-detail">{q.detail}</p>}
       <Answers q={q} terminal={terminal} who={who} />
     </div>

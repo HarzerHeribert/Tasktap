@@ -75,6 +75,21 @@ async function check(browser,url) {
     assert.ok(await add.evaluate(el=>el===document.activeElement),'Escape restores Add');
   });
   await checkPage(visit,'appearance','many',async page=>{
+    const hue=page.getByRole('slider',{name:'Hue'});
+    const reading=Number(await hue.inputValue());
+    await hue.press('ArrowRight');
+    assert.equal(Number(await hue.inputValue()),reading+1);
+    const frame=(await hue.screenshot()).toString('base64');
+    const chroma=await page.evaluate(async data=>{
+      const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+      const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+      const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+      return [.25,.95].map(at=>{
+        const [r,g,b]=ctx.getImageData(Math.floor(at*img.width),Math.floor(img.height/2),1,1).data;
+        return Math.max(r,g,b)-Math.min(r,g,b);
+      });
+    },frame);
+    assert(chroma[0]>60 && chroma[1]<20,'Hue paints the selected part of the rail in its colour');
     const size=page.getByRole('radiogroup',{name:'Text size'});await size.getByRole('radio',{checked:true}).focus();
     await page.keyboard.press('End');await size.getByRole('radio',{name:'Large',checked:true}).waitFor();
     await page.keyboard.press('Home');await size.getByRole('radio',{name:'Small',checked:true}).waitFor();

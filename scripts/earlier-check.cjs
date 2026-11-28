@@ -58,6 +58,18 @@ async function main(dist) {
   try {
     await run(browser, server.url, true);
     await run(browser, server.url, false);
+    const records = scene('normal');
+    records.wholeBehaviour = true;
+    const page = await open(browser, {label:'workspace',records,url:server.url,dpr:1});
+    await settings(page,'behaviour');
+    const toggle = page.getByRole('switch').first();
+    await toggle.waitFor();
+    const enabled = await toggle.getAttribute('aria-checked') === 'true';
+    await toggle.click();
+    await page.waitForFunction(before => window.__fake.records.behaviour?.sentences[0].enabled === !before, enabled);
+    expect(await page.evaluate(() => Object.keys(window.__fake.records.behaviour).length >= 4),
+      'A retained core requiring whole Behaviour still saves a sentence toggle and its other fields');
+    await page.context().close();
   } finally {
     await browser.close();
     await server.close();

@@ -207,6 +207,7 @@ fn every_call_round_trips() {
         seen,
     );
     let capture = Capture {
+        work_at: None,
         board_context: None,
         local_server: None,
         id: id(1),
@@ -608,6 +609,7 @@ fn every_call_round_trips() {
         );
     }
     let spoken = Capture {
+        work_at: None,
         board_context: None,
         local_server: None,
         id: id(1),
@@ -798,7 +800,7 @@ fn every_call_round_trips() {
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 118);
+    assert_eq!(Name::ALL.len(), 122);
 }
 
 #[test]
@@ -821,7 +823,10 @@ fn access_follows_the_authorization_table() {
     };
     // With no shared version both bootstrap calls are anyone's (the core's
     // calls.rs); with one, retiring the core is a device's.
-    assert_eq!(by(Access::Anyone), ["core.status"]);
+    assert_eq!(
+        by(Access::Anyone),
+        ["project.signal", "project.where", "core.status"]
+    );
     assert!(by(Access::Device).contains(&"core.retire"));
     assert_eq!(
         by(Access::Session),
@@ -846,7 +851,7 @@ fn access_follows_the_authorization_table() {
         ]
     );
     assert!(by(Access::Device).contains(&"plan.board_file"));
-    assert_eq!(by(Access::Device).len(), 82);
+    assert_eq!(by(Access::Device).len(), 84);
     // An agent shows a preview beside its own terminal, as a device does beside any.
     assert_eq!(
         by(Access::Either),

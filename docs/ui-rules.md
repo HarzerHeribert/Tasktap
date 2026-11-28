@@ -23,6 +23,8 @@ Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs.
 
 **Marked until seen.** An agent’s write stands in its place at once with the agent’s own product mark and the Arrived mark. The Arrived mark stays until the person opens the part or selects its card. While the mark stands, Take back stands at the changed place with its shortcut, and the Record line offers the same.
 
+**Passing signals.** Place the agent’s own working mark and activity word at the entry and its board card. Three agents fit side by side. A number gives access to further agents. A refusal carries its reason. Keep the card’s position and words clear. Reduced motion leaves the mark still. The running core owns these signals until three seconds after work ends.
+
 **One rail.** Inside a part one rail holds Select, Note, Pen, Picture and Connection, then the six plan tools, each with the board’s hint (name, key cap, one line). No row of word keys stands beside the rail. The part’s sentence is edited in place by double-click or Return, and Delete removes the selected entry.
 
 **Situations.** A control appears where and when its situation arises, with its shortcut shown: the zoom control in the board's lower right while the person zooms or pans, the keys of a selection at the selection, Undo at the lower left for a few seconds after an edit, a failure at the thing it concerns. The control leaves a moment after the situation ends and stays while the pointer or the keyboard is on the control. A hidden control takes no pointer and no keyboard, and its shortcut still works. A standing row needs a reason that holds at every moment.

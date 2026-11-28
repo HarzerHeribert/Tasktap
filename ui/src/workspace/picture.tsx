@@ -1,3 +1,4 @@
+import { LiveMarks } from './live-work.tsx';
 import { Done, Failed, Loading } from '../signs/index.tsx';
 // “The picture panel”: the preview and the Project page read the same asset. “Realignment”: a picture an agent
 // shows holds at once on its element with the agent's mark. Its numbered points are the agent's annotations; the
@@ -380,6 +381,7 @@ export function Picture({
     }
   return (
     <figure class={'plan-picture rendered'+(busy ? ' changing' : '')} data-picture={picture.file} data-format={asset?.kind}>
+      {!snapshot && <LiveMarks at={picture.file}/>}
       {review && author && author.kind !== 'person' && <div class="picture-by"><AuthorMark author={author}/><span>{author.kind === 'agent' ? agentName(author.agent) : 'Helper'}</span></div>}
       {inPad && asset?.drawingKind && <strong class="drawing-kind">{asset.drawingKind}</strong>}
       {content}

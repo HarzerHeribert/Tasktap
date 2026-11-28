@@ -107,6 +107,11 @@
       }
       return reply(id, null);
     }
+    if (name === 'project.live') {
+      if (args.since == null) reply(id,{version:'1',marks:records.liveMarks ?? []});
+      return;
+    }
+    if (name === 'project.view') return reply(id,null);
     if (name === 'plan.facts') {
       const fallback = {current:'vision',vision_lines_written:0,total_parts:0,tested_parts:0,built_parts:0,
         building_packages:0,returned_packages:0,parts:{},next:null};
@@ -630,7 +635,7 @@
       return null;
     },
   };
-})({ label: 'notch', records, welcome: { v: 1, calls: ['challenge.read','package.activity', 'package.read_result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'plan.record','plan.read','plan.start', 'settings.project', 'registry.read','registry.map','registry.watch','registry.show','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list',
+})({ label: 'notch', records, welcome: { v: 1, calls: ['project.live','project.view','challenge.read','package.activity', 'package.read_result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'plan.record','plan.read','plan.start', 'settings.project', 'registry.read','registry.map','registry.watch','registry.show','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list',
   // The written-plan contract (docs/build/z0.md): the seventeen calls of the realignment.
   'plan.write', 'plan.board_write', 'plan.seen', 'plan.take_back', 'plan.mark', 'plan.write_draft', 'plan.facts', 'picture.write', 'picture.present',
   'registry.write_review', 'challenge.change', 'package.launch', 'package.read_result', 'package.revert_turn', 'agents.usage', 'project.startup', 'settings.sentences'] }, terms: {} });

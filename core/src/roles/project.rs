@@ -14,6 +14,7 @@ use tasktap_proto::{
 };
 
 pub const HELP: &str = "Usage:
+  tasktap project where
   tasktap project read [--at <part or pin>]
   tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>
   tasktap project challenge finish
@@ -76,6 +77,7 @@ pub enum Command {
     BoardFile(String),
     Read,
     ReadAt(String),
+    Where,
     Record(bool),
     Join {
         from: String,
@@ -264,6 +266,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
         },
         ["record"] => Command::Record(false),
         ["record", "decisions"] => Command::Record(true),
+        ["where"] => Command::Where,
         ["read"] => flags.take("--at").map_or(Command::Read, Command::ReadAt),
         ["join", from, to, extra @ ..] => {
             let usage = || {
@@ -537,7 +540,7 @@ fn rpc<C: Call>(client: &mut Client, args: &C::Args) -> Result<C::Result, Fail> 
         .map_err(super::ended)?
         .map_err(failure)
 }
-fn outside(cwd: &Path) -> Result<PathBuf, Fail> {
+pub(super) fn outside(cwd: &Path) -> Result<PathBuf, Fail> {
     // A nested folder of a worker can contain a copied plan. Resolve the
     // worker first. An ordinary clone or independently opened worktree is its
     // own project, including when a parent folder is also a project.
@@ -561,6 +564,68 @@ fn outside(cwd: &Path) -> Result<PathBuf, Fail> {
 }
 
 fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
+    use proto::LiveWord::*;
+    if command == Command::Where {
+        return super::passing::location();
+    }
+    let (word, places) = match &command {
+        Command::ReadAt(at) => (Reading, vec![at.clone()]),
+        Command::Point(p) => (
+            Reading,
+            vec![
+                p.place
+                    .strip_prefix("board/")
+                    .unwrap_or(&p.place)
+                    .to_owned(),
+            ],
+        ),
+        Command::Change { at, .. }
+        | Command::Question { at, .. }
+        | Command::Remove(at)
+        | Command::Mark { at, .. }
+        | Command::Ready(at)
+        | Command::Note { at, .. }
+        | Command::Map { at, .. }
+        | Command::Scope { at, .. } => (Writing, vec![at.clone()]),
+        Command::Pin { at, .. } => (Drawing, vec![at.clone()]),
+        Command::Show { at, .. } => (Drawing, at.iter().cloned().collect()),
+        Command::Step { at, after, .. } => (
+            Drawing,
+            at.as_ref()
+                .or(after.as_ref())
+                .cloned()
+                .into_iter()
+                .collect(),
+        ),
+        Command::Join { from, to, .. } => (Drawing, vec![from.clone(), to.clone()]),
+        Command::Part { name, .. } => (Drawing, vec![name.clone()]),
+        Command::Purpose(_) | Command::Vision { .. } => (Writing, vec!["purpose".into()]),
+        Command::Challenge(proto::ChallengeReport::Raise { at, .. }) => (Testing, vec![at.clone()]),
+        Command::PointAction(proto::PointAction::Start { part }) => (Testing, vec![part.clone()]),
+        Command::PointAction(
+            proto::PointAction::Answer { point, .. }
+            | proto::PointAction::Aside { point, .. }
+            | proto::PointAction::Revise { point, .. }
+            | proto::PointAction::Try { point },
+        )
+        | Command::Reopen(point) => (Testing, vec![point.uuid().to_string()]),
+        Command::Challenge(_) => (Testing, vec![String::from("@worker")]),
+        Command::TakeBack(id) => (Writing, vec![id.clone()]),
+        Command::BoardFile(_) => (Drawing, vec!["board".into()]),
+        _ => (Reading, vec![]),
+    };
+    let agent = outside_agent(outside_name.clone(), |k| std::env::var(k).ok()).ok();
+    let mut signal = super::passing::Signal::new(word, places, agent);
+    let result = perform(command, outside_name, &mut signal);
+    signal.result(&result);
+    result
+}
+
+fn perform(
+    command: Command,
+    outside_name: Option<String>,
+    signal: &mut super::passing::Signal,
+) -> Result<(), Fail> {
     if matches!(command, Command::Read | Command::ReadAt(_))
         && let Some(path) = std::env::var_os("TASKTAP_CHALLENGE_READING")
     {
@@ -633,7 +698,32 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
     let author = PlanAuthor::Agent {
         agent: outside_writer.clone(),
     };
-    let write = |client: &mut Option<Client>, edit| -> Result<(), Fail> {
+    let mut write = |client: &mut Option<Client>, edit| -> Result<(), Fail> {
+        let element = match &edit {
+            PlanEdit::Write { element, .. } => Some(element),
+            PlanEdit::Remove { at } => elements.iter().find(|element| element.key == *at),
+            PlanEdit::Picture { .. } => None,
+        };
+        let mut landed = None;
+        if let Some(element) = element {
+            let parent = match &element.body {
+                ElementBody::Step { part }
+                | ElementBody::State { part }
+                | ElementBody::Package { part, .. } => Some(part.clone()),
+                ElementBody::Decision { at } | ElementBody::Look { at, .. } => at.clone(),
+                ElementBody::Question { at, .. } => Some(at.clone()),
+                ElementBody::Vision => Some("purpose".into()),
+                _ => None,
+            };
+            signal.at(std::iter::once(element.key.clone())
+                .chain(parent.clone())
+                .collect());
+            landed = if matches!(edit, PlanEdit::Remove { .. }) {
+                parent
+            } else {
+                Some(element.key.clone())
+            };
+        }
         let words = match &edit {
             PlanEdit::Write { element, .. } => format!("Wrote {} ({}).", element.name, element.key),
             PlanEdit::Remove { at } => format!("Removed {at}."),
@@ -655,6 +745,9 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
             })
             .map_err(failure)?;
         }
+        if let Some(at) = landed {
+            signal.at(vec![at]);
+        }
         println!("{words}");
         Ok(())
     };
@@ -664,6 +757,21 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                 .map_err(|e| Fail(FAILED, format!("Cannot read board edit {file}: {e}")))?;
             let args = serde_json::from_slice::<proto::EditBoard>(&raw)
                 .map_err(|e| Fail(USAGE, format!("Invalid board edit: {e}")))?;
+            let mut places = args.remove.clone();
+            for item in args.put.iter().chain(
+                args.remove
+                    .iter()
+                    .filter_map(|at| plan.board_place(at).ok()),
+            ) {
+                places.push(item.key.clone());
+                places.extend(item.part.clone());
+                if let Some(proto::PinBody::Line { from, to, .. }) =
+                    item.pin.as_ref().map(|pin| &pin.body)
+                {
+                    places.extend([from.clone(), to.clone()]);
+                }
+            }
+            signal.at(places);
             let receipt = match &mut client {
                 Some(c) => rpc::<call::BoardWrite>(c, &args)?,
                 None => plan::locked(&root, |p| p.write_board(args, &author)).map_err(failure)?,
@@ -671,6 +779,9 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
             println!("Wrote the board ({}).", receipt.record);
         }
         Command::TakeBack(record) => {
+            if let Ok(places) = plan.record_places(&record) {
+                signal.at(places);
+            }
             let w = match &mut client {
                 Some(c) => rpc::<call::PlanTakeBack>(
                     c,
@@ -839,6 +950,15 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                 None => plan.stage_facts(&[]),
             };
             if let Command::ReadAt(at) = command {
+                if let Ok(entry) = resolve(&at)
+                    && plan.board_place(&entry.key).is_err()
+                {
+                    println!("{} ({})\n{}", entry.name, entry.key, entry.text);
+                    for pic in &entry.pictures {
+                        println!("{} ({})", pic.sentence, pic.file);
+                    }
+                    return Ok(());
+                }
                 let key = plan.board_place(&at).map_err(failure)?.key.clone();
                 let pins = plan.pins_text(&at).map_err(failure)?;
                 print!("{}", plan::stages::words(&facts, Some(&key)));
@@ -903,6 +1023,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                 Some(c) => rpc::<call::BoardPinAt>(c, &args)?,
                 None => plan::locked(&root, |p| p.pin_at(args, author)).map_err(failure)?,
             };
+            signal.at(vec![key.clone()]);
             println!("{key}");
         }
         Command::Show { file, at, says } => {
@@ -936,6 +1057,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                 })
                 .map_err(failure)?,
             };
+            signal.at(vec![written.picture.file.clone()]);
             println!("Placed {} on {}.", written.picture.file, written.write.at);
         }
         Command::Question {

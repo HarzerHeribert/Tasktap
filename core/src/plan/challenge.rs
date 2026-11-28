@@ -876,6 +876,7 @@ fn worker_capture(
         source: Source::Generated,
         model: local.as_ref().map(|p| p.0.clone()),
         local_server: local.map(|p| p.1),
+        work_at: None,
         board_context: None,
         strokes: vec![],
         mode: None,
@@ -1054,7 +1055,11 @@ pub(crate) fn report(cx: &mut Cx, report: ChallengeReport) -> Result<Empty, Erro
             } else {
                 &drawer
             };
-            let capture = worker_capture(cx.core, job.project, id, &drawer, role, prompt)?;
+            let mut capture = worker_capture(cx.core, job.project, id, &drawer, role, prompt)?;
+            capture.work_at = Some(WorkAt {
+                at: job.part.clone(),
+                word: LiveWord::Reading,
+            });
             calls::capture(cx.core, capture)?;
         }
     }

@@ -1,3 +1,4 @@
+import { LiveMarks } from './live-work.tsx';
 import type { DrawingView, PlanElement, PlanPage, PlanPicture } from '../../../core/proto/protocol.ts';
 import { cap } from '../capture.tsx';
 import { drawingInstructions } from './drawing-request.ts';
@@ -56,6 +57,7 @@ export function PartFace({ part, page, card = false, index = 0 }: { part: PlanEl
   if (!faces.length) return null;
   return <div class="part-faces">{(card ? [faces[index % faces.length]!] : faces).map(({picture, view}) =>
     <div key={picture.file} class="part-face" data-view={view}>
+      {!card && <LiveMarks at={picture.file}/>}
       <FacePicture project={page.project_id} picture={picture} rev={page.rev}/>
       {!card && <div class="face-caption"><span>{picture.sentence}</span></div>}
     </div>

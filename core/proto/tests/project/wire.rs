@@ -43,6 +43,43 @@ pub fn calls(seen: &mut Vec<Name>) {
         },
         seen,
     );
+    let place = ProjectView {
+        stage: "plan".into(),
+        part: Some("part/core".into()),
+        entries: vec![],
+    };
+    example::<call::ProjectLive>(
+        WatchCode {
+            project_id: id(2),
+            since: None,
+        },
+        LivePage {
+            version: "1".into(),
+            marks: vec![],
+        },
+        seen,
+    );
+    example::<call::ProjectSignal>(
+        SignalWork {
+            folder: None,
+            agent: None,
+            places: vec!["part/core".into()],
+            word: LiveWord::Reading,
+            refusal: None,
+        },
+        (),
+        seen,
+    );
+    example::<call::ProjectViewSet>(
+        ShowProjectView {
+            project_id: id(2),
+            window: "workspace".into(),
+            view: Some(place.clone()),
+        },
+        (),
+        seen,
+    );
+    example::<call::ProjectWhere>(LiveFolder::default(), Some(place), seen);
     example::<call::PlanFolder>(Empty {}, "/project".into(), seen);
     let project = id(2);
     example::<call::SessionPlanHook>(

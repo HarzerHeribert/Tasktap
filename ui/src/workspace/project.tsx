@@ -12,7 +12,8 @@ import { planBody, type PlanTool } from './plan-tools.ts';
 import { Capture } from '../capture.tsx';
 import { ProjectRecordView } from './project-record.tsx';
 import { ui, open, openPad, focusSession } from './model.ts';
-import { selectBoard } from './board-selection.ts';
+import {LivePlaces,LiveMarks,useLivePlaces,useProjectView} from './live-work.tsx';
+import { selection, selectBoard } from './board-selection.ts';
 import { StageLine } from '../drawings/index.tsx';
 import { rememberVisionLine, VisionLines } from './vision.tsx';
 import { BuildTable } from './build-table.tsx';
@@ -65,7 +66,7 @@ function Group({ name, count, children }: { name: string; count?: number; childr
   return <section class="plan-group" aria-label={name}><header><h2>{name}</h2>{!!count && <span>{count}</span>}</header>{children}</section>;
 }
 
-export function ProjectPage({ project }: { project: string }) {
+export function ProjectPage({ project, visible = true }: { project: string; visible?: boolean }) {
   const reader = planFor(project);
   const page = reader.page;
   const stages = useStages(page ? project : '', page?.rev);
@@ -179,6 +180,22 @@ export function ProjectPage({ project }: { project: string }) {
   const part: PlanElement | undefined = reader.boardPoint ? undefined : get(pointedPart || '') ??
     (freshPart && { key: '', name: freshPart.name, text: freshPart.text, body: freshPart.body, pictures: [] });
   const stage = reader.review === 'vision' || reader.review === 'build' ? reader.review : 'plan';
+  const live = useLivePlaces(project, page);
+  const boardKeys = !reader.review && !list ? selection(project) : [];
+  const picture = reader.review?.startsWith('picture/') ? reader.review.slice('picture/'.length) : undefined;
+  const entry = editing?.key || selected || picture || (pointed && pointed.body.kind !== 'part' ? pointed.key : '');
+  const keys = entry ? [entry] : boardKeys;
+  let viewPart = part?.key || null;
+  if (!viewPart && keys.length === 1) {
+    const key = keys[0]!;
+    const item = picture ? elements.find(e => e.pictures.some(p => p.file === picture)) : get(key);
+    viewPart = item?.body.kind === 'part' ? item.key : page?.board?.find(i => i.key === key)?.part ?? null;
+    if (!viewPart && item && page) viewPart = elements.find(e => e.body.kind === 'part' && onPart(item, e.key, page.items))?.key ?? null;
+  }
+  useProjectView(project, {
+    stage: !page?.items.length && !reader.review ? 'vision' : stage,
+    part: viewPart, entries: keys,
+  }, visible);
   // Decision 1: opening a part acknowledges what is new in it; opening Vision, the four lines. The visit keeps those
   // signs for as long as the person stays.
   const visitPlace = part?.key ? 'part:' + part.key : stage === 'vision' ? 'vision' : '';
@@ -381,11 +398,13 @@ export function ProjectPage({ project }: { project: string }) {
       else if (isTakeBackKey(event) && fresh) { event.preventDefault(); void takeBackWrite(project, fresh); }
     };
     if (e.body.kind === 'package') return <div key={e.key} data-element={e.key} class={'plan-row package-brief' + (current ? ' selected' : '')}>
+      <LiveMarks at={e.key}/>
       <PackageLines name={e.name} outcome={e.text} value={e.body.package} author={e.author} start={field => editExisting(e, field)}/>
       {pictures.length > 0 && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures}/>}
     </div>;
     const questions = part ? elements.filter((q) => q.body.kind === 'question' && q.body.at === e.key) : [];
     return <div key={e.key} data-element={e.key} class={'plan-row' + (flowStep ? ' step-card' : '') + (current ? ' selected' : '') + (busy === e.key ? ' changing' : '')}>
+      <LiveMarks at={e.key}/>
       <button type="button" class="plan-line" title={e.name === e.text ? e.name : e.name + ' — ' + e.text} aria-expanded={current}
         aria-keyshortcuts="Enter Delete" onClick={() => select(current ? '' : e.key)} onDblClick={() => editExisting(e, partHeading ? 'text' : undefined)}
         onKeyDown={keys}>
@@ -459,7 +478,7 @@ export function ProjectPage({ project }: { project: string }) {
   };
   const details = reader.review === 'details';
   const single = reader.review && !details ? get(reader.review) : undefined;
-  return <><div ref={scroller} class={'project-page'+(onBoard&&!list?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
+  return <LivePlaces.Provider value={live}><div ref={scroller} class={'project-page'+(onBoard&&!list?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
     // A pointer can review the plan beside a shell without ending typing there.
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
@@ -513,5 +532,5 @@ export function ProjectPage({ project }: { project: string }) {
       {/* Asking an agent about a thing is the Composer with that thing selected. */}
       <Capture key={part?.key ?? 'board'} raised weights line="Describe a task" part={part ? (selected && get(selected) ? selected : pointed?.body.kind === 'package' ? pointed.key : part.key) : undefined} project={project} shortcut={COMPOSER_KEY}
         agents={() => open({ kind:'settings', at:'agents' })} speech={() => open({ kind:'settings', at:'voice' })} />
-    </div>}</>;
+    </div>}</LivePlaces.Provider>;
 }

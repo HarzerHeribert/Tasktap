@@ -2154,3 +2154,123 @@ fn an_unknown_document_pin_and_record_stay_readable_and_byte_identical() {
         assert_eq!(fs::read_to_string(folder.join(file)).unwrap(), raw);
     }
 }
+
+#[test]
+fn passing_work_is_visible_to_late_windows_without_changing_plan_or_record() {
+    fn bytes(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+        let mut all = std::collections::BTreeMap::new();
+        for item in fs::read_dir(dir).unwrap() {
+            let path = item.unwrap().path();
+            if path.is_dir() {
+                all.extend(bytes(&path));
+            } else {
+                all.insert(path.clone(), fs::read(path).unwrap());
+            }
+        }
+        all
+    }
+    let mut b = Bench::new();
+    let initial = b.read();
+    let before = bytes(&b.root.join(".tasktap/project"));
+    let request = WatchCode {
+        project_id: b.id,
+        since: None,
+    };
+    let live = ok::<call::ProjectLive>(&mut b.device, &request);
+    assert!(live.marks.is_empty());
+    b.device
+        .send(&call::ProjectLive::request(
+            CallId(700),
+            &WatchCode {
+                since: Some(live.version),
+                ..request.clone()
+            },
+        ))
+        .unwrap();
+    let cmd = |args: &[&str]| {
+        Command::new(EXE)
+            .args(["project", "--as", "Fixture reader"])
+            .args(args)
+            .current_dir(&b.root)
+            .env_remove("TASKTAP_TOKEN")
+            .env_remove("TASKTAP_SOCKET")
+            .env("HOME", &b._data.0)
+            .env("TASKTAP_DATA", &b._data.0)
+            .output()
+            .unwrap()
+    };
+    let start = std::time::Instant::now();
+    stdout(cmd(&["read", "--at", "part/core"]));
+    let Frame::Control(Control::Reply(reply)) = b.device.recv().unwrap() else {
+        panic!("expected live page")
+    };
+    assert_eq!(reply.id, CallId(700));
+    let page = call::ProjectLive::result(reply.outcome).unwrap();
+    assert_eq!(page.marks[0].agent, "Fixture reader");
+    assert_eq!(page.marks[0].at, "part/core");
+    assert!(start.elapsed() < Duration::from_secs(1));
+    let mut second = b._core.device();
+    assert_eq!(
+        ok::<call::ProjectLive>(&mut second, &request).marks,
+        page.marks
+    );
+    let failure = cmd(&[
+        "show",
+        "missing.svg",
+        "--at",
+        "part/site",
+        "--says",
+        "Show the site.",
+    ]);
+    assert!(!failure.status.success());
+    let marked = ok::<call::ProjectLive>(&mut second, &request);
+    let refusal = marked
+        .marks
+        .iter()
+        .find(|m| m.at == "part/site")
+        .unwrap()
+        .refusal
+        .as_ref()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&failure.stderr).contains(refusal));
+    let view = ProjectView {
+        stage: "plan".into(),
+        part: Some("part/site".into()),
+        entries: vec!["step/one".into(), "step/two".into()],
+    };
+    let mut open = ShowProjectView {
+        project_id: b.id,
+        window: "board-window".into(),
+        view: Some(view),
+    };
+    ok::<call::ProjectViewSet>(&mut second, &open);
+    let seen = stdout(cmd(&["where"]));
+    for word in ["plan", "part/site", "step/one", "step/two"] {
+        assert!(seen.contains(word));
+    }
+    open.view = None;
+    ok::<call::ProjectViewSet>(&mut second, &open);
+    assert_eq!(stdout(cmd(&["where"])).trim(), "nothing selected");
+    std::thread::sleep(Duration::from_millis(2400));
+    assert!(
+        !ok::<call::ProjectLive>(&mut second, &request)
+            .marks
+            .is_empty()
+    );
+    let deadline = start + Duration::from_millis(3800);
+    while !ok::<call::ProjectLive>(&mut second, &request)
+        .marks
+        .is_empty()
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "mark outlived its grace period"
+        );
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(start.elapsed() >= Duration::from_secs(3));
+    let after = b.read();
+    assert_eq!(after.rev, initial.rev);
+    assert_eq!(after.record_version, initial.record_version);
+    assert_eq!(bytes(&b.root.join(".tasktap/project")), before);
+}

@@ -1,3 +1,4 @@
+import { LiveMarks } from './live-work.tsx';
 import { ChallengeCount } from '../signs/index.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
@@ -878,6 +879,7 @@ export function ProjectBoard(props: Props) {
         }}
       />
       <div class="board-plane" ref={plane}>
+        {boardItems.map(item => <LiveMarks key={item.key} at={'board:' + item.key} position={pos(item)}/>)}
         {boardItems.map((i) => {
           const e = ordered.find((e) => e.key === i.key),
             p = pos(i),

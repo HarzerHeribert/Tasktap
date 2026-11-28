@@ -869,6 +869,10 @@ One exception stays, because it is the person's own action on running work and t
 12. **The owner's own plan folder.** When the new core opens a project with pending proposals, each proposal becomes plan content, credited to its author and marked new. No worker edits that folder; tests use copies.
 13. **Stage words.** The five facts of a part say what was done, not what the person allowed: Sketched (a sentence exists), Drawn (a flow, states or a picture exist), Tested (another agent's challenge was answered), Building, Built. "Agreed" is the separate mark of decision 3. Vision counts lines written, not lines taken.
 
+### Live work on the board
+
+A targeted command, a mapped code edit and a worker announced for a part show the agent’s mark and activity at that place. The mark opens the agent’s terminal and gives its start time. A refused write briefly carries its reason. The running core sends these signals to each open window and keeps them for three seconds after the work ends. Agents read the current project view and selection with `tasktap project where`.
+
 ### What this section replaces
 
 Each row names an earlier rule that no longer holds and what holds instead.

@@ -38,77 +38,85 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
         let args: Vec<_> = args.iter().map(String::as_str).collect();
         let connect = || session(role, vec![]);
         let refused = |e: Error| Fail(FAILED, e.message);
-        match (role, args.as_slice()) {
-            ("message", ["read", key]) => {
-                let mut client = connect()?;
-                let mut request = ReadPackageMessages {
-                    project_id: None,
-                    package: (*key).into(),
-                    after: None,
-                };
-                loop {
-                    let page = client
-                        .call::<call::PackageMessages>(&request)
-                        .map_err(ended)?
-                        .map_err(refused)?;
-                    for m in page.messages {
-                        println!(
-                            "{} {}: {}",
-                            m.agent,
-                            match m.message.kind {
-                                MessageKind::Claim => "Claim",
-                                MessageKind::Handoff => "Handoff",
-                                MessageKind::HeadsUp => "Heads-up",
-                            },
-                            m.message.text
-                        );
-                    }
-                    request.after = page.next;
-                    if request.after.is_none() {
-                        break;
+        let word = match args.first() {
+            Some(&"read") | Some(&"result") => LiveWord::Reading,
+            Some(&"build") => LiveWord::Building,
+            _ => LiveWord::Writing,
+        };
+        let place = args.get(1).copied().unwrap_or("@worker");
+        let mut signal = super::passing::Signal::new(word, vec![place.into()], None);
+        let result = (|| {
+            match (role, args.as_slice()) {
+                ("message", ["read", key]) => {
+                    let mut client = connect()?;
+                    let mut request = ReadPackageMessages {
+                        project_id: None,
+                        package: (*key).into(),
+                        after: None,
+                    };
+                    loop {
+                        let page = client
+                            .call::<call::PackageMessages>(&request)
+                            .map_err(ended)?
+                            .map_err(refused)?;
+                        for m in page.messages {
+                            println!(
+                                "{} {}: {}",
+                                m.agent,
+                                match m.message.kind {
+                                    MessageKind::Claim => "Claim",
+                                    MessageKind::Handoff => "Handoff",
+                                    MessageKind::HeadsUp => "Heads-up",
+                                },
+                                m.message.text
+                            );
+                        }
+                        request.after = page.next;
+                        if request.after.is_none() {
+                            break;
+                        }
                     }
                 }
-            }
-            ("message", [kind, key, text]) => {
-                let kind = match *kind {
-                    "handoff" => MessageKind::Handoff,
-                    "heads-up" => MessageKind::HeadsUp,
-                    "claim" => MessageKind::Claim,
-                    _ => return Err(Fail(USAGE, help.into())),
-                };
-                connect()?
-                    .call::<call::PackagePost>(&PostMessage {
-                        kind,
-                        package: (*key).into(),
-                        text: (*text).into(),
-                    })
-                    .map_err(ended)?
-                    .map_err(refused)?;
-            }
-            ("package", ["result", id]) => {
-                let result = serde_json::from_value((*id).into())
-                    .map_err(|_| Fail(USAGE, "Use the package result’s UUID.".into()))?;
-                let report = connect()?
-                    .call::<call::PackageReadResult>(&Ref { id: result })
-                    .map_err(ended)?
-                    .map_err(refused)?;
-                println!("{}", serde_json::to_string(&report).unwrap());
-            }
-            ("package", ["undo", id, index]) => {
-                let result = serde_json::from_value((*id).into())
-                    .map_err(|_| Fail(USAGE, "Use the package result’s UUID.".into()))?;
-                let index = index
-                    .parse()
-                    .map_err(|_| Fail(USAGE, "Use the turn’s zero-based index.".into()))?;
-                connect()?
-                    .call::<call::PackageRevertTurn>(&RevertTurn { result, index })
-                    .map_err(ended)?
-                    .map_err(refused)?;
-                println!("Undid turn {index} of {id}.");
-            }
-            ("package", ["report"]) => {
-                let mut bytes = Vec::new();
-                std::io::stdin()
+                ("message", [kind, key, text]) => {
+                    let kind = match *kind {
+                        "handoff" => MessageKind::Handoff,
+                        "heads-up" => MessageKind::HeadsUp,
+                        "claim" => MessageKind::Claim,
+                        _ => return Err(Fail(USAGE, help.into())),
+                    };
+                    connect()?
+                        .call::<call::PackagePost>(&PostMessage {
+                            kind,
+                            package: (*key).into(),
+                            text: (*text).into(),
+                        })
+                        .map_err(ended)?
+                        .map_err(refused)?;
+                }
+                ("package", ["result", id]) => {
+                    let result = serde_json::from_value((*id).into())
+                        .map_err(|_| Fail(USAGE, "Use the package result’s UUID.".into()))?;
+                    let report = connect()?
+                        .call::<call::PackageReadResult>(&Ref { id: result })
+                        .map_err(ended)?
+                        .map_err(refused)?;
+                    println!("{}", serde_json::to_string(&report).unwrap());
+                }
+                ("package", ["undo", id, index]) => {
+                    let result = serde_json::from_value((*id).into())
+                        .map_err(|_| Fail(USAGE, "Use the package result’s UUID.".into()))?;
+                    let index = index
+                        .parse()
+                        .map_err(|_| Fail(USAGE, "Use the turn’s zero-based index.".into()))?;
+                    connect()?
+                        .call::<call::PackageRevertTurn>(&RevertTurn { result, index })
+                        .map_err(ended)?
+                        .map_err(refused)?;
+                    println!("Undid turn {index} of {id}.");
+                }
+                ("package", ["report"]) => {
+                    let mut bytes = Vec::new();
+                    std::io::stdin()
                     .take(MAX_TEXT as u64 + 1)
                     .read_to_end(&mut bytes)
                     .map_err(|e| {
@@ -119,35 +127,38 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
                             ),
                         )
                     })?;
-                if bytes.len() > MAX_TEXT {
-                    return Err(Fail(
-                        USAGE,
-                        format!(
-                            "Shorten the report to {MAX_TEXT} bytes. See tasktap package report --help."
-                        ),
-                    ));
+                    if bytes.len() > MAX_TEXT {
+                        return Err(Fail(
+                            USAGE,
+                            format!(
+                                "Shorten the report to {MAX_TEXT} bytes. See tasktap package report --help."
+                            ),
+                        ));
+                    }
+                    let report = serde_json::from_slice(&bytes).map_err(|e| {
+                        Fail(
+                            USAGE,
+                            format!("Invalid report: {e}. See tasktap package report --help."),
+                        )
+                    })?;
+                    super::returns::send(super::returns::Return::Package(report))?;
                 }
-                let report = serde_json::from_slice(&bytes).map_err(|e| {
-                    Fail(
-                        USAGE,
-                        format!("Invalid report: {e}. See tasktap package report --help."),
-                    )
-                })?;
-                super::returns::send(super::returns::Return::Package(report))?;
+                ("package", ["build", key]) => {
+                    let id = connect()?
+                        .call::<call::PackageLaunch>(&LaunchPackage {
+                            project_id: None,
+                            package: (*key).into(),
+                            attempt: AttemptId::mint(),
+                        })
+                        .map_err(ended)?
+                        .map_err(refused)?;
+                    println!("{}", id.uuid());
+                }
+                _ => return Err(Fail(USAGE, help.into())),
             }
-            ("package", ["build", key]) => {
-                let id = connect()?
-                    .call::<call::PackageLaunch>(&LaunchPackage {
-                        project_id: None,
-                        package: (*key).into(),
-                        attempt: AttemptId::mint(),
-                    })
-                    .map_err(ended)?
-                    .map_err(refused)?;
-                println!("{}", id.uuid());
-            }
-            _ => return Err(Fail(USAGE, help.into())),
-        }
-        Ok(())
+            Ok(())
+        })();
+        signal.result(&result);
+        result
     })())
 }

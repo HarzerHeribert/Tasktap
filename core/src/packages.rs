@@ -346,6 +346,7 @@ fn launch(
     }
     brief.push_str("\nBuild in this copy. Return Built, Learned, Changed from the plan and Open. Submit plan edits and any undo with tasktap package report (JSON on stdin; see tasktap package --help). Tasktap keeps a clean return with its plan edits. Report unresolved points under Open. Bring a disagreement to the agents on the package with tasktap message. Use tasktap message --help for package messages.");
     let capture = Capture {
+        work_at: None,
         board_context: None,
         id,
         text: brief,

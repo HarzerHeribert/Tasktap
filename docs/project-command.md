@@ -5,6 +5,7 @@ An agent shows and changes a project's plan through `tasktap project`. Every wri
 `tasktap project --help` prints these arguments on stdout and exits 0 in any folder.
 
 ```text
+tasktap project where
 tasktap project read [--at <part or pin>]
 tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>
 tasktap project challenge finish
@@ -46,6 +47,12 @@ tasktap project map <path> [--symbol <name>] --at <element>
 ```
 
 The help ends with two lines: the picture is created in the project or worker folder and `show` copies it into the plan; a step needs a part or a preceding step, and an element can be named by its heading or its key.
+
+## Current view and activity
+
+`tasktap project where` returns the stage, the open part and the stable keys of selected entries in the most recently used project view. With an empty selection it prints `nothing selected`. The command also works from an outside agent’s checkout while that project is open.
+
+A targeted command shows the agent’s mark while it runs and for three seconds afterwards. A refused write shows the command’s reason at its destination. A terminal-backed mark opens that terminal. An outside agent’s mark gives its name and activity.
 
 ## Writes and what they print
 

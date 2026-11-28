@@ -77,6 +77,7 @@ async function main() {
     const live = process.env.TASKTAP_TEST_OLLAMA;
     if (live) await core.rpc('own_model.set',{address:live,model:process.env.TASKTAP_TEST_MODEL,key:null});
     await checkAgentTask('Review', 'Review Core');
+    assert.deepEqual(await page.evaluate(()=>window.__fake.sent.work_at),{at:'part/core',word:'reading'});
     await button('Review').click();
     await page.getByRole('menuitemradio',{name:'Helper',exact:true}).click();
     // “What an agent writes holds at once”. The reviewed sentence reaches disk and the open part.
@@ -89,7 +90,9 @@ async function main() {
     assert.equal(reviews,live ? 0 : 1);
     const own = path.join(temp,'repo-fixture','Tea card');
     fs.mkdirSync(path.dirname(own),{recursive:true});
-    execFileSync('git',['clone','--quiet','--local','--no-hardlinks',root,own]);
+    execFileSync('git',['clone','--quiet','--no-checkout','--local','--no-hardlinks',root,own]);
+    execFileSync('git',['-C',own,'checkout','HEAD','--','.',':(exclude).tasktap']);
+    fs.cpSync(path.join(root,'core/tests/fixtures/project-plan'),path.join(own,'.tasktap/project'),{recursive:true});
     const ownId = '01930000-0000-7000-8000-000000000007';
     const options = await core.rpc('settings.models', {});
     options.choices.helper = {kind:'off'};

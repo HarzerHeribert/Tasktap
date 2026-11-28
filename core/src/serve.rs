@@ -64,6 +64,7 @@ pub struct Core {
     /// The clock, the hold timers, and the router and launcher when this build has them.
     pub seams: crate::effects::Seams,
     /// Who waits for which question, and what `glance` counts.
+    pub(crate) live: crate::live::Activity,
     pub(crate) plans: crate::plan::watch::Plans,
     pub questions: crate::questions::Questions,
     /// The core itself, for a timer that fires later.
@@ -120,6 +121,7 @@ impl Core {
     /// and is queued at once for the links subscribed to its collections.
     pub fn publish(&mut self, change: Option<Change>) {
         if let Some(mut change) = change {
+            crate::live::workers(self, &change);
             for set in &change.sets {
                 if let tasktap_proto::Set::Sessions(rows) = set {
                     for id in rows
@@ -142,6 +144,7 @@ impl Core {
     /// A connection ended; the questions only it waited for are withdrawn.
     pub fn remove(&mut self, link: &Rc<Link>) {
         self.links.retain(|l| !Rc::ptr_eq(l, link));
+        crate::live::disconnected(self, link);
         self.plans.left(link);
         self.registry.left(link);
         crate::questions::left(self, link);
@@ -223,6 +226,7 @@ async fn serve(opts: Options, limit_error: Option<io::Error>) -> io::Result<()> 
             retire: None,
             memory: Default::default(),
             seams: Default::default(),
+            live: Default::default(),
             plans: Default::default(),
             questions: Default::default(),
             me: me.clone(),

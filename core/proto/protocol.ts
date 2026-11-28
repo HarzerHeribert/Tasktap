@@ -373,6 +373,10 @@ why: string, };
  */
 export type Capture = {
 /**
+ * “Terminals first”. Place announced for a worker, while its turn runs.
+ */
+work_at?: WorkAt,
+/**
  * Words and paths explicitly selected in the project Composer.
  */
 board_context?: string, id: ThoughtId, text: string, strokes: Array<Array<[number, number]>>, source: Source, mode?: Mode | null, project_id?: ProjectId | null,
@@ -1201,6 +1205,21 @@ stream: Opened | null,
  */
 seconds: number, };
 
+export type LiveFolder = {
+/**
+ * Outside commands name the open checkout. A terminal uses its token.
+ */
+folder: string | null, };
+
+export type LiveMark = { agent: string, terminal: TerminalId | null, at: string, word: LiveWord, since: Time, refusal: string | null, };
+
+export type LivePage = { version: string, marks: Array<LiveMark>, };
+
+/**
+ * “Terminals first”. These messages belong to an open window or command.
+ */
+export type LiveWord = "reading" | "writing" | "building" | "testing" | "drawing";
+
 /**
  * One place Tasktap looks for projects (docs/projects-design.md): an
  * agent's history, or a folder the person keeps projects in.
@@ -1806,6 +1825,8 @@ export type ProjectSettings = { plan_in_git: boolean, agents_md: boolean, };
 
 export type ProjectStage = "vision" | "plan" | "build";
 
+export type ProjectView = { stage: string, part: string | null, entries: Array<string>, };
+
 /**
  * `put`: writes plain data. Fields the state machine owns cannot be named
  * here: a patch with a field it does not have is `invalid`.
@@ -2314,6 +2335,8 @@ meta: boolean, code: string, };
 
 export type ShowCode = { project_id: ProjectId, code: CodePiece, };
 
+export type ShowProjectView = { project_id: ProjectId, window: string, view: ProjectView | null, };
+
 /**
  * `waiting`: for the person, in their browser. `no_plan`: signed in,
  * but the use of the person's ChatGPT plan was not allowed, so nothing
@@ -2322,6 +2345,8 @@ export type ShowCode = { project_id: ProjectId, code: CodePiece, };
  * OpenAI refused to renew the sign-in.
  */
 export type SignIn = "waiting" | "signed_in" | "failed" | "no_plan" | "no_model" | "signed_out";
+
+export type SignalWork = { folder: string | null, agent: string | null, places: Array<string>, word: LiveWord, refusal: string | null, };
 
 /**
  * A terminal size: `[cols, rows]`.
@@ -2515,6 +2540,11 @@ calls: Array<string>, };
 export type When = "now" | "idle";
 
 /**
+ * What a scoped worker was sent to do at this place.
+ */
+export type WorkAt = { at: string, word: LiveWord, };
+
+/**
  * The worktree a thought runs in when its project isolates (design §7,
  * "Isolation"). It belongs to this thought alone; follow-ups to its
  * sessions work in it too.
@@ -2611,6 +2641,10 @@ export type Calls = {
   "project.scan": { args: Empty; result: null; access: "device" };
   "project.close": { args: CloseProject; result: null; access: "device" };
   "plan.start": { args: Ref<ProjectId>; result: FolderStart; access: "device" };
+  "project.live": { args: WatchCode; result: LivePage; access: "device" };
+  "project.signal": { args: SignalWork; result: null; access: "anyone" };
+  "project.view": { args: ShowProjectView; result: null; access: "device" };
+  "project.where": { args: LiveFolder; result: ProjectView | null; access: "anyone" };
   "plan.folder": { args: Empty; result: string; access: "session" };
   "session.plan_hook": { args: PlanHook; result: PlanHookAnswer; access: "session" };
   "challenge.read": { args: ChallengePart; result: ChallengeView; access: "device" };

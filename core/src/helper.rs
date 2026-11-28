@@ -794,7 +794,7 @@ pub(crate) fn check_package(core: &mut crate::serve::Core, a: FreshEyes, event: 
                     continue;
                 };
                 let shared = material.clone();
-                let pane = crate::terminal::reviewer(core, a.project_id);
+                let pane = crate::terminal::reviewer(core, a.project_id, a.at.clone(), who.clone());
                 let at = a.at.clone();
                 let job: HelperWork<Vec<PlanMark>> = Box::new(move || {
                     let Some(input) = shared.get_or_init(|| read(None)).clone()? else {
@@ -952,7 +952,7 @@ pub(crate) fn manual_review(cx: &mut Cx, mut a: ReviewPackage) -> Option<Control
         .result
         .map(|r| r.uuid().to_string())
         .unwrap_or_else(|| format!("ready-{}", a.check.at));
-    let pane = crate::terminal::reviewer(cx.core, project);
+    let pane = crate::terminal::reviewer(cx.core, project, a.check.at.clone(), a.reviewer.clone());
     calls::off_thread::<call::PackageReview, _>(
         cx,
         move || -> Result<PackageCheck, String> {

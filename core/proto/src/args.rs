@@ -361,6 +361,14 @@ pub struct HistoryPage {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct Capture {
+    /// “Terminals first”. Place announced for a worker, while its turn runs.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::within::<MAX_LINE, _, _>"
+    )]
+    #[cfg_attr(test, ts(optional))]
+    pub work_at: Option<crate::WorkAt>,
     /// Words and paths explicitly selected in the project Composer.
     #[serde(
         default,

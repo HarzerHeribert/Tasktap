@@ -4,6 +4,7 @@
 // opens its entry where the entry will stand. The part's sentence is edited in place; Delete removes the selected
 // entry. Resolve questions by element key so renaming a step keeps its discussion.
 import type { ComponentChildren } from 'preact';
+import {LiveMarks} from './live-work.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Challenges } from './challenges.tsx';
 import { AgreedMark, PartMark } from './part-list.tsx';
@@ -202,7 +203,8 @@ export function Part({
           ) : challenge ? (
             // The Challenge tool opens the part's challenge on its own; Escape goes back to the whole part.
             <>
-              <Challenges page={page} part={part} requested addPoint={() => useNote(part.key, part.key)}/>
+              <LiveMarks at={part.key}/>
+              <Challenges page={page} part={part} select={select} requested addPoint={() => useNote(part.key, part.key)}/>
               {/* The person's own points at the part stand under the agents' conversation, written in place. */}
               {questions(part.key).map((q) => row(q))}
               {adding('question', part.key)}
@@ -211,7 +213,7 @@ export function Part({
             <>
               <PartFace part={part} page={page} />
               <div class="part-purpose" data-hinted={hinted === 'select' || undefined}>{row(part, [])}</div>
-              <Challenges page={page} part={part} requested={false} hinted={hinted === 'challenge'} addPoint={() => useNote(part.key, part.key)}/>
+              <Challenges page={page} part={part} select={select} requested={false} hinted={hinted === 'challenge'} addPoint={() => useNote(part.key, part.key)}/>
               {hinted === 'challenge' && !(page.challenges ?? []).some((p) => p.part === part.key) && <Section tool="challenge" name="Challenges" ghost />}
               {planTools.map((t) => {
                 if (t === 'challenge') return null;
@@ -226,6 +228,7 @@ export function Part({
                     {!!pictures.length && <Pictures project={page.project_id} at={part.key} rev={page.rev} pictures={pictures} />}
                     {entries.map((e) => (
                       <div key={e.key} class="part-entry">
+                        {t === 'package' && <LiveMarks at={e.key}/>}
                         {t === 'package' ? <PackageRow e={e} open={() => openPackage(e.key)} fresh={newWrite(e.key)} project={page.project_id}/>
                           : row(e, e.pictures.filter((p) => !faces.has(p.file)))}
                       </div>
@@ -246,6 +249,7 @@ export function Part({
                     {kept.map((i) => {
                       const write = newWrite(i.key);
                       return <div key={i.key} class="part-pin" data-board-key={i.key}>
+                        <LiveMarks at={i.key}/>
                         <span class="pin-by"><AuthorMark author={i.pin!.author ?? (i.pin!.agent ? { kind: 'agent', agent: i.pin!.agent } : undefined)}/>
                           {write && <><NewSign project={page.project_id} at={i.key}/><TakeBackKey project={page.project_id} write={write}/></>}</span>
                         <BoardPinView item={i} page={page} showAuthor={false} />

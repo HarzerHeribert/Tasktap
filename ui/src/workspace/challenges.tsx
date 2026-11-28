@@ -3,7 +3,8 @@
 // it, with that writer's mark. Open points belong to the agent that drew the part; nothing is owed by the person and
 // nothing is amber. The person may start a challenge with the tool, step in on any point, or add a point of their own.
 // The watched plan carries points back to the open part even when another window or an agent started the run.
-import { useEffect, useState } from 'preact/hooks';
+import {LiveMarks, LivePlaces} from './live-work.tsx';
+import { useContext, useEffect, useState } from 'preact/hooks';
 import type { ChallengePoint, ChallengeView, PlanAuthor, PlanElement, PlanPage, PointAction } from '../../../core/proto/protocol.ts';
 import { agentName, call, records, serves } from '../page.ts';
 import { Drawing } from '../drawings/index.tsx';
@@ -51,7 +52,7 @@ function Who({ author }: { author?: PlanAuthor | null }) {
     {author.kind === 'agent' && <Glyph agent={author.agent} size={14}/>}<span>{authorName(author)}</span>
   </span>;
 }
-export function Challenges({page,part,requested,hinted,addPoint}: {page:PlanPage;part:PlanElement;requested:boolean;hinted?:boolean;addPoint?:()=>void}) {
+export function Challenges({page,part,requested,hinted,addPoint,select}: {page:PlanPage;part:PlanElement;requested:boolean;hinted?:boolean;addPoint?:()=>void;select?:(key:string)=>void}) {
   const [view, show] = useState<ChallengeView>();
   const [error, say] = useState('');
   const [busy, wait] = useState(false);
@@ -76,7 +77,7 @@ export function Challenges({page,part,requested,hinted,addPoint}: {page:PlanPage
     wait(true); say('');
     try {
       await changeChallenge(page.project_id, action);
-      edit(''); type(''); observe(undefined); again(n=>n+1);
+      edit(''); select?.(''); type(''); observe(undefined); again(n=>n+1);
     } catch (e) {
       say(e instanceof Error ? e.message : String(e));
     } finally {wait(false);}
@@ -84,7 +85,9 @@ export function Challenges({page,part,requested,hinted,addPoint}: {page:PlanPage
   const revise = (point:ChallengePoint, next:ChallengePoint['resolution']) => {
     if (observed) void act({do:'revise',point:point.id,expected:observed,resolution:next});
   };
-  if (!requested && !points.length && !view?.reviewed && !run) return null;
+  const place='challenge:'+part.key;
+  const working=useContext(LivePlaces).has(place);
+  if (!requested && !points.length && !view?.reviewed && !run && !working) return null;
   const challenger = run?.agent ?? points.at(-1)?.agent ?? view?.reviewer;
   const latest = [points.at(-1)?.id,view?.reviewed].filter((id):id is string=>!!id).sort().at(-1);
   const date = latest && new Date(parseInt(latest.replaceAll('-','').slice(0,12),16));
@@ -96,6 +99,7 @@ export function Challenges({page,part,requested,hinted,addPoint}: {page:PlanPage
   // The drawer answers open points: the agent credited on the part.
   const drawer: PlanAuthor | undefined = part.author ?? undefined;
   return <section class="part-section challenge-section" aria-label="Challenges" data-tool="challenge" data-hinted={hinted || undefined}>
+    <LiveMarks at={place}/>
     <h2 class="part-tool-heading"><Drawing name="challenge"/>Challenges
       <ChallengeCount count={open} open/>
       {challenger && <span class="challenge-who" title={agentName(challenger)}>
@@ -114,11 +118,11 @@ export function Challenges({page,part,requested,hinted,addPoint}: {page:PlanPage
       };
       const title=page.items.find(i=>i.element.key===point.at)?.element.name ?? point.at;
       const toggle=()=>{
-        edit(expanded?'':point.id); compare(false); observe(point.resolution); setAside(point.resolution.state==='aside');
+        select?.(expanded?'':point.id); edit(expanded?'':point.id); compare(false); observe(point.resolution); setAside(point.resolution.state==='aside');
         type(resolutionWords(point.resolution));
       };
       const answerer = point.resolved_by ?? (settled ? undefined : drawer);
-      return <li class="challenge-point" key={point.id} data-state={point.resolution.state}>
+      return <li class="challenge-point" key={point.id} data-state={point.resolution.state}><LiveMarks at={point.id}/>
         <div class="challenge-says" data-challenge-at={point.at}>
           <Who author={{kind:'agent',agent:point.agent}}/>
           <span class="challenge-kind"><Drawing name="challenge"/>{kinds[point.kind]}{point.at !== part.key && <span class="challenge-at" title={title}>{title}</span>}</span>

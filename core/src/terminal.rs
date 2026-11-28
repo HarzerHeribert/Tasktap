@@ -162,7 +162,7 @@ impl Reviewer {
     }
 }
 
-pub(crate) fn reviewer(core: &Core, project: ProjectId) -> Reviewer {
+pub(crate) fn reviewer(core: &Core, project: ProjectId, at: String, agent: String) -> Reviewer {
     let (send, mut requests) = mpsc::unbounded_channel::<ReviewStart>();
     let weak = core.me.clone();
     tokio::task::spawn_local(async move {
@@ -200,6 +200,14 @@ pub(crate) fn reviewer(core: &Core, project: ProjectId) -> Reviewer {
                 let _ = request.done.send(Err(why));
                 continue;
             }
+            crate::live::worker(
+                &mut core.borrow_mut(),
+                project,
+                id,
+                agent.clone(),
+                at.clone(),
+                tasktap_proto::LiveWord::Reading,
+            );
             let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
             let result = loop {
                 tokio::time::sleep(Duration::from_millis(50)).await;
@@ -909,6 +917,7 @@ pub fn close_project(cx: &mut Cx, args: CloseProject) -> Result<(), Error> {
         }
         Ok(())
     })?;
+    cx.core.live.close(args.id);
     cx.core.plans.close(args.id);
     cx.core.registry.close(args.id);
     if args.stop {

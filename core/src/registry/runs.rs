@@ -66,6 +66,13 @@ pub(crate) fn observe(
     let completed = matches!(hook, PlanHook::Wrote { .. });
     let failed_write = matches!(hook, PlanHook::Wrote { failed: true, .. });
     let book = Book::load(root)?;
+    for path in &paths {
+        for piece in std::iter::once(file(path)).chain(book.symbols(path).cloned()) {
+            if let Some(binding) = book.owner(&piece) {
+                crate::live::code(core, s, &binding.at, path, completed);
+            }
+        }
+    }
     let mut state = core.registry.runs.remove(&s.id).unwrap_or_default();
     state.source.clone_from(&src);
     let outcome = (|| {
@@ -131,7 +138,11 @@ pub(crate) fn observe(
             core.registry.signal(p.id);
         }
         for key in finished {
-            state.before.remove(&key);
+            if let Some((piece, _)) = state.before.remove(&key)
+                && let Some(terminal) = s.terminal_id
+            {
+                crate::live::code_finished(core, terminal, path_of(&piece));
+            }
         }
         if writes.is_some() && !completed {
             let ignored = inventory::ignored_set(&src, &paths)?;

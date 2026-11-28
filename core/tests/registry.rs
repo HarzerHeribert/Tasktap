@@ -307,6 +307,15 @@ fn interleaved_tools_keep_both_files_and_a_failed_write_does_not_claim_an_extern
         );
     }
     pre(&mut agent, &["same.rs"]);
+    let live = s.w.ok::<call::ProjectLive>(&WatchCode {
+        project_id: s.project,
+        since: None,
+    });
+    assert!(
+        live.marks
+            .iter()
+            .any(|m| m.at == "part/core" && m.word == LiveWord::Building && m.terminal.is_some())
+    );
     hook(
         &mut agent,
         PlanHook::Wrote {

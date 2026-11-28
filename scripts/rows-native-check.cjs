@@ -17,17 +17,9 @@ async function check() {
     const plan = path.join(app.project, '.tasktap/project');
     fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), plan, { recursive: true });
     await app.prepare();
-    await wait("!!document.querySelector('.home-project .project-stage')?.textContent");
-    assert.match(
-      await ask("document.querySelector('.home-project').textContent"),
-      /Tea card.*(Vision|Plan|Build)/,
-    );
-    assert.doesNotMatch(
-      await ask("document.querySelector('.dashboard').innerText"),
-      /Numbers|Matched their picture/,
-    );
-    await wait("!![...document.querySelectorAll('.home-need')].find(b => b.textContent.includes('Answer'))");
-    await wait("!!document.querySelector('.needs .earlier-link')");
+    await wait("!!document.querySelector('[data-workspace] .name')");
+    assert.doesNotMatch(await ask("document.querySelector('.tree').innerText"),/Needs you|Numbers|Matched their picture/i);
+    await wait("!![...document.querySelectorAll('.tree button')].find(b=>b.textContent.includes('For later'))");
     await ask("(__ws.command('new-task'),true)");
     await wait("!!document.querySelector('.sheet[role=dialog]')");
     await wait(`(() => {
@@ -36,7 +28,7 @@ async function check() {
     })()`);
     await ask("(__ws.dismiss(),true)");
     await wait("!document.querySelector('.sheet')");
-    await ask("(document.querySelector('.home-project').click(), true)");
+    await ask("(document.querySelector('[data-workspace] .name').click(), true)");
     await wait("!!document.querySelector('.part-card .part-stage')");
     const marks = await ask("document.querySelectorAll('.part-card .part-stage').length");
     assert.equal(marks, 7);
@@ -84,12 +76,12 @@ async function check() {
     await ask("document.querySelector('[data-tool=flow]').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");
     await ask("document.querySelector('.project-composer textarea').focus()");
     require('node:child_process').execFileSync(path.join(root, 'host/binaries/fixtures/tasktap'), [
-      'project', 'propose', 'step', 'Read the current project', '--at', 'part/core',
+      'project', '--as', 'codex', 'step', 'Read the current project', '--at', 'part/core', '--says', 'Read the current project.',
     ], {cwd: app.project, env: {HOME: path.join(app.tmp, 'home'), PATH: process.env.PATH}});
     await wait("!!document.querySelector('[data-tool=flow] [data-sign=arrived]')");
-    await wait("document.querySelector('[data-board-key=\"part/core\"] .tool-place')?.textContent.includes('External agent') === true");
+    await wait("/codex/i.test(document.querySelector('[data-board-key=\"part/core\"] .tool-place')?.textContent || '')");
     assert.ok(await ask("document.activeElement.matches('.project-composer textarea')"));
-    const facts = await ask("__ws.call('plan.stages',{project_id:__ws.ui.view})");
+    const facts = await ask("__ws.call('plan.facts',{project_id:__ws.ui.view})");
     assert.equal(await ask("document.querySelector('.stage-line button:nth-child(2) span').textContent"), facts.tested_parts + ' of 7 parts tested');
     for (const name of ['Vision', 'Build', 'Plan']) {
       await ask(`[...document.querySelectorAll('.stage-line button')].find(b=>b.querySelector('b').textContent==='${name}').click()`);

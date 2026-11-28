@@ -12,7 +12,7 @@
     if (!next) return;
     // The voice badge uses a fixture level and destination without opening a microphone.
     window.__speech.talk.asking = step === 'say';
-    const sets = ['thoughts','questions','results','sessions','dictations'].map(c => ({
+    const sets = ['thoughts','questions','results','sessions','terminals','dictations'].map(c => ({
       c, del:fake.records[c].filter(old => !next[c].some(row => row.id === old.id)).map(row => row.id),
       put:next[c].map(row => ({...row,rev:revision+1})),
     }));

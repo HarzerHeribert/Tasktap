@@ -8,7 +8,6 @@ use std::fmt::Write;
 pub(super) fn facts(items: &[PlanItem], runs: &[PackageRun]) -> StageFacts {
     let mut lines_written = 0;
     let mut parts = BTreeMap::new();
-    let mut vision_lines_taken = 0;
     for item in items {
         if !item.element.text.trim().is_empty()
             && matches!(
@@ -17,7 +16,6 @@ pub(super) fn facts(items: &[PlanItem], runs: &[PackageRun]) -> StageFacts {
             )
         {
             lines_written += 1;
-            vision_lines_taken += u8::from(item.agreement == Agreement::Agreed);
         }
         if item.element.body == ElementBody::Part {
             parts.insert(
@@ -95,7 +93,6 @@ pub(super) fn facts(items: &[PlanItem], runs: &[PackageRun]) -> StageFacts {
         } else {
             ProjectStage::Plan
         },
-        vision_lines_taken,
         total_parts: parts.len(),
         tested_parts: parts.values().filter(|p| p.tested).count(),
         built_parts: parts.values().filter(|p| p.built).count(),
@@ -104,10 +101,6 @@ pub(super) fn facts(items: &[PlanItem], runs: &[PackageRun]) -> StageFacts {
         parts,
         next: None,
     }
-}
-
-pub(crate) fn read(cx: &mut Cx, args: ReadStages) -> Result<StageFacts, Error> {
-    written(cx, args)
 }
 
 pub(crate) fn written(cx: &mut Cx, args: ReadStages) -> Result<StageFacts, Error> {

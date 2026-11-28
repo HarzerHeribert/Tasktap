@@ -6,6 +6,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct WriteReceipt {
+    /// “Hands on the board”. A grouped person edit can be undone or redone
+    /// from its board history as well as taken back from its Record line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub action_id: Option<BoardId>,
     pub rev: Rev,
     pub at: String,
     pub record: String,
@@ -111,6 +116,7 @@ pub enum PointAction {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+#[serde(deny_unknown_fields)]
 pub struct LaunchPackage {
     pub project_id: Option<ProjectId>,
     pub package: String,

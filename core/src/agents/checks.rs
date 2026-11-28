@@ -536,12 +536,12 @@ mod tests {
     #[test]
     fn a_refused_config_and_a_missing_start_command_name_the_failed_target() {
         let folder =
-            tasktap_test_folder::root().join(tasktap_proto::ProposalId::mint().uuid().to_string());
+            tasktap_test_folder::root().join(tasktap_proto::BoardId::mint().uuid().to_string());
         assert_eq!(
             keep(&folder, &[("../settings.json", String::new())]).unwrap_err(),
             "The configuration file “../settings.json” is outside the agent’s folder."
         );
-        let program = format!("no-agent-{}", tasktap_proto::ProposalId::mint().uuid());
+        let program = format!("no-agent-{}", tasktap_proto::BoardId::mint().uuid());
         let check = Probe {
             argv: vec![program.clone()],
             input: String::new(),

@@ -42,7 +42,7 @@ function worker() {
     built: ['The contract names the plan files and their calls.'],
     learned: ['The terminal and the plan share one project.'],
     turned: [{ text: 'The drawing stays beside its terminal.' }],
-    waits: [],
+    open: [],
     matches_picture: true,
   });
   event('turn_finished', { answer: 'The contract names the plan files and their calls.' });
@@ -55,6 +55,9 @@ async function main() {
   const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(temp, 'gitconfig') };
   fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '[user]\n name = Surface Check\n email = check@example.invalid\n');
   fs.mkdirSync(programs);
+  // The automatic result check uses one of the supported reviewer adapters.
+  // Its fixture reads the complete worker brief and returns no findings.
+  fs.writeFileSync(path.join(programs,'claude'), `#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '{"answer":[]}'\n`, {mode:0o755});
   fs.writeFileSync(path.join(programs, 'fixture-agent'), '#!' + process.execPath + '\n(' + worker.toString() + ')();', {
     mode: 0o755,
   });
@@ -97,14 +100,14 @@ async function main() {
     console.log(name);
   };
   try {
-    await core.rpc('put',{c:'prefs',id:'agent_roles',patch:{draw:'fixture',build:'fixture',challenge:'codex',check:'codex'}});
+    await core.rpc('put',{c:'prefs',id:'agent_roles',patch:{draw:'fixture',build:'fixture',challenge:'fixture-probed',check:'claude'}});
     await core.rpc('agents.detect', {agents: ['fixture'], unchecked: false});
     await core.rpc('project.add', { id, folder });
     const read = () => core.rpc('plan.read', { project_id: id });
     const part = 'part/project-surface';
     for (const [key, name, text, body] of [
       ['states/project-surface/waiting', 'Waiting', 'The session has a drawing to review.', { kind: 'state', part }],
-      ['states/project-surface/agreed', 'Agreed', 'The worker can build to the drawing.', { kind: 'state', part }],
+      ['states/project-surface/agreed', 'Agreed', 'The agent marked the agreement reached in its terminal.', { kind: 'state', part }],
       [
         'look/drawing',
         'Drawing colours',
@@ -118,7 +121,7 @@ async function main() {
         { kind: 'decision', at: part },
       ],
     ])
-      await core.rpc('plan.change', {
+      await core.rpc('plan.write', {
         project_id: id,
         if_rev: (await read()).rev,
         edit: { kind: 'write', after: null, element: { key, name, text, body, pictures: [] } },
@@ -135,8 +138,8 @@ async function main() {
         '<path d="M83 48h16l-5-4m5 4-5 4m85-4h16l-5-4m5 4-5 4" fill="none" stroke="#eab676" stroke-width="2"/></svg>');
       const page=await read();
       const at='part/'+key;
-      const rev=await core.rpc('plan.change',{project_id:id,if_rev:page.rev,edit:{kind:'picture',at,picture:{file,sentence,view:'flow'}}});
-      await core.rpc('plan.agree',{project_id:id,at,if_rev:rev.rev});
+      const rev=await core.rpc('plan.write',{project_id:id,if_rev:page.rev,edit:{kind:'picture',at,picture:{file,sentence,view:'flow'}}});
+      await core.rpc('plan.mark',{agreed:true,project_id:id,at,if_rev:rev.rev});
     }
     await core.rpc('thought.capture', {
       id: '01930000-0000-7000-8000-000000000114',
@@ -154,8 +157,8 @@ async function main() {
     const scroller = page.locator('.project-page');
     const card = page.locator('.board-thing.part').filter({has:page.locator('[data-part="'+part+'"]')});
     if (currentBuild) {
-      assert.equal(await card.locator('.face-art').count(),0);
-      assert.equal(await card.getByRole('button').count(), 1);
+      await card.locator('.face-art').first().waitFor();
+      await card.locator('.board-card').waitFor();
       await page.locator('[data-part="'+part+'"]').dblclick();
       assert.equal(await scroller.locator('.face-empty').count(), 0);
       assert.equal(fs.existsSync(path.join(folder,'drawing-request.txt')),false);
@@ -167,8 +170,7 @@ async function main() {
       await page.locator('.tab').getByText('Draw Project surface',{exact:true}).waitFor();
       await page.locator('.tab[data-id=draw]').click();
       const pad = page.getByRole('tabpanel',{name:'Draw',exact:true});
-      await btn('Agree in Screen drawings on Project surface',pad).click();
-      await pad.getByText('Agreed',{exact:true}).waitFor();
+      await pad.locator('.picture-panel figure.rendered').waitFor();
       await page.locator('.side .srow').getByText('Draw Project surface', {exact:true}).waitFor();
       await page.locator('.tab').getByText('Draw Project surface', {exact:true}).waitFor();
       const prompt = fs.readFileSync(path.join(folder,'drawing-request.txt'),'utf8');
@@ -187,12 +189,12 @@ async function main() {
         sentence: 'The agent draws, the person points and the worker checks the result.',
       },
     ];
-    await core.rpc('plan.change', {
+    await core.rpc('plan.write', {
       project_id: id,
       if_rev: (await read()).rev,
       edit: { kind: 'write', after: null, element },
     });
-    await core.rpc('plan.agree', { project_id: id, if_rev: (await read()).rev, at: part });
+    await core.rpc('plan.mark', { agreed:true, project_id: id, if_rev: (await read()).rev, at: part });
     if (currentBuild) {
       await card.locator('.part-face[data-view="looks"] img').evaluate(i=>i.decode());
       assert.equal(await card.locator('.part-face').count(),1);
@@ -215,10 +217,10 @@ async function main() {
       await shot('board-full-after');
     }
     if (!currentBuild) { await captureEnd(page, dest, 'project', scroller.locator('button:visible').last()); await shot('project'); }
-    // The narrow-pane checkpoint resizes the board. Hit the part's name so
-    // both clicks land on the same element as the card's picture fits again.
+    // The narrow-pane checkpoint can move the picture as the board refits.
+    // Return opens the focused card at every width.
     const partCard = page.locator('[data-part="' + part + '"]');
-    await (currentBuild ? partCard.locator('.board-copy strong').first() : partCard).dblclick();
+    await partCard.press('Enter');
     if (currentBuild) {
       await scroller.locator('.part-worktable').waitFor();
       await scroller.locator('.part-face[data-view="flow"] img').evaluate(i=>i.decode());
@@ -275,17 +277,26 @@ async function main() {
       await shot('reconcile');
       await page.keyboard.press('Escape');
     } else await shot('reconcile');
-    await core.rpc('package.build', {
+    await core.rpc('package.launch', {
       project_id: id,
       package: 'package/the-contract',
       attempt: '01930000-0000-7000-8000-000000000113',
     });
-    await page.waitForFunction(() => [...__ws.records.results.values()].length > 0);
-    await page.locator('.tab[data-id="project"]').click();
-    if (await page.locator('[data-part="' + part + '"]').count()) await page.locator('[data-part="' + part + '"]').dblclick();
-    if (currentBuild) await page.locator('.part-package').first().click();
-    else await btn('Packages').click();
-    await page.getByRole('region', { name: 'Package result' }).waitFor();
+    await page.waitForFunction(async project=>{
+      const activity=await __ws.call('package.activity',project);
+      return activity.runs.some(r=>r.package==='package/the-contract' && r.state==='kept') && activity.checks.some(c=>c.at==='package/the-contract' && c.readers===2);
+    },id);
+    await page.evaluate(id=>__ws.call('host.show',{surface:'workspace',at:'review:'+id+'/build'}),id);
+    await page.locator('.package-name').filter({hasText:'The contract'}).click();
+    // The last reviewer can take the foreground between opening the package
+    // and its first paint. Return to the same project tab after that arrival.
+    await page.waitForFunction(()=>{
+      const panel=document.querySelector('section[aria-label="Package result"]');
+      if (panel?.offsetWidth && panel.querySelector('.package-picture img')?.naturalWidth) return true;
+      const tab=document.querySelector('.tab[data-id=project]');
+      if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
+      return false;
+    });
     await page.locator('.package-compare').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.locator('.package-picture img').waitFor();
     await shot('package-result');

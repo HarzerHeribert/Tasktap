@@ -79,15 +79,12 @@ async function main() {
     await checkAgentTask('Review', 'Review Core');
     await button('Review').click();
     await page.getByRole('menuitemradio',{name:'Helper',exact:true}).click();
-    const proposal=page.locator('.plan-proposal');
-    await proposal.waitFor({timeout:120000});
-    assert.match(await proposal.innerText(), live ? /24|twenty.four/i : /The core shows a 24-hour clock/);
-    if (live) console.log('Local model proposal:', (await proposal.innerText()).split('\n').filter(Boolean).join(' '));
+    // “What an agent writes holds at once”. The reviewed sentence reaches disk and the open part.
+    const wording = live ? /24|twenty.four/i : /The core shows a 24-hour clock/;
     const doc = path.join(folder,'.tasktap/project/parts.md');
-    assert.ok(!fs.readFileSync(doc,'utf8').includes('24-hour'));
-    await button('Take').click();
-    await button('Review').waitFor({state:'detached'});
-    assert.match(fs.readFileSync(doc,'utf8'),live ? /24|twenty.four/i : /The core shows a 24-hour clock/);
+    await page.locator('.project-page').getByText(wording).first().waitFor({timeout:120000});
+    assert.match(fs.readFileSync(doc,'utf8'),wording);
+    assert.equal(await button('Take').count(),0);
     assert.equal(hints,1);
     assert.equal(reviews,live ? 0 : 1);
     const own = path.join(temp,'repo-fixture','Tea card');
@@ -113,7 +110,7 @@ async function main() {
     await ownPage.getByText('The contract',{exact:true}).first().waitFor();
     assert.ok(!fs.existsSync(path.join(own,'.tasktap/project/code.json')));
     console.log('Tasktap opened with '+count+' unmapped sources. Its Core packages opened with mapping untouched.');
-    console.log('Project counted the file, offered its likely part, showed the outside edit, and took the reconciliation proposal.');
+    console.log('Project counted the file, offered its likely part, showed the outside edit, and showed the signed review.');
   } catch (e) {
     console.error(await page?.locator('.project-page').allInnerTexts(),core.calls.slice(-12)); throw e;
   } finally {

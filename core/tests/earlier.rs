@@ -17,11 +17,10 @@ use std::time::Duration;
 use tasktap_core::client;
 use tasktap_proto::call::{self, Call, Code};
 use tasktap_proto::{
-    AddProject, AnswerQuestion, AttemptId, Auth, CallId, Candidate, Capture, Changes, Control,
-    DetectAgents, DeviceId, Empty, Hello, Hint, Isolate, Place, PrefPatch, ProjectId, ProjectPatch,
-    Put, PutTarget, QuestionSource, QuestionState, Ref, Register, Response, Role, Route, Secret,
-    SessionId, Settle, StartTerminal, Status, Subscribe, TerminalId, ThoughtId, VERSION, Versions,
-    Weight,
+    AddProject, AnswerQuestion, Auth, CallId, Capture, Changes, Control, DetectAgents, DeviceId,
+    Empty, Hello, Hint, Isolate, Place, PrefPatch, ProjectId, ProjectPatch, Put, PutTarget,
+    QuestionSource, QuestionState, Ref, Register, Response, Role, Route, Secret, SessionId,
+    StartTerminal, Status, Subscribe, TerminalId, ThoughtId, VERSION, Versions, Weight,
 };
 
 /// The calls only this build has.
@@ -246,52 +245,6 @@ fn this_builds_page_runs_every_step_of_a_task_on_an_earlier_core() {
     s.w.until("it is done", |m| m.status(t2) == Status::Done);
     assert_eq!(s.w.model.results_of(t2).len(), 1);
 
-    // d. a task with no place: the router asks, and a choice places it.
-    let both = Route::Ambiguous {
-        prompt: "Which project?".into(),
-        candidates: [(harbor, "harbormaster"), (tide, "tide-notes")]
-            .map(|(to, label)| Candidate {
-                label: label.into(),
-                to: Place::Project(to),
-                why: String::new(),
-            })
-            .to_vec(),
-    };
-    s.script(both, None);
-    let asked = s.capture("sort the buoy photos");
-    s.w.until("the router asks", |m| m.status(asked) == Status::NeedsYou);
-    let q = s.shown();
-    assert_eq!(s.w.model.question(q).source, QuestionSource::Router);
-    let choice = AnswerQuestion {
-        id: q,
-        response: Response::Choice { choice: 1 },
-    };
-    s.w.ok::<call::QuestionAnswer>(&choice);
-    assert_eq!(s.w.model.status(asked), Status::Routed);
-    assert_eq!(s.w.model.thought(asked).project_id, Some(tide));
-    s.tick(HOLD_MS);
-    s.w.until("the placed task works", |m| {
-        m.status(asked) == Status::Working
-    });
-    let mut shown = screen(&mut s, asked);
-    shown.line("event:ready");
-    shown.line("event:turn_started");
-    shown.line("event:turn_finished:Sorted.");
-    s.w.until("it is done", |m| m.status(asked) == Status::Done);
-    // The page's other way to answer: the project goes on the thought.
-    let other = s.capture("check the tide tables");
-    s.w.until("the router asks again", |m| {
-        m.status(other) == Status::NeedsYou
-    });
-    let assign = tasktap_proto::Assign {
-        id: other,
-        project_id: Some(harbor),
-        card_id: None,
-        session_id: None,
-    };
-    s.w.ok::<call::ThoughtUpdate>(&assign);
-    s.w.until("it is placed", |m| m.status(other) == Status::Routed);
-    assert_eq!(s.w.model.thought(other).project_id, Some(harbor));
     // `route.hint` with the newer `view` is answered: with no model agreed,
     // 2.0.0 says `unknown`, as for a task it cannot place by name.
     let hint = Hint {
@@ -426,27 +379,16 @@ fn keep_and_discard_on_an_earlier_core_change_the_project_as_they_say() {
         });
         t
     };
-    let settle = |s: &mut Scene, t: ThoughtId, keep: bool| {
-        let attempt = AttemptId::mint();
-        s.w.ok::<call::ThoughtSettle>(&Settle {
-            id: t,
-            attempt,
-            keep,
-        });
-    };
-    let kept = leave(&mut s, "write:tide.txt:kept");
-    assert!(!repo.join("tide.txt").exists(), "nothing before the keep");
-    settle(&mut s, kept, true);
-    let changes = |s: &Scene, t: ThoughtId| s.w.model.thought(t).workdir.clone().unwrap().changes;
-    assert_eq!(changes(&s, kept), Changes::Kept);
+    // A previous core still holds this copy. A newer client can read it
+    // without sending a disposition the older executable interprets differently.
+    let held = leave(&mut s, "write:tide.txt:kept");
+    assert!(!repo.join("tide.txt").exists());
+    let copy = s.w.model.thought(held).workdir.as_ref().unwrap();
+    assert_eq!(copy.changes, Changes::Pending);
     assert_eq!(
-        std::fs::read_to_string(repo.join("tide.txt")).unwrap(),
+        std::fs::read_to_string(Path::new(&copy.path).join("tide.txt")).unwrap(),
         "kept"
     );
-    let dropped = leave(&mut s, "write:buoy.txt:dropped");
-    settle(&mut s, dropped, false);
-    assert_eq!(changes(&s, dropped), Changes::Discarded);
-    assert!(!repo.join("buoy.txt").exists(), "the discard left no trace");
     assert_eq!(
         std::fs::read_to_string(repo.join("a.txt")).unwrap(),
         "one\n"

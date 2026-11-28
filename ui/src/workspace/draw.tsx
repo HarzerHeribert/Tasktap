@@ -14,7 +14,7 @@ import { call, records, redraw } from '../page.ts';
 import { Glyph, I } from '../ui.tsx';
 import { assetPath } from './picture-data.ts';
 import { Picture } from './picture.tsx';
-import { planFor } from './plan-reader.ts';
+import { changeChallenge, planFor } from './plan-reader.ts';
 import { MenuChip } from './form.tsx';
 import { drawRoute, rememberRoute, answersPad } from './draw-route.ts';
 import { padFor, blankPad } from './pad-store.ts';
@@ -161,9 +161,9 @@ export function Draw({ project }: { project: string }) {
         point ? 'Correct only '+point.at+'. Read its context with tasktap project read --at '+
           (point.at.startsWith('pin/') ? point.at : point.part)+'.' : '',
         intent.question ? 'Your question to the person: ' + intent.question : '',
-        'Draw back the scratch at ' + picture.file + ' on ' + (at ?? 'the part you propose') + '. ' + picture.sentence,
+        'Draw back the scratch at ' + picture.file + ' on ' + (at ?? 'the part you draw') + '. ' + picture.sentence,
         !at
-          ? 'Choose its part and post the draw-back there. If the part is new, propose it and wait for Take before posting.'
+          ? 'Choose its part and post the draw-back there. If the part is new, write it first with tasktap project part "<name>" --says "<what it does>".'
           : '',
         'Original scratch file: ' + JSON.stringify(path),
         'Read the SVG paths, colour names and text labels. Draw your own clean shapes and connectors from what you understood. Never trace or reuse the input paths. Keep the person’s words. Interpret hand-drawn symbols such as a check mark, return arrow or question mark in words or redraw them cleanly. Give each tree node its own shape and put its meaning inside.',
@@ -174,9 +174,7 @@ export function Draw({ project }: { project: string }) {
         .join('\n');
       const request = uuid7();
       if (intent.challengePoint && intent.face) {
-        await call('challenge.act', {project_id:project,part:intent.face.part,action:{
-          do:'answer',point:intent.challengePoint,words:picture.sentence+' ('+picture.file+')',
-        }});
+        await changeChallenge(project, {do:'answer',point:intent.challengePoint,words:picture.sentence+' ('+picture.file+')'});
         // “Challenge and roles”. Once the point has its answer, a retry sends
         // only the saved drawing request, with the same thought identity.
         rememberRoute(project,{...route,savedAnswer:{part:intent.face.part,text,request}});
@@ -250,9 +248,8 @@ export function Draw({ project }: { project: string }) {
             at={answer.at}
             rev={page.rev}
             picture={answer.picture}
-            inPad boardPin={route.intent.boardPin}
+            inPad
             review
-            proposal={answer.proposal}
             agent={backAgent || undefined}
           />
         </div>
@@ -294,14 +291,14 @@ export function Draw({ project }: { project: string }) {
               />
               {(route.savedAnswer || (used.length > 0 && caption.trim())) && !busy && (
                 <button class="key" onClick={() => void submit()}>
-                  {agent && <Glyph agent={agent} size={13} />}{route.savedAnswer ? 'Read answer back' : firstPurpose && !intent.question ? 'Draft project from sketch' : 'Ask for a draw-back'}
+                  {agent && <Glyph agent={agent} size={13} />}{firstPurpose && !intent.question ? 'Draft project from sketch' : 'Ask for a draw-back'}
                 </button>
               )}
             </div>
           )}
         </>
       )}
-      {firstPurpose && reader.agentRequest && <p role="status">Draft requested. Review proposals on the Project tab.</p>}
+      {firstPurpose && reader.agentRequest && <p role="status">Draft requested. The vision and parts appear on the Project tab as the agent writes them.</p>}
       {sent && !answer && (
         <div class="draw-wait" role="status">
           <Loading local label="Waiting for the draw-back" />

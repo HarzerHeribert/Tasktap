@@ -1,6 +1,6 @@
 # Tasktap UI craft
 
-Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs. Show what exists and at most one next step. Separate groups with space and hairlines. Use amber only where someone needs to act.
+Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs. Show what exists and at most one next step. Separate groups with space and hairlines. Use amber only where a terminal waits at an agent’s own prompt.
 
 1. **Rows.** Keep the name and key on one line at every width. Drop the least important column first. Shorten running text with an ellipsis and expose the full text in one interaction. Prose may wrap.
 2. **Space.** Use 4, 8, 12, 16, 24, 32 or 48 px. Leave more space between groups than within them.
@@ -12,16 +12,26 @@ Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs.
 8. **States.** Render empty, one, many, longest text and failing at three widths.
 9. **Origin.** Grow a menu from its key, a popup from the middle of the window and a board item at its place. Leave by the same route.
 10. **Timing.** Press, select and hover immediately. Switch in 100 ms. Menus enter in 220 ms. Panes, sheets and popups enter in 440 ms and accept input immediately. Both leave in 140 ms. Rows arrive in 380 ms. A dropped card settles in 560 ms with 16% overshoot. The gentler growth curve overshoots by 4%. Refusal and check drawing take 300 ms, sparks 700 ms, a tool play 1200 ms and an arrival light 1600 ms. Stagger related pieces by 70 ms. A working mark breathes every 2800 ms. After a 1000 ms delay, the loading light crosses in 1100 ms or the local spinner turns once in 800 ms. Show transfer progress at 10 seconds. Animate transform and opacity or draw a line. Input can interrupt each motion.
-11. **Signs.** Show one sign at the thing it describes. Keep one thing moving at a time. A sign paints its mark on the surrounding ground. Give a live process a ten-second row with Undo, unless Behaviour asks for confirmation or immediate ending. Confirm discards in their existing dialogs.
+11. **Signs.** Show one sign at the thing it describes. Keep one thing moving at a time. A sign paints its mark on the surrounding ground. Give a live process a ten-second row with Undo; the countdown is the only behaviour before ending running work. Confirm discards in their existing dialogs.
 12. **Drawings.** Use the shared 24-unit hand, Prism, to name a tool, show a stage or explain an empty pane once. White light draws what is there; one colour draws what a plan tool makes. Omit empty sections.
 
-**Colour.** The six tool colours are `--tool-flow`, `--tool-states`, `--tool-look`, `--tool-decision`, `--tool-package` and `--tool-challenge`. Together they form `--ramp`. A part’s five-bar stage mark fills as the part advances. A tool colour is never amber or red. `--arrived` marks what arrived. Red marks a failure and the key that ends running work or discards work. White keys, selection, focus and the Composer may carry the chromatic lit edge. Ordinary dividers use the neutral line.
+**Colour.** The six tool colours are `--tool-flow`, `--tool-states`, `--tool-look`, `--tool-decision`, `--tool-package` and `--tool-challenge`. Together they form `--ramp`. A part’s five-bar stage mark fills as the part advances. A tool colour is never amber or red. Amber marks a terminal that waits at its agent’s prompt, at the terminal and at its session. `--arrived` marks what an agent wrote until the person has seen it. Red marks a failure and the key that ends running work or discards work. White keys, selection, focus and the Composer may carry the chromatic lit edge. Ordinary dividers use the neutral line.
+
+**Never ask.** No key, row, list, badge or screen asks the person to take, leave, agree, answer, permit or confirm before work goes on, and no key is a step that work waits for. An agent that wants the person’s word asks in its own terminal. The person changes, moves, removes or takes back anything at any time. The countdown with Undo before the person ends running work and the confirmation of a discard are the person’s own actions and stay.
+
+**Visible workers.** Every run the core starts with an agent (a package, a challenge, a trial, a draft, a read-back, a reviewer) opens as a terminal pane beside the pane the person is in, from its first second, and as the selected tab in a narrow window. No agent works behind the board. A helper-model call without an agent shows only its mark.
+
+**Marked until seen.** An agent’s write stands in its place at once with the agent’s own product mark and the Arrived mark. The Arrived mark stays until the person opens the part or selects its card. While the mark stands, Take back stands at the changed place with its shortcut, and the Record line offers the same.
+
+**One rail.** Inside a part one rail holds Select, Note, Pen, Picture and Connection, then the six plan tools, each with the board’s hint (name, key cap, one line). No row of word keys stands beside the rail. The part’s sentence is edited in place by double-click or Return, and Delete removes the selected entry.
 
 **Situations.** A control appears where and when its situation arises, with its shortcut shown: the zoom control in the board's lower right while the person zooms or pans, the keys of a selection at the selection, Undo at the lower left for a few seconds after an edit, a failure at the thing it concerns. The control leaves a moment after the situation ends and stays while the pointer or the keyboard is on the control. A hidden control takes no pointer and no keyboard, and its shortcut still works. A standing row needs a reason that holds at every moment.
 
+**An unknown kind still shows.** When a newer command writes a plan document, pin or Record entry, the board or Record shows its words and author using a plain card or line. Reading, opening and moving through the board preserves the original file.
+
 **Project toolbar.** Stages and their inline facts share one row with Board, List and Record. At narrow widths the full facts stay in the stage names for assistive technology and in tooltips. A shortcut inside a key is plain text.
 
-**Slats.** Keep the large chromatic band on Home. Close the band behind popups. Use stripes on small surfaces only to read a level or usage.
+**Slats.** The large chromatic band went with Home and stands nowhere else. Popups use a plain ground. Use stripes on small surfaces only to read a level or usage.
 
 **Effects.** An event starts each one and it comes to rest: split light on an arriving popup and at the place on the board where an agent used a tool, sparks when something is kept, when a part reaches Tested or Built and where a challenge hits, the lamp under the pointer on the tray and the board, the large drawing leaning toward the pointer, an agent’s light travelling from its tool to its place, a dropped card settling. Leave an effect out behind rows a person works in, and where it would fire twice for one event. Only the breath of a working agent runs while the window rests.
 
@@ -29,8 +39,8 @@ Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs.
 | --- | --- | --- |
 | Working | The agent’s own mark breathes while it works, one breath in 2.8 seconds. | Its mark and words stay. |
 | Loading | After 1 second a light crosses the grey lines once. The lines stay until the page arrives. | The lines stay. |
-| Arrived | An outside change lights its place once for 1.6 seconds in the cool end of the ramp. | Its ice-coloured mark stays. |
-| NeedsYou | An amber mark and one key stay until answered. | Same. |
+| Arrived | An agent’s or an outside change lights its place once for 1.6 seconds in the cool end of the ramp. | Its ice-coloured mark stays until the person has seen the change. |
+| NeedsYou | An amber mark stands at a terminal that waits at its agent’s own prompt, and at that terminal’s session, until the prompt is answered in the terminal. Nothing else is amber. | Same. |
 | Failed | A red mark, what failed and the next step stay at the failure. | Same. |
 | Refused | The field shakes once for 300 ms, each swing smaller than the last. Its reason stays beside it. | Only the reason. |
 | Done | The key names the outcome. Its check draws itself over 300 ms, with sparks at the press that kept the thing. | The completed check. |

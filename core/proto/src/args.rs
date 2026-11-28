@@ -113,7 +113,6 @@ pub enum PrefPatch {
     TerminalContrast(bool),
     TextSize(TextSize),
     /// Deprecated. A and C remove the Before ending a running session preference.
-    BeforeEnding(crate::BeforeEnding),
     AgentOptions(#[serde(deserialize_with = "crate::within::<MAX_LINE, _, _>")] Vec<String>),
     /// Refused by the core unless each is as [`crate::records::OwnAgent`] says.
     OwnAgents(
@@ -192,7 +191,6 @@ impl From<PrefPatch> for PrefValue {
             PrefPatch::KeepDays(v) => PrefValue::KeepDays(v),
             PrefPatch::TerminalBoldBright(v) => PrefValue::TerminalBoldBright(v),
             PrefPatch::TerminalContrast(v) => PrefValue::TerminalContrast(v),
-            PrefPatch::BeforeEnding(v) => PrefValue::BeforeEnding(v),
             PrefPatch::TextSize(v) => PrefValue::TextSize(v),
             PrefPatch::AgentOptions(v) => PrefValue::AgentOptions(v),
             PrefPatch::OwnAgents(v) => PrefValue::OwnAgents(v),
@@ -514,15 +512,14 @@ pub struct Start {
     pub attempt: AttemptId,
 }
 
-/// `thought.settle`: keeps or discards the changes of a thought's worktree,
+/// “Keeping work”. A person can discard a pending copy or reverse a kept result
 /// once its session has ended. The attempt makes a repeat answer from its record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
 pub struct Settle {
     pub id: ThoughtId,
     pub attempt: AttemptId,
-    /// Deprecated for true. A removes manual Keep and C removes its controls. False discards.
-    pub keep: bool,
 }
 
 /// `question.ask`: the reply is the answer, once there is one.

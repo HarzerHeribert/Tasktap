@@ -33,7 +33,7 @@ async function main() {
     const rpc = (name, args) => ask('__ws.call(' + JSON.stringify(name) + ',' + JSON.stringify(args) + ')');
     await rpc('project.add', { id: project, folder: app.project });
     const page = await rpc('plan.read', { project_id: project });
-    await rpc('plan.draft', {
+    await rpc('plan.write_draft', {
       project_id: project,
       if_rev: page.rev,
       draft: {
@@ -47,8 +47,6 @@ async function main() {
     });
     await until('!!document.querySelector(\'[data-workspace="' + project + '"] .name\')', 8, 'Open project');
     await ask('document.querySelector(\'[data-workspace="' + project + '"] .name\').click()');
-    await until('!!document.querySelector(".project-draft > .key")', 8, 'Draft');
-    await ask('document.querySelector(".project-draft > .key").click()');
     await until('!!document.querySelector("[data-part]")', 8, 'Board');
     await boardStory(ask, until, 'part/tea-picker', true);
     await ask('document.querySelector(".board-task-chip").click()');
@@ -109,12 +107,10 @@ async function realHand() {
     const rpc = (name, args) => ask('__ws.call(' + JSON.stringify(name) + ',' + JSON.stringify(args) + ')');
     await rpc('project.add', { id: project, folder: app.project });
     const page = await rpc('plan.read', { project_id: project });
-    await rpc('plan.draft', { project_id: project, if_rev: page.rev, draft: { purpose: 'Help me choose a tea and time its steep.', parts: [
+    await rpc('plan.write_draft', { project_id: project, if_rev: page.rev, draft: { purpose: 'Help me choose a tea and time its steep.', parts: [
       { name: 'Tea picker', text: 'Choose a tea by name.', folders: [] }, { name: 'Steep timer', text: 'Time the steep.', folders: [] }, { name: 'Tea list', text: 'Keep the teas.', folders: [] } ] } });
     await until('!!document.querySelector(\'[data-workspace="' + project + '"] .name\')', 8, 'Open project');
     await ask('document.querySelector(\'[data-workspace="' + project + '"] .name\').click()');
-    await until('!!document.querySelector(".project-draft > .key")', 8, 'Draft');
-    await ask('document.querySelector(".project-draft > .key").click()');
     await until('document.querySelectorAll("[data-part]").length===3', 8, 'Board');
     await sleep(800);
     const rested = await railHover(app, pointer);

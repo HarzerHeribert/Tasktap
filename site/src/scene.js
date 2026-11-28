@@ -46,7 +46,7 @@
     requestAnimationFrame(() => {
       if (revision !== current) return;
       if (step === 'place' || step === 'work') void photograph(step);
-      else if (open && (step === 'ask' || step === 'result')) count.contentDocument.querySelector('.notch-count')?.click();
+      else if (open && (step === 'ask' || step === 'result')) count.contentDocument.querySelector(step === 'ask' ? '.prompt-count' : '.result-count')?.click();
       else tell();
     });
   }

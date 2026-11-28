@@ -876,7 +876,7 @@ struct Scene {
     captured: Thought,
     asked: Question,
     answered: Question,
-    router: Question,
+    unattached: Question,
     pending: Attempt,
     replied: Attempt,
 }
@@ -910,8 +910,8 @@ fn scene(store: &mut Store) -> Scene {
     let ended = session(p.id, Some(exited.id), Some(done.id), SessionState::Ended);
     let asked = question(Some(interrupted.id), Some(working.id));
     let answered = question(Some(interrupted.id), Some(working.id));
-    let router = Question {
-        source: QuestionSource::Router,
+    let unattached = Question {
+        source: QuestionSource::Agent,
         reply_via: ReplyVia::Core,
         ..question(Some(captured.id), None)
     };
@@ -942,7 +942,7 @@ fn scene(store: &mut Store) -> Scene {
     }
     tx.insert_question(&asked, "asked").unwrap();
     tx.insert_question(&answered, "answered").unwrap();
-    tx.insert_question(&router, "router").unwrap();
+    tx.insert_question(&unattached, "unattached").unwrap();
     tx.insert_answer(
         answered.id,
         &Answer {
@@ -971,7 +971,7 @@ fn scene(store: &mut Store) -> Scene {
         captured,
         asked,
         answered,
-        router,
+        unattached,
         pending,
         replied,
     }
@@ -1053,7 +1053,7 @@ fn recovery_closes_exactly_what_an_earlier_boot_left_open() {
         }),
     ];
     ended.sort_by_key(|x| x.id);
-    let mut withdrawn = [&s.asked, &s.router].map(|q| {
+    let mut withdrawn = [&s.asked, &s.unattached].map(|q| {
         sent(q, |q| {
             q.rev = r;
             q.state = QuestionState::Withdrawn;
@@ -1080,7 +1080,7 @@ fn recovery_closes_exactly_what_an_earlier_boot_left_open() {
             s.unlaunched.id.uuid(),
             s.held.id.uuid(),
             s.captured.id.uuid(),
-            s.router.id.uuid(),
+            s.unattached.id.uuid(),
             s.working.id.uuid(),
             s.starting.id.uuid(),
             s.running.id.uuid(),
@@ -1107,7 +1107,7 @@ fn recovery_closes_exactly_what_an_earlier_boot_left_open() {
     }
     let tx = store.begin().unwrap();
     assert_eq!(
-        tx.question(s.router.id).unwrap().unwrap().state,
+        tx.question(s.unattached.id).unwrap().unwrap().state,
         QuestionState::Withdrawn
     );
     assert_eq!(
@@ -1340,6 +1340,8 @@ fn documents_read_across_builds_without_a_migration() {
     tx.insert_thought(&t).unwrap();
     tx.insert_session(&s).unwrap();
     tx.insert_question(&q, "documents").unwrap();
+    tx.set_question_state(q.id, QuestionState::Answered)
+        .unwrap();
     tx.insert_answer(q.id, &answer).unwrap();
     tx.commit().unwrap();
     let tx = store.begin().unwrap();

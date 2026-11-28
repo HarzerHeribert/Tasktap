@@ -93,33 +93,23 @@ async function main() {
   // The light as it is in a window in use, which a passive or headless window never is (`breathe` held it so before
   // the rule that it rests while nothing happens).
   const use = (state) => `(Object.assign(__motion.debug, { state: ${state}, active: true, breathe: true }), __motion.redraw(), 1)`;
+  // “Terminals first”, decision 6. The workspace contributes zero ambient
+  // layers at rest and while work runs. Exercise the display streams against
+  // the renderer separately so that the workspace cannot bring the band back.
   if (has('--app')) {
-    const app = await launch({ ...(arg('--exe', '') ? { exe: arg('--exe') } : {}), display: Number(arg('--display', 0)), fixture: true });
-    const ws = (e, a) => app.ask('workspace', e, a);
+    const app = await launch({ ...(arg('--exe', '') ? {exe:arg('--exe')} : {}), fixture:true });
     try {
       await app.prepare();
-      out.display = app.seen();
-      console.log(out.display.said + ' The built app, passive, on a temporary data folder, with the fixture agent.');
-      await ws(use(null));
-      await sleep(2500);
-      const flow = ws(FLOW, { seconds: 10.5, every: 90, send: THOUGHT });
-      out.capture = await ws(CADENCE, capture);
-      out.flow = await flow;
-      await app.rest();
-      await ws(use("'working'"));
-      await sleep(3000);
-      out.pulses = await ws(CADENCE, pulses);
-      app.seen();
-    } finally {
-      await app.quit();
-    }
-  } else {
+      if (await app.ask('workspace', "!!document.querySelector('.band .motion')")) throw Error('Unexpected workspace band');
+    } finally {await app.quit();}
+  }
+  {
     const { chromium } = require('playwright');
-    const { serve, open, GPU } = require('./motion-pages.cjs');
-    const { scene } = require('./instrument-fixtures.cjs');
-    const server = await serve(path.resolve(arg('--dist', path.join(root, 'ui/dist')))), browser = await chromium.launch({ headless: true, args: GPU });
+    const { GPU } = require('./motion-pages.cjs');
+    const { rigServer, motionFixture } = require('./carry-check.cjs');
+    const server = await rigServer(), browser = await chromium.launch({ headless: true, args: GPU });
     try {
-      const page = await open(browser, { label: 'workspace', records: scene('quiet'), url: server.url, dpr: 1 });
+      const page = await motionFixture(browser, server);
       await page.evaluate(use(null));
       await sleep(2500);
       const rec = page.evaluate(CADENCE, capture);
@@ -134,7 +124,7 @@ async function main() {
       for (const [name, gaps, late] of [['60 a second', [1000 / 60]], ['120', [1000 / 120]], ['144', [1000 / 144]], ['240', [1000 / 240]], ['varying: 4, 7, 8.3 and 16.7 ms, some 33', [4, 7, 8.33, 16.7], 33]])
       {
         // A synthetic clock runs ahead of the real one. Start each rate with its own view and phase.
-        const test = await open(browser, { label:'workspace', records:scene('quiet'), url:server.url, dpr:1 });
+        const test = await motionFixture(browser, server);
         try {
           await test.evaluate(use("'working'"));
           await sleep(3000);
@@ -152,7 +142,7 @@ async function main() {
   const failures = [];
   console.log('\n== At rest, then a thought typed and sent: placed, at work, and its result');
   // Headless the picture is drawn by software, which holds a frame up now and then: a wait counts from four intervals.
-  const slack = has('--app') ? 2.2 : 4;
+  const slack = 4;
   judge('a thought sent', print(out.capture), failures, slack);
   console.log("\n== Agents working: the band's pulses");
   judge('working', print(out.pulses), failures, slack);

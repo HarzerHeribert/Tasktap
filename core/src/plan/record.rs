@@ -17,7 +17,7 @@ pub(crate) fn line(who: &str, tool: &str, action: &str, thing: &str, place: &str
     let when = crate::effects::wall();
     ProjectRecord {
         blocks: None,
-        id: format!("{:016}-{}", when.get(), ProposalId::mint().uuid()),
+        id: format!("{:016}-{}", when.get(), BoardId::mint().uuid()),
         when,
         who: who.into(),
         tool: tool.into(),
@@ -26,13 +26,58 @@ pub(crate) fn line(who: &str, tool: &str, action: &str, thing: &str, place: &str
         place: place.into(),
         decision: false,
         replaces: None,
-        proposal: None,
+    }
+}
+
+// “An unknown kind still shows”. A newer record may use its own payload. Read
+// the common identity, words and credit without publishing a replacement line.
+fn read_line(name: &str, raw: &str) -> Result<ProjectRecord, Error> {
+    match serde_json::from_str(raw) {
+        Ok(row) => Ok(row),
+        Err(e) => {
+            let value: serde_json::Value =
+                serde_json::from_str(raw).map_err(|_| files::damaged(name, &e))?;
+            let kind = value["kind"]
+                .as_str()
+                .ok_or_else(|| files::damaged(name, &e))?;
+            let id = name
+                .trim_start_matches("record/")
+                .trim_end_matches(".jsonl");
+            let author = value["author"]
+                .as_str()
+                .or_else(|| value["author"]["agent"].as_str())
+                .or_else(|| value["who"].as_str())
+                .unwrap_or("outside");
+            let when = value["when"]
+                .as_u64()
+                .or_else(|| id.split('-').next()?.parse().ok())
+                .and_then(Time::new)
+                .unwrap_or(Time::ZERO);
+            Ok(ProjectRecord {
+                id: value["id"].as_str().unwrap_or(id).into(),
+                when,
+                who: author.into(),
+                tool: kind.into(),
+                action: value["action"].as_str().unwrap_or("").into(),
+                thing: value["words"]
+                    .as_str()
+                    .or_else(|| value["thing"].as_str())
+                    .or_else(|| value["text"].as_str())
+                    .unwrap_or(kind)
+                    .into(),
+                place: value["place"].as_str().unwrap_or("").into(),
+                blocks: None,
+                decision: false,
+                replaces: None,
+            })
+        }
     }
 }
 
 fn tool(body: &ElementBody) -> &'static str {
     match body {
         ElementBody::Purpose | ElementBody::Vision => "Vision",
+        ElementBody::Other => "Document",
         ElementBody::Part => "Part",
         ElementBody::Step { .. } => "Flow",
         ElementBody::State { .. } => "States",
@@ -113,24 +158,6 @@ impl Plan {
         Ok(row)
     }
 
-    #[cfg(test)]
-    pub(super) fn proposal_line(
-        &self,
-        p: &PlanProposal,
-        who: &str,
-        verb: &str,
-    ) -> Result<ProjectRecord, Error> {
-        let mut row = match &p.edit {
-            // A proposal can outlive its target. Leaving it must still succeed.
-            PlanEdit::Remove { at } if self.element(at).is_err() => {
-                line(who, "Proposal", verb, at, at)
-            }
-            _ => self.edit_line(who, &p.edit, Some(verb))?,
-        };
-        row.proposal = Some(p.id);
-        Ok(row)
-    }
-
     pub(crate) fn record_changes(
         &self,
         mut writes: Vec<files::Replacement>,
@@ -159,8 +186,8 @@ impl Plan {
         rows: Vec<ProjectRecord>,
     ) -> Result<(), Error> {
         if writes.iter().any(|w| w.before != w.after) {
-            // First-draft proposals live beside the core until taken. Their
-            // history follows the same route so opening a folder stays read-only.
+            // “The project’s folder”. Keep a device-local action’s history next to its data.
+            // A change to the portable plan carries its history into the project.
             let root = self
                 .draft_root
                 .as_deref()
@@ -218,8 +245,7 @@ impl Plan {
                 continue;
             }
             let raw = files::document(root, name)?.ok_or_else(conflict)?;
-            let row: ProjectRecord =
-                serde_json::from_str(&raw).map_err(|e| files::damaged(name, e))?;
+            let row = read_line(name, &raw)?;
             if row.id != id {
                 return Err(files::read_err("Record ID differs from its file."));
             }
@@ -377,9 +403,7 @@ pub(super) fn version(root: &Path, draft: Option<&Path>) -> Result<Option<String
 pub(super) fn latest(root: &Path) -> Result<BTreeMap<String, Option<String>>, Error> {
     let mut latest = BTreeMap::new();
     for name in files::listed(root, "record", "jsonl")? {
-        let row: ProjectRecord =
-            serde_json::from_str(&files::document(root, &name)?.ok_or_else(conflict)?)
-                .map_err(|e| files::damaged(&name, e))?;
+        let row = read_line(&name, &files::document(root, &name)?.ok_or_else(conflict)?)?;
         for b in row.blocks.iter().flatten() {
             latest.insert(b.at.clone(), (row.who != "you").then(|| row.id.clone()));
         }

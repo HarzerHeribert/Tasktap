@@ -18,6 +18,7 @@ const dest = option('--pictures');
 function snapshot(root) {
   return fs
     .readdirSync(root, { recursive: true })
+    .filter(name => name.split(path.sep)[0] !== '.tasktap' && name !== 'AGENTS.md')
     .sort()
     .map((name) => {
       const file = path.join(root, name);
@@ -45,28 +46,28 @@ function worker() {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
   if (instructions.includes('Decline this draft')) return finish('I declined to draft parts.');
-  const propose = (...args) => execFileSync(cli, ['project', 'propose', ...args], { stdio: 'pipe' });
+  const write = (...args) => execFileSync(cli, ['project', ...args], { stdio: 'pipe' });
   const firstTask = prompt.includes('Write a tide reader') || prompt.includes('Write a reader without a pointer');
   if (prompt === 'Write a tide reader') {
     const fs = require('node:fs'), end = Date.now()+45000;
     while (!fs.existsSync('start-work') && Date.now()<end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,50);
   }
   if (firstTask) {
-    if (!instructions.includes('missing purpose') || !instructions.includes('part for code')) throw Error('Missing start brief');
+    if (!instructions.includes('Write a missing purpose or part') || !instructions.includes('Each write holds at once')) throw Error('Missing start brief');
     require('node:fs').writeFileSync('reader.js','export const read = value => value.trim();');
   }
-  if (firstTask || instructions.includes('Propose one purpose')) propose('purpose', '--says', 'Track the next tide at each harbour.');
+  if (firstTask || instructions.includes('Write one purpose')) write('purpose', '--says', 'Track the next tide at each harbour.');
   if (instructions.includes('three remaining vision lines')) {
     for (const [field, words] of [['for-whom','Harbour crews.'],['done-when','The next tide is visible.'],['left-out','Weather forecasts.']])
-      propose('vision', field, '--says', words);
+      write('vision', field, '--says', words);
   }
-  propose(
+  write(
     'part',
     'Harbour list',
     '--says',
     'Choose which harbours to follow.' + (instructions.includes('source folders') ? '\nRead from ports/' : ''),
   );
-  propose(
+  write(
     'part',
     'Tide clock',
     '--says',
@@ -76,7 +77,7 @@ function worker() {
     const fs = require('node:fs');
     const wait = name => {const end=Date.now()+45000; while (!fs.existsSync(name) && Date.now()<end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,50);};
     const point = (place,says) => execFileSync(cli,['project','point',place,'--says',says],{stdio:'pipe'});
-    console.log('Wrote reader.js. Proposed the purpose, Harbour list and Tide clock.');
+    console.log('Wrote reader.js. Wrote the purpose, Harbour list and Tide clock.');
     wait('point-now');
     point('look','See the colours.');
     wait('point-again');
@@ -182,22 +183,6 @@ async function main() {
     const enable = () => rpc('own_model.set', { address, model, key: null });
     await connectPage(page, core, server.url);
     await page.waitForFunction(()=>window.__ws?.ui.ready);
-    // The z0 core does not tag its generated draft worker yet. Supply A's first-row
-    // role only after a draft key is pressed in this disposable window.
-    await page.evaluate(()=>{
-      const r=__ws.records, previous=r.onchange, existing=new Set(r.terminals.keys());
-      let drafting=false;
-      document.addEventListener('click',event=>{
-        if(event.target.closest('button')?.textContent.trim().startsWith('Draft')) drafting=true;
-      },true);
-      r.onchange=()=>{
-        for(const [id,t] of r.terminals) if(!existing.has(id)){
-          if(drafting && t.kind==='agent'){ t.worker='draft'; drafting=false; }
-          existing.add(id);
-        }
-        previous();
-      };
-    });
     await page.getByRole('button', {name:'Open a folder…',exact:true}).waitFor();
     if (live) {
       const dir = folder(path.basename(live));
@@ -206,7 +191,7 @@ async function main() {
       const before = snapshot(dir);
       await enable();
       const id = await open(dir);
-      await page.locator('.project-draft .plan-proposal').first().waitFor({ timeout: 120000 });
+      await page.locator('[data-part]').first().waitFor({ timeout: 120000 });
       const plan = await rpc('plan.read', { project_id: id });
       assert.deepEqual(snapshot(dir), before);
       console.log(
@@ -216,7 +201,7 @@ async function main() {
             commit: execFileSync('git', ['-C', live, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
             model,
             facts: await rpc('plan.start', { id }),
-            proposals: plan.proposals.map((p) => p.edit.element.text),
+            entries: plan.items.map(i => i.element.text),
           },
           null,
           2,
@@ -247,28 +232,20 @@ async function main() {
     await require('./surface-inventory.cjs')(page,'start-empty-typed');
     await clockAt(1);
     await click('Draft vision and parts');
-    const proposals = page.locator('.project-draft .plan-proposal');
+    const cards = page.locator('[data-part]');
     await page.locator('.tab[data-id=project]').click();
-    await proposals.nth(1).waitFor();
+    await cards.nth(1).waitFor();
     assert.equal(calls.length, 0);
     assert.deepEqual(
-      (await rpc('plan.read', { project_id: id })).proposals.map((p) => p.author.agent),
+      (await rpc('plan.read', { project_id: id })).items.filter(i => i.element.author?.kind === 'agent').map(i => i.element.author.agent),
       Array(5).fill('fixture'),
     );
     await taskName('Draft the parts');
     await shot('start-empty-draft-after');
-    // “Starting a project”. The proposals arrive before the worker's final
-    // status. Keyboard activation needs the enabled key, including after Home.
-    const take = page.getByRole('button',{name:'Take draft',exact:true}).and(page.locator(':enabled'));
-    await take.waitFor();
-    assert.equal(await page.locator('.project-draft .key').count(),1);
-    const entries = page.locator('.project-draft .proposal-entry');
-    await entries.first().focus();
-    await page.keyboard.press('Tab');
-    assert.ok(await entries.nth(1).evaluate(el=>el===document.activeElement));
-    await page.keyboard.press('Tab');
-    assert.ok(await take.evaluate(el=>el===document.activeElement));
-    await take.press('Enter');
+    // “Starting a project”. Both written parts are available from the keyboard.
+    const firstCard = cards.first();
+    await firstCard.focus();
+    assert.ok(await firstCard.evaluate(el => el === document.activeElement || el.contains(document.activeElement)));
     await page.locator('[data-part="part/tide-clock"]').waitFor();
     const code = codeFolder('Harbour stations'),
       before = snapshot(code);
@@ -282,11 +259,11 @@ async function main() {
     await clockAt(12);
     await draft.click();
     await page.locator('.tab[data-id=project]').click();
-    await proposals.nth(1).waitFor();
+    await cards.nth(1).waitFor();
     assert.deepEqual(snapshot(code), before);
     assert.equal(calls.length, 0);
 
-    // Package 28 keeps the generated run with the draft until the person takes it.
+    // The generated run appears in Record alongside its immediate writes.
     const history = () => rpc('plan.record', {project_id: codeProject, decisions: false});
     const draftRun = line => line.tool === 'Run' && line.thing === 'Draft from folder';
     assert.equal((await history()).lines.filter(draftRun).length, 1);
@@ -296,7 +273,6 @@ async function main() {
       .locator('.meta').filter({hasText:'12:59 PM'}).first();
     await time.waitFor();
     assert.ok(await time.evaluate(el => el.scrollWidth <= el.clientWidth), 'Two-digit hour fits in full');
-    await take.click();
     await page.locator('[data-part="part/tide-clock"]').dblclick();
     const receipts = fs.readdirSync(path.join(code,'.tasktap/project/record'))
       .map(file => JSON.parse(fs.readFileSync(path.join(code,'.tasktap/project/record',file),'utf8')));
@@ -315,19 +291,19 @@ async function main() {
     await enable();
     const planned = await open(helper);
     await page.locator('.tab[data-id=project]').click();
-    await proposals.nth(1).waitFor();
+    await cards.nth(1).waitFor();
     assert.deepEqual(snapshot(helper), original);
     assert.equal(calls.filter((body) => body.includes('Read the README and layout')).length, 1);
     assert.equal(calls.length, 1);
-    for (const name of ['clock', 'ports']) await proposals.getByText(new RegExp('Read from ' + name + '/')).waitFor();
+    for (const name of ['clock', 'ports']) assert((await rpc('plan.read', {project_id:planned})).items.some(i=>i.element.text.includes('Read from '+name+'/')));
     await shot('start-code-helper-after');
+    await page.locator('[data-element=purpose] .board-card').click();
     await page.getByRole('button', {name:'Edit Purpose',exact:true}).click();
     await page.getByRole('textbox',{name:'Purpose',exact:true}).fill('Read the tide before leaving the harbour.');
     await click('Save');
     await page.getByText('Read the tide before leaving the harbour.',{exact:true}).waitFor();
     assert.deepEqual(snapshot(helper), original);
-    assert.equal((await rpc('home.needs',{project_id:planned})).needs.length,1);
-    await take.press('Enter');
+    assert.ok((await rpc('plan.read',{project_id:planned})).items.some(i=>i.element.key==='purpose'));
     await page.locator('[data-element="purpose"]').waitFor();
     assert.ok(fs.existsSync(path.join(helper, '.tasktap/project/purpose.md')));
     const boardVision = page.locator('[data-element="purpose"]');
@@ -348,7 +324,7 @@ async function main() {
     assert.match(fs.readFileSync(path.join(helper,'.tasktap/project/vision.md'),'utf8'),/Harbour pilots/);
     const read = execFileSync(core.exe,['project','read'],{cwd:helper,encoding:'utf8',
       env:{HOME:path.join(temp,'home'),PATH:process.env.PATH}});
-    for (const line of [...changedVision.map(([,value])=>value),'4 of 4 lines taken'])
+    for (const line of [...changedVision.map(([,value])=>value),'4 of 4 lines written'])
       assert(read.includes(line),line);
     await page.locator('.stage-line').getByRole('button',{name:/Vision/}).click();
     await page.getByRole('button',{name:'Edit For whom'}).filter({hasText:'Harbour pilots.'}).waitFor();
@@ -386,7 +362,8 @@ async function main() {
     assert.equal(fs.existsSync(path.join(failed, '.tasktap')), false);
     await field.fill('Decline this draft and let me write the parts.');
     await click('Draft vision and parts');
-    await page.getByRole('alert').filter({ hasText: 'without proposing parts' }).waitFor();
+    await page.getByRole('alert').filter({ hasText: 'without writing parts' }).waitFor();
+    await page.locator('button[data-tool=flow]').click();
     await page.locator('[data-element=purpose] .board-card').click();
     await page.getByRole('button',{name:'New part'}).waitFor();
     await page.keyboard.press('Escape');
@@ -407,7 +384,7 @@ async function main() {
     await click('Draft project from sketch');
     await page.locator('.tab').getByText('Draft from sketch',{exact:true}).waitFor();
     await page.getByRole('tab', { name: 'Project', exact: true }).click();
-    await proposals.nth(1).waitFor();
+    await cards.nth(1).waitFor();
     await taskName('Draft from sketch');
     const imported = folder('Cloned plan');
     fs.cpSync(path.join(helper, '.tasktap'), path.join(imported, '.tasktap'), { recursive: true });
@@ -472,25 +449,20 @@ async function main() {
     await shot('pointer-pad-after');
     fs.writeFileSync(path.join(work,'point-draft'),'');
     await page.locator('.tree .project-pointer').filter({hasText:'Check the timing part.'}).press('Enter');
-    await page.locator('.project-draft [data-pointed-entry]').getByText('Tide clock',{exact:true}).waitFor();
-    await page.locator('.project-draft [data-proposal]').nth(2).waitFor();
+    await page.locator('[data-board-key="part/tide-clock"].selected, .part-heading').first().waitFor();
     assert.ok(fs.existsSync(path.join(work,'reader.js')));
     const firstPlan = await rpc('plan.read',{project_id:workId});
-    assert.deepEqual(firstPlan.proposals.map(p=>p.author.agent),['fixture','fixture','fixture']);
-    assert.equal((await rpc('home.needs',{project_id:workId})).needs.length,1);
-    assert.equal(await page.locator('.project-draft .key').count(),1);
-    await take.press('Enter');
-    await part.waitFor();
+    assert.deepEqual(firstPlan.items.filter(i=>i.element.author?.agent==='fixture').map(i=>i.element.body.kind).sort(),['part','part','purpose']);
     const portableRun = path.join(work, '.tasktap/project/record', running[0].id + '.jsonl');
     assert.deepEqual(JSON.parse(fs.readFileSync(portableRun, 'utf8')), running[0]);
     const projectArgs = {project_id:workId};
     const packageKey = 'package/reader';
     const packageElement = {key:packageKey,name:'Reader package',text:'Return the reader.',pictures:[],
       body:{kind:'package',part:'part/tide-clock',package:{state:'draft',not_handling:[],cleared_first:[],pieces_to_reuse:[],depends_on:[]}}};
-    await rpc('plan.change',{...projectArgs,edit:{kind:'write',element:packageElement,after:null}});
+    await rpc('plan.write',{...projectArgs,edit:{kind:'write',element:packageElement,after:null}});
     fs.writeFileSync(path.join(work,'dial.svg'),'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>');
-    const placed = await rpc('picture.place',{...projectArgs,at:'part/tide-clock',file:'dial.svg',cwd:work,sentence:'The tide dial.'});
-    if (placed.proposal) await rpc('plan.take',{...projectArgs,proposal:placed.proposal,if_rev:(await rpc('plan.read',projectArgs)).rev});
+    const placed = await rpc('picture.write',{...projectArgs,at:'part/tide-clock',file:'dial.svg',cwd:work,sentence:'The tide dial.'});
+    assert.ok((await rpc('plan.read',projectArgs)).items.some(i=>i.element.pictures.some(p=>p.file===placed.picture.file)));
     const places = [
       ['purpose','[data-element="purpose"]'],['part/tide-clock','[data-board-key="part/tide-clock"].selected'],[placed.picture.file,'figure[data-picture]'],
       [packageKey,'.package-detail'],['registry','.registry'],['settings/models','#set-tab-models[aria-selected=true]'],['result','.result-pane']
@@ -515,10 +487,9 @@ async function main() {
     assert.equal(singleRun,1);
     assert.ok(fs.existsSync(path.join(standalone,'reader.js')));
     await page.getByRole('tab',{name:'Project',exact:true}).click();
-    await page.locator('.project-draft .key').first().waitFor();
-    assert.equal(await page.locator('.project-draft .key').count(),1);
+    await cards.nth(1).waitFor();
     const complete = await rpc('plan.read',{project_id:standaloneId});
-    assert.deepEqual(complete.proposals.map(p=>p.edit.element.body.kind).sort(),['part','part','purpose']);
+    assert.deepEqual(complete.items.filter(i=>i.element.author?.agent==='fixture').map(i=>i.element.body.kind).sort(),['part','part','purpose']);
     await enable();
     refuse = false;
     const partial = codeFolder('Empty plan directory');
@@ -526,13 +497,13 @@ async function main() {
     const partialBefore = snapshot(partial);
     const partialId = await open(partial);
     await page.locator('.tab[data-id=project]').click();
-    await proposals.nth(1).waitFor();
+    await cards.nth(1).waitFor();
     assert.deepEqual(snapshot(partial), partialBefore);
     const beforeRestart = await rpc('plan.read', { project_id: partialId });
     await core.close();
     const reopened = await planService(temp, bin, process.env, core.exe, false, core.hello.auth.key);
     try {
-      assert.deepEqual((await reopened.rpc('plan.read', { project_id: partialId })).proposals, beforeRestart.proposals);
+      assert.deepEqual((await reopened.rpc('plan.read', { project_id: partialId })).items, beforeRestart.items);
       assert.deepEqual(snapshot(partial), partialBefore);
     } finally {
       await reopened.close();
@@ -541,7 +512,7 @@ async function main() {
       'Verified the empty window, all three folder starts, deferred writes, chip agent, helper refusal, five plan editors, Look and unmapped code.',
     );
   } catch (error) {
-    console.error((await page.locator('body').innerText()).slice(-3600));
+    console.error((await page.locator('body').innerText()).slice(-3600), await page.evaluate(()=>[...__ws.records.terminals.values()].map(({id,title,worker})=>({id,title,worker}))));
     throw error;
   } finally {
     await browser.close();

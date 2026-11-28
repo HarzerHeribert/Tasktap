@@ -2,7 +2,7 @@
 //! folder. The authenticated hook delivers only these three session calls.
 use super::*;
 use std::fs;
-use tasktap_proto::{BuildReport, ChallengeReport, ProjectPointer, ProposalId};
+use tasktap_proto::{BoardId, BuildReport, ChallengeReport, ProjectPointer};
 
 pub(crate) const ROUTE: &str = "TASKTAP_RETURN_ROUTE";
 
@@ -14,7 +14,7 @@ pub(super) enum Return {
 }
 
 pub(crate) fn route() -> (String, String) {
-    let path = std::env::temp_dir().join(format!("tasktap-returns-{}", ProposalId::mint().uuid()));
+    let path = std::env::temp_dir().join(format!("tasktap-returns-{}", BoardId::mint().uuid()));
     let name = path.to_string_lossy().into_owned();
     let setting = format!("shell_environment_policy.set.{ROUTE}={}", json!(name));
     (name, setting)
@@ -67,7 +67,7 @@ pub(super) fn send(value: Return) -> Result<(), Fail> {
         {
             return Err(failed("This hook belongs to a different Codex task."));
         }
-        let id = ProposalId::mint().uuid().to_string();
+        let id = BoardId::mint().uuid().to_string();
         let bytes = serde_json::to_vec(&value).map_err(failed)?;
         if bytes.len() > tasktap_proto::MAX_FRAME {
             return Err(failed("Shorten the task return."));

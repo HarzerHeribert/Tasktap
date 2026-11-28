@@ -10,7 +10,7 @@ fn changed() -> Error {
     )
 }
 
-fn document_kind(file: &str) -> bool {
+pub(super) fn document_kind(file: &str) -> bool {
     matches!(
         file,
         "purpose.md" | "vision.md" | "parts.md" | "open.md" | "decided.md"
@@ -234,7 +234,7 @@ impl Plan {
         &self,
         edit: &PlanEdit,
         author: &PlanAuthor,
-        legacy: Option<&PlanProposal>,
+        legacy: Option<&LegacyProposal>,
         turn_marker: Option<&Path>,
     ) -> Result<WriteReceipt, Error> {
         let (mut docs, key) = self.prepare(edit)?;
@@ -315,6 +315,7 @@ impl Plan {
     ) -> Result<WriteReceipt, Error> {
         row.blocks = Some(blocks(self, &writes)?);
         let receipt = WriteReceipt {
+            action_id: None,
             rev: self.rev,
             at: row.place.clone(),
             record: row.id.clone(),
@@ -342,7 +343,10 @@ impl Plan {
         } else {
             seals.remove(key);
         }
-        let writes = vec![self.seal_file(&seals)?];
+        let mut writes = vec![self.seal_file(&seals)?];
+        if agreed {
+            writes.extend(crate::registry::seal(&self.root, key, false)?);
+        }
         self.record_changes(
             writes,
             vec![record::line(

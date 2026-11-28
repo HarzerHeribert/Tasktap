@@ -1,5 +1,9 @@
 // “Twelve rules of craft”, rule 8. Drive the built pages through their normal
 // routes. Fixture records live only in this browser context.
+// “Terminals first” (docs/rebuild-plan.md, 2026-11-28): Home is no screen any more; an agent's entries stand in the
+// plan at once with their author and an unseen pair until the person opens the part; challenge points are settled by
+// the drawing agent; results are kept automatically and report what stays open; usage is read per agent for
+// Settings › Agents (`agents.usage`); stage facts come from `plan.facts` with the lines written.
 const { scene } = require('./motion-pages.cjs');
 const { sheetStates } = require('./flat-check.cjs');
 const sample = (name) => structuredClone(require('../core/proto/samples/reply-' + name + '.json').ok);
@@ -134,12 +138,18 @@ function fixture(state, screen) {
     }
     if (screen === 'settings-projects' && empty) records.projects = records.projects.filter(p=>p.kind!=='folder');
     if (screen === 'settings-behaviour') {
-      records.behaviour = sample('settings.behaviour');
+      records.behaviour = {sentences:sample('settings.sentences')};
       if (empty) records.behaviour.sentences = [];
       if (one) records.behaviour.sentences = records.behaviour.sentences.slice(0,1);
       if (longest) records.behaviour.sentences[0].text = words;
     }
     if (screen === 'settings-agents' && longest) records.agents[0].name = words;
+    // Usage stands in each agent's row (lead's decision 6): one reading, two agents, a long plan name, or a failed read.
+    if (screen === 'settings-agents' && !empty) {
+      records.usage = sample('agents.usage');
+      if (!one) records.usage.push({agent:'claude',plan:'5-hour window',resets:null,used:41,limit:null,unit:'percent'});
+      if (longest) records.usage[0].plan = words;
+    }
     if (screen === 'settings-terminal' && longest) set('terminal_font', words);
     if (screen === 'settings-appearance' && (longest || many)) set('motion_palette','custom');
     if (screen === 'settings-models' && (one || many || longest)) {
@@ -179,9 +189,12 @@ function fixture(state, screen) {
     part: 'part/timer',
     package: { state: 'ready', not_handling: [], cleared_first: [], pieces_to_reuse: [], depends_on: [] },
   };
+  // Each entry names who wrote it: the person wrote the purpose and the look, Claude Code drew the part and its flow,
+  // Codex wrote the package. "agreed" is only the free mark (lead's decision 3).
+  const writers = { purpose: { kind: 'person' }, look: { kind: 'person' }, package: { kind: 'agent', agent: 'codex' } };
   const element = (key, name, text, body, pictures = []) => ({
-    agreement: 'agreed',
-    element: { key, name, text, body, pictures },
+    agreement: key === 'part/timer' ? 'agreed' : 'unagreed',
+    element: { key, name, text, body, pictures, author: writers[body.kind] ?? { kind: 'agent', agent: 'claude' } },
   });
   const purpose = element('purpose', 'Purpose', longest ? long : 'Keep every performer on the same cue.', {
     kind: 'purpose',
@@ -244,7 +257,16 @@ function fixture(state, screen) {
     for (let i = 2; i < (many ? 200 : 5); i++)
       items.push(element('part/cue-' + i, 'Cue ' + i, 'Keep the stage cue visible.', {kind:'part'}));
   }
-  let plan = { project_id: id, rev: 1, items, board: [], proposals: [], next: null };
+  let plan = { project_id: id, rev: 1, items, board: [], unseen: [], next: null };
+  // “Realignment”, decisions 1 and 2: the writers' marks and this device's unseen writes, so every picture shows an
+  // agent's entry with its mark, a new sign where the person has not looked yet, and the person's own entries plain.
+  if (!empty) {
+    const by = (key, agent) => { const item = items.find(i => i.element.key === key); if (item) item.element.author = agent ? {kind:'agent',agent} : {kind:'person'}; };
+    by('part/timer', 'claude'); by('look/timer', 'codex'); by('package/timer', 'claude'); by('part/list', null); by('purpose', null);
+    items.filter(i => i.element.key.startsWith('flow/timer/')).forEach((i, n) => { i.element.author = {kind:'agent',agent:n % 2 ? 'codex' : 'claude'}; });
+    if (!one) plan.unseen = [{at:'flow/timer/1',record:'record-new-step'},{at:'look/timer',record:'record-new-look'},{at:'vision/done-when',record:'record-new-vision'},{at:'part/list',record:'record-new-part'}];
+    items.find(i => i.element.key === 'part/list') && (items.find(i => i.element.key === 'part/list').agreement = 'unagreed');
+  }
   if (!empty && ['board','list','vision','build','record'].includes(screen)) plan.record_version = '1';
   if ((empty && ['board','list','build','vision'].includes(screen)) || screen === 'draft') plan.items = [];
   const vision = [
@@ -260,9 +282,11 @@ function fixture(state, screen) {
   ];
   if (['vision','draft','board'].includes(screen) && !empty) {
     if (screen === 'draft') {
+      // The drawing agent's first draft holds at once: purpose, vision lines and parts stand in the plan with its mark,
+      // each new until the person has seen it.
       const entries = [purpose, ...vision, ...items.filter(i => i.element.body.kind === 'part').slice(0, one ? 0 : 3)];
-      plan.proposals = entries.map(({element}, i) => ({id:'draft-'+i,author:{kind:'agent',agent:'claude'},
-        edit:{kind:'write',after:null,element:{...element,pictures:[]}}}));
+      plan.items = entries.map(({agreement, element}) => ({agreement:'unagreed', element:{...element, pictures:[], author:{kind:'agent',agent:'claude'}}}));
+      plan.unseen = plan.items.map(({element}, i) => ({at:element.key, record:'record-draft-'+i}));
     } else if (!one) plan.items.push(...vision);
   }
   const buildRuns = [];
@@ -292,6 +316,10 @@ function fixture(state, screen) {
     }));
   if (screen === 'build' && !empty && !one) plan.board.push({key:'pin/order',part:null,x:0,y:0,
     pin:{body:{kind:'line',from:'part/list',to:'part/timer',relation:'leads-to'},says:'supplies',agent:null}});
+  // What an agent wrote that the person has not seen yet: the part's newest flow steps.
+  if (many && ['board','list','part','record'].includes(screen))
+    plan.unseen = plan.items.filter(i => i.element.key.startsWith('flow/timer/')).slice(0, 2)
+      .map(({element}, i) => ({at:element.key, record:'record-'+(i+2)}));
   if (screen === 'board' && !empty && !failing) {
     const list = plan.board.find(i => i.key === 'part/list');
     if (list) { list.x = 490; list.y = 360; }
@@ -312,6 +340,8 @@ function fixture(state, screen) {
     plan.challenges = empty || failing ? [] : lines.slice(0, one ? 1 : 4).map((words,i)=>({
       part:'part/timer', at:'part/timer', id:(now-86400000).toString(16).padStart(12,'0').replace(/(.{8})(.{4})/,'$1-$2')+'-7000-8000-00000000000'+i, run:id, agent:'codex',kind:kinds[i],words,
       resolution:i>1?{state:'answered',words:'The conductor gives the final cue.'}:{state:'open'},
+      // The drawing agent answered the settled points (lead's decision 5).
+      resolved_by:i>1?{kind:'agent',agent:'claude'}:null,
     }));
   }
   let savedPad;
@@ -330,28 +360,31 @@ function fixture(state, screen) {
         ['claude','added','the first rehearsal cue','Note','part/timer',false,90000000],
       ].slice(0,empty ? 0 : one ? 1 : 5).map(([who,action,name,tool,place,decision,ago],i) => ({
         id:'record-'+i, when:now-ago, who, action, thing:longest ? long : name, tool,place,decision,
-        replaces:decision ? 'Reset each cue' : null,proposal:null,
+        replaces:decision ? 'Reset each cue' : null,
+        // A write keeps the block it replaced, so its line can take the write back (lead's decision 2).
+        blocks:action === 'returned' ? [] : [{at:place,file:'parts.md',previous:action === 'added' ? null : '## '+name,previous_after:null,written_digest:'0'.repeat(64)}],
       }));
       return {lines:lines.filter(line => !args.decisions || line.decision),next:null};
     }
-    if (name === 'plan.stages') {
+    if (name === 'plan.facts') {
       if (failing && screen === 'list') throw Error('The part stages could not be read.');
       if (screen === 'startup' && args.project_id !== id) {
         const build = args.project_id === records.projects[1]?.id;
-        return {parts:{},current:build ? 'build' : 'vision',vision_lines_taken:2,
+        return {parts:{},current:build ? 'build' : 'vision',vision_lines_taken:2,vision_lines_written:2,
           total_parts:build ? 6 : 0,tested_parts:0,built_parts:build ? 4 : 0,building_packages:build ? 1 : 0,returned_packages:0,next:null};
       }
       const parts = Object.fromEntries(plan.items.filter(i => i.element.body.kind === 'part').map(({element:e},i) =>
-        [e.key, {sketched:true,agreed:i<2,tested:false,open_challenges:(plan.challenges ?? []).filter(p=>p.part===e.key && p.resolution.state==='open').length,building:screen!=='challenge' && i===0 && !one && !empty,built:false,changed:i<2 ? now-(1-i)*86400000 : null}]));
-      return {parts,current:screen === 'build' && buildRuns.length ? 'build' : Object.keys(parts).length ? 'plan' : 'vision', vision_lines_taken:plan.items.filter(i => ['purpose','vision'].includes(i.element.body.kind)).length,
+        [e.key, {sketched:true,drawn:e.pictures.length>0 || plan.items.some(s=>['step','state'].includes(s.element.body.kind) && s.element.body.part===e.key),agreed:i<2,tested:false,open_challenges:(plan.challenges ?? []).filter(p=>p.part===e.key && p.resolution.state==='open').length,building:screen!=='challenge' && i===0 && !one && !empty,built:false,changed:i<2 ? now-(1-i)*86400000 : null}]));
+      const written = plan.items.filter(i => ['purpose','vision'].includes(i.element.body.kind) && i.element.text.trim()).length;
+      return {parts,current:screen === 'build' && buildRuns.length ? 'build' : Object.keys(parts).length ? 'plan' : 'vision', vision_lines_written:written,
         total_parts:Object.keys(parts).length,tested_parts:0,built_parts:0,building_packages:buildRuns.filter(r=>r.state==='building').length,returned_packages:buildRuns.filter(r=>r.state==='returned').length,next:null};
     }
-    if (name === 'package.result') {
+    if (name === 'package.read_result') {
       if (failing) throw Error('The returned brief could not be read.');
-      const report = sample('package.result');
-      return {...report,agreed:picture,built:[longest ? long : 'The timer shows the remaining time.'],
+      const report = sample('package.read_result');
+      return {...report,picture,open:[],built:[longest ? long : 'The timer shows the remaining time.'],
         learned:one ? [] : ['The stage clock supplies the time.'],turned:one ? [] : [{text:'The digits stay fixed in width.',undo:null}],
-        waits:[],package:pkg.element.key,project_id:id,thought_id:result.id};
+        package:pkg.element.key,project_id:id,thought_id:result.id};
     }
     if (name === 'plan.read') {
       if (failing && ['editor', 'draft'].includes(screen)) throw Error('The project plan could not be read.');
@@ -395,6 +428,15 @@ function fixture(state, screen) {
         ],
       };
     }
+    // The written-plan calls: every write holds at once and returns its receipt; seen and take-back answer as the
+    // contract says (docs/build/z0.md).
+    if (name === 'plan.seen') return {};
+    if (name === 'plan.write' && failing && ['vision','package-edit'].includes(screen)) throw Error(screen === 'vision' ? 'The finish changed before it could be saved.' : 'The package changed before it could be saved.');
+    if (['plan.write','plan.board_write','plan.take_back'].includes(name)) return {rev:plan.rev,at:now,record:'record-'+name};
+    if (name === 'plan.mark' || name === 'plan.write_draft' || name === 'registry.write_review') return {rev:plan.rev};
+    if (name === 'challenge.change') return {};
+    if (name === 'package.launch') return result.id;
+    if (name === 'package.revert_turn') return null;
     if (name === 'registry.watch') return args.since == null ? '1' : new Promise(() => {});
     if (name === 'registry.read') {
       if (failing) throw Error('The code registry could not be read.');
@@ -407,12 +449,10 @@ function fixture(state, screen) {
       reg.no_part_yet = reg.entries.filter((e) => e.ownership.kind === 'no_part_yet').length;
       return reg;
     }
-    if (name === 'plan.change' && screen === 'vision' && failing) throw Error('The finish changed before it could be saved.');
-    if (name === 'plan.change' && screen === 'package-edit' && failing) throw Error('The package changed before it could be saved.');
     if (name === 'package.activity') {
       if (failing && ['package','build'].includes(screen)) throw Error('The package activity could not be read.');
       if (screen === 'build') return {runs:buildRuns,checks:[],messages:[],choose_reviewer:false};
-      const runs = ['package-return','result'].includes(screen) && !empty ? [{package:pkg.element.key,thought:result.id,result:sample('package.result').id,
+      const runs = ['package-return','result'].includes(screen) && !empty ? [{package:pkg.element.key,thought:result.id,result:sample('package.read_result').id,
         picture_path:project.folder+'/timer.svg',state:'returned'}] : [];
       return { runs, checks: [], messages: [], choose_reviewer: false };
     }

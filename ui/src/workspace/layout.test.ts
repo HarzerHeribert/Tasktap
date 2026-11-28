@@ -270,6 +270,16 @@ test('announced workers stay beside the selected pane and reconnect in the same 
   assert.equal(placeWorkers(moved, ['trial'], false, id), moved);
 });
 
+test('successive workers stay beside a readable board when a second split would squeeze it', () => {
+  const id = ids();
+  const board = open(empty(), PROJECT, undefined, id);
+  const placed = placeWorkers(board,['drawer','challenger','trial'],false,id,900);
+  assert.equal(panes(placed).length,2);
+  assert.equal(selectedPane(placed)?.active, PROJECT);
+  assert.equal(paneOf(placed,'challenger')?.active,'trial');
+  assert.equal(paneOf(placed,'trial')?.id,paneOf(placed,'drawer')?.id);
+});
+
 test('a worker selects its tab in the current narrow pane', () => {
   const id = ids(), before = open(empty(), PROJECT, undefined, id);
   const after = placeWorkers(before, ['reviewer'], true, id);

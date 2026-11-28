@@ -179,7 +179,6 @@ async function main() {
   for (const dpr of [1, 2]) {
     const { r, ids } = records();
     // A countdown also applies to projects saved by versions with an ending preference.
-    r.prefs.push({id:'before_ending', value:'ask', rev:2});
     const page = await open(browser, { label: 'workspace', records: r, url: server.url, dpr });
     const at = `${dpr}x`;
     const sheet = () => page.evaluate(() => {

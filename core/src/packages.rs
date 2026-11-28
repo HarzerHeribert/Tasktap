@@ -28,7 +28,7 @@ pub(crate) struct Job {
     pub build: AssignedBuild,
     pub element: PlanElement,
     baseline: Vec<PlanElement>,
-    agreed: Option<PlanPicture>,
+    picture: Option<PlanPicture>,
     snapshot: Option<String>,
     report: Option<BuildReport>,
     #[serde(default)]
@@ -81,7 +81,7 @@ pub(crate) fn runs(tx: &Tx, project: ProjectId) -> store::Result<Vec<PackageRun>
                 .transpose()?
                 .flatten()
                 .and_then(|r| {
-                    comparison(r.agreed.is_some(), &r.built, &r.turned, r.matches_picture)
+                    comparison(r.picture.is_some(), &r.built, &r.turned, r.matches_picture)
                 })
         } else {
             None
@@ -101,7 +101,7 @@ pub(crate) fn runs(tx: &Tx, project: ProjectId) -> store::Result<Vec<PackageRun>
 }
 
 pub(crate) type SummaryCache =
-    std::collections::VecDeque<(ProposalId, ProjectId, Vec<PackageSummaryPage>)>;
+    std::collections::VecDeque<(BoardId, ProjectId, Vec<PackageSummaryPage>)>;
 
 /// “Packages”. Freeze the small run and check rows and SQL message counts together.
 /// A cursor from one project cannot be used to read another project's snapshot.
@@ -137,7 +137,7 @@ pub(crate) fn summary(
             crate::helper::choose_reviewer(tx)?,
         ))
     })?;
-    let id = ProposalId::mint();
+    let id = BoardId::mint();
     let empty = || PackageSummaryPage {
         choose_reviewer,
         runs: vec![],
@@ -238,23 +238,10 @@ pub(crate) fn messages(
     Ok(page)
 }
 
-pub(crate) fn build(cx: &mut Cx, a: BuildPackage) -> Result<ThoughtId, Error> {
-    launch(
-        cx.core,
-        a.project_id,
-        DispatchPackage {
-            package: a.package,
-            attempt: a.attempt,
-        },
-        Source::Typed,
-        None,
-    )
-}
-
 fn launch(
     core: &mut Core,
     project_id: ProjectId,
-    request: DispatchPackage,
+    request: LaunchPackage,
     source: Source,
     words: Option<&str>,
 ) -> Result<ThoughtId, Error> {
@@ -331,7 +318,7 @@ fn launch(
         )
     });
     let mut scope = std::iter::once(item).chain(parent).chain(related);
-    let agreed = scope.find_map(|i| i.element.pictures.last()).cloned();
+    let picture = scope.find_map(|i| i.element.pictures.last()).cloned();
     let task = words.map_or_else(|| format!("Build {}", element.name), str::to_owned);
     let mut brief = format!(
         "{task}\n\nPart: {}\nOutcome: {}",
@@ -347,17 +334,17 @@ fn launch(
             brief.push_str(&format!("\n{field}: {}", lines.join("\n")));
         }
     }
-    let snapshot = agreed
+    let snapshot = picture
         .as_ref()
         .map(|pic| plan.snapshot_picture(pic, &core.terminals.data().join("package-pictures")))
         .transpose()?;
-    if let Some((pic, path)) = agreed.as_ref().zip(snapshot.as_ref()) {
+    if let Some((pic, path)) = picture.as_ref().zip(snapshot.as_ref()) {
         brief.push_str(&format!(
             "\nDispatch picture: {} — {}\nSaved copy: {path}",
             pic.file, pic.sentence
         ));
     }
-    brief.push_str("\nBuild in this copy. Return Built, Learned, Changed from the plan and Open. Submit plan edits and any undo with tasktap package report (JSON on stdin; see tasktap package --help). Tasktap keeps a clean return with its plan edits. Report unresolved points under Open. Use tasktap message --help for package messages.");
+    brief.push_str("\nBuild in this copy. Return Built, Learned, Changed from the plan and Open. Submit plan edits and any undo with tasktap package report (JSON on stdin; see tasktap package --help). Tasktap keeps a clean return with its plan edits. Report unresolved points under Open. Bring a disagreement to the agents on the package with tasktap message. Use tasktap message --help for package messages.");
     let capture = Capture {
         board_context: None,
         id,
@@ -381,7 +368,7 @@ fn launch(
         element: element.clone(),
         baseline: plan.elements(),
         snapshot,
-        agreed,
+        picture,
         report: None,
         undone: vec![],
         inherited: Default::default(),
@@ -424,7 +411,8 @@ pub(crate) fn spoken(core: &mut Core, c: &Capture) -> Option<Result<(), Error>> 
         launch(
             core,
             project,
-            DispatchPackage {
+            LaunchPackage {
+                project_id: Some(project),
                 package: e.key.clone(),
                 attempt: AttemptId::try_from(c.id.uuid()).unwrap(),
             },
@@ -435,22 +423,9 @@ pub(crate) fn spoken(core: &mut Core, c: &Capture) -> Option<Result<(), Error>> 
     )
 }
 
-pub(crate) fn dispatch(cx: &mut Cx, a: DispatchPackage) -> Result<ThoughtId, Error> {
-    let session = session(cx)?;
-    launch(cx.core, session.project_id, a, Source::Typed, None)
-}
 pub(crate) fn launch_package(cx: &mut Cx, a: LaunchPackage) -> Result<ThoughtId, Error> {
     let p = plan::project(cx, a.project_id)?;
-    launch(
-        cx.core,
-        p.id,
-        DispatchPackage {
-            package: a.package,
-            attempt: a.attempt,
-        },
-        Source::Typed,
-        None,
-    )
+    launch(cx.core, p.id, a, Source::Typed, None)
 }
 pub(crate) fn revert_turn(cx: &mut Cx, a: RevertTurn) -> Result<(), Error> {
     let result = read_result(cx, Ref { id: a.result })?;
@@ -459,13 +434,7 @@ pub(crate) fn revert_turn(cx: &mut Cx, a: RevertTurn) -> Result<(), Error> {
         .into_iter()
         .find(|t| t.index == Some(a.index))
         .ok_or_else(|| invalid("Choose a turn in this result."))?;
-    undo(
-        cx,
-        UndoPackageTurn {
-            result: a.result,
-            turn,
-        },
-    )
+    undo(cx, a.result, turn)
 }
 
 pub(crate) fn post(cx: &mut Cx, m: PostMessage) -> Result<(), Error> {
@@ -495,7 +464,7 @@ pub(crate) fn post(cx: &mut Cx, m: PostMessage) -> Result<(), Error> {
         tx.update_session(&s).map_err(effects::stored)
     })
 }
-pub(crate) fn report(cx: &mut Cx, mut report: BuildReport) -> Result<(), Error> {
+pub(crate) fn report(cx: &mut Cx, report: BuildReport) -> Result<(), Error> {
     let s = session(cx)?;
     let id = s
         .thought_id
@@ -512,13 +481,10 @@ pub(crate) fn report(cx: &mut Cx, mut report: BuildReport) -> Result<(), Error> 
         {
             return Err(conflict("The build has already returned."));
         }
-        if let Some(open) = &report.open {
-            report.waits.clone_from(open);
-        }
         if !report
             .built
             .iter()
-            .chain(&report.waits)
+            .chain(&report.open)
             .any(|line| !line.trim().is_empty())
         {
             return Err(invalid(
@@ -563,7 +529,7 @@ fn push(r: &mut BuildReport, section: &str, line: &str) {
             text,
             undo: None,
         }),
-        _ => r.waits.push(text),
+        _ => r.open.push(text),
     }
 }
 
@@ -595,7 +561,7 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
     let mut r = job.report.clone().unwrap_or_else(|| {
         if turn.kind == ResultKind::Failure {
             BuildReport {
-                waits: vec![body.clone()],
+                open: vec![body.clone()],
                 ..BuildReport::default()
             }
         } else {
@@ -604,8 +570,8 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
     });
     if let Some(line) = body.lines().find(|l| l.starts_with(PICTURE_DIFFERENCE)) {
         r.matches_picture = Some(false);
-        if !r.waits.iter().any(|s| s == line) {
-            r.waits.push(line.to_owned())
+        if !r.open.iter().any(|s| s == line) {
+            r.open.push(line.to_owned())
         }
     }
     let mut changes = r.plan_changes;
@@ -644,11 +610,13 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         .enumerate()
         .filter_map(|(i, mut turn)| {
             // “Packages, send-off and results”. Only the stored order assigns an index.
-            turn.index = None;
-            if job.undone.contains(&turn) {
+            turn.index = Some(i as u32);
+            if job.undone.iter().any(|done| {
+                done == &turn
+                    || (done.index.is_none() && done.text == turn.text && done.undo == turn.undo)
+            }) {
                 return None;
             }
-            turn.index = Some(i as u32);
             Some(turn)
         })
         .collect();
@@ -663,8 +631,12 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         })
         .unwrap_or(job.element);
     if let ElementBody::Package { package, .. } = &mut package.body {
-        package.kept_with_picture =
-            comparison(job.agreed.is_some(), &r.built, &r.turned, r.matches_picture);
+        package.kept_with_picture = comparison(
+            job.picture.is_some(),
+            &r.built,
+            &r.turned,
+            r.matches_picture,
+        );
         package.state = PackageState::Kept
     }
     changes.push(PlanEdit::Write {
@@ -672,8 +644,8 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         after: None,
     });
     Ok(Some(PackageResult {
-        open: Some(r.waits.clone()),
-        picture: job.agreed.clone(),
+        open: r.open,
+        picture: job.picture,
         id,
         thought_id: turn.thought_id,
         project_id: job.build.project_id,
@@ -681,13 +653,11 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         built: r.built,
         learned: r.learned,
         turned: r.turned,
-        waits: r.waits,
         matches_picture: r.matches_picture,
-        agreed: job.agreed,
         plan_changes: changes,
     }))
 }
-pub(crate) fn result(cx: &mut Cx, a: Ref<ResultId>) -> Result<PackageResult, Error> {
+fn result(cx: &mut Cx, a: Ref<ResultId>) -> Result<PackageResult, Error> {
     effects::read(cx.core, |tx| returned(tx, a.id))?
         .ok_or_else(|| Error::new(Code::Gone, "This result has no package."))
 }
@@ -697,14 +667,13 @@ pub(crate) fn read_result(cx: &mut Cx, args: Ref<ResultId>) -> Result<PackageRes
     plan::project(cx, Some(result.project_id))?;
     Ok(result)
 }
-pub(crate) fn undo(cx: &mut Cx, mut a: UndoPackageTurn) -> Result<(), Error> {
+fn undo(cx: &mut Cx, id: ResultId, turn: ResultTurn) -> Result<(), Error> {
     let who = plan::author(cx)?;
-    let result = read_result(cx, Ref { id: a.result })?;
+    let result = read_result(cx, Ref { id })?;
     let project = plan::project(cx, Some(result.project_id))?;
     let data = cx.core.terminals.data().to_owned();
-    a.turn.index = None;
     effects::write(cx.core, |tx| {
-        let r = returned(tx, a.result)
+        let r = returned(tx, id)
             .map_err(effects::stored)?
             .ok_or_else(|| invalid("The package result is missing."))?;
         let t = tx
@@ -727,15 +696,10 @@ pub(crate) fn undo(cx: &mut Cx, mut a: UndoPackageTurn) -> Result<(), Error> {
             .package_job(t.id)
             .map_err(effects::stored)?
             .ok_or_else(|| invalid("The package is missing."))?;
-        if job.undone.contains(&a.turn) {
+        if job.undone.contains(&turn) {
             return Ok(());
         }
-        if a.turn.undo.is_none()
-            || !r
-                .turned
-                .iter()
-                .any(|t| t.undo == a.turn.undo && t.text == a.turn.text)
-        {
+        if turn.undo.is_none() || !r.turned.contains(&turn) {
             return Err(invalid("Choose a turn in this result."));
         }
         if let Some(workdir) = &t.workdir
@@ -743,20 +707,16 @@ pub(crate) fn undo(cx: &mut Cx, mut a: UndoPackageTurn) -> Result<(), Error> {
         {
             let git = crate::isolate::Git::new(&data, vec![])?;
             let keep = git.plan_receipt(workdir)?;
-            let index = r
-                .turned
-                .iter()
-                .find(|turn| turn.undo == a.turn.undo && turn.text == a.turn.text)
-                .and_then(|turn| turn.index)
+            let index = turn
+                .index
                 .ok_or_else(|| invalid("Choose a turn in this result."))?;
-            let edit = a
-                .turn
+            let edit = turn
                 .undo
                 .as_ref()
                 .ok_or_else(|| invalid("The turn has no inverse."))?;
             plan::undo_kept_turn(Path::new(&project.folder), &keep, index, edit, &who)?;
         }
-        job.undone.push(a.turn);
+        job.undone.push(turn);
         tx.update_package_job(t.id, &job).map_err(effects::stored)?;
         tx.update_thought(&t).map_err(effects::stored)
     })
@@ -822,7 +782,7 @@ mod tests {
             ));
             assert_eq!(r.built, ["A clock."]);
             assert_eq!(r.turned[0].text, "A different dial.");
-            assert_eq!(r.waits, ["A colour."]);
+            assert_eq!(r.open, ["A colour."]);
         }
     }
 

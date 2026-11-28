@@ -12,7 +12,7 @@ module.exports = async ({app,ask,until,fixture}) => {
   assert.ok(part,'The movie produced an agreed picture');
   const pkg = {key:'package/pointer-check',name:'Check pointer destinations',text:'Visit the destinations in this project.',
     body:{kind:'package',part:part.key,package:{state:'draft',not_handling:[],cleared_first:[],pieces_to_reuse:[],depends_on:[]}},pictures:[]};
-  await rpc('plan.change',{project_id:project,if_rev:plan.rev,edit:{kind:'write',after:null,element:pkg}});
+  await rpc('plan.write',{project_id:project,if_rev:plan.rev,edit:{kind:'write',after:null,element:pkg}});
   const places = [
     [part.key,'[data-board-key="'+part.key+'"].selected'],[part.pictures[0].file,'.project-page [data-picture]'],
     [pkg.key,'.package-detail'],['look','.part-heading h1[aria-label="Look"]'],['registry','.part-heading h1[aria-label="Code registry"]'],

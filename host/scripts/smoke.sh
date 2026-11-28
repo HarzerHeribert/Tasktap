@@ -590,11 +590,12 @@ shot result workspace
 fi
 
 if part "The workspace"; then
-js workspace "(__ws.command('new-terminal'), 1)" >/dev/null
-until_has workspace "$(screen)" 10 "project" || fail "a new terminal shows its shell"
+js workspace "(window.smokePriorTerminals = new Set(__ws.engines.keys()), __ws.command('new-terminal'), 1)" >/dev/null
+until_has workspace "eval String(!!__ws.current()?.id && !smokePriorTerminals.has(__ws.current().id) && !!__ws.engines.get(__ws.current().id)?.attached)" 10 "true" || fail "the new shell attaches to the selected tab"
 shell=$(js workspace "__ws.current().id")
-term_line "echo smoke-\$((6*7))"
-until_has workspace "$(screen)" 5 "smoke-42" && pass "a new terminal runs a shell that is typed into and answers" || fail "type and read a shell"
+until_has workspace "eval __ws.text('$shell')" 10 "project" || fail "a new terminal shows its shell"
+js workspace "(__ws.engines.get('$shell').term.input('echo smoke-\$((6*7))\\r',true),1)" >/dev/null
+until_has workspace "eval __ws.text('$shell')" 10 "smoke-42" && pass "a new terminal runs a shell that is typed into and answers" || fail "type and read a shell"
 js workspace "(__ws.command('split-right'), 1)" >/dev/null
 sleep 1
 js workspace "(__ws.command('split-down'), 1)" >/dev/null
@@ -964,23 +965,11 @@ fi
 fi
 
 if part "Automatically kept work and Discard"; then
-send "call put {\"c\":\"projects\",\"id\":\"$project\",\"patch\":{\"isolate\":\"always\"}}"
-sleep 0.5
-# A run that writes a file and exits: its changes come back pending, with nothing still running.
-send "call thought.capture {\"id\":\"$(python3 -c 'import uuid,time;t=int(time.time()*1000);b=t.to_bytes(6,"big")+uuid.uuid4().bytes[6:];b=bytearray(b);b[6]=0x70|(b[6]&15);b[8]=0x80|(b[8]&63);print(uuid.UUID(bytes=bytes(b)))')\",\"text\":\"write:kept.txt:hello\",\"strokes\":[],\"source\":\"typed\",\"project_id\":\"$project\"}"
-# “Packages, send-off and results”. This exercises the real automatic merger once A is joined.
-if until_has workspace "$(thought 'write:kept.txt:hello' 'workdir?.changes')" 10 "kept"; then
-  [ "$(cat "$tmp/project/kept.txt")" = hello ] && pass "the idle task's change was kept" || fail "automatically kept file"
-  js workspace "(__ws.focusSession([...__ws.records.thoughts.values()].find(t=>t.text==='write:kept.txt:hello').session_id),1)" >/dev/null
-  press workspace "[data-result]" d >/dev/null
-  ask workspace "click .sheet .danger" >/dev/null
-  until_has workspace "$(thought 'write:kept.txt:hello' 'workdir?.changes')" 12 "discarded" && [ ! -f "$tmp/project/kept.txt" ] && pass "Discard reversed the kept file" || fail "reversing the kept file"
+if node "$root/scripts/z-join-native.cjs" --ordinary-only; then
+  pass "the idle task's change was kept and Discard reversed its file"
 else
-  fail "the core did not automatically keep the idle copy"
+  fail "automatically keeping and discarding ordinary work"
 fi
-send "call put {\"c\":\"projects\",\"id\":\"$project\",\"patch\":{\"isolate\":\"busy\"}}"
-js workspace "(__ws.show('$project'), 1)" >/dev/null
-terminals=$(ask workspace "eval __ws.records.terminals.size")
 fi
 
 field="document.querySelector('.sheet #capture-input')"
@@ -1507,5 +1496,10 @@ section ""
 echo "== Where the time went ($SECONDS s in all)"
 printf '%s' "$timings" | sort -rn | sed 's/^/   /'
 echo
+if part "Reattaching a worker"; then
+  node "$host/../scripts/z-join-native.cjs" --reattach-only \
+    && pass "a running worker attaches to its restored pane and answers new terminal input" \
+    || fail "a running worker reattaches after reopening the app"
+fi
 [ "$fails" = 0 ] && echo "PASS  smoke" || echo "FAIL  smoke: $fails failed"
 exit "$fails"

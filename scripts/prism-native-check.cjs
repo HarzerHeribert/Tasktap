@@ -23,8 +23,8 @@ async function check() {
   try {
     fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), path.join(app.project, '.tasktap/project'), { recursive: true });
     await app.prepare();
-    await wait("!!document.querySelector('.home-project')");
-    await ask("(document.querySelector('.home-project').click(), true)");
+    await wait("!!document.querySelector('[data-workspace] .name')");
+    await ask("(document.querySelector('[data-workspace] .name').click(), true)");
     await wait("!!document.querySelector('.part-card .part-stage')");
     // The tray: eleven drawings, each a line and a light, in the tokens' colours.
     const tray = await ask(
@@ -136,7 +136,7 @@ async function check() {
     // An agent uses a tool: the tool lights once, a label stands at the place, the place takes the split light.
     require('node:child_process').execFileSync(
       path.join(root, 'host/binaries/fixtures/tasktap'),
-      ['project', 'propose', 'step', 'Read the current project', '--at', 'part/core'],
+      ['project', '--as', 'codex', 'step', 'Read the current project', '--at', 'part/core', '--says', 'Read the current project.'],
       { cwd: app.project, env: { HOME: path.join(app.tmp, 'home'), PATH: process.env.PATH } },
     );
     await wait("!!document.querySelector('[data-tool=flow] [data-sign=arrived]')");

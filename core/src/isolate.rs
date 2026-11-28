@@ -374,7 +374,7 @@ impl Git {
                 return Ok(w.clone());
             }
             return Err(format!(
-                "{} is there but is no longer its copy; keep or discard its changes first",
+                "{} is there but is no longer its working copy. The remaining files are at that path",
                 own.path.display()
             ));
         }
@@ -513,6 +513,16 @@ impl Git {
         diff: Option<Option<&str>>,
     ) -> Result<Listed, String> {
         let own = self.own(w)?;
+        // “Packages and workers”. The working copy goes after a clean keep.
+        // Review precisely the recorded change, even if the destination moves again.
+        if w.changes == Changes::Kept {
+            let receipt = own.path.with_extension("kept-result");
+            if !receipt.is_file() {
+                return Err("Tasktap has no saved commit for this result.".into());
+            }
+            let saved = kept_result(&receipt)?;
+            return self.diffs(repo, &[&saved.before, &saved.after], diff, None);
+        }
         let tied = self.on_branch(&own).is_some();
         self.listed(repo, w, &own, tied, diff)
     }
@@ -633,7 +643,7 @@ impl Git {
             .into());
         }
         let by_hand = format!(
-            "Branch {} holds this task's changes: merge the branch yourself and press Keep again, which then only tidies up, or Discard",
+            "Branch {} still holds this task’s changes. The session can resolve the branch and finish its turn again.",
             own.branch
         );
         let Some(to) = &w.destination else {
@@ -864,7 +874,7 @@ impl Git {
             let note = format!("tasktap: keep into {to}");
             let update = ["update-ref", "-m", &note, &branch, target, head];
             self.ok(repo, &update, LOOK).map_err(|e| {
-                format!("{to} moved at that moment and was left alone ({e}). Press Keep again")
+                format!("{to} moved at that moment and was left alone ({e}). The work stays in the session for its next turn.")
             })?;
             // A folder that took the branch at that moment holds the files
             // from before.
@@ -874,7 +884,7 @@ impl Git {
                     return Err(tasktap_proto::Error::new(
                         tasktap_proto::Code::KeptCheckoutChanged,
                         format!(
-                            "The changes are in {to}, but {} checked {to} out at that moment and still holds the files from before: `git read-tree -m -u {head} {target}` there brings them in and touches nothing you changed. Keep again tidies up",
+                            "The changes are in {to}, but {} checked {to} out at that moment and still holds the files from before: `git read-tree -m -u {head} {target}` there brings them in and touches nothing you changed. The session cleans up the copy at the end of its next turn",
                             folder.display()
                         ),
                     ));

@@ -664,7 +664,7 @@ fn ready_clock(p: &mut Placing) -> tasktap_proto::PackageCheck {
         panic!()
     };
     package.state = PackageState::Ready;
-    p.w.ok::<call::PlanChange>(&EditPlan {
+    p.w.ok::<call::PlanWrite>(&EditPlan {
         project_id: Some(p.app),
         if_rev: Some(page.rev),
         edit: PlanEdit::Write {

@@ -193,7 +193,7 @@ async function main() {
         pictures: [],
         body: { kind: key === 'purpose' ? 'purpose' : 'part' },
       };
-      await core.rpc('plan.change', { ...args, edit: { kind: 'write', element, after: null } });
+      await core.rpc('plan.write', { ...args, edit: { kind: 'write', element, after: null } });
     }
     const record = process.argv.includes('--record');
     if (record) {
@@ -320,8 +320,11 @@ async function main() {
         .getByRole('textbox', { name: tool === 'package' ? 'Outcome' : 'Sentence', exact: true })
         .fill('Keep the ' + tool + ' with the picker.');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
+      // Decision 9: the entry is written where it will stand, so its section stands while the entry is written.
+      // Wait for the saved entry itself.
       await page
         .locator('.part-section[aria-label="' + (tool === 'look' ? 'Screen drawings' : tool[0].toUpperCase() + tool.slice(1)) + '"]')
+        .getByText('Tea ' + tool, { exact: true })
         .waitFor();
       await back();
     }
@@ -360,7 +363,7 @@ async function main() {
     await page.context().close();
 
     // Give the film the same two-part opening frame as the tooltip example.
-    await core.rpc('plan.board_edit', {
+    await core.rpc('plan.board_write', {
       ...args,
       if_rev: before.rev,
       put: [],
@@ -383,19 +386,22 @@ async function main() {
       const place = agentPage.locator('[data-board-key="' + at + '"] > .tool-place');
       await place.waitFor();
       await agentPage.locator('[data-tool="' + tool + '"] [data-sign=arrived]').waitFor();
-      assert.match(await place.textContent(), /External agent/);
+      // “Realignment”, decision 11: an outside agent's write is credited by name, and it holds at once.
+      assert.match(await place.textContent(), /codex/i);
       assert.ok(await agentPage.evaluate(() => document.activeElement === focusBefore));
       await agentPage.waitForTimeout(1750);
       assert.equal(await place.count(), 1, 'The label remains after the light ends');
     };
-    await action('flow', picker, ['propose', 'step', 'Read the steep time', '--at', picker]);
-    await action('decision', timer, ['note', '--at', timer, 'The timer rings once.']);
-    await action('connection', picker, ['join', picker, timer, '--as', 'leads-to', '--says', 'starts']);
-    const pinned = cli('pin', 'Serve hot.', '--at', picker, '--says', 'Serve hot.').trim();
+    await action('flow', picker, ['--as', 'codex', 'step', 'Read the steep time', '--at', picker]);
+    await action('decision', timer, ['--as', 'codex', 'decide', '--at', timer, 'The timer rings once.']);
+    await action('connection', picker, ['--as', 'codex', 'join', picker, timer, '--as', 'leads-to', '--says', 'starts']);
+    const pinned = cli('--as', 'codex', 'pin', 'Serve hot.', '--at', picker, '--says', 'Serve hot.').trim();
     await agentPage.locator('[data-board-key="' + pinned + '"] > .tool-place').waitFor();
     await agentPage.locator('[data-tool=note] [data-sign=arrived]').waitFor();
     await agentPage.waitForTimeout(1750);
     const picture = cli(
+      '--as',
+      'codex',
       'pin',
       path.join(__dirname, 'fixtures/tea-tin.svg'),
       '--at',
@@ -407,24 +413,12 @@ async function main() {
     await agentPage.locator('[data-tool=picture] [data-sign=arrived]').waitFor();
     await agentPage.locator('[data-board-key="' + picture + '"] img').evaluate((img) => img.decode());
     await agentPage.waitForTimeout(1750);
-    const waiting = exec(core.exe, ['project', 'ask', '--at', timer, 'When should the timer ring?'], {
-      ...cliOptions,
-      timeout: 15000,
-    }).catch((error) => ({ error }));
+    // Decision 4: a question is plan content written by a verb that returns at once; nothing waits for an answer.
+    cli('--as', 'codex', 'question', '--at', timer, 'When should the timer ring?');
     const asked = agentPage.locator('[data-board-key="' + timer + '"] > .tool-place');
-    await asked.getByText('External agent asked a question', { exact: true }).waitFor({ timeout: 6000 });
+    await asked.getByText(/wrote a question/).waitFor({ timeout: 6000 });
     await agentPage.locator('[data-tool=note] [data-sign=arrived]').waitFor();
     await agentPage.waitForTimeout(1750);
-    const withQuestion = await read();
-    const question = withQuestion.items.find((i) => i.element.name === 'When should the timer ring?').element;
-    await core.rpc('plan.change', {
-      ...args,
-      if_rev: withQuestion.rev,
-      edit: { kind: 'write', element: { ...question, text: 'After three minutes.' }, after: null },
-    });
-    const reply = await waiting;
-    if (reply.error) throw reply.error;
-    assert.match(reply.stdout, /After three minutes/);
     assert.deepEqual(await agentPage.evaluate(() => lights), [
       'flow',
       'decision',
@@ -447,13 +441,14 @@ async function main() {
       await fresh.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 6000 });
     };
     await saveForm('Tea shelf', 'Keep the tea tins in order.');
-    await fresh.getByRole('heading', { name: 'Add step', exact: true }).waitFor({ timeout: 6000 });
+    // Decision 9: the step opens where it will stand, in the part's Flow section, not in a form elsewhere.
+    await fresh.getByRole('form', { name: 'New step', exact: true }).waitFor({ timeout: 6000 });
     await saveForm('Return tin', 'Put the tin back on the shelf.');
     await fresh.locator('.part-section[aria-label="Flow"]').getByText('Return tin').waitFor();
     const partTray = fresh.getByRole('toolbar', { name: 'Part tools' });
     await partTray.locator('[data-tool=flow]').focus();
     await fresh.keyboard.press('2');
-    await fresh.getByRole('heading', { name: 'Add state', exact: true }).waitFor();
+    await fresh.getByRole('form', { name: 'New state', exact: true }).waitFor();
     await saveForm('Empty shelf', 'Show the empty shelf.');
     await fresh
       .locator('.part-section[aria-label="States"]')

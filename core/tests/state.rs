@@ -2557,18 +2557,13 @@ fn check(tx: &Tx, known: &Known, effects: &[Effect], step: &Step) {
         }
     }
     for q in open {
-        if q.source == QuestionSource::Router {
-            let t = thought(q.thought_id.unwrap());
-            assert_eq!(t.phase, Phase::Captured, "{q:?}");
-        } else {
-            let s = session(q.session_id.unwrap());
-            assert_ne!(
-                s.state,
-                SessionState::Ended,
-                "open in an ended session: {q:?}"
-            );
-            assert_eq!(q.turn, Some(s.turn), "open from another turn: {q:?}");
-        }
+        let s = session(q.session_id.unwrap());
+        assert_ne!(
+            s.state,
+            SessionState::Ended,
+            "open in an ended session: {q:?}"
+        );
+        assert_eq!(q.turn, Some(s.turn), "open from another turn: {q:?}");
     }
     for effect in effects {
         let (attempt, kind) = match effect {

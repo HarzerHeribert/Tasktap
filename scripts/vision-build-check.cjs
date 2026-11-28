@@ -47,7 +47,7 @@ async function check(browser, url) {
     label:'workspace',url,records,dpr:1,query:'?project='+id+'&tab=project&focus=review:'+id+'/build',
     projectFixture:(name,args) => {
       if (name === 'package.activity') return {runs,checks:[],messages:[],choose_reviewer:false};
-      if (name === 'package.build') { dispatched = args; return args.attempt; }
+      if (name === 'package.launch') { dispatched = args; return args.attempt; }
       return fixtureCall(name,args);
     },
   });

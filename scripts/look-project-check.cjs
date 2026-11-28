@@ -362,10 +362,9 @@ cases.conflicts = async (browser,url) => {
     const button = name => page.getByRole('button',{name,exact:true});
     const fieldName = screen === 'vision' ? 'Done when' : screen === 'editor' ? 'Sentence' : 'Outcome';
     const key = screen === 'vision' ? 'vision/done-when' : screen === 'editor' ? 'part/timer' : 'package/timer';
-    if (screen === 'editor') {
-      await page.locator('[data-element="part/timer"] .plan-line').click();
-      await button('Change').click();
-    } else await button('Edit '+fieldName).click();
+    // “Realignment”, decision 9: the sentence is edited in place by a double-click; the Change key is gone.
+    if (screen === 'editor') await page.locator('[data-element="part/timer"] .plan-line').dblclick();
+    else await button('Edit '+fieldName).click();
     const field = page.getByRole('textbox',{name:fieldName,exact:true});
     await field.fill('合奏 🎼 begins on the second cue.');
     const current = latest.items.find(i => i.element.key === key).element;
@@ -473,7 +472,8 @@ cases.project = async (browser,url) => {
   await blank.context().close();
   const part = await visit(browser,url,'part','many');
   if (!before) {
-    const sign=part.locator('.part-tool-heading [data-sign=needs-you]').first();
+    // “Realignment”, rule 6: the open challenge count is a fact in the Challenge tool's colour, not amber.
+    const sign=part.locator('.part-tool-heading [data-sign=challenge-point]').first();
     assert((await sign.boundingBox()).width <= 8);
   }
   await part.context().close();
@@ -495,7 +495,7 @@ cases.result = async (browser,url) => {
     const diff = f.records.diffs[f.result.id];
     diff.text = ['diff --git a/cues b/cues','--- a/cues','+++ b/cues','@@ -1 +1,3002 @@',' cue','---first','+++after',
       ...Array.from({length:3000},(_,i)=>'+cue '+i)].join('\n');
-    return (name,args) => name === 'package.result' ? {...f.fixtureCall(name,args),agreed:null} : undefined;
+    return (name,args) => name === 'package.read_result' ? {...f.fixtureCall(name,args),picture:null} : undefined;
   };
   const detached = await prepared(browser,url,'package-return','package/timer',setup);
   await detached.getByRole('button',{name:'Result',exact:true}).click();
@@ -527,9 +527,14 @@ cases.result = async (browser,url) => {
     assert(visible,'The diff ending is visible within the review');
   });
   await page.locator('.result-pane > footer').getByRole('button',{name:'Discard',exact:true}).click();
-  if (!before) await page.getByText(/1 changed file, 1 added line, 1 removed line/).waitFor();
-  await capture(page,'settle','single-counts');
-  await page.getByRole('button',{name:/Cancel/}).press('Enter');
+  if (before) {
+    await capture(page,'settle','single-counts');
+    await page.getByRole('button',{name:/Cancel/}).press('Enter');
+  } else {
+    await page.getByRole('dialog').getByRole('button',{name:/Discard/}).waitFor();
+    await capture(page,'settle','single-counts');
+    await page.getByRole('dialog').getByRole('button',{name:/Cancel/}).click();
+  }
   await page.context().close();
 };
 async function main() {

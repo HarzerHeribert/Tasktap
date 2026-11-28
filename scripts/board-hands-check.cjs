@@ -214,7 +214,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
           const end = at + 4 + view.getUint32(at, true);
           if (bytes[at + 4] === 0) {
             const call = JSON.parse(new TextDecoder().decode(new Uint8Array(view.buffer, at + 5, end - at - 5)));
-            if (call.name === 'plan.board_edit') {
+            if (call.name === 'plan.board_write') {
               window.windowWire = send;
               const rest = bytes.slice(0, at).concat(bytes.slice(end));
               const data = new TextEncoder().encode(JSON.stringify({ t: 'reply', id: call.id,
@@ -435,7 +435,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
       },
     },
   };
-  await rpc('plan.board_edit', { project_id: first, if_rev: before.rev, put: [drawing, line], remove: [] });
+  await rpc('plan.board_write', { project_id: first, if_rev: before.rev, put: [drawing, line], remove: [] });
   await check("hand.node('pin/tea-sketch')");
   await ask("hand.q('.board-fit').click()");
   await ask("hand.pick('part/tea-picker')");
@@ -634,7 +634,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
       ") && i.querySelector('.board-author'))",
   );
   await ask("hand.key('z')");
-  await check("document.querySelectorAll('.board-author').length===1");
+  await check("[...document.querySelectorAll('.board-thing.note')].filter(i=>i.querySelector('.board-author') && (i.textContent.includes('Sencha needs cool water.') || i.textContent.includes("+JSON.stringify(displayed)+"))).length===1");
   await record('reference');
   await ask(
     "(()=>{const f=hand.q('.capture textarea');f.focus();document.execCommand('insertText',false,'Review');return true})()",

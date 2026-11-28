@@ -1,6 +1,6 @@
-// “Tools”. The watched page can contain several commands in one revision.
-// Only newly authored pins and proposals identify an agent using a tool.
-// Opening a saved board, taking a proposal and moving an agent's old pin stay quiet.
+// “Tools”. The watched page can contain several commands in one revision. “Realignment”, row 1.21: what an agent
+// writes holds at once, so each entry an agent wrote or changed, and each new agent pin, lights its tool once and
+// labels its card. Opening a saved board, the person's own writes and moving an agent's old pin stay quiet.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ElementBody, PlanPage } from '../../../core/proto/protocol.ts';
 import type { ToolName } from '../drawings/index.tsx';
@@ -12,18 +12,18 @@ export type ToolArrival = {
   at: string;
   agent: string;
   action: string;
-  question?: string;
 };
 const changes: Record<ElementBody['kind'], [ToolName, string]> = {
-  purpose: ['select', 'proposed a purpose'],
-  vision: ['select', 'proposed a vision line'],
-  part: ['select', 'proposed a part'],
-  step: ['flow', 'proposed a flow step'],
-  state: ['states', 'proposed a state'],
-  look: ['look', 'proposed a look'],
-  decision: ['decision', 'proposed a decision'],
-  package: ['package', 'proposed a package'],
-  question: ['note', 'asked a question'],
+  other: ['select', 'wrote an entry'],
+  purpose: ['select', 'wrote the purpose'],
+  vision: ['select', 'wrote a vision line'],
+  part: ['select', 'wrote a part'],
+  step: ['flow', 'wrote a flow step'],
+  state: ['states', 'wrote a state'],
+  look: ['look', 'wrote a look'],
+  decision: ['decision', 'wrote a decision'],
+  package: ['package', 'wrote a package'],
+  question: ['note', 'wrote a question'],
 };
 export function toolArrivals(before: PlanPage, page: PlanPage): ToolArrival[] {
   const result: ToolArrival[] = [];
@@ -39,43 +39,27 @@ export function toolArrivals(before: PlanPage, page: PlanPage): ToolArrival[] {
     }
     return board.has(key) ? key : board.has('purpose') ? 'purpose' : page.board?.[0]?.key;
   };
-  const old = new Set(before.proposals.map((p) => p.id));
-  for (const p of page.proposals) {
-    if (old.has(p.id) || p.author.kind !== 'agent') continue;
-    const edit = p.edit;
-    const el = edit.kind === 'write' ? edit.element : elements.get(edit.at);
-    if (el) elements.set(el.key, el);
-    const at = anchor(edit.kind === 'write' ? edit.element.key : edit.at);
+  const was = new Map(before.items.map((i) => [i.element.key, i.element]));
+  for (const { element } of page.items) {
+    const author = element.author;
+    if (author?.kind !== 'agent') continue;
+    const earlier = was.get(element.key);
+    if (earlier && JSON.stringify(earlier) === JSON.stringify(element)) continue;
+    const at = anchor(element.key);
     if (!at) continue;
-    const [tool, action] =
-      edit.kind === 'picture' ? ['picture' as const, 'showed a picture'] : changes[el?.body.kind ?? 'part'];
-    result.push({ id: p.id, tool, action, at, agent: p.author.agent });
+    const morePictures = !!earlier && element.pictures.length > earlier.pictures.length;
+    const [tool, action] = morePictures ? ['picture' as const, 'showed a picture']
+      : earlier ? [changes[element.body.kind][0], 'changed ' + element.name] : changes[element.body.kind];
+    result.push({ id: element.key + '@' + page.rev, tool, action, at, agent: author.agent });
   }
-  // “The project's folder”. A waiting CLI question has a UUID key and
-  // keeps its answer in the text. A person's Point has a named key.
   const known = new Set(before.challenges?.map(p => p.id));
   for (const p of page.challenges ?? []) {
     if (!known.has(p.id)) result.push({id:p.id, tool:'challenge', action:'challenged ' + p.kind, at:board.has(p.at) ? p.at : p.part, agent:p.agent});
   }
-  const existing = new Set(before.items.map((i) => i.element.key));
-  for (const { element } of page.items) {
-    if (element.body.kind !== 'question' || element.text || existing.has(element.key)) continue;
-    const id = /^open\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i.exec(element.key)?.[1];
-    const at = id && anchor(element.body.at);
-    if (id && at)
-      result.push({
-        id: element.key,
-        tool: 'note',
-        action: 'asked a question',
-        at,
-        agent: 'external',
-        question: id,
-      });
-  }
   for (const i of board.values()) {
     if (exists.has(i.key) || !i.pin?.agent || i.pin.placed_by_person) continue;
     const b = i.pin.body;
-    const tool = b.kind === 'line' ? 'connection' : b.kind === 'drawing' || b.kind === 'shape' ? 'pen' : b.kind;
+    const tool = b.kind === 'line' ? 'connection' : b.kind === 'drawing' || b.kind === 'shape' ? 'pen' : b.kind === 'other' ? 'select' : b.kind;
     const action =
       b.kind === 'line'
         ? 'connected to ' + (elements.get(b.to)?.name || board.get(b.to)?.pin?.says || b.to)
@@ -93,8 +77,7 @@ export function useToolArrival(page: PlanPage) {
   const [shown] = useState(
     () =>
       new Set([
-        ...page.items.map((i) => i.element.key),
-        ...page.proposals.map((p) => p.id),
+        ...page.items.map((i) => i.element.key + '@' + page.rev),
         ...(page.board ?? []).map((i) => i.key),
       ]),
   );

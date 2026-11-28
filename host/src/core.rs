@@ -588,10 +588,7 @@ impl Link {
                                         open.remove(&id);
                                     }
                                     for q in rows.put {
-                                        if q.state != QuestionState::Open
-                                            || q.source == tasktap_proto::QuestionSource::Router
-                                            || q.session_id.is_none()
-                                        {
+                                        if q.state != QuestionState::Open || q.session_id.is_none() {
                                             open.remove(&q.id);
                                             continue;
                                         }

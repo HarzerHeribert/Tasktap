@@ -1,13 +1,15 @@
-// “The 23 changes”, 21. Connections order the table. Only the package's
-// existing dispatch rules decide whether a worker can actually start.
+// “The 23 changes”, 21. Connections order the table. Only the package's existing dispatch rules decide whether a
+// worker can actually start. “Realignment”: a returned result is a quiet state, never amber; Build is a tool.
 import { useMemo, useState } from 'preact/hooks';
 import type { PlanPage } from '../../../core/proto/protocol.ts';
 import { agentName, records } from '../page.ts';
 import { Glyph } from '../ui.tsx';
 import { Drawing } from '../drawings/index.tsx';
-import { Done, NeedsYou, Failed, Loading, Working } from '../signs/index.tsx';
+import { Done, Failed, Loading, Working } from '../signs/index.tsx';
+import { uuid7 } from '../client.ts';
 import { buildOrder } from './build-order.ts';
-import { buildPackage, usePackageActivity } from './package-activity.ts';
+import { usePackageActivity } from './package-activity.ts';
+import { launchPackage } from './plan-reader.ts';
 import { buildingLabel, changedPackage, packageLabels } from './packages.tsx';
 
 import { roleAgent } from './role-agents.ts';
@@ -31,7 +33,7 @@ export function BuildTable({page, open}: {page: PlanPage; open: (key:string) => 
     if (!builder || starting) return;
     start(key); fail(undefined);
     try {
-      await buildPackage(page.project_id,key);
+      await launchPackage(page.project_id, key, uuid7());
       reload();
     } catch (e) { fail({key,message:e instanceof Error ? e.message : String(e)}); }
     finally { start(''); }
@@ -65,8 +67,7 @@ export function BuildTable({page, open}: {page: PlanPage; open: (key:string) => 
         <td data-column="Waits for" title={waits}>{waits}</td>
         <td data-column="Agent">{who && <span class="build-agent" title={agentName(who)}>
           <Working active={state === 'building'}><span class="build-mark"><Glyph agent={who} size={14}/></span></Working>{agentName(who)}</span>}</td>
-        <td data-column="State">{markChanged && <span class="package-changed">Changed</span>}{state === 'returned' && job?.result ? <button type="button" class="btn"><NeedsYou/> Result</button>
-          : ready && builder && data ? <button type="button" class="btn" disabled={!!starting} onClick={ev => {
+        <td data-column="State">{markChanged && <span class="package-changed">Changed</span>}{ready && builder && data ? <button type="button" class="btn" disabled={!!starting} onClick={ev => {
             ev.stopPropagation(); void dispatch(e.key);
           }}>Build{starting === e.key && <Loading local label="Starting the worker"/>}</button> : state === 'kept' ? <Done celebrate={false}>{stateLabel}</Done> : state === 'changed' && waiting ? 'Waiting' : stateLabel}</td>
         <td data-column="Used" title={usage}>

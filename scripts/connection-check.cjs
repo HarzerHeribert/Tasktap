@@ -197,7 +197,7 @@ async function main() {
       read = await setup(core.rpc, id, click, until);
     const edit = async (put, remove = []) => {
       const rev = (await read()).rev;
-      await core.rpc('plan.board_edit', { project_id: id, if_rev: rev, put, remove });
+      await core.rpc('plan.board_write', { project_id: id, if_rev: rev, put, remove });
       await page.waitForFunction(
         ({ put, remove }) =>
           put.every((i) =>

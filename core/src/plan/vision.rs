@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
 struct Saved {
-    id: ProposalId,
+    id: BoardId,
     previous: Option<(PlanElement, String)>,
     previous_seal: Option<String>,
     written: String,
@@ -50,7 +50,7 @@ impl Plan {
             seals = serde_json::from_str(raw).map_err(files::read_err)?;
         }
         let entry = Saved {
-            id: ProposalId::mint(),
+            id: BoardId::mint(),
             previous,
             previous_seal: self.seals.get(key).cloned(),
             written: block.raw.clone(),

@@ -14,9 +14,8 @@ use tasktap_proto::{
 
 pub const DIRECT_WRITE: &str =
     "Change the project plan through tasktap project. Run tasktap project --help for its commands.";
-const LEVELS: &str =
-    "Do the task. Leave a note for a small turn. Show a picture of a visible change and continue.";
-const COMMAND: &str = "Read the plan with tasktap project read. Change the plan through tasktap project. Write a missing purpose or part. Show a picture with tasktap project show <file> --at <element> --says <sentence>. Pin a note or file with tasktap project pin. Point to the result with tasktap project point <place> --says <sentence>. Connect parts with tasktap project join. Read and answer points on the part you drew with tasktap project challenge answer <point> --says <sentence>. Build a ready package with tasktap package build <package-key>. See tasktap project --help.";
+const LEVELS: &str = "Do the task. Leave a note for a small turn with tasktap project note --at <element> <sentence>. For a visible change, show a picture with tasktap project show and go on without waiting.";
+const COMMAND: &str = "Read the plan with tasktap project read or one part with tasktap project read --at <part>. Change the plan through tasktap project. Each write holds at once on the board with your name. The person may change or take it back. Use tasktap project take-back <record-id> to reverse a write. Ask in your terminal when you want the person’s word, then mark agreement with tasktap project agree <element>. Write a missing purpose or part. Show a picture with tasktap project show <file> --at <element> --says <sentence>. Pin a note or file with tasktap project pin. Point to the result with tasktap project point <place> --says <sentence>. Connect parts with tasktap project join. Have another agent test your drawing with tasktap project challenge start --at <part>. Read and answer points on the part you drew with tasktap project challenge answer <point> --says <sentence>. Build a ready package with tasktap package build <package-key>. See tasktap project --help.";
 
 #[derive(Default)]
 pub struct Runs {

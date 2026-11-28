@@ -71,13 +71,13 @@ export interface Arrival {
   revision: number;
   seen: boolean;
 }
-export function Arrived({ arrival }: { arrival?: Arrival }) {
+export function Arrived({ arrival, label = 'Changed' }: { arrival?: Arrival; label?: string }) {
   const [first] = useState(() => !arrival?.seen);
   useLayoutEffect(() => {
     if (arrival) arrival.seen = true;
   }, [arrival]);
   return (
-    <span data-sign="arrived" data-seen={!first || undefined} role="img" aria-label="Changed" title="Changed">
+    <span data-sign="arrived" data-seen={!first || undefined} role="img" aria-label={label} title={label}>
       <svg width="7" height="7" viewBox="0 0 8 8" aria-hidden="true">
         <circle cx="4" cy="4" r="4" fill="currentColor" />
       </svg>
@@ -89,8 +89,10 @@ export function NeedsYou() {
   return <svg data-sign="needs-you" aria-hidden="true" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" /></svg>;
 }
 
+// “Realignment”, rule 6: open points belong to the agent that drew the part. The count is a quiet fact in the
+// Challenge tool's colour; amber stays for a terminal that waits at an agent's prompt.
 export function ChallengeCount({count, open = false}: {count: number; open?: boolean}) {
-  return count > 0 ? <small class="challenge-count"><NeedsYou/>{count} {open ? 'open' : count === 1 ? 'challenge' : 'challenges'}</small> : null;
+  return count > 0 ? <small class="challenge-count"><svg data-sign="challenge-point" aria-hidden="true" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" /></svg>{count} {open ? 'open' : count === 1 ? 'challenge' : 'challenges'}</small> : null;
 }
 
 interface Message {

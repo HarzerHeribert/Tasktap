@@ -60,7 +60,9 @@ export function Drawing({ name, play = 0, large = false }: { name: DrawingName; 
   );
 }
 
-const steps = ['sketched', 'agreed', 'tested', 'building', 'built'] as const;
+/** “Realignment”, decision 13: the five facts say what was done. Agreed is a separate mark (part-list.tsx). */
+export const stageSteps = ['sketched', 'drawn', 'tested', 'building', 'built'] as const;
+const steps = stageSteps;
 /** Five rising steps, 16 px high, filled from the ramp: a part further along shows more of it. A step that does
  *  not hold is dim; a step skipped on the way to a later one stays a hollow outline. */
 export function StageMark({ facts }: { facts?: PartStage }) {
@@ -82,7 +84,7 @@ export function StageMark({ facts }: { facts?: PartStage }) {
     const reached = facts.built && !before.built ? bars[4] : facts.tested && !before.tested ? bars[2] : undefined;
     if (reached) sparksAt(reached, { n: 14, speed: 140, dir: -Math.PI / 2, arc: 2.6, g: 120 });
     return () => scene.stop();
-  }, [facts?.sketched, facts?.agreed, facts?.tested, facts?.building, facts?.built]);
+  }, [facts?.sketched, facts?.drawn, facts?.tested, facts?.building, facts?.built]);
   const last = facts ? steps.findLastIndex((s) => facts[s]) : -1;
   return (
     <svg ref={ref} class="stage-mark" width="28" height="16" viewBox="0 0 28 16" role="img" aria-label={label}>
@@ -103,7 +105,8 @@ export function StageMark({ facts }: { facts?: PartStage }) {
 /** Each stage keeps its fact in its accessible name at every pane width. */
 export function StageLine({ facts, selected = facts.current, open }: { facts: StageFacts; selected?: ProjectStage; open: (stage: ProjectStage) => void }) {
   const labels = {
-    vision: facts.vision_lines_taken + ' of 4 lines taken',
+    // Decision 13: Vision counts the lines written, not lines the person took.
+    vision: (facts.vision_lines_written ?? 0) + ' of 4 lines written',
     plan: facts.tested_parts + ' of ' + facts.total_parts + (facts.total_parts === 1 ? ' part tested' : ' parts tested'),
     build: facts.building_packages + ' building, ' + facts.returned_packages + ' returned',
   };

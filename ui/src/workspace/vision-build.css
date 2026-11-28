@@ -9,7 +9,6 @@
 button.vision-value:hover, button.vision-value:focus-visible { background: var(--hover); }
 .vision-edit textarea { border: 0; border-radius: 0; padding: 0; resize: none; field-sizing: content; }
 .vision-edit .plan-actions { margin-top: var(--sp2); }
-.vision-line[data-proposal] { border-bottom-style: dashed; }
 .card-lines .vision-line { padding-block: var(--sp1); }
 .card-lines .vision-line:last-child { border-bottom: 0; }
 .card-lines .vision-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -44,3 +43,10 @@ button.vision-value:hover, button.vision-value:focus-visible { background: var(-
 .vision-line:has(> .btn) { grid-template-columns: min(110px, 25%) minmax(0, 1fr) auto; }
 .stage-packages table:has(.package-changed) th[data-column="State"] { width: 20ch; }
 .package-changed { margin-inline-end: var(--sp1); font: var(--f-small); }
+
+/* “Realignment”, decision 2: on a line an agent wrote and the person has not looked at, Take back and What changed
+   stand at the end of the line while the pointer or the keyboard is on it, over the line and out of its layout. */
+.vision-line{position:relative}
+.vision-keys{position:absolute;right:0;top:calc(100% - var(--sp1));display:flex;gap:var(--sp2);padding:var(--sp1);background:var(--raised);border-radius:var(--r2);box-shadow:var(--floating-edge),var(--floating-shadow);z-index:var(--layer-menu)}
+.vision-line:not(:hover,:focus-within)>.vision-keys{visibility:hidden}
+.vision-keys .change-words{position:absolute;right:0;top:calc(100% + var(--sp1));background:var(--raised);padding:var(--sp2);border-radius:var(--r2);box-shadow:var(--floating-edge),var(--floating-shadow);width:max-content;max-width:min(480px,80vw)}

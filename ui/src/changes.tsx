@@ -23,7 +23,7 @@ export async function discardChanges(t: Thought, stopped = false) {
     const deadline = Date.now() + 2000;
     for (;;) {
       try {
-        await call('thought.settle', {id:t.id, attempt, keep:false});
+        await call('thought.settle', {id:t.id, attempt});
         break;
       } catch (error) {
         // The PTY can still be releasing the copy after its stop was acknowledged.

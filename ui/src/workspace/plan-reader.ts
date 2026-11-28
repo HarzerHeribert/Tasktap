@@ -1,6 +1,6 @@
 // “Plan and page”: render complete revisions from the file service. The visible project
 // and its tab mark share one outstanding read even when the person switches panes.
-import type { BoardItem, FolderStart, PlanEdit, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import type { BoardItem, DraftProject, FolderStart, PlanEdit, PlanElement, PlanPage, PointAction, SeenWrite, WriteReceipt } from '../../../core/proto/protocol.ts';
 import type { Arrival } from '../signs/index.tsx';
 import { checkPictures } from './picture-marks.ts';
 import { type Args, type Result, CallError } from '../client.ts';
@@ -28,7 +28,6 @@ export class PlanReader {
   drafting = false;
   draftError = '';
   agentRequest = '';
-  planTerminalPending = false;
   // The principal workspace reads a restored folder on its first visit. A
   // detached tab reads the same draft without starting another model call.
   private opened = !new URLSearchParams(location.search).has('project');
@@ -44,12 +43,12 @@ export class PlanReader {
     this.inspecting = true;
     try {
       this.facts = await call('plan.start', { id: this.project });
-      if (!this.facts || !this.opened || page.proposals.length || !(this.facts.sources || this.facts.readme)) return;
+      if (!this.facts || !this.opened || !(this.facts.sources || this.facts.readme)) return;
       this.opened = false;
       this.drafting = true;
       redraw();
       const draft = await call('helper.draft', { id: this.project });
-      if (draft) await call('plan.draft', { project_id: this.project, if_rev: page.rev, draft });
+      if (draft) await writeDraft(this.project, page.rev, draft);
     } catch (e) {
       if (!(e instanceof CallError && e.code === 'conflict'))
         this.draftError = 'Could not draft the project. ' + (e instanceof Error ? e.message : String(e));
@@ -60,14 +59,46 @@ export class PlanReader {
     }
   }
   changing = new Map<string, Arrival>();
+  /** Writes this device acknowledged with `plan.seen`, so a late page cannot bring their sign back. */
+  private acknowledged = new Set<string>();
+  /** “Realignment”, decision 1: what the core still counts as unseen on this device for one entry or pin. */
+  newWrites(key: string): SeenWrite[] {
+    return this.page?.unseen?.filter((w) => w.at === key) ?? [];
+  }
+  /** Decision 1: the person selected these cards or opened their part. Their arrival marks of this window end too.
+   *  Returns the writes that were new, so the place can still offer to take them back. */
+  acknowledge(keys: string[]): SeenWrite[] {
+    const writes = keys.flatMap((k) => this.newWrites(k));
+    let lit = false;
+    for (const k of keys) lit = this.changing.delete(k) || lit;
+    this.see(writes);
+    if (lit && !writes.length) redraw();
+    return writes;
+  }
+  /** Decision 1: the person selected a card or opened a part. Send exactly the displayed pairs; a board repaint never
+   *  calls this. The sign leaves this window at once. */
+  see(writes: SeenWrite[]) {
+    if (!writes.length || !this.page) return;
+    for (const w of writes) this.acknowledged.add(w.record + '\n' + w.at);
+    this.page = { ...this.page, unseen: this.page.unseen?.filter((w) => !this.acknowledged.has(w.record + '\n' + w.at)) };
+    redraw();
+    void call('plan.seen', { project_id: this.project, writes }).catch(e => {
+      for (const w of writes) this.acknowledged.delete(w.record + '\n' + w.at);
+      if (this.page) this.page = { ...this.page, unseen: [...this.page.unseen ?? [], ...writes] };
+      console.warn('The seen marks could not be saved.', e);
+      redraw();
+    });
+  }
   // “Signs”: an acknowledged change from this window does not light up as an
   // arrival. A watch may answer before the write that woke it returns.
   private localRevisions = new Map<number, number>();
   private localWrites = new Set<Promise<unknown>>();
   async ownWrite<N extends PlanWrite>(name: N, args: Args<N>): Promise<Result<N>> {
+    // A take-back names no revision; the write starts from the page on screen.
+    const base = 'if_rev' in args && args.if_rev != null ? args.if_rev : this.page?.rev;
     const pending = call(name, args).then(result => {
-      if (args.if_rev != null && typeof result === 'object' && this.readers) {
-        this.localRevisions.set(args.if_rev, result.rev);
+      if (base != null && result && typeof result === 'object' && this.readers) {
+        this.localRevisions.set(base, result.rev);
       }
       return result;
     });
@@ -99,7 +130,7 @@ export class PlanReader {
     };
   }
   async editBoard(put: BoardItem[], remove: string[], rev: number, plan: PlanEdit[] = [], restore_order?: string[], action?: import('../../../core/proto/protocol.ts').BoardAction) {
-    const result = await this.ownWrite('plan.board_edit',{project_id:this.project,if_rev:rev,put,remove,action,...(plan.length ? {plan,restore_order} : {})});
+    const result = await this.ownWrite('plan.board_write',{project_id:this.project,if_rev:rev,put,remove,action,...(plan.length ? {plan,restore_order} : {})});
     // The reply can precede the watched page. A second keystroke or pen stroke
     // may build on our own acknowledged write, while foreign revisions win.
     if(this.page?.rev===rev) {
@@ -117,7 +148,7 @@ export class PlanReader {
       this.page={...this.page,rev:result.rev,items:entries,board:[...items.values()]};
       redraw();
     }
-    return result;
+    return {...result, action_id: result.action_id ?? null};
   }
   async read() {
     if (this.waiting || !this.readers) return;
@@ -131,13 +162,13 @@ export class PlanReader {
         let first = await call('plan.read', { project_id: this.project, since, since_record: this.page?.record_version ?? '' });
         if (this.generation !== generation) return;
         if (!first || first.project_id !== this.project) throw new Error('The project plan could not be read.');
-        const items = [...first.items], proposals = [...first.proposals], board = [...first.board ?? []], challenges = [...first.challenges ?? []];
+        const items = [...first.items], board = [...first.board ?? []], challenges = [...first.challenges ?? []], unseen = [...first.unseen ?? []];
         while (first.next) {
           const more = await call('plan.read', { project_id: this.project, cursor: first.next });
           if (this.generation !== generation) return;
           if (first.rev !== more.rev || more.project_id !== this.project) throw new CallError('conflict', 'The plan changed during the read.');
           items.push(...more.items);
-          proposals.push(...more.proposals);
+          unseen.push(...more.unseen ?? []);
           board.push(...more.board ?? []);
           challenges.push(...more.challenges ?? []);
           first = more;
@@ -154,13 +185,10 @@ export class PlanReader {
           }
           const fromHere = own === first.rev;
           const previous = new Map(this.page.items.map(i => [i.element.key, JSON.stringify(i)]));
-          const old = new Map(this.page.proposals.map(p => [p.id, JSON.stringify(p)]));
-          const present = new Set([...items.map(i => i.element.key), ...proposals.map(p => editKey(p.edit))]);
+          const present = new Set(items.map(i => i.element.key));
           for (const key of this.changing.keys()) if (!present.has(key)) this.changing.delete(key);
-          const newIds = new Set(proposals.map(p => p.id));
           let outside = !fromHere && (
             this.page.items.some(i => !present.has(i.element.key)) ||
-            this.page.proposals.some(p => !newIds.has(p.id)) ||
             JSON.stringify(this.page.board ?? []) !== JSON.stringify(board)
           );
           const affected = (key: string, local: boolean) => {
@@ -171,10 +199,11 @@ export class PlanReader {
             }
           };
           for (const i of items) if (previous.get(i.element.key) !== JSON.stringify(i)) affected(i.element.key, fromHere);
-          for (const p of proposals) if (old.get(p.id) !== JSON.stringify(p)) affected(editKey(p.edit), fromHere || p.author.kind === 'person');
           if (outside) this.unread = true;
         }
-        this.page = { ...first, items, proposals, board, challenges };
+        // “Realignment”, decision 1: the window shows the core's unseen writes. A pair this device acknowledged
+        // a moment ago stays acknowledged even when a read that started earlier still lists it.
+        this.page = { ...first, items, board, challenges, unseen: unseen.filter(w => !this.acknowledged.has(w.record + '\n' + w.at)) };
         checkPictures(this.page, since === undefined);
         void this.offerDraft(this.page);
         redraw();
@@ -202,8 +231,34 @@ export function planFor(project: string) {
 }
 
 
-type PlanWrite = 'plan.restore' | 'plan.board_edit' | 'plan.change' | 'plan.propose' | 'plan.amend' | 'plan.take' | 'plan.leave' | 'plan.agree' | 'plan.take_draft';
+type PlanWrite = 'plan.restore' | 'plan.board_write' | 'plan.write' | 'plan.take_back' | 'plan.mark';
 export function changePlan<N extends PlanWrite>(name: N, args: Args<N>): Promise<Result<N>> {
   const reader = args.project_id && readers.get(args.project_id);
   return reader ? reader.ownWrite(name, args) : call(name, args);
+}
+
+// “Terminals first”. Each change uses the same recorded write as the terminal command.
+export function writePlan(project: string, edit: PlanEdit, rev?: number): Promise<WriteReceipt> {
+  return changePlan('plan.write', { project_id: project, if_rev: rev, edit });
+}
+export function takeBack(project: string, record: string) {
+  return changePlan('plan.take_back', { project_id: project, record });
+}
+export function markAgreed(project: string, at: string, agreed: boolean, rev: number) {
+  return changePlan('plan.mark', { project_id: project, at, agreed, if_rev: rev });
+}
+export function changeChallenge(project: string, action: PointAction) {
+  return call('challenge.change', { project_id: project, action });
+}
+export function launchPackage(project: string, key: string, attempt: string) {
+  return call('package.launch', { project_id: project, package: key, attempt });
+}
+export function revertTurn(result: string, index: number) {
+  return call('package.revert_turn', { result, index });
+}
+export function writeDraft(project: string, rev: number, draft: DraftProject) {
+  return call('plan.write_draft', { project_id: project, if_rev: rev, draft });
+}
+export function writeReview(project: string, at: string, rev: number) {
+  return call('registry.write_review', { project_id: project, at, if_rev: rev });
 }

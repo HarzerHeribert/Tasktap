@@ -1,16 +1,20 @@
 import { Failed, Loading, Working } from '../signs/index.tsx';
-// “Packages, send-off and results”, boards 11 and 12. The selected package
-// remains on its part while the worker and its result come and go.
+// “Packages, send-off and results”, boards 11 and 12. The selected package remains on its part while the worker and
+// its result come and go. “Realignment”, decision 7: Build is a tool anyone may use; the worker runs in a terminal
+// pane the person sees from its first second; a clean result is kept by itself and Discard takes it back.
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import type { PackageCheck, PackageFields, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import type { PackageCheck, PackageFields, PlanAuthor, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import { AuthorMark } from './authored.tsx';
 import { PackageMessages } from './package-messages.tsx';
 import { agentName, call, records } from '../page.ts';
 import { Glyph, elapsed } from '../ui.tsx';
+import { uuid7 } from '../client.ts';
 import { roleAgent } from './role-agents.ts';
-import { buildPackage, usePackageActivity } from './package-activity.ts';
-import { AgreedPicture, ResultDetail } from './package-result.tsx';
-import { changePlan, write, newKey } from './plan-reader.ts';
+import { usePackageActivity } from './package-activity.ts';
+import { GivenPicture, ResultDetail, WorkerTerminal } from './package-result.tsx';
+import { launchPackage, write, newKey, writePlan } from './plan-reader.ts';
+import { facesFor } from './part-face.tsx';
 
 export const packageLabels = {
   draft: 'Draft',
@@ -48,8 +52,8 @@ const fields = [
 
 // "The 23 changes", 11. The reading and writing lines share their label
 // column. Pressing prose puts the caret in that line, including multiline lists.
-export function PackageLines({name, outcome, value, start, change, focus = 'Name', short = false}: {
-  name: string; outcome: string; value: PackageFields; focus?: string; short?: boolean;
+export function PackageLines({name, outcome, value, start, change, focus = 'Name', short = false, author}: {
+  name: string; outcome: string; value: PackageFields; focus?: string; short?: boolean; author?: PlanAuthor | null;
   start?: (label: string) => void;
   change?: (name: string, outcome: string, fields: PackageFields) => void;
 }) {
@@ -65,14 +69,16 @@ export function PackageLines({name, outcome, value, start, change, focus = 'Name
   return <div class="brief-lines">
     {change ? <input class="brief-name" aria-label="Name" data-first={focus === 'Name' || undefined}
       value={name} placeholder="Package name" onInput={e => change(e.currentTarget.value, outcome, value)}/>
-      : <button class="brief-name" type="button" title={name} aria-label="Edit package name" onClick={() => start?.('Name')}>{name}</button>}
+      : <button class="brief-name" type="button" title={name} aria-label="Edit package name" onClick={() => start?.('Name')}><AuthorMark author={author}/>{name}</button>}
     {line('Outcome', outcome, text => change?.(name, text, value))}
     {!short && fields.map(([key,label]) => line(label, value[key].join('\n'),
       text => change?.(name, outcome, {...value, [key]:text.split('\n')})))}
   </div>;
 }
 
+// “Fresh-eyes check”. A mark is answered by the agent that drew the plan; the person may step in with a decision.
 function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
+  const drawer = roleAgent('draw');
   const [answer, setAnswer] = useState('');
   const [index, select] = useState(-1);
   const [saving, wait] = useState(false);
@@ -92,7 +98,7 @@ function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
       body: { kind: 'decision' as const, at },
     };
     try {
-      await changePlan('plan.change', { project_id: page.project_id, if_rev: page.rev, edit: write(element) });
+      await writePlan(page.project_id, write(element), page.rev);
       select(-1);
       setAnswer('');
     } catch (e) {
@@ -111,9 +117,10 @@ function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
         page.items.some(
           ({ element: e }) => e.body.kind === 'decision' && e.body.at === m.at && e.name === m.text,
         ) ? null : (
-          <div key={i} class="plan-proposal">
+          <div key={i} class="fresh-mark">
             <b>{page.items.find((j) => j.element.key === m.at)?.element.name ?? m.at}</b>
             <p>{m.text}</p>
+            {drawer.available && <span class="thread-who" title={agentName(drawer.agent) + ' answers'}><Glyph agent={drawer.agent} size={14}/><span>{agentName(drawer.agent)}</span></span>}
             {index === i ? (
               <form
                 onSubmit={(e) => {
@@ -203,32 +210,23 @@ export function Packages({
 
   const canStart = !editing && run?.state !== 'building' && run?.state !== 'returned' && field?.state !== 'kept';
   const check = data?.checks.find((c) => c.at === current?.key && c.result === (run?.result ?? null));
-  const agreed =
-    page.items
-      .filter((i) => i.agreement === 'agreed')
-      .find((i) => i.element.key === current?.key && i.element.pictures.length) ??
-    page.items.find(
-      (i) =>
-        i.agreement === 'agreed' &&
-        current?.body.kind === 'package' &&
-        (i.element.key === current.body.part ||
-          ('part' in i.element.body && i.element.body.part === current.body.part)) &&
-        i.element.pictures.length,
-    );
-  const pic = agreed?.element.pictures.at(-1);
+  // Decision 13 and row 2.10: the worker gets the newest picture of the part, agreed or not.
+  const partKey = current?.body.kind === 'package' ? current.body.part : undefined;
+  const partElement = partKey ? page.items.find((i) => i.element.key === partKey)?.element : undefined;
+  const own = current?.pictures.at(-1);
+  const face = partElement && facesFor(partElement, page)[0];
+  const pic = run ? undefined : own ?? face?.picture;
+  const picAt = own ? current!.key : partElement?.key;
+  // Row 2.14: Ready is a fact anyone sets. It couples with nothing.
   const markReady = () =>
     act('ready', async () => {
       if (!current || current.body.kind !== 'package') return;
+      const { author: _author, ...plain } = current;
       const element = {
-        ...current,
+        ...plain,
         body: { ...current.body, package: { ...current.body.package, state: 'ready' as const } },
       };
-      const { rev } = await changePlan('plan.change', {
-        project_id: page.project_id,
-        if_rev: page.rev,
-        edit: write(element),
-      });
-      await changePlan('plan.agree', { project_id: page.project_id, if_rev: rev, at: element.key });
+      await writePlan(page.project_id, write(element), page.rev);
     });
   if (!elements.length) return null;
   return (
@@ -274,14 +272,15 @@ export function Packages({
           ) : (
             <div class={pic ? 'package-compare' : ''}>
               {row(current)}
-              {pic && (
-                <AgreedPicture project={page.project_id} at={agreed!.element.key} picture={pic} />
+              {pic && picAt && (
+                <GivenPicture title="Picture for the build" project={page.project_id} at={picAt} picture={pic} />
               )}
             </div>
           )}
           {run?.state === 'building' && <div class="package-working" role="status">
             {(run.agent || thought?.agent) && <Working><span class="build-mark" title={agentName(worker)}><Glyph agent={worker} size={14}/></span></Working>}
             {buildingLabel(thought?.created)}
+            <WorkerTerminal thought={thought} agent={worker}/>
           </div>}
           {!editing && (elements.length === 1 || expanded === current.key) && (data?.choose_reviewer || run?.result) && !check?.readers && reader.available && (ready || run?.result) && (
             <div class="plan-actions">
@@ -306,32 +305,19 @@ export function Packages({
           {canStart && (
             <div class="plan-actions">
               {changed && <span class="plan-status">Changed</span>}
-              {changed && (
-                <button
-                  class="key package-agree" title={'Agree to ' + changed.element.name}
-                  disabled={busy}
-                  onClick={() =>
-                    void act('agree', () =>
-                      changePlan('plan.agree', { project_id: page.project_id, at: changed.element.key, if_rev: page.rev }),
-                    )
-                  }
-                >
-                  <span>Agree to {changed.element.name}</span>{loading('agree','Agreeing to the brief')}
-                </button>
-              )}
               {!ready ? (
-                <button class={changed ? "btn" : "key"} disabled={busy} onClick={() => void markReady()}>
+                <button class="key" disabled={busy} onClick={() => void markReady()}>
                   Mark ready{loading('ready','Marking the package ready')}
                 </button>
               ) : (
                 <>
                   <button
-                    class={changed ? "btn" : "key"}
+                    class="key"
                     disabled={busy || !data || !choice || !!dependency}
                     onClick={() =>
                       choice &&
                       void act('build', async () => {
-                        await buildPackage(page.project_id,current.key);
+                        await launchPackage(page.project_id, current.key, uuid7());
                         reload();
                       })
                     }

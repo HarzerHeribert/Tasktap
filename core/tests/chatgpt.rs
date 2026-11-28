@@ -979,7 +979,7 @@ fn five_helper_jobs_use_the_chatgpt_grant_and_off_makes_no_request() {
 }
 
 #[test]
-fn a_helper_provider_refusal_or_a_failed_stream_returns_no_proposal() {
+fn a_helper_provider_refusal_or_a_failed_stream_returns_no_suggestion() {
     let mut p = Placing::new("helper-refusal");
     std::fs::write(p.data.0.join("app/README.md"), "Read tide times.").unwrap();
     p.sign_in();

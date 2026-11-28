@@ -1,4 +1,8 @@
-// Check the directions people follow, including the controls and examples they can actually use.
+// Check the directions people follow, including the controls and examples they can actually use, and that every
+// document a person or an agent reads says what Tasktap does now (docs/rebuild-plan.md, "Terminals first: the surface
+// shows, it never asks"): agents work in terminals, the board shows what they write, the person changes anything and
+// takes any change back, agents check each other, workers run in panes the person can see, and nothing waits for the
+// person. No sentence tells the person to take, leave, agree, answer, keep or confirm as a step that work waits for.
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -7,12 +11,63 @@ const test = require('node:test');
 const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
 const guide = read('site/docs/index.html');
 const readme = read('README.md');
-const words = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const product = read('site/index.html');
+const manual = read('docs/project-command.md');
+const plan = read('docs/rebuild-plan.md');
+const words = html => html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 function section(id) {
   const match = guide.match(new RegExp('<section id="' + id + '"[^>]*>([\\s\\S]*?)</section>'));
   assert.ok(match, 'Missing guide section ' + id);
   return words(match[1]);
 }
+/** Everything a person reads about the product: the guide, the product page and the repository overview. */
+const told = [['the guide', words(guide)], ['the product page', words(product)], ['the README', readme]];
+
+/** Sentences of the gated build (inventory heading 9). Each would tell the person to take, leave, agree, answer, keep
+ * or confirm before work goes on, or name a screen or setting that existed only for that. */
+const GATES = [
+  [/\bTake draft\b|\b(?:press|choose|Press|Choose)(?: the)? Take\b|\bTake (?:accepts|adds|or Leave)\b|waits for Take|before Take/, 'Take as a step'],
+  [/\bLeave (?:removes|it)\b|\bLeave\b(?= the proposal)|\bor Leave\b/, 'Leave'],
+  [/\bpropos(?:e|es|ed|al|als)\b/i, 'a proposal'],
+  [/\bAgree\b|agreement key|[Aa]greed picture|until you agree|agree on or leave/, 'Agree as a step'],
+  [/\bNeeds? you\b|\bneeds? you\b|what needs the person/, 'Needs you'],
+  [/Answer opens|Answer in Tasktap|answer the question on Home|Answer a mark to record|Read answer back/, 'Answer on a plan question'],
+  [/\b(?:choose|press|Choose|Press) Keep\b|\bKeep (?:brings|merges|advances|takes|succeeds|names)\b|Stop and keep|Keep or discard|until you choose Keep|changes to keep|\d+ to keep/, 'Keep as a step'],
+  [/Show the plan first|Do the task and leave a note|Sending off work|Before ending a running session|Build without asking|Count down 10 s|Ask for confirmation|End at once/, 'an asking choice in Settings'],
+  [/\bEarlier\b|Back to Home|\bWaits\b|Mark ready and review any marks/, 'a screen or heading that waited'],
+];
+
+test('no sentence tells the person to take, leave, agree, answer, keep or confirm before work goes on', () => {
+  for (const [where, text] of told) {
+    for (const [pattern, name] of GATES) {
+      const found = pattern.exec(text);
+      assert.ok(!found, `${where} still says ${name}: …${found && text.slice(Math.max(0, found.index - 60), found.index + 60)}…`);
+    }
+    // Home is gone. The one "Home" left is the example box in the board's shape reading.
+    const home = /\bHome\b/.exec(text.replace(/"Home"/g, '').replace(/“Home”/g, ''));
+    assert.ok(!home, `${where} still names Home: …${home && text.slice(Math.max(0, home.index - 60), home.index + 60)}…`);
+    // A confirmation stays only for a discard, the person's own action on their own work.
+    for (const m of text.matchAll(/confirm\w*/gi)) {
+      const around = text.slice(Math.max(0, m.index - 60), m.index + 60);
+      assert.match(around, /[Dd]iscard/, `${where} asks for a confirmation that is no discard: …${around}…`);
+    }
+  }
+  assert.doesNotMatch(guide, /<b>(?:Keep|Take|Leave|Agree|Take draft|Propose draft|Change proposal|Point|Decide|Try|Pin)<\/b>/, 'a gate or word key named as a key in the guide');
+});
+
+test('the guide says what a person does with Tasktap now', () => {
+  const how = section('terminals-first');
+  for (const name of ['Agents work in terminals', 'The board shows their plan', 'You change anything', 'Take back any change',
+    'Agents check each other', 'Workers in plain sight', 'Nothing waits for you']) assert.ok(how.includes(name), name);
+  assert.match(how, /unattended mode/);
+  assert.match(section('first-package'), /terminal pane beside/);
+  assert.match(section('first-package'), /Discard.{1,40}take the kept build back/);
+  assert.match(section('workspace'), /Take back.{1,80}restores the previous wording or removes the added entry/);
+  assert.match(section('workspace'), /Amber marks a terminal that waits at its agent’s prompt, and nothing else/);
+  assert.match(section('questions'), /<code>tasktap project question<\/code>|tasktap project question/);
+  assert.match(section('questions'), /waits for nobody/);
+  assert.match(guide, /<a href="#terminals-first">How work goes<\/a>/);
+});
 
 test('the first-run directions use the actual project and role keys', () => {
   const welcome = read('ui/src/workspace/welcome.tsx');
@@ -32,12 +87,14 @@ test('package directions distinguish a ready package from an ordinary task', () 
   assert.match(section('workspace'), /Press Result on the package/);
   assert.match(section('first-package'), /Press Build on the package or in the Build table/);
   assert.match(section('results'), /A copy when busy/);
+  assert.match(section('results'), /keeps those changes when the task’s turn ends with the session idle and the merge is clean/);
 });
 
 test('Windows directions name the current commands and where Cursor takes a question', () => {
   const directions = section('windows');
   for (const key of ['Ctrl+Shift+J', 'Ctrl+Shift+K', 'Ctrl+Shift+L', 'Ctrl+Shift+M']) assert.ok(directions.includes(key), key);
   assert.doesNotMatch(directions, /Ctrl\+Shift\+G|L and G|other nine|Open workspace/i);
+  assert.match(directions, /terminals wait at an agent’s prompt/);
   const cursor = [...guide.matchAll(/<dt>([^<]+)<\/dt><dd>([^<]+)<\/dd>/g)]
     .find(([, agents]) => agents.split(', ').includes('Cursor'));
   assert.ok(cursor, 'Missing entry for Cursor');
@@ -51,10 +108,10 @@ test('the guide names the selection and result in the places where a person read
   assert.doesNotMatch(guide, /A link in a terminal is one|How it works<|Open It Instead/);
 });
 
-test('an instruction to edit or propose a plan entry includes the key that submits the form', () => {
-  assert.match(section('workspace'), /Choose Change to edit a plan entry and Save/);
-  assert.match(section('workspace'), /Choose Try to edit a draft, then Propose draft/);
-  assert.match(section('workspace'), /Choose Point.{1,65}then press Pin/);
+test('an instruction to edit a plan entry says how the edit is saved', () => {
+  assert.match(section('workspace'), /Double-click the part’s sentence, or select the sentence and press Return, to edit the sentence in place; Return saves and Escape cancels/);
+  assert.match(section('workspace'), /one rail holds Select, Note, Pen, Picture, Connection, Flow, States, Look, Decision, Package and Challenge/);
+  assert.doesNotMatch(section('workspace'), /Choose (?:Point|Change|Decide|Try)\b/);
 });
 
 test('the plan command example includes the program, command and argument value', () => {
@@ -68,7 +125,7 @@ test('About names the update key for each platform', () => {
 });
 
 test('the repository overview describes the running interface and the verification workflow', () => {
-  for (const name of ['Vision', 'Plan', 'Build', 'Prism']) assert.ok(readme.includes(name), name);
+  for (const name of ['Vision', 'Plan', 'Build', 'Prism', 'terminal', 'Take back', 'Discard']) assert.ok(readme.includes(name), name);
   assert.doesNotMatch(readme, /notch panel|holds no durable data|every push except|only Python left/);
   const workflow = read('.github/workflows/verify-and-publish.yml');
   for (const branch of ['main', 'rebuild*']) {
@@ -76,24 +133,69 @@ test('the repository overview describes the running interface and the verificati
   }
 });
 
-test('challengers read their frozen part and enabled rules', () => {
+test('challengers read their frozen part and enabled rules, and the drawing agent answers', () => {
   assert.match(section('agents'), /challenger reads a frozen copy of the selected part and the enabled Behaviour rules/i);
   assert.doesNotMatch(section('agents'), /(?:each|every|all) project runs?.{0,60}purpose/i);
   assert.match(section('windows'), /built-in agents are Claude Code and Codex/);
+  assert.match(section('first-package'), /The agent that drew the part answers each point/);
+  assert.match(section('agents'), /own unattended mode/);
 });
 
-test('the public story and guide open waiting items in Tasktap', () => {
-  assert.match(section('questions'), /count to open the first waiting item in the Tasktap workspace/);
-  const product = words(read('site/index.html'));
-  assert.match(product, /The count opens the question\. Answer in Tasktap\./);
-  assert.doesNotMatch(product + words(guide), /·/);
+test('the public story and guide open waiting terminals in Tasktap', () => {
+  assert.match(section('questions'), /count to open the first waiting terminal in the Tasktap workspace/);
+  const page = words(product);
+  assert.match(page, /An agent asks in its terminal\. The count takes you to the terminal\./);
+  assert.match(page, /Clean changes are kept\. Discard takes the changes back\./);
+  assert.match(page, /See what your coding agents plan and build\./);
+  assert.doesNotMatch(page + words(guide), /·/);
 });
 
 test('the window, guide and overview use the same names for plan work', () => {
-  for (const name of ['Test assumption', 'Screen drawings', 'Already settled', 'Left out', 'Reuse',
-    'Show the plan first', 'Do the task and leave a note', 'Do the task']) {
+  for (const name of ['Test assumption', 'Screen drawings', 'Already settled', 'Left out', 'Reuse']) {
     assert.ok(words(guide).includes(name), name);
     assert.ok(readme.includes(name), name);
   }
-  assert.doesNotMatch(words(guide) + readme, /\b(?:Try it|Just do it|Do it and note it|Show first|Not handling|Cleared first|Pieces to reuse|in Looks)\b/);
+  assert.ok(words(guide).includes('Sketched, Drawn, Tested, Building and Built'), 'the five stage words');
+  assert.doesNotMatch(words(guide) + readme, /\b(?:Try it|Just do it|Do it and note it|Show first|Not handling|Cleared first|Pieces to reuse|in Looks|lines taken|Sketched, Agreed)\b/);
+});
+
+test('the project command manual lists the write verbs and no gate', () => {
+  const block = manual.split('```text\n')[1].split('\n```')[0].split('\n');
+  for (const line of block.filter(l => !l.startsWith('  '))) assert.match(line, /^tasktap project /, line);
+  assert.doesNotMatch(block.join('\n'), /tasktap project (?:propose|ask|wait)\b/);
+  for (const verb of ['purpose', 'vision', 'part', 'step', 'state', 'look', 'change', 'decide', 'question', 'remove', 'agree', 'take-back',
+    'challenge start', 'challenge answer', 'challenge aside', 'challenge try', 'challenge reopen', 'package', 'ready', 'board', '--as'])
+    assert.ok(block.some(l => l.startsWith('tasktap project ' + verb + ' ')), verb);
+  for (const said of ['Wrote <name> (<key>).', 'Took back <record-id> (<key>).', 'Removed <key>.', 'Marked agreed on <key>.', 'Cleared agreement on <key>.',
+    'Recorded the challenge action.', 'This record has no write to take back.', 'The entry changed after this write. Read its record.',
+    'Name the outside agent with tasktap project --as <agent> <command>.', 'Placed <file> on <key>.'])
+    assert.ok(manual.includes(said), said);
+  assert.doesNotMatch(manual, /Pass the printed picture path to wait|pending proposal|until Take|Take or Leave|waits for Take|The project question ended without an answer|Ask the person|under Waits/);
+  assert.match(manual, /Nothing the command does waits for the person/);
+});
+
+test('the plan of record ends with the realignment and every superseded passage points to it', () => {
+  const heads = [...plan.matchAll(/^## (.+)$/gm)].map(m => m[1]);
+  assert.equal(heads.at(-1), 'Terminals first: the surface shows, it never asks (2026-11-28)');
+  const last = plan.split('## Terminals first: the surface shows, it never asks (2026-11-28)')[1];
+  const numbered = (heading) => (last.split(heading)[1].split('\n### ')[0].match(/^\d+\. \*\*/gm) || []).length;
+  assert.equal(numbered('### Eleven rules'), 11);
+  assert.equal(numbered('### The lead\'s thirteen decisions'), 13);
+  for (const rule of ['The five powers', 'proposal', 'Agreement before Build', 'Home: Needs you', 'The asking choices in Behaviour'])
+    assert.ok(last.includes(rule), rule);
+  const pointers = plan.split('## Terminals first')[0].match(/\*Superseded on 2026-11-28 by \[Terminals first\]\(#terminals-first-the-surface-shows-it-never-asks-2026-11-28\): [^*]+\*/g) || [];
+  assert.ok(pointers.length >= 40, pointers.length + ' pointers');
+  assert.match(plan.split('## Powers over the plan')[1].split('\n## ')[0], /Superseded on 2026-11-28/);
+  assert.match(plan.split('\n## Home\n')[1].split('\n## ')[0], /Superseded on 2026-11-28/);
+});
+
+test('the rule books say amber means a terminal waits and name the rules of the realignment', () => {
+  const rules = read('docs/ui-rules.md'), handbook = read('docs/ui-handbook.md');
+  for (const book of [rules, handbook]) {
+    assert.match(book, /amber[^.]{0,60}terminal waits|terminal waits[^.]{0,60}(?:accent|amber)|accent colour that means "a terminal waits/i);
+    assert.doesNotMatch(book, /amber (?:only )?where (?:someone needs to act|the person is needed)|means "needs you"|unless Behaviour asks|band on Home|Home band|confirmation popup or immediate ending/);
+  }
+  for (const rule of ['**Never ask.**', '**Visible workers.**', '**Marked until seen.**', '**One rail.**']) assert.ok(rules.includes(rule), rule);
+  for (const rule of ['**The surface shows; it never asks.**', '**An agent\'s write holds at once and is marked.**', '**A worker is always visible.**', '**One system in one place.**'])
+    assert.ok(handbook.includes(rule), rule);
 });

@@ -537,7 +537,7 @@ module.exports.assertSpacing = assertSpacing;
 async function nativeArrangements({ ask, rpc, id, read, until, stage = 'after', save }) {
   const original = (await read()).board;
   const edit = async (put, remove = []) => {
-    await rpc('plan.board_edit', { project_id: id, if_rev: (await read()).rev, put, remove });
+    await rpc('plan.board_write', { project_id: id, if_rev: (await read()).rev, put, remove });
     const wanted = put.map((i) => [
       i.key,
       i.pin?.body.kind === 'line' ? i.pin.body.relation : null,

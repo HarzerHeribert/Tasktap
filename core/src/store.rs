@@ -727,6 +727,11 @@ impl<'s> Tx<'s> {
              (SELECT 1 FROM sessions s WHERE s.id = thoughts.session_id AND s.state <> 'ended')",
             [],
         )?;
+        // “No inbox”. The task retains its own words after an old routing prompt is removed.
+        self.db.execute(
+            "DELETE FROM questions WHERE data ->> 'source' = 'router'",
+            [],
+        )?;
         for q in self.open_questions()? {
             let ended = match q.session_id {
                 Some(s) => self
@@ -734,7 +739,7 @@ impl<'s> Tx<'s> {
                     .is_some_and(|s| s.state == SessionState::Ended),
                 None => false,
             };
-            if q.source == tasktap_proto::QuestionSource::Router
+            if q.session_id.is_none()
                 || ended
                 || interrupted.iter().any(|t| Some(t.id) == q.thought_id)
             {
@@ -1106,18 +1111,6 @@ impl<'s> Tx<'s> {
         )?;
         let rows = stmt.query_map([now.get() as i64], |r| r.get::<_, String>(0))?;
         rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
-    }
-
-    /// Several unanswered questions from one agent still wait on one session (“Home”).
-    pub fn waiting_agents(&self) -> Result<u32> {
-        Ok(self.db.query_row(
-            "SELECT count(DISTINCT q.session_id) FROM questions q
-            JOIN sessions s ON s.id=q.session_id JOIN projects p ON p.id=s.project_id
-            WHERE q.state='open' AND q.data->>'source' != 'router' AND p.data->>'open'
-              AND s.data->>'state' != 'ended'",
-            [],
-            |r| r.get(0),
-        )?)
     }
 
     /// Every open question, oldest first.
@@ -1500,18 +1493,8 @@ impl Tx<'_> {
         placement: &tasktap_proto::PlacedPicture,
     ) -> Result<()> {
         let mut record = serde_json::to_value(preview)?;
-        let mut waiting = self
-            .picture_placement(preview.id)?
-            .map(|p| p.waiting)
-            .unwrap_or_default();
-        if let Some(proposal) = placement.proposal
-            && !waiting.contains(&proposal)
-        {
-            waiting.push(proposal);
-        }
         record["panel"] = serde_json::to_value(tasktap_proto::PicturePanel {
             shown: placement.clone(),
-            waiting,
         })?;
         self.upsert(Table::Previews, &record)
     }
@@ -1527,29 +1510,6 @@ impl Tx<'_> {
             .optional()?
             .flatten();
         Ok(raw.map(|v| serde_json::from_str(&v)).transpose()?)
-    }
-
-    /// “The picture panel”: taking, leaving or removing a proposal updates the
-    /// originating session, including in a window where that plan is closed.
-    pub fn settle_picture_marks(
-        &mut self,
-        project: ProjectId,
-        pending: &std::collections::HashSet<tasktap_proto::ProposalId>,
-    ) -> Result<()> {
-        let rows: Vec<serde_json::Value> = self.all(Table::Previews,
-            "WHERE terminal_id IN (SELECT id FROM terminals WHERE project_id=?1) AND json_array_length(data,'$.panel.waiting')>0",
-            [key(&project)?])?;
-        for mut row in rows {
-            let mut panel: tasktap_proto::PicturePanel =
-                serde_json::from_value(row["panel"].clone())?;
-            let before = panel.waiting.len();
-            panel.waiting.retain(|proposal| pending.contains(proposal));
-            if panel.waiting.len() != before {
-                row["panel"] = serde_json::to_value(panel)?;
-                self.upsert(Table::Previews, &row)?;
-            }
-        }
-        Ok(())
     }
 
     /// False when there is no such preview.
@@ -2227,7 +2187,7 @@ impl Tx<'_> {
             line.id = format!(
                 "{:016}-{}",
                 now.get(),
-                tasktap_proto::ProposalId::mint().uuid()
+                tasktap_proto::BoardId::mint().uuid()
             );
             line.action = "interrupted".into();
             self.db.execute(

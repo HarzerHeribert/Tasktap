@@ -319,9 +319,12 @@ fn settle(s: &mut Scene, t: ThoughtId, keep: bool) -> Result<(), Error> {
     let settle = Settle {
         id: t,
         attempt: AttemptId::mint(),
-        keep,
     };
-    s.w.call::<call::ThoughtSettle>(&settle)
+    if keep {
+        s.w.call::<call::FixtureCopyCompleted>(&settle)
+    } else {
+        s.w.call::<call::ThoughtSettle>(&settle)
+    }
 }
 
 /// Waits for something the core does on its own off its thread.
@@ -554,14 +557,16 @@ fn keep_brings_the_changes_into_the_branch_and_leaves_the_persons_own_work_alone
     // Nothing of the worktree is left.
     assert!(!Path::new(&w.path).exists());
     assert_eq!(work.ours(&repo), "");
-    // Kept: nothing more to show or settle.
-    let read_changes = ReadChanges {
-        id: t,
-        credit: 1024,
-        path: None,
-    };
-    let e = s.w.refused::<call::ThoughtChanges>(&read_changes);
-    assert_eq!(e.code, Code::Gone);
+    // “Packages and workers”. A kept result keeps its diff after its copy is
+    // removed. Later destination work must never appear in that result.
+    write(&repo.join("later.txt"), "another task");
+    work.git(&repo, &["add", "later.txt"]);
+    work.git(&repo, &["commit", "-m", "A later task"]);
+    let (review, patch) = diff(&s, t, Some("new.txt"));
+    assert!(review.files.iter().any(|file| file.path == "new.txt"));
+    assert!(!review.files.iter().any(|file| file.path == "later.txt"));
+    let patch = String::from_utf8(patch).unwrap();
+    assert!(patch.contains("+hello") && !patch.contains("later.txt"));
     assert_eq!(settle(&mut s, t, true).unwrap_err().code, Code::Conflict);
 }
 
@@ -903,9 +908,12 @@ fn crashed_before(prefix: &str, keep: bool, step: &str) -> Crashed {
     let settle = Settle {
         id: t,
         attempt: AttemptId::mint(),
-        keep,
     };
-    s.w.send::<call::ThoughtSettle>(&settle);
+    if keep {
+        s.w.send::<call::FixtureCopyCompleted>(&settle);
+    } else {
+        s.w.send::<call::ThoughtSettle>(&settle);
+    }
     work.held(step);
     // The core that starts again stops nowhere.
     std::fs::remove_file(work.pause().join(format!("{step}.wait"))).unwrap();
@@ -1713,9 +1721,8 @@ fn review_2_keep_never_writes_over_an_ignored_file_that_appears_after_its_check(
     let settle_args = Settle {
         id: t,
         attempt: AttemptId::mint(),
-        keep: true,
     };
-    let call = s.w.send::<call::ThoughtSettle>(&settle_args);
+    let call = s.w.send::<call::FixtureCopyCompleted>(&settle_args);
     work.held("keep");
     // The person's build writes an ignored file where the keep adds one.
     write(&repo.join("out.log"), "my log\n");
@@ -1815,9 +1822,8 @@ fn review_4_a_git_command_that_outlives_a_crashed_core_finishes_and_keep_goes_on
     let settle_args = Settle {
         id: t,
         attempt: AttemptId::mint(),
-        keep: true,
     };
-    s.w.send::<call::ThoughtSettle>(&settle_args);
+    s.w.send::<call::FixtureCopyCompleted>(&settle_args);
     eventually("the merge waits on the lock", || {
         repo.join("k.txt").exists()
     });
@@ -1967,9 +1973,8 @@ fn review_9_a_folder_that_switches_branch_during_a_keep_is_reported_as_it_is_and
         let settle = Settle {
             id: t,
             attempt: AttemptId::mint(),
-            keep: true,
         };
-        let call = s.w.send::<call::ThoughtSettle>(&settle);
+        let call = s.w.send::<call::FixtureCopyCompleted>(&settle);
         work.held("keep");
         call
     };
@@ -2341,9 +2346,8 @@ fn review3_2_a_git_link_changed_after_keep_checked_it_sends_nothing_into_the_per
     let settle_args = Settle {
         id: t,
         attempt: AttemptId::mint(),
-        keep: true,
     };
-    let call = s.w.send::<call::ThoughtSettle>(&settle_args);
+    let call = s.w.send::<call::FixtureCopyCompleted>(&settle_args);
     work.held("commit");
     let link = format!("gitdir: {}\n", plain(repo.join(".git")).display());
     write(&Path::new(&w.path).join(".git"), &link);

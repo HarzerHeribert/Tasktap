@@ -1,5 +1,5 @@
 // First-run observation in the packaged Mac window. Input below represents the person.
-// All project commands, proposals, pictures and pointers come from the signed-in CLI.
+// All project writes, pictures and pointers come from the signed-in CLI.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -73,11 +73,8 @@ async function main() {
     assert.deepEqual(fs.readdirSync(folder),[]);
     const placesOnly = process.argv.includes('--places-only');
 
-    await until('!!document.querySelector(".home-first")',10,'Home first step');
-    await sleep(700);
-    await click('.home-first');
-    await until('!!document.querySelector(".sh-f .key")',8,'Folder chooser');
-    await click('.sh-f .key');
+    await until('!!document.querySelector(".empty-window .key")',10,'Empty window');
+    await click('.empty-window .key');
     await until('!!document.querySelector(".purpose-entry")',10,'Empty project');
     const nativeShot = async name => {
       fs.mkdirSync(path.join(dest,'surface'),{recursive:true});
@@ -94,7 +91,7 @@ async function main() {
     if (placesOnly) {
       fs.writeFileSync(path.join(app.project,'dial.html'),'<p>Three minutes.</p>');
       const project = await ask('__ws.ui.view');
-      const plan = (edit) => ask('__ws.call("plan.change",'+JSON.stringify({project_id:project,edit})+')');
+      const plan = (edit) => ask('__ws.call("plan.write",'+JSON.stringify({project_id:project,edit})+')');
       await plan({kind:'write',after:null,element:{key:'part/tea',name:'Tea',text:'Time a steep.',body:{kind:'part'},pictures:[]}});
       await plan({kind:'picture',at:'part/tea',picture:{file:'dial.html',sentence:'Three minutes.'}});
       await require('./native-pointer-check.cjs')({app,ask,until,click});
@@ -106,15 +103,14 @@ async function main() {
       for (const element of [
         {key:'purpose',name:'Purpose',text:'Help me choose a tea and time its steep.',body:{kind:'purpose'}},
         {key:'part/tea-card',name:'Tea card',text:'Show the tea and steep time.',body:{kind:'part'}},
-      ]) await ask('__ws.call("plan.change",'+JSON.stringify({project_id:project,edit:{kind:'write',after:null,element:{...element,pictures:[]}}})+')');
+      ]) await ask('__ws.call("plan.write",'+JSON.stringify({project_id:project,edit:{kind:'write',after:null,element:{...element,pictures:[]}}})+')');
     } else {
       await sleep(1500);
       await type('.purpose-entry textarea','Make a small web page with a Tea picker for choosing a tea and a steep timer for brewing it.');
       await sleep(1000);
       await click('.purpose-entry .key');
-      await until(`document.querySelectorAll('.project-draft [data-proposal]').length>0 && [...__ws.records.thoughts.values()].some(t=>t.status==='done')`,120,'Parts draft');
+      await until(`document.querySelectorAll('[data-part]').length>0 && [...__ws.records.thoughts.values()].some(t=>t.status==='done')`,120,'Parts draft');
       await sleep(1800);
-      await click('.project-draft > .key');
     }
     await until('!!document.querySelector("[data-part]")',10,'Taken draft');
     await sleep(1200);

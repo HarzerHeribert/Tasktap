@@ -242,7 +242,8 @@ export function reconcile(widening?: boolean) {
     for (const tab of L.tabs(l)) if (tab.startsWith('result:') && (records.thoughts.has(tab.slice(7)) || past.thoughts.some(t => t.id === tab.slice(7)))) known.add(tab);
     const incoming = running(project).map(t=>t.id);
     const workers = incoming.filter(id => records.terminals.get(id)?.worker);
-    const placed = L.placeWorkers(l, workers, ui.narrow);
+    const width = (project === ui.view && document.querySelector<HTMLElement>('.deck')?.clientWidth) || window.innerWidth;
+    const placed = L.placeWorkers(l, workers, ui.narrow, undefined, width);
     const arrived = placed !== l;
     const route = drawRoute(project);
     const source = route.terminal ?? [...records.sessions.values()].find(s=>s.thought_id===route.request)?.terminal_id;

@@ -45,7 +45,7 @@ async function run() {
     await ask(()=>{const s=document.createElement('style');s.textContent='.xterm-screen{visibility:hidden}';document.head.append(s);return true;});
     execFileSync(process.execPath,[path.join(root,'scripts/challenge-check.cjs'),'--seed-part',app.project],{stdio:'inherit'});
     const current=await read();
-    await rpc('plan.change',{...args,if_rev:current.rev,edit:{kind:'write',element:{key:'flow/steep-timer/ring',name:'Ring',text:source,body:{kind:'step',part},pictures:[]}}});
+    await rpc('plan.write',{...args,if_rev:current.rev,edit:{kind:'write',element:{key:'flow/steep-timer/ring',name:'Ring',text:source,body:{kind:'step',part},pictures:[]}}});
     console.log('Prepared an independently drawn part and a file-format assumption.');
     const section='.challenge-section';
     const board=async()=>{
@@ -99,7 +99,7 @@ async function run() {
       });
       return false;
     });
-    await until('the Tested stroke',async()=>(await rpc('plan.stages',args)).parts[part]?.tested);
+    await until('the Tested stroke',async()=>(await rpc('plan.facts',args)).parts[part]?.tested);
     assert.equal(fs.readFileSync(path.join(app.project,'cue.txt'),'utf8'),'04:32\n');
     await board();await useTool();await until('the resolved points in the window',()=>ask("!!document.querySelector('.challenge-result')?.offsetWidth"));await frame('signed-resolved');
     const list=path.join(app.tmp,'challenge-frames.txt');

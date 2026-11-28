@@ -103,16 +103,17 @@ fn setup_with_patience(seconds: u64) -> (Scene, PathBuf) {
             cursor: None,
         })
         .rev;
-    scene.w.ok::<call::PlanAgree>(&AgreeElement {
-        project_id: scene.project,
+    scene.w.ok::<call::PlanMarkAgreement>(&MarkAgreement {
+        agreed: true,
+        project_id: Some(scene.project),
         at: "part/clock".into(),
         if_rev: rev,
     });
     (scene, root)
 }
-fn request(project_id: ProjectId, key: &str) -> BuildPackage {
-    BuildPackage {
-        project_id,
+fn request(project_id: ProjectId, key: &str) -> LaunchPackage {
+    LaunchPackage {
+        project_id: Some(project_id),
         package: format!("package/{key}"),
         attempt: AttemptId::mint(),
     }
@@ -199,7 +200,7 @@ fn return_worker(
     if !paused {
         assert_eq!(run.state, PackageState::Kept);
     }
-    let result = scene.w.ok::<call::PackageResult>(&Ref {
+    let result = scene.w.ok::<call::PackageReadResult>(&Ref {
         id: run.result.unwrap(),
     });
     assert_eq!(result.built, ["Hours appear."]);
@@ -219,29 +220,30 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
         since_record: None,
         cursor: None,
     });
-    s.w.ok::<call::PlanAgree>(&AgreeElement {
-        project_id: s.project,
+    s.w.ok::<call::PlanMarkAgreement>(&MarkAgreement {
+        agreed: true,
+        project_id: Some(s.project),
         at: "package/face".into(),
         if_rev: page.rev,
     });
     let blocked = request(s.project, "alarm");
     assert!(
-        s.w.refused::<call::PackageBuild>(&blocked)
+        s.w.refused::<call::PackageLaunch>(&blocked)
             .message
             .contains("waits for Clock face")
     );
     let a = request(s.project, "face");
-    let id = s.w.ok::<call::PackageBuild>(&a);
-    assert_eq!(id, s.w.ok::<call::PackageBuild>(&a));
+    let id = s.w.ok::<call::PackageLaunch>(&a);
+    assert_eq!(id, s.w.ok::<call::PackageLaunch>(&a));
     assert_eq!(
-        s.w.refused::<call::PackageBuild>(&request(s.project, "face"))
+        s.w.refused::<call::PackageLaunch>(&request(s.project, "face"))
             .code,
         Code::Conflict
     );
     let (copy, r) = return_worker(&mut s, id, "Build Clock face", Some("hours.rs"));
     assert!(root.join("hours.rs").exists());
     assert_ne!(copy, root);
-    assert_eq!(r.agreed.unwrap().sentence, "The clock shows hours.");
+    assert_eq!(r.picture.unwrap().sentence, "The clock shows hours.");
     fs::write(root.join("agreed.svg"), "<svg>later</svg>").unwrap();
     let run =
         s.w.ok::<call::PackageActivity>(&Some(s.project))
@@ -283,12 +285,11 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
     });
     assert!(registry.entries.iter().any(|row| matches!(&row.code, CodePiece::File {path} if path == "hours.rs")
         && matches!(&row.ownership, CodeOwnership::WithPart {at, last_session:Some(writer), ..} if at == "part/clock" && *writer == session)));
-    let second = s.w.ok::<call::PackageBuild>(&blocked);
+    let second = s.w.ok::<call::PackageLaunch>(&blocked);
     let (copy, _) = return_worker(&mut s, second, "Build Clock alarm", Some("alarm.rs"));
     s.w.ok::<call::ThoughtSettle>(&Settle {
         id: second,
         attempt: AttemptId::mint(),
-        keep: false,
     });
     assert!(!copy.exists());
     assert!(!root.join("alarm.rs").exists());
@@ -297,28 +298,11 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
             .unwrap()
             .contains("alarm.rs")
     );
-    let counts = s.w.ok::<call::HomeNumbers>(&Empty {});
-    assert_eq!(
-        (
-            counts.matched_results,
-            counts.kept_results,
-            counts.discarded_results
-        ),
-        (0, 0, 0)
-    );
+
     s.w.ok::<call::ProjectClose>(&CloseProject {
         id: s.project,
         stop: true,
     });
-    let closed = s.w.ok::<call::HomeNumbers>(&Empty {});
-    assert_eq!(
-        (
-            closed.matched_results,
-            closed.kept_results,
-            closed.discarded_results
-        ),
-        (0, 0, 0)
-    );
 }
 
 #[test]
@@ -332,21 +316,24 @@ fn voice_uses_the_same_worker_and_discard_drops_the_turn() {
         ..typed(id, "Build the clock face.")
     });
     let (copy, r) = return_worker(&mut s, id, "Build the clock face.", None);
-    let turn = UndoPackageTurn {
+    let turn = RevertTurn {
         result: r.id,
-        turn: r.turned[0].clone(),
+        index: r.turned[0].index.unwrap(),
     };
-    s.w.ok::<call::PackageUndo>(&turn);
-    s.w.ok::<call::PackageUndo>(&turn);
+    s.w.ok::<call::PackageRevertTurn>(&turn);
     assert!(
-        s.w.ok::<call::PackageResult>(&Ref { id: r.id })
+        s.w.refused::<call::PackageRevertTurn>(&turn)
+            .message
+            .contains("Choose a turn")
+    );
+    assert!(
+        s.w.ok::<call::PackageReadResult>(&Ref { id: r.id })
             .turned
             .is_empty()
     );
     s.w.ok::<call::ThoughtSettle>(&Settle {
         id,
         attempt: AttemptId::mint(),
-        keep: false,
     });
     assert!(!copy.exists());
     assert_eq!(
@@ -479,15 +466,12 @@ fn agents_send_work_immediately_and_messages_stay_on_the_package() {
             .iter()
             .all(|m| m.message.package == "package/face")
     );
-    let send = DispatchPackage {
+    let send = LaunchPackage {
+        project_id: None,
         package: "package/face".into(),
         attempt: AttemptId::mint(),
     };
-    let build = agent
-        .c
-        .call::<call::PackageDispatch>(&send)
-        .unwrap()
-        .unwrap();
+    let build = agent.c.call::<call::PackageLaunch>(&send).unwrap().unwrap();
     assert_eq!(build.uuid(), send.attempt.uuid());
     s.w.sync();
     let session = s.w.model.thought(build).session_id.unwrap();
@@ -496,7 +480,7 @@ fn agents_send_work_immediately_and_messages_stay_on_the_package() {
     worker.begin();
     let blank = BuildReport {
         built: vec![" \n".into()],
-        waits: vec!["\t".into()],
+        open: vec!["\t".into()],
         ..Default::default()
     };
     let error = worker
@@ -542,7 +526,7 @@ fn agents_send_work_immediately_and_messages_stay_on_the_package() {
             .into_iter()
             .find(|r| r.thought == build)
             .unwrap();
-    let result = s.w.ok::<call::PackageResult>(&Ref {
+    let result = s.w.ok::<call::PackageReadResult>(&Ref {
         id: run.result.unwrap(),
     });
     assert_eq!(result.built, report.built);
@@ -598,7 +582,7 @@ fn returned_build_has_two_local_reviewers_and_one_result_line() {
         })),
         if_rev: None,
     });
-    let id = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
+    let id = s.w.ok::<call::PackageLaunch>(&request(s.project, "face"));
     let (_, result) = returned(&mut s, id);
     let end = std::time::Instant::now() + std::time::Duration::from_secs(160);
     loop {
@@ -624,7 +608,7 @@ fn returned_build_has_two_local_reviewers_and_one_result_line() {
 #[test]
 fn restarting_after_git_advanced_finishes_keeping_the_plan_automatically() {
     let (mut s, root) = setup();
-    let id = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
+    let id = s.w.ok::<call::PackageLaunch>(&request(s.project, "face"));
     let pause = s.data.0.join("pause");
     fs::write(pause.join("package-plan.wait"), "").unwrap();
     let (copy, _) = returned(&mut s, id);
@@ -694,7 +678,7 @@ printf '%s' '{"answer":[{"at":"package/face","text":"Which hours are shown?"}]}'
         .w
         .ok::<call::SettingsModels>(&SettingsValues { set: Some(choices) });
     let build = request(scene.project, "face");
-    let id = scene.w.ok::<call::PackageBuild>(&build);
+    let id = scene.w.ok::<call::PackageLaunch>(&build);
     assert_eq!(scene.w.model.thought(id).agent.as_deref(), Some("fixture"));
     let (_, result) = returned(&mut scene, id);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
@@ -779,7 +763,7 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
         project_id: Some(s.project),
         after: None,
     };
-    let before = s.w.ok::<call::PlanStages>(&req);
+    let before = s.w.ok::<call::PlanFacts>(&req);
     assert_eq!(before.current, ProjectStage::Plan);
     assert!(before.parts["part/clock"].changed.is_some());
     assert_eq!(
@@ -792,7 +776,7 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
             ..Default::default()
         }
     );
-    let build = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
+    let build = s.w.ok::<call::PackageLaunch>(&request(s.project, "face"));
     let history = ReadRecord {
         project_id: Some(s.project),
         before: None,
@@ -810,7 +794,7 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
             .count(),
         1
     );
-    let active = s.w.ok::<call::PlanStages>(&req);
+    let active = s.w.ok::<call::PlanFacts>(&req);
     assert_eq!(active.current, ProjectStage::Build);
     assert_eq!(active.building_packages, 1);
     assert!(active.parts["part/clock"].building);
@@ -826,7 +810,7 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
         .filter(|l| l.who == "fixture" && l.place == "package/face")
         .collect();
     assert!(runs.iter().any(|line| line.action == "kept"));
-    let returned = s.w.ok::<call::PlanStages>(&req);
+    let returned = s.w.ok::<call::PlanFacts>(&req);
     assert_eq!(returned.returned_packages, 0);
     assert_eq!(returned.current, ProjectStage::Plan);
     let pkg = root.join(".tasktap/project/packages");
@@ -851,7 +835,7 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
             .unwrap()
             .contains("Tested false, Building true, Built true")
     );
-    let page = s.w.ok::<call::PlanStages>(&ReadStages {
+    let page = s.w.ok::<call::PlanFacts>(&ReadStages {
         after: Some("part/clock".into()),
         ..req
     });
@@ -862,7 +846,7 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
 #[test]
 fn build_usage_counts_each_worker_reading_once() {
     let (mut s, _) = setup();
-    let id = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
+    let id = s.w.ok::<call::PackageLaunch>(&request(s.project, "face"));
     s.w.until("the worker has its terminal", |m| {
         m.thought(id)
             .session_id
@@ -910,8 +894,7 @@ fn build_usage_counts_each_worker_reading_once() {
     assert_eq!(run.used, Some(25));
     assert_eq!(run.agent.as_deref(), Some("fixture"));
     assert!(
-        s.w.ok::<call::HomeNumbers>(&Empty {})
-            .usage
+        s.w.ok::<call::AgentsUsage>(&Empty {})
             .iter()
             .all(|u| u.run.is_none())
     );
@@ -923,7 +906,7 @@ fn a_ready_package_can_build_after_the_part_changes() {
     fs::write(root.join("agreed.svg"), "<svg>new picture</svg>").unwrap();
     let job = scene
         .w
-        .ok::<call::PackageBuild>(&request(scene.project, "face"));
+        .ok::<call::PackageLaunch>(&request(scene.project, "face"));
     let brief = &scene.w.model.thought(job).text;
     for label in [
         "Left out: Minutes",
@@ -948,13 +931,6 @@ fn an_agent_can_send_a_ready_package_by_key_to_the_assigned_worker() {
         .into_iter()
         .find(|l| l.session == session)
         .unwrap();
-    let mut settings = scene
-        .w
-        .ok::<call::SettingsBehaviour>(&SettingsValues { set: None });
-    settings.send_off = SendOff::AgentsDecide;
-    scene.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-        set: Some(settings.into()),
-    });
     let run = |args: &[&str]| {
         Command::new(EXE)
             .env("HOME", scene.data.0.join("home"))
@@ -1214,7 +1190,6 @@ fn unattended_outside_plan_challenge_build_dependency_and_discard() {
     git(&root, &["commit", "-qm", "Unrelated work"]);
     scene.w.ok::<call::ThoughtSettle>(&Settle {
         id,
-        keep: false,
         attempt: AttemptId::mint(),
     });
     assert!(!root.join("hammer.txt").exists());

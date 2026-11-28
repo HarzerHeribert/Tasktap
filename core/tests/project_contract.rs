@@ -70,7 +70,7 @@ fn the_report_help_example_supplies_a_build_outcome() {
         .find_map(|line| line.strip_prefix("Example: "))
         .unwrap();
     let report: tasktap_proto::BuildReport = serde_json::from_str(example).unwrap();
-    assert!(!report.built.is_empty() || !report.waits.is_empty());
+    assert!(!report.built.is_empty() || !report.open.is_empty());
     assert!(help.contains("at least one sentence in built or open"));
     assert_eq!(
         help.matches("The worker comes from Builds packages in Settings.")
@@ -111,7 +111,7 @@ fn help_and_the_guide_name_the_project_commands_before_a_project_exists() {
         vec!["plan"],
         vec!["read", "another-project"],
         vec!["ask", "Which model?"],
-        vec!["propose", "step", "Agree"],
+        vec!["publish", "step", "Agree"],
         vec!["pin", "words", "--says", "Needs a place"],
     ] {
         let result = run(&args);
@@ -133,17 +133,14 @@ fn registered_project_calls_check_access_and_shape() {
         .hello_with(Versions(VERSION, VERSION), Some(Auth::Session { token }))
         .unwrap();
     assert!(
-        matches!(raw(&mut device, "picture.place", json!({"at":"Core"})), Outcome::Err(e) if e.code == Code::Invalid)
+        matches!(raw(&mut device, "picture.write", json!({"at":"Core"})), Outcome::Err(e) if e.code == Code::Invalid)
     );
     for name in [
-        "plan.change",
-        "plan.agree",
-        "plan.draft",
-        "plan.amend",
+        "plan.seen",
+        "plan.write_draft",
         "picture.draw",
         "picture.review",
-        "plan.take",
-        "settings.behaviour",
+        "settings.sentences",
         "settings.models",
         "settings.project",
     ] {
@@ -183,7 +180,7 @@ fn a_worker_can_find_report_help_and_fix_its_input_before_connecting() {
         .find_map(|line| line.strip_prefix("Example: "))
         .unwrap();
     let report: tasktap_proto::BuildReport = serde_json::from_str(example).unwrap();
-    assert!(!report.built.is_empty() || !report.waits.is_empty());
+    assert!(!report.built.is_empty() || !report.open.is_empty());
     for args in [
         &["package", "retorn"][..],
         &["package", "build", "package/clock", "codex"],

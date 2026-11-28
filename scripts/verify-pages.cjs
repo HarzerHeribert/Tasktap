@@ -259,7 +259,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
     if (shots) await bare.screenshot({ path: path.join(shots, 'home-noscript-390.png'), fullPage: true });
     await bare.goto(url + 'docs/');
     assert.ok(await bare.locator('.contents a[href="#results"]').isVisible());
-    assert.equal(await bare.locator('article section:visible').count(), 12);
+    assert.equal(await bare.locator('article section:visible').count(), 13, 'the guide has its thirteen sections, How work goes first');
     await plain.close();
 
     // ---- no graphics card: the chrome's stills stand for the chrome, never larger than they were drawn ----
@@ -316,7 +316,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
           await live.locator('.stage.count-waits').waitFor();
           // A real pointer press on the screen edge. Scrolling the nested iframe
           // into view would itself advance the page to the next story beat.
-          const hit = await badge.getByRole('button',{name:'Open next item. 1 item needs attention'}).boundingBox();
+          const hit = await badge.getByRole('button',{name:'Open waiting terminal'}).boundingBox();
           await live.mouse.click(hit.x + hit.width / 2, hit.y + hit.height / 2);
           await notch.locator('#window:not([hidden]) img[srcset*="window-'+step+'"]').waitFor();
           const state = await badge.locator('body').evaluate(body => {
@@ -324,7 +324,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
             return {target:fake.shown, question:fake.records.questions[0]?.id, thought:fake.records.thoughts[0].id};
           });
           assert.deepEqual(state.target, {surface:'workspace', at:route+(step === 'ask' ? state.question : state.thought)});
-          assert.equal(await badge.getByRole('button',{name:'Open next item. 1 item needs attention'}).innerText(), '1');
+          assert.equal(await badge.getByRole('button',{name:'Open waiting terminal'}).innerText(), '1');
           assert.equal(await badge.locator('#sheet,[data-question],.result-pane,textarea').count(), 0);
         }
         // The story demonstrates a click. The reader's keyboard stays on the page.
@@ -350,7 +350,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
         const edge = p.frameLocator('#count');
         await p.locator('html[data-step=rest]').waitFor({state:'attached'});
         await p.evaluate(() => postMessage({tasktap:'page',do:'scene',step:'ask',p:0}, location.origin));
-        const button = edge.getByRole('button',{name:'Open next item. 1 item needs attention'});
+        const button = edge.getByRole('button',{name:'Open waiting terminal'});
         await button.waitFor();
         await p.clock.fastForward(15000);
         assert.ok(await button.isVisible());

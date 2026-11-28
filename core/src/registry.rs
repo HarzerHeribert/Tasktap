@@ -491,7 +491,7 @@ pub(crate) fn forget(
     }))
 }
 
-// Take and Agree include this replacement in the plan writer's rollback group.
+// A written entry or an explicit agreement mark snapshots its mapped code in the same edit.
 pub(crate) fn seal(
     root: &Path,
     at: &str,

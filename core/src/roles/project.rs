@@ -45,7 +45,6 @@ pub const HELP: &str = "Usage:
   tasktap project pin --text <words> --at <part or pin> --says <sentence>
   tasktap project pin <file or words> --at <part or pin> --says <sentence>
   tasktap project note --at <element> <sentence>
-  tasktap project ask --at <element> <question> [--answer <choice>]...
   tasktap project show <file> --at <element> --says <sentence>
   tasktap project point <place> --says <sentence>
     Places: an element key or heading, package key, picture file, result, pad, look, registry,
@@ -122,7 +121,7 @@ pub enum Command {
         after: Option<String>,
         says: Option<String>,
     },
-    Ask {
+    Question {
         at: String,
         question: String,
         answers: Vec<String>,
@@ -357,12 +356,12 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 says: flags.take("--says"),
             }
         }
-        ["ask" | "question", question] => {
+        ["question", question] => {
             let at = flags
                 .take("--at")
                 .ok_or_else(|| Fail(USAGE, "A project question needs --at <element>.".into()))?;
             let answers = std::iter::from_fn(|| flags.take("--answer")).collect();
-            Command::Ask {
+            Command::Question {
                 at,
                 question: (*question).into(),
                 answers,
@@ -471,24 +470,30 @@ pub fn run(mut args: Vec<OsString>) -> ExitCode {
 // from the start brief. The authenticated hook still resolves the receipt in its project.
 fn ran_project_command(input: &serde_json::Value, command: &str) -> bool {
     match input {
-        serde_json::Value::String(s) => {
-            s.match_indices(&format!(" project {command} "))
-                .any(|(i, _)| {
-                    let prefix = s[..i].trim_end_matches(['\\', '\'', '"']);
-                    let executable = prefix
-                        .rsplit(['/', '\\', ' ', '\'', '"'])
-                        .next()
-                        .unwrap_or_default();
-                    matches!(
-                        executable,
-                        "tasktap"
-                            | "tasktap.exe"
-                            | "tasktap-aarch64-apple-darwin"
-                            | "tasktap-x86_64-apple-darwin"
-                            | "tasktap-x86_64-pc-windows-msvc.exe"
-                    )
-                })
-        }
+        serde_json::Value::String(s) => s.match_indices(" project ").any(|(i, matched)| {
+            let mut words = s[i + matched.len()..].split_whitespace();
+            let mut verb = words.next();
+            if verb == Some("--as") {
+                words.next();
+                verb = words.next();
+            }
+            if verb != Some(command) {
+                return false;
+            }
+            let prefix = s[..i].trim_end_matches(['\\', '\'', '"']);
+            let executable = prefix
+                .rsplit(['/', '\\', ' ', '\'', '"'])
+                .next()
+                .unwrap_or_default();
+            matches!(
+                executable,
+                "tasktap"
+                    | "tasktap.exe"
+                    | "tasktap-aarch64-apple-darwin"
+                    | "tasktap-x86_64-apple-darwin"
+                    | "tasktap-x86_64-pc-windows-msvc.exe"
+            )
+        }),
         serde_json::Value::Object(map) => map
             .values()
             .any(|value| ran_project_command(value, command)),
@@ -929,7 +934,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
             };
             println!("Placed {} on {}.", written.picture.file, written.write.at);
         }
-        Command::Ask {
+        Command::Question {
             at,
             question,
             answers,
@@ -940,7 +945,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                 for choice in &answers {
                     plan::nonblank("answer", choice).map_err(failure)?;
                 }
-                let key = plan::new_key("open", &question, &elements, &[]);
+                let key = plan::new_key("open", &question, &elements);
                 return write(
                     &mut client,
                     PlanEdit::Write {
@@ -1089,7 +1094,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
             } else if body == ElementBody::Vision {
                 prefix
             } else {
-                plan::new_key(&prefix, &name, &elements, &[])
+                plan::new_key(&prefix, &name, &elements)
             };
             let edit = PlanEdit::Write {
                 element: PlanElement {
@@ -1161,7 +1166,7 @@ mod tests {
     fn the_questions_numbered_answers_keep_the_callers_order() {
         assert_eq!(
             parsed(&[
-                "ask",
+                "question",
                 "--at",
                 "Send off",
                 "Who starts work?",
@@ -1170,7 +1175,7 @@ mod tests {
                 "--answer",
                 "An agent"
             ]),
-            Command::Ask {
+            Command::Question {
                 at: "Send off".into(),
                 question: "Who starts work?".into(),
                 answers: vec!["Me".into(), "An agent".into()],
@@ -1181,6 +1186,10 @@ mod tests {
     fn codex_receipts_recognize_a_quoted_checkout_executable() {
         let input = serde_json::json!({"cmd": r#""/tmp/Tea card/tasktap-aarch64-apple-darwin" project show draw.svg"#});
         assert!(super::ran_project_command(&input, "show"));
+        assert!(super::ran_project_command(
+            &serde_json::json!("tasktap project --as Nova show draw.svg"),
+            "show"
+        ));
         assert!(!super::ran_project_command(&input, "point"));
         assert!(!super::ran_project_command(
             &serde_json::json!("another-tasktap project show draw.svg"),

@@ -1,5 +1,7 @@
 // Foundry rules 1, 3, 7 and 10. Drive the same project controls as the
 // close-up photographer. Measure their geometry and the data behind each sign.
+// “Terminals first”: a package whose brief changed since agreement shows that quietly, and Build is its one key; no
+// "Agree to" key stands before Build (lead's decisions 3 and 10).
 const assert = require('node:assert/strict');
 const {visit} = require('./state-pictures.cjs');
 const button = (page,name) => page.getByRole('button',{name,exact:true});
@@ -140,13 +142,12 @@ async function packages(browser,url) {
       if(name==='package.summary') return {runs:built?[{package:brief.element.key,thought:worker.id,agent:worker.agent,state:'building',result:null,picture_path:null}]:[],
         checks:[],next:null,message_counts:{[brief.element.key]:2},choose_reviewer:false};
       if(name==='package.messages') return args.after ? new Promise(resolve=>{finishRead=()=>resolve({messages:[],next:null});}) : {messages:[],next:1};
-      if(name==='plan.agree'){brief.agreement='agreed';publish();return {rev:s.plan.rev};}
-      if(name==='package.build'){
+      if(name==='package.launch'){
         if(!attempt++)return new Promise((_,reject)=>{rejectStart=()=>reject(Error('The worker could not start.'));});
         built=true;return {thought:worker.id};
       }
       return read(name,args);
-    },{calls:['plan.read','plan.agree','package.build','package.summary','package.messages','sub','put']});
+    },{calls:['plan.read','plan.facts','package.launch','package.summary','package.messages','sub','put']});
   });
   try {
     await page.setViewportSize({width:360,height:760});
@@ -158,11 +159,11 @@ async function packages(browser,url) {
     })), 'Each brief label fits its column on one line');
     await pointer(page,button(page,'Edit Left out'));
     const primary=page.locator('.package-detail button.key:enabled');
-    await primary.filter({hasText:/Agree to/}).waitFor();
-    assert.equal(await primary.count(),1);
-    await primary.click();
+    // “Realignment”, row 2.15: a changed brief is a quiet fact; no Agree key stands before Build.
+    assert.equal(await page.locator('.package-detail button').filter({hasText:/Agree to/}).count(),0);
     await primary.filter({hasText:'Build'}).waitFor();
     assert.equal(await primary.count(),1);
+    assert.equal(await page.locator('.package-detail button').filter({hasText:/Agree to/}).count(),0,'No agreement key stands before Build');
     await primary.click();
     const build=page.locator('.package-detail button').filter({hasText:/^Build$/});
     const spinner=build.locator('[data-sign=loading]');
@@ -195,7 +196,7 @@ async function settled(browser,url,state,reversible) {
     s.fixtureCall=(name,args)=>{
       const result=read(name,args);
       if(name==='package.activity')return {...result,runs:result.runs.map(run=>({...run,state}))};
-      if(name==='package.result' && reversible){
+      if(name==='package.read_result' && reversible){
         result.plan_changes=[{kind:'write',element:item.element,after:null}];
         result.turned[0].undo={kind:'remove',at:item.element.key};
       }
@@ -206,7 +207,8 @@ async function settled(browser,url,state,reversible) {
     const report=page.getByRole('region',{name:'Package result'});
     assert(await report.locator('dl').isVisible());
     const key=report.getByRole('button',{name:'Result',exact:true});
-    assert.equal(await key.count(),Number(reversible || state === 'kept'));
+    assert.equal(await key.count(), Number(reversible));
+    assert.equal(await report.getByRole('button',{name:'Discard',exact:true}).count(), Number(state === 'kept'));
     if(reversible){await key.click();assert(await button(page,'Undo this change').isVisible());}
   } finally {await page.context().close();}
 }

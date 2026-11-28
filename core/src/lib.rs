@@ -15,10 +15,10 @@ mod conn;
 mod effects;
 pub mod files;
 mod handshake;
-mod home;
 mod http;
 mod isolate;
 mod launch;
+mod usage;
 
 pub mod helper;
 pub mod local_model;

@@ -17,9 +17,7 @@ async function pictures(browser, url, width, folder) {
   const active = records.terminals.find(t => t.project_id === id);
   active.state = 'running';
   records.screens[arrival.id] = '$ Review rehearsal cues\r\nChecking the interval bell and the opening cue.';
-  const defaults = require('../core/proto/samples/reply-settings.behaviour.json').ok.sentences;
-  records.behaviour = {sentences:defaults.map(s => s.text.endsWith('fallback. Ask.')
-    ? {...s,text:'Say what is missing in your terminal.'} : s)};
+  records.behaviour = {sentences:require('../core/proto/samples/reply-settings.sentences.json').ok};
   records.layouts = [];
   records.terminals = [active];
   records.questions = [];
@@ -59,7 +57,7 @@ async function pictures(browser, url, width, folder) {
     await push([{c:'questions',put:[prompt]}]);
     await page.locator('.strip.attn').waitFor();
     if (!narrow) await page.getByLabel('A terminal waits').waitFor();
-    assert.equal(await page.evaluate(()=>__fake.calls.some(n=>n==='home.needs' || n==='home.numbers')),false);
+    assert.equal(await page.locator('.needs-you, .home').count(),0);
     await shot('worker');
     await push([{c:'questions',del:[prompt.id]},{c:'thoughts',put:[{...thought,status:'done',phase:'done',workdir:conflict}]}]);
     await page.getByText('src/login.ts',{exact:true}).waitFor();

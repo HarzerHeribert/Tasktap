@@ -66,19 +66,17 @@ async function challenge(browser,url) {
   scene.plan.board.push({key:point.at,x:2,y:5,part:point.part,
     pin:{says:'The tide scale',agent:'codex',body:{kind:'note',words:'Scale in feet'}}});
   const {page}=await screen(browser,url,scene,point.part,(name,args,record)=>{
-    if (name==='challenge.act') {
+    if (name==='challenge.change') {
       point.resolution={state:'answered',words:args.action.words};record();return {};
     }
   });
   try {
     const row=page.locator('[data-challenge-at="pin/tide"]');
-    await btn(row,'Answer').click();
+    await row.locator('.challenge-words').click();
     await page.getByLabel('Answer',{exact:true}).fill('Use metres.');
     await btn(page,'Save answer').click();
-    await page.waitForFunction(()=>window.__fake.sent);
-    const text=await page.evaluate(()=>__fake.sent.text);
-    assert(text.includes('tasktap project read --at pin/tide'));
-    assert(text.includes('Use metres.') && !text.includes('propose change part/'));
+    await page.locator('.challenge-result').filter({hasText:'Use metres.'}).waitFor();
+    assert.equal(point.resolution.words,'Use metres.');
   } finally { await page.context().close(); }
 }
 
@@ -94,7 +92,7 @@ async function drawnAnswer(browser,url) {
   const {page}=await screen(browser,url,scene,null,(name,args,record)=>{
     if(name==='picture.pad') return pad;
     if(name==='picture.draw'){drawings++;return {file:'scale.svg',sentence:pad.caption};}
-    if(name==='challenge.act'){answered++;point.resolution={state:'answered',words:args.action.words};record();return {};}
+    if(name==='challenge.change'){answered++;point.resolution={state:'answered',words:args.action.words};record();return {};}
     if(name==='thought.capture'){
       sent.push(args);
       if(sent.length===1)throw Error('The drawing agent is temporarily unavailable.');
@@ -104,7 +102,8 @@ async function drawnAnswer(browser,url) {
   try {
     await btn(page,'Ask for a draw-back').click();
     await page.getByRole('alert').filter({hasText:'drawing agent is temporarily unavailable'}).waitFor();
-    await btn(page,'Read answer back').click();
+    assert.equal(await btn(page,'Read answer back').count(),0);
+    await btn(page,'Ask for a draw-back').click();
     await page.getByText('Waiting for the draw-back',{exact:true}).waitFor();
     assert.deepEqual([drawings,answered,sent.length],[1,1,2]);
     assert.equal(sent[0].id,sent[1].id);
@@ -148,7 +147,7 @@ async function joined(browser,url) {
     await btn(row,'Save').click();
     await row.getByText('Read the tide clock.',{exact:true}).waitFor();
     const other=(await read()).items.find(i=>i.element.key===part).element;
-    await core.rpc('plan.change',{project_id:id,if_rev:(await read()).rev,edit:{kind:'write',element:{...other,text:'Read the tide gauge.'}}});
+    await core.rpc('plan.write',{project_id:id,if_rev:(await read()).rev,edit:{kind:'write',element:{...other,text:'Read the tide gauge.'}}});
     await p.locator('[data-vision="purpose"] button[title="Restore Purpose"]').waitFor();
     await btn(row,'Go back').click();
     await row.getByText(before.element.text,{exact:true}).waitFor();
@@ -158,7 +157,7 @@ async function joined(browser,url) {
     await c.getByRole('button',{name:/Set aside.*Original scale/}).click();
     const reason=c.getByLabel('Reason',{exact:true});
     await reason.fill('Use metres.');
-    await core.rpc('challenge.revise',{project_id:id,part,point:point.id,expected:point.resolution,resolution:aside('Other reading')});
+    await core.rpc('challenge.change',{project_id:id,action:{do:'revise',point:point.id,expected:point.resolution,resolution:aside('Other reading')}});
     await btn(c,'Compare edits').waitFor();
     assert(await btn(c,'Save reason').isDisabled());
     await btn(c,'Compare edits').click();
@@ -167,7 +166,7 @@ async function joined(browser,url) {
     await btn(c,'Save reason').click();
     await c.getByRole('button',{name:/Set aside.*Use metres/}).click();
     await btn(c,'Reopen point').click();
-    await btn(c,'Answer').waitFor();
+    await c.locator('.challenge-result').filter({hasText:/^Open$/}).first().waitFor();
     assert.equal((await read()).challenges[0].resolution.state,'open');
     await c.close();
     const conversation=await openView(key);

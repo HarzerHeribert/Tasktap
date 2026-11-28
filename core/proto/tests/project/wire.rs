@@ -1,7 +1,7 @@
 //! One request and successful reply per contract call. Keep the exact frames
 //! usable by another package as a stand-in (“Working in parallel”).
 
-use super::{answer, id, rev, round_trip, time};
+use super::{id, rev, round_trip, time};
 use std::fmt::Debug;
 use std::path::Path;
 use tasktap_proto::*;
@@ -71,13 +71,6 @@ pub fn calls(seen: &mut Vec<Name>) {
     let edit = PlanEdit::Write {
         element: step.clone(),
         after: Some("flow/project-surface/point".into()),
-    };
-    let proposal = PlanProposal {
-        id: id(15),
-        author: ProposalAuthor::Agent {
-            agent: "codex".into(),
-        },
-        edit: edit.clone(),
     };
     let package = PlanElement {
         author: None,
@@ -215,7 +208,6 @@ pub fn calls(seen: &mut Vec<Name>) {
         items,
         board,
         challenges: vec![],
-        proposals: vec![proposal],
     };
     example::<call::ChallengeRead>(
         ChallengePart {
@@ -229,15 +221,6 @@ pub fn calls(seen: &mut Vec<Name>) {
             running: None,
             trial: None,
         },
-        seen,
-    );
-    example::<call::ChallengeAct>(
-        ActOnChallenge {
-            project_id: project,
-            part: part.into(),
-            action: ChallengeAction::Start,
-        },
-        Empty {},
         seen,
     );
     example::<call::ChallengeReport>(ChallengeReport::Finish, Empty {}, seen);
@@ -259,35 +242,8 @@ pub fn calls(seen: &mut Vec<Name>) {
                 place: "decided/timer".into(),
                 decision: true,
                 replaces: Some("Pause the timer".into()),
-                proposal: None,
             }],
             next: None,
-        },
-        seen,
-    );
-    example::<call::PlanStages>(
-        ReadStages {
-            project_id: Some(project),
-            after: None,
-        },
-        StageFacts {
-            vision_lines_written: None,
-            current: ProjectStage::Plan,
-            vision_lines_taken: 0,
-            total_parts: 1,
-            tested_parts: 0,
-            built_parts: 0,
-            building_packages: 0,
-            returned_packages: 0,
-            next: None,
-            parts: [(
-                part.into(),
-                PartStage {
-                    sketched: true,
-                    ..Default::default()
-                },
-            )]
-            .into(),
         },
         seen,
     );
@@ -299,22 +255,6 @@ pub fn calls(seen: &mut Vec<Name>) {
             cursor: None,
         },
         page,
-        seen,
-    );
-    example::<call::BoardEdit>(
-        EditBoard {
-            action: None,
-            restore_order: None,
-            plan: None,
-            project_id: project,
-            if_rev: rev(9),
-            put: vec![],
-            remove: vec![],
-        },
-        BoardRevision {
-            rev: rev(9),
-            action_id: Some(id(18)),
-        },
         seen,
     );
     example::<call::BoardHistory>(
@@ -378,11 +318,6 @@ pub fn calls(seen: &mut Vec<Name>) {
         String::new(),
         seen,
     );
-    let change = EditPlan {
-        project_id: Some(project),
-        edit: edit.clone(),
-        if_rev: Some(rev(9)),
-    };
     example::<call::PlanRestore>(
         RestoreLine {
             project_id: project,
@@ -391,61 +326,6 @@ pub fn calls(seen: &mut Vec<Name>) {
             if_rev: rev(3),
         },
         Revision { rev: rev(4) },
-        seen,
-    );
-    example::<call::ChallengeRevise>(
-        ReviseChallenge {
-            project_id: project,
-            part: part.into(),
-            point: id(15),
-            expected: ChallengeState::Answered {
-                words: "Earlier".into(),
-            },
-            resolution: ChallengeState::Open,
-        },
-        Revision { rev: rev(3) },
-        seen,
-    );
-    example::<call::PlanChange>(change.clone(), Revision { rev: rev(10) }, seen);
-    example::<call::PlanPropose>(change, id(15), seen);
-    example::<call::PlanDraft>(
-        ProposeDraft {
-            project_id: project,
-            if_rev: rev(9),
-            draft: DraftProject {
-                purpose: "Agree on what to build.".into(),
-                vision: None,
-                parts: vec![],
-            },
-        },
-        Revision { rev: rev(10) },
-        seen,
-    );
-    example::<call::PlanAmend>(
-        AmendProposal {
-            project_id: project,
-            proposal: id(15),
-            if_rev: rev(9),
-            name: "Agree".into(),
-            text: "Keep the agreed picture.".into(),
-        },
-        Revision { rev: rev(10) },
-        seen,
-    );
-    let review = ReviewProposal {
-        board_pin: None,
-        view: None,
-        project_id: project,
-        proposal: id(15),
-        if_rev: rev(9),
-    };
-    example::<call::PlanTakeDraft>(
-        TakeDraft {
-            vision_only: None,
-            project_id: project,
-            if_rev: rev(9),
-        },
-        Revision { rev: rev(10) },
         seen,
     );
     let pointer = ProjectPointer {
@@ -461,27 +341,6 @@ pub fn calls(seen: &mut Vec<Name>) {
         Empty {},
         seen,
     );
-    example::<call::PlanTake>(review.clone(), Revision { rev: rev(10) }, seen);
-    example::<call::PlanLeave>(review, Revision { rev: rev(10) }, seen);
-    example::<call::PlanAgree>(
-        AgreeElement {
-            project_id: project,
-            at: step.key.clone(),
-            if_rev: rev(9),
-        },
-        Revision { rev: rev(10) },
-        seen,
-    );
-    example::<call::PlanAsk>(
-        AskAt {
-            project_id: None,
-            at: part.into(),
-            prompt: "Which picture should the worker build to?".into(),
-            answers: vec!["The sketch".into(), "The draw-back".into()],
-        },
-        answer(),
-        seen,
-    );
     example::<call::PictureReview>(
         Ref { id: id(22) },
         Some(PicturePanel {
@@ -489,9 +348,7 @@ pub fn calls(seen: &mut Vec<Name>) {
                 at: part.into(),
                 picture: picture.clone(),
                 terminal: Some(id(4)),
-                proposal: Some(id(15)),
             },
-            waiting: vec![id(15)],
         }),
         seen,
     );
@@ -515,24 +372,6 @@ pub fn calls(seen: &mut Vec<Name>) {
         picture.clone(),
         seen,
     );
-    example::<call::PicturePlace>(
-        PlacePicture {
-            project_id: None,
-            terminal: None,
-            at: step.key.clone(),
-            file: "agreement.svg".into(),
-            cwd: Some("/work/worker".into()),
-            sentence: picture.sentence.clone(),
-        },
-        PlacedPicture {
-            at: step.key.clone(),
-            picture: picture.clone(),
-            terminal: Some(id(4)),
-            proposal: Some(id(15)),
-        },
-        seen,
-    );
-    example::<call::PicturePosted>(Ref { id: id(15) }, (), seen);
     example::<call::SessionPlanChanges>(
         Empty {},
         PlanChanges {
@@ -545,15 +384,6 @@ pub fn calls(seen: &mut Vec<Name>) {
                 sentence: step.text.clone(),
             }],
         },
-        seen,
-    );
-    example::<call::PackageBuild>(
-        BuildPackage {
-            project_id: project,
-            package: "package/the-contract".into(),
-            attempt: id(7),
-        },
-        id(1),
         seen,
     );
     example::<call::PackageActivity>(
@@ -609,26 +439,6 @@ pub fn calls(seen: &mut Vec<Name>) {
         (),
         seen,
     );
-    example::<call::PackageDispatch>(
-        DispatchPackage {
-            package: "package/the-contract".into(),
-            attempt: id(7),
-        },
-        id(1),
-        seen,
-    );
-    example::<call::PackageUndo>(
-        UndoPackageTurn {
-            result: id(6),
-            turn: ResultTurn {
-                index: None,
-                text: "Use hours.".into(),
-                undo: None,
-            },
-        },
-        (),
-        seen,
-    );
     example::<call::PackageReview>(
         ReviewPackage {
             check: FreshEyes {
@@ -646,29 +456,6 @@ pub fn calls(seen: &mut Vec<Name>) {
             marks: vec![],
             line: None,
             error: None,
-        },
-        seen,
-    );
-    example::<call::PackageResult>(
-        Ref { id: id(6) },
-        PackageResult {
-            open: None,
-            picture: None,
-            id: id(6),
-            thought_id: id(1),
-            project_id: project,
-            package: "package/the-contract".into(),
-            built: vec!["The command lists its arguments.".into()],
-            learned: vec!["The window reads types generated from Rust.".into()],
-            turned: vec![ResultTurn {
-                index: None,
-                text: "Each element has a stable key.".into(),
-                undo: None,
-            }],
-            waits: vec![],
-            agreed: Some(picture.clone()),
-            matches_picture: Some(true),
-            plan_changes: vec![edit],
         },
         seen,
     );
@@ -742,15 +529,6 @@ pub fn calls(seen: &mut Vec<Name>) {
         seen,
     );
     example::<call::RegistrySuggest>(Empty {}, None, seen);
-    example::<call::RegistryReconcile>(
-        ReconcileCode {
-            project_id: project,
-            at: part.into(),
-            if_rev: rev(1),
-        },
-        Some(id(6)),
-        seen,
-    );
     example::<call::HelperDraft>(
         Ref { id: project },
         Some(DraftProject {
@@ -782,7 +560,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         CheckPicture {
             project_id: project,
             at: step.key,
-            picture,
+            picture: picture.clone(),
         },
         Some(mark.clone()),
         seen,
@@ -801,23 +579,6 @@ pub fn calls(seen: &mut Vec<Name>) {
         Some("The command lists its arguments.".into()),
         seen,
     );
-    example::<call::HomeNeeds>(
-        ReadHomeNeeds {
-            project_id: project,
-            cursor: None,
-        },
-        HomeNeedsPage {
-            needs: vec![HomePlanNeed {
-                key: "open/colour".into(),
-                title: "Which colour?".into(),
-                kind: HomeNeedKind::Question,
-                agent: None,
-                question: None,
-            }],
-            next: None,
-        },
-        seen,
-    );
     example::<call::SessionUsage>(
         PlanUsage {
             run: None,
@@ -831,42 +592,13 @@ pub fn calls(seen: &mut Vec<Name>) {
         (),
         seen,
     );
-    example::<call::HomeNumbers>(
-        Empty {},
-        HomeNumbers {
-            usage: vec![PlanUsage {
-                run: None,
-                agent: "codex".into(),
-                plan: "Weekly".into(),
-                unit: "percent".into(),
-                used: 12.5,
-                limit: Some(100.0),
-                resets: Some(time(0)),
-            }],
-            waiting_agents: 2,
-            matched_results: 3,
-            kept_results: 4,
-            discarded_results: 1,
-        },
-        seen,
-    );
-    let behaviour = BehaviourSettings { unclear: TaskLevel::DoItAndNoteIt, send_off: SendOff::AgentsAskYou, departure: Departure::FinishAndSaySo, sentences: [
+    let sentences = [
         ("When you leave the plan, say so in your result, not in a comment or a new document.", true),
         ("Apply each correction only to the subject the person named.", true),
         ("Bring a screenshot or recording of what you built.", true),
-        ("Do not invent a rule or a fallback. Ask.", true),
+        ("Do not invent a rule or a fallback. Say in your terminal what is missing, and carry on with what is clear.", true),
         ("Write no comment that explains or justifies a change. The reason goes in your result.", false),
-    ].into_iter().map(|(text, enabled)| BriefSentence {text: text.into(), enabled}).collect() };
-    example::<call::SettingsBehaviour>(
-        SettingsValues {
-            set: Some(BehaviourPatch {
-                unclear: Some(TaskLevel::DoItAndNoteIt),
-                ..Default::default()
-            }),
-        },
-        behaviour,
-        seen,
-    );
+    ].into_iter().map(|(text, enabled)| BriefSentence {text: text.into(), enabled}).collect();
     let models = ModelChoices {
         helper: Some(HelperModel::Local {
             model: "qwen3-coder".into(),
@@ -909,6 +641,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     let key = "part/timer";
     let write = WriteReceipt {
+        action_id: None,
         rev: rev(10),
         at: key.into(),
         record: "0000000000000010-timer".into(),
@@ -950,6 +683,7 @@ pub fn calls(seen: &mut Vec<Name>) {
             record: write.record.clone(),
         },
         WriteReceipt {
+            action_id: None,
             rev: rev(11),
             record: "0000000000000011-undo".into(),
             ..write.clone()
@@ -990,7 +724,6 @@ pub fn calls(seen: &mut Vec<Name>) {
         StageFacts {
             current: ProjectStage::Plan,
             vision_lines_written: Some(1),
-            vision_lines_taken: 0,
             total_parts: 1,
             tested_parts: 1,
             built_parts: 0,
@@ -1116,27 +849,31 @@ pub fn calls(seen: &mut Vec<Name>) {
             restore_order: None,
         },
         WriteReceipt {
+            action_id: None,
             at: "pin/clock".into(),
             ..write
         },
         seen,
     );
     example::<call::PackageReadResult>(
-        Ref { id: id(5) },
+        Ref { id: id(6) },
         PackageResult {
-            id: id(5),
-            thought_id: id(4),
+            open: vec![],
+            picture: Some(picture.clone()),
+            id: id(6),
+            thought_id: id(1),
             project_id: project,
-            package: "package/alarm".into(),
-            built: vec!["The timer rings once.".into()],
-            learned: vec![],
-            turned: vec![],
-            open: Some(vec![]),
-            waits: vec![],
-            picture: Some(shown),
-            agreed: None,
+            package: "package/the-contract".into(),
+            built: vec!["The command lists its arguments.".into()],
+            learned: vec!["The window reads types generated from Rust.".into()],
+            turned: vec![ResultTurn {
+                index: None,
+                text: "Each element has a stable key.".into(),
+                undo: None,
+            }],
+
             matches_picture: Some(true),
-            plan_changes: vec![],
+            plan_changes: vec![edit],
         },
         seen,
     );
@@ -1147,16 +884,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         Some(project),
         seen,
     );
-    example::<call::SettingsSentences>(
-        SettingsValues {
-            set: Some(SetSentences {
-                sentences: vec![],
-                expected_sentences: Some(vec![]),
-            }),
-        },
-        vec![],
-        seen,
-    );
+    example::<call::SettingsSentences>(SettingsValues { set: None }, sentences, seen);
 }
 
 #[test]
@@ -1167,12 +895,12 @@ fn a_picture_needs_its_place_and_sentence_and_a_seal_names_the_seen_revision() {
         json!({"file":"diagram.svg","sentence":"The service starts agents."}),
     ] {
         assert_eq!(
-            call::PicturePlace::args(args).unwrap_err().code,
+            call::PictureWrite::args(args).unwrap_err().code,
             Code::Invalid
         );
     }
     assert_eq!(
-        call::PlanAgree::args(json!({"at":"part/core","project_id":id::<ProjectId>(2)}))
+        call::PlanMarkAgreement::args(json!({"at":"part/core","project_id":id::<ProjectId>(2)}))
             .unwrap_err()
             .code,
         Code::Invalid

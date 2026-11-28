@@ -5,7 +5,7 @@ import { Failed, Refused } from '../signs/index.tsx';
 export function boardError(cause: unknown): Error {
   if (cause instanceof CallError) return cause;
   // A browser file or clipboard operation can fail before the core sees it.
-  return CallError.system('plan.board_edit', 'failed', cause instanceof Error ? cause.message : String(cause));
+  return CallError.system('plan.board_write', 'failed', cause instanceof Error ? cause.message : String(cause));
 }
 
 export function BoardFailure({ error, place }: { error: Error; place: 'card' | 'foot' | 'transfer' }) {

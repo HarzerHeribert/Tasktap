@@ -22,7 +22,7 @@ async function check(browser, url) {
   parts.forEach((item, i) => {
     item.element.name = names[i];
   });
-  const facts = fixtureCall('plan.stages', {}),
+  const facts = fixtureCall('plan.facts', {}),
     entries = Object.entries(facts.parts);
   let refuse = true,
     written;
@@ -33,7 +33,7 @@ async function check(browser, url) {
     query: '?project=' + id + '&tab=project',
     dpr: 1,
     projectFixture: (name, args) => {
-      if (name === 'plan.stages') {
+      if (name === 'plan.facts') {
         const rest = !!args.after;
         return {
           ...facts,
@@ -41,7 +41,7 @@ async function check(browser, url) {
           next: rest ? null : entries[0][0],
         };
       }
-      if (name === 'plan.change') {
+      if (name === 'plan.write') {
         if (refuse) throw Error('The brief could not be saved.');
         written = args;
         return { rev: plan.rev + 1 };
@@ -88,7 +88,7 @@ async function check(browser, url) {
     await page.getByRole('menuitemradio', { name: 'Package', exact: true }).click();
     assert.equal((await ordered()).at(-1), names[0]);
     const timer = rows.filter({ hasText: names[0] });
-    assert.match(await timer.locator('svg').getAttribute('aria-label'), /tested no, building yes, built no/);
+    assert.match(await timer.locator('svg[aria-label]').getAttribute('aria-label'), /tested no, building yes, built no/);
     await timer.locator('[data-column=Open]').click();
     await page.locator('.part-heading .part-stage').waitFor();
     const chip = page.locator('.board-task-chip');
@@ -163,7 +163,7 @@ async function check(browser, url) {
 }
 
 async function attention(browser, url, output) {
-  const { records, id, fixtureCall } = fixture('one', 'home');
+  const { records, id, fixtureCall } = fixture('one', 'board');
   const question = records.questions.shift();
   records.prefs = records.prefs.filter((p) => p.id !== 'motion_ambient');
   const viewport = { width: 768, height: 480 };
@@ -178,19 +178,15 @@ async function attention(browser, url, output) {
       viewport,
       video: output ? { dir: tmp, size: viewport } : undefined,
     });
-    const row = page.locator('.home-project');
-    await row.locator('.project-stage').getByText(/Plan/).waitFor();
-    assert.doesNotMatch(await row.innerText(), /needs you/);
-    await page.waitForTimeout(400);
-    await page.evaluate(
-      (q) => __fake.push({ t: 'change', rev: 550, sets: [{ c: 'questions', put: [{ ...q, rev: 550 }] }] }),
-      question,
-    );
-    await row.locator('[data-sign="arrived"]').waitFor();
-    await row.getByText('1 needs you').waitFor();
-    await page.waitForTimeout(output ? 1750 : 30);
-    await row.press('Enter');
-    await page.waitForFunction((id) => __ws.ui.view === id, id);
+    const row = page.locator('[data-workspace="'+id+'"]');
+    if (!await row.isVisible()) await page.getByRole('button',{name:'Show sidebar',exact:true}).click();
+    await row.locator('.name').waitFor();
+    assert.doesNotMatch(await row.innerText(),/needs you/i);
+    await page.evaluate(q=>__fake.push({t:'change',rev:550,sets:[{c:'questions',put:[{...q,rev:550}]}]}),question);
+    // “No inbox”. A question never turns the project into a request for action.
+    assert.doesNotMatch(await row.innerText(),/needs you/i);
+    await row.locator('.name').click();
+    await page.waitForFunction(id=>__ws.ui.view===id,id);
     await page.context().close();
     if (output) {
       await page.video().saveAs(output);
@@ -209,12 +205,12 @@ async function main() {
         await check(browser, server.url);
         const output =
           process.argv.includes('--record') && engine === chromium
-            ? path.resolve(__dirname, '../output/rebuild/motion/home-project-arrival.webm')
+            ? path.resolve(__dirname, '../output/rebuild/motion/sidebar-project-arrival.webm')
             : null;
         await attention(browser, server.url, output);
         console.log(
           engine.name() +
-            ' passed five sorts in both directions, five-stage marks, handoff at three widths, draft recovery and Home arrival.',
+            ' passed five sorts in both directions, five-stage marks, handoff at three widths, draft recovery and sidebar arrival.',
         );
       } finally {
         await browser.close();

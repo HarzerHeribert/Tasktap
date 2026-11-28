@@ -473,7 +473,7 @@ mod tests {
             text: text.into(),
         };
         let pad = ScratchPad {
-            drawing: ProposalId::mint(),
+            drawing: BoardId::mint(),
             part: String::new(),
             caption: String::new(),
             names: vec![],

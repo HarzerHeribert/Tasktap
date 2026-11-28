@@ -5,9 +5,9 @@ import type { StageFacts } from '../../../core/proto/protocol.ts';
 import { call, records, serves } from '../page.ts';
 import { planFor } from './plan-reader.ts';
 
-// Opening Home can reveal hundreds of folders. Limit its stage reads so a new
-// board or an Answer key can still send a request to the core immediately.
-const homeReads: (() => void)[] = [];
+// Opening the sidebar can reveal hundreds of folders. Limit its stage reads so a new
+// board or a terminal can still send a request to the core immediately.
+const sidebarReads: (() => void)[] = [];
 let reading = 0;
 const firstPages = new Map<string, { revision: string; read: Promise<StageFacts> }>();
 
@@ -17,14 +17,14 @@ function firstPage(project: string, revision: string, summary: boolean) {
   const read = new Promise<StageFacts>((resolve, reject) => {
     const start = () => {
       if (summary) reading++;
-      void call('plan.stages', { project_id: project }).then(resolve, reject).finally(() => {
+      void call('plan.facts', { project_id: project }).then(resolve, reject).finally(() => {
         if (summary) {
           reading--;
-          homeReads.shift()?.();
+          sidebarReads.shift()?.();
         }
       });
     };
-    if (summary && reading >= 4) homeReads.push(start);
+    if (summary && reading >= 4) sidebarReads.push(start);
     else start();
   });
   firstPages.set(project, { revision, read });
@@ -37,7 +37,7 @@ function firstPage(project: string, revision: string, summary: boolean) {
 export function useStages(project: string, planRev?: number) {
   const [reply, setReply] = useState<{ project: string; facts?: StageFacts; error?: string }>();
   const [retry, again] = useState(0);
-  const available = serves('plan.stages') && !!project;
+  const available = serves('plan.facts') && !!project;
   const folder = records.projects.get(project)?.rev;
   const jobs = [...records.thoughts.values()]
     .filter((t) => t.project_id === project && t.workdir)
@@ -52,10 +52,10 @@ export function useStages(project: string, planRev?: number) {
       const first = await firstPage(project, revision, planRev === undefined);
       if (!active || !first) return;
       const facts = { ...first, parts: { ...first.parts } };
-      // Home only needs the totals. A board needs every page of marks.
+      // The sidebar only needs the totals. A board needs every page of marks.
       let after = facts.next;
       while (after && planRev !== undefined && active) {
-        const next = await call('plan.stages', { project_id: project, after });
+        const next = await call('plan.facts', { project_id: project, after });
         Object.assign(facts.parts, next.parts);
         after = next.next;
       }
@@ -79,7 +79,7 @@ export function useStages(project: string, planRev?: number) {
 export function projectStage(facts: StageFacts) {
   switch (facts.current) {
     case 'vision':
-      return 'Vision, ' + facts.vision_lines_taken + ' of 4 lines taken';
+      return 'Vision, ' + (facts.vision_lines_written ?? 0) + ' of 4 lines written';
     case 'plan':
       return (
         'Plan, ' +

@@ -1,10 +1,10 @@
 # Tasktap
 
-Tasktap gives you and your coding agents a shared picture of what to build. In Vision, agree on the purpose, audience, finish and scope. In Plan, sketch a part on the project board, compare the agent’s drawing with your sketch and ask a different agent to challenge the plan. In Build, send a ready package to a worker and compare the result with the agreed picture. Keep brings the code and proposed plan changes into your project.
+Tasktap gives you and your coding agents a shared picture of what to build. Your agents keep working in their terminals, and the project board shows what they plan and do: the purpose, audience, finish and scope in Vision; the parts, their drawings and a second agent's challenge in Plan; the packages that workers build in terminal panes you can see in Build. What an agent writes through `tasktap project` holds at once with the agent's mark and a new mark until you have seen it. You change anything on the board, and Take back undoes any change in one step. A clean build is kept with its plan changes, and Discard takes the build back. Nothing on the board waits for you: an agent that wants your word asks in its terminal.
 
-Open a part’s Screen drawings to compare its agreed pictures. Test assumption sends a challenger’s assumption to a disposable copy. A package brief records Outcome, Left out, Already settled and Reuse. In Settings › Behaviour, choose Do the task, Do the task and leave a note or Show the plan first for tasks of unclear size.
+Open a part's Screen drawings to see its pictures. The agent that drew a part answers each point of a challenge, and Test assumption sends an assumption to a disposable copy. A package brief records Outcome, Left out, Already settled and Reuse.
 
-Open a project to work on the board or in its terminals. Home gathers waiting questions, results, usage and tasks saved for later. Settings › Agents assigns the drawing, challenge, build and result-checking roles. Settings › Models configures the helper and compatible local agents.
+Tasktap opens on the project you used last, with its board and terminals. For later and a find field over finished tasks stand in the sidebar beside Scratch. Settings › Agents assigns the drawing, challenge, build and result-checking roles and shows each agent's usage. Settings › Models configures the helper and compatible local agents.
 
 - [User guide](site/docs/index.html)
 - [Rebuild plan](docs/rebuild-plan.md)

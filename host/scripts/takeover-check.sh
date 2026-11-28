@@ -15,7 +15,7 @@ core="$host/binaries/tasktap-$triple"
 [ -x "$exe" ] && [ -x "$core" ] || { echo "Build first: (cd host && cargo build) and host/scripts/build-core.sh"; exit 1; }
 # Short: a data folder's socket path must fit in 104 bytes.
 . "$host/../scripts/test-folder.sh"
-fixture_folder tt
+fixture_folder ttup
 tmp="$fixture_tmp"
 export TMPDIR="$tmp" HOME="$tmp/home"
 mkdir -p "$HOME"

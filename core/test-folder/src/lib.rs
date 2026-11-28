@@ -10,13 +10,39 @@ static LIVE: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(|| {
     ctrlc::set_handler(|| {
         let paths = LIVE.lock().unwrap_or_else(|error| error.into_inner());
         for path in paths.iter() {
-            let _ = std::fs::remove_dir_all(path);
+            let _ = remove_owned(path);
         }
         std::process::exit(130);
     })
     .expect("listen for a test interruption");
     Mutex::new(HashSet::new())
 });
+
+fn remove_owned(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_dir_all(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        #[cfg(unix)]
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            // A refused file write can leave the directory read-only during interruption.
+            // File permissions stay intact, including those of hard-linked executables.
+            fn writable(dir: &Path) -> std::io::Result<()> {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+                for entry in std::fs::read_dir(dir)? {
+                    let entry = entry?;
+                    if entry.file_type()?.is_dir() {
+                        writable(&entry.path())?;
+                    }
+                }
+                Ok(())
+            }
+            writable(path)?;
+            std::fs::remove_dir_all(path)
+        }
+        Err(e) => Err(e),
+    }
+}
 
 struct Folder(Option<TempDir>);
 
@@ -35,7 +61,7 @@ impl Folder {
     fn under(parent: &Path) -> Self {
         let mut live = LIVE.lock().unwrap_or_else(|error| error.into_inner());
         let dir = tempfile::Builder::new()
-            .prefix("tt-")
+            .prefix("ttup.")
             .suffix(".noindex")
             .tempdir_in(parent)
             .expect("create the test's private folder");
@@ -53,7 +79,7 @@ impl Drop for Folder {
         let mut live = LIVE.lock().unwrap_or_else(|error| error.into_inner());
         let dir = self.0.take().unwrap();
         let path = dir.path().to_owned();
-        if let Err(error) = dir.close() {
+        if let Err(error) = dir.close().or_else(|_| remove_owned(&path)) {
             eprintln!("Could not remove test folder {}: {error}", path.display());
         } else {
             live.remove(&path);
@@ -87,7 +113,16 @@ mod tests {
         let Some(marker) = std::env::var_os("TASKTAP_FOLDER_TEST_MARKER") else {
             return;
         };
-        fs::write(marker, super::root().to_str().unwrap()).unwrap();
+        let root = super::root();
+        let board = root.join("board");
+        fs::create_dir(&board).unwrap();
+        fs::write(board.join("card"), "Core").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(board, fs::Permissions::from_mode(0o555)).unwrap();
+        }
+        fs::write(marker, root.to_str().unwrap()).unwrap();
         match std::env::var("TASKTAP_FOLDER_TEST_EXIT").unwrap().as_str() {
             "panic" => panic!("test the owner's cleanup"),
             "signal" => thread::sleep(Duration::from_secs(15)),

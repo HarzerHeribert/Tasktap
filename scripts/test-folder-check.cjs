@@ -15,12 +15,19 @@ async function main() {
       const command = language === 'node' ? process.execPath : '/bin/sh';
       const args = language === 'node' ? ['-e', `
         const dir = require(process.argv[1]).temporaryFolder();
+        const fs = require('node:fs');
+        fs.mkdirSync(dir+'/board');
+        fs.writeFileSync(dir+'/board/card','Core');
+        if (process.platform !== 'win32') fs.chmodSync(dir+'/board',0o555);
         console.log(dir);
         if (process.argv[2] === 'failure') throw Error('fixture');
         if (process.argv[2].startsWith('SIG')) setInterval(()=>{},1000);
       `, require.resolve('./test-folder.cjs'), mode] : ['-c', `
         . "$1"
         fixture_folder tasktap-cleanup
+        mkdir "$fixture_tmp/board"
+        echo Core > "$fixture_tmp/board/card"
+        chmod 555 "$fixture_tmp/board"
         echo "$fixture_root"
         case "$2" in failure) exit 7;; SIG*) while :; do read -r line; done;; esac
       `, 'check', shell, mode];

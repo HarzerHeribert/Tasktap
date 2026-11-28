@@ -16,7 +16,7 @@ built="$host/target/bundles.noindex/release/bundle/macos/Tasktap.app"
 [ -d "$built" ] || { echo "Build the app first (see the head of this script)"; exit 1; }
 # Its real path: the updater refuses to run from a path that passes through a link (/var is one).
 . "$host/../scripts/test-folder.sh"
-fixture_folder tt
+fixture_folder ttup
 tmp="$fixture_tmp"
 export TMPDIR="$tmp" HOME="$tmp/home"
 mkdir -p "$HOME"

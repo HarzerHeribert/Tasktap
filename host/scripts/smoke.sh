@@ -114,7 +114,7 @@ fi
 fi
 
 . "$host/../scripts/test-folder.sh"
-fixture_folder tt
+fixture_folder ttup
 tmp="$fixture_tmp"
 export TMPDIR="$tmp"
 app=

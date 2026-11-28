@@ -32,6 +32,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 script="${1:-$root/site/install.sh}"
+# shellcheck source=test-folder.sh
 . "$root/scripts/test-folder.sh"
 fixture_folder tasktap-install-check
 work="$fixture_tmp"
@@ -43,7 +44,7 @@ fail() { echo "FAIL: $*"; failed=1; }
 
 if sh -n "$script"; then pass "sh -n"; else fail "sh -n"; fi
 if ! command -v shellcheck >/dev/null; then echo "NOTE: shellcheck is not installed, so it was not run"
-elif shellcheck -s sh "$script" && shellcheck "$0"; then pass "shellcheck: the install script and this check"
+elif shellcheck -s sh "$script" && shellcheck -x -P "$root/scripts" "$0"; then pass "shellcheck: the install script and this check"
 else fail "shellcheck"; fi
 if LC_ALL=C grep -n '[^[:print:][:space:]]' "$script" "$root/site/install.ps1"; then fail "the install scripts are not plain ASCII"
 else pass "both install scripts are plain ASCII"; fi

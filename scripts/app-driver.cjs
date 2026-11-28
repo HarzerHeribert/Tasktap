@@ -84,13 +84,24 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtur
   // Preferences the app is to start with: a first launch with no window writes them into the core's data, and quits.
   if (Object.keys(prefs).length) {
     const first = spawn(exe, [], { env: vars, stdio: ['pipe', 'pipe', 'ignore'] });
-    await new Promise((ok) => first.stdout.on('data', (d) => /"event":"ready"/.test(d) && ok()));
-    for (const [id, value] of Object.entries(prefs)) first.stdin.write(`call put ${JSON.stringify({ c: 'prefs', id, patch: value })}\n`);
-    await sleep(600);
-    first.stdin.write('quit\n');
-    await sleep(800);
-    first.kill();
-    try { execFileSync('pkill', ['-f', `${tmp}/`]); } catch {}
+    const forgetFirst = onFixtureExit(() => first.kill());
+    first.once('exit', forgetFirst);
+    try {
+      await new Promise((ok,no) => {
+        const timer = setTimeout(() => no(Error('The preference fixture did not start')),15000);
+        first.once('exit', () => {clearTimeout(timer); no(Error('The preference fixture exited before it was ready'));});
+        first.stdout.on('data', data => {
+          if (/"event":"ready"/.test(data)) {clearTimeout(timer); ok();}
+        });
+      });
+      for (const [id, value] of Object.entries(prefs)) first.stdin.write(`call put ${JSON.stringify({ c: 'prefs', id, patch: value })}\n`);
+      await sleep(600);
+      if (first.stdin.writable) first.stdin.write('quit\n');
+      await sleep(800);
+    } finally {
+      first.kill();
+      try { execFileSync('pkill', ['-f', tmp + '/'], {stdio:'ignore'}); } catch {}
+    }
     await sleep(500);
   }
   const child = spawn(exe, [], { env: vars, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -136,7 +147,10 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtur
   /** The value of a page expression, awaited; or of a function of the page's, called with `arg`. Several may wait at once. */
   const ask = async (label, expr, arg, ms = 120000) => {
     const id = ++n, src = typeof expr === 'function' ? `(${String(expr)})(${JSON.stringify(arg ?? null)})` : expr;
-    send(`eval ${label} (async()=>{try{return{__n:${id},v:await (${src.replace(/\s*\n\s*/g, ' ')})}}catch(e){return{__n:${id},err:String(e)}}})()`);
+    // Keep the debug command on one line without changing newlines in comments,
+    // template strings or functions sent to the fixture's own web view.
+    const expression = JSON.stringify('(async()=>(' + src + '\n))()');
+    send(`eval ${label} (async()=>{try{return{__n:${id},v:await eval(${expression})}}catch(e){return{__n:${id},err:String(e)}}})()`);
     const e = await event((x) => x.event === 'report' && x.label === label && x.data?.__n === id, ms);
     if (e.data.err) throw new Error(e.data.err);
     return e.data.v;

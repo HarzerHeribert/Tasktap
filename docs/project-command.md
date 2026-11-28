@@ -1,5 +1,7 @@
 # tasktap project
 
+An agent shows and changes a project's plan through `tasktap project`. Every write holds at once: the entry is in the plan when the command returns, carries the writer's mark, shows as new on the project board until the person has seen it, and can be taken back in one step. The person watches the board and may change, move, remove or take back any entry at any time. Nothing the command does waits for the person. An agent that wants the person's word asks in its own terminal; the session's own `tasktap ask` stays for that.
+
 `tasktap project --help` prints these arguments on stdout and exits 0 in any folder.
 
 ```text
@@ -33,66 +35,159 @@ tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says 
 tasktap project pin --file <path> --at <part or pin> --says <sentence>
 tasktap project pin --text <words> --at <part or pin> --says <sentence>
 tasktap project pin <file or words> --at <part or pin> --says <sentence>
-tasktap project propose purpose --says <sentence>
-tasktap project propose vision <for-whom|done-when|left-out> --says <sentence>
-tasktap project propose part <name> [--says <sentence>]
-tasktap project propose step <name> [--at <part>] [--after <step>] [--says <sentence>]
 tasktap project note --at <element> <sentence>
-tasktap project ask --at <element> <question> [--answer <choice>]...
 tasktap project show <file> --at <element> --says <sentence>
-tasktap project wait <placed-file> --at <element>
 tasktap project point <place> --says <sentence>
   Places: an element key or heading, package key, picture file, result, pad, look, registry,
   settings/tasks, settings/agents, settings/behaviour, settings/models, settings/projects,
   settings/voice, settings/appearance, settings/terminal, settings/about
 tasktap project unmapped
 tasktap project map <path> [--symbol <name>] --at <element>
-tasktap project propose change <element> --says <sentence>
 ```
 
-## Written plan command contract
+The help ends with two lines: the picture is created in the project or worker folder and `show` copies it into the plan; a step needs a part or a preceding step, and an element can be named by its heading or its key.
 
-The direct verbs in the argument table are the November 28 contract. In the contract build, a valid request for an unfinished handler exits 1, leaves stdout empty and prints `tasktap: <call> is not built yet.` The older proposal, picture, question and build paths remain available during the transition. Package A switches `show`, `note` and `package build` to the following results at the join.
+## Writes and what they print
 
-| Command | Standard output after a successful write |
+Each success prints one line on stdout and ends with a newline. Quote a name, question or sentence containing spaces as a single argument. An element argument accepts its stable key or a unique heading.
+
+| Command after `tasktap project` | Standard output |
 | --- | --- |
-| `purpose`, `vision`, `part`, `step`, `state`, `look`, `change`, `decide`, `question`, `package`, `ready` | `Wrote <name> (<key>).` A question returns immediately. Choices and package list items keep their argument order. |
-| `remove`, `take-back` | `Removed <key>.` or `Took back <record-id> (<key>).` Find the record ID with `tasktap project record`. |
-| `agree`, `agree --clear` | `Marked agreed on <key>.` or `Cleared agreement on <key>.` |
-| `challenge start\|answer\|aside\|try\|reopen` | `Recorded the challenge action.` The assigned reviewer uses the existing point, finish and finding commands. |
-| `board <edit.json>` | `Wrote the board (<record-id>).` The JSON uses the fields of `EditBoard`. |
-| `show`, `note` | `Placed <file> on <key>.` or `Wrote <name> (<key>).` |
-| `tasktap package build <package-key>` | The worker thought UUID followed by a newline. |
-| `tasktap package result <result-id>` | One JSON object. `open` holds unresolved findings. Each remaining turn gives its original zero-based `index`. |
-| `tasktap package undo <result-id> <turn-index>` | `Undid turn <index> of <result-id>.` |
-| `tasktap package report` | The existing delivery receipt. JSON on stdin accepts `open` alongside `built`, `learned`, `turned`, `plan_changes`, and `matches_picture`. When both occur, `open` supplies the value of the deprecated `waits` list. |
+| `purpose --says S` | `Wrote Purpose (purpose).` |
+| `vision <for-whom\|done-when\|left-out> --says S` | `Wrote <line> (vision/<line>).` |
+| `part NAME [--says S]` | `Wrote <name> (<key>).` Without `--says` the name is the first text. |
+| `step NAME [--at PART] [--after STEP] [--says S]` | `Wrote <name> (<key>).` A step needs a part or a preceding step. The preceding step selects the part when `--at` is absent; when both are given, the step must belong to that part. Without `--after` the step goes to the end of the part's flow. |
+| `state NAME --at PART --says S` | `Wrote <name> (<key>).` |
+| `look NAME --at PART --says S [--tokens PATH]` | `Wrote <name> (<key>).` `--tokens` names the project-relative CSS file the look reads its theme from. |
+| `change KEY --says S` | `Wrote <name> (<key>).` The element keeps its name, key, links and place. |
+| `decide --at KEY S` | `Wrote <name> (<key>).` The decision stands at the element and in Record's Decisions. `note --at KEY S` is the same verb. |
+| `question --at KEY QUESTION [--answer CHOICE]...` | `Wrote <name> (<key>).` The command returns at once. Choices keep their order. |
+| `package NAME --at PART --says OUTCOME [--left-out ITEM]... [--settled ITEM]... [--reuse ITEM]... [--depends PACKAGE]...` | `Wrote <name> (<key>).` The lists keep their argument order. |
+| `ready PACKAGE` | `Wrote <name> (<key>).` Only the package's state changes. |
+| `remove KEY` | `Removed <key>.` |
+| `take-back RECORD` | `Took back <record-id> (<key>).` |
+| `agree KEY [--clear]` | `Marked agreed on <key>.` or `Cleared agreement on <key>.` |
+| `board EDIT.json` | `Wrote the board (<record-id>).` The JSON uses the fields of `EditBoard`; the whole edit is one write. |
+| `show FILE --at KEY --says S` | `Placed <file> on <key>.` |
+| `pin`, `join` | The new pin's or connection's key. |
+| `point PLACE --says S` | `delivered`, or `queued` from a sandboxed Codex run. |
 
-A session supplies its own agent identity. Outside Tasktap, put `--as <agent>` immediately after `project` to name the writer. For example, `tasktap project --as codex join part/timer part/alarm --as leads-to --says rings` names the writer and the connection kind. Package A uses the calling tool’s environment when it identifies one agent.
+Names are compared with headings after trimming outer whitespace. Keys match exactly. Surrounding whitespace in a sentence does not count as a change.
 
-A wrong UUID exits 64 with `Use the challenge point’s UUID.` or `Use the package result’s UUID.` A bad index gives `Use the turn’s zero-based index.` A missing entry flag gives `The entry needs --at.` or `The entry needs --says.` An unknown or repeated flag gives `<flag> is not known here`. The existing name, heading, sentence and picture refusals below also apply. A changed target of a take-back gives `The entry changed after this write. Read its record.` A missing inverse gives `This record has no write to take back.` Both exit 1. The wire table and remaining refusal words are in [the package handoff](build/z0.md).
+## Who wrote it
 
-### Earlier command behavior
+A Tasktap terminal names its agent through its session token, also from a worker's copy. The entry then carries that agent's mark on the board and a `By: <agent>` line in the plan's files.
 
-Use `read --at` to see the part’s steps, states, attached decisions, packages, pinned words, drawing files and pictures, followed by its connections. Connections to an attached pin belong to the part’s read as well. For example, `tasktap project join "Tea picker" "Tea list" --as refers-to --says reads` adds “Tea picker refers to Tea list: reads” to both parts. Use a part’s name or key, or the pin key printed by `read --at`. Use a word or two for the label, such as “reads” or “starts”. Selecting the connection shows its author. A written challenge answer on a pin gives the drawing agent that pin’s scoped read. The agent can pin the corrected words or drawing beside it. A successful `pin` prints a pin key. Pass that key to `point` to bring the pin into view beside the terminal.
+Outside a Tasktap terminal, the command credits the agent it can recognise from the calling tool's environment: exactly one of `CODEX_THREAD_ID`, `CLAUDECODE`, `CURSOR_AGENT`, `GEMINI_CLI` and `OPENCODE`. Where none or several are set, put `--as <agent>` right after `project`: `tasktap project --as codex part Timer --says "The timer rings once."` The prefix position keeps `join --as <kind>` unambiguous, as in `tasktap project --as codex join part/timer part/alarm --as leads-to --says rings`. A write without a name is refused with `Name the outside agent with tasktap project --as <agent> <command>.`
 
-The project vision has four lines. Purpose stays in `purpose.md`. For whom, Done when and Left out are entries in `vision.md`. Use `tasktap project propose vision for-whom --says "Harbour crews."` to draft a line. The person can reword the draft before taking it. A full `tasktap project read` prints all the saved lines and their agreement count. A “leads to” connection orders the parts’ packages in Build. The board order adds no dispatch requirement.
+`By: person` and `By: helper` are reserved for the person's edits in the window and the helper's first draft. Older entries without a `By:` line stay unknown, and older `external` credit stays as it was written. A part drawn by a named outside agent can become Tested like any other part.
 
-## The folder and the words
+## New until seen, and take-back
 
-A Tasktap terminal identifies its project through its session token, including from a worker's copy. Use the open project's folder on the branch checked out there. A relative picture source is read from the caller's working directory. A worker's picture must be placed in the main folder before its copy can be cleaned up.
+Every write is a line in `.tasktap/project/record/` that keeps the previous block of each entry it touched. The board shows the written entry with the writer's mark and a "new" sign. The sign stays on each device until the person opens the entry's part or selects its card there. Reading the plan or repainting the board leaves the sign alone.
 
-Outside a Tasktap terminal, find the plan from the working directory or its ancestors. In a Tasktap worker copy, resolve the owning project through the worktree association first. An ordinary separate clone owns its own plan. The file operations and refusals are the same for a project without git. An outside agent can read, propose and pin through the command. Only the person's action in the window seals an element.
+`tasktap project record` prints the record ID of each write. `tasktap project take-back <record-id>` restores the previous block of every entry the write touched, or removes what the write added, in one step. The take-back is a write of its own, with its own record line. The person takes back the same write at the changed entry or on its Record line. A take-back is refused with `The entry changed after this write. Read its record.` when a later write or an edit changed the entry, and with `This record has no write to take back.` when the line holds no previous block, as with a run's line or an older line.
 
-Quote a name, question or sentence containing spaces as a single argument. An element argument accepts its stable key or a unique heading. A step's preceding step selects its part when `--at` is absent. When both are given the step must belong to that part. Without `--after`, append to the part's flow. With no `--says` a proposed name is its initial text. Proposed names and text can be changed before Take. Picture sentences are required even on a repeat placement. Surrounding whitespace does not count as a change.
+## Agreed
 
-| Command | What stdout contains on success |
+The plan keeps a mark for "agreed" on each element. Set the mark with `tasktap project agree <element>` when the person said in the terminal that they agree, and clear it with `--clear`. The person sets or clears the same mark on a part's stage mark by choice. The mark records a fingerprint of the element's text and pictures; a later change can show the element as changed since agreement. Nothing waits for the mark: Tested, Built, Build, ready packages and dependencies read other facts.
+
+## Questions
+
+`tasktap project question --at <element> <question>` writes an open question at its element and returns at once. Each `--answer` gives a choice; the board shows the choices as decision shortcuts at the element. A question is plan content: it stands quietly at its element, counts as nothing the person owes and is never amber. A decision written with `decide`, or by the person with the Decision tool, settles the question.
+
+When an agent needs the person's answer before it can go on, it asks in its own terminal, the way its tool asks. The notch and the sidebar show that a terminal waits.
+
+## Pictures
+
+`tasktap project show <file> --at <element> --says <sentence>` copies the picture into the plan and places the picture on its element in the view the drawing names. The picture holds at once. A session's picture also opens beside its terminal, without taking the keyboard. The person can move the picture to another view. A repeat placement still needs its sentence, and a changed picture needs a new sentence.
+
+Show a sketch as SVG, a self-contained component as HTML and CSS, a still as PNG, JPEG or WebP, and a recording as MP4 or GIF. A file ending in `.url` contains the running project's HTTP or HTTPS loopback address. A `.frag` or `.glsl` file is a complete WebGL 2 fragment shader. Declare `uniform float u_time` for elapsed seconds or `uniform vec2 u_resolution` for the canvas dimensions. Other active scalar float uniforms have sliders from zero to one. Audio accepts WAV, MP3, M4A, Ogg and FLAC where the system has a decoder. Text and ANSI terminal output, PDFs and the Mac's Quick Look thumbnails can also be shown.
+
+A draw-back is an SVG in the colours of the original scratch. To place numbered points, put a JSON array in an SVG metadata element with ID `tasktap-points`. Coordinates are percentages of the image. The number is the point's position in the array, starting at one. Use Misread, Made up or Left out. Give choices or an empty array for a written answer. The points are the agent's annotations on its drawing: the person may answer one, which writes a decision, and nothing waits for an answer. Name an unnamed colour as the first point; if the agent cannot go on without the person's answer, the agent asks in its terminal.
+
+```xml
+<metadata id="tasktap-points">[{"kind":"Misread","x":55,"y":30,"question":"What does the blue bar do?","answers":["Compose a task","Search"]}]</metadata>
+```
+
+A file ending in `.picture.json` can compare several panels in a single sealed asset. Use one of the kinds Before and after, States, Examples and Sizes and themes. A panel has a name and inline HTML, or a written input and output. An optional frame is window, menu, notch or banner. Native components arrive as captures. The fingerprint covers the entire file, including its panels.
+
+```json
+{"kind":"Examples","panels":[{"name":"Rate service down","input":"Exchange €10","output":"Show the last available rate."}]}
+```
+
+Show a preview on `look/theme`, or place mood references on `look/mood` when that element exists. Look reads rules from the global look elements' text. A theme's Tokens line names its project-relative CSS source.
+
+## Challenges
+
+A challenge is one agent testing another agent's plan. The agent that drew a part starts one when it considers the part drawn: `tasktap project challenge start --at <part>`. Any session of the project can start one too, and the person can use the Challenge tool. Nothing starts a challenge by itself. The core sends the agent set in Settings › Agents › Challenges the plan; that agent must not be the part's drawer. The challenger's run opens as a terminal pane beside the person's pane.
+
+The challenger reads a frozen copy of the part and reports each point with `tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>`, then `tasktap project challenge finish`. A point names its exact element key. Only the assigned challenge or trial session can report. A later challenge reads the entries added, changed and removed since the last finished reading. If the previous challenger has since drawn the part, the next independent challenger reads the whole part. An unchanged part with a current independent reading starts no run.
+
+The agent that drew the part answers each point through the command, using the point's UUID from `tasktap project read --at <part>`:
+
+| Command after `tasktap project challenge` | What it records |
 | --- | --- |
-| `read` | UTF-8 Markdown from the main plan. Print purpose, parts, the parts' views, look, open questions, decisions, packages and pending proposals in that order. Keep headings, keys, pictures' paths and sentences, and the order of entries in each file. Separate files with a blank line. Omit absent files. |
-| `propose part`, `propose step` | `Proposed <name> (<proposal-id>).` The author and suggested edit are now in the project folder. |
-| `ask --at` | Pin the question at the element. Wait for the person's answer. Print the chosen answer's text, or their own text for a question with no choices. The prompt and progress stay off stdout. |
-| `show` | `Placed <file> on <key>.` The file is the path recorded in the plan. A session's picture also appears beside its terminal. The agent's contribution waits for Take. |
+| `answer POINT --says S` | The answer. The drawing agent corrects the plan with the ordinary write verbs. |
+| `aside POINT --says REASON` | The point is set aside with its reason. |
+| `try POINT` | A trial: an agent proves one assumption in a disposable copy of the project and reports `challenge finding <holds\|fails> --says <observation>`. No code of the trial is kept. |
+| `reopen POINT` | The point is open again and its resolution is cleared. |
 
-Each success ends with a newline. `--answer` can occur more than once and keeps its order. A supplied name is compared with headings after trimming outer whitespace. Keys match exactly. A missing or blank place or sentence takes precedence over opening the picture. An unchanged file with the same place and sentence can be shown again.
+Each prints `Recorded the challenge action.` The challenger's reports keep their delivery receipt. A session that answers another drawer's point is denied. The person can answer, set aside, try or reopen any point on the board; the point shows who settled it. A part is Tested when an independent reading of its current material finished and every point is settled, whoever settled it.
+
+## Packages
+
+`tasktap project package` writes a package at its part with its outcome and the lists Left out, Already settled and Reuse. `--depends` names a package that must be kept before this one builds. `tasktap project ready <package>` marks the package ready; the person can do the same on the package.
+
+`tasktap package build <package-key>` prints the worker's thought UUID. The worker is the agent set in Settings › Agents › Builds packages. The worker runs in its own copy of the project on its own branch, in a terminal pane that opens beside the person's pane from its first second. A ready package builds once its dependencies are kept; an unfinished dependency is refused with `<package> waits for <dependency>.` A package build needs a Git repository with at least one commit. The worker gets the part's newest picture, saved at dispatch.
+
+A worker can run `tasktap package report --help` for a JSON example and pipe its report to `tasktap package report`. The JSON fields are `built`, `learned`, `turned`, `open`, `plan_changes` and `matches_picture`. Each turn has text and an optional undo edit. `open` names what the worker left unresolved; it is shown on the result and waits for nobody. A final message can also use the headings Built, Learned, Changed from the plan and Open.
+
+When the worker's turn ends with the session idle and the merge is clean, the core keeps the result: the code and the reported plan edits go into the project together, and packages that depend on this one may build. On a conflict the copy stays, a red mark names the conflicting files at the session, and the session's agent is told to resolve the conflict. The person takes a kept result back with Discard.
+
+`tasktap package result <result-id>` prints one JSON object. `open` holds the unresolved points, and each remaining turn gives its original zero-based `index`. `tasktap package undo <result-id> <turn-index>` prints `Undid turn <index> of <result-id>.` Indices stay stable when earlier turns are removed.
+
+Use `tasktap message handoff <package-key> <text>`, `heads-up` or `claim` to post on a package, and `tasktap message read <package-key>` to read its messages. A disagreement goes to the agents on the package and shows on the package.
+
+## Reading the plan
+
+`tasktap project read` prints UTF-8 Markdown from the main plan: purpose, vision, parts, the parts' views, look, open questions, decisions and packages, in that order. Each entry keeps its heading, key, writer, pictures' paths and sentences, and the order of entries in each file. Absent files are omitted. `read --at <part or pin>` prints the part's steps, states, attached decisions, packages, pinned words, drawing files, pictures, challenge points with their UUIDs and their resolutions, followed by its connections. Connections to an attached pin belong to the part's read as well. For example, `tasktap project join "Tea picker" "Tea list" --as refers-to --says reads` adds “Tea picker refers to Tea list: reads” to both parts.
+
+The read counts Vision lines written, parts tested, parts built, packages building and returns. Each part lists its five facts independently:
+
+| Fact | Holds when |
+| --- | --- |
+| Sketched | The part has a sentence. |
+| Drawn | The part has a flow step, a state, a picture, or an attached picture or drawing pin. |
+| Tested | An independent reading of the current part finished and every point is settled. |
+| Building | A package of the part is building. |
+| Built | A package of the part was kept and matched the picture its worker was given. |
+
+The "agreed" mark is printed beside the facts and is no fact of its own. In a Tasktap session the read includes live package runs. Outside Tasktap it reads the checked-out plan and the comparison saved when a result was kept.
+
+`tasktap project read` describes a shape in words and never as a list of points. A box, ellipse, diamond or text shape reads as its noun with its words, followed by the arrows and lines that start on it, for example `a diamond "Signed in?" with an arrow to the box "Home"`. An arrow or line shape reads as the things its two ends touch, for example `an arrow from the diamond "Signed in?" to the box "Home"`. An end touches a thing when it lies within 24 board units of that thing. A connection between two shapes reads the same way as an arrow drawn between them. A drawing pin lists the shapes of its pad in the same words.
+
+A board reference is a command such as `tasktap project read --at pin/<id>`. Read it in the project that owns the board. The reply gives the pin's words or picture path, its saved file and its speaker when known. A full read includes loose pins as well as pins attached to parts. A dropped terminal selection carries the session's agent name. A person who pins an agent's words keeps that credit.
+
+## The board and its tools
+
+On an open board, a written entry lights its tool once at its card and the writer's name stands at the place: a step lights Flow, a state States, a look Look, a decision Decision, a package Package and a picture Picture. A new pin lights Note or Picture, and `tasktap project join` lights Connection at the first endpoint. Several writes seen together light one tool at a time. Using or fitting the board clears the remaining lights. Reading the plan or reopening a saved board leaves the tray at rest.
+
+The person's shortcuts are V, N, P, I and C for Select, Note, Pen, Picture and Connection, and 1 to 6 for Flow, States, Look, Decision, Package and Challenge. Inside a part the same rail holds all eleven tools, and a tool writes to that part. Use `pin --file` when the argument names a file; a missing file stops the command. Use `pin --text` to pin the literal words, even when a file has that name. The shorthand treats an existing file as a picture and other input as text. A successful `pin` prints a pin key; pass that key to `point` to bring the pin into view beside the terminal. Use a word or two as a connection's label, such as “reads” or “starts”. Selecting the connection shows its author.
+
+`tasktap project point <place> --says <sentence>` leads the person to a place: an element, a picture, a package, the pad, Look, the registry or a page of Settings. The pointer stands as one line at the agent's task and above its terminal, opens nothing by itself and takes no keyboard.
+
+## Record
+
+`tasktap project record` prints one JSON object per line, newest first: the record ID, the timestamp in Unix milliseconds, who, tool, action, item name, stable place, the decision flag and, for a write, the blocks it replaced. `tasktap project record decisions` prints the written decisions and the wording each one replaced. To add a decision, use `tasktap project decide --at "Tea picker" "Keep the last selection"`; the decision holds at once and appears under Decisions. A change to an existing decision keeps its key and records its previous text.
+
+The portable lines live in `.tasktap/project/record/`. A run has one line; its return replaces its start. When the plan folder is absent, run receipts and observed removals stay on the device until the first entry is written through Tasktap, which moves that history into the project. An outside command in a folder whose plan was removed gets exit 78. A worker reads the owning project's record from its own copy. The Record credits challenge points and trial findings to the reviewing agent and links answers and set-aside reasons to their point and to who gave them. A grouped board paste, drop, cut, duplicate or undo has one line. A person placing a quotation keeps the speaker's name on the note and in its record.
+
+## The folder
+
+A Tasktap terminal identifies its project through its session token, including from a worker's copy. The command always reads and writes the open project's main folder on the branch checked out there. A relative picture source is read from the caller's working directory. A worker's picture is copied into the main folder before the worker's copy is cleaned up.
+
+Outside a Tasktap terminal, the command finds the plan from the working directory or its ancestors. In a Tasktap worker copy, it resolves the owning project through the worktree association first. An ordinary separate clone owns its own plan. The writes and refusals are the same for a project without Git. An outside write takes the same project lock as a write from the window.
 
 ## Exit codes and refusals
 
@@ -110,23 +205,28 @@ A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap:
 | 1 | Several headings match | `Several elements are named <name>. Use one of these keys: <keys>.` (Keys in file order, separated by comma and space.) |
 | 1 | A step's anchors disagree | `The step <step> does not belong to <part>.` |
 | 1 | The anchor is of the wrong kind | `<name> is not a part.` or `<name> is not a step.` |
-| 1 | A name, question, choice or proposed sentence is blank | `The <field> is empty.` (Field is `name`, `question`, `answer` or `sentence`.) |
+| 1 | A name, question, choice or sentence is blank | `The <field> is empty.` (Field is `name`, `question`, `answer` or `sentence`.) |
+| 1 | A take-back's entry changed after the write | `The entry changed after this write. Read its record.` |
+| 1 | A take-back's line holds no previous block | `This record has no write to take back.` |
+| 1 | An unfinished dependency | `<package> waits for <dependency>.` |
 | 1 | The plan cannot be read or written | `Cannot read the plan: <reason>` or `Cannot write the plan: <reason>` |
 | 1 | Plan changed during the edit | `The plan changed. Read the plan and try again.` |
 | 1 | The core connection ended | `the connection to the core ended: <reason>` |
-| 3 | A pinned question was withdrawn or its session ended before an answer | `The project question ended without an answer.` |
 | 64 | Unknown command or wrong number of words | `See tasktap project --help for the project command arguments.` |
 | 64 | An argument is not text | `an argument is not text` |
 | 64 | Flag at the end without a value | `<flag> needs a value` |
 | 64 | Unused flag or repeated single-value flag | `<flag> is not known here` |
-| 64 | A proposed step has neither anchor | `A proposed step needs --at <part> or --after <step>.` |
-| 64 | Ask has no anchor flag | `A project question needs --at <element>.` |
+| 64 | A write lacks its place or its sentence | `The entry needs --at.` or `The entry needs --says.` |
+| 64 | A step has neither anchor | `A step needs --at <part> or --after <step>.` |
+| 64 | A challenge point or result is not a UUID | `Use the challenge point’s UUID.` or `Use the package result’s UUID.` |
+| 64 | A turn index is not a number | `Use the turn’s zero-based index.` |
+| 64 | An outside write names no agent | `Name the outside agent with tasktap project --as <agent> <command>.` |
 | 69 | Core unavailable or timed out | `Cannot reach Tasktap at <folder>: <reason>. Retry from the task’s current Tasktap terminal.`, `this program cannot find itself: <reason>` or `the core did not answer within 5 s`. A socket permission refusal names the folder and asks for approval to retry. |
 | 77 | Invalid session credentials | `TASKTAP_TOKEN is invalid. Run the command in the Tasktap terminal for this task.` or `The core refused this session. Open the task’s current Tasktap terminal and run the command again.` |
 | 78 | Outside a project, including Scratch | `This command needs a project folder. Run it from a folder with a Tasktap plan or from its Tasktap terminal.` |
 | 78 | Incomplete session environment | `<variable> is missing. Run the command in the Tasktap terminal for this task.` The variable is `TASKTAP_SOCKET` or `TASKTAP_TOKEN`. |
 
-The direct-write answering hook in package 3 gives the agent this wording: `Change the project plan through tasktap project. Run tasktap project --help for its commands.` Only the project's plan folder is covered. An external editor can break an agreement. A question waiting for the person's answer has no five-second deadline.
+The direct-write hook gives an agent that writes into `.tasktap/project/` around the command this wording: `Change the project plan through tasktap project. Run tasktap project --help for its commands.` Only the project's plan folder is covered. A write the hook did not catch, such as the person's own editor, shows on the board as a change like any other.
 
 ## The plan on disk
 
@@ -134,30 +234,30 @@ The checked-in example is [Tasktap's project](../.tasktap/project/). Files use U
 
 | File relative to `.tasktap/project/` | Contents |
 | --- | --- |
-| `purpose.md` | `# Purpose`, a blank line, one sentence. Its key is `purpose`. |
-| `parts.md`, `flow/<part>.md`, `decided.md`, `open.md` | One level-one heading. Each level-two heading begins an element with a `Key: <key>` line, optional metadata, a blank line and its text. Each part's flow is in file order. |
+| `purpose.md` | `# Purpose`, optional metadata, a blank line, one sentence. Its key is `purpose`. |
+| `vision.md`, `parts.md`, `flow/<part>.md`, `decided.md`, `open.md` | One level-one heading. Each level-two heading begins an element with a `Key: <key>` line, optional metadata such as `By: <writer>`, a blank line and its text. Each part's flow is in file order. |
 | `states/<part>.md`, `look/<part>.md`, `look/theme.md` | The same element format. A look may give `Tokens: <path>`. The global theme lives in `look/theme.md`. |
-| `packages/<name>.md` | The package's name as its heading, then Key, At and State. Its four level-two sections are Outcome, Left out, Already settled and Reuse. One paragraph per item. A repeated `Depends: <package-key>` names each dependency. |
+| `packages/<name>.md` | The package's name as its heading, then Key, At, State and an optional `By:`. Its four level-two sections are Outcome, Left out, Already settled and Reuse, one paragraph per item. A repeated `Depends: <package-key>` names each dependency. |
 | `scratch/`, `look/mood/`, `look/previews/` | Assets referenced by an element's `Picture: <path> \| <sentence>` line. Split at the first spaced bar. An asset first appears on the page when an entry names it. |
-| `proposals/<uuid-v7>.json` | One pending edit as the wire type `PlanProposal`. Take applies the edit and removes the proposal. Leave removes the proposal. |
-| `agreements.json` | Map from element key to its last agreed SHA-256 fingerprint. A missing key means unagreed. Package 1 owns the fingerprint procedure. |
+| `agreements.json` | Map from element key to the fingerprint recorded when the "agreed" mark was set. A missing key means no mark. |
+| `challenges.json` | Readings with their frozen snapshots, points with their UUIDs, the drawer of each part and who settled each point. |
+| `record/` | One line per action. A write's `blocks` hold, per entry, the file, the previous block (empty when the write added the entry), the preceding sibling and the digest of the written block. |
 | `board/places.jsonl` | One sorted line per board item. Attached pins use coordinates relative to their part. |
-| `board/pins/<id>.json` | One note, image reference, drawing with pad strokes and pad shapes, shape, or labelled connection. A shape has its kind (line, arrow, box, ellipse, diamond or text), its size, its colour, its weight and its words. Agent pins include their author. |
+| `board/pins/<id>.json` | One note, image reference, drawing with pad strokes and pad shapes, shape, or labelled connection, with its author. A shape has its kind (line, arrow, box, ellipse, diamond or text), its size, its colour, its weight and its words. |
 | `board/files/` | Content-addressed media shared by pins. Undo reuses the original file. |
-| `code.json` | Package 7's portable code-to-element mappings and agreed fingerprints. Session provenance stays in the local store. |
+| `code.json` | Portable code-to-element mappings and their digests. Session provenance stays in the local store. |
 
-An `At: <key>` pins a question or decision to an element. Each `Answer: <choice>` gives a choice. A step or state gets its parent from its part's filename. A scoped look or decision uses At. A key's first segment names its kind, as in `part/core`, `flow/project-surface/agree` and `open/usage`. Mint a lowercase dash-separated key when creating an element and retain it when renaming the heading. Pick a numeric suffix for a collision. Metadata ends at the blank line. Missing optional folders and files represent empty lists. Project `AGENTS.md` and the per-project git option belong to package 1.
+An `At: <key>` pins a question or decision to an element. Each `Answer: <choice>` gives a choice. A step or state gets its parent from its part's filename. A scoped look or decision uses At. A key's first segment names its kind, as in `part/core`, `flow/project-surface/arrive` and `open/usage`. A new key is lowercase and dash-separated and is kept when the heading is renamed; a collision gets a numeric suffix. Metadata ends at the blank line. Missing optional folders and files represent empty lists.
 
+A plan written by an older Tasktap may still hold a `proposals/` folder. When the project opens, the core turns each proposal into plan content in id order, credits it to its recorded author, marks it new and writes a record line for it, then removes the folder in the same transaction. An older empty-body `open/<uuid>` question becomes an ordinary open question at its element.
 
-## Storage and agreement
+## Storage and fingerprints
 
-A placed picture is copied in chunks into `.tasktap/project/scratch/<sha256>/<filename>`. Large videos and renders follow the same per-project git setting as text and small pictures. A new version keeps the filename and gets its own content directory. Within one element the filename identifies the picture being revised. An agent’s version waits in its proposal until Take. A matching repeat reuses its bytes.
+A placed picture is copied in chunks into `.tasktap/project/scratch/<sha256>/<filename>`. Large videos and renders follow the same per-project Git setting as text and small pictures. A new version keeps the filename and gets its own content directory. Within one element the filename identifies the picture being revised. A matching repeat reuses its bytes.
 
-The revision is a content identifier for the checked-out files, proposals, seals and referenced picture bytes. A cursor belongs to that revision. Each agreement hashes the element’s Markdown block (without trailing line breaks), then the path and SHA-256 digest of each picture in order. Each field starts with its eight-byte big-endian length. A missing referenced file breaks agreement. The next Take or Agree records the fingerprint the person reviewed.
+The revision is a content identifier for the checked-out files, the fingerprints and the referenced picture bytes. A cursor belongs to that revision. A fingerprint hashes the element's Markdown block (without trailing line breaks), then the path and SHA-256 digest of each picture in order. Each field starts with its eight-byte big-endian length. A missing referenced file changes the fingerprint.
 
-A live question has an `open/<uuid>` key. Its choices are `Answer:` lines. The existing question actions deliver the chosen text and save it in the pin’s body. An outside command can wait without a running agent session. Editing the pin’s body also supplies its answer. Removing a waiting pin withdraws the question.
-
-The two project switches are local settings. Switching off the plan in git writes a marked ignore rule inside `.tasktap/.gitignore`. Git continues tracking files already in its index until the person removes them from the index. Switching off `AGENTS.md` removes Tasktap’s marked block. A file containing only that block goes away. Tasktap preserves the surrounding text and the project’s root ignore file.
+The two project switches are local settings. Switching off the plan in Git writes a marked ignore rule inside `.tasktap/.gitignore`. Git continues tracking files already in its index until the person removes them from the index. Switching off `AGENTS.md` removes Tasktap's marked block. A file containing only that block goes away. Tasktap preserves the surrounding text and the project's root ignore file.
 
 ## Code ownership
 
@@ -165,69 +265,8 @@ The two project switches are local settings. Switching off the plan in git write
 
 The nearest mapped folder supplies the default owner. A file can have its own owner, and an explicitly named declaration owns its portion of the file. A named declaration is located when read. Use an enclosing name to distinguish methods. A missing or ambiguous declaration cannot be newly mapped.
 
-`code.json` holds a list named `bindings`. Each binding has a wire-format `code` piece, its element key `at`, and `samples` keyed by project-relative path. Each sample records the digest at mapping and the digest at agreement, if one exists. A missing piece has the value `missing`. A folder records its files individually so the changed file is visible. The local database associates observed output digests with sessions and working copies.
+`code.json` holds a list named `bindings`. Each binding has a wire-format `code` piece, its element key `at`, and `samples` keyed by project-relative path. Each sample records the digest at mapping and the digest at the owning element's last write. A missing piece has the value `missing`. A folder records its files individually so the changed file is visible. The local database associates observed output digests with sessions and working copies. When code changed outside Tasktap, the reviewing agent rewrites the element with `tasktap project change <element> --says <sentence>`, and the change holds at once.
 
-`tasktap project propose change <element> --says <sentence>` submits new text for an existing element. Its name, key, links and position stay with it. The person can review and take the proposal on Project.
-
-## Work on a package
-
-`tasktap project note --at <element> <sentence>` proposes a decision pinned to the element. Take or Leave it on the Project page.
-
-A session can run `tasktap package build <package-key>`. The worker comes from Settings › Agents › Builds packages. A ready package uses the current brief once its dependencies are kept. The worker receives a saved picture only when its agreement still holds. Sending off work in Behaviour determines whether the core declines, asks the person or starts the worker. A final message can use the headings Built, Learned, Changed from the plan and Waits. A worker can also run `tasktap package report --help` for a JSON example and pipe its build report to `tasktap package report`. The JSON fields are `built`, `learned`, `turned`, `waits`, `plan_changes` and `matches_picture`. Each turn has text and an optional undo edit. Package results also accept those four headings in the final answer.
-
-Use `tasktap message handoff <package-key> <text>`, `heads-up` or `claim` to post on a package. Use `tasktap message read <package-key>` to read its messages. Bring disagreements to the person under Waits.
-
-## Posting pictures
-
-Show a sketch as SVG, a self-contained component as HTML and CSS, a still as PNG, JPEG or WebP, and a recording as MP4 or GIF. A file ending in `.url` contains the running project's HTTP or HTTPS loopback address. A `.frag` or `.glsl` file is a complete WebGL 2 fragment shader. Declare `uniform float u_time` for elapsed seconds or `uniform vec2 u_resolution` for the canvas dimensions. Other active scalar float uniforms have sliders from zero to one. Audio accepts WAV, MP3, M4A, Ogg and FLAC where the system has a decoder. Text and ANSI terminal output, PDFs and the Mac's Quick Look thumbnails can also be shown.
-
-A draw-back is an SVG in the colours of the original scratch. To place numbered points, put a JSON array in an SVG metadata element with ID `tasktap-points`. Coordinates are percentages of the image. The number is the point's position in the array, starting at one. Use Misread, Made up or Left out. Give choices or an empty array for a written answer. Ask about any unnamed component first.
-
-```xml
-<metadata id="tasktap-points">[{"kind":"Misread","x":55,"y":30,"question":"What does the blue bar do?","answers":["Compose a task","Search"]}]</metadata>
-```
-
-A file ending in `.picture.json` can compare several panels in a single sealed asset. Use one of the kinds Before and after, States, Examples and Sizes and themes. A panel has a name and inline HTML, or a written input and output. An optional frame is window, menu, notch or banner. Native components arrive as captures. The plan seal covers the entire file, including its panels.
-
-```json
-{"kind":"Examples","panels":[{"name":"Rate service down","input":"Exchange €10","output":"Show the last available rate."}]}
-```
-
-Show a preview on `look/theme`, or place mood references on `look/mood` when that element exists. Look reads rules from the global look elements' text. A theme's Tokens line names its project-relative CSS source.
-
-## Stage facts
-
-`tasktap project read` prints Vision lines taken, parts tested, parts built, packages building and returns waiting. Each part lists Sketched, Agreed, Tested, Building and Built independently. `read --at <part>` includes those five facts with the part’s pins. In a Tasktap session the read includes live package runs. Outside Tasktap it reads the checked-out plan and the comparison saved when a result was kept.
-
-The project header and sidebar read the same stage facts that `tasktap project read` prints. Vision opens the purpose, Plan opens the board, and Build opens the packages. Following a pointer to a part gives its tab the part’s name. Escape returns from a package to its part and from a part to the board.
-
-### The board and List
-
-The five part facts printed by `tasktap project read` supply the same stage mark on the board, in List and on the part. List sorts by part name, highest reached stage, open questions, package state or last locally observed plan edit. Moving a plan entry dates both the previous and new owning part. A missing observation leaves Changed blank. Home uses the project stage from `plan.stages` and shows usage only for agents that report it.
-
-The package page and the Markdown file use the headings Outcome, Left out, Already settled and Reuse. Saving a line updates the same package through `plan.change`. The returned result displays `turned` as Changed from the plan. Review opens the existing registry reconciliation command.
-
-## Board tools
-
-On an open board, a new agent pin lights Note or Picture, and `tasktap project join` lights Connection at the first endpoint. A proposed step lights Flow on its part, a proposed decision lights Decision, and a shown picture lights Picture at its owner. A waiting project question lights Note at the part it asks about. The label names the agent that issued the command. Several commands seen together light one tool at a time. Using or fitting the board clears the remaining lights. Reading the plan or reopening a saved board leaves the tray at rest.
-
-The person's shortcuts are V, N, P, I and C for Select, Note, Pen, Picture and Connection. Keys 1 through 6 choose Flow, States, Look, Decision, Package and Challenge. A plan tool pressed in a part writes to that part. Challenge opens the part’s reading. Press Challenge part to start the agent assigned in Settings › Agents. A point names its exact element key. The command takes the author and part from the running session. Only the assigned challenge or trial session can report.
-
-Finish records the reviewed entries, including a reading with no points. A later reading contains added, changed and removed entries. If the previous challenger has since drawn the part, the next independent challenger reads the whole part. An unchanged part with a current independent reading starts no run. Answer, Set aside and Try it keep the person's answer, reason or trial finding in `.tasktap/project/challenges.json`. An assumption trial uses a disposable working copy. Tasktap removes the copy when the run ends.
-
-## Project record
-
-`tasktap project record` prints one JSON object per line, newest first. Each line contains the timestamp in Unix milliseconds, actor, tool, action, item name, stable place and decision flag. Use `tasktap project record decisions` for accepted decisions and their previous wording. To add one, use `tasktap project note --at "Tea picker" "Keep the last selection"`. The proposal appears in All. Take adds the decision to Decisions. A change to an existing decision keeps its key and records its previous text.
-
-The portable lines live in `.tasktap/project/record/`. A run has one line. Its return replaces its start. When the plan folder is absent, run receipts and observed removals stay with the first draft on the device. Writing or taking the first plan entry through Tasktap moves that history into the project. An outside command in a folder whose plan was removed gets exit 78. A worker reads the owning project's record, including from its own copy. The window groups timestamps by the reader's local day.
-
-`tasktap project read` describes a shape in words and never as a list of points. A box, ellipse, diamond or text shape reads as its noun with its words, followed by the arrows and lines that start on it, for example `a diamond "Signed in?" with an arrow to the box "Home"`. An arrow or line shape reads as the things its two ends touch, for example `an arrow from the diamond "Signed in?" to the box "Home"`. An end touches a thing when it lies within 24 board units of that thing. A connection between two shapes reads the same way as an arrow drawn between them. A drawing pin lists the shapes of its pad in the same words.
-
-A board reference is a command such as `tasktap project read --at pin/<id>`. Read it in the project that owns the board. The reply gives the pin’s words or picture path, its saved file and its speaker when known. A full read includes loose pins as well as pins attached to parts. A dropped terminal selection carries the session’s agent name. A person who pins an agent’s words keeps that credit. The tool tray lights when the agent itself adds a pin.
-
-The Record credits challenge points and trial findings to the reviewing agent. It links answers and set-aside reasons to their point. A grouped board paste, drop, cut, duplicate or undo has one entry. A person placing a quotation keeps the speaker’s name on the note and in its record.
-
-
-Use `pin --file` when the argument names a file. A missing file stops the command. Use `pin --text` to pin the literal words, even when a file has that name. The shorthand treats an existing file as a picture and other input as text.
+## Receipts
 
 Pointers, challenge returns and package reports print “delivered” after the session core accepts them. A sandboxed Codex run may print “queued” when its Tasktap hook will submit the return. Run these commands inside the Tasktap task. A standalone Codex shell has no recipient.

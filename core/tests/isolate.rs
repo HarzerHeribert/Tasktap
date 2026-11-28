@@ -275,23 +275,32 @@ fn capture(s: &mut Scene, step: &str) -> ThoughtId {
     t
 }
 
-/// A run of the agent that does `step` and exits, once its changes were
-/// looked at and found pending.
+/// A failed turn retains its copy. Exercise explicit settlement and Git recovery
+/// on that copy without racing the automatic keep of a successful turn.
 fn pending(s: &mut Scene, step: &str) -> ThoughtId {
-    let t = capture(s, step);
-    s.w.until("its changes are pending, or it failed", |m| {
-        let th = &m.thoughts[&t];
-        let w = th.workdir.as_ref();
-        th.status == Status::Failed || w.is_some_and(|w| w.changes == Changes::Pending)
+    let script = s.data.0.join(format!("{}.steps", ThoughtId::mint().uuid()));
+    write(&script, &format!("{step}\nexit:1\n"));
+    let t = capture(s, &format!("script:{}", script.display()));
+    s.w.until("the unsuccessful turn retains its copy", |m| {
+        let th = m.thought(t);
+        th.status == Status::Failed
+            && th
+                .workdir
+                .as_ref()
+                .is_some_and(|w| w.changes == Changes::Pending)
     });
-    let failed =
-        s.w.model
-            .results_of(t)
-            .iter()
-            .map(|r| r.summary.clone())
-            .collect::<Vec<_>>();
-    assert_ne!(s.w.model.thought(t).status, Status::Failed, "{failed:?}");
     t
+}
+
+fn commit_title(s: &Scene, t: ThoughtId) -> String {
+    let thought = s.w.model.thought(t);
+    thought
+        .brief
+        .as_deref()
+        .unwrap_or(&thought.text)
+        .chars()
+        .take(72)
+        .collect()
 }
 
 fn workdir(s: &Scene, t: ThoughtId) -> Workdir {
@@ -535,7 +544,7 @@ fn keep_brings_the_changes_into_the_branch_and_leaves_the_persons_own_work_alone
     // A fast-forward: the branch's commit is now main's, and in the folder.
     assert_eq!(work.git(&repo, &["rev-parse", "HEAD^"]), head);
     let subject = work.git(&repo, &["log", "-1", "--format=%s"]);
-    assert_eq!(subject, "write:new.txt:hello");
+    assert_eq!(subject, commit_title(&s, t));
     assert_eq!(read(repo.join("new.txt")), "hello");
     // The person's own work is as it was.
     assert_eq!(read(repo.join("b.txt")), "my change\n");
@@ -571,11 +580,8 @@ fn keep_refuses_to_touch_a_file_the_person_changed_or_has_ignored_there() {
     write(&repo.join("a.txt"), "mine\n");
 
     let e = settle(&mut s, t, true).unwrap_err();
-    assert_eq!(e.code, Code::Failed);
-    assert!(
-        e.message.contains("a.txt") && e.message.contains(&w.branch),
-        "{e}"
-    );
+    assert_eq!(e.code, Code::Conflict);
+    assert_eq!(e.details.as_deref(), Some(r#"["a.txt"]"#));
     assert_eq!(read(repo.join("a.txt")), "mine\n");
     assert_eq!(work.git(&repo, &["rev-parse", "HEAD"]), head);
     assert_eq!(changes(&s, t), Changes::Pending);
@@ -630,11 +636,8 @@ fn keep_merges_when_the_branch_moved_and_refuses_a_conflict_leaving_the_branch_t
     let w = workdir(&s, t);
     let moved = work.commit(&repo, "a.txt", "person again\n", "the person's again");
     let e = settle(&mut s, t, true).unwrap_err();
-    assert_eq!(e.code, Code::Failed);
-    assert!(
-        e.message.contains("a.txt") && e.message.contains(&w.branch),
-        "{e}"
-    );
+    assert_eq!(e.code, Code::Conflict);
+    assert_eq!(e.details.as_deref(), Some(r#"["a.txt"]"#));
     assert_eq!(work.git(&repo, &["rev-parse", "HEAD"]), moved);
     assert!(!repo.join(".git/MERGE_HEAD").exists());
     assert_eq!(work.personal_status(&repo), "");
@@ -713,7 +716,7 @@ fn a_stopped_terminal_releases_its_worktree_for_discard() {
         m.thoughts[&t]
             .workdir
             .as_ref()
-            .is_some_and(|w| w.changes == Changes::Pending)
+            .is_some_and(|w| w.changes == Changes::Kept)
     });
     let copy = workdir(&s, t);
     s.w.ok::<call::TerminalStop>(&Ref { id: terminal });
@@ -721,12 +724,14 @@ fn a_stopped_terminal_releases_its_worktree_for_discard() {
         m.terminals[&terminal].state == tasktap_proto::TerminalState::Exited
     });
     settle(&mut s, t, false).unwrap();
-    assert!(!Path::new(&copy.path).exists());
+    eventually("the stopped worker releases its copy", || {
+        !Path::new(&copy.path).exists()
+    });
     assert!(!repo.join("new.txt").exists());
 }
 
 #[test]
-fn keep_and_discard_wait_until_nothing_runs_in_the_worktree() {
+fn an_idle_turn_is_kept_and_discard_restores_the_destination() {
     if !have_git() {
         return;
     }
@@ -751,16 +756,16 @@ fn keep_and_discard_wait_until_nothing_runs_in_the_worktree() {
     ] {
         agent.line(step);
     }
-    s.w.until("the turn's changes are pending", |m| {
-        let th = &m.thoughts[&t];
-        let w = th.workdir.as_ref();
-        th.status == Status::Done && w.is_some_and(|w| w.changes == Changes::Pending)
-    });
-    // The agent is still there, idle: neither keep nor discard.
-    for keep in [true, false] {
-        let e = settle(&mut s, t, keep).unwrap_err();
-        assert_eq!(e.code, Code::Conflict, "{e}");
-    }
+    s.w.until(
+        "the finished turn is kept while its terminal stays idle",
+        |m| {
+            m.thought(t)
+                .workdir
+                .as_ref()
+                .is_some_and(|w| w.changes == Changes::Kept)
+        },
+    );
+    assert_eq!(read(repo.join("w.txt")), "working");
     let w = workdir(&s, t);
     assert_eq!(read(Path::new(&w.path).join("w.txt")), "working");
     agent.line("exit:0");
@@ -1823,7 +1828,7 @@ fn review_4_a_git_command_that_outlives_a_crashed_core_finishes_and_keep_goes_on
     // It ends: the keep it was part of happened, and Keep only tidies up.
     std::fs::remove_file(&lock).unwrap();
     eventually("the old merge finishes", || {
-        work.git(&repo, &["log", "-1", "--format=%s"]) == "write:k.txt:kept"
+        work.git(&repo, &["log", "-1", "--format=%s"]) == commit_title(&s, t)
     });
     settle(&mut s, t, true).unwrap();
     assert_eq!(changes(&s, t), Changes::Kept);
@@ -1878,7 +1883,7 @@ fn review_6_a_worktree_with_anything_staged_or_ignored_in_it_is_never_tidied_awa
     let terminal = s.w.model.session(session).terminal_id.unwrap();
     let mut agent = Screen::open(&s.core, terminal);
     agent.until("fixture-agent");
-    agent.line("exit:0");
+    agent.line("exit:1");
     s.w.until("its changes are pending", |m| {
         let w = m.thoughts[&t].workdir.as_ref();
         w.is_some_and(|w| w.changes == Changes::Pending)
@@ -1934,7 +1939,7 @@ fn review_8_a_merge_preference_of_the_persons_does_not_change_what_keep_does() {
     assert_eq!(work.git(&repo, &["rev-parse", "HEAD^"]), head);
     assert_eq!(
         work.git(&repo, &["log", "-1", "--format=%s"]),
-        "write:n.txt:n"
+        commit_title(&s, t)
     );
     assert_eq!(work.personal_status(&repo), "");
 }
@@ -2152,20 +2157,15 @@ fn a_worktree_git_will_not_remove_stays_after_a_keep_and_a_discard_then_only_tid
     let w = workdir(&s, t);
     let at = plain(&w.path);
     work.git(&repo, &["worktree", "lock", at.to_str().unwrap()]);
-    // Kept, and said so; the worktree is not removed against git's word.
-    for _ in 0..2 {
-        let e = settle(&mut s, t, true).unwrap_err();
-        assert_eq!(e.code, Code::KeptCopyRemains, "{e}");
-        assert_eq!(read(repo.join("n.txt")), "n");
-        assert_eq!(changes(&s, t), Changes::Pending);
-        assert!(Path::new(&w.path).join("n.txt").exists());
-    }
-    // Discard removes what is left. Nothing was discarded: it is kept.
-    settle(&mut s, t, false).unwrap();
-    assert_eq!(changes(&s, t), Changes::Kept);
+    settle(&mut s, t, true).unwrap();
     assert_eq!(read(repo.join("n.txt")), "n");
-    assert!(!Path::new(&w.path).exists());
-    assert_eq!(work.ours(&repo), "");
+    assert_eq!(changes(&s, t), Changes::Kept);
+    assert!(Path::new(&w.path).is_dir());
+    // Git's lock protects the copy even when the result is reversed.
+    settle(&mut s, t, false).unwrap();
+    assert_eq!(changes(&s, t), Changes::Discarded);
+    assert!(!repo.join("n.txt").exists());
+    assert!(Path::new(&w.path).is_dir());
 }
 
 #[cfg(unix)]
@@ -2207,24 +2207,16 @@ fn review2_8_a_process_the_core_cannot_see_holds_a_worktree() {
     let e = settle(&mut s, t, false).unwrap_err();
     assert!(e.message.contains("in use"), "{e}");
     assert_eq!(read(wt.join("a.txt")), "x");
-    // A Keep keeps, and leaves the worktree where it is.
-    let e = settle(&mut s, t, true).unwrap_err();
-    assert!(
-        e.code == Code::KeptCopyRemains && e.message.contains("in use"),
-        "{e}"
-    );
+    settle(&mut s, t, true).unwrap();
     assert_eq!(read(repo.join("a.txt")), "x");
+    assert_eq!(changes(&s, t), Changes::Kept);
     assert!(wt.exists());
-    assert_eq!(changes(&s, t), Changes::Pending);
     s.w.ok::<call::TerminalStop>(&Ref { id });
     s.w.until("the shell ended", |m| {
         m.terminals[&id].state != tasktap_proto::TerminalState::Running
     });
-    eventually("its processes have gone", || {
-        settle(&mut s, t, true).is_ok()
-    });
-    assert_eq!(changes(&s, t), Changes::Kept);
-    assert!(!wt.exists());
+    // A later sweep can prove that the protected worktree is free.
+    drop(crashed(s, &work, &repo));
 
     // No process can be listed at all: the core removes nothing on its own
     // account, and what the person asks for goes.
@@ -2354,8 +2346,8 @@ fn review3_2_a_git_link_changed_after_keep_checked_it_sends_nothing_into_the_per
     write(&Path::new(&w.path).join(".git"), &link);
     work.release("commit");
     // Git no longer takes the folder for its worktree, so it stays.
-    let e = s.w.reply::<call::ThoughtSettle>(call).unwrap_err();
-    assert_eq!(e.code, Code::KeptCopyRemains, "{e}");
+    s.w.reply::<call::ThoughtSettle>(call).unwrap();
+    assert!(Path::new(&w.path).is_dir());
     // The commit was made in the worktree's own record, and kept; what the
     // person had staged is staged as it was.
     assert_eq!(
@@ -2365,7 +2357,10 @@ fn review3_2_a_git_link_changed_after_keep_checked_it_sends_nothing_into_the_per
     assert_eq!(read(repo.join("k.txt")), "kept");
     assert_eq!(
         work.git(&repo, &["log", "-1", "--format=%s: %b"]),
-        "write:k.txt:kept: Committed by Tasktap when its changes were kept."
+        format!(
+            "{}: Committed by Tasktap when its changes were kept.",
+            commit_title(&s, t)
+        )
     );
 }
 

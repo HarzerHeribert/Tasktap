@@ -1108,26 +1108,6 @@ impl<'s> Tx<'s> {
         rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
     }
 
-    /// Each package counts once, with the same returned turn and picture comparison as its result.
-    pub(crate) fn package_totals(&self) -> Result<(u32, u32, u32)> {
-        let sql = format!(
-            "SELECT count(*) FILTER (WHERE j.data->>'agreed' IS NOT NULL
-                     AND j.data->>'$.report.matches_picture' = 1
-                     AND instr(char(10) || r.body, char(10) || ?1) = 0),
-                    count(*) FILTER (WHERE t.data->>'$.workdir.changes' = 'kept'),
-                    count(*) FILTER (WHERE t.data->>'$.workdir.changes' = 'discarded')
-             FROM package_runs j JOIN thoughts t ON t.id=j.thought
-             JOIN projects p ON p.id=j.project AND p.data->>'open'
-             JOIN results r ON r.id=(SELECT id FROM results WHERE thought_id=j.thought {PACKAGE_RESULT_ORDER})"
-        );
-        Ok(self
-            .db
-            .prepare_cached(&sql)?
-            .query_row([crate::packages::PICTURE_DIFFERENCE], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-            })?)
-    }
-
     /// Several unanswered questions from one agent still wait on one session (“Home”).
     pub fn waiting_agents(&self) -> Result<u32> {
         Ok(self.db.query_row(
@@ -1199,8 +1179,16 @@ impl<'s> Tx<'s> {
         self.all(Table::Thoughts, clause, [])
     }
 
+    pub(crate) fn settled_worktrees(&self) -> Result<Vec<Thought>> {
+        self.all(
+            Table::Thoughts,
+            "WHERE data ->> '$.workdir.changes' IN ('kept','discarded')",
+            [],
+        )
+    }
+
     pub(crate) fn kept_in(&self, path: &str) -> Result<Option<ThoughtId>> {
-        self.value("SELECT id FROM thoughts WHERE data ->> '$.workdir.path' = ?1 AND data ->> '$.workdir.changes' = 'kept' ORDER BY rowid DESC LIMIT 1", &path)?.map(|s: String| parse(&s)).transpose()
+        self.value("SELECT id FROM thoughts WHERE data ->> '$.workdir.path' = ?1 AND data ->> '$.workdir.changes' IN ('kept','discarded') ORDER BY rowid DESC LIMIT 1", &path)?.map(|s: String| parse(&s)).transpose()
     }
 
     /// The name each launch would give a new worktree: the last group of
@@ -1218,14 +1206,6 @@ impl<'s> Tx<'s> {
     pub fn busy(&self, project: ProjectId) -> Result<bool> {
         let sql = "SELECT EXISTS (SELECT 1 FROM sessions                        WHERE project_id = ?1 AND state IN ('starting', 'working'))                    OR EXISTS (SELECT 1 FROM thoughts                        WHERE project_id = ?1 AND data ->> '$.workdir.changes' = 'pending')";
         Ok(self.value(sql, &project)?.unwrap_or(false))
-    }
-
-    /// The thoughts that wait for the person's key: placed, with no hold
-    /// running (a model was torn, or Tasktap started again during a hold).
-    pub fn waiting(&self) -> Result<Vec<ThoughtId>> {
-        let clause = "WHERE phase = 'routed' AND data ->> 'hold_until' IS NULL";
-        let waiting: Vec<Thought> = self.all(Table::Thoughts, clause, [])?;
-        Ok(waiting.into_iter().map(|t| t.id).collect())
     }
 
     /// Whether anything is in a project but captured thoughts: a session of

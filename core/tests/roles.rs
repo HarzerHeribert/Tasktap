@@ -82,7 +82,7 @@ fn a_picture_receipt_for_a_missing_proposal_reports_the_next_step() {
     let event = serde_json::json!({
         "hook_event_name":"PostToolUse", "tool_name":"Bash",
         "tool_input":{"command":"tasktap project show sketch.svg --at part/clock --says Dial"},
-        "tool_response":format!("Tasktap picture proposal {}",tasktap_proto::ProposalId::mint().uuid())
+        "tool_response":"Placed .tasktap/project/scratch/missing/sketch.svg on part/clock."
     });
     let out = run(
         role(&s.data.0, &token, &["hook", "codex"]),

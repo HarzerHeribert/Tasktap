@@ -60,39 +60,13 @@ fn pointer_place(plan: &Plan, place: &str) -> Result<String, Error> {
     ) {
         return Ok(place.into());
     }
-    if let Some(p) = plan
-        .proposals
-        .iter()
-        .find(|p| p.id.uuid().to_string() == place)
-    {
-        return Ok(p.id.uuid().to_string());
-    }
-    for p in &plan.proposals {
-        if let PlanEdit::Picture { picture, .. } = &p.edit
-            && picture.file == place
-        {
-            return Ok(p.id.uuid().to_string());
-        }
-    }
     for b in plan.blocks() {
         if b.element.pictures.iter().any(|p| p.file == place) {
             return Ok(format!("picture/{place}"));
         }
     }
     let elements = plan.elements();
-    match resolve(&elements, place) {
-        Ok(element) => Ok(element.key.clone()),
-        Err(error) => {
-            let mut pending = plan.proposals.iter().filter(|p| {
-                matches!(&p.edit, PlanEdit::Write {element,..}
-                if element.key == place || element.name.eq_ignore_ascii_case(place))
-            });
-            match (pending.next(), pending.next()) {
-                (Some(p), None) => Ok(p.id.uuid().to_string()),
-                _ => Err(error),
-            }
-        }
-    }
+    resolve(&elements, place).map(|e| e.key.clone())
 }
 
 pub(crate) fn point(cx: &mut Cx, mut pointer: ProjectPointer) -> Result<Empty, Error> {
@@ -272,7 +246,7 @@ pub(crate) fn change(cx: &mut Cx, args: EditPlan) -> Option<Control> {
         args.project_id,
         args.if_rev,
         move |p| {
-            let key = p.apply_by(&args.edit, "you", true)?;
+            let key = p.authored(&args.edit, &PlanAuthor::Person)?.at;
             if matches!(&args.edit, PlanEdit::Write {element,..} if matches!(element.body, ElementBody::Vision | ElementBody::Purpose))
             {
                 // Bind the receipt to the revision about to be returned while the same
@@ -291,18 +265,18 @@ pub(crate) fn propose(cx: &mut Cx, args: EditPlan) -> Option<Control> {
         cx,
         args.project_id,
         args.if_rev,
-        move |p| p.propose(args.edit, who?),
+        move |p| {
+            p.authored(&args.edit, &who?)?;
+            Ok(ProposalId::mint())
+        },
         |id, _| id,
     )
 }
-pub(crate) fn amend(cx: &mut Cx, args: AmendProposal) -> Option<Control> {
-    write::<call::PlanAmend, _>(
-        cx,
-        Some(args.project_id),
-        Some(args.if_rev),
-        move |p| p.amend_proposal(args.proposal, args.name, args.text),
-        revision,
-    )
+pub(crate) fn amend(cx: &mut Cx, _args: AmendProposal) -> Option<Control> {
+    Some(call::PlanAmend::reply(
+        cx.id,
+        Err(Error::new(Code::Gone, "The plan entry is already written.")),
+    ))
 }
 
 pub(crate) fn write_draft(cx: &mut Cx, args: WriteDraft) -> Option<Control> {
@@ -310,64 +284,66 @@ pub(crate) fn write_draft(cx: &mut Cx, args: WriteDraft) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |p| {
-            if p.blocks().next().is_some() || !p.proposals.is_empty() {
-                return Err(conflict());
-            }
-            let mut elements = vec![PlanElement {
-                author: Some(PlanAuthor::Helper),
-                key: "purpose".into(),
-                name: "Purpose".into(),
-                text: nonblank("purpose", &args.draft.purpose)?.into(),
-                body: ElementBody::Purpose,
-                pictures: vec![],
-            }];
-            if let Some(vision) = args.draft.vision {
-                for (slug, name, text) in [
-                    ("for-whom", "For whom", vision.for_whom),
-                    ("done-when", "Done when", vision.done_when),
-                    ("left-out", "Left out", vision.left_out),
-                ] {
-                    elements.push(PlanElement {
-                        author: Some(PlanAuthor::Helper),
-                        key: format!("vision/{slug}"),
-                        name: name.into(),
-                        text: nonblank(name, &text)?.into(),
-                        body: ElementBody::Vision,
-                        pictures: vec![],
-                    });
-                }
-            }
-            for part in args.draft.parts {
-                let key = new_key("part", &part.name, &elements, &[]);
-                elements.push(PlanElement {
-                    author: Some(PlanAuthor::Helper),
-                    key,
-                    name: part.name,
-                    text: part.text,
-                    body: ElementBody::Part,
-                    pictures: vec![],
-                });
-            }
-            let mut transfer = transfer::Transfer::new(p.docs.clone(), &[]);
-            for element in elements {
-                let edit = PlanEdit::Write {
-                    element: element.clone(),
-                    after: None,
-                };
-                transfer.write(p, &edit, &element, None)?;
-            }
-            let (docs, _) = transfer.finish();
-            let mut writes = p.replacements(&docs)?;
-            p.promote_record(&mut writes)?;
-            p.commit_written(
-                writes,
-                record::line("helper", "Vision", "wrote", "Project draft", "purpose"),
-            )?;
-            Ok(())
-        },
+        move |p| apply_first_draft(p, args.draft),
         revision,
     )
+}
+
+fn apply_first_draft(p: &Plan, draft: DraftProject) -> Result<(), Error> {
+    if p.blocks().next().is_some() {
+        return Err(conflict());
+    }
+    let mut elements = vec![PlanElement {
+        author: Some(PlanAuthor::Helper),
+        key: "purpose".into(),
+        name: "Purpose".into(),
+        text: nonblank("purpose", &draft.purpose)?.into(),
+        body: ElementBody::Purpose,
+        pictures: vec![],
+    }];
+    if let Some(vision) = draft.vision {
+        for (slug, name, text) in [
+            ("for-whom", "For whom", vision.for_whom),
+            ("done-when", "Done when", vision.done_when),
+            ("left-out", "Left out", vision.left_out),
+        ] {
+            elements.push(PlanElement {
+                author: Some(PlanAuthor::Helper),
+                key: format!("vision/{slug}"),
+                name: name.into(),
+                text: nonblank(name, &text)?.into(),
+                body: ElementBody::Vision,
+                pictures: vec![],
+            });
+        }
+    }
+    for part in draft.parts {
+        let key = new_key("part", &part.name, &elements, &[]);
+        elements.push(PlanElement {
+            author: Some(PlanAuthor::Helper),
+            key,
+            name: part.name,
+            text: part.text,
+            body: ElementBody::Part,
+            pictures: vec![],
+        });
+    }
+    let mut transfer = transfer::Transfer::new(p.docs.clone(), &[]);
+    for element in elements {
+        let edit = PlanEdit::Write {
+            element: element.clone(),
+            after: None,
+        };
+        transfer.write(p, &edit, &element, None)?;
+    }
+    let (docs, _) = transfer.finish();
+    let mut writes = p.replacements(&docs)?;
+    p.promote_record(&mut writes)?;
+    p.commit_written(
+        writes,
+        record::line("helper", "Vision", "wrote", "Project draft", "purpose"),
+    )?;
+    Ok(())
 }
 
 pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
@@ -375,63 +351,7 @@ pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |p| {
-            if p.blocks().next().is_some() || !p.proposals.is_empty() {
-                return Err(conflict());
-            }
-            let mut elements = vec![PlanElement {
-                author: None,
-                key: "purpose".into(),
-                name: "Purpose".into(),
-                text: nonblank("purpose", &args.draft.purpose)?.into(),
-                body: ElementBody::Purpose,
-                pictures: vec![],
-            }];
-            if let Some(vision) = args.draft.vision {
-                for (slug, name, text) in [
-                    ("for-whom", "For whom", vision.for_whom),
-                    ("done-when", "Done when", vision.done_when),
-                    ("left-out", "Left out", vision.left_out),
-                ] {
-                    elements.push(PlanElement {
-                        author: None,
-                        key: format!("vision/{slug}"),
-                        name: name.into(),
-                        text: nonblank(name, &text)?.into(),
-                        body: ElementBody::Vision,
-                        pictures: vec![],
-                    });
-                }
-            }
-            for part in args.draft.parts {
-                let key = new_key("part", &part.name, &elements, &[]);
-                elements.push(PlanElement {
-                    author: None,
-                    key,
-                    name: part.name,
-                    text: part.text,
-                    body: ElementBody::Part,
-                    pictures: vec![],
-                });
-            }
-            let mut rows = Vec::new();
-            let writes = elements
-                .into_iter()
-                .map(|element| {
-                    let proposal = PlanProposal {
-                        id: ProposalId::mint(),
-                        author: ProposalAuthor::Helper,
-                        edit: PlanEdit::Write {
-                            element,
-                            after: None,
-                        },
-                    };
-                    rows.push(p.proposal_line(&proposal, "helper", "proposed")?);
-                    p.proposal_write(&proposal, None)
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            p.record_changes(writes, rows)
-        },
+        move |p| apply_first_draft(p, args.draft),
         revision,
     )
 }
@@ -445,36 +365,27 @@ pub(crate) fn agree(cx: &mut Cx, args: AgreeElement) -> Option<Control> {
         revision,
     )
 }
-pub(crate) fn take_draft(cx: &mut Cx, args: TakeDraft) -> Option<Control> {
-    write::<call::PlanTakeDraft, _>(
-        cx,
-        Some(args.project_id),
-        Some(args.if_rev),
-        move |p| p.accept_draft(args.vision_only == Some(true)),
-        revision,
-    )
+pub(crate) fn take_draft(cx: &mut Cx, _args: TakeDraft) -> Option<Control> {
+    Some(call::PlanTakeDraft::reply(
+        cx.id,
+        Err(Error::new(Code::Gone, "The plan entry is already written.")),
+    ))
 }
-pub(crate) fn take(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
-    write::<call::PlanTake, _>(
-        cx,
-        Some(args.project_id),
-        Some(args.if_rev),
-        move |p| {
-            let proposal = p.proposal(args.proposal)?;
-            p.take(proposal, args.view, args.board_pin.as_deref())
-        },
-        revision,
-    )
+
+pub(crate) fn take(cx: &mut Cx, _args: ReviewProposal) -> Option<Control> {
+    Some(call::PlanTake::reply(
+        cx.id,
+        Err(Error::new(Code::Gone, "The plan entry is already written.")),
+    ))
 }
-pub(crate) fn leave(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
-    write::<call::PlanLeave, _>(
-        cx,
-        Some(args.project_id),
-        Some(args.if_rev),
-        move |p| p.leave_proposal(args.proposal),
-        revision,
-    )
+
+pub(crate) fn leave(cx: &mut Cx, _args: ReviewProposal) -> Option<Control> {
+    Some(call::PlanLeave::reply(
+        cx.id,
+        Err(Error::new(Code::Gone, "The plan entry is already written.")),
+    ))
 }
+
 pub(crate) fn settings(cx: &mut Cx, args: ProjectOptions) -> Result<ProjectSettings, Error> {
     let p = project(cx, Some(args.project_id))?;
     let old = effects::read(cx.core, |tx| tx.plan_settings(p.id))?;
@@ -570,7 +481,7 @@ pub(crate) fn draw(cx: &mut Cx, args: DrawPicture) -> Option<Control> {
                 at: args.at,
                 picture: picture.clone(),
             };
-            if let Err(e) = p.apply(&edit) {
+            if let Err(e) = p.authored(&edit, &PlanAuthor::Person) {
                 if new {
                     let _ = fs::remove_file(&path);
                 }

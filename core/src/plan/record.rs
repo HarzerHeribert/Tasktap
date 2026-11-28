@@ -113,6 +113,7 @@ impl Plan {
         Ok(row)
     }
 
+    #[cfg(test)]
     pub(super) fn proposal_line(
         &self,
         p: &PlanProposal,
@@ -133,11 +134,12 @@ impl Plan {
     pub(crate) fn record_changes(
         &self,
         mut writes: Vec<files::Replacement>,
-        rows: Vec<ProjectRecord>,
+        mut rows: Vec<ProjectRecord>,
     ) -> Result<(), Error> {
         if rows.is_empty() || writes.iter().all(|w| w.before == w.after) {
             return Ok(());
         }
+        rows[0].blocks = Some(writes::blocks(self, &writes)?);
         self.add_record(&mut writes, rows)?;
         transaction::commit(self, &writes)
     }

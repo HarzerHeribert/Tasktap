@@ -16,7 +16,7 @@
 //! scripts what the real one cannot do.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -146,7 +146,6 @@ struct Fixture {
     /// Runs start for real, and new captures name this agent.
     agent: Option<String>,
     notified: Vec<QuestionId>,
-    waited: Vec<ThoughtId>,
 }
 
 impl Seams {
@@ -375,15 +374,7 @@ fn carry(core: &mut Core, effects: Vec<Effect>) -> Option<Outcome> {
                 None
             }
             Effect::Notify(question) => {
-                notify(core, Told::Question(question));
-                None
-            }
-            Effect::Waits(thought) => {
-                notify(core, Told::Waits(thought));
-                None
-            }
-            Effect::Unwaits(thought) => {
-                notify(core, Told::Waited(thought));
+                notify(core, question);
                 None
             }
             Effect::Unmake(project) => {
@@ -854,7 +845,14 @@ fn settle(core: &mut Core, attempt: AttemptId, thought: ThoughtId, keep: bool) -
             .err()
             .filter(|e| keep && e.code == Code::Conflict)
             .cloned();
+        let settled = result.is_ok();
         let outcome = settled_typed(core, attempt, result);
+        if settled
+            && let Some((repo, workdir, _)) = worktree_of(core, thought)
+            && Path::new(&workdir.path).is_dir()
+        {
+            git(core, move |git| git.clean_kept(&repo, &workdir), |_, _| {});
+        }
         if let Some(error) = conflict {
             tell_conflict(core, thought, &error);
         }
@@ -1067,7 +1065,7 @@ fn job<T: Send + 'static>(
 pub fn sweep(core: &mut Core) {
     let owners = read(core, |tx| {
         let mut owners = Vec::new();
-        for t in tx.worktrees()? {
+        for t in tx.worktrees()?.into_iter().chain(tx.settled_worktrees()?) {
             let project = t.project_id.map(|p| tx.project(p)).transpose()?.flatten();
             if let (Some(p), Some(workdir)) = (project, t.workdir) {
                 owners.push(Owner {
@@ -1147,29 +1145,11 @@ fn unmake(core: &mut Core, project: ProjectId) {
     drop(write(core, |tx| tx.update_project(&p).map_err(stored)));
 }
 
-/// What the person is told of: a question that opened, or a thought a
-/// model was torn about, which waits for their key.
-#[derive(Clone, Copy)]
-enum Told {
-    Question(QuestionId),
-    Waits(ThoughtId),
-    /// It waits no more: its notification is taken back.
-    Waited(ThoughtId),
-}
-
-/// Tells the person a question opened, or a thought waits for their key:
-/// `host.notify` to every connected host that offered it in `hello`, which
-/// decides whether to show anything. Fire and forget: nothing waits for the
-/// reply, and nothing is sent when no host offered the ability or the
-/// question or thought cannot be read. The fixtures note it too.
-fn notify(core: &mut Core, told: Told) {
+/// “No inbox”. Only a prompt in an agent terminal produces a notification.
+fn notify(core: &mut Core, question: QuestionId) {
     #[cfg(feature = "fixtures")]
     if let Some(f) = &mut core.seams.fixture {
-        match told {
-            Told::Question(question) => f.notified.push(question),
-            Told::Waits(thought) => f.waited.push(thought),
-            Told::Waited(_) => {}
-        }
+        f.notified.push(question);
     }
     if !core
         .links
@@ -1178,16 +1158,7 @@ fn notify(core: &mut Core, told: Told) {
     {
         return;
     }
-    let args = match told {
-        Told::Question(question) => words(core, question),
-        Told::Waits(thought) => waits(core, thought),
-        Told::Waited(thought) => Some(tasktap_proto::HostNotify {
-            thought: Some(thought),
-            withdrawn: true,
-            ..unsaid()
-        }),
-    };
-    let Some(args) = args else {
+    let Some(args) = words(core, question) else {
         return;
     };
     for link in &core.links {
@@ -1201,55 +1172,32 @@ fn notify(core: &mut Core, told: Told) {
 /// lacks the question or what its words come from.
 fn words(core: &mut Core, question: QuestionId) -> Option<tasktap_proto::HostNotify> {
     use tasktap_proto::{QuestionSource, ReplyVia};
-    let (q, session, thought) = read(core, |tx| {
+    let (q, session) = read(core, |tx| {
         let Some(q) = tx.question(question)? else {
             return Ok(None);
         };
-        let session = match q.session_id {
-            Some(id) => tx.session(id)?,
-            None => None,
+        let Some(id) = q.session_id.filter(|_| q.source != QuestionSource::Router) else {
+            return Ok(None);
         };
-        let thought = match q.thought_id {
-            Some(id) => tx.thought(id)?,
-            None => None,
-        };
-        Ok(Some((q, session, thought)))
+        Ok(tx.session(id)?.map(|s| (q, s)))
     })
     .ok()??;
-    // Tasktap's own question says what it asks ("Which project is this task for?"), and the task's words.
-    let (title, body) = if q.source == QuestionSource::Router {
-        (cut(&q.prompt), cut(&thought?.text))
-    } else {
-        let agent = session.as_ref().and_then(|s| crate::agents::find(&s.agent));
-        let name = agent.map_or("An agent", |a| a.name());
-        let mut body = cut(&q.prompt);
-        if q.reply_via == ReplyVia::Terminal {
-            body.push_str(&format!(
-                "\nAnswer in {}’s terminal.",
-                agent.map_or("the agent", |a| a.name())
-            ));
-        }
-        (format!("{name} asks"), body)
-    };
+    let agent = crate::agents::find(&session.agent);
+    let name = agent.map_or("An agent", |a| a.name());
+    let title = format!("{name} asks");
+    let mut body = cut(&q.prompt);
+    if q.reply_via == ReplyVia::Terminal {
+        body.push_str(&format!(
+            "\nAnswer in {}’s terminal.",
+            agent.map_or("the agent", |a| a.name())
+        ));
+    }
     Some(tasktap_proto::HostNotify {
         question: Some(question),
         thought: None,
         title,
         body,
         session: q.session_id,
-        ..unsaid()
-    })
-}
-
-/// What a system notification says of a thought that waits for the
-/// person's key: what the router's question says, and the task's words.
-fn waits(core: &mut Core, thought: ThoughtId) -> Option<tasktap_proto::HostNotify> {
-    let t = read(core, |tx| tx.thought(thought)).ok()??;
-    Some(tasktap_proto::HostNotify {
-        question: None,
-        thought: Some(thought),
-        title: "Task waiting".into(),
-        body: cut(&t.text),
         ..unsaid()
     })
 }
@@ -1267,24 +1215,12 @@ fn unsaid() -> tasktap_proto::HostNotify {
     }
 }
 
-/// A host that shows notifications came (the app started, or this core
-/// did): it is told every thought that waits for the person now, so it
-/// takes back what it shows of any other, then each one's notification, as
-/// a question that is open has its own (`host.notify`).
-pub(crate) fn waiting(core: &mut Core, link: &crate::conn::Link) {
-    let Ok(waiting) = read(core, |tx| tx.waiting()) else {
-        return;
-    };
-    let all = tasktap_proto::HostNotify {
-        waiting: Some(waiting.clone()),
+/// “No inbox”. Clear old task notifications when an older host reconnects.
+pub(crate) fn waiting(_: &mut Core, link: &crate::conn::Link) {
+    drop(link.call::<call::HostNotify>(&tasktap_proto::HostNotify {
+        waiting: Some(vec![]),
         ..unsaid()
-    };
-    drop(link.call::<call::HostNotify>(&all));
-    for thought in waiting {
-        if let Some(args) = waits(core, thought) {
-            drop(link.call::<call::HostNotify>(&args));
-        }
-    }
+    }));
 }
 
 /// Whitespace collapsed, cut to at most 140 characters at a word boundary,
@@ -1479,7 +1415,6 @@ pub fn script(
         launcher: FixtureLauncher::default(),
         agent: None,
         notified: Vec::new(),
-        waited: Vec::new(),
     });
 
     f.agent = args.agent;
@@ -1504,7 +1439,7 @@ pub fn script(
         killed: l.killed.clone(),
         settled: l.settled.iter().map(|&(thought, _)| thought).collect(),
         notified: f.notified.clone(),
-        waited: f.waited.clone(),
+        waited: vec![],
     })
 }
 

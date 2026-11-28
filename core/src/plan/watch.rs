@@ -484,9 +484,9 @@ fn page(
         index = pos.parse().map_err(|_| conflict())?;
     }
     let items = plan.items();
-    let end_proposals = items.len() + plan.proposals.len();
+    let end_items = items.len();
     let board: Vec<_> = plan.board.items.values().collect();
-    let end_board = end_proposals + board.len();
+    let end_board = end_items + board.len();
     let challenges: Vec<_> = plan.challenges.points().collect();
     let total = end_board + challenges.len();
     if index > total {
@@ -507,8 +507,8 @@ fn page(
     for i in index..total {
         // “Hands on the board”. Credit the writer of a legacy pin on the page.
         // The stored board and the inverse of a paste retain the original JSON.
-        let board_item = (end_proposals..end_board).contains(&i).then(|| {
-            let mut item = board[i - end_proposals].clone();
+        let board_item = (end_items..end_board).contains(&i).then(|| {
+            let mut item = board[i - end_items].clone();
             if let Some(pin) = &mut item.pin
                 && pin.author.is_none()
             {
@@ -520,10 +520,14 @@ fn page(
             }
             item
         });
+        let point_key = i
+            .checked_sub(end_board)
+            .map(|index| format!("challenge/{}", challenges[index].id.uuid()));
         let key = items
             .get(i)
             .map(|i| i.element.key.as_str())
-            .or_else(|| board_item.as_ref().map(|item| item.key.as_str()));
+            .or_else(|| board_item.as_ref().map(|item| item.key.as_str()))
+            .or(point_key.as_deref());
         let mark = key.and_then(|at| {
             let record = plan.latest.get(at)?.as_ref()?;
             (seen?.get(at) != Some(record)).then(|| SeenWrite {
@@ -536,10 +540,8 @@ fn page(
                 json_len(&items[i])
             } else if i >= end_board {
                 json_len(challenges[i - end_board])
-            } else if let Some(item) = &board_item {
-                json_len(item)
             } else {
-                json_len(&plan.proposals[i - items.len()])
+                json_len(&board_item)
             };
         if bytes + size + 1 > MAX_FRAME {
             if i == index {
@@ -560,8 +562,6 @@ fn page(
             page.challenges.push(challenges[i - end_board].clone());
         } else if let Some(item) = board_item {
             page.board.push(item);
-        } else {
-            page.proposals.push(plan.proposals[i - items.len()].clone());
         }
     }
     Ok(page)

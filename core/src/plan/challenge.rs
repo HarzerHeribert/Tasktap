@@ -387,17 +387,8 @@ impl Plan {
     }
 
     pub(crate) fn stage_facts(&self, runs: &[PackageRun]) -> StageFacts {
-        self.read_stage_facts(runs, stages::StageReading::Written)
-    }
-
-    pub(super) fn read_stage_facts(
-        &self,
-        runs: &[PackageRun],
-        reading: stages::StageReading,
-    ) -> StageFacts {
-        let written = reading == stages::StageReading::Written;
-        let mut facts = stages::facts(&self.items(), runs, reading);
-        if written {
+        let mut facts = stages::facts(&self.items(), runs);
+        {
             let owners = self.block_owners(|e| e.body == ElementBody::Part);
             for e in self.blocks().map(|b| &b.element) {
                 if (!e.pictures.is_empty()
@@ -426,22 +417,16 @@ impl Plan {
                     .iter()
                     .filter(|p| p.resolution == ChallengeState::Open)
                     .count();
-                stage.tested = (written || stage.agreed)
-                    && stage.open_challenges == 0
+                stage.tested = stage.open_challenges == 0
                     && review.reviewed.is_some()
                     && self
                         .challenges
                         .drawers
                         .get(part)
                         .map(String::as_str)
-                        .or_else(|| {
-                            if !written {
-                                return None;
-                            }
-                            match self.element(part).ok()?.author.as_ref()? {
-                                PlanAuthor::Agent { agent } => Some(agent.as_str()),
-                                _ => None,
-                            }
+                        .or_else(|| match self.element(part).ok()?.author.as_ref()? {
+                            PlanAuthor::Agent { agent } => Some(agent.as_str()),
+                            _ => None,
                         })
                         .zip(review.reviewer.as_ref())
                         .is_some_and(|(drawer, reader)| drawer != reader && drawer != "external")
@@ -1158,10 +1143,10 @@ mod tests {
         )
         .unwrap();
         let loaded = Plan::load(&root.0).unwrap();
-        let facts = loaded.read_stage_facts(&[], stages::StageReading::Written);
+        let facts = loaded.stage_facts(&[]);
         assert!(facts.parts[key].tested);
         assert!(!facts.parts[key].agreed);
-        assert!(!loaded.stage_facts(&[]).parts[key].tested);
+        assert!(!facts.parts[key].agreed);
     }
 
     #[test]

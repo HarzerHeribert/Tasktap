@@ -82,6 +82,8 @@ struct KeptResult {
     before: String,
     after: String,
     record: Option<String>,
+    #[serde(default)]
+    reverted: Option<String>,
 }
 
 fn kept_result(path: &Path) -> Result<KeptResult, String> {
@@ -242,6 +244,13 @@ impl Git {
             return Err(bad());
         }
         Ok(self.mine(name))
+    }
+
+    pub(crate) fn plan_receipt(&self, w: &Workdir) -> Result<String, String> {
+        let own = self.own(w)?;
+        kept_result(&own.path.with_extension("kept-result"))?
+            .record
+            .ok_or_else(|| "This result has no plan edits.".into())
     }
 
     /// The worktree of the name `name`, one the core gives, once it is this
@@ -672,10 +681,13 @@ impl Git {
             before: head.clone(),
             after: target.clone(),
             record: None,
+            reverted: None,
         };
+        let mut already_applied = false;
         if receipt.is_file() {
             let prior = kept_result(&receipt)?;
             if self.contains(repo, &destination, &prior.after)? {
+                already_applied = prior.record.is_some() && target == head;
                 saved = prior;
             }
         }
@@ -693,7 +705,7 @@ impl Git {
                 self.advance(repo, to, &head, &target, &by_hand)
             }
         };
-        if let Some(changes) = plan {
+        if let Some(changes) = plan.filter(|_| !already_applied) {
             // The changing plan belongs to the checked-out project branch.
             if self.line(repo, &["symbolic-ref", "HEAD"])? != destination {
                 return Err(format!(
@@ -990,7 +1002,7 @@ impl Git {
         own: &Own,
     ) -> Result<(), tasktap_proto::Error> {
         let receipt = own.path.with_extension("kept-result");
-        let kept = kept_result(&receipt)?;
+        let mut kept = kept_result(&receipt)?;
         let to = w
             .destination
             .as_ref()
@@ -998,6 +1010,11 @@ impl Git {
         let head = self
             .commit_of(repo, to)?
             .ok_or("The destination branch is missing.".to_owned())?;
+        if let Some(reverted) = &kept.reverted
+            && self.contains(repo, &head, reverted)?
+        {
+            return Ok(());
+        }
         if !self.contains(repo, &head, &kept.after)? {
             return Err("The kept commit left the destination branch."
                 .to_owned()
@@ -1032,7 +1049,13 @@ impl Git {
                 self.merged(repo, &head, &inverse, "Discard Tasktap result")?
             }
         };
-        let advance = || {
+        let plan_record = kept.record.clone();
+        let mut advance = || {
+            kept.reverted = Some(target.clone());
+            crate::plan::files::atomic(
+                &receipt,
+                &serde_json::to_vec(&kept).map_err(|e| e.to_string())?,
+            )?;
             if target == head {
                 Ok(())
             } else {
@@ -1045,7 +1068,7 @@ impl Git {
                 )
             }
         };
-        if let Some(record) = &kept.record {
+        if let Some(record) = &plan_record {
             crate::plan::discard_package(
                 repo,
                 record,
@@ -1418,6 +1441,10 @@ pub fn sweep(
         known.extend(name);
         // A folder that is gone and holds nothing pending needs nothing.
         if o.workdir.changes != Changes::Pending && path.symlink_metadata().is_err() {
+            continue;
+        }
+        if matches!(o.workdir.changes, Changes::Kept | Changes::Discarded) {
+            let _ = git.clean_kept(&o.repo, &o.workdir);
             continue;
         }
         if let Ok(f) = git.survey(&o.repo, &o.workdir) {

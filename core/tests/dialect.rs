@@ -461,7 +461,7 @@ fn droid_runs_one_task_and_the_end_of_its_turn_is_read_from_its_transcript() {
     #[rustfmt::skip]
     assert_eq!(
         droid.launch(&run("-x and /y", None, None)),
-        ["droid", "exec", "--settings", &settings, "--auto", "low", "--",
+        ["droid", "exec", "--settings", &settings, "--auto", "medium", "--",
          "-x and /y"]
     );
     let allowed = ["pi.project".to_owned(), "droid.commands".to_owned()];
@@ -475,12 +475,8 @@ fn droid_runs_one_task_and_the_end_of_its_turn_is_read_from_its_transcript() {
         ["droid", "exec", "--settings", &settings, "-m",
          "custom:DeepSeek-Chat-0", "--auto", "medium", "-s", SESSION, "--", "Go on"]
     );
-    let option = &droid.options()[0];
-    assert_eq!(
-        (option.id, option.name),
-        ("commands", "Build without asking")
-    );
-    assert!(agents::option("droid.commands").is_some());
+    assert!(droid.options().is_empty());
+    assert!(agents::option("droid.commands").is_none());
     let files = droid.files(Path::new("/opt/tasktap/tasktap"));
     assert_eq!(files[0].0, "settings.json");
     let settings: Value = serde_json::from_str(&files[0].1).unwrap();

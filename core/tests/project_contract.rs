@@ -27,7 +27,7 @@ fn command_help_works_without_a_project_or_session() {
             "project show",
             vec!["tasktap project show <file>", "--says"],
         ),
-        ("project propose step", vec!["[--after <step>]"]),
+        ("project step", vec!["[--after <step>]"]),
         (
             "project challenge",
             vec!["challenge finish", "challenge finding"],
@@ -71,7 +71,7 @@ fn the_report_help_example_supplies_a_build_outcome() {
         .unwrap();
     let report: tasktap_proto::BuildReport = serde_json::from_str(example).unwrap();
     assert!(!report.built.is_empty() || !report.waits.is_empty());
-    assert!(help.contains("at least one sentence in built or waits"));
+    assert!(help.contains("at least one sentence in built or open"));
     assert_eq!(
         help.matches("The worker comes from Builds packages in Settings.")
             .count(),
@@ -94,7 +94,7 @@ fn help_and_the_guide_name_the_project_commands_before_a_project_exists() {
     assert!(help.status.success());
     assert!(help.stderr.is_empty());
     let help = String::from_utf8(help.stdout).unwrap();
-    assert!(help.contains("Pass the printed picture path to wait."));
+    assert!(help.contains("The show command copies the picture into the plan."));
     let manual = include_str!("../../docs/project-command.md");
     let listed: Vec<_> = help
         .lines()

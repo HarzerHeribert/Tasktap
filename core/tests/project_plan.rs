@@ -14,6 +14,11 @@ use tasktap_proto::*;
 fn cli(cwd: &Path, args: &[&str]) -> Output {
     Command::new(EXE)
         .arg("project")
+        .env("CODEX_THREAD_ID", "fixture-drawer")
+        .env_remove("CLAUDECODE")
+        .env_remove("CURSOR_AGENT")
+        .env_remove("GEMINI_CLI")
+        .env_remove("OPENCODE")
         .args(args)
         .current_dir(cwd)
         .env_remove("TASKTAP_SOCKET")
@@ -135,19 +140,6 @@ impl Bench {
         assert_eq!(reply.id, CallId(900));
         call::PlanRead::result(reply.outcome).unwrap()
     }
-    fn take(&mut self, index: usize) -> Revision {
-        let page = self.read();
-        ok::<call::PlanTake>(
-            &mut self.device,
-            &ReviewProposal {
-                board_pin: None,
-                view: None,
-                project_id: self.id,
-                proposal: page.proposals[index].id,
-                if_rev: page.rev,
-            },
-        )
-    }
 }
 fn item<'a>(page: &'a PlanPage, key: &str) -> &'a PlanItem {
     page.items.iter().find(|i| i.element.key == key).unwrap()
@@ -207,7 +199,12 @@ fn main_worker_and_independent_clone_read_their_owning_project() {
             "The core appears.",
         ],
     ));
-    assert!(main.join(".tasktap/project/proposals").is_dir());
+    assert!(!main.join(".tasktap/project/proposals").exists());
+    assert!(
+        fs::read_to_string(main.join(parts))
+            .unwrap()
+            .contains("The core appears.")
+    );
     assert!(!copy.join(".tasktap/project/proposals").exists());
 }
 
@@ -261,7 +258,7 @@ fn external_save_wakes_the_window_and_only_the_changed_agreement_breaks() {
     ok::<call::PlanChange>(&mut b.device, &change);
     assert_eq!(
         fs::read_to_string(b.root.join(".tasktap/project/purpose.md")).unwrap(),
-        "# Purpose\n\nGive every part a name.\n"
+        "# Purpose\nBy: person\n\nGive every part a name.\n"
     );
     assert_eq!(
         b.device
@@ -305,8 +302,8 @@ fn pictures_keep_the_agreed_bytes_until_take_and_name_each_refusal() {
     };
     fs::write(b.root.join("map.svg"), "one").unwrap();
     stdout(show(&b.root, "One service."));
-    assert!(item(&b.read(), "part/core").element.pictures.is_empty());
-    b.take(0);
+    assert_eq!(item(&b.read(), "part/core").element.pictures.len(), 1);
+    stdout(cli(&b.root, &["agree", "part/core"]));
     let agreed = b.read();
     let original = &item(&agreed, "part/core").element.pictures[0].file;
     assert_eq!(item(&agreed, "part/core").agreement, Agreement::Agreed);
@@ -317,8 +314,8 @@ fn pictures_keep_the_agreed_bytes_until_take_and_name_each_refusal() {
     );
     stdout(show(&b.root, "Two services."));
     assert_eq!(fs::read_to_string(b.root.join(original)).unwrap(), "one");
-    assert_eq!(item(&b.read(), "part/core").agreement, Agreement::Agreed);
-    b.take(0);
+    assert_eq!(item(&b.read(), "part/core").agreement, Agreement::Changed);
+    stdout(cli(&b.root, &["agree", "part/core"]));
     let page = b.read();
     let picture = &item(&page, "part/core").element.pictures[0];
     assert_eq!(picture.sentence, "Two services.");
@@ -333,21 +330,13 @@ fn pictures_keep_the_agreed_bytes_until_take_and_name_each_refusal() {
 #[test]
 fn proposals_keep_keys_anchors_and_order_and_can_be_left() {
     let mut b = Bench::new();
-    stdout(cli(
-        &b.root,
-        &["propose", "part", "Core", "--says", "Another part."],
-    ));
-    b.take(0);
+    stdout(cli(&b.root, &["part", "Core", "--says", "Another part."]));
     let ambiguous = cli(
         &b.root,
         &["show", "unused", "--at", "Core", "--says", "A picture."],
     );
     assert_eq!(ambiguous.stderr,b"tasktap: Several elements are named Core. Use one of these keys: part/core, part/core-2.\n");
-    stdout(cli(
-        &b.root,
-        &["propose", "step", "Compare", "--after", "Point"],
-    ));
-    b.take(0);
+    stdout(cli(&b.root, &["step", "Compare", "--after", "Point"]));
     let page = b.read();
     let keys: Vec<_> = page.items.iter().map(|i| i.element.key.as_str()).collect();
     let at = keys
@@ -358,21 +347,11 @@ fn proposals_keep_keys_anchors_and_order_and_can_be_left() {
         &keys[at + 1..at + 3],
         ["flow/project-surface/compare", "flow/project-surface/agree"]
     );
-    stdout(cli(
-        &b.root,
-        &["propose", "step", "Inspect", "--at", "part/core"],
-    ));
-    let page = b.read();
-    ok::<call::PlanLeave>(
-        &mut b.device,
-        &ReviewProposal {
-            board_pin: None,
-            view: None,
-            project_id: b.id,
-            proposal: page.proposals[0].id,
-            if_rev: page.rev,
-        },
-    );
+    stdout(cli(&b.root, &["step", "Inspect", "--at", "part/core"]));
+    let latest: ProjectRecord =
+        serde_json::from_str(stdout(cli(&b.root, &["record"])).lines().next().unwrap()).unwrap();
+    stdout(cli(&b.root, &["take-back", &latest.id]));
+    assert!(!b.read().items.iter().any(|i| i.element.name == "Inspect"));
     assert!(b.read().proposals.is_empty());
 }
 
@@ -423,23 +402,11 @@ fn a_full_read_returns_each_pending_edit_as_one_complete_json_line() {
     let title = "L’été à Köln";
     stdout(cli(
         &b.root,
-        &[
-            "propose",
-            "part",
-            title,
-            "--says",
-            "Première ligne\nDeuxième ligne.",
-        ],
+        &["part", title, "--says", "Première ligne\nDeuxième ligne."],
     ));
     let read = stdout(cli(&b.root, &["read"]));
-    let proposal = read
-        .lines()
-        .filter_map(|line| serde_json::from_str::<PlanProposal>(line).ok())
-        .find(|p| matches!(&p.edit, PlanEdit::Write { element, .. } if element.name == title))
-        .expect("complete proposal on one line");
-    assert!(
-        matches!(proposal.edit, PlanEdit::Write { element, .. } if element.text == "Première ligne\nDeuxième ligne.")
-    );
+    assert!(read.contains(title) && read.contains("Première ligne\nDeuxième ligne."));
+    assert!(!read.contains("## Proposal"));
 }
 
 #[test]
@@ -572,45 +539,30 @@ fn an_abandoned_git_index_lock_still_allows_a_stable_plan_to_open() {
 }
 
 #[test]
-fn pinned_question_waits_for_the_windows_choice() {
+fn written_questions_keep_choice_order_and_return_before_any_answer() {
     let mut b = Bench::new();
-    let mut asker = b._core.device();
-    asker
-        .send(&call::PlanAsk::request(
-            CallId(80),
-            &AskAt {
-                project_id: Some(b.id),
-                at: "part/core".into(),
-                prompt: "Which colour?".into(),
-                answers: vec!["Amber".into(), "Grey".into()],
-            },
-        ))
-        .unwrap();
-    let mut page = b.read();
-    while !page.items.iter().any(|i| i.element.name == "Which colour?") {
-        b.wait(page.rev);
-        page = b.updated();
-    }
-    let e = &page
+    let output = stdout(cli(
+        &b.root,
+        &[
+            "ask",
+            "--at",
+            "part/core",
+            "Which colour?",
+            "--answer",
+            "Blue",
+            "--answer",
+            "Grey",
+        ],
+    ));
+    let page = b.read();
+    let e = page
         .items
         .iter()
         .find(|i| i.element.name == "Which colour?")
-        .unwrap()
-        .element;
-    let id = serde_json::from_value(e.key.trim_start_matches("open/").into()).unwrap();
-    ok::<call::QuestionAnswer>(
-        &mut b.device,
-        &AnswerQuestion {
-            id,
-            response: Response::Choice { choice: 1 },
-        },
-    );
-    let Frame::Control(Control::Reply(reply)) = asker.recv().unwrap() else {
-        panic!()
-    };
-    assert_eq!(
-        call::PlanAsk::result(reply.outcome).unwrap().response,
-        Response::Choice { choice: 1 }
+        .unwrap();
+    assert!(output.contains(&e.element.key));
+    assert!(
+        matches!(&e.element.body, ElementBody::Question{answers,..} if answers==&["Blue","Grey"])
     );
 }
 
@@ -661,11 +613,8 @@ fn a_real_terminal_uses_its_project_and_publishes_its_picture() {
         m.previews.values().any(|p| p.terminal_id == terminal)
     });
     let page = b.read();
-    assert!(matches!(
-        &page.proposals[0].author,
-        ProposalAuthor::Agent { .. }
-    ));
-    assert!(item(&page, "part/core").element.pictures.is_empty());
+    assert!(page.proposals.is_empty());
+    assert_eq!(item(&page, "part/core").element.pictures.len(), 1);
 }
 
 // “The picture panel”: Codex may keep Tasktap credentials out of its shell.
@@ -679,7 +628,7 @@ fn a_codex_hook_opens_the_existing_external_picture_in_its_own_terminal() {
         &b.root,
         &["show", "key.svg", "--at", "Core", "--says", "A key."],
     ));
-    assert!(output.contains("Tasktap picture proposal "));
+    assert_eq!(output.lines().count(), 1);
     let event = serde_json::json!({
         "hook_event_name":"PostToolUse", "tool_name":"Bash",
         "tool_input":{"command":"tasktap project show key.svg --at Core --says 'A key.'"},
@@ -715,8 +664,8 @@ fn a_codex_hook_opens_the_existing_external_picture_in_its_own_terminal() {
         .unwrap();
     let panel = ok::<call::PictureReview>(&mut b.device, &Ref { id: preview.id }).unwrap();
     let page = b.read();
-    assert_eq!(page.proposals.len(), 1);
-    assert_eq!(panel.waiting, [page.proposals[0].id]);
+    assert!(page.proposals.is_empty());
+    assert!(panel.waiting.is_empty());
     assert_eq!(panel.shown.at, "part/core");
 }
 
@@ -788,61 +737,34 @@ fn page_cursors_cover_the_whole_revision_and_a_new_read_replaces_the_wait() {
 }
 
 #[test]
-fn external_agent_can_wait_for_a_pin_without_a_session_or_account() {
+fn named_outside_question_is_visible_only_at_its_element() {
     let mut b = Bench::new();
-    b.read();
-    let asker = Command::new(EXE)
-        .args([
-            "project",
-            "ask",
+    stdout(cli(
+        &b.root,
+        &[
+            "--as",
+            "claude",
+            "question",
             "--at",
             "Core",
             "Which form?",
             "--answer",
-            "Sketch",
-            "--answer",
             "Flow",
-        ])
-        .current_dir(&b.root)
-        .env_remove("TASKTAP_SOCKET")
-        .env_remove("TASKTAP_TOKEN")
-        .stdout(std::process::Stdio::piped())
-        .spawn()
+        ],
+    ));
+    let page = b.read();
+    let entry = page
+        .items
+        .iter()
+        .find(|i| i.element.name == "Which form?")
         .unwrap();
-    let mut view = b._core.watch();
-    view.until("the outside pin reaches the window", |m| {
-        m.questions.values().any(|q| q.prompt == "Which form?")
-    });
-    let q = view
-        .model
-        .questions
-        .values()
-        .find(|q| q.prompt == "Which form?")
-        .unwrap();
-    ok::<call::QuestionAnswer>(
-        &mut b.device,
-        &AnswerQuestion {
-            id: q.id,
-            response: Response::Choice { choice: 1 },
-        },
+    assert_eq!(
+        entry.element.author,
+        Some(PlanAuthor::Agent {
+            agent: "claude".into()
+        })
     );
-    // Bound a broken watcher in this process too: no failing test leaves a CLI behind.
-    let mut asker = asker;
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while asker.try_wait().unwrap().is_none() {
-        if std::time::Instant::now() > deadline {
-            asker.kill().unwrap();
-            asker.wait().unwrap();
-            panic!("the saved answer did not reach the outside command");
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert_eq!(stdout(asker.wait_with_output().unwrap()), "Flow\n");
-    assert!(
-        fs::read_to_string(b.root.join(".tasktap/project/open.md"))
-            .unwrap()
-            .ends_with("\nFlow\n")
-    );
+    assert!(b._core.watch().model.questions.is_empty());
 }
 
 #[test]
@@ -862,10 +784,9 @@ fn take_can_move_a_step_to_another_parts_file_and_seal_it() {
             after: None,
         },
     };
-    ok::<call::PlanPropose>(&mut b.device, &edit);
-    b.take(0);
+    ok::<call::PlanWrite>(&mut b.device, &edit);
     let page = b.read();
-    assert_eq!(item(&page, key).agreement, Agreement::Agreed);
+    assert_eq!(item(&page, key).agreement, Agreement::Unagreed);
     assert!(
         !fs::read_to_string(b.root.join(".tasktap/project/flow/project-surface.md"))
             .unwrap()
@@ -1052,28 +973,20 @@ fn taking_two_faces_with_the_same_export_name_keeps_both_views() {
     ] {
         fs::write(
             b.root.join("review.svg"),
-            format!("<svg><title>{caption}</title></svg>"),
+            format!(
+                "<svg data-view=\"{}\"><title>{caption}</title></svg>",
+                serde_json::to_value(view).unwrap().as_str().unwrap()
+            ),
         )
         .unwrap();
         stdout(cli(
             &b.root,
             &["show", "review.svg", "--at", "part/core", "--says", caption],
         ));
-        let page = b.read();
-        ok::<call::PlanTake>(
-            &mut b.device,
-            &ReviewProposal {
-                board_pin: None,
-                project_id: b.id,
-                proposal: page.proposals[0].id,
-                if_rev: page.rev,
-                view: Some(view),
-            },
-        );
     }
     let page = b.read();
     let part = item(&page, "part/core");
-    assert_eq!(part.agreement, Agreement::Agreed);
+    assert_eq!(part.agreement, Agreement::Unagreed);
     let views: Vec<_> = part.element.pictures.iter().map(|p| p.view).collect();
     assert_eq!(views, [Some(DrawingView::Flow), Some(DrawingView::Looks)]);
 }
@@ -1131,13 +1044,11 @@ fn board_edits_share_the_plan_revision_and_pins_are_readable_without_a_proposal(
     assert_eq!(before.proposals, after.proposals);
     let pin = after.board.iter().find(|i| i.key == key).unwrap();
     assert_eq!(pin.part.as_deref(), Some("part/core"));
-    assert_eq!(pin.pin.as_ref().unwrap().agent.as_deref(), Some("external"));
+    assert_eq!(pin.pin.as_ref().unwrap().agent.as_deref(), Some("codex"));
     for args in [vec!["read"], vec!["read", "--at", key]] {
         let words = stdout(cli(&b.root, &args));
         assert!(
-            words.contains(key)
-                && words.contains("Keep the label")
-                && words.contains("From external")
+            words.contains(key) && words.contains("Keep the label") && words.contains("From codex")
         );
     }
     let words = stdout(cli(&b.root, &["read", "--at", "part/core"]));
@@ -1166,7 +1077,16 @@ fn board_edits_share_the_plan_revision_and_pins_are_readable_without_a_proposal(
     edit.put = vec![pin.clone()];
     edit.remove.clear();
     ok::<call::BoardEdit>(&mut b.device, &edit);
-    assert_eq!(b.read().board, after.board);
+    let mut restored = after.board.clone();
+    restored
+        .iter_mut()
+        .find(|p| p.key == key)
+        .unwrap()
+        .pin
+        .as_mut()
+        .unwrap()
+        .author = Some(PlanAuthor::Person);
+    assert_eq!(b.read().board, restored);
     edit.if_rev = b.read().rev;
     edit.remove = vec!["part/core".into()];
     assert_eq!(
@@ -1285,7 +1205,11 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
             remove: vec![],
         },
     );
-    fs::write(b.root.join("clean.svg"), "<svg><title>Review</title></svg>").unwrap();
+    fs::write(
+        b.root.join("clean.svg"),
+        "<svg data-view=\"flow\"><title>Review</title></svg>",
+    )
+    .unwrap();
     stdout(cli(
         &b.root,
         &[
@@ -1298,14 +1222,20 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
         ],
     ));
     let page = b.read();
-    ok::<call::PlanTake>(
+    let mut placed = page.board.iter().find(|i| i.key == key).unwrap().clone();
+    placed.pin.as_mut().unwrap().body = PinBody::Picture {
+        file: item(&page, "part/core").element.pictures[0].file.clone(),
+    };
+    ok::<call::BoardWrite>(
         &mut b.device,
-        &ReviewProposal {
+        &EditBoard {
             project_id: b.id,
-            proposal: page.proposals[0].id,
             if_rev: page.rev,
-            board_pin: Some(key.into()),
-            view: Some(DrawingView::Flow),
+            put: vec![placed],
+            remove: vec![],
+            plan: None,
+            action: None,
+            restore_order: None,
         },
     );
     let after = b.read();
@@ -1404,10 +1334,7 @@ fn connections_survive_reopen_and_scoped_reads_include_attached_ends() {
         .into_iter()
         .find(|i| i.key == key.trim())
         .unwrap();
-    assert_eq!(
-        line.pin.as_ref().unwrap().agent.as_deref(),
-        Some("external")
-    );
+    assert_eq!(line.pin.as_ref().unwrap().agent.as_deref(), Some("codex"));
     assert_eq!(before.proposals, b.read().proposals);
     for part in ["Core", "Workspace window"] {
         let words = stdout(cli(&b.root, &["read", "--at", part]));
@@ -1448,33 +1375,18 @@ fn an_agent_drafts_three_vision_lines_beside_an_existing_purpose() {
         ("done-when", "The next tide is visible."),
         ("left-out", "Weather forecasts."),
     ] {
-        stdout(cli(
-            &b.root,
-            &["propose", "vision", slug, "--says", sentence],
-        ));
+        stdout(cli(&b.root, &["vision", slug, "--says", sentence]));
     }
     stdout(cli(
         &b.root,
-        &[
-            "propose",
-            "part",
-            "Navigation light",
-            "--says",
-            "Find the beacon.",
-        ],
+        &["part", "Navigation light", "--says", "Find the beacon."],
     ));
-    let pending = b.read();
-    ok::<call::PlanTakeDraft>(
-        &mut b.device,
-        &TakeDraft {
-            project_id: b.id,
-            if_rev: pending.rev,
-            vision_only: Some(true),
-        },
-    );
     let page = b.read();
-    assert!(page.proposals.iter().any(|p| matches!(&p.edit,
-        PlanEdit::Write { element, .. } if element.name == "Navigation light")));
+    assert!(
+        page.items
+            .iter()
+            .any(|i| i.element.name == "Navigation light")
+    );
     let read = stdout(cli(&b.root, &["read"]));
     for line in [
         "The harbour crew.",
@@ -1504,7 +1416,8 @@ fn an_agent_drafts_three_vision_lines_beside_an_existing_purpose() {
                 after: None,
             },
         )
-        .vision_lines_taken
+        .vision_lines_written
+        .unwrap()
     };
     assert_eq!(count(&mut b), 4);
     let file = b.root.join(".tasktap/project/vision.md");
@@ -1515,7 +1428,7 @@ fn an_agent_drafts_three_vision_lines_beside_an_existing_purpose() {
             .replace("Weather forecasts.", "Fishing forecasts."),
     )
     .unwrap();
-    assert_eq!(count(&mut b), 3);
+    assert_eq!(count(&mut b), 4);
 }
 
 #[test]
@@ -1532,56 +1445,21 @@ fn record_keeps_proposals_decisions_replacements_and_observed_edits_once() {
             .map(|line| serde_json::from_str(line).unwrap())
             .collect()
     };
-    let rev = b.read().rev;
+    b.read();
     assert!(record(&b.root, false).is_empty());
     assert!(!b.root.join(".tasktap/project/record").exists());
     stdout(cli(
         &b.root,
         &["note", "--at", "Core", "Keep the timer running."],
     ));
-    let proposal = b.read().proposals.into_iter().find(|p| matches!(&p.edit, PlanEdit::Write {element,..} if element.text=="Keep the timer running.")).unwrap();
-    let PlanEdit::Write { element, .. } = proposal.edit else {
-        unreachable!()
-    };
-    let key = element.key;
-    let first = record(&b.root, false);
+    let first = record(&b.root, true);
     assert_eq!(first.len(), 1);
-    assert_eq!(
-        (&*first[0].who, &*first[0].action, first[0].proposal),
-        ("external", "proposed", Some(proposal.id))
-    );
-    assert!(record(&b.root, true).is_empty());
-    let mut args = ReviewProposal {
-        project_id: b.id,
-        proposal: proposal.id,
-        if_rev: rev,
-        view: None,
-        board_pin: None,
-    };
-    assert_eq!(
-        b.device
-            .call::<call::PlanTake>(&args)
-            .unwrap()
-            .unwrap_err()
-            .code,
-        Code::Conflict
-    );
-    assert_eq!(record(&b.root, false), first);
-    args.if_rev = b.read().rev;
-    ok::<call::PlanTake>(&mut b.device, &args);
+    assert_eq!(first[0].who, "codex");
+    let key = first[0].place.clone();
     stdout(cli(
         &b.root,
-        &["propose", "change", &key, "--says", "Pause the timer."],
+        &["change", &key, "--says", "Pause the timer."],
     ));
-    let page = b.read();
-    args.proposal = page
-        .proposals
-        .iter()
-        .find(|p| matches!(&p.edit,PlanEdit::Write{element,..} if element.key==key))
-        .unwrap()
-        .id;
-    args.if_rev = page.rev;
-    ok::<call::PlanTake>(&mut b.device, &args);
     let page = b.read();
     let decisions = record(&b.root, true);
     assert_eq!(decisions.len(), 2);
@@ -1595,7 +1473,7 @@ fn record_keeps_proposals_decisions_replacements_and_observed_edits_once() {
             &*decisions[0].place,
             &*decisions[0].who
         ),
-        ("Pause the timer.", key.as_str(), "you")
+        ("Pause the timer.", key.as_str(), "codex")
     );
     let mut read = ReadRecord {
         project_id: Some(b.id),
@@ -1625,7 +1503,7 @@ fn record_keeps_proposals_decisions_replacements_and_observed_edits_once() {
     let all = record(&b.root, false);
     assert_eq!(
         all.len(),
-        5,
+        3,
         "Each successful action wrote one entry: {all:#?}"
     );
     assert_eq!(
@@ -1645,7 +1523,7 @@ fn record_keeps_proposals_decisions_replacements_and_observed_edits_once() {
     ));
     let page = b.read();
     let all = record(&b.root, false);
-    assert_eq!(all.len(), 6);
+    assert_eq!(all.len(), 4);
     assert_eq!((&*all[0].tool, &*all[0].place), ("Note", pin.trim()));
     ok::<call::BoardEdit>(
         &mut b.device,
@@ -1661,7 +1539,7 @@ fn record_keeps_proposals_decisions_replacements_and_observed_edits_once() {
     );
     b.read();
     let all = record(&b.root, false);
-    assert_eq!(all.len(), 7);
+    assert_eq!(all.len(), 5);
     assert_eq!((&*all[0].who, &*all[0].action), ("you", "removed"));
 }
 
@@ -1945,7 +1823,13 @@ fn go_back_restores_just_the_saved_vision_line_and_its_prior_agreement() {
     let current = b.read();
     assert_eq!(item(&current, "purpose").element, prior.element);
     assert_eq!(item(&current, "purpose").agreement, prior.agreement);
-    assert_eq!(item(&current, &new.key).element, new);
+    assert_eq!(
+        item(&current, &new.key).element,
+        PlanElement {
+            author: Some(PlanAuthor::Person),
+            ..new.clone()
+        }
+    );
     ok::<call::PlanRestore>(
         &mut b.device,
         &RestoreLine {
@@ -2045,7 +1929,7 @@ fn written_facts_credit_the_file_and_keep_agreement_independent() {
     assert_eq!(actual.parts["part/core"].drawn, Some(false));
     let old = ok::<call::PlanStages>(&mut b.device, &args);
     assert_eq!(old.vision_lines_taken, 0);
-    assert_eq!(old.parts["part/project-surface"].drawn, None);
+    assert_eq!(old.parts["part/project-surface"].drawn, Some(true));
     assert_eq!(
         ok::<call::ProjectStartup>(
             &mut b.device,
@@ -2078,67 +1962,107 @@ fn written_facts_credit_the_file_and_keep_agreement_independent() {
 }
 
 #[test]
-fn the_new_cli_validates_its_arguments_and_refuses_an_unbuilt_write_without_a_proposal() {
+fn direct_writes_can_be_seen_per_device_and_stale_receipts_do_not_revive() {
     let mut b = Bench::new();
-    let before = b.read();
-    for (args, expected) in [
-        (
-            vec![
-                "--as",
-                "codex",
-                "question",
-                "Which tea?",
-                "--at",
-                "purpose",
-                "--answer",
-                "Green",
-            ],
-            "plan.write",
-        ),
-        (
-            vec!["part", "Infuser", "--says", "The infuser holds the leaves."],
-            "plan.write",
-        ),
-        (
-            vec!["challenge", "start", "--at", "part/core"],
-            "challenge.change",
-        ),
-        (vec!["agree", "purpose", "--clear"], "plan.mark"),
-        (vec!["take-back", "sample"], "plan.take_back"),
-    ] {
-        let words = if args[0] == "--as" {
-            args
-        } else {
-            [&["--as", "codex"][..], &args].concat()
-        };
-        let out = cli(&b.root, &words);
-        assert_eq!(out.status.code(), Some(1), "{words:?}");
-        assert!(out.stdout.is_empty());
-        assert_eq!(
-            String::from_utf8(out.stderr).unwrap(),
-            format!("tasktap: {expected} is not built yet.\n")
-        );
-    }
+    stdout(cli(
+        &b.root,
+        &["part", "Infuser", "--says", "Holds the leaves."],
+    ));
+    let page = b.read();
+    let mark = page
+        .unseen
+        .unwrap()
+        .into_iter()
+        .find(|m| m.at == "part/infuser")
+        .unwrap();
+    ok::<call::PlanSeen>(
+        &mut b.device,
+        &SeeWrites {
+            project_id: b.id,
+            writes: vec![mark.clone()],
+        },
+    );
+    assert!(!b.read().unseen.unwrap().contains(&mark));
+    let mut second = b._core.device();
+    assert!(
+        ok::<call::PlanRead>(
+            &mut second,
+            &ReadPlan {
+                project_id: Some(b.id),
+                since: None,
+                since_record: None,
+                cursor: None
+            }
+        )
+        .unseen
+        .unwrap()
+        .contains(&mark)
+    );
+    stdout(cli(
+        &b.root,
+        &["change", "part/infuser", "--says", "Holds the bag."],
+    ));
+    stdout(cli(
+        &b.root,
+        &["change", "part/infuser", "--says", "Holds the leaves."],
+    ));
+    let stale = cli(&b.root, &["take-back", &mark.record]);
+    assert_eq!(stale.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("entry changed"));
     assert_eq!(
         cli(&b.root, &["part", "Tea", "--clear"]).status.code(),
         Some(64)
     );
-    let later = b.read();
-    assert_eq!(later.rev, before.rev);
-    assert_eq!(later.proposals, before.proposals);
-    let refused = b
-        .device
-        .call::<call::PlanWrite>(&EditPlan {
-            project_id: Some(b.id),
-            if_rev: Some(before.rev),
-            edit: PlanEdit::Remove {
-                at: "purpose".into(),
-            },
-        })
+    assert!(b.read().proposals.is_empty());
+}
+
+/// “The project's folder”. The optional path names a legacy plan directory.
+/// Even the first read happens on the disposable copy.
+#[test]
+fn twelve_historical_proposals_migrate_exactly_once_on_a_copy() {
+    let temp = Folder::new("tt-migrate-writes");
+    let root = temp.0.join("copy");
+    let folder = root.join(".tasktap/project");
+    if let Some(source) = std::env::var_os("TASKTAP_TEST_LEGACY_PLAN") {
+        copy(Path::new(&source), &folder);
+    } else {
+        example(&root);
+        let pending = folder.join("proposals");
+        fs::create_dir_all(&pending).unwrap();
+        for n in 0..12 {
+            let id = ProposalId::mint();
+            let sample = serde_json::json!({"id":id,"author":{"kind":"agent","agent":"external"},
+                "edit":{"kind":"write","element":{"key":format!("part/lamp-{n}"),"name":format!("Lamp {n}"),"text":"Show the hour.","pictures":[],"body":{"kind":"part"}},"after":null}});
+            fs::write(
+                pending.join(format!("{}.json", id.uuid())),
+                sample.to_string(),
+            )
+            .unwrap();
+        }
+    }
+    let pending: Vec<PlanProposal> = fs::read_dir(folder.join("proposals"))
         .unwrap()
-        .unwrap_err();
-    assert_eq!(
-        (refused.code, refused.message.as_str()),
-        (Code::NotBuilt, "plan.write is not built yet.")
-    );
+        .map(|f| serde_json::from_slice(&fs::read(f.unwrap().path()).unwrap()).unwrap())
+        .collect();
+    assert_eq!(pending.len(), 12);
+    let before = stdout(cli(&root, &["read"]));
+    let history = || stdout(cli(&root, &["record"]));
+    let rows = history();
+    for p in pending {
+        let PlanEdit::Write { element, .. } = p.edit else {
+            panic!("expected a legacy element")
+        };
+        assert!(before.contains(&element.key));
+        assert!(
+            rows.lines()
+                .map(|r| serde_json::from_str::<ProjectRecord>(r).unwrap())
+                .any(|r| r.who == "external"
+                    && r.action == "wrote"
+                    && r.place == element.key
+                    && r.blocks.is_some())
+        );
+    }
+    assert!(!folder.join("proposals").exists());
+    assert_eq!(stdout(cli(&root, &["read"])), before);
+    assert_eq!(history(), rows);
 }

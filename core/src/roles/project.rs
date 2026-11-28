@@ -13,8 +13,6 @@ use tasktap_proto::{
     self as proto, Call, ElementBody, PlacePicture, PlanEdit, PlanElement, ProposalAuthor, call,
 };
 
-/// Deprecated entries: A removes propose purpose/vision/part/step/change, blocking ask
-/// and wait, the picture proposal receipt and its waiting instructions after B switches.
 pub const HELP: &str = "Usage:
   tasktap project read [--at <part or pin>]
   tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>
@@ -942,7 +940,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                 for choice in &answers {
                     plan::nonblank("answer", choice).map_err(failure)?;
                 }
-                let key = plan::new_key("open", &question, &elements, &plan.proposals);
+                let key = plan::new_key("open", &question, &elements, &[]);
                 return write(
                     &mut client,
                     PlanEdit::Write {
@@ -987,6 +985,24 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                         ScopeKind::Package(mut package) => {
                             for dep in &mut package.depends_on {
                                 *dep = resolve(dep)?.key.clone();
+                            }
+                            if name.starts_with("package/") {
+                                let mut element = resolve(&name)?.clone();
+                                let ElementBody::Package { package: old, .. } = &element.body
+                                else {
+                                    return Err(Fail(FAILED, format!("{name} is not a package.")));
+                                };
+                                package.state = old.state;
+                                package.kept_with_picture = old.kept_with_picture;
+                                element.body = ElementBody::Package { part: at, package };
+                                element.text = says;
+                                return write(
+                                    &mut client,
+                                    PlanEdit::Write {
+                                        element,
+                                        after: None,
+                                    },
+                                );
                             }
                             ("package".into(), ElementBody::Package { part: at, package })
                         }
@@ -1073,7 +1089,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
             } else if body == ElementBody::Vision {
                 prefix
             } else {
-                plan::new_key(&prefix, &name, &elements, &plan.proposals)
+                plan::new_key(&prefix, &name, &elements, &[])
             };
             let edit = PlanEdit::Write {
                 element: PlanElement {

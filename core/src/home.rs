@@ -17,13 +17,12 @@ pub(crate) fn usage(cx: &mut Cx, _: Empty) -> Result<Vec<PlanUsage>, Error> {
 pub(crate) fn numbers(cx: &mut Cx, _: Empty) -> Result<HomeNumbers, Error> {
     let now = cx.core.seams.now();
     effects::read(cx.core, |tx| {
-        let (matched_results, kept_results, discarded_results) = tx.package_totals()?;
         Ok(HomeNumbers {
             usage: tx.usage(now)?,
             waiting_agents: tx.waiting_agents()?,
-            matched_results,
-            kept_results,
-            discarded_results,
+            matched_results: 0,
+            kept_results: 0,
+            discarded_results: 0,
         })
     })
 }

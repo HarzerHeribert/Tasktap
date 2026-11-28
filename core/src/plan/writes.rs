@@ -40,6 +40,49 @@ impl Entries {
                     .map(|b| (b.element.key, b.raw))
                     .collect();
             }
+        } else if matches!(file, "agreements.json" | "challenges.json" | "code.json") {
+            if let Some(raw) = raw {
+                let json: serde_json::Value = serde_json::from_str(raw).map_err(files::read_err)?;
+                match file {
+                    "code.json" => {
+                        for binding in json["bindings"].as_array().ok_or_else(changed)? {
+                            let code: CodePiece = serde_json::from_value(binding["code"].clone())
+                                .map_err(files::read_err)?;
+                            let key = agreement::digest(
+                                &serde_json::to_vec(&code).map_err(files::read_err)?,
+                            );
+                            entries.push((format!("code/{key}"), binding.to_string()));
+                        }
+                    }
+                    "challenges.json" => {
+                        for group in ["drawers", "parts"] {
+                            if let Some(object) = json[group].as_object() {
+                                for (key, value) in object {
+                                    let mut value = value.clone();
+                                    if group == "parts"
+                                        && let Some(points) = value.get_mut("points")
+                                    {
+                                        for point in points.as_array().ok_or_else(changed)? {
+                                            let id = point["id"].as_str().ok_or_else(changed)?;
+                                            entries.push((
+                                                format!("challenge/{id}"),
+                                                point.to_string(),
+                                            ));
+                                        }
+                                        *points = serde_json::json!([]);
+                                    }
+                                    entries.push((format!("{group}/{key}"), value.to_string()));
+                                }
+                            }
+                        }
+                    }
+                    _ => {
+                        for (key, value) in json.as_object().ok_or_else(changed)? {
+                            entries.push((key.clone(), value.to_string()));
+                        }
+                    }
+                }
+            }
         } else if file == "board/places.jsonl" {
             for line in raw.unwrap_or_default().split_inclusive('\n') {
                 let value: serde_json::Value =
@@ -64,7 +107,50 @@ impl Entries {
         }
         Ok(Some(Self { head, entries }))
     }
-    fn render(self) -> Option<String> {
+    fn render(self, file: &str) -> Result<Option<String>, Error> {
+        if matches!(file, "agreements.json" | "challenges.json" | "code.json") {
+            use serde_json::{Value, json};
+            if self.entries.is_empty() {
+                return Ok(None);
+            }
+            let mut out = json!({});
+            let mut bindings = vec![];
+            let mut points = vec![];
+            for (key, raw) in self.entries {
+                let value: Value = serde_json::from_str(&raw).map_err(files::read_err)?;
+                match file {
+                    "code.json" => bindings.push(value),
+                    "challenges.json" => {
+                        let (group, key) = key.split_once('/').ok_or_else(changed)?;
+                        if group == "challenge" {
+                            points.push(value);
+                            continue;
+                        }
+                        if !matches!(group, "drawers" | "parts") {
+                            return Err(changed());
+                        }
+                        out[group][key] = value;
+                    }
+                    _ => {
+                        out[key] = value;
+                    }
+                }
+            }
+            for point in points {
+                let part = point["part"].as_str().ok_or_else(changed)?.to_owned();
+                let list = out["parts"][part]["points"]
+                    .as_array_mut()
+                    .ok_or_else(changed)?;
+                list.push(point);
+            }
+            if file == "code.json" {
+                out["bindings"] = Value::Array(bindings);
+            }
+            return Ok(Some(format!(
+                "{}\n",
+                serde_json::to_string_pretty(&out).map_err(files::write_err)?
+            )));
+        }
         let mut raw = self.head;
         for (_, entry) in self.entries {
             if !raw.is_empty() && !raw.ends_with('\n') {
@@ -72,7 +158,7 @@ impl Entries {
             }
             raw.push_str(&entry);
         }
-        (!raw.is_empty()).then_some(raw)
+        Ok((!raw.is_empty()).then_some(raw))
     }
 }
 
@@ -141,7 +227,7 @@ impl Plan {
         edit: &PlanEdit,
         author: &PlanAuthor,
     ) -> Result<WriteReceipt, Error> {
-        self.apply_write(edit, author, None)
+        self.apply_write(edit, author, None, None)
     }
 
     pub(super) fn apply_write(
@@ -149,6 +235,7 @@ impl Plan {
         edit: &PlanEdit,
         author: &PlanAuthor,
         legacy: Option<&PlanProposal>,
+        turn_marker: Option<&Path>,
     ) -> Result<WriteReceipt, Error> {
         let (mut docs, key) = self.prepare(edit)?;
         let mut history = self.challenges.clone();
@@ -189,12 +276,12 @@ impl Plan {
                 key.clone(),
                 agreement::fingerprint(&block.raw, &block.element.pictures, &assets),
             );
-            if let Some(saved) = self.remember_vision(&key, &docs, &writes)? {
-                writes.push(saved);
-            }
         }
         if seals != self.seals {
             writes.push(self.seal_file(&seals)?);
+        }
+        if vision && let Some(saved) = self.remember_vision(&key, &docs, &writes)? {
+            writes.push(saved);
         }
         self.promote_record(&mut writes)?;
         if let Some(p) = legacy {
@@ -211,6 +298,13 @@ impl Plan {
             Some(if removed { "removed" } else { "wrote" }),
         )?;
         row.place.clone_from(&key);
+        if let Some(path) = turn_marker {
+            writes.push(files::Replacement {
+                path: path.to_owned(),
+                before: None,
+                after: Some(row.id.clone()),
+            });
+        }
         self.commit_written(writes, row)
     }
 
@@ -266,13 +360,15 @@ impl Plan {
     }
 
     pub(crate) fn take_back(&self, id: &str, who: &PlanAuthor) -> Result<WriteReceipt, Error> {
-        let (writes, row) = self.inverse(id, who)?;
+        let (writes, row) = self.inverse(id, who, None, &BTreeSet::new())?;
         self.commit_written(writes, row)
     }
     pub(super) fn inverse(
         &self,
         id: &str,
         who: &PlanAuthor,
+        only: Option<&str>,
+        exclude: &BTreeSet<String>,
     ) -> Result<(Vec<files::Replacement>, ProjectRecord), Error> {
         let gone = || Error::new(Code::Gone, "The record is missing.");
         let names = files::listed(&self.root, "record", "jsonl")?;
@@ -285,10 +381,14 @@ impl Plan {
                 .map_err(files::read_err)
         };
         let row = read(&target)?;
-        let blocks = row
+        let mut blocks = row
             .blocks
             .filter(|b| !b.is_empty())
             .ok_or_else(|| invalid("This record has no write to take back."))?;
+        blocks.retain(|b| only.is_none_or(|k| b.at == k) && !exclude.contains(&b.at));
+        if only.is_some() && blocks.is_empty() {
+            return Err(changed());
+        }
         let touched: BTreeSet<_> = blocks.iter().map(|b| &b.at).collect();
         for name in names.iter().filter(|n| *n > &target) {
             let later = read(name)?;
@@ -319,9 +419,11 @@ impl Plan {
                     current.entries.remove(i);
                 }
                 if let Some(previous) = &b.previous {
-                    let restored = Entries::parse(file, Some(previous))?.ok_or_else(changed)?;
-                    if restored.entries.len() != 1 || restored.entries[0].0 != b.at {
-                        return Err(changed());
+                    if document_kind(file) || file.starts_with("board/") {
+                        let restored = Entries::parse(file, Some(previous))?.ok_or_else(changed)?;
+                        if restored.entries.len() != 1 || restored.entries[0].0 != b.at {
+                            return Err(changed());
+                        }
                     }
                     let index = b
                         .previous_after
@@ -336,7 +438,7 @@ impl Plan {
             writes.push(files::Replacement {
                 path,
                 before,
-                after: current.render(),
+                after: current.render(file)?,
             });
         }
         Ok((

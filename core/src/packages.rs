@@ -698,6 +698,10 @@ pub(crate) fn read_result(cx: &mut Cx, args: Ref<ResultId>) -> Result<PackageRes
     Ok(result)
 }
 pub(crate) fn undo(cx: &mut Cx, mut a: UndoPackageTurn) -> Result<(), Error> {
+    let who = plan::author(cx)?;
+    let result = read_result(cx, Ref { id: a.result })?;
+    let project = plan::project(cx, Some(result.project_id))?;
+    let data = cx.core.terminals.data().to_owned();
     a.turn.index = None;
     effects::write(cx.core, |tx| {
         let r = returned(tx, a.result)
@@ -708,10 +712,9 @@ pub(crate) fn undo(cx: &mut Cx, mut a: UndoPackageTurn) -> Result<(), Error> {
             .map_err(effects::stored)?
             .ok_or_else(|| invalid("The worker is missing."))?;
         if !matches!(t.phase, Phase::Done | Phase::Failed)
-            || !t
-                .workdir
-                .as_ref()
-                .is_some_and(|w| matches!(w.changes, Changes::Clean | Changes::Pending))
+            || !t.workdir.as_ref().is_some_and(|w| {
+                matches!(w.changes, Changes::Clean | Changes::Pending | Changes::Kept)
+            })
             || tx
                 .settles(t.id)
                 .map_err(effects::stored)?
@@ -734,6 +737,24 @@ pub(crate) fn undo(cx: &mut Cx, mut a: UndoPackageTurn) -> Result<(), Error> {
                 .any(|t| t.undo == a.turn.undo && t.text == a.turn.text)
         {
             return Err(invalid("Choose a turn in this result."));
+        }
+        if let Some(workdir) = &t.workdir
+            && workdir.changes == Changes::Kept
+        {
+            let git = crate::isolate::Git::new(&data, vec![])?;
+            let keep = git.plan_receipt(workdir)?;
+            let index = r
+                .turned
+                .iter()
+                .find(|turn| turn.undo == a.turn.undo && turn.text == a.turn.text)
+                .and_then(|turn| turn.index)
+                .ok_or_else(|| invalid("Choose a turn in this result."))?;
+            let edit = a
+                .turn
+                .undo
+                .as_ref()
+                .ok_or_else(|| invalid("The turn has no inverse."))?;
+            plan::undo_kept_turn(Path::new(&project.folder), &keep, index, edit, &who)?;
         }
         job.undone.push(a.turn);
         tx.update_package_job(t.id, &job).map_err(effects::stored)?;

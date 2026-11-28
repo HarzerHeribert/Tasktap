@@ -5,17 +5,9 @@ use crate::{calls::Cx, effects, packages};
 use std::collections::HashMap;
 use std::fmt::Write;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum StageReading {
-    Legacy,
-    Written,
-}
-
-pub(super) fn facts(items: &[PlanItem], runs: &[PackageRun], reading: StageReading) -> StageFacts {
-    let written = reading == StageReading::Written;
+pub(super) fn facts(items: &[PlanItem], runs: &[PackageRun]) -> StageFacts {
     let mut lines_written = 0;
     let mut parts = BTreeMap::new();
-    let mut changed = HashSet::new();
     let mut vision_lines_taken = 0;
     for item in items {
         if !item.element.text.trim().is_empty()
@@ -28,14 +20,11 @@ pub(super) fn facts(items: &[PlanItem], runs: &[PackageRun], reading: StageReadi
             vision_lines_taken += u8::from(item.agreement == Agreement::Agreed);
         }
         if item.element.body == ElementBody::Part {
-            if !written && item.agreement == Agreement::Changed {
-                changed.insert(&item.element.key);
-            }
             parts.insert(
                 item.element.key.clone(),
                 PartStage {
-                    sketched: !written || !item.element.text.trim().is_empty(),
-                    drawn: written.then_some(false),
+                    sketched: !item.element.text.trim().is_empty(),
+                    drawn: Some(false),
                     agreed: item.agreement == Agreement::Agreed,
                     ..Default::default()
                 },
@@ -84,34 +73,24 @@ pub(super) fn facts(items: &[PlanItem], runs: &[PackageRun], reading: StageReadi
         } else if fact.building {
             in_build.insert(part);
         }
-        if state != PackageState::Kept
-            || comparison != Some(true)
-            || (!written && item.agreement == Agreement::Changed)
-        {
+        if state != PackageState::Kept || comparison != Some(true) {
             unfinished.insert(part);
         } else {
             fact.built = true;
         }
     }
     for (key, fact) in &mut parts {
-        let changed = changed.contains(key);
-        fact.built &= !unfinished.contains(key) && !changed;
-        if changed || departed.contains(key) {
+        fact.built &= !unfinished.contains(key);
+        if departed.contains(key) {
             fact.building = false;
             in_build.remove(key);
         }
     }
     StageFacts {
-        vision_lines_written: written.then_some(lines_written),
+        vision_lines_written: Some(lines_written),
         current: if !in_build.is_empty() {
             ProjectStage::Build
-        } else if parts.is_empty()
-            && (if written {
-                lines_written
-            } else {
-                vision_lines_taken
-            }) < 4
-        {
+        } else if parts.is_empty() && lines_written < 4 {
             ProjectStage::Vision
         } else {
             ProjectStage::Plan
@@ -128,18 +107,14 @@ pub(super) fn facts(items: &[PlanItem], runs: &[PackageRun], reading: StageReadi
 }
 
 pub(crate) fn read(cx: &mut Cx, args: ReadStages) -> Result<StageFacts, Error> {
-    read_with(cx, args, StageReading::Legacy)
+    written(cx, args)
 }
 
 pub(crate) fn written(cx: &mut Cx, args: ReadStages) -> Result<StageFacts, Error> {
-    read_with(cx, args, StageReading::Written)
-}
-
-fn read_with(cx: &mut Cx, args: ReadStages, reading: StageReading) -> Result<StageFacts, Error> {
     let p = project(cx, args.project_id)?;
     let plan = Plan::load(Path::new(&p.folder))?;
     let runs = effects::read(cx.core, |tx| packages::runs(tx, p.id))?;
-    let mut facts = plan.read_stage_facts(&runs, reading);
+    let mut facts = plan.stage_facts(&runs);
     let changes = effects::read(cx.core, |tx| tx.part_changes(p.id))?;
     for (part, stage) in &mut facts.parts {
         stage.changed = changes.get(part).copied();

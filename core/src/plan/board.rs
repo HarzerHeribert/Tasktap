@@ -632,11 +632,16 @@ impl Plan {
             return self.pin_text(place);
         }
         let scene = OnceCell::new();
-        let mut lines = vec![format!(
-            "{} — {}",
-            place.key,
-            self.element(&place.key)?.text
-        )];
+        let element = self.element(&place.key)?;
+        let mut lines = vec![format!("{} — {}", place.key, element.text)];
+        if let Some(who) = &element.author {
+            let name = match who {
+                PlanAuthor::Person => "person",
+                PlanAuthor::Helper => "helper",
+                PlanAuthor::Agent { agent } => agent,
+            };
+            lines.push(format!("By: {name}"));
+        }
         for item in self
             .board
             .items
@@ -889,6 +894,11 @@ impl Plan {
         }
         let mut history = self.challenges.clone();
         let mut seals = self.seals.clone();
+        for edit in &edits {
+            if let PlanEdit::Write { element, .. } = edit {
+                history.accept(element, author);
+            }
+        }
         for key in &removed {
             history.forget(key);
             seals.remove(key);

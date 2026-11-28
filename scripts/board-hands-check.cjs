@@ -325,6 +325,26 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     await ask("hand.key('z')");
     await check(pins(0));
   }
+  // The browser itself can refuse a file before a single byte reaches the core.
+  await ask(`(() => {
+    const file = new File(['file'], 'Leaf.svg', {type:'image/svg+xml'});
+    const slice = Blob.prototype.slice;
+    Blob.prototype.slice = function (...args) {
+      const part = slice.apply(this,args);
+      part.arrayBuffer = () => Promise.reject(new DOMException('Device read failed', 'NotReadableError'));
+      return part;
+    };
+    window.restoreFileRead = () => { Blob.prototype.slice = slice; };
+    const data = new DataTransfer();
+    data.items.add(file);
+    hand.drop(data);
+    return true;
+  })()`);
+  try {
+    await check("hand.q('.board-transfer [role=alert]')?.textContent === 'Tasktap could not save the board change. Try again.'");
+    await ask("hand.q('.board-transfer summary').click()");
+    await check("hand.q('.board-transfer details[open]')?.innerText.includes('Device read failed')");
+  } finally { await ask("window.restoreFileRead()"); }
   await ask("hand.over(hand.files('Leaf.svg'),'part/tea-picker')");
   await check("hand.q('[data-attach-target]')?.dataset.boardKey === 'part/tea-picker'");
   await record('drag over part');

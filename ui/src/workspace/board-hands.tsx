@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { BoardAction, BoardItem, PlanEdit, PlanPage } from '../../../core/proto/protocol.ts';
 import { Loading } from '../signs/index.tsx';
 import { BoardFailure, boardError } from './board-failure.tsx';
-import { uuid7 } from '../client.ts';
+import { CallError, uuid7 } from '../client.ts';
 import {
   boundaries,
   copyGroup,
@@ -45,7 +45,7 @@ export function useBoardHands(
     operation: (signal: AbortSignal, count: (have: number, total: number) => void) => Promise<void>,
   ) {
     if (active.current) {
-      refuse({ point, error: new Error('Another board transfer is saving.') });
+      refuse({ point, error: new CallError('conflict', 'Another board transfer is saving.') });
       return;
     }
     const controller = new AbortController();
@@ -155,7 +155,7 @@ export function useBoardHands(
             },
           },
         ];
-      } else throw Error('The board needs text, an image, an HTML mock or a recording.');
+      } else throw new CallError('invalid', 'The board needs text, an image, an HTML mock or a recording.');
       signal.throwIfAborted();
       await save(pins, [], page.rev, [], action);
       select(pins.map((i) => i.key));

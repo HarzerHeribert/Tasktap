@@ -17,7 +17,7 @@ import { useToolArrival } from './tool-arrivals.ts';
 import { Lamp, settle, travel } from '../prism/effects.tsx';
 import { shortcut, toolName, type PlanTool } from './plan-tools.ts';
 import { BoardFailure, boardError } from './board-failure.tsx';
-import { uuid7 } from '../client.ts';
+import { CallError, uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
 import { VisionLines } from './vision.tsx';
 import { PartMark } from './part-list.tsx';
@@ -198,7 +198,7 @@ export function ProjectBoard(props: Props) {
       ? { x: i.x + preview.dx, y: i.y + preview.dy }
       : i;
   const write = async (put: BoardItem[], remove: string[] = [], rev = page.rev, plan: PlanEdit[] = [], action?: import('../../../core/proto/protocol.ts').BoardAction) => {
-    if (busy.current) throw Error('A board edit is saving.');
+    if (busy.current) throw new CallError('conflict', 'A board edit is saving.');
     busy.current = true;
     try {
       const result = await reader.editBoard(put, remove, rev, plan, undefined, action);

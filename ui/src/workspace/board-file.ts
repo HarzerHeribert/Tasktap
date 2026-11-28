@@ -1,5 +1,5 @@
 import type { BoardFileBytes } from '../../../core/proto/protocol.ts';
-import { uuid7 } from '../client.ts';
+import { CallError, uuid7 } from '../client.ts';
 import { call } from '../page.ts';
 
 // “Hands on the board”. A clip contains complete files, including recordings
@@ -32,9 +32,9 @@ function extensionOf(file: File) {
   );
 }
 export function checkBoardFile(file: File) {
-  if (!file.size) throw Error(file.name + ' is empty.');
+  if (!file.size) throw new CallError('invalid', file.name + ' is empty.');
   if (!types.has(extensionOf(file)))
-    throw Error(file.name + ' needs to be an image, an HTML mock or a recording.');
+    throw new CallError('invalid', file.name + ' needs to be an image, an HTML mock or a recording.');
 }
 
 export async function uploadBoardFile(

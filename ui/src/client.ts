@@ -105,13 +105,15 @@ export class CallError extends Error {
 
   // During an update the previous core can still put an OS cause in its message.
   static reply(name: Name, error: { code: Code; message: string; details?: string }) {
-    if (!error.details && /\(os error \d+\)/.test(error.message)) {
-      const action = name === 'plan.board_edit' || name === 'plan.board_history' ? 'save the board change'
-        : name === 'plan.read' ? 'read the project plan' : name === 'registry.read' ? 'read Map code'
-        : name === 'terminal.open' ? 'open the terminal' : `complete the ${name.replace(/[._]/g, ' ')}`;
-      return new CallError(error.code, `Tasktap could not ${action}. Try again.`, error.message);
-    }
+    if (!error.details && /\(os error \d+\)/.test(error.message)) return CallError.system(name, error.code, error.message);
     return new CallError(error.code, error.message, error.details);
+  }
+
+  static system(name: Name, code: Code, diagnosis: string) {
+    const action = name === 'plan.board_edit' || name === 'plan.board_history' ? 'save the board change'
+      : name === 'plan.read' ? 'read the project plan' : name === 'registry.read' ? 'read Map code'
+      : name === 'terminal.open' ? 'open the terminal' : `complete the ${name.replace(/[._]/g, ' ')}`;
+    return new CallError(code, `Tasktap could not ${action}. Try again.`, diagnosis);
   }
 
   // Workspace controls that render a refusal as text use its action sentence.

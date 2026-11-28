@@ -504,7 +504,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .sheet .field input{flex:1;min-width:0;font:var(--f-question);letter-spacing:var(--ls-question);color:var(--fg)}
 #find-state{font:var(--f-cap);color:var(--fg3)}
 .sh-b>.ask-notch{padding:0 var(--pad) var(--sp3)}
-.sheet .ask-notch .qp{margin-top:0}
+.sheet .ask-notch .qp{margin-top:0;text-wrap:wrap}
 .sheet .ask-notch .qa{flex-direction:column;align-items:stretch;margin-top:var(--sp3)}
 .sheet .ask-notch .reply{flex:none}
 .sh-b>.list:first-child,.sh-b>:first-child>.list:first-child{border-top:1px solid var(--line)}
@@ -559,7 +559,7 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .sheet .tn>p{grid-column:3;margin:0;-webkit-user-select:text;user-select:text}
 .sheet .tn>:is(.tn-q,.tn-r){font:var(--f-text);color:var(--fg);text-wrap:wrap;overflow-wrap:anywhere}
 .sheet .tn>.tn-r{color:var(--fg2)}
-.sheet .tn>.tn-t{font:var(--f-label);color:var(--fg);white-space:pre-wrap;text-wrap:pretty;overflow-wrap:anywhere}
+.sheet .tn>.tn-t{font:var(--f-label);color:var(--fg);white-space:pre-wrap;text-wrap:wrap;overflow-wrap:anywhere}
 .sheet .tn>:is(.way-b,.way-w,.way-n){margin-top:calc(-1 * var(--optical-inset))}
 .sx-n{padding:var(--sp4) var(--sp4)}
 .sx>.more{margin:var(--sp2) var(--sp3)}

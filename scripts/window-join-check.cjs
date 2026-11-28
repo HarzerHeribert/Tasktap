@@ -160,6 +160,23 @@ async function run(browser, url) {
     const image=page.getByRole('region',{name:'Package result'}).locator('.package-picture img');
     assert(await image.evaluate(el=>el.complete && el.naturalWidth>0),'A delayed picture stream follows its open reply');
   },({records})=>{records.lateMs=75;});
+  for (const [route,state,selector] of [['session','longest','.tn-t'],['reply','one','.sheet .qp']]) {
+    await screen(route,state,async page=>{
+      const paragraphs=page.locator(selector);
+      await paragraphs.first().waitFor();
+      for (const paragraph of await paragraphs.all()) {
+        assert(await paragraph.evaluate(el=>{
+          const height=el.offsetHeight;
+          el.style.textWrapStyle='auto';
+          const wrapped=el.offsetHeight;
+          el.style.removeProperty('text-wrap-style');
+          return height===wrapped;
+        }),'Long dialog prose fits the usual number of lines at large text');
+      }
+    },({records})=>{
+      records.prefs=records.prefs.filter(p=>p.id!=='text_size').concat({id:'text_size',value:'large',rev:100});
+    });
+  }
   await screen('send','many',async p=>{
     const dest=p.locator('.choices button').first();
     await dest.click();

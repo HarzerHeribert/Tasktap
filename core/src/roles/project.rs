@@ -919,9 +919,13 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                 Some(c) => rpc::<call::PictureWrite>(c, &args)?,
                 None => plan::locked(&root, |p| {
                     let source = cwd.join(file).canonicalize().map_err(plan::read_error)?;
-                    if !source.starts_with(&root)
+                    // Compare canonical with canonical: on Windows a canonical path carries the `\\?\` prefix,
+                    // on macOS a temp folder resolves through /private.
+                    let inside =
+                        |base: &Path| base.canonicalize().is_ok_and(|b| source.starts_with(b));
+                    if !inside(&root)
                         && !crate::isolate::Git::worker_project(&cwd)
-                            .is_some_and(|main| main == root && source.starts_with(&cwd))
+                            .is_some_and(|main| main == root && inside(&cwd))
                     {
                         return Err(proto::Error::new(
                             proto::Code::Denied,

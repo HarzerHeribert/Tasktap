@@ -1,4 +1,4 @@
-//! “Home”: figures observed by this machine. A model's context capacity and an
+//! “Settings › Agents”: figures observed by this machine. A model's context capacity and an
 //! account's allowance measure different things. Only the provider sets a limit.
 
 use crate::calls::{Caller, Cx};
@@ -124,7 +124,7 @@ fn codex_windows(limits: &Value) -> Vec<PlanUsage> {
 }
 
 /// Only the file named by this run's hook, and only its bounded tail. No search
-/// through the person's other conversations, settings, or credentials (“Home”).
+/// through the person's other conversations, settings, or credentials (“Settings › Agents”).
 fn transcript(agent: &str, p: &Value) -> Vec<PlanUsage> {
     let Some(path) = p["transcript_path"]
         .as_str()
@@ -170,7 +170,7 @@ fn transcript(agent: &str, p: &Value) -> Vec<PlanUsage> {
                 ));
             }
             // A subscription can change mid-session. An older snapshot of the
-            // same allowance must not reintroduce its previous periods (“Home”).
+            // same allowance must not reintroduce its previous periods (“Settings › Agents”).
             let limits = &e["rate_limits"];
             if limits.is_object()
                 && windows.insert(limits["limit_id"].as_str().unwrap_or("codex").to_owned())
@@ -218,7 +218,7 @@ pub(crate) fn from_hook(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
         "codex" | "agy" => Some(("session", row.used as u64)),
         "claude" => {
             // “Vision and Build”. Scan only the named transcript of an isolated
-            // worker. Home keeps its bounded last-request reading for other runs.
+            // worker. The core keeps its bounded last-request reading for other runs.
             std::env::var_os("TASKTAP_DATA")
                 .and_then(|data| {
                     Path::new(&data)

@@ -360,7 +360,7 @@ function fixture(state, screen) {
         ['claude','added','the first rehearsal cue','Note','part/timer',false,90000000],
       ].slice(0,empty ? 0 : one ? 1 : 5).map(([who,action,name,tool,place,decision,ago],i) => ({
         id:'record-'+i, when:now-ago, who, action, thing:longest ? long : name, tool,place,decision,
-        replaces:decision ? 'Reset each cue' : null,proposal:null,
+        replaces:decision ? 'Reset each cue' : null,
         // A write keeps the block it replaced, so its line can take the write back (lead's decision 2).
         blocks:action === 'returned' ? [] : [{at:place,file:'parts.md',previous:action === 'added' ? null : '## '+name,previous_after:null,written_digest:'0'.repeat(64)}],
       }));

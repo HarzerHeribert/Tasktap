@@ -178,7 +178,7 @@ fn handler(name: Name) -> Option<Handler> {
         Name::PackageRevertTurn => {
             |cx, args| now::<call::PackageRevertTurn>(cx, args, crate::packages::revert_turn)
         }
-        Name::AgentsUsage => |cx, args| now::<call::AgentsUsage>(cx, args, crate::home::usage),
+        Name::AgentsUsage => |cx, args| now::<call::AgentsUsage>(cx, args, crate::usage::usage),
         Name::BoardWrite => {
             |cx, args| later::<call::BoardWrite>(cx, args, crate::plan::write_board)
         }
@@ -271,7 +271,7 @@ fn handler(name: Name) -> Option<Handler> {
         Name::HelperResult => {
             |cx, args| later::<call::HelperResult>(cx, args, crate::helper::result)
         }
-        Name::SessionUsage => |cx, args| now::<call::SessionUsage>(cx, args, crate::home::report),
+        Name::SessionUsage => |cx, args| now::<call::SessionUsage>(cx, args, crate::usage::report),
         Name::SettingsModels => {
             |cx, args| now::<call::SettingsModels>(cx, args, crate::helper::settings)
         }

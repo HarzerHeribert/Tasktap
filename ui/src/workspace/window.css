@@ -811,3 +811,6 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .agent-usage [data-sign=failed]{min-width:0;overflow:hidden;text-overflow:ellipsis}
 
 .usage-detail{white-space:normal;overflow-wrap:anywhere}
+
+.saved-title,.agent-usage[tabindex]{min-height:var(--ctl-h)}
+.agent-usage[tabindex]{min-width:var(--ctl-h)}

@@ -205,12 +205,12 @@ async function main() {
         await check(browser, server.url);
         const output =
           process.argv.includes('--record') && engine === chromium
-            ? path.resolve(__dirname, '../output/rebuild/motion/home-project-arrival.webm')
+            ? path.resolve(__dirname, '../output/rebuild/motion/sidebar-project-arrival.webm')
             : null;
         await attention(browser, server.url, output);
         console.log(
           engine.name() +
-            ' passed five sorts in both directions, five-stage marks, handoff at three widths, draft recovery and Home arrival.',
+            ' passed five sorts in both directions, five-stage marks, handoff at three widths, draft recovery and sidebar arrival.',
         );
       } finally {
         await browser.close();

@@ -160,7 +160,6 @@ async function visit(browser, url, screen, state, prepare, video) {
               busy: records.terminals.filter(t => t.project_id === id && t.state === 'running').map(t => ({
                 id: t.id, runs: {state:'running', what:[state === 'longest' ? 'tail -f ' + 'rehearsal-'.repeat(6) + t.id + '.log' : t.title], session:null}
               })),
-              keep: false,
             };
         await page.evaluate((s) => __ws.open(s), sheet);
         await page.locator('.sheet').waitFor();

@@ -42,7 +42,7 @@ function worker() {
     built: ['The contract names the plan files and their calls.'],
     learned: ['The terminal and the plan share one project.'],
     turned: [{ text: 'The drawing stays beside its terminal.' }],
-    waits: [],
+    open: [],
     matches_picture: true,
   });
   event('turn_finished', { answer: 'The contract names the plan files and their calls.' });
@@ -55,6 +55,9 @@ async function main() {
   const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(temp, 'gitconfig') };
   fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '[user]\n name = Surface Check\n email = check@example.invalid\n');
   fs.mkdirSync(programs);
+  // The automatic result check uses one of the supported reviewer adapters.
+  // Its fixture reads the complete worker brief and returns no findings.
+  fs.writeFileSync(path.join(programs,'claude'), `#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '{"answer":[]}'\n`, {mode:0o755});
   fs.writeFileSync(path.join(programs, 'fixture-agent'), '#!' + process.execPath + '\n(' + worker.toString() + ')();', {
     mode: 0o755,
   });
@@ -97,7 +100,7 @@ async function main() {
     console.log(name);
   };
   try {
-    await core.rpc('put',{c:'prefs',id:'agent_roles',patch:{draw:'fixture',build:'fixture',challenge:'codex',check:'codex'}});
+    await core.rpc('put',{c:'prefs',id:'agent_roles',patch:{draw:'fixture',build:'fixture',challenge:'fixture-probed',check:'claude'}});
     await core.rpc('agents.detect', {agents: ['fixture'], unchecked: false});
     await core.rpc('project.add', { id, folder });
     const read = () => core.rpc('plan.read', { project_id: id });
@@ -154,8 +157,8 @@ async function main() {
     const scroller = page.locator('.project-page');
     const card = page.locator('.board-thing.part').filter({has:page.locator('[data-part="'+part+'"]')});
     if (currentBuild) {
-      assert.equal(await card.locator('.face-art').count(),0);
-      assert.equal(await card.getByRole('button').count(), 1);
+      await card.locator('.face-art').first().waitFor();
+      await card.locator('.board-card').waitFor();
       await page.locator('[data-part="'+part+'"]').dblclick();
       assert.equal(await scroller.locator('.face-empty').count(), 0);
       assert.equal(fs.existsSync(path.join(folder,'drawing-request.txt')),false);
@@ -167,8 +170,7 @@ async function main() {
       await page.locator('.tab').getByText('Draw Project surface',{exact:true}).waitFor();
       await page.locator('.tab[data-id=draw]').click();
       const pad = page.getByRole('tabpanel',{name:'Draw',exact:true});
-      await btn('Agree in Screen drawings on Project surface',pad).click();
-      await pad.getByText('Agreed',{exact:true}).waitFor();
+      await pad.locator('.picture-panel figure.rendered').waitFor();
       await page.locator('.side .srow').getByText('Draw Project surface', {exact:true}).waitFor();
       await page.locator('.tab').getByText('Draw Project surface', {exact:true}).waitFor();
       const prompt = fs.readFileSync(path.join(folder,'drawing-request.txt'),'utf8');
@@ -281,10 +283,8 @@ async function main() {
       attempt: '01930000-0000-7000-8000-000000000113',
     });
     await page.waitForFunction(() => [...__ws.records.results.values()].length > 0);
-    await page.locator('.tab[data-id="project"]').click();
-    if (await page.locator('[data-part="' + part + '"]').count()) await page.locator('[data-part="' + part + '"]').dblclick();
-    if (currentBuild) await page.locator('.part-package').first().click();
-    else await btn('Packages').click();
+    await page.evaluate(id => __ws.call('host.show', {surface:'workspace', at:'review:'+id+'/build'}),id);
+    await page.locator('.package-name').filter({hasText:'The contract'}).click();
     await page.getByRole('region', { name: 'Package result' }).waitFor();
     await page.locator('.package-compare').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.locator('.package-picture img').waitFor();

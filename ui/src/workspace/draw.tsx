@@ -161,7 +161,7 @@ export function Draw({ project }: { project: string }) {
         point ? 'Correct only '+point.at+'. Read its context with tasktap project read --at '+
           (point.at.startsWith('pin/') ? point.at : point.part)+'.' : '',
         intent.question ? 'Your question to the person: ' + intent.question : '',
-        'Draw back the scratch at ' + picture.file + ' on ' + (at ?? 'the part you propose') + '. ' + picture.sentence,
+        'Draw back the scratch at ' + picture.file + ' on ' + (at ?? 'the part you draw') + '. ' + picture.sentence,
         !at
           ? 'Choose its part and post the draw-back there. If the part is new, write it first with tasktap project part "<name>" --says "<what it does>".'
           : '',

@@ -85,8 +85,10 @@ async function native() {
         return thought;
       };
       const returned=await build('dial');await build('chime');
-      await app.rpc('thought.settle',{id:returned,attempt:await ask('__ws.uuid7()')});
-      assert.ok(!fs.existsSync(path.join(app.project,'dial.txt')));
+      await app.ask('workspace',id=>(__ws.open({kind:'settle',thought:id}),true),returned);
+      await check("!!document.querySelector('.sheet .danger')");
+      await ask("(document.querySelector('.sheet .danger').click(),true)");
+      await wait('Discard reverses the first package', async()=>!fs.existsSync(path.join(app.project,'dial.txt')));
       assert.ok(fs.existsSync(path.join(app.project,'chime.txt')));
     });
     console.log('PASS — independently Tested, two visible package workers, automatic keeps and Discard');

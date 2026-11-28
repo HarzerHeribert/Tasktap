@@ -122,5 +122,29 @@ async function run() {
     console.log('PASS — project writes, live worker reattachment and terminal prompt');
   } finally { if(reopened) await reopened.quit(); await app.quit(); }
 }
+// “Keeping work”. Drive the device calls to completion before launching the
+// turn. The state assertions distinguish a working copy from a direct write.
+async function ordinary() {
+  const app=await launch(options);
+  try {
+    await app.prepare();
+    const ask=expr=>app.ask('workspace',expr);
+    const check=async expr=>assert(await app.until('workspace',expr,'true',25),expr);
+    const project=await ask('__ws.ui.view');
+    await app.rpc('put',{c:'projects',id:project,patch:{isolate:'always'}});
+    await check(`__ws.records.projects.get(${JSON.stringify(project)})?.git && __ws.records.projects.get(${JSON.stringify(project)}).isolate==='always'`);
+    const id=await ask('__ws.uuid7()');
+    await app.rpc('thought.capture',{id,project_id:project,agent:'fixture-silent',source:'typed',strokes:[],text:'write:kept.txt:hello'});
+    const thought=`__ws.records.thoughts.get(${JSON.stringify(id)})`;
+    await check(thought+"?.workdir?.changes==='kept'");
+    assert.equal(fs.readFileSync(path.join(app.project,'kept.txt'),'utf8'),'hello');
+    await app.ask('workspace',id=>(__ws.open({kind:'settle',thought:id}),true),id);
+    await check("!!document.querySelector('.sheet .danger')");
+    await ask("(document.querySelector('.sheet .danger').click(),true)");
+    await check(thought+"?.workdir?.changes==='discarded'");
+    assert(!fs.existsSync(path.join(app.project,'kept.txt')));
+    console.log('PASS — an ordinary idle working copy was kept and the window reversed it.');
+  } finally {await app.quit();}
+}
 module.exports = {filmed, options};
-if (require.main === module) run().catch(e=>{console.error(e);process.exitCode=1;});
+if (require.main === module) (process.argv.includes('--ordinary-only') ? ordinary() : run()).catch(e=>{console.error(e);process.exitCode=1;});

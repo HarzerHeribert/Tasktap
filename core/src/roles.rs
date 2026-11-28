@@ -233,9 +233,9 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
                 })?;
             connected = Some(client);
         }
-        // “Home”: forward only measured numbers. A missing reading or a core without
+        // “Settings › Agents”: forward only measured numbers. A missing reading or a core without
         // this call must never change the answer an agent gets from its hook.
-        let usage = crate::home::from_hook(agent.id(), &payload);
+        let usage = crate::usage::from_hook(agent.id(), &payload);
         if !usage.is_empty()
             && let Ok(mut client) = connected
                 .take()

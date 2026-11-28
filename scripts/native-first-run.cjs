@@ -73,11 +73,8 @@ async function main() {
     assert.deepEqual(fs.readdirSync(folder),[]);
     const placesOnly = process.argv.includes('--places-only');
 
-    await until('!!document.querySelector(".home-first")',10,'Home first step');
-    await sleep(700);
-    await click('.home-first');
-    await until('!!document.querySelector(".sh-f .key")',8,'Folder chooser');
-    await click('.sh-f .key');
+    await until('!!document.querySelector(".empty-window .key")',10,'Empty window');
+    await click('.empty-window .key');
     await until('!!document.querySelector(".purpose-entry")',10,'Empty project');
     const nativeShot = async name => {
       fs.mkdirSync(path.join(dest,'surface'),{recursive:true});

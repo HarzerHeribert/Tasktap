@@ -1,7 +1,7 @@
 // “Package 30. Prism, the picked hand”, Done when: every motion of the page plays in the app at its place and is
 // recorded. motion-record.cjs films the signs, the tools, the popup, the sidebar and the arriving row; tools-check
 // --record films the example and an agent's use of a tool. This films what Prism added beside those: a part
-// reaching Built, a thing kept at the press that kept it, and the lamp with the leaning drawing. Writes output/rebuild/motion/prism-<name>.webm. Run after `npm run build` in ui.
+// reaching Built, a finished result kept at the end of its turn, and the lamp with the leaning drawing. Writes output/rebuild/motion/prism-<name>.webm. Run after `npm run build` in ui.
 const fs = require('node:fs'),
   path = require('node:path');
 const { chromium } = require('playwright');
@@ -31,7 +31,7 @@ async function run() {
     const small = { width: 440, height: 180 };
     for (const [name, first, then] of [
       ['built', 'building', (page) => page.evaluate(() => craft('built'))],
-      ['kept', 'keep', (page) => page.getByRole('button', { name: 'Keep' }).click()],
+      ['kept', 'building', (page) => page.evaluate(() => craft('kept'))],
     ]) {
       const context = await browser.newContext({ viewport: small, recordVideo: { dir: out, size: small } });
       const page = await context.newPage();

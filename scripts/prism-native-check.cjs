@@ -136,7 +136,7 @@ async function check() {
     // An agent uses a tool: the tool lights once, a label stands at the place, the place takes the split light.
     require('node:child_process').execFileSync(
       path.join(root, 'host/binaries/fixtures/tasktap'),
-      ['project', 'propose', 'step', 'Read the current project', '--at', 'part/core'],
+      ['project', '--as', 'codex', 'step', 'Read the current project', '--at', 'part/core', '--says', 'Read the current project.'],
       { cwd: app.project, env: { HOME: path.join(app.tmp, 'home'), PATH: process.env.PATH } },
     );
     await wait("!!document.querySelector('[data-tool=flow] [data-sign=arrived]')");

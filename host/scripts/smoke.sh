@@ -964,27 +964,11 @@ fi
 fi
 
 if part "Automatically kept work and Discard"; then
-if [ -z "${project:-}" ]; then
-  project=$(js workspace "__ws.uuid7()")
-  send "call project.add {\"id\":\"$project\",\"folder\":\"$tmp/project\"}"
-fi
-send "call put {\"c\":\"projects\",\"id\":\"$project\",\"patch\":{\"isolate\":\"always\"}}"
-sleep 0.5
-# The quiet fixture writes a file and exits successfully, so its idle copy is kept.
-send "call thought.capture {\"id\":\"$(python3 -c 'import uuid,time;t=int(time.time()*1000);b=t.to_bytes(6,"big")+uuid.uuid4().bytes[6:];b=bytearray(b);b[6]=0x70|(b[6]&15);b[8]=0x80|(b[8]&63);print(uuid.UUID(bytes=bytes(b)))')\",\"agent\":\"fixture-silent\",\"text\":\"write:kept.txt:hello\",\"strokes\":[],\"source\":\"typed\",\"project_id\":\"$project\"}"
-# “Packages, send-off and results”. This exercises the real automatic merger once A is joined.
-if until_has workspace "$(thought 'write:kept.txt:hello' 'workdir?.changes')" 10 "kept"; then
-  [ "$(cat "$tmp/project/kept.txt")" = hello ] && pass "the idle task's change was kept" || fail "automatically kept file"
-  js workspace "(__ws.focusSession([...__ws.records.thoughts.values()].find(t=>t.text==='write:kept.txt:hello').session_id),1)" >/dev/null
-  press workspace "[data-result]" d >/dev/null
-  ask workspace "click .sheet .danger" >/dev/null
-  until_has workspace "$(thought 'write:kept.txt:hello' 'workdir?.changes')" 12 "discarded" && [ ! -f "$tmp/project/kept.txt" ] && pass "Discard reversed the kept file" || fail "reversing the kept file"
+if node "$root/scripts/z-join-native.cjs" --ordinary-only; then
+  pass "the idle task's change was kept and Discard reversed its file"
 else
-  fail "the core did not automatically keep the idle copy" "$(js workspace "JSON.stringify([...__ws.records.thoughts.values()].find(t=>t.text==='write:kept.txt:hello'))")"
+  fail "automatically keeping and discarding ordinary work"
 fi
-send "call put {\"c\":\"projects\",\"id\":\"$project\",\"patch\":{\"isolate\":\"busy\"}}"
-js workspace "(__ws.show('$project'), 1)" >/dev/null
-terminals=$(ask workspace "eval __ws.records.terminals.size")
 fi
 
 field="document.querySelector('.sheet #capture-input')"

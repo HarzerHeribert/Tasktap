@@ -69,9 +69,9 @@ function state() {
   if (voice === 'cuegrid' && !src && !count) return {step:'say'};
   if (!src && !voice && !count) return {step:'rest'};
   for (const step of ['place','work']) if (src && src.includes('window-'+step) && !count) return {step};
-  if (count === '1' && src && destination?.surface === 'workspace') {
-    if (src.includes('window-ask') && destination.at === 'question:'+waiting.questions[0]?.id) return {step:'ask'};
-    if (src.includes('window-result') && destination.at === 'report:'+waiting.thoughts[0]?.id) return {step:'result'};
+  if (src && destination?.surface === 'workspace') {
+    if (count === '1' && src.includes('window-ask') && destination.at === 'question:'+waiting.questions[0]?.id) return {step:'ask'};
+    if (count === 'Result' && src.includes('window-result') && destination.at === 'report:'+waiting.thoughts[0]?.id) return {step:'result'};
   }
   return {step:'between', count, voice, src, destination};
 }

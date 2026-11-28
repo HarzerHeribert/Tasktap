@@ -155,9 +155,11 @@ function drawAgent(nested) {
     const env = { ...process.env };
     delete env.TASKTAP_TOKEN;
     delete env.TASKTAP_SOCKET;
+    for (const marker of ['CLAUDECODE','CURSOR_AGENT','GEMINI_CLI','OPENCODE']) delete env[marker];
+    env.CODEX_THREAD_ID = 'fixture-drawing-thread';
     const receipt = child.execFileSync(tasktap, args, {env, encoding:'utf8'});
     // “Realignment”, row 1.7: the picture holds at once; the command prints one line and no proposal receipt.
-    if (receipt.includes('Tasktap picture proposal ') || !receipt.includes('Placed ')) throw Error('Unexpected picture receipt');
+    if (!/^Placed .+ on .+\.\n$/.test(receipt)) throw Error('Unexpected picture receipt');
     const event = {hook_event_name:'PostToolUse', tool_name:'Bash',
       tool_input:{command:'tasktap ' + args.join(' ')}, tool_response:receipt};
     child.execFileSync(tasktap, ['hook', 'codex'], {input: JSON.stringify(event)});
@@ -672,6 +674,8 @@ async function main() {
         await display.close();
       }
     }
+    // A new worker comes to the front. Return to the pad to inspect its posted answer.
+    await drawTab.click();
     const panel = page
       .locator('.picture-panel figure.rendered')
       .filter({ has: page.locator('figcaption', { hasText: 'Clear reviews go to Build. Marked reviews return to Draw.' }) })

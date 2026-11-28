@@ -76,10 +76,10 @@ async function check() {
     await ask("document.querySelector('[data-tool=flow]').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");
     await ask("document.querySelector('.project-composer textarea').focus()");
     require('node:child_process').execFileSync(path.join(root, 'host/binaries/fixtures/tasktap'), [
-      'project', 'propose', 'step', 'Read the current project', '--at', 'part/core',
+      'project', '--as', 'codex', 'step', 'Read the current project', '--at', 'part/core', '--says', 'Read the current project.',
     ], {cwd: app.project, env: {HOME: path.join(app.tmp, 'home'), PATH: process.env.PATH}});
     await wait("!!document.querySelector('[data-tool=flow] [data-sign=arrived]')");
-    await wait("document.querySelector('[data-board-key=\"part/core\"] .tool-place')?.textContent.includes('External agent') === true");
+    await wait("/codex/i.test(document.querySelector('[data-board-key=\"part/core\"] .tool-place')?.textContent || '')");
     assert.ok(await ask("document.activeElement.matches('.project-composer textarea')"));
     const facts = await ask("__ws.call('plan.facts',{project_id:__ws.ui.view})");
     assert.equal(await ask("document.querySelector('.stage-line button:nth-child(2) span').textContent"), facts.tested_parts + ' of 7 parts tested');

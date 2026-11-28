@@ -170,7 +170,6 @@ async function check() {
     await until('the trial finding',async()=>(await point('assumption')).resolution.state==='tried');
     const finding=section.getByText(/Holds: The bell rang/);
     await finding.waitFor({state:'attached'});
-    if (!await finding.isVisible()) console.error('Finding geometry',await finding.evaluate(el=>{const out=[];for(let e=el;e && out.length<8;e=e.parentElement){const r=e.getBoundingClientRect();out.push([e.className,r.width,r.height,getComputedStyle(e).display]);}return out;}));
     await finding.waitFor();
     assert.equal(await section.locator('[data-sign=needs-you], [data-sign=needsyou]').count(),0,'a challenge count is no amber sign');
     await capture('challenge-open');

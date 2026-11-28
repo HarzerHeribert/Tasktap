@@ -408,7 +408,7 @@ pub enum PlanEdit {
     },
 }
 
-/// Agents can propose this edit. Only the device can apply it directly.
+/// “What an agent writes holds at once”. Agents and the person use the same revision-checked edit.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct EditPlan {
@@ -519,8 +519,7 @@ pub struct PlacedPicture {
     pub terminal: Option<TerminalId>,
 }
 
-/// “The picture panel”: show the latest picture and keep the session amber
-/// while any of its picture proposals still awaits the person.
+/// “The picture panel”. Show the latest picture placed by the session.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PicturePanel {
@@ -790,7 +789,7 @@ pub struct FreshEyes {
     pub result: Option<ResultId>,
 }
 
-/// “Home”: questions and proposed changes that need review in an open project.
+/// “Settings › Agents”. A run can report its own usage figures.
 /// “Vision and Build”. An identified token reading from a single worker session.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]

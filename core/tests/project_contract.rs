@@ -111,7 +111,7 @@ fn help_and_the_guide_name_the_project_commands_before_a_project_exists() {
         vec!["plan"],
         vec!["read", "another-project"],
         vec!["ask", "Which model?"],
-        vec!["propose", "step", "Agree"],
+        vec!["publish", "step", "Agree"],
         vec!["pin", "words", "--says", "Needs a place"],
     ] {
         let result = run(&args);

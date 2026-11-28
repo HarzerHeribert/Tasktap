@@ -796,7 +796,7 @@ restore_order?: Array<string>, project_id: ProjectId, if_rev: Rev, put: Array<Bo
 export type EditPad = { project_id: ProjectId, set?: ScratchPad | null, };
 
 /**
- * Agents can propose this edit. Only the device can apply it directly.
+ * “What an agent writes holds at once”. Agents and the person use the same revision-checked edit.
  */
 export type EditPlan = { project_id?: ProjectId | null, edit: PlanEdit,
 /**
@@ -1570,8 +1570,7 @@ export type Pays = "plan" | "billed";
 export type Phase = "captured" | "routed" | "working" | "done" | "failed";
 
 /**
- * “The picture panel”: show the latest picture and keep the session amber
- * while any of its picture proposals still awaits the person.
+ * “The picture panel”. Show the latest picture placed by the session.
  */
 export type PicturePanel = { shown: PlacedPicture, };
 
@@ -2131,7 +2130,7 @@ export type Rows<R, I> = { put?: Array<R>, del?: Array<I>, };
 export type RunState = "idle" | "running" | "ended" | "unknown";
 
 /**
- * “Home”: questions and proposed changes that need review in an open project.
+ * “Settings › Agents”. A run can report its own usage figures.
  * “Vision and Build”. An identified token reading from a single worker session.
  */
 export type RunUsage = { reading: string, tokens: number, };

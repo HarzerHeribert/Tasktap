@@ -69,11 +69,11 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
   const thought = records.thoughts.get(reader.agentRequest);
   const question = thought?.session_id && openQuestions().find(q => q.session_id === thought.session_id && q.reply_via === 'terminal');
   // “Realignment”: the drawing agent's lines hold at once, so the first written part ends the drafting state.
-  const proposed = page.items.some((i) => i.element.body.kind === 'part');
+  const hasParts = page.items.some((i) => i.element.body.kind === 'part');
   const working =
-    !!reader.agentRequest && !proposed && (!thought || !['done', 'failed', 'needs_you'].includes(thought.status));
+    !!reader.agentRequest && !hasParts && (!thought || !['done', 'failed', 'needs_you'].includes(thought.status));
   const declined =
-    !proposed &&
+    !hasParts &&
     thought &&
     (thought.status === 'failed'
       ? why(thought)
@@ -129,7 +129,7 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
           </div>
         </form>
       )}
-      {purpose && !working && !proposed && thought?.status !== 'needs_you' && (
+      {purpose && !working && !hasParts && thought?.status !== 'needs_you' && (
         <button class="key" disabled={busy} onClick={() => void send()}>
           Draft with {agent}
         </button>
@@ -138,7 +138,7 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
         <p role="status">{reader.drafting ? 'Reading the folder for a first draft…' : agent + ' is drafting the vision and parts…'}</p>
       )}
       {(reader.draftError || declined) && <Failed>{reader.draftError || declined}</Failed>}
-      {!proposed && thought?.status === 'needs_you' && thought.session_id && (
+      {!hasParts && thought?.status === 'needs_you' && thought.session_id && (
         <button type="button" class="key" onClick={() => focusSession(thought.session_id!)}>Open terminal</button>
       )}
     </div>

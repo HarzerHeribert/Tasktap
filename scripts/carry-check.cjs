@@ -55,6 +55,28 @@ window.rig = { View, stats };
   return { url: server.resolvedUrls.local[0], close: () => server.close().then(() => fs.rmSync(dir, { recursive: true, force: true })) };
 }
 
+// “Terminals first”, decision 6. Exercise the renderer in a disposable page.
+// The workspace has no ambient band. The voice preview still uses these forms.
+async function motionFixture(browser, server) {
+  const page = await browser.newPage({viewport:{width:900,height:460}});
+  await page.goto(new URL('rig.html',server.url).href);
+  await page.waitForFunction(()=>!!window.rig);
+  await page.evaluate(()=>{
+    const el = document.querySelector('.motion');
+    el.dataset.fixtureForm = '';
+    el.classList.add('light');
+    const view = new rig.View(el), debug = {state:'idle'};
+    function redraw() {
+      el.dataset.state = debug.state || 'idle';
+      view.set({look:{style:'slats',palette:'chromatic',hue:265,lumen:false},state:el.dataset.state,
+        primary:true,soft:true,pace:'calm',rest:false,pose:1,pulse:1,every:el.dataset.state==='working'?5:0,tempo:0.3});
+    }
+    window.__motion = {debug,stats:rig.stats,redraw};
+    redraw();
+  });
+  return page;
+}
+
 /** In the page: the two engines, one clock. `script`: what happens when, [seconds, options to merge]. */
 const RUN = async ({ look, script, seconds, hz, late, step, strip, W, H }) => {
   const wins = [...document.querySelectorAll('iframe')].map((f) => f.contentWindow);
@@ -197,7 +219,7 @@ const RUN = async ({ look, script, seconds, hz, late, step, strip, W, H }) => {
 
 /** In the workspace page, in real time: the sum of what its layers show, at every frame. */
 const ADD = (seconds) => new Promise((done) => {
-  const band = document.querySelector('.band .motion'), S = window.__motion.stats, from = performance.now(), start = [S.frames, S.keys];
+  const band = document.querySelector('[data-fixture-form]'), S = window.__motion.stats, from = performance.now(), start = [S.frames, S.keys];
   let worst = 0, n = 0, carried = 0;
   const tick = (t) => {
     const layers = [...band.querySelectorAll('.motion-layer')].map((w) => (w.firstChild ? Number(getComputedStyle(w).opacity) * Number(getComputedStyle(w.firstChild).opacity) : 0));
@@ -269,9 +291,18 @@ async function main() {
       // part holds the carried path to its picture all the same, so it can be turned on again once that is solved.
       await page.evaluate(() => (Object.assign(window.__motion.stats, { carry: true }), Object.assign(window.__motion.debug, { state: 'working', active: true }), window.__motion.redraw()));
       await page.waitForTimeout(2500);
-      const r = await page.evaluate(ADD, 8);
+      if (await page.locator('.band .motion').count()) failures.push('The project window shows an ambient band.');
+      const renderer = await rigServer();
+      let r;
+      try {
+        const form = await motionFixture(b, renderer);
+        await form.evaluate(()=>{ __motion.stats.carry=true; __motion.debug.state='working'; __motion.redraw(); });
+        await form.waitForTimeout(2500);
+        r = await form.evaluate(ADD, 8);
+        await form.close();
+      } finally {await renderer.close();}
       json.page = r;
-      console.log(`\nThe workspace page in real time, agents working, ${r.n} frames: two layers shown in ${r.carried} of them; their real opacities add up to 1 within ${r.worst.toExponential(1)}; the page drew ${r.frames} frames and ${r.keys} keyframes`);
+      console.log(`\nThe motion fixture in real time, agents working, ${r.n} frames: two layers shown in ${r.carried} of them; their real opacities add up to 1 within ${r.worst.toExponential(1)}; the page drew ${r.frames} frames and ${r.keys} keyframes`);
       if (r.worst > 0.004) failures.push(`the layers' opacities are ${r.worst.toFixed(3)} off adding up to one`);
       if (r.carried < r.n / 2 || r.frames > 4) failures.push(`the page still drew ${r.frames} frames in 8 s of agents working, and two layers showed in only ${r.carried} of ${r.n} frames`);
       for (const e of page.errors) failures.push(e);
@@ -286,4 +317,6 @@ async function main() {
   console.log(failures.length ? 'FAIL  what the compositor carries is not what the page would draw' : `PASS  carried by the compositor, the band is the picture the page would draw in every frame: no further off it, at any refresh, than that picture itself moves from one refresh to the next; its clocks within ${LIMIT.clock} frames through every change; its layers adding up to one`);
   process.exitCode = failures.length ? 1 : 0;
 }
-main().catch((e) => (console.error(e), process.exit(1)));
+if (require.main === module) main().catch((e) => (console.error(e), process.exit(1)));
+
+module.exports = {rigServer,motionFixture};

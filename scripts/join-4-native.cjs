@@ -5,7 +5,7 @@ const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const {launch, DEBUG} = require('./app-driver.cjs');
 const {worker} = require('./project-start-check.cjs');
-// This session waits for the person to take its proposal, then reads the decision with its own token.
+// The session writes its decision and reads it back with the same token.
 function decisionWorker() {
   const {execFileSync}=require('node:child_process');
   const assert=require('node:assert/strict');
@@ -87,7 +87,7 @@ async function run() {
         for(let n=0;n<60 && !fs.existsSync(path.join(folder,'decision-observed'));n++)
           await new Promise(resolve=>setTimeout(resolve,100));
         assert.equal(fs.readFileSync(path.join(folder,'decision-observed'),'utf8'),'Keep the last tide.');
-        console.log('The native session proposed a decision, the person took it, Decisions opened its plan entry, and the agent read it through the CLI.');
+        console.log('The native session wrote a decision, Decisions opened its plan entry, and the agent read it through the CLI.');
       }
     }
     const part='part/steep-timer';

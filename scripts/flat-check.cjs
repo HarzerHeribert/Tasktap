@@ -11,7 +11,7 @@ function inspect() {
   // Exemptions: keys and chips (a pressable card is still a card), pictures
   // and their pixels, the window frame, and the terminal's own screen.
   const keys =
-    'button:not(.part-card):not(.home-first),kbd,[role=switch],.surface-chip,.folder-evidence :is(code,span),.plan-status';
+    'button:not(.part-card),kbd,[role=switch],.surface-chip,.folder-evidence :is(code,span),.plan-status';
   const pictures = 'img,video,canvas,iframe,svg,.ring-o,.glyph,.wmark,.sw,.st,.brand,.plan-mark';
   const frame = '.win,.main,.side,.bar,.rail,.deck,.pane,.surface,.tabs,.tabw,.scrim';
   const root = document.querySelector('[role=dialog]') || document.body;
@@ -128,7 +128,6 @@ function sheetStates(ids) {
       ...ids,
       runs: { state: 'known', what: ['Shell'], session: true },
       busy: [],
-      keep: false,
     })),
   ];
 }

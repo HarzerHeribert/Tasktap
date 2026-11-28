@@ -53,7 +53,7 @@ function worker() {
     while (!fs.existsSync('start-work') && Date.now()<end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,50);
   }
   if (firstTask) {
-    if (!instructions.includes('missing purpose') || !instructions.includes('part for code')) throw Error('Missing start brief');
+    if (!instructions.includes('Write a missing purpose or part') || !instructions.includes('Each write holds at once')) throw Error('Missing start brief');
     require('node:fs').writeFileSync('reader.js','export const read = value => value.trim();');
   }
   if (firstTask || instructions.includes('Write one purpose')) write('purpose', '--says', 'Track the next tide at each harbour.');
@@ -77,7 +77,7 @@ function worker() {
     const fs = require('node:fs');
     const wait = name => {const end=Date.now()+45000; while (!fs.existsSync(name) && Date.now()<end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,50);};
     const point = (place,says) => execFileSync(cli,['project','point',place,'--says',says],{stdio:'pipe'});
-    console.log('Wrote reader.js. Proposed the purpose, Harbour list and Tide clock.');
+    console.log('Wrote reader.js. Wrote the purpose, Harbour list and Tide clock.');
     wait('point-now');
     point('look','See the colours.');
     wait('point-again');
@@ -363,8 +363,8 @@ async function main() {
     await field.fill('Decline this draft and let me write the parts.');
     await click('Draft vision and parts');
     await page.getByRole('alert').filter({ hasText: 'without writing parts' }).waitFor();
+    await page.locator('button[data-tool=flow]').click();
     await page.locator('[data-element=purpose] .board-card').click();
-    await page.locator('.tools [data-tool=flow], [data-tool=flow][role=button], button[data-tool=flow]').first().click();
     await page.getByRole('button',{name:'New part'}).waitFor();
     await page.keyboard.press('Escape');
     // The first drawing is itself a user entry. Opening the pad is read-only.
@@ -449,7 +449,7 @@ async function main() {
     await shot('pointer-pad-after');
     fs.writeFileSync(path.join(work,'point-draft'),'');
     await page.locator('.tree .project-pointer').filter({hasText:'Check the timing part.'}).press('Enter');
-    await page.locator('[data-part="part/tide-clock"].selected, .part-heading').first().waitFor();
+    await page.locator('[data-board-key="part/tide-clock"].selected, .part-heading').first().waitFor();
     assert.ok(fs.existsSync(path.join(work,'reader.js')));
     const firstPlan = await rpc('plan.read',{project_id:workId});
     assert.deepEqual(firstPlan.items.filter(i=>i.element.author?.agent==='fixture').map(i=>i.element.body.kind).sort(),['part','part','purpose']);

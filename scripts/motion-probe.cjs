@@ -16,7 +16,7 @@
  *  `keep`: how many display frames to keep as pictures from the start and from the end of each movement (a movement:
  *  drawings with no rest of half a second between them); `crop`: the part kept, as shares of the canvas [x, y, w, h]. */
 const CADENCE = ({ seconds, keep = 0, crop = [0, 0, 1, 1] }) => new Promise((done) => {
-  const band = document.querySelector('.band .motion'), S = window.__motion.stats;
+  const band = document.querySelector('[data-fixture-form]'), S = window.__motion.stats;
   if (!band) return done({ error: 'no band' });
   const round = (x, k = 10) => Math.round(x * k) / k, port = new MessageChannel(), store = new Map();
   const frames = [], moves = [];
@@ -179,7 +179,7 @@ const FLOW = ({ seconds, every = 0, send = '' }) => new Promise((done) => {
  *  drew in, a second; the longest wait between two drawings; how fast its form's own phase went; and the furthest
  *  that phase was, at any drawing, from where the time passed would have it (in ms of its motion). */
 const STREAM = async ({ gaps, late = 0, seconds }) => {
-  const S = window.__motion.stats, band = document.querySelector('.band .motion'), real = [window.requestAnimationFrame, window.cancelAnimationFrame];
+  const S = window.__motion.stats, band = document.querySelector('[data-fixture-form]'), real = [window.requestAnimationFrame, window.cancelAnimationFrame];
   let queue = [], seed = 7, t = (window.__stream ?? performance.now()) + 1000, drawn = [], hit = false;
   /* The page's own loop is what is paced here: nothing is left to the compositor, which runs on the real clock. */
   const carried = S.carry;

@@ -1,6 +1,6 @@
 // “The premise”: record the built Workspace talking to the real service. Only
-// the native window is substituted. Terminal bytes, agent tools, proposals,
-// drawings, workers and the final Keep all travel over the ordinary protocol.
+// the native window is substituted. Terminal bytes, agent tools, plan writes,
+// drawings, workers and the kept result all travel over the ordinary protocol.
 const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -274,7 +274,7 @@ async function record() {
           again=true;
           await page.locator('.srow .row.s').first().click();
           const line=page.locator('.xterm-helper-textarea:visible').first();
-          await line.pressSequentially('The drawing exists. Publish it now from this folder using the following executable and arguments. Read its output and report the proposal ID. '+postDrawing,{delay:4});
+          await line.pressSequentially('The drawing exists. Publish it now from this folder using the following executable and arguments. Read its output and report the posted file. '+postDrawing,{delay:4});
           await line.press('Enter');
         }
         await pause(500);
@@ -327,7 +327,7 @@ async function record() {
     await button('Build').click();
     const report = page.getByRole('region', {name:'Package result'});
     // The worker runs in its own terminal. A real worker may ask again for the
-    // name of the green box. Answer that specific question through Home.
+    // name of the green box. Answer that specific question in its terminal.
     const worker = page.locator('.srow .row.s').filter({hasText:'Project key'});
     await worker.waitFor({timeout:agentTimeout});
     const until = Date.now() + agentTimeout;
@@ -341,14 +341,13 @@ async function record() {
         console.log(agent, 'changed the plan after the worker started using tools');
       }
       const activity = await core.rpc('package.activity', id);
-      if (activity.runs.some(r => r.state === 'returned')) {
+      if (activity.runs.some(r => r.state === 'kept')) {
         returned = true;
         break;
       }
       if (await worker.getAttribute('data-s') === 'asks') {
-        await page.locator('nav .row.home').click();
-        const question = page.locator('.needs .hq.open [data-question]').first();
-        if (!(await question.count())) await page.locator('.home-need').filter({hasText:'Answer'}).first().click();
+        await worker.click();
+        const question = page.locator('.pane [data-question]:visible').first();
         const prompt = await question.locator('.qp').innerText();
         if (hosted && agent === 'claude' && !workerTrusted && /whether to trust this folder/.test(prompt)) {
           await worker.click();
@@ -384,21 +383,15 @@ async function record() {
     if (await page.locator('.part-package').count()) await page.locator('.part-package').filter({hasText:'Project key'}).click();
     await report.waitFor();
     await report.locator('.package-picture img').waitFor();
-    assert.equal(fs.existsSync(path.join(folder, 'project-key.svg')), false);
-    const dir = await packageWorkerDirectory(core, page, id, temp);
-    const returnedDrawing = fs.readFileSync(path.join(dir, 'project-key.svg'), 'utf8');
+    const returnedDrawing = fs.readFileSync(path.join(folder, 'project-key.svg'), 'utf8');
     const isDrawing = await page.evaluate(source => {
       const doc = new DOMParser().parseFromString(source, 'image/svg+xml');
       return doc.documentElement.localName === 'svg' && !doc.querySelector('parsererror') &&
         !!doc.querySelector('rect,path,polygon,polyline');
     }, returnedDrawing);
-    assert.ok(isDrawing, 'Open the returned file and check that it is a complete SVG before Keep');
+    assert.ok(isDrawing, 'Open the returned file and check that it is a complete kept SVG');
     await report.locator('.package-compare').evaluate(el => el.scrollIntoView({block:'start'}));
     await shot('result');
-    await button('Keep', report).click();
-    const confirm = report.getByRole('button', {name:'Stop and keep', exact:true});
-    await Promise.race([confirm.waitFor(), page.getByText('Kept', {exact:true}).first().waitFor()]);
-    if (await confirm.isVisible()) await confirm.click();
     await page.waitForFunction(() => [...document.querySelectorAll('.package-browser [aria-pressed=true] .plan-status, .package-result-title .plan-status')].some(el=>el.textContent==='Kept'), null, {timeout:30000});
     const keptFile = path.join(folder,'project-key.svg');
     assert.equal(fs.readFileSync(keptFile,'utf8'), returnedDrawing);

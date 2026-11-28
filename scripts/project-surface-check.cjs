@@ -35,8 +35,18 @@ async function planService(temp, programs, environment = process.env, executable
   const exe = executable || build.trim().split('\n').map((line) => JSON.parse(line))
     .find((event) => event.target?.name === 'tasktap' && event.executable)?.executable;
   assert.ok(exe, 'Cargo produced the tasktap binary');
+  // “Working in parallel”. A fixture core may discover a reviewer even when
+  // the test only launches a builder. Resolve agents from the fixture programs.
+  let agentPath = environment.PATH;
+  if (!signedIn && !executable && process.platform !== 'win32') {
+    const runtimes = path.join(temp, 'runtimes');
+    fs.mkdirSync(runtimes, {recursive:true});
+    const node = path.join(runtimes, 'node');
+    if (!fs.existsSync(node)) fs.symlinkSync(process.execPath,node);
+    agentPath = [runtimes,'/usr/bin','/bin','/usr/sbin','/sbin'].join(path.delimiter);
+  }
   const child = spawn(exe, ['serve', '--data', data, ...(executable ? [] : ['--idle-ms', '600000'])], {
-    env: { ...environment, TMPDIR: temp, TMP: temp, TEMP: temp, ...(programs ? { PATH: programs + path.delimiter + environment.PATH } : {}), ...(signedIn ? {} : { HOME: home, USERPROFILE: home, CODEX_HOME: path.join(home, '.codex'), CLAUDE_CONFIG_DIR: path.join(home, '.claude') }) },
+    env: { ...environment, TMPDIR: temp, TMP: temp, TEMP: temp, PATH: programs ? programs + path.delimiter + agentPath : agentPath, ...(signedIn ? {} : { HOME: home, USERPROFILE: home, CODEX_HOME: path.join(home, '.codex'), CLAUDE_CONFIG_DIR: path.join(home, '.claude') }) },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const forget = onFixtureExit(() => child.kill());
@@ -140,8 +150,8 @@ async function main() {
     let body = '';
     for await (const chunk of req) body += chunk;
     const input = JSON.parse(body);
-    assert.ok(JSON.stringify(input.messages).includes('harbour tide times'));
-    const answer = { purpose: 'Show harbour tide times.', vision:{for_whom:'Harbour crews.',done_when:'The clock shows the next tide.',left_out:'Weather forecasts.'}, parts: [{ name: 'Clock', text: 'Show the next high tide.' }] };
+    if (input.messages) assert.ok(JSON.stringify(input.messages).includes('harbour tide times'));
+    const answer = { purpose: 'Show harbour tide times.', vision:{for_whom:'Harbour crews.',done_when:'The clock shows the next tide.',left_out:'Weather forecasts.'}, parts: [{ name: 'Clock', text: 'Show the next high tide.', folders: ['.'] }] };
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ answer }) } }] }));
   });
@@ -328,7 +338,7 @@ async function main() {
       if (!create) {
         // The helper's first draft holds at once with the Helper mark (lead's decision 6 of the contract, plan.write_draft):
         // its purpose, vision lines and part stand on the board, and the first written entry creates the plan folder.
-        await page.getByText('Show harbour tide times.', { exact: true }).first().waitFor({ timeout: 75000 });
+        await page.locator('[data-element=purpose] .board-card').filter({hasText:'Show harbour tide times.'}).waitFor();
         const first = core.calls.find((c) => c.name === 'plan.write_draft');
         assert.ok(first.args.draft.purpose && first.args.draft.parts.length);
         await page.locator('[data-part]').first().waitFor();

@@ -1,5 +1,5 @@
 // Renders the Instrument pages from ui/dist in headless Chromium on fixture records (instrument-fixtures.cjs), no host:
-// the four states of Home and its layers, the workspace with splits, its sheets, the narrow window, and the notch. usage: node scripts/instrument-shots.cjs <outdir> [dpr...] [--only name,name]
+// the empty window and Settings, the workspace with splits, its sheets, the narrow window, and the notch. usage: node scripts/instrument-shots.cjs <outdir> [dpr...] [--only name,name]
 const fs = require('node:fs');
 const path = require('node:path');
 const { serve, open } = require('./motion-pages.cjs');
@@ -15,24 +15,13 @@ const both = (...fs) => async (page, r) => { for (const f of fs) await f(page, r
 function shots() {
   const S = (n, o) => scene(n, o);
   return {
-    'home-busy': ws(S('busy')),
-    'home-normal': ws(S('normal')),
-    'home-quiet': ws(S('quiet')),
-    'home-first': ws(S('first')),
-    'home-busy-results': ws(S('busy'), (p) => p.evaluate(() => (window.__ws.ui.fold = 'results', window.__motion.redraw()))),
-    'home-busy-ideas': ws(S('busy'), (p) => p.evaluate(() => (window.__ws.ui.fold = 'ideas', window.__motion.redraw()))),
-    'home-busy-earlier': ws(S('busy'), (p) => p.evaluate(() => window.__ws.show('earlier'))),
-    'home-agents': ws(S('busy'), sheet({ kind: 'settings', at: 'agents' })),
-    'home-settings': ws(S('busy'), sheet({ kind: 'settings', at: 'appearance' })),
-    'home-capture': ws(S('normal'), sheet({ kind: 'capture' })),
-    'home-busy-narrow': { ...ws(S('busy')), viewport: { width: 720, height: 540 } },
-    'home-quiet-narrow': { ...ws(S('quiet')), viewport: { width: 720, height: 540 } },
+    'empty-window': ws(S('first')),
+    'settings-agents': ws(S('busy'), sheet({kind:'settings',at:'agents'})),
+    'settings-appearance': ws(S('busy'), sheet({kind:'settings',at:'appearance'})),
     'ws': ws(S('workspace'), show('cuegrid')),
-    'ws-dialog': ws(S('workspace'), both(show('cuegrid'), sheet((r) => ({ kind: 'close-tab', project: r.ids.projects.cuegrid, id: r.ids.export.terminal, runs: { state: 'running', what: ['Claude Code'], session: r.ids.export.session } })))),
     'ws-capture': ws(S('workspace'), both(show('cuegrid'), sheet({ kind: 'capture' }))),
     'ws-review': ws(S('workspace'), both(show('cuegrid'), (p,r) => p.evaluate(id=>__ws.open({kind:'review',thought:id}),r.ids.pdf.thought))),
-    'ws-discard': ws(S('workspace'), both(show('cuegrid'), sheet((r) => ({ kind: 'settle', thought: r.ids.pdf.thought, keep: false })))),
-    'ws-keep-running': ws(S('workspace'), both(show('cuegrid'), sheet((r) => ({ kind: 'settle', thought: r.ids.pdf.thought, keep: true })))),
+    'ws-discard': ws(S('workspace'), both(show('cuegrid'), sheet((r) => ({ kind: 'settle', thought: r.ids.pdf.thought })))),
     'ws-result': ws(S('workspace'), both(show('cuegrid'), (p, r) => p.evaluate((id) => {
       const l = window.__ws.layout(id.p); const pa = window.__ws.L.panes(l)[0]; pa.active = id.t; window.__motion.redraw();
     }, { p: r.ids.projects.cuegrid, t: r.ids.pdf.terminal }))),

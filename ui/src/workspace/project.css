@@ -192,6 +192,11 @@
 .project-composer .capture.raised .cap textarea{font:var(--f-text);letter-spacing:normal;align-self:center;padding:var(--sp1) var(--sp2);max-height:4.8em}
 .project-composer .capture.raised .cap .task-actions{grid-row:1;grid-column:3}
 .project-composer .cap>.cap-agent{max-width:min(49cqw,250px)}
+/* “The Composer”. macOS puts its writing button immediately to the left of
+   the insertion point. Give that button its own room beside an inline editor. */
+@container workspace-composer (width > 390px){
+  :root:not(.windows) .project-composer .cap>.cap-agent:has(+textarea){margin-inline-end:var(--sp5)}
+}
 .project-composer .key:disabled{display:none}
 .project-composer .board-task-chip{font:var(--f-small);max-width:min(40cqw,36ch);flex:0 1 auto}
 @container workspace-composer (max-width:680px){

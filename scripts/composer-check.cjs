@@ -71,6 +71,12 @@ async function projectComposer(browser, url, name) {
       return {
         ground: lum(s.backgroundColor) > lum(getComputedStyle(pane).backgroundColor) || lum(s.backgroundColor) > lum(getComputedStyle(document.body).backgroundColor),
         edge: s.boxShadow.includes('inset') || parseFloat(s.borderTopWidth) > 0,
+        writingRoom: (() => {
+          const agent=cap.querySelector(':scope > .cap-agent');
+          if (!agent || document.documentElement.classList.contains('windows')) return true;
+          const a=agent.getBoundingClientRect(), f=field.getBoundingClientRect();
+          return f.top>=a.bottom || f.left-a.right>=24;
+        })(),
         radius: parseFloat(s.borderTopLeftRadius),
         height: r.height, status: status?.height ?? 0,
         placeholder: lum(getComputedStyle(field, '::placeholder').color),
@@ -90,6 +96,7 @@ async function projectComposer(browser, url, name) {
     assert.deepEqual(rest.cursor, ['text', 'text'], where + 'the text cursor stands over the whole field');
     assert.equal(rest.key, '/', where + 'the key cap of the Composer\'s shortcut stands in the field at rest');
     assert.ok(!rest.start && Number(rest.mark) === 0, where + 'at rest no Start and no marking line');
+    assert.ok(rest.writingRoom, where + 'the Mac writing button has room beside the field');
     assert.ok(rest.inside && rest.flat, where + 'agent, selection and microphone stand flat inside the one field');
     // A press on the field's empty part puts the caret in.
     const cap = await page.locator('.project-composer .cap').boundingBox();

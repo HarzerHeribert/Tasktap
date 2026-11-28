@@ -74,3 +74,16 @@ test('the repository overview describes the running interface and the verificati
     assert.ok(workflow.includes(branch) && readme.includes('`' + branch + '`'), branch);
   }
 });
+
+test('challengers read their frozen part and enabled rules', () => {
+  assert.match(section('agents'), /challenger reads a frozen copy of the selected part and the enabled Behaviour rules/i);
+  assert.doesNotMatch(section('agents'), /(?:each|every|all) project runs?.{0,60}purpose/i);
+  assert.match(section('windows'), /built-in agents are Claude Code and Codex/);
+});
+
+test('the public story and guide open waiting items in Tasktap', () => {
+  assert.match(section('questions'), /count to open the first waiting item in the Tasktap workspace/);
+  const product = words(read('site/index.html'));
+  assert.match(product, /The count opens the question\. Answer in Tasktap\./);
+  assert.doesNotMatch(product + words(guide), /·/);
+});

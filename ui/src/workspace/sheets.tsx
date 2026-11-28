@@ -228,7 +228,7 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
     }
     case 'capture':
       return (
-        <Frame bare title="New task">
+        <Frame bare title={d.session ? 'Follow up' : 'New task'}>
           <Capture session={d.session} visibleProject={ui.view} draw={openPad} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => open({ kind: 'settings', at: 'voice' })} />
         </Frame>
       );
@@ -250,7 +250,9 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
       return <SessionSheet id={d.id} />;
     case 'settle': {
       const t = records.thoughts.get(d.thought);
-      if (!pending(t)) return <Frame title="Settled" acts={[{ k: 'esc', label: 'Close', do: dismiss }]}><p>{t?.workdir?.changes === 'kept' ? `Its changes are in ${t.workdir.destination ?? 'their branch'}.` : 'Its changes were discarded.'}</p></Frame>;
+      const changes = t?.workdir?.changes;
+      if (changes === 'kept' || changes === 'discarded') return <Frame title="Settled"><p>{changes === 'kept' ? `Changes were kept in ${t?.workdir?.destination ?? 'the project branch'}.` : 'The working copy was discarded.'}</p></Frame>;
+      if (!pending(t)) return <Frame title="No changes to settle" />;
       const live = running(t);
       const go = () => (dismiss(), void settle(t, d.keep));
       const s = t.session_id ? records.sessions.get(t.session_id) : undefined;

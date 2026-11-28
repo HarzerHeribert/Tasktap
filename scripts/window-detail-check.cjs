@@ -72,6 +72,11 @@ async function run(browser,url) {
         assert(await dialog.evaluate(el => el.contains(document.activeElement)));
       }
       await p.keyboard.press('Escape');
+      if (screen === 'speech') {
+        // Not now returns to Voice in Settings. Escape then closes Settings.
+        await p.getByRole('tab',{name:/Voice/}).waitFor();
+        await p.keyboard.press('Escape');
+      }
       await dialog.waitFor({state:'detached'});
       if (!old) await p.waitForFunction(()=>document.activeElement!==document.body);
     });

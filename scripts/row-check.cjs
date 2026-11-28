@@ -68,6 +68,10 @@ function measure() {
     const bounds = sheet.getBoundingClientRect();
     if (bounds.left < 0 || bounds.right > innerWidth + 1) problems.add('.sheet');
   }
+  const field = document.querySelector('.sheet.bare textarea');
+  const actions = field?.closest('.cap')?.querySelector('.task-actions');
+  if (field && actions && actions.getBoundingClientRect().top < field.getBoundingClientRect().bottom - 1)
+    problems.add('.task-actions');
   const crumb = document.querySelector('.project-label');
   if (crumb && (crumb.clientWidth < 24 || crumb.tabIndex < 0 || !crumb.getAttribute('aria-label'))) problems.add('.project-label');
   return { count, problems: [...problems] };

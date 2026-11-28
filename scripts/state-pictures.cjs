@@ -141,6 +141,9 @@ async function visit(browser, url, screen, state, prepare) {
           if (screen === 'welcome-' + step) break;
           await page.locator('.wc-skip').click();
         }
+      } else if (screen === 'capture') {
+        await page.evaluate(() => __ws.command('new-task'));
+        await page.locator('#capture-input').waitFor();
       } else if (screen === 'agent-menu') {
         await page.evaluate(() => __ws.open({kind:'capture'}));
         if (state !== 'empty') await page.locator('.cap>.cap-agent').click();

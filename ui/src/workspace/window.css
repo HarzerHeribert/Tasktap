@@ -757,7 +757,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .sheet .cap-find,.project-composer .cap-find{border-radius:0;border-block:1px solid var(--line);background:transparent}
 .sheet .cap-find:focus-within,.project-composer .cap-find:focus-within{border-bottom-color:var(--fg2)}
 
-.sheet.lg{container:settings-sheet/inline-size}
+.sheet.lg,.sheet.md:has(.terms){container:settings-sheet/inline-size}
 @container settings-sheet (max-width:660px){
   .settings{grid-template-columns:minmax(88px,22%) minmax(0,1fr)}
   .set-nav button{padding-inline:var(--sp2)}
@@ -792,8 +792,10 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
   .sx .line .sx-turns{display:none}
 }
 @media(min-width:850px){.settings .set{grid-template-columns:minmax(270px,42%) minmax(0,1fr)}}
+.pv-tools{display:inline-flex;gap:var(--sp1)}
 .pv-more{display:none}
-@container(max-width:480px){.pv-do .pv-external{display:none}.pv-more{display:inline-flex}.pv-do{flex:none}}
+@container(max-width:480px){.pv-do .pv-external{display:none}.pv-more:not(.cut){display:inline-flex}.pv-do{flex:none}}
+@container(max-width:280px){.pv-tools{display:none}.pv-more.cut{display:inline-flex}.pv-h>.pv-at{min-width:0}}
 .ask-pane .question-toggle{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:var(--f-text);letter-spacing:normal;text-align:left}
 .ask-pane .question-toggle[aria-expanded=true]{display:block}
 .ask-pane .qa{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
@@ -833,6 +835,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .sheet.bare .cap>.cap-agent{grid-column:1/-1;justify-self:start;margin-top:var(--sp2);background:var(--fill)}
 .sheet.bare .cap>.cap-agent:hover{background:var(--fill-hover)}
 .sheet.bare .cap>.cap-agent:active{background:var(--sel)}
-.sheet.bare .capture .cap>.cap-agent+textarea,.sheet.bare .cap>textarea{grid-row:2;grid-column:1/-1}
+.sheet.bare .cap>textarea{grid-column:1/-1}
+.sheet.bare .capture .cap>.cap-agent+textarea{grid-row:2;grid-column:1/-1}
 .sheet.bare .sh-h{align-items:center}
 .sheet.bare .sh-h .act{margin-left:auto}

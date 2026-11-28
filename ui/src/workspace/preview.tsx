@@ -292,6 +292,19 @@ function FilePreview({ p, project, select }: { p: Row; project: string; select: 
     }
     void follow(p.terminal_id, { kind: web ? 'web' : 'path', target: web ? target : path }, p.target.replace(/\/[^/]*$/, ''), e);
   };
+  const zoomLabel = v.real ? 'Fit image' : 'Show original size';
+  const zoom = () => { v.real = !v.real; redraw(); };
+  const moreActions = (e: MouseEvent) => {
+    const trigger = e.currentTarget as HTMLButtonElement;
+    const tools = trigger.parentElement?.querySelector<HTMLElement>('.pv-tools');
+    const items: Item[] = [];
+    if (tools && !tools.getClientRects().length) {
+      if (v.picture) items.push({text:zoomLabel, do:zoom});
+      items.push({text:'Reload preview', key:'⌘R', do:() => reload(p.id)});
+    }
+    if (!cut) items.push({text:how, do:() => open(p,how === REVEAL)});
+    void popup(e,items,trigger);
+  };
   const recoverInBody = !!v.said || (web && v.listens === false) || kind === 'other';
   const act = (label: string, f: () => void, k?: string) => <button type="button" class="btn" onClick={f}><span>{label}</span>{k && <Key k={k} />}</button>;
   return (
@@ -301,10 +314,12 @@ function FilePreview({ p, project, select }: { p: Row; project: string; select: 
         <span class="pv-at" title={p.target}><bdi>{web ? p.target : tilde(p.target)}</bdi></span>
         {v.size && v.picture && <span class="pv-n">{v.size}</span>}
         {!recoverInBody && <span class="pv-do">
-          {v.picture && !v.said && act(v.real ? 'Fit image' : 'Show original size', () => ((v.real = !v.real), redraw()))}
-          {act('Reload preview', () => reload(p.id), '⌘R')}
+          <span class="pv-tools">
+            {v.picture && act(zoomLabel,zoom)}
+            {act('Reload preview', () => reload(p.id), '⌘R')}
+          </span>
           {!cut && <span class="pv-external">{act(how, () => open(p, how === REVEAL))}</span>}
-          {!cut && <button class="btn pv-more" aria-label="Preview actions" onClick={e=>void popup(e,[{text:how,do:()=>open(p,how===REVEAL)}],e.currentTarget)}>…</button>}
+          <button class={`btn pv-more${cut ? ' cut' : ''}`} aria-label="Preview actions" aria-haspopup="menu" onClick={moreActions}>…</button>
         </span>}
       </div>
       {v.said ? (

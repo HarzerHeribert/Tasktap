@@ -280,7 +280,7 @@ function Bar({ project }: { project: string | null }) {
       ) : <span class="crumb" data-tauri-drag-region>{!side && <b>Home</b>}</span>}
       {where.place === 'line' && ui.active && <AsksLine />}
 
-      {((overview && (!ui.ready || !emptyHome())) || project) && (
+      {((overview && (!core.in || !emptyHome())) || project) && (
         <span class="bar-r">
           {serves('picture.pad') && !drawWindow && <button type="button" class="ib" title="Draw" aria-label="Draw" onClick={() => openPad(project ?? undefined)}><I n="pad" /></button>}
           {project && !planWindow && !drawWindow && <><button type="button" class="ib" title={tip('Split right', '⌘D')} aria-label="Split right" onClick={() => command('split-right')}><I n="splitr" /></button>

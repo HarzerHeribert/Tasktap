@@ -98,9 +98,9 @@ export function LocalProject({ address }: { address: string }) {
         </>
       ) : status === 'down' ? (
         <p role="status">
-          No server answers at {address}.{' '}
+          No server is responding at {address}.{' '}
           <button class="btn" onClick={() => again(retry + 1)}>
-            Reload
+            Reload preview
           </button>
         </p>
       ) : (

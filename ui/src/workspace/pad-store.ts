@@ -65,7 +65,7 @@ class PadStore {
       if (caption && !this.value.caption) this.change({ ...this.value, caption });
     })()
       .catch((e) => {
-        this.error = String(e);
+        this.error = e instanceof Error ? e.message : String(e);
       })
       .finally(() => {
         this.loading = undefined;
@@ -107,7 +107,7 @@ class PadStore {
       }
     })()
       .catch((e) => {
-        this.error = String(e);
+        this.error = e instanceof Error ? e.message : String(e);
         throw e;
       })
       .finally(() => {

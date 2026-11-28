@@ -268,8 +268,8 @@ function Bar({ project }: { project: string | null }) {
       {/* Room for the window's buttons, and the way back to the sidebar: there while it is away, and on its way. */}
       {!side && <span class="lead">{!mac && <MenuButton run={command} />}{!ui.only && <button type="button" class="ib" title={tip(ui.peek ? 'Hide sidebar' : 'Show sidebar', '⌃⌘S')} aria-label={ui.peek ? 'Hide sidebar' : 'Show sidebar'} onClick={() => command('sidebar')}><I n="sidebar" /></button>}</span>}
       {project ? (
-        <span class="crumb project-label" tabIndex={0} aria-label={p?.folder ? `${p.name}, ${p.folder}` : 'Scratch'}>
-          <b>{p?.kind === 'folder' ? p.name : 'Scratch'}</b>
+        <span class="crumb project-label" tabIndex={0} aria-label={p?.folder ? `${p.name}, ${p.folder}` : p?.name ?? 'Scratch'}>
+          <b>{p?.name ?? 'Scratch'}</b>
           {p?.folder && <><span class="path">{shownPath(p.folder)}</span><span class="full-path" aria-hidden="true">{p.folder}</span></>}
         </span>
       ) : ui.view === 'earlier' ? (

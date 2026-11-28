@@ -7,7 +7,7 @@ import { focusSession } from './model.ts';
 import { call, openQuestions, records, redraw, why } from '../page.ts';
 import { changePlan, planFor, write } from './plan-reader.ts';
 
-export async function requestParts(page: PlanPage, purpose?: string, sketch?: string) {
+export async function requestParts(page: PlanPage, purpose?: string, sketch?: {path:string; caption:string}) {
   const reader = planFor(page.project_id);
   const {agent,local,available} = roleAgent('draw');
   if (!available) throw Error('The drawing agent needs its local model in Settings.');
@@ -18,7 +18,8 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: st
       : (sketch ? 'Read the sketch and caption.' : 'Read the README and source folders.') +
         ' Propose one purpose with tasktap project propose purpose --says "<sentence>".',
     'Draft the three remaining vision lines with tasktap project propose vision <for-whom|done-when|left-out> --says "<sentence>". Use the person’s purpose and any evidence in the folder. Name the intended user, an observable finish and the scope left out.',
-    sketch,
+    sketch && sketch.caption,
+    sketch && 'Original scratch file: ' + JSON.stringify(sketch.path),
     'Propose the functional parts one by one with tasktap project propose part "<name>" --says "<what it does>".',
     reader.facts?.sources
       ? 'End each part sentence with "Read from " and the actual source folders (or project root) that support it.'

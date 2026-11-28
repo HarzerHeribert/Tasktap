@@ -2,13 +2,12 @@
 // existing dispatch rules decide whether a worker can actually start.
 import { useMemo, useState } from 'preact/hooks';
 import type { PlanPage } from '../../../core/proto/protocol.ts';
-import { agentName, call, records } from '../page.ts';
-import { uuid7 } from '../client.ts';
+import { agentName, records } from '../page.ts';
 import { Glyph, elapsed } from '../ui.tsx';
 import { Drawing } from '../drawings/index.tsx';
 import { Done, NeedsYou, Failed, Working } from '../signs/index.tsx';
 import { buildOrder } from './build-order.ts';
-import { usePackageActivity } from './package-activity.ts';
+import { buildPackage, usePackageActivity } from './package-activity.ts';
 import { changedPackage, packageLabels } from './packages.tsx';
 
 import { roleAgent } from './role-agents.ts';
@@ -32,8 +31,7 @@ export function BuildTable({page, open}: {page: PlanPage; open: (key:string) => 
     if (!builder || starting) return;
     start(key); fail(undefined);
     try {
-      await call('package.build',{project_id:page.project_id,package:key,agent:builder.agent,
-        local_model:builder.local?.model ?? null,attempt:uuid7()});
+      await buildPackage(page.project_id,key);
       reload();
     } catch (e) { fail({key,message:e instanceof Error ? e.message : String(e)}); }
     finally { start(''); }
@@ -49,8 +47,9 @@ export function BuildTable({page, open}: {page: PlanPage; open: (key:string) => 
       const state = job?.state === 'building' || job?.state === 'returned' || job?.state === 'discarded'
         ? job.state : brief.state === 'ready' && changedPackage(page,e) ? 'changed' : brief.state;
       const waits = (preceding.get(e.key) ?? []).filter(key => !kept.has(key)).map(key => names.get(key) ?? key).join(', ');
-      const waiting = state === 'ready' && brief.depends_on.some(key => !kept.has(key));
-      const ready = state === 'ready' && !waiting;
+      const dispatchable = brief.state === 'ready' && job?.state !== 'building' && job?.state !== 'returned';
+      const waiting = dispatchable && brief.depends_on.some(key => !kept.has(key));
+      const ready = dispatchable && !waiting;
       const thought = job && records.thoughts.get(job.thought);
       const who = job?.agent ?? thought?.agent ?? (ready ? builder?.agent : undefined);
       const used = total.get(e.key);
@@ -65,10 +64,10 @@ export function BuildTable({page, open}: {page: PlanPage; open: (key:string) => 
         <td data-column="Waits for" title={waits}>{waits}</td>
         <td data-column="Agent">{who && <span class="build-agent" title={agentName(who)}>
           <Working active={state === 'building'}><span class="build-mark"><Glyph agent={who} size={14}/></span></Working>{agentName(who)}</span>}</td>
-        <td data-column="State">{state === 'returned' && job?.result ? <button type="button" class="btn"><NeedsYou/> Result</button>
+        <td data-column="State">{state === 'changed' && (ready || waiting) && <span class="package-changed">Changed</span>}{state === 'returned' && job?.result ? <button type="button" class="btn"><NeedsYou/> Result</button>
           : ready && builder && data ? <button type="button" class="btn" disabled={!!starting} onClick={ev => {
             ev.stopPropagation(); void dispatch(e.key);
-          }}>Build</button> : state === 'kept' ? <Done celebrate={false}>{stateLabel}</Done> : stateLabel}</td>
+          }}>Build</button> : state === 'kept' ? <Done celebrate={false}>{stateLabel}</Done> : state === 'changed' && waiting ? 'Waiting' : stateLabel}</td>
         <td data-column="Used" title={usage}>
           {used == null ? '' : compact.format(used).toLowerCase()}</td>
       </tr>;

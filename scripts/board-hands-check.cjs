@@ -67,9 +67,9 @@ function controls(tin) {
     Object.defineProperty(e, 'clipboardData', { value: dt });
     return el.dispatchEvent(e);
   };
-  const key = (key, el = board()) => {
+  const key = (key, el = board(), shiftKey = false) => {
     el.focus();
-    el.dispatchEvent(new KeyboardEvent('keydown', { key, metaKey: true, bubbles: true, cancelable: true }));
+    el.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, metaKey: true, bubbles: true, cancelable: true }));
   };
   const pick = (id, shiftKey = false) => {
     const el = node(id),
@@ -167,6 +167,10 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   );
   assert.equal(positions[0][1], positions[1][1]);
   assert.equal(Math.abs(positions[0][0] - positions[1][0]), 240);
+  await ask("hand.key('z')");
+  await check(pins(0));
+  await ask("hand.key('z',hand.board(),true)");
+  await check(pins(2), 'Redo restores both files together');
   await ask("hand.key('z')");
   await check(pins(0));
   if (browserPage && !process.argv.includes('--webkit')) {

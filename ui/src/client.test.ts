@@ -186,3 +186,12 @@ test('the window can read the project sample and take the proposal at the revisi
   push({ t: 'reply', id: take.id, ok: { rev: 10 } });
   assert.equal((await taking).rev, 10);
 });
+
+test('Scratch keeps its stored name on opening and after a change', () => {
+  const records = new Records();
+  for (const [rev, name] of ['Loose shells', 'Scratch'].entries()) {
+    const change = {t:'change' as const, rev, snap:rev === 0, sets:[]};
+    records.apply(change, [{c:'projects', put:[{id:T1, rev, kind:'scratch', name, folder:'', open:true, git:false, color:'', aliases:[], isolate:'never', available:true}]}]);
+    assert.equal(records.projects.get(T1)?.name, name);
+  }
+});

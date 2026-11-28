@@ -100,7 +100,8 @@ export type HostUpdate =
   | { state: 'downloading'; version: string; percent: number | null }
   | { state: 'installing'; version: string }
   | { state: 'failed'; why: string; version: string | null };
-type AllCalls = { [K in keyof Calls]: { args: Calls[K]['args']; result: Calls[K]['result'] } } & HostCalls;
+import type { SurfaceCalls } from './workspace/surface-protocol.ts';
+type AllCalls = { [K in Exclude<keyof Calls, keyof SurfaceCalls>]: { args: Calls[K]['args']; result: Calls[K]['result'] } } & SurfaceCalls & HostCalls;
 export type Name = keyof AllCalls;
 export type Args<N extends Name> = AllCalls[N]['args'];
 export type Result<N extends Name> = AllCalls[N]['result'];
@@ -114,8 +115,6 @@ export class CallError extends Error {
 }
 
 /** Every collection a page can hold, each row by its id; `glance` is one row. */
-/** The built-in project (kind `scratch`) as a person reads it everywhere, whatever name is stored. */
-export const SCRATCHPAD = 'Scratch';
 
 export class Records {
   thoughts = new Map<string, Thought>();
@@ -152,7 +151,7 @@ export class Records {
         continue;
       }
       const map = this[set.c] as Map<string, { id: string }>;
-      for (const row of (set.put ?? []) as { id: string; kind?: string }[]) map.set(row.id, set.c === 'projects' && row.kind === 'scratch' ? ({ ...row, name: SCRATCHPAD } as typeof row) : row);
+      for (const row of (set.put ?? []) as { id: string }[]) map.set(row.id, row);
       for (const id of set.del ?? []) map.delete(id);
     }
     this.rev = change.rev;

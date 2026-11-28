@@ -4,10 +4,10 @@ import { Failed } from '../signs/index.tsx';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { PackageCheck, PackageFields, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
-import { uuid7 } from '../client.ts';
+import { PackageMessages } from './package-messages.tsx';
 import { call, records } from '../page.ts';
 import { roleAgent } from './role-agents.ts';
-import { usePackageActivity } from './package-activity.ts';
+import { buildPackage, usePackageActivity } from './package-activity.ts';
 import { AgreedPicture, ResultDetail } from './package-result.tsx';
 import { changePlan, write, newKey } from './plan-reader.ts';
 
@@ -188,8 +188,8 @@ export function Packages({
       ),
   );
   const changed = current && changedPackage(page,current);
-  const ready = field?.state === 'ready' && !changed;
-  const reAgree = changed && changed.element.key !== current?.key;
+  const ready = field?.state === 'ready';
+  
   const canStart = !editing && run?.state !== 'building' && run?.state !== 'returned' && field?.state !== 'kept';
   const check = data?.checks.find((c) => c.at === current?.key && c.result === (run?.result ?? null));
   const agreed =
@@ -287,7 +287,8 @@ export function Packages({
           {check && <Marks check={check} page={page} />}
           {canStart && (
             <div class="plan-actions">
-              {reAgree ? (
+              {changed && <span class="plan-status">Changed</span>}
+              {changed && (
                 <button
                   class="key"
                   disabled={busy}
@@ -299,7 +300,8 @@ export function Packages({
                 >
                   Agree to {changed.element.name}
                 </button>
-              ) : !ready ? (
+              )}
+              {!ready ? (
                 <button class="key" disabled={busy} onClick={() => void markReady()}>
                   Mark ready
                 </button>
@@ -307,17 +309,11 @@ export function Packages({
                 <>
                   <button
                     class="key"
-                    disabled={busy || !choice || !!dependency}
+                    disabled={busy || !data || !choice || !!dependency}
                     onClick={() =>
                       choice &&
                       void act(() =>
-                        call('package.build', {
-                          project_id: page.project_id,
-                          package: current.key,
-                          attempt: uuid7(),
-                          agent: choice.agent,
-                          local_model: choice.model,
-                        }),
+                        buildPackage(page.project_id,current.key),
                       )
                     }
                   >
@@ -332,15 +328,8 @@ export function Packages({
               )}
             </div>
           )}
-          {data?.messages
-            .filter((m) => m.message.package === current.key)
-            .map((m, i) => (
-              <div class="plan-row" key={i}>
-                <strong>{{ claim: 'Claim', heads_up: 'Heads-up', handoff: 'Handoff' }[m.message.kind]}</strong>{' '}
-                <span>{m.agent}</span>
-                <p>{m.message.text}</p>
-              </div>
-            ))}
+          <PackageMessages key={page.project_id + '/' + current.key} project={page.project_id} at={current.key}
+            count={data?.message_counts[current.key] ?? 0} legacy={data?.legacyMessages}/>
         </div>
       )}
       {(error || readError) && <Failed>{error || readError}{readError && <button class="btn" onClick={reload}>Read package activity again</button>}</Failed>}

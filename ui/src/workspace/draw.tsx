@@ -107,22 +107,18 @@ export function Draw({ project }: { project: string }) {
         '</title>' +
         groups.join('') +
         '</svg>';
+      // “The picture panel”. A worker can read the saved SVG from its own copy
+      // or the main project path. Only the caption and path enter the task.
+      const picture = at && !intent.boardPin
+        ? await call('picture.draw', {project_id: project, if_rev: page.rev, drawing: pad.drawing,
+            at, svg, sentence: caption.trim()})
+        : {file:await uploadBoardFile(project,new File([svg],'sketch.svg',{type:'image/svg+xml'})),
+            sentence:caption.trim()};
+      const path = assetPath(project, picture.file);
       if (firstPurpose && !intent.question) {
-        await requestParts(page, undefined, 'Read this sketch and its caption as the project purpose. ' + caption + '\n' + svg);
+        await requestParts(page, undefined, {path, caption:picture.sentence});
         return;
       }
-      const picture = intent.boardPin ? {
-        file:await uploadBoardFile(project,new File([svg],'board-sketch.svg',{type:'image/svg+xml'})),sentence:caption.trim()
-      } : at
-        ? await call('picture.draw', {
-            project_id: project,
-            if_rev: page.rev,
-            drawing: pad.drawing,
-            at,
-            svg,
-            sentence: caption.trim(),
-          })
-        : { file: '.tasktap/project/scratch/pad.json', sentence: caption.trim() };
       const unnamed = used.filter((i) => !names[i]?.trim()).map(colourName);
       // “The picture panel”: the format example points at the first unnamed
       // colour in this scratch, so copying the example still asks about that colour.
@@ -137,13 +133,14 @@ export function Draw({ project }: { project: string }) {
       };
       const text = [
         'Draw back the sketch',
+        intent.challengePoint && page.challenges?.find(p=>p.id===intent.challengePoint)?.at.startsWith('pin/')
+          ? 'Correct only the challenged pin. Read it with tasktap project read --at '+page.challenges.find(p=>p.id===intent.challengePoint)!.at : '',
         intent.question ? 'Your question to the person: ' + intent.question : '',
         'Draw back the scratch at ' + picture.file + ' on ' + (at ?? 'the part you propose') + '. ' + picture.sentence,
         !at
-          ? 'Choose its part and post the draw-back there. If the part is new, propose it and wait for Take before posting. The original SVG follows.'
+          ? 'Choose its part and post the draw-back there. If the part is new, propose it and wait for Take before posting.'
           : '',
-        !at ? svg : '',
-        'Original scratch file: ' + JSON.stringify(assetPath(project, picture.file)),
+        'Original scratch file: ' + JSON.stringify(path),
         'Read the SVG paths, colour names and text labels. Draw your own clean shapes and connectors from what you understood. Never trace or reuse the input paths. Keep the person’s words. Interpret hand-drawn symbols such as a check mark, return arrow or question mark in words or redraw them cleanly. Give each tree node its own shape and put its meaning inside.',
         unnamed.length ? 'Make the first numbered point ask what the ' + unnamed[0] + ' colour stands for. Ask about each unnamed colour.' : '',
         drawingInstructions(at, pointExample),

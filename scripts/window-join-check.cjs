@@ -221,6 +221,8 @@ async function run(browser, url) {
     await p.locator('.tab[data-id="cue-preview"]').click();
     const more=button(p,'Preview actions');
     await insideWindow(more);
+    const header=await p.locator('.pv-h').boundingBox(), trigger=await more.boundingBox();
+    assert(trigger.x+trigger.width<=header.x+header.width+1,'Preview actions fit their own header');
     await more.click();
     if (!await p.evaluate(()=>__ws.choose('Reload preview'))) {
       await p.keyboard.press('Escape');
@@ -301,6 +303,12 @@ async function run(browser, url) {
     const row=p.locator('[data-ending="'+id+'"]');
     const readOrder=()=>p.locator(background?'.srow':'.tab').evaluateAll(all=>all.map(el=>el.dataset.id));
     const order=await readOrder();
+    for (const key of await row.locator('[role=timer],button').all()) {
+      assert(await key.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      }),'The split leaves the timer and both ending keys uncovered');
+    }
     await p.evaluate(()=>__fake.records.faults={'terminal.stop':'Stop refused','thought.stop':'Stop refused'});
     await row.getByRole('button',{name:background?'Stop now':'Close now'}).click();
     await row.getByText(/Stop refused/).waitFor();

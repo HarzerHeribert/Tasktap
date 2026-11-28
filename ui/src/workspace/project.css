@@ -155,14 +155,21 @@
 .registry .registry-source pre{border-radius:var(--r1);padding:var(--sp3)}
 .registry .plan-status{color:var(--asks)}
 .registry .plan-actions:empty{display:none}
-.result-pane{flex:1;min-height:0;overflow:auto;padding:var(--sp5)}
-.result-pane>header{display:flex;align-items:center;gap:var(--sp3)}
+.result-pane{flex:1;min-height:0;overflow:auto;padding:var(--sp5);padding-inline:clamp(var(--sp2),round(down,5%,var(--sp2)),var(--sp5))}
+.result-pane>header{margin-bottom:var(--sp3);display:flex;align-items:center;gap:var(--sp3)}
+.result-pane :is(p+.btn,[data-sign=failed]>.btn){margin-top:var(--sp2)}
+.result-pane [data-sign=failed]>.btn{display:block}
+.result-pane .files,.result-pane .file{padding-inline:0}
+.result-pane .file{grid-template-columns:auto minmax(0,1fr) auto;gap:var(--sp1)}
+.result-pane .code h4,.result-pane .code tr.h td,.result-pane .code .said{padding-inline:0;overflow-wrap:anywhere}
+.result-pane .code .n{width:1%;white-space:nowrap;padding-inline:var(--sp1)}
+.result-pane .code .t{padding-right:0;word-break:break-word}
 .result-pane h1{font:var(--f-question);letter-spacing:var(--ls-question)}
 :is(.picture-panel,.scratch-pad) button:is(.key,.btn):disabled{display:none}
 @container(max-width:620px){.package-browser{grid-template-columns:1fr;gap:var(--sp3)}}
 @container(max-width:380px){.package-compare:has(.package-picture){grid-template-columns:1fr}}
 
-/* At rest the task field and its choices share one line, even in a split. */
+/* “The workspace”. Give the draft a whole line when its controls take the space it needs. */
 .project-composer{container:workspace-composer/inline-size;min-width:0;border-top:1px solid var(--line);padding:0 var(--sp2)}
 .project-composer .capture.raised{width:100%;margin:0}
 .project-composer .capture.raised::before,.project-composer .cap::after{display:none}
@@ -177,9 +184,15 @@
   .project-composer .task-actions kbd,.project-composer .task-actions .capture-action{display:none}
   .project-composer .capture.raised .cap{column-gap:var(--sp1)}
   .project-composer .capture.raised :is(.cap-agent,.cap-to,.mic){padding-inline:var(--sp1)}
-  .project-composer .task-actions .key{min-width:var(--ctl-h);padding-inline:var(--sp1)}
+  .project-composer .task-actions .key{min-width:var(--ctl-h);height:var(--ctl-h);padding-inline:var(--sp1)}
 }
+.project-composer #capture-refused{padding:var(--sp1) var(--sp1) var(--sp2)}
 @container workspace-composer (max-width:390px){
+  .project-composer .capture.raised .cap:has(.task-actions){grid-template-columns:minmax(0,1fr) auto}
+  .project-composer .capture.raised .cap:has(.task-actions)>.cap-agent{grid-column:1;grid-row:1;justify-self:start}
+  .project-composer .capture.raised .cap:has(.task-actions)>textarea,
+  .project-composer .capture.raised .cap:has(.task-actions):not(:has(>.cap-agent)) textarea{grid-row:2;grid-column:1/-1;width:100%}
+  .project-composer .capture.raised .cap .task-actions{grid-column:2;grid-row:1;justify-self:end}
   .project-composer .board-task-chip{max-width:22cqw}
   .project-composer .task-actions .cap-to{max-width:16cqw;min-width:0}
 }

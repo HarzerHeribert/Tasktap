@@ -212,7 +212,10 @@ async function main() {
       await shot('board-full-after');
     }
     if (!currentBuild) { await captureEnd(page, dest, 'project', scroller.locator('button:visible').last()); await shot('project'); }
-    await page.locator('[data-part="' + part + '"]').dblclick();
+    // The narrow-pane checkpoint resizes the board. Hit the part's name so
+    // both clicks land on the same element as the card's picture fits again.
+    const partCard = page.locator('[data-part="' + part + '"]');
+    await (currentBuild ? partCard.locator('.board-copy strong').first() : partCard).dblclick();
     if (currentBuild) {
       await scroller.locator('.part-worktable').waitFor();
       await scroller.locator('.part-face[data-view="flow"] img').evaluate(i=>i.decode());

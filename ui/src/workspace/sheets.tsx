@@ -2,7 +2,7 @@ import { dragWords } from './board-drag.ts';
 import { motionAllowed, timing as motionTiming } from '../motion/timing.ts';
 import { Failed, Loading } from '../signs/index.tsx';
 // “Frames”. A popup holds the keyboard until dismissal and returns it to its opener.
-import { resultOf } from '../page.ts';
+import { resultOf, why } from '../page.ts';
 import { ResultDetail } from './package-result.tsx';
 import { usePackageReturn } from './package-activity.ts';
 import { planFor } from './plan-reader.ts';
@@ -126,7 +126,10 @@ function ResultContents({thought}: {thought:Thought}) {
   const {run,line}=usePackageReturn(thought);
   const project=thought.project_id;
   const answer=resultOf(thought)?.summary;
-  const speaker=records.sessions.get(thought.session_id ?? '')?.agent ?? thought.agent;
+  const session=records.sessions.get(thought.session_id ?? '');
+  const speaker=session?.agent ?? thought.agent;
+  const failed=thought.status === 'failed';
+  const terminal=session?.terminal_id && records.terminals.has(session.terminal_id) && thought.reason !== 'launch';
   const report=reportViews.get(thought.id) ?? true;
   useEffect(()=> project && run ? planFor(project).listen() : undefined,[project,run?.package]);
   const select=(value:boolean)=>{reportViews.set(thought.id,value);redraw();};
@@ -134,8 +137,12 @@ function ResultContents({thought}: {thought:Thought}) {
     <header><h1 title={thought.text}>{title(thought)}</h1>
       {run?.result && <div class="seg" aria-label="Result view"><button aria-pressed={report} onClick={()=>select(true)}>Result</button><button aria-pressed={!report} onClick={()=>select(false)}>Changes</button></div>}
       {thought.workdir && <Diffstat w={thought.workdir}/>}</header>
+    {failed && <div class="task-failure"><Failed>{why(thought)}.</Failed>
+      {terminal ? <button class="btn" onClick={()=>focusSession(session.id)}>Open terminal</button> :
+        <button class="btn" onClick={()=>void call('thought.retry',{id:thought.id}).catch(fail)}>Try again</button>}
+    </div>}
     {report && run?.result && project ? <ResultDetail run={run} project={project} line={line}/> : thought.workdir ? <ChangeReview t={thought}/> :
-      <p class="task-result" draggable={!!answer} onDragStart={e => answer && dragWords(e,answer,speaker)}>{answer ?? records.sessions.get(thought.session_id ?? '')?.activity.at(-1)}</p>}
+      (answer || !failed) && <p class="task-result" draggable={!!answer} onDragStart={e => answer && dragWords(e,answer,speaker)}>{answer ?? records.sessions.get(thought.session_id ?? '')?.activity.at(-1)}</p>}
   </section>;
 }
 function ChangeReview({ t }: {t:Thought}) {
@@ -165,16 +172,16 @@ function ChangeReview({ t }: {t:Thought}) {
         {!r && !error && <Loading label="Reading the changes" />}
         {r && (
           <>
-            <div class="files">
+            {(r.files.length > 0 || r.more > 0) && <div class="files">
               {r.files.map((f) => (
-                <button type="button" class="file" onClick={() => go(f.path)}>
+                <button type="button" class="file" title={f.path} onClick={() => go(f.path)}>
                   <span class="ch">{f.change === 'added' ? 'A' : f.change === 'deleted' ? 'D' : f.change === 'type' ? 'T' : 'M'}</span>
                   <span class="path">{f.path}</span>
                   <span class="diff">{f.insertions === null ? 'binary' : <><i class="p">+{f.insertions}</i> <i class="m">−{f.deletions}</i></>}</span>
                 </button>
               ))}
               {r.more > 0 && <p class="said">and {r.more} more {r.more === 1 ? 'file' : 'files'}</p>}
-            </div>
+            </div>}
             <div class="code">
               {r.parsed.map((f) => (
                 <section id={`diff-${f.path}`}>

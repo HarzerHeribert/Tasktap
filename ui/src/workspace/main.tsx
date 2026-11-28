@@ -1,5 +1,6 @@
 // The workspace window: the sidebar, the title bar, Home or Earlier or a workspace's panes, the rail at its foot, and
 // the sheet that hangs from the title bar. Instrument (design/ui-directions/NOTES.md §6).
+import { timing } from '../motion/timing.ts';
 import { Failed, Loading } from '../signs/index.tsx';
 import { followPointer } from './pointer.tsx';
 import '../tokens.css';
@@ -265,12 +266,15 @@ function loadLook() {
 function Bar({ project }: { project: string | null }) {
   const p = project ? records.projects.get(project) : undefined;
   const side = ui.sidebar && !ui.narrow && !ui.slide;
+  const panes = project && !planWindow && !drawWindow ? L.panes(layout(project)).length : 0;
+  const focused = !!project && panes > 1 && layout(project).focus;
+  const focusLabel = focused ? 'Show all panes' : 'Focus pane';
   const overview = ui.view === 'home' && !welcome.on;
   const newTask = <button type="button" class="newt" aria-label="New task" onKeyDown={overview ? homeKeys : undefined} title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><I n="plus" /><span class="new-task-label">New task</span></span><Key k="⌘N" /></button>;
   return (
     <header class={`bar${project || overview || ui.view === 'earlier' ? '' : ' bare'}`} data-tauri-drag-region>
       {/* Room for the window's buttons, and the way back to the sidebar: there while it is away, and on its way. */}
-      {!side && <span class="lead">{!mac && <MenuButton run={command} />}{!ui.only && <button type="button" class="ib" title={tip(ui.peek ? 'Hide sidebar' : 'Show sidebar', '⌃⌘S')} aria-label={ui.peek ? 'Hide sidebar' : 'Show sidebar'} onClick={() => command('sidebar')}><I n="sidebar" /></button>}</span>}
+      {!side && <span class="lead">{!mac && <MenuButton run={command} />}{!ui.only && !ui.slide && !ui.peek && <button type="button" class="ib" title={tip(ui.peek ? 'Hide sidebar' : 'Show sidebar', '⌃⌘S')} aria-label={ui.peek ? 'Hide sidebar' : 'Show sidebar'} onClick={() => command('sidebar')}><I n="sidebar" /></button>}</span>}
       {project ? (
         <span class="crumb project-label" tabIndex={0} aria-label={p?.folder ? `${p.name}, ${p.folder}` : p?.name ?? 'Scratch'}>
           <b>{p?.name ?? 'Scratch'}</b>
@@ -289,6 +293,9 @@ function Bar({ project }: { project: string | null }) {
           {serves('picture.pad') && !drawWindow && <button type="button" class="ib" title="Draw" aria-label="Draw" onClick={() => openPad(project ?? undefined)}><I n="pad" /></button>}
           {project && !planWindow && !drawWindow && <><button type="button" class="ib" title={tip('Split right', '⌘D')} aria-label="Split right" onClick={() => command('split-right')}><I n="splitr" /></button>
           <button type="button" class="ib" title={tip('Split down', '⇧⌘D')} aria-label="Split down" onClick={() => command('split-down')}><I n="splitd" /></button></>}
+          {panes > 1 && <button type="button" class={focused ? 'btn pane-focus on' : 'ib pane-focus'} aria-pressed={focused}
+            aria-label={focusLabel} title={focusLabel} onClick={()=>command('focus')}>
+            <I n="bg"/>{focused && <><span class="focus-label">{focusLabel}</span><span class="focus-count" aria-hidden="true">1/{panes}</span></>}</button>}
           {newTask}
         </span>
       )}
@@ -352,6 +359,30 @@ function Rail() {
 let leaving = false;
 function App() {
   useHomeData(!ui.only);
+  useLayoutEffect(() => {
+    if (!ui.slide) return;
+    const win = document.querySelector<HTMLElement>('.win');
+    const side = win?.querySelector<HTMLElement>('.side');
+    if (!win || !side || ui.narrow || reduced.matches || effects() !== 'full') { slid(); return; }
+    // Craft rule 10. One clock moves the sidebar transform and lays the panes up to
+    // its moving edge, including when the person reverses the slide mid-flight.
+    const width = side.offsetWidth, opening = ui.slide === 'in';
+    const previous = win.style.getPropertyValue('--side-visible');
+    const from = previous ? parseFloat(previous) : opening ? 0 : width;
+    const to = opening ? width : 0;
+    const clock = new KeyframeEffect(null, [], {...timing(opening ? '--t-pane-in' : '--t-pane-out'), fill:'both'});
+    const motion = new Animation(clock,document.timeline);
+    motion.play();
+    let frame = 0;
+    const follow = () => {
+      const progress = clock.getComputedTiming().progress ?? 0;
+      win.style.setProperty('--side-visible', (from+(to-from)*progress)+'px');
+      frame = requestAnimationFrame(follow);
+    };
+    follow();
+    motion.onfinish = () => { win.style.setProperty('--side-visible',to+'px'); slid(); };
+    return () => { cancelAnimationFrame(frame); motion.cancel(); if (!ui.slide) win.style.removeProperty('--side-visible'); };
+  }, [ui.slide,ui.narrow]);
   const [, tick] = useState(0);
   onRedraw(() => tick((n) => n + 1));
   const project = ui.view === LOOSE || records.projects.get(ui.view)?.open ? ui.view : null;
@@ -390,8 +421,7 @@ function App() {
   </div>;
   const side = ui.sidebar && !ui.narrow;
   return (
-    <div class={`win${side ? '' : ' solo'}${ui.sheet ? ' dimmed' : ''}${ui.narrow && ui.peek ? ' peek' : ''}`} data-slide={ui.slide || undefined} data-greet={ui.greet || undefined}
-      onAnimationEnd={(e) => e.animationName === 'sidebar' && ui.slide && slid()}>
+    <div class={`win${side ? '' : ' solo'}${ui.sheet ? ' dimmed' : ''}${ui.narrow && ui.peek ? ' peek' : ''}`} data-slide={ui.slide || undefined} data-greet={ui.greet || undefined}>
       {(side || (ui.narrow && ui.peek)) && <Sidebar />}
       <main class="main">
         <Bar project={project} />

@@ -143,6 +143,11 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       }
       return reply(id, null);
     }
+    if (name === 'project.live') {
+      if (args.since == null) reply(id,{version:'1',marks:records.liveMarks ?? []});
+      return;
+    }
+    if (name === 'project.view') return reply(id,null);
     if (name === 'plan.facts') {
       const fallback = {current:'vision',vision_lines_written:0,total_parts:0,tested_parts:0,built_parts:0,
         building_packages:0,returned_packages:0,parts:{},next:null};
@@ -668,14 +673,14 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
 }
 
-const CALLS = ['challenge.read','package.activity', 'package.read_result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'plan.record','plan.read','plan.start', 'settings.project', 'registry.read','registry.map','registry.watch','registry.show','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list',
+const CALLS = ['project.live','project.view','challenge.read','package.activity', 'package.read_result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'plan.record','plan.read','plan.start', 'settings.project', 'registry.read','registry.map','registry.watch','registry.show','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list',
   // The written-plan contract (docs/build/z0.md): the seventeen calls of the realignment.
   'plan.write', 'plan.board_write', 'plan.seen', 'plan.take_back', 'plan.mark', 'plan.write_draft', 'plan.facts', 'picture.write', 'picture.present',
   'registry.write_review', 'challenge.change', 'package.launch', 'package.read_result', 'package.revert_turn', 'agents.usage', 'project.startup', 'settings.sentences'];
 /** What a core of 2.0.0 does not answer, and the preferences it refuses: the core an update keeps using while its
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {
-  calls: ['agents.usage','project.startup','settings.sentences','package.activity', 'package.read_result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'plan.record','plan.read','plan.start', 'settings.project', 'registry.read','registry.map','registry.watch','registry.show','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
+  calls: ['project.live','project.view','agents.usage','project.startup','settings.sentences','package.activity', 'package.read_result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'plan.record','plan.read','plan.start', 'settings.project', 'registry.read','registry.map','registry.watch','registry.show','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
   prefs: ['agent_weights', 'agent_commands', 'chatgpt', 'own_model'],
 };
 /** Records as a core of 2.0.0 sends them: an agent names no program, no ladder and no failing command. */

@@ -7,13 +7,13 @@ const {visit} = require('./state-pictures.cjs');
 const {serve,open} = require('./motion-pages.cjs');
 const {screens, states, fixture} = require('./craft-scenes.cjs');
 
-const USAGE = 'Use: node scripts/close-up-parts.cjs <screen> [state] --out <dir> [--webkit] [--width N] [--text small|default|large] [--dpr N] [--only <css selector>] [--limit N]\n'
+const USAGE = 'Use: node scripts/close-up-parts.cjs <screen> [state] --out <dir> [--webkit] [--live] [--width N] [--text small|default|large] [--dpr N] [--only <css selector>] [--limit N]\n'
   + 'Screens and states are listed in docs/build/close-up-map.md.';
 const SELECTOR = 'button, a[href], input, textarea, select, summary, [contenteditable=""], [contenteditable="true"], [role=button], [role=tab], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=option], [role=switch], [role=slider], [role=checkbox], [role=radio], [role=link], [tabindex]:not([tabindex="-1"])';
 const MARGIN = 16, SHEET_W = 1400, SHEET_H = 1600;
 
 function parse(argv) {
-  const valued = ['--out','--width','--text','--dpr','--only','--limit'], flags = ['--webkit'];
+  const valued = ['--out','--width','--text','--dpr','--only','--limit'], flags = ['--webkit','--live'];
   const positional = [], opt = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -29,9 +29,9 @@ function parse(argv) {
   const startup = screen === 'startup';
   const supported = startup ? ['waiting','incompatible','draining','restarting'].includes(state)
     : screens.includes(screen) && states.includes(state);
-  if (!supported || !['small','default','large'].includes(size) || !Number.isInteger(width) || width <= 0
+  if (!supported || (opt['--live'] && !['board','part'].includes(screen)) || !['small','default','large'].includes(size) || !Number.isInteger(width) || width <= 0
     || !(dpr > 0) || !(limit > 0) || (opt['--limit'] !== undefined && !Number.isInteger(limit))) throw Error(USAGE);
-  return {screen, state, width, size, dpr, limit, only: opt['--only'], webkit: !!opt['--webkit'], out: path.resolve(opt['--out'])};
+  return {screen, state, width, size, dpr, limit, only: opt['--only'], live: !!opt['--live'], webkit: !!opt['--webkit'], out: path.resolve(opt['--out'])};
 }
 
 // Runs in the page. Describes one element at this moment.
@@ -109,7 +109,7 @@ async function main() {
   const o = parse(process.argv.slice(2));
   fs.mkdirSync(path.join(o.out, 'parts'), {recursive: true});
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
-  let browser;
+  let browser, core;
   try {
     const real = await (o.webkit ? webkit : chromium).launch({headless: true});
     browser = real;
@@ -122,7 +122,28 @@ async function main() {
       scene.records.prefs.push({id: 'text_size', value: o.size, rev: 100});
     };
     let page;
-    if (o.screen === 'startup') {
+    if (o.live) {
+      const {temporaryFolder}=require('./test-folder.cjs');
+      const {planService}=require('./project-surface-check.cjs');
+      const temp=temporaryFolder(), folder=path.join(temp,'Sample');
+      fs.cpSync(path.resolve(__dirname,'../core/tests/fixtures/project-plan'),path.join(folder,'.tasktap/project'),{recursive:true});
+      const scene=fixture('many',o.screen);
+      prepare(scene);
+      scene.project.name='Tasktap'; scene.project.folder=folder;
+      scene.records.prefs=scene.records.prefs.filter(p=>p.id!=='motion_ambient');
+      scene.records.prefs.push({id:'motion_ambient',value:'breathing',rev:100});
+      const picture=path.join(folder,'.tasktap/project/scratch/agreement.svg');
+      scene.records.reads={[picture]:{kind:'svg',text:fs.readFileSync(picture,'utf8')}};
+      scene.records.liveMarks=['codex','claude','pi','cursor'].map((agent,i)=>({
+        agent,terminal:scene.records.terminals[i]?.id ?? null,at:'flow/project-surface/point',
+        word:['reading','writing','testing','drawing'][i],since:Date.now()-1500,
+        refusal:i===1?'The plan changed. Read the plan and try again.':null,
+      }));
+      core=await planService(temp);
+      await core.rpc('project.add',{id:scene.id,folder});
+      const query='?project='+scene.id+'&tab=project'+(o.screen==='part'?'&focus=review:'+scene.id+'/part/project-surface':'');
+      page=await open(dprBrowser,{label:'workspace',url:server.url,query,records:scene.records,projectFixture:await core.connect(),viewport:{width:o.width,height:760}});
+    } else if (o.screen === 'startup') {
       const scene = fixture('many', 'board');
       prepare(scene);
       Object.assign(scene.records, o.state === 'waiting' ? {holdWelcome: true} : {protocolVersion: 0, coreStatus: {v: [0, 0], build: 'earlier build', terminals: 2}});
@@ -136,6 +157,31 @@ async function main() {
     } else page = await visit(dprBrowser, server.url, o.screen, o.state, prepare);
     await page.setViewportSize({width: o.width, height: 760});
     await page.evaluate(async () => { await document.fonts?.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); });
+    if(o.live){
+      const marks=page.locator(o.screen==='board'?'[data-live-at="board:part/project-surface"]':'[data-live-at="flow/project-surface/point"]');
+      await marks.waitFor({state:'visible'});
+      if(o.screen==='board'){
+        await page.keyboard.press('Tab');
+        await page.locator('[data-part="part/project-surface"]').focus();
+        await page.locator('.project-board').evaluate(port=>{
+          const area=port.getBoundingClientRect(), card=port.querySelector('[data-part="part/project-surface"]').getBoundingClientRect();
+          port.dispatchEvent(new WheelEvent('wheel',{cancelable:true,deltaX:card.left-area.left-Math.max(54,(area.width-card.width)/2),deltaY:card.top-area.top-Math.max(60,(area.height-card.height)/2)}));
+        });
+        const card=await page.locator('[data-part="part/project-surface"]').boundingBox(), mark=await marks.boundingBox();
+        if(!card || !mark || Math.abs(mark.x-card.x)>2 || Math.abs(mark.y+mark.height-card.y)>2)
+          throw Error('The board mark must touch the upper edge of its own card.');
+      }else await marks.scrollIntoViewIfNeeded();
+      if(await marks.locator('.live-agents > *').count() !== 4)throw Error('Expected three marks and the overflow number.');
+      const overflow=marks.getByRole('button',{expanded:false});
+      await overflow.click();
+      if(!(await marks.locator('.live-more').innerText()).includes('drawing'))throw Error('The fourth agent must be reachable.');
+      await marks.getByRole('button',{expanded:true}).click();
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await page.waitForFunction(()=>[...document.querySelectorAll('.live-marks [data-sign=working]')].some(el=>getComputedStyle(el).animationName==='working'));
+      await page.emulateMedia({reducedMotion:'reduce'});
+      if(!await marks.locator('[data-sign=working]').evaluateAll(els=>els.length>0 && els.every(el=>getComputedStyle(el).animationName==='none')))
+        throw Error('A live mark moved with reduced motion.');
+    }
     const shot = (file, clip) => page.screenshot({path: file, animations: 'disabled', caret: 'hide', ...(clip ? {clip} : {})});
     await shot(path.join(o.out, 'page.png'));
     page.setDefaultTimeout(3000);
@@ -323,6 +369,7 @@ async function main() {
     await page.context().close();
   } finally {
     await browser?.close();
+    await core?.close();
     await server.close();
   }
 }

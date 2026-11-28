@@ -12,7 +12,7 @@ const out = path.join(root, 'output/rebuild');
 const options = {exe: DEBUG, fixture:true, fixtureWindowOnly:true, firstWindow:true};
 const films = process.argv.includes('--film');
 
-async function filmed(app, name, number, action) {
+async function filmed(app, name, number, action, prefix = 'zJ') {
   if (!films) return action();
   const dir = temporaryFolder();
   const frames = [];
@@ -41,10 +41,17 @@ async function filmed(app, name, number, action) {
   seq.push("file '"+frames[count-1].file+"'");
   fs.writeFileSync(path.join(dir,'frames.txt'),seq.join('\n'));
   fs.mkdirSync(path.join(out,'motion'),{recursive:true});
-  const movie = path.join(out,'motion','zJ-'+name+'.webm');
+  const movie = path.join(out,'motion',prefix+'-'+name+'.webm');
   const encode = args => execFileSync('ffmpeg',['-v','error','-y',...args],{cwd:dir});
   encode(['-f','concat','-safe','0','-i','frames.txt','-vf','scale=trunc(min(1280\\,iw)/2)*2:-2','-r','12','-pix_fmt','yuv420p','-c:v','libvpx-vp9','-row-mt','1','-crf','32','-b:v','0',movie]);
-  encode(['-i',movie,'-vf','fps='+Math.min(4, 7000/(end-frames[0].time))+',scale=460:-2,tile=3x3','-frames:v','1',path.join(out,'zJ-sheet-'+number+'.jpg')]);
+  const sheet=path.join(out,prefix+'-sheet-'+number+'.jpg');
+  if (prefix==='zP') {
+    const count=Number(execFileSync('ffprobe',['-v','error','-select_streams','v:0','-count_frames','-show_entries','stream=nb_read_frames','-of','csv=p=0',movie]));
+    const picks=Array.from({length:6},(_,i)=>'eq(n\\,'+Math.round((count-1)*i/5)+')').join('+');
+    encode(['-i',movie,'-vf','select='+picks+',scale=600:-2,tile=3x2','-frames:v','1',sheet]);
+  } else {
+    encode(['-i',movie,'-vf','fps='+Math.min(4,7000/(end-frames[0].time))+',scale=460:-2,tile=3x3','-frames:v','1',sheet]);
+  }
 }
 async function run() {
   const app = await launch(options);

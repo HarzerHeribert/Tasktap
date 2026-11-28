@@ -865,6 +865,19 @@ fn access_follows_the_authorization_table() {
 }
 
 #[test]
+fn a_device_build_carries_only_the_project_package_and_attempt() {
+    let device_build = json!({
+        "project_id": id::<ProjectId>(2), "package": "package/clock", "attempt": id::<AttemptId>(1)
+    });
+    // An older window can still start work. Its cached role never enters the request.
+    let mut older_window = device_build.clone();
+    older_window["agent"] = json!("old-builder");
+    older_window["local_model"] = json!("old-model");
+    let request = call::PackageBuild::args(older_window).unwrap();
+    assert_eq!(serde_json::to_value(request).unwrap(), device_build);
+}
+
+#[test]
 fn arguments_of_the_wrong_shape_are_invalid() {
     let named_worker =
         json!({"package":"package/clock", "attempt":id::<AttemptId>(1), "agent":"codex"});

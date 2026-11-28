@@ -166,7 +166,7 @@ export function Packages({
   const job = (key: string) => data?.runs.find((r) => r.package === key);
   const run = current && job(current.key);
   const build = roleAgent('build');
-  const choice = build.available ? { agent:build.agent, model:build.local?.model ?? null } : undefined;
+  const choice = build.available ? build : undefined;
   const act = async (action: () => Promise<unknown>) => {
     wait(true);
     say('');
@@ -315,8 +315,6 @@ export function Packages({
                           project_id: page.project_id,
                           package: current.key,
                           attempt: uuid7(),
-                          agent: choice.agent,
-                          local_model: choice.model,
                         }),
                       )
                     }

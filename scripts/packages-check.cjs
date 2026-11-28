@@ -60,7 +60,8 @@ async function main() {
         const build = calls.find(c => c.name === 'package.build')?.args;
         assert.equal(build?.package, returned.package);
         assert.equal(build.project_id, project);
-        assert.ok(build.attempt && build.agent);
+        assert.ok(build.attempt);
+        assert.deepEqual(Object.keys(build).sort(), ['attempt', 'package', 'project_id']);
       } else {
         const report = detail.getByRole('region', { name: 'Package result' });
         if (format === 'none') {

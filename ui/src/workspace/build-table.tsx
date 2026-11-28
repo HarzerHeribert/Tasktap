@@ -32,8 +32,7 @@ export function BuildTable({page, open}: {page: PlanPage; open: (key:string) => 
     if (!builder || starting) return;
     start(key); fail(undefined);
     try {
-      await call('package.build',{project_id:page.project_id,package:key,agent:builder.agent,
-        local_model:builder.local?.model ?? null,attempt:uuid7()});
+      await call('package.build',{project_id:page.project_id,package:key,attempt:uuid7()});
       reload();
     } catch (e) { fail({key,message:e instanceof Error ? e.message : String(e)}); }
     finally { start(''); }

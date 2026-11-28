@@ -350,11 +350,7 @@ asset_name?: string, project_id: ProjectId, id: ProposalId, extension: string, o
 
 export type BriefSentence = { text: string, enabled: boolean, };
 
-export type BuildPackage = { project_id: ProjectId, package: string, agent: string,
-/**
- * Absent for the agent's own service.
- */
-local_model?: string | null, attempt: AttemptId, };
+export type BuildPackage = { project_id: ProjectId, package: string, attempt: AttemptId, };
 
 /**
  * A worker supplies its findings. The authenticated session supplies their identity.

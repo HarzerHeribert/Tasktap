@@ -68,6 +68,9 @@ async function check(browser, url) {
     assert(before.indexOf('Build the rehearsal timer') < before.indexOf('Keep late cue changes'));
     await row('Sound the interval bell').getByRole('button',{name:'Start'}).click();
     assert.equal(dispatched.package,'package/bell','board order allows a start with an earlier part unfinished');
+    assert.equal(dispatched.project_id, id);
+    assert.ok(dispatched.attempt);
+    assert.deepEqual(Object.keys(dispatched).sort(), ['attempt', 'package', 'project_id']);
     for (const width of [360,768,1280]) {
       await page.setViewportSize({width,height:760});
       const geometry = await rows.evaluateAll(rows => rows.map(row => {

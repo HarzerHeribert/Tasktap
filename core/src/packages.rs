@@ -12,9 +12,20 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tasktap_proto::*;
 
+// “Challenge and roles”: keep the assignment made at launch with the job.
+// Older jobs in the store already carry these fields under `build`.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct AssignedBuild {
+    pub project_id: ProjectId,
+    pub package: String,
+    attempt: AttemptId,
+    agent: String,
+    local_model: Option<String>,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Job {
-    pub build: BuildPackage,
+    pub build: AssignedBuild,
     pub element: PlanElement,
     baseline: Vec<PlanElement>,
     agreed: Option<PlanPicture>,
@@ -151,7 +162,7 @@ fn launch(
     }
     let role = effects::read(core, crate::plan::challenge::roles)?.build;
     let (local_model, local_server) = crate::plan::challenge::model(core, &role)?.unzip();
-    let a = BuildPackage {
+    let a = AssignedBuild {
         project_id,
         package: request.package,
         attempt: request.attempt,

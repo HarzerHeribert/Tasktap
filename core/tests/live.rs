@@ -1587,14 +1587,19 @@ fn codex_builds_a_ready_package_on_ollama_in_a_temporary_home() {
     let mut s = Live::on(core, data, project.clone());
     s.w.ok::<call::OwnModelSet>(&SetOwnModel {
         address: address.clone(),
-        model: model.clone(),
+        model,
         key: None,
+    });
+    s.w.ok::<call::Put>(&Put {
+        target: PutTarget::Prefs(PrefPatch::AgentRoles(tasktap_proto::AgentRoles {
+            build: "codex/local".into(),
+            ..Default::default()
+        })),
+        if_rev: None,
     });
     let id = s.w.ok::<call::PackageBuild>(&BuildPackage {
         project_id: s.project,
         package: "package/label".into(),
-        agent: "codex".into(),
-        local_model: Some(model),
         attempt: AttemptId::mint(),
     });
     let (session, tty) = s.started(id);

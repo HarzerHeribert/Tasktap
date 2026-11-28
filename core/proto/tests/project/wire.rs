@@ -507,8 +507,6 @@ pub fn calls(seen: &mut Vec<Name>) {
         BuildPackage {
             project_id: project,
             package: "package/the-contract".into(),
-            agent: "codex".into(),
-            local_model: None,
             attempt: id(7),
         },
         id(1),

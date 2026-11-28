@@ -213,14 +213,21 @@ function measure(lines) {
     h: r.height / z,
   });
   const captions = [...document.querySelectorAll('[data-caption]')].map((el) => {
+    // A caption breaks its own wire through the wire's mask and paints no box of its own.
     const label = world(el.querySelector('g').getBoundingClientRect()),
-      pad = el.querySelector('rect');
-    const rect = world(pad.getBoundingClientRect());
+      wire = el.parentElement.querySelector(':scope > .wire'),
+      cut = document.querySelector('#' + CSS.escape(el.dataset.cut) + ' .caption-cut');
+    // Mask content is not laid out on screen: read the cut from its own geometry and translation.
+    const shift = (cut?.getAttribute('transform') ?? '').match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
+    const own = cut?.getBBox();
+    const rect = own && shift && { x: own.x + +shift[1], y: own.y + +shift[2], w: own.width, h: own.height };
     if (
+      !rect ||
       !contains(rect, label) ||
-      ['none', 'transparent', 'rgba(0, 0, 0, 0)'].includes(getComputedStyle(pad).fill)
+      wire?.getAttribute('mask') !== 'url(#' + el.dataset.cut + ')' ||
+      el.querySelector('rect')
     )
-      errors.push([el.dataset.caption, 'caption backing']);
+      errors.push([el.dataset.caption, 'caption cut']);
     return { key: el.dataset.caption, box: label };
   });
   const words = [];
@@ -276,6 +283,35 @@ function measure(lines) {
         delta = [near.x - ends[i].x, near.y - ends[i].y];
       if (dot(n, delta) * (i === interiorEnd ? -1 : 1) < -0.01)
         errors.push([key, 'backwards tangent', sides[i]]);
+    }
+    // Finding 1 of the close-up: a caption stays in sight of its line. The straight way from the
+    // caption's centre to the nearest point of its wire crosses no card.
+    const caption = captions.find((c) => c.key === key);
+    if (caption) {
+      const c = { x: caption.box.x + caption.box.w / 2, y: caption.box.y + caption.box.h / 2 };
+      let p = ends[0];
+      for (let t = 0; t <= length; t += 2) {
+        const q = wire.getPointAtLength(t);
+        if (Math.hypot(q.x - c.x, q.y - c.y) < Math.hypot(p.x - c.x, p.y - c.y)) p = q;
+      }
+      for (const [k, box] of boxes) {
+        let lo = 0,
+          hi = 1;
+        for (const [o, d, min, max] of [
+          [c.x, p.x - c.x, box.x + 1, box.x + box.w - 1],
+          [c.y, p.y - c.y, box.y + 1, box.y + box.h - 1],
+        ]) {
+          if (!d) {
+            if (o < min || o > max) hi = -1;
+            continue;
+          }
+          const t1 = (min - o) / d,
+            t2 = (max - o) / d;
+          lo = Math.max(lo, Math.min(t1, t2));
+          hi = Math.min(hi, Math.max(t1, t2));
+        }
+        if (lo < hi) errors.push([key, 'caption behind card', k]);
+      }
     }
     const chord = Math.hypot(ends[0].x - ends[1].x, ends[0].y - ends[1].y);
     const ratio = length / chord;

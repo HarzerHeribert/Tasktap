@@ -841,19 +841,22 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
           select={select}
           edit={connections}
           moving={preview?.drag.mode === 'move'}
-        >
-          {ink?.map((s, i) => (
-            <path
-              key={i}
-              d={line(s)}
-              fill="none"
-              stroke={'var(--sketch-' + colors[s.color] + ')'}
-              stroke-width="3"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          ))}
-        </Connections>
+        />
+        {ink && ink.length > 0 && (
+          <svg class="board-wires board-ink" aria-hidden="true">
+            {ink.map((s, i) => (
+              <path
+                key={i}
+                d={line(s)}
+                fill="none"
+                stroke={'var(--sketch-' + colors[s.color] + ')'}
+                stroke-width="3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            ))}
+          </svg>
+        )}
         {selectedLine && ink === null && (
           <Ends item={selectedLine} r={paths.get(selectedLine.key)} edit={connections} />
         )}
@@ -876,7 +879,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
           <MenuChip
             name="Ink colour"
             value={colors[color]!}
-            options={colors.map((v) => ({ value: v, label: v }))}
+            options={colors.map((v) => ({ value: v, label: v[0]!.toUpperCase() + v.slice(1) }))}
             choose={(v) => chooseColor(colors.indexOf(v))}
           />
           <button class="btn" onClick={finishInk}>

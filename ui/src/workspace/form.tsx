@@ -9,7 +9,7 @@ import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PrefPatch, Shortcut } from '../../../core/proto/protocol.ts';
 import { heldNow, isModifier, keyName, pressed, recorder } from '../keys.ts';
-import { Key } from '../ui.tsx';
+import { I, Key } from '../ui.tsx';
 import './form.css';
 import { call, fail, redraw, sentence, ui } from './model.ts';
 
@@ -201,7 +201,7 @@ export function MenuChip({ name, value, options, choose, mark, label, checked, d
   return <>
     <button type="button" ref={button} disabled={!options.length} title={current} class="surface-chip" aria-label={name} aria-haspopup="menu" aria-expanded={expanded}
       aria-controls={menuId} onClick={reveal} onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();reveal();}}}>
-      {mark}<span class="choice-name">{current}</span><span aria-hidden="true">⌄</span>
+      {mark}<span class="choice-name">{current}</span><I n="chev" />
     </button>
     <div id={menuId} ref={panel} popover="auto" class="surface-menu" role="menu" aria-label={name}
       onToggle={e=>expand(e.newState==='open')} onKeyDown={e=>{

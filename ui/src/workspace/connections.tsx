@@ -1,6 +1,6 @@
 import { motionAllowed, timing as motionTiming } from '../motion/timing.ts';
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useId, useLayoutEffect, useRef } from 'preact/hooks';
 import type { BoardItem, ConnectionKind } from '../../../core/proto/protocol.ts';
 import { agentName } from '../page.ts';
 import { Glyph } from '../ui.tsx';
@@ -52,10 +52,10 @@ function Head({ kind }: { kind: ConnectionKind }) {
     />
   );
 }
-function Shape({ r, kind }: { r: Route; kind: ConnectionKind }) {
+function Shape({ r, kind, mask }: { r: Route; kind: ConnectionKind; mask?: string }) {
   return (
     <>
-      <path d={r.d} class="wire" stroke-dasharray={kind === 'refers-to' ? '6 5' : undefined} />
+      <path d={r.d} class="wire" mask={mask} stroke-dasharray={kind === 'refers-to' ? '6 5' : undefined} />
       <g transform={'translate(' + r.to.x + ' ' + r.to.y + ') rotate(' + r.arrivalAngle + ')'}>
         <g class="connection-scale">
           <Head kind={kind} />
@@ -230,6 +230,7 @@ export function Connections({
 }) {
   const labels = useRef<SVGSVGElement>(null);
   const previous = useRef(paths);
+  const masks = 'cut' + useId().replace(/\W/g, '');
   useLayoutEffect(() => {
     const old = previous.current;
     previous.current = paths;
@@ -254,33 +255,43 @@ export function Connections({
   }, [paths, moving]);
   useLayoutEffect(() => {
     const layer = labels.current!.parentElement!;
+    const flip = (route: Route) => ({ ...route, points: route.points.map((p) => ({ x: p.y, y: p.x })) });
     const strokes = [...paths.values()].map((route) => ({
       route,
       runs: strokeRuns(route),
       bounds: routeBounds(route),
+      // The same strokes with x and y swapped: the vertical search then finds free paper sideways.
+      across: { runs: strokeRuns(flip(route)), bounds: routeBounds(flip(route)) },
     }));
     const captions = [...layer.querySelectorAll<SVGGElement>('[data-caption]')].map((el) => {
       const route = paths.get(el.dataset.caption!)!,
         bounds = el.querySelector('g')!.getBBox();
-      const pad = el.querySelector('rect')!;
-      pad.setAttribute('x', String(bounds.x - 4));
-      pad.setAttribute('y', String(bounds.y - 2));
-      pad.setAttribute('width', String(bounds.width + 8));
-      pad.setAttribute('height', String(bounds.height + 4));
+      // “A connection says what it means”: the caption breaks its own wire through the wire's mask,
+      // and paints nothing of its own, so the paper and the pointer's lamp show around its words.
+      const cut = layer.querySelector<SVGRectElement>('#' + CSS.escape(el.dataset.cut!) + ' .caption-cut');
+      cut?.setAttribute('x', String(bounds.x - 4));
+      cut?.setAttribute('y', String(bounds.y - 2));
+      cut?.setAttribute('width', String(bounds.width + 8));
+      cut?.setAttribute('height', String(bounds.height + 4));
+      const length = route.points
+        .slice(1)
+        .reduce((sum, p, i) => sum + Math.hypot(p.x - route.points[i]!.x, p.y - route.points[i]!.y), 0);
       return {
         el,
+        cut,
         width: 2 * Math.max(-bounds.x, bounds.x + bounds.width) + 8,
         height: 2 * Math.max(-bounds.y, bounds.y + bounds.height) + 6,
-        extent: routeBounds(route),
         others: strokes.filter((s) => s.route !== route),
-        spots: Array.from({ length: 39 }, (_, i) =>
-          along(route.points, 0.5 + ((i % 2 ? -1 : 1) * Math.ceil(i / 2)) / 40),
-        ),
+        // From the middle outwards, alternately towards the arrow and towards the start.
+        spots: Array.from({ length: 39 }, (_, i) => {
+          const t = 0.5 + ((i % 2 ? -1 : 1) * Math.ceil(i / 2)) / 40;
+          return { p: along(route.points, t), along: Math.abs(t - 0.5) * length, start: t < 0.5 };
+        }),
       };
     });
     const positions = () => {
-      const scale = Number(layer.style.getPropertyValue('--connection-scale')) || 1,
-        occupied = [...boxes.values()];
+      const cards = [...boxes.values()],
+        occupied = [...cards];
       // “A connection says what it means”. Move captions around the selected line's keys
       // just as they move around cards. The keys themselves stay by the wire.
       const board = layer.closest('.project-board');
@@ -292,45 +303,39 @@ export function Connections({
         occupied.push({x:(rect.x-origin.x-4)/zoom, y:(rect.y-origin.y-4)/zoom,
           w:(rect.width+8)/zoom, h:(rect.height+8)/zoom});
       }
-      for (const { el, width, height, spots, others, extent } of captions) {
-        const w = width * scale,
-          h = height * scale;
-        const middle = spots[0]!;
-        let found = { x: middle.x, y: freePaperY(middle, w, h, occupied, others) };
-        let offset = Math.abs(found.y - middle.y);
-        if (offset) {
-          // Only obstacles in this strip can improve on the middle position.
-          const left = extent.x - w / 2,
-            right = extent.x + extent.w + w / 2;
-          const top = extent.y - h / 2 - offset,
-            bottom = extent.y + extent.h + h / 2 + offset;
-          const nearby = (b: Box) => left <= b.x + b.w && b.x <= right && top <= b.y + b.h && b.y <= bottom;
-          const localBoxes = occupied.filter(nearby),
-            localStrokes = others.filter((s) => nearby(s.bounds));
-          for (let index = 1; index < spots.length; index++) {
-            const p = spots[index]!;
-            // This card alone forces at least the displacement we already have.
-            if (
-              localBoxes.some(
-                (b) =>
-                  p.x + w / 2 > b.x &&
-                  p.x - w / 2 < b.x + b.w &&
-                  p.y - offset >= b.y - h / 2 &&
-                  p.y + offset <= b.y + b.h + h / 2,
-              )
-            )
-              continue;
-            const y = freePaperY(p, w, h, localBoxes, localStrokes, -Infinity, Infinity, offset);
-            const shift = Math.abs(y - p.y);
-            if (shift < offset) {
-              found = { x: p.x, y };
-              offset = shift;
+      const across = (b: Box) => ({ x: b.y, y: b.x, w: b.h, h: b.w });
+      // Nothing may stand between a caption and the place on its line it belongs to: a caption
+      // pushed past a card would read as that card's title.
+      const inSight = (c: XY, p: XY) =>
+        cards.every((b) => !touchesBox(c, p, { x: b.x + 1, y: b.y + 1 }, { x: b.x + b.w - 1, y: b.y + b.h - 1 }));
+      for (const { el, cut, width: w, height: h, spots, others } of captions) {
+        // Captions are paper: they scale with the board as the cards' words do.
+        const middle = spots[0]!.p;
+        let found = { x: middle.x, y: freePaperY(middle, w, h, occupied, others) },
+          best = Math.abs(found.y - middle.y);
+        if (best) {
+          // Off the middle, the caption stays on or beside its line, nearer the arrow than the start.
+          best = Infinity;
+          const sideways = occupied.map(across),
+            othersAcross = others.map((s) => s.across);
+          for (const { p, along: distance, start } of spots) {
+            const cost = distance * (start ? 0.6 : 0.2);
+            if (cost >= best) continue;
+            const y = freePaperY(p, w, h, occupied, others);
+            const x = freePaperY({ x: p.y, y: p.x }, h, w, sideways, othersAcross);
+            for (const c of [{ x: p.x, y }, { x, y: p.y }]) {
+              const total = cost + Math.hypot(c.x - p.x, c.y - p.y);
+              if (total < best && inSight(c, p)) {
+                found = c;
+                best = total;
+              }
             }
-            if (!offset) break;
+            if (!best) break;
           }
         }
-        const transform = 'translate(' + found.x + ' ' + found.y + ') scale(' + scale + ')';
+        const transform = 'translate(' + found.x + ' ' + found.y + ')';
         if (el.getAttribute('transform') !== transform) el.setAttribute('transform', transform);
+        if (cut && cut.getAttribute('transform') !== transform) cut.setAttribute('transform', transform);
         occupied.push({ x: found.x - w / 2, y: found.y - h / 2, w, h });
       }
     };
@@ -345,16 +350,19 @@ export function Connections({
   }, [paths, boxes, challenges]);
   const preview = paths.get('preview');
   const drawLine = (i: BoardItem) => {
-    const pin = i.pin!,
+    const n = lines.indexOf(i),
+      pin = i.pin!,
       b = pin.body,
       r = paths.get(i.key);
     if (!r || b.kind !== 'line') return null;
+    const bounds = routeBounds(r);
     const relation = b.relation ?? 'joins',
       words = wrapped(pin.says);
     const count=challenges.get(i.key);
     const finding=count ? count+(count===1?' challenge':' challenges') : '';
     if (finding) words.push(finding);
     const chosen = selected.includes(i.key),
+      hidden = chosen && selected.length === 1 && !finding ? 'hidden' : undefined,
       name =
         (names.get(b.from) ?? b.from) +
         ' ' +
@@ -383,11 +391,17 @@ export function Connections({
           }
         }}
       >
-        <Shape r={r} kind={relation} />
+        {words.length > 0 && (
+          // The wire is whole outside the caption's box. The region covers the wire with room for its head.
+          <mask id={masks + n} maskUnits="userSpaceOnUse" x={bounds.x - 40} y={bounds.y - 40} width={bounds.w + 80} height={bounds.h + 80}>
+            <rect fill="white" x={bounds.x - 40} y={bounds.y - 40} width={bounds.w + 80} height={bounds.h + 80} />
+            <rect class="caption-cut" fill="black" visibility={hidden} />
+          </mask>
+        )}
+        <Shape r={r} kind={relation} mask={words.length > 0 ? 'url(#' + masks + n + ')' : undefined} />
         <path d={r.d} class="wire-hit" />
         {words.length > 0 && (
-          <g data-caption={i.key} visibility={chosen && selected.length === 1 && !finding ? 'hidden' : undefined}>
-            <rect fill="var(--bg)" />
+          <g data-caption={i.key} data-cut={masks + n} visibility={hidden}>
             <g>
               {words.map((s, n) => (
                 <text y={(n - (words.length - 1) / 2) * 15}>{s}</text>
@@ -611,7 +625,11 @@ export function ConnectionKeys({
             edit.change(item.key, (body) => ({ body: { ...body, from: body.to, to: body.from } }))
           }
         >
-          ⇄
+          {/* Drawn with the kind keys' line and box: one row, one hand (UI rule 12). */}
+          <svg viewBox="0 0 36 18" aria-hidden="true">
+            <path class="wire" d="M4 6 H31 M27 2.5 L31 6 L27 9.5" />
+            <path class="wire" d="M32 12 H5 M9 8.5 L5 12 L9 15.5" />
+          </svg>
         </button>
 
       </div>

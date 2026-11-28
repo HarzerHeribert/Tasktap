@@ -161,12 +161,13 @@
 .project-composer .capture.raised{width:100%;margin:0}
 .project-composer .capture.raised::before,.project-composer .cap::after{display:none}
 .project-composer .capture.raised .cap{background:none;box-shadow:none;border-radius:0;padding:var(--sp1) 0}
-.project-composer .capture.raised .cap:has(.task-actions){grid-template-columns:auto minmax(0,1fr) auto;column-gap:var(--sp2)}
+/* UI rule 1: the field keeps its one line; the agent's name and the board selection's words give way first. */
+.project-composer .capture.raised .cap:has(.task-actions){grid-template-columns:auto minmax(min(8.5em,40cqw),1fr) auto;column-gap:var(--sp2)}
 .project-composer .capture.raised .cap textarea{font:var(--f-label);letter-spacing:normal;align-self:center;padding:var(--sp1);max-height:4.8em}
 .project-composer .capture.raised .cap .task-actions{grid-row:1;grid-column:3}
 .project-composer .cap>.cap-agent{max-width:min(49cqw,250px)}
 .project-composer .key:disabled{display:none}
-.project-composer .board-task-chip{font:var(--f-small);max-width:min(25cqw,150px)}
+.project-composer .board-task-chip{font:var(--f-small);max-width:min(40cqw,36ch);flex:0 1 auto}
 @container workspace-composer (max-width:680px){
   .project-composer .task-actions kbd,.project-composer .task-actions .capture-action{display:none}
   .project-composer .capture.raised .cap{column-gap:var(--sp1)}

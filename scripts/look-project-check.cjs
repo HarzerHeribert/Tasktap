@@ -98,7 +98,7 @@ cases.connection = async (browser,url) => {
   });
   await page.getByRole('button',{name:'Fit board'}).click();
   await page.locator('[data-edge="pin/edge-3"]').press('Enter');
-  await capture(page,'board','connection',async () => {
+  await capture(page,'board','connection',async width => {
     const group = page.getByRole('group',{name:'Selected connection'});
     assert(await group.getByRole('button',{name:'Delete connection',exact:true}).isVisible());
     const input = group.getByRole('textbox',{name:'Connection label'});
@@ -111,6 +111,34 @@ cases.connection = async (browser,url) => {
       ruler.remove(); return fits;
     }), 'The selected connection has at least fifteen characters of label width');
     assert.equal(await page.locator('.wire-hit').first().evaluate(el => getComputedStyle(el).vectorEffect),'non-scaling-stroke');
+    // Close-up findings 2, 4, 5, 6 and 18 of the board, measured at every width and text size.
+    const facts = await page.evaluate(() => {
+      const box = s => document.querySelector(s)?.getBoundingClientRect();
+      const keys = document.querySelector('.connection-keys'), style = getComputedStyle(keys);
+      const field = document.querySelector('.project-composer textarea');
+      const ruler = document.createElement('span');
+      ruler.style.font = getComputedStyle(field).font; ruler.style.whiteSpace = 'pre'; ruler.textContent = field.placeholder;
+      document.body.append(ruler);
+      const need = ruler.offsetWidth; ruler.remove();
+      const pad = parseFloat(getComputedStyle(field).paddingLeft) + parseFloat(getComputedStyle(field).paddingRight);
+      const row = ['.project-composer .cap>.cap-agent','.project-composer textarea','.project-composer .board-task-chip','.project-composer .mic']
+        .map(box).filter(Boolean);
+      const name = document.querySelector('.project-composer .selection-name');
+      return {
+        keysGround: style.backgroundColor !== getComputedStyle(document.querySelector('.project-board')).backgroundColor && style.boxShadow !== 'none',
+        turnDrawn: !!keys.querySelector('[title="Turn around"] svg path.wire'),
+        rowBelowBoard: box('.board-command-row').top >= box('.project-board').bottom - 0.5,
+        fieldFits: field.clientWidth - pad >= need - 0.5,
+        oneLine: Math.max(...row.map(r => r.top + r.height / 2)) - Math.min(...row.map(r => r.top + r.height / 2)) < 4,
+        inside: row.every(r => r.right <= box('.project-composer').right + 0.5),
+        chipWhole: name.scrollWidth <= name.clientWidth + 0.5,
+      };
+    });
+    assert(facts.keysGround, 'The selected connection keys float on their own ground');
+    assert(facts.turnDrawn, 'Turn around is drawn as the kind keys are');
+    assert(facts.rowBelowBoard, 'The selection row stands under the board, so selecting never resizes the board');
+    assert(facts.fieldFits && facts.oneLine && facts.inside, 'The Composer keeps its field on one line beside the selection chip ' + JSON.stringify({width, ...facts}));
+    if (width > 720) assert(facts.chipWhole, 'The selection chip shows its whole name where there is room');
   });
   await page.context().close();
 };

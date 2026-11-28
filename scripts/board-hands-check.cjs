@@ -202,6 +202,43 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     for (let i = 0; i < 60 && (await placed(start.key)).x !== start.x; i++) await wait(80);
     assert.deepEqual([(await placed(start.key)).x, (await placed(start.key)).y], [start.x, start.y], 'Undo takes ' + start.key + ' back');
   }
+  // The installed core used to send this OS diagnosis as the entire failure.
+  // Feed that one reply through the browser bridge, then retry on the real core.
+  if (browserPage) {
+    await browserPage.evaluate(() => {
+      const send = window.windowWire;
+      window.windowWire = bytes => {
+        const view = new DataView(Uint8Array.from(bytes).buffer);
+        for (let at = 0; at < bytes.length;) {
+          const end = at + 4 + view.getUint32(at, true);
+          if (bytes[at + 4] === 0) {
+            const call = JSON.parse(new TextDecoder().decode(new Uint8Array(view.buffer, at + 5, end - at - 5)));
+            if (call.name === 'plan.board_edit') {
+              window.windowWire = send;
+              const rest = bytes.slice(0, at).concat(bytes.slice(end));
+              const data = new TextEncoder().encode(JSON.stringify({ t: 'reply', id: call.id,
+                err: {code: 'failed', message: 'Cannot read the plan: Too many open files (os error 24)'} }));
+              const reply = new Uint8Array(5 + data.length);
+              new DataView(reply.buffer).setUint32(0, data.length + 1, true);
+              reply.set(data, 5);
+              window.deliver(Array.from(reply));
+              if (rest.length) return send(rest);
+              return;
+            }
+          }
+          at = end;
+        }
+        return send(bytes);
+      };
+    });
+    await ask("hand.watch('purpose',false)");
+    await check("hand.q('.board-feedback [data-sign=failed]')?.textContent.includes('Tasktap could not save the board change. Try again.')");
+    const details = browserPage.locator('.board-feedback details');
+    assert.equal(await details.getAttribute('open'), null);
+    await details.locator('summary').click();
+    assert.match(await details.innerText(), /Too many open files \(os error 24\)/);
+    assert.doesNotMatch(await browserPage.locator('.board-feedback [data-sign=failed]').innerText(), /Error:|os error/);
+  }
   await ask("hand.pointer('pointermove',hand.board(),hand.empty())");
   await ask("hand.clip('paste',hand.words('Steep for three minutes.'))");
   await check("hand.q('.board-note-words')?.textContent === 'Steep for three minutes.'");

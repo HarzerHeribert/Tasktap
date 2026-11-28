@@ -102,8 +102,13 @@ pub fn read(path: &str, roots: &[PathBuf], unless: Option<&str>) -> Result<Found
     }
     let found = inside(asked, roots).map_err(|why| outside(why, asked))?;
     let failed = |e: io::Error| {
-        let why = format!("{} could not be read: {e}", found.display());
-        refused(Code::Failed, why)
+        Error::diagnostic(
+            format!(
+                "Tasktap could not read {}. Reopen the preview.",
+                found.display()
+            ),
+            e,
+        )
     };
     let no_file = || {
         let why = format!("{} is not a file: a preview shows files", found.display());

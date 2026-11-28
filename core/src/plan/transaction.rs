@@ -34,10 +34,13 @@ pub(super) fn recover(project: &Path, root: &Path) -> Result<(), Error> {
         return Ok(());
     };
     let pending: Journal = serde_json::from_str(&raw).map_err(|e| {
-        files::read_err(format!(
-            "{}: {e}. Restore this pending edit from a backup and reopen the plan.",
-            journal.display()
-        ))
+        Error::diagnostic(
+            format!(
+                "Restore {} from a backup and reopen the plan.",
+                journal.display()
+            ),
+            e,
+        )
     })?;
     let owner = if pending.receipt_in_project {
         project

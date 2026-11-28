@@ -179,7 +179,10 @@ where
         move |core, result| {
             let (value, before, after, settings) = result?;
             watch::written(core, p.id, &before, &after);
-            settings.map_err(|e| Error::new(e.code, format!("The plan was saved. {}. Correct the project file and reapply Project settings.", e.message)))?;
+            settings.map_err(|mut e| {
+                e.message = format!("The plan was saved. {} Reapply Project settings after correcting the project file.", e.message);
+                e
+            })?;
             Ok(reply(value, after.rev))
         },
     )
@@ -812,7 +815,7 @@ pub(crate) fn upload_board_file(cx: &mut Cx, args: BoardUpload) -> Result<String
     let private = first_drafts(
         &crate::terminal::folder(project_root),
         cx.core.terminals.data(),
-    )
+    )?
     .join("uploads");
     let root = private.as_path();
     let result = match args.asset_name {

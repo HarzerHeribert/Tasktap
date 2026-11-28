@@ -85,17 +85,40 @@ pub(crate) fn brief_elements(root: &Path) -> Result<Vec<PlanElement>, Error> {
     })
 }
 
-fn first_drafts(root: &Path, data: &Path) -> PathBuf {
+fn git_directory(root: &Path) -> Result<PathBuf, Error> {
+    Ok(crate::isolate::checked_record(root)
+        .map_err(files::read_err)?
+        .unwrap_or_else(|| root.join(".git")))
+}
+
+// Missing metadata is normal outside Git. A descriptor failure must not
+// select a different branch's private drafts or Record baseline.
+fn optional_git<T>(result: io::Result<T>) -> Result<Option<T>, Error> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(files::read_err(e)),
+    }
+}
+
+fn first_drafts(root: &Path, data: &Path) -> Result<PathBuf, Error> {
     let base = data
         .join("first-drafts")
         .join(agreement::digest(root.as_os_str().as_encoded_bytes()));
-    let git = crate::isolate::record(root).unwrap_or_else(|| root.join(".git"));
-    let Ok(head) = fs::read(git.join("HEAD")) else {
-        return base;
+    let git = git_directory(root)?;
+    let Some(head) = optional_git(fs::read(git.join("HEAD")))? else {
+        return Ok(base);
     };
     // “The project's folder”: a private draft belongs to the branch (or detached commit)
     // where it was written. A pull on that branch may introduce the first public plan.
-    base.join("branches").join(agreement::digest(&head))
+    Ok(base.join("branches").join(agreement::digest(&head)))
 }
 
 // Older versions stored drafts by folder alone. Adopt the unassigned entries on
@@ -127,7 +150,7 @@ impl Plan {
 
     fn load_under_lock(root: &Path, data: Option<&Path>) -> Result<Self, Error> {
         let observed = std::time::Instant::now();
-        let draft_root = data.map(|data| first_drafts(root, data));
+        let draft_root = data.map(|data| first_drafts(root, data)).transpose()?;
         if let Some(dir) = &draft_root {
             adopt_drafts(dir)?;
             transaction::recover(root, dir)?;
@@ -152,8 +175,8 @@ impl Plan {
                 continue;
             };
             contents.push((file.clone(), agreement::digest(raw.as_bytes())));
-            let doc =
-                Doc::parse(file.clone(), &raw).map_err(|e| files::damaged(&file, e.message))?;
+            let doc = Doc::parse(file.clone(), &raw)
+                .map_err(|e| files::damaged(&file, e.details.as_deref().unwrap_or(&e.message)))?;
             for block in &doc.blocks {
                 let e = &block.element;
                 if !keys.insert(e.key.clone()) {
@@ -1025,24 +1048,22 @@ fn checkout_read<T>(
     read: impl Fn(Plan, Result<(), Error>) -> Result<T, Error>,
 ) -> Result<T, Error> {
     use std::time::{Duration, Instant};
-    let git = crate::isolate::record(root).unwrap_or_else(|| root.join(".git"));
+    let git = git_directory(root)?;
     let lock = git.join("index.lock");
-    let checkpoint = || {
-        (
-            fs::read(git.join("HEAD")).ok(),
-            fs::metadata(git.join("index"))
-                .and_then(|m| m.modified())
-                .ok(),
-        )
+    let checkpoint = || -> Result<_, Error> {
+        Ok((
+            optional_git(fs::read(git.join("HEAD")))?,
+            optional_git(fs::metadata(git.join("index")).and_then(|m| m.modified()))?,
+        ))
     };
     let mut candidate: Option<(Option<Rev>, Instant)> = None;
     let mut outside = None;
     loop {
         let value = with_lock(root, |root| {
-            let before = checkpoint();
+            let before = checkpoint()?;
             let updating = lock.exists();
             let plan = Plan::load_under_lock(root, Some(data));
-            if updating || lock.exists() || before != checkpoint() {
+            if updating || lock.exists() || before != checkpoint()? {
                 // An abandoned index lock must still allow a stable plan to open.
                 let rev = plan.as_ref().ok().map(|plan| plan.rev);
                 if candidate.is_none_or(|(old, _)| old != rev) {
@@ -1246,31 +1267,13 @@ fn wait_for_plan<T>(
     root: &Path,
     check: impl Fn(&Plan) -> Result<Option<T>, Error>,
 ) -> Result<T, Error> {
-    use notify::Watcher;
-    let (changed, events) = std::sync::mpsc::sync_channel(1);
-    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        if !matches!(
-            event,
-            Ok(notify::Event {
-                kind: notify::EventKind::Access(_),
-                ..
-            })
-        ) {
-            let _ = changed.try_send(());
-        }
-    })
-    .map_err(files::read_err)?;
-    watcher
-        .watch(
-            &files::path(root, ".tasktap")?,
-            notify::RecursiveMode::Recursive,
-        )
-        .map_err(files::read_err)?;
+    // A standalone shell waits for one answer. Recheck the actual condition
+    // without mounting the project tree or reserving a watcher per CLI.
     loop {
         if let Some(answer) = locked(root, |plan| check(&plan))? {
             return Ok(answer);
         }
-        events.recv().map_err(files::read_err)?;
+        std::thread::sleep(std::time::Duration::from_millis(500));
     }
 }
 
@@ -1528,7 +1531,8 @@ mod review_tests {
         let unassigned = first_drafts(
             &crate::terminal::folder(fs::canonicalize(&root.0).unwrap()),
             &data.0,
-        );
+        )
+        .unwrap();
         files::commit(&[record::replacement(&unassigned, &receipt).unwrap()]).unwrap();
         fs::create_dir(root.0.join(".git")).unwrap();
         let head = root.0.join(".git/HEAD");
@@ -1642,7 +1646,7 @@ mod review_tests {
         assert_eq!(taken.items()[0].agreement, Agreement::Agreed);
         assert_eq!(taken.record_page(&args).unwrap().lines.len(), 2);
         assert!(
-            files::listed(&first_drafts(&root.0, &data.0), "record", "jsonl")
+            files::listed(&first_drafts(&root.0, &data.0).unwrap(), "record", "jsonl")
                 .unwrap()
                 .is_empty()
         );

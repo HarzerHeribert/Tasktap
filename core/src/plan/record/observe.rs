@@ -238,7 +238,9 @@ impl Plan {
         )?);
         for file in ["scratch/pad.json", "code.json"] {
             if let Some(raw) = files::document(&self.root, file)? {
-                items.extend(collect(file, &raw).map_err(|e| files::damaged(file, e.message))?);
+                items.extend(collect(file, &raw).map_err(|e| {
+                    files::damaged(file, e.details.as_deref().unwrap_or(&e.message))
+                })?);
             }
         }
         let mut asset = |key: &str, file: &str, tool: &str, name: &str, place: String| {
@@ -298,7 +300,7 @@ impl Plan {
         data: &Path,
         candidate: &mut Option<String>,
     ) -> Result<bool, Error> {
-        let draft_root = first_drafts(&self.root, data);
+        let draft_root = first_drafts(&self.root, data)?;
         let draft = Some(draft_root.as_path());
         let mut names = BTreeMap::new();
         for root in std::iter::once(self.root.as_path()).chain(draft) {
@@ -313,8 +315,8 @@ impl Plan {
         };
         // An existing plan is the baseline on first opening each branch.
         let mut identity = self.root.as_os_str().as_encoded_bytes().to_vec();
-        let git = crate::isolate::record(&self.root).unwrap_or_else(|| self.root.join(".git"));
-        if let Ok(head) = fs::read(git.join("HEAD")) {
+        let git = git_directory(&self.root)?;
+        if let Some(head) = optional_git(fs::read(git.join("HEAD")))? {
             identity.extend(head);
         }
         let cache = data

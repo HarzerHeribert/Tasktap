@@ -16,7 +16,7 @@ import { ToolPlace, ToolTray } from './tool-tray.tsx';
 import { useToolArrival } from './tool-arrivals.ts';
 import { Lamp, settle, travel } from '../prism/effects.tsx';
 import { shortcut, toolName, type PlanTool } from './plan-tools.ts';
-import { uuid7 } from '../client.ts';
+import { CallError, uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
 import { VisionLines } from './vision.tsx';
 import { PartMark } from './part-list.tsx';
@@ -115,7 +115,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     : selectedPins.length === 1 ? 'Delete pin' : 'Delete ' + selectedPins.length + ' pins';
   const select = (keys: string[]) => selectBoard(project, keys);
   const [edit, setEdit] = useState<Editor>();
-  const [error, say] = useState('');
+  const [error, setError] = useState<Error | string>('');
+  const say = (cause: unknown) => setError(cause instanceof Error ? cause : String(cause));
   const [ink, setInk] = useState<ScratchStroke[] | null>(null),
     [color, chooseColor] = useState(0);
   const drag = useRef<Drag | null>(null),
@@ -165,7 +166,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     const c = camera.current;
     return {x:c.x+point.x*c.z,y:c.y+point.y*c.z};
   });
-  const attempt = (work: () => Promise<unknown>) => void work().catch((e) => say(String(e)));
+  const attempt = (work: () => Promise<unknown>) => void work().catch((e) => say(e));
   const attachedPlace = (part: string | null, p: XY) => {
     const card = part && byKey.get(part);
     if (!card) return p;
@@ -375,7 +376,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
               .map((i) => ({ ...i, x: i.x + delta.x * step, y: i.y + delta.y * step })) ?? [];
           if (batch.length) await write(batch, [], current.rev);
         })
-        .catch((e) => say(String(e)));
+        .catch((e) => say(e));
     }
   };
   useLayoutEffect(() => {
@@ -566,7 +567,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         (result) => land(result.rev),
         (e) => {
           land();
-          say(String(e));
+          say(e);
         },
       );
     } else if (d.mode === 'move' && !d.shifted) {
@@ -889,7 +890,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       )}
       {(error || children) && (
         <div class="board-feedback">
-          {error && <Failed>{error}</Failed>}
+          {error && <><Failed>{error instanceof Error ? error.message : error}</Failed>
+            {error instanceof CallError && error.details && <details><summary>Details</summary>{error.details}</details>}</>}
           {children}
         </div>
       )}

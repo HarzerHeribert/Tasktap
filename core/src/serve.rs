@@ -154,14 +154,18 @@ impl Core {
 /// Runs `tasktap serve` until it retires, idles out or is stopped. Returns
 /// at once, successfully, when another core holds the folder.
 pub fn run(opts: Options) -> io::Result<()> {
+    #[cfg(unix)]
+    let limit_error = sys::service_file_limit().err();
+    #[cfg(not(unix))]
+    let limit_error = None;
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_io()
         .enable_time()
         .build()?;
-    tokio::task::LocalSet::new().block_on(&rt, serve(opts))
+    tokio::task::LocalSet::new().block_on(&rt, serve(opts, limit_error))
 }
 
-async fn serve(opts: Options) -> io::Result<()> {
+async fn serve(opts: Options, limit_error: Option<io::Error>) -> io::Result<()> {
     let moving = crate::move_gate::enter(&opts.data)?;
     sys::prepare(&opts.data)?;
     #[cfg(feature = "fixtures")]
@@ -208,6 +212,9 @@ async fn serve(opts: Options) -> io::Result<()> {
     drop(starting);
     ready();
 
+    if let Some(error) = limit_error {
+        eprintln!("Using the inherited service file limit: {error}");
+    }
     let events = Rc::new(Notify::new());
     let core = Rc::new_cyclic(|me| {
         RefCell::new(Core {
@@ -276,11 +283,16 @@ async fn serve(opts: Options) -> io::Result<()> {
             () = &mut terminated => break,
             accepted = listener.accept(), if accepting => match accepted {
                 Ok(stream) => conn::spawn(&core, stream, opts.hello),
+                #[cfg(unix)]
+                Err(e) if matches!(e.raw_os_error(), Some(libc::EMFILE | libc::ENFILE)) => accepting = false,
                 Err(e) if core.borrow().links.is_empty() => return Err(e),
                 // Out of descriptors, say: wait for a connection to end
                 // rather than spin on the error.
                 Err(_) => accepting = false,
             },
+            // A file read or a Git child can release the last descriptor without
+            // closing a client connection. Retry accept even without that event.
+            () = tokio::time::sleep(Duration::from_millis(200)), if !accepting => accepting = true,
             () = events.notified() => accepting = true,
             () = fire(&mut idle) => match closing(&opts.data) {
                 Some(gate) => {

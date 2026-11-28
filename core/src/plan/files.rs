@@ -8,15 +8,19 @@ use std::io::{self, Write};
 pub(super) const DIR: &str = ".tasktap/project";
 
 pub(super) fn read_err(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Failed, format!("Cannot read the plan: {e}"))
+    Error::diagnostic(
+        "Tasktap could not read the project plan. Read the plan again.",
+        e,
+    )
 }
 pub(super) fn damaged(file: &str, e: impl std::fmt::Display) -> Error {
-    read_err(format!(
-        "{file}: {e}. Correct the file and read the plan again."
-    ))
+    Error::diagnostic(format!("Correct {file} and read the plan again."), e)
 }
 pub(super) fn write_err(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Failed, format!("Cannot write the plan: {e}"))
+    Error::diagnostic(
+        "Tasktap could not save the project plan. Check the project folder and try again.",
+        e,
+    )
 }
 
 pub(crate) fn valid_relative(rel: &str) -> Result<(), Error> {
@@ -197,10 +201,10 @@ pub(super) fn restore_displaced(saved: &Path, edit: &Replacement) -> Result<(), 
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
             if !exchanged(saved, &edit.path)? {
-                return Err(write_err(format!(
-                    "Recover the outside edit from {}.",
-                    recovery.display()
-                )));
+                return Err(Error::new(
+                    Code::Failed,
+                    format!("Recover the outside edit from {}.", recovery.display()),
+                ));
             }
             if fs::read(saved).ok().as_deref() != edit.after.as_deref().map(str::as_bytes) {
                 fs::rename(saved, recovery.with_extension("later")).map_err(write_err)?;
@@ -208,16 +212,22 @@ pub(super) fn restore_displaced(saved: &Path, edit: &Replacement) -> Result<(), 
         }
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
-            return Err(write_err(format!(
-                "The file changed again. Recover the outside edit from {}.",
-                recovery.display()
-            )));
+            return Err(Error::new(
+                Code::Failed,
+                format!(
+                    "The file changed again. Recover the outside edit from {}.",
+                    recovery.display()
+                ),
+            ));
         }
     } else {
-        return Err(write_err(format!(
-            "The file changed again. Recover the outside edit from {}.",
-            recovery.display()
-        )));
+        return Err(Error::new(
+            Code::Failed,
+            format!(
+                "The file changed again. Recover the outside edit from {}.",
+                recovery.display()
+            ),
+        ));
     }
     remove_synced(&recovery)
 }
@@ -774,7 +784,9 @@ pub(super) fn managed(
         if mark == start && begin.replace(pos).is_some()
             || mark == end && finish.replace(pos + line.len()).is_some()
         {
-            return Err(write_err(format!("duplicate Tasktap markers in {file}")));
+            return Err(invalid(format!(
+                "Remove duplicate Tasktap markers in {file}."
+            )));
         }
         pos += line.len();
     }
@@ -792,7 +804,7 @@ pub(super) fn managed(
             }
         }
         (None, None) => (),
-        _ => return Err(write_err(format!("incomplete Tasktap block in {file}"))),
+        _ => return Err(invalid(format!("Complete the Tasktap block in {file}."))),
     }
     if out != original {
         // “AGENTS.md”: an editor can save after we read the owner's lines.

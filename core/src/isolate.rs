@@ -1348,9 +1348,24 @@ fn inside<'a>(record: &'a Path, dir: &'a Path) -> [(&'static str, &'a OsStr); 2]
 
 /// Git's record of the worktree at `path`: the folder its `.git` file names.
 pub(crate) fn record(path: &Path) -> Option<PathBuf> {
-    let link = std::fs::read_to_string(path.join(".git")).ok()?;
-    let dir = link.strip_prefix("gitdir:")?.trim();
-    std::fs::canonicalize(folder(path).join(dir)).ok()
+    checked_record(path).ok().flatten()
+}
+
+// A plan writer must distinguish an ordinary folder from a linked checkout
+// whose Git pointer it temporarily cannot read (“The project's folder”).
+pub(crate) fn checked_record(path: &Path) -> std::io::Result<Option<PathBuf>> {
+    let marker = path.join(".git");
+    match std::fs::metadata(&marker) {
+        Ok(m) if m.is_file() => (),
+        Ok(_) => return Ok(None),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    }
+    let link = std::fs::read_to_string(marker)?;
+    let Some(dir) = link.strip_prefix("gitdir:") else {
+        return Ok(None);
+    };
+    std::fs::canonicalize(folder(path).join(dir.trim())).map(Some)
 }
 
 /// What a git folder is in the middle of, if anything.

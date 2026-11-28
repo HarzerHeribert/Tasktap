@@ -137,7 +137,8 @@ export function ProjectPage({ project }: { project: string }) {
   });
   const issue = error || reader.error;
   if (!page) return <div class="project-page"><article>{issue
-    ? <Failed>{issue} <button class="btn" onClick={() => void reader.read()}>Read plan again</button></Failed>
+    ? <><Failed>{issue} <button class="btn" onClick={() => void reader.read()}>Read plan again</button></Failed>
+      {reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}</>
     : <Loading label="Reading project plan" />}</article></div>;
   const elements = page.items.map((i) => i.element);
   const get = (key: string) => elements.find((e) => e.key === key);
@@ -346,6 +347,7 @@ export function ProjectPage({ project }: { project: string }) {
   }}>{stageHead}<article>
     {stages.error && !(onBoard && list) && <Failed>{stages.error} <button class="btn" onClick={stages.reload}>Read stages again</button></Failed>}
     {(!packageForm || reader.error) && issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
+    {issue === reader.error && reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}
     <div hidden={!!editor && !inline}>{stage === 'vision' ? <section aria-label="Vision">
       {firstDraft || (page.items.length ? <VisionLines page={page}/> : <ProjectStart page={page}/>)}
     </section> : stage === 'build' ? <BuildTable key={project} page={page} open={to}/> : reader.review === 'record' ? <ProjectRecordView key={project} project={project} name={records.projects.get(project)?.name ?? 'Project'}

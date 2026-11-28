@@ -1,10 +1,12 @@
 //! “Changed outside Tasktap”: an open Project tab sleeps until a source or ownership file changes.
 use super::*;
-use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use crate::watch::{self as watches, Paths};
+
+const LIMIT: usize = 64;
+const DEPTH: usize = 6;
 
 pub(super) struct Changes {
-    watcher: RecommendedWatcher,
-    paths: BTreeMap<PathBuf, Option<std::time::SystemTime>>,
+    watcher: Paths,
     generation: u64,
     waiting: Vec<(Rc<crate::conn::Link>, CallId)>,
 }
@@ -13,109 +15,96 @@ pub(super) struct Changes {
 // these directories off the core thread, pruning Git ignores at each depth.
 pub(super) fn directories(root: &Path) -> Result<BTreeSet<PathBuf>, Error> {
     let mut found = BTreeSet::new();
-    let mut layer = vec![root.to_path_buf()];
-    while !layer.is_empty() {
+    let mut layer = vec![root.to_owned()];
+    let mut remaining = 512;
+    for _ in 0..DEPTH {
         let mut next = BTreeSet::new();
         for parent in layer.drain(..) {
-            for item in fs::read_dir(parent).map_err(failed)? {
+            for item in fs::read_dir(parent).map_err(failed)?.take(remaining) {
+                remaining -= 1;
                 let item = item.map_err(failed)?;
                 if item.file_type().map_err(failed)?.is_dir()
                     && let Some(rel) = relative(root, &item.path())
-                    && !inventory::reserved(&rel)
+                    && !inventory::excluded_dir(&rel)
                 {
                     next.insert(rel);
                 }
+            }
+            if remaining == 0 {
+                break;
             }
         }
         let ignored = inventory::ignored_set(root, &next)?;
         for rel in next.difference(&ignored) {
             let dir = root.join(rel);
+            if dir.join(".git").exists() {
+                continue;
+            }
             found.insert(dir.clone());
             layer.push(dir);
+            if found.len() == 24 {
+                break;
+            }
+        }
+        if layer.is_empty() || remaining == 0 || found.len() == 24 {
+            break;
         }
     }
     Ok(found)
 }
 
+// “The code registry”: mapped pieces have first claim on live updates.
+// Then watch source folders and a few nearby folders for their first file.
+// Reading Map code always compares the full inventory, including overflow.
+pub(super) fn selected(root: &Path, rows: &[RegistryEntry]) -> Result<BTreeSet<PathBuf>, Error> {
+    let directories = directories(root)?;
+    let mut wanted = BTreeSet::from([root.to_owned()]);
+    watches::file(&mut wanted, &root.join(FILE));
+    watches::file(&mut wanted, &root.join(".gitignore"));
+    for owned in [true, false] {
+        for row in rows
+            .iter()
+            .filter(|r| (r.ownership != CodeOwnership::NoPartYet) == owned)
+        {
+            let rel = path_of(&row.code).trim_end_matches('/');
+            let path = root.join(rel);
+            if rel.split('/').count() > DEPTH + 1 || inventory::reserved(rel) {
+                continue;
+            }
+            if wanted.len() + 2 > LIMIT {
+                return Ok(wanted);
+            }
+            if matches!(row.code, CodePiece::Folder { .. }) {
+                wanted.insert(path);
+            } else if owned {
+                watches::file(&mut wanted, &path);
+            } else if let Some(parent) = path.parent() {
+                wanted.insert(parent.into());
+            }
+        }
+    }
+    for dir in directories {
+        if wanted.len() + 2 > LIMIT {
+            break;
+        }
+        wanted.insert(dir.clone());
+        if dir.join(".gitignore").is_file() {
+            watches::file(&mut wanted, &dir.join(".gitignore"));
+        }
+    }
+    Ok(wanted)
+}
+
 impl Registry {
-    // Watch the source directories and individually mapped files. An ignored build
-    // directory can contain many more files than the project itself.
-    pub(super) fn paths(
-        &mut self,
-        id: ProjectId,
-        root: &Path,
-        rows: &[RegistryEntry],
-        directories: BTreeSet<PathBuf>,
-    ) -> Result<(), Error> {
-        let Some(w) = self.watches.get_mut(&id) else {
-            return Ok(());
-        };
-        let mut wanted = BTreeSet::from([
-            root.to_path_buf(),
-            root.join(".tasktap/project"),
-            root.join(FILE),
-            root.join(".gitignore"),
-        ]);
-        for dir in directories {
-            wanted.insert(dir.join(".gitignore"));
-            wanted.insert(dir);
-        }
-        for row in rows {
-            let path = root.join(path_of(&row.code));
-            if row.ownership != CodeOwnership::NoPartYet {
-                wanted.insert(path.clone());
-            }
-            for parent in path.ancestors().skip(1).take_while(|p| p.starts_with(root)) {
-                if !wanted.insert(parent.to_owned()) {
-                    break;
-                }
-                wanted.insert(parent.join(".gitignore"));
+    pub(super) fn paths(&mut self, id: ProjectId, dirs: Result<BTreeSet<PathBuf>, Error>) {
+        if let Some(w) = self.watches.get_mut(&id) {
+            match dirs {
+                Ok(dirs) => w.watcher.update(&dirs, LIMIT),
+                Err(e) => w
+                    .watcher
+                    .degrade(e.details.as_deref().unwrap_or(&e.message)),
             }
         }
-        w.paths.retain(|p, _| {
-            if wanted.contains(p) {
-                return true;
-            }
-            let _ = w.watcher.unwatch(p);
-            false
-        });
-        let mut added = false;
-        for path in wanted {
-            if path != root
-                && !relative(root, &path).is_some_and(|rel| plan::files::path(root, &rel).is_ok())
-            {
-                if w.paths.remove(&path).is_some() {
-                    let _ = w.watcher.unwatch(&path);
-                }
-                continue;
-            }
-            let Ok(meta) = path.symlink_metadata() else {
-                w.paths.remove(&path);
-                continue;
-            };
-            if meta.is_symlink() {
-                continue;
-            }
-            let birth = meta.created().ok();
-            if w.paths.get(&path) == Some(&birth) {
-                continue;
-            }
-            if w.paths.contains_key(&path) {
-                let _ = w.watcher.unwatch(&path);
-            }
-            if let Err(e) = w.watcher.watch(&path, RecursiveMode::NonRecursive) {
-                if !path.exists() {
-                    continue;
-                }
-                return Err(failed(e));
-            }
-            w.paths.insert(path, birth);
-            added = true;
-        }
-        if added {
-            self.signal(id);
-        }
-        Ok(())
     }
     pub(crate) fn signal(&mut self, id: ProjectId) {
         if let Some(w) = self.watches.get_mut(&id) {
@@ -154,36 +143,12 @@ pub(crate) fn watch(cx: &mut Cx, a: WatchCode) -> Option<Control> {
         {
             let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
             let root = PathBuf::from(&p.folder);
-            let folder = root.clone();
-            let mut watcher = RecommendedWatcher::new(
-                move |e: notify::Result<notify::Event>| {
-                    if e.is_ok_and(|e| {
-                        !matches!(e.kind, notify::EventKind::Access(_))
-                            && e.paths.iter().any(|path| {
-                                relative(&folder, path).is_some_and(|p| {
-                                    p.starts_with(".tasktap/project/")
-                                        || p == ".tasktap/project"
-                                        || p.ends_with(".gitignore")
-                                        || p.ends_with(".git/index")
-                                        || !inventory::reserved(&p)
-                                })
-                            })
-                    }) {
-                        let _ = tx.try_send(());
-                    }
-                },
-                notify::Config::default().with_follow_symlinks(false),
-            )
-            .map_err(failed)?;
-            watcher
-                .watch(&root, RecursiveMode::NonRecursive)
-                .map_err(failed)?;
+            let mut watcher = Paths::new("Map code", move || {
+                let _ = tx.try_send(());
+            });
+            watcher.update(&BTreeSet::from([root]), LIMIT);
             slot.insert(Changes {
                 watcher,
-                paths: BTreeMap::from([(
-                    root.clone(),
-                    fs::metadata(&root).ok().and_then(|m| m.created().ok()),
-                )]),
                 generation: 1,
                 waiting: Vec::new(),
             });

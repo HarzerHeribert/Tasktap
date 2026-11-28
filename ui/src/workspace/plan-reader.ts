@@ -22,6 +22,7 @@ export class PlanReader {
   review?: string;
   boardPoint?: string;
   error = '';
+  errorDetails?: string;
   unread = false;
   facts?: FolderStart;
   drafting = false;
@@ -123,6 +124,7 @@ export class PlanReader {
     const generation = ++this.generation;
     this.waiting = true;
     this.error = '';
+    this.errorDetails = undefined;
     try {
       while (this.readers) {
         const since = this.page?.rev;
@@ -183,6 +185,7 @@ export class PlanReader {
         this.page = undefined;
         window.setTimeout(() => void this.read(), 0);
       } else if (!(e instanceof CallError && e.code === 'gone' && !this.readers)) {
+        this.errorDetails = e instanceof CallError ? e.details : undefined;
         this.error = e instanceof Error ? e.message : String(e);
       }
       redraw();

@@ -128,8 +128,12 @@ pub fn brief(
 ) -> Result<String, Error> {
     let project = effects::read(core, |tx| tx.project(project))?
         .ok_or_else(|| Error::new(Code::Gone, "The project has closed."))?;
-    let failed =
-        |e: io::Error| Error::new(Code::Failed, format!("Cannot read the start brief: {e}"));
+    let failed = |e: io::Error| {
+        Error::diagnostic(
+            "Tasktap could not read the start brief. Start the session again.",
+            e,
+        )
+    };
     let settings = behaviour::read(core.terminals.data()).map_err(failed)?;
     let mut sections = Vec::new();
     if challenge {

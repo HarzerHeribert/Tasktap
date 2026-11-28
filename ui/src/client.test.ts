@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { Control } from '../../core/proto/protocol.ts';
-import { type Bridge, Client, Records } from './client.ts';
+import { type Bridge, CallError, Client, Records } from './client.ts';
 
 const T1 = '019a8b6c-7d10-7000-8000-000000000001';
 const T2 = '019a8b6c-7d10-7000-8000-000000000002';
@@ -194,4 +194,24 @@ test('Scratch keeps its stored name on opening and after a change', () => {
     records.apply(change, [{c:'projects', put:[{id:T1, rev, kind:'scratch', name, folder:'', open:true, git:false, color:'', aliases:[], isolate:'never', available:true}]}]);
     assert.equal(records.projects.get(T1)?.name, name);
   }
+});
+
+test('a board refusal keeps the action on the board and the OS diagnosis in Details', async () => {
+  const { client, sent, push } = fake();
+  const read = client.call('plan.read', {});
+  await settle();
+  const message = 'Tasktap could not read the project plan. Read the plan again.';
+  const details = 'Too many open files (os error 24)';
+  push({t:'reply', id:lastCall(sent).id, err:{code:'failed', message, details}});
+  await assert.rejects(read, (e: unknown) => e instanceof CallError && String(e) === message && e.details === details);
+});
+
+test('a window connected to the previous core moves its OS message into Details', async () => {
+  const { client, sent, push } = fake();
+  const read = client.call('plan.read', {});
+  await settle();
+  const old = 'Cannot read the plan: Too many open files (os error 24)';
+  push({t:'reply', id:lastCall(sent).id, err:{code:'failed', message:old}});
+  await assert.rejects(read, (e: unknown) => e instanceof CallError &&
+    String(e) === 'Tasktap could not read the project plan. Try again.' && e.details === old);
 });

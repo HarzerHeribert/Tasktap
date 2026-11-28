@@ -79,7 +79,10 @@ const MISSING: &str = "missing";
 const PAGE: usize = 96;
 
 fn failed(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Failed, format!("Cannot read the code registry: {e}"))
+    Error::diagnostic(
+        "Tasktap could not read the code registry. Open Map code again.",
+        e,
+    )
 }
 fn invalid(message: impl Into<String>) -> Error {
     Error::new(Code::Invalid, message)
@@ -116,7 +119,7 @@ fn file(path: &str) -> CodePiece {
 }
 fn valid_code(code: &CodePiece) -> Result<(), Error> {
     let path = path_of(code).trim_end_matches('/');
-    if inventory::reserved(path) {
+    if path.split('/').any(|p| matches!(p, ".tasktap" | ".git")) {
         return Err(invalid(
             "Choose code outside Tasktap and Git's project data.",
         ));
@@ -663,23 +666,20 @@ pub(crate) fn read(cx: &mut Cx, a: ReadRegistry) -> Option<Control> {
         Ok(c) => c,
         Err(e) => return Some(call::RegistryRead::reply(cx.id, Err(e))),
     };
-    let root = PathBuf::from(&p.folder);
     let watching = cx.core.registry.watches.contains_key(&p.id);
     calls::off_thread::<call::RegistryRead, _>(
         cx,
         move || {
             let root = Path::new(&p.folder);
             let rows = snapshot(root, &credits)?;
-            let dirs = if watching {
-                watch::directories(root)?
-            } else {
-                BTreeSet::new()
-            };
+            let dirs = watching.then(|| watch::selected(root, &rows));
             Ok((rows, dirs))
         },
         move |core, result: Result<_, Error>| {
             let (rows, dirs) = result?;
-            core.registry.paths(p.id, &root, &rows, dirs)?;
+            if let Some(dirs) = dirs {
+                core.registry.paths(p.id, dirs);
+            }
             let version = digest(&serde_json::to_vec(&rows).map_err(failed)?);
             core.registry.pages.insert(p.id, (version.clone(), rows));
             core.registry.page(p.id, &version, 0)

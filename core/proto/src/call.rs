@@ -265,7 +265,7 @@ pub trait Call {
     fn reply(id: CallId, result: Result<Self::Result, Error>) -> Control {
         let outcome = match result {
             Ok(value) => Outcome::Ok(to_value(&value)),
-            Err(e) => Outcome::Err(e),
+            Err(e) => Outcome::Err(e.for_action(Self::NAME)),
         };
         Control::Reply(Reply { id, outcome })
     }
@@ -311,6 +311,60 @@ impl Error {
             details: None,
         }
     }
+    pub fn diagnostic(message: impl Into<String>, cause: impl fmt::Display) -> Self {
+        Self {
+            code: Code::Failed,
+            message: message.into(),
+            details: Some(cause.to_string()),
+        }
+    }
+
+    // Older adapters pass io::Error through strings (including paths and OS
+    // numbers). Keep their diagnostic available to Details at the wire seam.
+    fn for_action(mut self, name: Name) -> Self {
+        let legacy = self.message.contains("(os error ");
+        let detail = self.details.as_deref().unwrap_or(&self.message);
+        if detail.contains("(os error ")
+            && (legacy || matches!(name, Name::BoardEdit | Name::BoardHistory | Name::PlanRead))
+        {
+            let action = match name {
+                Name::BoardEdit | Name::BoardHistory => "save the board change".into(),
+                Name::PlanRead => "read the project plan".into(),
+                Name::RegistryRead => "read Map code".into(),
+                Name::TerminalOpen => "open the terminal".into(),
+                Name::ProjectAdd => "open the project folder".into(),
+                other => {
+                    let (thing, verb) = other
+                        .as_str()
+                        .split_once('.')
+                        .unwrap_or(("record", other.as_str()));
+                    format!(
+                        "complete the {} {}",
+                        thing.replace('_', " "),
+                        verb.replace('_', " ")
+                    )
+                }
+            };
+            // ERROR_TOO_MANY_OPEN_FILES is 4 on Windows. Unix uses EMFILE
+            // (24) and ENFILE (23). The same numbers have other meanings across OSes.
+            let exhausted = if cfg!(windows) {
+                detail.contains("(os error 4)")
+            } else {
+                detail.contains("(os error 24)") || detail.contains("(os error 23)")
+            };
+            let retry = if exhausted {
+                "Close an unused terminal and try again."
+            } else {
+                "Try again."
+            };
+            let previous = std::mem::replace(
+                &mut self.message,
+                format!("Tasktap could not {action}. {retry}"),
+            );
+            self.details.get_or_insert(previous);
+        }
+        self
+    }
 }
 
 impl fmt::Display for Error {
@@ -348,5 +402,33 @@ words! {
         /// A process still has the working copy open.
         CopyInUse,
         Failed,
+    }
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::*;
+
+    #[test]
+    fn a_board_refusal_names_the_action_and_keeps_the_platform_cause() {
+        let number = if cfg!(windows) { 4 } else { 24 };
+        let cause = std::io::Error::from_raw_os_error(number).to_string();
+        let error =
+            Error::diagnostic("Could not open the plan.", &cause).for_action(Name::BoardEdit);
+        assert_eq!(
+            error.message,
+            "Tasktap could not save the board change. Close an unused terminal and try again."
+        );
+        assert_eq!(error.details.as_deref(), Some(cause.as_str()));
+        let unrelated = if cfg!(windows) { 24 } else { 4 };
+        let error = Error::new(
+            Code::Failed,
+            std::io::Error::from_raw_os_error(unrelated).to_string(),
+        )
+        .for_action(Name::BoardEdit);
+        assert_eq!(
+            error.message,
+            "Tasktap could not save the board change. Try again."
+        );
     }
 }

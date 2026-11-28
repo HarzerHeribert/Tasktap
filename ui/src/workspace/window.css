@@ -129,8 +129,8 @@ button.row:active{background:var(--sel)}
 /* ——— panes ——— */
 .deck{position:relative;isolation:isolate;min-width:0;min-height:0}
 .deck-empty{position:absolute;inset:0;display:grid;place-items:center;background:var(--bg)}
-.pane{position:absolute;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:var(--tab-h) var(--ending-track,) minmax(0,1fr) fit-content(60%);min-width:0;min-height:0;background:var(--bg)}
-.pane:has(> .project-pointer){grid-template-rows:var(--tab-h) var(--ending-track,) auto minmax(0,1fr) fit-content(60%)}
+.pane{position:absolute;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:var(--tab-h) var(--ending-track,) [content] minmax(0,1fr) fit-content(60%);min-width:0;min-height:0;background:var(--bg)}
+.pane:has(> .project-pointer){grid-template-rows:var(--tab-h) var(--ending-track,) auto [content] minmax(0,1fr) fit-content(60%)}
 .tabs{position:relative;display:flex;align-items:stretch;min-width:0;overflow-x:auto;background:var(--bg);border-bottom:1px solid var(--line)}
 .tabw{position:relative;display:flex;flex:0 1 auto;min-width:72px;max-width:232px;overflow:hidden;border-right:1px solid var(--line)}
 .tab{display:flex;align-items:center;gap:var(--sp2);width:100%;min-width:0;padding:0 var(--sp4) 0 var(--sp3);font:var(--f-small);color:var(--fg2);white-space:nowrap}
@@ -146,6 +146,7 @@ button.row:active{background:var(--sel)}
 .tabw:is(:hover,:has(:focus-visible)) .x{opacity:.75}
 .tabw .x:hover{opacity:1;background:var(--line2);color:var(--fg)}
 .tabw:is(:hover,:has(:focus-visible)) .tab .st{visibility:hidden}
+.tabs:has(:focus-visible),.pv-do:has(:focus-visible){mask-image:none}
 .tabs :is(.tab-add,.x),.pv-h button,.terminal-find button{outline-offset:-2px}
 .tab-add{flex:none;width:30px;height:auto;border-radius:0}
 .surface{position:relative;isolation:isolate;min-height:0;overflow:hidden;background:color-mix(in srgb,var(--deck-bg) calc(var(--window-opacity,1) * 100%),transparent)}
@@ -795,7 +796,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 
 /* Craft rule 1. The label has its full name on hover. */
 .set>.t{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:var(--ctl-h)}
-.terminal-find{position:absolute;z-index:var(--layer-menu);top:calc(var(--tab-h,32px) + var(--sp2));right:var(--sp2);display:flex;align-items:center;gap:var(--sp1);height:28px;max-width:calc(100% - 2 * var(--sp2));padding-inline:var(--sp2);border-radius:var(--r1);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow)}
+.terminal-find{position:absolute;grid-row:content;z-index:var(--layer-menu);top:var(--sp2);right:var(--sp2);display:flex;align-items:center;gap:var(--sp1);height:28px;max-width:calc(100% - 2 * var(--sp2));padding-inline:var(--sp2);border-radius:var(--r1);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow)}
 .terminal-find input{width:14ch;min-width:0;height:var(--ctl-h);color:var(--fg);border:0;border-bottom:1px solid var(--line2);background:transparent;font:inherit}
 .terminal-find input:focus{outline:0;background:var(--lit) bottom/100% 2px no-repeat;border-bottom-color:transparent}
 .terminal-find span{color:var(--fg2);font:var(--f-small);white-space:nowrap;font-variant-numeric:tabular-nums}

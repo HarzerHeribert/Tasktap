@@ -91,6 +91,19 @@ async function sample(browser, url, width, size) {
     assert(await row.locator('.ending-what').evaluate(e=>e.clientWidth>0),prefix+' ending name');
     await row.locator('.ending-what').hover();
     await photograph('description',pane.locator('.tabs').locator('..'));
+    if (width === 360 && size === 'large') {
+      const divider = page.getByRole('separator',{name:'Pane width balance'}).first();
+      await divider.press('Home');
+      const windowRow = page.locator('.window-endings .ending-row');
+      await windowRow.waitFor();
+      for (const item of await windowRow.locator('.btn,[role=timer]').all()) assert(await item.evaluate(visible),prefix+' window ending control');
+      await photograph('minimum-split',page.locator('.window-endings'));
+      await divider.dblclick();
+      // A balanced split of a 360 px window is still under 180 px after the seam.
+      await divider.press('ArrowRight');
+      await pane.locator('.ending-row').waitFor();
+      assert.equal(await page.locator('.ending-row').count(),1);
+    }
     await page.evaluate(()=>{__fake.records.faults={'thought.stop':'The running process refused to stop.','terminal.stop':'The running process refused to stop.','terminal.close':'The running process refused to stop.'};});
     await row.getByRole('button',{name:'Close now'}).click();
     await row.getByRole('button',{name:'Close again'}).waitFor();
@@ -147,8 +160,23 @@ async function sample(browser, url, width, size) {
     await result.waitFor();
     await photograph('failed-result',result);
     assert.match(await result.innerText(),/The agent reported a failure/);
+    if (width === 720 && size === 'default') {
+      await page.evaluate(()=>{__ws.menu.dry=true;});
+      await page.locator('.tab[data-id^="result:"]').last().click({button:'right'});
+      assert(await page.evaluate(()=>__ws.menu.items.some(i=>i.text==='Move tab to…') && __ws.menu.items.some(i=>i.text==='Close result tab' && i.key==='⌘W')));
+    }
     await result.getByRole('button',{name:'Open terminal'}).click();
     assert(await page.locator('.pane.focus .surface').isVisible());
+    if (width === 720 && size === 'default') {
+      await bar.getByRole('button',{name:'Draw',exact:true}).click();
+      const draw = page.locator('.tab[data-id="draw"]');
+      await draw.hover();
+      assert.equal(await draw.locator('.st').evaluate(el=>getComputedStyle(el).visibility),'hidden');
+      assert(!await draw.evaluate(el=>el.parentElement.classList.contains('shl')));
+      await draw.click();
+      await page.mouse.move(10,600);
+      assert.equal(await draw.locator('.st').evaluate(el=>getComputedStyle(el).visibility),'visible');
+    }
   } finally { await page.context().close(); }
 }
 
@@ -161,6 +189,48 @@ async function main() {
       await sample(browser,server.url,width,size);
       console.log(engine.name(),width,size);
     }
+    // “Result”. A narrow file list and its diff share an edge. An empty list
+    // has no index border between the task heading and the remaining actions.
+    for (const empty of [false,true]) {
+      const page = await visit(browser,server.url,'result','many',({records,result})=>{
+        if (empty) records.diffs[result.id] = {files:[],text:''};
+      });
+      try {
+        await page.setViewportSize({width:360,height:760});
+        const result = page.locator('.result-pane');
+        await result.getByRole('button',{name:'Changes',exact:true}).click();
+        await result.locator('.code').waitFor({state:'attached'});
+        if (empty) assert.equal(await result.locator('.files').count(),0);
+        else {
+          const code = result.locator('.code h4').first();
+          await code.waitFor();
+          assert(Math.abs((await code.boundingBox()).x-(await result.locator('.file').first().boundingBox()).x)<2);
+          assert(await result.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Diff stays inside the Result pane');
+        }
+      } finally {await page.context().close();}
+    }
+    const scrollback = await visit(browser,server.url,'terminal','one',({records})=>{
+      records.screens[records.terminals[0].id] = ['src/timer.css',...Array.from({length:140},(_,i)=>'Cue '+i)].join('\n');
+      records.files = {'src/timer.css':'/Users/example/projects/cuegrid/src/timer.css'};
+    });
+    try {
+      await scrollback.setViewportSize({width:360,height:760});
+      await scrollback.waitForFunction(()=>{
+        const term = __ws.engines.get(__ws.current().id)?.term;
+        if (!term || term.buffer.active.baseY<=20) return false;
+        term.scrollToTop();
+        return document.querySelector('.xterm-rows>div')?.textContent.includes('src/timer.css');
+      });
+      await scrollback.keyboard.down('Meta');
+      // Use the registered file link's hover callback, including on WebKit where
+      // xterm can cache the old mouse row across a terminal resize.
+      await scrollback.evaluate(async()=>{const [link]=await __ws.engines.get(__ws.current().id).links(1);link.hover();});
+      const hint=scrollback.locator('.term-link:visible'), more=scrollback.locator('.term-more:visible');
+      await more.waitFor(); await hint.waitFor();
+      assert.match(await hint.innerText(),/shows the file/);
+      const tip=await hint.boundingBox();
+      assert(tip.y+tip.height<=(await more.boundingBox()).y,'The link hint leaves the scrollback key visible');
+    } finally {await scrollback.context().close();}
   } finally { await browser.close(); await server.close(); }
 }
 if (require.main === module) main().catch(e=>{console.error(e);process.exitCode=1});

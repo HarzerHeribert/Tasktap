@@ -149,7 +149,7 @@
 .registry .registry-source pre{border-radius:var(--r1);padding:var(--sp3)}
 .registry .plan-status{color:var(--asks)}
 .registry .plan-actions:empty{display:none}
-.result-pane{flex:1;min-height:0;overflow:auto;padding:var(--sp5)}
+.result-pane{flex:1;min-height:0;overflow:auto;padding:var(--sp5);padding-inline:clamp(var(--sp2),round(down,5%,var(--sp2)),var(--sp5))}
 .result-pane>header{margin-bottom:var(--sp3);display:flex;align-items:center;gap:var(--sp3)}
 .result-pane :is(p+.btn,[data-sign=failed]>.btn){margin-top:var(--sp2)}
 .result-pane [data-sign=failed]>.btn{display:block}

@@ -111,6 +111,8 @@ The single-screen commands use the film option above. The automated commands ope
 | Build finishes, review result, Keep and new Record entry | `node scripts/package-return-native-check.cjs --record` records the native fixture worker's result and Keep. |
 | Notch count, expansion, recording and reduced motion | `shot notch many --film /tmp/notch.webm` opens the notch. `shot notch longest` opens its recording fixture. `node scripts/motion-check.cjs` checks the still drawings. |
 
+`node scripts/terminal-controls-check.cjs` measures the countdown, question, Find, project Composer, Result, title bar and moving sidebar at all three widths and text sizes. Add `--webkit` to run the same checks in WebKit. Set `TASKTAP_TERMINAL_PICTURES` to a temporary directory to save control close-ups.
+
 ## Native window with disposable data
 
 On this Mac, `host/scripts/smoke.sh` builds the pages, normal and fixture cores, speech helper and debug host. It starts and removes its own test home. For a short build and native launch use `host/scripts/smoke.sh --only 'Capture in a project'`. For photos, run `node scripts/native-flat-check.cjs /tmp/tasktap-native --pointers` after the build. It photographs the native panes and operates the eight pointer destinations. `node scripts/native-board-check.cjs /tmp/tasktap-board.png --debug --window-content` saves the WKWebView content directly.

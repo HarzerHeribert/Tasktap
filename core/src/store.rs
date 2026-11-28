@@ -72,6 +72,8 @@ pub const MIGRATIONS: &[&str] = &[
      line TEXT NOT NULL, dirty INTEGER NOT NULL, finished INTEGER NOT NULL) STRICT;
      CREATE UNIQUE INDEX IF NOT EXISTS record_open ON record_runs(run) WHERE finished=0;
      CREATE INDEX IF NOT EXISTS record_pending ON record_runs(dirty) WHERE dirty=1;",
+    // Rebuild plan, “Routing”: these settings belonged to the retired placer.
+    "DELETE FROM prefs WHERE id IN ('route_by', 'show_target');",
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.

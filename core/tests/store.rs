@@ -487,51 +487,40 @@ fn a_migration_backs_up_first_and_applies() {
     assert!(old.begin().unwrap().project(p.id).unwrap().is_some());
 }
 
-/// The owner's real data holds a consent to one agent, as 1.2's successor
-/// before this one kept it: it reads as an agreement listing that agent
-/// alone, switched on, to the terms the person saw then, which cover
-/// nothing now, so the person is asked again (design §8). A No stays No.
 #[test]
-fn a_consent_to_one_agent_reads_as_an_agreement_that_lists_it_alone() {
-    use tasktap_proto::{Placer, RouteBy};
-    let kept = |name: &str, value: serde_json::Value| -> Option<RouteBy> {
-        let dir = Dir::new(name);
-        drop(Store::open_with(&dir.db(), &MIGRATIONS[..3], at(OPENED)).unwrap());
-        let db = rusqlite::Connection::open(dir.db()).unwrap();
-        let row = json!({"id": "route_by", "value": value});
+fn existing_folders_drop_the_retired_placer_settings_and_keep_other_preferences() {
+    let dir = Dir::new("retired-prefs");
+    drop(Store::open_with(&dir.db(), &MIGRATIONS[..MIGRATIONS.len() - 1], at(OPENED)).unwrap());
+    let db = rusqlite::Connection::open(dir.db()).unwrap();
+    for (id, value) in [
+        ("route_by", json!({"agents": [], "terms": 3})),
+        ("show_target", json!(false)),
+        ("return_sends", json!(false)),
+    ] {
         db.execute(
-            "INSERT INTO prefs (id, rev, data) VALUES ('route_by', 3, ?1)",
-            [row.to_string()],
+            "INSERT INTO prefs (id, rev, data) VALUES (?1, 3, ?2)",
+            [id, &json!({"id": id, "value": value}).to_string()],
         )
         .unwrap();
-        drop(db);
-        let (mut store, _) = Store::open(&dir.db(), at(OPENED)).unwrap();
-        let tx = store.begin().unwrap();
-        match tx.pref(PrefKey::RouteBy).unwrap().unwrap().value {
-            PrefValue::RouteBy(by) => by,
-            other => panic!("{other:?}"),
-        }
-    };
-    let by = kept(
-        "consent",
-        json!({"agent": "claude", "model": "haiku", "terms": 2}),
-    );
-    let claude = Placer {
-        agent: "claude".into(),
-        model: "haiku".into(),
-        on: true,
-    };
+    }
+    drop(db);
+    let (mut store, _) = Store::open(&dir.db(), at(OPENED)).unwrap();
     assert_eq!(
-        by,
-        Some(RouteBy {
-            agents: vec![claude.clone()],
-            terms: 2,
-        })
+        store
+            .begin()
+            .unwrap()
+            .pref(PrefKey::ReturnSends)
+            .unwrap()
+            .unwrap()
+            .value,
+        PrefValue::ReturnSends(false)
     );
-    // Older still, with no version of the terms at all.
-    let by = kept("consent-0", json!({"agent": "claude", "model": "haiku"}));
-    assert_eq!(by.map(|by| (by.agents, by.terms)), Some((vec![claude], 0)));
-    assert_eq!(kept("consent-no", json!(null)), None);
+    let db = rusqlite::Connection::open(dir.db()).unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM prefs", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
 }
 
 #[test]

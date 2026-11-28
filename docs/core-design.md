@@ -207,6 +207,8 @@ Improvements on the hypothesis: (1) **a hook can wait**, so a question can be an
 
 ## 5. Data model
 
+The rebuild’s Routing cut removes the placer consent and target-preview preferences from writes, reads and defaults. The store migration drops only those two preference rows. Its normal pre-migration database backup retains their original bytes.
+
 Device records live in `<data>/core.db`. Project content lives in the project folder. Ids are UUID v7 text, minted by whoever creates the record; the core mints its own on its clock, which tests may hold. Every row has `rev`. `PRAGMA user_version` is the schema version; migrations are an ordered list of SQL in the binary, applied in one transaction after a backup made with `VACUUM INTO`; a database newer than the binary is refused with a clear message.
 
 **Core id.** `meta.core_id` is minted once. `welcome` names it, so a client can hold records from several cores. It is not a column on every table: a value that is the same in every row is not data. References never cross cores.

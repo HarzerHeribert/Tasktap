@@ -1201,11 +1201,6 @@ fn the_keys_the_history_and_the_text_preferences_put_as_the_wire_says() {
             PrefKey::TerminalContrast,
         ),
         (
-            json!({"c": "prefs", "id": "show_target", "patch": false}),
-            PrefPatch::ShowTarget(false),
-            PrefKey::ShowTarget,
-        ),
-        (
             json!({"c": "prefs", "id": "text_size", "patch": "large"}),
             PrefPatch::TextSize(TextSize::Large),
             PrefKey::TextSize,
@@ -1225,7 +1220,6 @@ fn the_keys_the_history_and_the_text_preferences_put_as_the_wire_says() {
         (PrefKey::KeepDays, json!(0)),
         (PrefKey::TerminalBoldBright, json!(true)),
         (PrefKey::TerminalContrast, json!(true)),
-        (PrefKey::ShowTarget, json!(true)),
         (PrefKey::TextSize, json!("default")),
     ] {
         assert_eq!(
@@ -1421,57 +1415,18 @@ fn ambient_and_terminal_preferences_put_as_the_wire_says_within_their_bounds() {
 }
 
 #[test]
-fn the_agreement_to_place_by_models_and_a_thoughts_route_are_as_the_wire_says() {
-    let placer = |agent: &str, model: &str, on| Placer {
-        agent: agent.into(),
-        model: model.into(),
-        on,
-    };
-    let by = RouteBy {
-        agents: vec![
-            placer("codex", "gpt-6-luna", true),
-            placer("claude", "haiku", false),
-        ],
-        terms: 3,
-    };
-    let agents = json!([
-        {"agent": "codex", "model": "gpt-6-luna", "on": true},
-        {"agent": "claude", "model": "haiku", "on": false},
-    ]);
-    let wire = json!({"c": "prefs", "id": "route_by", "patch": {"agents": agents, "terms": 3}});
-    let target: PutTarget = serde_json::from_value(wire.clone()).unwrap();
-    assert_eq!(
-        target,
-        PutTarget::Prefs(PrefPatch::RouteBy(Some(by.clone())))
-    );
-    assert_eq!(serde_json::to_value(&target).unwrap(), wire);
-    // Taken back with none.
-    let none = json!({"c": "prefs", "id": "route_by", "patch": null});
-    let target: PutTarget = serde_json::from_value(none).unwrap();
-    assert_eq!(target, PutTarget::Prefs(PrefPatch::RouteBy(None)));
-    assert_eq!(PrefKey::RouteBy.default(), PrefValue::RouteBy(None));
-    let value = PrefValue::from(PrefPatch::RouteBy(Some(by)));
-    assert_eq!(value.key(), PrefKey::RouteBy);
-    let row = Pref { value, rev: rev(3) };
-    assert_eq!(
-        serde_json::to_value(&row).unwrap(),
-        json!({"id": "route_by", "value": {"agents": agents, "terms": 3}, "rev": 3})
-    );
-    // An agreement lists agents, each with its model and its switch, and
-    // nothing else; the wire takes no consent to one agent as a core
-    // before this one kept it (only the store reads that, as a list).
-    for patch in [
-        json!("claude"),
-        json!({"agent": "claude", "model": "haiku", "terms": 2}),
-        json!({"agents": [{"agent": "claude", "model": "haiku"}], "terms": 3}),
-        json!({"agents": [{"agent": "claude", "model": "haiku", "on": true, "server": "x"}], "terms": 3}),
-        json!({"agents": [], "terms": 3, "server": "example.com"}),
-        json!({"agents": []}),
-    ] {
-        let bad = json!({"c": "prefs", "id": "route_by", "patch": patch});
-        assert!(serde_json::from_value::<PutTarget>(bad).is_err());
+fn retired_placer_preferences_have_no_key_default_or_write() {
+    for (id, patch) in [("route_by", json!(null)), ("show_target", json!(false))] {
+        assert!(serde_json::from_value::<PrefKey>(json!(id)).is_err());
+        assert!(
+            serde_json::from_value::<PutTarget>(json!({"c":"prefs","id":id,"patch":patch}))
+                .is_err()
+        );
     }
+}
 
+#[test]
+fn a_thought_keeps_its_historical_route() {
     // How a thought was routed; one stored before there was such a record has none.
     let route = Routing {
         by: "claude".into(),

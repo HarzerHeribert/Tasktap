@@ -831,8 +831,6 @@ fn a_sign_in_that_does_not_finish_says_why_and_keeps_nothing() {
     assert_eq!(p.ended().state, SignIn::NoModel);
     p.openai
         .until("the tokens ended", |s| s.revoked.len() == revoked + 1);
-    // None of them agreed to anything or kept a sign-in.
-    assert!(!p.w.model.prefs.contains_key(&PrefKey::RouteBy));
     p.openai.with(|s| s.no_sol = false);
 
     // Cancelled, the wait ends and the listener closes, also while a client

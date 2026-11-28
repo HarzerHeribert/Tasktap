@@ -326,6 +326,21 @@ impl Core {
     }
 }
 
+/// Design §3 orders the three release numbers. Two fingerprints of the
+/// same version, or an unfamiliar build name, cannot authorise retirement.
+fn is_newer(host: &str, running: &str) -> bool {
+    fn version(build: &str) -> Option<[u64; 3]> {
+        let (version, identity) = build.split_once('+')?;
+        if identity.is_empty() {
+            return None;
+        }
+        let mut fields = version.split('.');
+        let triple = [fields.next()?.parse().ok()?, fields.next()?.parse().ok()?, fields.next()?.parse().ok()?];
+        fields.next().is_none().then_some(triple)
+    }
+    matches!((version(host), version(running)), (Some(host), Some(core)) if host > core)
+}
+
 type Waiter = Box<dyn FnOnce(Outcome) + Send>;
 
 /// The host's own connection: `glance`, the folders the person opened, the preferences it acts on, and calls.
@@ -342,7 +357,7 @@ pub struct Link {
 }
 
 impl Link {
-    /// Connects, retires a running core of another build that has no terminals so this app's
+    /// Connects, retires a compatible older core that has no terminals so this app's
     /// core starts instead, and from then on hands every `glance` to `glance`, and the preferences
     /// the host acts on to `prefs`: once the records have arrived, and whenever one of them changes.
     /// The connection is made again whenever it ends.
@@ -405,7 +420,7 @@ impl Link {
             *link.prefs.lock().unwrap() = Prefs::default();
             link.questions.lock().unwrap().clear();
             link.folders.lock().unwrap().clear();
-            if welcome.build == core.build || retired {
+            if !is_newer(&core.build, &welcome.build) || retired {
                 link.call("sub", json!({"collections": WATCHED}), |_| {});
                 return Ok(stream);
             }
@@ -626,6 +641,70 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    #[test]
+    fn retirement_requires_a_strictly_later_release() {
+        assert!(is_newer("2.10.0+a", "2.9.99+b"));
+        for (host, core) in [
+            ("2.9.0+a", "2.10.0+b"),
+            ("2.9.0+a", "2.9.0+b"),
+            ("2.9.0+a", "2.9.0+a"),
+            ("local", "2.0.0+b"),
+            ("2.0.0+a", "local"),
+            ("unknown", "unknown"),
+        ] {
+            assert!(!is_newer(host, core));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_older_window_subscribes_to_a_newer_core_without_requesting_retirement() {
+        let root = std::env::temp_dir().join(format!("tt-b-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let bundled = root.join("bundle");
+        fs::write(&bundled, "unused").unwrap();
+        let core = Core::prepare(root.join("data"), &bundled, "2.9.0+aaa".into()).unwrap();
+        let listener = std::os::unix::net::UnixListener::bind(core.data.join("core.sock")).unwrap();
+        let peer = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let frame = |s: &mut Stream| {
+                let mut size = [0; 4];
+                s.read_exact(&mut size).unwrap();
+                let mut payload = vec![0; u32::from_le_bytes(size) as usize];
+                s.read_exact(&mut payload).unwrap();
+                let mut d = Decoder::new();
+                d.push(&size);
+                d.push(&payload);
+                d.next_frame().unwrap().unwrap()
+            };
+            assert!(matches!(frame(&mut stream), Frame::Control(Control::Hello(_))));
+            let welcome = Welcome {
+                v: VERSION,
+                core: tasktap_proto::CoreId::mint(),
+                build: "2.10.0+bbb".into(),
+                identity: tasktap_proto::Identity::Device,
+                calls: vec![],
+            };
+            let mut out = Vec::new();
+            encode_control(&Control::Welcome(welcome), &mut out).unwrap();
+            stream.write_all(&out).unwrap();
+            let Frame::Control(Control::Call(call)) = frame(&mut stream) else { panic!("missing call") };
+            call.name
+        });
+        let link = Arc::new(Link {
+            folders: Mutex::default(),
+            prefs: Mutex::default(),
+            questions: Mutex::default(),
+            writer: Mutex::default(),
+            waiting: Mutex::default(),
+            next: Mutex::new(1),
+        });
+        let _ = Link::open(&core, &link, &mut Decoder::new());
+        let first = peer.join().unwrap();
+        fs::remove_dir_all(root).unwrap();
+        assert_eq!(first, "sub");
+    }
+
     #[cfg(unix)]
     #[test]
     fn an_update_preserves_work_started_while_two_windows_connect() {
@@ -730,7 +809,7 @@ mod tests {
         let bundled = bundled().expect("Build the bundled core before testing the host (host/scripts/build-core.sh).");
         let data = std::env::temp_dir().join(format!("tasktap-host-update-{}", std::process::id()));
         let _ = fs::remove_dir_all(&data);
-        let core = Arc::new(Core::prepare(data.clone(), &bundled, "this-app".into()).unwrap());
+        let core = Arc::new(Core::prepare(data.clone(), &bundled, "99999.0.0+fixture".into()).unwrap());
         let mut serve = Command::new(&bundled);
         serve.arg("serve").arg("--data").arg(&data).stdout(Stdio::piped());
         let mut earlier = Started(serve.spawn().unwrap());

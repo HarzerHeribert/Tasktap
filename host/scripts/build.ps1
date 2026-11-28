@@ -28,8 +28,9 @@ try {
 } finally { Pop-Location }
 
 # The core, under its build name: the host copies it into <data>\bin\<build>\ and retires a
-# running core of another build.
-$build = "0.1.0+$(git -C $root rev-parse --short HEAD:core)"
+# compatible older core when its last terminal ends.
+$build = node "$PSScriptRoot/core-build.cjs"
+if ($LASTEXITCODE -ne 0) { throw "Cannot identify the bundled core" }
 New-Item -ItemType Directory -Force "$hostDir\binaries" | Out-Null
 $env:TASKTAP_BUILD = $build
 try {

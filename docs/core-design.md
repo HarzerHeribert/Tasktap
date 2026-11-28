@@ -177,7 +177,7 @@ When a newer app meets a running core it calls `core.status`:
 
 | Running core | Terminals alive | What happens |
 | --- | --- | --- |
-| Same build | any | Use it. |
+| Same version, including different local source fingerprints, or builds of unknown order | any | Use it. Both packagers identify the core by the numeric app version and a source fingerprint. Only a strictly later version can request retirement. |
 | Older | no | `core.retire`: it exits cleanly, the app starts the new one. |
 | Older, shared version | yes | Use the old core, with the calls it lists. `core.retire {when: "idle"}` makes it exit when its last terminal ends. `glance` reports the pending update; the UI shows "Finishes updating when running work ends" and "Restart now (ends N sessions)". |
 | Older, no shared version | yes | The same two choices from the bootstrap contract, with the workspace waiting. Sessions are never ended without the button. |

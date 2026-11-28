@@ -178,6 +178,18 @@ pub(crate) fn watch(cx: &mut Cx, args: WatchCode) -> Option<Control> {
         return Some(call::ProjectLive::reply(cx.id, Err(e)));
     }
     let board = cx.core.live.boards.entry(args.project_id).or_default();
+    // A tab that was hidden can mount again before its previous read has woken.
+    board.readers.retain(|(link, id)| {
+        if Rc::ptr_eq(link, cx.link) {
+            link.send(&call::ProjectLive::reply(
+                *id,
+                Err(Error::new(Code::Gone, "A newer activity read is open.")),
+            ));
+            false
+        } else {
+            true
+        }
+    });
     if args.since.as_deref() != Some(&board.sequence.to_string()) {
         return Some(call::ProjectLive::reply(cx.id, Ok(board.page())));
     }
@@ -300,10 +312,53 @@ pub(crate) fn code(core: &mut Core, s: &Session, at: &str, path: &str, done: boo
         },
     );
     if done {
-        finish(
+        code_finished(core, t, path);
+    }
+}
+
+pub(crate) fn code_finished(core: &mut Core, terminal: TerminalId, path: &str) {
+    finish(
+        core,
+        |source| matches!(source, Source::Code(id, p) if *id == terminal && p == path),
+    );
+}
+
+// The session gains its terminal in the launch transaction. A thought can have
+// been published earlier, before a mark could lead to its pane.
+fn start_assigned(core: &mut Core, session: &Session, task: ThoughtId, terminal: TerminalId) {
+    let place = effects::read(core, |tx| {
+        if let Some(job) = tx.package_job(task)? {
+            return Ok(Some((job.build.package, LiveWord::Building)));
+        }
+        Ok(tx.challenge_job(task)?.map(|job| {
+            (
+                job.trial.map_or(job.part, |point| point.uuid().to_string()),
+                LiveWord::Testing,
+            )
+        }))
+    })
+    .ok()
+    .flatten();
+    let place = place.or_else(|| {
+        let at = core.live.assignments.get(&task)?.clone();
+        let thought = effects::read(core, |tx| tx.thought(task)).ok()??;
+        let word = if thought.text.starts_with("Read back") {
+            LiveWord::Reading
+        } else {
+            LiveWord::Drawing
+        };
+        Some((at, word))
+    });
+    if let Some((at, word)) = place {
+        worker(
             core,
-            |s| matches!(s,Source::Code(id,p) if *id==t && p==path),
+            session.project_id,
+            terminal,
+            session.agent.clone(),
+            at,
+            word,
         );
+        core.live.workers.insert(task, terminal);
     }
 }
 
@@ -318,35 +373,6 @@ pub(crate) fn workers(core: &mut Core, change: &Change) {
                         core.live.assignments.remove(&t.id);
                         if let Some(id) = core.live.workers.remove(&t.id) {
                             ended(core, id);
-                        }
-                    } else if !core.live.workers.contains_key(&t.id)
-                        && let Some(session) = t.session_id
-                        && let Ok(Some(s)) = effects::read(core, |tx| tx.session(session))
-                        && let Some(id) = s.terminal_id
-                    {
-                        let place = effects::read(core, |tx| {
-                            if let Some(j) = tx.package_job(t.id)? {
-                                return Ok(Some((j.build.package, LiveWord::Building)));
-                            }
-                            Ok(tx.challenge_job(t.id)?.map(|j| (j.part, LiveWord::Testing)))
-                        })
-                        .ok()
-                        .flatten()
-                        .or_else(|| {
-                            core.live.assignments.get(&t.id).map(|at| {
-                                (
-                                    at.clone(),
-                                    if t.text.starts_with("Read back") {
-                                        LiveWord::Reading
-                                    } else {
-                                        LiveWord::Drawing
-                                    },
-                                )
-                            })
-                        });
-                        if let Some((at, word)) = place {
-                            worker(core, s.project_id, id, s.agent, at, word);
-                            core.live.workers.insert(t.id, id);
                         }
                     }
                 }
@@ -364,6 +390,12 @@ pub(crate) fn workers(core: &mut Core, change: &Change) {
             }
             Set::Sessions(rows) => {
                 for s in &rows.put {
+                    if !matches!(s.state, SessionState::Ended)
+                        && let (Some(task), Some(terminal)) = (s.thought_id, s.terminal_id)
+                        && !core.live.workers.contains_key(&task)
+                    {
+                        start_assigned(core, s, task, terminal);
+                    }
                     if matches!(s.state, SessionState::Ended | SessionState::Idle)
                         && let Some(t) = s.terminal_id
                     {

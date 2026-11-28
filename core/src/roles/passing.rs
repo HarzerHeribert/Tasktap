@@ -38,12 +38,14 @@ fn folder() -> Option<String> {
     if std::env::var_os(SOCKET).is_some() {
         return None;
     }
-    project::outside(&std::env::current_dir().ok()?)
-        .ok()?
-        .canonicalize()
-        .ok()?
-        .to_str()
-        .map(str::to_owned)
+    {
+        let cwd = std::env::current_dir().ok()?;
+        project::outside(&cwd).unwrap_or(cwd)
+    }
+    .canonicalize()
+    .ok()?
+    .to_str()
+    .map(str::to_owned)
 }
 pub(super) fn location() -> Result<(), Fail> {
     let view = match running() {
@@ -62,7 +64,7 @@ pub(super) fn location() -> Result<(), Fail> {
         for key in &v.entries {
             println!("Selected: {key}");
         }
-        if v.part.is_some() || !v.entries.is_empty() {
+        if !v.entries.is_empty() {
             return Ok(());
         }
     }

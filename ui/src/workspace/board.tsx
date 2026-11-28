@@ -879,7 +879,7 @@ export function ProjectBoard(props: Props) {
         }}
       />
       <div class="board-plane" ref={plane}>
-        {boardItems.map(i=>{const p=pos(i);return <div key={i.key} class="board-live" style={{left:p.x,top:p.y}}><LiveMarks at={'board:'+i.key}/></div>;})}
+        {boardItems.map(item => <LiveMarks key={item.key} at={'board:' + item.key} position={pos(item)}/>)}
         {boardItems.map((i) => {
           const e = ordered.find((e) => e.key === i.key),
             p = pos(i),

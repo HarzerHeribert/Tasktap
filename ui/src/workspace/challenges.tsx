@@ -52,7 +52,7 @@ function Who({ author }: { author?: PlanAuthor | null }) {
     {author.kind === 'agent' && <Glyph agent={author.agent} size={14}/>}<span>{authorName(author)}</span>
   </span>;
 }
-export function Challenges({page,part,requested,hinted,addPoint}: {page:PlanPage;part:PlanElement;requested:boolean;hinted?:boolean;addPoint?:()=>void}) {
+export function Challenges({page,part,requested,hinted,addPoint,select}: {page:PlanPage;part:PlanElement;requested:boolean;hinted?:boolean;addPoint?:()=>void;select?:(key:string)=>void}) {
   const [view, show] = useState<ChallengeView>();
   const [error, say] = useState('');
   const [busy, wait] = useState(false);
@@ -77,7 +77,7 @@ export function Challenges({page,part,requested,hinted,addPoint}: {page:PlanPage
     wait(true); say('');
     try {
       await changeChallenge(page.project_id, action);
-      edit(''); type(''); observe(undefined); again(n=>n+1);
+      edit(''); select?.(''); type(''); observe(undefined); again(n=>n+1);
     } catch (e) {
       say(e instanceof Error ? e.message : String(e));
     } finally {wait(false);}
@@ -115,7 +115,7 @@ export function Challenges({page,part,requested,hinted,addPoint}: {page:PlanPage
       };
       const title=page.items.find(i=>i.element.key===point.at)?.element.name ?? point.at;
       const toggle=()=>{
-        edit(expanded?'':point.id); compare(false); observe(point.resolution); setAside(point.resolution.state==='aside');
+        select?.(expanded?'':point.id); edit(expanded?'':point.id); compare(false); observe(point.resolution); setAside(point.resolution.state==='aside');
         type(resolutionWords(point.resolution));
       };
       const answerer = point.resolved_by ?? (settled ? undefined : drawer);

@@ -203,7 +203,7 @@ function Pane({ project, pane, index, sizes, focused }: { project: string; pane:
       {id && ui.find === id && <TerminalFind key={id} id={id} />}
       {id?.startsWith('result:') && <ResultPane key={id} id={id.slice(7)}/>}
       {id === L.DRAW && <Draw project={project} />}
-      {id === L.PROJECT && <ProjectPage project={project} />}
+      {id === L.PROJECT && <ProjectPage project={project} visible={!!rect} />}
       {shows && <Preview key={shows.id} p={shows} project={project} select={select} />}
       {id && ui.openErrors.has(id) ? <div class="strip" data-open-error={id}>
         <Failed>Tasktap could not open a terminal in {project === LOOSE ? 'Scratch' : projectName(project)}.</Failed>

@@ -203,7 +203,8 @@ export function Part({
           ) : challenge ? (
             // The Challenge tool opens the part's challenge on its own; Escape goes back to the whole part.
             <>
-              <Challenges page={page} part={part} requested addPoint={() => useNote(part.key, part.key)}/>
+              <LiveMarks at={part.key}/>
+              <Challenges page={page} part={part} select={select} requested addPoint={() => useNote(part.key, part.key)}/>
               {/* The person's own points at the part stand under the agents' conversation, written in place. */}
               {questions(part.key).map((q) => row(q))}
               {adding('question', part.key)}
@@ -212,7 +213,7 @@ export function Part({
             <>
               <PartFace part={part} page={page} />
               <div class="part-purpose" data-hinted={hinted === 'select' || undefined}>{row(part, [])}</div>
-              <Challenges page={page} part={part} requested={false} hinted={hinted === 'challenge'} addPoint={() => useNote(part.key, part.key)}/>
+              <Challenges page={page} part={part} select={select} requested={false} hinted={hinted === 'challenge'} addPoint={() => useNote(part.key, part.key)}/>
               {hinted === 'challenge' && !(page.challenges ?? []).some((p) => p.part === part.key) && <Section tool="challenge" name="Challenges" ghost />}
               {planTools.map((t) => {
                 if (t === 'challenge') return null;

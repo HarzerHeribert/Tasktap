@@ -104,6 +104,28 @@ fn deliver(client: &mut Client, value: &Return) -> Result<Result<(), tasktap_pro
     result.map_err(ended)
 }
 
+fn deliver_queued(
+    client: &mut Client,
+    value: &Return,
+) -> Result<Result<(), tasktap_proto::Error>, Fail> {
+    // A sandboxed command may have queued its return. Its authenticated hook
+    // now knows whether the core accepted it and can show the actual refusal.
+    let (word, at) = match value {
+        Return::Point(p) => (tasktap_proto::LiveWord::Reading, p.place.as_str()),
+        Return::Challenge(ChallengeReport::Raise { at, .. }) => {
+            (tasktap_proto::LiveWord::Testing, at.as_str())
+        }
+        Return::Challenge(_) => (tasktap_proto::LiveWord::Testing, "@worker"),
+        Return::Package(_) => (tasktap_proto::LiveWord::Writing, "@worker"),
+    };
+    let mut signal = super::passing::Signal::new(word, vec![at.into()], None);
+    let result = deliver(client, value);
+    if let Ok(Err(e)) = &result {
+        signal.result(&Err(Fail(FAILED, e.message.clone())));
+    }
+    result
+}
+
 pub(super) fn hook(payload: &[u8]) -> Result<(), Fail> {
     let Some(dir) = directory() else {
         return Ok(());
@@ -180,7 +202,7 @@ pub(super) fn hook(payload: &[u8]) -> Result<(), Fail> {
                     serde_json::from_reader((&file).take(tasktap_proto::MAX_FRAME as u64 + 1));
                 match value {
                     Ok(value) => {
-                        if let Err(e) = deliver(&mut c, &value)? {
+                        if let Err(e) = deliver_queued(&mut c, &value)? {
                             refused = Some(Fail(FAILED, e.message));
                         }
                     }

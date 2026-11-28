@@ -138,7 +138,11 @@ pub(crate) fn observe(
             core.registry.signal(p.id);
         }
         for key in finished {
-            state.before.remove(&key);
+            if let Some((piece, _)) = state.before.remove(&key)
+                && let Some(terminal) = s.terminal_id
+            {
+                crate::live::code_finished(core, terminal, path_of(&piece));
+            }
         }
         if writes.is_some() && !completed {
             let ignored = inventory::ignored_set(&src, &paths)?;

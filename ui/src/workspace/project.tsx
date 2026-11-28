@@ -13,7 +13,7 @@ import { Capture } from '../capture.tsx';
 import { ProjectRecordView } from './project-record.tsx';
 import { ui, open, openPad, focusSession } from './model.ts';
 import {LivePlaces,LiveMarks,useLivePlaces,useProjectView} from './live-work.tsx';
-import { selection,selectBoard } from './board-selection.ts';
+import { selection, selectBoard } from './board-selection.ts';
 import { StageLine } from '../drawings/index.tsx';
 import { rememberVisionLine, VisionLines } from './vision.tsx';
 import { BuildTable } from './build-table.tsx';
@@ -66,7 +66,7 @@ function Group({ name, count, children }: { name: string; count?: number; childr
   return <section class="plan-group" aria-label={name}><header><h2>{name}</h2>{!!count && <span>{count}</span>}</header>{children}</section>;
 }
 
-export function ProjectPage({ project }: { project: string }) {
+export function ProjectPage({ project, visible = true }: { project: string; visible?: boolean }) {
   const reader = planFor(project);
   const page = reader.page;
   const stages = useStages(page ? project : '', page?.rev);
@@ -180,9 +180,14 @@ export function ProjectPage({ project }: { project: string }) {
   const part: PlanElement | undefined = reader.boardPoint ? undefined : get(pointedPart || '') ??
     (freshPart && { key: '', name: freshPart.name, text: freshPart.text, body: freshPart.body, pictures: [] });
   const stage = reader.review === 'vision' || reader.review === 'build' ? reader.review : 'plan';
-  const live=useLivePlaces(project,page);
-  const boardKeys=!reader.review && !list ? selection(project):[];
-  useProjectView(project,{stage:!page?.items.length && !reader.review?'vision':stage,part:part?.key ?? (boardKeys.length===1 && get(boardKeys[0]!)?.body.kind==='part'?boardKeys[0]!:null),entries:selected?[selected]:pointed?.body.kind==='package'?[pointed.key]:boardKeys});
+  const live = useLivePlaces(project, page);
+  const boardKeys = !reader.review && !list ? selection(project) : [];
+  const card = boardKeys.length === 1 ? get(boardKeys[0]!) : undefined;
+  useProjectView(project, {
+    stage: !page?.items.length && !reader.review ? 'vision' : stage,
+    part: part?.key ?? (card?.body.kind === 'part' ? card.key : null),
+    entries: selected ? [selected] : pointed?.body.kind === 'package' ? [pointed.key] : boardKeys,
+  }, visible);
   // Decision 1: opening a part acknowledges what is new in it; opening Vision, the four lines. The visit keeps those
   // signs for as long as the person stays.
   const visitPlace = part?.key ? 'part:' + part.key : stage === 'vision' ? 'vision' : '';

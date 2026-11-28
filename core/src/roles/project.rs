@@ -570,7 +570,15 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
     }
     let (word, places) = match &command {
         Command::ReadAt(at) => (Reading, vec![at.clone()]),
-        Command::Point(p) => (Reading, vec![p.place.clone()]),
+        Command::Point(p) => (
+            Reading,
+            vec![
+                p.place
+                    .strip_prefix("board/")
+                    .unwrap_or(&p.place)
+                    .to_owned(),
+            ],
+        ),
         Command::Change { at, .. }
         | Command::Question { at, .. }
         | Command::Remove(at)
@@ -691,16 +699,30 @@ fn perform(
         agent: outside_writer.clone(),
     };
     let mut write = |client: &mut Option<Client>, edit| -> Result<(), Fail> {
-        if let PlanEdit::Write { element, .. } = &edit {
+        let element = match &edit {
+            PlanEdit::Write { element, .. } => Some(element),
+            PlanEdit::Remove { at } => elements.iter().find(|element| element.key == *at),
+            PlanEdit::Picture { .. } => None,
+        };
+        let mut landed = None;
+        if let Some(element) = element {
             let parent = match &element.body {
                 ElementBody::Step { part }
                 | ElementBody::State { part }
                 | ElementBody::Package { part, .. } => Some(part.clone()),
                 ElementBody::Decision { at } | ElementBody::Look { at, .. } => at.clone(),
                 ElementBody::Question { at, .. } => Some(at.clone()),
+                ElementBody::Vision => Some("purpose".into()),
                 _ => None,
             };
-            signal.at(std::iter::once(element.key.clone()).chain(parent).collect());
+            signal.at(std::iter::once(element.key.clone())
+                .chain(parent.clone())
+                .collect());
+            landed = if matches!(edit, PlanEdit::Remove { .. }) {
+                parent
+            } else {
+                Some(element.key.clone())
+            };
         }
         let words = match &edit {
             PlanEdit::Write { element, .. } => format!("Wrote {} ({}).", element.name, element.key),
@@ -723,6 +745,9 @@ fn perform(
             })
             .map_err(failure)?;
         }
+        if let Some(at) = landed {
+            signal.at(vec![at]);
+        }
         println!("{words}");
         Ok(())
     };
@@ -732,12 +757,21 @@ fn perform(
                 .map_err(|e| Fail(FAILED, format!("Cannot read board edit {file}: {e}")))?;
             let args = serde_json::from_slice::<proto::EditBoard>(&raw)
                 .map_err(|e| Fail(USAGE, format!("Invalid board edit: {e}")))?;
-            signal.at(args
-                .put
-                .iter()
-                .flat_map(|i| std::iter::once(i.key.clone()).chain(i.part.clone()))
-                .chain(args.remove.iter().cloned())
-                .collect());
+            let mut places = args.remove.clone();
+            for item in args.put.iter().chain(
+                args.remove
+                    .iter()
+                    .filter_map(|at| plan.board_place(at).ok()),
+            ) {
+                places.push(item.key.clone());
+                places.extend(item.part.clone());
+                if let Some(proto::PinBody::Line { from, to, .. }) =
+                    item.pin.as_ref().map(|pin| &pin.body)
+                {
+                    places.extend([from.clone(), to.clone()]);
+                }
+            }
+            signal.at(places);
             let receipt = match &mut client {
                 Some(c) => rpc::<call::BoardWrite>(c, &args)?,
                 None => plan::locked(&root, |p| p.write_board(args, &author)).map_err(failure)?,
@@ -989,6 +1023,7 @@ fn perform(
                 Some(c) => rpc::<call::BoardPinAt>(c, &args)?,
                 None => plan::locked(&root, |p| p.pin_at(args, author)).map_err(failure)?,
             };
+            signal.at(vec![key.clone()]);
             println!("{key}");
         }
         Command::Show { file, at, says } => {
@@ -1018,6 +1053,7 @@ fn perform(
                 })
                 .map_err(failure)?,
             };
+            signal.at(vec![written.picture.file.clone()]);
             println!("Placed {} on {}.", written.picture.file, written.write.at);
         }
         Command::Question {

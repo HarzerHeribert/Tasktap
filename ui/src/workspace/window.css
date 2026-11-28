@@ -47,7 +47,9 @@ button.row:active{background:var(--sel)}
 .row.w .cnt:empty{display:none}
 .row.w:hover .cnt{opacity:1}
 .row.w.on .name{color:var(--fg)}
-.row.s{padding-left:var(--sp6)}
+/* “The workspace”. The clock gets its natural width. Spend indentation on the
+   session name so a two-digit hour fits beside “Draft from folder”. */
+.row.s{display:grid;grid-template-columns:16px minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:max-content;padding-left:var(--sp5);gap:var(--sp1)}
 .row.s>.st{width:16px;height:16px;--ring-px:16}
 /* “Agents on a local model”: the model and session share the flexible name
    column. A long model name cannot cover the session or its time. */

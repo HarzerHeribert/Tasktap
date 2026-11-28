@@ -44,6 +44,8 @@ function audit([LISTS, KEY]) {
           const p = r.querySelector(sel);
           if (!on(p)) return null;
           const b = box(p), rb = box(r);
+          // Home and Earlier right-align times of different lengths.
+          if (name === 'time') return Math.round((b.right - rb.left) * 2) / 2;
           // A mark or a key cap is placed by its centre; anything else by its left edge. Both against the row.
           return name === 'mark' || name === 'key' ? Math.round((b.left + b.width / 2 - rb.left) * 2) / 2 : Math.round((b.left - rb.left) * 2) / 2;
         });

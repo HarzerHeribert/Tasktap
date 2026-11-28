@@ -16,7 +16,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(out, `${name}.png
 const ready = (page) => page.waitForFunction(() => window.__ws?.ui.ready, null, { timeout: 15000 });
 const speech = (r, model = 'none') => ((r.speech = { supported: true, model, have: model === 'ready' ? 1.6e9 : model === 'fetching' ? 6e8 : 0, of: 1.6e9, error: null }), r);
 const state = (page) => page.evaluate(() => ({
-  welcome: !!document.querySelector('.welcome .wc'), home: !!document.querySelector('.hx'), title: document.querySelector('.wc h1')?.firstChild?.textContent ?? '',
+  welcome: !!document.querySelector('.welcome .wc'), home: !!document.querySelector('.home.dashboard'), title: document.querySelector('.wc h1')?.firstChild?.textContent ?? '',
   finish: [...document.querySelectorAll('.finish')].map((b) => b.textContent), focus: document.activeElement?.id ?? '', marks: document.querySelectorAll('.wc-m li[data-on]').length,
   rings: document.querySelectorAll('.wc .ring-o, .sheet .ring-o').length, dots: (document.querySelector('.welcome, .finish')?.innerText ?? '').includes('·'),
 }));
@@ -34,12 +34,15 @@ async function main() {
     expect(s.welcome && !s.home && s.title === 'Open a project', 'a first start opens the project step');
     expect(await page.getByRole('button', {name:'Open a folder…'}).isVisible(), 'the folder key is present');
     await shot(page, '1-projects');
-    // Return opens the fixture folder picker and moves to the agent step.
+    // Return opens the folder picker. Cancelling leaves the choice on this step.
     await page.locator('.wc').focus();
     await page.keyboard.press('Enter');
     await settle(page, 400);
+    expect((await state(page)).title === 'Open a project' && await page.evaluate(()=>__fake.picked.length===1), 'Return opens the picker and cancellation keeps the project step');
+    await page.locator('.wc-skip').click();
+    await page.getByRole('heading',{name:'Your agents'}).waitFor();
     s = await state(page);
-    expect(s.title === 'Your agents' && s.marks === 1, `Return takes the primary action: "${s.title}"`);
+    expect(s.title === 'Your agents' && s.marks === 1, 'Skip opens the agents step');
     await shot(page, '2-agents');
     expect(await page.getByRole('radiogroup', { name: 'New tasks start with' }).count() === 1, 'step 2 has the chooser "New tasks start with"');
     await page.locator('#wc-go').click();
@@ -48,12 +51,12 @@ async function main() {
     expect(s.title === 'Talk instead of typing' && s.marks === 1, 'Continue opens the Voice step');
     await shot(page, '4-voice');
     expect(await page.locator('.wc-d dd').first().textContent() !== '' && /Not downloaded|Ready|Downloading/.test(await page.locator('.wc-d').innerText()), 'step 4 shows the key and the state of speech recognition as data');
-    // Esc leaves: Home, with the cursor in the Composer. Settings can reopen the welcome.
+    // An empty Home gives the keyboard to its folder key. Settings can reopen Welcome.
     await page.locator('.wc').focus();
     await page.keyboard.press('Escape');
     await settle(page, 500);
     s = await state(page);
-    expect(!s.welcome && s.home && await page.locator('.bar .newt').evaluate(b=>b===document.activeElement), `Escape leaves the welcome: Home with New task focused (${s.focus})`);
+    expect(!s.welcome && s.home && await page.locator('.empty-home .key').evaluate(b=>b===document.activeElement), 'Escape leaves Welcome with Open a folder focused');
     expect(s.finish.length === 0, 'Home has no setup invitation');
     await shot(page,'6-home');
     await page.evaluate(()=>__ws.open({kind:'settings',at:'about'}));

@@ -307,6 +307,11 @@ async function run(browser, url) {
     assert.equal(await p.getByRole('dialog').count(),0);
     const retry=row.getByRole('button',{name:background?'Stop again':'Close again'});
     assert(await retry.evaluate(el=>el===document.activeElement),'Retry should keep focus; active element: '+await p.evaluate(()=>document.activeElement?.outerHTML.slice(0,160)));
+    if (!background) assert(await retry.evaluate((el,id)=>{
+      document.querySelector('.tab[data-id="'+id+'"]').click();
+      el.focus();
+      return new Promise(done=>requestAnimationFrame(()=>done(el===document.activeElement)));
+    },id),'A pending tab activation respects the newly focused retry key');
     await p.evaluate(()=>__fake.records.faults={});
     await retry.click(); await row.waitFor({state:'detached'});
     if (!background) await tab.waitFor({state:'detached'});

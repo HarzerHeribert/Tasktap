@@ -27,10 +27,12 @@ module.exports = async function homeLayout(browser,url) {
       const g = await page.evaluate(()=>{
         const box = el=>el.getBoundingClientRect(), first = s=>document.querySelector(s);
         const stages=[...document.querySelectorAll('.project-stage')].filter(el=>el.offsetWidth);
+        const readings=[...document.querySelectorAll('.home-usage strong')];
         const later=first('.hr.later'), usage=first('.home-usage'), need=first('.home-need'), key=need.lastElementChild;
         const section=first('.needs'), label=need.querySelector('.need-title');
         return {
           aligned:stages.every(el=>Math.abs(box(el).left-box(stages[0]).left)<=1),
+          readings:readings.every(el=>Math.abs(box(el).right-box(readings[0]).right)<=1),
           edges:[box(key).right-box(section.querySelector('.earlier-link')).right,box(need.firstElementChild).left-box(section.querySelector('h3 svg')).left],
           gap:box(key).left-box(label.offsetWidth?label:need.querySelector('b')).right,
           separators:[usage,first('.home-projects')].map(list=>[box(list).top-box(list.previousElementSibling).bottom, getComputedStyle(list.firstElementChild).borderTopWidth]),
@@ -39,16 +41,38 @@ module.exports = async function homeLayout(browser,url) {
           secondary:label.offsetWidth
         };
       });
-      assert(g.aligned && g.edges.every(diff=>close(diff,0)), 'Home headings, project stages and row keys share edges');
+      assert(g.aligned && g.readings && g.edges.every(diff=>close(diff,0)), 'Home headings, project stages, usage readings and row keys share edges');
       assert(g.gap>=7.9 && g.separators.every(([gap,border])=>close(gap,0) && border==='0px'), 'A single header rule and space before row keys');
       assert(close(g.later[0],g.later[1]) && g.later[2]>=24,'The closed saved thought is a row-sized button');
+      assert(await page.locator('.later-title time').first().evaluate(time=>{
+        const range=document.createRange();range.selectNodeContents(time);
+        return time.closest('button').getBoundingClientRect().right-range.getBoundingClientRect().right>=3;
+      }),'The saved time ends inside the focus outline');
       if(width===360) assert(g.shortNames && !g.secondary,'Narrow rows give the name priority');
       const later=page.locator('.hr.later').first();
       const toggle=later.locator('.later-title');
       await toggle.press('Enter');
       const action=await later.locator('.hr-a button').first().boundingBox(), rect=await later.boundingBox();
       assert(close(g.later[2],rect.height) && close(action.y+action.height/2,rect.y+rect.height/2),'A saved thought opens on its centre line');
+      assert.equal(await later.locator('time').isVisible(),width!==360,'The expanded row keeps its clock while it fits');
       await toggle.press('Enter');
+      // Edge controls have no room outside the page or a clipped toolbar slot.
+      for(const selector of width===1180 ? ['.rail-r button','.row.home'] : ['.rail-r button','.lead .ib']) {
+        const control=page.locator(selector).first();
+        await page.keyboard.press('Tab');
+        await control.evaluate(el=>el.focus({focusVisible:true}));
+        assert(await control.evaluate(el=>{
+          const style=getComputedStyle(el), r=el.getBoundingClientRect();
+          const extra=parseFloat(style.outlineWidth)+parseFloat(style.outlineOffset);
+          let left=0,right=innerWidth,top=0,bottom=innerHeight;
+          for(let p=el.parentElement;p;p=p.parentElement){
+            const pStyle=getComputedStyle(p),rect=p.getBoundingClientRect();
+            if(pStyle.overflowX!=='visible') {left=Math.max(left,rect.left);right=Math.min(right,rect.right);}
+            if(pStyle.overflowY!=='visible') {top=Math.max(top,rect.top);bottom=Math.min(bottom,rect.bottom);}
+          }
+          return el.matches(':focus-visible') && r.left-extra>=left-.5 && r.right+extra<=right+.5 && r.top-extra>=top-.5 && r.bottom+extra<=bottom+.5;
+        }),selector+' shows a complete keyboard outline at '+width+' px');
+      }
       const home = await page.locator('.col').boundingBox();
       await page.getByRole('button',{name:'Earlier',exact:true}).click();
       const past = await page.locator('.paged .col').boundingBox();
@@ -69,6 +93,11 @@ module.exports = async function homeLayout(browser,url) {
     await page.setViewportSize({width:1180,height:760});
     const right=await page.locator('.side-stage,.row.s .meta').evaluateAll(all=>all.filter(el=>el.offsetWidth).map(el=>el.getBoundingClientRect().right));
     assert(right.length>2 && right.every(x=>close(x,right[0])),'The sidebar has one trailing edge');
+    assert(await page.locator('.row.s[data-local] .lbl').first().evaluate(label=>{
+      const model=label.querySelector('.model-name'), title=label.querySelector('.session-name');
+      return model.getBoundingClientRect().top >= label.getBoundingClientRect().bottom-1 &&
+        title.clientWidth>=label.clientWidth-1 && label.title.includes(model.textContent);
+    }),'A long local session gets the name column and keeps its full model in the tooltip');
     await page.evaluate(()=>__ws.menu.dry=true);
     for(const [selector,entry] of [['.ws .name','New terminal'],['.srow .row','Open terminal']]){
       await page.locator(selector).first().click({button:'right'});
@@ -78,6 +107,13 @@ module.exports = async function homeLayout(browser,url) {
   await inScene(browser,url,'home','one',async page=>{
     await page.setViewportSize({width:720,height:760});
     assert(await page.locator('.home-usage time').first().evaluate(el=>el.clientWidth>=el.scrollWidth-1),'The reset time fits at 720 px');
+  });
+  await inScene(browser,url,'home','failing',async page=>{
+    const usage=page.getByRole('region',{name:'Usage'});
+    const alert=usage.getByRole('alert');
+    assert(await alert.getByRole('button',{name:'Read usage again'}).isVisible());
+    const previous=await page.getByRole('region',{name:'Projects'}).boundingBox(), next=await usage.boundingBox();
+    assert(next.y-previous.y-previous.height>=24,'A usage failure has its own section below Projects');
   });
   await inScene(browser,url,'welcome-agents','empty',async page=>{
     assert.equal(await page.locator('.wc-l').count(),0);

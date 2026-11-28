@@ -44,7 +44,8 @@ export function showWelcome(step?: Step) {
 function leave() {
   stopTrial();
   welcome.on = false;
-  page.focus = '.bar .newt';
+  // “Home”. An empty Home has the folder key in the place of New task.
+  page.focus = '.bar .newt,.empty-home .key';
   redraw();
 }
 function next() {

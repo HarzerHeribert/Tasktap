@@ -138,8 +138,8 @@ jobs:
       - name: What goes with a part of a page goes at once, in Chromium and WebKit
         run: node scripts/late-cleanup-check.cjs
       # The window can be up before the core is (a first start held up by a virus scan): the page says "Starting…",
-      # claims nothing it does not know, and keeps a task started meanwhile for the core.
-      - name: While the core starts, the page claims nothing and keeps what is started
+      # claims nothing it does not know, and enables workspace actions with the first snapshot.
+      - name: Workspace actions wait for the first core snapshot
         run: node scripts/starting-check.cjs
       - name: Model choices and per-run agent selection
         run: node scripts/models-check.cjs

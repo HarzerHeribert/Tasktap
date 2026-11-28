@@ -354,7 +354,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     }
     if (name === 'thought.capture' && (args.mode === 'note' || (records.keep && !args.project_id))) {
       rev++;
-      push({ t: 'change', rev, sets: [{ c: 'thoughts', put: [{ id: args.id, rev, text: args.text, strokes: [], source: 'typed', mode: 'note', phase: 'captured', status: 'captured',
+      push({ t: 'change', rev, sets: [{ c: 'thoughts', put: [{ id: args.id, rev, text: args.text, strokes: [], source: args.source || 'typed', mode: 'note', phase: 'captured', status: 'captured',
         reason: null, live: false, project_id: null, session_id: null, brief: args.text, route: null, placed: args.mode === 'note' ? 'kept' : 'kept_name', agent: null, model: null, workdir: null, hold_until: null, read: false, created: Date.now(), updated: Date.now() }] }] });
       return reply(id, null);
     }
@@ -704,7 +704,7 @@ const CALLS = ['agents.usage','project.startup','settings.sentences','challenge.
 /** What a core of 2.0.0 does not answer, and the preferences it refuses: the core an update keeps using while its
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {
-  calls: ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.stages','plan.record','plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
+  calls: ['agents.usage','project.startup','settings.sentences','package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.stages','plan.record','plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
   prefs: ['agent_weights', 'agent_commands', 'chatgpt', 'own_model'],
 };
 /** Records as a core of 2.0.0 sends them: an agent names no program, no ladder and no failing command. */

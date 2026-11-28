@@ -1,4 +1,4 @@
-//! The workspace windows and the application around it: the main window, which holds Home and every workspace that is
+//! The workspace windows and the application around it: the main window, which holds every workspace that is
 //! not out, and a window of its own for each workspace that is (`pop`). Each is a real titled window whose close,
 //! minimise and zoom buttons sit over the page's own top row (1.2's layout), its frame kept in
 //! `<data>/host.json` between launches; the application menu; the Dock icon that brings the
@@ -183,7 +183,7 @@ fn keyed(app: &AppHandle) -> String {
 }
 
 /// The capture key, for the workspace's page to carry out (host presence rules): the window that has
-/// the keyboard comes in front, and the page puts the caret in Home's own field or New Task's (`to` "field"), or opens
+/// the keyboard comes in front, and the page puts the caret in New task (`to` "field"), or opens
 /// New Task over what it shows ("new-task"). A window made for it is told so as it opens.
 pub fn capture(app: &AppHandle, to: &str) {
     let label = keyed(app);

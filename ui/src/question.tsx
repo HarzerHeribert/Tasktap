@@ -1,4 +1,4 @@
-// A question, the same wherever it is shown (Home, a pane's strip, the notch, a sheet): stated once and in full, its
+// A question, the same wherever it is shown in a pane or sheet: stated once and in full, its
 // answers as key caps on 1 to 9, a reply in the person's own words on T. One only its terminal can answer offers the
 // way there instead. The keys act only while the question's own element has the keyboard, never the terminal's.
 import { useState } from 'preact/hooks';
@@ -81,7 +81,7 @@ export function Answers({ q, terminal, who, on }: { q: Question; terminal?: () =
   );
 }
 
-export function Ask({ q, size, terminal, who, class: cls = '', on }: { q: Question; size: 'home' | 'notch' | 'pane' | 'cap'; terminal?: () => void; who?: string; class?: string; on?: number }) {
+export function Ask({ q, size, terminal, who, class: cls = '', on }: { q: Question; size: 'notch' | 'pane' | 'cap'; terminal?: () => void; who?: string; class?: string; on?: number }) {
   const [expanded, expand] = useState(false);
   return size === 'cap' ? (
     <div class={`ask-cap ${cls}`} data-question={q.id} data-keys="field">

@@ -44,7 +44,7 @@ async function main() {
     const page = await open(browser, { label: 'workspace', records, url: server.url, dpr: 2, permissions: ['microphone'] });
     await microphone(page, { hz: HZ, gain: 0.5 });
     await page.reload();
-    await page.waitForTimeout(700);
+    await page.getByRole('button',{name:'For later',exact:true}).click();
     return page;
   };
   const state = (page) => page.evaluate(() => ({ hears: window.__hears(), live: window.__speech.live(), rows: window.__fake.records.dictations?.length ?? 0, asked: window.__mics.length,
@@ -169,7 +169,7 @@ async function main() {
     await hold(state(page).then((s) => s.rows === 1), 'words so far that arrive after letting go were taken for the whole transcript');
     await page.evaluate(() => window.__fake.speech.said({ final: 'Make the header stay on one line' }));
     await page.waitForTimeout(400);
-    await hold(page.evaluate(() => window.__fake.records.thoughts.some((t) => t.source === 'voice' && t.text === 'Make the header stay on one line') && document.querySelector('.home .hr.later.new')?.textContent.includes('Make the header stay on one line')), 'the transcript does not become a thought in For later');
+    await hold(page.evaluate(() => window.__fake.records.thoughts.some((t) => t.source === 'voice' && t.text === 'Make the header stay on one line') && [...__ws.records.thoughts.values()].some(t => t.mode === 'note' && t.text === 'Make the header stay on one line')), 'the transcript does not become a thought in For later');
     await hold(state(page).then((s) => !s.hears && !s.live && s.rows === 0), 'a microphone or a row is left after a spoken thought');
     await shot(page, 'voice-thought', '.capture');
     console.log(`fed to the helper: ${h.seconds.toFixed(2)} s of ${held.toFixed(2)} s held, ${Math.round(h.hz)} Hz, peak ${h.peak}`);
@@ -250,20 +250,23 @@ async function main() {
 
     // ——— Words spoken into a question's reply: they go into the field, and nothing is sent ———
     page = await start({ supported: true, model: 'ready', have: OF, of: OF, error: null }, 'no-service', 'busy');
-    await page.locator('.home-need').filter({hasText: 'Answer'}).first().click();
-    await page.locator('.hq.open .reply input').focus();
+    await page.evaluate(() => {
+      const question = [...__ws.records.questions.values()].find(q => q.state === 'open' && q.source === 'agent' && q.reply_via !== 'terminal');
+      __ws.open({kind:'reply',question:question.id});
+    });
+    await page.locator('.sheet .reply input').focus();
     await page.keyboard.type('Yes, but');
     await page.keyboard.down('Alt');
     await page.keyboard.down('Space');
     await page.waitForTimeout(1500);
-    await hold(page.evaluate(() => window.__hears() && !!document.querySelector('.hq.open .reply .lvl')), 'holding ⌥Space in a reply field does not record for it');
+    await hold(page.evaluate(() => window.__hears() && !!document.querySelector('.sheet .reply .lvl')), 'holding ⌥Space in a reply field does not record for it');
     await page.keyboard.up('Space');
     await page.keyboard.up('Alt');
     await hold(state(page).then((s) => !s.hears), 'the microphone still hears after the key is let go');
     await page.waitForTimeout(500);
     await page.evaluate(() => window.__fake.speech.said({ final: 'retry it three times' }));
     await page.waitForTimeout(400);
-    await hold(page.evaluate(() => document.querySelector('.hq.open .reply input').value === 'Yes, but retry it three times' && !window.__fake.calls.includes('question.answer') && !window.__fake.calls.includes('thought.capture')),
+    await hold(page.evaluate(() => document.querySelector('.sheet .reply input').value === 'Yes, but retry it three times' && !window.__fake.calls.includes('question.answer') && !window.__fake.calls.includes('thought.capture')),
       'words spoken into a reply do not arrive in its field, or something was sent');
     await hold(state(page).then((s) => !s.hears && !s.live && s.rows === 0), 'a microphone or a row is left after words for a field');
     for (const e of page.errors) failures.push(`the page said: ${e}`);

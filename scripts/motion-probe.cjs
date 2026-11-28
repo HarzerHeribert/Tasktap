@@ -133,7 +133,7 @@ const FLOW = ({ seconds, every = 0, send = '' }) => new Promise((done) => {
     if (over) {
       R.onchange = change;
       document.removeEventListener('input', input, true);
-      done({ frames, keys, marks, typed, refused, lost, caret, hidden: document.hidden, dpr: devicePixelRatio, level: document.querySelector('.light') ? document.querySelector('.light').dataset.breathe : 'off', contexts: window.__motion.stats.contexts });
+      done({ frames, keys, marks, typed, refused, lost, caret, hidden: document.hidden, dpr: devicePixelRatio, level: document.documentElement.dataset.effects, contexts: window.__motion.stats.contexts });
     }
   };
   const tick = (t) => {

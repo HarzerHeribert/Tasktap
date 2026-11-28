@@ -7,6 +7,7 @@ const { execFileSync } = require('node:child_process');
 const { chromium, webkit } = require('playwright');
 const { temporaryFolder } = require('./test-folder.cjs');
 const { open, serve } = require('./motion-pages.cjs');
+const {visit} = require('./state-pictures.cjs');
 const { fixture } = require('./craft-scenes.cjs');
 const arrival = require('../core/proto/samples/change-worker.json').sets[0].put[0];
 const conflict = require('../core/proto/samples/change-keep-conflict.json').sets[0].put[0].workdir;
@@ -16,6 +17,9 @@ async function pictures(browser, url, width, folder) {
   const active = records.terminals.find(t => t.project_id === id);
   active.state = 'running';
   records.screens[arrival.id] = '$ Review rehearsal cues\r\nChecking the interval bell and the opening cue.';
+  const defaults = require('../core/proto/samples/reply-settings.behaviour.json').ok.sentences;
+  records.behaviour = {sentences:defaults.map(s => s.text.endsWith('fallback. Ask.')
+    ? {...s,text:'Say what is missing in your terminal.'} : s)};
   records.layouts = [];
   records.terminals = [active];
   records.questions = [];
@@ -57,6 +61,14 @@ async function pictures(browser, url, width, folder) {
     await tab.waitFor();
     assert.equal(await page.getByRole('button',{name:'Keep',exact:true}).count(),0);
     await shot('kept');
+    // A shell can still be alive after a clean return. Reverting the integrated
+    // changes operates on the project and leaves the terminal running.
+    await push([{c:'terminals',put:[worker]}]);
+    await page.locator('[data-result]').getByRole('button',{name:/Discard/}).click();
+    await page.locator('.sheet').getByRole('button',{name:/Discard/}).click();
+    await page.getByText('Discarded',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>__fake.calls.some(n=>n==='thought.stop' || n==='terminal.stop')),false);
+    assert.equal(await page.locator('[data-result]').getByRole('button',{name:/Discard/}).count(),0);
     await page.evaluate(()=>__ws.show('later'));
     const find=page.getByRole('searchbox',{name:'Find finished tasks'});
     await find.fill('rehearsal cues');
@@ -65,7 +77,28 @@ async function pictures(browser, url, width, folder) {
     await page.evaluate(()=>__ws.open({kind:'settings',at:'agents'}));
     await page.locator('.agent-usage[title]').first().waitFor();
     await shot('usage');
+    await page.evaluate(()=>__ws.open({kind:'settings',at:'behaviour'}));
+    await page.getByRole('textbox',{name:'Start sentence 1',exact:true}).waitFor();
+    assert.equal(await page.getByRole('radio').count(),0);
+    await shot('behaviour');
+    await page.evaluate(()=>{__fake.records.faults={'agents.usage':'Could not read agent usage.'};__ws.open({kind:'settings',at:'agents'});});
+    const retry=page.getByRole('button',{name:'Read usage again'}).first();
+    await retry.waitFor();
+    assert(await retry.locator('xpath=ancestor::*[@data-agent]').count());
+    await page.evaluate(()=>{delete __fake.records.faults['agents.usage'];});
+    await retry.click();
+    await page.locator('.agent-usage[title]').first().waitFor();
   } finally {await page.context().close();}
+}
+async function startup(browser,url,width,folder) {
+  for (const [name,screen] of [['empty','startup'],['welcome','welcome-projects']]) {
+    const page=await visit(browser,url,screen,'empty');
+    try {
+      await page.setViewportSize({width,height:720});
+      await page.getByRole('button',{name:'Open a folder…',exact:true}).waitFor();
+      if(output) await page.screenshot({path:path.join(folder,name+'-'+width+'.png'),animations:'disabled'});
+    } finally {await page.context().close();}
+  }
 }
 async function main() {
   const server=await serve(path.resolve('ui/dist')), folder=temporaryFolder(), engines=[chromium,webkit];
@@ -73,15 +106,15 @@ async function main() {
   try {
     for (const [i,engine] of engines.entries()) {
       const browser=await engine.launch();
-      try {for (const width of [360,720,1180]) await pictures(browser,server.url,width,folder);}
+      try {for (const width of [360,720,1180]) {await pictures(browser,server.url,width,folder);await startup(browser,server.url,width,folder);}}
       finally {await browser.close();}
-      if(output) for(const [n,views] of [['1',['worker','kept']],['2',['later','usage']],['3',['conflict']]]) {
+      if(output) for(const [n,views] of [['1',['worker','kept']],['2',['later','usage']],['3',['conflict']],['extra',['empty','welcome','behaviour']]]) {
         const rows=views.map(view=>{
           const dest=path.join(folder,view+'-row.jpg');
           execFileSync('magick',[...[360,720,1180].map(w=>path.join(folder,view+'-'+w+'.png')),'+append','-resize','1450x',dest]);
           return dest;
         });
-        const file=path.join(output,'zC-sheet-'+(3*i+Number(n))+'.jpg');
+        const file=path.join(output,'zC-sheet-'+(n==='extra'?7+i:3*i+Number(n))+'.jpg');
         execFileSync('magick',[...rows,'-append','-quality','76',file]);
         assert(fs.statSync(file).size<300000);
       }

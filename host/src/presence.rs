@@ -365,7 +365,7 @@ pub fn tell(app: &AppHandle, front: Option<bool>) {
 
 /// `tell` on the state. The rule speaks of the window that has the keyboard, which the system never gives in a check's
 /// run: where none has had it, the window the check says is in front is the main one, so that what the rule says of a
-/// question follows what that window shows (the strip under its terminal, Needs you on Home) as it does for a person.
+/// question follows what that window shows (the strip under its terminal or the title bar) as it does for a person.
 fn tell_in(st: &mut State, front: Option<bool>) {
     st.told = front;
     if front == Some(true) && st.last.is_empty() {

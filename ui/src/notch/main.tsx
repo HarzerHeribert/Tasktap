@@ -9,7 +9,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { uuid7 } from '../client.ts';
 import { waitingTerminals, returnedTasks } from '../terminal-notices.ts';
 import { begin, cancel, end, follow, live, loudness, mine, talk } from '../speech/record.ts';
-import { call, client, fail, onRedraw, openQuestions, pref, records, recordsFailed, recordsIn, redraw } from '../page.ts';
+import { call, client, fail, onRedraw, pref, records, recordsFailed, recordsIn, redraw } from '../page.ts';
 import { Level } from '../ui.tsx';
 
 let geom = {width: 0, height: 32, cutout: false, offset: 0, wing: 0, corner: 0, inspectNeeds: false};

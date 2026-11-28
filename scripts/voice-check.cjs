@@ -37,7 +37,7 @@ async function main() {
     let page = await open(browser, { label: 'workspace', records: flow(scene('normal'), 'off'), url: server.url, dpr: 1, permissions: ['microphone'] });
     await microphone(page, { hz: HZ, gain: 0.5 });
     await page.reload();
-    await page.waitForTimeout(700);
+    await page.getByRole('button',{name:'For later',exact:true}).click();
     await hold(page, state(page).then((s) => s.asked === 0 && !s.hears), 'the microphone is asked for before voice is used');
     await page.mouse.move(...(await talkKeyCentre(page)));
     await page.mouse.down();
@@ -57,7 +57,7 @@ async function main() {
     await page.waitForTimeout(1500);
     const h = await page.evaluate(heard);
     if (!h || h.odd || Math.abs(h.seconds - 2.2) > 0.6 || Math.abs(h.hz - HZ) > 6 || Math.abs(h.peak - 16383) > 1200) failures.push(`the recording on the stream is not 16 kHz mono 16-bit with the tone in it: ${JSON.stringify(h)}`);
-    await hold(page, page.evaluate(() => window.__fake.records.thoughts.some((t) => t.source === 'voice') && document.querySelector('.home .hr.later.new')?.textContent.includes('Make the header stay on one line')), 'a spoken thought is not captured and visible in For later');
+    await hold(page, page.evaluate(() => window.__fake.records.thoughts.some((t) => t.source === 'voice') && [...__ws.records.thoughts.values()].some(t => t.mode === 'note' && t.text === 'Make the header stay on one line')), 'a spoken thought is not captured and visible in For later');
     await hold(page, state(page).then((s) => !s.hears && !s.live && s.rows === 0), 'a microphone or a row is left after a spoken thought');
     console.log(`recorded: ${h ? `${h.seconds.toFixed(2)} s, ${Math.round(h.hz)} Hz, peak ${h.peak}` : 'nothing'}`);
     // Escape while recording; then a recording a click keeps on, ended by the page losing the window, and by the core.
@@ -83,19 +83,22 @@ async function main() {
     page = await open(browser, { label: 'workspace', records: Object.assign(flow(scene('busy'), 'off'), { hears: { text: 'retry it three times' } }), url: server.url, dpr: 1, permissions: ['microphone'] });
     await microphone(page, { hz: HZ, gain: 0.5 });
     await page.reload();
-    await page.waitForTimeout(700);
-    await page.locator('.home-need').filter({hasText: 'Answer'}).first().click();
-    await page.locator('.hq.open .reply input').focus();
+    await page.getByRole('button',{name:'For later',exact:true}).click();
+    await page.evaluate(() => {
+      const question = [...__ws.records.questions.values()].find(q => q.state === 'open' && q.source === 'agent' && q.reply_via !== 'terminal');
+      __ws.open({kind:'reply',question:question.id});
+    });
+    await page.locator('.sheet .reply input').focus();
     await page.keyboard.type('Yes, but');
     await page.keyboard.down('Alt');
     await page.keyboard.down('Space');
     await page.waitForTimeout(1500);
-    await hold(page, page.evaluate(() => window.__hears() && !!document.querySelector('.hq.open .reply .lvl')), 'holding ⌥Space in a reply field does not record for it');
+    await hold(page, page.evaluate(() => window.__hears() && !!document.querySelector('.sheet .reply .lvl')), 'holding ⌥Space in a reply field does not record for it');
     await page.keyboard.up('Space');
     await page.keyboard.up('Alt');
     await hold(page, state(page).then((s) => !s.hears), 'the microphone still hears after the key is let go');
     await page.waitForTimeout(1500);
-    await hold(page, page.evaluate(() => document.querySelector('.hq.open .reply input').value === 'Yes, but retry it three times' && !window.__fake.calls.includes('question.answer') && !window.__fake.calls.includes('thought.capture')),
+    await hold(page, page.evaluate(() => document.querySelector('.sheet .reply input').value === 'Yes, but retry it three times' && !window.__fake.calls.includes('question.answer') && !window.__fake.calls.includes('thought.capture')),
       'words spoken into a reply do not arrive in its field, or something was sent');
     await hold(page, state(page).then((s) => !s.hears && !s.live && s.rows === 0), 'a microphone or a row is left after words for a field');
     for (const e of page.errors) failures.push(`the page said: ${e}`);

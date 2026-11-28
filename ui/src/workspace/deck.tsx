@@ -180,7 +180,7 @@ function Pane({ project, pane, index, sizes, focused }: { project: string; pane:
   // A result shown in the selected pane of the window in use is read.
   const th = thoughtOf(s);
   const viewed = id?.startsWith('result:') ? records.thoughts.get(id.slice(7)) : th;
-  useEffect(() => void (focused && readSoon(viewed)), [focused, viewed?.id, viewed?.read, viewed?.status, ui.active]);
+  useEffect(() => focused && !ui.sheet ? readSoon(viewed) : undefined, [focused, viewed?.id, viewed?.read, viewed?.status, ui.active, ui.sheet]);
   const style = rect ? { left: rect.x + 'px', top: rect.y + 'px', width: rect.w + 'px', height: rect.h + 'px' } : undefined;
   const q = questionOf(s);
   const full = id ? ui.full.get(id) : undefined, refused = id ? ui.refused.get(id) : undefined;

@@ -6,7 +6,7 @@ import { call, fail, open, projectName, records, resultOf, title } from './model
 import { older, past } from './past.ts';
 
 export function EmptyWindow() {
-  return <section class="empty-window"><h1>No project open</h1>
+  return <section class="empty-window"><h1>{[...records.projects.values()].some(p => p.open && p.kind === 'folder') ? 'No project in this window' : 'No project open'}</h1>
     <button class="key" onClick={() => open({kind:'open-workspace'})}><I n="ret"/>Open a folder…</button></section>;
 }
 

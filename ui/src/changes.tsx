@@ -2,7 +2,7 @@
 // The person's Discard reverses a kept result or removes its retained copy.
 import { MAX_CREDIT, type Thought } from '../../core/proto/protocol.ts';
 import { CallError, uuid7 } from './client.ts';
-import { call, client, records, redraw } from './page.ts';
+import { call, client, redraw } from './page.ts';
 import { Failed } from './signs/index.tsx';
 import { Diffstat } from './ui.tsx';
 
@@ -11,12 +11,6 @@ export const pending = (t: Thought | undefined): t is Changed =>
   !!t && t.workdir?.changes === 'pending' && (t.status === 'done' || t.status === 'failed');
 export const hasResultChanges = (t: Thought | undefined): t is Changed =>
   !!t?.workdir && (pending(t) || t.workdir.changes === 'kept' || t.workdir.changes === 'discarded' || !!t.workdir.conflict_files?.length);
-
-export function running(t: Thought) {
-  const session = records.sessions.get(t.session_id ?? '');
-  const terminal = records.terminals.get(session?.terminal_id ?? '');
-  return terminal?.state === 'running' && session?.state !== 'ended' ? terminal : undefined;
-}
 
 export const settling = new Map<string, {step:'settling'} | {step:'said'; why:string}>();
 

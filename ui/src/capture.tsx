@@ -108,7 +108,7 @@ async function send(e:Event,hooks:Hooks,board?:{project:string;details:string},s
     const match=session ? undefined : await call('route.hint',{text});
     const named=namedProject(match);
     const to=dest === 'later' ? 'later' : folder(dest) ?? named ?? folder(usual);
-    if(!(named && match?.confidence==='clear' && !match.brief)){
+    if(dest || !(named && match?.confidence==='clear' && !match.brief)){
       const target = session ? records.sessions.get(session)?.project_id : to;
       const context = board?.project === target ? board : undefined;
       await call('thought.capture',{id,text,...(context?{board_context:context.details}:{}),strokes:[],source:'typed',...(session?{session_id:session}:to && to!=='later'?{project_id:to}:{mode:'note'}),agent,weight,...local});
@@ -157,7 +157,7 @@ export function choose(open: boolean, source?:HTMLElement) {
 
 function pick(dest: string) {
   const moving = cap.moving;
-  // The list was opened from a kept thought's line: it starts there, as from Home's For later.
+  // The list was opened from a kept thought's line: it starts there, as from For later.
   if (moving) void call('thought.update', { id: moving, ...placeArgs(dest) }).catch(fail);
   else Object.assign(cap, { dest, back: undefined });
   Object.assign(cap, { choosing: false, moving: null });

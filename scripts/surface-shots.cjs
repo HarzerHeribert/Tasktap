@@ -164,6 +164,8 @@ async function main() {
       await btn('Part').click();
       await page.getByRole('menuitemradio',{name:'Project surface',exact:true}).click();
       await btn('Ask for a drawing').click();
+      await page.locator('.tab').getByText('Draw Project surface',{exact:true}).waitFor();
+      await page.locator('.tab[data-id=draw]').click();
       const pad = page.getByRole('tabpanel',{name:'Draw',exact:true});
       await btn('Agree in Screen drawings on Project surface',pad).click();
       await pad.getByText('Agreed',{exact:true}).waitFor();
@@ -289,16 +291,18 @@ async function main() {
     await shot('package-result');
     for (const at of ['behaviour', 'models', 'projects']) {
       await page.evaluate((at) => __ws.open({ kind: 'settings', at }), at);
-      await page.locator('.set-pane .set').first().waitFor();
+      await page.locator(at === 'behaviour' ? '.set-pane textarea' : '.set-pane .set').first().waitFor();
       await page.waitForTimeout(240);
       await shot('settings-' + at);
       await page.keyboard.press('Escape');
     }
-    await page.locator('.row.home').click();
-    await page.getByRole('region', { name: 'Projects' }).waitFor();
-    await shot('home');
+    await page.locator('.row.saved').click();
+    const find = page.getByRole('searchbox',{name:'Find finished tasks'});
+    await find.waitFor();
+    await shot('for-later');
     if (!process.env.TASKTAP_SURFACE_DIST) {
-      await page.locator('.home-need').filter({ hasText: 'The contract' }).click();
+      await find.fill('The contract');
+      await page.locator('.saved-row[data-thought]').filter({hasText:/contract/i}).first().click();
       const result = page.getByRole('tabpanel', { name: 'Result', exact: true });
       await result.getByRole('region', { name: 'Package result' }).waitFor();
       await result.locator('.package-picture img').evaluate(img => img.decode());
@@ -310,7 +314,6 @@ async function main() {
     // The notch's native geometry and pointer events come from its host.
     const records = scene('busy');
     records.projects = [...records.projects, ...(await page.evaluate(() => [...__ws.records.projects.values()]))];
-    records.homeNeeds = { [id]: await core.rpc('home.needs', { project_id: id }).then((v) => v.needs) };
     const notch = await open(browser, {
       label: 'notch',
       records,
@@ -336,9 +339,9 @@ async function main() {
         collapsed: false,
       });
     });
-    const count = notch.getByRole('button', {name:/Open next item/});
+    const count = notch.getByRole('button', {name:/Open waiting terminal/});
     await count.waitFor();
-    await shot('notch-needs', notch);
+    await shot('notch-prompt', notch);
   } catch (e) {
     if (page) console.error((await page.locator('body').innerText()).slice(-2500));
     throw e;

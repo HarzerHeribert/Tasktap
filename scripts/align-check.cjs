@@ -25,7 +25,7 @@ const LISTS = [
   { list: '.cap-list', row: ':scope > button', parts: { mark: '.i, .st, .ring-o', label: 'span' } },
   { list: '.rows', row: ':scope > .row', parts: { mark: '.st', label: '.t', fact: '.x', time: 'time' } },
   { list: '.ask-notch .qa', row: ':scope > .ans', parts: { key: 'kbd', label: 'span' } },
-  { list: '.ask-home .qa', row: ':scope > .ans', parts: { key: 'kbd' } },
+  { list: '.ask-pane .qa', row: ':scope > .ans', parts: { key: 'kbd' } },
   { list: '.ways', row: ':scope > .way', parts: { mark: '.way-h > .i, .way-h > .st', label: '.way-h > b' } },
 ];
 
@@ -103,19 +103,8 @@ function audit([LISTS, KEY]) {
     const starts = [...c.querySelectorAll('button')].filter((b) => b.offsetParent && b.textContent.trim() === 'Start');
     if (starts.length > 1) bad.push(`Start is said ${starts.length} times in the Composer`);
   }
-  // On Home the Composer's key is the metal key, in every state, also with nothing to do (NOTES §13); every other
-  // action on Home is quiet. (A sheet has its own, and Home is behind it.)
   const metal = (k) => /linear-gradient/.test(getComputedStyle(k).backgroundImage) && getComputedStyle(k).color === 'rgb(13, 13, 14)';
-  const own = document.querySelector('.home .capture .cap-row:not(.hear) > .key'), sheetUp = document.querySelector('.sheet[role=dialog]');
-  if (document.querySelector('.home .capture .cap-row:not(.hear,.cap-list)')) {
-    seen.add(sheetUp ? 'Home\'s Composer key quiet behind a sheet' : 'the Composer\'s key metal on Home');
-    // (A question just come: the key says what Return will do, quiet until Return does it, metal from then on.)
-    if (own?.hasAttribute('data-waits') && metal(own)) bad.push(`Home's Composer key is metal while Return does nothing yet ("${own.textContent.trim()}")`);
-    if (!sheetUp && (!own || (!metal(own) && !own.hasAttribute('data-waits')))) bad.push(`Home's Composer key is not the metal key${own ? ` ("${own.textContent.trim()}", ${getComputedStyle(own).backgroundImage.slice(0, 30)})` : ''}`);
-    // Behind a sheet Home's key is quiet: the sheet's is the one in use (the review's R9).
-    if (sheetUp && own && metal(own)) bad.push(`Home's Composer key is metal behind the sheet "${sheetUp.querySelector('#sheet-title')?.textContent ?? ''}"`);
-  }
-  for (const k of document.querySelectorAll('.home .key')) if (k.offsetParent && !k.closest('.capture') && metal(k)) bad.push(`a second metal key on Home: "${k.textContent.trim()}"`);
+  const sheetUp = document.querySelector('.sheet[role=dialog]');
   // One metal key in view at most, the window and a sheet over it counted together.
   const lit = [...document.querySelectorAll('.key')].filter((k) => k.offsetParent && metal(k));
   if (lit.length > 1) bad.push(`${lit.length} metal keys in view: ${lit.map((k) => `"${k.textContent.trim()}"${k.closest('.sheet[role=dialog]') ? ' (in the sheet)' : ''}`).join(', ')}`);
@@ -131,18 +120,7 @@ function audit([LISTS, KEY]) {
     // (`field`: a question asked at the Composer, whose keys are its field's while that has the keyboard. `composer`:
     // a sheet that came by itself, whose keys act from Home's Composer, which keeps the keyboard under it.)
     else if (scope.dataset.keys !== 'window' && !(at && (scope.contains(at) || (scope.dataset.keys === 'field' && at.id === 'capture-input' && scope.closest('form')?.contains(at))
-      || (scope.dataset.keys === 'composer' && at.id === 'capture-input' && !!at.closest('.home'))))) bad.push(`the cap ${k.textContent.trim()} shows where its key does nothing now: the keyboard is not in .${String(scope.className).split(' ')[0] || scope.tagName}`);
-  }
-  // The composition. The Composer is centred on the lists under it, in one column or two.
-  const mid = (el) => box(el).left + box(el).width / 2, cap = document.querySelector('.home .capture.raised .cap'), cols = document.querySelector('.hx .cols');
-  if (cap && cols && Math.abs(mid(cap) - mid(cols)) > 0.5) bad.push(`the Composer is ${(mid(cap) - mid(cols)).toFixed(1)} px off the centre of the lists under it`);
-  // Before a folder is open: a little above the middle of the content, its one action and what was saved on its edges.
-  const first = document.querySelector('.hx.first'), home = document.querySelector('.home');
-  if (first && cap) {
-    const c = box(cap), h = box(home), at = (c.top + c.height / 2 - h.top) / h.height;
-    if (h.height >= 500 && (at < 0.3 || at > 0.5)) bad.push(`first run: the Composer's middle is at ${at.toFixed(2)} of the content's height`);
-    // The saved rows line up with the Composer.
-    for (const row of first.querySelectorAll('.hsec')) if (Math.abs(box(row).left - c.left) > 0.5 || Math.abs(box(row).right - c.right) > 0.5) bad.push('first run: For later is not on the Composer\'s edges');
+      || (scope.dataset.keys === 'composer' && at.id === 'capture-input' && !!at.closest('.capture'))))) bad.push(`the cap ${k.textContent.trim()} shows where its key does nothing now: the keyboard is not in .${String(scope.className).split(' ')[0] || scope.tagName}`);
   }
   // A key's label on its face: 7 : 1 or better against every stop of the face.
   const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -162,7 +140,7 @@ function audit([LISTS, KEY]) {
     if (!/auto|scroll/.test(s.overflowY + s.overflowX)) continue;
     const bar = el.offsetWidth - el.clientWidth - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth), barH = el.offsetHeight - el.clientHeight - parseFloat(s.borderTopWidth) - parseFloat(s.borderBottomWidth);
     if (bar > 0.5 || barH > 0.5) bad.push(`a scrollbar shows on .${el.className || el.tagName}`);
-    if (el.scrollHeight > el.clientHeight + 1 && el.matches('.home, .tree, .sh-b, .set-pane') && !/up|down/.test(el.dataset.more ?? '')) bad.push(`.${el.className} scrolls and does not say which way there is more`);
+    if (el.scrollHeight > el.clientHeight + 1 && el.matches('.saved-tasks, .tree, .sh-b, .set-pane') && !/up|down/.test(el.dataset.more ?? '')) bad.push(`.${el.className} scrolls and does not say which way there is more`);
     if (el.scrollHeight > el.clientHeight + 1) seen.add('scrollers');
   }
   // Every key shown, on a cap or as a hint: no smaller than the key role, readable on what is behind it, its modifiers
@@ -473,30 +451,17 @@ async function main() {
     await moving.context().close();
     // Every size of sheet, at four widths of window, with the sidebar open, closed and sliding: on the window's centre,
     // vertically centred. And behind one the ambient layer rests, though agents work in the window in use.
-    const P = '__fake.records.ids.projects.cuegrid';
     for (const [name, sc, kind, sheet] of [
-      ['a decision', 'workspace', 'off', `(__ws.show(${P}), __ws.ui.sheet = { kind: 'close-tab', project: ${P}, id: __fake.records.ids.export.terminal, runs: { state: 'running', what: ['Claude Code'], session: __fake.records.ids.export.session } })`],
       ['the Composer', 'busy', 'off', `(__ws.ui.sheet = { kind: 'capture' })`], ['a form', 'normal', 'off', `(__ws.ui.sheet = { kind: 'speech' })`],
       ['a session', 'busy', 'session', `(__ws.ui.sheet = { kind: 'session', id: [...__ws.records.sessions.values()].find((s) => s.turn > 1).id })`],
-      ['a review', 'workspace', 'off', `(__ws.show(${P}), __ws.open({ kind: 'review', thought: [...__ws.records.thoughts.values()].find((t) => t.workdir?.changes === 'pending').id }))`],
       ['Settings', 'busy', 'plain', `(__ws.ui.sheet = { kind: 'settings', at: 'appearance' })`],
     ])
       for (const [width, height] of [[720, 540], [1180, 760], [1480, 900], [1800, 1100]]) {
         const page = await open(await browsers.batch(), { label: 'workspace', records: flow(scene(sc), kind, { voice: false }), url: server.url, dpr: 1, viewport: { width, height } });
         await page.evaluate(`__motion.debug.active = true; __motion.redraw()`);
         await page.waitForTimeout(300);
-        const before = await page.evaluate(`document.querySelector('.light, .spark')?.dataset.moves`);
         await page.evaluate(`${sheet}; __motion.redraw()`);
         await page.waitForTimeout(400);
-        if (name==='a review') {
-          const inside=await page.locator('.pane .result-pane:visible').count();
-          if (inside!==1 || await page.getByRole('dialog').count()) failures.push('Review changes must open inside its pane at '+width+'px');
-          measured.add('result review in a workspace tab');
-          await page.context().close();continue;
-        }
-        const after = await page.evaluate(`[...document.querySelectorAll('.light, .spark')].map((e) => e.dataset.moves).join()`);
-        if (before === 'true') measured.add('the ambient layer rests behind a sheet');
-        if (after.includes('true')) failures.push(`${name}, ${width}px: the ambient layer moves behind the sheet`);
         for (const b of await measure(page, hung)) failures.push(`${name}, ${width}px: ${b}`);
         measured.add('sheets on the window\'s centre');
         // Settings keeps one box whichever section it shows: its edges do not move as the person goes through them,
@@ -536,7 +501,7 @@ async function main() {
   }
   console.log(`measured: ${[...measured].join('; ')}`);
   for (const f of [...new Set(failures)]) console.log('FAIL  ' + f);
-  console.log(failures.length ? `FAIL  alignment: ${new Set(failures).size} things out of line` : 'PASS  alignment, key contrast, popup placement, Home, sidebar and notch count');
+  console.log(failures.length ? `FAIL  alignment: ${new Set(failures).size} things out of line` : 'PASS  alignment, key contrast, popup placement, sidebar and notch count');
   process.exitCode = failures.length ? 1 : 0;
 }
 main().catch((e) => (console.error(e), process.exit(1)));

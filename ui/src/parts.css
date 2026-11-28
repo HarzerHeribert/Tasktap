@@ -76,7 +76,7 @@ kbd .i{width:12px;height:12px}
 .key kbd{color:rgb(13 13 14/.7)}
 .key:hover{filter:brightness(1.07)}
 .key:active{transform:translateY(1px);box-shadow:var(--key-down);filter:brightness(.93)}
-.key:disabled,.win.dimmed .home .capture .cap-row .key{opacity:1;background:var(--fill);color:var(--fg3);box-shadow:none;filter:none}
+.key:disabled{opacity:1;background:var(--fill);color:var(--fg3);box-shadow:none;filter:none}
 .key[aria-busy]{pointer-events:none}
 .lg:is(.key,.btn){height:var(--ctl-l);gap:var(--sp2);padding:0 var(--sp4) 0 var(--sp3);border-radius:var(--r-in);font:var(--f-title)}
 /* Quiet: every other control. Text, with a fill only under the pointer, deeper while pressed. An answer is a cap and
@@ -221,8 +221,6 @@ button:is(.act,.btn).danger:active{color:var(--fail);background:color-mix(in srg
 .task-actions > .key::before{content:"Save for later";visibility:hidden;grid-area:1/1;height:0;padding-left:var(--sp5)}
 .task-actions > .key .capture-key-face{grid-area:1/1;display:inline-flex;align-items:center;justify-content:center;gap:var(--sp1)}
 /* Behind a sheet Home's keys are not Home's: its caps and the agent control's key go (the review's N4), in place. */
-.win.dimmed .home [data-keys] kbd.keycap{display:none}
-.win.dimmed .home .cap-agent>kbd{visibility:hidden}
 .cap-said{display:flex;align-items:center;gap:var(--sp2);min-height:var(--row-h);font:var(--f-small);color:var(--fg2)}
 .cap-said b{color:var(--fg)}
 .cap-said .act{height:22px;margin-left:auto}

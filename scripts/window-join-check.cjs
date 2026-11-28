@@ -243,7 +243,7 @@ async function run(browser, url) {
   await screen('settle','empty',async p=>{
     await p.getByText('No changes to discard').waitFor();
     await picture(p,'settle');
-    await p.getByRole('button',{name:/Close/}).last().click();
+    await p.getByRole('button',{name:/Cancel/}).last().click();
     await p.getByRole('dialog').waitFor({state:'detached'});
   });
   p=await boot({records:{...records,holdWelcome:true}});

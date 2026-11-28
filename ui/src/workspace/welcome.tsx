@@ -23,10 +23,8 @@ const STEPS: Step[] = ['projects', 'agents', 'voice'];
 /** Whether the welcome is up, and at which step. */
 export const welcome = { on: false, step: 'projects' as Step, decided: false };
 
-/** The steps still open, as the records say: no look is on, no agent can run now, nobody was asked to find the project
- *  (an answer of No counts), speech is neither on this Mac nor at a service. */
+/** Reopening Welcome starts with the first available setup action. */
 export function openSteps(): Step[] {
-
   return STEPS.filter((s) => s === 'projects' ? ![...records.projects.values()].some(p=>p.kind==='folder'&&p.open)
     : s === 'agents' ? ![...records.agents.values()].some((a) => runs(a) && a.signed_in !== false)
         : !voiced());
@@ -55,13 +53,10 @@ function next() {
   redraw();
 }
 
-/** A click anywhere in the page before Home's first picture with the records: the person is already at work. */
+// Opening a sheet or typing before the first records arrive takes precedence over setup.
 let clicked = false;
 addEventListener('pointerdown', () => (clicked = true), true);
-/** The first start, decided once, from what is stored, as the records first arrive and before Home is drawn with them:
- *  nothing says a step was seen (projects.tsx `seen`), Home is shown, nothing else is open, and the person has neither
- *  clicked nor typed (a key anywhere, or words in the Composer). Then the welcome is the first picture, and it does
- *  not come by itself again. Otherwise it never comes by itself in this page's life. */
+// “Starting a project”. The welcome opens once in an empty, unused window.
 export function firstStart() {
   if (welcome.decided) return;
   welcome.decided = true;

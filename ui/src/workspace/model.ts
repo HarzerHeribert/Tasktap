@@ -1,7 +1,7 @@
 // The workspace page: what it holds while it runs, and what the person does in it. Every record
 // is the core's. Each workspace's arrangement is its project's `layouts` record: kept here as a
 // copy that changes at once and is written back a moment later, never as the page's own data.
-import { discardChanges, running as resultTerminal } from '../changes.tsx';
+import { discardChanges } from '../changes.tsx';
 import { past } from './past.ts';
 import { roleAgent } from './role-agents.ts';
 import type { Runs, Session, StartTerminal, Thought } from '../../../core/proto/protocol.ts';
@@ -33,7 +33,7 @@ export type Sheet =
   | { kind: 'session'; id: string };
 
 /** The workspace this window is for, when it is a workspace's own window (`?project=`, host/src/workspace.rs): it shows
- *  that workspace and nothing else, with no sidebar and no Home. */
+ *  that workspace on its own. */
 const ONLY = new URLSearchParams(location.search).get('project');
 /** The host's name for this window. */
 export const drawWindow = !!ONLY && new URLSearchParams(location.search).get('tab') === 'draw';
@@ -596,8 +596,10 @@ export async function finishEnding(request: EndRequest) {
         if (key !== id && other.request.project === project) cancelEnding(key);
       }
     } else if (request.kind === 'discard') {
-      if (records.terminals.get(id)?.state === 'running') await stop(project, id, false);
-      await discardChanges(request.thought, true);
+      const thought = records.thoughts.get(request.thought.id) ?? request.thought;
+      const stopsCopy = resultTerminal(thought)?.id === id;
+      if (stopsCopy) await stop(project, id, false);
+      await discardChanges(thought, stopsCopy);
     } else {
       await stop(project, id, request.kind === 'close-tab');
     }
@@ -620,6 +622,16 @@ function beforeEnding(key: string, request: EndRequest) {
   const returnTo = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
   countdowns.set(key, { request, phase: 'countdown', deadline, timer, returnTo });
   redraw();
+}
+
+// “Packages, send-off and results”. Reversing an integrated change acts on the
+// project. Only the session still using this task’s working copy can be stopped.
+function resultTerminal(t: Thought) {
+  if (!t.workdir || t.workdir.changes === 'kept' || t.workdir.changes === 'discarded') return;
+  const session = records.sessions.get(t.session_id ?? '');
+  const terminal = records.terminals.get(session?.terminal_id ?? '');
+  if (terminal?.state === 'running' && session?.state !== 'ended' && session?.thought_id === t.id &&
+      sessionOf(terminal.id)?.id === session.id) return terminal;
 }
 
 /** “Ending running work”. Discard shares the terminal's Undo deadline when it would stop a process. */
@@ -695,7 +707,7 @@ export function restore(project: string, id: string) {
   focusTerminal(id);
 }
 
-/** Shows a session's terminal (the notch's Open, a Home row): its tab is selected or opened. */
+/** Shows the terminal named by a session link: its tab is selected or opened. */
 export function focusSession(at: string, via = at) {
   const s = records.sessions.get(at);
   const id = s?.terminal_id ?? at;
@@ -789,8 +801,11 @@ export async function paste(id: string) {
 }
 
 export function readSoon(t: Thought | undefined) {
-  if (t && !t.read && (t.status === 'done' || t.status === 'failed') && ui.active)
-    window.setTimeout(() => records.thoughts.get(t.id)?.read === false && void call('thought.read', { id: t.id }).catch(() => {}), 1200);
+  if (!t || t.read || !ui.active || (t.status !== 'done' && t.status !== 'failed')) return;
+  const timer = window.setTimeout(() => {
+    if (records.thoughts.get(t.id)?.read === false) void call('thought.read', { id:t.id }).catch(() => {});
+  }, 1200);
+  return () => window.clearTimeout(timer);
 }
 
 

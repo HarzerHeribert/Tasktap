@@ -14,6 +14,13 @@ async function main() {
   try {
     await app.prepare();
     const project=await ask('__ws.ui.view');
+    fs.writeFileSync(path.join(app.project,'rehearsal.steps'),'event:ready\nevent:turn_started\nevent:turn_finished:Rehearsal cue sheet checked\n');
+    await ask("document.querySelector('.bar .newt').click()");
+    await check("!!document.querySelector('.sheet #capture-input')");
+    await ask("((field)=>{field.value='script:rehearsal.steps';field.dispatchEvent(new Event('input',{bubbles:true}));})(document.querySelector('#capture-input'))");
+    await ask("document.querySelector('.sheet [type=submit]').click()");
+    await check("!document.querySelector('.sheet') && !!document.querySelector('.pane .xterm')");
+    await check("[...__ws.records.thoughts.values()].some(t=>t.text==='script:rehearsal.steps' && t.status==='done')");
     await ask('__ws.newTerminal(__ws.ui.view,{title:"Rehearsal"})');
     await check('!!__ws.engines.get(__ws.current()?.id)?.attached');
     await ask('new Promise(r=>setTimeout(r,500)).then(()=>{setTimeout(()=>location.reload(),100);return true})');
@@ -36,6 +43,7 @@ async function main() {
     await check("!!document.querySelector('.saved-title')");
     await sleep(900);
     await ask("((f)=>{f.focus();f.value='rehearsal';f.dispatchEvent(new Event('input',{bubbles:true}));})(document.querySelector('#find-thought'))");
+    await check("document.querySelector('.saved-row')?.textContent.includes('rehearsal')");
     await sleep(1000);
     const stop=finish;finish=null;await stop(true);
     fs.mkdirSync(dest,{recursive:true});

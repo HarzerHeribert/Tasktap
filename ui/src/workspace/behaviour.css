@@ -12,16 +12,15 @@
 }
 .behaviour-sentence:first-child{border-top:1px solid var(--line)}
 .behaviour-sentence:has(textarea:focus,input:focus){border-bottom-color:var(--fg2)}
-.set .behaviour-sentence .text {
+.start-sentences .behaviour-sentence .text {
   flex: 1;
   min-width: 0;
   height: auto;
   min-height: var(--ctl-h);
   field-sizing: content;
-  padding-block: var(--sp1);
+  padding: var(--sp1) var(--sp2);
   resize: none;
 }
-.behaviour-words { display: block; margin-top: var(--sp1); }
 .behaviour-sentence .remove-sentence{opacity:0}
 .behaviour-sentence:is(:hover,:focus-within) .remove-sentence{opacity:1}
 .set-pane .behaviour-sentence :is(textarea,input).text{background:transparent;border:0;border-radius:0;font:var(--f-small)}
@@ -31,8 +30,8 @@
 .sentence-add{justify-self:start;margin:var(--sp3) var(--sp4) 0}
 .sentence-text{position:relative;flex:1;min-width:0}
 .sentence-text>span{display:block;height:var(--ctl-h);padding-inline:var(--sp2);font:var(--f-small);line-height:var(--ctl-h);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.set .sentence-text .text{width:100%}
-.set .sentence-text:not(:focus-within) textarea{position:absolute;inset:0;height:var(--ctl-h);opacity:0}
+.start-sentences .sentence-text .text{width:100%}
+.start-sentences .sentence-text:not(:focus-within) textarea{position:absolute;inset:0;height:var(--ctl-h);opacity:0}
 .sentence-text:focus-within>span{display:none}
 .behaviour-sentence:has([aria-checked=false]) .sentence-text>span{color:var(--fg3)}
 /* The room a sentence's switch and its remove key take, kept in the row a new sentence is written in. */

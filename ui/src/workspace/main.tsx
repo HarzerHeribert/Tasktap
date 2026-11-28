@@ -1,4 +1,4 @@
-// The workspace window: the sidebar, the title bar, Home or Earlier or a workspace's panes, the rail at its foot, and
+// The workspace window: the sidebar, the title bar, saved tasks or a workspace's panes, the rail at its foot, and
 // the sheet that hangs from the title bar. Instrument (design/ui-directions/NOTES.md §6).
 import { timing } from '../motion/timing.ts';
 import { zoomFocusedBoard } from './board-view.ts';
@@ -63,7 +63,7 @@ export function command(id: string) {
   if (!ui.ready) return;
   const c = current();
   const pane = c?.pane;
-  // Home and Settings, and opening a folder, are the main window's: a workspace's own window asks for them there.
+  // Folder selection and Settings belong to the main window.
   if (ui.only && (id === 'open-workspace' || id === 'settings')) return void call('host.window', { do: 'menu', id }).catch(fail);
   if (id === 'board-or-split' && document.activeElement?.closest('.project-board') &&
       !document.activeElement.closest('input,textarea,[contenteditable=true]') &&
@@ -298,7 +298,7 @@ function Bar({ project }: { project: string | null }) {
   );
 }
 
-/** A question waits and the window shows neither Home nor the terminal it is asked in: one quiet line in the title
+/** An agent has a prompt in a terminal outside the current view: one quiet line in the title
  *  bar leads to it (host presence rules). Who asks and what, cut to fit, how
  *  many more wait, and the key that goes there from anywhere. It is no key of metal: what the view is for keeps that. */
 function AsksLine() {
@@ -407,7 +407,7 @@ function App() {
   // The terminals follow their preferences at once and as they change, from this window or another.
   useLayoutEffect(loadLook, [pref('terminal_font'), pref('terminal_size'), pref('terminal_line_height'), pref('terminal_bold_bright'), pref('terminal_contrast')]);
   if (client.incompatible) return <main class="main waiting-core"><CoreUpdate waiting /></main>;
-  // “Home”. The folder invitation and commands depend on the first set of records.
+  // “The workspace”. The folder invitation and commands depend on the first set of records.
   if (!ui.ready) return <div class="win solo">
     <main class="main"><header class="bar" data-tauri-drag-region>
       <span class="bar-r"><button class="newt" disabled>New task</button></span>{titled && <Caps />}
@@ -443,6 +443,10 @@ function listenToSpeech() {
 records.onchange = () => {
   followSpeech();
   listenToSpeech();
+  if (ui.ready && !ui.only && !['empty','later',LOOSE].includes(ui.view) && !records.projects.get(ui.view)?.open) {
+    const next = [...records.projects.values()].filter(p => p.kind === 'folder' && p.open && !ui.out.has(p.id));
+    show(next.map(p => p.id).sort().at(-1) ?? 'empty');
+  }
   reconcile();
   redraw();
 };
@@ -527,7 +531,7 @@ function followWhere(w: Partial<Where>) {
   // In use only where it is the window that has the keyboard, or had it last: another of Tasktap's windows is not.
   const here = where.front && (!where.window || where.window === windowLabel);
   ui.active = here;
-  // “Home”: returning to a detached project window also visits that folder.
+  // “The workspace”. A visit to a detached folder also makes it the last project.
   if (here && ui.only && records.projects.get(ui.only)?.kind === 'folder' && localStorage.getItem('tasktap.lastProject') !== ui.only) {
     localStorage.setItem('tasktap.lastProject', ui.only);
   }
@@ -592,14 +596,16 @@ void client
     const folders = [...records.projects.values()].filter(p => p.open && p.kind === 'folder');
     const startup = () => serves('project.startup') ? call('project.startup', last ? {last} : {}) :
       folders.find(p => p.id === last)?.id ?? folders.map(p => p.id).sort().at(-1);
-    ui.view = ui.only ?? await startup() ?? 'empty';
+    const restored = ui.only ?? await startup() ?? 'empty';
+    // “The workspace” restores detached terminals in their own window.
+    ui.view = ui.out.has(restored) ? folders.find(p => !ui.out.has(p.id))?.id ?? 'empty' : restored;
     ui.ready = true;
     recordsIn();
     reconcile();
     const at = pendingDestination ?? new URLSearchParams(location.search).get('focus');
     pendingDestination = undefined;
     if (at) arrive(at);
-    else show(ui.view);
+    else show(restored);
     firstStart();
     redraw();
     // Once that render is laid out (a timer, not a frame: a hidden window draws none).

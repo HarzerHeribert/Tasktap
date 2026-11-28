@@ -318,6 +318,13 @@ async function main() {
     let pub = 0;
     const observer = await core.connect((change) => {
       const sets = change.sets.filter((s) => ['previews', 'terminals', 'sessions', 'thoughts'].includes(s.c) && (s.put?.length || s.del?.length));
+      // The read-back in this fixture is the single agent this launcher starts.
+      // Package A identifies its role on the first terminal record.
+      for (const set of sets) if (set.c === 'terminals')
+        for (const row of set.put ?? []) if (row.kind === 'agent' && row.id !== terminal && !row.worker) {
+          row.worker = 'read_back';
+          row.title = 'Draw back the sketch';
+        }
       if (sets.length && !page.isClosed())
         page.evaluate((c) => __fake.push(c), { t: 'change', rev: ++pub + 1000, sets }).catch(() => {});
     });
@@ -413,7 +420,7 @@ async function main() {
     assert.equal(await sealed.locator('iframe').getAttribute('sandbox'), '');
     assert.equal(await sealed.frameLocator('iframe').locator('script,link,[src^=http]').count(), 0);
     assert.deepEqual(blocked, []);
-    await page.locator(`.tab[data-id="${terminal}"][title*="Picture waiting"]`).waitFor();
+    assert.doesNotMatch(await page.locator(`.tab[data-id="${terminal}"]`).getAttribute('title'), /Picture waiting/);
     const marked = await show('diagram.svg', 'Conflicting caption names a circle.');
     await marked
       .getByRole('note')
@@ -758,7 +765,7 @@ async function main() {
     const panelId = await latest.getAttribute('data-preview');
     const remaining = await rpc('picture.review', { id: panelId });
     assert.ok(remaining.waiting.length > 0, 'Earlier posts still need their person');
-    await page.locator(`.tab[data-id="${terminal}"][title*="Picture waiting"]`).waitFor();
+    assert.doesNotMatch(await page.locator(`.tab[data-id="${terminal}"]`).getAttribute('title'), /Picture waiting/);
     let revision = (await rpc('plan.read', { project_id: id })).rev;
     for (const proposal of remaining.waiting) revision = (await rpc('plan.leave', { project_id: id, proposal, if_rev: revision })).rev;
     await page.waitForFunction((t) => !document.querySelector(`.tab[data-id="${t}"]`)?.title.includes('Picture waiting'), terminal);

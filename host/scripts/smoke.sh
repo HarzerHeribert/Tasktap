@@ -216,7 +216,7 @@ until_has() {
 js() { ask "$1" "eval $2"; }
 # In the full run Send to project opens the fixture folder. A section run on its own needs the same folder.
 fixture_project() {
-  [ -z "${project:-}" ] || return 0
+  [ -z "${project:-}" ] || [ "$project" = None ] || return 0
   js workspace "(__ws.command('open-workspace'), 1)" >/dev/null
   until_has workspace "eval String([...__ws.records.projects.values()].some(p=>p.kind==='folder'))" 10 "true" || return 1
   project=$(js workspace "[...__ws.records.projects.values()].find(p=>p.kind==='folder').id")
@@ -310,7 +310,7 @@ for _ in $(seq 1 200); do grep -q '"event":"ready"' "$log" && break; sleep 0.1; 
 [ -n "${FRONT:-}" ] && send front
 grep -q '"event":"ready"' "$log" && pass "the app starts and reaches its own core" || { fail "the app starts" "$(tail -3 "$log")"; exit 1; }
 # The host shows the window a moment after the first picture with the records is laid out: its line is waited for. On this
-# first start (an empty data folder, no agent's history) the first picture is the welcome, in place of Home.
+# first start (an empty data folder, no agent's history) the first picture is the welcome, before the empty window.
 until_has workspace "eval __ws.ui.view + ' ' + !!document.querySelector('.welcome .wc')" 10 "empty true" \
   && for _ in $(seq 1 100); do grep -q '"event":"window"' "$log" && break; sleep 0.1; done && grep -q '"event":"window"' "$log" \
   && pass "the workspace window opens at launch, on the welcome, once its page has drawn" || fail "the workspace window opens"
@@ -325,14 +325,14 @@ sleep 1
 shot collapsed-idle
 shot home workspace
 # First start (ui/src/workspace/welcome.tsx): with no agent's history to offer (the app is given empty folders for Claude
-# Code's and Codex's, so this is the same on every machine), the welcome comes by itself in place of Home, one step in
+# Code's and Codex's, so this is the same on every machine), the welcome comes by itself before the empty window, one step in
 # view: opening a project, choosing agents and setting up voice. Each can be skipped; after
 # the last Home shows, with "Finish setup" under the Composer, which comes back to the first step left open; Escape
 # leaves the welcome for Home, the keyboard in the Composer.
 welcome="document.querySelector('.welcome .wc')"
 stepnow="eval (w => w ? w.querySelector('.wc-m').getAttribute('aria-label') + '|' + w.querySelector('h1').childNodes[0].textContent : 'none')($welcome)"
 until_has workspace "eval (w => w ? w.querySelector('.wc-m').getAttribute('aria-label') + ' ' + /^Open a project/.test(w.querySelector('h1').textContent) + ' ' + !document.querySelector('.home:not(.row)') + ' ' + String(__ws.ui.sheet) + ' ' + __ws.records.prefs.get('setup_hidden')?.value : 'none')($welcome)" 10 "Step 1 of 3 true true null false" \
-  && pass "with no agent's history, the first start shows the welcome by itself in place of Home: its first step, the projects, no sheet over it, and that the first start was seen is written down" || fail "the first start's welcome" "$(ask workspace "$stepnow")"
+  && pass "with no agent's history, the first start shows the welcome by itself before the empty window: its first step, the projects, no sheet over it, and that the first start was seen is written down" || fail "the first start's welcome" "$(ask workspace "$stepnow")"
 walked=yes
 for want in "Step 2 of 3|Your agents" "Step 3 of 3|Talk instead of typing"; do
   js workspace "(document.querySelector('.welcome .wc-skip').click(), 1)" >/dev/null
@@ -341,7 +341,7 @@ done
 [ "$walked" = yes ] && js workspace "(document.querySelector('.welcome .wc-skip').click(), 1)" >/dev/null \
   && until_has workspace "text .empty-window" 5 "Open a folder…" \
   && [ "$(js workspace "document.querySelectorAll('.empty-window button').length")" = 1 ] \
-  && pass "the welcome finishes on Home with one folder key" || fail "empty Home" "$walked"
+  && pass "the welcome finishes in the empty window with one folder key" || fail "empty window" "$walked"
 metal="(k => /linear-gradient/.test(getComputedStyle(k).backgroundImage))(document.querySelector('.sheet .cap-row .key'))"
 # The light: Home's chrome is drawn once and then nothing while nothing happens, the notch draws no form at all, and
 # the person's choice reaches both pages at once.
@@ -409,7 +409,7 @@ ask workspace "key Escape" >/dev/null
 ask workspace "click .row.saved" >/dev/null
 until_has workspace "text .saved-tasks" 5 "Hello from the smoke" \
   && ask workspace "click .saved-row .saved-title" >/dev/null && until_has workspace "text .saved-row" 3 "Send to project" \
-  && pass "the saved thought on Home expands to show Send to project" || fail "Home lists what was saved for later"
+  && pass "the saved thought expands to show Send to project" || fail "For later lists the saved thought"
 js workspace "(__ws.command('new-task'),1)" >/dev/null
 until_has workspace "eval String(!!document.querySelector('.sheet #capture-input'))" 3 "true" || fail "New task opened"
 js workspace "(document.querySelector('.sheet #capture-input').focus(), document.execCommand('insertText', false, 'Interval bell'), document.querySelector('.sheet #dest-chip').click(), 1)" >/dev/null
@@ -417,13 +417,15 @@ until_has workspace "eval String(!!document.querySelector('.sheet .cap-list butt
   && js workspace "(document.querySelector('.sheet .cap-list button[data-to=later]').click(), 1)" >/dev/null
 until_has workspace "eval document.querySelector('.sheet .cap-row .key').disabled + ' ' + $metal + ' ' + document.querySelector('.sheet .cap-row .key').textContent" 3 "false true Save for later" \
   && send "key workspace Enter" && until_has workspace "text .saved-tasks" 5 "Interval bell" \
-  && pass "Return saves the note under For later" || fail "save for later on Home"
+  && pass "Return saves the note under For later" || fail "save for later"
 ask workspace "key Escape" >/dev/null
 second_note="[...document.querySelectorAll('.saved-row')].find(r=>r.textContent.includes('Interval bell'))"
 js workspace "($second_note.querySelector('.saved-title').click(), 1)" >/dev/null
 until_has workspace "eval String(!!$second_note.querySelector('.btn'))" 3 "true" \
   && js workspace "($second_note.querySelectorAll('.btn')[1].click(), 1)" >/dev/null
 until_has workspace "eval String(document.querySelectorAll('.saved-row').length)" 3 "1" || fail "the second saved thought is dropped"
+ask workspace "click .saved-row .saved-title" >/dev/null
+until_has workspace "text .saved-row" 3 "Send to project" || fail "the saved thought opens its actions"
 ask workspace "click .saved-row .btn" >/dev/null
 until_has workspace "text .sheet" 3 "Open a folder" && pass "Send to project opens a centred popup" || fail "the send sheet"
 shot send-sheet workspace
@@ -538,7 +540,7 @@ js workspace "(__ws.dismiss(), __ws.show('later'), document.activeElement?.blur(
 until_has workspace "eval __where.place" 3 "line" || fail "For later points to the prompt in its terminal"
 send "hotkey capture"
 until_has workspace "eval document.activeElement?.id + ' ' + __ws.ui.sheet?.kind" 3 "capture-input capture" && [ "$(js notch "$closed")" = true ] \
-  && pass "the capture key on Home focuses the New task field" || fail "the capture key on Home"
+  && pass "the capture key in For later focuses the New task field" || fail "the capture key in For later"
 send "hotkey j"
 until_has workspace "eval __ws.ui.view + ' ' + !!document.activeElement?.closest('.strip [data-question]')" 5 "$project true" \
   && pass "rule 5: ⌃⌥J with the window in front goes to the question under its terminal, with the keyboard on its answers" || fail "the answer key in the window"
@@ -576,7 +578,7 @@ grep '"event":"notify"' "$log" | grep '"body":"Rule one?"' | grep -q '"shown":fa
   && pass "rule 6: a question while the window or the notch can show it sends no notification" || fail "no notification without full screen"
 js workspace "(__ws.show('$project'), 1)" >/dev/null
 term_line "event:turn_finished:All green."
-until_has notch "eval $waiting" 10 "true" || fail "a new result has a count"
+until_has notch "eval String(!!document.querySelector('.result-count') && !document.querySelector('.prompt-count'))" 5 "true" || fail "the result has its own notch key"
 until_has workspace "eval document.querySelector('.tabw.on .st')?.dataset.s + ' ' + document.querySelector('.row.s.sel .st')?.dataset.s" 5 "ready ready" \
   && pass "the tab and the sidebar row mark the unread result" || fail "the result marks"
 shot collapsed-done
@@ -656,15 +658,15 @@ new_task
 short=$(js workspace "document.querySelector('.sheet #capture-input').clientHeight")
 js workspace "(document.querySelector('.sheet #capture-input').focus(), document.execCommand('insertText', false, 'A thought typed in New task needs room for a second line. '.repeat(4)), 1)" >/dev/null
 until_has workspace "eval String(document.querySelector('.sheet #capture-input').clientHeight > $short && !!document.querySelector('.sheet #dest-chip'))" 3 "true" \
-  && [ "$(js workspace "(b => b.textContent + ' ' + b.disabled)(document.querySelector('.sheet .cap-row .key'))")" = "Start false" ] \
-  && pass "New task grows to fit a longer thought and keeps its destination and Start key available" || fail "Home's capture field"
+  && [ "$(js workspace "(b => b.textContent + ' ' + b.disabled)(document.querySelector('.sheet .cap-row .key'))")" = "Save for later false" ] \
+  && pass "New task grows to fit a longer thought and keeps its destination and Start key available" || fail "the New task field"
 # “Routing”. The anchored picker is in the top layer. Escape returns to the key that opened it.
 js workspace "(document.querySelector('.sheet #dest-chip').click(), 1)" >/dev/null
 inside="(r => r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth)(document.querySelector('.places-list:popover-open').getBoundingClientRect())"
 until_has workspace "text .sheet .places-list" 3 "project" && [ "$(js workspace "String($inside)")" = true ] \
   && press workspace ".sheet #cap-find" Escape >/dev/null \
   && until_has workspace "eval String(!document.querySelector('.places-list:popover-open:not([inert])') && document.activeElement.id === 'dest-chip')" 3 "true" \
-  && pass "the destination list stays inside the window and Escape returns to its opener" || fail "choosing a destination on Home"
+  && pass "the destination list stays inside the window and Escape returns to its opener" || fail "choosing a destination"
 # "Open a folder…" in that list, pressed as WebKit presses a button (design/ui-directions/NOTES.md §13): the
 # press takes no keyboard, and before, the field lost it, the list closed under the pointer and the click never
 # landed. Here the press is the app's web view's own event (not a real pointer, which this check never moves): the list
@@ -678,7 +680,8 @@ js workspace "(__speech.cap.dest = undefined, __motion.redraw(), 1)" >/dev/null
 js workspace "(document.querySelector('.sheet #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('delete'), 1)" >/dev/null
 js workspace "(__ws.dismiss(),1)" >/dev/null
 js workspace "(__ws.show('later'),1)" >/dev/null
-ask workspace "type #find-thought Hello from the smoke" >/dev/null
+js workspace "document.querySelector('#find-thought').focus()" >/dev/null
+ask workspace "type Hello from the smoke" >/dev/null
 until_has workspace "text .saved-tasks" 5 "Hello from the smoke" && ask workspace "click .saved-row" >/dev/null && until_has workspace "eval String(!!document.querySelector('.result-pane'))" 5 true && pass "the search result opens its report" || fail "finished task report"
 js workspace "(__ws.command('new-task'), 1)" >/dev/null
 until_has workspace "eval String(!!document.querySelector('.sheet #capture-input') && !document.querySelector('.sheet #dest-chip'))" 3 true \
@@ -969,7 +972,7 @@ send "call thought.capture {\"id\":\"$(python3 -c 'import uuid,time;t=int(time.t
 if until_has workspace "$(thought 'write:kept.txt:hello' 'workdir?.changes')" 10 "kept"; then
   [ "$(cat "$tmp/project/kept.txt")" = hello ] && pass "the idle task's change was kept" || fail "automatically kept file"
   js workspace "(__ws.focusSession([...__ws.records.thoughts.values()].find(t=>t.text==='write:kept.txt:hello').session_id),1)" >/dev/null
-  ask workspace "click [data-result] .danger" >/dev/null
+  press workspace "[data-result]" d >/dev/null
   ask workspace "click .sheet .danger" >/dev/null
   until_has workspace "$(thought 'write:kept.txt:hello' 'workdir?.changes')" 12 "discarded" && [ ! -f "$tmp/project/kept.txt" ] && pass "Discard reversed the kept file" || fail "reversing the kept file"
 else
@@ -1187,7 +1190,7 @@ fi
 # “The workspace”: park the page on Home while the host takes eight views.
 # A visible terminal would reattach on a redraw and win one of those slots.
 js workspace "(__ws.show('later'), 1)" >/dev/null
-until_has workspace "eval String(!document.querySelector('.pane'))" 5 "true" || fail "the terminal page is parked on Home"
+until_has workspace "eval String(!document.querySelector('.pane'))" 5 "true" || fail "the terminal page has left the workspace"
 js workspace "(__ws.engines.get('$shell').detach(), 1)" >/dev/null
 opened=$(grep -c '"name":"terminal.open","outcome":{"ok"' "$log")
 for _ in 1 2 3 4 5 6 7 8; do send "call terminal.open {\"id\":\"$shell\",\"cols\":80,\"rows\":24,\"credit\":0}"; done

@@ -53,7 +53,7 @@ export type HostCalls = HostUpdateCalls & {
   };
   /** Where Tasktap shows itself (host presence rules), as the host decides it for both
    *  pages at once; the host says it again whenever it changes (the `ui` event `where`). With `shows`, the workspace
-   *  says what its window shows: Home with no sheet, the New Task sheet, a workspace's terminals (the sessions shown),
+   *  says what its window shows: the New task sheet, a workspace's visible terminals,
    *  or anything else. */
   'host.where': { args: { shows?: 'new-task' | 'terminals' | 'elsewhere'; terminals?: string[] }; result: Where };
   /** Windows: the display the tab at the top of the screen hangs on: `main`, `pointer` (where it was last

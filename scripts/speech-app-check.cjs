@@ -49,7 +49,7 @@ function page(app) {
   const row = () => ask(`[...document.querySelectorAll('.settings .set')].find((r) => r.querySelector('.t')?.textContent === 'Where your speech becomes text')?.innerText.replace(/\\s+/g, ' ') ?? ''`);
   const press = (label) => ask(`([...document.querySelectorAll('.settings .set button')].find((b) => b.textContent === ${JSON.stringify(label)})?.click(), 1)`);
   const settings = async () => (await ask(`(__ws.open({ kind: 'settings', at: 'voice' }), 1)`), sleep(400));
-  const home = async () => (await ask(`(__ws.dismiss(), document.querySelector('.welcome .wc')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), __ws.show('home'), 1)`), sleep(300));
+  const later = async () => (await ask(`(__ws.dismiss(), document.querySelector('.welcome .wc')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), __ws.show('later'), 1)`), sleep(300));
   // Never the real microphone: a press is refused unless a tone or a recording stands in for it.
   // While the check holds the control (`__holding`), the page losing the window counts (`watch`), whatever the
   // recorder has made of it by then.
@@ -92,7 +92,7 @@ function page(app) {
   let forward = false;
   const seen = async () => !(await ask(`document.hidden`)) || (app.send('front'), (forward = true), app.until('workspace', `String(document.hidden)`, 'false', 3));
   const back = () => forward && (app.send('back'), (forward = false));
-  return { ask, row, press, settings, home, down, up, type, field, spoken, quiet, watch, covered, seen, back, trace, traced };
+  return { ask, row, press, settings, later, down, up, type, field, spoken, quiet, watch, covered, seen, back, trace, traced };
 }
 
 async function withFixture(shots) {
@@ -127,7 +127,7 @@ async function withFixture(shots) {
     check(await app.until('workspace', `[...document.querySelectorAll('.settings .set .v')].map((v) => v.textContent).join('|')`, 'Ready, Whisper large-v3 turbo', 10) && fs.existsSync(file) && fs.readFileSync(file).equals(fs.readFileSync(model))
       && fs.readdirSync(path.dirname(file)).length === 1, 'Download fetches the model into the data folder, checked, and Settings says it is ready', await p.row());
     if (shots) await app.snapshot('workspace', path.join(shots, 'app-settings-ready.png'));
-    await p.home();
+    await p.later();
     // A passive run is never given the microphone. This asks for it and records nothing: a refusal is the pass. Were
     // it ever granted, the track is stopped in the same breath, whenever the answer comes, and the check ends here,
     // loudly. The page must be seen to be asked at all (above).
@@ -208,7 +208,7 @@ async function withFixture(shots) {
     // Exercise that native webview and its real core with the generated tone.
     const project = await p.ask("[...__ws.records.projects.values()].find(p => p.kind === 'folder' && p.open).id");
     await p.ask(`(__ws.show(${JSON.stringify(project)}), 1)`);
-    await p.home();
+    await p.later();
     await app.ask('notch', "(__speech.talk.source = 'tone', true)");
     const lastProject = await app.until('notch', "localStorage.getItem('tasktap.lastProject')", project, 5);
     const beforeHold = await p.ask("[...__ws.records.thoughts.keys()]");
@@ -231,9 +231,9 @@ async function withFixture(shots) {
     check(await app.until('workspace', `[...document.querySelectorAll('.settings .set .v')].map((v) => v.textContent).join('|')`, 'Needs a model first', 5) && !fs.existsSync(file), 'Remove removes the model', await p.row());
     // A model that is there and cannot be read: said where the person is, and Settings offers the download again.
     fs.writeFileSync(file, Buffer.concat([Buffer.from('damaged'), Buffer.alloc(300000 - 7)]));
-    await p.home();
+    await p.later();
     await p.settings();
-    await p.home();
+    await p.later();
     await p.type('');
     await p.down(), await p.up();
     const told = await app.until('workspace', `__speech.talk.said`, 'The local speech model is missing or damaged.', 6);
@@ -270,7 +270,7 @@ async function withModel(model, shots) {
     const t0 = Date.now();
     const ready = await app.until('workspace', `[...document.querySelectorAll('.settings .set .v')].map((v) => v.textContent).join('|')`, 'Ready, Whisper large-v3 turbo, 574 MB on this Mac', 120);
     check(seen && ready && fs.statSync(helper).size === bytes, `the real model (${Math.round(bytes / 1e6)} MB) is fetched with its progress shown, checked against its SHA-256 and ready (${((Date.now() - t0) / 1000).toFixed(1)} s from a file on this machine)`, await p.row());
-    await p.home();
+    await p.later();
     const said = async (name, want, into) => {
       await p.type(into ?? '');
       const samples = clip(name), seconds = samples.length / 32000;

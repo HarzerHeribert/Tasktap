@@ -14,12 +14,9 @@ async function check(engine, url) {
     records.hints = { [project.name]: {confidence:'clear', to:{project:project.id}, brief:'', said:null} };
     const page = await open(browser, {label:'workspace', records, url});
     const newTask = page.locator('.bar .newt');
-    await newTask.press('ArrowDown');
-    assert.ok(await page.locator('.home [data-nav]:focus,.home [data-question]:focus').count());
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => document.activeElement?.matches('.bar .newt'));
+    await page.getByRole('button',{name:'For later',exact:true}).click();
     await newTask.press('Enter');
-    const input = page.locator('#capture-input');
+    const input = page.locator('.sheet #capture-input');
     await input.focus();
     const mac = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.userAgent));
     assert.equal(await input.getAttribute('writingsuggestions'), mac ? 'false' : null);

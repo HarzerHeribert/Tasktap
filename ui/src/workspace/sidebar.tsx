@@ -1,7 +1,7 @@
 import { Pointer } from './pointer.tsx';
 import { NeedsYou } from '../signs/index.tsx';
 import { waitingTerminals } from '../terminal-notices.ts';
-// The sidebar: Home, then each open workspace with its sessions under it, most urgent first. A row shows what runs;
+// The sidebar lists open projects and the sessions in each one. A row shows what runs;
 // it never starts or resumes anything. Its menus are the system's.
 import { agentStarts } from './deck.tsx';
 import * as L from './layout.ts';
@@ -56,7 +56,7 @@ function Session({ project, id, bg }: { project: string; id: string; bg: boolean
   );
 }
 
-function Workspace({ id, name, folder, loose = false }: { id: string; name: string; folder?: string; loose?: boolean }) {
+function Workspace({ id, name, folder, waits, loose = false }: { id: string; name: string; folder?: string; waits: boolean; loose?: boolean }) {
   const stage = useStages(records.projects.get(id)?.kind === 'folder' ? id : '').facts?.current;
   const folded = ui.folded.has(id);
   const rows = (loose ? [id, LOOSE] : [id]).flatMap((project) => {
@@ -65,7 +65,6 @@ function Workspace({ id, name, folder, loose = false }: { id: string; name: stri
       ...l.background.map((t) => ({ t, project, bg: true }))];
   })
     .sort((a, b) => (ORDER[cue(a.t).s] ?? 9) - (ORDER[cue(b.t).s] ?? 9) || Number(a.bg) - Number(b.bg));
-  const waits = [...waitingTerminals().keys()].some(t => (records.terminals.get(t)?.project_id ?? LOOSE) === id);
   const out = ui.out.has(id);
   // A workspace that is out is arranged in its own window: here its row brings that window forward, or closes the workspace.
   const menu: Item[] = out ? [
@@ -96,6 +95,7 @@ function Workspace({ id, name, folder, loose = false }: { id: string; name: stri
 export function Sidebar() {
   const open_ = workspaces().filter((p) => p.kind === 'folder' || L.tabs(layout(p.id)).length + layout(p.id).background.length > 0);
   const scratch = [...records.projects.values()].find((p) => p.kind === 'scratch');
+  const waiting = new Set([...waitingTerminals().keys()].map(id => records.terminals.get(id)?.project_id ?? LOOSE));
   const sidebarAction = ui.slide === 'out' ? 'Show sidebar' : 'Hide sidebar';
   return (
     <aside class="side" id="sidebar" aria-label="Sidebar">
@@ -105,9 +105,9 @@ export function Sidebar() {
       </div>
       <nav class="tree" aria-label="Projects">
         <div class="sec"><span>Projects</span></div>
-        {open_.filter((p) => p.kind === 'folder').map((p) => <Workspace key={p.id} id={p.id} name={p.name} folder={p.folder} />)}
+        {open_.filter((p) => p.kind === 'folder').map((p) => <Workspace key={p.id} id={p.id} name={p.name} folder={p.folder} waits={waiting.has(p.id)} />)}
         <button type="button" class="row new-project" title={tip('New project', '⌘O')} onClick={() => open({ kind: 'open-workspace' })}><I n="plus" /><span class="lbl">New project</span></button>
-        <Workspace id={scratch?.id ?? LOOSE} name={scratch?.name ?? 'Scratch'} loose={!!scratch} />
+        <Workspace id={scratch?.id ?? LOOSE} name={scratch?.name ?? 'Scratch'} loose={!!scratch} waits={waiting.has(scratch?.id ?? LOOSE) || waiting.has(LOOSE)} />
         <button type="button" class={`row saved${ui.view === 'later' ? ' sel' : ''}`} aria-current={ui.view === 'later' ? 'page' : undefined} onClick={() => show('later')}>
           <I n="search"/><span class="lbl">For later</span></button>
       </nav>

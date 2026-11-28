@@ -16,9 +16,9 @@ const shot = (page, name) => page.screenshot({ path: path.join(out, `${name}.png
 const ready = (page) => page.waitForFunction(() => window.__ws?.ui.ready, null, { timeout: 15000 });
 const speech = (r, model = 'none') => ((r.speech = { supported: true, model, have: model === 'ready' ? 1.6e9 : model === 'fetching' ? 6e8 : 0, of: 1.6e9, error: null }), r);
 const state = (page) => page.evaluate(() => ({
-  welcome: !!document.querySelector('.welcome .wc'), home: !!document.querySelector('.home.dashboard'), title: document.querySelector('.wc h1')?.firstChild?.textContent ?? '',
-  finish: [...document.querySelectorAll('.finish')].map((b) => b.textContent), focus: document.activeElement?.id ?? '', marks: document.querySelectorAll('.wc-m li[data-on]').length,
-  rings: document.querySelectorAll('.wc .ring-o, .sheet .ring-o').length, dots: (document.querySelector('.welcome, .finish')?.innerText ?? '').includes('·'),
+  welcome: !!document.querySelector('.welcome .wc'), empty: !!document.querySelector('.empty-window'), project: __fake.records.projects.some(p => p.kind === 'folder' && p.id === __ws.ui.view), title: document.querySelector('.wc h1')?.firstChild?.textContent ?? '',
+  marks: document.querySelectorAll('.wc-m li[data-on]').length,
+  rings: document.querySelectorAll('.wc .ring-o, .sheet .ring-o').length, dots: (document.querySelector('.welcome')?.innerText ?? '').includes('·'),
 }));
 const settle = (page, ms = 700) => page.waitForTimeout(ms);
 
@@ -26,12 +26,12 @@ async function main() {
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
   const browser = await chromium.launch({ headless: true });
   try {
-    // ——— A first start: the welcome by itself, in place of Home ———
+    // ——— A first start: the welcome in the empty window ———
     let page = await open(browser, { label: 'workspace', records: speech(projects('first-agents')), url: server.url, dpr: 2 });
     await ready(page);
     await settle(page, 1500);
     let s = await state(page);
-    expect(s.welcome && !s.home && s.title === 'Open a project', 'a first start opens the project step');
+    expect(s.welcome && s.title === 'Open a project', 'a first start opens the project step');
     expect(await page.getByRole('button', {name:'Open a folder…'}).isVisible(), 'the folder key is present');
     await shot(page, '1-projects');
     // Return opens the folder picker. Cancelling leaves the choice on this step.
@@ -44,21 +44,20 @@ async function main() {
     s = await state(page);
     expect(s.title === 'Your agents' && s.marks === 1, 'Skip opens the agents step');
     await shot(page, '2-agents');
-    expect(await page.getByRole('radiogroup', { name: 'New tasks start with' }).count() === 1, 'step 2 has the chooser "New tasks start with"');
+    expect(await page.getByRole('radiogroup', { name: 'New tasks start with' }).count() === 0, 'the default task agent is set in Settings');
     await page.locator('#wc-go').click();
     await settle(page, 400);
     s = await state(page);
     expect(s.title === 'Talk instead of typing' && s.marks === 1, 'Continue opens the Voice step');
     await shot(page, '4-voice');
-    expect(await page.locator('.wc-d dd').first().textContent() !== '' && /Not downloaded|Ready|Downloading/.test(await page.locator('.wc-d').innerText()), 'step 4 shows the key and the state of speech recognition as data');
-    // An empty Home gives the keyboard to its folder key. Settings can reopen Welcome.
+    expect(await page.locator('.wc-d dd').first().textContent() !== '' && /Not downloaded|Ready|Downloading/.test(await page.locator('.wc-d').innerText()), 'the voice step shows the key and the state of speech recognition as data');
+    // The empty window gives the keyboard to its folder key. Settings can reopen Welcome.
     await page.locator('.wc').focus();
     await page.keyboard.press('Escape');
     await settle(page, 500);
     s = await state(page);
-    expect(!s.welcome && s.home && await page.locator('.empty-home .key').evaluate(b=>b===document.activeElement), 'Escape leaves Welcome with Open a folder focused');
-    expect(s.finish.length === 0, 'Home has no setup invitation');
-    await shot(page,'6-home');
+    expect(!s.welcome && s.empty && await page.locator('.empty-window .key').evaluate(b=>b===document.activeElement), 'Escape leaves Welcome with Open a folder focused');
+    await shot(page,'6-empty-window');
     await page.evaluate(()=>__ws.open({kind:'settings',at:'about'}));
     await page.getByRole('button',{name:'Show again'}).click();
     await settle(page, 400);
@@ -71,7 +70,7 @@ async function main() {
     await ready(page);
     await settle(page, 1200);
     s = await state(page);
-    expect(!s.welcome && s.home, 'a later start shows Home, not the welcome');
+    expect(!s.welcome && s.project, 'a later start restores a project');
     await page.context().close();
 
     // ——— A person from Tasktap 2.0.0 with projects added by hand (no look), no task kept, Setup never put away ———
@@ -80,14 +79,13 @@ async function main() {
     await ready(page);
     await settle(page, 1200);
     s = await state(page);
-    expect(!s.welcome && s.home, 'a person from 2.0.0 with projects of their own and nothing else has Home, not the welcome');
+    expect(!s.welcome && s.project, 'a person from 2.0.0 with an open folder returns to the project');
     await page.context().close();
 
     // ——— Speech downloading, as data ———
     page = await open(browser, { label: 'workspace', records: speech(projects('first-agents'), 'fetching'), url: server.url, dpr: 2 });
     await ready(page);
     await settle(page, 1000);
-    await page.evaluate(() => { window.__ws.show('home'); });
     await page.evaluate(() => document.querySelector('.wc-skip').click());
     await page.evaluate(() => document.querySelector('.wc-skip').click());
     await settle(page, 500);

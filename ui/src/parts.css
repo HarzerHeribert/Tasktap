@@ -62,7 +62,7 @@ i{font-style:normal}
 :root:is([data-effects=still],[data-effects=off]) :is(.brand-m>img,.ring-o .turn,.amark){animation:none}
 
 /* ——— Materials (tokens.css; NOTES §5). Every control is one of these ———
-   Metal: the key and the caps that show a key. Two sizes of key: 24 px, and 34 px on Home's surface. Its face is flat;
+   Metal: the key and the caps that show a key. Two sizes of key: 24 px and 34 px. Its face is flat;
    under the pointer it brightens; pressed, it travels a pixel and its shadow goes; with nothing to do it is quiet;
    while its work is on its way it shows that it works: the state mark, turning. */
 .key{background:var(--lit) 0 100%/100% 1px no-repeat,var(--key);color:var(--ink);box-shadow:var(--key-edge)}

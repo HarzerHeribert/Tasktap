@@ -551,7 +551,7 @@ void listen<{ do: string; at?: string; id?: string; low?: boolean; url?: string;
   else if (payload.do === 'capture-key') captureKey();
   // Where Tasktap shows itself changed: the window came in front or went behind, or the question moved.
   else if (payload.do === 'where') followWhere(payload as unknown as Partial<Where>);
-  // Low Power Mode began or ended: the effects follow it (light.tsx effects).
+  // Effects follow Low Power Mode while it is active.
   else if (payload.do === 'power') (power.low = !!payload.low), redraw();
   // The workspaces that are out in windows of their own, and the one that came back (main window).
   else if (payload.do === 'windows') applyOut(payload.out ?? [], payload.back);

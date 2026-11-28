@@ -45,7 +45,7 @@
 /* In Settings the group is the row's fact, its lines under it; where the row is narrow, why an agent stands where it
    does takes a second line rather than being cut. */
 .set .c>.ranks{flex-basis:100%;margin-top:0}
-.set .c>.ranks .line.rank{height:auto;min-height:var(--home-row);padding:var(--sp2) 0}
+.set .c>.ranks .line.rank{height:auto;min-height:var(--settings-row);padding:var(--sp2) 0}
 .set .c>.ranks .line.rank .x{white-space:normal;text-wrap:pretty}
 .disc{display:flex;align-items:center;gap:var(--sp1);height:var(--row-h);margin:var(--sp3) var(--sp3) 0;padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
 .set .c>:is(.disc,.terms,.instr,.hint){flex-basis:100%;min-width:0}

@@ -20,7 +20,7 @@
 .wc-l.all{max-height:min(44vh,360px);overflow:auto}
 .wc-more{height:var(--ctl-h);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg3)}
 .wc-more:hover{background:var(--hover);color:var(--fg)}
-.wc-r{display:grid;grid-template-columns:24px minmax(0,auto) minmax(0,1fr) auto;align-items:center;gap:var(--sp3);min-height:var(--home-row);padding:0 var(--sp2);border-bottom:1px solid var(--line);font:var(--f-small)}
+.wc-r{display:grid;grid-template-columns:24px minmax(0,auto) minmax(0,1fr) auto;align-items:center;gap:var(--sp3);min-height:var(--settings-row);padding:0 var(--sp2);border-bottom:1px solid var(--line);font:var(--f-small)}
 .wc-r:last-child{border-bottom:0}
 .wc-r .t{overflow:hidden;font:var(--f-label);color:var(--fg);text-overflow:ellipsis;white-space:nowrap}
 .wc-r .x{overflow:hidden;color:var(--fg3);text-overflow:ellipsis;white-space:nowrap}
@@ -49,9 +49,6 @@
 .wc-m li[data-on]{background:var(--fg);box-shadow:none}
 .wc-skip{height:var(--ctl-h);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg3)}
 .wc-skip:hover{background:var(--hover);color:var(--fg)}
-/* On Home, while a step is open: one quiet line. */
-.finish{display:block;margin:0 auto var(--sp2);padding:0 var(--sp2);height:var(--ctl-h);border-radius:var(--r1);font:var(--f-small);color:var(--fg3)}
-.finish:hover{background:var(--hover);color:var(--fg)}
 @container (max-width:520px){
   .wc-o,.wc-o[data-n="3"]{grid-template-columns:1fr}
 }

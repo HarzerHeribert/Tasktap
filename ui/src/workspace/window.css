@@ -1,5 +1,5 @@
-/* The workspace window in Instrument: sidebar, title bar, panes, rail, Home and its layers, and the sheets that hang
-   from the title bar. Values come from tokens.css; the terminals keep the person's own colours. */
+/* The workspace uses tokens.css for its sidebar, title bar, panes, rail and sheets.
+   Each terminal keeps the person's own colours. */
 /* The workspace uses the window ground from first paint, including while the core connects. */
 html{background:var(--bg)}
 .win::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--side-w);background:var(--bg)}
@@ -79,10 +79,7 @@ button.row:active{background:var(--sel)}
 
 /* ——— title bar ——— */
 .bar{position:relative;z-index:var(--layer-bar);display:flex;align-items:center;gap:var(--sp3);min-width:0;padding:0 var(--sp2) 0 var(--sp4);background:var(--bg);border-bottom:1px solid var(--line);white-space:nowrap}
-/* On Home the bar is no strip. Nothing under it is another thing than Home, so it draws no edge, and the room's light
-   dissolves into the window's black under it as a scroller's content does at an edge. It is the window's handle, and
-   holds the way back to the sidebar and the word Home while the sidebar is away. A sheet hangs from its edge, which
-   shows while one does. */
+/* The empty window keeps its drag handle. A sheet draws an edge beneath the handle. */
 .bar.bare{border-bottom-color:transparent}
 .win.dimmed .bar.bare{border-bottom-color:var(--line)}
 .main:has(>.bare)::before{content:"";position:absolute;z-index:var(--layer-bar);inset:var(--bar-h) 0 auto;height:var(--fade);background:linear-gradient(var(--bg),#0000);pointer-events:none}
@@ -103,9 +100,7 @@ button.row:active{background:var(--sel)}
 .bar .ib{color:var(--fg2)}
 .newt{display:inline-flex;align-items:center;gap:var(--sp2);height:var(--ctl-h);margin-left:var(--sp2);padding:0 var(--sp2) 0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg)}
 .newt:hover{background:var(--hover)}
-/* The line that leads to a waiting question from anywhere in the window but Home and the question's own terminal
-   (host presence rules): one quiet line in the title bar, who asks in the text colour, the
-   question cut to fit, how many more wait, and the cap of the key that goes there. No metal: it is not the view's. */
+/* “The workspace” links to a waiting terminal from the title bar when its prompt is elsewhere. */
 .asks-line{display:flex;align-items:center;gap:var(--sp2);flex:0 1 auto;min-width:0;max-width:min(560px,56%);height:var(--ctl-h);margin:0 auto;padding:0 var(--sp2) 0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2);overflow:hidden}
 .asks-line:hover{background:var(--hover);color:var(--fg)}
 .asks-line b{flex:none;font:inherit;color:var(--fg)}
@@ -370,10 +365,6 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .sheet.bare .sh-h{display:none}
 .sheet.bare .sh-b{padding:0 var(--pad) var(--sp4);overflow:auto}
 @keyframes arrive{from{opacity:0}}
-/* A row or a receipt that comes to Home arrives, and the light under its words gives way in the same time
-   (engine.ts CLEAR). */
-@media(prefers-reduced-motion:no-preference){
-}
 .sheet :is(.sh-b,.terms,.set-pane,.sx,.review)>p{font:var(--f-small);color:var(--fg2);text-wrap:pretty}
 .sheet h3{margin:var(--sp4) var(--pad) var(--sp2);font:var(--f-section);color:var(--fg2)}
 .sheet .field{display:flex;align-items:center;gap:var(--sp2);height:40px;margin:0 var(--pad) var(--sp4);border-bottom:1px solid var(--line2);color:var(--fg3)}
@@ -389,7 +380,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .sh-b>.list:first-child,.sh-b>:first-child>.list:first-child{border-top:1px solid var(--line)}
 .list{display:grid}
 .line>.amark{justify-self:center}
-.line{display:grid;grid-template-columns:28px 190px minmax(0,1fr) auto;align-items:center;height:var(--home-row);padding:0 var(--sp4);border-bottom:1px solid var(--line);font:var(--f-small);color:var(--fg2);text-align:left}
+.line{display:grid;grid-template-columns:28px 190px minmax(0,1fr) auto;align-items:center;height:var(--settings-row);padding:0 var(--sp4);border-bottom:1px solid var(--line);font:var(--f-small);color:var(--fg2);text-align:left}
 .line .t{overflow:hidden;text-overflow:ellipsis;font:var(--f-label);color:var(--fg);white-space:nowrap}
 .line .x{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .line .x.mono{font:var(--f-num);color:var(--fg3)}
@@ -592,7 +583,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .line.pj[aria-expanded=true]{border-bottom-color:transparent}
 .line.pj time{padding-left:var(--sp3);font:var(--f-num);color:var(--fg3)}
 /* Every project is a row, however many: one far off the screen is not laid out or painted until it comes near. */
-.pjs>.line.pj{content-visibility:auto;contain-intrinsic-block-size:auto var(--home-row)}
+.pjs>.line.pj{content-visibility:auto;contain-intrinsic-block-size:auto var(--settings-row)}
 .pj-c{display:grid;padding:0 var(--sp4) var(--sp4) var(--sp7);border-bottom:1px solid var(--line)}
 .pj-k{display:grid;grid-template-columns:178px minmax(0,1fr);column-gap:var(--sp3);align-items:baseline;padding:var(--sp1) 0}
 .pj-k>.k{font:var(--f-small);color:var(--fg3)}
@@ -696,7 +687,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 @media(max-width:520px){
   .sx .list{grid-template-columns:calc(var(--sp4) + 20px) minmax(0,1fr) minmax(0,1.25fr);column-gap:var(--sp1)}
   .sx .line:has(.sx-turns)>.x:nth-child(3){grid-column:3/-1}
-  .sx .line:has(.sx-d:not(:empty)){height:auto;min-height:var(--home-row);row-gap:var(--sp1);padding-block:var(--sp1)}
+  .sx .line:has(.sx-d:not(:empty)){height:auto;min-height:var(--settings-row);row-gap:var(--sp1);padding-block:var(--sp1)}
   .sx .sx-d{grid-column:3/-1;justify-content:start;flex-wrap:wrap}
   .sx .sx-d:empty{display:none}
   .sx .line .sx-turns{display:none}
@@ -794,7 +785,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .waiting-core .core-update{grid-row:2;width:min(100%,var(--sheet-s));max-height:calc(100dvh - 2 * var(--sp4));overflow:auto;border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow)}
 @media(max-width:520px){.core-impact{display:none}}
 
-.starting-room{padding:var(--sp5) var(--home-gutter)}
+.starting-room{padding:var(--sp5) calc(var(--sp6) + var(--sp1))}
 .bar .newt:disabled,.rail button:disabled{color:var(--fg3);cursor:default;background:transparent}
 .ending-row:has([data-sign=failed],[aria-disabled=true]){height:auto;min-height:var(--ctl-l);padding-block:var(--sp2)}
 
@@ -809,7 +800,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 
 .empty-window{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp4)}
 .empty-window h1{margin:0}
-.saved-tasks{width:min(100%,var(--home-w));margin-inline:auto;padding:var(--sp4);overflow:auto}
+.saved-tasks{width:min(100%,var(--cap-w));margin-inline:auto;padding:var(--sp4);overflow:auto}
 .saved-tasks .find{display:flex;align-items:center;gap:var(--sp2);border-bottom:1px solid var(--line);margin-bottom:var(--sp4)}
 .saved-tasks input{min-width:0;flex:1;height:var(--ctl-l);border:0;background:transparent;color:var(--fg);font:var(--f-text);letter-spacing:normal}
 .saved-row{display:flex;align-items:center;gap:var(--sp2);height:var(--ctl-l);width:100%;border-bottom:1px solid var(--line);text-align:start}

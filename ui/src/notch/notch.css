@@ -1,7 +1,9 @@
 /* “Frames”. Keep the area outside the count transparent to the desktop. */
 html,body{background:transparent!important}
 .notch-count,.notch-voice{position:fixed;display:inline-flex;align-items:center;justify-content:center;min-width:24px;padding-inline:var(--sp2);border-radius:0 0 var(--r2) var(--r2);background:var(--sheet);font:var(--f-num);font-variant-numeric:tabular-nums}
-.notch-count{color:var(--asks)}
+.notch-count{gap:var(--sp1);color:var(--fg)}
+.notch-count button{height:100%;min-width:24px;color:inherit;font:inherit}
+.notch-count .prompt-count{color:var(--asks)}
 .notch-voice{max-width:160px;gap:var(--sp2);color:var(--fg)}
 .notch-voice span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* “Frames”. The host places the wing exactly at the housing’s right edge.
@@ -9,6 +11,3 @@ html,body{background:transparent!important}
 :is(.notch-count,.notch-voice)[data-cutout]{border-bottom-left-radius:0}
 :is(.notch-count,.notch-voice)[data-cutout]::before{content:"";position:absolute;inset:0 100% 0 auto;width:var(--housing-corner);background:var(--sheet);pointer-events:none}
 .notch-count:focus-visible{outline-offset:-2px}
-/* “Frames”. An explicitly expanded debug fixture lists the same needs as its count. */
-.notch-needs{position:absolute;inset-inline:var(--sp4);bottom:var(--sp4);overflow:auto;margin:0;padding:0 var(--sp3);list-style:none;background:var(--sheet);color:var(--fg);border-radius:var(--r2)}
-.notch-needs li{padding-block:var(--sp2);border-bottom:1px solid var(--line);font:var(--f-label);overflow-wrap:anywhere}

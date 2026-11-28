@@ -1,6 +1,8 @@
 // The workspace page: what it holds while it runs, and what the person does in it. Every record
 // is the core's. Each workspace's arrangement is its project's `layouts` record: kept here as a
 // copy that changes at once and is written back a moment later, never as the page's own data.
+import { discardChanges, running as resultTerminal } from '../changes.tsx';
+import { past } from './past.ts';
 import { roleAgent } from './role-agents.ts';
 import type { Runs, Session, StartTerminal, Thought } from '../../../core/proto/protocol.ts';
 import { cap, type DrawIntent } from '../capture.tsx';
@@ -9,7 +11,7 @@ import { agentName, call, endedSays, fail, focus, openQuestions, page, pref, rec
 import type { State } from '../ui.tsx';
 import { blankPad, padFor } from './pad-store.ts';
 import { answersPad, drawRoute, rememberRoute } from './draw-route.ts';
-import { placedFile, reviewPlacement } from './picture-data.ts';
+import { placedFile } from './picture-data.ts';
 import { planFor } from './plan-reader.ts';
 import { snap } from './appearance.ts';
 import * as L from './layout.ts';
@@ -21,15 +23,12 @@ export * from '../page.ts';
 export const LOOSE = 'loose';
 
 export type Sheet =
-  | { kind: 'close-tab'; project: string; id: string; runs: Runs }
-  | { kind: 'stop'; project: string; id: string; runs?: Runs }
-  | { kind: 'close-workspace'; project: string; busy: { id: string; runs: Runs }[] }
   | { kind: 'move'; project: string; id: string }
   | { kind: 'capture'; session?: string }
   | { kind: 'reply'; question: string }
   | { kind: 'settings'; at?: 'thoughts' | 'behaviour' | 'models' | 'projects' | 'voice' | 'agents' | 'appearance' | 'terminal' | 'about' }
   | { kind: 'speech' }
-  | { kind: 'settle'; thought: string; keep: boolean }
+  | { kind: 'settle'; thought: string }
   | { kind: 'send'; thought: string }
   | { kind: 'session'; id: string };
 
@@ -43,9 +42,8 @@ export const windowLabel = ONLY ? `ws-${planWindow ? 'plan-' : drawWindow ? 'dra
 const lastTerminal = new Map<string, string>();
 
 export const ui = {
-  /** 'home', 'earlier', a project id, or LOOSE. */
-  view: ONLY ?? 'home',
-  homeQuestion: '',
+  /** 'empty', 'later', a project id, or LOOSE. */
+  view: ONLY ?? 'empty',
   only: ONLY,
   /** The workspaces that are out, each in a window of its own: this page lets them go, and a click on their rows brings
    *  their windows forward. */
@@ -78,9 +76,6 @@ export const ui = {
   active: false,
   /** The appearance part of Settings has its microphone trial on: the motion listens. */
   voice: false,
-  /** Home's open fold, and how far Running is opened. */
-  fold: '' as '' | 'results' | 'later' | 'shut' | 'shut-later',
-  more: false,
   /** The window is narrower than the sidebar and a workspace need; the sidebar then comes over the content (`peek`). */
   narrow: false,
   peek: false,
@@ -104,8 +99,9 @@ export const open = (d: Sheet | PaneCommand | { kind:'review'; thought:string; r
   }
   if (d.kind === 'review') {
     reportViews.set(d.thought,!!d.report);
-    const thought = records.thoughts.get(d.thought);
-    const project = thought?.project_id ?? (thought?.session_id && records.sessions.get(thought.session_id)?.project_id) ?? LOOSE;
+    const thought = records.thoughts.get(d.thought) ?? past.thoughts.find(t => t.id === d.thought);
+    const owner = thought?.project_id ?? records.sessions.get(thought?.session_id ?? '')?.project_id;
+    const project = owner && records.projects.get(owner)?.open ? owner : LOOSE;
     if (ui.out.has(project) || planWindow || drawWindow) {
       const at=(d.report?'report:':'result:')+d.thought;
       return void (ui.out.has(project) ? call('host.window',{do:'front',project,at}) : call('host.show',{surface:'workspace',at})).catch(fail);
@@ -126,11 +122,11 @@ export const open = (d: Sheet | PaneCommand | { kind:'review'; thought:string; r
 export const dismiss = () => {
   draftBehindSettings = null;
   if (ui.sheet && opener instanceof HTMLElement && opener !== document.body && opener.isConnected) page.focus = opener;
-  else if (ui.sheet) page.focus = ui.view === 'home' ? '.bar .newt,.empty-home .key' : ui.view === 'earlier' ? '#find-thought' : '.pane.focus .tab[aria-selected=true]';
+  else if (ui.sheet) page.focus = ui.view === 'empty' ? '.empty-window .key' : ui.view === 'later' ? '#find-thought' : '.pane.focus .tab[aria-selected=true]';
   opener = null;
   Object.assign(cap, {agents:false, weights:false, choosing:false, moving:null});
   ui.sheet = null;
-  const usual = ui.view === 'home' ? localStorage.getItem('tasktap.lastProject') : ui.view;
+  const usual = ui.view;
   Object.assign(cap, { current: null, usual: usual && records.projects.get(usual)?.kind === 'folder' ? usual : undefined });
   redraw();
 };
@@ -218,6 +214,7 @@ export function workspaces() {
 const running = (project: string) =>
   [...records.terminals.values()].filter((t) => (t.project_id ?? LOOSE) === project && t.state === 'running' && !ui.stopping.has(t.id));
 
+let receivedSnapshot = false;
 const pictureRevisions = new Map<string, number>();
 
 /** Brings every open workspace's layout in step with the core's terminals (layout.reconcile),
@@ -242,21 +239,15 @@ export function reconcile(widening?: boolean) {
     if (hasProjectTab(project)) known.add(L.PROJECT);
     const l = layout(project);
     if (!ui.drawsOut.has(project)) known.add(L.DRAW);
-    for (const tab of L.tabs(l)) if (tab.startsWith('result:') && records.thoughts.has(tab.slice(7))) known.add(tab);
+    for (const tab of L.tabs(l)) if (tab.startsWith('result:') && (records.thoughts.has(tab.slice(7)) || past.thoughts.some(t => t.id === tab.slice(7)))) known.add(tab);
     const incoming = running(project).map(t=>t.id);
-    const arranged = drawRoute(project).request ? L.placeDrawTerminals(l,incoming,ui.narrow) : l;
+    const workers = incoming.filter(id => records.terminals.get(id)?.worker);
+    const placed = L.placeWorkers(l, workers, ui.narrow);
+    const arrived = placed !== l;
     const route = drawRoute(project);
     const source = route.terminal ?? [...records.sessions.values()].find(s=>s.thought_id===route.request)?.terminal_id;
-    const fitted = widening === undefined ? arranged : L.fitDraw(arranged,source ?? undefined,ui.narrow);
+    const fitted = widening === undefined ? placed : L.fitDraw(placed,source ?? undefined,ui.narrow);
     let next = L.beside(L.reconcile(fitted, incoming, known), beside, undefined, widening);
-    // A draft, challenge or trial launches a terminal. Its answer belongs on the surface
-    // the person is reading. An explicit terminal choice still selects its tab.
-    const reading = L.selectedPane(fitted);
-    const plan = planFor(project);
-    if (plan.planTerminalPending && incoming.some(id => !L.paneOf(fitted,id) && records.terminals.get(id)?.kind === 'agent')) {
-      plan.planTerminalPending = false;
-      if (reading?.active === L.PROJECT || reading?.active === L.DRAW) next = L.select(next,reading.id,reading.active);
-    }
     // “The picture panel”: two terminals can share one pane of preview tabs.
     // A later post reveals its own tab without selecting the pane or taking input.
     for (const p of beside) {
@@ -269,7 +260,9 @@ export function reconcile(widening?: boolean) {
       }
     }
     setLayout(project, next);
+    if (arrived && receivedSnapshot && project !== ui.view) show(project);
   }
+  receivedSnapshot = true;
   for (const id of pictureRevisions.keys()) if (!records.previews.has(id)) pictureRevisions.delete(id);
   for (const [id, e] of engines) {
     if (records.terminals.has(id) || ui.starting.has(id)) continue;
@@ -300,20 +293,11 @@ export function cue(id: string): Cue {
   const s = sessionOf(id);
   const q = questionOf(s);
   if (q) return { s: 'asks', words: q.reply_via === 'terminal' ? 'Asks in its terminal' : q.source === 'permission' ? 'Asks permission' : 'Needs your answer', activity: q.prompt };
-  const project = t?.project_id;
-  if (project && [...records.previews.values()].some(p => {
-    if (p.terminal_id !== id) return false;
-    const file = placedFile(project, p), plan = planFor(project).page;
-    if (!file) return false;
-    const placed = reviewPlacement(p);
-    if (placed) return placed.waiting.length > 0;
-    return p.by === 'agent' && (!plan || plan.proposals.some(({ edit }) => edit.kind === 'picture' && edit.picture.file === file));
-  })) return { s: 'asks', words: 'Picture waiting' };
   const th = thoughtOf(s);
+  if (th?.workdir?.conflict_files?.length) return { s: 'failed', words: 'Merge conflict', activity: th.workdir.conflict_files.join(', ') };
   if (th && !th.read && th.status === 'failed') return { s: 'failed', words: 'Failed', activity: why(th) };
-  // What an agent of the plain tier ran has ended: nothing says whether the work was done, so it is no result.
-  if (th && unheard(th) && (!th.read || th.workdir?.changes === 'pending')) return { s: 'ended', words: th.workdir?.changes === 'pending' ? 'Ended, changes to keep' : 'Ended', activity: endedSays(th) };
-  if (th && th.status === 'done' && (!th.read || th.workdir?.changes === 'pending')) return { s: 'ready', words: th.workdir?.changes === 'pending' ? 'Result ready, changes to keep' : 'Result ready' };
+  if (th && unheard(th)) return { s: 'ended', words: 'Ended', activity: endedSays(th) };
+  if (th?.status === 'done') return { s: 'ready', words: th.workdir?.changes === 'kept' ? 'Changes kept' : 'Result ready' };
   if (ui.openErrors.has(id)) return { s: 'failed', words: 'Terminal unavailable' };
   if (ui.starting.has(id) || (!t && !ui.stopping.has(id))) return { s: 'working', words: 'Opening' };
   if (!t || t.state !== 'running' || ui.stopping.has(id)) {
@@ -333,6 +317,8 @@ export function label(id: string): string {
   if (id === L.DRAW) return 'Draw';
   if (id.startsWith('result:')) return 'Result';
   if (id === L.PROJECT) return 'Project';
+  const worker = records.terminals.get(id);
+  if (worker?.worker && worker.title) return worker.title;
   const preview = records.previews.get(id);
   if (preview) return preview.title;
   const s = sessionOf(id);
@@ -348,7 +334,7 @@ export const textSize = (id: string) => layout(projectOf(id)).sizes[id] ?? curre
  *  preview in front in it. */
 export function current() {
   const project = ui.view;
-  if (project === 'home' || project === 'earlier') return undefined;
+  if (project === 'empty' || project === 'later') return undefined;
   if (drawWindow) return { project, surface:L.DRAW };
   if (planWindow) return { project, projectTab: true, pane: undefined, id: undefined, preview: undefined };
   const pane = L.selectedPane(layout(project)), at = pane?.active ?? undefined;
@@ -361,17 +347,11 @@ export function show(view: string) {
   if (ui.only && view !== ui.only) return;
   if (ui.out.has(view)) return void call('host.window', { do: 'front', project: view }).catch(fail);
   ui.peek = false;
-  // Arriving on Home: the open question has the keyboard if something asks, else New task.
-  if (view === 'home') page.focus = openQuestions().length ? '.hx .needs .home-need,.hx .hq.open [data-question]' : '.bar .newt';
+  if (view === 'empty') page.focus = '.empty-window .key';
+  if (view === 'later') page.focus = '#find-thought';
   if (records.projects.get(view)?.kind === 'folder') localStorage.setItem('tasktap.lastProject', view);
-  if (view === 'home' && ui.view !== 'home') {
-    cap.usual = localStorage.getItem('tasktap.lastProject') ?? undefined;
-    cap.dest = undefined;
-    cap.current = null;
-    cap.hint = null;
-  }
   ui.view = view;
-  if (view !== 'home' && view !== 'earlier') {
+  if (view !== 'empty' && view !== 'later') {
     const pane = L.selectedPane(layout(view));
     if (pane?.active) focusTerminal(pane.active);
   }
@@ -463,16 +443,6 @@ export function showTerminals(project: string) {
     // when its WebKit window is coming back before its next animation frame.
     if (pane && id !== L.PROJECT) page.focus = `.pane[data-pane="${CSS.escape(pane.id)}"] .term:not([hidden]) .xterm-helper-textarea`;
   }
-  show(project);
-}
-/** “Home”: open the exact question or proposal in the window that owns the Project tab. */
-export function reviewNeed(project: string, key: string) {
-  const at = 'review:' + project + '/' + key;
-  if (!planWindow && (ui.plansOut.has(project) || (ui.only !== project && ui.out.has(project))))
-    return void call('host.window', { do: 'front', project, ...(ui.plansOut.has(project) ? { tab: 'project' } : {}), at }).catch(fail);
-  planFor(project).review = key;
-  if (planWindow) return redraw();
-  setLayout(project, L.open(layout(project), L.PROJECT));
   show(project);
 }
 export function switchProject(project: string) {
@@ -577,7 +547,11 @@ export async function runsIn(id: string): Promise<Runs> {
   }
 }
 
-type EndRequest = Extract<Sheet, { kind: 'close-tab' | 'stop' | 'close-workspace' }>;
+type EndRequest =
+  | { kind: 'close-tab'; project: string; id: string; runs: Runs }
+  | { kind: 'stop'; project: string; id: string; runs?: Runs }
+  | { kind: 'close-workspace'; project: string; busy: { id: string; runs: Runs }[] }
+  | { kind: 'discard'; project: string; id: string; thought: Thought; runs: Runs };
 export interface Countdown {
   request: EndRequest;
   phase: 'countdown' | 'sending' | 'failed';
@@ -609,7 +583,6 @@ export async function finishEnding(request: EndRequest) {
   const id = request.kind === 'close-workspace' ? project : request.id;
   const previous = countdowns.get(id);
   if (previous?.phase === 'sending') return;
-  if (ui.sheet === request) dismiss();
   const returnTo = previous?.returnTo ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
   clearTimeout(previous?.timer);
   countdowns.set(id, { request, phase: 'sending', timer: 0, deadline: 0, returnTo });
@@ -620,6 +593,9 @@ export async function finishEnding(request: EndRequest) {
       for (const [key, other] of countdowns) {
         if (key !== id && other.request.project === project) cancelEnding(key);
       }
+    } else if (request.kind === 'discard') {
+      if (records.terminals.get(id)?.state === 'running') await stop(project, id, false);
+      await discardChanges(request.thought);
     } else {
       await stop(project, id, request.kind === 'close-tab');
     }
@@ -637,14 +613,22 @@ export async function finishEnding(request: EndRequest) {
 }
 
 function beforeEnding(key: string, request: EndRequest) {
-  const choice = pref('before_ending');
-  if (choice === 'immediate') return finishEnding(request);
-  if (choice === 'ask') return open(request);
   const deadline = Date.now() + 10_000;
   const timer = window.setTimeout(() => finishEnding(request), 10_000);
   const returnTo = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
   countdowns.set(key, { request, phase: 'countdown', deadline, timer, returnTo });
   redraw();
+}
+
+/** “Ending running work”. Discard shares the terminal's Undo deadline when it would stop a process. */
+export async function discardResult(t: Thought) {
+  const terminal = resultTerminal(t);
+  if (!terminal) return discardChanges(t);
+  const runs = await runsIn(terminal.id);
+  if (countdowns.has(terminal.id)) return;
+  const request: EndRequest = {kind:'discard', id:terminal.id, project:projectOf(terminal.id), thought:t, runs};
+  if (runs.state === 'idle' || runs.state === 'ended') return finishEnding(request);
+  beforeEnding(terminal.id, request);
 }
 
 /** All close keys consult the same process facts, including the cross on a sidebar row. */
@@ -752,7 +736,7 @@ async function finishClose(project: string, stopAll: boolean) {
     engines.get(id)?.dispose();
     engines.delete(id);
   }
-  if (ui.view === project) show(workspaces().find((p) => p.id !== project)?.id ?? 'home');
+  if (ui.view === project) show(workspaces().find((p) => p.id !== project)?.id ?? 'empty');
 }
 
 /** “The workspace”: an empty folder opens on its plan. Only New terminal starts a shell. */
@@ -846,7 +830,7 @@ export function applyOut(out: string[], back?: string | null) {
   for (const project of out) {
     if (before.has(project)) continue;
     for (const id of [...L.tabs(layout(project)), ...layout(project).background]) engines.get(id)?.detach();
-    if (ui.view === project) show(workspaces().find((p) => !ui.out.has(p.id))?.id ?? 'home');
+    if (ui.view === project) show(workspaces().find((p) => !ui.out.has(p.id))?.id ?? 'empty');
   }
   if (back && before.has(back) && !ui.out.has(back)) show(back);
   redraw();

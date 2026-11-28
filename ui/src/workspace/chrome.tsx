@@ -39,7 +39,7 @@ export function menus(run: Run): Item[] {
     { text: 'File', items: [does('New task', 'new-task'), does('New terminal', 'new-terminal'), does('New project', 'open-workspace'), does('Open project in new window', 'pop-out'), '-', does('Close tab', 'close-tab'),
       { text: 'Close window', key: '⌥F4', do: () => windowDoes('close') }] },
     { text: 'Edit', items: [edits('Undo', '⌃Z', 'undo'), edits('Redo', '⌃Y', 'redo'), '-', edits('Cut', '⌃X', 'cut'), edits('Copy', '⌃C', 'copy'), edits('Paste', '⌃V', 'paste'),
-      edits('Select all', '⌃A', 'selectAll'), '-', does(ui.view === 'home' || ui.view === 'earlier' ? 'Find in Earlier' : 'Find in terminal', 'find')] },
+      edits('Select all', '⌃A', 'selectAll'), '-', does(ui.view === 'later' ? 'Find finished tasks' : 'Find in terminal', 'find')] },
     { text: 'View', items: [does((ui.narrow ? ui.peek : ui.sidebar) ? 'Hide sidebar' : 'Show sidebar', 'sidebar'), does(layout(ui.view).focus ? 'Show all panes' : 'Focus pane', 'focus'), does('Split right', 'split-right'), does('Split down', 'split-down'), '-',
       does('Switch between Project and terminal', 'project-tab'), does('Switch between terminal and preview', 'preview'), does('Reload preview', 'reload-preview'), '-',
       does('Increase terminal text size', 'bigger'), does('Decrease terminal text size', 'smaller'), does('Reset terminal text size', 'reset'), '-', does('Settings', 'settings')] },

@@ -14,12 +14,10 @@ import '../way.css';
 import './consent.css';
 import '../scroll.ts';
 import { listen } from '@tauri-apps/api/event';
-import { useHomeData } from '../home-data.ts';
+import { waitingTerminals } from '../terminal-notices.ts';
 import { render } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { cap, followSpeech, takeDrawing } from '../capture.tsx';
-import { AGENT_KEY, open as openAgents } from '../rings.tsx';
-import { WEIGHT_KEY, open as openWeights } from '../weights.tsx';
 import { type HostUpdate, uuid7 } from '../client.ts';
 import { LevelVoice } from '../speech/level.ts';
 import { audio, live, loudness, recording, talk } from '../speech/record.ts';
@@ -31,22 +29,24 @@ import { apply, fontsReady, look } from './appearance.ts';
 import { drawRoute } from './draw-route.ts';
 import { padFor } from './pad-store.ts';
 import { Draw } from './draw.tsx';
+import { planFor } from './plan-reader.ts';
 import { ProjectPage } from './project.tsx';
 import { CoreUpdate } from './core-update.tsx';
 import { EndingRows, endingAt } from './countdown.tsx';
 import { Deck, startAgent } from './deck.tsx';
 import { follow, refresh, reload, stop, swap } from './preview.tsx';
-import { Earlier, Home, emptyHome, homeCounts, homeKeys } from './home.tsx';
+import { EmptyWindow, ForLater } from './later.tsx';
 import { Welcome, firstStart, welcome } from './welcome.tsx';
-import { effects, power } from './light.tsx';
+import { effectsOf, power } from '../motion/motion.tsx';
+const effects = () => effectsOf(pref('motion_ambient'));
 import { setVoice, stats } from '../motion/engine.ts';
 import { debug } from '../motion/motion.tsx';
 import * as L from './layout.ts';
 import { burst, echo } from './measure.ts';
 import { choose, shown as menu } from './menu.ts';
 import {
-  LOOSE, agentName, answerKey, applyOut, askGlobalKeys, call, client, cancelEnding, closeTerminal, countdowns, finishEnding, closeTab, copy, core, current, details, dismiss, fail, focus, focusSession, heardWhere, layout, loadTerms, newTerminal, onRedraw,
-  open, openPad, serves, drawWindow, openQuestions, page, paste, planWindow, popOut, switchProject, reviewNeed, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, showTerminals, watchHeld, textSize, textSizeBy, title, ui, where,
+  LOOSE, cue, agentName, answerKey, applyOut, askGlobalKeys, call, client, cancelEnding, closeTerminal, countdowns, finishEnding, closeTab, copy, core, current, details, dismiss, fail, focus, focusSession, heardWhere, layout, loadTerms, newTerminal, onRedraw,
+  open, openPad, serves, drawWindow, page, paste, planWindow, popOut, switchProject, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, showTerminals, watchHeld, textSize, textSizeBy, ui, where,
 } from './model.ts';
 import type { Where } from '../client.ts';
 import { SECTIONS, shown } from './settings.tsx';
@@ -78,7 +78,7 @@ export function command(id: string) {
     case 'new-task':
       // A thought begun in a workspace goes to its folder unless the person, a session it follows or a model say
       // otherwise: in this sheet, until it is put away.
-      Object.assign(cap, { usual: c && c.project !== LOOSE ? c.project : ui.view === 'home' ? localStorage.getItem('tasktap.lastProject') ?? undefined : undefined });
+      Object.assign(cap, { usual: c && c.project !== LOOSE ? c.project : undefined });
       cap.current = c?.id ? (sessionOf(c.id)?.id ?? null) : null;
       page.focus = '#capture-input';
       return open({ kind: 'capture' });
@@ -108,7 +108,7 @@ export function command(id: string) {
     case 'preview':
       return swap();
     case 'find':
-      if (ui.view === 'earlier' || ui.view === 'home') { show('earlier'); focus('#find-thought'); return; }
+      if (ui.view === 'later') { focus('#find-thought'); return; }
       return c?.id && open({ kind: 'find', id: c.id });
     case 'copy':
       return c?.id && void copy(c.id);
@@ -127,8 +127,6 @@ export function command(id: string) {
       return !ui.only && toggleSidebar();
     case 'focus':
       return c && setLayout(c.project, L.toggleFocus(layout(c.project)));
-    case 'back':
-      return ui.view === 'earlier' && show('home');
     case 'session':
       return void details(c?.id);
   }
@@ -216,12 +214,6 @@ document.addEventListener('keydown', (e) => {
   }
   // The Mac's menu has the keys held with Control (⌃⌘S).
   if (mac && e.ctrlKey) return;
-  if (ui.view === 'home' && (hit(AGENT_KEY,e) || hit(WEIGHT_KEY,e))) {
-    e.preventDefault();
-    command('new-task');
-    if (hit(AGENT_KEY,e)) openAgents(true); else openWeights(true);
-    return;
-  }
   const inTerminal = !!(e.target as HTMLElement).closest?.('.xterm');
   const id = current()?.id, term = inTerminal && id ? engines.get(id)?.term : undefined;
   // ⌘↓ returns a terminal scrolled back to its end.
@@ -271,19 +263,15 @@ function loadLook() {
   setLook(l, textSize);
 }
 
-/** The title bar says where you are only where nothing beside it does: a workspace's name with its folder, Earlier
- *  with the way back, and "Home" while the sidebar, whose selected row says it, is away. With the sidebar open on
- *  Home it carries nothing. */
 function Bar({ project }: { project: string | null }) {
   const p = project ? records.projects.get(project) : undefined;
   const side = ui.sidebar && !ui.narrow && !ui.slide;
   const panes = project && !planWindow && !drawWindow ? L.panes(layout(project)).length : 0;
   const focused = !!project && panes > 1 && layout(project).focus;
   const focusLabel = focused ? 'Show all panes' : 'Focus pane';
-  const overview = ui.view === 'home' && !welcome.on;
-  const newTask = <button type="button" class="newt" aria-label="New task" onKeyDown={overview ? homeKeys : undefined} title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><I n="plus" /><span class="new-task-label">New task</span></span><Key k="⌘N" /></button>;
+  const newTask = <button type="button" class="newt" aria-label="New task" title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><I n="plus" /><span class="new-task-label">New task</span></span><Key k="⌘N" /></button>;
   return (
-    <header class={`bar${project || overview || ui.view === 'earlier' ? '' : ' bare'}`} data-tauri-drag-region>
+    <header class={`bar${project || ui.view === 'later' ? '' : ' bare'}`} data-tauri-drag-region>
       {/* Room for the window's buttons, and the way back to the sidebar: there while it is away, and on its way. */}
       {!side && <span class="lead">{!mac && <MenuButton run={command} />}{!ui.only && !ui.slide && !ui.peek && <button type="button" class="ib" title={tip(ui.peek ? 'Hide sidebar' : 'Show sidebar', '⌃⌘S')} aria-label={ui.peek ? 'Hide sidebar' : 'Show sidebar'} onClick={() => command('sidebar')}><I n="sidebar" /></button>}</span>}
       {project ? (
@@ -291,17 +279,12 @@ function Bar({ project }: { project: string | null }) {
           <b>{p?.name ?? 'Scratch'}</b>
           {p?.folder && <><span class="path" dir="rtl"><bdi dir="ltr">{shownPath(p.folder)}</bdi></span><span class="full-path" aria-hidden="true">{p.folder}</span></>}
         </span>
-      ) : ui.view === 'earlier' ? (
-        <span class="crumb">
-          <button type="button" class="back" title={tip('Back to Home', '⌘[')} onClick={() => show('home')}><span>Back to Home</span><Key k={COMMANDS.back!} /></button>
-          <b class="sub">Earlier</b>
-        </span>
-      ) : <span class="crumb" data-tauri-drag-region>{!side && <b>Home</b>}</span>}
+      ) : <span class="crumb" data-tauri-drag-region>{ui.view === 'later' && <b>For later</b>}</span>}
       {where.place === 'line' && ui.active && <AsksLine />}
 
-      {((overview && (!core.in || !emptyHome())) || project) && (
+      {(project || ui.view === 'later') && (
         <span class="bar-r">
-          {serves('picture.pad') && !drawWindow && <button type="button" class="ib" title="Draw" aria-label="Draw" onClick={() => openPad(project ?? undefined)}><I n="pad" /></button>}
+          {project && serves('picture.pad') && !drawWindow && <button type="button" class="ib" title="Draw" aria-label="Draw" onClick={() => openPad(project ?? undefined)}><I n="pad" /></button>}
           {project && !planWindow && !drawWindow && <><button type="button" class="ib" title={tip('Split right', '⌘D')} aria-label="Split right" onClick={() => command('split-right')}><I n="splitr" /></button>
           <button type="button" class="ib" title={tip('Split down', '⇧⌘D')} aria-label="Split down" onClick={() => command('split-down')}><I n="splitd" /></button></>}
           {panes > 1 && <button type="button" class={focused ? 'btn pane-focus on' : 'ib pane-focus'} aria-pressed={focused}
@@ -323,19 +306,20 @@ function AsksLine() {
   if (!q || q.state !== 'open') return null;
   const s = q.session_id ? records.sessions.get(q.session_id) : undefined;
   const t = q.thought_id ? records.thoughts.get(q.thought_id) : undefined;
-  const router = q.source === 'router';
-  const who = router ? q.prompt : `${agentName(s?.agent ?? t?.agent)} asks`;
-  const more = openQuestions().length - 1;
+  const prompts = waitingTerminals();
+  if (!s?.terminal_id || !prompts.has(s.terminal_id)) return null;
+  const who = `${agentName(s.agent ?? t?.agent)} asks`;
+  const more = prompts.size - 1;
   // The key the person recorded for it, named as their keyboard prints it; none where this copy takes no keys from
   // other apps (a review build), where it would do nothing.
   const answer = answerKey('question'), key = answer && keyName(answer);
-  const does = router ? 'Show the question on Home' : 'Show the question under its terminal';
+  const does = 'Show the question under its terminal';
   return (
     <button type="button" class="asks-line" title={key ? tip(does, key) : does} onClick={() => toQuestion(q.id)}>
       <Mark s="asks" label="" />
       <b>{who}</b>
-      <span class="what">{router ? title(t) : q.prompt}</span>
-      {more > 0 && <span class="more">{plural(more, 'more question', 'more questions')}</span>}
+      <span class="what">{q.prompt}</span>
+      {more > 0 && <span class="more">{plural(more, 'more terminal', 'more terminals')}</span>}
       {key && <span data-keys="window"><Key k={key} cap /></span>}
     </button>
   );
@@ -343,15 +327,13 @@ function AsksLine() {
 
 /** The rail: the glance in words, at the left; Agents and Settings, at the right. */
 function Rail() {
-  const c = homeCounts();
+  const prompts = waitingTerminals();
+  const working = [...records.terminals.keys()].filter(id => cue(id).s === 'working').length;
   const words = [
-    c.needs > 0 && <b>{plural(c.needs, 'needs you', 'need you')}</b>,
-    c.working > 0 && <span>{c.working} working</span>,
-    c.waiting > 0 && <span>{c.waiting} to keep</span>,
-    c.fresh - c.waiting - c.ended > 0 && <span>{plural(c.fresh - c.waiting - c.ended, 'new result', 'new results')}</span>,
-    c.ended > 0 && <span>{c.ended} ended</span>,
+    prompts.size > 0 && <b>{plural(prompts.size, 'terminal waits', 'terminals wait')}</b>,
+    working > 0 && <span>{working} working</span>,
   ].filter(Boolean);
-  const mark = c.needs ? 'asks' : c.working ? 'working' : c.fresh ? 'ready' : 'ended';
+  const mark = prompts.size ? 'asks' : working ? 'working' : 'ended';
   // A new version waiting for the person's word (update.tsx): one quiet line, which leads to About.
   const newer = waiting();
   return (
@@ -369,7 +351,6 @@ function Rail() {
 
 let leaving = false;
 function App() {
-  useHomeData(!ui.only);
   useLayoutEffect(() => {
     if (!ui.slide) return;
     const win = document.querySelector<HTMLElement>('.win');
@@ -442,7 +423,7 @@ function App() {
         <Bar project={project} />
         {records.glance?.retiring && <CoreUpdate />}
         {(!project || drawWindow || planWindow) && <EndingRows />}
-        {project && drawWindow ? <Draw project={project} /> : project && planWindow ? <ProjectPage key={project} project={project} /> : project ? <Deck key={project} project={project} /> : ui.view === 'earlier' ? <Earlier /> : welcome.on ? <Welcome /> : <Home />}
+        {project && drawWindow ? <Draw project={project} /> : project && planWindow ? <ProjectPage key={project} project={project} /> : project ? <Deck key={project} project={project} /> : ui.view === 'later' ? <ForLater /> : welcome.on ? <Welcome /> : <EmptyWindow />}
       </main>
       <Rail />
       <Sheets />
@@ -490,9 +471,7 @@ function toQuestion(id: string) {
     }
     return redraw();
   }
-  show('home');
-  if (q) { ui.homeQuestion = id; page.focus = `[data-question="${id}"]`; }
-  redraw();
+
 }
 /** Where the host, or the notch through it, sends the window: a session's terminal, a part of Settings, a waiting
  *  question, or the capture key's field for a window made for it. */
@@ -505,14 +484,13 @@ function arrive(at: string) {
     const session = records.sessions.get(at.slice(8));
     if (session) followPointer(session);
   }
-  else if (at.startsWith('review:')) {
-    const [project, ...key] = at.slice(7).split('/');
-    if (project && key.length) reviewNeed(project, key.join('/'));
+  else if (at.startsWith('review:') && planWindow && ui.only) {
+    // A detached Project tab can be opened directly at a plan element.
+    const prefix = 'review:' + ui.only + '/';
+    if (at.startsWith(prefix)) { planFor(ui.only).review = at.slice(prefix.length); redraw(); }
   }
-  else if ((at.startsWith('result:') || at.startsWith('report:'))) open({kind:'review',thought:at.slice(7),report:at.startsWith('report:')});
+  else if (at.startsWith('result:') || at.startsWith('report:')) open({kind:'review',thought:at.slice(7),report:at.startsWith('report:')});
   else if (at.startsWith('question:')) toQuestion(at.slice('question:'.length));
-  // A task a model was torn about waits on Home's decision line: its keys are the empty field's.
-  else if (at.startsWith('thought:')) { show('home'); command('new-task'); }
   else if (at.startsWith('capture:')) captureKey();
   else if (at.startsWith('draw:tasktap.draw.')) void takeDrawing(at.slice(5)).then(drawing => openPad(drawing.project, drawing.intent), fail);
   else if (at.startsWith('project:') && records.projects.get(at.slice(8))?.open) {dismiss(); showTerminals(at.slice(8));}
@@ -524,7 +502,7 @@ function arrive(at: string) {
  *  to the host when it changes; the reply is where Tasktap is. */
 let told = '';
 function tellShows(project: string | null) {
-  const shows = ui.sheet ? (ui.sheet.kind === 'capture' ? 'new-task' : 'elsewhere') : ui.view === 'home' && !welcome.on ? 'home' : project && !planWindow && !drawWindow ? 'terminals' : 'elsewhere';
+  const shows = ui.sheet ? (ui.sheet.kind === 'capture' ? 'new-task' : 'elsewhere') : project && !planWindow && !drawWindow ? 'terminals' : 'elsewhere';
   const terminals = shows === 'terminals' && project
     ? L.panes(layout(project)).flatMap((p) => (p.active && p.active !== L.PROJECT ? [sessionOf(p.active)?.id ?? p.active] : []))
     : [];
@@ -602,7 +580,12 @@ const settled = async () => {
 if (!planWindow && !drawWindow) void call('host.window', { do: 'out' }).then((out) => applyOut(out ?? []), () => {});
 void client
   .sub(['glance', 'thoughts', 'projects', 'cards', 'looks', 'sessions', 'terminals', 'questions', 'results', 'layouts', 'prefs', 'agents', 'dictations', 'previews'], records)
-  .then(() => {
+  .then(async () => {
+    const last = localStorage.getItem('tasktap.lastProject');
+    const folders = [...records.projects.values()].filter(p => p.open && p.kind === 'folder');
+    const startup = () => serves('project.startup') ? call('project.startup', last ? {last} : {}) :
+      folders.find(p => p.id === last)?.id ?? folders.map(p => p.id).sort().at(-1);
+    ui.view = ui.only ?? await startup() ?? 'empty';
     ui.ready = true;
     recordsIn();
     reconcile();

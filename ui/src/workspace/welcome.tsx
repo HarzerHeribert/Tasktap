@@ -12,7 +12,6 @@ import { Glyph, I, Key, Level } from '../ui.tsx';
 import { canSignIn, signInTo } from './agents.tsx';
 import { serviceName } from './consent.tsx';
 import { Choice, Row, setPref } from './form.tsx';
-import { useLight } from './light.tsx';
 import { agent, call, dismiss, fail, page, pref, records, redraw, runs, ui } from './model.ts';
 import { pickFolder } from './model.ts';
 const seen=()=>records.thoughts.size>0||records.prefs.has('setup_hidden')||[...records.projects.values()].some(p=>p.kind==='folder'&&p.open);
@@ -38,14 +37,14 @@ export function showWelcome(step?: Step) {
   dismiss();
   welcome.on = true;
   welcome.step = step ?? openSteps()[0] ?? 'projects';
-  ui.view = 'home';
+  ui.view = 'empty';
   redraw();
 }
 function leave() {
   stopTrial();
   welcome.on = false;
   // “Home”. An empty Home has the folder key in the place of New task.
-  page.focus = '.bar .newt,.empty-home .key';
+  page.focus = '.empty-window .key';
   redraw();
 }
 function next() {
@@ -66,7 +65,7 @@ addEventListener('pointerdown', () => (clicked = true), true);
 export function firstStart() {
   if (welcome.decided) return;
   welcome.decided = true;
-  if (seen() || ui.view !== 'home' || ui.sheet || clicked || keyTimes.last > -Infinity || cap.draft.trim()) return;
+  if (seen() || ui.view !== 'empty' || ui.sheet || clicked || keyTimes.last > -Infinity || cap.draft.trim()) return;
   welcome.on = true;
   welcome.step = 'projects';
   void call('put', { c: 'prefs', id: 'setup_hidden', patch: false }).catch(fail);
@@ -207,11 +206,10 @@ const share = (have: number, of: number) => `${Math.floor((100 * have) / Math.ma
 // ——— The window ———
 
 export function Welcome() {
-  const light = useLight();
   useEffect(() => void (page.focus = '.wc'), []);
   const Step = { projects: Projects, agents: Agents, voice: Voice4 }[welcome.step];
   return (
-    <div class="room" style={light.vars}>
+    <div class="room">
       <div class="welcome" id="main"><Step /></div>
     </div>
   );

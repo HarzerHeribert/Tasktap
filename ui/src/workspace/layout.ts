@@ -247,6 +247,20 @@ export function reconcile(l: Layout, running: string[], known: Set<string>, id =
   return out;
 }
 
+/** “The workspace”. A newly announced worker shares the view with the active pane.
+ * Saved tabs and background sessions keep the place the person gave them. */
+export function placeWorkers(l: Layout, workers: string[], narrow: boolean, id = freshId): Layout {
+  let out = l;
+  for (const worker of workers) {
+    if (paneOf(out, worker) || out.background.includes(worker)) continue;
+    const active = selectedPane(out);
+    out = active && !narrow
+      ? { ...split(out, active.id, 'x', worker, false, id), selected: active.id }
+      : open(out, worker, active?.id, id);
+  }
+  return out;
+}
+
 /** What is shown beside a terminal (the core's `previews`): its id, and its terminal's. */
 export type Beside = { id: string; of: string; tab?: boolean };
 

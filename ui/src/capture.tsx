@@ -115,7 +115,7 @@ async function send(e:Event,hooks:Hooks,board?:{project:string;details:string},s
       if(context)selectBoard(context.project,[]);
       cap.sent={id,to:to??'later'};
     }
-    if(named && (!dest || match?.confidence==='clear' && !match.brief)) switchProject(named);
+    if (to && to !== 'later' && !session) switchProject(to);
     if(to && to!=='later') hooks.started?.();
   }catch(e){
     if(!cap.draft){Object.assign(cap,{draft:text,dest,agent,weight,local});}else cap.draft=text+'\n'+cap.draft;

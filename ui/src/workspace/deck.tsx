@@ -9,7 +9,7 @@ import { uuid7 } from '../client.ts';
 // outline. Its menus are the system's (menu.ts), and the window's menu and keys carry the rest.
 import type { Question, Thought } from '../../../core/proto/protocol.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { next, pending, running, settle, settling, Status, Told } from '../changes.tsx';
+import { hasResultChanges, settling, Status, Told } from '../changes.tsx';
 import { Ask } from '../question.tsx';
 import { plain } from './markdown.ts';
 import { Answer, Glyph, I, Key, Seat, ago, madeAt, when } from '../ui.tsx';
@@ -226,7 +226,7 @@ function Pane({ project, pane, index, sizes, focused }: { project: string; pane:
           <p class="qp">Close a view of {label(id)} in another pane, then try again.</p>
           <div class="qa"><button type="button" class="btn" onClick={() => void attach(id, true)}>Try again</button></div>
         </div>
-      ) : q ? <QuestionStrip q={q} terminal={id} /> : pending(th) ? <ResultStrip t={th} /> : null}
+      ) : q ? <QuestionStrip q={q} terminal={id} /> : hasResultChanges(th) ? <ResultStrip t={th} /> : null}
     </section>
   );
 }
@@ -250,18 +250,16 @@ function QuestionStrip({ q, terminal }: { q: Question; terminal?: string | null 
 export function ResultStrip({ t }: { t: Thought & { workdir: NonNullable<Thought['workdir']> } }) {
   const r = resultOf(t);
   const s = settling.get(t.id);
-  const busy = s?.step === 'stopping' || s?.step === 'settling';
-  const main = next(t);
-  const discard = () => open({ kind: 'settle', thought: t.id, keep: false });
-  const keep = () => (!main.keep ? discard() : running(t) ? open({ kind: 'settle', thought: t.id, keep: true }) : void settle(t, true));
+  const busy = s?.step === 'settling';
+  const canDiscard = t.workdir.changes !== 'discarded';
+  const discard = () => open({ kind: 'settle', thought: t.id });
   const review = () => open({ kind: 'review', thought: t.id });
   return (
     <div class="strip" data-result={t.id} tabIndex={-1} data-keys onKeyDown={(e) => {
       if ((e.target as HTMLElement).matches('input') || e.metaKey || e.ctrlKey || e.altKey || busy) return;
       const k = e.key.toLowerCase();
-      if (k === 'enter' && !(e.target as HTMLElement).closest('button')) keep();
-      else if (k === 'd' && main.keep) discard();
-      else if (k === 'r' && main.keep) review();
+      if (k === 'd' && canDiscard) discard();
+      else if (k === 'r') review();
       else return;
       e.preventDefault();
     }}>
@@ -270,9 +268,8 @@ export function ResultStrip({ t }: { t: Thought & { workdir: NonNullable<Thought
       <Told t={t} />
       {!busy && (
         <div class="qa">
-          <Answer k="↩" label={main.label} primary onClick={keep} />
-          {main.keep && <Answer k="D" label="Discard" onClick={discard} />}
-          {main.keep && <Answer k="R" label="Review changes" onClick={review} />}
+          {canDiscard && <Answer k="D" label="Discard" onClick={discard} />}
+          <Answer k="R" label="Review changes" onClick={review} />
         </div>
       )}
     </div>
@@ -289,9 +286,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   const reader = plan ? planFor(project) : undefined;
   const item = reader?.page?.items.find(i => i.element.key === reader.review)?.element;
   const partKey = item?.body.kind === 'package' ? item.body.part : undefined;
-  const proposed = reader?.page?.proposals.find(p => p.edit.kind === 'write' && p.edit.element.key === reader.review);
-  const proposedName = proposed?.edit.kind === 'write' && proposed.edit.element.body.kind === 'part' ? proposed.edit.element.name : undefined;
-  const partName = partKey ? reader?.page?.items.find(i => i.element.key === partKey)?.element.name : item?.body.kind === 'part' ? item.name : proposedName;
+  const partName = partKey ? reader?.page?.items.find(i => i.element.key === partKey)?.element.name : item?.body.kind === 'part' ? item.name : undefined;
   const name = reader?.review === 'record' ? 'Record' : partName ?? shows?.title ?? label(id);
   return (
     <div class={`tabw${active ? ' on' : ''}${plan ? ' plan-tab' : c.s === 'shell' && !shows && id !== L.DRAW ? ' shl' : ''}`}>

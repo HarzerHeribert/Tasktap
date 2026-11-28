@@ -32,7 +32,7 @@ impl Waits {
 /// The tooltip: the counts, in the words the notch's own label has.
 pub fn says(working: u32, needs_you: u32, done: u32, failed: u32) -> String {
     let parts: Vec<String> = [
-        (needs_you, "item needs you", "items need you"),
+        (needs_you, "terminal waits", "terminals wait"),
         (working, "task running", "tasks running"),
         (done, "new result", "new results"),
         (failed, "failed task", "failed tasks"),
@@ -425,7 +425,7 @@ mod tests {
     #[test]
     fn the_tooltip_says_the_counts_in_the_notch_s_words() {
         assert_eq!(says(0, 0, 0, 0), "Tasktap: nothing running");
-        assert_eq!(says(2, 1, 0, 0), "Tasktap: 1 item needs you, 2 tasks running");
+        assert_eq!(says(2, 1, 0, 0), "Tasktap: 1 terminal waits, 2 tasks running");
         assert_eq!(says(0, 0, 3, 1), "Tasktap: 3 new results, 1 failed task");
         assert_eq!(Waits::of(1, 4, 0), Waits::Question);
         assert_eq!(Waits::of(0, 0, 1), Waits::Result);

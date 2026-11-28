@@ -38,3 +38,8 @@
 /* The room a sentence's switch and its remove key take, kept in the row a new sentence is written in. */
 .sentence-room{flex:none;width:30px}
 .sentence-room.x{width:28px}
+
+.start-sentences{padding:var(--sp4)}
+.start-sentences header{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--sp2);padding-bottom:var(--sp3)}
+.start-sentences h3{margin:0;font:var(--f-label)}
+.start-sentences header span{font:var(--f-num);color:var(--fg2)}

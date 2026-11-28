@@ -383,8 +383,7 @@ fn input(app: &AppHandle, action: &str) {
 fn asks(app: &AppHandle) -> Option<presence::Asks> {
     let host = app.state::<Host>();
     let id = (*host.question.lock().unwrap())?;
-    let known = host.link.get().and_then(|link| link.questions.lock().unwrap().get(&id).cloned());
-    Some(known.unwrap_or(presence::Asks { id: id.uuid().to_string(), session: None, terminal: false, confirm: true }))
+    host.link.get()?.questions.lock().unwrap().get(&id).filter(|q| q.session.is_some()).cloned()
 }
 
 /// What the host's own connection heard besides `glance`: the open questions changed, or a question opened.

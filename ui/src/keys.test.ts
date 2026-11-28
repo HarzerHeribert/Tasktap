@@ -155,6 +155,6 @@ test('the table of Tasktap\'s own keys says what this file says, on both systems
     }
   }
   // The menu's commands are the table's.
-  assert.deepEqual(Object.keys(COMMANDS), ['new-task', 'new-terminal', 'open-workspace', 'pop-out', 'close-tab', 'find', 'sidebar', 'split-right', 'split-down', 'project-tab', 'preview', 'reload-preview', 'bigger', 'smaller', 'reset', 'settings', 'back', 'session']);
+  assert.deepEqual(Object.keys(COMMANDS), ['new-task', 'new-terminal', 'open-workspace', 'pop-out', 'close-tab', 'find', 'sidebar', 'split-right', 'split-down', 'project-tab', 'preview', 'reload-preview', 'bigger', 'smaller', 'reset', 'settings', 'session']);
   assert.equal(COMMANDS['split-down'], '⇧⌘D');
 });

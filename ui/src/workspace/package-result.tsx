@@ -10,7 +10,7 @@ import {
 import { open } from './model.ts';
 import { Picture } from './picture.tsx';
 import { call, fail, records } from '../page.ts';
-import { pending, running, settle, settling } from '../changes.tsx';
+import { hasResultChanges, settling } from '../changes.tsx';
 import { changePlan, editKey, planFor } from './plan-reader.ts';
 
 export function AgreedPicture({ picture, project, at, path }: { picture: PlanPicture; project: string; at: string; path?: string }) {
@@ -27,12 +27,10 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
   const [error, say] = useState('');
   const [readAgain, retry] = useState(0);
   const [details, expand] = useState(false);
-  const [confirm, ask] = useState<'keep' | 'discard' | null>(null);
   useEffect(() => {
     let active = true;
     setResult(undefined);
     say('');
-    ask(null);
     expand(false);
     if (run.result)
       void call('package.result', { id: run.result }).then(
@@ -49,13 +47,9 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
   }, [run.result, records.thoughts.get(run.thought)?.rev, readAgain]);
   const thought = records.thoughts.get(run.thought);
   const state = settling.get(run.thought);
-  const busy = state?.step === 'settling' || state?.step === 'stopping';
+  const busy = state?.step === 'settling';
   const reader = planFor(project);
   const page = reader.page;
-  const apply = async (keep: boolean) => {
-    ask(null);
-    if (thought) await settle(thought, keep);
-  };
   if (!result) return error ? <Failed>{error} <button class="btn" onClick={() => retry(n => n + 1)}>Read result again</button></Failed> : <Loading local label="Reading package result"/>;
   const fields = (['built', 'learned', 'turned', 'waits'] as const).filter(field => result[field].length);
   const labels = { built: 'Built', learned: 'Learned', turned: 'Changed from the plan', waits: 'Waits' };
@@ -72,7 +66,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
     if (change?.kind === 'write' && JSON.stringify(current) === JSON.stringify(change.element))
       return () => changePlan('plan.change', { project_id: project, if_rev: page.rev, edit });
   });
-  const canSettle = pending(thought);
+  const canSettle = hasResultChanges(thought) && thought.workdir.changes !== 'discarded';
   const workdir = thought?.workdir;
   const canOpen = !!workdir && ['clean','pending'].includes(workdir.changes) && ['building','returned'].includes(run.state);
   const canReview = !result.agreed && canOpen;
@@ -110,32 +104,8 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
       {hasDetails && <button class="btn" aria-expanded={details} onClick={()=>expand(!details)}>Result</button>}
       {details && canReview && <button class="btn" onClick={()=>open({kind:'review',thought:run.thought})}>Review changes</button>}
       {state?.step === 'said' && <Failed>{state.why}</Failed>}
-      {confirm ? (
-        <div class="plan-actions">
-          <span>
-            {confirm === 'discard'
-              ? 'Discard the worker’s copy and its returned plan edits?'
-              : 'Stop the worker and keep the result?'}
-          </span>
-          <button class="btn danger" onClick={() => void apply(confirm === 'keep')}>
-            {confirm === 'keep' ? 'Stop and keep' : 'Discard copy'}
-          </button>
-          <button class="btn" onClick={() => ask(null)}>
-            Cancel
-          </button>
-        </div>
-      ) : (
-        <div class="plan-actions">
-          {canSettle && (
-            <>
-              <button class="key" disabled={busy} onClick={() => (running(thought) ? ask('keep') : void apply(true))}>
-                Keep
-              </button>
-              {details && <button class="btn" disabled={busy} onClick={() => ask('discard')}>
-                Discard
-              </button>}
-            </>
-          )}
+      <div class="plan-actions">
+          {canSettle && <button class="btn danger" disabled={busy} onClick={() => open({kind:'settle',thought:run.thought})}>Discard</button>}
           {details && canOpen && (
             <button
               class="btn"
@@ -145,7 +115,6 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
             </button>
           )}
         </div>
-      )}
     </section>
   );
 }

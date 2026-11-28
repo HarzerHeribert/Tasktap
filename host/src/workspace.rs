@@ -716,7 +716,6 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                     &item("split-right")?,
                     &item("split-down")?,
                     &sep()?,
-                    &item("back")?,
                     &item("session")?,
                     &item("project-tab")?,
                     &item("preview")?,

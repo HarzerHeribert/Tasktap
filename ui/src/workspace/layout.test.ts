@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   type Layout, background, beside, close, empty, geometry, move, normalize, open, paneOf, panes, ratioAt, reconcile, resize, select,
-  selectedPane, drawNeighbor, fitDraw, openDraw, placeDrawTerminals, DRAW, PROJECT, withProject, split, tabs, textSize, toggleFocus,
+  selectedPane, drawNeighbor, fitDraw, openDraw, placeDrawTerminals, placeWorkers, DRAW, PROJECT, withProject, split, tabs, textSize, toggleFocus,
 } from './layout.ts';
 
 /** Ids in order, so a test can name the panes and splits it makes. */
@@ -253,4 +253,27 @@ test('moving a pad changes its source terminal, resizing keeps the active tab', 
   l=fitDraw(l,'left',false);
   assert.ok(paneOf(l,DRAW)?.id!==paneOf(l,'left')?.id);
   assert.equal(paneOf(l,'left')?.active,'left');
+});
+
+test('announced workers stay beside the selected pane and reconnect in the same place', () => {
+  const id = ids();
+  const active = toggleFocus(split(open(empty(), PROJECT, undefined, id), 'n1', 'x', 'shell', false, id));
+  const wide = placeWorkers(active, ['challenge','trial'], false, id);
+  assert.equal(selectedPane(wide)?.active, 'shell');
+  assert.equal(wide.focus, false);
+  assert.equal(panes(wide).length, 4);
+  for (const worker of ['challenge','trial']) assert.equal(paneOf(wide, worker)?.active, worker);
+  assert.equal(placeWorkers(wide, ['challenge','trial'], false, id), wide);
+  const ended = reconcile(wide, ['shell'], new Set(tabs(wide)), id);
+  assert.equal(ended, wide);
+  const moved = background(wide, 'trial');
+  assert.equal(placeWorkers(moved, ['trial'], false, id), moved);
+});
+
+test('a worker selects its tab in the current narrow pane', () => {
+  const id = ids(), before = open(empty(), PROJECT, undefined, id);
+  const after = placeWorkers(before, ['reviewer'], true, id);
+  assert.equal(panes(after).length, 1);
+  assert.deepEqual(selectedPane(after)?.tabs, [PROJECT, 'reviewer']);
+  assert.equal(selectedPane(after)?.active, 'reviewer');
 });

@@ -44,8 +44,6 @@ pub enum Shows {
     /// There is no window.
     #[default]
     Closed,
-    /// Home, with no sheet over it: its Composer and Needs you.
-    Home,
     /// The New Task sheet, over whatever is under it.
     NewTask,
     /// A workspace's panes: the sessions whose terminals are shown, each with its strip.
@@ -82,8 +80,6 @@ pub struct Situation {
 /// Where a waiting question is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
-    /// In Needs you on Home.
-    NeedsYou,
     /// In the strip under its terminal.
     Strip,
     /// A quiet line at the window's top that leads to it.
@@ -99,7 +95,6 @@ pub enum Place {
 impl Place {
     pub fn word(self) -> &'static str {
         match self {
-            Place::NeedsYou => "needs-you",
             Place::Strip => "strip",
             Place::Line => "line",
             Place::Notch => "notch",
@@ -159,7 +154,6 @@ impl Situation {
             _ if self.notch() => Place::Notch,
             _ if self.notifies() => Place::Notification,
             _ if !self.front => Place::Icon,
-            Shows::Home => Place::NeedsYou,
             Shows::Terminals(shown) if q.session.as_ref().is_some_and(|s| shown.contains(s)) => Place::Strip,
             _ => Place::Line,
         })
@@ -177,13 +171,13 @@ impl Situation {
         };
         match key {
             Key::Capture if self.front => match self.shows {
-                Shows::Home | Shows::NewTask => Goes::Field,
+                Shows::NewTask => Goes::Field,
                 _ => Goes::NewTask,
             },
             Key::Capture if self.system.notch() => Goes::NotchField,
             // No tab (Windows): the window comes forward, with Home's field where it shows Home.
             Key::Capture => match self.shows {
-                Shows::Closed | Shows::Home | Shows::NewTask => Goes::Field,
+                Shows::Closed | Shows::NewTask => Goes::Field,
                 _ => Goes::NewTask,
             },
             Key::Answer => ask(),
@@ -438,7 +432,6 @@ pub fn call(app: &AppHandle, label: &str, args: &Value) -> Value {
             app,
             label,
             match word {
-                "home" => Shows::Home,
                 "new-task" => Shows::NewTask,
                 "terminals" => Shows::Terminals(terminals()),
                 _ => Shows::Elsewhere,
@@ -476,9 +469,9 @@ mod tests {
 
     #[test]
     fn the_rule_hears_of_the_window_that_has_the_keyboard_and_of_no_other() {
-        let both = [("workspace", Shows::Home), ("ws-a", terminals(&["s"]))];
+        let both = [("workspace", Shows::Elsewhere), ("ws-a", terminals(&["s"]))];
         assert_eq!(shows_of(&window("ws-a", &both, &[])), terminals(&["s"]));
-        assert_eq!(shows_of(&window("workspace", &both, &[])), Shows::Home);
+        assert_eq!(shows_of(&window("workspace", &both, &[])), Shows::Elsewhere);
         // Its window gone, or none yet: nothing is shown.
         assert_eq!(shows_of(&window("ws-b", &both, &[])), Shows::Closed);
         assert_eq!(shows_of(&window("", &[], &[])), Shows::Closed);
@@ -486,11 +479,11 @@ mod tests {
 
     #[test]
     fn a_check_that_says_the_window_is_in_front_puts_the_main_window_there_unless_another_had_the_keyboard() {
-        let both = [("workspace", Shows::Home), ("ws-a", terminals(&["s"]))];
+        let both = [("workspace", Shows::Elsewhere), ("ws-a", terminals(&["s"]))];
         let mut st = window("", &both, &[]);
         tell_in(&mut st, Some(true));
         assert!(st.front);
-        assert_eq!(shows_of(&st), Shows::Home);
+        assert_eq!(shows_of(&st), Shows::Elsewhere);
         // Behind, or given back to the system, it leaves where the keyboard was alone.
         tell_in(&mut st, Some(false));
         assert!(!st.front);
@@ -526,10 +519,10 @@ mod tests {
     #[test]
     fn with_the_window_in_front_there_is_no_notch_and_a_question_is_where_the_person_is() {
         both(
-            |system| at(true, Shows::Home, asks(Some("s"), false, true), false, system),
+            |system| at(true, Shows::Elsewhere, asks(Some("s"), false, true), false, system),
             |s| {
                 assert!(!s.notch());
-                assert_eq!(s.question(), Some(Place::NeedsYou));
+                assert_eq!(s.question(), Some(Place::Line));
             },
         );
         // Under its terminal, the strip; anywhere else in the window, the quiet line, also over a full-screen app.
@@ -541,20 +534,16 @@ mod tests {
             let s = at(true, shows, asks(Some("s"), true, false), true, MAC);
             assert_eq!(s.question(), Some(Place::Line));
         }
-        // The router's question has no terminal: Home shows it, the line leads to it from anywhere else.
-        assert_eq!(at(true, Shows::Home, asks(None, false, false), false, MAC).question(), Some(Place::NeedsYou));
+        assert_eq!(at(true, Shows::Elsewhere, asks(None, false, false), false, MAC).question(), Some(Place::Line));
         assert_eq!(at(true, terminals(&["s"]), asks(None, false, false), false, MAC).question(), Some(Place::Line));
     }
 
     #[test]
-    fn with_the_window_in_front_the_capture_key_puts_the_caret_in_home_or_opens_new_task_over_what_shows() {
+    fn capture_focuses_the_open_composer_or_opens_a_new_task() {
         for system in [MAC, WINDOWS, NO_TAB] {
-            for (shows, goes) in [
-                (Shows::Home, Goes::Field),
-                (Shows::NewTask, Goes::Field),
-                (terminals(&["s"]), Goes::NewTask),
-                (Shows::Elsewhere, Goes::NewTask),
-            ] {
+            for (shows, goes) in
+                [(Shows::NewTask, Goes::Field), (terminals(&["s"]), Goes::NewTask), (Shows::Elsewhere, Goes::NewTask)]
+            {
                 assert_eq!(at(true, shows, None, false, system).key(Key::Capture), goes);
             }
         }
@@ -562,7 +551,7 @@ mod tests {
 
     #[test]
     fn with_another_app_in_front_or_the_window_closed_the_notch_is_the_interface() {
-        for shows in [Shows::Closed, Shows::Home, terminals(&["s"]), Shows::Elsewhere] {
+        for shows in [Shows::Closed, terminals(&["s"]), Shows::Elsewhere] {
             both(
                 |system| at(false, shows.clone(), asks(Some("s"), false, true), false, system),
                 |s| {
@@ -577,7 +566,7 @@ mod tests {
             );
         }
         // With nothing waiting nothing opens and the answer keys do nothing (they are not even registered then).
-        let s = at(false, Shows::Home, None, false, MAC);
+        let s = at(false, Shows::Elsewhere, None, false, MAC);
         assert_eq!((s.question(), s.key(Key::Answer), s.key(Key::Yes)), (None, Goes::Nothing, Goes::Nothing));
     }
 
@@ -594,7 +583,7 @@ mod tests {
     #[test]
     fn the_answer_keys_always_do_something_and_a_terminal_question_brings_the_window_to_its_terminal() {
         for front in [false, true] {
-            for shows in [Shows::Closed, Shows::Home, Shows::Elsewhere] {
+            for shows in [Shows::Closed, Shows::Elsewhere] {
                 both(
                     |system| at(front, shows.clone(), asks(Some("s"), true, false), false, system),
                     |s| {
@@ -607,9 +596,12 @@ mod tests {
         }
         // Yes on a question with choices brings the person to it: the notch from another app, the window in front.
         let choice = asks(Some("s"), false, false);
-        assert_eq!(at(false, Shows::Home, choice.clone(), false, MAC).key(Key::Yes), Goes::NotchQuestion);
-        assert_eq!(at(true, Shows::Home, choice.clone(), false, WINDOWS).key(Key::Yes), Goes::Question("q".into()));
-        assert_eq!(at(true, Shows::Home, choice.clone(), false, WINDOWS).key(Key::No), Goes::Core("answer.deny"));
+        assert_eq!(at(false, Shows::Elsewhere, choice.clone(), false, MAC).key(Key::Yes), Goes::NotchQuestion);
+        assert_eq!(
+            at(true, Shows::Elsewhere, choice.clone(), false, WINDOWS).key(Key::Yes),
+            Goes::Question("q".into())
+        );
+        assert_eq!(at(true, Shows::Elsewhere, choice.clone(), false, WINDOWS).key(Key::No), Goes::Core("answer.deny"));
         // ⌃⌥J with the window in front goes to the question in the window, never to a notch.
         assert_eq!(at(true, Shows::Elsewhere, choice, false, MAC).key(Key::Answer), Goes::Question("q".into()));
     }
@@ -617,7 +609,7 @@ mod tests {
     #[test]
     fn in_full_screen_there_is_no_notch_and_a_question_is_a_system_notification_on_both_systems() {
         both(
-            |system| at(false, Shows::Home, asks(Some("s"), false, true), true, system),
+            |system| at(false, Shows::Elsewhere, asks(Some("s"), false, true), true, system),
             |s| {
                 assert!(!s.notch());
                 assert_eq!(s.question(), Some(Place::Notification));
@@ -631,8 +623,8 @@ mod tests {
         s.open = true;
         assert_eq!((s.notch(), s.question()), (true, Some(Place::Notch)));
         // Tasktap's own window in full screen is the window in front.
-        let s = at(true, Shows::Home, asks(None, false, false), true, MAC);
-        assert_eq!(s.question(), Some(Place::NeedsYou));
+        let s = at(true, Shows::Elsewhere, asks(None, false, false), true, MAC);
+        assert_eq!(s.question(), Some(Place::Line));
     }
 
     #[test]
@@ -644,7 +636,7 @@ mod tests {
         assert_eq!(s.key(Key::Answer), Goes::Question("q".into()));
         assert_eq!(at(false, Shows::Elsewhere, None, false, NO_TAB).key(Key::Capture), Goes::NewTask);
         assert_eq!(
-            at(false, Shows::Home, asks(None, false, false), true, NO_TAB).question(),
+            at(false, Shows::Elsewhere, asks(None, false, false), true, NO_TAB).question(),
             Some(Place::Notification)
         );
     }

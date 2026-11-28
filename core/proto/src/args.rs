@@ -368,7 +368,7 @@ pub struct Capture {
         deserialize_with = "crate::within::<MAX_LINE, _, _>"
     )]
     #[cfg_attr(test, ts(optional))]
-    pub work_at: Option<String>,
+    pub work_at: Option<crate::WorkAt>,
     /// Words and paths explicitly selected in the project Composer.
     #[serde(
         default,

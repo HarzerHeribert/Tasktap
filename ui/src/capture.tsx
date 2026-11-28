@@ -95,7 +95,7 @@ async function addProject(hooks: Hooks): Promise<string | undefined> {
   return folder(cap.dest);
 }
 
-async function send(e:Event,hooks:Hooks,board?:{project:string;details:string},session?:string){
+async function send(e:Event,hooks:Hooks,board?:{project:string;details:string;place?:string},session?:string){
   e.preventDefault();
   const text=cap.draft.trim();
   if(!text) return;
@@ -111,7 +111,11 @@ async function send(e:Event,hooks:Hooks,board?:{project:string;details:string},s
     if(dest || !(named && match?.confidence==='clear' && !match.brief)){
       const target = session ? records.sessions.get(session)?.project_id : to;
       const context = board?.project === target ? board : undefined;
-      await call('thought.capture',{id,text,...(context?{board_context:context.details}:{}),strokes:[],source:'typed',...(session?{session_id:session}:to && to!=='later'?{project_id:to}:{mode:'note'}),agent,weight,...local});
+      await call('thought.capture', {
+        id, text, strokes:[], source:'typed', agent, weight, ...local,
+        board_context:context?.details, work_at:context?.place ? {at:context.place,word:'reading'} : undefined,
+        ...(session ? {session_id:session} : to && to!=='later' ? {project_id:to} : {mode:'note'}),
+      });
       if(context)selectBoard(context.project,[]);
       cap.sent={id,to:to??'later'};
     }
@@ -234,9 +238,10 @@ const icon = (m: Icon) => (m === 'later' ? <Mark s="later" label="" /> : <I n={m
 setAim((field):DictationTarget=>{
   if(field?.id!=='capture-input'||field.value.trim()) return {kind:'text'};
   const id=uuid7(),{agent,weight,local,dest,usual}=cap;
-  const board_context = field.dataset.boardContext;
+  const { boardContext, workAt } = field.dataset;
   cap.spoken=id;
-  return {kind:'thought',id,text:'',strokes:[],source:'voice',agent,weight,...local,...(board_context?{board_context}:{}),
+  return {kind:'thought',id,text:'',strokes:[],source:'voice',agent,weight,...local,
+    board_context:boardContext,work_at:workAt ? {at:workAt,word:'reading'} : undefined,
     ...(dest==='later'?{mode:'note'}:folder(dest)?{project_id:dest}:{view:folder(usual)})};
 });
 export function followSpeech(){
@@ -311,7 +316,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
   const w=session ? records.sessions.get(session)?.project_id ?? where() : where(),later=w==='later';
   const [removed, remove] = useState(false);
   const board = project === w && !later ? selectionBrief(planFor(w).page, part ? (removed ? [] : [part]) : undefined) : undefined;
-  const context=board?{project:w,details:board.details}:undefined;
+  const context=board?{project:w,details:board.details,place:board.place}:undefined;
   const chip={name:later?'For later':projectName(w),mark:(later?'later':'folder') as Icon};
   const has=!!cap.draft.trim(),busy=!has&&cap.sending>0;
   const d=mine(),service=voiced(),hearing=here()&&(talk.asking||d?.phase==='recording'||d?.phase==='transcribing'),said=hearing&&!raised&&!cap.draft;
@@ -384,7 +389,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
       }}>
         {!hearing && <AgentControl session={session} />}
         {!raised && hearing && d?.phase === 'recording' && <Level size={28} l={d.level / 100} />}
-        <textarea id="capture-input" data-refused={!!cap.refused} aria-invalid={!!cap.refused} aria-describedby={cap.refused ? "capture-refused" : undefined} ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" data-board-context={context?.details} placeholder={said ? hears(d) : line ?? 'Describe a task'}
+        <textarea id="capture-input" data-refused={!!cap.refused} aria-invalid={!!cap.refused} aria-describedby={cap.refused ? "capture-refused" : undefined} ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" data-board-context={context?.details} data-work-at={context?.place} placeholder={said ? hears(d) : line ?? 'Describe a task'}
           value={cap.draft}
           onInput={(e) => {
             const first = !cap.draft.trim();

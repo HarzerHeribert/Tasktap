@@ -3,8 +3,8 @@
 // it, with that writer's mark. Open points belong to the agent that drew the part; nothing is owed by the person and
 // nothing is amber. The person may start a challenge with the tool, step in on any point, or add a point of their own.
 // The watched plan carries points back to the open part even when another window or an agent started the run.
-import {LiveMarks} from './live-work.tsx';
-import { useEffect, useState } from 'preact/hooks';
+import {LiveMarks, LivePlaces} from './live-work.tsx';
+import { useContext, useEffect, useState } from 'preact/hooks';
 import type { ChallengePoint, ChallengeView, PlanAuthor, PlanElement, PlanPage, PointAction } from '../../../core/proto/protocol.ts';
 import { agentName, call, records, serves } from '../page.ts';
 import { Drawing } from '../drawings/index.tsx';
@@ -85,7 +85,9 @@ export function Challenges({page,part,requested,hinted,addPoint,select}: {page:P
   const revise = (point:ChallengePoint, next:ChallengePoint['resolution']) => {
     if (observed) void act({do:'revise',point:point.id,expected:observed,resolution:next});
   };
-  if (!requested && !points.length && !view?.reviewed && !run) return null;
+  const place='challenge:'+part.key;
+  const working=useContext(LivePlaces).has(place);
+  if (!requested && !points.length && !view?.reviewed && !run && !working) return null;
   const challenger = run?.agent ?? points.at(-1)?.agent ?? view?.reviewer;
   const latest = [points.at(-1)?.id,view?.reviewed].filter((id):id is string=>!!id).sort().at(-1);
   const date = latest && new Date(parseInt(latest.replaceAll('-','').slice(0,12),16));
@@ -97,6 +99,7 @@ export function Challenges({page,part,requested,hinted,addPoint,select}: {page:P
   // The drawer answers open points: the agent credited on the part.
   const drawer: PlanAuthor | undefined = part.author ?? undefined;
   return <section class="part-section challenge-section" aria-label="Challenges" data-tool="challenge" data-hinted={hinted || undefined}>
+    <LiveMarks at={place}/>
     <h2 class="part-tool-heading"><Drawing name="challenge"/>Challenges
       <ChallengeCount count={open} open/>
       {challenger && <span class="challenge-who" title={agentName(challenger)}>

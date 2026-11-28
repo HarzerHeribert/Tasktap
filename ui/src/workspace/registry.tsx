@@ -1,7 +1,8 @@
+import { LiveMarks, LivePlaces } from './live-work.tsx';
 import { Drawing } from '../drawings/index.tsx';
 import { Failed, Loading } from '../signs/index.tsx';
 // The registry watches local files. Opening Map code asks for suggestions once per project.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import type { CodeExcerpt, CodePiece, PlanElement, PlanPage, RegistryEntry } from '../../../core/proto/protocol.ts';
 import { readRegistry } from './registry-data.ts';
 import { uuid7 } from '../client.ts';
@@ -143,7 +144,7 @@ export function RegistryRows({registry, page, part, all = false, changes = false
       ? 'Review the plan element ' + JSON.stringify(at) + ' with the current code in ' + changed.map(r => name(r.code)).join(', ') + '. Read the plan, the current source in the main project folder ' + folder + ' and its uncommitted changes. Write the revised text with tasktap project change <element> --says <sentence>. The change holds at once.'
       : 'Read the project plan and run tasktap project unmapped. Map these files to their elements with tasktap project map <path> --at <element>. Map a shared folder with a trailing slash.';
     const task = at ? 'Review ' + (page.items.find(i => i.element.key === at)?.element.name ?? at) : 'Map code to parts';
-    const start = (agent: string, local?: ReturnType<typeof localChoice>) => act('agent', () => call('thought.capture', {id:uuid7(), project_id:project, source:'generated', strokes:[], text:task + '\n' + prompt, agent, ...local}));
+    const start = (agent: string, local?: ReturnType<typeof localChoice>) => act('agent', () => call('thought.capture', {id:uuid7(), project_id:project, source:'generated', work_at:at ? {at,word:'reading'} : undefined, strokes:[], text:task + '\n' + prompt, agent, ...local}));
     const items: {text:string; do:()=>void}[] = [];
     if (at && helperOn()) items.push({text:'Helper', do:() => void act('helper', async () => {
       const result = await writeReview(project, at, page.rev);
@@ -159,10 +160,13 @@ export function RegistryRows({registry, page, part, all = false, changes = false
     return <MenuChip name={label} value={label} options={items.map(o=>({value:o.text,label:o.text}))}
       choose={who=>items.find(i=>i.text===who)?.do()} />;
   };
-  if (!rows.length && (!registry.error || changes)) return null;
+  const place=part ? 'code:'+part.key : '';
+  const working=useContext(LivePlaces).has(place);
+  if (!rows.length && (!registry.error || changes) && !working) return null;
   const owners = [...new Set(outside.map(owner))];
   const allUnmapped = loose && rows.length > 0 && rows.every(row => !owner(row));
   return <section class={'plan-group registry' + (busy ? ' changing' : '')} aria-label={heading} data-registry-part={part?.key}>
+    {part && <LiveMarks at={place}/>}
     <header>{part && <Drawing name="connection"/>}<h2>{heading}</h2>{rows.length > 0 && <span>{rows.length}</span>}
       {rows.length > 0 && <button class="btn" aria-expanded={expanded} onClick={() => open(!expanded)}>{expanded ? 'Hide code' : loose ? 'Map code' : 'Show code'}</button>}
     </header>

@@ -37,6 +37,7 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: {p
     await call('thought.capture', {
       id,
       project_id: page.project_id,
+      work_at: {at:'purpose',word:'drawing'},
       agent,
       ...local,
       source: 'generated',

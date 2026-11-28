@@ -206,7 +206,7 @@ pub(crate) fn reviewer(core: &Core, project: ProjectId, at: String, agent: Strin
                 id,
                 agent.clone(),
                 at.clone(),
-                tasktap_proto::LiveWord::Testing,
+                tasktap_proto::LiveWord::Reading,
             );
             let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
             let result = loop {

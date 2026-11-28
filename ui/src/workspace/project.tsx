@@ -182,11 +182,19 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   const stage = reader.review === 'vision' || reader.review === 'build' ? reader.review : 'plan';
   const live = useLivePlaces(project, page);
   const boardKeys = !reader.review && !list ? selection(project) : [];
-  const card = boardKeys.length === 1 ? get(boardKeys[0]!) : undefined;
+  const picture = reader.review?.startsWith('picture/') ? reader.review.slice('picture/'.length) : undefined;
+  const entry = editing?.key || selected || picture || (pointed && pointed.body.kind !== 'part' ? pointed.key : '');
+  const keys = entry ? [entry] : boardKeys;
+  let viewPart = part?.key || null;
+  if (!viewPart && keys.length === 1) {
+    const key = keys[0]!;
+    const item = picture ? elements.find(e => e.pictures.some(p => p.file === picture)) : get(key);
+    viewPart = item?.body.kind === 'part' ? item.key : page?.board?.find(i => i.key === key)?.part ?? null;
+    if (!viewPart && item && page) viewPart = elements.find(e => e.body.kind === 'part' && onPart(item, e.key, page.items))?.key ?? null;
+  }
   useProjectView(project, {
     stage: !page?.items.length && !reader.review ? 'vision' : stage,
-    part: part?.key ?? (card?.body.kind === 'part' ? card.key : null),
-    entries: selected ? [selected] : pointed?.body.kind === 'package' ? [pointed.key] : boardKeys,
+    part: viewPart, entries: keys,
   }, visible);
   // Decision 1: opening a part acknowledges what is new in it; opening Vision, the four lines. The visit keeps those
   // signs for as long as the person stays.

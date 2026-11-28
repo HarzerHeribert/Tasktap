@@ -63,6 +63,7 @@ export function selectionBrief(page?: PlanPage, selected?: string[]) {
         ...(connections ? [connections + (connections === 1 ? ' connection' : ' connections')] : []),
       ].join(' and '),
       details: details.join('\n'),
+      place: keys.length === 1 ? keys[0] : undefined,
     };
 }
 export function touchesBox(

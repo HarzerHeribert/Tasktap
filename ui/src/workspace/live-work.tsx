@@ -18,6 +18,7 @@ function index(page: PlanPage, marks: LiveMark[]): Places {
   const parents = new Map<string, string>();
   const headings = new Map<string, string[]>();
   const keys = new Set<string>();
+  const parts = new Set<string>();
 
   function add(at: string, mark: LiveMark) {
     const group = result.get(at) ?? [];
@@ -28,6 +29,7 @@ function index(page: PlanPage, marks: LiveMark[]): Places {
   for (const { element } of page.items) {
     const { key, name, body } = element;
     keys.add(key);
+    if (body.kind === 'part') parts.add(key);
     headings.set(name.trim(), [...headings.get(name.trim()) ?? [], key]);
     const parent = 'part' in body ? body.part : 'at' in body ? body.at : body.kind === 'vision' ? 'purpose' : null;
     if (parent) parents.set(key, parent);
@@ -41,7 +43,8 @@ function index(page: PlanPage, marks: LiveMark[]): Places {
   for (const mark of newest) {
     const places = keys.has(mark.at) ? [mark.at] : headings.get(mark.at.trim()) ?? [mark.at];
     for (const at of places) {
-      add(at, mark);
+      const section = mark.word === 'testing' ? 'challenge:' : mark.word === 'building' ? 'code:' : '';
+      add(parts.has(at) && section ? section + at : at, mark);
       const seen = new Set<string>();
       let owner: string | undefined = at;
       while (owner && !seen.has(owner)) {

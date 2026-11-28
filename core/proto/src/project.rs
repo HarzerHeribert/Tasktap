@@ -1110,6 +1110,14 @@ pub enum LiveWord {
     Drawing,
 }
 
+/// What a scoped worker was sent to do at this place.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct WorkAt {
+    pub at: String,
+    pub word: LiveWord,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct LiveMark {

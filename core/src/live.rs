@@ -79,7 +79,7 @@ pub(crate) struct Activity {
     workers: HashMap<ThoughtId, TerminalId>,
     timer: Option<tokio::task::AbortHandle>,
     /// A scoped draft or read-back may be announced before its terminal exists.
-    pub(crate) assignments: HashMap<ThoughtId, String>,
+    pub(crate) assignments: HashMap<ThoughtId, WorkAt>,
 }
 impl Activity {
     pub(crate) fn close(&mut self, id: ProjectId) {
@@ -340,14 +340,8 @@ fn start_assigned(core: &mut Core, session: &Session, task: ThoughtId, terminal:
     .ok()
     .flatten();
     let place = place.or_else(|| {
-        let at = core.live.assignments.get(&task)?.clone();
-        let thought = effects::read(core, |tx| tx.thought(task)).ok()??;
-        let word = if thought.text.starts_with("Read back") {
-            LiveWord::Reading
-        } else {
-            LiveWord::Drawing
-        };
-        Some((at, word))
+        let place = core.live.assignments.get(&task)?;
+        Some((place.at.clone(), place.word))
     });
     if let Some((at, word)) = place {
         worker(

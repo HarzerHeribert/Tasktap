@@ -375,7 +375,7 @@ export type Capture = {
 /**
  * “Terminals first”. Place announced for a worker, while its turn runs.
  */
-work_at?: string,
+work_at?: WorkAt,
 /**
  * Words and paths explicitly selected in the project Composer.
  */
@@ -2538,6 +2538,11 @@ v: number, core: CoreId, build: string, as: Identity,
 calls: Array<string>, };
 
 export type When = "now" | "idle";
+
+/**
+ * What a scoped worker was sent to do at this place.
+ */
+export type WorkAt = { at: string, word: LiveWord, };
 
 /**
  * The worktree a thought runs in when its project isolates (design §7,

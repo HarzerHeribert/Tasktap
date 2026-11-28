@@ -1056,7 +1056,10 @@ pub(crate) fn report(cx: &mut Cx, report: ChallengeReport) -> Result<Empty, Erro
                 &drawer
             };
             let mut capture = worker_capture(cx.core, job.project, id, &drawer, role, prompt)?;
-            capture.work_at = Some(job.part.clone());
+            capture.work_at = Some(WorkAt {
+                at: job.part.clone(),
+                word: LiveWord::Reading,
+            });
             calls::capture(cx.core, capture)?;
         }
     }

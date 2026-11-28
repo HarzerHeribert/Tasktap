@@ -111,7 +111,7 @@ async function run(){
     await board();
     await ask(q('[data-part="part/site"]')+'.click()');
     await until(()=>cli('where').includes('Selected: part/site'),'where reads the card');
-    await rpc('thought.capture',{...args,id:await ask('__ws.uuid7()'),source:'typed',agent:'fixture-probed',strokes:[],text:'Follow two parts'});
+    await rpc('thought.capture',{...args,id:await ask('__ws.uuid7()'),source:'typed',agent:'fixture-probed',work_at:{at:'part/project-surface',word:'reading'},strokes:[],text:'Follow two parts'});
     await wait('reader');await wait('testing');
     const task=await rpc('package.launch',{...args,package:'package/the-contract',attempt:await ask('__ws.uuid7()')});
     await wait('building');
@@ -151,6 +151,10 @@ async function run(){
       assert.deepEqual(positions(await box()),positions(before));
       assert.equal(await box(),withRefusal);
     });
+    await check('!!'+q(live('part/project-surface','reading')),'announced scope of the drawer');
+    await ask(q('[data-part="part/speech"]')+'.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))');
+    await check('!!'+q('.challenge-section [data-live-at="challenge:part/speech"] button'),'challenger at the Challenges section');
+    await ask(q('.part-heading h1 button')+'.click()');
     await film('part',2,async()=>{
       await ask(q('[data-part="part/site"]')+'.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))');
       const key=fs.readFileSync(path.join(sync,'entry-key'),'utf8');

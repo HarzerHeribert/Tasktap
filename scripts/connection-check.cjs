@@ -38,7 +38,8 @@ function worker() {
     ],
     { encoding: 'utf8' },
   );
-  fs.writeFileSync('fixture-read.txt', out.slice(out.indexOf('part/tea-picker —')));
+  fs.writeFileSync('fixture-read.tmp', out.slice(out.indexOf('part/tea-picker —')));
+  fs.renameSync('fixture-read.tmp','fixture-read.txt');
   process.stdin.resume();
 }
 const {
@@ -628,7 +629,12 @@ async function main() {
     await page.locator('.connection-author').waitFor();
     assert.match(await page.locator('[data-edge]').first().getAttribute('aria-label'), /Drawn by/);
     await press('Escape');
-    const words = fs.readFileSync(path.join(folder, 'fixture-read.txt'), 'utf8');
+    // The four edge events can reach the board before the agent finishes its
+    // subsequent CLI read. Wait for that receipt before inspecting the words.
+    const receipt = path.join(folder,'fixture-read.txt');
+    for (const end=Date.now()+10000; !fs.existsSync(receipt) && Date.now()<end;)
+      await new Promise(done=>setTimeout(done,25));
+    const words = fs.readFileSync(receipt, 'utf8');
     assert.match(words, /Tea picker refers to Tea list: reads/);
     fs.writeFileSync(path.join(evidence, 'scoped-read.txt'), words.trimEnd()+'\n');
     const previous = await edges();

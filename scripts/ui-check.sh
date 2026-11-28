@@ -26,18 +26,31 @@ fi
 # review evidence and can be retained by giving the run a review directory.
 review=${TASKTAP_STATE_REVIEW:-}
 if [ -z "$review" ]; then review=$(mktemp -d "${TMPDIR:-/tmp}/tasktap-state-review.XXXXXX"); fi
+# Every picture in the matrix must read the same build, even if a concurrent
+# native build refreshes ui/dist while its browser is loading the page.
+dist=$(mktemp -d "${TMPDIR:-/tmp}/tasktap-state-dist.XXXXXX")
 cleanup() {
+  rm -rf "$dist"
   if [ -z "${TASKTAP_STATE_OUT:-}" ]; then rm -rf "$pictures"; fi
   if [ -z "${TASKTAP_STATE_REVIEW:-}" ]; then rm -rf "$review"; fi
 }
 trap cleanup EXIT
-for engine in chromium webkit; do
+cp -R "${TASKTAP_SURFACE_DIST:-ui/dist}/." "$dist/"
+capture() {
+  engine=$1
   for size in default small large; do
     dir="$review/$engine/$size"
     if [ "$engine/$size" = chromium/default ]; then dir="$pictures"; fi
     set --
     if [ "$engine" = webkit ]; then set -- --webkit; fi
-    TEXT="$size" TASKTAP_STATE_OUT="$dir" node scripts/state-pictures.cjs "$@"
-    node scripts/states-check.cjs "$dir"
+    echo "$engine $size"
+    TEXT="$size" TASKTAP_SURFACE_DIST="$dist" TASKTAP_STATE_OUT="$dir" node scripts/state-pictures.cjs "$@" || return 1
+    node scripts/states-check.cjs "$dir" || return 1
   done
-done
+}
+capture chromium & chrome_job=$!
+capture webkit & webkit_job=$!
+status=0
+wait "$chrome_job" || status=1
+wait "$webkit_job" || status=1
+exit "$status"

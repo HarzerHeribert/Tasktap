@@ -10,7 +10,7 @@ shot() { node scripts/close-up.cjs "$@"; }
 
 ## Screens and panes
 
-Every row uses `scripts/close-up.cjs` and the route of the same name in `scripts/state-pictures.cjs`. **Each row has five named states** — `empty`, `one`, `many`, `longest`, `failing`. Replace the last argument to switch. Each scene uses the application's ordinary parent or empty view when its object is absent. A failure specific to a read or action appears on the screen that owns it.
+Every row uses `scripts/close-up.cjs` and the route of the same name in `scripts/state-pictures.cjs`. **Each inventory route has five named states** — `empty`, `one`, `many`, `longest`, `failing`. Replace the last argument to switch. Each scene uses the application's ordinary parent or empty view when its object is absent. A failure specific to a read or action appears on the screen that owns it.
 
 | Screen or pane | Open with fixture data |
 | --- | --- |
@@ -61,6 +61,10 @@ Every row uses `scripts/close-up.cjs` and the route of the same name in `scripts
 | Welcome › Agents | `shot welcome-agents many` |
 | Welcome › Voice | `shot welcome-voice many` |
 | Notch | `shot notch many` |
+| Core connection and restart | `shot startup waiting`, `shot startup incompatible`, `shot startup draining`, `shot startup restarting`. In the waiting fixture, evaluate `__fake.welcome()` in the workspace console to film the first connection. |
+| Empty project purpose entry | `shot board empty` |
+| Question and terminal split | `shot terminal many`, then activate the open question or its terminal tab |
+| Project or Draw in its own pane | `shot board many` or `shot pad many`. These use the same project-only route as the detached native window. |
 
 For states outside the four walls of a still, `node scripts/window-join-check.cjs --webkit` visits startup while the welcome is held, incompatible versions, restarting, retry after update failure, stopping from the sidebar and closing from a tab. Set `TASKTAP_JOIN_PICTURES=/tmp/join-frames` for its saved frames. `node scripts/frames-check.cjs` exercises sidebar navigation, terminal scrollback, project navigation and the notch in both engines. `node scripts/terminal-size-check.cjs` drives split panes and terminal sizing. `node scripts/project-picture-check.cjs --webkit` opens picture formats, the sealed HTML preview, scratch drawings, numbered answers and Agree backed by a disposable service. For detached Draw, a sidebar pointer, and keyboard focus in the Mac window, use the native fixture below.
 

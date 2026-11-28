@@ -420,7 +420,7 @@ impl Plan {
             path: cache,
             after: Some(serde_json::to_string(&next).map_err(files::write_err)?),
         });
-        files::commit(&writes)?;
+        save_receipts(&self.root, &writes)?;
         self.record_version = version(&self.root, draft)?;
         Ok(true)
     }
@@ -451,7 +451,15 @@ mod tests {
         let mut partial = Plan::load_drafts(&root.0, Some(&data)).unwrap();
         assert!(!partial.observe_record(&data, &mut None).unwrap());
         assert!(!folder.join("record").exists());
+        // A run can have chosen the project while the folder still existed.
+        let started = replacement(
+            &root.0,
+            &line("fixture", "Run", "started", "Read the clock", "purpose"),
+        )
+        .unwrap();
         fs::remove_dir_all(&folder).unwrap();
+        assert!(save_receipts(&root.0, &[started]).is_err());
+        assert!(!folder.exists());
         let plan = observed(&root.0, &data);
         let page = plan
             .record_page(&ReadRecord {

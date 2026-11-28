@@ -137,7 +137,7 @@ pub(super) fn commit(plan: &Plan, edits: &[files::Replacement]) -> Result<(), Er
     for (_, path, data) in &journals {
         files::atomic(path, data)?;
     }
-    let result = files::commit_for(edits, Some(&receipt));
+    let result = files::commit_for(edits, files::Publication::PlanEdit(&receipt));
     for (root, path, _) in journals {
         if result.is_ok() {
             fs::remove_file(path).map_err(files::write_err)?;

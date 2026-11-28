@@ -256,6 +256,15 @@ fn receipt_root<'a>(project: &'a Path, draft: &'a Path) -> Result<&'a Path, Erro
     }
 }
 
+fn save_receipts(project: &Path, writes: &[files::Replacement]) -> Result<(), Error> {
+    files::commit_for(
+        writes,
+        files::Publication::Receipts {
+            project_record: &project.join(DIR).join("record"),
+        },
+    )
+}
+
 pub(crate) fn read(cx: &mut Cx, args: ReadRecord) -> Option<Control> {
     let project = match project(cx, args.project_id) {
         Ok(p) => p,
@@ -315,7 +324,7 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
                     }
                 }
             }
-            files::commit(&writes)
+            save_receipts(root, &writes)
         })
         .and_then(|()| {
             crate::effects::write(core, |tx| {

@@ -106,10 +106,17 @@ export function Deck({ project }: { project: string }) {
     // window. Measure the deck on window resize as well as changes inside it.
     const measure = () => take(area.current!.clientWidth, area.current!.clientHeight);
     measure();
-    const observer = new ResizeObserver(measure);
+    // “Ending running work”. A countdown can move above the deck when a split
+    // narrows and change the very height we observed. Finish this layout pass
+    // before applying the new geometry. Timers also run in a covered window.
+    let pending = 0;
+    const observer = new ResizeObserver(() => {
+      clearTimeout(pending);
+      pending = window.setTimeout(measure, 0);
+    });
     observer.observe(area.current!);
     window.addEventListener('resize', measure);
-    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
+    return () => { observer.disconnect(); clearTimeout(pending); window.removeEventListener('resize', measure); };
   }, []);
   const g = L.geometry(l, size?.w ?? 0, size?.h ?? 0);
   const all = size ? L.panes(l) : [];

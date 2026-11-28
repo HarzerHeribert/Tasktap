@@ -270,7 +270,6 @@ async function main() {
     await core.rpc('package.build', {
       project_id: id,
       package: 'package/the-contract',
-      agent: 'fixture',
       attempt: '01930000-0000-7000-8000-000000000113',
     });
     await page.waitForFunction(() => [...__ws.records.results.values()].length > 0);

@@ -514,13 +514,10 @@ pub struct PackageFields {
 words! { pub enum PackageState { Draft, Ready, Changed, Building, Returned, Kept, Discarded } }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BuildPackage {
     pub project_id: ProjectId,
     pub package: String,
-    pub agent: String,
-    /// Absent for the agent's own service.
-    pub local_model: Option<String>,
     pub attempt: AttemptId,
 }
 

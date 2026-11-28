@@ -1,1 +1,1 @@
-{"t":"call","id":1,"name":"package.build","args":{"agent":"codex","attempt":"01930000-0000-7000-8000-000000000007","local_model":null,"package":"package/the-contract","project_id":"01930000-0000-7000-8000-000000000002"}}
+{"t":"call","id":1,"name":"package.build","args":{"attempt":"01930000-0000-7000-8000-000000000007","package":"package/the-contract","project_id":"01930000-0000-7000-8000-000000000002"}}

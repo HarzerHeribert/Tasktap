@@ -69,14 +69,32 @@ pub(crate) fn optional(path: &Path) -> Result<Option<String>, Error> {
 // writing the last pin or receipt then leaves all the old files in place.
 struct Prepared(PathBuf);
 
+#[derive(Clone, Copy)]
+pub(super) enum Publication<'a> {
+    Files,
+    PlanEdit(&'a str),
+    Receipts { project_record: &'a Path },
+}
+
 impl Prepared {
-    fn new(path: &Path, bytes: &[u8], receipt: Option<&str>) -> Result<Self, Error> {
+    fn new(path: &Path, bytes: &[u8], publication: Publication) -> Result<Self, Error> {
         let parent = path.parent().ok_or_else(|| write_err("missing folder"))?;
-        fs::create_dir_all(parent).map_err(write_err)?;
-        let tmp = receipt.map_or_else(
-            || parent.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid())),
-            |id| staged_name(path, id),
-        );
+        if matches!(publication, Publication::Receipts { project_record } if parent == project_record)
+        {
+            // “The project's folder”: the portable Record can create its own
+            // directory only while its plan still exists, even during a deletion.
+            if let Err(e) = fs::create_dir(parent)
+                && e.kind() != io::ErrorKind::AlreadyExists
+            {
+                return Err(write_err(e));
+            }
+        } else {
+            fs::create_dir_all(parent).map_err(write_err)?;
+        }
+        let tmp = match publication {
+            Publication::PlanEdit(receipt) => staged_name(path, receipt),
+            _ => parent.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid())),
+        };
         let mut file = fs::File::create_new(&tmp).map_err(write_err)?;
         let prepared = Self(tmp);
         #[cfg(test)]
@@ -104,7 +122,7 @@ impl Drop for Prepared {
 }
 
 pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    Prepared::new(path, bytes, None)?.publish(path)
+    Prepared::new(path, bytes, Publication::Files)?.publish(path)
 }
 
 /// A Take can touch a Markdown file, a seal and a proposal. On a failed
@@ -130,10 +148,10 @@ pub(super) fn staged_name(path: &Path, receipt: &str) -> PathBuf {
 }
 
 pub(crate) fn commit(edits: &[Replacement]) -> Result<(), Error> {
-    commit_for(edits, None)
+    commit_for(edits, Publication::Files)
 }
 
-pub(super) fn commit_for(edits: &[Replacement], receipt: Option<&str>) -> Result<(), Error> {
+pub(super) fn commit_for(edits: &[Replacement], publication: Publication) -> Result<(), Error> {
     let mut prepared = Vec::new();
     for edit in edits {
         if optional(&edit.path)? != edit.before {
@@ -143,7 +161,7 @@ pub(super) fn commit_for(edits: &[Replacement], receipt: Option<&str>) -> Result
             let file = edit
                 .after
                 .as_ref()
-                .map(|s| Prepared::new(&edit.path, s.as_bytes(), receipt))
+                .map(|s| Prepared::new(&edit.path, s.as_bytes(), publication))
                 .transpose()?;
             prepared.push((edit, file));
         }
@@ -170,7 +188,10 @@ pub(super) fn commit_for(edits: &[Replacement], receipt: Option<&str>) -> Result
             for (prev, _) in prepared[..i].iter().rev() {
                 if optional(&prev.path)? == prev.after {
                     match &prev.before {
-                        Some(original) => atomic(&prev.path, original.as_bytes())?,
+                        Some(original) => {
+                            Prepared::new(&prev.path, original.as_bytes(), publication)?
+                                .publish(&prev.path)?
+                        }
                         None => fs::remove_file(&prev.path).map_err(write_err)?,
                     }
                 }

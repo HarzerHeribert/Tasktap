@@ -200,8 +200,8 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
             let root = root.clone();
             let data = data.clone();
             let result = tokio::task::spawn_blocking(move || {
-                checkout_read(&root, &data, |mut p| {
-                    if let Err(e) = p.observe_record(&data) {
+                checkout_read(&root, &data, |p, observed| {
+                    if let Err(e) = observed {
                         eprintln!("Could not observe the project record: {}", e.message);
                     }
                     let sync = if pending_settings || previous.is_some_and(|rev| rev != p.rev) {

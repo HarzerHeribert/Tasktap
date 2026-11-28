@@ -393,10 +393,25 @@ fn agent_instructions_follow_the_last_plan_file_and_missing_keys_explain_recover
     assert_eq!(no_key.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&no_key.stderr).contains("tasktap project read"));
     assert_eq!(String::from_utf8_lossy(&no_key.stderr).lines().count(), 1);
+    let record = ReadRecord {
+        project_id: Some(b.id),
+        before: None,
+        decisions: false,
+    };
+    // Observe both sides of the deletion even if the watcher coalesces its events.
+    ok::<call::PlanRecord>(&mut b.device, &record);
     fs::remove_dir_all(b.root.join(".tasktap/project")).unwrap();
+    let removed = ok::<call::PlanRecord>(&mut b.device, &record);
     let outside = cli(&b.root, &["read"]);
-    assert_eq!(outside.status.code(), Some(78));
+    assert_eq!(outside.status.code(), Some(78), "{outside:?}");
     assert!(String::from_utf8_lossy(&outside.stderr).contains("Run it from"));
+    assert!(!b.root.join(".tasktap/project").exists());
+    assert!(
+        removed
+            .lines
+            .iter()
+            .any(|row| row.place == "purpose" && row.who == "outside" && row.action == "removed")
+    );
     ok::<call::SettingsProject>(&mut b.device, &settings);
     assert_eq!(fs::read_to_string(&agents).unwrap(), "Meine Regeln.\n");
 }

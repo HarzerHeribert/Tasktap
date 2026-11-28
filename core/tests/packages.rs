@@ -113,8 +113,6 @@ fn request(project_id: ProjectId, key: &str) -> BuildPackage {
     BuildPackage {
         project_id,
         package: format!("package/{key}"),
-        agent: "fixture".into(),
-        local_model: None,
         attempt: AttemptId::mint(),
     }
 }
@@ -731,8 +729,7 @@ printf '%s' '{"answer":[{"at":"package/face","text":"Which hours are shown?"}]}'
     scene
         .w
         .ok::<call::SettingsModels>(&SettingsValues { set: Some(choices) });
-    let mut build = request(scene.project, "face");
-    build.agent = "codex".into();
+    let build = request(scene.project, "face");
     let id = scene.w.ok::<call::PackageBuild>(&build);
     assert_eq!(scene.w.model.thought(id).agent.as_deref(), Some("fixture"));
     let (_, result) = returned(&mut scene, id);

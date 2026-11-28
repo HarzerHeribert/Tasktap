@@ -1508,4 +1508,9 @@ echo "== Where the time went ($SECONDS s in all)"
 printf '%s' "$timings" | sort -rn | sed 's/^/   /'
 echo
 [ "$fails" = 0 ] && echo "PASS  smoke" || echo "FAIL  smoke: $fails failed"
+if part "Reattaching a worker"; then
+  node "$host/../scripts/z-join-native.cjs" --reattach-only \
+    && pass "a running worker attaches to its restored pane and answers new terminal input" \
+    || fail "a running worker reattaches after reopening the app"
+fi
 exit "$fails"

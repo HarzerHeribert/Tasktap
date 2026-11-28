@@ -32,14 +32,14 @@ const awake = () => (({ asleep, locked }) => !asleep && !locked)(screens());
  *  `display`: the refresh rate of the display the window opens on, the main one otherwise. The window is put where
  *  the fewest other windows are, since it opens behind those of the app in use and a covered window draws nothing
  *  (the app's remembered frame, written into its temporary data folder: nothing of the person's is moved). */
-async function launch({ exe = RELEASE, fixture = false, isolated = false, fixturePrograms = {}, env = {}, display = 0, width = 1180, height = 760, prefs = {}, firstWindow = false, active = false, front = process.argv.includes('--front') } = {}) {
+async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtureWindowOnly = false, fixturePrograms = {}, env = {}, display = 0, width = 1180, height = 760, prefs = {}, firstWindow = false, active = false, front = process.argv.includes('--front') } = {}) {
   if (!fs.existsSync(exe)) throw new Error(`Build the app first (host/scripts/build.sh): ${exe}`);
   const tmp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-measure-'));
   const project = path.join(tmp, 'Tea card');
   fs.mkdirSync(project);
   const webkit = () => { try { return execFileSync('pgrep', ['-f', 'com.apple.WebKit'], { encoding: 'utf8' }).split('\n').filter(Boolean); } catch { return []; } };
-  const before = webkit();
-  const all = screens(), on = all.displays.find((d) => (display ? Math.round(d.hz) === Number(display) : d.main));
+  const before = fixtureWindowOnly ? [] : webkit();
+  const all = fixtureWindowOnly ? { displays: [] } : screens(), on = all.displays.find((d) => (display ? Math.round(d.hz) === Number(display) : d.main));
   if (display && !on) throw new Error(`No display refreshes at ${display} Hz`);
   if (on && !firstWindow) {
     fs.mkdirSync(path.join(tmp, 'data'));
@@ -73,8 +73,10 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtur
       fs.mkdirSync(path.join(tmp, 'agents'));
       for (const [name, program] of Object.entries(fixturePrograms))
         fs.writeFileSync(path.join(tmp, 'agents', name), program, {mode:0o755});
-      for (const name of ['fixture-agent', 'fixture']) fs.linkSync(core, path.join(tmp, 'agents', name));
-      Object.assign(vars, { PATH: `${path.join(tmp, 'agents')}:${process.env.PATH}`,
+      for (const name of ['fixture-agent', 'fixture']) {
+        if (!Object.hasOwn(fixturePrograms,name)) fs.linkSync(core, path.join(tmp, 'agents', name));
+      }
+      Object.assign(vars, { PATH: `${path.join(tmp, 'agents')}:${fixtureWindowOnly ? '/usr/bin:/bin:/usr/sbin:/sbin' : process.env.PATH}`,
         TASKTAP_CORE_EXE: core, TASKTAP_CORE_BUILD: fs.readFileSync(path.join(host, 'binaries/fixtures/build.txt'), 'utf8') });
     }
     fs.writeFileSync(path.join(project, 'README'), 'measure\n');
@@ -163,9 +165,18 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtur
     send(`snapshot ${label} ${file}`);
     await event((x) => x.event === 'snapshot' && x.file === file, 10000);
   };
-  const quit = async () => {
+  // “Reattaching”. Close only the host so the next disposable window can use the same running core.
+  const closeHost = async () => {
+    if (child.exitCode !== null) return;
+    const closed = new Promise((resolve) => child.once('exit', resolve));
     send('quit');
-    await sleep(800);
+    await Promise.race([closed, new Promise((_, reject) => {
+      const timer = setTimeout(() => reject(Error('The fixture host did not quit')), 8000);
+      timer.unref();
+    })]);
+  };
+  const quit = async () => {
+    if (child.exitCode === null) { send('quit'); await sleep(800); }
     child.kill();
     try { execFileSync('pkill', ['-f', `${tmp}/`]); } catch {}
     await sleep(300);
@@ -258,7 +269,7 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtur
     const shown = await event((x) => x.event === 'window');
     await event((x) => x.event === 'ready');
     if (front) (send('front'), await sleep(300));
-    return { tmp, project, pid: child.pid, window: shown.ms, send, rpc, ask, until, snapshot, quit, seen, prepare, rest, cost, memory, events };
+    return { tmp, project, pid: child.pid, window: shown.ms, send, rpc, ask, until, snapshot, closeHost, quit, seen, prepare, rest, cost, memory, events };
   } catch (e) {
     await quit();
     throw e;

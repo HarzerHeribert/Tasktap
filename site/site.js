@@ -99,8 +99,8 @@
   const STEPS = ['rest', 'say', 'place', 'work', 'ask', 'result'];
   /** How far the story goes, in chapters: its last one rests a little before the stage is let go. */
   const END = 5.35;
-  /** The notch at its tallest (the result, with the light under it), which the chrome stays clear of. */
-  const NOTCH = 441;
+  /** Room for the screen edge and the workspace the waiting count opens. */
+  const NOTCH = 364;
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
   const ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   const jump = (y) => scrollTo({ top: y, behavior: 'instant' });
@@ -113,16 +113,11 @@
   const post = (m) => frame && frame.contentWindow && frame.contentWindow.postMessage({ tasktap: 'page', ...m }, location.origin);
   const isHeld = () => held.matches;
 
-  /** What the notch shows at `b` chapters into the story: the chapter, and how far its own changes have come. Each
-   *  change is where the chrome makes the same one: the words as the slats hear them, the project as the bead lands,
-   *  each agent as its ring opens, one result as its ring comes to rest. */
+  /** “Frames”, change 15. A waiting count arrives first. Scrolling on presses
+   * it and shows the workspace destination underneath the screen edge. */
   function scene(b) {
-    if (b < 0.5) return { step: 'rest', p: 0 };
-    if (b < 1.5) return { step: 'say', p: 0.04 + 0.36 * clamp((b - 0.52) / 0.44) };
-    if (b < 2.5) return { step: 'place', p: b < 1.88 ? 0 : 1 };
-    if (b < 3.5) return { step: 'work', p: b < 2.6 ? 0 : b < 2.78 ? 0.2 : 1 };
-    if (b < 4.5) return { step: 'ask', p: 1 };
-    return { step: 'result', p: b < 4.7 ? 0 : 1 };
+    const index = clamp(Math.floor(b + 0.5), 0, STEPS.length - 1);
+    return { step: STEPS[index], p: b >= index - 0.16 ? 1 : 0 };
   }
 
   /** For a reader's ears, where the stage is held and no still is shown: under each chapter's words what its two
@@ -309,7 +304,10 @@
       rest();
       return update();
     }
-    if (m.step) stood = m.step;
+    if (m.step) {
+      stood = m.step;
+      stage.classList.toggle('count-waits', m.step === on && !!m.waiting);
+    }
     // The live notch takes the still's place once it stands in the state of the chapter in view: the same picture.
     if (m.step && m.step === on && !live) (live = true), stage.classList.add('live');
   });

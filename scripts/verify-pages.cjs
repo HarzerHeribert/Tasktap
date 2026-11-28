@@ -11,7 +11,7 @@
 //     Reduce Motion nothing is held and nothing moves by itself
 //   - the live notch (the app's own page), held beside the story, in Chromium and in WebKit: scrolled to a chapter it
 //     shows that chapter's state, it never takes the keyboard (Tab goes through the page, a digit answers nothing), it
-//     rests while out of sight, and it holds a question open past its own ten seconds
+//     rests while out of sight, and its waiting count opens the matching workspace item
 //   - every word keeps the app's floor of 4.5 : 1 against what it stands on
 //   - what it shows of the app (site/app) is made from the app as it is: the sources scripts/render-site.cjs makes it
 //     from hash as they did when it was made (site/app/SOURCE). Stale pictures are a NOTE, so work on the interface
@@ -294,10 +294,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
         const live = watch(await moving.newPage());
         await live.goto(url);
         const notch = live.frameLocator('.notch iframe');
-        const inside = () => live.evaluate(() => {
-          const d = document.querySelector('.notch iframe')?.contentDocument;
-          return { open: d?.getElementById('tab')?.getAttribute('aria-expanded') === 'true', asks: !!d?.querySelector('[data-question] .qp'), held: !!d?.documentElement.hasAttribute('data-held') };
-        });
+        const badge = notch.frameLocator('#count');
         /** A chapter's middle on the middle of the screen, where the page reads which chapter is on. */
         const to = (p, id) => p.evaluate((id) => {
           const r = document.getElementById(id).getBoundingClientRect();
@@ -305,68 +302,62 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
         }, id);
         await live.locator('.stage.live').waitFor();
         assert.ok(await live.evaluate(() => document.documentElement.classList.contains('held')), 'at 1280 by 900 the stage is held');
-        await live.waitForTimeout(400);
-        assert.ok(await live.evaluate(() => /^Make the rehearsal$/.test(document.querySelector('.notch iframe').contentDocument.querySelector('#sheet .hear-t')?.textContent ?? '')),
-          'on the first screen the notch listens, with the first words of the task heard');
-        await to(live, 'ask');
-        await notch.locator('[data-question] .qp').waitFor();
-        assert.equal(await live.locator('.chapters-nav [aria-current]').textContent(), 'Answer');
-        assert.equal(await notch.locator('[data-question] .ans').count(), 2);
-        await to(live, 'result');
-        await notch.locator('.result .qp').waitFor();
-        assert.match(await notch.locator('.result').innerText(), /Keep/);
-        // The keyboard stays with the page: Tab goes through the page and never into the notch, and a digit pressed while
-        // the question shows answers nothing.
-        await to(live, 'ask');
-        await notch.locator('[data-question] .qp').waitFor();
+        await notch.locator('html[data-step=rest]').waitFor({state:'attached'});
+        assert.equal(await badge.locator('button,[role=status]').count(), 0, 'the notch is empty at rest');
+        await to(live, 'say');
+        await badge.getByRole('status').getByText('cuegrid').waitFor();
+        for (const step of ['place','work']) {
+          await to(live, step);
+          await notch.locator('html[data-step='+step+']').waitFor({state:'attached'});
+          assert.equal(await badge.getByRole('button').count(), 0, 'running work alone shows no count');
+        }
+        for (const [step, route] of [['ask','question:'],['result','report:']]) {
+          await to(live, step);
+          await live.locator('.stage.count-waits').waitFor();
+          // A real pointer press on the screen edge. Scrolling the nested iframe
+          // into view would itself advance the page to the next story beat.
+          const hit = await badge.getByRole('button',{name:'Open next item, 1 waiting'}).boundingBox();
+          await live.mouse.click(hit.x + hit.width / 2, hit.y + hit.height / 2);
+          await notch.locator('#window:not([hidden]) img[srcset*="window-'+step+'"]').waitFor();
+          const state = await badge.locator('body').evaluate(body => {
+            const fake = body.ownerDocument.defaultView.__fake;
+            return {target:fake.shown, question:fake.records.questions[0]?.id, thought:fake.records.thoughts[0].id};
+          });
+          assert.deepEqual(state.target, {surface:'workspace', at:route+(step === 'ask' ? state.question : state.thought)});
+          assert.equal(await badge.getByRole('button',{name:'Open next item, 1 waiting'}).innerText(), '1');
+          assert.equal(await badge.locator('#sheet,[data-question],.result-pane,textarea').count(), 0);
+        }
+        // The story demonstrates a click. The reader's keyboard stays on the page.
+        await live.locator('.chapters-nav [aria-current]').focus();
+        await live.keyboard.press('1');
+        assert.ok(await badge.locator('body').evaluate(body => !body.ownerDocument.defaultView.__fake.calls.includes('question.answer')));
         for (let i = 0; i < 40; i++) {
           await live.keyboard.press('Tab');
-          const at = await live.evaluate(() => ({ tag: document.activeElement?.tagName, inner: document.querySelector('.notch iframe').contentDocument.activeElement?.tagName }));
-          assert.ok(at.tag !== 'IFRAME' && at.inner === 'BODY', `${kind}: Tab ${i + 1} stays with the page (${JSON.stringify(at)})`);
+          assert.notEqual(await live.evaluate(() => document.activeElement.tagName), 'IFRAME');
         }
-        // Tab has moved the page to its links, the first screen among them: back at the question once the notch stands
-        // in it again, the keyboard on the page itself.
-        await live.evaluate(() => document.activeElement?.blur());
-        await to(live, 'ask');
-        await live.waitForTimeout(2500);
-        await notch.locator('[data-question] .qp').waitFor();
-        await live.keyboard.press('1');
-        await live.waitForTimeout(600);
-        const answered = await live.evaluate(() => document.querySelector('.notch iframe').contentWindow.__fake.calls.includes('question.answer'));
-        assert.ok((await inside()).asks && !answered, `${kind}: a digit pressed on the page answers nothing in the notch`);
-        await to(live, 'result');
-        await notch.locator('.result .qp').waitFor();
-        // Out of sight it rests: what loops in it (a working ring) stands still.
         await live.locator('#install').scrollIntoViewIfNeeded();
-        await live.waitForFunction(() => document.querySelector('.notch iframe').contentDocument.documentElement.hasAttribute('data-held'));
+        await notch.locator('html[data-held]').waitFor({state:'attached'});
         await to(live, 'work');
-        await live.waitForFunction(() => !document.querySelector('.notch iframe').contentDocument.documentElement.hasAttribute('data-held'));
+        await notch.locator('html:not([data-held])[data-step=work]').waitFor({state:'attached'});
         if (shots) await live.screenshot({ path: path.join(shots, `home-live-1280-${kind}.png`) });
         await moving.close();
 
-        // ---- on a virtual clock: the app's notch folds a question nobody touched after ten seconds; held at the
-        // question's chapter, the page keeps it open for as long as the chapter is read ----
-        const timed = await engine.newContext({ viewport: { width: 1280, height: 900 } });
+        // A count waits until pressed. Advancing the clock alone never answers or opens the question.
+        const timed = await engine.newContext();
         const p = watch(await timed.newPage());
         await p.clock.install();
-        await p.goto(url);
-        const until = async (want, what) => {
-          for (let t = 0; t < 30000; t += 100) {
-            await p.clock.runFor(100);
-            if (await p.evaluate(want)) return;
-          }
-          assert.fail(`${what} never came`);
-        };
-        await until(() => document.querySelector('.stage.live'), 'the live notch');
-        await to(p, 'ask');
-        await until(() => !!document.querySelector('.notch iframe').contentDocument.querySelector('[data-question] .qp'), 'the question');
+        await p.goto(url+'app/notch.html?show=rest');
+        const edge = p.frameLocator('#count');
+        await p.locator('html[data-step=rest]').waitFor({state:'attached'});
+        await p.evaluate(() => postMessage({tasktap:'page',do:'scene',step:'ask',p:0}, location.origin));
+        const button = edge.getByRole('button',{name:'Open next item, 1 waiting'});
+        await button.waitFor();
         await p.clock.fastForward(15000);
-        await p.clock.runFor(500);
-        const s = await p.evaluate(() => {
-          const d = document.querySelector('.notch iframe').contentDocument;
-          return { open: d.getElementById('tab').getAttribute('aria-expanded') === 'true', asks: !!d.querySelector('[data-question] .qp') };
-        });
-        assert.ok(s.asks && s.open, `past the notch's own ten seconds, the question is still shown (open ${s.open})`);
+        assert.ok(await button.isVisible());
+        assert.ok(await p.locator('#window').isHidden());
+        await button.click();
+        await p.locator('#window img[srcset*="window-ask"]').waitFor();
+        assert.equal(await edge.locator('[data-question],textarea').count(), 0);
         await timed.close();
       }
     } finally {
@@ -375,7 +366,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
 
     assert.deepEqual(outside, [], 'nothing outside the site is requested');
     assert.deepEqual(errors, []);
-    console.log('PASS: the product page and the guide in ' + engine.name() + ' at six sizes (one headline, skip link, no sideways scroll, every picture after a full scroll present and never larger than drawn at 1x and 2x, links and anchors); the words (nothing of 1.2, no 1.2 feed, downloads by fixed names, both systems with the visitor first, each in its order, with Copy and its fallback, the install scripts as published, one key in view, 4.5 : 1); without a graphics card (the stills of the chrome in its place, never larger than drawn, their words as text); scripts off (every chapter with its still); Reduce Motion (nothing held, nothing moving); the live notch held beside the story in ' + (other ? 'Chromium and WebKit' : 'WebKit') + ' (each chapter its state, keeps out of the keyboard under Tab and a digit, rests out of sight, holds its question open on a virtual clock); nothing requested from outside; no browser errors.');
+    console.log('PASS: the product page and the guide in ' + engine.name() + ' at six sizes (one headline, skip link, no sideways scroll, every picture after a full scroll present and never larger than drawn at 1x and 2x, links and anchors); the words (nothing of 1.2, no 1.2 feed, downloads by fixed names, both systems with the visitor first, each in its order, with Copy and its fallback, the install scripts as published, one key in view, 4.5 : 1); without a graphics card (the stills of the chrome in its place, never larger than drawn, their words as text); scripts off (every chapter with its still); Reduce Motion (nothing held, nothing moving); the live notch held beside the story in ' + (other ? 'Chromium and WebKit' : 'WebKit') + ' (each chapter its state, keeps out of the keyboard under Tab and a digit, rests out of sight, opens the matching question or result and waits for the count press on a virtual clock); nothing requested from outside; no browser errors.');
   } finally {
     if (browser) await browser.close();
     server.close();

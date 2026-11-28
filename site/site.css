@@ -176,6 +176,11 @@ html:not(.js) .mark-big{display:block;width:min(42vw,200px);aspect-ratio:320/460
 .notch-still.loading{opacity:0;transition:none}
 .stage.live iframe{opacity:1}
 .stage.live .notch-still{opacity:0}
+/* The count can be pressed before the scroll demonstrates the same action.
+   Only its small hit area crosses the page; the bar's links stay available. */
+.held.in-story .bar{pointer-events:none}
+.held.in-story .bar a{pointer-events:auto}
+.stage.live.count-waits .notch iframe{pointer-events:auto;clip-path:inset(0 calc(50% - 12px) calc(100% - 32px))}
 /* A chapter is one step of the page's scroll; its words are held on the screen while the step passes. */
 .held .chapters{max-width:none;padding:var(--beat) 0 calc(100svh - .65 * var(--beat));pointer-events:none}
 .held .chapter{display:block;height:var(--beat);padding:0;border:0;pointer-events:none;scroll-margin-top:calc(-1 * var(--bar) - var(--sp4))}
@@ -309,14 +314,12 @@ h2{color:var(--fg);text-wrap:balance}
   .doc .rows>div{grid-template-columns:minmax(0,1fr)}
   .keys{grid-template-columns:minmax(0,1fr)}
 }
-/* On a phone Tasktap's window is shown at no less than about 70 % of its size, from its left edge, the right
-   edge fading where the screen ends: never panned, and a terminal's words can be read. */
+/* The board is photographed in its narrow layout so the whole toolbar fits. */
 @media(max-width:760px){
-  .terminals .slot{max-width:720px;aspect-ratio:720/540;min-height:378px}
-  .terminals img{width:max(100%,504px);max-width:720px}
+  .terminals .slot{max-width:720px;aspect-ratio:720/540}
 }
-@media(max-width:560px){
-  .terminals .slot{border-radius:var(--r3) 0 0 var(--r3);-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 56px),#0000);mask-image:linear-gradient(90deg,#000 calc(100% - 56px),#0000)}
+@media(max-width:520px){
+  .terminals .slot{max-width:390px;aspect-ratio:390/580}
 }
 /* On the narrowest phones the notch's picture keeps its size, so its words stay as large as the app draws them: its
    empty edges go past the screen's. */

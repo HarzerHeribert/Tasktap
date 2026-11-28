@@ -2,9 +2,7 @@
 // first), in Chromium and in WebKit. Each part below is one promise the page keeps; every part runs, and the run fails
 // if any did. What it holds the page to:
 //   first screen     the headline, the install line with its Copy and what Tasktap runs on, without scrolling, at the
-//                    usual window sizes; where the stage is held the visitor's window is the screen: the notch hangs
-//                    from its top edge, in the middle, 420 px wide as in the app, showing a task being said, and the
-//                    first screen's words stand clear of it; the install line never breaks inside its address
+//                    usual window sizes; where the stage is held the visitor's window is the screen: the notch is empty at rest; the install line never breaks inside its address
 //   story            each chapter in view puts the app's notch in that chapter's state, forwards and backwards; one
 //                    chapter's words stand at a time, whole, clear of the notch and of the chrome's rings; the rings'
 //                    seats name their projects; the list of chapters says which and goes there; the whole story with
@@ -59,30 +57,23 @@ const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (K
 /** What the notch shows, read from inside its page: which of the story's states it is in. */
 function state() {
   const d = document.querySelector('.notch iframe')?.contentDocument;
-  if (!d || !d.getElementById('tab')) return { step: null };
-  const open = d.getElementById('tab').getAttribute('aria-expanded') === 'true';
-  const text = (s) => d.querySelector(s)?.textContent ?? '';
-  const rows = [...d.querySelectorAll('#sheet .row')];
-  const says = {
-    open,
-    heard: text('#sheet .hear-t'),
-    listening: !!d.querySelector('#sheet .cap-row.hear'),
-    way: text('#sheet .way'),
-    working: rows.filter((r) => r.dataset.status === 'working' && r.querySelector('.amark[data-working]')).length,
-    asks: !!d.querySelector('#sheet [data-question] .qp'),
-    answers: d.querySelectorAll('#sheet [data-question] .ans').length,
-    result: text('#sheet .result'),
-    settled: rows.filter((r) => r.dataset.status === 'done').length,
-  };
-  // The state each chapter names, as the notch draws it.
-  says.step = says.listening && says.heard === 'Make the rehearsal' ? 'rest'
-    : says.listening && /on phones$/.test(says.heard) ? 'say'
-    : says.working === 1 && !says.asks && !says.result ? 'place'
-    : says.asks && says.answers === 2 ? 'ask'
-    : /Keep/.test(says.result) && /3 files/.test(says.result) && /Discard/.test(says.result) ? 'result'
-    : says.working === 3 && !says.result ? 'work'
-    : 'between';
-  return says;
+  const app = d?.getElementById('count')?.contentWindow;
+  if (!app?.__records || !d.documentElement.dataset.step) return {step:null};
+  const count = app.document.querySelector('.notch-count')?.textContent;
+  const voice = app.document.querySelector('.notch-voice')?.textContent;
+  const picture = d.querySelector('#window');
+  const src = !picture.hidden && picture.querySelector('img').currentSrc;
+  const waiting = app.__fake.records;
+  const destination = app.__fake.shown;
+  if (app.document.querySelector('#sheet,textarea,[data-question],.result-pane')) return {step:'obsolete notch panel'};
+  if (voice === 'cuegrid' && !src && !count) return {step:'say'};
+  if (!src && !voice && !count) return {step:'rest'};
+  for (const step of ['place','work']) if (src && src.includes('window-'+step) && !count) return {step};
+  if (count === '1' && src && destination?.surface === 'workspace') {
+    if (src.includes('window-ask') && destination.at === 'question:'+waiting.questions[0]?.id) return {step:'ask'};
+    if (src.includes('window-result') && destination.at === 'report:'+waiting.thoughts[0]?.id) return {step:'result'};
+  }
+  return {step:'between', count, voice, src, destination};
 }
 
 (async () => {
@@ -155,8 +146,14 @@ function state() {
       }
       await page.evaluate(() => scrollTo(0, 0));
     };
-    /** The notch's sheet, in the window: where the first screen's words and a chapter's must not stand. */
-    const SHEET = `(() => { const f = document.querySelector('.notch iframe').getBoundingClientRect(), d = document.querySelector('.notch iframe').contentDocument.getElementById('sheet').getBoundingClientRect(); return { left: f.left + d.left, right: f.left + d.right, top: f.top + d.top, bottom: f.top + d.bottom, width: d.width }; })()`;
+    /** Visible story surfaces, in the reader's viewport. At rest neither occupies space. */
+    const SHEET = `(() => {
+      const f = document.querySelector('.notch iframe'), d = f.contentDocument, frame = f.getBoundingClientRect();
+      const photo = d.querySelector('#window:not([hidden])'), badge = d.querySelector('#count')?.contentDocument?.querySelector('button,[role=status]');
+      const box = (photo || badge)?.getBoundingClientRect();
+      return box ? {left:frame.left+box.left,right:frame.left+box.right,top:frame.top,bottom:frame.top+box.bottom,width:box.width}
+        : {left:0,right:0,top:0,bottom:0,width:0};
+    })()`;
     const part = async (name, run) => {
       const t0 = Date.now();
       try {
@@ -182,12 +179,12 @@ function state() {
           // The visitor's window is the screen: the notch hangs from its top edge, in the middle, at the app's own size.
           const n = await page.locator('.notch').evaluate((el) => { const r = el.getBoundingClientRect(); return [r.top, Math.abs(r.left + r.width / 2 - innerWidth / 2) <= 0.5]; });
           assert.deepEqual(n, [0, true], `${size}: the notch hangs from the window's top edge, in its middle`);
-          // A task being said: the still of that frame, then the live notch standing in it.
-          assert.match(await page.locator('.notch-still img').evaluate((i) => i.currentSrc), /story-open/, `${size}: the notch shows a task being said`);
+          // The first frame, followed by the empty live notch.
+          assert.match(await page.locator('.notch-still img').evaluate((i) => i.currentSrc), /story-open/, `${size}: the first frame is the resting notch`);
           await live(page);
           await settle(page, 'rest', `${size} at the top`);
           const sheet = await page.evaluate(SHEET);
-          assert.deepEqual([sheet.width, sheet.top], [420, 0], `${size}: the notch is 420 px wide, as in the app, whatever the window's width`);
+          assert.deepEqual([sheet.width, sheet.bottom], [0, 0], `${size}: the resting notch has no surface`);
           const under = await page.evaluate((s) => [...document.querySelectorAll('.top-text h1, .top-text .lead, .top-text pre, .top-text .get-row > *')].filter((el) => el.getClientRects().length).filter((el) => {
             const r = el.getBoundingClientRect();
             return !(r.top >= s.bottom || r.right <= s.left || r.left >= s.right);
@@ -421,7 +418,7 @@ function state() {
       const page = await open();
       await live(page);
       await settle(page, 'rest', 'at the top');
-      const HEADS = ['Say the task.', 'Start in your project.', 'Agents work while you work.', 'A question comes to you.', 'Keep the change, or discard it.'];
+      const HEADS = ['Say the task.', 'Start in your project.', 'Agents work while you work.', 'The count opens the question.', 'Review the result in Tasktap.'];
       // What each chapter's two stills say, from the page's own source: the words a reader is to find.
       const alts = await page.evaluate(() => [...document.querySelectorAll('.chapter')].map((ch) => [...ch.querySelectorAll('noscript')].flatMap((n) => {
         const t = document.createElement('template');
@@ -729,15 +726,15 @@ function state() {
 
     await part('keys by system', async () => {
       let page = await open({ userAgent: WINDOWS });
-      assert.equal(await page.locator('#ask kbd').first().textContent(), 'Alt+Shift+J', 'on Windows the key to the question is Windows\' own');
+      assert.equal(await page.locator('#say kbd').first().textContent(), 'Alt+Shift+Space', 'on Windows the capture shortcut follows Windows');
       // Windows has no notch: nothing in a chapter's words there speaks of one.
-      assert.equal((await page.locator('#say .caps').innerText()).replace(/\s+/g, ' ').trim(), 'Alt+Shift+Space opens Tasktap over any app', 'on Windows, Say\'s key opens Tasktap');
+      assert.equal((await page.locator('#say .caps').innerText()).replace(/\s+/g, ' ').trim(), 'Press Alt+Shift+Space for New task', 'on Windows, Say\'s key opens Tasktap');
       assert.equal(/notch/i.test((await page.locator('.ch-text h3, .ch-text .caps').allInnerTexts()).join(' ')), false, 'on Windows no chapter\'s words speak of a notch');
       assert.equal(await page.locator('.top .copy').getAttribute('aria-label'), 'Copy the Windows install line');
       assert.deepEqual(await page.locator('.top pre').evaluateAll((all) => all.filter((el) => el.getClientRects().length).map((el) => el.textContent)), [WIN]);
       await page.context().close();
       page = await open();
-      assert.equal(await page.locator('#ask kbd').first().textContent(), '⌃⌥J', 'on a Mac, the Mac\'s');
+      assert.equal(await page.locator('#say kbd').first().textContent(), '⌃⌥Space', 'on a Mac, the Mac\'s');
     });
 
     await part('phone and Reduce Motion', async () => {
@@ -842,7 +839,7 @@ function state() {
         }
         assert.ok(total <= 45, `the story's chapters are ${total} words in all`);
         assert.equal(/·/.test(text), false, 'no “·” between two things');
-        assert.equal(await page.locator('#ask kbd').first().textContent(), '⌃⌥J', 'with scripts off, the Mac\'s keys');
+        assert.equal(await page.locator('#say kbd').first().textContent(), '⌃⌥Space', 'with scripts off, the Mac\'s keys');
         const stills = await page.locator('.still img').evaluateAll((all) => Promise.all(all.map(async (i) => (await i.decode(), i.naturalWidth > 0))));
         assert.deepEqual(stills, Array(10).fill(true), 'with scripts off every chapter has its two stills');
         assert.ok(await page.locator('.mark-big img').evaluate(async (i) => (await i.decode(), i.naturalWidth > 0)), 'and the first screen the mark');

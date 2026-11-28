@@ -120,7 +120,7 @@ function Agents() {
   const usual = agent()?.id, can = here.filter((a) => a.signed_in !== false);
   return (
     <Page title="Your agents" primary={{ label: 'Continue', do: next }}>
-      <div class="wc-l">
+      {here.length > 0 && <div class="wc-l">
         {here.map((a: AgentHealth) => (
           <div class="wc-r" key={a.id}>
             <Glyph agent={a.id} size={20} tone={a.signed_in === false ? 'quiet' : undefined} /><button type="button" class="t" title={[a.name, a.version].filter(Boolean).join(' ')}
@@ -129,7 +129,7 @@ function Agents() {
             {expanded === a.id && <p class="wc-agent-detail">{[a.name, a.version].filter(Boolean).join(' ')}</p>}
           </div>
         ))}
-      </div>
+      </div>}
       {can.length > 0 && (
         <div class="wc-c"><span>New tasks start with</span>
           <Choice name="New tasks start with" value={usual ?? ''} all={can.map((a): [string, string] => [a.id, a.name])} set={(id) => setPref({ id: 'agent', patch: id })} />
@@ -177,7 +177,8 @@ function Voice4() {
   const [err, say] = useState('');
   const l = local.now, service = pref('speech_by');
   const install = () => (say(''), void model('install').catch((e: unknown) => say(e instanceof Error ? e.message : String(e))));
-  const state = service ? `By ${serviceName(service.server)}` : l?.model === 'ready' ? 'Ready' : l?.model === 'fetching' ? 'Downloading' : l?.model === 'failed' ? 'Failed' : l?.supported ? 'Not downloaded' : 'Needs a speech service';
+  const state = service ? `By ${serviceName(service.server)}` : l?.model === 'ready' ? 'Ready' : l?.model === 'fetching' ? 'Downloading' : l?.supported ? 'Not downloaded' : 'Needs a speech service';
+  const failure = err || (!service && l?.model === 'failed' && (l.error || 'The speech model could not be read.'));
   return (
     <Page title="Talk instead of typing" primary={{ label: 'Done', do: next }}>
       <dl class="wc-d">
@@ -190,13 +191,11 @@ function Voice4() {
         </dd>
         <dt>Speech recognition</dt>
         <dd>
-          <span>{state}</span>
+          {!readError && (failure ? <Failed as="span" class="warn">{failure}</Failed> : <span>{state}</span>)}
           {readError && <Failed>Tasktap could not read speech recognition. {readError} <button class="btn" onClick={read}>Read speech settings again</button></Failed>}
           {l?.model === 'fetching' && <span class="x">{share(l.have, l.of)}</span>}
-          {!service && l?.supported && l.model !== 'ready' && l.model !== 'fetching' && <button type="button" class="btn" onClick={install}>Download {size(l.of)}</button>}
+          {!readError && !service && l?.supported && l.model !== 'ready' && l.model !== 'fetching' && <button type="button" class="btn" onClick={install}>Download {size(l.of)}</button>}
           {l?.model === 'fetching' && <Loading local label="Speech model download" transfer={{ have: l.have, total: l.of, stop: () => void model('stop').catch(fail) }} />}
-          {l?.model === 'failed' && <Failed as="span" class="warn">{l.error}</Failed>}
-          {err && <Failed as="span" class="warn">{err}</Failed>}
         </dd>
       </dl>
     </Page>

@@ -9,7 +9,7 @@ import { command } from './main.tsx';
 import { type Item, popup } from './menu.ts';
 import {
   LOOSE, closeTerminal, closeTab, closeWorkspace, cue, details, focusSession, keepInBackground, label, layout, newTerminal, open, popOut, questionOf,
-  records, redraw, runs, sessionOf, show, showTerminals, thoughtOf, ui, workspaces,
+  records, redraw, sessionOf, show, showTerminals, thoughtOf, ui, workspaces,
 } from './model.ts';
 import { I, Seat, elapsed, madeAt, when } from '../ui.tsx';
 import { tip } from '../keys.ts';
@@ -64,7 +64,6 @@ function Workspace({ id, name, folder, loose = false }: { id: string; name: stri
       ...l.background.map((t) => ({ t, project, bg: true }))];
   })
     .sort((a, b) => (ORDER[cue(a.t).s] ?? 9) - (ORDER[cue(b.t).s] ?? 9) || Number(a.bg) - Number(b.bg));
-  const agents = [...records.agents.values()].filter(runs);
   const out = ui.out.has(id);
   // A workspace that is out is arranged in its own window: here its row brings that window forward, or closes the workspace.
   const menu: Item[] = out ? [
@@ -83,7 +82,7 @@ function Workspace({ id, name, folder, loose = false }: { id: string; name: stri
           <I n="chev" />
         </button>
         <button type="button" class="name" title={folder} aria-current={ui.view === id ? 'page' : undefined} onClick={() => showTerminals(id)}>
-          <span class="lbl">{name}</span>{stage && <span class="side-stage">{stage}</span>}<span class={folded ? "cnt needs" : "cnt"}>{(folded ? rows.filter(({ t }) => cue(t).s === 'asks').length : rows.length) || ''}</span>{out && <span class="mark"><I n="window" /></span>}
+          <span class="lbl">{name}</span><span class={folded ? "cnt needs" : "cnt"}>{(folded ? rows.filter(({ t }) => cue(t).s === 'asks').length : rows.length) || ''}</span>{stage && <span class="side-stage">{stage}</span>}{out && <span class="mark"><I n="window" /></span>}
         </button>
         {!out && id !== LOOSE && <button type="button" class="pop" title="Open project in new window" aria-label="Open project in new window" onClick={() => popOut(id)}><I n="window" /></button>}
       </div>

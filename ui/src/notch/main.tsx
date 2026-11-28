@@ -12,7 +12,7 @@ import { begin, cancel, end, follow, live, loudness, mine, talk } from '../speec
 import { call, client, fail, onRedraw, openQuestions, pref, records, recordsFailed, recordsIn, redraw } from '../page.ts';
 import { Level } from '../ui.tsx';
 
-let geom = {width: 0, height: 32, cutout: false, offset: 0, wing: 0};
+let geom = {width: 0, height: 32, cutout: false, offset: 0, wing: 0, corner: 0};
 const workspace = (at: string) => void call('host.show', {surface:'workspace', at}).catch(fail);
 function firstNeed() {
   const question = openQuestions()[0];
@@ -78,11 +78,11 @@ function App() {
     }
   });
   const anchor = geom.offset + (geom.cutout ? (geom.width - geom.wing*2)/2 : 0);
-  const style = {top:0, height:height+'px', left:'calc(50% + '+anchor+'px)',
+  const style = {'--housing-corner':geom.corner+'px', top:0, height:height+'px', left:'calc(50% + '+anchor+'px)',
     maxWidth: recording && geom.cutout ? 'min(160px, calc(50% - '+anchor+'px))' : undefined,
     transform: geom.cutout ? undefined : 'translateX(-50%)'};
-  if (recording) return <span class="notch-voice" style={style} ref={el => {ref.current=el;}} role="status"><Level l={loudness()} /><span title={label}>{label}</span></span>;
-  return count && at ? <button class="notch-count" style={style} ref={el => {ref.current=el;}} title={attention} aria-label={'Open next item. '+attention} onClick={() => workspace(at)}>{count}</button> : null;
+  if (recording) return <span class="notch-voice" data-cutout={geom.cutout || undefined} style={style} ref={el => {ref.current=el;}} role="status"><Level l={loudness()} /><span title={label}>{label}</span></span>;
+  return count && at ? <button class="notch-count" data-cutout={geom.cutout || undefined} style={style} ref={el => {ref.current=el;}} title={attention} aria-label={'Open next item. '+attention} onClick={() => workspace(at)}>{count}</button> : null;
 }
 records.onchange = () => { follow(); if (mine()?.phase === 'failed') { cancel(); workspace('settings:voice'); } redraw(); };
 void listen<typeof geom & {do:string}>('ui', ({payload}) => {

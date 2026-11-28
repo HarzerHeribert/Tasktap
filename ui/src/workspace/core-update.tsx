@@ -52,11 +52,16 @@ export function CoreUpdate({ waiting = false }: { waiting?: boolean }) {
   }
   const newer = !!status && status.v[0] > VERSION;
   return <section class="core-update" aria-label="Core update">
-    <strong>{newer ? 'The running core needs a newer version of Tasktap' : 'Finishes updating when running work ends'}</strong>
-    {status && <><span role="status">Core {status.build}, {plural(status.terminals, 'live session', 'live sessions')}</span>
+    <h1>Core update</h1>
+    <div class="update-state">
+      <span aria-hidden={accepted ? true : undefined}>{newer ? 'The running core needs a newer version of Tasktap' : 'Tasktap finishes updating when running work ends'}</span>
       {accepted && <span role="status">{accepted === 'idle' ? 'Waiting for sessions to end' : 'Restarting the core…'}</span>}
-      {waiting && !newer && !accepted && <button class="btn" disabled={busy} onClick={() => void retire('idle')}>Wait for sessions to end</button>}
-      {!newer && <button class="btn danger" disabled={busy || accepted === 'now'} onClick={() => void retire('now')}>Restart now (ends {plural(status.terminals, 'session', 'sessions')})</button>}</>}
+    </div>
+    {status && <span>Running core {status.build}, {plural(status.terminals, 'live session', 'live sessions')}</span>}
+    {status && !newer && <div class="update-actions">
+      {waiting && <button class="btn" disabled={busy || !!accepted} onClick={() => void retire('idle')}>Wait for sessions to end</button>}
+      <button class="btn danger" disabled={busy || accepted === 'now'} onClick={() => void retire('now')}>Restart now (ends {plural(status.terminals, 'session', 'sessions')})</button>
+    </div>}
     {readError && <Failed>Tasktap could not read the running core. {readError} <button class="btn" onClick={() => retry(n => n + 1)}>Read core status again</button></Failed>}
     {actionError && <Failed>Tasktap could not change when the core restarts. {actionError}</Failed>}
   </section>;

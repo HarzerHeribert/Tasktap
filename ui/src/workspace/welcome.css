@@ -2,15 +2,15 @@
    at most a sentence, what the step shows, its one key, and at the foot quiet marks for where the person is and Skip.
    Steps cross by arriving (the sheets' own time and ease); nothing moves at rest. */
 .welcome{position:relative;z-index:var(--layer-row);min-height:0;overflow:auto}
-.wc{display:flex;flex-direction:column;align-items:center;min-height:100%;padding:var(--sp6) var(--sp5) var(--sp5);outline:0}
-.wc-i{display:flex;flex-direction:column;align-items:center;gap:var(--sp4);width:min(100%,640px);margin-block:auto;padding:var(--sp5);text-align:center}
+.wc{display:flex;flex-direction:column;align-items:center;height:100%;min-height:0;padding:var(--sp6) var(--sp5) var(--sp5);outline:0}
+.wc-i{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;justify-items:center;align-items:start;height:min(100%,calc(22rem * var(--ts)));gap:var(--sp4);width:min(100%,640px);margin-block:auto;padding:var(--sp5);text-align:center}
 @media(prefers-reduced-motion:no-preference){
   .wc-i{animation:arrive var(--t-sheet) var(--ease) both}
 }
 .wc h1{display:flex;align-items:baseline;justify-content:center;gap:var(--sp3);font:var(--f-thought);letter-spacing:var(--ls-thought);text-wrap:balance}
 .wc-k{font:var(--f-num);letter-spacing:0;color:var(--fg3)}
 .wc-s{max-width:48ch;font:var(--f-text);color:var(--fg2);text-wrap:pretty}
-.wc-b{display:flex;flex-direction:column;align-items:center;gap:var(--sp3);width:100%;min-width:0}
+.wc-b{display:flex;flex-direction:column;align-items:center;gap:var(--sp3);width:100%;min-width:0;max-height:100%;overflow:auto;padding:var(--sp1)}
 .wc-a{display:flex;align-items:center;justify-content:center;gap:var(--sp3);margin-top:var(--sp2)}
 .wc-a .key{height:var(--ctl-l);padding:0 var(--sp4) 0 var(--sp4);border-radius:var(--r-in)}
 .wc-n{display:flex;align-items:center;gap:var(--sp2);font:var(--f-small);color:var(--fg3)}

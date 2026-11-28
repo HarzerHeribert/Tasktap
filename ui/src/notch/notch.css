@@ -4,3 +4,8 @@ html,body{background:transparent!important}
 .notch-count{color:var(--asks)}
 .notch-voice{max-width:160px;gap:var(--sp2);color:var(--fg)}
 .notch-voice span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* “Frames”. The host places the wing exactly at the housing’s right edge.
+   Paint back across its curved corner without extending the count’s hit area. */
+:is(.notch-count,.notch-voice)[data-cutout]{border-bottom-left-radius:0}
+:is(.notch-count,.notch-voice)[data-cutout]::before{content:"";position:absolute;inset:0 100% 0 auto;width:var(--housing-corner);background:var(--sheet);pointer-events:none}
+.notch-count:focus-visible{outline-offset:-2px}

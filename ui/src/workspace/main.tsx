@@ -1,6 +1,6 @@
 // The workspace window: the sidebar, the title bar, Home or Earlier or a workspace's panes, the rail at its foot, and
 // the sheet that hangs from the title bar. Instrument (design/ui-directions/NOTES.md §6).
-import { Failed } from '../signs/index.tsx';
+import { Failed, Loading } from '../signs/index.tsx';
 import { followPointer } from './pointer.tsx';
 import '../tokens.css';
 import '../parts.css';
@@ -58,6 +58,7 @@ const NARROW = 800;
 
 /** The menu's and the keyboard's commands, by the ids the host's menu sends. */
 export function command(id: string) {
+  if (!ui.ready) return;
   const c = current();
   const pane = c?.pane;
   // Home and Settings, and opening a folder, are the main window's: a workspace's own window asks for them there.
@@ -176,7 +177,7 @@ document.addEventListener('focusin', enter, true);
  *  sheet is open, the sheet has the keys. */
 const KEYS = COMMANDS;
 document.addEventListener('keydown', (e) => {
-  if (e.isComposing || ui.sheet) return;
+  if (!ui.ready || e.isComposing || ui.sheet) return;
   const target = e.target instanceof Element ? e.target : null;
   const ending = endingAt(target);
   const stopKey = hit('⌘⌫', e) && !target?.closest('input, textarea:not(.xterm-helper-textarea), [contenteditable=true]');
@@ -341,8 +342,8 @@ function Rail() {
         {page.error ? <Failed as="span" class="err">{page.error}</Failed> : !core.in ? <span>Starting…</span> : <><Mark s={mark} label="" />{words.length ? words : <span>Nothing running</span>}</>}
       </span>
       <span class="rail-r">
-        {newer && <button type="button" class="newer" onClick={() => arrive('settings:about')}>Version {newer} is ready</button>}
-        <button type="button" title={tip('Settings', '⌘,')} onClick={() => command('settings')}>Settings</button>
+        {ui.ready && newer && <button type="button" class="newer" onClick={() => arrive('settings:about')}>Version {newer} is ready</button>}
+        <button type="button" disabled={!ui.ready} title={tip('Settings', '⌘,')} onClick={() => command('settings')}>Settings</button>
       </span>
     </footer>
   );
@@ -379,6 +380,14 @@ function App() {
   // The terminals follow their preferences at once and as they change, from this window or another.
   useLayoutEffect(loadLook, [pref('terminal_font'), pref('terminal_size'), pref('terminal_line_height'), pref('terminal_bold_bright'), pref('terminal_contrast')]);
   if (client.incompatible) return <main class="main waiting-core"><CoreUpdate waiting /></main>;
+  // “Home”. The folder invitation and commands depend on the first set of records.
+  if (!ui.ready) return <div class="win solo">
+    <main class="main"><header class="bar" data-tauri-drag-region>
+      <span class="bar-r"><button class="newt" disabled>New task</button></span>{titled && <Caps />}
+    </header><div class="starting-room">{page.error
+      ? <button class="btn" onClick={() => location.reload()}>Try again</button>
+      : <Loading label="Starting…" />}</div></main><Rail />
+  </div>;
   const side = ui.sidebar && !ui.narrow;
   return (
     <div class={`win${side ? '' : ' solo'}${ui.sheet ? ' dimmed' : ''}${ui.narrow && ui.peek ? ' peek' : ''}`} data-slide={ui.slide || undefined} data-greet={ui.greet || undefined}
@@ -413,6 +422,7 @@ records.onchange = () => {
 };
 /** The global capture key opens New task over the current page, or focuses the sheet already open. */
 function captureKey() {
+  if (!ui.ready) { pendingDestination = 'capture:new-task'; return; }
   if (ui.sheet?.kind === 'capture') {
     page.focus = '#capture-input';
     return redraw();
@@ -441,7 +451,9 @@ function toQuestion(id: string) {
 }
 /** Where the host, or the notch through it, sends the window: a session's terminal, a part of Settings, a waiting
  *  question, or the capture key's field for a window made for it. */
+let pendingDestination: string | undefined;
 function arrive(at: string) {
+  if (!ui.ready) { pendingDestination = at; return; }
   const section = SECTIONS.find(([id]) => at === `settings:${id}`)?.[0];
   if (section) open({ kind: 'settings', at: section });
   else if (at.startsWith('pointer:')) {
@@ -549,7 +561,8 @@ void client
     ui.ready = true;
     recordsIn();
     reconcile();
-    const at = new URLSearchParams(location.search).get('focus');
+    const at = pendingDestination ?? new URLSearchParams(location.search).get('focus');
+    pendingDestination = undefined;
     if (at) arrive(at);
     else show(ui.view);
     firstStart();

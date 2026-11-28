@@ -242,7 +242,7 @@ async function visit(browser, url, screen, state, prepare, video) {
 }
 
 async function matrix({ dist, out, selected = screens, variants = states, sizes = widths, inspect, textSize }) {
-  const server = await serve(dist),
+  const server = await serve(path.resolve(dist)),
     browsers = require('./matrix-browser.cjs')(engine);
   try {
     // Each batch uses separate contexts. Every screen has a fresh copy of the

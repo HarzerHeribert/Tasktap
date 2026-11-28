@@ -156,9 +156,26 @@ fn without_a_shared_version_only_the_bootstrap_calls_work() {
     };
     let err = c.call::<call::DeviceRevoke>(&revoke).unwrap().unwrap_err();
     assert_eq!(err.code, Code::Unknown);
-    let retire = Retire {
-        expected_terminal_set: None,
+    let seen = c
+        .call::<call::CoreStatus>(&Empty {})
+        .unwrap()
+        .unwrap()
+        .terminal_set
+        .unwrap();
+    let stale = Retire {
         when: When::Now,
+        expected_terminal_set: Some("a different set".into()),
+    };
+    assert_eq!(
+        c.call::<call::CoreRetire>(&stale)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    let retire = Retire {
+        when: When::Now,
+        expected_terminal_set: Some(seen),
     };
     c.call::<call::CoreRetire>(&retire).unwrap().unwrap();
     assert!(core.exit().success());

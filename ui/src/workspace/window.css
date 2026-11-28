@@ -302,12 +302,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .hx.two .folds{margin-top:var(--sp5)}
 .col{min-width:0;container-type:inline-size}
 .hx .fold-h{width:100%}
-/* The Composer on Home: the surface material: opaque graphite with a hairline, so the room's light stands around it
-   and never tints it; the thought at 20 px, growing a line at a time; under it, inside the surface, where it goes, the
-   agents' rings and the key. Centred, as wide as a thought needs rather than as wide as the page. While it has the
-   keyboard or holds a thought the surface is a shade brighter and its rim is the lit edge, brightest along the top, as
-   on the focused tab. Its colour is the light's: with the effects on, the rim and the light gathered behind it are of
-   the person's palette (light.tsx --edge, --glow), and of no colour with the default one, whose rim is --lit. */
+/* Package 31, Lit edges. The raised Composer has a marking line when active. */
 .capture.raised{position:relative;width:min(100%,var(--cap-w));margin:var(--sp2) auto var(--sp4);--hover:rgb(255 255 255/.07);--sel:rgb(255 255 255/.11);--fill:rgb(255 255 255/.06);--fg2:var(--fg-field);--fg3:var(--fg-field);--row-h:var(--ctl-l);--line2:rgb(255 255 255/.22)}
 /* The light gathered behind the field: full under it, gone a little beyond it, short of the nearest words; dithered as
    the pools are. With the effects off there is no --glow, and so none of it. */
@@ -315,8 +310,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
   -webkit-mask-image:radial-gradient(closest-side,#000 50%,transparent);mask-image:radial-gradient(closest-side,#000 50%,transparent)}
 .capture.raised:is(:focus-within,.has)::before{opacity:1}
 .capture.raised .cap{position:relative;row-gap:var(--sp1);padding:var(--sp3);border-radius:var(--r4);background:var(--surface);box-shadow:var(--surface-edge);transition:none}
-.capture.raised .cap::after{content:"";position:absolute;inset:0;padding:var(--hairline);border-radius:inherit;background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet) var(--ease);pointer-events:none;
-  mask:linear-gradient(#000,rgb(0 0 0/.4) 22px,transparent 70%),linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:intersect,exclude}
+.capture.raised .cap::after{content:"";position:absolute;inset:auto var(--sp3) 0;height:var(--hairline);background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet) var(--ease);pointer-events:none}
 .capture.raised:is(:focus-within,.has) .cap{background:var(--surface-lit)}
 .capture.raised:is(:focus-within,.has) .cap::after{opacity:.9}
 .capture.raised textarea{grid-column:1/-1;max-height:calc(6*round(28px*var(--ts),1px) + 14px);padding:var(--sp2) var(--sp3) var(--sp2);font:var(--f-thought);letter-spacing:var(--ls-thought);color:var(--fg)}
@@ -368,12 +362,12 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 /* A row is as long as the column, every row: the column is the Composer's width (tokens.css --home-w), about 100
    characters of a row's first line and its time, so every time stands on one edge (checklist item 36; the review's
    second pass). */
-.hr{display:grid;grid-template-columns:var(--lead) minmax(0,1fr) auto 48px;align-items:baseline;align-content:start;min-width:0;padding:var(--sp2) 0 var(--sp2);border-bottom:1px solid var(--line);font:var(--f-small);color:var(--fg2);text-align:left}
+.hr{display:grid;grid-template-columns:var(--lead) minmax(0,1fr) auto max-content;align-items:baseline;align-content:start;min-width:0;padding:var(--sp2) 0 var(--sp2);border-bottom:1px solid var(--line);font:var(--f-small);color:var(--fg2);text-align:left}
 .hr:hover{background:var(--hover)}
 .hr:active{background:var(--sel)}
 .hr>.st{grid-area:1/1;align-self:center;justify-self:center;margin-block:calc(-1 * var(--sp1))}
 .hr-t{grid-area:1/2/auto/4;min-width:0;padding-right:var(--sp3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--f-label);color:var(--fg)}
-.hr time{grid-area:1/4;font:var(--f-num);color:var(--fg3);text-align:right}
+.hr time{grid-area:1/4;white-space:nowrap;font:var(--f-num);color:var(--fg3);text-align:right}
 .hr-m{grid-area:2/2/auto/5;display:flex;min-width:0;white-space:nowrap;color:var(--fg3)}
 .hr-m>*{flex:none}
 .hr-m>*+*{margin-left:var(--sp3)}
@@ -402,16 +396,10 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .later .hr-a{grid-area:1/3/3/4;align-self:center;padding:0 var(--sp2) 0 var(--sp3);visibility:hidden}
 .later:is(:hover,:focus-within,.new) .hr-a{visibility:visible}
 /* the second layer, in place: a single line that opens */
-/* A result not yet opened is a card (card.tsx), on the Composer's raised material: its rim is the lit edge, faint at rest
-   and bright under the pointer and with the keyboard, as the Composer's is, and the card is one target: a click on it
-   anywhere but on a button opens the result. The first answer, Open, stands as a filled key. The same content, with no
-   actions, is the peek of a row: a popover under it or over it, never on it, that takes neither pointer nor keyboard. */
+/* Package 31. A result has a neutral edge and a keyboard focus outline. */
 .hr.card{position:relative;display:block;grid-column:1/-1;margin:var(--sp2) 0;padding:var(--sp3) var(--sp4);border:0;border-radius:var(--r4);background:var(--surface);box-shadow:var(--surface-edge);cursor:pointer;transition:none}
-.hr.card::after{content:"";position:absolute;inset:0;padding:var(--hairline);border-radius:inherit;background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet) var(--ease);pointer-events:none;
-  mask:linear-gradient(#000,rgb(0 0 0/.4) 22px,transparent 70%),linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:intersect,exclude}
-.hr.card:is(:hover,:focus-visible,:focus-within){background:var(--surface-lit)}
-.hr.card:is(:focus-visible,:focus-within)::after{opacity:.9}
-.hr.card:focus-visible{outline:0}
+.hr.card:is(:hover,:focus-within){background:var(--surface-lit)}
+.hr.card:focus-visible{outline:var(--hairline) solid var(--accent);outline-offset:calc(-1 * var(--hairline))}
 .hr.card .hr-a{padding:var(--sp3) 0 0;cursor:default}
 .hr.card .btn.pri{background:rgb(255 255 255/.16);box-shadow:none}
 .hr.card .btn.pri:hover{background:rgb(255 255 255/.26)}
@@ -563,8 +551,8 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .sx-s{display:inline-flex;align-items:center;gap:var(--sp1);color:var(--fg)}
 .sx-d{display:flex;justify-content:flex-end;gap:var(--sp3)}
 .sx>.told{margin:var(--sp3) var(--sp4) 0}
-.tn{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:start;row-gap:var(--sp2);padding:var(--sp3) var(--sp4) var(--sp4);border-bottom:1px solid var(--line)}
-.tn>time{padding-top:var(--optical-inset);font:var(--f-num);color:var(--fg3)}
+.tn{display:grid;grid-template-columns:minmax(8ch,max-content) 22px minmax(0,1fr);align-items:start;row-gap:var(--sp2);padding:var(--sp3) var(--sp4) var(--sp4);border-bottom:1px solid var(--line)}
+.tn>time{white-space:nowrap;padding-top:var(--optical-inset);font:var(--f-num);color:var(--fg3)}
 .tn>:is(.st,.i){margin-top:var(--optical-inset)}
 .tn>.i{width:14px;height:14px;color:var(--fg3)}
 .sheet .tn>p{grid-column:3;margin:0;-webkit-user-select:text;user-select:text}
@@ -869,3 +857,18 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .settings .set .c>.v{min-width:0;overflow-wrap:anywhere}
 .settings .set-pane>.set:has(.sentence-list){grid-template-columns:minmax(0,1fr);row-gap:var(--sp2)}
 .settings .set:has(.sentence-list)>.t>span{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 var(--sp2)}
+
+.main:has(>.core-update){grid-template-rows:var(--bar-h) auto var(--ending-track,) minmax(0,1fr)}
+.main.waiting-core{min-height:100vh;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:var(--sp3);background:var(--bg)}
+.core-update{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2);padding:var(--sp3);background:var(--surface);font:var(--f-text)}
+.waiting-core .core-update{max-width:var(--cap-w)}
+.ending-row:has([data-sign=failed]){height:auto;min-height:var(--ctl-l)}
+
+/* Foundry headings follow Vision's text size in the window and its project panes. */
+.win .path-heading h1,.win .empty-home h1,.win .part-heading h1{font:var(--f-thought);letter-spacing:var(--ls-thought)}
+.rail-l{flex-wrap:wrap;align-content:flex-start;max-height:var(--rail-h);line-height:var(--rail-h);column-gap:var(--sp4);row-gap:var(--sp4)}
+.rail-l>*{flex:none}
+.choices .act:focus-visible>span{white-space:normal;overflow-wrap:anywhere}
+.choices .act:focus-visible{height:auto;min-height:32px}
+
+.terms code{overflow-wrap:anywhere}

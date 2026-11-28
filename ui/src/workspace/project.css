@@ -118,7 +118,7 @@
 .step-copy>span{font:var(--f-small);color:var(--fg2)}
 .plan-flow .plan-row p{font:var(--f-small);color:var(--fg2);padding:var(--sp1)}
 .plan-flow>.plan-add{grid-column:1/-1}
-.part-heading~section[aria-label="States"]>div,.part-heading~section[aria-label="Looks"]>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:var(--sp3)}
+.part-heading~section[aria-label="States"]>div,.part-heading~section[aria-label="Screen drawings"]>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:var(--sp3)}
 .part-heading~section>div>.plan-add{justify-self:start;grid-column:1/-1}
 .part-heading~section[aria-label="Decisions"] .plan-line{padding-left:0}
 .part-heading~section:not(.registry) .plan-row p{color:var(--fg2)}

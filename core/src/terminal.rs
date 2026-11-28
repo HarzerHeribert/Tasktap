@@ -178,7 +178,7 @@ impl Terminals {
         for id in ids {
             hash.update(id.uuid().as_bytes());
         }
-        hash.finalize().iter().map(|b|format!("{b:02x}")).collect()
+        hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
     }
 
     pub fn count(&self) -> u32 {

@@ -870,6 +870,9 @@ pub struct BehaviourPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub sentences: Option<Vec<BriefSentence>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub expected_sentences: Option<Vec<BriefSentence>>,
 }
 impl From<BehaviourSettings> for BehaviourPatch {
     fn from(s: BehaviourSettings) -> Self {
@@ -878,6 +881,7 @@ impl From<BehaviourSettings> for BehaviourPatch {
             send_off: Some(s.send_off),
             departure: Some(s.departure),
             sentences: Some(s.sentences),
+            expected_sentences: None,
         }
     }
 }

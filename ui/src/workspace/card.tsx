@@ -77,7 +77,7 @@ export function Body({ t, kind, summary }: { summary?: string; t: Thought; kind:
       <p class="cd-f">
         {agent && <span class="cd-g" role="img" aria-label={agentName(agent)}><Glyph agent={agent} size={14} tone={a.fail ? 'fail' : undefined} /></span>}
         <span class="cd-p">{projectName(t.project_id)}</span>
-        <time>{kind === 'run' ? elapsed(t.created) : when(t.updated)}</time>
+        <time title={new Date(kind === 'run' ? t.created : t.updated).toLocaleString()}>{kind === 'run' ? elapsed(t.created) : when(t.updated)}</time>
         {pending(t) ? <Status t={t} /> : w && w.files + w.insertions + w.deletions > 0 && <Diffstat w={w} />}
       </p>
     </div>

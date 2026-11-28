@@ -24,7 +24,7 @@ import { changePlan, planFor } from './plan-reader.ts';
 import { MenuChip } from './form.tsx';
 import './picture.css';
 
-export const viewNames = { flow: 'Flow', states: 'States', looks: 'Looks' } as const;
+export const viewNames = { flow: 'Flow', states: 'States', looks: 'Screen drawings' } as const;
 
 type Point = { kind: 'Misread' | 'Made up' | 'Left out'; x: number; y: number; question: string; answers: string[] };
 type Group = {

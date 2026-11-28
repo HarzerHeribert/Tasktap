@@ -30,6 +30,7 @@ import { drawRoute } from './draw-route.ts';
 import { padFor } from './pad-store.ts';
 import { Draw } from './draw.tsx';
 import { ProjectPage } from './project.tsx';
+import { CoreUpdate } from './core-update.tsx';
 import { EndingRows, endingAt } from './countdown.tsx';
 import { Deck, startAgent } from './deck.tsx';
 import { follow, refresh, reload, stop, swap } from './preview.tsx';
@@ -184,12 +185,14 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     e.stopImmediatePropagation();
     if (!e.repeat) {
-      if (e.key === 'Escape') cancelEnding(ending, !!target?.closest('[data-ending]'));
+      if (e.key === 'Escape') {
+        if (countdowns.get(ending)?.phase !== 'sending') cancelEnding(ending, !!target?.closest('[data-ending]'));
+      }
       else finishEnding(countdowns.get(ending)!.request);
     }
     return;
   }
-  if (stopKey && target?.closest('.pane')) {
+  if (stopKey && (target?.closest('.pane') || target === document.body)) {
     const active = current();
     if (active?.id) {
       e.preventDefault();
@@ -270,7 +273,7 @@ function Bar({ project }: { project: string | null }) {
       {project ? (
         <span class="crumb project-label" tabIndex={0} aria-label={p?.folder ? `${p.name}, ${p.folder}` : p?.name ?? 'Scratch'}>
           <b>{p?.name ?? 'Scratch'}</b>
-          {p?.folder && <><span class="path">{shownPath(p.folder)}</span><span class="full-path" aria-hidden="true">{p.folder}</span></>}
+          {p?.folder && <><span class="path" dir="rtl"><bdi dir="ltr">{shownPath(p.folder)}</bdi></span><span class="full-path" aria-hidden="true">{p.folder}</span></>}
         </span>
       ) : ui.view === 'earlier' ? (
         <span class="crumb">
@@ -375,6 +378,7 @@ function App() {
   useLayoutEffect(() => void (ui.only && ui.ready && !project && !leaving && ((leaving = true), call('host.window', { do: 'close' }).catch(() => {}))));
   // The terminals follow their preferences at once and as they change, from this window or another.
   useLayoutEffect(loadLook, [pref('terminal_font'), pref('terminal_size'), pref('terminal_line_height'), pref('terminal_bold_bright'), pref('terminal_contrast')]);
+  if (client.incompatible) return <main class="main waiting-core"><CoreUpdate waiting /></main>;
   const side = ui.sidebar && !ui.narrow;
   return (
     <div class={`win${side ? '' : ' solo'}${ui.sheet ? ' dimmed' : ''}${ui.narrow && ui.peek ? ' peek' : ''}`} data-slide={ui.slide || undefined} data-greet={ui.greet || undefined}
@@ -382,6 +386,7 @@ function App() {
       {(side || (ui.narrow && ui.peek)) && <Sidebar />}
       <main class="main">
         <Bar project={project} />
+        {records.glance?.retiring && <CoreUpdate />}
         <EndingRows />
         {project && drawWindow ? <Draw project={project} /> : project && planWindow ? <ProjectPage key={project} project={project} /> : project ? <Deck key={project} project={project} /> : ui.view === 'earlier' ? <Earlier /> : welcome.on ? <Welcome /> : <Home />}
       </main>
@@ -539,7 +544,7 @@ const settled = async () => {
 // Which workspaces are out, for the marks on their rows (the main window) and for a workspace to be let go of.
 if (!planWindow && !drawWindow) void call('host.window', { do: 'out' }).then((out) => applyOut(out ?? []), () => {});
 void client
-  .sub(['thoughts', 'projects', 'cards', 'looks', 'sessions', 'terminals', 'questions', 'results', 'layouts', 'prefs', 'agents', 'dictations', 'previews'], records)
+  .sub(['glance', 'thoughts', 'projects', 'cards', 'looks', 'sessions', 'terminals', 'questions', 'results', 'layouts', 'prefs', 'agents', 'dictations', 'previews'], records)
   .then(() => {
     ui.ready = true;
     recordsIn();
@@ -553,7 +558,7 @@ void client
     setTimeout(() => void settled().then(ready));
     void loadTerms();
   })
-  .catch((e) => (recordsFailed(e), fail(e), ready()));
+  .catch(e => { recordsFailed(e); if (client.incompatible) redraw(); else fail(e); ready(); });
 
 // For the debug channel's checks and measurements (host/scripts/smoke.sh, measure.sh).
 /** A terminal's screen as text (the WebGL renderer has no text in the page to read). */

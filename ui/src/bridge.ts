@@ -27,7 +27,10 @@ export function tauriBridge(): Bridge {
       });
     },
     host(frame) {
-      void invoke<string>('bridge_host', { frame }).then((reply) => bridge.onframe(reply));
+      void invoke<string>('bridge_host', { frame }).then(reply => bridge.onframe(reply), error => {
+        bridge.onframe(JSON.stringify({ t: 'reply', id: JSON.parse(frame).id,
+          err: { code: 'failed', message: error instanceof Error ? error.message : String(error) } }));
+      });
     },
     onframe: () => {},
   };

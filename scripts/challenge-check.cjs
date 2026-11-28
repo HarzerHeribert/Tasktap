@@ -187,7 +187,7 @@ async function check() {
           Math.ceil((r.width + 16)*scale), Math.ceil((r.height + 20)*scale));
         return region.data.some((value,index) => index % 4 === 3 && value > 0);
       }, null, {polling:'raf'}),
-      row('assumption').getByRole('button',{name:'Try it'}).click(),
+      row('assumption').getByRole('button',{name:'Test assumption'}).click(),
     ]);
     await section.getByText(/Holds — The bell rang/).waitFor();
     await until('Tested after the last resolution',async()=>(await stage()).tested);

@@ -327,7 +327,7 @@ export type BeforeEnding = "countdown" | "ask" | "immediate";
 /**
  * Settings windows send only the fields the person edited.
  */
-export type BehaviourPatch = { unclear?: TaskLevel, send_off?: SendOff, departure?: Departure, sentences?: Array<BriefSentence>, };
+export type BehaviourPatch = { unclear?: TaskLevel, send_off?: SendOff, departure?: Departure, sentences?: Array<BriefSentence>, expected_sentences?: Array<BriefSentence>, };
 
 /**
  * “Settings › Behaviour”: the sentences retain the person's order.

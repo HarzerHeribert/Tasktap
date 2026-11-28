@@ -8,7 +8,7 @@ import { Drawing, tools, type ToolName } from '../drawings/index.tsx';
 import { Glyph } from '../ui.tsx';
 import './project-record.css';
 
-const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const date = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const actors: Record<string, string> = { you: 'You', helper: 'Helper', outside: 'Outside Tasktap', external: 'External agent' };
 const actionText = (line: ProjectRecord) =>

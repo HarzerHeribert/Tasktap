@@ -91,7 +91,9 @@ async function run(browser,url) {
     await field.fill('No fixture has these words');
     assert.equal(await p.locator('[data-thought]').count(),0);
     await field.fill(''); assert.equal(await p.locator('[data-thought]').count(),1000);
-    await p.keyboard.press('Escape');
+    await field.focus();
+    await p.keyboard.press('Meta+[');
+    await p.waitForFunction(() => __ws.ui.view === 'home');
   }, ({records,result}) => {
     records.thoughts=Array.from({length:1000},(_,i)=>({...result,id:'turn-'+i,status:'done',mode:'ask',workdir:null,
       read:true,session_id:null,text:'拍子 🎼  Проба  청음 '+String(i).padStart(4,'0'),updated:result.updated-i}));
@@ -111,12 +113,12 @@ async function run(browser,url) {
   });
   await at('home','one',async p => {
     await p.locator('.rail-r button').last().click();
-    await p.getByRole('tab',{name:'About',exact:true}).click();
-    const notes=('Release changes. '.repeat(35))+'Final line 🎼';
+    await p.getByRole('tab',{name:/About/}).click();
+    const notes='a'.repeat(399)+'🧭e\u0301 Final line 🎼';
     await p.evaluate(notes=>__fake.emit({do:'update',state:'available',version:'4.3.1',notes}),notes);
     if (!old) {
       await p.getByRole('button',{name:'Release notes for 4.3.1'}).click();
-      await p.getByText('Final line 🎼',{exact:false}).last().waitFor();
+      assert.equal(await p.locator('pre.instr').innerText(), notes);
     }
     await save(p,'update','release-notes');
     await p.evaluate(()=>__fake.emit({do:'update',state:'restart_failed',operation:'restart',version:'2.2.0',details:'fixture restart failed',why:'The update was installed, but Tasktap could not restart.'}));

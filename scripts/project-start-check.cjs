@@ -31,7 +31,7 @@ function worker() {
   const prompt = process.argv.at(-1);
   if (prompt.startsWith('print:')) return console.log(prompt.slice(6));
   const instructions = process.argv[process.argv.indexOf('--instructions') + 1];
-  if (prompt.includes('Do the task') || !instructions.includes('tasktap project read')) throw Error('Wrong instruction channel');
+  if (prompt.includes('Just do it') || !instructions.includes('tasktap project read')) throw Error('Wrong instruction channel');
   console.log(prompt);
   const cli = process.argv[process.argv.indexOf('--hook') + 1];
   execFileSync(cli, ['hook', 'fixture'], {
@@ -425,7 +425,7 @@ async function main() {
     await page.locator('.side .srow button.row').filter({hasText:'Write a tide reader'}).click();
     await term.evaluate(el=>el.focus());
     await page.waitForFunction(() => [...__ws.engines.keys()].some(id => __ws.text(id)?.includes('Write a tide reader')));
-    // “The project's folder”: the first run already has a Record entry on this device.
+    // “The project’s folder”. The first run is in Record, kept on the device until the first plan edit.
     const running = (await rpc('plan.record', {project_id:workId})).lines;
     assert.equal(running.length, 1);
     assert.equal(running[0].action, 'started');

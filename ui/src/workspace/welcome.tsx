@@ -110,11 +110,12 @@ function Page({ title, aside, says, primary, other, children }: { title: string;
 // ——— 1. Projects ———
 
 function Projects(){
-  return <Page title="Open a project" primary={{label:"Open a folder…",do:()=>void pickFolder().then(next)}}/>;
+  return <Page title="Open a project" primary={{label:"Open a folder…",do:()=>void pickFolder().then(opened => { if (opened) next(); })}}/>;
 }
 // ——— 2. Agents ———
 
 function Agents() {
+  const [expanded, expand] = useState('');
   const here = [...records.agents.values()].filter((a) => runs(a));
   const usual = agent()?.id, can = here.filter((a) => a.signed_in !== false);
   return (
@@ -122,8 +123,10 @@ function Agents() {
       <div class="wc-l">
         {here.map((a: AgentHealth) => (
           <div class="wc-r" key={a.id}>
-            <Glyph agent={a.id} size={20} tone={a.signed_in === false ? 'quiet' : undefined} /><span class="t">{a.name}</span><span class="x">{a.version}</span>
+            <Glyph agent={a.id} size={20} tone={a.signed_in === false ? 'quiet' : undefined} /><button type="button" class="t" title={[a.name, a.version].filter(Boolean).join(' ')}
+              aria-expanded={expanded === a.id} onClick={() => expand(expanded === a.id ? '' : a.id)}>{a.name}</button><span class="x">{a.version}</span>
             {a.signed_in === false && canSignIn(a) && <button type="button" class="btn" onClick={() => signInTo(a)}>Sign in</button>}
+            {expanded === a.id && <p class="wc-agent-detail">{[a.name, a.version].filter(Boolean).join(' ')}</p>}
           </div>
         ))}
       </div>
@@ -141,7 +144,9 @@ function Agents() {
 let trial: Voice | null = null;
 let timer: ReturnType<typeof setInterval> | undefined;
 let said = '';
+let trialRequest = 0;
 function stopTrial() {
+  trialRequest++;
   trial?.close();
   trial = null;
   clearInterval(timer);
@@ -149,13 +154,16 @@ function stopTrial() {
 async function tryIt() {
   if (trial) return (stopTrial(), redraw());
   said = '';
+  const request = ++trialRequest;
   try {
     const v = await Voice.microphone();
+    if (trialRequest !== request) { v.close(); return; }
     trial = v;
     v.onend = () => (stopTrial(), redraw());
     const until = Date.now() + 8000;
     timer = setInterval(() => (Date.now() > until ? (stopTrial(), redraw()) : redraw()), 100);
   } catch (e) {
+    if (trialRequest !== request) return;
     said = e instanceof Error ? e.message : String(e);
   }
   redraw();
@@ -163,7 +171,9 @@ async function tryIt() {
 const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
 
 function Voice4() {
-  useEffect(() => (void model().catch(() => {}), stopTrial), []);
+  const [readError, reportRead] = useState('');
+  const read = () => { reportRead(''); void model().catch(e => reportRead(e instanceof Error ? e.message : String(e))); };
+  useEffect(() => { read(); return stopTrial; }, []);
   const [err, say] = useState('');
   const l = local.now, service = pref('speech_by');
   const install = () => (say(''), void model('install').catch((e: unknown) => say(e instanceof Error ? e.message : String(e))));
@@ -181,6 +191,7 @@ function Voice4() {
         <dt>Speech recognition</dt>
         <dd>
           <span>{state}</span>
+          {readError && <Failed>Tasktap could not read speech recognition. {readError} <button class="btn" onClick={read}>Read speech settings again</button></Failed>}
           {l?.model === 'fetching' && <span class="x">{share(l.have, l.of)}</span>}
           {!service && l?.supported && l.model !== 'ready' && l.model !== 'fetching' && <button type="button" class="btn" onClick={install}>Download {size(l.of)}</button>}
           {l?.model === 'fetching' && <Loading local label="Speech model download" transfer={{ have: l.have, total: l.of, stop: () => void model('stop').catch(fail) }} />}

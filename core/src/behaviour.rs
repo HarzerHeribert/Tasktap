@@ -53,6 +53,16 @@ pub fn settings(
     let Some(patch) = values.set else {
         return Ok(settings);
     };
+    if patch
+        .expected_sentences
+        .as_ref()
+        .is_some_and(|expected| expected != &settings.sentences)
+    {
+        return Err(Error::new(
+            Code::Conflict,
+            "The start sentences changed in another window. Read them again before saving.",
+        ));
+    }
     if let Some(value) = patch.unclear {
         settings.unclear = value;
     }

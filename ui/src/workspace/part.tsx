@@ -25,7 +25,7 @@ const sections = {
 } as const;
 function Section({
   tool,
-  name = toolName(tool),
+  name = tool === 'look' ? 'Screen drawings' : toolName(tool),
   children,
 }: {
   tool: ToolName;

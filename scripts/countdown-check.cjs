@@ -51,21 +51,44 @@ async function check() {
     await page.getByRole('button', {name:'Open a folder…',exact:true}).click();
     await page.locator('.purpose-entry').waitFor();
     const projectId = await page.evaluate(() => __ws.ui.view);
+    const second = await context.newPage();
+    await connectPage(second,core,site.url,'?project='+projectId+'&tab=project');
+    await second.waitForFunction(()=>window.__ws?.ui.ready);
+    // Both windows read the same settings before either one writes.
+    for (const window of [page,second]) {
+      await window.evaluate(()=>__ws.open({kind:'settings',at:'behaviour'}));
+      await window.getByRole('textbox',{name:'Start sentence 1',exact:true}).waitFor();
+    }
+    const sentence=second.getByRole('textbox',{name:'Start sentence 1',exact:true});
+    await sentence.fill('Count each cue.');
+    await Promise.all([page.getByRole('radio',{name:'Agents decide',exact:true}).click(),sentence.press('Tab')]);
+    await page.waitForFunction(async()=>{
+      const settings=await __ws.call('settings.behaviour',{});
+      return settings.send_off==='agents_decide' && settings.sentences[0].text==='Count each cue.';
+    });
+    for (const window of [second,page]) {
+      await window.bringToFront();
+      await window.keyboard.press('Escape');
+      await window.locator('.sheet').waitFor({state:'detached'});
+    }
+    await page.bringToFront();
     const launch = (title, axis) => page.evaluate(({title,axis}) => __ws.newTerminal(__ws.ui.view, {title,axis}), {title,axis});
     const idle = await launch('Shell');
     await page.waitForFunction(id => __ws.engines.get(id)?.attached, idle);
     await tab(idle).click();
     await page.keyboard.press('Meta+w');
     await tab(idle).waitFor({state:'detached'});
-    assert.equal(await page.locator('.ending-row,.sheet').count(), 0);
+    assert.deepEqual(await page.locator('.ending-row,.sheet').allInnerTexts(), []);
     assert.equal((await state(idle)).state, 'ended');
     const a = await launch('Rehearsal log');
     await run(a, 'tail -f rehearsal.log');
     const b = await launch('Cue log', 'x');
     await run(b, 'tail -f cues.log');
     await tab(a).click();
-    await page.keyboard.press('Meta+w');
+    await tab(a).locator('..').locator('.x').click();
     await ending(a).getByText('in 10 s').waitFor();
+    assert.equal(await page.getByRole('dialog').count(),0);
+    assert.equal(await second.locator('[role=dialog],.ending-row').count(),0);
     await shot('tab-start');
     await tab(b).click();
     await page.keyboard.press('Meta+Backspace');
@@ -103,9 +126,16 @@ async function check() {
     await menu(tab(a), 'Move to sidebar');
     await tab(a).waitFor({state:'detached'});
     assert.equal((await state(a)).state,'running');
+    await menu(page.locator('.srow[data-id="'+a+'"] .row'),'Stop session');
+    await ending(a).getByRole('button',{name:'Stop now'}).waitFor();
+    assert.equal(await page.getByRole('dialog').count(),0);
+    assert.equal(await second.locator('[role=dialog],.ending-row').count(),0);
+    await ending(a).getByRole('button',{name:'Undo'}).click();
+    assert.equal((await state(a)).state,'running');
     const projectRow = page.locator('section.ws[data-workspace="'+projectId+'"] .row.w');
     await menu(projectRow, 'Close project');
     await ending(projectId).getByText('in 10 s').waitFor();
+    assert.equal(await second.locator('[role=dialog],.ending-row').count(),0);
     assert((await ending(projectId).innerText()).includes('rehearsal.log'));
     assert((await page.locator('.deck').boundingBox()).height > 400, 'Closing the project keeps its layout visible');
     await shot('project-start');
@@ -137,9 +167,13 @@ async function check() {
     await run(c,'tail -f cues.log');
     await tab(c).click();
     await page.keyboard.press('Meta+Backspace');
+    await ending(c).waitFor();
+    // The original session still owns Stop now after the person selects another tab.
+    await tab(b).click();
     await ending(c).getByRole('button',{name:'Stop now'}).click();
     await page.waitForFunction(id => __ws.records.terminals.get(id).state !== 'running', c);
     assert.equal(await tab(c).count(),1);
+    assert.equal(await page.evaluate(()=>__ws.current().id),b);
     const confirm = await launch('Cue log');
     await run(confirm,'tail -f cues.log');
     await choice('Ask');

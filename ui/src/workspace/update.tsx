@@ -49,16 +49,30 @@ const allow = (on: boolean) => {
 export function UpdateRow() {
   const on = checks();
   const [notesVersion, showNotes] = useState('');
+  const [restartError, reportRestart] = useState('');
+  const restart = () => {
+    reportRestart('');
+    void call('host.restart', {}).catch(() => reportRestart('Quit Tasktap and open Tasktap again to finish the update.'));
+  };
   useEffect(() => void askUpdate(checks()), []);
   const u = update.now;
+  useEffect(() => {
+    if (u.state !== 'looking') return;
+    // “Updates”. The host's check has a one-minute network timeout. Recover a
+    // missed completion event without asking GitHub to check a second time.
+    const poll = window.setInterval(() => { if (!document.hidden) void askUpdate(); }, 3000);
+    const limit = window.setTimeout(() => {
+      if (update.now.state === 'looking') heard({state:'failed',operation:'check',details:'', version:null, why:'The update check did not return a result.'});
+    }, 65000);
+    return () => { clearInterval(poll); clearTimeout(limit); };
+  }, [u.state]);
   const restarts = mac ? 'Tasktap restarts to finish; your agents keep working.' : 'Tasktap closes while it installs and opens again; your agents keep working.';
   if (u.state === 'off') return <Row name={NAME} hint="This copy was built on this computer, so it never checks for new versions."><span class="v">Not for this copy</span></Row>;
   const toggle = <Switch on={on} name={NAME} set={allow} />;
   const now = <button type="button" class="btn" onClick={() => void askUpdate(true, true)}>Check now</button>;
   switch (u.state) {
     case 'unknown':
-      return on ? <Row name={NAME} hint={`Tasktap asks GitHub ${ASKS}, and installs one only when you say.`}>{toggle}<span class="v">Checking…</span></Row>
-        : <Row name={NAME} hint="Tasktap never asks GitHub by itself; Check now asks once, and nothing is installed unless you say.">{toggle}<span class="v">Not checked</span>{now}</Row>;
+      return <Row name={NAME}>{toggle}<span class="v">Not checked</span>{now}</Row>;
     case 'looking':
       return <Row name={NAME} hint={on ? `Tasktap asks GitHub ${ASKS}, and installs one only when you say.` : 'Tasktap asks GitHub this once, and installs a new version only when you say.'}>{toggle}<span class="v">Checking…</span></Row>;
     case 'current':
@@ -77,17 +91,14 @@ export function UpdateRow() {
       return <Row name={NAME} hint={restarts}>{toggle}<span class="v">Downloading version {u.version}{u.percent == null ? '…' : `, ${u.percent}%`}</span></Row>;
     case 'installing':
       return <Row name={NAME} hint="Tasktap opens again by itself.">{toggle}<span class="v">Installing version {u.version}…</span></Row>;
-    case 'restarting': return <Row name={NAME}>{toggle}<span class="v">Restarting Tasktap…</span></Row>;
+    case 'restarting':
+      return <Row name={NAME}>{toggle}<span class="v">Restarting Tasktap…</span></Row>;
     case 'restart_failed':
-      return <Row name={NAME} hint={u.details}>{toggle}<Failed as="span" class="v">{u.why}</Failed>
-        <button type="button" class="btn" onClick={() => void call('host.restart', {}).catch(e=>heard({...u,details:String(e)}))}>Restart Tasktap</button></Row>;
-    case 'failed': {
-      return (
-        <Row name={NAME} hint={u.why}>
-          {toggle}<Failed as="span" class="v">{u.operation === 'check' ? 'Tasktap could not check for updates.' : u.why}</Failed>
-          {<button type="button" class="btn" onClick={() => void askUpdate(true, true)}>Check again</button>}
-        </Row>
-      );
-    }
+      return <Row name={NAME} hint={u.why}>{toggle}<Failed as="span" class="v">{u.details}</Failed>
+        <button type="button" class="btn" onClick={restart}>Restart Tasktap</button>
+        {restartError && <Failed>{restartError}</Failed>}</Row>;
+    case 'failed':
+      return <Row name={NAME} hint={u.why}>{toggle}{u.details && <Failed as="span" class="v">{u.details}</Failed>}
+        <button type="button" class="btn" onClick={() => void askUpdate(true, true)}>Check again</button></Row>;
   }
 }

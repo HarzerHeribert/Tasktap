@@ -27,21 +27,6 @@
 .wc-r>.i{justify-self:center;width:14px;height:14px;color:var(--fg3)}
 .wc-r[data-off] :is(.t,.x,.i){opacity:.5}
 .wc-c{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--sp3);font:var(--f-small);color:var(--fg2)}
-/* Who finds the project: three large options side by side, each with its one action. */
-.wc-o{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp3);width:100%}
-.wc-o[data-n="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
-.wc-o[data-n="1"]{grid-template-columns:minmax(0,1fr)}
-/* A card is one target, on the Composer's raised material: under the pointer or with the keyboard it is a shade
-   brighter and its rim is the lit edge (window.css .capture.raised). Nothing moves. */
-.wc-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:var(--sp3);min-width:0;min-height:196px;padding:var(--sp4) var(--sp3);border-radius:var(--r3);background:var(--surface);box-shadow:var(--surface-edge);color:var(--fg);text-align:center;cursor:pointer;transition:none}
-.wc-card::after{content:"";position:absolute;inset:0;padding:var(--hairline);border-radius:inherit;background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet) var(--ease);pointer-events:none;
-  mask:linear-gradient(#000,rgb(0 0 0/.4) 22px,transparent 70%),linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:intersect,exclude}
-.wc-card:is(:hover,:focus-visible){background:var(--surface-lit)}
-.wc-card:focus-visible::after{opacity:.9}
-.wc-card:focus-visible{outline:0}
-.wc-card:disabled{opacity:.5;cursor:default;background:var(--surface)}
-.wc-card:disabled::after{opacity:0}
-.wc-card>:is(.key,.btn){pointer-events:none;max-width:100%}
 .wc-t{font:var(--f-title)}
 .wc-c2{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp2);min-width:0;max-width:100%}
 .wc-c2 .x{max-width:100%;overflow:hidden;font:var(--f-small);color:var(--fg3);text-overflow:ellipsis;white-space:nowrap}
@@ -78,3 +63,7 @@
   .wc-d dt:not(:first-child){margin-top:var(--sp3)}
   .wc-d dd [data-sign=failed]{flex-basis:100%}
 }
+
+.wc-r button.t{text-align:left;min-width:0;min-height:var(--ctl-h)}
+.wc-agent-detail{grid-column:2/-1;overflow-wrap:anywhere;color:var(--fg);text-align:left}
+@media(max-width:540px){.wc-r{grid-template-columns:24px minmax(0,1fr) auto}.wc-r .x{display:none}}

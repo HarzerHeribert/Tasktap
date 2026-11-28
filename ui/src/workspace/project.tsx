@@ -440,7 +440,7 @@ export function ProjectPage({ project }: { project: string }) {
     })}>Go back</button>}
   </article></div>
     {(onBoard || part) && !editor && !ui.sheet && <div class="project-composer">
-      <Capture key={part?.key ?? 'board'} raised weights line="Hand off a task" part={part?.key} project={project}
+      <Capture key={part?.key ?? 'board'} raised weights line="Describe a task" part={part?.key} project={project}
         agents={() => open({ kind:'settings', at:'agents' })} speech={() => open({ kind:'settings', at:'voice' })} />
     </div>}</>;
 }

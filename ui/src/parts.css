@@ -164,22 +164,15 @@ kbd .i{width:12px;height:12px}
 .told li{padding:var(--hairline) 0 var(--hairline) var(--sp3)}
 .told .btn{display:flex;margin-top:var(--sp2);-webkit-user-select:none;user-select:none}
 
-/* The Composer (capture.tsx): the thought on lines of its own; under it one row: where it goes, the agents' rings, and
-   the key that says what Return does. On a sheet it sits bare, Tasktap's mark beside the thought, over a rule; on Home it is
-   the raised surface (window.css). The rule, or the surface's rim, is the lit edge while it has the keyboard or holds
-   a thought. Choosing where it goes turns the row into the choice: a list on a sheet, a line of options on Home. */
+/* The Composer puts the task above the destination and send controls. */
 .cap{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:var(--sp3);min-width:0;cursor:text}
 .cap textarea{grid-column:2;min-width:0;max-height:calc(3*round(22px*var(--ts),1px) + 20px);padding:var(--sp3) 0;resize:none;overflow:auto;font:var(--f-question);letter-spacing:var(--ls-question);caret-color:var(--accent)}
 .cap-row{grid-column:1/-1;display:flex;align-items:center;gap:var(--sp2);min-width:0;padding-top:var(--sp2);border-top:1px solid var(--line);cursor:default}
 .capture:is(:focus-within,.has) .cap-row{border-image:var(--lit) 1}
-/* On a sheet and in the notch the Composer is Home's surface at the sheet's size (window.css .capture.raised): opaque
-   graphite with a hairline round it, its secondary words on it at the surface's own colour; while it has the keyboard
-   or holds a thought it is a shade brighter and its rim is the lit edge, brightest along the top. The mark stands
-   beside the thought and the row is inside it, with no rule between them. */
+/* Package 31, Lit edges. A single line marks the active Composer on its dark ground. */
 .capture:not(.raised){--hover:rgb(255 255 255/.07);--sel:rgb(255 255 255/.11);--fill:rgb(255 255 255/.06);--fg2:var(--fg-field);--fg3:var(--fg-field);--line2:rgb(255 255 255/.22)}
 .capture:not(.raised) .cap{position:relative;padding:var(--sp1) var(--sp3) var(--sp2);border-radius:var(--r4);background:var(--surface);box-shadow:var(--surface-edge);transition:none}
-.capture:not(.raised) .cap::after{content:"";position:absolute;inset:0;padding:var(--hairline);border-radius:inherit;background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet) var(--ease);pointer-events:none;
-  mask:linear-gradient(#000,rgb(0 0 0/.4) 22px,transparent 70%),linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:intersect,exclude}
+.capture:not(.raised) .cap::after{content:"";position:absolute;inset:auto var(--sp3) 0;height:var(--hairline);background:var(--edge,var(--lit));opacity:0;transition:opacity var(--t-sheet) var(--ease);pointer-events:none}
 .capture:not(.raised):is(:focus-within,.has) .cap{background:var(--surface-lit)}
 .capture:not(.raised):is(:focus-within,.has) .cap::after{opacity:.9}
 .capture:not(.raised) .cap-row{padding-top:var(--optical-inset);border-top:0}

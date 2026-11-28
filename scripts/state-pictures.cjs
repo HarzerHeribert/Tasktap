@@ -3,7 +3,7 @@
 const fs = require('node:fs'),
   path = require('node:path');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
+const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
 const { states, widths, screens, comparison, projectViews, now, fixture } = require('./craft-scenes.cjs');
 
@@ -239,7 +239,7 @@ async function visit(browser, url, screen, state, prepare) {
 
 async function matrix({ dist, out, selected = screens, variants = states, sizes = widths, inspect }) {
   const server = await serve(dist),
-    browser = await chromium.launch();
+    browser = await engine.launch();
   try {
     // Each batch uses separate contexts. Every screen has a fresh copy of the
     // records, including the settings and the keyboard focus.

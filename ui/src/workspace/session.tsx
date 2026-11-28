@@ -21,9 +21,6 @@ import { WEIGHTS } from '../weights.tsx';
 /** A weight in Tasktap's word. */
 const named = (w: Weight) => WEIGHTS.find(([id]) => id === w)![1];
 
-/** The time of day of something in a turn; the turn's own first line says the day. */
-const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-
 /** How a question was answered, in words. */
 function answered(q: Question): string {
   const a = q.answer;
@@ -42,23 +39,23 @@ function Turn({ t, s, questions, results }: { t: Thought; s: Session; questions:
   const runs = s.thought_id === t.id && t.status === 'working';
   return (
     <section class="tn" data-thought={t.id}>
-      <time>{when(t.created)}</time>{t.source === 'voice' ? <I n="mic" /> : <span />}
+      <time title={new Date(t.created).toLocaleString()}>{when(t.created)}</time>{t.source === 'voice' ? <I n="mic" /> : <span />}
       <p class="tn-t">{t.text}</p>
       {brief && <p class="way-b"><span>Brief{t.route?.title && <b>{t.route.title}</b>}</span>{brief}</p>}
       {events.map((e) => 'q' in e ? (
         <>
-          <time>{clock(e.at)}</time><Mark s={e.q.state === 'open' ? 'asks' : 'ended'} label="" />
+          <time>{when(e.at)}</time><Mark s={e.q.state === 'open' ? 'asks' : 'ended'} label="" />
           <p class="tn-q">{e.q.prompt}</p>
-          <p class="way-w">{e.q.answer && <span>Answered {clock(e.q.answer.created)}</span>}{answered(e.q)}</p>
+          <p class="way-w">{e.q.answer && <span>Answered {when(e.q.answer.created)}</span>}{answered(e.q)}</p>
         </>
       ) : (
         <>
-          <time>{clock(e.at)}</time><Mark s={e.r.kind === 'failure' ? 'failed' : 'ready'} label="" />
+          <time>{when(e.at)}</time><Mark s={e.r.kind === 'failure' ? 'failed' : 'ready'} label="" />
           {e.r.kind === 'failure' ? <Failed class="tn-r" hasMark>{why(t)}{e.r.summary && `. ${unmarked(e.r.summary)}`}</Failed> : <p class="tn-r" draggable onDragStart={event => dragWords(event, e.r.summary, s.agent)}>{unmarked(e.r.summary)}</p>}
         </>
       ))}
       {runs && <><time /><Mark s="working" label="" /><p class="tn-r">{s.activity.at(-1) ?? 'Working'}</p></>}
-      {!runs && t.status === 'failed' && !results.some((r) => r.kind === 'failure') && <><time>{clock(t.updated)}</time><Mark s="failed" label="" /><Failed class="tn-r" hasMark>{why(t)}</Failed></>}
+      {!runs && t.status === 'failed' && !results.some((r) => r.kind === 'failure') && <><time>{when(t.updated)}</time><Mark s="failed" label="" /><Failed class="tn-r" hasMark>{why(t)}</Failed></>}
     </section>
   );
 }

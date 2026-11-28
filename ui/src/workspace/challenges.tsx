@@ -138,7 +138,7 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
           <button type="button" class="challenge-words" disabled={busy} title={point.words} aria-expanded={expanded} onClick={toggle}>{point.words}</button>
           {settled ? <button class="challenge-result" aria-expanded={expanded} disabled={busy} title={settled} onClick={toggle}>{settled}</button>
             : <button class="btn" disabled={busy || (!!active && point.kind==='assumption')} onClick={point.kind==='assumption'
-              ? ()=>void action({do:'try',point:point.id}):toggle}>{point.kind==='assumption'?'Try it':'Answer'}</button>}
+              ? ()=>void action({do:'try',point:point.id}):toggle}>{point.kind==='assumption'?'Test assumption':'Answer'}</button>}
         </div>
         {expanded && <div class="challenge-detail">
           <strong>{kinds[point.kind]} on {title}</strong><p>{agentName(point.agent)} raised this point.</p><p>{point.words}</p>

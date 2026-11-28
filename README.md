@@ -2,6 +2,8 @@
 
 Tasktap gives you and your coding agents a shared picture of what to build. In Vision, agree on the purpose, audience, finish and scope. In Plan, sketch a part on the project board, compare the agent’s drawing with your sketch and ask a different agent to challenge the plan. In Build, send a ready package to a worker and compare the result with the agreed picture. Keep brings the code and proposed plan changes into your project.
 
+Open a part’s Screen drawings to compare its agreed pictures. Test assumption sends a challenger’s assumption to a disposable copy. A package brief records Outcome, Left out, Already settled and Reuse. In Settings › Behaviour, choose Do the task, Do the task and leave a note or Show the plan first for tasks of unclear size.
+
 Open a project to work on the board or in its terminals. Home gathers waiting questions, results, usage and tasks saved for later. Settings › Agents assigns the drawing, challenge, build and result-checking roles. Settings › Models configures the helper and compatible local agents.
 
 - [User guide](site/docs/index.html)

@@ -170,15 +170,9 @@ export function Diffstat({ w }: { w: Pick<Workdir, 'files' | 'insertions' | 'del
   );
 }
 
-const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-/** A time as a row shows it: 15:21 today, Mon this week, 3 Nov before. */
-export function when(ms: number, now = Date.now()) {
-  const d = new Date(ms), today = new Date(now);
-  if (sameDay(d, today)) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-  if (now - ms < 6 * 864e5) return d.toLocaleDateString([], { weekday: 'short' });
-  return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
-}
-/** How long something has run: 40s, 6m, 2h. */
+/** “Words”. Events follow the person's clock. Running work shows its elapsed time. */
+const eventClock = new Intl.DateTimeFormat(undefined, {hour:'numeric', minute:'2-digit'});
+export const when = (ms: number) => eventClock.format(ms);
 export function elapsed(since: number, now = Date.now()) {
   const s = Math.max(0, Math.round((now - since) / 1000));
   return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`;
@@ -189,5 +183,5 @@ export const madeAt = (id: string) => Number.parseInt(id.slice(0, 8) + id.slice(
 /** How long ago: just now, 2 min ago, 3 h ago, then the time. */
 export function ago(ms: number, now = Date.now()) {
   const m = Math.round((now - ms) / 60000);
-  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 360 ? `${Math.round(m / 60)} h ago` : when(ms, now);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 360 ? `${Math.round(m / 60)} h ago` : when(ms);
 }

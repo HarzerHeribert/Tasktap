@@ -88,6 +88,7 @@ export type HostCalls = {
    *  `install`, the version found is downloaded and installed, which the person asked for. The host says every change
    *  as the `ui` event `update`. */
   'host.update': { args: { look?: boolean; now?: boolean; install?: boolean }; result: HostUpdate };
+  'host.restart': { args: Record<string, never>; result: null };
   'host.login': { args: { on?: boolean; open?: boolean }; result: HostLogin };
 };
 /** What the host knows of new versions: `off` in a build that does not update itself. */
@@ -99,6 +100,7 @@ export type HostUpdate =
   | { state: 'available'; version: string; notes: string }
   | { state: 'downloading'; version: string; percent: number | null }
   | { state: 'installing'; version: string }
+  | { state: 'restart_failed'; why: string }
   | { state: 'failed'; why: string; version: string | null };
 import type { SurfaceCalls } from './workspace/surface-protocol.ts';
 type AllCalls = { [K in Exclude<keyof Calls, keyof SurfaceCalls>]: { args: Calls[K]['args']; result: Calls[K]['result'] } } & SurfaceCalls & HostCalls;
@@ -228,6 +230,7 @@ const UNWAITED: ReadonlySet<Name> = new Set<Name>(['host.ready', 'host.window', 
 export class Client {
   /** The core's answer to the host's hello on this connection. */
   readonly welcome: Promise<Welcome>;
+  incompatible = false;
   private greeted?: { ok: (w: Welcome) => void; no: (e: Error) => void };
   private next = 0;
   private readonly waiting = new Map<number, { ok: (v: unknown) => void; no: (e: CallError) => void }>();
@@ -304,7 +307,12 @@ export class Client {
 
   /** A call whose reply `map` turns into its result as it arrives, before any later frame. */
   private async request<T>(name: Name, args: unknown, map: (ok: unknown) => T): Promise<T> {
-    if (!UNWAITED.has(name)) await this.welcome;
+    if (!UNWAITED.has(name)) {
+      const welcome = await this.welcome;
+      // Core design §3 freezes these two calls even when no protocol version is shared.
+      if (welcome.v === 0 && !name.startsWith('host.') && name !== 'core.status' && name !== 'core.retire')
+        throw new Error('The workspace is waiting for the core update.');
+    }
     const id = (this.next = (this.next + 1) >>> 0);
     const frame = JSON.stringify({ t: 'call', id, name, args });
     const reply = new Promise<T>((ok, no) => this.waiting.set(id, { ok: (v: unknown) => ok(map(v)), no }));
@@ -328,7 +336,8 @@ export class Client {
     switch (c.t) {
       case 'welcome':
         this.calls = new Set(c.calls);
-        if (c.v === VERSION) this.greeted?.ok(c);
+        this.incompatible = c.v === 0;
+        if (this.incompatible || c.v === VERSION) this.greeted?.ok(c);
         else this.greeted?.no(new Error(`the core speaks version ${c.v}, this page ${VERSION}`));
         return;
       case 'refuse':

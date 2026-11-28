@@ -85,6 +85,7 @@ function Row({ t, kind, bg, card, summary }: { summary?: string; t: Thought; kin
   const ref = useRef<HTMLDivElement>(null);
   useSettle(ref, !!card);
   const s = t.session_id ? records.sessions.get(t.session_id) : undefined;
+  const canOpen = !!s?.terminal_id && records.terminals.has(s.terminal_id);
   const r = resultOf(t);
   const failed = kind === 'res' && t.status === 'failed';
   // The second line, only when there is something to say: how it failed, else the first line of what the agent answered.
@@ -119,7 +120,7 @@ function Row({ t, kind, bg, card, summary }: { summary?: string; t: Thought; kin
     <div ref={ref} class={`hr task ${kind}${bg ? ' bgd' : ''}${card ? ' card' : ''}${kind === 'res' && t.read && !changes ? ' seen' : ''}`} data-nav tabIndex={0} data-thought={t.id}
       {...(card ? { role: 'group', 'aria-label': `${who}: ${said(k, bg)}` } : glance(t, kind))}
       onClick={(e) => !(e.target as HTMLElement).closest('button') && go()}
-      onContextMenu={(e) => t.session_id && popup(e, [{ text: 'Open terminal', do: go }, { text: 'Session details', do: () => void details(t.session_id ?? undefined) }])}
+      onContextMenu={(e) => s && popup(e, [...(canOpen ? [{ text: 'Open terminal', do: go }] : []), { text: 'Session details', do: () => void details(s.id) }])}
       onKeyDown={(e) => {
         if ((e.target as HTMLElement) !== e.currentTarget || e.metaKey || e.ctrlKey) return;
         const key = e.key.toLowerCase();
@@ -137,7 +138,7 @@ function Row({ t, kind, bg, card, summary }: { summary?: string; t: Thought; kin
           <Body t={t} kind={kind} summary={summary} />
           {changes && <Told t={changes} />}
           <div class="hr-a">
-            <button type="button" class="btn pri" onClick={go}>{t.session_id && s ? 'Open terminal' : 'Mark read'}</button>
+            {(canOpen || !t.read) && <button type="button" class="btn pri" onClick={go}>{canOpen ? 'Open terminal' : 'Mark read'}</button>}
             {failed && (!s?.terminal_id || t.reason === 'launch') && <button type="button" class="btn" onClick={retry}>Try again</button>}
             {t.session_id && <button type="button" class="btn" onClick={follow}>Follow up</button>}
             {changes && <ChangeActs t={changes} />}
@@ -148,7 +149,7 @@ function Row({ t, kind, bg, card, summary }: { summary?: string; t: Thought; kin
           <Seat agent={agent} s={k} bg={bg} size={20} label={`${who}: ${said(k, bg)}`} />
           <span class="hr-t">{title(t)}</span>
           <span class="hr-p" title={projectName(t.project_id)}>{projectName(t.project_id)}</span>
-          <time>{kind === 'run' ? elapsed(t.created) : when(t.updated)}</time>
+          <time title={new Date(kind === 'run' ? t.created : t.updated).toLocaleString()}>{kind === 'run' ? elapsed(t.created) : when(t.updated)}</time>
           {fact && (failed ? <Failed as="span" class="hr-x fail" hasMark>{fact}</Failed> : <span class="hr-x">{fact}</span>)}
           {kind === 'res' && t.workdir && <span class="hr-d"><Status t={{ ...t, workdir: t.workdir }} /></span>}
           {changes && <Told t={changes} />}
@@ -181,7 +182,7 @@ function LaterRow({ t }: { t: Thought }) {
   return <div data-thought={t.id} class={`hr later${t.id === cap.sent?.id ? ' new' : ''}`}>
     <Mark s="later" />
     <button class="hr-t later-title" type="button" data-nav aria-expanded={expanded} onClick={() => expand(!expanded)}>{title(t)}</button>
-    <time>{when(t.created)}</time>
+    <time title={new Date(t.created).toLocaleString()}>{when(t.created)}</time>
     {expanded && <div class="hr-a">
       <button type="button" class="btn" onClick={() => open({ kind: 'send', thought: t.id })}>Send to project…</button>
       <button type="button" class="btn" onClick={() => void call('delete', { c: 'thoughts', id: t.id }).catch(fail)}>Drop</button>
@@ -192,12 +193,24 @@ function LaterRow({ t }: { t: Thought }) {
 /** The width of the project column, in characters: that of the longest name shown, at most what a name is cut to. */
 const column = (rows: Thought[]) => Math.max(4, ...rows.map((t) => [...middle(projectName(t.project_id))].length));
 
-/** Keeps the minutes of what runs current, once a minute, while something runs and the window is seen. */
+/** “Home”. Refresh elapsed time while the running rows are visible, including the moment Home returns. */
 function useMinutes(on: boolean) {
   useEffect(() => {
     if (!on) return undefined;
-    const timer = setInterval(() => !document.hidden && redraw(), 30000);
-    return () => clearInterval(timer);
+    let timer: number | undefined;
+    const visibility = () => {
+      clearInterval(timer);
+      if (!document.hidden) {
+        redraw();
+        timer = window.setInterval(redraw, 30000);
+      }
+    };
+    visibility();
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', visibility);
+    };
   }, [on]);
 }
 
@@ -279,7 +292,7 @@ export function Home() {
   const n = homeFigures.value;
   const needs = needsCount();
   const light = useLight();
-  useMinutes(h.running.length > 0);
+  useMinutes(h.running.length > 0 && !ui.sheet);
   const quiet = !needs && !h.running.length && !h.later.length && !h.results.length && !h.waiting.length && !(n?.usage.length || n?.kept_results || n?.discarded_results);
   if (emptyHome()) return (
     <div class="home dashboard empty-home" id="main" tabIndex={-1} onKeyDown={e => {

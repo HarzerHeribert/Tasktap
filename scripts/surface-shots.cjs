@@ -164,7 +164,7 @@ async function main() {
       await page.getByRole('menuitemradio',{name:'Project surface',exact:true}).click();
       await btn('Ask for a drawing').click();
       const pad = page.getByRole('tabpanel',{name:'Draw',exact:true});
-      await btn('Agree in Looks on Project surface',pad).click();
+      await btn('Agree in Screen drawings on Project surface',pad).click();
       await pad.getByText('Agreed',{exact:true}).waitFor();
       await page.locator('.side .srow').getByText('Draw Project surface', {exact:true}).waitFor();
       await page.locator('.tab').getByText('Draw Project surface', {exact:true}).waitFor();
@@ -221,9 +221,9 @@ async function main() {
       if (process.argv.includes('--faces')) return;
       await page.evaluate(()=>__ws.command('focus'));
     }
-    for (const name of ['Flow', 'States', 'Looks', 'Decisions', 'Packages']) {
+    for (const name of ['Flow', 'States', 'Screen drawings', 'Decisions', 'Packages']) {
       if (currentBuild) {
-        const section = {Flow:'Flow', States:'States', Looks:'Look', Decisions:'Decision', Packages:'Package'}[name];
+        const section = {Flow:'Flow', States:'States', 'Screen drawings':'Screen drawings', Decisions:'Decision', Packages:'Package'}[name];
         await scroller.getByRole('region', {name:section,exact:true}).scrollIntoViewIfNeeded();
       } else await btn(name).click();
       if (name === 'Flow') {
@@ -233,7 +233,7 @@ async function main() {
         const step = scroller.locator('.step-card').first();
         assert.equal(await step.locator('button .step-copy > span').count(), 1);
       }
-      if (name === 'Looks') await scroller.locator('figure img').first().evaluate(image => image.decode());
+      if (name === 'Screen drawings') await scroller.locator('figure img').first().evaluate(image => image.decode());
       await shot('part-' + name.toLowerCase());
       if (name === 'Flow') await captureEnd(page, dest, 'part-flow', scroller.locator('button:visible').last());
     }

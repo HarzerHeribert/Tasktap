@@ -3,7 +3,7 @@ export function drawingInstructions(at: string | undefined, point: {kind: string
     'First identify the kind of drawing: a screen, a flow, a decision tree, a sequence between actors, a set of states, a structure or a metaphor. Then draw it cleanly in the same kind.',
     'Keep every arrow pointing in its original direction. Keep a tree a tree, with its condition written on each branch. Preserve typed labels, relationships and colours. If you choose a different kind, explain that change in a numbered point.',
      'Classify by the connections, before choosing a tab. When a single decision fans out along separately labelled conditions, use data-kind="Decision tree" and data-view="Flow". Draw a parent and one distinct child per branch. Put the original condition text beside its own connecting arrow. A linear chain of actions uses data-kind="Flow". The view names a tab and is independent of the drawing kind.',
-    'In the root SVG put data-kind="<kind>" and data-view="<view>". Propose Looks for a screen, States for a set of states, Flow for a flow, decision tree, sequence or structure. For a metaphor choose the view it explains.',
+    'In the root SVG put data-kind="<kind>" and data-view="<view>". Use data-view="looks" for Screen drawings, States for a set of states, Flow for a flow, decision tree, sequence or structure. For a metaphor choose the view it explains.',
     'Write the clean SVG to a new file in the root of your working copy. The original scratch and .tasktap/project are read-only for agents.',
     'Run tasktap project show <your-new-file.svg> --at ' + (at ?? '<chosen-part>') +
       ' --says "<what the drawing shows>" to post the drawing beside this terminal.',

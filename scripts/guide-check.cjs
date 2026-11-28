@@ -88,3 +88,12 @@ test('the public story and guide open waiting items in Tasktap', () => {
   assert.match(product, /The count opens the question\. Answer in Tasktap\./);
   assert.doesNotMatch(product + words(guide), /·/);
 });
+
+test('the window, guide and overview use the same names for plan work', () => {
+  for (const name of ['Test assumption', 'Screen drawings', 'Already settled', 'Left out', 'Reuse',
+    'Show the plan first', 'Do the task and leave a note', 'Do the task']) {
+    assert.ok(words(guide).includes(name), name);
+    assert.ok(readme.includes(name), name);
+  }
+  assert.doesNotMatch(words(guide) + readme, /\b(?:Try it|Just do it|Do it and note it|Show first|Not handling|Cleared first|Pieces to reuse|in Looks)\b/);
+});

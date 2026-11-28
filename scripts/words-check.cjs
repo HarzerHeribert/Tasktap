@@ -9,7 +9,13 @@
 // ui/dist on fixture records, in the states that change a row's words: placing off, agreed, agreed again; speech on this
 // machine in each of its states, and at a service; the update row in each of its states; an agent of the person's own,
 // one removed, one signed out, the switches of Pi and Droid, every agent's row opened, and Appearance's controls. A row that only reports (no control) needs no hint.
-// usage: node scripts/words-check.cjs   (exit status 1 on a failure; ui/dist must be built)
+// “Terminals first” (docs/rebuild-plan.md, 2026-11-28): nothing in Settings or on the project surface asks the person
+// to take, agree, answer, keep or confirm before work goes on. Behaviour holds only the sentences told to every agent
+// (no choice of how much agents ask, send off or stop), Droid has no "Build without asking", no start sentence ends in
+// "Ask.", a part has one rail of eleven tools and no word keys, a challenge has no "Read answer back" and a package no
+// "Agree to". The assertions that need packages A, B or C of the realignment are named in WAITS; before the join,
+// `--before-join` reports each of them as WAIT with its package instead of failing, and fails on everything else.
+// usage: node scripts/words-check.cjs [--before-join]   (exit status 1 on a failure; ui/dist must be built)
 const fs = require('node:fs');
 const path = require('node:path');
 const { serve, open } = require('./motion-pages.cjs');
@@ -24,6 +30,18 @@ const OLD = ['Key to put a thought in', 'Delete finished thoughts after', 'Wait 
 const WORDS = /\b(briefs?|briefed|harness|router|worktrees?|isolated?|cards?)\b/i;
 const SECTIONS = ['thoughts', 'agents', 'behaviour', 'models', 'projects', 'voice', 'appearance', 'terminal', 'about'];
 const MB = 574_000_000;
+/** Words of the asking build: the Behaviour choices that went with lead's decision 10, and the inbox. */
+const GATES = /Needs you|needs you|When a task’s size is unclear|Show the plan first|Do the task and leave a note|Sending off work|Agents ask you|Agents never|When a build leaves its plan|Stop and wait|Before ending a running session|Count down 10 s|End at once|Build without asking/;
+/** Assertions that hold once the named package of the realignment is joined (docs/build/zD.md, "Waits"). */
+const WAITS = {
+  'behaviour-asks': 'C: Settings › Behaviour shows no asking or waiting choice (behaviour.tsx)',
+  'behaviour-sentence': 'A: no start sentence ends in "Ask." (core/src/behaviour.rs defaults and its sample reply-settings.behaviour.json)',
+  'part-rail': 'B: a part\'s page has one rail of the eleven tools (part.tsx, tool-tray.tsx)',
+  'part-word-keys': 'B: a part\'s page has no Point, Change, Decide, Try or Agree key (project.tsx, part.tsx)',
+  'challenge-read-back': 'B: a challenge has no "Read answer back" key (challenges.tsx)',
+  'package-agree': 'B: a package has no "Agree to" key (packages.tsx)',
+};
+const BEFORE_JOIN = process.argv.includes('--before-join');
 
 /** An agent's switch as the core words it, from its own source: what the row shows. */
 function option(file, id) {
@@ -42,7 +60,8 @@ function states() {
     const r = scene('busy'), now = Date.now(), base = r.agents[0];
     const add = (o) => r.agents.push({ ...base, rev: 6, identity: null, version: '1.0.0', ...o });
     add({ id: 'pi', name: 'Pi', program: 'pi', options: [option('core/src/agents/pi.rs', 'PROJECT')] });
-    add({ id: 'droid', name: 'Droid', program: 'droid', options: [option('core/src/agents/dialect.rs', 'commands')], note: 'It runs one task and ends; a follow-up goes on in a new run.' });
+    // Droid starts in its own unattended mode (lead's decision 10): no switch for building without asking.
+    add({ id: 'droid', name: 'Droid', program: 'droid', options: [], note: 'It runs one task and ends; a follow-up goes on in a new run.' });
     add({ id: 'opencode', name: 'OpenCode', program: 'opencode', signed_in: false, checked: now - 3 * 864e5 });
     add({ id: 'goose', name: 'Goose', program: 'goose', installed: false, signed_in: null, version: null });
     add({ id: 'own-abc', name: 'My agent', program: 'my-agent', own: true, checks: false, signed_in: null });
@@ -128,7 +147,9 @@ async function main() {
   const engine = require('./check-browser.cjs');
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
   const browser = await engine.launch({ headless: true });
-  const failures = new Set();
+  const failures = new Set(), waiting = new Set();
+  /** A failure of an assertion that waits for another package: a WAIT before the join, a failure after it. */
+  const owe = (id, message) => (BEFORE_JOIN && WAITS[id] ? waiting.add(WAITS[id].split(':')[0] + ': ' + message) : failures.add(message));
   let seen = 0, helped = 0, sheets = 0;
   try {
     const { visit } = require('./state-pictures.cjs');
@@ -137,10 +158,19 @@ async function main() {
       try {
         if (screen==='challenge') {
           await page.getByRole('button',{name:'Test assumption',exact:true}).first().waitFor();
+          if (await page.getByRole('button',{name:'Read answer back'}).count()) owe('challenge-read-back', 'challenge: a "Read answer back" key stands');
         } else if (screen==='part') {
           await page.getByRole('region',{name:'Screen drawings',exact:true}).waitFor();
-        } else for (const heading of ['Left out','Already settled','Reuse']) {
-          await page.getByRole('button',{name:'Edit '+heading,exact:true}).waitFor();
+          // One rail inside a part (lead's decision 9): the board's five tools and the six plan tools, no word keys.
+          const tools = await page.locator('.project-page .tool-tray [data-tool]').evaluateAll((keys) => keys.map((k) => k.dataset.tool));
+          const all = ['select','note','pen','picture','connection','flow','states','look','decision','package','challenge'];
+          if (all.some((tool) => !tools.includes(tool))) owe('part-rail', `part: the rail holds ${tools.join(', ') || 'no tool'} instead of all eleven tools`);
+          for (const word of ['Point','Change','Decide','Try','Agree'])
+            if (await page.getByRole('button',{name:word,exact:true}).count()) owe('part-word-keys', `part: the word key "${word}" stands beside the rail`);
+        } else {
+          for (const heading of ['Left out','Already settled','Reuse'])
+            await page.getByRole('button',{name:'Edit '+heading,exact:true}).waitFor();
+          if (await page.getByRole('button',{name:/^Agree to\b/}).count()) owe('package-agree', 'package: an "Agree to" key stands before Build');
         }
       } finally {await page.context().close();}
     }
@@ -226,12 +256,15 @@ async function main() {
         const wording = found.map(r => r.label).join('\n'), bad = WORDS.exec(wording);
         if (at === 'appearance' && !await page.getByRole('radiogroup', {name:'Text size',exact:true}).count())
           failures.add(where_ + ': missing Text size choice');
+        // Auto is the only mode (lead's decision 10): Behaviour keeps the sentences told to every agent and no choice of
+        // how much agents ask, send off work or stop; the countdown before ending a running session is no choice either.
         if (at === 'behaviour' && found.length) {
-          const choices = await page.locator('[role=radiogroup]').first().getByRole('radio', {includeHidden:true}).allTextContents();
-          if (choices.join('|') !== 'Do the task|Do the task and leave a note|Show the plan first') failures.add(where_ + ': unclear-task choices');
+          if (await page.locator('.set-pane [role=radiogroup]').count()) owe('behaviour-asks', where_ + ': a choice stands in Behaviour (' + found.map(r => r.label).join(', ') + ')');
+          if (!found.some(r => /Told to every agent at its start/.test(r.label))) failures.add(where_ + ': missing the sentences told to every agent');
+          if (/fallback\. Ask\./.test(text)) owe('behaviour-sentence', where_ + ': a start sentence still ends in "Ask."');
         }
-        if (at === 'behaviour' && found.length && !found.some(r => r.label === 'Before ending a running session'))
-          failures.add(where_ + ': missing ending preference');
+        const gate = GATES.exec(text);
+        if (gate) owe(at === 'behaviour' ? 'behaviour-asks' : 'gates', `${where_}: "${gate[0]}" in Settings`);
         if (/·/.test(text)) failures.add(`${where_}: a "·" in Settings (…${text.slice(Math.max(0, text.indexOf('·') - 40), text.indexOf('·') + 40)}…)`);
         if (await page.evaluate(() => document.querySelectorAll('.set-pane .ring-o').length)) failures.add(`${where_}: a ring in a row of Settings`);
         if (bad) failures.add(`${where_}: "${bad[0]}" in Settings (…${wording.slice(Math.max(0, bad.index - 60), bad.index + 40)}…)`);
@@ -258,9 +291,10 @@ async function main() {
     await browser.close();
     await server.close();
   }
+  for (const w of waiting) console.log('WAIT  ' + w);
   for (const f of failures) console.log('FAIL  ' + f);
   console.log(failures.size ? `FAIL  Settings' words: ${failures.size} rows or words outside the rule`
-    : `PASS  ${seen} rows of Settings in ${states().length} states, on a Mac and on Windows: each with a label that is none of the ${OLD.length} fragments it replaced and no sentence in it, ${helped} hints that the foot says only while their row has the pointer or the keyboard, no "·" and no ring, and none of the words a person does not use, here or on ${sheets} sheets it opens`);
+    : `PASS  ${waiting.size ? waiting.size + ' assertions wait for the join; ' : ''}${seen} rows of Settings in ${states().length} states, on a Mac and on Windows: each with a label that is none of the ${OLD.length} fragments it replaced and no sentence in it, ${helped} hints that the foot says only while their row has the pointer or the keyboard, no "·" and no ring, and none of the words a person does not use, here or on ${sheets} sheets it opens`);
   process.exitCode = failures.size ? 1 : 0;
 }
 main().catch((e) => (console.error(e), process.exit(1)));

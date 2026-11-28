@@ -1,4 +1,7 @@
 // “Packages, send-off and results”: use the built window's Project tab and file stream.
+// “Terminals first” (lead's decision 7): a clean return is kept automatically, so a result offers no Keep; Discard takes
+// the result back. The report's last heading is Open (what the worker left unresolved), and the picture beside it is
+// the one the worker was given at dispatch.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -6,6 +9,13 @@ const engine = require('./check-browser.cjs');
 const { open, serve, scene } = require('./motion-pages.cjs');
 const plan = require('../core/proto/samples/reply-plan.read.json').ok;
 const returned = require('../core/proto/samples/reply-package.result.json').ok;
+// Before the join of package B, `--before-join` reports the assertion that needs B's result view as WAIT.
+const BEFORE_JOIN = process.argv.includes('--before-join');
+const owe = (holds, message) => {
+  if (holds) return;
+  if (!BEFORE_JOIN) throw new assert.AssertionError({ message });
+  console.log('WAIT  B: ' + message);
+};
 
 async function main() {
   const server = await serve(path.join(__dirname, '../ui/dist'));
@@ -27,15 +37,16 @@ async function main() {
         file:'old-scratch.svg', sentence:'The earlier scratch on the part.',
       });
       const picture = '/fixture/package-pictures/saved/clock.' + format;
-      records.reads = { [picture]: format === 'html' ? {kind: 'html', text: '<article>Agreed dial at send-off</article>'} : { kind: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg" width="27" height="12"/>' } };
-      const result = { ...returned, ...(format === 'none' ? {agreed:null,matches_picture:null}:{}), thought_id: thought.id, project_id: project };
+      records.reads = { [picture]: format === 'html' ? {kind: 'html', text: '<article>Dial given at send-off</article>'} : { kind: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg" width="27" height="12"/>' } };
+      const given = returned.picture ?? returned.agreed;
+      const result = { ...returned, picture: given, open: returned.open ?? returned.waits, ...(format === 'none' ? {picture:null,agreed:null,matches_picture:null}:{}), thought_id: thought.id, project_id: project };
       const runs = state === 'ready' ? [] : [{ package: result.package, thought: thought.id, result: result.id, picture_path: format === 'none' ? null : picture, state }];
       const calls = [];
       const page = await open(browser, { label: 'workspace', viewport: { width: 1560, height: 920 }, url: server.url, records, projectFixture: (name, args) => {
         calls.push({ name, args });
         if (name === 'plan.read') return args.since == null ? pagePlan : new Promise(() => {});
         if (name === 'package.activity') return { runs, messages: [], checks: [], choose_reviewer: false };
-        if (name === 'package.result') return result;
+        if (name === 'package.result' || name === 'package.read_result') return result;
         return null;
       }});
       await page.locator(`[data-workspace="${project}"] .name`).click();
@@ -59,7 +70,7 @@ async function main() {
         await shot('package-ready');
         await detail.getByRole('button', { name: 'Build', exact: true }).click();
         await page.waitForTimeout(80);
-        const build = calls.find(c => c.name === 'package.build')?.args;
+        const build = calls.find(c => c.name === 'package.launch' || c.name === 'package.build')?.args;
         assert.equal(build?.package, returned.package);
         assert.equal(build.project_id, project);
         assert.ok(build.attempt);
@@ -81,12 +92,13 @@ async function main() {
           await page.context().close();
           continue;
         }
-        for (const field of ['Built', 'Learned', 'Turned', 'Waits']) {
+        for (const field of ['Built', 'Learned', 'Turned', 'Open']) {
           const heading = report.locator('dt').filter({hasText:field === 'Turned' ? 'Changed from the plan' : field});
           if (result[field.toLowerCase()].length) await heading.waitFor();
           else assert.equal(await heading.count(), 0);
         }
-        const visual = format === 'svg' ? report.getByRole('img', { name: result.agreed.sentence }) : report.locator('.package-picture iframe');
+        assert.equal(await report.locator('dt').filter({hasText:'Waits'}).count(), 0, 'No result heading says Waits');
+        const visual = format === 'svg' ? report.getByRole('img', { name: result.picture.sentence }) : report.locator('.package-picture iframe');
         await visual.waitFor();
         if (format === 'svg') {
           // WebKit scales an SVG's intrinsic dimensions to its laid-out image. Read the saved drawing itself.
@@ -99,29 +111,29 @@ async function main() {
           assert.deepEqual(size, ['27', '12']);
         } else {
           assert.equal(await visual.getAttribute('sandbox'), '');
-          await report.frameLocator('.package-picture iframe').getByText('Agreed dial at send-off').waitFor();
+          await report.frameLocator('.package-picture iframe').getByText('Dial given at send-off').waitFor();
         }
         const [text, image] = await Promise.all([report.locator('dl').boundingBox(), visual.boundingBox()]);
-        assert.ok(image.x >= text.x + text.width - 1, `The agreed picture is beside the result: ${JSON.stringify({text,image})}`);
+        assert.ok(image.x >= text.x + text.width - 1, `The picture the worker was given is beside the result: ${JSON.stringify({text,image})}`);
         await shot('package-result-' + format);
         await report.getByRole('button',{name:'Result',exact:true}).press('Enter');
+        owe(await report.getByRole('button', { name: /^(?:Keep|Stop and keep)$/ }).count() === 0, 'A result offers no Keep (package-result.tsx)');
         await report.getByRole('button', { name: 'Open', exact: true }).click();
         await page.waitForFunction(path => window.__fake.opened.some(o => o.target === path && o.reveal), thought.workdir.path);
         await report.getByRole('button', { name: 'Discard', exact: true }).click();
         await report.getByRole('button', { name: 'Discard copy', exact: true }).waitFor();
         if (format === 'svg') {
           await report.getByRole('button', { name: 'Cancel', exact: true }).click();
-          await report.getByRole('button', { name: 'Keep', exact: true }).click();
-          await report.getByRole('button', { name: 'Stop and keep', exact: true }).click();
+          await report.getByRole('button', { name: 'Discard', exact: true }).waitFor();
+          assert.ok(!(await page.evaluate(() => window.__fake.calls.includes('thought.settle'))), 'Cancel leaves the result as it is');
         } else {
           await report.getByRole('button', { name: 'Discard copy', exact: true }).click();
+          await page.waitForFunction(id => window.__ws.records.thoughts.get(id)?.workdir?.changes === 'discarded', thought.id);
         }
-        await page.waitForFunction(({ id, expected }) => window.__ws.records.thoughts.get(id)?.workdir?.changes === expected,
-          { id: thought.id, expected: format === 'svg' ? 'kept' : 'discarded' });
       }
       await page.context().close();
     }
-    console.log('Package fields, Build, returned report, saved picture and settlement controls passed.');
+    console.log('Package fields, Build, returned report with Open, the picture given at send-off, no Keep and Discard passed.');
   } finally {
     await browser.close();
     server.close();

@@ -1,3 +1,4 @@
+import { cycleTab, departingFace, topPicker } from '../picker.ts';
 import { dragWords } from './board-drag.ts';
 import { motionAllowed, timing as motionTiming } from '../motion/timing.ts';
 import { Failed, Loading } from '../signs/index.tsx';
@@ -19,7 +20,7 @@ import { hit, spell } from '../keys.ts';
 import { mac, plain } from '../system.ts';
 import * as L from './layout.ts';
 import {
-  agentName, call, dismiss, fail, finishEnding, focus, focusSession, focusTerminal, label, layout, open,
+  agentName, call, closeSettings, core, dismiss, fail, finishEnding, focus, focusSession, focusTerminal, label, layout, open, openDraftSettings,
   projectName, projects, QUIET, byPerson, records, redraw, setLayout, title, ui,
 } from './model.ts';
 import { SpeechSheet } from './consent.tsx';
@@ -32,7 +33,7 @@ export type Act = { k: string; label: string; do: () => void; kind?: 'primary' |
 /** The frame of every sheet. `size`: a quick decision (the default), a form or a list (`md`), a view to read (`lg`).
  *  `choices`: answers that are a list of their own (where to move, where to send), each a row of the body with its
  *  key. `acts`: the foot. The way out (Esc) is always there, "Close" unless the sheet names it. `bare`: the body is
- *  the Composer, which has its own key, so there is no title to read and no foot. A Return within 600 ms of its answer appearing or changing
+ *  the Composer, which has its own action row and puts Close beside the title. A Return within 600 ms of its answer appearing or changing
  *  by itself is held back and said in the foot, so nothing meant for what was there before lands on it. `hint`: the foot has a place of a fixed height at its left for a line that
  *  comes and goes (null: empty), which Settings fills with the hint of the row pointed at or focused (form.tsx `foot`). Escape, which only puts it away, and a click are the person's at once. */
 export function Frame({ title: name, aside, children, choices = [], acts = [], size = 'sm', bare, hint }: {
@@ -259,21 +260,21 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
       const from = L.paneOf(l, d.id);
       const others = L.panes(l).filter((p) => p !== from);
       return (
-        <Frame title={`Move ${quote(label(d.id))} to`} acts={[cancel]} choices={others.slice(0, 9).map((p, i) => ({ k: String(i + 1), label: p.active ? `Beside ${label(p.active)}` : 'An empty pane', do: () => {
+        <Frame title={`Move ${quote(label(d.id))}${others.length ? ' to' : ''}`} acts={[cancel]} choices={others.slice(0, 9).map((p, i) => ({ k: String(i + 1), label: p.active ? `Beside ${label(p.active)}` : 'An empty pane', do: () => {
           setLayout(d.project, L.move(layout(d.project), d.id, p.id));
           dismiss();
           focusTerminal(d.id);
-        } }))} />
+        } }))}>{!others.length && <p>No other pane is open.</p>}</Frame>
       );
     }
     case 'capture':
       return (
-        <Frame bare title={d.session ? 'Follow up' : 'New task'}>
-          <Capture session={d.session} visibleProject={ui.view} draw={openPad} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => open({ kind: 'settings', at: 'voice' })} />
+        <Frame bare title={d.session ? 'Follow up' : 'New task'} aside={!core.in && <span class="cap-starting" role="status">Starting…</span>}>
+          <Capture session={d.session} visibleProject={ui.view} draw={openPad} asks weights started={dismiss} agents={row => openDraftSettings(d,row)} speech={() => openDraftSettings(d)} />
         </Frame>
       );
     case 'settings':
-      return <Frame size="lg" title="Settings" hint={footing()}><Settings at={d.at ?? 'thoughts'} /></Frame>;
+      return <Frame size="lg" title="Settings" hint={footing()} acts={[{k:'esc',label:'Close',do:closeSettings}]}><Settings at={d.at ?? 'thoughts'} /></Frame>;
     case 'speech':
       return <SpeechSheet />;
     case 'reply': {
@@ -298,7 +299,7 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
       const s = t.session_id ? records.sessions.get(t.session_id) : undefined;
       return d.keep ? (
         <Frame title="Stop the session and keep?" acts={[{ k: '↩', label: 'Stop and keep', kind: 'danger', do: go }, cancel]}>
-          <p>{agentName(s?.agent ?? t.agent)} is still running in its terminal. Its changes can be kept once it has stopped; its history stays.</p>
+          <p>{agentName(s?.agent ?? t.agent)} is still running. Stopping the session keeps the changes and the terminal history.</p>
         </Frame>
       ) : (
         <Frame title={next(t).keep ? `Discard the changes of ${quote(title(t))}?` : `Remove the working copy left by ${quote(title(t))}?`} acts={[{ k: '⌘⌫', label: live ? 'Stop and discard' : next(t).keep ? 'Discard' : 'Remove the copy', kind: 'danger', do: go }, cancel]}>
@@ -324,14 +325,7 @@ export function Sheets() {
   if (!d && previous.current && !exit.current && motionAllowed()) {
     const live = layer.current?.querySelector<HTMLElement>('.sheet');
     if (live) {
-      const copy = live.cloneNode(true) as HTMLElement;
-      // Focus can already move to an answer behind the fading popup.
-      copy.inert = true;
-      copy.removeAttribute('role');
-      copy.setAttribute('aria-hidden', 'true');
-      copy.style.transform = getComputedStyle(live).transform;
-      copy.style.opacity = getComputedStyle(live).opacity;
-      exit.current = copy;
+      exit.current = departingFace(live);
     }
   }
   useLayoutEffect(() => {
@@ -374,13 +368,15 @@ export function Sheets() {
   useLayoutEffect(() => {
     if (!d) return undefined;
     const trap = (e: KeyboardEvent) => {
-      const sheet = document.querySelector<HTMLElement>('.sheet');
-      if (e.key !== 'Tab' || !sheet) return;
-      const all = [...sheet.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex="0"]')].filter(x => x.tabIndex >= 0 && !x.matches(':disabled') && x.getClientRects().length && !x.closest('[inert]'));
-      const at = all.indexOf(document.activeElement as HTMLElement);
-      if (at === -1 || (e.shiftKey ? at === 0 : at === all.length - 1)) {
+      const sheet = layer.current?.querySelector<HTMLElement>('[role=dialog]');
+      if (!sheet || topPicker()) return;
+      // Settings groups use arrow keys within the group. Other popups tab through every enabled answer.
+      if (e.key === 'Tab') cycleTab(e, sheet, d.kind !== 'settings');
+      if (e.key === 'Escape' && !sheet.contains(e.target as Node)) {
+        // A removed or disabled field can leave focus on the window between renders.
         e.preventDefault();
-        all[e.shiftKey ? all.length - 1 : 0]?.focus();
+        e.stopImmediatePropagation();
+        sheet.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}));
       }
     };
     document.addEventListener('keydown', trap, true);
@@ -389,7 +385,7 @@ export function Sheets() {
   if (!d && !exit.current) return null;
   return (
     <div class="popup-layer" ref={layer} inert={!d}>
-      <div class="scrim" onPointerDown={() => (cap.choosing = false, dismiss())} />
+      <div class="scrim" onPointerDown={() => (cap.choosing = false, d?.kind === 'settings' ? closeSettings() : dismiss())} />
       {d && <Body d={d} />}
     </div>
   );

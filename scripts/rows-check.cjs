@@ -99,9 +99,11 @@ async function check(browser, url) {
           field = el.querySelector('textarea');
         const selection = el.querySelector('.selection-name'),
           key = selection.nextElementSibling;
+        const agentBox = agent.getBoundingClientRect(), fieldBox = field.getBoundingClientRect();
         return {
           agentWhole: name.scrollWidth <= name.clientWidth + 1,
-          first: agent.getBoundingClientRect().right <= field.getBoundingClientRect().left + 1,
+          // “Window”, project Composer. In a split the agent leads the action row above the prompt.
+          first: agentBox.right <= fieldBox.left + 1 || agentBox.bottom <= fieldBox.top + 1,
           selection: selection.scrollWidth > selection.clientWidth,
           key: key.getBoundingClientRect().width,
           end: getComputedStyle(selection).textOverflow,

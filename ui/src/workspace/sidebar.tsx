@@ -95,11 +95,12 @@ export function Sidebar() {
   const open_ = workspaces().filter((p) => p.kind === 'folder' || L.tabs(layout(p.id)).length + layout(p.id).background.length > 0);
   const scratch = [...records.projects.values()].find((p) => p.kind === 'scratch');
   const need = needsCount();
+  const sidebarAction = ui.slide === 'out' ? 'Show sidebar' : 'Hide sidebar';
   return (
     <aside class="side" id="sidebar" aria-label="Sidebar">
       <div class="side-top" data-tauri-drag-region>
         {!mac && <MenuButton run={command} />}
-        <button type="button" class="ib" title={tip('Hide sidebar', '⌃⌘S')} aria-label="Hide sidebar" onClick={() => command('sidebar')}><I n="sidebar" /></button>
+        <button type="button" class="ib" title={tip(sidebarAction, '⌃⌘S')} aria-label={sidebarAction} onClick={() => command('sidebar')}><I n="sidebar" /></button>
       </div>
       <nav class="tree" aria-label="Home and projects">
         <button type="button" class={`row home${ui.view === 'home' || ui.view === 'earlier' ? ' sel' : ''}`} aria-current={ui.view === 'home' ? 'page' : undefined}

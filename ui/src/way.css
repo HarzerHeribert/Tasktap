@@ -6,7 +6,6 @@
 .capture .cap>.cap-agent{grid-column:1;grid-row:1;max-width:100%;height:var(--ctl-h);padding-inline:var(--sp1);gap:var(--sp1)}
 .capture .cap>.cap-agent+.cap-agent,.capture .cap>.cap-agent+textarea{grid-column:2;grid-row:1}
 .cap .agent-options{display:grid;min-width:0}
-.cap .agent-list .cap-weight{border-top:1px solid var(--line);border-radius:0;width:100%}
 .cap-weight kbd{margin-left:auto}
 .task-actions .board-task-chip{display:inline-flex;align-items:center;gap:var(--sp1);min-width:0}
 .board-task-chip .selection-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -18,8 +17,6 @@
 
 /* The microphone: quiet, its key beside it. Without a speech service it is dimmer, and says why when pressed. */
 .mic{display:inline-flex;align-items:center;gap:var(--sp1);flex:none;height:var(--row-h);padding:0 var(--sp2);border-radius:var(--r1);color:var(--fg2);touch-action:none}
-.mic:hover{background:var(--hover);color:var(--fg)}
-.mic:active{background:var(--sel)}
 .mic[data-off] .i{opacity:.55}
 .capture.raised .mic{padding:0 var(--sp2);border-radius:var(--r-in)}
 .task-actions>.mic{margin-left:auto}

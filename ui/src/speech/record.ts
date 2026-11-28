@@ -375,6 +375,10 @@ document.addEventListener('keyup', (e) => {
   if (held) (held = false), end();
 }, true);
 
+// “Settings” and “Timing”. A hold means record. Before speech is set up,
+// only a completed click asks for setup, so the sheet stays under a held pointer.
+const setupPress = new WeakMap<EventTarget, number>();
+
 /** The microphone control: held, it records until let go; clicked, until the next click. Letting go is heard on the
  *  page, not on the control, which the row that shows the recording has replaced by then. */
 export const control = {
@@ -382,6 +386,12 @@ export const control = {
     if (e.button !== 0) return;
     e.preventDefault();
     if (talk.asking || talk.id) return void (ear && end());
+    const key = e.currentTarget!;
+    setupPress.delete(key);
+    if (!voiced()) {
+      setupPress.set(key, e.timeStamp);
+      return;
+    }
     pressed = performance.now();
     talk.latched = false;
     for (const up of ['pointerup', 'pointercancel']) document.addEventListener(up, control.up, { capture: true, once: true });
@@ -400,9 +410,14 @@ export const control = {
     else end();
     redraw();
   },
-  /** Pressed with the keyboard: on, then off. */
+  /** A click opens missing setup. Keyboard activation starts or ends dictation. */
   key(e: MouseEvent, field: Field | null) {
-    if (e.detail !== 0) return;
+    if (e.detail !== 0) {
+      const at = setupPress.get(e.currentTarget!);
+      setupPress.delete(e.currentTarget!);
+      if (at !== undefined && e.timeStamp - at < CLICK && !voiced()) speak(field);
+      return;
+    }
     if (ear) return end();
     talk.latched = true;
     speak(field);

@@ -1,14 +1,14 @@
 /* “The 23 changes”, 20. Each view uses one row per part. The short sort menu
    keeps every ordering within reach after a column leaves a narrow pane. */
 .plan-view-switch{display:flex;gap:var(--sp1);justify-content:flex-end;align-items:center;padding:var(--sp1) var(--sp3);height:var(--ctl-l)}
-.plan-view-switch button,.compact-sort button{min-height:var(--ctl-h);padding-inline:var(--sp2);font:var(--f-small);color:var(--fg2);border-radius:var(--r1)}
+.plan-view-switch button{min-height:var(--ctl-h);padding-inline:var(--sp2);font:var(--f-small);color:var(--fg2);border-radius:var(--r1)}
 .plan-view-switch [aria-pressed=true]{background:var(--sel);color:var(--fg)}
 .project-page article:has(.part-list){max-width:1040px}
 .part-list table{width:100%;table-layout:fixed;border-collapse:collapse;font:var(--f-text);font-variant-numeric:tabular-nums}
 .part-list th,.part-list td{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left;padding-inline:var(--sp2)}
 .part-list th{height:var(--ctl-l);color:var(--fg2);font:var(--f-section)}
 .part-list td{vertical-align:middle;height:var(--ctl-l);border-block:1px solid var(--line);color:var(--fg2)}
-.part-list button{min-height:var(--ctl-h);max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:inherit}
+.part-list table button{min-height:var(--ctl-h);max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:inherit}
 .part-list tbody tr{cursor:pointer}
 .part-list tbody tr:is(:hover,:focus-within){background:var(--hover)}
 .part-list [data-column=Part]{width:30%;color:var(--fg)}

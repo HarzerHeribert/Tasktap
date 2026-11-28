@@ -42,6 +42,14 @@ async function sample(browser, url, width, size) {
     assert.equal(await bar.locator('.full-path').evaluate(el=>getComputedStyle(el).pointerEvents),'none');
     await page.mouse.move(0,400);
 
+    const toggle = page.locator('.side-top [aria-label$="sidebar"]:visible,.lead [aria-label$="sidebar"]:visible');
+    await toggle.evaluate(el=>el.focus({focusVisible:true}));
+    await page.keyboard.press('Enter');
+    await frame(page);
+    assert(await toggle.evaluate(el=>el===document.activeElement && el.matches(':focus-visible')),prefix+' sidebar toggle keeps keyboard focus');
+    await page.waitForFunction(()=>!__ws.ui.slide);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>!__ws.ui.slide);
     if (width === 1180) {
       // Sample both directions and a reversal, including the last frame at rest.
       for (const reverse of [false,true]) {
@@ -141,6 +149,7 @@ async function sample(browser, url, width, size) {
     await composer.locator('textarea').fill('Check the rehearsal timer');
     await photograph('composer',composer);
     assert((await composer.locator('textarea').boundingBox()).width >= Math.min(95,(await pane.boundingBox()).width-24));
+    assert(await composer.locator('.cap-agent').evaluate(visible),prefix+' the task actions leave the agent key uncovered');
     await composer.locator('.cap-agent').click();
     const picker = composer.locator('.agent-list:popover-open');
     await picker.waitFor();

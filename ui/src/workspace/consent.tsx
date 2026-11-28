@@ -1,7 +1,7 @@
 import { Failed, Loading } from '../signs/index.tsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { type Local, local, model, watch } from '../speech/local.ts';
-import { call, fail, loadTerms, open, serves, pref, redraw, terms } from './model.ts';
+import { call, fail, loadTerms, open, page, serves, pref, redraw, terms } from './model.ts';
 import { Choice, MenuChip, Row } from './form.tsx';
 
 import { type Act, Frame } from './sheets.tsx';
@@ -240,7 +240,13 @@ export function SpeechSheet() {
   const [err, say] = useState('');
   useEffect(() => void loadTerms(), []);
   const at = server.trim().replace(/\/+$/, ''), asks = model.trim();
-  const done = () => open({ kind: 'settings', at: 'voice' });
+  const done = () => {
+    open({ kind: 'settings', at: 'voice' });
+    const row = `.set:has(>.t[title="${WHERE}"])`;
+    // “Frames”. Voice rebuilds its controls after the consent sheet closes.
+    // Return to Change for a saved service or the visible service choice.
+    page.focus = by ? row+' .btn' : row+' .surface-chip, '+row+' .seg button:last-child';
+  };
   const same = !!by && by.server === at && by.model === asks && !key.trim();
   const allow = async () => {
     if (!at || !asks) return say('A speech service needs an address and a model.');

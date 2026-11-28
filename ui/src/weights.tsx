@@ -1,10 +1,7 @@
-// How heavy the task in the Composer's field is: Light, Standard or Heavy, which the agent's ladder (Settings › Agents,
-// `agent_weights`) turns into a model and an effort when the task starts. One small control beside the agent's, in its
-// form and size, only while the agent that runs the task has a line of its ladder filled and the task is a new one (a
-// follow-up goes on in the session it continues, on what that runs on); and the list it opens in the foot, as the
-// agent's list does. The choice holds for the task in the field alone: after it is sent the control says Standard again.
-// The notch's Composer has none: a task from there runs on Standard.
+// “The 23 changes”, Composer. The agent picker offers a task weight when the
+// agent has a configured model or effort. A follow-up keeps its session's weight.
 import type { Weight } from '../../core/proto/protocol.ts';
+import { usePicker } from './picker.ts';
 import { cap } from './capture.tsx';
 import { shortcut, spell } from './keys.ts';
 import { agentName, page, pref, redraw } from './page.ts';
@@ -41,8 +38,11 @@ function Bars({ w }: { w: Weight }) {
 }
 
 /** Opens or closes the list. Open, it has the keyboard on the row of the weight chosen. */
-export function open(on: boolean) {
-  Object.assign(cap, { weights: on, agents: false });
+let opener: HTMLElement | null = null;
+export function open(on: boolean, source?: HTMLElement) {
+  if (on) opener = source ?? document.activeElement as HTMLElement;
+  cap.weights = on;
+  if (!on) cap.agents = false;
   if (on) cap.choosing = false;
   page.focus = on ? '.weight-list [aria-selected=true]' : '#capture-input';
   redraw();
@@ -53,9 +53,9 @@ export function WeightControl({ session }: { session?: string }) {
   if (!shows(session)) return null;
   const name = named(weight()), words = `Task weight: ${name}`;
   return (
-    <button type="button" class="cap-agent cap-weight" data-weight={weight()} aria-haspopup="listbox" aria-expanded={false} title={`${words}  ${spell(WEIGHT_KEY)}`} aria-label={`Choose task weight, ${name}`}
-      aria-keyshortcuts={shortcut(WEIGHT_KEY)} onClick={() => open(true)}
-      onKeyDown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), open(true))}>
+    <button type="button" class="cap-agent cap-weight" data-weight={weight()} aria-haspopup="listbox" aria-expanded={cap.weights} title={`${words}  ${spell(WEIGHT_KEY)}`} aria-label={`Choose task weight, ${name}`}
+      aria-keyshortcuts={shortcut(WEIGHT_KEY)} onClick={e => open(!cap.weights,e.currentTarget)}
+      onKeyDown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), open(true,e.currentTarget))}>
       <Bars w={weight()} />
       <span class="nm">{name}</span>
       <I n="chev" />
@@ -74,10 +74,14 @@ function says(agent: string, w: Weight): string {
  *  its name and what the ladder gives it, the one chosen selected. Picking one is for this task alone. */
 export function WeightList({ session }: { session?: string }) {
   const agent = chosen(session).a?.id ?? '', on = weight();
+  const panel = usePicker(menu => menu.closest('.agent-list')?.querySelector('.cap-weight') ?? menu.closest('.cap')?.querySelector('.cap-agent') ?? null, cancel => {
+    cap.weights = false;
+    page.focus = cancel && opener?.isConnected ? opener : '';
+    redraw();
+  });
   return (
-    <div key="weights" class="cap-row cap-list agent-list weight-list" role="listbox" aria-label="Choose task weight" data-keys onKeyDown={arrows}
-      onMouseDown={(e) => e.preventDefault()}
-      onFocusOut={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && cap.weights && ((cap.weights = false), redraw())}>
+    <div ref={panel} popover="manual" data-picker class="cap-list weight-list" role="listbox" aria-label="Choose task weight" data-keys onKeyDown={arrows}
+      onMouseDown={e => e.preventDefault()}>
       {WEIGHTS.map(([w, name]) => (
         <button type="button" role="option" aria-selected={w === on} data-weight={w} title={`${name}: ${says(agent, w)}`}
           onClick={() => ((cap.weight = w === 'standard' ? undefined : w), open(false))}>

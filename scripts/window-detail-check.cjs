@@ -42,7 +42,7 @@ async function run(browser,url) {
       await p.keyboard.press('ArrowDown');
       await p.keyboard.press('Escape');
       await menu.waitFor({state:'detached'});
-      assert(await field.evaluate(e => e === document.activeElement));
+      assert(await p.locator('.cap>.cap-agent').evaluate(e => e === document.activeElement));
       await field.press('Meta+j');
       const other = menu.getByRole('option').filter({hasText:'Codex'}).first();
       await other.hover(); await other.click();

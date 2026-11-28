@@ -17,7 +17,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
  *  the core with its records, the protocol, the fixtures and this recipe. One hash of every file's path and bytes, in
  *  order; tests left out. When it differs from the one in site/app/SOURCE, something here would make other pictures. */
 const INPUTS = ['.tasktap/project', 'scripts/project-surface-check.cjs', 'ui/src', 'ui/public', 'ui/notch.html', 'ui/workspace.html', 'ui/vite.config.ts', 'ui/package-lock.json', 'site/src', 'site/site.css', 'site/index.html',
-  'site/site.js', 'scripts/render-site.cjs', 'scripts/site-story.cjs', 'scripts/craft-scenes.cjs', 'scripts/project-picture-check.cjs', 'scripts/surface-fixtures.cjs', 'scripts/motion-pages.cjs', 'scripts/instrument-fixtures.cjs', 'core/proto/protocol.ts'];
+  'site/site.js', 'scripts/render-site.cjs', 'scripts/site-story.cjs', 'scripts/craft-scenes.cjs', 'scripts/project-picture-check.cjs', 'scripts/surface-fixtures.cjs', 'scripts/motion-pages.cjs', 'scripts/instrument-fixtures.cjs', 'core/proto/protocol.ts', 'core/tests/fixtures/project-plan'];
 function inputs(base = root) {
   // The files git keeps, so a stray local file counts for nothing, read as they are in the working tree.
   const files = execFileSync('git', ['-C', base, 'ls-files', '-z', '--', ...INPUTS], { encoding: 'utf8' }).split('\0').filter((f) => f && !/\.test\.ts$/.test(f));

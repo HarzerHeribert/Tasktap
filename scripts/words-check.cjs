@@ -141,6 +141,11 @@ async function main() {
   let seen = 0, helped = 0, sheets = 0;
   try {
     const { visit } = require('./state-pictures.cjs');
+    const agentMenu = await visit(browser,server.url,'agent-menu','many');
+    try {
+      const rows = await agentMenu.locator('.agent-list').innerText();
+      if (!rows.includes('a terminal waits') || /needs you/i.test(rows)) failures.add('The agent menu must name the waiting terminal.');
+    } finally { await agentMenu.context().close(); }
     for (const screen of ['challenge','part','package']) {
       const page = await visit(browser,server.url,screen,'many');
       try {

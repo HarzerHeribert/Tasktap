@@ -70,6 +70,13 @@ async function native() {
         return page.challenges?.length===2 && page.challenges.every(p=>p.resolution.state==='answered' && p.resolved_by?.agent===roles.draw);
       });
       assert.ok((await app.rpc('plan.facts',args)).parts[part].tested);
+      // “Challenge and roles”. Open the completed reading only after both agents have finished.
+      await ask(`document.querySelector('.tab[data-id="project"]').click()`);
+      await check(`!!document.querySelector('[data-part="${part}"]')`);
+      await ask(`document.querySelector('[data-part="${part}"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
+      await check(`document.querySelectorAll('.challenge-point[data-state="answered"]').length === 2`);
+      await check(`document.querySelector('.part-body')?.textContent.includes('The clock uses local time.') === true`);
+
     });
     await filmed(app,'build-and-discard',4,async()=>{
       for(const name of ['Dial','Chime']) {

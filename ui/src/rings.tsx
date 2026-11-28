@@ -29,7 +29,7 @@ export function chosen(session?: string): { a: AgentHealth | undefined; fixed: b
 }
 /** What an agent's row says of it after its name, in a few words. */
 function facts(a: AgentHealth, s: { n: number; s: string }) {
-  return [s.n > 0 && `${s.n} working`, s.s === 'asks' && 'one needs you', a.questions === 'terminal' && 'answers in its terminal', a.signed_in === false && 'signed out'].filter(Boolean).join(', ');
+  return [s.n > 0 && `${s.n} working`, s.s === 'asks' && 'a terminal waits', a.questions === 'terminal' && 'answers in its terminal', a.signed_in === false && 'signed out'].filter(Boolean).join(', ');
 }
 
 /** The agent control's key, from anywhere in the Composer (a key no command and no field takes: keys.ts COMMANDS). */

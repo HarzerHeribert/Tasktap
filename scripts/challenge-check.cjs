@@ -1,5 +1,8 @@
 // “Challenge and roles”. The built window uses an isolated service and two
 // fixture adapter identities. Every plan report goes through the session CLI.
+// “Terminals first” (lead's decisions 5 and 8): the drawing agent writes the part, which holds at once, and starts the
+// challenge itself; the challenger and the drawing agent's read-back each run in a terminal pane; the drawing agent
+// answers, sets aside or tries the points; the person steps in on one point; nothing waits for the person.
 const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -28,6 +31,8 @@ async function fixture(args) {
   const cli = (...args)=>run('project',...args);
   event('ready','turn_started');
   const reading = process.env.TASKTAP_CHALLENGE_READING;
+  const prompt = args.join('\n');
+  const point = /[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}/g;
   if (reading) {
     const material = cli('read');
     assert.equal(material, fs.readFileSync(reading,'utf8'));
@@ -52,13 +57,33 @@ async function fixture(args) {
     fs.writeFileSync('trial-only.txt','disposable');
     await pause(800);
     cli('challenge','finding','holds','--says','The bell rang after the window closed.');
-  } else if (args.join('\n').includes('Draw back the sketch')) {
+  } else if (prompt.includes('Draw back the sketch')) {
     fs.writeFileSync('clock-reading.svg','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>');
     cli('show','clock-reading.svg','--at',part,'--says','The face shows elapsed time.');
-  } else if (args.join('\n').includes('Read back the answer')) {
-    cli('propose','change',step,'--says',updated);
+  } else if (point.test(prompt) && /challenge/i.test(prompt)) {
+    // The drawing agent's read-back (lead's decision 5): it answers the points of the challenge itself. The gap gets an
+    // answer and a corrected step, the contradiction is set aside, the assumption goes to a trial, and the unclear point
+    // stays open for the person to step in on.
+    const read = cli('read','--at',part).split('\n');
+    const kindOf = (i) => Object.keys(words).find((kind) => read.slice(Math.max(0, i - 2), i + 1).join(' ').includes(words[kind]));
+    const done = new Set();
+    read.forEach((line, i) => {
+      for (const id of line.match(point) ?? []) {
+        const kind = kindOf(i);
+        if (!kind || done.has(kind)) continue;
+        done.add(kind);
+        if (kind === 'gap') {
+          cli('challenge','answer',id,'--says','An early stop clears the timer.');
+          cli('change',step,'--says',updated);
+        } else if (kind === 'contradiction') cli('challenge','aside',id,'--says','The flow is the current version.');
+        else if (kind === 'assumption') cli('challenge','try',id);
+      }
+    });
   } else {
-    cli('propose','part','Steep timer','--says','A steep ends with one ring.');
+    // The drawing agent draws the part, its step, and asks a second agent to challenge it.
+    cli('part','Steep timer','--says','A steep ends with one ring.');
+    cli('step','Ring','--at',part,'--says',original);
+    cli('challenge','start','--at',part);
   }
   event('turn_finished:Reported to the part.');
 }
@@ -91,31 +116,17 @@ async function check() {
     const setRoles=patch=>rpc('put',{c:'prefs',id:'agent_roles',patch});
     await assert.rejects(setRoles({...roles,challenge:roles.draw}));
     await setRoles(roles);
+    const writeStep=async text=>rpc('plan.write',{project_id:project,if_rev:(await rpc('plan.read',{project_id:project})).rev,
+      edit:{kind:'write',after:null,element:{key:step,name:'Ring',text,body:{kind:'step',part},pictures:[]}}});
     const read=()=>rpc('plan.read',{project_id:project});
     const view=()=>rpc('challenge.read',{project_id:project,part});
-    const act=action=>rpc('challenge.act',{project_id:project,part,action});
-    const stage=async()=>(await rpc('plan.stages',{project_id:project})).parts[part];
-    await rpc('thought.capture',{id:'01930000-0000-7000-8000-000000002600',agent:roles.draw,
-      project_id:project,source:'generated',strokes:[],text:'Propose the steep timer.'});
-    const proposed=await until('the drawing agent to propose the timer',async()=>(await read()).proposals[0]);
-    assert.equal(proposed.author.agent,roles.draw);
-    await rpc('plan.take',{project_id:project,if_rev:(await read()).rev,proposal:proposed.id});
-    const seed = process.argv.indexOf('--seed-part');
-    if(seed >= 0) {
-      fs.cpSync(path.join(folder,'.tasktap'),path.join(process.argv[seed+1],'.tasktap'),{recursive:true});
-      return;
-    }
+    const act=action=>rpc('challenge.change',{project_id:project,action:{...action,part}});
+    const stage=async()=>(await rpc('plan.facts',{project_id:project})).parts[part];
     const capture = async name => {
       if (!process.argv.includes('--shots')) return;
       const dir=path.join(root,'output/rebuild/join-4');fs.mkdirSync(dir,{recursive:true});
       await page.screenshot({path:path.join(dir,name+'.png')});
     };
-    const writeStep=async text=>rpc('plan.change',{project_id:project,if_rev:(await read()).rev,
-      edit:{kind:'write',element:{key:step,name:'Ring',text,body:{kind:'step',part},pictures:[]}}});
-    await writeStep(original);
-    await setRoles({...roles,draw:roles.challenge,challenge:roles.draw});
-    await assert.rejects(act({do:'start'}),/drew this part/);
-    await setRoles(roles);
     server=await serve(path.join(root,'ui/dist'));
     browser=await engine.launch();
     const record=process.argv.includes('--record');
@@ -127,55 +138,62 @@ async function check() {
     await connectPage(page,core,server.url,'?project='+project+(record?'&tab=project':''));
     if (!record) await page.getByRole('tab',{name:'Project',exact:true}).click();
     const key=name=>page.getByRole('button',{name,exact:true});
-    await beat();
-    await page.locator('[data-tool=challenge]').click();
-    await page.locator('[data-part="'+part+'"]').click();
-    await beat();
-    let board;
-    if (record) {
-      observer = await browser.newContext({viewport, recordVideo:{dir:temp,size:viewport}});
-      board = await observer.newPage();
-      await connectPage(board,core,server.url,'?project='+project+'&tab=project');
-      await board.locator('[data-part="'+part+'"]').waitFor();
-      await board.evaluate(() => {document.documentElement.dataset.effects='full';});
+    // The drawing agent draws the part and starts a challenge itself; nothing is taken and nobody is asked.
+    const terminals=async()=>page.evaluate(()=>document.querySelectorAll('.xterm').length);
+    const before=await terminals();
+    await rpc('thought.capture',{id:'01930000-0000-7000-8000-000000002600',agent:roles.draw,
+      project_id:project,source:'generated',strokes:[],text:'Write the steep timer.'});
+    const drawn=await until('the drawing agent’s part',async()=>(await read()).items.find(i=>i.element.key===part));
+    assert.deepEqual(drawn.element.author,{kind:'agent',agent:roles.draw});
+    const seed = process.argv.indexOf('--seed-part');
+    if(seed >= 0) {
+      fs.cpSync(path.join(folder,'.tasktap'),path.join(process.argv[seed+1],'.tasktap'),{recursive:true});
+      return;
     }
-    await key('Challenge part').click();
-    if (board) {
-      await board.locator('.tool-place').filter({hasText:'challenged'}).first().waitFor();
-      await board.locator('.prism-sparks').waitFor();
-      await board.waitForTimeout(7700);
-      await board.locator('.prism-sparks').waitFor({state:'detached'});
-      const video = board.video();
-      await observer.close();
-      observer = undefined;
-      await video.saveAs(path.join(root,'output/rebuild/motion/prism-challenge.webm'));
-      await video.delete();
-    }
-    const section=page.getByRole('region',{name:'Challenges',exact:true});
-    await section.getByText('4 open',{exact:true}).waitFor();
+    await page.locator('[data-part="'+part+'"]').waitFor();
     await until('the independent reading',async()=>(await view()).reviewed);
+    // Every agent run is in plain sight (lead's decision 8): the drawing agent, the challenger and the read-back each
+    // opened a terminal pane in the window.
+    await until('the workers’ terminal panes',async()=>(await terminals())>=before+2);
     assert.equal((await stage()).tested,false);
     assert.equal((await read()).challenges.length,4);
+    await page.locator('[data-tool=challenge]').click();
+    await page.locator('[data-part="'+part+'"]').click();
+    const section=page.getByRole('region',{name:'Challenges',exact:true});
     const row=kind=>section.locator('.challenge-row').filter({hasText:words[kind]});
     await section.locator('[data-sign=failed]').waitFor({state:'hidden'});
+    // The drawing agent settles three points; the challenge count is a quiet fact, never the amber sign.
+    const point=async kind=>(await read()).challenges.find(p=>p.words===words[kind]);
+    await until('the drawing agent’s answers',async()=>
+      (await point('gap')).resolution.state==='answered' && (await point('contradiction')).resolution.state==='aside');
+    for (const kind of ['gap','contradiction']) assert.deepEqual((await point(kind)).resolved_by,{kind:'agent',agent:roles.draw});
+    await section.getByText(/Holds — The bell rang/).waitFor();
+    assert.equal(await section.locator('[data-sign=needs-you], [data-sign=needsyou]').count(),0,'a challenge count is no amber sign');
     await capture('challenge-open');
     await beat();
-    await row('gap').getByRole('button',{name:'Answer',exact:true}).click();
-    await section.getByLabel('Answer',{exact:true}).fill('An early stop clears the timer.');
+    // The person steps in on the point the drawing agent left open.
+    await row('unclear').getByRole('button',{name:'Answer',exact:true}).click();
+    await key('Set aside').click();
+    assert.equal(await key('Save reason').isDisabled(),true);
+    await section.getByLabel('Reason',{exact:true}).fill('The system clock supplies the time.');
     await beat();
-    await key('Save answer').click();
-    await row('gap').getByText(/Answered/).waitFor();
-    for (const kind of ['contradiction','unclear']) {
-      await row(kind).getByRole('button',{name:'Answer',exact:true}).click();
-      await key('Set aside').click();
-      if(kind==='unclear') assert.equal(await key('Save reason').isDisabled(),true);
-      await section.getByLabel('Reason',{exact:true}).fill(kind==='unclear'?'The system clock supplies the time.':'The flow is the agreed version.');
-      await beat();
-      await key('Save reason').click();
-      await row(kind).getByText(/Set aside/).waitFor();
+    await key('Save reason').click();
+    await row('unclear').getByText(/Set aside/).waitFor();
+    assert.equal((await point('unclear')).resolved_by?.kind,'person');
+    assert.equal(fs.readFileSync(path.join(folder,'bell.txt'),'utf8'),'ring');
+    assert.equal(fs.existsSync(path.join(folder,'trial-only.txt')),false);
+    const copies=path.join(temp,'data/challenge-runs');
+    await until('all trial files to be discarded',()=>!fs.readdirSync(copies).length);
+    const history=(await rpc('plan.record',{project_id:project})).lines;
+    for(const p of (await read()).challenges){
+      const entries=history.filter(l=>l.place==='challenge/'+p.id);
+      assert(entries.length>=2 && entries.some(l=>l.who===roles.challenge),'The point and its resolution are in Record');
     }
-    await until('the drawing agent’s readback proposal',async()=>(await read()).proposals.some(p=>p.author.agent===roles.draw));
-    await beat();
+    // The drawing agent corrected the step after the reading, so the part is Tested only once a second reading has
+    // read the change.
+    await until('the corrected step',async()=>(await read()).items.find(i=>i.element.key===step)?.element.text===updated);
+    assert.equal((await stage()).tested,false);
+    const first=(await view()).reviewed;
     await page.evaluate(() => { document.documentElement.dataset.effects='full'; });
     await Promise.all([
       page.waitForFunction(() => {
@@ -187,38 +205,22 @@ async function check() {
           Math.round((r.left - 8)*scale), Math.round((r.top - 14)*scale),
           Math.ceil((r.width + 16)*scale), Math.ceil((r.height + 20)*scale));
         return region.data.some((value,index) => index % 4 === 3 && value > 0);
-      }, null, {polling:'raf'}),
-      row('assumption').getByRole('button',{name:'Test assumption'}).click(),
+      }, null, {polling:'raf', timeout:30000}),
+      key('Challenge changes').click(),
     ]);
-    await section.getByText(/Holds — The bell rang/).waitFor();
-    await until('Tested after the last resolution',async()=>(await stage()).tested);
-    assert.equal(fs.readFileSync(path.join(folder,'bell.txt'),'utf8'),'ring');
-    assert.equal(fs.existsSync(path.join(folder,'trial-only.txt')),false);
-    const copies=path.join(temp,'data/challenge-runs');
-    await until('all trial files to be discarded',()=>!fs.readdirSync(copies).length);
-    await page.locator('.part-stage').getByText('Tested',{exact:true}).waitFor();
-    await beat();
-    await capture('challenge-resolved');
-    const history=(await rpc('plan.record',{project_id:project})).lines;
-    for(const point of (await read()).challenges){
-      const entries=history.filter(l=>l.place==='challenge/'+point.id);
-      assert(entries.length>=2 && entries.some(l=>l.who===roles.challenge),'The point and its resolution are in Record');
-    }
-    const first=(await view()).reviewed;
-    await act({do:'start'});
-    assert.equal((await view()).reviewed,first);
-    await page.locator('.path-up').click();
-    const readback=page.locator('.plan-proposal').filter({hasText:updated});
-    await beat();
-    await readback.getByRole('button',{name:'Take',exact:true}).click();
-    await readback.waitFor({state:'detached'});
-    await page.locator('[data-tool=challenge]').click();
-    assert.equal((await stage()).tested,false);
-    await beat();
-    await key('Challenge changes').click();
     await until('Tested after just the changed entry',async()=>(await stage()).tested);
-    assert.notEqual((await view()).reviewed,first);
+    const second=(await view()).reviewed;
+    assert.notEqual(second,first);
+    await page.locator('.part-stage').getByText('Tested',{exact:true}).waitFor();
     await section.getByText('Steep timer has no open challenges.').waitFor();
+    await capture('challenge-resolved');
+    await act({do:'start'});
+    assert.equal((await view()).reviewed,second,'an unchanged part starts no run');
+    // The challenger is never the part's drawer.
+    await setRoles({...roles,draw:roles.challenge,challenge:roles.draw});
+    await writeStep('Swap the clock.');
+    await assert.rejects(act({do:'start'}),/drew this part|independent/);
+    await setRoles(roles);
     await beat();
     if(!record) {
       await writeStep('Draw the elapsed clock.');
@@ -233,8 +235,9 @@ async function check() {
       await page.mouse.move(...line[0]); await page.mouse.down(); await page.mouse.move(...line[1],{steps:6}); await page.mouse.up();
       await page.getByLabel('What the sketch shows').fill('The hand shows elapsed time.');
       await key('Ask for a draw-back').click();
-      const drawing=await until('the drawing agent’s picture proposal',async()=>(await read()).proposals.find(p=>p.edit.kind==='picture'));
-      assert.equal(drawing.author.agent,roles.draw);
+      // The draw-back holds on the part at once (rule 3): no proposal waits for agreement.
+      const drawing=await until('the drawing agent’s picture',async()=>(await read()).items.find(i=>i.element.key===part)?.element.pictures.find(p=>p.file.endsWith('clock-reading.svg')));
+      assert.equal(drawing.sentence,'The face shows elapsed time.');
       const response=(await read()).challenges.find(p=>p.words==='What shows the elapsed time?');
       assert.equal(response.resolution.state,'answered');
       const asset=response.resolution.words.match(/\(([^)]+\.svg)\)$/)[1];
@@ -248,7 +251,7 @@ async function check() {
       execFileSync('ffmpeg',['-v','error','-y','-i',await video.path(),'-an','-c:v','libx264',
         '-crf','18','-pix_fmt','yuv420p','-movflags','+faststart',path.join(output,'fixture.mp4')]);
     }
-    console.log('Four point kinds, author exclusion, text readback, reasons, disposable trial, Tested and changed-only rereading passed.');
+    console.log('A part drawn and challenged without the person, four point kinds, the drawing agent’s answers, the person stepping in, a disposable trial, workers in panes, Tested after a changed-only rereading, author exclusion and a draw-back that holds passed.');
   } catch (error) {
     if (page && !page.isClosed()) console.error((await page.locator('body').innerText()).slice(-2500));
     throw error;

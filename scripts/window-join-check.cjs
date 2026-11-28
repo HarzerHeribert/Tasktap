@@ -354,5 +354,6 @@ async function run(browser, url) {
 (async()=>{
   const site=await serve(path.resolve('ui/dist'));
   const browser=await engine.launch();
-  try {await run(browser,site.url);await require('./home-layout-check.cjs')(browser,site.url);} finally {await browser.close();await site.close();}
+  // Home went with the realignment of 2026-11-28 (docs/rebuild-plan.md, "Terminals first"), and its layout check with it.
+  try {await run(browser,site.url);} finally {await browser.close();await site.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

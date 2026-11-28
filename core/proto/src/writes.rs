@@ -1,0 +1,139 @@
+//! Rebuild plan 2, “The contract”. A write receipt names the Record line both
+//! sides use to acknowledge or undo exactly what was displayed.
+use crate::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct WriteReceipt {
+    pub rev: Rev,
+    pub at: String,
+    pub record: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SeenWrite {
+    pub at: String,
+    pub record: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SeeWrites {
+    pub project_id: ProjectId,
+    pub writes: Vec<SeenWrite>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct TakeBackWrite {
+    pub project_id: Option<ProjectId>,
+    pub record: String,
+}
+
+/// The previous Markdown block or pin JSON and its sibling position. A null
+/// previous block means insertion. A null digest means the write removed it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RecordedBlock {
+    pub at: String,
+    pub file: String,
+    pub previous: Option<String>,
+    pub previous_after: Option<String>,
+    pub written_digest: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct MarkAgreement {
+    pub project_id: Option<ProjectId>,
+    pub at: String,
+    pub agreed: bool,
+    pub if_rev: Rev,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct WriteDraft {
+    pub project_id: ProjectId,
+    pub if_rev: Rev,
+    pub draft: DraftProject,
+}
+
+/// The hook presents only a picture already written at this project key.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PictureReference {
+    pub at: String,
+    pub file: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct WrittenPicture {
+    pub write: WriteReceipt,
+    pub picture: PlanPicture,
+    pub terminal: Option<TerminalId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct ChangeChallenge {
+    pub project_id: Option<ProjectId>,
+    pub action: PointAction,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum PointAction {
+    Start {
+        part: String,
+    },
+    Answer {
+        point: PointId,
+        words: String,
+    },
+    Aside {
+        point: PointId,
+        reason: String,
+    },
+    Try {
+        point: PointId,
+    },
+    Revise {
+        point: PointId,
+        expected: ChallengeState,
+        resolution: ChallengeState,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct LaunchPackage {
+    pub project_id: Option<ProjectId>,
+    pub package: String,
+    pub attempt: AttemptId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RevertTurn {
+    pub result: ResultId,
+    /// Zero-based index in the stored result. The core supplies the inverse.
+    pub index: u32,
+}
+
+words! {
+    /// “The workspace”. Publish the terminal before the worker starts its first turn.
+    pub enum WorkerKind { Package, Challenge, Trial, Draft, ReadBack, Reviewer }
+}
+
+/// The window remembers its last selection on this device. The core checks
+/// that the folder is still open before the shell restores it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct StartupProject {
+    pub last: Option<ProjectId>,
+}

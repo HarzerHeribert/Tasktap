@@ -627,6 +627,11 @@ fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
         }
     };
     Ok(PlanElement {
+        author: field("By").map(|name| match name.as_str() {
+            "person" => PlanAuthor::Person,
+            "helper" => PlanAuthor::Helper,
+            _ => PlanAuthor::Agent { agent: name },
+        }),
         key,
         name: name.into(),
         text,
@@ -703,6 +708,16 @@ pub(super) fn render(e: &PlanElement) -> String {
         writeln!(out, "Key: {}", e.key).unwrap();
     }
     let mut meta = |k: &str, v: &str| writeln!(out, "{k}: {v}").unwrap();
+    if let Some(author) = &e.author {
+        meta(
+            "By",
+            match author {
+                PlanAuthor::Person => "person",
+                PlanAuthor::Helper => "helper",
+                PlanAuthor::Agent { agent } => agent,
+            },
+        );
+    }
     match &e.body {
         Look { at, tokens } => {
             if let Some(at) = at {

@@ -791,7 +791,7 @@ fn every_call_round_trips() {
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 123);
+    assert_eq!(Name::ALL.len(), 139);
 }
 
 #[test]
@@ -836,13 +836,14 @@ fn access_follows_the_authorization_table() {
             "package.post",
             "package.dispatch",
             "registry.suggest",
-            "session.usage"
+            "session.usage",
+            "picture.present"
         ]
     );
     assert!(by(Access::Device).contains(&"plan.draft"));
     assert!(by(Access::Device).contains(&"home.needs"));
     assert!(by(Access::Device).contains(&"plan.board_file"));
-    assert_eq!(by(Access::Device).len(), 92);
+    assert_eq!(by(Access::Device).len(), 97);
     // An agent shows a preview beside its own terminal, as a device does beside any.
     assert_eq!(
         by(Access::Either),
@@ -856,6 +857,16 @@ fn access_follows_the_authorization_table() {
             "package.activity",
             "package.messages",
             "registry.map",
+            "plan.write",
+            "plan.take_back",
+            "plan.mark",
+            "plan.facts",
+            "picture.write",
+            "challenge.change",
+            "package.launch",
+            "package.revert_turn",
+            "plan.board_write",
+            "package.read_result",
             "preview.open"
         ]
     );

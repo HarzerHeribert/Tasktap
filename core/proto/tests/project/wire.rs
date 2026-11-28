@@ -61,6 +61,7 @@ pub fn calls(seen: &mut Vec<Name>) {
             .into(),
     };
     let step = PlanElement {
+        author: None,
         key: "flow/project-surface/agree".into(),
         name: "Agree".into(),
         text: "The person takes the picture that each agent will build to.".into(),
@@ -79,6 +80,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         edit: edit.clone(),
     };
     let package = PlanElement {
+        author: None,
         key: "package/the-contract".into(),
         name: "The contract".into(),
         text: "Four workers can start the first wave.".into(),
@@ -98,6 +100,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     // Give the Project tab a useful first page while package 1 builds the reader.
     let item = |key: &str, name: &str, text: &str, body| PlanItem {
         element: PlanElement {
+            author: None,
             key: key.into(),
             name: name.into(),
             text: text.into(),
@@ -204,6 +207,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         })
         .collect();
     let page = PlanPage {
+        unseen: None,
         record_version: None,
         project_id: project,
         rev: rev(9),
@@ -245,6 +249,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         },
         RecordPage {
             lines: vec![ProjectRecord {
+                blocks: None,
                 id: "example".into(),
                 when: time(10),
                 who: "you".into(),
@@ -266,6 +271,7 @@ pub fn calls(seen: &mut Vec<Name>) {
             after: None,
         },
         StageFacts {
+            vision_lines_written: None,
             current: ProjectStage::Plan,
             vision_lines_taken: 0,
             total_parts: 1,
@@ -615,6 +621,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         UndoPackageTurn {
             result: id(6),
             turn: ResultTurn {
+                index: None,
                 text: "Use hours.".into(),
                 undo: None,
             },
@@ -645,6 +652,8 @@ pub fn calls(seen: &mut Vec<Name>) {
     example::<call::PackageResult>(
         Ref { id: id(6) },
         PackageResult {
+            open: None,
+            picture: None,
             id: id(6),
             thought_id: id(1),
             project_id: project,
@@ -652,6 +661,7 @@ pub fn calls(seen: &mut Vec<Name>) {
             built: vec!["The command lists its arguments.".into()],
             learned: vec!["The window reads types generated from Rust.".into()],
             turned: vec![ResultTurn {
+                index: None,
                 text: "Each element has a stable key.".into(),
                 undo: None,
             }],
@@ -895,6 +905,246 @@ pub fn calls(seen: &mut Vec<Name>) {
             plan_in_git: true,
             agents_md: true,
         },
+        seen,
+    );
+    let key = "part/timer";
+    let write = WriteReceipt {
+        rev: rev(10),
+        at: key.into(),
+        record: "0000000000000010-timer".into(),
+    };
+    let element = PlanElement {
+        author: None,
+        key: key.into(),
+        name: "Timer".into(),
+        text: "The timer rings once.".into(),
+        pictures: vec![],
+        body: ElementBody::Part,
+    };
+    example::<call::PlanWrite>(
+        EditPlan {
+            project_id: None,
+            if_rev: Some(rev(9)),
+            edit: PlanEdit::Write {
+                element,
+                after: None,
+            },
+        },
+        write.clone(),
+        seen,
+    );
+    example::<call::PlanSeen>(
+        SeeWrites {
+            project_id: project,
+            writes: vec![SeenWrite {
+                at: key.into(),
+                record: write.record.clone(),
+            }],
+        },
+        Empty {},
+        seen,
+    );
+    example::<call::PlanTakeBack>(
+        TakeBackWrite {
+            project_id: Some(project),
+            record: write.record.clone(),
+        },
+        WriteReceipt {
+            rev: rev(11),
+            record: "0000000000000011-undo".into(),
+            ..write.clone()
+        },
+        seen,
+    );
+    example::<call::PlanMarkAgreement>(
+        MarkAgreement {
+            project_id: None,
+            at: key.into(),
+            agreed: false,
+            if_rev: rev(10),
+        },
+        Revision { rev: rev(11) },
+        seen,
+    );
+    example::<call::PlanWriteDraft>(
+        WriteDraft {
+            project_id: project,
+            if_rev: rev(0),
+            draft: DraftProject {
+                purpose: "Time the tea.".into(),
+                vision: None,
+                parts: vec![DraftPart {
+                    name: "Timer".into(),
+                    text: "Ring after steeping.".into(),
+                }],
+            },
+        },
+        Revision { rev: rev(1) },
+        seen,
+    );
+    example::<call::PlanFacts>(
+        ReadStages {
+            project_id: None,
+            after: None,
+        },
+        StageFacts {
+            current: ProjectStage::Plan,
+            vision_lines_written: Some(1),
+            vision_lines_taken: 0,
+            total_parts: 1,
+            tested_parts: 1,
+            built_parts: 0,
+            building_packages: 0,
+            returned_packages: 0,
+            next: None,
+            parts: [(
+                key.into(),
+                PartStage {
+                    sketched: true,
+                    drawn: Some(true),
+                    tested: true,
+                    ..Default::default()
+                },
+            )]
+            .into(),
+        },
+        seen,
+    );
+    let shown = PlanPicture {
+        view: Some(DrawingView::Flow),
+        file: ".tasktap/project/scratch/timer.svg".into(),
+        sentence: "The timer rings once.".into(),
+    };
+    example::<call::PictureWrite>(
+        PlacePicture {
+            project_id: None,
+            terminal: None,
+            at: key.into(),
+            file: "timer.svg".into(),
+            cwd: Some("/tea".into()),
+            sentence: shown.sentence.clone(),
+        },
+        WrittenPicture {
+            write: write.clone(),
+            picture: shown.clone(),
+            terminal: Some(id(7)),
+        },
+        seen,
+    );
+    example::<call::PicturePresent>(
+        PictureReference {
+            at: key.into(),
+            file: shown.file.clone(),
+        },
+        (),
+        seen,
+    );
+    example::<call::RegistryWrite>(
+        ReconcileCode {
+            project_id: project,
+            at: key.into(),
+            if_rev: rev(9),
+        },
+        Some(Revision { rev: rev(10) }),
+        seen,
+    );
+    example::<call::ChallengeChange>(
+        ChangeChallenge {
+            project_id: None,
+            action: PointAction::Answer {
+                point: id(8),
+                words: "The paused timer keeps its remaining time.".into(),
+            },
+        },
+        Empty {},
+        seen,
+    );
+    example::<call::PackageLaunch>(
+        LaunchPackage {
+            project_id: None,
+            package: "package/alarm".into(),
+            attempt: id(3),
+        },
+        id(4),
+        seen,
+    );
+    example::<call::PackageRevertTurn>(
+        RevertTurn {
+            result: id(5),
+            index: 0,
+        },
+        (),
+        seen,
+    );
+    example::<call::AgentsUsage>(
+        Empty {},
+        vec![PlanUsage {
+            run: None,
+            agent: "codex".into(),
+            plan: "Weekly".into(),
+            unit: "percent".into(),
+            used: 12.0,
+            limit: Some(100.0),
+            resets: Some(time(200)),
+        }],
+        seen,
+    );
+    example::<call::BoardWrite>(
+        EditBoard {
+            project_id: project,
+            if_rev: rev(9),
+            put: vec![BoardItem {
+                key: "pin/clock".into(),
+                x: 12,
+                y: 16,
+                part: Some(key.into()),
+                pin: Some(BoardPin {
+                    author: Some(PlanAuthor::Agent {
+                        agent: "codex".into(),
+                    }),
+                    agent: Some("codex".into()),
+                    placed_by_person: None,
+                    says: "The dial.".into(),
+                    body: PinBody::Note {
+                        words: "The dial.".into(),
+                    },
+                }),
+            }],
+            remove: vec![],
+            plan: None,
+            action: None,
+            restore_order: None,
+        },
+        WriteReceipt {
+            at: "pin/clock".into(),
+            ..write
+        },
+        seen,
+    );
+    example::<call::PackageReadResult>(
+        Ref { id: id(5) },
+        PackageResult {
+            id: id(5),
+            thought_id: id(4),
+            project_id: project,
+            package: "package/alarm".into(),
+            built: vec!["The timer rings once.".into()],
+            learned: vec![],
+            turned: vec![],
+            open: Some(vec![]),
+            waits: vec![],
+            picture: Some(shown),
+            agreed: None,
+            matches_picture: Some(true),
+            plan_changes: vec![],
+        },
+        seen,
+    );
+    example::<call::ProjectStartup>(
+        StartupProject {
+            last: Some(project),
+        },
+        Some(project),
         seen,
     );
 }

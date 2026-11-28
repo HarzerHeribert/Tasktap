@@ -5,12 +5,16 @@ use std::{ffi::OsString, io::Read, process::ExitCode};
 use tasktap_proto::*;
 
 const MESSAGE: &str = "tasktap message <handoff|heads-up|claim> <package-key> <text>\ntasktap message read <package-key>";
-const PACKAGE: &str = "tasktap package build <package-key>\nThe worker comes from Builds packages in Settings.\ntasktap package report\nSupply one JSON object on standard input. Include at least one sentence in built or waits. learned also takes a list of sentences. Each entry in turned describes a change from the plan with text and an optional undo edit. plan_changes takes a list of edits. matches_picture takes true, false or null. Omitted lists are empty.\nExample: {\"built\":[\"The timer plays a chime.\"]}";
+/// Deprecated. Package A removes the confirmation branch of build and the waits spelling.
+const PACKAGE: &str = "tasktap package build <package-key>\ntasktap package result <result-id>\ntasktap package undo <result-id> <turn-index>\nThe worker comes from Builds packages in Settings.\ntasktap package report\nSupply one JSON object on standard input. Include at least one sentence in built or waits. learned also takes a list of sentences. Each entry in turned describes a change from the plan with text and an optional undo edit. plan_changes takes a list of edits. matches_picture takes true, false or null. Omitted lists are empty. The open list names unresolved points and takes precedence over waits.\nExample: {\"built\":[\"The timer plays a chime.\"]}";
 pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
     let help = if role == "message" { MESSAGE } else { PACKAGE };
     if args.as_slice() == ["--help"]
         || (role == "package"
-            && (args.as_slice() == ["build", "--help"] || args.as_slice() == ["report", "--help"]))
+            && (args.as_slice() == ["build", "--help"]
+                || args.as_slice() == ["report", "--help"]
+                || args.as_slice() == ["undo", "--help"]
+                || args.as_slice() == ["result", "--help"]))
     {
         println!("{help}");
         return ExitCode::SUCCESS;
@@ -81,6 +85,27 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
                     })
                     .map_err(ended)?
                     .map_err(refused)?;
+            }
+            ("package", ["result", id]) => {
+                let result = serde_json::from_value((*id).into())
+                    .map_err(|_| Fail(USAGE, "Use the package result’s UUID.".into()))?;
+                let report = connect()?
+                    .call::<call::PackageReadResult>(&Ref { id: result })
+                    .map_err(ended)?
+                    .map_err(refused)?;
+                println!("{}", serde_json::to_string(&report).unwrap());
+            }
+            ("package", ["undo", id, index]) => {
+                let result = serde_json::from_value((*id).into())
+                    .map_err(|_| Fail(USAGE, "Use the package result’s UUID.".into()))?;
+                let index = index
+                    .parse()
+                    .map_err(|_| Fail(USAGE, "Use the turn’s zero-based index.".into()))?;
+                connect()?
+                    .call::<call::PackageRevertTurn>(&RevertTurn { result, index })
+                    .map_err(ended)?
+                    .map_err(refused)?;
+                println!("Undid turn {index} of {id}.");
             }
             ("package", ["report"]) => {
                 let mut bytes = Vec::new();

@@ -190,6 +190,7 @@ mod tests {
             y,
             part: None,
             pin: Some(BoardPin {
+                author: None,
                 placed_by_person: None,
                 says: says.into(),
                 agent: None,

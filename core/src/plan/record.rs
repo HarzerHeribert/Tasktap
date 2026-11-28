@@ -16,6 +16,7 @@ pub(crate) fn actor(who: &ProposalAuthor) -> &str {
 pub(crate) fn line(who: &str, tool: &str, action: &str, thing: &str, place: &str) -> ProjectRecord {
     let when = crate::effects::wall();
     ProjectRecord {
+        blocks: None,
         id: format!("{:016}-{}", when.get(), ProposalId::mint().uuid()),
         when,
         who: who.into(),

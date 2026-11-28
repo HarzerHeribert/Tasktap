@@ -141,6 +141,26 @@ fn handler(name: Name) -> Option<Handler> {
         Name::ProjectClose => {
             |cx, args| now::<call::ProjectClose>(cx, args, terminal::close_project)
         }
+        Name::PlanWrite => pending::<call::PlanWrite>,
+        Name::PlanSeen => pending::<call::PlanSeen>,
+        Name::PlanTakeBack => pending::<call::PlanTakeBack>,
+        Name::PlanMarkAgreement => pending::<call::PlanMarkAgreement>,
+        Name::PlanWriteDraft => pending::<call::PlanWriteDraft>,
+        Name::PlanFacts => {
+            |cx, args| now::<call::PlanFacts>(cx, args, crate::plan::stages::written)
+        }
+        Name::PictureWrite => pending::<call::PictureWrite>,
+        Name::PicturePresent => pending::<call::PicturePresent>,
+        Name::RegistryWrite => pending::<call::RegistryWrite>,
+        Name::ChallengeChange => pending::<call::ChallengeChange>,
+        Name::PackageLaunch => pending::<call::PackageLaunch>,
+        Name::PackageRevertTurn => pending::<call::PackageRevertTurn>,
+        Name::AgentsUsage => |cx, args| now::<call::AgentsUsage>(cx, args, crate::home::usage),
+        Name::BoardWrite => pending::<call::BoardWrite>,
+        Name::PackageReadResult => {
+            |cx, args| now::<call::PackageReadResult>(cx, args, crate::packages::read_result)
+        }
+        Name::ProjectStartup => |cx, args| now::<call::ProjectStartup>(cx, args, startup_project),
         Name::PlanFolder => |cx, args| now::<call::PlanFolder>(cx, args, crate::plan::folder),
         Name::BoardHistory => {
             |cx, args| later::<call::BoardHistory>(cx, args, crate::plan::board_history)
@@ -372,6 +392,24 @@ fn now<C: Call>(
 ) -> Option<Control> {
     let result = C::args(args).and_then(|args| handler(cx, args));
     Some(C::reply(cx.id, result))
+}
+
+/// “The contract”. Validate the request before naming the implementation still due in A.
+fn pending<C: Call>(cx: &mut Cx, args: Value) -> Option<Control> {
+    let result = C::args(args).and_then(|_| Err(crate::plan::not_built(C::NAME)));
+    Some(C::reply(cx.id, result))
+}
+
+fn startup_project(
+    cx: &mut Cx,
+    args: tasktap_proto::StartupProject,
+) -> Result<Option<ProjectId>, Error> {
+    let projects = effects::read(cx.core, |tx| tx.projects())?;
+    Ok(projects
+        .iter()
+        .filter(|p| p.open && p.kind == ProjectKind::Folder)
+        .max_by_key(|p| (Some(p.id) == args.last, p.id))
+        .map(|p| p.id))
 }
 
 /// Runs a handler that may answer later, as [`off_thread`] does.

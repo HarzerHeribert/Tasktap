@@ -13,11 +13,34 @@ use tasktap_proto::{
     self as proto, Call, ElementBody, PlacePicture, PlanEdit, PlanElement, ProposalAuthor, call,
 };
 
+/// Deprecated entries: A removes propose purpose/vision/part/step/change, blocking ask
+/// and wait, the picture proposal receipt and its waiting instructions after B switches.
 pub const HELP: &str = "Usage:
   tasktap project read [--at <part or pin>]
   tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>
   tasktap project challenge finish
   tasktap project challenge finding <holds|fails> --says <observation>
+  tasktap project purpose --says <sentence>
+  tasktap project vision <for-whom|done-when|left-out> --says <sentence>
+  tasktap project part <name> [--says <sentence>]
+  tasktap project step <name> [--at <part>] [--after <step>] [--says <sentence>]
+  tasktap project state <name> --at <part> --says <sentence>
+  tasktap project look <name> --at <part> --says <sentence> [--tokens <path>]
+  tasktap project change <element> --says <sentence>
+  tasktap project decide --at <element> <sentence>
+  tasktap project question --at <element> <question> [--answer <choice>]...
+  tasktap project remove <element>
+  tasktap project agree <element> [--clear]
+  tasktap project take-back <record-id>
+  tasktap project challenge start --at <part>
+  tasktap project challenge answer <point> --says <sentence>
+  tasktap project challenge aside <point> --says <reason>
+  tasktap project challenge try <point>
+  tasktap project challenge reopen <point>
+  tasktap project package <name> --at <part> --says <outcome> [--left-out <item>]... [--settled <item>]... [--reuse <item>]... [--depends <package>]...
+  tasktap project ready <package>
+  tasktap project board <edit.json>
+  tasktap project --as <agent> <command>
   tasktap project record [decisions]
   tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
   tasktap project pin --file <path> --at <part or pin> --says <sentence>
@@ -44,6 +67,23 @@ A step needs a part or a preceding step. An element can be named by its heading 
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
+    Write(Box<Command>),
+    Scope {
+        name: String,
+        at: String,
+        says: String,
+        kind: ScopeKind,
+    },
+    Remove(String),
+    Ready(String),
+    Mark {
+        at: String,
+        agreed: bool,
+    },
+    TakeBack(String),
+    PointAction(proto::PointAction),
+    Reopen(proto::PointId),
+    BoardFile(String),
     Read,
     ReadAt(String),
     Record(bool),
@@ -59,6 +99,7 @@ pub enum Command {
         at: String,
         says: String,
     },
+    /// Deprecated. Package A removes the blocking picture wait.
     Wait {
         file: String,
         at: String,
@@ -71,6 +112,7 @@ pub enum Command {
         symbol: Option<String>,
         at: String,
     },
+    /// Deprecated as a blocking or proposed write. Package A keeps the direct verb.
     ProposeChange {
         at: String,
         says: String,
@@ -79,22 +121,27 @@ pub enum Command {
         at: String,
         text: String,
     },
+    /// Deprecated as a blocking or proposed write. Package A keeps the direct verb.
     ProposePurpose(String),
+    /// Deprecated as a blocking or proposed write. Package A keeps the direct verb.
     ProposeVision {
         slug: String,
         name: String,
         says: String,
     },
+    /// Deprecated as a blocking or proposed write. Package A keeps the direct verb.
     ProposePart {
         name: String,
         says: Option<String>,
     },
+    /// Deprecated as a blocking or proposed write. Package A keeps the direct verb.
     ProposeStep {
         name: String,
         at: Option<String>,
         after: Option<String>,
         says: Option<String>,
     },
+    /// Deprecated as a blocking or proposed write. Package A keeps the direct verb.
     Ask {
         at: String,
         question: String,
@@ -108,11 +155,108 @@ pub enum Command {
     },
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum ScopeKind {
+    State,
+    Look(Option<String>),
+    Package(proto::PackageFields),
+}
+
+fn needed(flags: &mut Flags, name: &str, what: &str) -> Result<String, Fail> {
+    flags
+        .take(name)
+        .ok_or_else(|| Fail(USAGE, format!("{what} needs {name}.")))
+}
+
 fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
-    let mut flags = Flags::parse(args, &[])?;
+    let mut flags = Flags::parse(args, &["--clear"])?;
     let words = std::mem::take(&mut flags.words);
     let words: Vec<_> = words.iter().map(String::as_str).collect();
-    let command = match words.as_slice() {
+    // “The contract”. Direct writes and legacy proposals share their spelling of
+    // names, anchors and sentences. Only the direct verbs use plan.write.
+    let direct = matches!(
+        words.first(),
+        Some(
+            &("purpose"
+                | "vision"
+                | "part"
+                | "step"
+                | "change"
+                | "state"
+                | "look"
+                | "package"
+                | "question"
+                | "decide")
+        )
+    );
+    let mut syntax = words.clone();
+    if matches!(
+        words.first(),
+        Some(&("purpose" | "vision" | "part" | "step" | "change"))
+    ) {
+        syntax.insert(0, "propose");
+    }
+    let command = match syntax.as_slice() {
+        ["board", file] => Command::BoardFile((*file).into()),
+        ["take-back", record] => Command::TakeBack((*record).into()),
+        ["remove", at] => Command::Remove((*at).into()),
+        ["ready", at] => Command::Ready((*at).into()),
+        ["agree", at] => {
+            let agreed = !flags.has("--clear");
+            if !agreed {
+                flags.switches.remove(0);
+            }
+            Command::Mark {
+                at: (*at).into(),
+                agreed,
+            }
+        }
+        ["challenge", "start"] => Command::PointAction(proto::PointAction::Start {
+            part: needed(&mut flags, "--at", "A challenge")?,
+        }),
+        [
+            "challenge",
+            action @ ("answer" | "aside" | "try" | "reopen"),
+            id,
+        ] => {
+            let point: proto::PointId = serde_json::from_value((*id).into())
+                .map_err(|_| Fail(USAGE, "Use the challenge point’s UUID.".into()))?;
+            match *action {
+                "answer" => Command::PointAction(proto::PointAction::Answer {
+                    point,
+                    words: needed(&mut flags, "--says", "An answer")?,
+                }),
+                "aside" => Command::PointAction(proto::PointAction::Aside {
+                    point,
+                    reason: needed(&mut flags, "--says", "A reason")?,
+                }),
+                "try" => Command::PointAction(proto::PointAction::Try { point }),
+                _ => Command::Reopen(point),
+            }
+        }
+        [kind @ ("state" | "look" | "package"), name] => {
+            let at = needed(&mut flags, "--at", "The entry")?;
+            let says = needed(&mut flags, "--says", "The entry")?;
+            let mut list = |key| std::iter::from_fn(|| flags.take(key)).collect::<Vec<_>>();
+            let kind = match *kind {
+                "state" => ScopeKind::State,
+                "package" => ScopeKind::Package(proto::PackageFields {
+                    not_handling: list("--left-out"),
+                    cleared_first: list("--settled"),
+                    pieces_to_reuse: list("--reuse"),
+                    depends_on: list("--depends"),
+                    state: proto::PackageState::Draft,
+                    kept_with_picture: None,
+                }),
+                _ => ScopeKind::Look(flags.take("--tokens")),
+            };
+            Command::Scope {
+                name: (*name).into(),
+                at,
+                says,
+                kind,
+            }
+        }
         ["challenge", "finish"] => Command::Challenge(proto::ChallengeReport::Finish),
         ["challenge", "finding", verdict @ ("holds" | "fails")] => {
             Command::Challenge(proto::ChallengeReport::Finding {
@@ -162,7 +306,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 .take("--says")
                 .ok_or_else(|| Fail(USAGE, "A change needs --says <sentence>.".into()))?,
         },
-        ["note", sentence] => Command::Note {
+        ["note" | "decide", sentence] => Command::Note {
             at: flags
                 .take("--at")
                 .ok_or_else(|| Fail(USAGE, "A note needs --at <element>.".into()))?,
@@ -252,7 +396,12 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
             if at.is_none() && after.is_none() {
                 return Err(Fail(
                     USAGE,
-                    "A proposed step needs --at <part> or --after <step>.".into(),
+                    if direct {
+                        "A step needs --at <part> or --after <step>."
+                    } else {
+                        "A proposed step needs --at <part> or --after <step>."
+                    }
+                    .into(),
                 ));
             }
             Command::ProposeStep {
@@ -262,7 +411,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 says: flags.take("--says"),
             }
         }
-        ["ask", question] => {
+        ["ask" | "question", question] => {
             let at = flags
                 .take("--at")
                 .ok_or_else(|| Fail(USAGE, "A project question needs --at <element>.".into()))?;
@@ -285,15 +434,42 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
             ));
         }
     };
+    if let Some(flag) = flags.switches.first() {
+        return Err(Fail(USAGE, format!("{flag} is not known here")));
+    }
     flags.done()?;
-    Ok(command)
+    Ok(if direct {
+        Command::Write(Box::new(command))
+    } else {
+        command
+    })
 }
 
-pub fn run(args: Vec<OsString>) -> ExitCode {
+pub fn run(mut args: Vec<OsString>) -> ExitCode {
     if args.as_slice() == ["--help"] {
         println!("{HELP}");
         return ExitCode::SUCCESS;
     }
+    let outside_name = if args.first().is_some_and(|arg| arg == "--as") {
+        if args.len() < 3 {
+            return exit(Err(Fail(
+                USAGE,
+                "Use tasktap project --as <agent> <command>.".into(),
+            )));
+        }
+        let name = args.remove(1);
+        args.remove(0);
+        match name
+            .into_string()
+            .ok()
+            .filter(|s| !s.trim().is_empty() && !s.contains(['\r', '\n']))
+        {
+            Some(name) => Some(name),
+            None => return exit(Err(Fail(USAGE, "Use an agent name with --as.".into()))),
+        }
+    } else {
+        None
+    };
     if let Some((flag, command)) = args.split_last()
         && flag == "--help"
     {
@@ -317,7 +493,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             return ExitCode::SUCCESS;
         }
     }
-    exit(parse(args).and_then(execute))
+    exit(parse(args).and_then(|command| execute(command, outside_name)))
 }
 
 // The shell can receive either the installed command or the absolute sidecar path
@@ -404,7 +580,7 @@ fn outside(cwd: &Path) -> Result<PathBuf, Fail> {
     Err(Fail(OUTSIDE, plan::NO_PROJECT.into()))
 }
 
-fn execute(command: Command) -> Result<(), Fail> {
+fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
     if matches!(command, Command::Read | Command::ReadAt(_))
         && let Some(path) = std::env::var_os("TASKTAP_CHALLENGE_READING")
     {
@@ -413,6 +589,14 @@ fn execute(command: Command) -> Result<(), Fail> {
             std::fs::read_to_string(path).map_err(|e| failure(plan::read_error(e)))?
         );
         return Ok(());
+    }
+    if outside_name.is_some()
+        && (std::env::var_os(super::SOCKET).is_some() || std::env::var_os(super::TOKEN).is_some())
+    {
+        return Err(Fail(
+            USAGE,
+            "The Tasktap session already names its agent.".into(),
+        ));
     }
     match command {
         Command::Challenge(report) => {
@@ -458,9 +642,132 @@ fn execute(command: Command) -> Result<(), Fail> {
     let elements = plan.elements();
     let resolve = |name: &str| plan::resolve(&elements, name).map_err(failure);
     let author = ProposalAuthor::Agent {
-        agent: "external".into(),
+        agent: outside_name.unwrap_or_else(|| "external".into()),
+    };
+    let (command, direct) = match command {
+        Command::Write(c) => (*c, true),
+        other => (other, false),
+    };
+    let write = |client: &mut Option<Client>, edit| -> Result<(), Fail> {
+        let words = match &edit {
+            PlanEdit::Write { element, .. } => format!("Wrote {} ({}).", element.name, element.key),
+            PlanEdit::Remove { at } => format!("Removed {at}."),
+            PlanEdit::Picture { at, picture } => format!("Placed {} on {at}.", picture.file),
+        };
+        let client = client
+            .as_mut()
+            .ok_or_else(|| failure(plan::not_built(proto::Name::PlanWrite)))?;
+        rpc::<call::PlanWrite>(
+            client,
+            &proto::EditPlan {
+                project_id: None,
+                if_rev: Some(plan.rev),
+                edit,
+            },
+        )?;
+        println!("{words}");
+        Ok(())
     };
     match command {
+        Command::BoardFile(file) => {
+            let raw = std::fs::read(&file)
+                .map_err(|e| Fail(FAILED, format!("Cannot read board edit {file}: {e}")))?;
+            let args = serde_json::from_slice::<proto::EditBoard>(&raw)
+                .map_err(|e| Fail(USAGE, format!("Invalid board edit: {e}")))?;
+            let client = client
+                .as_mut()
+                .ok_or_else(|| failure(plan::not_built(proto::Name::BoardWrite)))?;
+            let receipt = rpc::<call::BoardWrite>(client, &args)?;
+            println!("Wrote the board ({}).", receipt.record);
+        }
+        Command::TakeBack(record) => {
+            let client = client
+                .as_mut()
+                .ok_or_else(|| failure(plan::not_built(proto::Name::PlanTakeBack)))?;
+            let w = rpc::<call::PlanTakeBack>(
+                client,
+                &proto::TakeBackWrite {
+                    project_id: None,
+                    record: record.clone(),
+                },
+            )?;
+            println!("Took back {record} ({}).", w.at);
+        }
+        Command::Mark { at, agreed } => {
+            let at = resolve(&at)?.key.clone();
+            let client = client
+                .as_mut()
+                .ok_or_else(|| failure(plan::not_built(proto::Name::PlanMarkAgreement)))?;
+            rpc::<call::PlanMarkAgreement>(
+                client,
+                &proto::MarkAgreement {
+                    project_id: None,
+                    at: at.clone(),
+                    agreed,
+                    if_rev: plan.rev,
+                },
+            )?;
+            println!(
+                "{} {at}.",
+                if agreed {
+                    "Marked agreed on"
+                } else {
+                    "Cleared agreement on"
+                }
+            );
+        }
+        Command::Remove(at) => {
+            return write(
+                &mut client,
+                PlanEdit::Remove {
+                    at: resolve(&at)?.key.clone(),
+                },
+            );
+        }
+        Command::Ready(at) => {
+            let mut element = resolve(&at)?.clone();
+            let ElementBody::Package { package, .. } = &mut element.body else {
+                return Err(Fail(FAILED, format!("{at} is not a package.")));
+            };
+            package.state = proto::PackageState::Ready;
+            return write(
+                &mut client,
+                PlanEdit::Write {
+                    element,
+                    after: None,
+                },
+            );
+        }
+        Command::PointAction(_) | Command::Reopen(_) => {
+            let action = match command {
+                Command::PointAction(proto::PointAction::Start { part }) => {
+                    proto::PointAction::Start {
+                        part: resolve(&part)?.key.clone(),
+                    }
+                }
+                Command::PointAction(a) => a,
+                Command::Reopen(point) => {
+                    let expected = plan.point_resolution(point).map_err(failure)?;
+                    proto::PointAction::Revise {
+                        point,
+                        expected,
+                        resolution: proto::ChallengeState::Open,
+                    }
+                }
+                _ => unreachable!(),
+            };
+            let client = client
+                .as_mut()
+                .ok_or_else(|| failure(plan::not_built(proto::Name::ChallengeChange)))?;
+            rpc::<call::ChallengeChange>(
+                client,
+                &proto::ChangeChallenge {
+                    project_id: None,
+                    action,
+                },
+            )?;
+            println!("Recorded the challenge action.");
+        }
         Command::Wait { file, at } => {
             let key = resolve(&at)?.key.clone();
             drop(bound);
@@ -500,6 +807,9 @@ fn execute(command: Command) -> Result<(), Fail> {
                 element,
                 after: None,
             };
+            if direct {
+                return write(&mut client, edit);
+            }
             let id = if let Some(c) = &mut client {
                 rpc::<call::PlanPropose>(
                     c,
@@ -655,6 +965,27 @@ fn execute(command: Command) -> Result<(), Fail> {
             answers,
         } => {
             let at = resolve(&at)?.key.clone();
+            if direct {
+                plan::nonblank("question", &question).map_err(failure)?;
+                for choice in &answers {
+                    plan::nonblank("answer", choice).map_err(failure)?;
+                }
+                let key = plan::new_key("open", &question, &elements, &plan.proposals);
+                return write(
+                    &mut client,
+                    PlanEdit::Write {
+                        element: PlanElement {
+                            author: None,
+                            key,
+                            name: question,
+                            text: String::new(),
+                            body: ElementBody::Question { at, answers },
+                            pictures: vec![],
+                        },
+                        after: None,
+                    },
+                );
+            }
             drop(bound);
             let answer = match &mut client {
                 Some(c) => {
@@ -689,6 +1020,38 @@ fn execute(command: Command) -> Result<(), Fail> {
         }
         command => {
             let (name, says, body, after, prefix) = match command {
+                Command::Scope {
+                    name,
+                    at,
+                    says,
+                    kind,
+                } => {
+                    let part = resolve(&at)?;
+                    if part.body != ElementBody::Part {
+                        return Err(Fail(FAILED, format!("{at} is not a part.")));
+                    }
+                    let at = part.key.clone();
+                    let slug = at.strip_prefix("part/").unwrap_or(&at);
+                    let (prefix, body) = match kind {
+                        ScopeKind::State => {
+                            (format!("states/{slug}"), ElementBody::State { part: at })
+                        }
+                        ScopeKind::Look(tokens) => (
+                            format!("look/{slug}"),
+                            ElementBody::Look {
+                                at: Some(at),
+                                tokens,
+                            },
+                        ),
+                        ScopeKind::Package(mut package) => {
+                            for dep in &mut package.depends_on {
+                                *dep = resolve(dep)?.key.clone();
+                            }
+                            ("package".into(), ElementBody::Package { part: at, package })
+                        }
+                    };
+                    (name, Some(says), body, None, prefix)
+                }
                 Command::Note { at, text } => {
                     let at = resolve(&at)?.key.clone();
                     (
@@ -773,6 +1136,7 @@ fn execute(command: Command) -> Result<(), Fail> {
             };
             let edit = PlanEdit::Write {
                 element: PlanElement {
+                    author: None,
                     key,
                     name: name.clone(),
                     body,
@@ -781,6 +1145,9 @@ fn execute(command: Command) -> Result<(), Fail> {
                 },
                 after,
             };
+            if direct {
+                return write(&mut client, edit);
+            }
             let id = match &mut client {
                 Some(c) => rpc::<call::PlanPropose>(
                     c,

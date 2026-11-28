@@ -909,6 +909,7 @@ fn an_empty_project_creates_its_first_files_and_keeps_its_local_settings() {
             if_rev: Some(empty.rev),
             edit: PlanEdit::Write {
                 element: PlanElement {
+                    author: None,
                     key: "purpose".into(),
                     name: "Purpose".into(),
                     text: "Read a new project.".into(),
@@ -1187,6 +1188,7 @@ fn shapes_put_through_the_board_edit_are_read_as_sentences() {
         y: at.1,
         part: None,
         pin: Some(BoardPin {
+            author: None,
             placed_by_person: None,
             says: says.into(),
             agent: None,
@@ -1247,6 +1249,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
         y: 318,
         part: Some("part/core".into()),
         pin: Some(BoardPin {
+            author: None,
             placed_by_person: None,
             agent: None,
             says: "The connection".into(),
@@ -1712,6 +1715,7 @@ fn a_board_transfer_with_an_invalid_pin_leaves_its_part_and_files_alone() {
             y: 30,
             part: Some("part/missing".into()),
             pin: Some(BoardPin {
+                author: None,
                 placed_by_person: None,
                 says: "Keep the words.".into(),
                 agent: Some("codex".into()),
@@ -1816,6 +1820,7 @@ fn an_upload_is_private_until_used_and_history_tickets_are_consumed_once() {
         y: 0,
         part: None,
         pin: Some(BoardPin {
+            author: None,
             placed_by_person: Some(true),
             agent: None,
             says: "Dial".into(),
@@ -1900,6 +1905,7 @@ fn go_back_restores_just_the_saved_vision_line_and_its_prior_agreement() {
         },
     );
     let new = PlanElement {
+        author: None,
         key: "vision/done-when".into(),
         name: "A separate line".into(),
         text: "New line".into(),
@@ -1967,6 +1973,7 @@ fn replacing_a_pin_by_an_identical_new_action_invalidates_the_old_undo() {
         y: 20,
         part: None,
         pin: Some(BoardPin {
+            author: None,
             says: "Clock".into(),
             agent: None,
             placed_by_person: Some(true),
@@ -2006,4 +2013,108 @@ fn replacing_a_pin_by_an_identical_new_action_invalidates_the_old_undo() {
         Code::Conflict
     );
     assert!(b.read().board.iter().any(|i| i.key == "pin/clock"));
+}
+
+#[test]
+fn written_facts_credit_the_file_and_keep_agreement_independent() {
+    let data = Folder::new("tt-written-facts");
+    let root = data.0.join("app");
+    example(&root);
+    let folder = root.join(".tasktap/project");
+    fs::write(
+        folder.join("purpose.md"),
+        "# Purpose\nBy: codex\n\nTime the tea.\n",
+    )
+    .unwrap();
+    let mut b = Bench::open(root, data);
+    let read = b.read();
+    assert_eq!(
+        item(&read, "purpose").element.author,
+        Some(PlanAuthor::Agent {
+            agent: "codex".into()
+        })
+    );
+    let args = ReadStages {
+        project_id: Some(b.id),
+        after: None,
+    };
+    let actual = ok::<call::PlanFacts>(&mut b.device, &args);
+    assert_eq!(actual.vision_lines_written, Some(1));
+    assert_eq!(actual.parts["part/project-surface"].drawn, Some(true));
+    assert!(!actual.parts["part/project-surface"].agreed);
+    assert_eq!(actual.parts["part/core"].drawn, Some(false));
+    let old = ok::<call::PlanStages>(&mut b.device, &args);
+    assert_eq!(old.vision_lines_taken, 0);
+    assert_eq!(old.parts["part/project-surface"].drawn, None);
+    assert_eq!(
+        ok::<call::ProjectStartup>(
+            &mut b.device,
+            &StartupProject {
+                last: Some(ProjectId::mint())
+            }
+        ),
+        Some(b.id)
+    );
+    assert!(ok::<call::AgentsUsage>(&mut b.device, &Empty {}).is_empty());
+}
+
+#[test]
+fn the_new_cli_validates_its_arguments_and_refuses_an_unbuilt_write_without_a_proposal() {
+    let mut b = Bench::new();
+    let before = b.read();
+    for (args, expected) in [
+        (
+            vec![
+                "--as",
+                "codex",
+                "question",
+                "Which tea?",
+                "--at",
+                "purpose",
+                "--answer",
+                "Green",
+            ],
+            "plan.write",
+        ),
+        (
+            vec!["part", "Infuser", "--says", "The infuser holds the leaves."],
+            "plan.write",
+        ),
+        (
+            vec!["challenge", "start", "--at", "part/core"],
+            "challenge.change",
+        ),
+        (vec!["agree", "purpose", "--clear"], "plan.mark"),
+        (vec!["take-back", "sample"], "plan.take_back"),
+    ] {
+        let out = cli(&b.root, &args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(out.stdout.is_empty());
+        assert_eq!(
+            String::from_utf8(out.stderr).unwrap(),
+            format!("tasktap: {expected} is not built yet.\n")
+        );
+    }
+    assert_eq!(
+        cli(&b.root, &["part", "Tea", "--clear"]).status.code(),
+        Some(64)
+    );
+    let later = b.read();
+    assert_eq!(later.rev, before.rev);
+    assert_eq!(later.proposals, before.proposals);
+    let refused = b
+        .device
+        .call::<call::PlanWrite>(&EditPlan {
+            project_id: Some(b.id),
+            if_rev: Some(before.rev),
+            edit: PlanEdit::Remove {
+                at: "purpose".into(),
+            },
+        })
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        (refused.code, refused.message.as_str()),
+        (Code::NotBuilt, "plan.write is not built yet.")
+    );
 }

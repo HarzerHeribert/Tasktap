@@ -162,6 +162,7 @@ fn return_worker(
         let report = BuildReport {
             built: vec!["Hours appear.".into()],
             turned: vec![ResultTurn {
+                index: None,
                 text: "The dial uses 24 hours.".into(),
                 undo: None,
             }],
@@ -570,6 +571,7 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
         plan_changes: vec![PlanEdit::Write {
             after: None,
             element: PlanElement {
+                author: None,
                 key: "decided/numerals".into(),
                 name: "Numerals".into(),
                 text: "Use Roman numerals.".into(),

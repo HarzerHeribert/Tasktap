@@ -202,6 +202,7 @@ pub fn start(
         return Err("the folder is closed".into());
     }
     let t = Terminal {
+        worker: None,
         id,
         rev: Rev::ZERO,
         project_id: Some(l.project),

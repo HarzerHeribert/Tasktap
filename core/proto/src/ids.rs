@@ -67,8 +67,10 @@ ids! {
     DeviceId,
     DictationId,
     PreviewId,
-    /// A proposal in the project folder, stable across sessions and branches.
+    /// Deprecated for proposals. Package A migrates them and uses PointId for challenge points.
     ProposalId,
+    /// A challenge point, stable across readings and machines.
+    PointId,
     /// What Tasktap knows of one folder that is, or holds a copy of, a project.
     CardId,
     /// One place Tasktap learns of projects from: an agent's history, or a folder to look in.

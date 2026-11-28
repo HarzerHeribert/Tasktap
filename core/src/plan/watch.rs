@@ -464,6 +464,7 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
         return Err(conflict());
     }
     let mut page = PlanPage {
+        unseen: None,
         record_version: plan.record_version.clone(),
         project_id: id,
         rev: plan.rev,

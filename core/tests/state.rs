@@ -132,6 +132,7 @@ fn ask(question: Question) -> Event {
 
 fn workdir(changes: Changes) -> Workdir {
     Workdir {
+        conflict_files: None,
         path: "/work/app-tasktap".into(),
         branch: "tasktap/fix".into(),
         destination: Some("main".into()),
@@ -1171,6 +1172,7 @@ fn row_exited_fails_a_working_thought_or_finishes_a_silent_one() {
 /// A shell terminal of the project, running, as an agent is adopted in.
 fn shell(tx: &mut Tx, project: ProjectId) -> TerminalId {
     let t = Terminal {
+        worker: None,
         id: TerminalId::mint(),
         rev: Rev::ZERO,
         project_id: Some(project),
@@ -2168,6 +2170,7 @@ fn run(tx: &mut Tx, now: Time, step: &Step) -> Result<Vec<Effect>, Error> {
         Step::Launched(attempt) => {
             let terminal = tx.session(own(*attempt)).unwrap().map(|s| {
                 let t = Terminal {
+                    worker: None,
                     id: TerminalId::try_from(attempt.uuid()).unwrap(),
                     rev: Rev::ZERO,
                     project_id: Some(s.project_id),

@@ -7,6 +7,27 @@ tasktap project read [--at <part or pin>]
 tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>
 tasktap project challenge finish
 tasktap project challenge finding <holds|fails> --says <observation>
+tasktap project purpose --says <sentence>
+tasktap project vision <for-whom|done-when|left-out> --says <sentence>
+tasktap project part <name> [--says <sentence>]
+tasktap project step <name> [--at <part>] [--after <step>] [--says <sentence>]
+tasktap project state <name> --at <part> --says <sentence>
+tasktap project look <name> --at <part> --says <sentence> [--tokens <path>]
+tasktap project change <element> --says <sentence>
+tasktap project decide --at <element> <sentence>
+tasktap project question --at <element> <question> [--answer <choice>]...
+tasktap project remove <element>
+tasktap project agree <element> [--clear]
+tasktap project take-back <record-id>
+tasktap project challenge start --at <part>
+tasktap project challenge answer <point> --says <sentence>
+tasktap project challenge aside <point> --says <reason>
+tasktap project challenge try <point>
+tasktap project challenge reopen <point>
+tasktap project package <name> --at <part> --says <outcome> [--left-out <item>]... [--settled <item>]... [--reuse <item>]... [--depends <package>]...
+tasktap project ready <package>
+tasktap project board <edit.json>
+tasktap project --as <agent> <command>
 tasktap project record [decisions]
 tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
 tasktap project pin --file <path> --at <part or pin> --says <sentence>
@@ -28,6 +49,30 @@ tasktap project unmapped
 tasktap project map <path> [--symbol <name>] --at <element>
 tasktap project propose change <element> --says <sentence>
 ```
+
+## Written plan command contract
+
+The direct verbs in the argument table are the November 28 contract. In the contract build, a valid request for an unfinished handler exits 1, leaves stdout empty and prints `tasktap: <call> is not built yet.` The older proposal, picture, question and build paths remain available during the transition. Package A switches `show`, `note` and `package build` to the following results at the join.
+
+| Command | Standard output after a successful write |
+| --- | --- |
+| `purpose`, `vision`, `part`, `step`, `state`, `look`, `change`, `decide`, `question`, `package`, `ready` | `Wrote <name> (<key>).` A question returns immediately. Choices and package list items keep their argument order. |
+| `remove`, `take-back` | `Removed <key>.` or `Took back <record-id> (<key>).` Find the record ID with `tasktap project record`. |
+| `agree`, `agree --clear` | `Marked agreed on <key>.` or `Cleared agreement on <key>.` |
+| `challenge start\|answer\|aside\|try\|reopen` | `Recorded the challenge action.` The assigned reviewer uses the existing point, finish and finding commands. |
+| `board <edit.json>` | `Wrote the board (<record-id>).` The JSON uses the fields of `EditBoard`. |
+| `show`, `note` | `Placed <file> on <key>.` or `Wrote <name> (<key>).` |
+| `tasktap package build <package-key>` | The worker thought UUID followed by a newline. |
+| `tasktap package result <result-id>` | One JSON object. `open` holds unresolved findings. Each remaining turn gives its original zero-based `index`. |
+| `tasktap package undo <result-id> <turn-index>` | `Undid turn <index> of <result-id>.` |
+| `tasktap package report` | The existing delivery receipt. JSON on stdin accepts `open` alongside `built`, `learned`, `turned`, `plan_changes`, and `matches_picture`. When both occur, `open` supplies the value of the deprecated `waits` list. |
+
+A session supplies its own agent identity. Outside Tasktap, put `--as <agent>` immediately after `project` to name the writer. For example, `tasktap project --as codex join part/timer part/alarm --as leads-to --says rings` names the writer and the connection kind. Package A uses the calling tool’s environment when it identifies one agent.
+
+A wrong UUID exits 64 with `Use the challenge point’s UUID.` or `Use the package result’s UUID.` A bad index gives `Use the turn’s zero-based index.` A missing entry flag gives `The entry needs --at.` or `The entry needs --says.` An unknown or repeated flag gives `<flag> is not known here`. The existing name, heading, sentence and picture refusals below also apply. A changed target of a take-back gives `The entry changed after this write. Read its record.` A missing inverse gives `This record has no write to take back.` Both exit 1. The wire table and remaining refusal words are in [the package handoff](build/z0.md).
+
+### Earlier command behavior
+
 
 Use `read --at` to see the part’s steps, states, attached decisions, packages, pinned words, drawing files and pictures, followed by its connections. Connections to an attached pin belong to the part’s read as well. For example, `tasktap project join "Tea picker" "Tea list" --as refers-to --says reads` adds “Tea picker refers to Tea list: reads” to both parts. Use a part’s name or key, or the pin key printed by `read --at`. Use a word or two for the label, such as “reads” or “starts”. Selecting the connection shows its author. A written challenge answer on a pin gives the drawing agent that pin’s scoped read. The agent can pin the corrected words or drawing beside it. A successful `pin` prints a pin key. Pass that key to `point` to bring the pin into view beside the terminal.
 

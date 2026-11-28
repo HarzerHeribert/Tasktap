@@ -207,8 +207,17 @@ impl Board {
                 let file = pin_file(&p.key)?;
                 let raw = files::document(root, &file)?
                     .ok_or_else(|| files::damaged(&file, "missing board pin"))?;
-                let body: BoardPin =
+                let mut body: BoardPin =
                     serde_json::from_str(&raw).map_err(|e| files::damaged(&file, e))?;
+                // “Hands on the board”. An older pin may identify only the
+                // speaker. A person who placed a quotation owns that edit.
+                if body.author.is_none() {
+                    body.author = if body.placed_by_person == Some(true) {
+                        Some(PlanAuthor::Person)
+                    } else {
+                        body.agent.clone().map(|agent| PlanAuthor::Agent { agent })
+                    };
+                }
                 if let PinBody::Drawing { width, .. } = &body.body
                     && !(1..=10_000_000).contains(width)
                 {
@@ -750,8 +759,8 @@ impl Plan {
     ) -> Result<String, Error> {
         let key = format!("pin/{}", ProposalId::mint().uuid());
         let actor = record::actor(&who).to_owned();
-        let agent = match who {
-            ProposalAuthor::Agent { agent } => Some(agent),
+        let agent = match &who {
+            ProposalAuthor::Agent { agent } => Some(agent.clone()),
             _ => None,
         };
         self.edit_board_by(
@@ -761,6 +770,7 @@ impl Plan {
                 y,
                 part,
                 pin: Some(BoardPin {
+                    author: Some(who),
                     placed_by_person: None,
                     says,
                     agent,
@@ -1107,6 +1117,7 @@ mod tests {
         let keys: Vec<_> = (0..300).map(|i| format!("part/clock-{i}")).collect();
         let write = |key: &String| PlanEdit::Write {
             element: PlanElement {
+                author: None,
                 key: key.clone(),
                 name: key.clone(),
                 text: "Read time.".into(),
@@ -1165,6 +1176,7 @@ mod tests {
         let plan = Plan::load(&root.0).unwrap();
         let add = |key: &str, after: Option<&str>| PlanEdit::Write {
             element: PlanElement {
+                author: None,
                 key: key.into(),
                 name: key.into(),
                 text: "Added.".into(),

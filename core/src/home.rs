@@ -8,6 +8,12 @@ use std::path::Path;
 use tasktap_proto::{Code, Empty, Error, HomeNumbers, PlanUsage, Time};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
+/// “Settings › Agents”. Only figures reported during their current period are returned.
+pub(crate) fn usage(cx: &mut Cx, _: Empty) -> Result<Vec<PlanUsage>, Error> {
+    let now = cx.core.seams.now();
+    effects::read(cx.core, |tx| tx.usage(now))
+}
+
 pub(crate) fn numbers(cx: &mut Cx, _: Empty) -> Result<HomeNumbers, Error> {
     let now = cx.core.seams.now();
     effects::read(cx.core, |tx| {

@@ -42,6 +42,14 @@ impl Visit for Calls {
         C::Result::visit_generics(&mut self.types);
         self.types.visit::<C::Args>();
         self.types.visit::<C::Result>();
+        if !C::DOC.is_empty() {
+            writeln!(
+                self.map,
+                "  /** @deprecated {} */",
+                C::DOC.trim().trim_start_matches("Deprecated. ")
+            )
+            .unwrap();
+        }
         let access = serde_json::to_string(&C::NAME.access()).unwrap();
         let (name, args, result) = (C::NAME.as_str(), C::Args::name(), C::Result::name());
         writeln!(
@@ -161,6 +169,7 @@ fn typescript() -> String {
         out.push_str(declaration);
         out.push('\n');
     }
+    out.push_str("/** @deprecated Package A moves the author onto the entry. */\nexport type ProposalAuthor = PlanAuthor;\n\n");
     out.push_str("/** Every call: its arguments, its result, and who may make it. */\nexport type Calls = {\n");
     out.push_str(&calls.map);
     out.push_str("};\n");

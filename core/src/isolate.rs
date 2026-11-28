@@ -320,6 +320,7 @@ impl Git {
         self.ok(repo, &add, WRITE)
             .map_err(|e| format!("the copy could not be made: {e}"))?;
         Ok(Workdir {
+            conflict_files: None,
             path: own.path.to_string_lossy().into_owned(),
             branch: own.branch.clone(),
             destination,

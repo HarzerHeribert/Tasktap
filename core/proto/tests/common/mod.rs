@@ -40,6 +40,7 @@ pub fn thought() -> Thought {
         model: None,
         weight: None,
         workdir: Some(Workdir {
+            conflict_files: None,
             path: "/data/worktrees/login".into(),
             branch: "tasktap/login".into(),
             destination: Some("main".into()),
@@ -142,6 +143,7 @@ pub fn change() -> Change {
         activity: vec!["Reading src/login.ts".into()],
     };
     let terminal = Terminal {
+        worker: None,
         id: id(4),
         rev: rev(4),
         project_id: Some(id(2)),

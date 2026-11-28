@@ -590,8 +590,9 @@ mod tests {
         )
         .unwrap();
         fs::write(root.0.join("dial.svg"), "<svg/>").unwrap();
-        let id = ProposalId::mint();
+        let id = PointId::mint();
         let mut point = ChallengePoint {
+            resolved_by: None,
             id,
             run: ThoughtId::mint(),
             part: "part/dial".into(),

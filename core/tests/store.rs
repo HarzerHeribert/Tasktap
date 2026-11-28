@@ -125,6 +125,7 @@ fn finished(project: ProjectId) -> Thought {
 
 fn terminal(project: Option<ProjectId>, state: TerminalState) -> Terminal {
     Terminal {
+        worker: None,
         id: TerminalId::mint(),
         rev: Rev::ZERO,
         project_id: project,
@@ -298,6 +299,7 @@ fn reopening_keeps_every_row_and_the_revision() {
     let p = project("/work/reopen");
     let mut t = thought(Some(p.id), Phase::Captured);
     t.workdir = Some(tasktap_proto::Workdir {
+        conflict_files: None,
         path: "/data/worktrees/a".into(),
         branch: "tasktap/a".into(),
         destination: Some("main".into()),

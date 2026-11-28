@@ -415,7 +415,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
           <div key="foot" class="cap-row task-actions">
             {board && <button type="button" class="btn board-task-chip" title={board.label + " — Remove board selection from task"}
               onClick={() => part ? remove(true) : selectBoard(w, [])}><span class="selection-name">{board.label}</span> <span aria-hidden="true">×</span></button>}
-            {!session && w !== visibleProject && <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={cap.choosing} data-starting={!core.in || undefined}
+            {!session && (later || w !== visibleProject) && <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={cap.choosing} data-starting={!core.in || undefined}
               aria-label={`Choose destination, ${chip.name}`} title="Choose destination" onClick={e => choose(!cap.choosing,e.currentTarget)}
               onKeyDown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), choose(true,e.currentTarget))}>
               {icon(chip.mark)}<b>{chip.name}</b>

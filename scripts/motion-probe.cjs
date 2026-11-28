@@ -117,12 +117,11 @@ const FLOW = ({ seconds, every = 0, send = '' }) => new Promise((done) => {
   const pulse = () => { const now = performance.now(); if (beat) held = Math.max(held, now - beat); beat = now; if (!over) setTimeout(pulse, 0); };
   setTimeout(pulse, 0);
   R.onchange = () => { const t = performance.now(); change(); queueMicrotask(() => { work += performance.now() - t; calls++; }); };
-  /* With ambient effects off, Home reports activity on the project row. */
-  const see = () => {
-    const activity = document.querySelector('.light')?.dataset.state ??
-      Array.from(document.querySelectorAll('.home-project .project-working'), el => el.textContent).join(', ');
-    return [activity || '-', (document.querySelector('.sheet .cap-said')?.textContent ?? '').slice(0, 28), document.querySelectorAll('.home .hr').length + ' rows'].join(' | ');
-  };
+  const see = () => [
+    [...R.thoughts.values()].map(t => t.status).join(','),
+    document.querySelector('.sheet .cap-said')?.textContent ?? '',
+    document.querySelectorAll('.side .srow').length + ' terminals'
+  ].join(' | ');
   const input = (e) => { if (e.target.id === 'capture-input') waiting.push({ at: performance.now(), frame: 0 }); };
   document.addEventListener('input', input, true);
   port.port1.onmessage = () => {

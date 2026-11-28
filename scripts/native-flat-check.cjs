@@ -44,8 +44,8 @@ async function main() {
   try {
     await until('!!window.__ws && __ws.ui.ready');
     await rpc('agents.detect', { agents: ['fixture'], unchecked: false });
-    await shot('home-first');
-    await click('.empty-home .key');
+    await shot('empty-window');
+    await click('.empty-window .key');
     await until('!!document.querySelector(".purpose-entry textarea")');
     const id = await ask('__ws.ui.view'),
       part = 'part/tea-picker';
@@ -56,8 +56,6 @@ async function main() {
       `(() => {const f=document.querySelector('.purpose-entry textarea');f.focus();f.value=${JSON.stringify(title)};f.dispatchEvent(new Event('input',{bubbles:true}));})()`,
     );
     await shot('project-start-typed');
-    await ask("__ws.show('home')");
-    await shot('home-one');
     const rev = (await rpc('plan.read', { project_id: id })).rev;
     await rpc('plan.draft', {
       project_id: id,
@@ -73,8 +71,6 @@ async function main() {
     await ask('__ws.show(' + JSON.stringify(id) + ')');
     await until('!!document.querySelector(".project-draft > .key")');
     await shot('project-draft');
-    await ask("__ws.show('home')");
-    await shot('home-draft');
     await ask('__ws.show(' + JSON.stringify(id) + ')');
     await click('.project-draft > .key');
     await until('!!document.querySelector("[data-part]")');
@@ -199,7 +195,10 @@ async function main() {
     await until("!!document.querySelector('.sketch-composer button:not(:disabled)')").catch(async e=>{
       throw Error(e.message+' '+await ask("document.querySelector('.scratch-pad')?.innerText || document.querySelector('.project-page')?.innerText"));
     });
+    const beforeRequest = await ask('__ws.records.terminals.size');
     await click('.sketch-composer button:not(:disabled)');
+    await until('__ws.records.terminals.size > ' + beforeRequest);
+    await click('.tab[data-id=draw]');
     await until('!!document.querySelector(".scratch-answer img")', 25);
     await shot('draw-back');
     await rpc('host.window', { do: 'pop', project: id, tab: 'draw', w: 900, h: 680 });
@@ -225,11 +224,9 @@ async function main() {
     await until('!!document.querySelector(".sheet")');
     await shot('sheet-running-session');
     await ask('__ws.dismiss()');
-    await ask("__ws.show('home')");
-    await shot('home-tasks');
-    await ask("__ws.show('earlier')");
+    await ask("__ws.show('later')");
     await until('!!document.querySelector("#find-thought")');
-    await shot('home-earlier');
+    await shot('for-later');
     assert.deepEqual(
       rows.filter((row) => row.nested.length),
       [],

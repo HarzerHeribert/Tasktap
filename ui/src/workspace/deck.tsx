@@ -226,7 +226,7 @@ function Pane({ project, pane, index, sizes, focused }: { project: string; pane:
           <p class="qp">Close a view of {label(id)} in another pane, then try again.</p>
           <div class="qa"><button type="button" class="btn" onClick={() => void attach(id, true)}>Try again</button></div>
         </div>
-      ) : q ? <QuestionStrip q={q} terminal={id} /> : hasResultChanges(th) ? <ResultStrip t={th} /> : null}
+      ) : <>{q && <QuestionStrip q={q} terminal={id} />}{hasResultChanges(th) && <ResultStrip t={th} />}</>}
     </section>
   );
 }
@@ -245,8 +245,7 @@ function QuestionStrip({ q, terminal }: { q: Question; terminal?: string | null 
   );
 }
 
-/** A result with changes pending, under the terminal that made them: its diffstat and summary, then Keep, Discard and
- *  Review changes. */
+/** “Packages, send-off and results”. Keep the outcome with the terminal that made it. */
 export function ResultStrip({ t }: { t: Thought & { workdir: NonNullable<Thought['workdir']> } }) {
   const r = resultOf(t);
   const s = settling.get(t.id);

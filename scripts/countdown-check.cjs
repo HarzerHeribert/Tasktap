@@ -62,11 +62,9 @@ async function check() {
     }
     const sentence=second.getByRole('textbox',{name:'Start sentence 1',exact:true});
     await sentence.fill('Count each cue.');
-    await Promise.all([page.getByRole('radio',{name:'Agents decide',exact:true}).click(),sentence.press('Tab')]);
-    await page.waitForFunction(async()=>{
-      const settings=await __ws.call('settings.behaviour',{});
-      return settings.send_off==='agents_decide' && settings.sentences[0].text==='Count each cue.';
-    });
+    await sentence.press('Tab');
+    await page.waitForFunction(async () => (await __ws.call('settings.sentences',{}))[0].text === 'Count each cue.');
+    assert.equal(await page.getByRole('radio').count(), 0);
     for (const window of [second,page]) {
       await window.bringToFront();
       await window.keyboard.press('Escape');
@@ -166,13 +164,6 @@ async function check() {
     assert.equal((await state(a)).state,'running');
     await tab(a).waitFor({state:'detached'});
     assert.equal((await state(a)).state,'ended');
-    const choice = async label => {
-      await page.evaluate(() => __ws.open({kind:'settings',at:'behaviour'}));
-      const group = page.getByRole('radiogroup',{name:'Before ending a running session'});
-      await group.getByRole('radio',{name:label,exact:true}).click();
-      await group.getByRole('radio',{name:label,checked:true}).waitFor();
-      await page.keyboard.press('Escape');
-    };
     const c = await launch('Cue log');
     await run(c,'tail -f cues.log');
     await tab(c).click();
@@ -186,15 +177,10 @@ async function check() {
     assert.equal(await page.evaluate(()=>__ws.current().id),b);
     const confirm = await launch('Cue log');
     await run(confirm,'tail -f cues.log');
-    await choice('Ask');
-    await tab(confirm).click();
-    await page.keyboard.press('Meta+w');
-    const dialog = page.getByRole('dialog');
-    await dialog.getByText('Stop and close').waitFor();
-    assert(!(await dialog.innerText()).includes('background'));
-    await dialog.getByText('Cancel').click();
-    assert.equal((await state(confirm)).state,'running');
-    await choice('Count down 10 s');
+    await page.evaluate(() => __ws.open({kind:'settings',at:'behaviour'}));
+    await page.getByText('Told to every agent at its start').waitFor();
+    assert.equal(await page.getByRole('radiogroup').count(),0);
+    await page.keyboard.press('Escape');
     await tab(confirm).click();
     await page.keyboard.press('Meta+w');
     await ending(confirm).waitFor();
@@ -205,12 +191,11 @@ async function check() {
     await menu(tab(sidebar),'Move to sidebar');
     const pane = await launch('Cue log');
     await run(pane,'tail -f cues.log');
-    await choice('End at once');
     await menu(projectRow,'Close project');
+    await ending(projectId).getByRole('button',{name:'Close now'}).click();
     await projectRow.waitFor({state:'detached'});
     for (const id of [sidebar,pane]) assert.equal((await state(id)).state,'ended');
     assert.equal(await page.locator('[role=dialog],.ending-row').count(), 0);
-    await choice('Count down 10 s');
     await page.getByRole('button', {name:'Open a folder…',exact:true}).click();
     await projectRow.waitFor();
     const quiet = await idleShell('Idle shell');
@@ -218,7 +203,7 @@ async function check() {
     await projectRow.waitFor({state:'detached',timeout:3000});
     assert.equal((await state(quiet)).state, 'ended');
     assert.equal(await page.locator('[role=dialog],.ending-row').count(), 0);
-    console.log('Idle close, two live deadlines, Undo, focused Esc, second press, expiry, retained history, sidebar shutdown and all three saved choices passed.');
+    console.log('Idle close, two live deadlines, Undo, focused Esc, second press, expiry, retained history, sidebar shutdown and fixed countdown passed.');
   } finally {
     await context.close();
     if (film) await page.video().saveAs(path.join(root,'output/rebuild/motion/close-countdown.webm'));

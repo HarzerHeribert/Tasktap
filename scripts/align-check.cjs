@@ -15,7 +15,7 @@ const LISTS = [
   { list: '.list', row: ':scope > .line', parts: { mark: '.amark, :scope > .i, :scope > .ag-n > .i', label: '.t', fact: '.x' } },
   { list: '.sx', row: ':scope > .tn', parts: { time: 'time', label: '.tn-t' } },
   { list: '.ws', row: ':scope > .row.s', parts: { mark: '.st', label: '.lbl' } },
-  { list: '.tree', row: ':scope > .row.home, :scope > .ws > .row.w', parts: { label: '.lbl' } },
+  { list: '.tree', row: ':scope > .row.saved, :scope > .ws > .row.w', parts: { label: '.lbl' } },
   { list: '.choices', row: ':scope > .act', parts: { key: 'kbd', label: 'span' } },
   { list: '.set-pane, .terms', row: ':scope > .set', parts: { label: '.t' } },
   // A failure's row (form.tsx FailedRow) says it across both columns, from the labels' edge.
@@ -301,7 +301,7 @@ function weights() {
   };
   // One centre line: what leads a row, on the capital letters of the words it leads.
   for (const [row, lead, label] of [
-    ['.hr', ':scope > .st', ':scope > .hr-t'], ['.hq.open', ':scope > .st', '.hq-m > b'], ['.hsec h3', '.st', 'span'], ['.fold-h', '.i', 'b'], ['.row.s', '.st', '.lbl'], ['.row.home', '.i', '.lbl'],
+    ['.hr', ':scope > .st', ':scope > .hr-t'], ['.hq.open', ':scope > .st', '.hq-m > b'], ['.hsec h3', '.st', 'span'], ['.fold-h', '.i', 'b'], ['.row.s', '.st', '.lbl'], ['.row.saved', '.i', '.lbl'],
     ['.row.w', '.fold .i', '.lbl'], ['.tab', '.st', '.lbl'], ['.cap-to', '.i', 'b'], ['.mic', '.i', 'kbd'], ['.rail-l', '.st', 'b, span'], ['.rows .row', '.st', '.t'], ['.newt', '.i', ':scope > span'], ['.line', ':scope > .ring-o, :scope > .i', '.t'],
   ])
     for (const r of document.querySelectorAll(row)) {
@@ -315,7 +315,7 @@ function weights() {
   for (const [row, parts] of [
     ['.hr', [':scope > .hr-t', ':scope > .hr-p', ':scope > time']], ['.hr', [':scope > .hr-m > :last-child', ':scope > .hr-x', ':scope > .hr-d']], ['.hr', [':scope > .hr-w', ':scope > .hr-t', ':scope > time']],
     ['.hq.open', ['.hq-m > b', ':scope > time']], ['button.hq', ['.hr-w', '.hq-w', '.hq-q', 'time']], ['.hsec h3', ['span', 'i']], ['.fold-h', ['b', '.fold-c i', '.fold-p', 'time']], ['.row.s', ['.lbl', '.meta']],
-    ['.row.home', ['.lbl', '.cnt']], ['.row.w', ['.lbl', '.cnt']], ['.rail-l', ['b', 'span']], ['.rows .row', ['.t', '.x', 'time']],
+    ['.row.saved', ['.lbl', '.cnt']], ['.row.w', ['.lbl', '.cnt']], ['.rail-l', ['b', 'span']], ['.rows .row', ['.t', '.x', 'time']],
   ])
     for (const r of document.querySelectorAll(row)) {
       const at = parts.map((sel) => words(r.querySelector(sel))).filter(Boolean);
@@ -373,8 +373,8 @@ async function main() {
   /** Measures in the page with its animations settled first (settle). */
   const measure = (page, fn, arg) => page.evaluate(`(${settle})(), (${fn})(${arg === undefined ? '' : JSON.stringify(arg)})`);
   const views = [
-    ['busy', null], ['busy', (w) => (w.__ws.ui.fold = 'results')], ['busy', (w) => (w.__ws.ui.fold = 'later')], ['normal', null], ['quiet', null], ['first', null],
-    ['busy', (w) => w.__ws.show('earlier')], ['busy', (w) => (w.__ws.ui.sheet = { kind: 'close-tab', project: '', id: '', runs: { state: 'running', what: ['npm run dev'], session: null } })], ['busy', (w) => w.document.querySelector('#dest-chip').click()],
+    ['busy', null], ['normal', null], ['quiet', null], ['first', null],
+    ['busy', (w) => w.__ws.show('later')], ['busy', (w) => w.document.querySelector('#dest-chip').click()],
     // Who runs the thought, its list open; the welcome from Settings and the placing sheet; a question asked at the Composer, with the keyboard and
     // given back to the field (NOTES §13).
     ['busy', (w) => w.document.querySelector('.cap-agent').click()], ['first', (w) => w.document.querySelector('.cap-agent').click()],
@@ -393,8 +393,8 @@ async function main() {
     // The routing and speech flows: a thought on its way (also two, a long German one, one typed under while it waits),
     // asked about, saved for later with the core's reason, a recording, its failure, the two sheets and Settings.
     ['normal', null, 'held'], ['normal', null, 'two'], ['normal', null, 'held', { lang: 'de', long: true }], ['normal', (w) => typeIn(w, 'The next thought, typed while that one waits'), 'held'],
-    ['normal', null, 'placing'], ['normal', null, 'gone'], ['busy', null, 'asked', { lang: 'de' }], ['normal', (w) => (w.__ws.ui.fold = 'later'), 'later-gone'],
-    ['normal', (w) => mine(w, 'thought', true), 'recording'], ['normal', (w) => mine(w), 'writing'], ['normal', (w) => mine(w), 'failed-heard'], ['busy', (w) => mine(w, 'text', false, '.hq.open .reply input'), 'recording'],
+    ['normal', null, 'placing'], ['normal', null, 'gone'], ['busy', null, 'asked', { lang: 'de' }], ['normal', (w) => w.__ws.show('later'), 'later-gone'],
+    ['normal', (w) => mine(w, 'thought', true), 'recording'], ['normal', (w) => mine(w), 'writing'], ['normal', (w) => mine(w), 'failed-heard'],
     ['normal', (w) => (w.__speech.talk.said = 'service'), 'no-service', { voice: false }],
     ['normal', (w) => (w.__ws.ui.sheet = { kind: 'settings', at: 'models' }), 'off'], ['normal', (w) => (w.__ws.ui.sheet = { kind: 'speech' }), 'no-service', { voice: false }],
     ['normal', (w) => (w.__ws.ui.sheet = { kind: 'settings', at: 'thoughts' }), 'plain'], ['normal', (w) => (w.__ws.ui.sheet = { kind: 'settings', at: 'voice' }), 'plain'],
@@ -415,7 +415,8 @@ async function main() {
       for (const [width, height] of [[1180, 900], [1800, 900], [1480, 900], [720, 900], [1180, 420]].filter(([w, h]) => (!kind || (w !== 1480 && h !== 420)) && (opts !== TWO || (h === 900 && (w === 1180 || w === 720))))) {
         const page = await open(await browsers.batch(), { label: 'workspace', records: kind ? flow(scene(state), kind, opts) : scene(state), url: server.url, dpr: 1, viewport: { width, height } });
         if (act) {
-          if (String(act).includes('.hq.open')) await page.locator('.home-need').filter({hasText: 'Answer'}).first().click();
+          await page.waitForFunction(()=>window.__ws?.ui.ready);
+          if (/#dest-chip/.test(String(act))) await page.evaluate(() => __ws.show('later'));
           const needsComposer = /#capture-input|\.cap-agent|#dest-chip|typeIn\(/.test(String(act));
           if (needsComposer && !await page.locator('#capture-input').count()) {
             await page.evaluate(() => window.__ws.command('new-task'));
@@ -453,7 +454,7 @@ async function main() {
         await page.context().close();
       }
     // What stands in a row, again at 2x: Home in each state, Earlier, and a workspace with its sidebar and tabs.
-    for (const [state, act] of [['busy', null], ['busy', (w) => (w.__ws.ui.fold = 'results')], ['normal', null], ['quiet', null], ['busy', (w) => w.__ws.show('earlier')], ['workspace', (w) => w.__ws.show(w.__fake.records.ids.projects.cuegrid)]]) {
+    for (const [state, act] of [['busy', null], ['normal', null], ['quiet', null], ['busy', (w) => w.__ws.show('later')], ['workspace', (w) => w.__ws.show(w.__fake.records.ids.projects.cuegrid)]]) {
       const page = await open(await browsers.batch(), { label: 'workspace', records: scene(state), url: server.url, dpr: 2, viewport: { width: 1180, height: 900 } });
       if (act) await page.evaluate(`(${act})(window); window.__motion.redraw()`);
       await page.waitForTimeout(500);
@@ -514,71 +515,6 @@ async function main() {
         }
         await page.context().close();
       }
-    // Home's column is the window's (checklist item 36). Whether it has one column or two, and how wide, is the window's
-    // width alone: the sidebar's toggle reflows nothing on Home at any width. Where it stands is the owner's choice,
-    // the hybrid: the reading column is centred on the window and stands still as the sidebar opens and closes, also on
-    // every frame of the slide, wherever the window is wide enough (from about 1400 px); narrower, it moves right only
-    // as far as the sidebar needs, and never under it.
-    // No row is longer than the column, the Composer's 720 px: about 100 characters of its first line (107 at the small
-    // text size, where the column keeps the Composer's width), so its time stays near its words.
-    const ROOM = process.env.TEXT === 'small' ? 108 : 101;
-    const layout = () => {
-      const r = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.offsetParent).map((e) => { const b = e.getBoundingClientRect(); return `${b.left.toFixed(1)}+${b.width.toFixed(1)}`; });
-      const cap = document.querySelector('.home .capture.raised .cap')?.getBoundingClientRect();
-      const ctx = document.createElement('canvas').getContext('2d'), sample = 'Make the rehearsal timer readable on mobile, and check the export menu at 390 px';
-      const rows = [...document.querySelectorAll('.hr-t')].filter((e) => e.offsetParent).map((t) => {
-        ctx.font = getComputedStyle(t).font;
-        const per = ctx.measureText(sample).width / sample.length;
-        return { chars: t.getBoundingClientRect().width / per, text: t.textContent.trim().slice(0, 30) };
-      });
-      // Every row's time, by the column it stands in (its left edge): one right edge in each.
-      const times = {};
-      for (const t of document.querySelectorAll('.hx .hr:not(.card) time')) if (t.offsetParent) (times[Math.round(t.closest('.hr').getBoundingClientRect().left)] ??= new Set()).add(Math.round(t.getBoundingClientRect().right));
-      return { parts: { column: r('.hx'), composer: r('.home .capture.raised .cap'), headings: r('.hsec > h3'), rows: r('.hrs > .hr'), folds: r('.fold-h'), finish: r('.home .finish') },
-        mid: cap ? cap.left + cap.width / 2 : null, capW: cap?.width ?? null, left: document.querySelector('.hx').getBoundingClientRect().left, two: !!document.querySelector('.hx.two'), rows,
-        times: Object.values(times).map((e) => [...e].sort((a, b) => a - b)) };
-    };
-    for (const width of [1180, 1512, 1728, 2560, 3440])
-        for (const sc of ['busy', 'normal']) {
-          const page = await open(await browsers.batch(), { label: 'workspace', records: scene(sc), url: server.url, dpr: 1, viewport: { width, height: 900 } });
-          await page.waitForFunction(() => window.__ws?.ui.ready);
-          const at = `Home (${sc}) at ${width} px`;
-          const side = async (on) => (await page.evaluate((on) => ((window.__ws.ui.sidebar = on), window.__motion.redraw()), on), await page.waitForTimeout(250), measure(page, layout));
-          const open_ = await side(true), shut = await side(false);
-          measured.add('Home\'s column the window\'s');
-          if (open_.two !== shut.two) failures.push(`${at}: the sidebar's toggle turns ${shut.two ? 'one column into two' : 'two columns into one'}`);
-          for (const [name, list] of Object.entries(open_.parts)) {
-            const was = shut.parts[name], widths = (l) => l.map((x) => x.split('+')[1]).join();
-            if (widths(list) !== widths(was)) failures.push(`${at}: the sidebar's toggle reflows the ${name} (${widths(list).slice(0, 60)} wide with it open, ${widths(was).slice(0, 60)} closed)`);
-            else if (width >= 1400 && list.join() !== was.join()) failures.push(`${at}: the sidebar's toggle moves the ${name} (${list.join(' ').slice(0, 60)} open, ${was.join(' ').slice(0, 60)} closed)`);
-          }
-          for (const [state, m] of [['open', open_], ['closed', shut]]) {
-            const want = width >= 1400 || state === 'closed' ? width / 2 : null;
-            if (want !== null && m.mid !== null && Math.abs(m.mid - want) > 0.5) failures.push(`${at}, the sidebar ${state}: the Composer's centre is at ${m.mid.toFixed(1)}, not ${want.toFixed(1)}`);
-            if (state === 'open' && m.left < 224 + 36 - 0.5) failures.push(`${at}, the sidebar open: the column starts at ${m.left.toFixed(1)}, under the sidebar or against it`);
-            for (const row of m.rows) if (row.chars > ROOM) failures.push(`${at}, the sidebar ${state}: a row's first line has room for ${Math.round(row.chars)} characters ("${row.text}"), more than about ${ROOM}`);
-            // The Composer keeps the 640 px width in board 6, whatever the column does.
-            if (m.capW !== null && Math.abs(m.capW - 640) > 0.5) failures.push(`${at}, the sidebar ${state}: the Composer is ${m.capW.toFixed(1)} px wide, not board 6's 640`);
-            for (const edges of m.times) if (edges.length > 1) failures.push(`${at}, the sidebar ${state}: the rows of one column end their times at ${edges.join(', ')} px, not on one edge`);
-            measured.add('every row\'s time on its column\'s edge');
-          }
-          // On every frame of the slide the column stands where it is, where it is centred on the window.
-          if (width >= 1400) {
-            await page.evaluate(() => ((window.__ws.ui.sidebar = true), window.__motion.redraw()));
-            await page.waitForTimeout(250);
-            const frames = await page.evaluate(() => new Promise((done) => {
-              const at = () => document.querySelector('.hx').getBoundingClientRect().left;
-              const seen = [at()];
-              window.__ws.command('sidebar');
-              const tick = () => (seen.push(at()), window.__ws.ui.slide || seen.length < 3 ? requestAnimationFrame(tick) : done(seen));
-              requestAnimationFrame(tick);
-              setTimeout(() => done(seen), 3000);
-            }));
-            measured.add('Home still while the sidebar slides');
-            if (Math.max(...frames) - Math.min(...frames) > 0.5) failures.push(`${at}: the Composer moves while the sidebar slides (${Math.min(...frames).toFixed(1)} to ${Math.max(...frames).toFixed(1)} over ${frames.length} frames)`);
-          }
-          await page.context().close();
-        }
     // A count belongs beside the camera, or at the centre of a plain display.
     for (const cutout of [true, false]) {
       const page = await open(await browsers.batch(), {label:'notch',records:scene('busy'),url:server.url,dpr:1,viewport:{width:700,height:120}});

@@ -192,11 +192,11 @@ async function main() {
     await sample('find', '#find-text');
     await keys.key(53);
     await until("!document.querySelector('#find-text')");
-    await ask("__ws.show('home')");
+    await ask("__ws.show('later')");
     await ask("__ws.command('find')");
     await focusByClick('#find-thought');
     await sample('earlier', '#find-thought');
-    await ask("__ws.show('home')");
+    await ask("__ws.show('later')");
     await ask("__ws.command('new-task')");
     await click('.sheet #dest-chip');
     await sample('projects', '#cap-find');

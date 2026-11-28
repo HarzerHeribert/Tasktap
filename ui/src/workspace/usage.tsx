@@ -28,7 +28,8 @@ export function useUsage() {
   return { rows, error, busy, retry: () => retry(n => n + 1) };
 }
 
-export function Usage({agent, usage}: {agent:string; usage:ReturnType<typeof useUsage>}) {
+export function Usage({agent, usage, expanded = false}: {agent:string; usage:ReturnType<typeof useUsage>; expanded?:boolean}) {
+  if (usage.error && expanded) return null;
   if (usage.error) return <span class="agent-usage"><Failed as="span">{usage.error}</Failed>
     <button class="btn" disabled={usage.busy} onClick={usage.retry}>Read usage again</button></span>;
   const rows = usage.rows.filter(v => v.agent === agent);
@@ -38,5 +39,6 @@ export function Usage({agent, usage}: {agent:string; usage:ReturnType<typeof use
     return v.used.toLocaleString() + (v.limit === null ? '' : ' / ' + v.limit.toLocaleString()) + unit;
   });
   const full = rows.map((v,i) => [v.plan, values[i], v.resets && 'Resets ' + new Date(v.resets).toLocaleString()].filter(Boolean).join(' — ')).join(', ');
+  if (expanded) return <span class="v usage-detail">{full}</span>;
   return <span class="agent-usage" tabIndex={0} aria-label={full} title={full}>{values.join(', ')}</span>;
 }

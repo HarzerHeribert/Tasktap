@@ -7,7 +7,7 @@ const { serve } = require('./motion-pages.cjs');
 const { visit } = require('./state-pictures.cjs');
 const { states } = require('./craft-scenes.cjs');
 
-const screens = 'home welcome-projects welcome-agents welcome-voice earlier terminal find session reply send capture speech agent-menu move close-tab close-workspace stop preview picture pad notch result settle'.split(' ');
+const screens = 'startup welcome-projects welcome-agents welcome-voice later terminal find session reply send capture speech agent-menu move close-tab close-workspace stop preview picture pad notch result settle'.split(' ');
 const sizes = ['default','small','large'];
 const widths = [1280,720,360];
 const directory = (screen,engine) => path.join(process.env.TASKTAP_STATE_OUT || 'output/rebuild/states', screen, 'window', engine);

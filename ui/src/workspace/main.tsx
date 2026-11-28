@@ -457,8 +457,7 @@ function captureKey() {
 }
 /** The window at a waiting question: ⌃⌥J with the window in front, J, Y or N on a question only its terminal
  *  answers, a click on its notification or on the line that leads to it. Under its terminal where it has one, with
- *  the keyboard in the terminal when only the terminal answers it and on its answers otherwise; on Home, in Needs
- *  you, for the router's question or one whose terminal is gone. */
+ *  the keyboard in the terminal when only the terminal answers it and on its answers otherwise. */
 function toQuestion(id: string) {
   const q = records.questions.get(id);
   if (ui.sheet) dismiss();
@@ -484,10 +483,18 @@ function arrive(at: string) {
     const session = records.sessions.get(at.slice(8));
     if (session) followPointer(session);
   }
-  else if (at.startsWith('review:') && planWindow && ui.only) {
-    // A detached Project tab can be opened directly at a plan element.
-    const prefix = 'review:' + ui.only + '/';
-    if (at.startsWith(prefix)) { planFor(ui.only).review = at.slice(prefix.length); redraw(); }
+  else if (at.startsWith('review:')) {
+    const slash = at.indexOf('/', 7);
+    const project = at.slice(7, slash);
+    if (slash < 0 || !records.projects.get(project)?.open) return;
+    if (!planWindow && (ui.plansOut.has(project) || ui.out.has(project))) {
+      void call('host.window', { do:'front', project, ...(ui.plansOut.has(project) ? {tab:'project'} : {}), at }).catch(fail);
+      return;
+    }
+    planFor(project).review = at.slice(slash + 1);
+    if (planWindow) return redraw();
+    setLayout(project, L.open(layout(project), L.PROJECT));
+    show(project);
   }
   else if (at.startsWith('result:') || at.startsWith('report:')) open({kind:'review',thought:at.slice(7),report:at.startsWith('report:')});
   else if (at.startsWith('question:')) toQuestion(at.slice('question:'.length));
@@ -497,7 +504,7 @@ function arrive(at: string) {
   else if (records.projects.has(at)) showTerminals(at);
   else focusSession(at);
 }
-/** What the window shows, for the host's rule of where Tasktap shows itself: Home with no sheet over it, the New Task
+/** What the window shows, for the host's rule of where Tasktap shows itself: the New Task
  *  sheet, a workspace's terminals (by the sessions shown in its panes, each with its strip), or anything else. Said
  *  to the host when it changes; the reply is where Tasktap is. */
 let told = '';
@@ -566,12 +573,12 @@ render(<App />, document.body);
 // Whether the window is the one in use: in front, as the host says it to both pages (followWhere).
 void call('host.where', {}).then(followWhere, () => {});
 // The window shows once the page has laid out its first frame with the records in it (a hidden window draws nothing),
-// so its first picture is Home as it is, with the welcome where it is a first start (welcome.tsx firstStart). A
+// so its first picture restores the open project or shows first-run setup. A
 // core that is slow to answer does not keep the window away for longer than a moment.
 let visible = false;
 const ready = () => void (visible || ((visible = true), call('host.ready', {}).catch(() => {})));
 setTimeout(ready, 1500);
-// A workspace's own window appears with its terminal's screen in it, as the main window does with Home.
+// A workspace's own window appears with its terminal's screen in it, as the main window does with its last project.
 const settled = async () => {
   const id = ui.only ? current()?.id : undefined;
   for (let waited = 0; id && !engines.get(id)?.attached && waited < 1000; waited += 25) await new Promise((done) => setTimeout(done, 25));

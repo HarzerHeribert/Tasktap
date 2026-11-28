@@ -21,21 +21,21 @@ const chipHidden = (p, at = '') => p.evaluate((s) => { const c = document.queryS
 const captures = (p) => p.evaluate(() => window.__fake.calls.filter((c) => c === 'thought.capture').length);
 const welcome = (p) => p.evaluate(() => window.__fake.welcome());
 
-async function home(browser, url) {
+async function emptyWindow(browser, url) {
   // The empty folder invitation follows the first complete snapshot.
   let page = await open(browser, { label: 'workspace', records: { ...projects('first-agents'), prefs: [{ id: 'setup_hidden', value: false, rev: 9 }], holdWelcome: true }, url, dpr: 1 });
   await page.waitForSelector('.bar .newt');
-  expect((await rail(page)) === 'Starting…', `Home while the core has not answered: the status line says "${await rail(page)}", not "Starting…"`);
+  expect((await rail(page)) === 'Starting…', `The window while the core has not answered: the status line says "${await rail(page)}", not "Starting…"`);
   const said = await claims(page);
-  expect(!said, `Home while the core has not answered says "${said}", which it does not know yet`);
-  expect(await chipHidden(page), 'Home while the core has not answered: the chip shows');
-  expect(!(await page.evaluate(() => !!document.querySelector('.home .finish, .welcome'))), 'Home while the core has not answered: the welcome or its "Finish setup" line is there');
+  expect(!said, `The window while the core has not answered says "${said}", which it does not know yet`);
+  expect(await chipHidden(page), 'The window while the core has not answered: the chip shows');
+  expect(!(await page.evaluate(() => !!document.querySelector('.home .finish, .welcome'))), 'The window while the core has not answered: the welcome or its "Finish setup" line is there');
   await welcome(page);
   const after = await until(() => rail(page), (v) => v !== 'Starting…');
-  expect(after && after !== 'Starting…', `Home once the core has answered: the status line says "${after}"`);
-  expect(await until(() => page.evaluate(() => !!document.querySelector('.empty-home,.home-project')), (v) => v), 'Home once the core has answered shows its heading or project');
-  expect(await page.locator('.home .capture').count() === 0, 'Home has its New task key in the top bar');
-  expect(await page.locator('.empty-home .key').isVisible() && !await page.locator('.bar-r button').count(), 'Empty Home has one action to open a folder.');
+  expect(after && after !== 'Starting…', `The window once the core has answered: the status line says "${after}"`);
+  expect(await until(() => page.evaluate(() => !!document.querySelector('.empty-window,.deck')), (v) => v), 'The window once the core has answered shows its heading or project');
+  expect(await page.locator('.home .capture').count() === 0, 'The window has its New task key in the top bar');
+  expect(await page.locator('.empty-window .key').isVisible() && !await page.locator('.bar-r button').count(), 'Empty The window has one action to open a folder.');
   for (const e of page.errors) failures.push(`[${ENGINE}] Home, a first start: page: ${e}`);
   await page.context().close();
 
@@ -45,7 +45,7 @@ async function home(browser, url) {
   for (const id of ['new-task','settings','open-workspace','find','new-terminal'])
     await page.evaluate(id=>__fake.emit({do:'menu',id}),id);
   await page.keyboard.press('Meta+n');
-  expect(await page.locator('button:enabled:not(.wb),.empty-home, [role=dialog]').count()===0,'Startup exposed a command before the snapshot');
+  expect(await page.locator('button:enabled:not(.wb),.empty-window, [role=dialog]').count()===0,'Startup exposed a command before the snapshot');
   expect(await captures(page)===0,'Startup sent a task before the snapshot');
   await welcome(page);
   await page.locator('.newt:enabled').click();
@@ -97,7 +97,7 @@ async function main() {
       });
       if (!browser) continue;
       try {
-        await home(browser, server.url);
+        await emptyWindow(browser, server.url);
       } finally {
         await browser.close();
       }

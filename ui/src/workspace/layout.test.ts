@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   type Layout, background, beside, close, empty, geometry, move, normalize, open, paneOf, panes, ratioAt, reconcile, resize, select,
-  selectedPane, drawNeighbor, fitDraw, openDraw, placeDrawTerminals, placeWorkers, DRAW, PROJECT, withProject, split, tabs, textSize, toggleFocus,
+  selectedPane, drawNeighbor, fitDraw, openDraw, placeWorkers, DRAW, PROJECT, withProject, split, tabs, textSize, toggleFocus,
 } from './layout.ts';
 
 /** Ids in order, so a test can name the panes and splits it makes. */
@@ -233,10 +233,10 @@ test('Draw shares a window, keeps its moved location and folds to a narrow tab',
   assert.deepEqual(shape(openDraw(moved,'shell',false)),shape(moved));
   assert.deepEqual(shape(close(wide,DRAW)),shape(l));
   const solo=openDraw(withProject(empty(),true),undefined,false);
-  const arrived=placeDrawTerminals(solo,['worker'],false);
+  const arrived=placeWorkers(solo,['worker'],false);
   assert.equal(selectedPane(arrived)?.active,DRAW);
-  assert.deepEqual(shape(arrived),['x',50,'worker','project,draw']);
-  assert.equal(selectedPane(placeDrawTerminals(solo,['worker'],true))?.active,DRAW);
+  assert.deepEqual(shape(arrived),['x',50,'project,draw','worker']);
+  assert.equal(selectedPane(placeWorkers(solo,['worker'],true))?.active,'worker');
 });
 
 test('moving a pad changes its source terminal, resizing keeps the active tab', () => {

@@ -285,7 +285,8 @@ export function sessionOf(terminal: string): Session | undefined {
   return found;
 }
 export const thoughtOf = (s: Session | undefined): Thought | undefined => (s?.thought_id ? records.thoughts.get(s.thought_id) : undefined);
-export const questionOf = (s: Session | undefined) => (s ? openQuestions().find((q) => q.session_id === s.id) : undefined);
+export const questionOf = (s: Session | undefined) => s?.terminal_id && records.terminals.get(s.terminal_id)?.state === 'running'
+  ? openQuestions().find(q => q.session_id === s.id) : undefined;
 
 /** The state a tab, a sidebar row and the rail show for a terminal. */
 export function cue(id: string): Cue {
@@ -345,6 +346,7 @@ export function current() {
 
 export function show(view: string) {
   if (ui.only && view !== ui.only) return;
+  if (ui.ready && !['empty','later',LOOSE].includes(view) && !records.projects.get(view)?.open) return;
   if (ui.out.has(view)) return void call('host.window', { do: 'front', project: view }).catch(fail);
   ui.peek = false;
   if (view === 'empty') page.focus = '.empty-window .key';
@@ -595,7 +597,7 @@ export async function finishEnding(request: EndRequest) {
       }
     } else if (request.kind === 'discard') {
       if (records.terminals.get(id)?.state === 'running') await stop(project, id, false);
-      await discardChanges(request.thought);
+      await discardChanges(request.thought, true);
     } else {
       await stop(project, id, request.kind === 'close-tab');
     }
@@ -625,7 +627,9 @@ export async function discardResult(t: Thought) {
   const terminal = resultTerminal(t);
   if (!terminal) return discardChanges(t);
   const runs = await runsIn(terminal.id);
-  if (countdowns.has(terminal.id)) return;
+  const pending = countdowns.get(terminal.id);
+  if (pending?.phase === 'sending' || pending?.request.kind === 'discard') return;
+  if (pending) cancelEnding(terminal.id);
   const request: EndRequest = {kind:'discard', id:terminal.id, project:projectOf(terminal.id), thought:t, runs};
   if (runs.state === 'idle' || runs.state === 'ended') return finishEnding(request);
   beforeEnding(terminal.id, request);

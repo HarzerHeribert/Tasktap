@@ -1,7 +1,7 @@
 // “Packages, send-off and results”. The core keeps clean returns at idle.
 // The person's Discard reverses a kept result or removes its retained copy.
 import { MAX_CREDIT, type Thought } from '../../core/proto/protocol.ts';
-import { uuid7 } from './client.ts';
+import { CallError, uuid7 } from './client.ts';
 import { call, client, records, redraw } from './page.ts';
 import { Failed } from './signs/index.tsx';
 import { Diffstat } from './ui.tsx';
@@ -20,12 +20,23 @@ export function running(t: Thought) {
 
 export const settling = new Map<string, {step:'settling'} | {step:'said'; why:string}>();
 
-export async function discardChanges(t: Thought) {
+export async function discardChanges(t: Thought, stopped = false) {
   if (settling.get(t.id)?.step === 'settling') return;
   settling.set(t.id, {step:'settling'});
   redraw();
   try {
-    await call('thought.settle', {id:t.id, attempt:uuid7(), keep:false});
+    const attempt = uuid7();
+    const deadline = Date.now() + 2000;
+    for (;;) {
+      try {
+        await call('thought.settle', {id:t.id, attempt, keep:false});
+        break;
+      } catch (error) {
+        // The PTY can still be releasing the copy after its stop was acknowledged.
+        if (!stopped || !(error instanceof CallError) || error.code !== 'copy_in_use' || Date.now() >= deadline) throw error;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+    }
     settling.delete(t.id);
   } catch (e) {
     settling.set(t.id, {step:'said', why:e instanceof Error ? e.message : String(e)});

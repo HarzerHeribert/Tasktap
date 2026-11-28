@@ -298,25 +298,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .rail button:hover{background:var(--hover);color:var(--fg)}
 .rail .newer{color:var(--fg2)} /* a new version waits (update.tsx): quiet, a step above the rest */
 
-/* ——— Home: one column, as wide as its rows read well; two where the window is wide (home.tsx) ———
-   Whether Home has one column or two, and how wide it is, is the window's width alone, never the room beside the
-   sidebar: opening or closing the sidebar never reflows Home (checklist item 36). Two only where both columns and
-   their margins fit. Where it stands is the owner's choice, the hybrid (2026-11-20): the reading column (the
-   Composer, the lists, the first start, Earlier) is centred on the window, and the sidebar opens into its margin; in a
-   window too narrow for that (about 1400 px and below) the column moves right only as far as the sidebar needs. It is
-   placed from the window's width (100vw) and the room Home has now (100cqw of .room), so it stands still on every
-   frame of the sidebar's slide. Below 800 px the sidebar lies over Home, which keeps the window's width. Terminals
-   fill the room beside the sidebar, and sheets stay on the window's centre. */
 .room{position:relative;min-height:0;display:grid;background:var(--bg);overflow:hidden;container-type:inline-size}
-.home{position:relative;z-index:var(--layer-row);min-height:0;overflow:auto}
-.hx{--cw:min(var(--home-w),calc(100vw - var(--side-w) - 2 * var(--home-gutter)));--at:max(var(--home-gutter),calc((100vw - var(--cw)) / 2 - (100vw - 100cqw)));
-  position:relative;z-index:var(--layer-row);width:var(--cw);margin:0 0 0 var(--at);padding:var(--sp5) 0 var(--sp7)}
-.hx.two{--cw:min(var(--home-wide),calc(100vw - 2 * (var(--side-w) + var(--home-gutter))))}
-@media(max-width:799px){.hx{--cw:calc(100vw - 36px);--at:18px}}
-.hx.two .cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:0 var(--sp6);align-items:start}
-.hx.two .folds{margin-top:var(--sp5)}
-.col{min-width:0;container-type:inline-size}
-.hx .fold-h{width:100%}
 /* Package 31, Lit edges. The raised Composer has a marking line when active. */
 .capture.raised{position:relative;width:min(100%,var(--cap-w));margin:var(--sp2) auto var(--sp4);--hover:rgb(255 255 255/.07);--sel:rgb(255 255 255/.11);--fill:rgb(255 255 255/.06);--fg2:var(--fg-field);--fg3:var(--fg-field);--row-h:var(--ctl-l);--line2:rgb(255 255 255/.22)}
 /* The light gathered behind the field: full under it, gone a little beyond it, short of the nearest words; dithered as
@@ -336,137 +318,15 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .capture.raised .cap-agent{gap:var(--sp2);padding:0 var(--sp3) 0 var(--sp2);font:var(--f-text)}
 .capture.raised .cap-agent :is(.ring-o,.wmark){--ring-px:24}
 .capture.raised .cap-said{margin-top:var(--sp2);padding:0 var(--sp3) 0 var(--sp5)}
-.hx.first{padding-top:max(var(--sp5),calc(44vh - var(--home-optical-centre)))}
-.hx.first .cols{width:min(100%,var(--cap-w));margin-inline:auto}
-.hsec{margin-top:var(--sp5)}
-/* A section's heading stands on the edge its rows' words stand on. What leads a row (a seat, a mark, a chevron) has the
-   column before that edge (--lead), and all of them one centre line down the page. */
-.hsec h3{display:grid;grid-template-columns:var(--lead) auto minmax(0,1fr);align-items:baseline;padding-bottom:var(--sp2);border-bottom:1px solid var(--line);font:var(--f-section);color:var(--fg2)}
-.hsec h3>span{grid-column:2}
-.hsec h3 i{grid-column:3;margin-left:var(--sp2);font:var(--f-num);color:var(--fg3)}
-.hsec h3 .st{grid-area:1/1;align-self:center;justify-self:center;margin:0}
-.needs h3{color:var(--asks)}
-/* a question: the first open, in full, with its answers; the rest a row each */
-.hq{display:grid;grid-template-columns:var(--lead) minmax(0,1fr) 48px;align-items:baseline;padding:var(--sp3) 0 var(--sp3);border-bottom:1px solid var(--line);text-align:left}
-.hq>.st{align-self:center;justify-self:center;margin-block:calc(-1 * var(--sp1))}
-.hq-m{display:flex;gap:var(--sp3);min-width:0;font:var(--f-small);color:var(--fg2);white-space:nowrap}
-.hq-m>span{color:var(--fg3)}
-.hq-t{overflow:hidden;text-overflow:ellipsis}
-.hq time{font:var(--f-num);color:var(--fg3);text-align:right}
-.hq-a{grid-column:2/4;margin-top:var(--sp1)}
-/* Tasktap's own question has no line above it: its words take the first line, beside the time; the ring stays with
-   that line. */
-.hq.place>.hq-a{grid-row:1;grid-column:2;margin-top:0}
-.hq.place>time{grid-row:1;grid-column:3}
-.hq.place>.st{align-self:start;margin-top:var(--hairline)}
-.ask-home .qp{max-width:62ch}
-.ask-home .qa{margin-top:var(--sp3)}
-.ask-home .q-detail{max-width:62ch}
-.ask-home:focus-visible{outline-offset:6px}
-/* One row, one thought: an object that keeps its shape at every width. On its first line the agent's mark in the state
-   the thought is in, the thought in the person's words, the project and the time; under it, quietly, only what there is
-   to say (a task's row, below). Words of different sizes stand on one baseline; the mark is centred on the first line.
-   Rows share their columns, and stand two abreast where the column is wide enough for both to be read. A question that
-   is not open is such a row, the question where the thought would be. */
-.hrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));column-gap:var(--sp6)}
-.hrs>.hr:only-child{grid-column:1/-1}
-/* A row is as long as the column, every row: the column is the Composer's width (tokens.css --home-w), about 100
-   characters of a row's first line and its time, so every time stands on one edge (checklist item 36; the review's
-   second pass). */
-.hr{display:grid;grid-template-columns:var(--lead) minmax(0,1fr) auto max-content;align-items:baseline;align-content:start;min-width:0;padding:var(--sp2) 0 var(--sp2);border-bottom:1px solid var(--line);font:var(--f-small);color:var(--fg2);text-align:left}
-.hr:hover{background:var(--hover)}
-.hr:active{background:var(--sel)}
-.hr>.st{grid-area:1/1;align-self:center;justify-self:center;margin-block:calc(-1 * var(--sp1))}
-.hr-t{grid-area:1/2/auto/4;min-width:0;padding-right:var(--sp3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--f-label);color:var(--fg)}
-.hr time{grid-area:1/4;white-space:nowrap;font:var(--f-num);color:var(--fg3);text-align:right}
-.hr-m{grid-area:2/2/auto/5;display:flex;min-width:0;white-space:nowrap;color:var(--fg3)}
-.hr-m>*{flex:none}
-.hr-m>*+*{margin-left:var(--sp3)}
-.hr-m>.hr-x{flex:0 1 auto;min-width:0;color:var(--fg2)}
-/* A task's row: the project at the right of the title, in one column for every row, and then the time. Under the title
-   only what there is to say: how it failed, or the first line of its answer, quietly. */
-.hr.task{grid-template-columns:var(--lead) minmax(0,1fr) calc(var(--pj,10) * 1ch + var(--sp3)) calc(64px * var(--ts));cursor:pointer}
-.hr.task:hover{background:var(--fill)}
-.hr.task:hover .hr-t{color:var(--fg)}
-.hr.task .hr-t{grid-area:1/2}
-.hr-p{grid-area:1/3;min-width:0;padding-right:var(--sp3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg3)}
-.hr.task .hr-x{grid-area:2/2/auto/5;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg3)}
-.hr.task .hr-x.fail{color:var(--fail)}
-.hr.task:has(>.hr-d) .hr-x{grid-column:2/3}
-.hr-d{grid-area:2/3/auto/5;display:flex;gap:var(--sp3);justify-content:flex-end;min-width:0;padding-left:var(--sp3);font:var(--f-num);white-space:nowrap}
-.hr.bgd .hr-t{color:var(--fg2)}
-.hr.seen .hr-t{font:var(--f-text);color:var(--fg2)}
-.hr-a{grid-column:2/-1;display:flex;gap:var(--sp1);padding:var(--sp2) 0 var(--hairline)}
-.hr>.told{grid-column:2/-1;margin:var(--sp2) 0 0}
-.hr .said{font:var(--f-small);color:var(--fg2);white-space:normal}
-.hr .said.refused{color:var(--fg)}
-/* Saved for later: no agent has it, so its mark leads it. What to do with it stands beside its words, there when the
-   row is pointed at, has the keyboard or was just saved. */
-.hr.later :is(.hr-t,.hr-m){grid-column:2/3}
 .sx-m{margin-left:var(--sp3);color:var(--fg3)}
-.later .hr-a{grid-area:1/3/3/4;align-self:center;padding:0 var(--sp2) 0 var(--sp3);visibility:hidden}
-.later:is(:hover,:focus-within,.new) .hr-a{visibility:visible}
-/* the second layer, in place: a single line that opens */
-/* Package 31. A result has a neutral edge and a keyboard focus outline. */
-.hr.card{position:relative;display:block;grid-column:1/-1;margin:var(--sp2) 0;padding:var(--sp3) var(--sp4);border:0;border-radius:var(--r4);background:var(--surface);box-shadow:var(--surface-edge);cursor:pointer;transition:none}
-.hr.card:is(:hover,:focus-within){background:var(--surface-lit)}
-.hr.card:focus-visible{outline:var(--hairline) solid var(--accent);outline-offset:calc(-1 * var(--hairline))}
-.hr.card .hr-a{padding:var(--sp3) 0 0;cursor:default}
-.hr.card .btn.pri{background:rgb(255 255 255/.16);box-shadow:none}
-.hr.card .btn.pri:hover{background:rgb(255 255 255/.26)}
-.cd{display:grid;gap:var(--sp2);min-width:0}
-.cd p,.cd-a{margin:0}
-.cd-t{font:var(--f-label);color:var(--fg)}
-.cd-a{font:var(--f-text);color:var(--fg2)}
-.cd-a.fail{color:var(--fail)}
-.cl{position:relative;overflow:hidden;max-height:calc(var(--n) * round(18px * var(--ts),1px));overflow-wrap:anywhere}
-.cl-l.li{padding-left:var(--sp4);text-indent:-1.4em}
-.w.b{font-weight:600;color:var(--fg)}
-.w.i{font-style:italic}
-.w.code{font-family:var(--mono);font-size:.92em;color:var(--fg)}
-.w.m{display:inline-block;width:1.4em;text-indent:0;color:var(--fg3)}
-.cd-f{display:flex;align-items:center;gap:var(--sp3);min-width:0;font:var(--f-small);color:var(--fg3);white-space:nowrap}
-.cd-g{display:inline-flex;flex:none}
-.cd-p{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.cd-f time,.cd-f .diff{font:var(--f-num);flex:none}
-.cd-peek{position:absolute;z-index:var(--layer-menu);padding:var(--sp3) var(--sp4);border-radius:var(--r4);background:var(--surface-lit);box-shadow:var(--surface-edge);pointer-events:none}
-@media(prefers-reduced-motion:no-preference){
-  .cd-peek{animation:arrive var(--t-fast) var(--ease-linear) both}
-}
-.folds{margin-top:var(--sp6)}
-.fold-h{display:grid;grid-template-columns:var(--lead) round(72px * var(--ts),1px) auto minmax(0,1fr) 48px;align-items:baseline;align-content:center;width:calc(100% - 2 * var(--home-gutter));height:var(--home-row);
-  border-top:1px solid var(--line);font:var(--f-small);color:var(--fg2);white-space:nowrap;text-align:left}
-.fold:last-child:not(.open) .fold-h{border-bottom:1px solid var(--line)}
-.fold-h .i{align-self:center;justify-self:center;width:14px;height:14px;color:var(--fg3);transition:transform var(--t-fast) var(--ease)}
-.fold.open .fold-h .i{transform:rotate(90deg)}
-.fold-h b{font:var(--f-section);color:var(--fg2)}
-.fold-h:hover b,.fold.open .fold-h b{color:var(--fg)}
-.fold-c{display:flex;align-items:baseline;gap:var(--sp2);padding-right:var(--sp4)}
-.fold-c i{font:var(--f-num);color:var(--fg3)}
-.fold-c i.n{color:var(--fg)}
-.fold-c i.f{color:var(--fail)}
-.fold-p{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--fg3)}
-.fold-h time{font:var(--f-num);color:var(--fg3);text-align:right}
-.fold-h:hover{background:var(--hover);color:var(--fg)}
-.fold-h:active{background:var(--sel)}
-.fold.open .fold-h{border-bottom:1px solid var(--line)}
-.fold.open :is(.fold-p,.fold-h time){visibility:hidden}
 .more{display:flex;align-items:center;gap:var(--sp1);height:32px;padding-left:var(--lead);font:var(--f-cap);color:var(--fg3)}
 .more .i{width:12px;height:12px}
 .more:hover{color:var(--fg)}
-/* Earlier: a find field, then every result by day */
+/* For later searches finished tasks in the same field at every width. */
 .find{display:flex;align-items:center;gap:var(--sp3);height:52px;border-bottom:1px solid var(--line2);color:var(--fg3)}
 .find input{min-height:var(--ctl-h);flex:1;font:var(--f-question);letter-spacing:var(--ls-question)}
 .find:focus-within{border-image:var(--lit) 1}
 .none{margin-top:var(--sp5);font:var(--f-small);color:var(--fg2)}
-/* A narrow column: the rows keep their mark, thought and time. */
-@container (max-width:640px){
-  .fold-h{width:calc(100% - 36px);grid-template-columns:var(--lead) round(72px * var(--ts),1px) minmax(0,1fr) 48px}
-  .fold-p{display:none}
-  .later .hr-a{grid-area:3/2/auto/5;display:none;padding:var(--sp2) 0 var(--hairline)}
-  .later:is(:hover,:focus-within,.new) .hr-a{display:flex}
-}
-
 /* “Frames”. The space above a small popup is one third of the height left after its margins.
    A taller popup borrows the spare room and scrolls only its body. */
 .popup-layer{position:absolute;inset:0;z-index:var(--layer-sheet);display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto minmax(0,2fr);justify-items:center;padding:var(--sp4);isolation:isolate}
@@ -513,7 +373,6 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 /* A row or a receipt that comes to Home arrives, and the light under its words gives way in the same time
    (engine.ts CLEAR). */
 @media(prefers-reduced-motion:no-preference){
-  .home :is(.hr,.cap-said,.way){animation:arrive var(--t-menu-in) var(--ease-linear) both}
 }
 .sheet :is(.sh-b,.terms,.set-pane,.sx,.review)>p{font:var(--f-small);color:var(--fg2);text-wrap:pretty}
 .sheet h3{margin:var(--sp4) var(--pad) var(--sp2);font:var(--f-section);color:var(--fg2)}
@@ -952,10 +811,12 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .empty-window h1{margin:0}
 .saved-tasks{width:min(100%,var(--home-w));margin-inline:auto;padding:var(--sp4);overflow:auto}
 .saved-tasks .find{display:flex;align-items:center;gap:var(--sp2);border-bottom:1px solid var(--line);margin-bottom:var(--sp4)}
-.saved-tasks input{min-width:0;flex:1;height:var(--ctl-l);border:0;background:transparent;color:var(--fg);font:var(--f-text)}
+.saved-tasks input{min-width:0;flex:1;height:var(--ctl-l);border:0;background:transparent;color:var(--fg);font:var(--f-text);letter-spacing:normal}
 .saved-row{display:flex;align-items:center;gap:var(--sp2);height:var(--ctl-l);width:100%;border-bottom:1px solid var(--line);text-align:start}
 .saved-row>span,.saved-title{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start}
 .saved-row time{color:var(--fg2);font:var(--f-num)}
 
 .agent-usage{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-num);color:var(--fg2);min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .agent-usage [data-sign=failed]{min-width:0;overflow:hidden;text-overflow:ellipsis}
+
+.usage-detail{white-space:normal;overflow-wrap:anywhere}

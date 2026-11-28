@@ -112,15 +112,15 @@ async function check(browser, url, record) {
     await notch.evaluate(()=>__fake.emit({do:'hover-enter'}));
     const count=notch.locator('.notch-count');
     await notch.keyboard.press('Tab');
-    await count.focus();
+    await count.locator('.prompt-count').focus();
     assert(await count.evaluate(el=>{
       const css=getComputedStyle(el), join=getComputedStyle(el,'::before');
-      return css.borderBottomLeftRadius==='0px' && el.matches(':focus-visible') && parseFloat(css.outlineOffset)<0 && join.width==='8px' && join.pointerEvents==='none';
+      return css.borderBottomLeftRadius==='0px' && el.querySelector('button').matches(':focus-visible') && join.width==='8px' && join.pointerEvents==='none';
     }),'The count joins the housing with its own focus and hit area');
     await notch.evaluate(()=>__fake.emit({do:'geometry',width:104,height:20,cutout:false,wing:0}));
     await notch.waitForFunction(()=>!document.querySelector('.notch-count').hasAttribute('data-cutout'));
     assert(await count.evaluate(el=>getComputedStyle(el).borderBottomLeftRadius===getComputedStyle(el).borderBottomRightRadius),'The free-standing count keeps both corners');
-    await count.click();
+    await count.locator('.prompt-count').click();
     assert.deepEqual(await notch.evaluate(()=>__fake.shown),{surface:'workspace',at:'question:'+ids.question});
     assert.equal(await notch.locator('#sheet,[role=dialog],textarea').count(),0);
     await notch.evaluate(()=>{__fake.emit({do:'capture-down'});__fake.emit({do:'capture-up'});});
@@ -154,9 +154,10 @@ async function check(browser, url, record) {
       pending.homeNeeds = planItem ? {[id]:[{kind:'picture',key:'picture/timer',title:'Timer',question:null,agent:null}]} : {};
       const next = await open(browser,{label:'notch',records:pending,url,dpr:1});
       try {
-        const waiting = planItem ? 2 : 1;
-        await next.getByRole('button',{name:'Open next item. '+waiting+(waiting === 1 ? ' item needs attention' : ' items need attention')}).click();
-        assert.equal(await next.evaluate(() => __fake.shown.at), planItem ? 'review:'+id+'/picture/timer' : 'report:'+result.id);
+        assert.equal(await next.locator('.prompt-count').count(),0);
+        await next.getByRole('button',{name:'Open result for '+result.text}).click();
+        assert.equal(await next.evaluate(() => __fake.shown.at),'report:'+result.id);
+        assert(!await next.evaluate(() => __fake.calls.includes('home.needs')));
       } finally {await next.context().close();}
     }
     const quiet = fixture('empty','notch');

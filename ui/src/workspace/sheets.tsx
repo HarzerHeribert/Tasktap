@@ -133,9 +133,6 @@ function ResultContents({thought}: {thought:Thought}) {
   const failed=thought.status === 'failed';
   const terminal=session?.terminal_id && records.terminals.has(session.terminal_id) && thought.reason !== 'launch';
   const report=reportViews.get(thought.id) ?? true;
-  useEffect(() => {
-    if (!thought.read && records.thoughts.has(thought.id)) void call('thought.read',{id:thought.id}).catch(fail);
-  }, [thought.id,thought.read]);
   useEffect(()=> project && run ? planFor(project).listen() : undefined,[project,run?.package]);
   const select=(value:boolean)=>{reportViews.set(thought.id,value);redraw();};
   return <section class="result-pane" role="tabpanel" aria-label="Result">

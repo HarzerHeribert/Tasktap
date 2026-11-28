@@ -368,22 +368,6 @@ export function openDraw(l: Layout, terminal: string | undefined, narrow: boolea
   return split(select(l,source.id,terminal), source.id, 'x', DRAW, false, newId);
 }
 
-// An agent started from a pad with no terminal arrives asynchronously. Put
-// its terminal beside the pad without replacing the tab the person is reading.
-export function placeDrawTerminals(l: Layout, running: string[], narrow: boolean) {
-  const pad = paneOf(l,DRAW);
-  if (!pad) return l;
-  let out = l;
-  for (const id of running) {
-    if (paneOf(out,id) || out.background.includes(id)) continue;
-    const neighbor = panes(out).find(p=>p.id !== pad.id);
-    const next = neighbor || narrow ? open(out,id,neighbor?.id ?? pad.id) : split(out,pad.id,'x',id,true);
-    out = {...next,selected:out.selected};
-    if (!neighbor && narrow && pad.active) out=select(out,pad.id,pad.active);
-  }
-  return out;
-}
-
 // “The picture panel”: crossing the narrow breakpoint changes the pad's seat.
 // An ordinary update leaves a tab where the person dragged it.
 export function fitDraw(l: Layout, terminal: string | undefined, narrow: boolean) {

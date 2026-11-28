@@ -249,15 +249,11 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtur
     await sleep(1200);
     await ask('workspace', `(__ws.command('open-workspace'), 1)`);
     if (!(await until('workspace', `String([...__ws.records.projects.values()].some(p => p.kind === 'folder') && __ws.records.agents.has('fixture'))`, 'true', 10))) throw new Error('the folder did not open');
-    await ask('workspace', `(__ws.show('home'), 1)`);
-    // A first start (this data folder is new) stands the welcome in Home's place until it is left, as a person leaves it.
-    await ask('workspace', `(document.querySelector('.welcome .wc')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), 1)`);
-    if (!(await until('workspace', `String(!document.querySelector('.welcome') && !!document.querySelector('.home.dashboard'))`, 'true', 8))) throw new Error('Home did not show: the welcome is still there');
+    if (!(await until('workspace', "!!document.querySelector('.deck') && !!__ws.records.projects.get(__ws.ui.view)?.open", 'true', 8))) throw new Error('The open folder did not show its workspace');
   };
   /** Home at rest again: the Composer empty and every result read (a result is a thought that finished; one still going has none to read). */
   const rest = async () => {
     await ask('workspace', `(__speech.cap.draft='', document.querySelector('.bar .newt').focus(), Promise.all([...__ws.records.thoughts.values()].filter(t => !t.read && (t.status === 'done' || t.status === 'failed')).map(t => __ws.call('thought.read', { id: t.id }).catch(() => 0))).then(() => 1))`);
-    await until('workspace', "document.querySelector('.light')?.dataset.state ?? 'idle'", 'idle', 8);
   };
   try {
     const shown = await event((x) => x.event === 'window');

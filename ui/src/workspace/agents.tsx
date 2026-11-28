@@ -237,6 +237,7 @@ export function AgentsPane() {
             {a.version && <Row name="Version" class="ver"><span class="v">{a.name} {a.version}</span></Row>}
             {wants && <Row name="Agent status">{fails ? <><Failed as="span" class="v">{wants}</Failed>
               {a.program && <button type="button" class="btn" onClick={() => document.getElementById('command-' + a.id)?.focus()}>Edit start command</button>}</> : <span class="v">{wants}</span>}</Row>}
+            {!usage.error && usage.rows.some(v => v.agent === a.id) && <Row name="Usage"><Usage agent={a.id} usage={usage} expanded/></Row>}
             {a.identity && <Row name="Account"><span class="v">{a.identity}</span></Row>}
             {about(a).map(([k, v]) => <Row name={k}><span class="v">{v}</span></Row>)}
             {on && a.options.filter(o => a.id !== 'droid' || o.id !== 'commands').map((o) => {

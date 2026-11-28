@@ -34,7 +34,7 @@ async function run(browser, url) {
   }
   await require('./plan-control-check.cjs')(browser,url);
   await require('./popup-check.cjs').popupChecks(browser,url);
-  const records = fixture('many','home').records;
+  const records = fixture('many','startup').records;
   const ground = async page => assert(await page.evaluate(() => {
     const style = getComputedStyle(document.documentElement);
     const token = document.createElement('span');
@@ -92,7 +92,7 @@ async function run(browser, url) {
   p=await boot({records:{...records,glance:{...records.glance,retiring:true},coreStatus:{v:[1,1],build:'compatible build',terminals:2}}});
   try {
     await p.getByText('Running core compatible build',{exact:true}).waitFor();
-    assert((await p.locator('.dashboard').boundingBox()).height>400);
+    assert((await p.locator('.deck').boundingBox()).height>400);
     assert.deepEqual(await p.evaluate(()=>__fake.retirements ?? []),[]);
   } finally {await p.context().close();}
   p=await boot({records:{...records,protocolVersion:0,coreStatus:{v:[4,5],build:'newer build',terminals:2}}});
@@ -100,28 +100,10 @@ async function run(browser, url) {
     await p.getByText('The running core needs a newer version of Tasktap').waitFor();
     assert.equal(await p.locator('.core-update button').count(),0);
   } finally {await p.context().close();}
-  p=await boot({records,init:() => {
-    const add=window.setInterval, clear=window.clearInterval;
-    window.homeTimers=new Set();
-    window.setInterval=function(fn,ms,...rest){const id=add(fn,ms,...rest); if(ms===30000) homeTimers.add(id); return id;};
-    window.clearInterval=function(id){homeTimers.delete(id); clear(id);};
-    window.hideHome=value=>{Object.defineProperty(document,'hidden',{configurable:true,value});document.dispatchEvent(new Event('visibilitychange'));};
-  }});
-  try {
-    await p.evaluate(()=>__ws.show('home'));
-    await p.waitForFunction(()=>homeTimers.size===1);
-    await p.evaluate(()=>hideHome(true));
-    assert.equal(await p.evaluate(()=>homeTimers.size),0);
-    await p.evaluate(()=>hideHome(false));
-    await p.waitForFunction(()=>homeTimers.size===1);
-    await p.evaluate(()=>__ws.command('settings'));
-    await p.waitForFunction(()=>homeTimers.size===0);
-    console.log('passed hidden, visible and covered Home clock');
-  } finally {await p.context().close();}
-  await screen('home','many',async p=>{
+  await screen('startup','many',async p => {
     await p.setViewportSize({width:1100,height:760});
-    const scratch=p.locator('.tree > :last-child .name .lbl');
-    assert.equal(await scratch.innerText(),'My loose sessions');
+    assert.equal(await p.locator('.tree > .ws:last-of-type .name .lbl').innerText(),'My loose sessions');
+    assert.equal(await p.locator('.tree > :last-child').innerText(),'For later');
   },({records})=>{records.projects.find(r=>r.kind==='scratch').name='My loose sessions';});
   await screen('part','many',async p=>{
     const heading=p.locator('.path-heading h1');
@@ -131,28 +113,10 @@ async function run(browser, url) {
       assert(await heading.isVisible());
     }
   });
-  await screen('earlier','many',async p=>{
+  await screen('later','many',async p => {
     assert.equal(await p.locator('.light,.band').count(),0);
-    await p.setViewportSize({width:720,height:760});
-    for (const [size,scale] of [['small',.92],['default',1],['large',1.15]]) {
-      await p.evaluate(value=>__ws.call('put',{c:'prefs',id:'text_size',patch:value}),size);
-      await p.waitForFunction(scale=>Number(getComputedStyle(document.documentElement).getPropertyValue('--ts'))===scale,scale);
-      const columns = await p.locator('.hr.task:has(time)').evaluateAll(rows=>rows.map((row,i)=>{
-        const time=row.querySelector('time'), original=time.textContent;
-        time.textContent=i%2 ? '23:59' : '12:14 AM';
-        const range=document.createRange(); range.selectNodeContents(time);
-        const track=time.getBoundingClientRect(), text=range.getBoundingClientRect();
-        const project=row.querySelector('.hr-p').getBoundingClientRect();
-        time.textContent=original;
-        return {fits:text.left>=track.left-1 && text.right<=track.right+1,width:track.width, projectEnd:row.getBoundingClientRect().right-project.right};
-      }));
-      assert(columns.length>=2 && columns.every(c=>c.fits && Math.abs(c.width-columns[0].width)<1 && Math.abs(c.projectEnd-columns[0].projectEnd)<1),size+' Earlier clock and project columns');
-    }
-    await p.locator('#find-thought').focus();
-    await p.keyboard.press('Meta+[');
-    await p.getByRole('status').filter({hasText:'working'}).first().waitFor();
-    const status = await p.locator('.rail-l').innerText();
-    assert(status.includes('need you') && status.includes('new result'));
+    await p.getByRole('searchbox',{name:'Find finished tasks'}).fill('timer');
+    assert(!/need you|to keep/.test(await p.locator('.rail-l').innerText()));
   });
   for (const [route,state,selector] of [['vision','longest','.vision-line'],['package','failing','.brief-line']]) {
     await screen(route,state,async page=>{
@@ -277,7 +241,7 @@ async function run(browser, url) {
     await p.locator('.cap>.cap-agent').filter({hasText:'Codex'}).waitFor();
   });
   await screen('settle','empty',async p=>{
-    await p.getByText('No changes to settle').waitFor();
+    await p.getByText('No changes to discard').waitFor();
     await picture(p,'settle');
     await p.getByRole('button',{name:/Close/}).last().click();
     await p.getByRole('dialog').waitFor({state:'detached'});
@@ -288,7 +252,7 @@ async function run(browser, url) {
     await key.waitFor();
     await picture(p,'startup');
     assert(await key.isDisabled());
-    assert.equal(await p.locator('.empty-home,.side .new-project').count(),0);
+    assert.equal(await p.locator('.empty-window,.side .new-project').count(),0);
     await p.keyboard.press('Meta+n');
     assert.equal(await p.locator('#capture-input').count(),0);
     await p.evaluate(()=>__fake.welcome());
@@ -354,5 +318,5 @@ async function run(browser, url) {
 (async()=>{
   const site=await serve(path.resolve('ui/dist'));
   const browser=await engine.launch();
-  try {await run(browser,site.url);await require('./home-layout-check.cjs')(browser,site.url);} finally {await browser.close();await site.close();}
+  try {await run(browser,site.url);} finally {await browser.close();await site.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

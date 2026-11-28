@@ -27,8 +27,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { launch, sleep, table, root, THOUGHT, DEBUG, RELEASE } = require('./app-driver.cjs');
-const { FLOW, CADENCE } = require('./motion-probe.cjs');
-const cadence = require('./cadence-check.cjs');
+const { FLOW } = require('./motion-probe.cjs');
 const has = (name) => process.argv.includes(name);
 const arg = (name, or) => (has(name) ? process.argv[process.argv.indexOf(name) + 1] : or);
 const LEVELS = { full: 'breathing', still: 'still', off: 'off' };
@@ -125,15 +124,7 @@ async function app(levels) {
       // The next round begins at rest.
       await ws("(__ws.dismiss(),1)");
       await a.rest();
-      // “Slats”. The band belongs to uncovered Home. Exercise its working state after typing.
-      if (level === 'full') {
-        await ws("(__ws.show('home'), Object.assign(__motion.debug,{state:'working',active:true,breathe:true}), __motion.redraw(), 1)");
-        if (!await a.until('workspace', "!!document.querySelector('.band .motion') && !document.querySelector('.sheet')", 'true'))
-          throw Error('Home did not uncover the band after closing capture.');
-        await sleep(1500);
-        out[level].band = await ws(CADENCE, {seconds: RUN});
-        await ws("(__motion.debug.state=null, __motion.redraw(), 1)");
-      }
+
     }
   } finally {
     await a.quit();
@@ -188,13 +179,6 @@ async function headless(levels) {
       if (tracing) out.trace = attribute(JSON.parse(String(await browser.stopTracing())));
       out[level] = { quiet, flow };
       print('Headless', level, quiet, flow);
-      if (level === 'full') {
-        await page.evaluate(() => { __ws.dismiss(); __ws.show('home'); Object.assign(__motion.debug,{state:'working',active:true,breathe:true}); __motion.redraw(); });
-        await page.locator('.sheet').waitFor({state:'detached'});
-        await page.locator('.band .motion').waitFor();
-        await page.waitForTimeout(1500);
-        out[level].band = await page.evaluate(CADENCE, {seconds:RUN});
-      }
       for (const e of page.errors) console.log('page error: ' + e);
       await page.context().close();
     }
@@ -242,19 +226,12 @@ async function main() {
   }
   const failures = [];
   for (const level of levels) judge(level, out[level].quiet, out[level].flow, failures, !out.virtual);
-  if (out.full?.band) {
-    console.log('\n== The band on uncovered Home, effects full');
-    const band = cadence.print(out.full.band);
-    if (!out.reduced) cadence.judge('the band on uncovered Home', band, failures);
-    else if (band.moves.some((m) => m.drawn >= 4)) failures.push('the band on uncovered Home: it moved, where this Mac asks for reduced motion');
-  }
   console.log('');
   for (const f of failures) console.log('FAIL  ' + f);
   const pace = out.virtual
     ? 'in a virtual machine, whose times are its host\'s and not held: no key is lost or refused, and the thought comes to work'
     : 'frames keep their pace (95th percentile within 1.2 of the frames given, 20 ms at 60 a second, none over 50 ms), keys show within a frame or two (95th percentile within 1.8 frames, 30 ms, none over 100 ms), and none is lost or refused';
-  const band = out.full?.band ? (out.reduced ? '; the band held still, as this Mac asks for reduced motion' : '') : '';
-  console.log(failures.length ? 'FAIL  the capture flow hitches' : `PASS  typing through a capture, a session starting, an agent's output and a result: ${pace}${band}`);
+  console.log(failures.length ? 'FAIL  the capture flow hitches' : `PASS  typing through a capture, a session starting, an agent's output and a result: ${pace}`);
   process.exitCode = failures.length ? 1 : 0;
 }
 if (require.main === module) main().catch((e) => (console.error(e), process.exit(1)));

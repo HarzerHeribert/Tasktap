@@ -77,7 +77,7 @@ function App() {
   return <span class="notch-count" data-cutout={geom.cutout || undefined} style={style} ref={el => { ref.current=el; }}>
     {question && <button class="prompt-count" title={count === 1 ? '1 terminal waits' : count + ' terminals wait'} aria-label="Open waiting terminal"
       onClick={() => workspace('question:'+question.id)}>{count}</button>}
-    {result && <button title={result.text} aria-label={'Open result for '+result.text} onClick={() => workspace('report:'+result.id)}>Result</button>}
+    {result && <button class="result-count" title={result.text} aria-label={'Open result for '+result.text} onClick={() => workspace('report:'+result.id)}>Result</button>}
   </span>;
 }
 records.onchange = () => { follow(); if (mine()?.phase === 'failed') { cancel(); workspace('settings:voice'); } redraw(); };

@@ -178,6 +178,7 @@ async function main() {
 
   for (const dpr of [1, 2]) {
     const { r, ids } = records();
+    // A countdown also applies to projects saved by versions with an ending preference.
     r.prefs.push({id:'before_ending', value:'ask', rev:2});
     const page = await open(browser, { label: 'workspace', records: r, url: server.url, dpr });
     const at = `${dpr}x`;
@@ -226,7 +227,7 @@ async function main() {
     await page.mouse.move(700, 700);
 
     // With keyboard focus: Tab from Home to the first session row shows its cross, and its cross is the next stop.
-    await page.locator('.side .row.home').focus();
+    await row(ids.dev).locator('.row').focus();
     let focused = '';
     for (let i = 0; i < 40 && !focused; i++) {
       await page.keyboard.press('Tab');
@@ -256,10 +257,8 @@ async function main() {
     await settle();
     await page.keyboard.press('Meta+w');
     await settle();
-    const asked = await sheet();
-    expect(asked && asked.title === 'Close “dev server”?' && asked.text.includes('dev server is running in cuegrid. npm run dev.') && asked.text.includes('Stop and close') && !asked.text.includes('Keep running'),
-      `${at}: ⌘W on a running program asked ${JSON.stringify(asked)}`);
-    if (pictures) await page.locator('.sheet').screenshot({ path: path.join(pictures, `sheet-close-program-${at}.png`) });
+    const ending = page.locator('[data-ending="'+ids.dev+'"]');
+    expect(await ending.count() === 1 && (await ending.getAttribute('aria-label')).includes('npm run dev'), at+': countdown names the running program');
     await page.keyboard.press('Escape');
     await settle();
     expect(!(await sheet()) && (await tab(ids.dev).count()) === 1, `${at}: Esc did not keep the running program: ${JSON.stringify(await sheet())}, ${await tab(ids.dev).count()} tabs, focus on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))}`);
@@ -271,9 +270,7 @@ async function main() {
     await settle();
     await page.keyboard.press('Meta+w');
     await settle();
-    const agent = await sheet();
-    expect(agent && agent.text.includes('is running in cuegrid. Claude Code.') && agent.text.includes('Stop and close'),
-      `${at}: ⌘W on an agent's live session asked ${JSON.stringify(agent)}`);
+    expect(await page.locator('[data-ending="'+agentTerm+'"]').count() === 1, at+': live agent has a countdown');
     await page.keyboard.press('Escape');
     await settle();
     expect(!(await sheet()), `${at}: Esc did not put away the question about the agent's session: ${JSON.stringify(await sheet())}`);
@@ -289,8 +286,7 @@ async function main() {
     await cross(ids.spare);
     expect(!(await sheet()) && !(await row(ids.spare).count()), `${at}: the cross of an idle shell in the background did not close it at once`);
     await cross(ids.dev);
-    const fromRow = await sheet();
-    expect(fromRow && fromRow.text.includes('dev server is running in cuegrid. npm run dev.'), `${at}: the cross of a running program asked ${JSON.stringify(fromRow)}`);
+    expect(await ending.count() === 1, at+': closing from the sidebar gives the terminal its countdown');
     await page.keyboard.press('Escape');
     await settle();
 
@@ -300,13 +296,10 @@ async function main() {
     await page.locator(`section.ws[data-workspace="${ids.cuegrid}"] .row.w`).click({ button: 'right' });
     await page.evaluate(() => window.__ws.choose('Close project'));
     await page.waitForTimeout(400);
-    const sheets = await page.evaluate(() => document.querySelectorAll('.sheet').length);
-    const ws = await sheet();
-    expect(sheets === 1 && ws && ws.title === 'Close cuegrid?' && ws.text.includes('Closing cuegrid stops 4 running sessions.') && ws.text.includes('dev server — npm run dev') && ws.text.includes(' — Claude Code'),
-      `${at}: closing a workspace asked ${sheets} times: ${JSON.stringify(ws)}`);
-    expect((await calls('terminal.runs')) > runsBefore, `${at}: closing a workspace asked the core nothing`);
-    if (pictures) await page.locator('.sheet').screenshot({ path: path.join(pictures, `sheet-close-workspace-${at}.png`) });
-    await page.keyboard.press('Escape');
+    const projectEnding = page.locator('[data-ending="'+ids.cuegrid+'"]');
+    expect(await projectEnding.count() === 1 && (await projectEnding.innerText()).includes('npm run dev'),at+': project countdown names running programs');
+    expect((await calls('terminal.runs')) > runsBefore, at+': queried running processes');
+    await projectEnding.getByText('Undo').click();
     await settle();
     // One with only idle shells closes with no question, its shells stopped with it.
     await page.locator(`section.ws[data-workspace="${ids.quiet}"] .row.w`).click({ button: 'right' });

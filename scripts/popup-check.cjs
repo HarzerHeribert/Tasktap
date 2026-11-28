@@ -17,10 +17,11 @@ async function cycle(page, root) {
 }
 
 async function popupChecks(browser,url) {
-  const page = await visit(browser,url,'home','many',({records:r})=>{
+  const page = await visit(browser,url,'startup','many',({records:r})=>{
     r.prefs = r.prefs.filter(p=>p.id!=='motion_ambient').concat({id:'motion_ambient',value:'breathing',rev:20});
     r.agents.find(a=>a.id==='codex').signed_in=false;
   });
+  await page.evaluate(()=>__ws.show('later'));
   const dialog = page.getByRole('dialog'), opener = page.locator('.bar .newt');
   const menu = page.locator(live), agent = dialog.locator('.cap>.cap-agent');
   try {
@@ -139,7 +140,7 @@ async function popupChecks(browser,url) {
     assert(await trigger.evaluate(el=>el===document.activeElement),'Escape from a Settings choice restores its key');
   } finally {await settings.context().close();}
 
-  for (const screen of ['reply','session','stop','move','send','speech','close-workspace','close-tab','settle']) {
+  for (const screen of ['reply','session','move','send','speech','settle']) {
     const page = await visit(browser,url,screen,'many',({records:r})=>{
       if(screen==='reply')Object.assign(r.questions[0],{kind:'choice',choices:['Keep the rehearsal timer running through the interval. '.repeat(5),'Stop the timer']});
       if(screen==='session'){
@@ -171,3 +172,9 @@ async function popupChecks(browser,url) {
   console.log('passed popup focus cycles, scroll bounds, entry, exit and shortcut faces');
 }
 module.exports = {popupChecks};
+
+if (require.main === module) (async () => {
+  const server = await require('./motion-pages.cjs').serve(require('node:path').resolve('ui/dist'));
+  const browser = await require('./check-browser.cjs').launch();
+  try {await popupChecks(browser,server.url);} finally {await browser.close();await server.close();}
+})().catch(error => {console.error(error);process.exitCode=1;});

@@ -11,8 +11,8 @@ import { voiced } from '../speech/record.ts';
 import { Glyph, I, Key, Level } from '../ui.tsx';
 import { canSignIn, signInTo } from './agents.tsx';
 import { serviceName } from './consent.tsx';
-import { Choice, Row, setPref } from './form.tsx';
-import { agent, call, dismiss, fail, page, pref, records, redraw, runs, ui } from './model.ts';
+import { Row } from './form.tsx';
+import { call, dismiss, fail, page, pref, records, redraw, runs, show, ui } from './model.ts';
 import { pickFolder } from './model.ts';
 const seen=()=>records.thoughts.size>0||records.prefs.has('setup_hidden')||[...records.projects.values()].some(p=>p.kind==='folder'&&p.open);
 import './welcome.css';
@@ -33,7 +33,9 @@ export function openSteps(): Step[] {
 }
 
 /** Shows the welcome, at the first step still open (or the one asked for). */
+let previousView = 'empty';
 export function showWelcome(step?: Step) {
+  previousView = ui.view;
   dismiss();
   welcome.on = true;
   welcome.step = step ?? openSteps()[0] ?? 'projects';
@@ -43,9 +45,7 @@ export function showWelcome(step?: Step) {
 function leave() {
   stopTrial();
   welcome.on = false;
-  // “Home”. An empty Home has the folder key in the place of New task.
-  page.focus = '.empty-window .key';
-  redraw();
+  show(previousView !== 'empty' && records.projects.get(previousView)?.open ? previousView : 'empty');
 }
 function next() {
   const at = STEPS.indexOf(welcome.step);
@@ -110,14 +110,13 @@ function Page({ title, aside, says, primary, other, children }: { title: string;
 // ——— 1. Projects ———
 
 function Projects(){
-  return <Page title="Open a project" primary={{label:"Open a folder…",do:()=>void pickFolder().then(opened => { if (opened) next(); })}}/>;
+  return <Page title="Open a project" primary={{label:"Open a folder…",do:()=>void pickFolder().then(opened => { if (opened) welcome.on = false; })}}/>;
 }
 // ——— 2. Agents ———
 
 function Agents() {
   const [expanded, expand] = useState('');
   const here = [...records.agents.values()].filter((a) => runs(a));
-  const usual = agent()?.id, can = here.filter((a) => a.signed_in !== false);
   return (
     <Page title="Your agents" primary={{ label: 'Continue', do: next }}>
       {here.length > 0 && <div class="wc-l">
@@ -130,11 +129,6 @@ function Agents() {
           </div>
         ))}
       </div>}
-      {can.length > 0 && (
-        <div class="wc-c"><span>New tasks start with</span>
-          <Choice name="New tasks start with" value={usual ?? ''} all={can.map((a): [string, string] => [a.id, a.name])} set={(id) => setPref({ id: 'agent', patch: id })} />
-        </div>
-      )}
     </Page>
   );
 }

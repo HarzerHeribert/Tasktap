@@ -903,7 +903,7 @@ function settingsRowsReady(page, timeout = 15000) {
     const end = performance.now() + limit;
     let previous = '', since = performance.now();
     function check() {
-      const text = [...document.querySelectorAll('.set-pane .set, .set-pane .line')].map(row => row.textContent).join('|');
+      const text = [...document.querySelectorAll('.set-pane .set, .set-pane .line, .set-pane .behaviour-sentence, .set-pane .sentence-add')].map(row => row.textContent).join('|');
       const now = performance.now();
       if (text !== previous) { previous = text; since = now; }
       if (text && now - since >= 300) resolve();

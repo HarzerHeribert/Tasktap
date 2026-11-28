@@ -284,7 +284,10 @@ impl Core {
     /// Retires the core and waits until it has exited.
     pub fn stop(mut self) {
         let mut c = self.device();
-        let retire = Retire { when: When::Now };
+        let retire = Retire {
+            expected_terminal_set: None,
+            when: When::Now,
+        };
         c.call::<call::CoreRetire>(&retire).unwrap().unwrap();
         assert!(self.child.wait().unwrap().success());
     }

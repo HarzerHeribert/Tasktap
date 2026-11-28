@@ -80,7 +80,7 @@ export function UpdateRow() {
     case 'restarting': return <Row name={NAME}>{toggle}<span class="v">Restarting Tasktap…</span></Row>;
     case 'restart_failed':
       return <Row name={NAME} hint={u.details}>{toggle}<Failed as="span" class="v">{u.why}</Failed>
-        <button type="button" class="btn" onClick={() => void call('host.update', {restart:true}).then(heard,e=>heard({...u,details:String(e)}))}>Restart Tasktap</button></Row>;
+        <button type="button" class="btn" onClick={() => void call('host.restart', {}).catch(e=>heard({...u,details:String(e)}))}>Restart Tasktap</button></Row>;
     case 'failed': {
       return (
         <Row name={NAME} hint={u.why}>

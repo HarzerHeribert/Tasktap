@@ -257,6 +257,7 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
             control(call::CoreStatus::reply(
                 CallId(1),
                 Ok(CoreStatus {
+                    terminal_set: None,
                     build: "2.0.0 (1a2b3c4)".into(),
                     v: Versions(1, 1),
                     terminals: 2,
@@ -267,7 +268,10 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
             "call-core.retire.json",
             control(call::CoreRetire::request(
                 CallId(2),
-                &Retire { when: When::Idle },
+                &Retire {
+                    expected_terminal_set: None,
+                    when: When::Idle,
+                },
             )),
         ),
         (

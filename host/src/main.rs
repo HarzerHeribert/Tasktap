@@ -313,6 +313,7 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
         "host.where" => Ok(presence::call(app, page, args)),
         // New versions: what is known, a look (About is shown), or the install the person asked for (update.rs).
         "host.update" => update::call(app, args),
+        "host.restart" => update::restart_installed(app),
         // Windows: which display the tab hangs on, or none.
         #[cfg(windows)]
         "host.tab" => edge::setting(app, args),

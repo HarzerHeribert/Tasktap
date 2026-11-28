@@ -39,6 +39,7 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
             ("message", ["read", key]) => {
                 let mut client = connect()?;
                 let mut request = ReadPackageMessages {
+                    project_id: None,
                     package: (*key).into(),
                     after: None,
                 };

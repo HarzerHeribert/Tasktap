@@ -422,6 +422,39 @@ fn a_board_read_still_works_when_package_messages_fill_a_protocol_frame() {
     let messages = String::from_utf8(messages.stdout).unwrap();
     assert_eq!(messages.lines().count(), count);
     assert!(messages.lines().all(|line| line.ends_with(&message.text)));
+    let mut device = s.core.device();
+    let summary = device
+        .call::<call::PackageSummary>(&ReadPackageSummary {
+            project_id: s.project,
+            cursor: None,
+        })
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        summary.message_counts.get("package/face"),
+        Some(&(count as u32))
+    );
+    let mut request = ReadPackageMessages {
+        project_id: Some(s.project),
+        package: "package/face".into(),
+        after: None,
+    };
+    let mut returned = 0;
+    loop {
+        let page = device
+            .call::<call::PackageMessages>(&request)
+            .unwrap()
+            .unwrap();
+        returned += page.messages.len();
+        match page.next {
+            Some(next) => {
+                assert_ne!(request.after, Some(next));
+                request.after = Some(next);
+            }
+            None => break,
+        }
+    }
+    assert_eq!(returned, count);
     let empty = read(&["message", "read", "package/alarm"]);
     assert!(empty.status.success() && empty.stdout.is_empty());
     let missing = read(&["message", "read", "package/wrong"]);

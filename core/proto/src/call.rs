@@ -123,6 +123,8 @@ table! {
     BoardPinAt "plan.pin" Session (PinAt) -> String;
     BoardReadFile "plan.board_file" Device (ReadBoardFile) -> BoardFileBytes;
     BoardUploadFile "plan.board_upload" Device (BoardUpload) -> String;
+    PlanRestore "plan.restore" Device (RestoreLine) -> Revision;
+    ChallengeRevise "challenge.revise" Device (ReviseChallenge) -> Revision;
     PlanChange "plan.change" Device (EditPlan) -> Revision;
     PlanPropose "plan.propose" Either (EditPlan) -> crate::ProposalId;
     PlanDraft "plan.draft" Device (ProposeDraft) -> Revision;
@@ -142,7 +144,8 @@ table! {
     SessionPlanChanges "session.plan_changes" Session (Empty) -> PlanChanges;
     PackageBuild "package.build" Device (BuildPackage) -> ThoughtId;
     PackageActivity "package.activity" Either (Option<ProjectId>) -> crate::PackageActivity;
-    PackageMessages "package.messages" Session (ReadPackageMessages) -> PackageMessagePage;
+    PackageSummary "package.summary" Device (ReadPackageSummary) -> PackageSummaryPage;
+    PackageMessages "package.messages" Either (ReadPackageMessages) -> PackageMessagePage;
     PackageReport "package.report" Session (BuildReport) -> ();
     PackagePost "package.post" Session (PostMessage) -> ();
     PackageDispatch "package.dispatch" Session (DispatchPackage) -> ThoughtId;

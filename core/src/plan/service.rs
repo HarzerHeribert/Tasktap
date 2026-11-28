@@ -187,12 +187,43 @@ where
 fn revision(_: (), rev: Rev) -> Revision {
     Revision { rev }
 }
+pub(crate) fn revise(cx: &mut Cx, args: ReviseChallenge) -> Option<Control> {
+    write::<call::ChallengeRevise, _>(
+        cx,
+        Some(args.project_id),
+        None,
+        move |p| challenge::revise_point(p, args),
+        revision,
+    )
+}
+
+pub(crate) fn restore(cx: &mut Cx, args: RestoreLine) -> Option<Control> {
+    write::<call::PlanRestore, _>(
+        cx,
+        Some(args.project_id),
+        Some(args.if_rev),
+        move |p| p.restore_vision(&args),
+        revision,
+    )
+}
+
 pub(crate) fn change(cx: &mut Cx, args: EditPlan) -> Option<Control> {
+    let data = cx.core.terminals.data().to_owned();
     write::<call::PlanChange, _>(
         cx,
         args.project_id,
         args.if_rev,
-        move |p| p.apply_by(&args.edit, "you", true).map(drop),
+        move |p| {
+            let key = p.apply_by(&args.edit, "you", true)?;
+            if matches!(&args.edit, PlanEdit::Write {element,..} if matches!(element.body, ElementBody::Vision | ElementBody::Purpose))
+            {
+                // Bind the receipt to the revision about to be returned while the same
+                // write lock is held. A crash here cannot return an unbound revision.
+                let after = Plan::load_under_lock(&p.root, Some(&data))?;
+                after.bind_vision_revision(&key)?;
+            }
+            Ok(())
+        },
         revision,
     )
 }

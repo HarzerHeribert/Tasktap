@@ -574,7 +574,7 @@ main?: boolean | null,
  */
 isolate?: Isolate | null, };
 
-export type ChallengeAction = { "do": "start" } | { "do": "answer", point: ProposalId, words: string, } | { "do": "aside", point: ProposalId, reason: string, } | { "do": "try", point: ProposalId, } | { "do": "correct", point: ProposalId, previous: ChallengeState, resolution: ChallengeState, };
+export type ChallengeAction = { "do": "start" } | { "do": "answer", point: ProposalId, words: string, } | { "do": "aside", point: ProposalId, reason: string, } | { "do": "try", point: ProposalId, };
 
 export type ChallengeKind = "gap" | "contradiction" | "assumption" | "unclear";
 
@@ -677,7 +677,11 @@ export type CoreStatus = { build: string, v: Versions,
 /**
  * Live terminals, which retiring now would end.
  */
-terminals: number, };
+terminals: number,
+/**
+ * Opaque identity of the live terminals that an immediate restart would end.
+ */
+terminal_set?: string, };
 
 /**
  * Grants `n` more bytes on stream `s`.
@@ -1533,6 +1537,8 @@ export type PackageRun = { used?: number, agent?: string, followed_picture?: boo
 
 export type PackageState = "draft" | "ready" | "changed" | "building" | "returned" | "kept" | "discarded";
 
+export type PackageSummaryPage = { choose_reviewer: boolean, runs: Array<PackageRun>, checks: Array<PackageCheck>, message_counts: Record<string, number>, next: string | null, };
+
 /**
  * “Three stages”: facts describe the plan at read time and never gate an action.
  */
@@ -1893,7 +1899,9 @@ unless?: string | null, };
 
 export type ReadHomeNeeds = { project_id: ProjectId, cursor?: string | null, };
 
-export type ReadPackageMessages = { package: string, after: number | null, };
+export type ReadPackageMessages = { project_id?: ProjectId, package: string, after: number | null, };
+
+export type ReadPackageSummary = { project_id: ProjectId, cursor: string | null, };
 
 /**
  * Read the first page immediately. With `since`, wait for a different plan
@@ -1972,6 +1980,8 @@ export type Request = { id: CallId, name: string, args: object, };
  */
 export type ResizeTerminal = { id: TerminalId, cols: number, rows: number, };
 
+export type RestoreLine = { project_id: ProjectId, at: string, change_rev: Rev, if_rev: Rev, };
+
 /**
  * A UUID v7 in text, minted by whoever creates the record.
  */
@@ -1984,7 +1994,7 @@ export type ResultTurn = { text: string, undo: PlanEdit | null, };
 /**
  * The arguments of `core.retire`.
  */
-export type Retire = { when: When, };
+export type Retire = { when: When, expected_terminal_set?: string, };
 
 /**
  * Orders committed changes within one run of the core.
@@ -1998,6 +2008,8 @@ export type ReviewProposal = { board_pin?: string, view?: DrawingView, project_i
  * Take seals exactly the revision the person saw.
  */
 if_rev: Rev, };
+
+export type ReviseChallenge = { project_id: ProjectId, part: string, point: ProposalId, expected: ChallengeState, resolution: ChallengeState, };
 
 /**
  * The revision a snapshot was taken at, or a write committed at.
@@ -2554,6 +2566,8 @@ export type Calls = {
   "plan.pin": { args: PinAt; result: string; access: "session" };
   "plan.board_file": { args: ReadBoardFile; result: BoardFileBytes; access: "device" };
   "plan.board_upload": { args: BoardUpload; result: string; access: "device" };
+  "plan.restore": { args: RestoreLine; result: Revision; access: "device" };
+  "challenge.revise": { args: ReviseChallenge; result: Revision; access: "device" };
   "plan.change": { args: EditPlan; result: Revision; access: "device" };
   "plan.propose": { args: EditPlan; result: ProposalId; access: "either" };
   "plan.draft": { args: ProposeDraft; result: Revision; access: "device" };
@@ -2573,7 +2587,8 @@ export type Calls = {
   "session.plan_changes": { args: Empty; result: PlanChanges; access: "session" };
   "package.build": { args: BuildPackage; result: ThoughtId; access: "device" };
   "package.activity": { args: ProjectId | null; result: PackageActivity; access: "either" };
-  "package.messages": { args: ReadPackageMessages; result: PackageMessagePage; access: "session" };
+  "package.summary": { args: ReadPackageSummary; result: PackageSummaryPage; access: "device" };
+  "package.messages": { args: ReadPackageMessages; result: PackageMessagePage; access: "either" };
   "package.report": { args: BuildReport; result: null; access: "session" };
   "package.post": { args: PostMessage; result: null; access: "session" };
   "package.dispatch": { args: DispatchPackage; result: ThoughtId; access: "session" };

@@ -564,6 +564,13 @@ fn correct_point(
     };
     Ok(())
 }
+pub(super) fn revise_point(plan: &Plan, args: ReviseChallenge) -> Result<(), Error> {
+    plan.element(&args.part)?;
+    plan.update_review(&args.part, "you", |reading| {
+        correct_point(reading, args.point, args.expected, args.resolution)
+    })
+}
+
 fn words(field: &str, s: &str) -> Result<String, Error> {
     let s = nonblank(field, s)?;
     if s.len() > MAX_LINE {
@@ -606,11 +613,6 @@ pub(crate) fn act(cx: &mut Cx, args: ActOnChallenge) -> Option<Control> {
                                     reason: words("reason", &reason)?,
                                 },
                             ),
-                            ChallengeAction::Correct {
-                                point,
-                                previous,
-                                resolution,
-                            } => correct_point(reading, point, previous, resolution),
                             _ => unreachable!(),
                         })
                     })

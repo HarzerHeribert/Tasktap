@@ -2391,6 +2391,17 @@ impl Tx<'_> {
             .collect()
     }
 
+    pub(crate) fn package_message_counts(
+        &self,
+        project: ProjectId,
+    ) -> Result<std::collections::BTreeMap<String, u32>> {
+        let mut q = self.db.prepare_cached("SELECT json_extract(data,'$.message.package'),count(*) FROM package_messages WHERE project=?1 GROUP BY 1")?;
+        Ok(
+            q.query_map([key(&project)?], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?,
+        )
+    }
+
     pub(crate) fn package_message_page(
         &self,
         project: ProjectId,

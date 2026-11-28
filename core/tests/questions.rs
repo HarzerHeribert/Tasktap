@@ -1127,7 +1127,10 @@ fn glance_counts_working_needs_you_and_done_and_shows_retiring() {
     assert_eq!(s.core.watch().model.glance(), &g);
 
     // Retiring when idle is shown before the core goes.
-    let retire = Retire { when: When::Idle };
+    let retire = Retire {
+        expected_terminal_set: None,
+        when: When::Idle,
+    };
     s.w.ok::<call::CoreRetire>(&retire);
     assert!(s.w.model.glance().retiring);
     s.core.wait();

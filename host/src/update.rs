@@ -195,10 +195,7 @@ pub fn call(app: &AppHandle, args: &Value) -> Result<Value, String> {
         return Ok(serde_json::to_value(State::Off).unwrap_or_default());
     }
     let asked = if args["now"].as_bool() == Some(true) { Asked::Now } else { Asked::About };
-    if args["restart"].as_bool() == Some(true) {
-        let version = UPDATES.lock().unwrap().retry_restart()?;
-        restart(app, version);
-    } else if args["install"].as_bool() == Some(true) {
+    if args["install"].as_bool() == Some(true) {
         install(app)?;
     } else if args["look"].as_bool() == Some(true) && asks(on, ALLOWED.load(Ordering::Relaxed), asked) {
         look(app);
@@ -324,6 +321,12 @@ fn install(app: &AppHandle) -> Result<(), String> {
 /// Starts the version just installed in this one's place. Tauri starts it through LaunchServices on a Mac, which gives
 /// it none of this run's environment: right for a person, wrong for a check (`TASKTAP_PASSIVE`), whose run would then
 /// start on the person's own data folder, in front. A check's run is started again as it was started.
+pub(crate) fn restart_installed(app: &AppHandle) -> Result<Value, String> {
+    let version = UPDATES.lock().unwrap().retry_restart()?;
+    restart(app, version);
+    Ok(Value::Null)
+}
+
 fn restart(app: &AppHandle, version: String) {
     set(app, State::Restarting { version: version.clone() });
     let result = start_installed();

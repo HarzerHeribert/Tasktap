@@ -124,6 +124,7 @@ pub struct Seams {
     /// Git work running on its own threads (`isolate.rs`).
     git: usize,
     /// The `thought.settle` calls waiting for their attempt's git work.
+    pub(crate) package_summaries: crate::packages::SummaryCache,
     return_routes: HashMap<TerminalId, PathBuf>,
     settling: HashMap<AttemptId, Vec<(Rc<Link>, CallId)>>,
     /// The projects whose folder `project.add` made for a task, while this

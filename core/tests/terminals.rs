@@ -1858,7 +1858,10 @@ fn the_core_stays_while_a_terminal_lives_and_retires_after_it() {
         &args(TerminalId::mint(), Some(fixture(&["sleep 1500"])), None, 1),
         false,
     );
-    let idle = Retire { when: When::Idle };
+    let idle = Retire {
+        expected_terminal_set: None,
+        when: When::Idle,
+    };
     c.call::<call::CoreRetire>(&idle).unwrap().unwrap();
     std::thread::sleep(Duration::from_millis(500));
     assert!(core.running(), "retiring when idle waits for the terminal");

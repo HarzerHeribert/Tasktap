@@ -10,6 +10,7 @@ mod service;
 pub(crate) mod stages;
 mod transaction;
 mod transfer;
+mod vision;
 pub(crate) mod watch;
 pub(crate) use agreement::file_digest;
 use files::{Block, DIR, Doc};
@@ -644,6 +645,14 @@ impl Plan {
         let replaces_draft = key == "purpose" && self.proposals.iter().any(|p| self.staged.contains(&p.id)
             && matches!(&p.edit, PlanEdit::Write { element, .. } if element.body == ElementBody::Purpose));
         self.promote_drafts(&mut writes, &[], replaces_draft)?;
+        if person
+            && let PlanEdit::Write { element, .. } = edit
+            && matches!(element.body, ElementBody::Vision | ElementBody::Purpose)
+        {
+            if let Some(entry) = self.remember_vision(&key, &docs, &writes)? {
+                writes.push(entry);
+            }
+        }
         self.record_changes(writes, vec![self.edit_line(who, edit, None)?])?;
         Ok(key)
     }

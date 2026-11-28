@@ -1816,3 +1816,80 @@ fn an_upload_is_private_until_used_and_history_tickets_are_consumed_once() {
         assert!(record.lines.iter().any(|r| r.action == verb));
     }
 }
+
+#[test]
+fn go_back_restores_just_the_saved_vision_line_and_its_prior_agreement() {
+    let mut b = Bench::new();
+    let id = b.id;
+    let old = b.read();
+    let prior = item(&old, "purpose").clone();
+    let mut next = prior.element.clone();
+    next.text = "Edit the purpose".into();
+    let saved = ok::<call::PlanChange>(
+        &mut b.device,
+        &EditPlan {
+            project_id: Some(id),
+            if_rev: Some(old.rev),
+            edit: PlanEdit::Write {
+                element: next,
+                after: None,
+            },
+        },
+    );
+    let new = PlanElement {
+        key: "vision/done-when".into(),
+        name: "A separate line".into(),
+        text: "New line".into(),
+        pictures: vec![],
+        body: ElementBody::Vision,
+    };
+    let second = ok::<call::PlanChange>(
+        &mut b.device,
+        &EditPlan {
+            project_id: Some(id),
+            if_rev: Some(saved.rev),
+            edit: PlanEdit::Write {
+                element: new.clone(),
+                after: None,
+            },
+        },
+    );
+    let restore = RestoreLine {
+        project_id: id,
+        at: "purpose".into(),
+        change_rev: saved.rev,
+        if_rev: second.rev,
+    };
+    let wrong = RestoreLine {
+        change_rev: old.rev,
+        ..restore.clone()
+    };
+    assert_eq!(
+        b.device
+            .call::<call::PlanRestore>(&wrong)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    ok::<call::PlanRestore>(&mut b.device, &restore);
+    let current = b.read();
+    assert_eq!(item(&current, "purpose").element, prior.element);
+    assert_eq!(item(&current, "purpose").agreement, prior.agreement);
+    assert_eq!(item(&current, &new.key).element, new);
+    ok::<call::PlanRestore>(
+        &mut b.device,
+        &RestoreLine {
+            at: new.key.clone(),
+            change_rev: second.rev,
+            if_rev: current.rev,
+            ..restore
+        },
+    );
+    assert!(
+        !b.read()
+            .items
+            .iter()
+            .any(|item| item.element.key == new.key)
+    );
+}

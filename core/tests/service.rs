@@ -66,7 +66,10 @@ fn clients_start_the_core_on_demand_without_waiting_in_a_loop() {
         assert_eq!(c.welcome.core, core);
         status(c);
     }
-    let retire = Retire { when: When::Now };
+    let retire = Retire {
+        expected_terminal_set: None,
+        when: When::Now,
+    };
     // With a shared version only a device retires the core.
     let stream = client::connect_or_start(Path::new(EXE), &data.0).unwrap();
     let hello = Hello {
@@ -153,7 +156,10 @@ fn without_a_shared_version_only_the_bootstrap_calls_work() {
     };
     let err = c.call::<call::DeviceRevoke>(&revoke).unwrap().unwrap_err();
     assert_eq!(err.code, Code::Unknown);
-    let retire = Retire { when: When::Now };
+    let retire = Retire {
+        expected_terminal_set: None,
+        when: When::Now,
+    };
     c.call::<call::CoreRetire>(&retire).unwrap().unwrap();
     assert!(core.exit().success());
 }
@@ -290,9 +296,12 @@ fn each_caller_reaches_only_its_own_calls() {
     assert_eq!(code(raw(&mut nobody, "core.retire", now())), Code::Denied);
     status(&mut nobody);
     let mut core = core;
-    host.call::<call::CoreRetire>(&Retire { when: When::Now })
-        .unwrap()
-        .unwrap();
+    host.call::<call::CoreRetire>(&Retire {
+        expected_terminal_set: None,
+        when: When::Now,
+    })
+    .unwrap()
+    .unwrap();
     assert!(core.exit().success());
 }
 
@@ -377,7 +386,10 @@ fn retire_now_exits_at_once_and_frees_the_folder() {
     let mut core = Core::start(&data);
     let mut watcher = core.anonymous();
     let mut c = core.device();
-    let retire = Retire { when: When::Now };
+    let retire = Retire {
+        expected_terminal_set: None,
+        when: When::Now,
+    };
     c.call::<call::CoreRetire>(&retire).unwrap().unwrap();
     dropped(&mut watcher);
     assert!(core.exit().success());
@@ -393,7 +405,10 @@ fn retire_idle_exits_once_no_terminal_is_alive() {
     let mut core = Core::start(&data);
     let mut watcher = core.anonymous();
     let mut c = core.device();
-    let retire = Retire { when: When::Idle };
+    let retire = Retire {
+        expected_terminal_set: None,
+        when: When::Idle,
+    };
     c.call::<call::CoreRetire>(&retire).unwrap().unwrap();
     dropped(&mut watcher);
     assert!(core.exit().success());

@@ -231,13 +231,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         ActOnChallenge {
             project_id: project,
             part: part.into(),
-            action: ChallengeAction::Correct {
-                point: id(15),
-                previous: ChallengeState::Answered {
-                    words: "Use the smaller key.".into(),
-                },
-                resolution: ChallengeState::Open,
-            },
+            action: ChallengeAction::Start,
         },
         Empty {},
         seen,
@@ -383,6 +377,29 @@ pub fn calls(seen: &mut Vec<Name>) {
         edit: edit.clone(),
         if_rev: Some(rev(9)),
     };
+    example::<call::PlanRestore>(
+        RestoreLine {
+            project_id: project,
+            at: "purpose".into(),
+            change_rev: rev(2),
+            if_rev: rev(3),
+        },
+        Revision { rev: rev(4) },
+        seen,
+    );
+    example::<call::ChallengeRevise>(
+        ReviseChallenge {
+            project_id: project,
+            part: part.into(),
+            point: id(15),
+            expected: ChallengeState::Answered {
+                words: "Earlier".into(),
+            },
+            resolution: ChallengeState::Open,
+        },
+        Revision { rev: rev(3) },
+        seen,
+    );
     example::<call::PlanChange>(change.clone(), Revision { rev: rev(10) }, seen);
     example::<call::PlanPropose>(change, id(15), seen);
     example::<call::PlanDraft>(
@@ -543,8 +560,23 @@ pub fn calls(seen: &mut Vec<Name>) {
         },
         seen,
     );
+    example::<call::PackageSummary>(
+        ReadPackageSummary {
+            project_id: project,
+            cursor: None,
+        },
+        PackageSummaryPage {
+            choose_reviewer: true,
+            checks: vec![],
+            runs: vec![],
+            message_counts: Default::default(),
+            next: None,
+        },
+        seen,
+    );
     example::<call::PackageMessages>(
         ReadPackageMessages {
+            project_id: Some(project),
             package: "package/the-contract".into(),
             after: None,
         },

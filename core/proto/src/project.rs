@@ -1010,7 +1010,43 @@ pub struct PackageMessage {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReadPackageSummary {
+    pub project_id: ProjectId,
+    pub cursor: Option<String>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PackageSummaryPage {
+    pub choose_reviewer: bool,
+    pub runs: Vec<PackageRun>,
+    pub checks: Vec<PackageCheck>,
+    #[cfg_attr(test, ts(type = "Record<string, number>"))]
+    pub message_counts: std::collections::BTreeMap<String, u32>,
+    pub next: Option<String>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RestoreLine {
+    pub project_id: ProjectId,
+    pub at: String,
+    pub change_rev: Rev,
+    pub if_rev: Rev,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReviseChallenge {
+    pub project_id: ProjectId,
+    pub part: String,
+    pub point: ProposalId,
+    pub expected: ChallengeState,
+    pub resolution: ChallengeState,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ReadPackageMessages {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub project_id: Option<ProjectId>,
     pub package: String,
     #[cfg_attr(test, ts(type = "number | null"))]
     pub after: Option<i64>,
@@ -1160,22 +1196,9 @@ pub struct ChallengeView {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub enum ChallengeAction {
     Start,
-    Answer {
-        point: ProposalId,
-        words: String,
-    },
-    Aside {
-        point: ProposalId,
-        reason: String,
-    },
-    Try {
-        point: ProposalId,
-    },
-    Correct {
-        point: ProposalId,
-        previous: ChallengeState,
-        resolution: ChallengeState,
-    },
+    Answer { point: ProposalId, words: String },
+    Aside { point: ProposalId, reason: String },
+    Try { point: ProposalId },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]

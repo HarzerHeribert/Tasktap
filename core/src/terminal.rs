@@ -170,6 +170,17 @@ impl Terminals {
     }
 
     /// Live terminals, which keep the core running (design §3).
+    pub(crate) fn identity(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let mut ids: Vec<_> = self.live.keys().chain(self.saving.keys()).collect();
+        ids.sort_unstable();
+        let mut hash = Sha256::new();
+        for id in ids {
+            hash.update(id.uuid().as_bytes());
+        }
+        hash.finalize().iter().map(|b|format!("{b:02x}")).collect()
+    }
+
     pub fn count(&self) -> u32 {
         (self.live.len() + self.saving.len()) as u32
     }

@@ -156,13 +156,20 @@ pub struct CoreStatus {
     pub v: Versions,
     /// Live terminals, which retiring now would end.
     pub terminals: u32,
+    /// Opaque identity of the live terminals that an immediate restart would end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub terminal_set: Option<String>,
 }
 
 /// The arguments of `core.retire`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Retire {
     pub when: When,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub expected_terminal_set: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

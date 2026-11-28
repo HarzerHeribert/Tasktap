@@ -5,7 +5,7 @@ import type { BehaviourSettings, BriefSentence } from '../../../core/proto/proto
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { I } from '../ui.tsx';
 import { Choice, Row, Switch, setPref } from './form.tsx';
-import { call, fail, pref } from './model.ts';
+import { call, pref } from './model.ts';
 
 // A read after reopening Settings waits for writes from the previous visit.
 let pending = Promise.resolve();
@@ -29,6 +29,8 @@ export function BehaviourPane() {
   }, [settings?.sentences, adding]);
   const mounted = useRef(false);
   const latest = useRef(0);
+  const [saveError, report] = useState('');
+  const retrySave = useRef<(() => void) | null>(null);
   useEffect(() => {
     mounted.current = true;
     say('');
@@ -36,52 +38,71 @@ export function BehaviourPane() {
     return () => { mounted.current = false; };
   }, [attempt]);
   if (!settings) return readError ? <Failed>{readError} <button class="btn" onClick={() => retry(n=>n+1)}>Read settings again</button></Failed> : <Loading label="Reading behaviour settings" />;
-  const save = (change: Partial<BehaviourSettings>) => {
-    const next = { ...settings, ...change };
-    show(next);
+  type Edit = (current: BehaviourSettings) => Partial<BehaviourSettings>;
+  const save = (edit: Edit) => {
     const version = ++latest.current;
-    pending = pending.then(async () => {
-      try {
-        await call('settings.behaviour', { set: next });
-      } catch (error) {
-        fail(error);
-        if (mounted.current && latest.current === version) {
-          const saved = await call('settings.behaviour', {});
-          if (mounted.current && latest.current === version) show(saved);
-        }
-      }
-    }).catch(fail);
+    report('');
+    show({ ...settings, ...edit(settings) });
+    const write = async () => {
+      // “Settings › Behaviour”. Today's call takes the whole document. Apply this edit
+      // to a fresh read under one lock shared by Tasktap windows on the same origin.
+      const current = await call('settings.behaviour', {});
+      const saved = await call('settings.behaviour', { set: { ...current, ...edit(current) } });
+      if (mounted.current && latest.current === version) show(saved);
+    };
+    pending = pending.then(() => navigator.locks ? navigator.locks.request('tasktap.behaviour', write) : write()).catch(error => {
+      if (!mounted.current) return;
+      retrySave.current = () => save(edit);
+      report(error instanceof Error ? error.message : String(error));
+    });
   };
-  const edit = (i: number, change: Partial<BriefSentence>) =>
-    save({ sentences: settings.sentences.map((s, n) => n === i ? { ...s, ...change } : s) });
+  const sentence = (i: number, change?: Partial<BriefSentence>) => {
+    const original = settings.sentences[i]!;
+    save(current => {
+      // Sentences have no stored IDs. Refuse an ambiguous edit after another window
+      // moves or rewrites this sentence, so a neighbouring instruction is never changed.
+      let index = i;
+      if (current.sentences[index]?.text !== original.text) {
+        const matches = current.sentences.flatMap((s, n) => s.text === original.text ? [n] : []);
+        if (matches.length !== 1) throw Error('The start sentence changed in another window.');
+        index = matches[0]!;
+      }
+      return { sentences: current.sentences.flatMap((s, n) => n !== index ? [s] : change ? [{ ...s, ...change }] : []) };
+    });
+  };
   const words = settings.sentences.filter(s => s.enabled).reduce((count, s) => count + s.text.trim().split(/\s+/).length, 0);
   const size = 'When a task’s size is unclear', send = 'Sending off work', leave = 'When a build leaves its plan';
   const append = () => {
     if (!draft.trim()) return;
-    save({ sentences: [...settings.sentences, { text: draft.trim(), enabled: true }] });
+    const text = draft.trim();
+    save(current => ({ sentences: [...current.sentences, { text, enabled: true }] }));
     focusAfterEdit.current = 'add';
     write(''); add(false);
   };
   return <>
-    <Row name={size}><Choice name={size} value={settings.unclear} all={[['just_do_it', 'Just do it'], ['do_it_and_note_it', 'Do it and note it'], ['show_first', 'Show first']]} set={unclear => save({ unclear })} /></Row>
-    <Row name={send}><Choice name={send} value={settings.send_off} all={[['agents_never', 'Agents never'], ['agents_ask_you', 'Agents ask you'], ['agents_decide', 'Agents decide']]} set={send_off => save({ send_off })} /></Row>
-    <Row name={leave}><Choice name={leave} value={settings.departure} all={[['finish_and_say_so', 'Finish and say so'], ['stop_and_wait', 'Stop and wait']]} set={departure => save({ departure })} /></Row>
+    <Row name={size}><Choice name={size} value={settings.unclear} all={[['just_do_it', 'Do the task'], ['do_it_and_note_it', 'Do the task and leave a note'], ['show_first', 'Show the plan first']]} set={unclear => save(() => ({ unclear }))} /></Row>
+    <Row name={send}><Choice name={send} value={settings.send_off} all={[['agents_never', 'Agents never'], ['agents_ask_you', 'Agents ask you'], ['agents_decide', 'Agents decide']]} set={send_off => save(() => ({ send_off }))} /></Row>
+    <Row name={leave}><Choice name={leave} value={settings.departure} all={[['finish_and_say_so', 'Finish and say so'], ['stop_and_wait', 'Stop and wait']]} set={departure => save(() => ({ departure }))} /></Row>
     <Row name="Before ending a running session"><Choice name="Before ending a running session" value={pref('before_ending')}
       all={[['countdown', 'Count down 10 s'], ['ask', 'Ask'], ['immediate', 'End at once']]} set={patch => setPref({id:'before_ending', patch})} /></Row>
     <Row name={<span>Told to every agent at its start<span class="v behaviour-words">{words} {words === 1 ? 'word' : 'words'} a run</span></span>}>
       <div ref={group} class="sentence-list">{settings.sentences.map((s, i) => <div class="behaviour-sentence" key={i}>
-        <Switch name={s.text} on={s.enabled} set={enabled => edit(i, { enabled })} />
+        <Switch name={s.text} on={s.enabled} set={enabled => sentence(i, { enabled })} />
         <div class="sentence-text"><span aria-hidden="true">{s.text}</span>
         <textarea class="text" rows={1} title={s.text} aria-label={`Start sentence ${i + 1}`} value={s.text}
-          onChange={e => { const text = e.currentTarget.value.trim(); if (text) edit(i, { text }); else e.currentTarget.value = s.text; }} /></div>
+          onChange={e => { const text = e.currentTarget.value.trim(); if (text) sentence(i, { text }); else e.currentTarget.value = s.text; }} /></div>
         <button type="button" class="ib remove-sentence" aria-label={`Remove start sentence ${i + 1}`} onClick={() => {
           focusAfterEdit.current = settings.sentences.length > 1 ? Math.min(i, settings.sentences.length - 2) : 'add';
-          save({ sentences: settings.sentences.filter((_, n) => n !== i) });
+          sentence(i);
         }}><I n="x"/></button>
       </div>)}
       {adding && <input class="text" ref={newSentence} aria-label="New start sentence" value={draft} onInput={e => write(e.currentTarget.value)}
         onKeyDown={e => { if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); focusAfterEdit.current = 'add'; write(''); add(false); } else if (e.key === 'Enter') { e.preventDefault(); append(); } }} />}
       {(!adding || draft.trim()) && <button type="button" class="btn sentence-add" onClick={() => adding ? append() : add(true)}>{adding ? 'Save sentence' : 'Add a sentence'}</button>}</div>
     </Row>
+    {saveError && <Failed>Tasktap could not save Behaviour. {saveError}
+      <button class="btn" onClick={() => retrySave.current?.()}>Save again</button>
+      <button class="btn" onClick={() => { report(''); show(null); retry(n => n + 1); }}>Read settings again</button>
+    </Failed>}
   </>;
 }

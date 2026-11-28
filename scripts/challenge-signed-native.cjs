@@ -84,7 +84,7 @@ async function run() {
       const row=[...document.querySelectorAll('.challenge-row')].find(el=>el.querySelector('.challenge-words')?.title===words);
       const key=row?.querySelector('button.btn:not(:disabled)');if(!key)return false;key.click();return true;
     },trial.words),30);
-    console.log('Requested the trial through Try it.');await frame();
+    console.log('Requested the trial through Test assumption.');await frame();
     let acceptedTrust=false;
     await until('the isolated Haiku trial',async()=>{
       if((await read()).challenges.find(p=>p.id===trial.id)?.resolution.state==='tried')return true;

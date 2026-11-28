@@ -183,6 +183,10 @@ async function main() {
         const wording = found.map(r => r.label).join('\n'), bad = WORDS.exec(wording);
         if (at === 'appearance' && !await page.getByRole('radiogroup', {name:'Text size',exact:true}).count())
           failures.add(where_ + ': missing Text size choice');
+        if (at === 'behaviour' && found.length) {
+          const choices = await page.locator('[role=radiogroup]').first().getByRole('radio', {includeHidden:true}).allTextContents();
+          if (choices.join('|') !== 'Do the task|Do the task and leave a note|Show the plan first') failures.add(where_ + ': unclear-task choices');
+        }
         if (at === 'behaviour' && found.length && !found.some(r => r.label === 'Before ending a running session'))
           failures.add(where_ + ': missing ending preference');
         if (/·/.test(text)) failures.add(`${where_}: a "·" in Settings (…${text.slice(Math.max(0, text.indexOf('·') - 40), text.indexOf('·') + 40)}…)`);

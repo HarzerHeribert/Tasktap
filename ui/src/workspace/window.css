@@ -454,7 +454,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .more:hover{color:var(--fg)}
 /* Earlier: a find field, then every result by day */
 .find{display:flex;align-items:center;gap:var(--sp3);height:52px;border-bottom:1px solid var(--line2);color:var(--fg3)}
-.find input{flex:1;font:var(--f-question);letter-spacing:var(--ls-question)}
+.find input{min-height:var(--ctl-h);flex:1;font:var(--f-question);letter-spacing:var(--ls-question)}
 .find:focus-within{border-image:var(--lit) 1}
 .none{margin-top:var(--sp5);font:var(--f-small);color:var(--fg2)}
 /* A narrow column: the rows keep their mark, thought and time. */
@@ -927,7 +927,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
    the whole next line available for the draft. Project panes keep their toolbar. */
 .sheet.bare .cap>.cap-agent{grid-column:1/-1;justify-self:start;margin-top:var(--sp2);height:var(--row-h)}
 /* “Rows”. The scrollport ends at a whole line; keep the breathing room outside it. */
-.sheet.bare .cap>textarea{grid-column:1/-1;margin-block:var(--sp3);padding-block:0;max-height:3lh}
+.sheet.bare .cap>textarea{min-height:var(--ctl-h);grid-column:1/-1;margin-block:var(--sp3);padding-block:0;max-height:3lh}
 .sheet.bare .capture .cap>.cap-agent+textarea{grid-row:2;grid-column:1/-1}
 .sheet.bare .sh-h{align-items:center;padding-block:var(--sp3)}
 .sheet.bare .sh-h .act{margin-left:auto}

@@ -113,7 +113,10 @@ async function withFixture(shots) {
     await sleep(400);
     // New task opens Voice settings when no speech service is configured.
     await p.type('');
-    await p.down(), await p.up();
+    // A short pointer press ends in a click. A hold leaves the draft open until release.
+    await p.ask(`(()=>{const b=document.querySelector('.sheet .mic');
+      for(const type of ['pointerdown','pointerup','click']) b.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,button:0,pointerId:1,detail:1}));
+    })()`);
     check(await app.until('workspace', `document.querySelector('.sheet .settings')?.innerText ?? ''`, 'Where your speech becomes text', 3) && !fs.existsSync(file),
       'with nothing set up the microphone opens Voice settings, and nothing was fetched');
     await p.settings();

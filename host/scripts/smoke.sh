@@ -224,7 +224,11 @@ screen() { echo "eval __ws.text()"; }
 press() { js "$1" "(()=>{const t=document.querySelector('$2');t?.focus();t?.dispatchEvent(new KeyboardEvent('keydown',{key:'$3',bubbles:true,cancelable:true,metaKey:${4:-false}}));return !!t})()"; }
 thought() { echo "eval [...__ws.records.thoughts.values()].find(t=>t.text==='$1')?.$2"; }
 # The Settings row named $1, as the sheet shows it.
-setting() { echo "[...document.querySelectorAll('.set-pane .set')].find((r) => r.querySelector('.t').textContent === '$1')"; }
+# Settings measures the available width. Drive the choice in the form the person sees.
+choose_in() {
+  js workspace "(async r => { const side = [...r.querySelectorAll('[role=radio]:enabled')].find(b => b.textContent === '$2'); if (side) side.click(); else { r.querySelector('.surface-chip').click(); await new Promise(queueMicrotask); [...r.querySelectorAll('[role=menuitemradio]')].find(b => b.title === '$2').click(); } return 1; })($(setting "$1"))" >/dev/null;
+}
+setting() { echo "[...document.querySelectorAll('.set-pane .set')].find((r) => r.querySelector('.t')?.textContent === '$1')"; }
 # What the foot of Settings says of the row named $1, as it does while the row has the keyboard (the page is told as focus tells it:
 # a passive window is not given the keyboard by the system).
 foot_of() { js workspace "(r => (r.dispatchEvent(new FocusEvent('focusin', { bubbles: true })), 1))($(setting "$1"))" >/dev/null; sleep 0.3; ask workspace "text .sheet .sh-hint"; }
@@ -888,7 +892,7 @@ record() {
   sleep 0.6
 }
 key_row() { echo "eval (r => [r.querySelector('.rec kbd')?.textContent ?? 'no key', r.querySelector('.rec').getAttribute('aria-pressed'), r.querySelector('.hint.err')?.textContent ?? ''].join(' | '))($(setting "$1"))"; }
-choose_in() { js workspace "(r => ([...r.querySelectorAll('.seg button')].find((b) => b.textContent === '$2').click(), 1))($(setting "$1"))" >/dev/null; }
+
 pref() { echo "eval JSON.stringify(__ws.records.prefs.get('$1')?.value ?? null)"; }
 js workspace "(__ws.show('home'), __ws.open({ kind: 'settings', at: 'thoughts' }), 1)" >/dev/null
 until_has workspace "text .set-pane" 5 "Return key when writing a task" || fail "the Thoughts section shows its rows"
@@ -1159,7 +1163,7 @@ js workspace "(__ws.show('home'), 1)" >/dev/null
 new_task && until_has workspace "eval String(!!document.querySelector('.sheet .mic'))" 5 "true" && ask workspace "click .sheet .mic" >/dev/null
 until_has workspace "eval __ws.ui.sheet?.kind + ' ' + __ws.ui.sheet?.at" 5 "settings voice" && ask workspace "text .settings" | grep -q "Needs a model first" \
   && pass "with speech unconfigured the microphone opens Voice settings and shows the required model" || fail "voice with nothing set up"
-js workspace "([...document.querySelectorAll('.settings .seg button')].find(b => b.textContent === 'At a speech service').click(), 1)" >/dev/null
+choose_in "Where your speech becomes text" "At a speech service"
 until_has workspace "text .sheet" 3 "Data sent to" || fail "the speech sheet opens"
 js workspace "(document.querySelectorAll('.terms .seg button')[2].click(), 1)" >/dev/null
 sleep 0.3

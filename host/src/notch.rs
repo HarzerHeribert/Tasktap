@@ -165,7 +165,8 @@ fn describe(app: &AppHandle, st: &Notch, g: &Geometry, frame: Rect) {
         json!({"do": "geometry", "width": g.tab.w, "wing": st.wing, "height": g.tab.h, "cutout": g.cutout,
         "surfaceWidth": open.w - 2.0 * side, "surfaceOffset": open.mid_x() - g.tab.mid_x(), "span": open.w,
         "pixel": g.pixel, "corner": g.corner(), "offset": g.tab.mid_x() - frame.mid_x(),
-        "available": g.available().max(1.0), "collapsed": st.collapsed}),
+        "available": g.available().max(1.0), "collapsed": st.collapsed,
+        "inspectNeeds": !st.collapsed && std::env::var_os("TASKTAP_DEBUG").is_some()}),
     );
 }
 

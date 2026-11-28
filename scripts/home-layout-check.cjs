@@ -112,6 +112,15 @@ module.exports = async function homeLayout(browser,url) {
     const usage=page.getByRole('region',{name:'Usage'});
     const alert=usage.getByRole('alert');
     assert(await alert.getByRole('button',{name:'Read usage again'}).isVisible());
+    const retry = alert.getByRole('button',{name:'Read usage again'});
+    await page.evaluate(()=>{__fake.records.lateMs=2400;});
+    await retry.click();
+    assert.equal(await retry.getAttribute('aria-busy'),'true');
+    const spinner = usage.getByRole('status',{name:'Reading usage'});
+    assert.equal(await spinner.count(),0,'No spinner in the first frame');
+    await spinner.waitFor();
+    await spinner.waitFor({state:'hidden'});
+    assert.equal(await retry.getAttribute('aria-busy'),'false');
     const previous=await page.getByRole('region',{name:'Projects'}).boundingBox(), next=await usage.boundingBox();
     assert(next.y-previous.y-previous.height>=24,'A usage failure has its own section below Projects');
   });

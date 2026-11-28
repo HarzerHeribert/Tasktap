@@ -145,6 +145,22 @@ async function main() {
     await click('.bar [title=Draw]');
     await until('!!document.querySelector(".scratch-ink")');
     await shot('draw');
+    // “The picture panel”. Test the real detached Draw at the size of the native close-up.
+    await rpc('host.window',{do:'pop',project:id,tab:'draw',w:720,h:560});
+    const padWindow='ws-draw-'+id;
+    assert.ok(await app.until(padWindow,'document.querySelectorAll("button.ink").length','4'));
+    app.send('resize '+padWindow+' 720 560');
+    await app.ask(padWindow,`document.querySelector('[aria-label="Add colour"]').click()`);
+    const areas=await app.ask(padWindow,`[...document.querySelectorAll('button.ink,input.scratch-field')].map(el=>{
+      const r=el.getBoundingClientRect();
+      return r.width>=24 && r.height>=24 && [r.top+1,r.bottom-1].every(y=>el.contains(document.elementFromPoint(r.x+r.width/2,y)));
+    })`);
+    assert.equal(areas.length,5);
+    assert(areas.every(Boolean),'Four ink colours and the new colour field take a full press');
+    await app.snapshot(padWindow,path.join(out,'detached-ink.png'));
+    app.send('eval '+padWindow+" __ws.call('host.window',{do:'close'})");
+    await until('!!document.querySelector(".scratch-ink")');
+
     fs.copyFileSync(path.join(__dirname, 'fixtures/tea-tin.svg'), path.join(app.project, 'tin.svg'));
     const fixture = path.join(app.tmp, 'agents/fixture-agent');
     // Replace only the temporary hard link. The packaged fixture binary is shared.

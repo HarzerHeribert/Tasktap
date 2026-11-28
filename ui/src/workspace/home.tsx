@@ -328,7 +328,7 @@ export function Home() {
           {!needs && (h.results.length > 0 || !!n?.kept_results || !!n?.discarded_results) &&
             <button type="button" class="btn earlier-link" data-nav onClick={() => show('earlier')}>Earlier</button>}
           {(!!n?.usage.length || homeFigures.error) && <section class="hsec" aria-label="Usage"><h3><span>Usage</span></h3>
-            {homeFigures.error && <Failed class="usage-error">{homeFigures.error} <button class="btn" onClick={homeFigures.retry}>Read usage again</button></Failed>}
+            {homeFigures.error && <Failed class="usage-error">{homeFigures.error} <button class="btn" aria-disabled={homeFigures.retrying || undefined} aria-busy={homeFigures.retrying} onClick={homeFigures.retry}>Read usage again</button> {homeFigures.retrying && <Loading local label="Reading usage" />}</Failed>}
             {!!n?.usage.length && <div class="home-usage">{n.usage.map(u => {
               const reset = u.resets == null ? '' : 'Resets ' + new Date(u.resets).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
               const reading = [agentName(u.agent), usageValue(u), u.plan, reset].filter(Boolean).join(' — ');

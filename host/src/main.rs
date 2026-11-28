@@ -517,7 +517,7 @@ fn command(app: &AppHandle, line: &str) {
         "hover" => notch::tell(app, json!({"do": if rest == "in" { "hover-enter" } else { "hover-exit" }})),
         "show" => drop(workspace::show(app, (!rest.is_empty()).then_some(rest))),
         // Size the disposable Review window even when macOS has no active display for restoring its frame.
-        "resize" if REVIEW => {
+        "resize" if REVIEW || std::env::var_os("TASKTAP_PASSIVE").is_some() => {
             let size = arg.split_once(' ').and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)));
             if let (Some((width, height)), Some(window)) = (size, app.get_webview_window(label)) {
                 let _ = window.set_size(tauri::LogicalSize::new(width, height));
@@ -796,7 +796,10 @@ fn main() {
             workspace::start(data_folder());
             // On Windows the menu belongs to the workspace window (workspace::show).
             #[cfg(target_os = "macos")]
-            app.set_menu(workspace::menu(app.handle())?)?;
+            {
+                app.set_menu(workspace::menu(app.handle())?)?;
+                native::keep_shortcut_labels();
+            }
 
             // Tauri's own window stays hidden; its web view moves into a real non-activating panel,
             // shown once the page asks: tao makes every window visible at launch key. Windows has no

@@ -54,6 +54,20 @@ async function run(browser, url) {
     assert(count.y >= build.y+build.height,'The core build and session count occupy separate lines');
     const banner=await p.locator('.core-update').boundingBox();
     assert(banner.y>=0 && banner.y+banner.height<=viewport.height);
+    const end=button(p,'Restart now (ends 2 sessions)'), wait=button(p,'Wait for sessions to end');
+    const color=key=>key.evaluate(el=>getComputedStyle(el).color);
+    const fill=key=>key.evaluate(el=>getComputedStyle(el).backgroundColor);
+    const red=await color(end);
+    assert.notEqual(red,await color(wait));
+    assert.equal(Math.round((await end.boundingBox()).y),Math.round((await wait.boundingBox()).y));
+    await end.hover();
+    assert.equal(await color(end),red);
+    const hover=await fill(end);
+    await p.mouse.down();
+    assert.equal(await color(end),red);
+    assert.notEqual(await fill(end),hover,'Press deepens the destructive key');
+    await p.mouse.move(0,0);
+    await p.mouse.up();
     assert.deepEqual(await p.evaluate(()=>__fake.retirements ?? []),[]);
     assert(!await p.evaluate(()=>__fake.calls.includes('sub')));
     await button(p,'Wait for sessions to end').click();
@@ -63,6 +77,7 @@ async function run(browser, url) {
     assert.deepEqual(await p.evaluate(()=>__fake.retirements),['idle']);
     await button(p,'Restart now (ends 1 session)').click();
     await p.getByText('Restarting the core…').waitFor();
+    assert.equal(await color(button(p,'Restart now (ends 1 session)')),red);
     assert.deepEqual(await p.evaluate(()=>__fake.retirements),['idle','now']);
     console.log('passed incompatible welcome, wait, changed count and explicit restart');
   } finally {await p.context().close();}

@@ -808,9 +808,11 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 }
 
 @media(max-width:520px){
-  .sx .list{grid-template-columns:calc(var(--sp4) + 20px) minmax(0,1fr) minmax(0,1.25fr) fit-content(30%);column-gap:var(--sp1)}
+  .sx .list{grid-template-columns:calc(var(--sp4) + 20px) minmax(0,1fr) minmax(0,1.25fr);column-gap:var(--sp1)}
   .sx .line:has(.sx-turns)>.x:nth-child(3){grid-column:3/-1}
-  .sx .sx-d{justify-content:start}
+  .sx .line:has(.sx-d:not(:empty)){height:auto;min-height:var(--home-row);row-gap:var(--sp1);padding-block:var(--sp1)}
+  .sx .sx-d{grid-column:3/-1;justify-content:start;flex-wrap:wrap}
+  .sx .sx-d:empty{display:none}
   .sx .line .sx-turns{display:none}
 }
 @media(min-width:850px){.settings .set{grid-template-columns:minmax(270px,42%) minmax(0,1fr)}}

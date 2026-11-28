@@ -7,7 +7,7 @@ async function main() {
   const wait = async expression => assert(await app.until('workspace',expression,'true',8),expression);
   try {
     await wait('!!window.__ws && __ws.ui.ready');
-    await app.rpc('agents.detect',{agents:['fixture'],unchecked:false});
+    await app.prepare();
     await ask("document.querySelector('.bar .newt').click()");
     await wait("document.activeElement.id==='capture-input'");
     await ask("((f)=>{f.value='Check the rehearsal timer';f.dispatchEvent(new Event('input',{bubbles:true}));})(document.activeElement)");

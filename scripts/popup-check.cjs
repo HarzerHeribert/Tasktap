@@ -76,23 +76,53 @@ async function popupChecks(browser,url) {
       await page.keyboard.press('Escape');
       assert(await dest.evaluate(el=>el===document.activeElement));
       await field.focus();
-      const caps = el=>[...el.querySelectorAll('kbd.keycap')].filter(k=>k.offsetWidth).map(k=>[k.textContent,k.offsetWidth]);
-      const beforeCaps=await dialog.evaluate(caps);
+      const beforeCaps = await dialog.evaluate(sheet => {
+        // Read the last live face and the first exit frame in the web view itself.
+        // A folding picker occupies a separate top layer above the sheet.
+        const caps = el => [...el.querySelectorAll('kbd.keycap')].filter(k=>!k.closest('[popover]') && k.offsetWidth)
+          .map(k=>[k.textContent,k.offsetWidth]);
+        window.exitCaps = null;
+        const observer = new MutationObserver(() => {
+          const copy = document.querySelector('.sheet[inert]');
+          if (copy) {window.exitCaps=caps(copy);observer.disconnect();}
+        });
+        window.stopExitObserver=()=>observer.disconnect();
+        observer.observe(document.body,{subtree:true,childList:true});
+        return caps(sheet);
+      });
       assert(beforeCaps.length);
       await page.keyboard.press('Escape');
       await dialog.waitFor({state:'detached'});
       if (!reduced) {
-        assert.deepEqual(await page.locator('.sheet[inert]').evaluate(caps),beforeCaps,'The exit preserves every visible shortcut');
+        assert.deepEqual(await page.evaluate(()=>window.exitCaps),beforeCaps,'The exit preserves every visible shortcut');
         await page.locator('.sheet[inert]').waitFor({state:'detached'});
       }
+      await page.evaluate(()=>window.stopExitObserver());
       assert(await opener.evaluate(el=>el===document.activeElement));
       await page.setViewportSize({width:720,height:760});
     }
   } finally {await page.context().close();}
 
+  const settings = await visit(browser,url,'settings-agents','many');
+  try {
+    const trigger=settings.locator('.surface-chip:visible:enabled').first();
+    await trigger.click();
+    const choices=settings.locator(live);
+    await choices.evaluate(el=>el.getAnimations().forEach(a=>a.finish()));
+    const key=await trigger.boundingBox(), list=await choices.boundingBox();
+    assert(Math.abs(Math.max(list.y-key.y-key.height,key.y-list.y-list.height)-4)<1,'The menu clears its key by one spacing unit');
+    await cycle(settings,choices);
+    await settings.keyboard.press('Escape');
+    assert(await trigger.evaluate(el=>el===document.activeElement),'Escape from a Settings choice restores its key');
+  } finally {await settings.context().close();}
+
   for (const screen of ['reply','session','stop','move','send','speech','close-workspace','close-tab','settle']) {
     const page = await visit(browser,url,screen,'many',({records:r})=>{
       if(screen==='reply')Object.assign(r.questions[0],{kind:'choice',choices:['Keep the rehearsal timer running through the interval. '.repeat(5),'Stop the timer']});
+      if(screen==='session'){
+        const turn=r.thoughts.find(t=>t.session_id===r.sessions[0].id);
+        turn.workdir={...r.thoughts.find(t=>t.workdir).workdir,branch:'tasktap/rehearsal-timer',destination:'main'};
+      }
     });
     try {
       await page.setViewportSize({width:360,height:760});
@@ -101,6 +131,10 @@ async function popupChecks(browser,url) {
       if(screen==='reply'){
         assert(await dialog.locator('.sh-b').evaluate(el=>el.scrollWidth===el.clientWidth));
         await dialog.locator('.reply input').focus();
+      }
+      if(screen==='session'){
+        const stat=dialog.locator('.sx-d .diff');
+        assert(await stat.evaluate(el=>el.getBoundingClientRect().right<=el.parentElement.getBoundingClientRect().right+1),'The entire diffstat fits at 360 px');
       }
       await page.keyboard.press('Escape');
       if(screen==='speech')await page.getByRole('tab',{name:/Voice/}).waitFor();

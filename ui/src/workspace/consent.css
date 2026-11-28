@@ -5,7 +5,7 @@
 .sheet .terms>.set{padding-inline:var(--sp4)}
 @container settings-sheet (min-width:520px){.sheet .terms>.set{grid-template-columns:minmax(80px,1fr) minmax(0,3fr)}}
 .terms .set .hint.warn{color:var(--asks)}
-.terms .seg button:active{background:var(--sel)}
+.terms .seg button:active{background:var(--fill-hover)}
 .terms>p{margin:var(--sp3) var(--sp4) 0}
 .terms>p:first-child{margin-top:0}
 .terms>p code{overflow-wrap:anywhere}

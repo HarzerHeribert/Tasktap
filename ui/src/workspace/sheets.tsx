@@ -33,7 +33,7 @@ export type Act = { k: string; label: string; do: () => void; kind?: 'primary' |
 /** The frame of every sheet. `size`: a quick decision (the default), a form or a list (`md`), a view to read (`lg`).
  *  `choices`: answers that are a list of their own (where to move, where to send), each a row of the body with its
  *  key. `acts`: the foot. The way out (Esc) is always there, "Close" unless the sheet names it. `bare`: the body is
- *  the Composer, which has its own key, so there is no title to read and no foot. A Return within 600 ms of its answer appearing or changing
+ *  the Composer, which has its own action row and puts Close beside the title. A Return within 600 ms of its answer appearing or changing
  *  by itself is held back and said in the foot, so nothing meant for what was there before lands on it. `hint`: the foot has a place of a fixed height at its left for a line that
  *  comes and goes (null: empty), which Settings fills with the hint of the row pointed at or focused (form.tsx `foot`). Escape, which only puts it away, and a click are the person's at once. */
 export function Frame({ title: name, aside, children, choices = [], acts = [], size = 'sm', bare, hint }: {

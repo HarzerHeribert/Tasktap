@@ -177,10 +177,11 @@ html:not(.js) .mark-big{display:block;width:min(42vw,200px);aspect-ratio:320/460
 .stage.live iframe{opacity:1}
 .stage.live .notch-still{opacity:0}
 /* The count can be pressed before the scroll demonstrates the same action.
-   Only its small hit area crosses the page; the bar's links stay available. */
+   Only its small hit area crosses the page; the bar's links stay available. It is wide enough for the count of a
+   waiting terminal and the Result key beside it, which the app draws side by side. */
 .held.in-story .bar{pointer-events:none}
 .held.in-story .bar a{pointer-events:auto}
-.stage.live.count-waits .notch iframe{pointer-events:auto;clip-path:inset(0 calc(50% - 12px) calc(100% - 32px))}
+.stage.live.count-waits .notch iframe{pointer-events:auto;clip-path:inset(0 calc(50% - 64px) calc(100% - 32px))}
 /* A chapter is one step of the page's scroll; its words are held on the screen while the step passes. */
 .held .chapters{max-width:none;padding:var(--beat) 0 calc(100svh - .65 * var(--beat));pointer-events:none}
 .held .chapter{display:block;height:var(--beat);padding:0;border:0;pointer-events:none;scroll-margin-top:calc(-1 * var(--bar) - var(--sp4))}

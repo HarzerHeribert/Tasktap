@@ -70,8 +70,10 @@ function state() {
   if (!src && !voice && !count) return {step:'rest'};
   for (const step of ['place','work']) if (src && src.includes('window-'+step) && !count) return {step};
   if (src && destination?.surface === 'workspace') {
-    if (count === '1' && src.includes('window-ask') && destination.at === 'question:'+waiting.questions[0]?.id) return {step:'ask'};
-    if (count === 'Result' && src.includes('window-result') && destination.at === 'report:'+waiting.thoughts[0]?.id) return {step:'result'};
+    // Only a terminal at its agent's own prompt is the count; the result is a button of its own.
+    const waits = app.document.querySelector('.prompt-count')?.getAttribute('aria-label') === 'Open waiting terminal' && waiting.questions[0]?.reply_via === 'terminal' && !waiting.thoughts.some(t => t.status === 'needs_you');
+    if (count === '1' && waits && src.includes('window-ask') && destination.at === 'question:'+waiting.questions[0]?.id) return {step:'ask'};
+    if (count === 'Result' && !app.document.querySelector('.prompt-count') && src.includes('window-result') && destination.at === 'report:'+waiting.thoughts[0]?.id) return {step:'result'};
   }
   return {step:'between', count, voice, src, destination};
 }
@@ -698,10 +700,10 @@ function state() {
       await page.waitForTimeout(400);
       await page.setViewportSize({ width: 990, height: 900 });
       await page.waitForTimeout(600);
-      assert.ok(await seen('ask'), 'the window narrowed past 1000 px: the Answer chapter is still in view');
+      assert.ok(await seen('ask'), 'the window narrowed past 1000 px: the Ask chapter is still in view');
       await page.setViewportSize({ width: 1100, height: 900 });
       await page.waitForTimeout(600);
-      assert.ok(await seen('ask'), 'the window widened past 1000 px: the Answer chapter is still in view');
+      assert.ok(await seen('ask'), 'the window widened past 1000 px: the Ask chapter is still in view');
     });
 
     await part('copy', async () => {

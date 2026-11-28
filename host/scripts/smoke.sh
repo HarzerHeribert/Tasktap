@@ -67,6 +67,16 @@ section "Building the pages, the cores and the host"
 "$host/scripts/build-speech.sh" >/dev/null 2>&1 || { echo "FAIL  speech helper build"; exit 1; }
 cargo build --quiet --manifest-path "$host/Cargo.toml" || { echo "FAIL  host build"; exit 1; }
 
+if part "Siri writing button in the native text fields"; then
+  if [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 27 ]; then
+    echo "SKIP  The Siri writing button check needs macOS 27 or later."
+  elif out="$(node "$root/scripts/native-orb-check.cjs" 2>&1)"; then
+    pass "$(echo "$out" | tail -1 | sed 's/^PASS  //')"
+  else
+    fail "the native writing button check" "$out"
+  fi
+fi
+
 # (The headless checks: none with --only.)
 if [ -z "$only" ]; then
 section "Lists keep their columns (headless, fixture records)"

@@ -601,6 +601,15 @@ fn command(app: &AppHandle, line: &str) {
                 "workspace": workspace, "windows": windows, "where": presence::state()}),
             )
         }
+        #[cfg(target_os = "macos")]
+        "writing-tools" => {
+            if let Some(window) = app.get_webview_window(label) {
+                let label = label.to_owned();
+                let _ = window.with_webview(move |view| {
+                    log(json!({"event": "writing-tools", "label": label, "state": native::writing_tools_state(view.inner())}));
+                });
+            }
+        }
         // `snapshot <page> <file>`: the page as it is drawn, as PNG.
         #[cfg(windows)]
         "snapshot" => {
@@ -809,6 +818,7 @@ fn main() {
             #[cfg(target_os = "macos")]
             if !REVIEW {
                 let window = WebviewWindowBuilder::new(app, "notch", WebviewUrl::App("notch.html".into()))
+                    .with_webview_configuration(native::writing_configuration())
                     .decorations(false)
                     .transparent(true)
                     .shadow(false)
@@ -821,6 +831,7 @@ fn main() {
                     .build()?;
                 let handle = app.handle().clone();
                 window.with_webview(move |webview| {
+                    native::suppress_writing_button(webview.inner());
                     native::tab_to_controls(webview.inner());
                     let mut st = notch::NOTCH.lock().unwrap();
                     st.panel = native::make_panel(webview.inner() as usize);

@@ -293,6 +293,7 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     {
         builder = builder
+            .with_webview_configuration(crate::native::writing_configuration())
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true)
             .traffic_light_position(tauri::LogicalPosition::new(16.0, 18.0));
@@ -320,6 +321,7 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
     {
         let rules = with(|st| st.path.with_file_name("frames"));
         window.with_webview(move |view| {
+            crate::native::suppress_writing_button(view.inner());
             crate::native::tab_to_controls(view.inner());
             crate::native::confine(view.inner(), crate::frames::RULES, &rules, move |ok| {
                 confined.store(ok, Ordering::Relaxed);

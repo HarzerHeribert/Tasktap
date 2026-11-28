@@ -14,10 +14,25 @@ const { VERSION } = (() => {
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json' };
 
 function serve(distDir) {
-  const server = http.createServer((req, res) => {
-    const file = path.join(distDir, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-    if (!file.startsWith(distDir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return res.writeHead(404).end();
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' }).end(fs.readFileSync(file));
+  // Rule 8 compares one build. A native build can replace dist while another
+  // process is photographing it. Keep the files served by this fixture together.
+  const files = new Map();
+  function collect(dir) {
+    for (const entry of fs.readdirSync(dir,{withFileTypes:true})) {
+      const file = path.join(dir,entry.name);
+      if (entry.isDirectory()) collect(file);
+      else if (entry.isFile()) {
+        const name = '/' + path.relative(distDir,file).split(path.sep).join('/');
+        files.set(name,fs.readFileSync(file));
+      }
+    }
+  }
+  collect(distDir);
+  const server = http.createServer((req,res) => {
+    const name = decodeURIComponent(new URL(req.url,'http://fixture').pathname);
+    const body = files.get(name);
+    if (!body) return res.writeHead(404).end();
+    res.writeHead(200,{'content-type':TYPES[path.extname(name)] || 'application/octet-stream'}).end(body);
   });
   return new Promise((ok) => server.listen(0, '127.0.0.1', () =>
     ok({ url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((d) => server.close(d)) })));

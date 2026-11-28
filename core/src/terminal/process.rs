@@ -11,7 +11,7 @@
 
 use crate::sys;
 #[cfg(unix)]
-use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, SlavePty, native_pty_system};
+use portable_pty::{MasterPty, PtySize, SlavePty, native_pty_system};
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -63,12 +63,14 @@ pub enum Report {
 /// What ends a terminal's process tree: on Unix the child's process group,
 /// which it leads as the leader of its own session; on Windows a job.
 #[cfg(unix)]
-pub type Group = u32;
+pub use crate::terminal_owner::Group;
 #[cfg(windows)]
 pub type Group = sys::Job;
 
 /// What a new terminal runs, and where.
 pub struct Plan {
+    #[cfg(unix)]
+    pub lifetime: Arc<std::fs::File>,
     /// Started directly; empty starts the person's login shell.
     pub argv: Vec<String>,
     pub cwd: PathBuf,
@@ -90,7 +92,7 @@ type Master = Box<dyn MasterPty + Send>;
 type Master = Arc<sys::console::Console>;
 /// What the reader thread starts the child in.
 #[cfg(unix)]
-type Slave = Box<dyn SlavePty + Send>;
+type Slave = (Box<dyn SlavePty + Send>, PathBuf);
 #[cfg(windows)]
 type Slave = Arc<sys::console::Console>;
 
@@ -104,10 +106,7 @@ pub type Started = (Process, plain::Sender<Input>, mpsc::Receiver<Report>);
 /// process left the session itself. On Windows it is the job.
 pub struct Doomed {
     #[cfg(unix)]
-    session: u32,
-    /// The groups hang-up was sent to, in case the processes cannot be listed.
-    #[cfg(unix)]
-    groups: Vec<u32>,
+    owner: Rc<Group>,
     #[cfg(windows)]
     job: Rc<Group>,
 }
@@ -126,7 +125,7 @@ impl Doomed {
     /// as the core does when it exits, ends what is left without waiting.
     pub fn alive(&self) -> bool {
         #[cfg(unix)]
-        let alive = self.groups().into_iter().any(sys::group_alive);
+        let alive = !self.groups().is_empty();
         #[cfg(windows)]
         let alive = false;
         alive
@@ -134,11 +133,7 @@ impl Doomed {
 
     #[cfg(unix)]
     fn groups(&self) -> Vec<u32> {
-        let mut groups = sys::session_groups(self.session);
-        groups.extend(&self.groups);
-        groups.sort_unstable();
-        groups.dedup();
-        groups
+        sys::live_session_groups(self.owner.session)
     }
 }
 
@@ -179,7 +174,7 @@ impl Process {
     /// started is in it, unless it left it itself. None on Windows.
     pub fn session(&self) -> Option<u32> {
         #[cfg(unix)]
-        let session = self.group.as_deref().copied();
+        let session = self.group.as_ref().map(|owner| owner.session);
         #[cfg(windows)]
         let session = None;
         session
@@ -191,7 +186,7 @@ impl Process {
         #[cfg(unix)]
         {
             let fg = self.master.as_ref()?.process_group_leader()?;
-            Some((u32::try_from(fg).ok()?, **self.group.as_ref()?))
+            Some((u32::try_from(fg).ok()?, self.group.as_ref()?.session))
         }
         #[cfg(windows)]
         None
@@ -244,13 +239,7 @@ impl Process {
         let group = self.group.clone()?;
         #[cfg(unix)]
         {
-            let mut groups = vec![*group];
-            let foreground = self.master.as_ref().and_then(|m| m.process_group_leader());
-            groups.extend(foreground.and_then(|fg| u32::try_from(fg).ok()));
-            let doomed = Doomed {
-                session: *group,
-                groups,
-            };
+            let doomed = Doomed { owner: group };
             if !doomed.alive() {
                 return None;
             }
@@ -313,7 +302,11 @@ fn open(size: Size) -> io::Result<Ends> {
         .map_err(io::Error::other)?;
     let reader = pair.master.try_clone_reader().map_err(io::Error::other)?;
     let writer = pair.master.take_writer().map_err(io::Error::other)?;
-    Ok((pair.master, pair.slave, reader, writer))
+    let tty = pair
+        .master
+        .tty_name()
+        .ok_or_else(|| io::Error::other("the terminal has no device name"))?;
+    Ok((pair.master, (pair.slave, tty), reader, writer))
 }
 
 #[cfg(windows)]
@@ -359,13 +352,28 @@ fn read(slave: Slave, plan: Plan, mut reader: Box<dyn Read + Send>, tx: mpsc::Se
 /// what ends its tree.
 #[cfg(unix)]
 fn spawn(slave: Slave, plan: Plan, tx: &mpsc::Sender<Report>) -> Result<Group, String> {
-    let child = slave.spawn_command(command(plan));
-    // From here on only the child's tree holds its side of the terminal, so
-    // the output ends when the last of them lets go.
-    drop(slave);
-    child
-        .map_err(|e| e.to_string())
-        .and_then(|child| watch(child, tx))
+    let (started, result) = plain::sync_channel(1);
+    let exited = tx.clone();
+    // Make the waiter first. Even a machine that refuses another thread
+    // cannot start a session without a parent to reap its owner.
+    thread("terminal-exit", move || {
+        let (slave, tty) = slave;
+        let launch = crate::terminal_owner::start(plan, tty);
+        drop(slave);
+        match launch {
+            Ok((group, mut owner, mut reports)) => {
+                let _ = started.send(Ok(group));
+                let code = crate::terminal_owner::exit_code(&mut reports);
+                let _ = exited.blocking_send(Report::Exited(code));
+                let _ = owner.wait();
+            }
+            Err(e) => {
+                let _ = started.send(Err(e.to_string()));
+            }
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    result.recv().map_err(|e| e.to_string())?
 }
 
 /// On Windows the child is made in its job, so that whatever it starts,
@@ -397,52 +405,6 @@ fn spawn(console: Slave, plan: Plan, tx: &mpsc::Sender<Report>) -> Result<Group,
         return Err(e.to_string());
     }
     Ok(job)
-}
-
-/// Starts the thread that waits for the child's exit, and returns what ends
-/// its tree.
-#[cfg(unix)]
-fn watch(
-    mut child: Box<dyn Child + Send + Sync>,
-    tx: &mpsc::Sender<Report>,
-) -> Result<Group, String> {
-    let mut killer = child.clone_killer();
-    // Without a group or a waiter nothing could end it or learn of its
-    // exit: it must not run.
-    let Some(group) = child.process_id() else {
-        let _ = killer.kill();
-        return Err("the child has no process id".into());
-    };
-    let exited = tx.clone();
-    let wait = move || {
-        let status = child.wait().ok();
-        let code = status.and_then(|s| s.signal().is_none().then(|| s.exit_code()));
-        let _ = exited.blocking_send(Report::Exited(code));
-    };
-    if let Err(e) = thread("terminal-exit", wait) {
-        let _ = killer.kill();
-        return Err(e.to_string());
-    }
-    Ok(group)
-}
-
-#[cfg(unix)]
-fn command(plan: Plan) -> CommandBuilder {
-    let mut cmd = match plan.argv.is_empty() {
-        // The person's shell as a Linux terminal starts it: interactive, not
-        // a login shell, whose profile may set PATH anew (Debian's does) and
-        // drop the shims (design §4).
-        true if cfg!(target_os = "linux") => CommandBuilder::new(shell()),
-        // Elsewhere its login shell, as a terminal window starts it.
-        true => CommandBuilder::new_default_prog(),
-        false => CommandBuilder::from_argv(plan.argv.into_iter().map(OsString::from).collect()),
-    };
-    cmd.env_clear();
-    for (key, value) in plan.env {
-        cmd.env(key, value);
-    }
-    cmd.cwd(folder(plan.cwd));
-    cmd
 }
 
 /// A canonical Windows path (`\\?\C:\…`) is no working folder Windows

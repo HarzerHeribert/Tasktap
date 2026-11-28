@@ -231,24 +231,13 @@ mod unix {
         assert_eq!(other_group(43, None), None);
     }
 
-    /// Whether process group `group` still has a process.
-    #[allow(unsafe_code)]
-    pub fn group_alive(group: u32) -> bool {
-        // SAFETY: as in `signal_group`; signal 0 only checks.
-        unsafe extern "C" {
-            #[link_name = "kill"]
-            safe fn probe(pid: i32, sig: i32) -> i32;
-        }
-        i32::try_from(group).is_ok_and(|id| id > 1 && probe(-id, 0) == 0)
-    }
-
     /// The process groups that have a process in session `session`, the
     /// id of the process that leads it or led it: every process a
     /// terminal's child started, unless it left the session itself (with
     /// `setsid`, as a daemon does). Empty where the processes cannot be
     /// listed.
     #[allow(unsafe_code)]
-    pub fn session_groups(session: u32) -> Vec<u32> {
+    pub fn live_session_groups(session: u32) -> Vec<u32> {
         // SAFETY: the signatures of getsid(2) and getpgid(2) on Linux and
         // macOS: an integer in, an integer out, no memory touched.
         unsafe extern "C" {
@@ -258,8 +247,14 @@ mod unix {
         let Ok(sid) = i32::try_from(session) else {
             return Vec::new();
         };
-        let mut groups: Vec<u32> = (processes().into_iter())
-            .filter(|&pid| pid > 1 && getsid(pid) == sid)
+        let all = processes();
+        // An unavailable process list cannot prove cleanup complete. The owner
+        // pins the session leader until its last descendant is gone.
+        if all.is_empty() {
+            return vec![session];
+        }
+        let mut groups: Vec<u32> = (all.into_iter())
+            .filter(|&pid| pid > 1 && getsid(pid) == sid && running(pid))
             .filter_map(|pid| u32::try_from(getpgid(pid)).ok())
             .collect();
         groups.sort_unstable();

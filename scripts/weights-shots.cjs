@@ -38,7 +38,7 @@ function records(prefs = []) {
     { ...base, id: 'codex', name: 'Codex', program: 'codex', version: '0.9.2', identity: null, rev: 6 },
     { ...base, id: 'opencode', name: 'OpenCode', program: 'opencode', version: '1.4.0', identity: null, passes: null, rev: 6 },
   ];
-  r.prefs = [...(r.prefs || []).filter((p) => !prefs.some((q) => q.id === p.id)), pref('route_by', null), ...prefs];
+  r.prefs = [...(r.prefs || []).filter((p) => !prefs.some((q) => q.id === p.id)), ...prefs];
   return r;
 }
 

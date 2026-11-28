@@ -724,11 +724,6 @@ pub enum PrefValue {
     /// The agent a new run uses when its capture names none; none: the
     /// first agent the core has.
     Agent(Option<String>),
-    /// The person's consent to route by a model (design §8): the agent
-    /// whose tool is asked and the model it asks, which is all the consent
-    /// covers. None, or one that names another model than this core would
-    /// ask: thoughts are routed by the match on names alone.
-    RouteBy(Option<RouteBy>),
     /// The form the app's motion draws in the open notch and the workspace.
     MotionStyle(MotionStyle),
     /// The colour of the motion's lights; custom takes `motion_hue`.
@@ -827,11 +822,6 @@ pub enum PrefValue {
     /// lists the address. None: no own model is set up.
     OwnModel(Option<OwnModel>),
     ModelChoices(Option<crate::ModelChoices>),
-    /// While a task is written or spoken, its words so far are sent to the
-    /// model that places tasks, to find the target before the task is sent
-    /// (`route.preview`). False: no preview is sent; the target the core's
-    /// ranking gives alone still shows.
-    ShowTarget(bool),
 }
 
 /// The model placing asks at an address of the person's choosing, in the
@@ -1206,39 +1196,6 @@ pub struct SpeechBy {
     pub model: String,
 }
 
-/// What the `route_by` preference holds (design §8): the person's one
-/// agreement that Tasktap may place thoughts with their own agents, and
-/// which of them, in the order they are asked. A consent to one agent that
-/// a core before this one kept reads as a list of that agent alone (the
-/// store's fourth migration).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub struct RouteBy {
-    /// The agents, the first asked first, each once. One switched off is
-    /// never asked.
-    #[serde(deserialize_with = "crate::within::<{ crate::MAX_LINE }, _, _>")]
-    pub agents: Vec<Placer>,
-    /// The version of what is sent that the person saw, as `route.terms`
-    /// names it. An agreement to another version than the core's covers
-    /// nothing.
-    pub terms: u32,
-}
-
-/// One agent of an agreement to place thoughts.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub struct Placer {
-    /// The agent, by the id `agents.detect` lists.
-    pub agent: String,
-    /// The model its tool is asked for, as `route.terms` names it: the
-    /// agreement covers that model alone.
-    pub model: String,
-    /// The person lets it place thoughts.
-    pub on: bool,
-}
-
 words! {
     /// What placing a thought with an agent costs the person (design §8):
     /// nothing more than they pay already, as a subscription's small model
@@ -1249,11 +1206,11 @@ words! {
 
 words! {
     pub enum PrefKey {
-        Hold, Agent, RouteBy, MotionStyle, MotionPalette, MotionHue, MotionLumen, MotionAmbient,
+        Hold, Agent, MotionStyle, MotionPalette, MotionHue, MotionLumen, MotionAmbient,
         TerminalFont, TerminalSize, TerminalLineHeight, SpeechBy, SpeechLanguages, Keys,
         ReturnSends, CaptureKey, TalkKey, KeepDays, TerminalBoldBright, TerminalContrast, TextSize,
         AgentOptions, OwnAgents, SetupHidden, UpdateChecks, QuestionKey, YesKey, NoKey,
-        AgentCommands, Chatgpt, OwnModel, AgentWeights, ShowTarget, ModelChoices, AgentRoles, BeforeEnding
+        AgentCommands, Chatgpt, OwnModel, AgentWeights, ModelChoices, AgentRoles, BeforeEnding
     }
 }
 
@@ -1300,7 +1257,6 @@ impl PrefKey {
         match self {
             PrefKey::Hold => PrefValue::Hold(DEFAULT_HOLD),
             PrefKey::Agent => PrefValue::Agent(None),
-            PrefKey::RouteBy => PrefValue::RouteBy(None),
             PrefKey::MotionStyle => PrefValue::MotionStyle(MotionStyle::Slats),
             PrefKey::MotionPalette => PrefValue::MotionPalette(MotionPalette::Chromatic),
             PrefKey::MotionHue => PrefValue::MotionHue(265),
@@ -1333,7 +1289,6 @@ impl PrefKey {
             PrefKey::Chatgpt => PrefValue::Chatgpt(None),
             PrefKey::ModelChoices => PrefValue::ModelChoices(None),
             PrefKey::OwnModel => PrefValue::OwnModel(None),
-            PrefKey::ShowTarget => PrefValue::ShowTarget(true),
         }
     }
 }
@@ -1343,7 +1298,6 @@ impl PrefValue {
         match self {
             PrefValue::Hold(_) => PrefKey::Hold,
             PrefValue::Agent(_) => PrefKey::Agent,
-            PrefValue::RouteBy(_) => PrefKey::RouteBy,
             PrefValue::MotionStyle(_) => PrefKey::MotionStyle,
             PrefValue::MotionPalette(_) => PrefKey::MotionPalette,
             PrefValue::MotionHue(_) => PrefKey::MotionHue,
@@ -1376,7 +1330,6 @@ impl PrefValue {
             PrefValue::Chatgpt(_) => PrefKey::Chatgpt,
             PrefValue::ModelChoices(_) => PrefKey::ModelChoices,
             PrefValue::OwnModel(_) => PrefKey::OwnModel,
-            PrefValue::ShowTarget(_) => PrefKey::ShowTarget,
         }
     }
 }

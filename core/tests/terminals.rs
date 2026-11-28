@@ -1869,6 +1869,80 @@ fn the_core_stays_while_a_terminal_lives_and_retires_after_it() {
 }
 
 #[test]
+fn a_terminal_reported_lost_cannot_still_write_to_the_project() {
+    let data = Folder::new("tt-crash-writer");
+    let ready = data.0.join("ready");
+    let gate = data.0.join("gate");
+    let after = data.0.join("after");
+    let hold = std::fs::File::create(&gate).unwrap();
+    hold.lock().unwrap();
+    let id = TerminalId::mint();
+    {
+        let core = Core::start(&data);
+        let mut c = core.device();
+        let start = fixture(&[
+            "ignore-hup",
+            &format!("lock {}", ready.display()),
+            &format!("lock {}", gate.display()),
+            &format!("mark {}", after.display()),
+        ]);
+        open(&mut c, &args(id, Some(start), None, 1), false);
+        taken(&ready);
+    }
+    let replacement = Core::start(&data);
+    assert_eq!(
+        replacement.watch().model.terminals[&id].state,
+        TerminalState::Lost
+    );
+    drop(hold);
+    released(&ready, Instant::now(), PATIENCE, "the fixture did not exit");
+    assert!(
+        !after.exists(),
+        "the old terminal wrote after the replacement reported it lost"
+    );
+}
+
+#[test]
+fn a_crash_ends_a_background_group_before_recovery() {
+    let data = Folder::new("tt-crash-job");
+    let ready = data.0.join("job");
+    let id = TerminalId::mint();
+    {
+        let core = Core::start(&data);
+        let mut c = core.device();
+        let job = format!(
+            "spawn-group ignore-hup;lock {};sleep 30000",
+            ready.display()
+        );
+        open(
+            &mut c,
+            &args(id, Some(fixture(&[&job, "sleep 30000"])), None, 1),
+            false,
+        );
+        taken(&ready);
+        #[cfg(unix)]
+        {
+            let starts = std::fs::read_to_string(data.0.join("starts")).unwrap();
+            let pid: i32 = starts.trim().parse().unwrap();
+            // SAFETY: only the fixture core's own detached group is targeted.
+            unsafe {
+                assert!(pid > 1 && libc::getpgid(pid) == pid && libc::getpgrp() != pid);
+                assert_eq!(libc::killpg(pid, libc::SIGKILL), 0);
+            }
+        }
+    }
+    let replacement = Core::start(&data);
+    assert_eq!(
+        replacement.watch().model.terminals[&id].state,
+        TerminalState::Lost
+    );
+    assert!(
+        !locked(&ready),
+        "the recovered terminal still has a running job"
+    );
+}
+
+#[test]
 fn nothing_reruns_after_a_crash() {
     let data = Folder::new("tt-crash");
     let mark = data.0.join("ran");

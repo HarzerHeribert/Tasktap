@@ -22,6 +22,7 @@ mod launch;
 
 pub mod helper;
 pub mod local_model;
+mod move_gate;
 pub mod own;
 mod packages;
 mod plan;
@@ -41,6 +42,8 @@ pub mod store;
 pub mod stream;
 mod sys;
 mod terminal;
+#[cfg(unix)]
+pub mod terminal_owner;
 
 /// The test role that stands in for a program in a terminal (design §13),
 /// and the lines it prints.

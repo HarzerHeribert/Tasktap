@@ -80,6 +80,8 @@ pub const MIGRATIONS: &[&str] = &[
      CREATE TRIGGER remove_challenge_job AFTER DELETE ON thoughts BEGIN
        DELETE FROM challenge_jobs WHERE thought=OLD.id;
      END;",
+    // Rebuild plan, “Routing”: these settings belonged to the retired placer.
+    "DELETE FROM prefs WHERE id IN ('route_by', 'show_target');",
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.

@@ -6,7 +6,7 @@ set -euo pipefail
 host="$(cd "$(dirname "$0")/.." && pwd)"
 root="$(cd "$host/.." && pwd)"
 triple="$(rustc -vV | sed -n 's/^host: //p')"
-build="0.1.0+$(git -C "$root" rev-parse --short HEAD:core 2>/dev/null || echo local)"
+build="$(node "$host/scripts/core-build.cjs")"
 mkdir -p "$host/binaries"
 if [ "${FIXTURES:-0}" = 1 ]; then
   build="$build.fixtures"

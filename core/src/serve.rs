@@ -162,6 +162,7 @@ pub fn run(opts: Options) -> io::Result<()> {
 }
 
 async fn serve(opts: Options) -> io::Result<()> {
+    let moving = crate::move_gate::enter(&opts.data)?;
     sys::prepare(&opts.data)?;
     #[cfg(feature = "fixtures")]
     {
@@ -187,6 +188,8 @@ async fn serve(opts: Options) -> io::Result<()> {
         }
         Err(TryLockError::Error(e)) => return Err(e),
     }
+    drop(moving);
+    let terminals = crate::terminal::Terminals::new(&opts.data)?;
     let db = opts.data.join("core.db");
     #[cfg_attr(not(feature = "fixtures"), allow(unused_mut))]
     let (mut store, _) = Store::open(&db, crate::effects::wall()).map_err(io::Error::other)?;
@@ -195,7 +198,6 @@ async fn serve(opts: Options) -> io::Result<()> {
         let now = crate::effects::wall();
         crate::shim::fixture_shell(&mut store, token, now).map_err(io::Error::other)?;
     }
-    let terminals = crate::terminal::Terminals::new(&opts.data);
     crate::speech::sweep(&opts.data);
     #[cfg(feature = "fixtures")]
     let second = opts.second;

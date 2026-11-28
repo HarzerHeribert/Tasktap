@@ -362,10 +362,9 @@ cases.conflicts = async (browser,url) => {
     const button = name => page.getByRole('button',{name,exact:true});
     const fieldName = screen === 'vision' ? 'Done when' : screen === 'editor' ? 'Sentence' : 'Outcome';
     const key = screen === 'vision' ? 'vision/done-when' : screen === 'editor' ? 'part/timer' : 'package/timer';
-    if (screen === 'editor') {
-      await page.locator('[data-element="part/timer"] .plan-line').click();
-      await button('Change').click();
-    } else await button('Edit '+fieldName).click();
+    // “Realignment”, decision 9: the sentence is edited in place by a double-click; the Change key is gone.
+    if (screen === 'editor') await page.locator('[data-element="part/timer"] .plan-line').dblclick();
+    else await button('Edit '+fieldName).click();
     const field = page.getByRole('textbox',{name:fieldName,exact:true});
     await field.fill('合奏 🎼 begins on the second cue.');
     const current = latest.items.find(i => i.element.key === key).element;
@@ -473,7 +472,8 @@ cases.project = async (browser,url) => {
   await blank.context().close();
   const part = await visit(browser,url,'part','many');
   if (!before) {
-    const sign=part.locator('.part-tool-heading [data-sign=needs-you]').first();
+    // “Realignment”, rule 6: the open challenge count is a fact in the Challenge tool's colour, not amber.
+    const sign=part.locator('.part-tool-heading [data-sign=challenge-point]').first();
     assert((await sign.boundingBox()).width <= 8);
   }
   await part.context().close();

@@ -7,6 +7,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const { setTimeout: pause } = require('node:timers/promises');
+const { writtenEdit, changedChallenge } = require('./written-plan.cjs');
 const project = '01930000-0000-7000-8000-000000000026';
 const part = 'part/steep-timer';
 const step = 'flow/steep-timer/ring';
@@ -55,10 +56,9 @@ async function fixture(args) {
   } else if (args.join('\n').includes('Draw back the sketch')) {
     fs.writeFileSync('clock-reading.svg','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>');
     cli('show','clock-reading.svg','--at',part,'--says','The face shows elapsed time.');
-  } else if (args.join('\n').includes('Read back the answer')) {
-    cli('propose','change',step,'--says',updated);
   } else {
-    cli('propose','part','Steep timer','--says','A steep ends with one ring.');
+    // “Realignment”, rule 3: the drawing agent's part holds at once with its mark.
+    cli('part','Steep timer','--says','A steep ends with one ring.');
   }
   event('turn_finished:Reported to the part.');
 }
@@ -93,13 +93,12 @@ async function check() {
     await setRoles(roles);
     const read=()=>rpc('plan.read',{project_id:project});
     const view=()=>rpc('challenge.read',{project_id:project,part});
-    const act=action=>rpc('challenge.act',{project_id:project,part,action});
-    const stage=async()=>(await rpc('plan.stages',{project_id:project})).parts[part];
+    const act=action=>changedChallenge(rpc,project,part,action);
+    const stage=async()=>(await rpc('plan.facts',{project_id:project})).parts[part];
     await rpc('thought.capture',{id:'01930000-0000-7000-8000-000000002600',agent:roles.draw,
-      project_id:project,source:'generated',strokes:[],text:'Propose the steep timer.'});
-    const proposed=await until('the drawing agent to propose the timer',async()=>(await read()).proposals[0]);
-    assert.equal(proposed.author.agent,roles.draw);
-    await rpc('plan.take',{project_id:project,if_rev:(await read()).rev,proposal:proposed.id});
+      project_id:project,source:'generated',strokes:[],text:'Write the steep timer.'});
+    const written=await until('the drawing agent to write the timer',async()=>(await read()).items.find(i=>i.element.key===part));
+    assert.equal(written.element.author?.agent,roles.draw);
     const seed = process.argv.indexOf('--seed-part');
     if(seed >= 0) {
       fs.cpSync(path.join(folder,'.tasktap'),path.join(process.argv[seed+1],'.tasktap'),{recursive:true});
@@ -110,7 +109,7 @@ async function check() {
       const dir=path.join(root,'output/rebuild/join-4');fs.mkdirSync(dir,{recursive:true});
       await page.screenshot({path:path.join(dir,name+'.png')});
     };
-    const writeStep=async text=>rpc('plan.change',{project_id:project,if_rev:(await read()).rev,
+    const writeStep=async text=>writtenEdit(rpc,{project_id:project,if_rev:(await read()).rev,
       edit:{kind:'write',element:{key:step,name:'Ring',text,body:{kind:'step',part},pictures:[]}}});
     await writeStep(original);
     await setRoles({...roles,draw:roles.challenge,challenge:roles.draw});
@@ -156,17 +155,19 @@ async function check() {
     await until('the independent reading',async()=>(await view()).reviewed);
     assert.equal((await stage()).tested,false);
     assert.equal((await read()).challenges.length,4);
-    const row=kind=>section.locator('.challenge-row').filter({hasText:words[kind]});
+    // Rule 6: the points are a conversation at the part; the person steps in by opening a point.
+    const row=kind=>section.locator('.challenge-point').filter({hasText:words[kind]});
+    const open=kind=>row(kind).locator('.challenge-words').click();
     await section.locator('[data-sign=failed]').waitFor({state:'hidden'});
     await capture('challenge-open');
     await beat();
-    await row('gap').getByRole('button',{name:'Answer',exact:true}).click();
+    await open('gap');
     await section.getByLabel('Answer',{exact:true}).fill('An early stop clears the timer.');
     await beat();
     await key('Save answer').click();
-    await row('gap').getByText(/Answered/).waitFor();
+    await row('gap').locator('.challenge-result').getByText('An early stop clears the timer.').waitFor();
     for (const kind of ['contradiction','unclear']) {
-      await row(kind).getByRole('button',{name:'Answer',exact:true}).click();
+      await open(kind);
       await key('Set aside').click();
       if(kind==='unclear') assert.equal(await key('Save reason').isDisabled(),true);
       await section.getByLabel('Reason',{exact:true}).fill(kind==='unclear'?'The system clock supplies the time.':'The flow is the agreed version.');
@@ -174,7 +175,8 @@ async function check() {
       await key('Save reason').click();
       await row(kind).getByText(/Set aside/).waitFor();
     }
-    await until('the drawing agent’s readback proposal',async()=>(await read()).proposals.some(p=>p.author.agent===roles.draw));
+    // Row 4.7: no read-back chain starts after the person steps in; the agents carry on in their terminals.
+    assert.equal((await read()).items.find(i=>i.element.key===step).element.text,original);
     await beat();
     await page.evaluate(() => { document.documentElement.dataset.effects='full'; });
     await Promise.all([
@@ -188,9 +190,9 @@ async function check() {
           Math.ceil((r.width + 16)*scale), Math.ceil((r.height + 20)*scale));
         return region.data.some((value,index) => index % 4 === 3 && value > 0);
       }, null, {polling:'raf'}),
-      row('assumption').getByRole('button',{name:'Test assumption'}).click(),
+      open('assumption').then(()=>row('assumption').getByRole('button',{name:'Test assumption'}).click()),
     ]);
-    await section.getByText(/Holds — The bell rang/).waitFor();
+    await section.getByText(/Holds: The bell rang/).waitFor();
     await until('Tested after the last resolution',async()=>(await stage()).tested);
     assert.equal(fs.readFileSync(path.join(folder,'bell.txt'),'utf8'),'ring');
     assert.equal(fs.existsSync(path.join(folder,'trial-only.txt')),false);
@@ -208,10 +210,9 @@ async function check() {
     await act({do:'start'});
     assert.equal((await view()).reviewed,first);
     await page.locator('.path-up').click();
-    const readback=page.locator('.plan-proposal').filter({hasText:updated});
+    // The drawing agent corrects its own step through the command; the write holds at once.
+    await writeStep(updated);
     await beat();
-    await readback.getByRole('button',{name:'Take',exact:true}).click();
-    await readback.waitFor({state:'detached'});
     await page.locator('[data-tool=challenge]').click();
     assert.equal((await stage()).tested,false);
     await beat();
@@ -223,8 +224,8 @@ async function check() {
     if(!record) {
       await writeStep('Draw the elapsed clock.');
       await key('Challenge changes').click();
-      const question=section.locator('.challenge-row').filter({hasText:'What shows the elapsed time?'});
-      await question.getByRole('button',{name:'Answer',exact:true}).click();
+      const question=section.locator('.challenge-point').filter({hasText:'What shows the elapsed time?'});
+      await question.locator('.challenge-words').click();
       await key('Draw answer').click();
       const pad=page.getByLabel('Drawing canvas');
       const line=await pad.evaluate(el=>[[140,110],[240,160]].map(([x,y])=>{
@@ -233,8 +234,9 @@ async function check() {
       await page.mouse.move(...line[0]); await page.mouse.down(); await page.mouse.move(...line[1],{steps:6}); await page.mouse.up();
       await page.getByLabel('What the sketch shows').fill('The hand shows elapsed time.');
       await key('Ask for a draw-back').click();
-      const drawing=await until('the drawing agent’s picture proposal',async()=>(await read()).proposals.find(p=>p.edit.kind==='picture'));
-      assert.equal(drawing.author.agent,roles.draw);
+      // The draw-back holds on the part at once, credited to the drawing agent.
+      const drawn=await until('the drawing agent’s picture',async()=>(await read()).items.find(i=>i.element.key===part && i.element.pictures.some(p=>p.file.endsWith('clock-reading.svg'))));
+      assert.equal(drawn.element.author?.agent,roles.draw);
       const response=(await read()).challenges.find(p=>p.words==='What shows the elapsed time?');
       assert.equal(response.resolution.state,'answered');
       const asset=response.resolution.words.match(/\(([^)]+\.svg)\)$/)[1];
@@ -248,7 +250,7 @@ async function check() {
       execFileSync('ffmpeg',['-v','error','-y','-i',await video.path(),'-an','-c:v','libx264',
         '-crf','18','-pix_fmt','yuv420p','-movflags','+faststart',path.join(output,'fixture.mp4')]);
     }
-    console.log('Four point kinds, author exclusion, text readback, reasons, disposable trial, Tested and changed-only rereading passed.');
+    console.log('Four point kinds, author exclusion, stepping in, reasons, disposable trial, Tested and changed-only rereading passed.');
   } catch (error) {
     if (page && !page.isClosed()) console.error((await page.locator('body').innerText()).slice(-2500));
     throw error;

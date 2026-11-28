@@ -183,9 +183,8 @@ export function Look({
       <h3>{name}</h3>
       {name === 'Mood' && looks.filter(e => mood.some(m => m.at === e.key)).map(e => row(e, [], name))}
       <div class="look-gallery">
-        {pics.map(e => <div key={e.proposal?.id ?? e.at + e.picture.file} class={e.proposal ? 'plan-proposal' : ''}>
-          <Picture project={project} at={e.at} picture={e.picture} rev={page.rev}
-            proposal={e.proposal?.id} review={!!e.proposal}/>
+        {pics.map(e => <div key={e.at + e.picture.file}>
+          <Picture project={project} at={e.at} picture={e.picture} rev={page.rev}/>
         </div>)}
       </div>
     </section>;

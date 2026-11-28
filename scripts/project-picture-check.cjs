@@ -156,7 +156,8 @@ function drawAgent(nested) {
     delete env.TASKTAP_TOKEN;
     delete env.TASKTAP_SOCKET;
     const receipt = child.execFileSync(tasktap, args, {env, encoding:'utf8'});
-    if (!receipt.includes('Tasktap picture proposal ')) throw Error('Missing picture receipt');
+    // “Realignment”, row 1.7: the picture holds at once; the command prints one line and no proposal receipt.
+    if (receipt.includes('Tasktap picture proposal ') || !receipt.includes('Placed ')) throw Error('Unexpected picture receipt');
     const event = {hook_event_name:'PostToolUse', tool_name:'Bash',
       tool_input:{command:'tasktap ' + args.join(' ')}, tool_response:receipt};
     child.execFileSync(tasktap, ['hook', 'codex'], {input: JSON.stringify(event)});
@@ -420,7 +421,8 @@ async function main() {
     assert.equal(await sealed.locator('iframe').getAttribute('sandbox'), '');
     assert.equal(await sealed.frameLocator('iframe').locator('script,link,[src^=http]').count(), 0);
     assert.deepEqual(blocked, []);
-    assert.doesNotMatch(await page.locator(`.tab[data-id="${terminal}"]`).getAttribute('title'), /Picture waiting/);
+    // Row 3.13: a shown picture holds, so no terminal carries a waiting picture.
+    assert.equal(await page.locator(`.tab[data-id="${terminal}"][title*="Picture waiting"]`).count(), 0);
     const marked = await show('diagram.svg', 'Conflicting caption names a circle.');
     await marked
       .getByRole('note')
@@ -475,8 +477,8 @@ async function main() {
     const themeRow = page.locator('[data-element="look/theme"]');
     const themeButton = themeRow.locator('.plan-line');
     await themeButton.waitFor();
-    if (await themeButton.getAttribute('aria-expanded') !== 'true') await themeButton.press('Enter');
-    await themeRow.getByRole('button', {name: 'Change', exact: true}).click();
+    // Decision 9: Return edits the entry where it stands; no Change key.
+    await themeButton.press('Enter');
     await page.getByLabel('Theme file', {exact:true}).fill('ui/src/tokens.css');
     await page.getByRole('button', {name:'Save',exact:true}).click();
     await page.locator('.theme-groups .token-colors i').first().waitFor();
@@ -500,14 +502,11 @@ async function main() {
     assert.deepEqual(radii, [...radii].sort((a,b) => a-b));
     await shot(page, 'look');
     if (await themeButton.getAttribute('aria-expanded') !== 'true') await themeButton.click();
-    await themeRow.getByRole('button', {name:'Change',exact:true}).waitFor();
     await expandedLook.locator('.look-gallery img').evaluateAll(images => Promise.all(images.map(img => img.decode())));
     await page.waitForFunction(() => !document.querySelector('.look-theme-column .changing'));
     await page.locator('.project-page').evaluate(el => el.scrollTo(0,0));
-    const keys = await themeRow.locator('.plan-actions').boundingBox();
-    const lookBounds = await page.locator('.project-page').boundingBox();
-    assert.ok(keys.y + keys.height <= lookBounds.y + lookBounds.height, 'Named look actions fit inside their pane');
-    assert.deepEqual(await themeRow.locator('.plan-actions button').allTextContents(), ['Point','Change','Decide','Try','Agree']);
+    // Row 7.2: the five word keys are gone from every row.
+    assert.equal(await themeRow.locator('.plan-actions button').count(), 0);
     await shot(page, 'look-named-after');
     const output = process.argv.indexOf('--pictures');
     await require('./surface-end.cjs')(page, output < 0 ? null : process.argv[output + 1], 'look',
@@ -717,11 +716,11 @@ async function main() {
     await page.locator('.scratch-head').getByRole('button', { name: 'Your scratch' }).click();
     await page.locator('.sketch-caption').getByText('A review branches to build or draw again.').waitFor();
     await page.locator('.scratch-head').getByRole('button', { name: 'Drawn back' }).click();
-    await panel.getByRole('button', {name:'Agree in Flow on Core'}).waitFor();
+    // Rows 1.7 and 2.19: the draw-back holds on its part; the person may move it to another view, and nothing waits
+    // for the numbered points or an agreement.
+    assert.equal(await panel.getByRole('button', {name:/^Agree/}).count(), 0);
     await panel.getByRole('button', {name:'Drawing view'}).click();
     await page.getByRole('menuitemradio',{name:'States',exact:true}).click();
-    await panel.getByRole('button', {name:'Agree in States on Core'}).click();
-    await panel.getByText('Agreed', { exact: true }).waitFor();
     assert.equal(await panel.locator('[data-point] input').count(), 0);
     assert.equal(await panel.getByRole('button', {name:'Change answer'}).count(), 2);
     await shot(page, 'picture-agreed');
@@ -735,11 +734,15 @@ async function main() {
     assert.match(fs.readFileSync(path.join(dir,'.tasktap/project/parts.md'),'utf8'),/States picture: .*draw-back.svg/);
     assert.match(await page.locator('.part-face[data-view=states] img').getAttribute('alt'), /./);
     assert.equal(await page.getByRole('region',{name:'Flow',exact:true}).locator('[data-picture$="draw-back.svg"]').count(),0);
+    // Decision 3: Agreed is the person's free mark on the stage mark. A later outside edit changes it, and the person
+    // may set it again.
+    const mark = page.locator('.part-heading .agreed-mark');
+    await mark.click();
+    await page.locator('.part-heading .agreed-mark[aria-pressed=true]').waitFor();
     fs.appendFileSync(path.join(dir, agreed), '\n<!-- revised -->');
-    await row.getByText('Agreement changed').waitFor();
-    await row.locator('.plan-line').click();
-    await row.getByRole('button', { name: 'Agree', exact: true }).click();
-    await row.getByText('Agreed', { exact: true }).waitFor();
+    await mark.getByText('Agreement changed').waitFor();
+    await mark.click();
+    await page.locator('.part-heading .agreed-mark[aria-pressed=true]').waitFor();
     await page.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
     await page.evaluate((t) => __ws.focusSession(t), terminal);
     await show('bad-points.svg', 'The drawing has an unreadable question.');
@@ -760,16 +763,11 @@ async function main() {
     await pane.getByRole('tab', { name: 'key.html' }).click();
     await page.getByText('A new picture in a narrow window.').first().waitFor();
     const latest = page.locator('.picture-panel').filter({ hasText: 'A new picture in a narrow window.' });
-    await latest.getByRole('button', { name: 'Agree on this picture' }).click();
-    await latest.getByText('Agreed', { exact: true }).waitFor();
+    // Every post held at once: nothing waits for the person in the panel or on the terminal.
+    assert.equal(await latest.getByRole('button', { name: /^Agree/ }).count(), 0);
     const panelId = await latest.getAttribute('data-preview');
-    const remaining = await rpc('picture.review', { id: panelId });
-    assert.ok(remaining.waiting.length > 0, 'Earlier posts still need their person');
-    assert.doesNotMatch(await page.locator(`.tab[data-id="${terminal}"]`).getAttribute('title'), /Picture waiting/);
-    let revision = (await rpc('plan.read', { project_id: id })).rev;
-    for (const proposal of remaining.waiting) revision = (await rpc('plan.leave', { project_id: id, proposal, if_rev: revision })).rev;
-    await page.waitForFunction((t) => !document.querySelector(`.tab[data-id="${t}"]`)?.title.includes('Picture waiting'), terminal);
-    assert.deepEqual((await rpc('picture.review', { id: panelId })).waiting, []);
+    assert.deepEqual((await rpc('picture.review', { id: panelId })).waiting ?? [], []);
+    assert.equal(await page.locator(`.tab[data-id="${terminal}"][title*="Picture waiting"]`).count(), 0);
     assert.deepEqual(blocked, []);
     assert.equal(checked.filter((request) => request.includes('Conflicting caption names a circle.')).length, 1);
     // A live terminal for the configured drawer receives its readback.
@@ -798,9 +796,9 @@ async function main() {
     const follow=core.calls.filter(c=>c.name==='thought.capture').at(-1).args;
     assert.equal(follow.session_id,records.sessions.find(s=>s.terminal_id===terminal).id);
     assert.equal(follow.agent,undefined);
-    assert.match(follow.text,/propose it and wait for Take/);
+    assert.match(follow.text,/write it first with tasktap project part/);
     console.log(
-      'Pictures passed: real CLI posts, keyboard, formats, sealed HTML, Look, helper mark, scratch, numbered decisions, Agree, external edit and narrow tab.',
+      'Pictures passed: real CLI posts, keyboard, formats, sealed HTML, Look, helper mark, scratch, numbered decisions, drawing view, agreed mark, external edit and narrow tab.',
     );
   } catch (e) {
     if (page) console.error((await page.locator('body').innerText()).slice(-3000), page.errors.slice(-4));

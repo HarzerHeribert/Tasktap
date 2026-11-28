@@ -43,7 +43,10 @@ async function main() {
       await page.locator('[data-part="part/core"]').dblclick();
       await page.locator('.part-package').first().click();
       const detail = page.locator('.package-detail');
-      assert.equal(await page.locator('.project-page figcaption').filter({hasText:'The earlier scratch on the part.'}).count(), 0);
+      // “Realignment”, row 2.10: the worker gets the part's newest picture, agreed or not, so the package shows it.
+      const scratch = page.locator('.package-detail figcaption').filter({hasText:'The earlier scratch on the part.'});
+      if (state === 'ready') await scratch.first().waitFor();
+      else assert.equal(await scratch.count(), 0);
       const location = await detail.boundingBox();
       assert.ok(location && location.y < 420, 'The selected package is visible directly below its part views');
       const shot = async name => {
@@ -81,8 +84,9 @@ async function main() {
           await page.context().close();
           continue;
         }
+        // “Realignment”: the worker's open points are shown under Open, never waited on.
         for (const field of ['Built', 'Learned', 'Turned', 'Waits']) {
-          const heading = report.locator('dt').filter({hasText:field === 'Turned' ? 'Changed from the plan' : field});
+          const heading = report.locator('dt').filter({hasText:field === 'Turned' ? 'Changed from the plan' : field === 'Waits' ? 'Open' : field});
           if (result[field.toLowerCase()].length) await heading.waitFor();
           else assert.equal(await heading.count(), 0);
         }
@@ -110,14 +114,14 @@ async function main() {
         await report.getByRole('button', { name: 'Discard', exact: true }).click();
         await report.getByRole('button', { name: 'Discard copy', exact: true }).waitFor();
         if (format === 'svg') {
+          // “Realignment”, decision 7: the core keeps a clean result by itself; the window offers no Keep.
           await report.getByRole('button', { name: 'Cancel', exact: true }).click();
-          await report.getByRole('button', { name: 'Keep', exact: true }).click();
-          await report.getByRole('button', { name: 'Stop and keep', exact: true }).click();
+          assert.equal(await report.getByRole('button', { name: 'Keep', exact: true }).count(), 0);
+          assert.equal(await report.getByRole('button', { name: 'Stop and keep', exact: true }).count(), 0);
         } else {
           await report.getByRole('button', { name: 'Discard copy', exact: true }).click();
+          await page.waitForFunction(({ id }) => window.__ws.records.thoughts.get(id)?.workdir?.changes === 'discarded', { id: thought.id });
         }
-        await page.waitForFunction(({ id, expected }) => window.__ws.records.thoughts.get(id)?.workdir?.changes === expected,
-          { id: thought.id, expected: format === 'svg' ? 'kept' : 'discarded' });
       }
       await page.context().close();
     }

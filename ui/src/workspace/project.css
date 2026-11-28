@@ -27,7 +27,7 @@
 .project-page :is(p,strong,figcaption,code,dd,span){overflow-wrap:anywhere}
 .plan-actions{flex-wrap:wrap;margin:var(--sp2) 0}
 .plan-mark{width:5px;height:14px;border-radius:var(--r1);background:var(--fg2);transform:rotate(18deg)}
-.tabw .plan-unread{width:6px;height:6px;border-radius:var(--r-round);background:var(--asks)}
+.tabw .plan-unread{width:6px;height:6px;border-radius:var(--r-round);background:var(--arrived)}
 .plan-proposal{border:1px dashed var(--fg3);background:var(--bg);margin:var(--sp2) 0}
 .plan-parts .plan-proposal{margin:0}
 .plan-by{display:flex;gap:var(--sp2);margin:0 0 var(--sp1)}
@@ -153,7 +153,7 @@
 .registry{margin-top:var(--sp5);border-top:1px solid var(--line);padding-top:var(--sp2)}
 .registry .registry-path{box-shadow:none;padding:0;color:var(--fg)}
 .registry .registry-source pre{border-radius:var(--r1);padding:var(--sp3)}
-.registry .plan-status{color:var(--asks)}
+.registry .plan-status{color:var(--fg2)}
 .registry .plan-actions:empty{display:none}
 .result-pane{flex:1;min-height:0;overflow:auto;padding:var(--sp5);padding-inline:clamp(var(--sp2),round(down,5%,var(--sp2)),var(--sp5))}
 .result-pane>header{margin-bottom:var(--sp3);display:flex;align-items:center;gap:var(--sp3)}
@@ -380,10 +380,78 @@
 .registry-path .dir{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .registry-path .leaf{flex:none;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-.board-status[data-review],.registry [aria-label="Changed outside Tasktap"]{color:var(--asks)}
-.registry[aria-label="Changed outside Tasktap"]>header h2{color:var(--asks);font:var(--f-small)}
+.board-status[data-review],.registry [aria-label="Changed outside Tasktap"]{color:var(--fg2)}
+.registry[aria-label="Changed outside Tasktap"]>header h2{color:var(--fg2);font:var(--f-small)}
 
 .project-look.expanded:not(:has(.look-theme-column)){display:flex;flex-direction:column}
 .path-heading h1 .path-name{min-width:0;color:var(--fg);overflow:hidden;text-overflow:ellipsis}
 
 .part-face .face-art:has([data-sign=failed]) { height:auto; min-height:0; }
+
+/* “Realignment” (2026-11-28). A writer's mark stands before what it wrote; the new sign after it. Rows are selected
+   in place, and their situational keys (Take back, What changed) stand on the selected row only. */
+.author-mark{display:inline-flex;align-items:center;flex:none;color:var(--fg2);font:var(--f-small)}
+.author-mark .amark{width:14px;height:14px}
+.board-card strong .author-mark{margin-inline-end:var(--sp1);vertical-align:-2px}
+.plan-line{justify-content:flex-start}
+.plan-line>.challenge-count{margin-left:auto}
+.plan-line>[data-sign=arrived]{align-self:center}
+.plan-row.selected>.plan-line{background:var(--sel)}
+.plan-row .row-keys{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2);margin:var(--sp1) 0 var(--sp2)}
+.take-back{display:inline-flex;align-items:center;gap:var(--sp2)}
+.take-back kbd,.what-changed kbd{font:var(--f-small);color:var(--fg3);background:none;padding:0}
+.what-changed{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp2);min-width:0}
+.change-words{display:inline-flex;flex-wrap:wrap;gap:var(--sp2);font:var(--f-small)}
+.change-words del{color:var(--fg3)}
+.change-words ins{text-decoration:none;color:var(--fg)}
+.question-words{color:var(--fg2)}
+.question-answers{display:flex;flex-wrap:wrap;gap:var(--sp2);margin:var(--sp1) 0 var(--sp2)}
+.plan-row .plan-row{margin-left:var(--sp4);border-bottom:0}
+/* The in-place entry: flat rows between hairlines at the place the entry stands, never a box. */
+.entry-editor{display:grid;gap:0;margin:var(--sp2) 0}
+.entry-editor :is(input,textarea){width:100%;box-sizing:border-box;background:transparent;color:var(--fg);border:0;border-bottom:1px solid var(--line2);border-radius:0;padding:var(--sp2) var(--sp1);font:var(--f-text)}
+.entry-editor input.entry-name{font:var(--f-title)}
+.entry-editor textarea{display:block;min-height:var(--ctl-l);field-sizing:content;resize:none}
+.entry-editor :is(input,textarea):focus-visible{outline:none;border-bottom-color:var(--accent)}
+.entry-editor .plan-actions{margin:var(--sp2) 0 0}
+.part-purpose .entry-editor input.entry-name{font:var(--f-question);letter-spacing:var(--ls-question)}
+.part-purpose .plan-line .sentence{font:var(--f-text);color:var(--fg)}
+/* The part's marks: its five facts and the free Agreed mark beside them. */
+.part-marks{display:flex;align-items:center;gap:var(--sp3);flex:none}
+.agreed-mark{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-small);color:var(--fg3);white-space:nowrap}
+button.agreed-mark{min-height:var(--ctl-h);padding:0 var(--sp2);border-radius:var(--r1)}
+button.agreed-mark:hover{background:var(--hover);color:var(--fg)}
+.agreed-mark[data-on]{color:var(--fg2)}
+.agreed-check{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.45}
+.agreed-mark[data-on] .agreed-check{opacity:1;stroke:var(--tool-decision)}
+.part-stage .agreed-mark{margin-left:var(--sp1)}
+/* A section lights while the person rests on the tool that adds to it, so the rail and the page read as one. */
+.part-section .section-count{font:var(--f-num);color:var(--fg3)}
+.part-section[data-hinted]>.part-tool-heading,.part-purpose[data-hinted]{color:var(--fg)}
+.part-section[data-hinted]>.part-tool-heading{border-bottom-color:var(--line2)}
+.part-body{min-width:0}
+.part-entry+.part-entry{margin-top:0}
+.part-targets{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2);margin-bottom:var(--sp3)}
+.part-targets>strong{font:var(--f-label);margin-inline-end:var(--sp2)}
+.part-targets .btn{max-width:24ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.part-package{display:flex!important;align-items:center;gap:var(--sp2)}
+.part-package>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.part-pin{position:relative}
+.pin-by{display:flex;align-items:center;gap:var(--sp2);min-height:0}
+.pin-by:empty{display:none}
+.part-foot{grid-column:1/-1;position:sticky;bottom:var(--sp3);display:flex;pointer-events:none;height:0;overflow:visible}
+.part-foot>.board-offer{position:relative;bottom:calc(var(--ctl-h) + var(--sp2));pointer-events:auto}
+.fresh-mark{padding:var(--sp2) 0;border-bottom:1px solid var(--line)}
+.fresh-mark .thread-who{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-small);color:var(--fg2)}
+.package-working{gap:var(--sp2)}
+.part-card strong .author-mark,.part-card strong [data-sign=arrived]{display:inline-flex}
+.part-card strong [data-sign=arrived]{margin-inline-start:var(--sp2);vertical-align:2px}
+.vision-value .author-mark{margin-inline-end:var(--sp2);vertical-align:-2px}
+.vision-label [data-sign=arrived]{margin-inline-start:var(--sp1)}
+.plan-line>.author-mark+[data-sign=arrived]{margin-inline-start:calc(-1 * var(--sp1))}
+.part-section.ghost{opacity:.5}
+.part-section.ghost>.part-tool-heading{border-bottom-style:dashed}
+.part-card .agreed-mark{display:inline-flex}
+.brief-name .author-mark{margin-inline-end:var(--sp2);vertical-align:-2px}
+/* A narrow part page keeps the part's name: the Agreed toggle keeps its check, its word stays in its name and title. */
+@container(max-width:480px){.part-heading .agreed-word{display:none}.part-marks{gap:var(--sp2)}}

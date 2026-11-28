@@ -5,7 +5,7 @@ import { roleAgent } from './role-agents.ts';
 import { uuid7 } from '../client.ts';
 import { focusSession } from './model.ts';
 import { call, openQuestions, records, redraw, why } from '../page.ts';
-import { changePlan, planFor, write } from './plan-reader.ts';
+import { planFor, write, writePlan } from './plan-reader.ts';
 
 export async function requestParts(page: PlanPage, purpose?: string, sketch?: {path:string; caption:string}) {
   const reader = planFor(page.project_id);
@@ -16,15 +16,15 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: {p
     purpose
       ? 'The person gave this purpose: ' + purpose
       : (sketch ? 'Read the sketch and caption.' : 'Read the README and source folders.') +
-        ' Propose one purpose with tasktap project propose purpose --says "<sentence>".',
-    'Draft the three remaining vision lines with tasktap project propose vision <for-whom|done-when|left-out> --says "<sentence>". Use the person’s purpose and any evidence in the folder. Name the intended user, an observable finish and the scope left out.',
+        ' Write one purpose with tasktap project purpose --says "<sentence>".',
+    'Write the three remaining vision lines with tasktap project vision <for-whom|done-when|left-out> --says "<sentence>". Use the person’s purpose and any evidence in the folder. Name the intended user, an observable finish and the scope left out.',
     sketch && sketch.caption,
     sketch && 'Original scratch file: ' + JSON.stringify(sketch.path),
-    'Propose the functional parts one by one with tasktap project propose part "<name>" --says "<what it does>".',
+    'Write the functional parts one by one with tasktap project part "<name>" --says "<what it does>". Each line holds at once and shows on the board with your mark.',
     reader.facts?.sources
       ? 'End each part sentence with "Read from " and the actual source folders (or project root) that support it.'
       : '',
-    'Only propose plan entries. Leave the source files untouched.',
+    'Write only plan entries. Leave the source files untouched. If something is missing, say so in your terminal and carry on with what is known.',
   ]
     .filter(Boolean)
     .join('\n');
@@ -32,7 +32,6 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: {p
   reader.draftError = '';
   reader.agentRequest = id;
   localStorage.setItem('tasktap.draft-request.' + page.project_id, id);
-  reader.planTerminalPending = true;
   redraw();
   try {
     await call('thought.capture', {
@@ -47,7 +46,6 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: {p
   } catch (error) {
     reader.agentRequest = '';
     if (localStorage.getItem('tasktap.draft-request.' + page.project_id) === id) localStorage.removeItem('tasktap.draft-request.' + page.project_id);
-    reader.planTerminalPending = false;
     throw error;
   }
 }
@@ -70,7 +68,8 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
   const code = !!(facts?.sources || facts?.readme);
   const thought = records.thoughts.get(reader.agentRequest);
   const question = thought?.session_id && openQuestions().find(q => q.session_id === thought.session_id && q.reply_via === 'terminal');
-  const proposed = page.proposals.some((p) => p.edit.kind === 'write' && p.edit.element.body.kind === 'part');
+  // “Realignment”: the drawing agent's lines hold at once, so the first written part ends the drafting state.
+  const proposed = page.items.some((i) => i.element.body.kind === 'part');
   const working =
     !!reader.agentRequest && !proposed && (!thought || !['done', 'failed', 'needs_you'].includes(thought.status));
   const declined =
@@ -79,7 +78,7 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
     (thought.status === 'failed'
       ? why(thought)
       : thought.status === 'done'
-        ? 'The agent returned without proposing parts.'
+        ? 'The agent returned without writing parts.'
         : thought.status === 'needs_you'
           ? (question && question.prompt) || 'The agent needs your answer in its terminal.'
           : '');
@@ -88,11 +87,7 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
     setBusy(true);
     try {
       if (typed) {
-        await changePlan('plan.change', {
-          project_id: page.project_id,
-          if_rev: page.rev,
-          edit: write({ key: 'purpose', name: 'Purpose', text: typed, body: { kind: 'purpose' }, pictures: [] }),
-        });
+        await writePlan(page.project_id, write({ key: 'purpose', name: 'Purpose', text: typed, body: { kind: 'purpose' }, pictures: [] }), page.rev);
         type('');
       }
       await requestParts(page, typed ?? purpose);

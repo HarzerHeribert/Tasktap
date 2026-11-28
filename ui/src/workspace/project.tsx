@@ -1,16 +1,18 @@
-import { Arrived, Failed, Loading } from '../signs/index.tsx';
-// “Powers over the plan”: only the person's actions write. A revision arriving
-// from a file or another window redraws in place and never requests focus.
+import { ChallengeCount, Failed, Loading, Refused } from '../signs/index.tsx';
+// “Realignment” (2026-11-28): the project surface shows what agents and the person wrote; it never asks. Every write
+// holds at once and carries its writer's mark. The person changes anything in place: Return or a double-click edits
+// the selected entry where it stands, Delete removes it, Go back (⌘Z) undoes the person's last write and Take back
+// (⌥⌘Z) takes back an agent's new write. A revision arriving from a file or another window redraws in place and never
+// requests focus.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { ElementBody, PlanEdit, PlanElement, PlanPage, PlanProposal, ProjectRecord } from '../../../core/proto/protocol.ts';
-import { agentName, records, redraw } from '../page.ts';
+import type { BoardItem, ElementBody, PlanEdit, PlanElement, PlanPage, ProjectRecord, SeenWrite, WriteReceipt } from '../../../core/proto/protocol.ts';
+import { records, redraw } from '../page.ts';
 import { planBody, type PlanTool } from './plan-tools.ts';
 import { Capture } from '../capture.tsx';
 import { ProjectRecordView } from './project-record.tsx';
 import { ui, open, openPad, focusSession } from './model.ts';
 import { selectBoard } from './board-selection.ts';
-import { ChallengeCount } from '../signs/index.tsx';
 import { StageLine } from '../drawings/index.tsx';
 import { rememberVisionLine, VisionLines } from './vision.tsx';
 import { BuildTable } from './build-table.tsx';
@@ -19,22 +21,26 @@ import { PartList } from './part-list.tsx';
 import { useStages } from './stage-data.ts';
 import { ProjectBoard } from './board.tsx';
 import { Look } from './look.tsx';
-import { Glyph } from '../ui.tsx';
-import { Ask } from '../question.tsx';
 import { PackageLines, Packages } from './packages.tsx';
 import { Pictures } from './picture.tsx';
-import { parentOf } from './part-face.tsx';
-import { FolderEvidence, ProjectStart } from './project-start.tsx';
+import { onPart, parentOf } from './part-face.tsx';
+import { ProjectStart } from './project-start.tsx';
 import { Part } from './part.tsx';
-import { changePlan, editKey, newKey, planFor, write } from './plan-reader.ts';
+import { editKey, newKey, planFor, takeBack, write, writePlan } from './plan-reader.ts';
 import { offer } from './board-keys.tsx';
 import { spell } from '../keys.ts';
 import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
+import { AuthorMark, NewSign, TakeBackKey, WhatChanged, isTakeBackKey, takeBackWrite } from './authored.tsx';
+import { uuid7 } from '../client.ts';
 import './project.css';
 
-type Power = 'Change' | 'Point' | 'Decide' | 'Try';
-type Editor = { compared?: boolean; field?: string; then?: PlanTool; proposal?: string; power: Power; original: PlanElement; fresh: boolean; rev: number; name: string; text: string };
-type Undo = { inverse: PlanEdit; rev: number };
+/** An entry being written in place: an existing one (`key`) or a new one (`key` empty) at the place it will stand.
+ *  `field: 'note'` marks a note pinned to the part named by the body's `at`. */
+export type Entry = { key: string; body: ElementBody; name: string; text: string; rev: number; then?: PlanTool;
+  field?: string; compared?: boolean; original?: PlanElement };
+/** What a part's tool adds where the entry will stand. `note` is a note pinned to the part. */
+export type Adding = ElementBody['kind'] | 'note';
+type Undo = { inverse: PlanEdit; rev: number; record: string };
 const undoByProject = new Map<string, Undo>();
 /** The key that puts the caret into the project pane's Composer. */
 export const COMPOSER_KEY = '/';
@@ -49,10 +55,14 @@ function prefix(body: ElementBody) {
   }
 }
 const keyFor = (page: PlanPage, body: ElementBody, name: string) => body.kind === 'purpose' ? 'purpose' :
-  newKey([...page.items.map((i) => i.element), ...page.proposals.flatMap((p) => p.edit.kind === 'write' ? [p.edit.element] : [])], prefix(body), name);
+  newKey(page.items.map((i) => i.element), prefix(body), name);
+/** The core credits the writer; the window never claims an author on a write. */
+const plain = ({ author: _author, ...element }: PlanElement): PlanElement => element;
+/** Where a new entry of a body stands: its part, its element, or the project. */
+const placeOf = (body: ElementBody) => 'part' in body ? body.part : 'at' in body ? body.at : null;
 
-function Group({ name, count, children, action }: { name: string; count?: number; children: ComponentChildren; action?: ComponentChildren }) {
-  return <section class="plan-group" aria-label={name}><header><h2>{name}</h2>{!!count && <span>{count}</span>}{action}</header>{children}</section>;
+function Group({ name, count, children }: { name: string; count?: number; children: ComponentChildren }) {
+  return <section class="plan-group" aria-label={name}><header><h2>{name}</h2>{!!count && <span>{count}</span>}</header>{children}</section>;
 }
 
 export function ProjectPage({ project }: { project: string }) {
@@ -63,10 +73,12 @@ export function ProjectPage({ project }: { project: string }) {
   const registry = useRegistry(project, !!page);
   const [historical, setHistorical] = useState<ProjectRecord>();
   const [challenge, setChallenge] = useState('');
-  const [selected, select] = useState('');
-  const [editor, edit] = useState<Editor | null>(null);
+  const [selected, choose] = useState('');
+  const [editing, edit] = useState<Entry | null>(null);
   const [busy, setBusy] = useState('');
-  const [editingVision, setEditingVision] = useState(false);
+  // Decision 1: writes that were new when the person opened this part, selected this row or opened Vision. The core
+  // has them as seen; the window keeps their sign and their Take back for the visit.
+  const [visit, setVisit] = useState<{ place: string; writes: Map<string, SeenWrite> }>({ place: '', writes: new Map() });
   const locked = useRef(false);
   const scroller=useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -78,27 +90,26 @@ export function ProjectPage({ project }: { project: string }) {
   useLayoutEffect(() => {
     if (destination) { showList(false); edit(null); }
   }, [destination]);
-  const editorForm = useRef<HTMLFormElement>(null);
-  const opener = useRef<{element: HTMLElement | null; key:string; field?:string} | undefined>(undefined);
-  const startEditor = (form: Editor) => {
-    opener.current = {element:document.activeElement as HTMLElement | null, key:form.original.key, field:form.field};
-    edit(form);
-  };
+  const [error, say] = useState('');
+  // The in-place editor takes the caret where it opens; closing it gives the caret back to its row.
+  const opener = useRef<{ key: string; field?: string } | undefined>(undefined);
   useLayoutEffect(() => {
-    if (editor) (editorForm.current?.querySelector<HTMLElement>('[data-first]') ?? editorForm.current?.querySelector<HTMLElement>('input, textarea'))?.focus();
-    else if (opener.current) {
-      const {element, key, field} = opener.current;
+    const root = scroller.current;
+    if (editing) {
+      const form = root?.querySelector<HTMLElement>('.entry-editor, .package-editor');
+      (form?.querySelector<HTMLElement>('[data-first]') ?? form?.querySelector<HTMLElement>('input, textarea'))?.focus();
+    } else if (opener.current !== undefined) {
+      const { key, field } = opener.current;
       opener.current = undefined;
       if (document.activeElement !== document.body) return;
-      const row = scroller.current?.querySelector('[data-element="' + CSS.escape(key) + '"]');
-      const target = element?.isConnected && element !== document.body ? element :
-        (field && row?.querySelector<HTMLElement>('[aria-label="Edit ' + CSS.escape(field) + '"]')) ||
-        row?.querySelector<HTMLElement>('.plan-line,.board-card,button') ||
-        scroller.current?.querySelector<HTMLElement>('.path-up,.stage-line button');
-      target?.focus({preventScroll:true});
+      const row = key ? root?.querySelector('[data-element="' + CSS.escape(key) + '"]') : null;
+      // A package line gives the caret back to the line it was opened from.
+      ((field && row?.querySelector<HTMLElement>('[aria-label="Edit ' + CSS.escape(field) + '"]')) || row?.querySelector<HTMLElement>('.plan-line,button') ||
+        root?.querySelector<HTMLElement>('.path-up,.stage-line button'))?.focus({preventScroll:true});
     }
-  }, [editor?.original.key, editor?.power, editor?.field]);
-  const [error, say] = useState('');
+  }, [editing?.key, editing?.body.kind, editing?.field, !!editing]);
+  const startEditing = (entry: Entry) => { opener.current = { key: entry.key || selected, field: entry.field }; say(''); edit(entry); };
+  const stopEditing = () => { if (editing) opener.current = { key: editing.key || selected, field: editing.field }; say(''); edit(null); };
   useEffect(() => reader.listen(), [reader]);
   // Section 4 of the owner's first try: one key puts the caret into the Composer from anywhere in the project pane
   // (board, list, part), as long as the keyboard is not in a field or a terminal. Its cap stands in the field at rest.
@@ -132,11 +143,12 @@ export function ProjectPage({ project }: { project: string }) {
     setHistorical(undefined);
     reader.review = place;
     reader.boardPoint = undefined;
-    select(''); edit(null); redraw();
+    choose(''); edit(null); redraw();
   };
   const up = () => {
     if (historical) return setHistorical(undefined);
-    if (editor) return edit(null);
+    if (editing) return stopEditing();
+    if (selected) return choose('');
     if (challenge) return setChallenge('');
     const item = page?.items.find(i => i.element.key === reader.review)?.element;
     if (item?.body.kind !== 'package') return to();
@@ -145,209 +157,279 @@ export function ProjectPage({ project }: { project: string }) {
   };
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.key !== 'Escape' || ui.sheet || !(editor || reader.review)) return;
+      if (event.defaultPrevented || event.isComposing || event.key !== 'Escape' || ui.sheet || !(editing || reader.review || selected)) return;
       const el = event.target as Element;
-      if (el.closest('.xterm,[role=menu],.surface-menu,.terminal-find')) return;
+      if (el.closest('.xterm,[role=menu],.surface-menu,.terminal-find,.project-board')) return;
       const pane = scroller.current?.closest('.pane');
       if (pane && !pane.contains(el) && !pane.classList.contains('focus')) return;
-      if (!editor && el.matches('input,textarea,[contenteditable=true]')) return;
+      if (!editing && el.matches('input,textarea,[contenteditable=true]')) return;
       event.preventDefault(); up();
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
   });
   const issue = error || reader.error;
+  const elements = page?.items.map((i) => i.element) ?? [];
+  const get = (key: string) => elements.find((e) => e.key === key);
+  const pointed = reader.review ? get(reader.review) : undefined;
+  const pointedPart = pointed && (pointed.body.kind === 'part' ? pointed.key : pointed.body.kind === 'package' ? pointed.body.part : '');
+  const showLook = !destination && reader.review === 'look';
+  // A part the person adds opens as its own page, its name and sentence written where they will stand.
+  const freshPart = editing && !editing.key && editing.body.kind === 'part' ? editing : undefined;
+  const part: PlanElement | undefined = reader.boardPoint ? undefined : get(pointedPart || '') ??
+    (freshPart && { key: '', name: freshPart.name, text: freshPart.text, body: freshPart.body, pictures: [] });
+  const stage = reader.review === 'vision' || reader.review === 'build' ? reader.review : 'plan';
+  // Decision 1: opening a part acknowledges what is new in it; opening Vision, the four lines. The visit keeps those
+  // signs for as long as the person stays.
+  const visitPlace = part?.key ? 'part:' + part.key : stage === 'vision' ? 'vision' : '';
+  useEffect(() => {
+    if (!page) return;
+    const keys = !visitPlace ? [] : visitPlace === 'vision' ? ['purpose', 'vision/for-whom', 'vision/done-when', 'vision/left-out'] : [
+      part!.key, ...elements.filter((e) => onPart(e, part!.key, page.items)).map((e) => e.key),
+      ...(page.board ?? []).filter((i) => i.part === part!.key).map((i) => i.key),
+    ];
+    const writes = reader.acknowledge(keys);
+    setVisit((was) => {
+      const kept = was.place === visitPlace ? new Map(was.writes) : new Map<string, SeenWrite>();
+      for (const w of writes) kept.set(w.at, w);
+      return kept.size === was.writes.size && was.place === visitPlace ? was : { place: visitPlace, writes: kept };
+    });
+  }, [visitPlace, page?.rev, page?.unseen?.length]);
+  /** The newest write still shown as new at this entry: the core's unseen one, or one this visit acknowledged. */
+  const newWrite = (key: string) => reader.newWrites(key).at(-1) ?? visit.writes.get(key);
+  const select = (key: string) => {
+    choose(key);
+    const writes = key ? reader.acknowledge([key]) : [];
+    if (writes.length) {
+      setVisit((was) => {
+        const kept = new Map(was.writes);
+        for (const w of writes) kept.set(w.at, w);
+        return { place: was.place, writes: kept };
+      });
+    }
+  };
+  // The selected entry answers its keys even where a press does not focus the row (WebKit leaves the focus on the
+  // page): Return edits it in place, Delete removes it, ⌥⌘Z takes back an agent's new write.
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      if (!selected || editing || event.defaultPrevented || event.isComposing || ui.sheet) return;
+      const at = event.target as Element;
+      if (at !== document.body && (!scroller.current?.contains(at) || at.closest('input,textarea,[contenteditable=true],.xterm,[role=menu],.project-board,.tool-tray'))) return;
+      const entry = page?.items.find((i) => i.element.key === selected)?.element;
+      if (!entry || !scroller.current?.getClientRects().length) return;
+      const fresh = newWrite(entry.key);
+      if (event.key === 'Enter' && !event.shiftKey && !event.metaKey) { event.preventDefault(); editExisting(entry, entry.key === part?.key ? 'text' : undefined); }
+      else if ((event.key === 'Delete' || event.key === 'Backspace') && !event.metaKey && entry.body.kind !== 'purpose') { event.preventDefault(); void remove(entry); }
+      else if (isTakeBackKey(event) && fresh) { event.preventDefault(); void takeBackWrite(project, fresh); }
+    };
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  });
   if (!page) return <div class="project-page"><article>{issue
     ? <><Failed>{issue} <button class="btn" onClick={() => void reader.read()}>Read plan again</button></Failed>
       {reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}</>
     : <Loading label="Reading project plan" />}</article></div>;
-  const elements = page.items.map((i) => i.element);
-  const get = (key: string) => elements.find((e) => e.key === key);
-  const proposedPart = page.proposals.find((p) => p.edit.kind === 'write' && p.edit.element.key === reader.review);
-  const pointed = reader.review && get(reader.review);
-  const pointedPart = pointed && (pointed.body.kind === 'part' ? pointed.key : pointed.body.kind === 'package' ? pointed.body.part : '');
-  const showLook = !destination && reader.review === 'look';
-  const part = reader.boardPoint ? undefined : get(pointedPart || '') ?? (proposedPart?.edit.kind === 'write' ? proposedPart.edit.element : undefined);
-  const begin = (power: Power, original: PlanElement, fresh = false, field?: string, then?: PlanTool, rev = page.rev) => {
-    say('');
-    select(original.key);
-    startEditor({ power, original, fresh, field, then, rev, name: original.name, text: power === 'Point' || power === 'Decide' ? '' : original.text });
-  };
-  const add = (body: ElementBody, then?: PlanTool, rev = page.rev) =>
-    begin('Change', {key:'', name:'', text:'', body, pictures:[]}, true, undefined, then, rev);
-  const usePlanTool = (tool: PlanTool, at: string | null, rev = page.rev) => {
-    to(at ?? undefined);
-    setChallenge(tool === 'challenge' ? at ?? '' : '');
-    if (tool !== 'challenge') add(planBody(tool, at), undefined, rev);
-  };
-  const remember = (key: string, rev: number, after?: PlanElement) => {
-    if (rememberVisionLine(page,key,after,rev)) return;
+  const remember = (key: string, receipt: WriteReceipt, after?: PlanElement) => {
+    if (rememberVisionLine(page,key,after,receipt.rev)) return;
     const original = get(key);
-    const undo = { rev, inverse: original ? write(original) : { kind: 'remove', at: key } } as Undo;
+    const undo: Undo = { rev: receipt.rev, record: receipt.record, inverse: original ? write(plain(original)) : { kind: 'remove', at: key } };
     undoByProject.set(project, undo);
-    // Section 1 of the owner's first try: Go back stands at the board's lower left for a moment after the change
-    // (board-keys.tsx), and ⌘Z on the board takes it while it stands. A later change of the plan ends it.
+    // Section 1 of the owner's first try: Go back stands at the lower left for a moment after the change
+    // (board-keys.tsx), and ⌘Z takes it while it stands. A later change of the plan ends it.
     offer(project, 'Go back', () => {
       const now = planFor(project).page;
       if (!now || undoByProject.get(project) !== undo || undo.rev !== now.rev) return;
       return run(editKey(undo.inverse), async () => {
-        await changePlan('plan.change', { project_id: project, if_rev: now.rev, edit: undo.inverse }); undoByProject.delete(project);
+        await takeBack(project, undo.record, now.rev, undo.inverse); undoByProject.delete(project);
       });
     }, spell('⌘Z'));
   };
-  const save = (form: Editor) => run(form.original.key || 'new', async () => {
-    const { power, original } = form;
-    let body = original.body;
+  /** Start the in-place entry a tool adds, at the place it will stand. */
+  const add = (body: ElementBody, then?: PlanTool, rev = page.rev) =>
+    startEditing({ key: '', body, name: '', text: '', rev, then });
+  const usePlanTool = (tool: PlanTool, at: string | null, rev = page.rev) => {
+    const place = at ?? undefined;
+    if (place !== reader.review) to(place);
+    if (tool === 'challenge') { setChallenge(at ?? ''); return; }
+    if (!at && (tool === 'look' || tool === 'decision')) to('details');
+    add(planBody(tool, at), undefined, rev);
+  };
+  /** Note in a part's rail: a question or mark at the selected entry, or a note pinned to the part. */
+  const useNote = (at: string, entry?: string) => entry
+    ? startEditing({ key: '', body: { kind: 'question', at: entry, answers: [] }, name: '', text: '', rev: page.rev })
+    : startEditing({ key: '', body: { kind: 'decision', at }, name: '', text: '', rev: page.rev, field: 'note' });
+  const save = (form: Entry) => run(form.key || 'new', async () => {
+    if (form.field === 'note') return saveNote(form);
+    let body = form.body;
     if (body.kind === 'package') {
       const p=body.package;
       const lines=(v:string[])=>v.map(s=>s.trim()).filter(Boolean);
       body={...body,package:{...p, not_handling:lines(p.not_handling),cleared_first:lines(p.cleared_first),pieces_to_reuse:lines(p.pieces_to_reuse),depends_on:lines(p.depends_on)}};
     }
-    let name = form.name.trim();
     const text = form.text.trim();
-    if (power === 'Point' || power === 'Decide') {
-      body = power === 'Point' ? { kind: 'question', at: original.key, answers: [] } :
-        { kind: 'decision', at: original.body.kind === 'question' ? original.body.at : original.key };
-      name = text;
-    }
+    const name = body.kind === 'question' ? text : body.kind === 'purpose' ? 'Purpose' : form.name.trim();
     if (!text || !name) throw new Error(!text ? 'The sentence is empty.' : 'The name is empty.');
-    const fresh = form.fresh || power === 'Point' || (power === 'Decide' && original.body.kind !== 'question');
-    const key = fresh ? keyFor(page, body, name) : original.key;
-    const element = { key, body, name, text, pictures: fresh ? [] : original.pictures };
-    const args = { project_id: project, if_rev: form.rev, edit: write(element) };
-    let rev = form.rev;
-    if (form.proposal) await changePlan('plan.amend', { project_id: project, proposal: form.proposal, if_rev: form.rev, name, text });
-    else if (power === 'Try') await changePlan('plan.propose', args);
-    else {
-      rev = (await changePlan('plan.change', args)).rev;
-      remember(key, rev, element);
-    }
+    const key = form.key || keyFor(page, body, name);
+    const element = { key, body, name, text, pictures: form.original?.pictures ?? [] };
+    const receipt = await writePlan(project, write(element), form.rev);
+    remember(key, receipt, element);
+    opener.current = { key, field: form.field };
     edit(null);
-    select('');
-    if (form.then) usePlanTool(form.then, key, rev);
+    if (form.then) usePlanTool(form.then, key, receipt.rev);
+    else if (!form.key && body.kind === 'part') to(key);
   });
-  const packageForm = editor?.original.body.kind === 'package' && (editor.power === 'Change' || editor.power === 'Try');
-  const inline = packageForm && !editor.fresh && !editor.proposal && editor.original.body.kind === 'package' && (part?.key === editor.original.body.part || reader.review === editor.original.key);
-  function editPackage(form: Editor) {
-    const body = form.original.body;
+  // A note on the part is a board note pinned to the part's card, so the board shows it beside the card too.
+  async function saveNote(form: Entry) {
+    const words = form.text.trim();
+    const at = placeOf(form.body);
+    if (!words || !at) throw new Error('The note is empty.');
+    const card = page!.board?.find((i) => i.key === at);
+    const near = (page!.board ?? []).filter((i) => i.part === at).length;
+    const pin: BoardItem = { key: 'pin/' + uuid7(), x: (card?.x ?? 0) + near * 24, y: (card?.y ?? 0) + 260 + near * 24, part: at,
+      pin: { agent: null, says: words, body: { kind: 'note', words } } };
+    await reader.editBoard([pin], [], page!.rev);
+    edit(null);
+  }
+  const remove = (e: PlanElement) => run(e.key, async () => {
+    const receipt = await writePlan(project, { kind: 'remove', at: e.key }, page.rev);
+    remember(e.key, receipt);
+    choose('');
+  });
+  const editorFor = (form: Entry) => {
+    const stale = form.rev !== page.rev;
+    const kind = form.body.kind;
+    const note = form.field === 'note';
+    const named = !note && kind !== 'purpose' && kind !== 'question' && kind !== 'vision';
+    const field = note ? 'Note' : kind === 'question' ? 'Question or mark' : kind === 'package' ? 'Outcome' : 'Sentence';
+    const current = form.key ? get(form.key) : undefined;
+    return <form class="entry-editor" data-element={form.key || undefined} data-adding={form.key ? undefined : note ? 'note' : kind}
+      aria-label={form.key ? 'Edit ' + (form.name || names[kind]) : 'New ' + (note ? 'note' : names[kind])}
+      onSubmit={(e) => { e.preventDefault(); if (!stale || !form.key) void save(form); }}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.isComposing) return;
+        if (e.key === 'Escape') { e.preventDefault(); stopEditing(); }
+        if (e.key === 'Enter' && !e.shiftKey && e.target instanceof HTMLTextAreaElement) { e.preventDefault(); e.currentTarget.requestSubmit(); }
+      }}>
+      {named && <input class="entry-name" aria-label="Name" placeholder={kind === 'part' ? 'Part name' : 'Name'} data-first={form.field !== 'text' || undefined}
+        value={form.name} onInput={(e) => edit({ ...form, name: e.currentTarget.value })} />}
+      <textarea class="entry-text" rows={1} aria-label={field} placeholder={note ? 'Write a note' : kind === 'question' ? 'Write the question' : 'Write the sentence'}
+        data-first={!named || form.field === 'text' || undefined}
+        value={form.text} onInput={(e) => edit({ ...form, text: e.currentTarget.value })} />
+      {form.body.kind === 'look' && <input class="entry-theme" aria-label="Theme file" placeholder="ui/src/tokens.css"
+        value={form.body.tokens ?? ''} onInput={(e) => form.body.kind === 'look' && edit({ ...form, body: { ...form.body, tokens: e.currentTarget.value || null } })} />}
+      {stale && form.key ? <Refused>{form.name || names[kind]} changed while you were editing. <button type="button" class="btn" onClick={() => {
+        edit({ ...form, rev: page.rev, compared: true, original: current ?? form.original });
+      }}>Compare edits</button></Refused> : form.compared && current && <section class="edit-comparison" aria-label="Current wording">
+        <h3>Current wording</h3><p>{current.name}</p><p>{current.text || '—'}</p></section>}
+      {error && <Refused>{error}</Refused>}
+      <div class="plan-actions">
+        <button class="btn" disabled={!!busy || !form.text.trim() || (named && !form.name.trim()) || (stale && !!form.key)}>Save</button>
+        <button class="btn" type="button" onClick={stopEditing}>Cancel</button>
+      </div>
+    </form>;
+  };
+  function editPackage(form: Entry) {
+    const body = form.body;
     if (body.kind !== 'package') return null;
-    const stale = form.rev !== page!.rev;
-    return <form ref={editorForm} class="package-editor" aria-label="Edit package"
+    const stale = form.rev !== page!.rev && !!form.key;
+    return <form class="package-editor" aria-label={form.key ? 'Edit package' : 'New package'} data-element={form.key || undefined}
       onSubmit={e => { e.preventDefault(); if (!stale) void save(form); }}
       onKeyDown={e => {
+        e.stopPropagation();
         if (e.isComposing) return;
-        if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); say(''); edit(null); }
+        if (e.key === 'Escape') { e.preventDefault(); stopEditing(); }
         if (e.key === 'Enter' && !e.shiftKey && e.target instanceof HTMLTextAreaElement) {
           e.preventDefault(); e.currentTarget.requestSubmit();
         }
       }}>
-      <PackageLines name={form.name} outcome={form.text} value={body.package} short={!!form.proposal}
-        focus={form.field} change={(name,text,fields) => edit({...form,name,text,original:{...form.original,body:{...body,package:fields}}})}/>
+      <PackageLines name={form.name} outcome={form.text} value={body.package}
+        focus={form.field} change={(name,text,fields) => edit({...form,name,text,body:{...body,package:fields}})}/>
       {error && <Failed>{error}</Failed>}
       {stale && <p role="status">The package brief changed.</p>}
       <div class="plan-actions">
-        <button class="key" disabled={!!busy || stale || !form.name.trim() || !form.text.trim()}>{form.power === 'Try' ? 'Propose draft' : 'Save'}</button>
-        <button type="button" class="btn" onClick={() => {say(''); edit(null);}}>{stale ? 'Read current brief' : 'Cancel'}</button>
-        {!form.fresh && !form.proposal && form.power === 'Change' && <button type="button" class="btn" disabled={!!busy || stale}
-          onClick={() => run(form.original.key, async () => {
-            const at = form.original.key;
-            const result = await changePlan('plan.change', {project_id:project,if_rev:form.rev,edit:{kind:'remove',at}});
-            remember(at,result.rev); edit(null); select('');
-          })}>Remove package</button>}
+        <button class="key" disabled={!!busy || stale || !form.name.trim() || !form.text.trim()}>Save</button>
+        <button type="button" class="btn" onClick={stopEditing}>{stale ? 'Read current brief' : 'Cancel'}</button>
       </div>
     </form>;
   }
-  function controls(e: PlanElement) {
-    return <div class="plan-actions">{(['Point', 'Change', 'Decide', 'Try'] as const).filter(p => !(p === 'Change' && onBoard && e.body.kind === 'purpose')).map((p) =>
-      <button class="btn" key={p} type="button" onClick={() => begin(p, e)}>{p}</button>)}
-      {page!.items.find((i) => i.element.key === e.key)?.agreement !== 'agreed' &&
-        <button class="btn" type="button" onClick={() => run(e.key, () => changePlan('plan.agree', { project_id: project, at: e.key, if_rev: page!.rev }))}>Agree</button>}
-    </div>;
-  }
-  function row(e: PlanElement, pictures = e.pictures, section?: string) {
+  /** The in-place editor of a new entry, where `kind` entries at `at` stand; null when nobody adds one there. */
+  const adding = (kind: Adding, at: string | null) => {
+    if (!editing || editing.key) return null;
+    const note = editing.field === 'note';
+    if (kind === 'note' ? !note : note || editing.body.kind !== kind) return null;
+    if (placeOf(editing.body) !== at) return null;
+    return editing.body.kind === 'package' ? editPackage(editing) : editorFor(editing);
+  };
+  const editExisting = (e: PlanElement, field?: string) =>
+    startEditing({ key: e.key, body: e.body, name: e.name, text: e.text, rev: page.rev, field, original: e });
+  /** One entry of the plan as a row. Pressing selects it; Return or a double-click edits it in place; Delete removes
+   *  it; ⌥⌘Z takes back an agent's new write while its sign stands. */
+  function row(e: PlanElement, pictures = e.pictures, section?: string): ComponentChildren {
+    if (editing?.key === e.key && (e.key || freshPart)) return editing.body.kind === 'package' ? <div key={e.key} class="plan-row package-brief">{editPackage(editing)}</div>
+      : <div key={e.key || 'new'} class="plan-row">{editorFor(editing)}</div>;
     if (e.key === reader.review && !get(e.key)) return null;
-    const agreement = page!.items.find((i) => i.element.key === e.key)?.agreement;
     const current = selected === e.key;
     const pointCount = page!.challenges?.filter(p=>p.at===e.key && p.resolution.state==='open').length ?? 0;
     const partHeading = part?.key === e.key;
     const readsAsSentence = partHeading || (!!section && section.toLowerCase() === e.name.trim().toLowerCase());
     const flowStep = !!part && e.body.kind === 'step';
-    const pinned = e.body.kind === 'question' && records.questions.get(e.key.replace(/^open\//, ''));
-    if (e.body.kind === 'package') return <div key={e.key} data-element={e.key} class="plan-row package-brief">
-      {inline && editor.original.key === e.key ? editPackage(editor) : <>
-        <PackageLines name={e.name} outcome={e.text} value={e.body.package} start={field => begin('Change',e,false,field)}/>
-        <button class="btn brief-actions" type="button" aria-expanded={current} onClick={() => select(current ? '' : e.key)}>Package actions</button>
-        {current && controls(e)}
-      </>}
+    const fresh = newWrite(e.key);
+    const keys = (event: KeyboardEvent) => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.metaKey) { event.preventDefault(); editExisting(e, partHeading ? 'text' : undefined); }
+      else if ((event.key === 'Delete' || event.key === 'Backspace') && !event.metaKey && e.body.kind !== 'purpose') { event.preventDefault(); void remove(e); }
+      else if (isTakeBackKey(event) && fresh) { event.preventDefault(); void takeBackWrite(project, fresh); }
+    };
+    if (e.body.kind === 'package') return <div key={e.key} data-element={e.key} class={'plan-row package-brief' + (current ? ' selected' : '')}>
+      <PackageLines name={e.name} outcome={e.text} value={e.body.package} author={e.author} start={field => editExisting(e, field)}/>
       {pictures.length > 0 && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures}/>}
     </div>;
-    return <div key={e.key} data-element={e.key} class={'plan-row' + (flowStep ? ' step-card' : '') + (busy === e.key ? ' changing' : '')}>{reader.changing.has(e.key) && <Arrived key={reader.changing.get(e.key)?.revision} arrival={reader.changing.get(e.key)} />}
-      <button type="button" class="plan-line" title={e.name === e.text ? e.name : e.name + ' — ' + e.text} aria-expanded={current} onClick={() => { select(current ? '' : e.key); edit(null); }}>
-        {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : readsAsSentence ? <span>{e.text}</span> : flowStep ? (
+    const questions = part ? elements.filter((q) => q.body.kind === 'question' && q.body.at === e.key) : [];
+    return <div key={e.key} data-element={e.key} class={'plan-row' + (flowStep ? ' step-card' : '') + (current ? ' selected' : '') + (busy === e.key ? ' changing' : '')}>
+      <button type="button" class="plan-line" title={e.name === e.text ? e.name : e.name + ' — ' + e.text} aria-expanded={current}
+        aria-keyshortcuts="Enter Delete" onClick={() => select(current ? '' : e.key)} onDblClick={() => editExisting(e, partHeading ? 'text' : undefined)}
+        onKeyDown={keys}>
+        <AuthorMark author={e.author}/>
+        {fresh && <NewSign project={project} at={e.key}/>}
+        {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : readsAsSentence ? <span class="sentence">{e.text}</span> : flowStep ? (
           <span class="step-copy"><strong>{e.name}</strong>{e.text !== e.name && <span>{e.text}</span>}</span>
-        ) : <strong>{e.name}</strong>}
+        ) : e.body.kind === 'question' ? <span class="question-words">{e.text}</span> : <strong>{e.name}</strong>}
         {!partHeading && <ChallengeCount count={pointCount}/>}
-        {agreement && agreement !== 'unagreed' && <span class="plan-status">{agreement === 'agreed' ? 'Agreed' : 'Agreement changed'}</span>}
       </button>
       {(current || !!part || showLook || reader.review === e.key) && <>
-        {!readsAsSentence && !flowStep && e.body.kind !== 'purpose' && e.text !== e.name && <p>{e.text}</p>}
+        {!readsAsSentence && !flowStep && e.body.kind !== 'purpose' && e.body.kind !== 'question' && e.text !== e.name && <p>{e.text}</p>}
         {!showLook && e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
-
         {pictures.length > 0 && !(showLook && e.body.kind === 'look') && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures} />}
-        {e.body.kind === 'question' && !pinned && <div class="plan-actions">{e.body.answers.map((answer) =>
-          <button type="button" class="btn" key={answer} onClick={() => save({ power: 'Decide', original: e, name: e.name, text: answer, fresh: false, rev: page!.rev })}>{answer}</button>)}</div>}
-        {pinned && pinned.state === 'open' && <Ask q={pinned} size="pane" who={agentName(records.sessions.get(pinned.session_id ?? '')?.agent)} />}
+        {/* Decision 4: an agent's choices on a question are plain Decision shortcuts. Nothing waits for them. */}
+        {e.body.kind === 'question' && e.body.answers.length > 0 && <div class="question-answers">{e.body.answers.map((answer) =>
+          <button type="button" class="btn" key={answer} title={'Decide ' + answer} onClick={() => run(e.key, async () => {
+            const at = e.body.kind === 'question' ? e.body.at : e.key;
+            const element = { key: keyFor(page!, { kind: 'decision', at }, e.text), name: e.text, text: answer, body: { kind: 'decision' as const, at }, pictures: [] };
+            remember(element.key, await writePlan(project, write(element), page!.rev), element);
+          })}>{answer}</button>)}</div>}
       </>}
-      {current && controls(e)}
+      {current && fresh && <div class="row-keys">
+        <TakeBackKey project={project} write={fresh} name={e.name}/>
+        <WhatChanged project={project} write={fresh} now={e.text}/>
+      </div>}
+      {questions.map((q) => row(q))}
+      {adding('question', e.key)}
     </div>;
   }
-  const proposal = (p: PlanProposal, grouped = false) => {
-    const { edit: wanted, author } = p;
-    const key = editKey(wanted), target = get(key);
-    const who = author.kind === 'agent' ? agentName(author.agent) : author.kind === 'helper' ? 'Helper' : 'Your draft';
-    const review = (take: boolean) => run(p.id, async () => {
-      const args = { project_id: project, proposal: p.id, if_rev: page.rev };
-      if (take) remember(key, (await changePlan('plan.take', args)).rev, wanted.kind === 'write' ? wanted.element : undefined);
-      else await changePlan('plan.leave', args);
-    });
-    if (wanted.kind === 'picture') return <div class="plan-proposal" key={p.id} data-proposal={p.id}>
-      <Pictures project={project} at={key} rev={page.rev} review proposal={p.id} pictures={[wanted.picture]}/>
-    </div>;
-    return <div class={'plan-proposal' + (busy === p.id ? ' changing' : '')} key={p.id} data-proposal={p.id} data-pointed-entry={grouped && reader.review === p.id ? true : undefined}>{reader.changing.has(key) && <Arrived key={reader.changing.get(key)?.revision} arrival={reader.changing.get(key)} />}
-      <button type="button" tabIndex={0} class="proposal-entry" aria-expanded={selected === p.id} onClick={() => select(selected === p.id ? '' : p.id)}>
-      {(!grouped || draft.some(entry=>JSON.stringify(entry.author)!==JSON.stringify(author))) && <span class="plan-by">{author.kind === 'agent' && <Glyph agent={author.agent} size={14} />}{who}
-        {wanted.kind === 'write' && wanted.after && <span>After {get(wanted.after)?.name ?? wanted.after}</span>}</span>}
-      {!(wanted.kind === 'write' && wanted.element.body.kind === 'purpose' && !reader.review) && <strong>{wanted.kind === 'write' ? wanted.element.name : wanted.kind === 'remove' ? 'Remove ' + (target?.name ?? key) : target?.name ?? key}</strong>}
-      {wanted.kind === 'write' && target && target.text !== wanted.element.text && <del>{target.text}</del>}
-      {wanted.kind === 'write' && <span class="proposal-sentence">{wanted.element.text}</span>}</button>
-
-      <div class="plan-actions">{!grouped && <button tabIndex={0} class="key" disabled={!!busy} onClick={() => review(true)}>Take</button>}{selected === p.id && <button tabIndex={0} class="btn" disabled={!!busy} onClick={() => review(false)}>Leave</button>}
-        {selected === p.id && wanted.kind === 'write' && <button tabIndex={0} class="btn" onClick={() => startEditor({ power: 'Change', original: wanted.element, name: wanted.element.name, text: wanted.element.text,
-          rev: page.rev, fresh: false, proposal: p.id })}>Change proposal</button>}</div>
-      {wanted.kind === 'write' && <><Pictures project={project} at={key} rev={page.rev} pictures={wanted.element.pictures} /></>}
-    </div>;
-  };
   const of = (kind: ElementBody['kind']) => elements.filter((e) => e.body.kind === kind);
-  const draft = page.items.some(i=>i.element.body.kind === 'part') ? [] : page.proposals.filter(p =>
-    p.author.kind !== 'person' && p.edit.kind === 'write' && ['purpose','vision','part'].includes(p.edit.element.body.kind) && !get(p.edit.element.key));
-  const proposals = (kind: ElementBody['kind']) => page.proposals.filter(p => !draft.includes(p) && (p.edit.kind === 'write' ? p.edit.element : get(p.edit.at))?.body.kind === kind);
   const looks = of('look').filter((e) => !parentOf(e));
   const purpose = of('purpose')[0];
   const parts = of('part');
-  const has = (kind: ElementBody['kind']) => !!(of(kind).length || proposals(kind).length);
-  const proposedEdit = editor?.proposal && page.proposals.find(p => p.id === editor.proposal)?.edit;
-  const currentEdit = proposedEdit && proposedEdit.kind === 'write' ? proposedEdit.element : editor && get(editor.original.key);
-  const fieldName = editor?.power === 'Point' ? 'Question or mark' : editor?.power === 'Decide' ? 'Decision' : editor?.original.body.kind === 'package' ? 'Outcome' : 'Sentence';
-  const onBoard = !part && !showLook && !reader.review && !draft.length && (!!purpose || parts.length > 0 || !!page.board?.length);
+  const onBoard = !part && !showLook && !reader.review && (!!purpose || parts.length > 0 || !!page.board?.length);
   const back = () => to();
   const projectName = records.projects.get(project)?.name ?? 'Project';
   const path = (name:string, parent='Board', leave=back) => <header class="part-heading path-heading">
     <h1 aria-label={name}><button onClick={back} title={projectName}>{projectName}</button><span aria-hidden="true">›</span><span class="path-name" title={name}>{name}</span></h1>
     <button class="path-up" onClick={leave}><kbd>esc</kbd>{parent}</button></header>;
-  const stage = reader.review === 'vision' || reader.review === 'build' ? reader.review : 'plan';
   const atRoot = !part && !showLook && (!reader.review || stage !== 'plan');
-  const firstVision = !reader.review && !onBoard && !parts.length && (!purpose || draft.length > 0);
-  const stageHead = atRoot && !editor && <header class="stage-head">
+  // An empty project asks what it is for: that question is the Vision stage.
+  const firstVision = !reader.review && !onBoard && !parts.length && !purpose;
+  const stageHead = atRoot && <header class="stage-head">
     <h1 class="sr">{projectName}</h1>
     {stages.facts && <StageLine facts={stages.facts} selected={firstVision ? 'vision' : stage} open={s => to(s === 'plan' ? undefined : s)} />}
     {(!!parts.length || page.record_version) && <nav class="plan-view-switch" aria-label="Plan view">
@@ -356,120 +438,80 @@ export function ProjectPage({ project }: { project: string }) {
       {page.record_version && <button type="button" onClick={() => to('record')}>Record</button>}
     </nav>}
   </header>;
-  const visionDraft = page.proposals.filter(p => p.edit.kind === 'write' && ['vision','purpose'].includes(p.edit.element.body.kind));
-  const takingVision = stage === 'vision' && !draft.length;
-  const visibleDraft = takingVision ? visionDraft : draft;
-  const firstDraft = !!visibleDraft.length && <section class="project-draft" aria-label="Project draft"><header><h2>Project draft</h2>{visibleDraft.every(p=>JSON.stringify(p.author)===JSON.stringify(visibleDraft[0]!.author)) &&
-          <span class="plan-by">{visibleDraft[0]!.author.kind === 'agent' ? <><Glyph agent={visibleDraft[0]!.author.agent} size={14}/>{agentName(visibleDraft[0]!.author.agent)}</> : visibleDraft[0]!.author.kind === 'person' ? 'You' : 'Helper'}</span>}</header>
-        {!purpose && <FolderEvidence facts={reader.facts}/>}
-        <VisionLines page={page} proposals={visibleDraft} onEditing={setEditingVision}/>
-        {visibleDraft.filter(p => p.edit.kind === 'write' && p.edit.element.body.kind === 'part').map(p=>proposal(p,true))}
-        <button tabIndex={0} class="key" disabled={editingVision || !!busy || ['working','starting'].includes(records.thoughts.get(reader.agentRequest)?.status ?? '')} onClick={()=>run('draft',async()=>{
-          await changePlan('plan.take_draft',{project_id:project,if_rev:page.rev,vision_only:takingVision || undefined});
-          const request = localStorage.getItem('tasktap.draft-request.'+project);
-          if (request) localStorage.setItem('tasktap.taken-draft.'+project,request);
-          select(''); reader.review=takingVision ? 'vision' : undefined;
-        })}>Take draft</button></section>;
-  return <><div ref={scroller} class={'project-page'+(onBoard&&!list&&!editor?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
+  const openRecord = (line: ProjectRecord) => {
+    if (historical) { setHistorical(undefined); return; }
+    const point = page.challenges?.find(p => 'challenge/' + p.id === line.place);
+    if (point) { to(point.part); setChallenge(point.part); return; }
+    if (line.tool === 'Vision' && get(line.place)) return to('vision');
+    if (line.place.startsWith('picture/') && elements.some(e => e.pictures.some(pic => 'picture/' + pic.file === line.place))) return to(line.place);
+    if (line.place === 'pad') return openPad(project);
+    if (line.place.startsWith('pin/') && page.board?.some(i => i.key === line.place)) {
+      to(); reader.boardPoint = line.place; showList(false); redraw(); return;
+    }
+    if (get(line.place) || line.place === 'registry') return to(line.place);
+    if (line.place.startsWith('thought/')) {
+      const thought = records.thoughts.get(line.place.slice(8));
+      if (thought?.session_id && thought.phase === 'working' && focusSession(thought.session_id)) return;
+      if (thought) return open({kind:'review',thought:thought.id,report:true});
+    }
+    if (line.place.startsWith('session/') && focusSession(line.place.slice(8))) return;
+    setHistorical(line);
+  };
+  const details = reader.review === 'details';
+  const single = reader.review && !details ? get(reader.review) : undefined;
+  return <><div ref={scroller} class={'project-page'+(onBoard&&!list?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
     // A pointer can review the plan beside a shell without ending typing there.
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
   }}>{stageHead}<article>
     {stages.error && !(onBoard && list) && <Failed>{stages.error} <button class="btn" onClick={stages.reload}>Read stages again</button></Failed>}
-    {(!packageForm || reader.error) && issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
+    {!editing && issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
     {issue === reader.error && reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}
-    <div hidden={!!editor && !inline}>{stage === 'vision' ? <section aria-label="Vision">
-      {firstDraft || (page.items.length ? <VisionLines page={page}/> : <ProjectStart page={page}/>)}
-    </section> : stage === 'build' ? <BuildTable key={project} page={page} open={to}/> : reader.review === 'record' ? <ProjectRecordView key={project} project={project} name={records.projects.get(project)?.name ?? 'Project'}
-      version={page.record_version} back={back} historical={historical} visit={line => {
-        if (historical) { setHistorical(undefined); return; }
-        if (line.proposal && page.proposals.some(p => p.id === line.proposal)) return to(line.proposal);
-        const point = page.challenges?.find(p => 'challenge/' + p.id === line.place);
-        if (point) { to(point.part); setChallenge(point.part); return; }
-        if (line.tool === 'Vision' && get(line.place)) return to('vision');
-        if (line.place.startsWith('picture/') && elements.some(e => e.pictures.some(pic => 'picture/' + pic.file === line.place))) return to(line.place);
-        if (line.place === 'pad') return openPad(project);
-        if (line.place.startsWith('pin/') && page.board?.some(i => i.key === line.place)) {
-          to(); reader.boardPoint = line.place; showList(false); redraw(); return;
-        }
-        if (get(line.place) || line.place === 'registry') return to(line.place);
-        if (line.place.startsWith('thought/')) {
-          const thought = records.thoughts.get(line.place.slice(8));
-          if (thought?.session_id && thought.phase === 'working' && focusSession(thought.session_id)) return;
-          if (thought) return open({kind:'review',thought:thought.id,report:true});
-        }
-        if (line.place.startsWith('session/') && focusSession(line.place.slice(8))) return;
-        setHistorical(line);
-      }}/> : showLook ? <>
+    {stage === 'vision' ? <section aria-label="Vision">
+      {page.items.length ? <VisionLines page={page} fresh={visit.writes}/> : <ProjectStart page={page}/>}
+    </section> : stage === 'build' ? <BuildTable key={project} page={page} open={to}/> : reader.review === 'record' ? <ProjectRecordView key={project} project={project} name={projectName}
+      version={page.record_version} back={back} historical={historical} visit={openRecord}/> : showLook ? <>
       {path('Look')}
       <Look project={project} page={page} looks={looks} expanded row={row}/>
+      {adding('look', null)}
     </> : reader.review === 'registry' ? <>
       {path('Code registry')}
       <RegistryRows page={page} registry={registry} all/>
     </> : reader.review?.startsWith('picture/') ? <>
       {path('Picture')}
       {elements.map(e=><Pictures project={project} at={e.key} rev={page.rev} pictures={e.pictures.filter(pic=>'picture/'+pic.file===reader.review)} />)}
-    </> : reader.review && !draft.some(p => p.id === reader.review) && !['part','package'].includes(get(reader.review)?.body.kind ?? '') && (page.proposals.some(p => p.id === reader.review) || get(reader.review)) ? <>
-      {path(get(reader.review)?.name ?? 'Proposal')}
-      {page.proposals.filter(p => p.id === reader.review).map(p=>proposal(p))}
-      {get(reader.review) && row(get(reader.review)!)}
-    </> : part ? <Part key={reader.review || part.key} editingPackage={inline ? editor.original.key : undefined} stage={stages.facts?.parts[part.key]} initialPackage={pointed && pointed.body.kind === 'package' ? pointed.key : undefined} part={part} page={page} registry={registry} back={back} openPackage={to} row={row} proposal={proposal} useTool={usePlanTool} challenge={challenge === part.key} /> : pointed && pointed.body.kind === 'package' ? <>
+    </> : single && !['part','package'].includes(single.body.kind) ? <>
+      {path(single.name)}
+      {row(single)}
+    </> : part ? <Part key={part.key || 'new'} stage={part.key ? stages.facts?.parts[part.key] : undefined}
+      agreement={page.items.find(i => i.element.key === part.key)?.agreement}
+      initialPackage={pointed && pointed.body.kind === 'package' ? pointed.key : undefined} part={part} page={page} registry={registry}
+      back={back} openPackage={to} row={row} adding={adding} useTool={usePlanTool} useNote={useNote} selected={selected} select={select}
+      challenge={!!part.key && challenge === part.key} newWrite={newWrite} editingPackage={editing?.body.kind === 'package' ? editing.key || undefined : undefined}/> : pointed && pointed.body.kind === 'package' ? <>
       {path(pointed.name,'Build',()=>to('build'))}
-      <Packages page={page} elements={[pointed]} initial={pointed.key} editing={inline ? editor.original.key : undefined} row={row}/>
+      <Packages page={page} elements={[pointed]} initial={pointed.key} editing={editing?.key || undefined} row={row}/>
     </> : <>
-      {!onBoard && !purpose && !draft.length && <ProjectStart page={page}/>}
-      {firstDraft}
-
+      {!onBoard && !purpose && <ProjectStart page={page}/>}
       {onBoard && list && !!parts.length && <PartList page={page} facts={stages.facts} error={stages.error} retry={stages.reload} open={to}/>}
       {onBoard && (!list || !parts.length) && <ProjectBoard stages={stages.facts?.parts} key={project} page={page} openPart={to}
-        addPart={then=>add({kind:'part'},then)} usePlanTool={usePlanTool} actions={controls}
+        addPart={then=>add({kind:'part'},then)} usePlanTool={usePlanTool}
         details={()=>{reader.review='details';selectBoard(project,[]);}}
-        status={key=>ownedBy(registry.entries,page,key).some(r=>r.ownership.kind==='changed_outside')?'Changed outside Tasktap':page.items.find(i=>i.element.key===key)?.agreement==='changed'?'Agreement changed':undefined}>
+        status={key=>ownedBy(registry.entries,page,key).some(r=>r.ownership.kind==='changed_outside')?'Changed outside Tasktap':undefined}>
         {purpose && !parts.length && <ProjectStart page={page} purpose={purpose.text}/>}
       </ProjectBoard>}
-      {reader.review==='details' && <>{path('Project details')}
-      {proposals('purpose').map(p=>proposal(p))}{proposals('vision').map(p=>proposal(p))}{proposals('part').map(p=>proposal(p))}
-      {(looks.length > 0 || proposals('look').length > 0) && <section aria-label="Look"><Look project={project} page={page} looks={looks} open={() => {reader.review='look';redraw();}} row={row}/>{proposals('look').filter(p => p.edit.kind !== 'picture').map(p=>proposal(p))}</section>}
+      {details && <>{path('Project details')}
+      {(looks.length > 0 || adding('look', null)) && <section aria-label="Look"><Look project={project} page={page} looks={looks} open={() => {reader.review='look';redraw();}} row={row}/>{adding('look', null)}</section>}
       <div class="plan-decisions">
-      {has('question') && <Group name="Open questions" count={of('question').length}>{of('question').map(e=>row(e))}{proposals('question').map(p=>proposal(p))}</Group>}
-      {has('decision') && <Group name="Decided" count={of('decision').length}>{of('decision').map(e=>row(e))}{proposals('decision').map(p=>proposal(p))}</Group>}
+      {of('question').length > 0 && <Group name="Open questions" count={of('question').length}>{of('question').map(e=>row(e))}</Group>}
+      {(of('decision').length > 0 || adding('decision', null)) && <Group name="Decided" count={of('decision').length}>{of('decision').map(e=>row(e))}{adding('decision', null)}</Group>}
       </div>
       {!!parts.length && <RegistryRows page={page} registry={registry} />}
       <RegistryRows page={page} registry={registry} changes /></>}
-    </>}</div>
-    {editor && packageForm && !inline && editPackage(editor)}
-    {editor && !packageForm && <form ref={editorForm} class="plan-editor" onSubmit={(e) => { e.preventDefault(); if (editor.rev === page.rev) void save(editor); }}>
-      {path(editor.original.name || names[editor.original.body.kind], 'Project', ()=>edit(null))}
-      <h2>{editor.fresh ? 'Add ' + names[editor.original.body.kind] : editor.power === 'Change' ? 'Edit ' + names[editor.original.body.kind] : editor.power + ' on ' + editor.original.name}</h2>
-      {editor.power !== 'Point' && editor.power !== 'Decide' && editor.original.body.kind !== 'purpose' &&
-        <input aria-label="Name" placeholder="Name" class="edit-name" value={editor.name} onInput={(e) => edit({ ...editor, name: e.currentTarget.value })} />}
-      <div class="editor-field"><h3>{fieldName}</h3><textarea aria-label={fieldName} value={editor.text} onInput={e=>edit({...editor,text:e.currentTarget.value})}/></div>
-      {editor.original.body.kind === 'look' && editor.power === 'Change' && !editor.proposal &&
-        <div class="editor-field"><h3>Theme file</h3><input aria-label="Theme file" placeholder="ui/src/tokens.css" value={editor.original.body.tokens ?? ''} onInput={(e) => {
-          const body = editor.original.body;
-          if (body.kind === 'look') edit({ ...editor, original: { ...editor.original, body: { ...body, tokens: e.currentTarget.value || null } } });
-        }} /></div>}
-      {editor.rev !== page.rev ? <p role="status">{editor.original.name || 'The plan'} changed while you were editing. <button type="button" class="btn" onClick={() => {
-        let original = currentEdit ?? editor.original;
-        if (original.body.kind === 'look' && editor.original.body.kind === 'look') original = {...original, body:{...original.body, tokens:editor.original.body.tokens}};
-        edit({ ...editor, rev:page.rev, original, compared:true });
-        editorForm.current?.querySelector('textarea')?.focus();
-      }}>Compare edits</button></p> : editor.compared && <section class="edit-comparison" aria-label="Current wording">
-        <h3>Current wording</h3><p>{currentEdit?.name}</p><p>{currentEdit?.text || '—'}</p>
-        {currentEdit?.body.kind === 'look' && currentEdit.body.tokens && <code>{currentEdit.body.tokens}</code>}
-      </section>}
-      <div class="plan-actions"><button class="key" disabled={!!busy || !editor.text.trim() || !editor.name.trim() || editor.rev !== page.rev}>{editor.power === 'Try' ? 'Propose draft' : editor.power === 'Point' ? 'Pin' : 'Save'}</button>
-        <button class="btn" type="button" onClick={() => edit(null)}>Cancel</button>
-        {editor.power === 'Change' && !editor.fresh && !editor.proposal && <button class="btn" type="button" disabled={!!busy || editor.rev !== page.rev}
-          onClick={() => run(editor.original.key, async () => {
-            const key = editor.original.key;
-            const result = await changePlan('plan.change', { project_id: project, if_rev: editor.rev, edit: { kind: 'remove', at: key } });
-            remember(key, result.rev); edit(null); select('');
-          })}>Remove {names[editor.original.body.kind]}</button>}</div>
-    </form>}
+    </>}
   </article></div>
-    {(onBoard || part) && !editor && !ui.sheet && <div class="project-composer">
-      <Capture key={part?.key ?? 'board'} raised weights line="Describe a task" part={part?.key} project={project} shortcut={COMPOSER_KEY}
+    {(onBoard || (part && part.key)) && !editing && !ui.sheet && <div class="project-composer">
+      {/* Asking an agent about a thing is the Composer with that thing selected. */}
+      <Capture key={part?.key ?? 'board'} raised weights line="Describe a task" part={part ? (selected && get(selected) ? selected : pointed?.body.kind === 'package' ? pointed.key : part.key) : undefined} project={project} shortcut={COMPOSER_KEY}
         agents={() => open({ kind:'settings', at:'agents' })} speech={() => open({ kind:'settings', at:'voice' })} />
     </div>}</>;
 }

@@ -136,6 +136,8 @@ async function main() {
       const page = await visit(browser,server.url,screen,'many');
       try {
         if (screen==='challenge') {
+          // “Realignment”, rule 6: open points belong to the drawing agent. The person steps in by opening a point.
+          await page.locator('.challenge-point .challenge-words').first().click();
           await page.getByRole('button',{name:'Test assumption',exact:true}).first().waitFor();
         } else if (screen==='part') {
           await page.getByRole('region',{name:'Screen drawings',exact:true}).waitFor();

@@ -25,10 +25,11 @@ export function pictureView(pic: PlanPicture, kind: PlanElement['body']['kind'])
 export function facesFor(part: PlanElement, page: PlanPage, all = false) {
   const gallery = new Map<string, {picture:PlanPicture; view:DrawingView}>();
   const faces = new Map<'looks' | 'works', { picture: PlanPicture; view: DrawingView }>();
-  // A picture explicitly kept on the part takes precedence over a step illustration.
-  const sources = page.items.filter(i => i.agreement === 'agreed' && ['step', 'state', 'look'].includes(i.element.body.kind)
+  // “Realignment”, row 1.4: the card shows the newest picture of the part, agreed or not. A picture kept on the part
+  // itself takes precedence over a step illustration.
+  const sources = page.items.filter(i => ['step', 'state', 'look'].includes(i.element.body.kind)
     && parentOf(i.element) === part.key);
-  const direct = page.items.find(i => i.element.key === part.key && i.agreement === 'agreed');
+  const direct = page.items.find(i => i.element.key === part.key);
   if (direct) sources.push(direct);
   for (const {element} of sources) for (const picture of element.pictures) {
     if (scratchPicture(picture) || !/\.(svg|png|webp|jpe?g|gif|html?)$/i.test(picture.file)) continue;

@@ -1,9 +1,9 @@
 import { Done, Failed, Loading } from '../signs/index.tsx';
-// “The picture panel”: the preview and the Project page read the same asset.
-// Only the person's Agree or Take records a seal at the revision on screen.
+// “The picture panel”: the preview and the Project page read the same asset. “Realignment”: a picture an agent
+// shows holds at once on its element with the agent's mark. Its numbered points are the agent's annotations; the
+// person may settle one as a decision or change the drawing view, and nothing waits for either.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { DrawingView, PlanPicture, Preview } from '../../../core/proto/protocol.ts';
-import { Glyph } from '../ui.tsx';
 import { agentName, call } from '../page.ts';
 import { mac } from '../system.ts';
 import {
@@ -20,7 +20,8 @@ import {
 } from './picture-data.ts';
 import { MediaKeys, AudioPicture, LocalProject, Shader } from './picture-live.tsx';
 import { pictureMark } from './picture-marks.ts';
-import { changePlan, planFor } from './plan-reader.ts';
+import { planFor, writePlan } from './plan-reader.ts';
+import { AuthorMark } from './authored.tsx';
 import { MenuChip } from './form.tsx';
 import './picture.css';
 
@@ -238,8 +239,8 @@ export function FacePicture({ project, picture, rev }: { project: string; pictur
   </figure>;
 }
 
-export function Pictures({ pictures, project, at, rev, review, proposal }: { pictures: PlanPicture[]; project: string; at: string; rev: number; review?: boolean; proposal?: string }) {
-  return <>{pictures.map(p => <Picture key={p.file} project={project} at={at} rev={rev} picture={p} review={review} proposal={proposal}/>)}</>;
+export function Pictures({ pictures, project, at, rev, review }: { pictures: PlanPicture[]; project: string; at: string; rev: number; review?: boolean }) {
+  return <>{pictures.map(p => <Picture key={p.file} project={project} at={at} rev={rev} picture={p} review={review}/>)}</>;
 }
 
 export function Picture({
@@ -249,7 +250,7 @@ export function Picture({
   rev,
   review = false,
   snapshot,
-  proposal, agent, inPad, boardPin,
+  agent, inPad,
 }: {
   project: string;
   at: string;
@@ -257,37 +258,25 @@ export function Picture({
   rev?: number;
   snapshot?: string;
   review?: boolean;
-  proposal?: string | null;
   agent?: string;
   inPad?: boolean;
-  boardPin?: string;
 }) {
-  const { asset, error, readyAt, reload } = useAsset(project, picture, rev, snapshot);
+  const { asset, error, reload } = useAsset(project, picture, rev, snapshot);
   const [failure, say] = useState(''),
     [busy, wait] = useState(false),
     [typed, type] = useState<Record<number, string>>({});
-  const [pickedView, pickView] = useState<DrawingView>();
-  const [details, showDetails] = useState(false);
   const [scratch, toggle] = useState(false);
   const [editingPoint, editPoint] = useState<number | null>(null);
   const page = planFor(project).page,
     mark = !snapshot && pictureMark(project, at, picture);
   const owner = page?.items.find((i) => i.element.key === at);
-  const pending = page?.proposals.find(
-    (p) =>
-      (proposal === undefined || p.id === proposal) &&
-      p.edit.kind === 'picture' &&
-      p.edit.at === at &&
-      p.edit.picture.file === picture.file &&
-      p.edit.picture.sentence === picture.sentence,
-  );
   const onPart = owner?.element.pictures.find((p) => p.file === picture.file && p.sentence === picture.sentence);
   const classify = owner?.element.body.kind === 'part' && asset?.kind === 'svg' && (inPad || !!asset.drawingKind || !!picture.view);
-  const view = pickedView ?? onPart?.view ?? picture.view ?? asset?.view ?? 'flow';
+  const view = onPart?.view ?? picture.view ?? asset?.view ?? 'flow';
   const points = asset?.points ?? [];
   const pointKey = (i: number) => 'decided/' + at.replaceAll('/', '-') + '-' + asset?.hash + '-' + (i + 1);
   const decision = (i: number) => page?.items.find((p) => p.element.key === pointKey(i))?.element.text;
-  const author = pending?.author.kind === 'agent' ? pending.author.agent : agent;
+  const author = owner?.element.author ?? (agent ? { kind: 'agent' as const, agent } : undefined);
   const original = owner?.element.pictures.filter(scratchPicture).at(-1);
   const run = async (fn: () => Promise<unknown>) => {
     if (busy) return;
@@ -304,16 +293,15 @@ export function Picture({
   const settle = (i: number, answer: string) =>
     page &&
     run(() =>
-      changePlan('plan.change', {
-        project_id: project,
-        if_rev: page.rev,
-        edit: {
-          kind: 'write',
-          after: null,
-          element: { key: pointKey(i), name: points[i]!.question, text: answer, body: { kind: 'decision', at }, pictures: [] },
-        },
-      }).then(() => editPoint(null)),
+      writePlan(project, {
+        kind: 'write',
+        after: null,
+        element: { key: pointKey(i), name: points[i]!.question, text: answer, body: { kind: 'decision', at }, pictures: [] },
+      }, page.rev).then(() => editPoint(null)),
     );
+  // The person may move a written drawing to another view of its part; the write holds at once.
+  const moveTo = (next: DrawingView) => page && onPart && run(() =>
+    writePlan(project, { kind: 'picture', at, picture: { ...onPart, view: next } }, page.rev));
   const image = asset?.url && (
     <span class="picture-image">
       <img src={asset.url} alt={picture.sentence} onError={() => say('The picture could not be displayed.')} />
@@ -391,11 +379,11 @@ export function Picture({
         content = image;
     }
   return (
-    <figure class={'plan-picture rendered'+(review && pending ? ' proposed-picture' : '')+(busy ? ' changing' : '')} data-picture={picture.file} data-format={asset?.kind}>
-      {review && pending && <div class="picture-by">{author && <Glyph agent={author} size={14}/>}<span>{author ? agentName(author) : 'Helper'}</span></div>}
+    <figure class={'plan-picture rendered'+(busy ? ' changing' : '')} data-picture={picture.file} data-format={asset?.kind}>
+      {review && author && author.kind !== 'person' && <div class="picture-by"><AuthorMark author={author}/><span>{author.kind === 'agent' ? agentName(author.agent) : 'Helper'}</span></div>}
       {inPad && asset?.drawingKind && <strong class="drawing-kind">{asset.drawingKind}</strong>}
       {content}
-      <figcaption>{review && pending ? <button type="button" class="picture-caption" aria-expanded={details} onClick={()=>showDetails(!details)}>{picture.sentence}</button> : picture.sentence}</figcaption>
+      <figcaption>{picture.sentence}</figcaption>
       {mark && (
         <p class="picture-mark" role="note">
           Helper — {mark}
@@ -403,7 +391,6 @@ export function Picture({
       )}
       {asset?.pointError && <Failed>{asset.pointError}</Failed>}
       {review &&
-        (pending || onPart) &&
         !!asset &&
         !error &&
         !scratch &&
@@ -453,35 +440,10 @@ export function Picture({
               {scratch ? 'Drawn back' : 'Your scratch'}
             </button>
           )}
-          {classify && pending && <MenuChip name="Drawing view" value={view}
+          {classify && onPart && <MenuChip name="Drawing view" value={view}
             options={Object.entries(viewNames).map(([value, label]) => ({value, label}))}
-            choose={v => pickView(v as DrawingView)}/>}
-          {page && (pending || (onPart && owner?.agreement !== 'agreed')) && (
-            <button
-              class="key"
-              disabled={busy || readyAt !== rev || !!error || !asset || !!asset.pointError || scratch || points.some((_, i) => !decision(i))}
-              onClick={() =>
-                run(() =>
-                  pending
-                    ? changePlan('plan.take', { project_id: project, proposal: pending.id, if_rev: page.rev, board_pin:boardPin, ...(classify ? {view} : {}) })
-                    : changePlan('plan.agree', { project_id: project, at, if_rev: page.rev }),
-                )
-              }
-            >
-              {classify ? 'Agree in ' + viewNames[view] + ' on ' + owner.element.name : 'Agree on this picture'}
-            </button>
-          )}
-          {page && pending && details && (
-            <button
-              class="btn"
-              disabled={busy}
-              onClick={() => run(() => changePlan('plan.leave', { project_id: project, proposal: pending.id, if_rev: page.rev }))}
-            >
-              Leave
-            </button>
-          )}
-          {page && !pending && !onPart && <span>Picture left</span>}
-          {!pending && onPart && owner?.agreement === 'agreed' && <Done>Agreed</Done>}
+            choose={v => void moveTo(v as DrawingView)}/>}
+          {onPart && owner?.agreement === 'agreed' && <Done celebrate={false}>Agreed</Done>}
         </div>
       )}
       {failure && <Failed>{failure}</Failed>}
@@ -497,7 +459,7 @@ export function PlacedPanel({ p, project }: { p: Preview; project: string }) {
   const entry =
     panel !== undefined &&
     entries(reader.page).find(
-      (e) => e.picture.file === file && (!placed || (e.at === placed.at && (!e.proposal || e.proposal.id === placed.proposal))),
+      (e) => e.picture.file === file && (!placed || e.at === placed.at),
     );
   return (
     <div class="picture-panel pv" data-preview={p.id} role="tabpanel" aria-label={p.title}>
@@ -510,7 +472,6 @@ export function PlacedPanel({ p, project }: { p: Preview; project: string }) {
             rev={reader.page?.rev}
             picture={entry.picture}
             at={entry.at}
-            proposal={entry.proposal?.id ?? null}
             review
           />
         ) : reader.page && panel !== undefined ? (

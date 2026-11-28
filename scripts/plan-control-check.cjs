@@ -158,9 +158,8 @@ async function packages(browser,url) {
     })), 'Each brief label fits its column on one line');
     await pointer(page,button(page,'Edit Left out'));
     const primary=page.locator('.package-detail button.key:enabled');
-    await primary.filter({hasText:/Agree to/}).waitFor();
-    assert.equal(await primary.count(),1);
-    await primary.click();
+    // “Realignment”, row 2.15: a changed brief is a quiet fact; no Agree key stands before Build.
+    assert.equal(await page.locator('.package-detail button').filter({hasText:/Agree to/}).count(),0);
     await primary.filter({hasText:'Build'}).waitFor();
     assert.equal(await primary.count(),1);
     await primary.click();

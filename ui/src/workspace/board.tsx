@@ -1,5 +1,5 @@
-import { Arrived, ChallengeCount } from '../signs/index.tsx';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { ChallengeCount } from '../signs/index.tsx';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import type {
   BoardItem,
@@ -7,6 +7,7 @@ import type {
   PlanElement,
   PlanEdit,
   PlanPage,
+  SeenWrite,
   StageFacts,
   ScratchStroke,
 } from '../../../core/proto/protocol.ts';
@@ -21,6 +22,7 @@ import { CallError, uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
 import { VisionLines } from './vision.tsx';
 import { PartMark } from './part-list.tsx';
+import { AuthorMark, NewSign, TakeBackKey, WhatChanged, isTakeBackKey, takeBackWrite } from './authored.tsx';
 import { BoardPinView } from './board-pin.tsx';
 import { selection, selectBoard, isLine } from './board-selection.ts';
 import { useBoardView, type XY } from './board-view.ts';
@@ -84,13 +86,12 @@ type Props = {
   openPart: (key: string) => void;
   addPart: (then?: PlanTool) => void;
   usePlanTool: (tool: PlanTool, part: string | null) => void;
-  actions: (e: PlanElement) => ComponentChildren;
   details?: () => void;
   status: (key: string) => string | undefined;
   children?: ComponentChildren;
 };
 export function ProjectBoard(props: Props) {
-  const { stages, page, openPart, addPart, usePlanTool, actions, status, children } = props;
+  const { stages, page, openPart, addPart, usePlanTool, status, children } = props;
   const project = page.project_id,
     reader = planFor(project);
   const { port, plane, camera, draw, local, world, fit, resized, stopFollowing, zoomTo, gestured } = useBoardView(project);
@@ -114,7 +115,7 @@ export function ProjectBoard(props: Props) {
   const inkPart = useRef<string | null>(null);
   const filePlace = useRef<{ point: XY; part: string | null } | undefined>(undefined);
   const { arrival, dismiss } = useToolArrival(page);
-  const agent = records.sessions.get(records.questions.get(arrival?.question ?? '')?.session_id ?? '')?.agent ?? arrival?.agent;
+  const agent = arrival?.agent;
   useLayoutEffect(() => {
     if (arrival?.tool !== 'challenge') return;
     const label = plane.current?.querySelector('[data-caption="' + CSS.escape(arrival.at) + '"]');
@@ -139,6 +140,18 @@ export function ProjectBoard(props: Props) {
     : connectionCount ? (connectionCount === 1 ? 'Delete connection' : 'Delete ' + connectionCount + ' connections')
     : selectedPins.length === 1 ? 'Delete pin' : 'Delete ' + selectedPins.length + ' pins';
   const select = (keys: string[]) => selectBoard(project, keys);
+  // “Realignment”, decisions 1 and 2: selecting a card acknowledges its new writes on this device. While the card
+  // stays selected, its keys still offer to take the agent's write back.
+  const [seenHere, setSeenHere] = useState<Map<string, SeenWrite>>(new Map());
+  useEffect(() => {
+    // The purpose card shows the four vision lines, so selecting it acknowledges all four.
+    const writes = reader.acknowledge(selected.flatMap((k) => k === 'purpose' ? ['purpose', 'vision/for-whom', 'vision/done-when', 'vision/left-out'] : [k]));
+    setSeenHere((was) => {
+      const kept = new Map([...was].filter(([key]) => selected.includes(key)));
+      for (const w of writes) kept.set(w.at, w);
+      return kept.size === was.size && [...kept].every(([k, w]) => was.get(k) === w) ? was : kept;
+    });
+  }, [selected.join('\n'), page.unseen?.length]);
   const [edit, setEdit] = useState<Editor>();
   // Section 1 of the owner's first try: a failed board action is one line over the board's lower edge, and it leaves
   // when the next action works. A refused move shows its reason at the card that went back.
@@ -431,6 +444,12 @@ export function ProjectBoard(props: Props) {
     if (e.key === 'Enter' && ink) {
       e.preventDefault();
       finishInk();
+      return;
+    }
+    const taken = selected.length === 1 ? seenHere.get(selected[0]!) ?? reader.newWrites(selected[0]!).at(-1) : undefined;
+    if (isTakeBackKey(e) && taken) {
+      e.preventDefault();
+      void takeBackWrite(project, taken);
       return;
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
@@ -914,13 +933,13 @@ export function ProjectBoard(props: Props) {
                     {e.body.kind === 'part' && (
                       <PartFace page={page} part={e} card index={faceIndex[e.key]} />
                     )}
-                    <div class="board-copy">{e.body.kind !== 'purpose' && reader.changing.has(i.key) && <Arrived key={reader.changing.get(i.key)?.revision} arrival={reader.changing.get(i.key)} />}
+                    <div class="board-copy">
                       {e.body.kind === 'purpose' ? (
                         <VisionLines page={page} card interactive={chosen && tool === 'select'}/>
                       ) : (
                         <>
-                          <strong>{e.name}</strong>
-                          <PartMark facts={stages?.[e.key]} />
+                          <strong><AuthorMark author={e.author} />{e.name}{(reader.newWrites(i.key).length > 0 || reader.changing.has(i.key)) && <NewSign project={project} at={i.key} />}</strong>
+                          <PartMark facts={stages?.[e.key]} agreement={page.items.find((item) => item.element.key === e.key)?.agreement} />
                           <ChallengeCount count={challenges.get(i.key) ?? 0}/>
                           <span>{e.text}</span>
                         </>
@@ -1040,18 +1059,19 @@ export function ProjectBoard(props: Props) {
         if (edit || ink !== null || preview?.drag.mode === 'move') return null;
         const faces = onlyElement?.body.kind === 'part' ? facesFor(onlyElement, page, true) : [];
         const manyPins = selected.length > 1 && selectedPins.length > 0;
-        const purposeKeys = tool === 'select' && onlyItem && onlyElement?.body.kind === 'purpose';
         const partKeys = tool === 'select' && onlyItem && faces.length > 1;
         const details = props.details && tool === 'select' && onlyItem &&
           (onlyElement?.body.kind === 'purpose' || (onlyElement?.body.kind === 'part' && !byKey.has('purpose')));
         // A selected shape is recoloured and reweighted at the selection, with the drawing bar's own keys.
         const shape = tool === 'select' && onlyItem ? shapeOf(onlyItem) : undefined;
-        if (!manyPins && !purposeKeys && !partKeys && !details && !shape) return null;
+        const taken = tool === 'select' && onlyItem ? seenHere.get(onlyItem.key) : undefined;
+        if (!manyPins && !partKeys && !details && !shape && !taken) return null;
         return (
           <SelectionKeys keys={selected} label="Selection actions">
             {manyPins && <button class="btn" onClick={erase}><span>{deleteLabel}</span><kbd>⌫</kbd></button>}
             {partKeys && <button class="btn" onClick={() => showFace({...faceIndex, [onlyItem!.key]: ((faceIndex[onlyItem!.key] ?? 0) + 1) % faces.length})}>Next picture</button>}
-            {purposeKeys && <><button class="btn" onClick={() => addPart()}>New part</button>{actions(onlyElement!)}</>}
+            {taken && <><TakeBackKey project={project} write={taken} name={onlyElement?.name ?? onlyItem?.pin?.says} />
+              {onlyElement && onlyElement.body.kind !== 'purpose' && <WhatChanged project={project} write={taken} now={onlyElement.text} />}</>}
             {details && <button class="btn" onClick={props.details}>Project details</button>}
             {shape && <>
               {palette.map((c, i) => (

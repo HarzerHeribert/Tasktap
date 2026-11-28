@@ -41,15 +41,9 @@ export function reviewPlacement(p: Preview) {
   );
   return undefined;
 }
+// “Realignment”: every picture on the plan is written; there are no waiting pictures to list beside them.
 export function entries(page?: PlanPage) {
-  return [
-    ...(page?.proposals ?? []).flatMap((proposal) => {
-      const e = proposal.edit;
-      const pictures = e.kind === 'picture' ? [e.picture] : e.kind === 'write' ? e.element.pictures : [];
-      return pictures.map((picture) => ({ at: e.kind === 'write' ? e.element.key : e.at, picture, proposal }));
-    }),
-    ...(page?.items ?? []).flatMap((i) => i.element.pictures.map((picture) => ({ at: i.element.key, picture, proposal: undefined }))),
-  ];
+  return (page?.items ?? []).flatMap((i) => i.element.pictures.map((picture) => ({ at: i.element.key, picture })));
 }
 export function localAddress(text: string): string {
   const value = text.trim().replace(/^\[InternetShortcut\]\s+URL=/i, '');

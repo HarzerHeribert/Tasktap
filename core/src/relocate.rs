@@ -244,14 +244,12 @@ pub fn run(from: &Path, to: &Path) -> Result<Moved, Refused> {
     }
     #[cfg(feature = "fixtures")]
     pause_move("after-rewrite");
-    #[cfg(feature = "fixtures")]
-    pause_move("after-rewrite");
     repair(&to.join(crate::isolate::FOLDER), &mut moved);
     clear().map_err(|e| failed("cannot clear the move journal", &e))?;
     Ok(moved)
 }
 
-/// The move regression can stop the fixture process at either rename boundary.
+/// The regression can stop the mover before or after rename, or after SQL commits.
 #[cfg(feature = "fixtures")]
 fn pause_move(phase: &str) {
     if std::env::var("TASKTAP_FIXTURE_MOVE_PHASE").as_deref() == Ok(phase)

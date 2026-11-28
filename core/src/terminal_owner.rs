@@ -38,8 +38,11 @@ pub(crate) fn start(
         .process_group(0)
         .arg("terminal-owner")
         .arg(tty)
+        .arg(std::path::absolute(cwd)?)
         .args(plan.argv)
-        .current_dir(cwd)
+        // Only the command works in the project's copy. Its parent may
+        // still be waiting for the Stop deadline when the person discards it.
+        .current_dir("/")
         .env_clear()
         .envs(plan.env)
         .stdin(Stdio::piped())
@@ -81,10 +84,10 @@ pub(crate) fn exit_code(reports: &mut impl BufRead) -> Option<u32> {
 /// Private child role. The terminal program gets the regular slave for all
 /// three streams. Only its parent inherits the recovery lock and control pipe.
 pub fn run(mut args: impl Iterator<Item = OsString>) -> ExitCode {
-    let Some(tty) = args.next() else {
+    let (Some(tty), Some(cwd)) = (args.next(), args.next()) else {
         return ExitCode::FAILURE;
     };
-    let started = spawn(Path::new(&tty), args);
+    let started = spawn(Path::new(&tty), Path::new(&cwd), args);
     let answer = started.as_ref().map(Child::id).map_err(ToString::to_string);
     let sent = writeln!(
         io::stdout().lock(),
@@ -128,7 +131,7 @@ pub fn run(mut args: impl Iterator<Item = OsString>) -> ExitCode {
 }
 
 #[allow(unsafe_code)]
-fn spawn(tty: &Path, mut args: impl Iterator<Item = OsString>) -> io::Result<Child> {
+fn spawn(tty: &Path, cwd: &Path, mut args: impl Iterator<Item = OsString>) -> io::Result<Child> {
     let slave = File::options()
         .read(true)
         .write(true)
@@ -147,6 +150,7 @@ fn spawn(tty: &Path, mut args: impl Iterator<Item = OsString>) -> io::Result<Chi
     };
     command
         .args(args)
+        .current_dir(cwd)
         .stdin(slave.try_clone()?)
         .stdout(slave.try_clone()?)
         .stderr(slave);

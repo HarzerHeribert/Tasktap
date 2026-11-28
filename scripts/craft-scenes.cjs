@@ -315,7 +315,8 @@ function fixture(state, screen) {
       resolution:i>1?{state:'answered',words:'The conductor gives the final cue.'}:{state:'open'},
     }));
   }
-  const fixtureCall = (name, args) => {
+  let savedPad;
+  const fixtureCall = (name, args = {}) => {
     if(name==='challenge.read') {
       if(failing && screen==='challenge') throw Error('The challenge reading could not be opened.');
       return {running:null,trial:null,reviewer:plan.challenges?.length?'codex':null,reviewed:plan.challenges?.[0]?.id ?? null,changed:!plan.challenges?.length};
@@ -365,8 +366,8 @@ function fixture(state, screen) {
     if (name === 'picture.pad') {
       if (failing) throw Error('The saved drawing could not be read.');
       // A saved pad comes back as the core gives it: with the next version.
-      if (args.set) return (globalThis.__savedPad = { ...args.set, version: args.set.version + 1 });
-      if (globalThis.__savedPad) return globalThis.__savedPad;
+      if (args.set) return (savedPad = { ...args.set, version: args.set.version + 1 });
+      if (savedPad) return savedPad;
       if (empty) return null;
       const stroke = (n) => ({
         color: 0,

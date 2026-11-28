@@ -277,8 +277,8 @@
 .package-editor,.brief-lines{min-width:0}
 .brief-lines .brief-name{display:block;width:100%;min-height:var(--ctl-l);text-align:left;font:var(--f-question);overflow-wrap:anywhere}
 .brief-lines input,.brief-lines textarea{background:transparent;border:0;border-radius:0;box-shadow:none;color:var(--fg);font:inherit}
-.brief-line{display:grid;grid-template-columns:minmax(94px,24%) minmax(0,1fr);align-items:baseline;gap:var(--sp3);border-top:1px solid var(--line);padding-block:var(--sp2)}
-.brief-line>span{font:var(--f-small);color:var(--fg2)}
+.brief-line{display:grid;grid-template-columns:minmax(94px,24%) minmax(0,1fr);align-items:start;gap:var(--sp3);border-top:1px solid var(--line);padding-block:var(--sp2)}
+.brief-line>span{padding-block-start:var(--optical-inset);font:var(--f-small);color:var(--fg2)}
 .brief-line :is(button,textarea){min-width:0;min-height:var(--ctl-h);width:100%;padding:0;text-align:left;font:var(--f-text);white-space:pre-wrap;overflow-wrap:anywhere}
 .brief-line textarea{field-sizing:content;resize:none}
 .brief-line:focus-within{border-top-color:var(--fg2)}

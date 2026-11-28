@@ -127,6 +127,35 @@ async function run(browser, url) {
     const status = await p.locator('.rail-l').innerText();
     assert(status.includes('need you') && status.includes('new result'));
   });
+  for (const [route,state,selector] of [['vision','longest','.vision-line'],['package','failing','.brief-line']]) {
+    await screen(route,state,async page=>{
+      const rows=page.locator(selector);
+      assert.equal(await rows.count(),4);
+      for (const row of await rows.all()) {
+        assert(await row.evaluate(el=>{
+          const style=getComputedStyle(el), value=el.querySelector('button').getBoundingClientRect();
+          const top=el.getBoundingClientRect().top+parseFloat(style.borderTopWidth)+parseFloat(style.paddingTop);
+          return Math.abs(top-value.top)<1;
+        }), 'A multiline control starts at its row’s inset');
+      }
+    });
+  }
+  await screen('terminal','longest',async page=>{
+    const question=page.locator('.question-toggle').first();
+    const collapsed=await question.evaluate(el=>el.offsetHeight/parseFloat(getComputedStyle(el).lineHeight));
+    assert.equal(collapsed,3,'A long terminal question occupies three lines until opened');
+    await question.press('Enter');
+    assert(await question.evaluate(el=>el.offsetHeight>3*parseFloat(getComputedStyle(el).lineHeight)));
+    await question.press('Enter');
+    const answer=page.locator('.ask-pane .ans').first();
+    const fits=()=>answer.evaluate(el=>el.lastElementChild.getBoundingClientRect().right<=el.getBoundingClientRect().right);
+    assert(await fits(),'The short answer label stays inside the pane');
+    await answer.focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowUp');
+    assert(await fits(),'The focused answer wraps inside its pane');
+    assert(await answer.locator('span').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  });
   await screen('send','many',async p=>{
     const dest=p.locator('.choices button').first();
     await dest.click();

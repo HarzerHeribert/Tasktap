@@ -1,8 +1,9 @@
 /* “Vision and Build”. Both vision surfaces share the same line and editor.
    Prose may wrap in the stage. The board keeps a compact, movable card. */
 .vision-lines { max-width: 720px; min-width: 0; }
-.vision-line { display: grid; grid-template-columns: min(110px, 25%) minmax(0, 1fr); align-items: baseline; gap: var(--sp3); border-bottom: 1px solid var(--line); padding-block: var(--sp2); }
-.vision-label { color: var(--fg2); font: var(--f-small); }
+.vision-line { display: grid; grid-template-columns: min(110px, 25%) minmax(0, 1fr); align-items: start; gap: var(--sp3); border-bottom: 1px solid var(--line); padding-block: var(--sp2); }
+/* Align the first lines directly. A native button supplies a different grid baseline in WebKit. */
+.vision-label { padding-block-start: var(--optical-inset); color: var(--fg2); font: var(--f-small); }
 .vision-value, .vision-edit textarea { display: block; min-width: 0; width: 100%; min-height: var(--ctl-h); align-content: center; background: transparent; color: var(--fg); text-align: left; font: var(--f-text); overflow-wrap: anywhere; white-space: pre-wrap; }
 .vision-value { padding: 0; }
 button.vision-value:hover, button.vision-value:focus-visible { background: var(--hover); }

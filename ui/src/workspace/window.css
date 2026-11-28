@@ -557,7 +557,7 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .tn>:is(.st,.i){margin-top:var(--optical-inset)}
 .tn>.i{width:14px;height:14px;color:var(--fg3)}
 .sheet .tn>p{grid-column:3;margin:0;-webkit-user-select:text;user-select:text}
-.sheet .tn>:is(.tn-q,.tn-r){font:var(--f-text);color:var(--fg);text-wrap:pretty;overflow-wrap:anywhere}
+.sheet .tn>:is(.tn-q,.tn-r){font:var(--f-text);color:var(--fg);text-wrap:wrap;overflow-wrap:anywhere}
 .sheet .tn>.tn-r{color:var(--fg2)}
 .sheet .tn>.tn-t{font:var(--f-label);color:var(--fg);white-space:pre-wrap;text-wrap:pretty;overflow-wrap:anywhere}
 .sheet .tn>:is(.way-b,.way-w,.way-n){margin-top:calc(-1 * var(--optical-inset))}
@@ -609,7 +609,10 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .switch:enabled:hover::before{box-shadow:inset 0 0 0 1px var(--fg3)}
 .switch:enabled:active::before{box-shadow:inset 0 0 0 1px var(--fg)}
 .switch[aria-checked=true] span{transform:translateX(12px);background:var(--ink)}
-.hue{width:100%;accent-color:hsl(var(--hue) 90% 62%)}
+/* Appearance. Draw the chosen portion of the track on both browser engines. */
+.hue{appearance:none;background:transparent;width:100%;height:var(--ctl-h);--chosen:hsl(var(--hue) 90% 62%);--stop:calc(var(--hue) / 359 * 100%)}
+.hue::-webkit-slider-runnable-track{height:var(--sp1);border-radius:var(--r1);background:linear-gradient(to right,var(--chosen) var(--stop),var(--line2) var(--stop))}
+.hue::-webkit-slider-thumb{appearance:none;width:var(--sp3);height:var(--sp3);margin-top:calc(-1 * var(--sp1));border-radius:var(--r-round);background:var(--key);box-shadow:var(--key-edge)}
 .set .fld{display:inline-flex;align-items:center;gap:var(--sp2);min-width:0}
 .set .fld>span{font:var(--f-small);color:var(--fg3)}
 .set .fld .text{width:150px}
@@ -806,11 +809,14 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .pv-more{display:none}
 @container(max-width:480px){.pv-do .pv-external{display:none}.pv-more:not(.cut){display:inline-flex}.pv-do{flex:none}}
 @container(max-width:280px){.pv-tools{display:none}.pv-more.cut{display:inline-flex}.pv-h>.pv-at{min-width:0}}
-.ask-pane .question-toggle{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:var(--f-text);letter-spacing:normal;text-align:left}
-.ask-pane .question-toggle[aria-expanded=true]{display:block}
+/* Craft rule 1. Clamp prose inside the button. WebKit lays out the button itself at its full text height. */
+.ask-pane .question-toggle{display:block;max-width:100%;font:var(--f-text);letter-spacing:normal;text-align:left;text-wrap:wrap}
+.ask-pane .question-toggle[aria-expanded=false]>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .ask-pane .qa{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
 .ask-pane .qa .ans{justify-self:start;max-width:100%;white-space:nowrap}
-.ask-pane .qa .ans i{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ask-pane .qa .ans :is(span,i){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ask-pane .qa .ans:is(:focus-visible,:hover){height:auto;min-height:var(--row-h)}
+.ask-pane .qa .ans:is(:focus-visible,:hover)>span{white-space:normal;overflow-wrap:anywhere}
 
 .ending-row{display:flex;align-items:center;flex:none;gap:var(--sp2);height:var(--ctl-l);padding-inline:var(--sp2);border-block:1px solid var(--line);font:var(--f-small);color:var(--fg)}
 .tabs+.ending-rows .ending-row:first-child{border-top:0}

@@ -233,6 +233,8 @@ fn a_folder_without_a_database_moves_too() {
     let dir = Dir::new("empty");
     let (from, to) = (dir.0.join("Tasktap Next"), dir.0.join("Tasktap"));
     fs::create_dir_all(from.join("models")).unwrap();
+    // An older backup moves as a regular file. This move took no database copy.
+    fs::write(from.join("core.before-move.db"), "old backup").unwrap();
     let moved = relocate::run(&from, &to).unwrap();
     assert!(to.join("models").is_dir() && moved.backup.is_none() && moved.records == 0);
 }

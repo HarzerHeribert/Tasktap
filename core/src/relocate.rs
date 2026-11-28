@@ -2,18 +2,14 @@
 //! <folder> --data <folder>`): what the app does once, when Tasktap takes
 //! over the folder of the build that came before it under another name.
 //!
-//! Only while no core runs in the folder and none can start there: the
-//! move holds `start.lock` and `core.lock` as a core does, and refuses at
-//! once when either is held. Before anything changes the database is copied
-//! beside itself as the store copies it before a migration (`VACUUM INTO`),
-//! to `core.before-move.db`. Then the folder is renamed (one step, on one
-//! volume), and every record that names a place inside it is rewritten to
-//! name the same place in the new folder: the records keep whole paths, the
-//! copies of projects' (`<data>/worktrees/<name>`) above all, which the core
-//! proves by their place. If that fails the folder is renamed back. Last,
-//! git is told where each copy now is (`git worktree repair`, run in it),
-//! so that the project it belongs to finds it again; a copy git cannot
-//! repair is said, and the move stands.
+//! Design §3, moving the data folder. Startup shares an external lock and a
+//! move takes it exclusively. Before copying the database, the mover checks
+//! the inner startup, core and Unix terminal locks. It closes the inner files
+//! for rename. The external lock covers path rewriting and git repair too.
+//! Each endpoint has a sibling journal so a killed move can be resumed by
+//! the same command. The database copy travels as `core.before-move.db`.
+//! A first rewrite that fails rolls its transaction back and returns the
+//! folder to its source. A resumed rewrite keeps its journals for retry.
 
 use std::ffi::OsStr;
 use std::fs::{self, File, TryLockError};
@@ -151,7 +147,10 @@ pub fn run(from: &Path, to: &Path) -> Result<Moved, Refused> {
     }
     let db = current.join("core.db");
     let mut moved = Moved::default();
-    if db.exists() && !resumed {
+    let has_db = db
+        .try_exists()
+        .map_err(|e| failed("cannot check the database", &e))?;
+    if has_db && !resumed {
         let conn =
             Connection::open(&db).map_err(|e| failed("the database cannot be opened", &e))?;
         crate::store::copy(&conn, &from.join(BACKUP))
@@ -221,8 +220,8 @@ pub fn run(from: &Path, to: &Path) -> Result<Moved, Refused> {
     }
     #[cfg(feature = "fixtures")]
     pause_move("after-rename");
-    moved.backup = to.join(BACKUP).is_file().then(|| to.join(BACKUP));
-    if to.join("core.db").exists() {
+    if has_db {
+        moved.backup = Some(to.join(BACKUP));
         match rewrite(&to.join("core.db"), &pairs) {
             Ok(n) => moved.records = n,
             Err(e) => {

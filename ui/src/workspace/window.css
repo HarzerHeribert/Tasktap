@@ -479,9 +479,9 @@ body.dragging,body.dragging *{cursor:grabbing!important}
    or not, and as many as the longest hint of the section shown takes at this width (form.tsx room, laid under it unseen),
    so a hint is read in full and nothing moves from row to row; its words start on the edge of the title. The rest of the
    foot keeps to the right. */
-.sh-say{flex:1 1 0;min-width:0;display:grid;align-items:center;min-height:round(28px * var(--ts),1px)}
-.sh-say>p{grid-area:1/1;min-width:0;margin:0;padding:0 var(--sp2) 0 calc(var(--pad) - var(--sp3));font:var(--f-cap);color:var(--fg3);text-wrap:pretty}
-.sh-room{display:grid;visibility:hidden}
+.sh-say{flex:1 1 0;min-width:0;display:grid;min-height:round(28px * var(--ts),1px)}
+.sh-say>p{grid-area:1/1;display:flex;align-items:center;min-width:0;margin:0;padding:0 var(--sp2) 0 calc(var(--pad) - var(--sp3));font:var(--f-cap);color:var(--fg3);text-wrap:pretty}
+.sh-room{display:grid;align-items:center;visibility:hidden}
 .sh-room>span{grid-area:1/1}
 .sh-f:has(>.sh-say){flex-wrap:nowrap}
 /* The room is as tall as the hints take at the width they have, so the keys beside it keep their width while the

@@ -127,8 +127,9 @@ export function Choice<T extends string | number | boolean>({ name, value, all, 
   };
   const sideBySide = (
     <div ref={side} class="seg" role="radiogroup" aria-label={name} aria-hidden={compact || undefined} onKeyDown={arrows}>
-      {all.map(([id, label], i) => <button key={String(id)} type="button" role="radio" aria-checked={value === id}
-        tabIndex={compact ? -1 : i === Math.max(0, selected) ? 0 : -1} onClick={(e) => (taking(e), set(id))}>{label}</button>)}
+      {/* While the chip stands for them the choices are only measured: out of reach of Tab and the pointer. */}
+      {all.map(([id, label], i) => <button key={String(id)} type="button" role="radio" aria-checked={value === id} disabled={compact}
+        tabIndex={i === Math.max(0, selected) ? 0 : -1} onClick={(e) => (taking(e), set(id))}>{label}</button>)}
     </div>
   );
   if (!settings) return sideBySide;

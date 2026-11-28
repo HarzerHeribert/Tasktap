@@ -187,6 +187,7 @@ async fn serve(opts: Options) -> io::Result<()> {
         }
         Err(TryLockError::Error(e)) => return Err(e),
     }
+    let terminals = crate::terminal::Terminals::new(&opts.data)?;
     let db = opts.data.join("core.db");
     #[cfg_attr(not(feature = "fixtures"), allow(unused_mut))]
     let (mut store, _) = Store::open(&db, crate::effects::wall()).map_err(io::Error::other)?;
@@ -195,7 +196,6 @@ async fn serve(opts: Options) -> io::Result<()> {
         let now = crate::effects::wall();
         crate::shim::fixture_shell(&mut store, token, now).map_err(io::Error::other)?;
     }
-    let terminals = crate::terminal::Terminals::new(&opts.data);
     crate::speech::sweep(&opts.data);
     #[cfg(feature = "fixtures")]
     let second = opts.second;

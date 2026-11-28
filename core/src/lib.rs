@@ -41,6 +41,8 @@ pub mod store;
 pub mod stream;
 mod sys;
 mod terminal;
+#[cfg(unix)]
+pub mod terminal_owner;
 
 /// The test role that stands in for a program in a terminal (design §13),
 /// and the lines it prints.

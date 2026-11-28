@@ -10,7 +10,7 @@
 
 #[cfg(feature = "fixtures")]
 pub mod fixture;
-mod process;
+pub(crate) mod process;
 mod queries;
 
 pub(crate) use process::folder;
@@ -46,6 +46,8 @@ const LINGER: Duration = Duration::from_secs(1);
 pub struct Terminals {
     live: HashMap<TerminalId, Live>,
     data: PathBuf,
+    #[cfg(unix)]
+    lifetime: std::sync::Arc<std::fs::File>,
     /// The shim folder a shell puts first on its PATH, installed when the
     /// first shell starts.
     shims: std::cell::OnceCell<Option<PathBuf>>,
@@ -127,17 +129,31 @@ impl Terminals {
         &self.data
     }
 
-    pub fn new(data: &Path) -> Terminals {
+    pub fn new(data: &Path) -> std::io::Result<Terminals> {
         // Taken at start, from the environment the core was started with.
         process::declared();
-        Terminals {
+        #[cfg(unix)]
+        let lifetime = {
+            // Design §9, crash recovery: every terminal owner inherits this lock.
+            // A replacement waits here until the last old session has been ended.
+            let file = std::fs::File::options()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(data.join("terminals.lock"))?;
+            file.lock()?;
+            std::sync::Arc::new(file)
+        };
+        Ok(Terminals {
+            #[cfg(unix)]
+            lifetime,
             live: HashMap::new(),
             data: data.to_owned(),
             shims: Default::default(),
             closing: false,
             kills: Kills::default(),
             saving: HashMap::new(),
-        }
+        })
     }
 
     /// The shim folder, filled from this program. Where it cannot be, as on
@@ -341,6 +357,8 @@ impl Terminals {
         let mut env = process::environment(&self.data, token, path);
         env.extend(more);
         Plan {
+            #[cfg(unix)]
+            lifetime: self.lifetime.clone(),
             argv: if shell { Vec::new() } else { t.argv.clone() },
             cwd: PathBuf::from(&t.cwd),
             env,

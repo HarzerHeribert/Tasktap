@@ -9,7 +9,7 @@ The rebuild plan defines the shared project surface. This document describes its
 - Hooks give a run the accepted plan, carry later edits and enforce the plan where the agent supports a reply. Each launch gets its own configuration. The windows use the same records, calls and binary streams through the host.
 - A package fixes its input and picture when it starts. Its worker builds in a separate Git worktree. The result keeps the agreed picture and the worker’s report together. Keep checks for conflicts and brings back the code and proposed plan changes. Discard removes the worktree.
 - The Project tab and terminals are the working surface. Home and the notch share what needs the person across projects. A task starts in the chosen project or waits in For later.
-- Closing a window leaves its sessions running. After a crash the core recovers its records without restarting an agent.
+- Closing a window leaves its sessions running. After a crash the core recovers its records without restarting an agent. On macOS and Linux one sleeping parent per live terminal owns the terminal session. Each parent inherits the core generation’s locked file and a private control pipe. EOF ends all still-live process groups of that session, including background jobs. The parent keeps the leader waitable until cleanup is complete, preventing session ID reuse. A replacement takes the generation lock before opening the store. Windows puts the terminal child in a kill-on-close job at process creation.
 
 ## Original service comparison with 1.2
 
@@ -22,7 +22,7 @@ The rebuild plan defines the shared project surface. This document describes its
 | Agent ↔ app | about 25 kinds of run-folder, inbox and service file; 2 MCP tools | 6 calls: `session.event`, `session.adopt`, `question.ask`, `question.withdraw`, `question.received`, `shim.hold` |
 | Whole protocol | about 235 kinds | 65 calls (45 core, 18 host, 1 page, 1 shim) in 10 frame kinds |
 | Recurring timers | 7: 50 ms, 80 ms, 0.2 s, 0.7 s, 8 s, 20 s, 24 h (inv. §10) | core 0. App 1 (the daily update check) once Phase 4 replaces the 80 ms hover timer |
-| Long-lived processes, one agent running | 4: app, Python bridge, Python service, Python `present` wrapper; +1 polling `ask-user` per open question; a Python start per hook event and per 8 s scan | 2: app and core; one native start (about 2 ms) per hook event. An agent started by hand in a shell keeps one sleeping shim, as today |
+| Long-lived processes, one agent running | 4: app, Python bridge, Python service, Python `present` wrapper; +1 polling `ask-user` per open question; a Python start per hook event and per 8 s scan | App and core, plus one sleeping owner per Unix terminal; one native start (about 2 ms) per hook event. An agent started by hand in a shell keeps one sleeping shim, as today |
 | Languages in the core's area | Python, Swift, JavaScript, Node (observers), AppleScript, shell | Rust |
 
 ## 1. Shape of the protocol

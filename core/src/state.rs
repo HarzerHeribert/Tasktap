@@ -514,6 +514,10 @@ impl Machine<'_, '_> {
             (E::Settle { .. }, Some(t)) => (alive || self.occupied(t)?, self.settling(t.id)?),
             _ => (false, false),
         };
+        let kept = thought
+            .as_ref()
+            .and_then(|t| t.workdir.as_ref())
+            .is_some_and(|w| w.changes == Changes::Kept);
         let adopted = session.as_ref().is_some_and(|s| s.adopted);
         let router = question.as_ref().map(|q| q.source) == Some(QuestionSource::Router);
         match (event, said, phase, state, asked) {
@@ -681,6 +685,16 @@ impl Machine<'_, '_> {
             (E::Read { .. }, _, Some(P::Done | P::Failed), ..) => self.read(some(thought)?),
             // thought.settle: changes pending → kept or discarded, once no
             // session and no terminal works in the worktree.
+            (
+                E::Settle {
+                    attempt,
+                    keep: false,
+                    ..
+                },
+                _,
+                Some(P::Done | P::Failed),
+                ..,
+            ) if kept && !settling => self.settle(some(thought)?, attempt, false),
             (E::Settle { .. }, _, Some(P::Done | P::Failed), ..)
                 if occupied && pending(&thought) =>
             {
@@ -698,10 +712,12 @@ impl Machine<'_, '_> {
             }
             (
                 E::Settled {
-                    error: None, kept, ..
+                    error: None,
+                    kept: result,
+                    ..
                 },
                 ..,
-            ) if pending(&thought) => self.settled(some(thought)?, attempt, kept),
+            ) if pending(&thought) || kept => self.settled(some(thought)?, attempt, result),
             // A refused settle leaves the changes pending; the outcome is recorded.
             (E::Settled { .. }, ..) => Ok(()),
             // Anything else does not fit the current state and changes nothing.
@@ -1710,7 +1726,7 @@ impl Machine<'_, '_> {
             Ending::Finished(answer) => {
                 let answer = match (&t, answer) {
                     (Some(t), None) if self.tx.package_job(t.id)?.is_some() => {
-                        Some("## Waits\nThe worker returned without a build summary.".to_owned())
+                        Some("## Open\nThe worker returned without a build summary.".to_owned())
                     }
                     (_, answer) => answer,
                 };
@@ -1831,6 +1847,7 @@ impl Machine<'_, '_> {
             return Ok(());
         }
         if let Some(w) = &mut t.workdir {
+            w.conflict_files = None;
             w.changes = match kept {
                 true => Changes::Kept,
                 false => Changes::Discarded,
@@ -1941,11 +1958,21 @@ impl Machine<'_, '_> {
         if matches!(w.changes, Changes::Pending | Changes::Clean) {
             (w.files, w.insertions, w.deletions) = (found.files, found.insertions, found.deletions);
         }
+        // “Keeping work”. A completed turn with a clean merge needs no device action.
+        let auto_keep =
+            w.changes == Changes::Pending && t.phase == P::Done && !self.tx.working_in(&path)?;
         let tidy = w.changes == Changes::Clean
             && found.spare
             && !found.gone
             && !self.tx.occupied(&path)?
             && !self.settling(t.id)?;
+        if auto_keep {
+            let n = self.tx.settles(t.id)?.len() as u64;
+            let attempt =
+                self.mint(&[b"automatic keep", t.id.uuid().as_bytes(), &n.to_be_bytes()])?;
+            self.save(t.clone())?;
+            return self.settle(t, attempt, true);
+        }
         if tidy {
             let n = self.tx.settles(t.id)?.len() as u64;
             let attempt = self.mint(&[b"tidy", t.id.uuid().as_bytes(), &n.to_be_bytes()])?;

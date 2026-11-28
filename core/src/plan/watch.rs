@@ -549,7 +549,11 @@ fn page(
             break;
         }
         bytes += size + 1;
-        page.unseen.as_mut().unwrap().extend(mark);
+        if let Some(mark) = mark
+            && !page.unseen.as_ref().unwrap().contains(&mark)
+        {
+            page.unseen.as_mut().unwrap().push(mark);
+        }
         if i < items.len() {
             page.items.push(items[i].clone());
         } else if i >= end_board {

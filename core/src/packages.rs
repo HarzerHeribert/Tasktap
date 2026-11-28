@@ -741,6 +741,8 @@ pub(crate) fn undo(cx: &mut Cx, mut a: UndoPackageTurn) -> Result<(), Error> {
     })
 }
 pub(crate) struct PlanChangeset {
+    pub agent: String,
+    pub package: String,
     pub baseline: Vec<PlanElement>,
     pub edits: Vec<PlanEdit>,
     pub part: String,
@@ -755,6 +757,8 @@ pub(crate) fn settlement(tx: &Tx, id: ThoughtId) -> store::Result<Option<PlanCha
         .and_then(|r| returned(tx, r).transpose())
         .transpose()?;
     Ok(Some(PlanChangeset {
+        agent: job.build.agent.clone(),
+        package: job.build.package.clone(),
         part: job.part().to_owned(),
         inherited: job.inherited,
         baseline: job.baseline,

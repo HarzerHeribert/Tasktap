@@ -566,13 +566,42 @@ fn launched(
     token: &Secret,
 ) -> Outcome {
     match started {
-        Ok(terminal) => {
+        Ok(mut terminal) => {
             let hash = crate::handshake::hash(token);
             let event = Event::Launched {
                 attempt,
                 terminal: Some(terminal.id),
             };
-            report(core, event, |tx| tx.insert_terminal(&terminal, Some(&hash)));
+            report(core, event, |tx| {
+                // “A run and its pane”. The first published row names the role.
+                if let Some(crate::store::Attempt {
+                    kind: crate::store::AttemptKind::Launch(id),
+                    ..
+                }) = tx.attempt(attempt)?
+                {
+                    use tasktap_proto::WorkerKind;
+                    terminal.worker = if tx.package_job(id)?.is_some() {
+                        Some(WorkerKind::Package)
+                    } else if let Some(job) = tx.challenge_job(id)? {
+                        Some(if job.trial.is_some() {
+                            WorkerKind::Trial
+                        } else {
+                            WorkerKind::Challenge
+                        })
+                    } else {
+                        tx.thought(id)?
+                            .filter(|t| t.source == tasktap_proto::Source::Generated)
+                            .map(|t| {
+                                if t.text.to_ascii_lowercase().starts_with("read back") {
+                                    WorkerKind::ReadBack
+                                } else {
+                                    WorkerKind::Draft
+                                }
+                            })
+                    };
+                }
+                tx.insert_terminal(&terminal, Some(&hash))
+            });
             Outcome::Ok(Value::Null)
         }
         Err(error) => failed(core, attempt, error),
@@ -723,6 +752,12 @@ pub(crate) fn shown(core: &mut Core, terminal: TerminalId, prompt: &str) {
 pub(crate) fn exited(core: &mut Core, terminal: TerminalId, code: Option<u32>) {
     let session = read(core, |tx| tx.terminal_session(terminal));
     if let Some(s) = session.unwrap_or_else(|e| stop(e)) {
+        let released = read(core, |tx| tx.kept_in(&s.cwd)).ok().flatten();
+        if let Some(id) = released
+            && let Some((repo, workdir, _)) = worktree_of(core, id)
+        {
+            git(core, move |git| git.clean_kept(&repo, &workdir), |_, _| {});
+        }
         let quiet = agents::find(&s.agent).is_some_and(|agent| !agent.caps().events);
         if quiet
             && !s.adopted
@@ -801,11 +836,9 @@ fn settle(core: &mut Core, attempt: AttemptId, thought: ThoughtId, keep: bool) -
     let work = move |git: &Git| {
         let result = if keep {
             git.keep_with_plan(&repo, &workdir, &title, plan.as_ref())
-                .and_then(|outcome| match outcome {
-                    crate::isolate::KeepOutcome::Removed => Ok(true),
-                    crate::isolate::KeepOutcome::CopyRemains(why) => {
-                        Err(Error::new(Code::KeptCopyRemains, why))
-                    }
+                .map(|outcome| match outcome {
+                    crate::isolate::KeepOutcome::Removed => true,
+                    crate::isolate::KeepOutcome::CopyRemains => true,
                 })
         } else {
             git.discard(&repo, &workdir)
@@ -813,12 +846,18 @@ fn settle(core: &mut Core, attempt: AttemptId, thought: ThoughtId, keep: bool) -
         Ok(result)
     };
     git(core, work, move |core, done| {
-        let outcome = settled_typed(
-            core,
-            attempt,
-            done.map_err(|why| Error::new(Code::Failed, why))
-                .and_then(|result| result),
-        );
+        let result = done
+            .map_err(|why| Error::new(Code::Failed, why))
+            .and_then(|result| result);
+        let conflict = result
+            .as_ref()
+            .err()
+            .filter(|e| keep && e.code == Code::Conflict)
+            .cloned();
+        let outcome = settled_typed(core, attempt, result);
+        if let Some(error) = conflict {
+            tell_conflict(core, thought, &error);
+        }
         let reply = match outcome {
             Outcome::Ok(_) => Ok(()),
             Outcome::Err(e) => Err(e),
@@ -828,6 +867,58 @@ fn settle(core: &mut Core, attempt: AttemptId, thought: ThoughtId, keep: bool) -
         }
     });
     None
+}
+
+/// “Keeping work”. Send the conflicting paths back to the same agent. A
+/// second survey of the same conflict does not send another instruction.
+fn tell_conflict(core: &mut Core, id: ThoughtId, error: &Error) {
+    let files: Vec<String> = error
+        .details
+        .as_ref()
+        .and_then(|d| serde_json::from_str(d).ok())
+        .unwrap_or_default();
+    let session = write(core, |tx| {
+        let Some(mut t) = tx.thought(id).map_err(stored)? else {
+            return Ok(None);
+        };
+        let Some(w) = &mut t.workdir else {
+            return Ok(None);
+        };
+        if w.conflict_files.as_ref() == Some(&files) {
+            return Ok(None);
+        }
+        w.conflict_files = Some(files);
+        tx.update_thought(&t).map_err(stored)?;
+        Ok(t.session_id)
+    });
+    if let Ok(Some(session)) = session {
+        let text = format!(
+            "{} Resolve the conflict in your working copy and finish the turn.",
+            error.message
+        );
+        let _ = crate::calls::capture(
+            core,
+            tasktap_proto::Capture {
+                id: ThoughtId::mint(),
+                text,
+                strokes: vec![],
+                source: tasktap_proto::Source::Generated,
+                mode: None,
+                project_id: None,
+                card_id: None,
+                session_id: Some(session),
+                agent: None,
+                local_server: None,
+                model: None,
+                weight: None,
+                current: None,
+                view: None,
+                auto: false,
+                board_context: None,
+                taken: None,
+            },
+        );
+    }
 }
 
 /// Records how a settle or a tidy went (whether it kept, or why it did

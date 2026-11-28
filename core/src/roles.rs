@@ -90,6 +90,52 @@ pub fn exit(result: Result<(), Fail>) -> ExitCode {
     }
 }
 
+/// “A run and its pane”. Feed the frozen prompt on stdin while teeing the
+/// reviewer's reply into its terminal and its bounded result file.
+pub fn review_driver(mut args: impl Iterator<Item = OsString>) -> ExitCode {
+    exit((|| {
+        let err = |e: io::Error| Fail(FAILED, e.to_string());
+        let exe = args.next().ok_or_else(|| usage("review-driver <agent>"))?;
+        let mut input = std::fs::File::open("prompt").map_err(err)?;
+        let mut output = io::stdout().lock();
+        io::copy(&mut input, &mut output)
+            .and_then(|_| writeln!(output))
+            .map_err(err)?;
+        output.flush().map_err(err)?;
+        let mut saved = std::fs::File::create_new("stdout").map_err(err)?;
+        let mut child = std::process::Command::new(exe)
+            .args(args)
+            .env_remove(TOKEN)
+            .env_remove(SOCKET)
+            .stdin(std::fs::File::open("prompt").map_err(err)?)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .map_err(err)?;
+        let mut stream = child.stdout.take().expect("piped above");
+        let mut left = 16 << 20;
+        let mut chunk = [0; 8192];
+        loop {
+            let n = stream.read(&mut chunk).map_err(err)?;
+            if n == 0 {
+                break;
+            }
+            output
+                .write_all(&chunk[..n])
+                .and_then(|()| output.flush())
+                .map_err(err)?;
+            let kept = left.min(n);
+            saved.write_all(&chunk[..kept]).map_err(err)?;
+            left -= kept;
+        }
+        let status = child.wait().map_err(err)?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(Fail(FAILED, format!("The reviewer ended with {status}.")))
+        }
+    })())
+}
+
 /// `tasktap event <kind> [TEXT] [--id ID] [--turn N] [--subagent]`, and for
 /// a question also `[--request KEY] [--detail TEXT] [--choice TEXT]... [--text]`.
 /// `continued`'s text is the key of the waited question it settles.

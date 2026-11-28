@@ -266,6 +266,14 @@ impl Plan {
     }
 
     pub(crate) fn take_back(&self, id: &str, who: &PlanAuthor) -> Result<WriteReceipt, Error> {
+        let (writes, row) = self.inverse(id, who)?;
+        self.commit_written(writes, row)
+    }
+    pub(super) fn inverse(
+        &self,
+        id: &str,
+        who: &PlanAuthor,
+    ) -> Result<(Vec<files::Replacement>, ProjectRecord), Error> {
         let gone = || Error::new(Code::Gone, "The record is missing.");
         let names = files::listed(&self.root, "record", "jsonl")?;
         let target = format!("record/{id}.jsonl");
@@ -331,7 +339,7 @@ impl Plan {
                 after: current.render(),
             });
         }
-        self.commit_written(
+        Ok((
             writes,
             record::line(
                 record::actor(who),
@@ -340,6 +348,6 @@ impl Plan {
                 &row.thing,
                 &row.place,
             ),
-        )
+        ))
     }
 }

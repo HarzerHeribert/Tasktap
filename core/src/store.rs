@@ -1199,6 +1199,10 @@ impl<'s> Tx<'s> {
         self.all(Table::Thoughts, clause, [])
     }
 
+    pub(crate) fn kept_in(&self, path: &str) -> Result<Option<ThoughtId>> {
+        self.value("SELECT id FROM thoughts WHERE data ->> '$.workdir.path' = ?1 AND data ->> '$.workdir.changes' = 'kept' ORDER BY rowid DESC LIMIT 1", &path)?.map(|s: String| parse(&s)).transpose()
+    }
+
     /// The name each launch would give a new worktree: the last group of
     /// its attempt's id (`state::place`).
     pub fn launch_names(&self) -> Result<std::collections::BTreeSet<String>> {
@@ -1242,6 +1246,16 @@ impl<'s> Tx<'s> {
         let running = "WHERE state = 'running'";
         let terminals: Vec<Terminal> = self.all(Table::Terminals, running, [])?;
         Ok(sessions.iter().any(|s| inside(&s.cwd)) || terminals.iter().any(|t| inside(&t.cwd)))
+    }
+
+    /// “Keeping work”. An idle agent may keep its terminal attached while its
+    /// result is merged. Another running turn in the same copy must finish first.
+    pub(crate) fn working_in(&self, folder: &str) -> Result<bool> {
+        let sessions: Vec<Session> =
+            self.all(Table::Sessions, "WHERE state IN ('starting','working')", [])?;
+        Ok(sessions
+            .iter()
+            .any(|s| Path::new(&s.cwd).starts_with(folder)))
     }
 
     fn attempts(&self, clause: &str, of: &impl Serialize) -> Result<Vec<Attempt>> {

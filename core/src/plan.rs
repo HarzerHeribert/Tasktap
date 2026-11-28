@@ -1135,22 +1135,6 @@ fn with_lock<T>(root: &Path, f: impl FnOnce(&Path) -> Result<T, Error>) -> Resul
     f(&root)
 }
 
-#[cfg(test)]
-pub(crate) fn place(
-    plan: &Plan,
-    source: &Path,
-    args: &PlacePicture,
-    author: Option<ProposalAuthor>,
-) -> Result<PlacedPicture, Error> {
-    let written = write_picture(plan, source, args, &author.unwrap_or(PlanAuthor::Person))?;
-    Ok(PlacedPicture {
-        at: written.write.at,
-        picture: written.picture,
-        terminal: written.terminal,
-        proposal: None,
-    })
-}
-
 pub(crate) fn write_picture(
     plan: &Plan,
     source: &Path,
@@ -1296,11 +1280,13 @@ pub(crate) fn keep_package(
     journal: &Path,
     destination: &str,
     target: &str,
-    advance: impl FnOnce() -> Result<(), Error>,
+    advance: impl FnOnce(Option<&str>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     locked(root, |mut plan| {
         let original = plan.docs.clone();
-        let mut rows = vec![];
+        let author = PlanAuthor::Agent {
+            agent: changes.agent.clone(),
+        };
         let current = plan.elements();
         let mut touched = HashSet::new();
         for edit in &changes.edits {
@@ -1328,8 +1314,14 @@ pub(crate) fn keep_package(
                     ),
                 ));
             }
-            rows.push(plan.edit_line("you", edit, Some("kept"))?);
-            let (docs, _) = plan.prepare(edit)?;
+            let (mut docs, _) = plan.prepare(edit)?;
+            for doc in &mut docs {
+                if let Some(block) = doc.blocks.iter_mut().find(|b| b.element.key == *key) {
+                    block.element.author = Some(author.clone());
+                    block.raw = plan
+                        .validated_raw(&doc.file, &block.element, edit, |k| plan.element(k).ok())?;
+                }
+            }
             for doc in docs {
                 if let Some(previous) = plan.docs.iter_mut().find(|d| d.file == doc.file) {
                     *previous = doc;
@@ -1377,35 +1369,78 @@ pub(crate) fn keep_package(
             writes.extend(crate::registry::keep_inherited(root, worker, changes)?);
         }
         writes.retain(|w| w.before != w.after);
-        plan.add_record(&mut writes, rows)?;
-        let dir = plan.root.join(files::DIR);
-        for w in &mut writes {
-            if files::optional(&w.path)? != w.before {
-                return Err(conflict());
-            }
-            w.path = w
-                .path
-                .strip_prefix(&dir)
-                .map_err(files::write_err)?
-                .to_owned();
-        }
-        let pending = PendingKeep {
-            destination: destination.into(),
-            target: target.into(),
-            writes,
-        };
-        files::atomic(
-            journal,
-            &serde_json::to_vec(&pending).map_err(files::write_err)?,
-        )?;
-        advance()?;
-        let mut writes = pending.writes;
-        for w in &mut writes {
-            w.path = dir.join(&w.path);
-        }
-        files::commit(&writes)?;
-        fs::remove_file(journal).map_err(files::write_err)
+        let mut row = record::line(
+            &changes.agent,
+            "Package",
+            "kept",
+            &changes.package,
+            &changes.package,
+        );
+        row.blocks = Some(writes::blocks(&plan, &writes)?);
+        let record = row
+            .blocks
+            .as_ref()
+            .filter(|b| !b.is_empty())
+            .map(|_| row.id.clone());
+        plan.append_receipt(&mut writes, row)?;
+        joint_commit(&plan, writes, journal, destination, target, || {
+            advance(record.as_deref())
+        })
     })
+}
+
+pub(crate) fn discard_package(
+    root: &Path,
+    record: &str,
+    journal: &Path,
+    destination: &str,
+    target: &str,
+    advance: impl FnOnce() -> Result<(), Error>,
+) -> Result<(), Error> {
+    locked(root, |plan| {
+        let (mut writes, mut row) = plan.inverse(record, &PlanAuthor::Person)?;
+        row.blocks = Some(writes::blocks(&plan, &writes)?);
+        plan.append_receipt(&mut writes, row)?;
+        joint_commit(&plan, writes, journal, destination, target, advance)
+    })
+}
+
+// The destination commit is the recovery witness for both keeping and discarding.
+fn joint_commit(
+    plan: &Plan,
+    mut writes: Vec<files::Replacement>,
+    journal: &Path,
+    destination: &str,
+    target: &str,
+    advance: impl FnOnce() -> Result<(), Error>,
+) -> Result<(), Error> {
+    let dir = plan.root.join(files::DIR);
+    for w in &mut writes {
+        if files::optional(&w.path)? != w.before {
+            return Err(conflict());
+        }
+        w.path = w
+            .path
+            .strip_prefix(&dir)
+            .map_err(files::write_err)?
+            .to_owned();
+    }
+    let pending = PendingKeep {
+        destination: destination.into(),
+        target: target.into(),
+        writes,
+    };
+    files::atomic(
+        journal,
+        &serde_json::to_vec(&pending).map_err(files::write_err)?,
+    )?;
+    advance()?;
+    let mut writes = pending.writes;
+    for w in &mut writes {
+        w.path = dir.join(&w.path);
+    }
+    files::commit(&writes)?;
+    fs::remove_file(journal).map_err(files::write_err)
 }
 
 #[cfg(test)]

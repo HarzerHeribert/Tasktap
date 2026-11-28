@@ -125,13 +125,10 @@ pub fn configure(
     let mut args = vec![];
     match id {
         "codex" => {
-            // “Agents on a local model”: keep the user's sandbox profile and ask them for approval.
+            // “Auto is the only mode”. Local runs keep the configured sandbox.
             // The hosted auto-review preset also selects a different sandbox.
             if let Some(index) = argv.iter().position(|word| word == "--approve-for-me") {
-                argv.splice(
-                    index..=index,
-                    ["--ask-for-approval".into(), "on-request".into()],
-                );
+                argv.splice(index..=index, ["--ask-for-approval".into(), "never".into()]);
             }
             for setting in [
                 "model_provider=\"tasktap\"".into(),
@@ -147,12 +144,12 @@ pub fn configure(
         }
         "claude" => {
             // “Agents on a local model”: Claude's auto classifier needs its hosted service.
-            // Ask the person about tools locally. A policy in their start command takes precedence.
+            // The local unattended policy still respects a custom start command.
             if let Some(index) = argv
                 .windows(2)
                 .position(|args| args == ["--permission-mode", "auto"])
             {
-                argv[index + 1] = "default".into();
+                argv[index + 1] = "bypassPermissions".into();
             }
             env.extend([
                 (

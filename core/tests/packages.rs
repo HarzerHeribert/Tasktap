@@ -1109,3 +1109,201 @@ fn a_package_summary_cursor_keeps_its_snapshot_when_a_message_arrives() {
     assert_eq!(counts.len(), 65);
     assert_eq!(counts["package/set-064"], 1);
 }
+
+/// “The surface shows”. Exercise the same terminal command and socket calls
+/// as both writers. The fixture worker stays alive across the automatic keep.
+#[test]
+fn unattended_outside_plan_challenge_build_dependency_and_discard() {
+    let (mut scene, root) = setup();
+    let outside = |args: &[&str]| {
+        let output = Command::new(EXE)
+            .args(["project", "--as", "codex"])
+            .args(args)
+            .current_dir(&root)
+            .env_remove("TASKTAP_SOCKET")
+            .env_remove("TASKTAP_TOKEN")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    };
+    outside(&["part", "Bell", "--says", "The bell rings at noon."]);
+    outside(&[
+        "state",
+        "Silent",
+        "--at",
+        "part/bell",
+        "--says",
+        "The bell is silent before noon.",
+    ]);
+    outside(&[
+        "question",
+        "--at",
+        "part/bell",
+        "Which bell?",
+        "--answer",
+        "Brass",
+    ]);
+    scene.w.ok::<call::Put>(&Put {
+        target: PutTarget::Prefs(PrefPatch::AgentRoles(AgentRoles {
+            challenge: "fixture".into(),
+            build: "fixture".into(),
+            ..Default::default()
+        })),
+        if_rev: None,
+    });
+    scene.w.ok::<call::ChallengeChange>(&ChangeChallenge {
+        project_id: Some(scene.project),
+        action: PointAction::Start {
+            part: "part/bell".into(),
+        },
+    });
+    let reading = scene
+        .w
+        .ok::<call::ChallengeRead>(&ChallengePart {
+            project_id: scene.project,
+            part: "part/bell".into(),
+        })
+        .running
+        .unwrap();
+    scene.w.until("the challenge terminal arrives", |m| {
+        m.terminals
+            .values()
+            .any(|t| t.worker == Some(WorkerKind::Challenge))
+    });
+    let sid = scene.w.model.thought(reading).session_id.unwrap();
+    let tid = scene.w.model.session(sid).terminal_id.unwrap();
+    let mut challenge = Screen::open(&scene.core, tid);
+    challenge.until("fixture-agent");
+    for args in [
+        vec![
+            "challenge",
+            "gap",
+            "--at",
+            "part/bell",
+            "--says",
+            "How many rings?",
+        ],
+        vec!["challenge", "finish"],
+    ] {
+        challenge.line(&format!(
+            "project-cli:{}",
+            serde_json::to_string(&args).unwrap()
+        ));
+    }
+    challenge.until("project exit 0");
+    challenge.line("exit:0");
+    scene.w.until("the challenge has finished", |m| {
+        m.session(sid).state == SessionState::Ended
+    });
+    let page = scene.w.ok::<call::PlanRead>(&ReadPlan {
+        project_id: Some(scene.project),
+        since: None,
+        since_record: None,
+        cursor: None,
+    });
+    let point = page
+        .challenges
+        .iter()
+        .find(|p| p.words == "How many rings?")
+        .unwrap();
+    outside(&[
+        "challenge",
+        "answer",
+        &point.id.uuid().to_string(),
+        "--says",
+        "One ring.",
+    ]);
+    assert!(outside(&["read", "--at", "part/bell"]).contains("Tested true"));
+    for (name, dep) in [("Hammer", None), ("Chime", Some("package/hammer"))] {
+        let mut args = vec![
+            "package",
+            name,
+            "--at",
+            "part/bell",
+            "--says",
+            "Ring the bell.",
+        ];
+        if let Some(dep) = dep {
+            args.extend(["--depends", dep]);
+        }
+        outside(&args);
+        outside(&["ready", &format!("package/{}", name.to_lowercase())]);
+    }
+    let launch = |scene: &mut Scene, key: &str| {
+        scene.w.ok::<call::PackageLaunch>(&LaunchPackage {
+            project_id: Some(scene.project),
+            package: key.into(),
+            attempt: AttemptId::mint(),
+        })
+    };
+    let id = launch(&mut scene, "package/hammer");
+    scene.w.until("the hammer worker arrives", |m| {
+        m.thought(id)
+            .session_id
+            .and_then(|s| m.session(s).terminal_id)
+            .is_some()
+    });
+    let session = scene.w.model.thought(id).session_id.unwrap();
+    let terminal = scene.w.model.session(session).terminal_id.unwrap();
+    assert_eq!(
+        scene.w.model.terminals[&terminal].worker,
+        Some(WorkerKind::Package)
+    );
+    let mut screen = Screen::open(&scene.core, terminal);
+    screen.until("fixture-agent");
+    screen.line("event:ready");
+    screen.line("event:turn_started");
+    screen.line("write:hammer.txt:One ring");
+    screen.line("event:turn_finished:Built: The hammer rings.");
+    scene
+        .w
+        .until("a clean return keeps while the worker is idle", |m| {
+            m.thought(id)
+                .workdir
+                .as_ref()
+                .is_some_and(|w| w.changes == Changes::Kept)
+        });
+    assert_eq!(scene.w.model.session(session).state, SessionState::Idle);
+    assert_eq!(
+        fs::read_to_string(root.join("hammer.txt")).unwrap(),
+        "One ring"
+    );
+    let second = launch(&mut scene, "package/chime");
+    scene.w.until("the dependency's worker arrives", |m| {
+        m.thought(second)
+            .session_id
+            .and_then(|s| m.session(s).terminal_id)
+            .is_some()
+    });
+    assert!(
+        scene
+            .w
+            .model
+            .questions
+            .values()
+            .all(|q| q.state != QuestionState::Open)
+    );
+    fs::write(root.join("later.txt"), "Unrelated work").unwrap();
+    git(&root, &["add", "later.txt"]);
+    git(&root, &["commit", "-qm", "Unrelated work"]);
+    scene.w.ok::<call::ThoughtSettle>(&Settle {
+        id,
+        keep: false,
+        attempt: AttemptId::mint(),
+    });
+    assert!(!root.join("hammer.txt").exists());
+    assert_eq!(
+        fs::read_to_string(root.join("later.txt")).unwrap(),
+        "Unrelated work"
+    );
+    assert!(
+        fs::read_to_string(root.join(".tasktap/project/packages/hammer.md"))
+            .unwrap()
+            .contains("State: ready")
+    );
+}

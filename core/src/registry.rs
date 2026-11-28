@@ -854,10 +854,7 @@ pub(crate) fn reconcile(cx: &mut Cx, a: ReconcileCode) -> Option<Control> {
                 let mut element = plan::resolve(&p.elements(), &a.at)?.clone();
                 let revised = plan::nonblank("sentence", &sentence)?;
                 if revised == element.text.trim() {
-                    return Err(invalid(format!(
-                        "The helper found no change to {}.",
-                        element.name
-                    )));
+                    return Ok(None);
                 }
                 element.text = revised.into();
                 p.authored(
@@ -867,9 +864,9 @@ pub(crate) fn reconcile(cx: &mut Cx, a: ReconcileCode) -> Option<Control> {
                     },
                     &PlanAuthor::Helper,
                 )?;
-                Ok(Revision {
+                Ok(Some(Revision {
                     rev: plan::Plan::snapshot_revision(&root)?,
-                })
+                }))
             })
             .map_err(|e| e.message)
         },

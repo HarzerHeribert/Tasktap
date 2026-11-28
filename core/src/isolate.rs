@@ -74,7 +74,29 @@ const SETTINGS: [&str; 11] = [
 /// Git as the core runs it.
 pub enum KeepOutcome {
     Removed,
-    CopyRemains(String),
+    CopyRemains,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct KeptResult {
+    before: String,
+    after: String,
+    record: Option<String>,
+}
+
+fn kept_result(path: &Path) -> Result<KeptResult, String> {
+    let bytes = std::fs::read(path)
+        .map_err(|e| format!("The receipt for this kept result is unavailable: {e}"))?;
+    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+}
+
+fn merge_conflict(files: Vec<String>) -> tasktap_proto::Error {
+    let mut error = tasktap_proto::Error::new(
+        tasktap_proto::Code::Conflict,
+        format!("The result conflicts in {}.", shown(&files)),
+    );
+    error.details = serde_json::to_string(&files).ok();
+    error
 }
 
 pub struct Git {
@@ -641,11 +663,30 @@ impl Git {
             tip.clone()
         } else {
             let merged = format!("Merge branch '{}' into {to}\n\n{title}\n", own.branch);
-            self.merged(repo, &head, &tip, &merged).map_err(|why| {
-                format!("{to} has moved since this run started, and {why}. {by_hand}")
-            })?
+            self.merged(repo, &head, &tip, &merged)?
         };
-        let advance = || {
+        // “Keeping work”. Retain both ends so Discard can undo exactly this
+        // merge while keeping independently committed changes to the destination.
+        let receipt = own.path.with_extension("kept-result");
+        let mut saved = KeptResult {
+            before: head.clone(),
+            after: target.clone(),
+            record: None,
+        };
+        if receipt.is_file() {
+            let prior = kept_result(&receipt)?;
+            if self.contains(repo, &destination, &prior.after)? {
+                saved = prior;
+            }
+        }
+        let mut advance = |record: Option<&str>| {
+            if let Some(record) = record {
+                saved.record = Some(record.to_owned());
+            }
+            crate::plan::files::atomic(
+                &receipt,
+                &serde_json::to_vec(&saved).map_err(|e| e.to_string())?,
+            )?;
             if target == head {
                 Ok(())
             } else {
@@ -679,14 +720,14 @@ impl Git {
                 &self.journal(&own),
                 &destination,
                 &target,
-                || {
-                    advance()?;
+                |record| {
+                    advance(record)?;
                     pause("package-plan");
                     Ok(())
                 },
             )?;
         } else {
-            advance()?;
+            advance(None)?;
         }
         // Kept. The worktree goes only as git lets it: with something new
         // in it, or a process working there, it stays and is said to.
@@ -694,7 +735,7 @@ impl Git {
         let removed = removed.and_then(|()| self.remove(repo, &own, false, &tip));
         Ok(match removed {
             Ok(()) => KeepOutcome::Removed,
-            Err(why) => KeepOutcome::CopyRemains(why),
+            Err(_) => KeepOutcome::CopyRemains,
         })
     }
 
@@ -729,7 +770,13 @@ impl Git {
 
     /// A merge commit of `head` and `tip`, made without a working tree, or
     /// the files that conflict.
-    fn merged(&self, repo: &Path, head: &str, tip: &str, message: &str) -> Result<String, String> {
+    fn merged(
+        &self,
+        repo: &Path,
+        head: &str,
+        tip: &str,
+        message: &str,
+    ) -> Result<String, tasktap_proto::Error> {
         let check = [
             "merge-tree",
             "--write-tree",
@@ -748,16 +795,13 @@ impl Git {
                 let files: Vec<_> = (parts.take_while(|p| !p.is_empty()))
                     .map(|p| String::from_utf8_lossy(p).into_owned())
                     .collect();
-                return Err(format!(
-                    "its changes conflict with this task's in {}",
-                    shown(&files)
-                ));
+                return Err(merge_conflict(files));
             }
             _ => {
                 return Err(format!(
                     "this git cannot check a merge without a working tree (it needs 2.38 or newer): {}",
                     failed("merge-tree", &ran)
-                ));
+                ).into());
             }
         }
         let identity = self.identity(repo);
@@ -777,7 +821,8 @@ impl Git {
             _ => Err(format!(
                 "the merge could not be made: {}",
                 failed("commit-tree", &ran)
-            )),
+            )
+            .into()),
         }
     }
 
@@ -856,6 +901,15 @@ impl Git {
         ];
         let ran = self.run(&folder, &merge, WRITE, &plain, ERRORS)?;
         if ran.code != Some(0) {
+            let paths: Vec<_> = ran
+                .err
+                .lines()
+                .filter_map(|line| line.strip_prefix('\t'))
+                .map(str::to_owned)
+                .collect();
+            if !paths.is_empty() {
+                return Err(merge_conflict(paths));
+            }
             let said: Vec<_> = (ran.err.lines().map(str::trim))
                 .filter(|l| !l.is_empty())
                 .take(12)
@@ -889,6 +943,10 @@ impl Git {
     pub fn discard(&self, repo: &Path, w: &Workdir) -> Result<bool, tasktap_proto::Error> {
         let own = self.own(w)?;
         self.recover_plan(repo, &own)?;
+        if w.changes == Changes::Kept {
+            self.reverse_kept(repo, w, &own)?;
+            return Ok(false);
+        }
         let tip = match repo.is_dir() {
             true => self.tip(repo, &own)?,
             false => None,
@@ -906,6 +964,100 @@ impl Git {
         self.free(&own, true)?;
         self.remove(repo, &own, true, tip.as_deref().unwrap_or(&w.base))?;
         Ok(kept)
+    }
+
+    /// A clean copy held open at automatic keep can go when its session exits.
+    pub(crate) fn clean_kept(&self, repo: &Path, w: &Workdir) -> Result<(), String> {
+        let own = self.own(w)?;
+        if own.path.is_dir()
+            && let Some(tip) = self.tip(repo, &own)?
+            && let Some(to) = &w.destination
+            && self.contains(repo, &format!("refs/heads/{to}"), &tip)?
+            && self.on_branch(&own).is_some_and(|s| !s.changed)
+            && self.free(&own, false).is_ok()
+        {
+            self.remove(repo, &own, false, &tip)?;
+        }
+        Ok(())
+    }
+
+    /// “Keeping work”. Replay the inverse tree as a new commit on the current
+    /// destination. Git refuses overlapping edits and preserves unrelated ones.
+    fn reverse_kept(
+        &self,
+        repo: &Path,
+        w: &Workdir,
+        own: &Own,
+    ) -> Result<(), tasktap_proto::Error> {
+        let receipt = own.path.with_extension("kept-result");
+        let kept = kept_result(&receipt)?;
+        let to = w
+            .destination
+            .as_ref()
+            .ok_or("The destination branch is missing.".to_owned())?;
+        let head = self
+            .commit_of(repo, to)?
+            .ok_or("The destination branch is missing.".to_owned())?;
+        if !self.contains(repo, &head, &kept.after)? {
+            return Err("The kept commit left the destination branch."
+                .to_owned()
+                .into());
+        }
+        let target = if kept.before == kept.after {
+            head.clone()
+        } else {
+            let tree = self.line(repo, &["rev-parse", &format!("{}^{{tree}}", kept.before)])?;
+            let identity = self.identity(repo);
+            let ran = self.run(
+                repo,
+                &[
+                    "commit-tree",
+                    &tree,
+                    "-p",
+                    &kept.after,
+                    "-m",
+                    "Discard Tasktap result",
+                ],
+                LOOK,
+                &identity,
+                ERRORS,
+            )?;
+            if ran.code != Some(0) {
+                return Err(failed("commit-tree", &ran).into());
+            }
+            let inverse = text(&ran.out);
+            if head == kept.after {
+                inverse
+            } else {
+                self.merged(repo, &head, &inverse, "Discard Tasktap result")?
+            }
+        };
+        let advance = || {
+            if target == head {
+                Ok(())
+            } else {
+                self.advance(
+                    repo,
+                    to,
+                    &head,
+                    &target,
+                    "The kept result is still recorded.",
+                )
+            }
+        };
+        if let Some(record) = &kept.record {
+            crate::plan::discard_package(
+                repo,
+                record,
+                &self.journal(own),
+                &format!("refs/heads/{to}"),
+                &target,
+                advance,
+            )?;
+        } else {
+            advance()?;
+        }
+        Ok(())
     }
 
     /// Removes a worktree and its branch on the core's own account, when

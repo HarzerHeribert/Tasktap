@@ -57,7 +57,7 @@ pub const REAL: &str = "TASKTAP_FIXTURE_AGENT";
 /// Set by a test: a shim takes pipes for a terminal a person types in.
 pub const TTY: &str = "TASKTAP_FIXTURE_TTY";
 
-const STEPS: [&str; 23] = [
+const STEPS: [&str; 24] = [
     "print",
     "event",
     "ask",
@@ -80,6 +80,7 @@ const STEPS: [&str; 23] = [
     "point",
     "plan-hook",
     "report",
+    "project-cli",
     "usage",
 ];
 /// What `query` asks: primary and secondary device attributes, the cursor
@@ -164,6 +165,21 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                     Ok(()) => println!("wrote:{}", path.display()),
                     Err(e) => println!("not written:{e}"),
                 }
+            }
+            "project-cli" => {
+                let words: Vec<String> =
+                    serde_json::from_str(rest).expect("project command arguments");
+                let out = std::process::Command::new(
+                    hook.as_ref()
+                        .expect("project command needs the fixture hook"),
+                )
+                .arg("project")
+                .args(words)
+                .output()
+                .unwrap();
+                print!("{}", String::from_utf8_lossy(&out.stdout));
+                eprint!("{}", String::from_utf8_lossy(&out.stderr));
+                println!("project exit {}", out.status.code().unwrap_or(-1));
             }
             "join" | "read" | "point" => {
                 let mut cmd = std::process::Command::new(

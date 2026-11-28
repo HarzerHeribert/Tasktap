@@ -25,14 +25,14 @@ pub(crate) fn project(cx: &mut Cx, named: Option<ProjectId>) -> Result<Project, 
         .filter(|p| p.open && p.kind == ProjectKind::Folder)
         .ok_or_else(|| invalid(NO_PROJECT))
 }
-pub(crate) fn author(cx: &mut Cx) -> Result<ProposalAuthor, Error> {
+pub(crate) fn author(cx: &mut Cx) -> Result<PlanAuthor, Error> {
     match cx.who {
-        Caller::Session(t) => Ok(ProposalAuthor::Agent {
+        Caller::Session(t) => Ok(PlanAuthor::Agent {
             agent: effects::read(cx.core, |tx| tx.terminal_session(t))?
                 .map(|s| s.agent)
                 .unwrap_or_else(|| "terminal".into()),
         }),
-        _ => Ok(ProposalAuthor::Person),
+        _ => Ok(PlanAuthor::Person),
     }
 }
 fn pointer_place(plan: &Plan, place: &str) -> Result<String, Error> {
@@ -606,46 +606,16 @@ where
     )
 }
 
-/// “The picture panel”: a completed tool may have posted from a shell without
-/// Tasktap's session environment. The hook carries only the public proposal ID.
-/// Look up the picture inside this terminal's project, even if tool output was forged.
-pub(crate) fn posted(cx: &mut Cx, args: Ref<ProposalId>) -> Option<Control> {
-    let Caller::Session(terminal) = cx.who else {
-        return Some(call::PicturePosted::reply(cx.id, Err(invalid(NO_PROJECT))));
-    };
-    let project = match project(cx, None) {
-        Ok(project) => project,
-        Err(e) => return Some(call::PicturePosted::reply(cx.id, Err(e))),
-    };
-    let root = PathBuf::from(project.folder);
-    let dest = root.clone();
-    calls::off_thread::<call::PicturePosted, _>(
-        cx,
-        move || {
-            let plan = Plan::load(&root)?;
-            let proposal = plan
-                .proposals
-                .iter()
-                .find(|p| p.id == args.id)
-                .ok_or_else(|| invalid("The picture proposal is no longer here."))?;
-            let PlanEdit::Picture { at, picture } = &proposal.edit else {
-                return Err(invalid("The proposal has no picture."));
-            };
-            if !matches!(&proposal.author, ProposalAuthor::Agent {agent} if agent == "external")
-                || !Path::new(&picture.file).starts_with(Path::new(DIR).join("scratch"))
-                || !files::path(&root, &picture.file)?.is_file()
-            {
-                return Err(invalid("The proposed picture is unavailable."));
-            }
-            Ok(PlacedPicture {
-                at: at.clone(),
-                picture: picture.clone(),
-                terminal: Some(terminal),
-                proposal: Some(args.id),
-            })
-        },
-        move |core, placed| show_panel(core, &dest, terminal, PreviewBy::Agent, &placed?),
-    )
+/// “The picture panel”. A legacy receipt identifies a proposal that has already
+/// migrated. Current tools present a written picture by its place and file.
+pub(crate) fn posted(cx: &mut Cx, _: Ref<ProposalId>) -> Option<Control> {
+    Some(call::PicturePosted::reply(
+        cx.id,
+        Err(Error::new(
+            Code::Gone,
+            "The picture proposal is no longer here.",
+        )),
+    ))
 }
 
 pub(crate) fn present(cx: &mut Cx, args: PictureReference) -> Result<(), Error> {

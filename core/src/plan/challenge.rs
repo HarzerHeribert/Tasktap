@@ -88,9 +88,9 @@ impl History {
             .map(Option::unwrap_or_default)
             .map_err(|e| files::damaged(FILE, e))
     }
-    pub(super) fn accept(&mut self, element: &PlanElement, author: &ProposalAuthor) {
+    pub(super) fn accept(&mut self, element: &PlanElement, author: &PlanAuthor) {
         if element.body == ElementBody::Part
-            && let ProposalAuthor::Agent { agent } = author
+            && let PlanAuthor::Agent { agent } = author
         {
             self.drawers.insert(element.key.clone(), agent.clone());
         }

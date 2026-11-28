@@ -622,7 +622,7 @@ fn returned_build_has_two_local_reviewers_and_one_result_line() {
 }
 
 #[test]
-fn restarting_after_git_advanced_finishes_the_accepted_plan() {
+fn restarting_after_git_advanced_finishes_keeping_the_plan_automatically() {
     let (mut s, root) = setup();
     let id = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
     let pause = s.data.0.join("pause");
@@ -653,12 +653,16 @@ fn restarting_after_git_advanced_finishes_the_accepted_plan() {
             .unwrap()
             .contains("24 hours")
     );
-    s.w.ok::<call::ThoughtSettle>(&Settle {
-        id,
-        attempt: AttemptId::mint(),
-        keep: true,
+    s.w.until("the recovered package is kept", |m| {
+        m.thought(id)
+            .workdir
+            .as_ref()
+            .is_some_and(|w| w.changes == Changes::Kept)
     });
-    assert!(!copy.exists());
+    while copy.exists() {
+        assert!(std::time::Instant::now() < end, "the kept copy is released");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
 }
 
 #[cfg(unix)]

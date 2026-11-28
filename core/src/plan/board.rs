@@ -697,7 +697,7 @@ impl Plan {
         }
         Ok(lines.join("\n"))
     }
-    pub(crate) fn join(&self, args: JoinBoard, who: ProposalAuthor) -> Result<String, Error> {
+    pub(crate) fn join(&self, args: JoinBoard, who: PlanAuthor) -> Result<String, Error> {
         self.check(Some(args.if_rev))?;
         let body = PinBody::Line {
             from: self.board_place(&args.from)?.key.clone(),
@@ -706,7 +706,7 @@ impl Plan {
         };
         self.add_pin(body, args.says, who, (0, 0), None)
     }
-    pub(crate) fn pin_at(&self, args: PinAt, who: ProposalAuthor) -> Result<String, Error> {
+    pub(crate) fn pin_at(&self, args: PinAt, who: PlanAuthor) -> Result<String, Error> {
         self.check(Some(args.if_rev))?;
         nonblank("sentence", &args.says)?;
         let at = self.board_place(&args.at)?;
@@ -749,14 +749,14 @@ impl Plan {
         &self,
         body: PinBody,
         says: String,
-        who: ProposalAuthor,
+        who: PlanAuthor,
         (x, y): (i32, i32),
         part: Option<String>,
     ) -> Result<String, Error> {
         let key = format!("pin/{}", ProposalId::mint().uuid());
         let actor = record::actor(&who).to_owned();
         let agent = match &who {
-            ProposalAuthor::Agent { agent } => Some(agent.clone()),
+            PlanAuthor::Agent { agent } => Some(agent.clone()),
             _ => None,
         };
         self.edit_board_by(

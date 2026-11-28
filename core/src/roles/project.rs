@@ -10,7 +10,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use tasktap_proto::{
-    self as proto, Call, ElementBody, PlacePicture, PlanEdit, PlanElement, ProposalAuthor, call,
+    self as proto, Call, ElementBody, PlacePicture, PlanAuthor, PlanEdit, PlanElement, call,
 };
 
 pub const HELP: &str = "Usage:
@@ -625,7 +625,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
     } else {
         outside_name.unwrap_or_else(|| "external".into())
     };
-    let author = ProposalAuthor::Agent {
+    let author = PlanAuthor::Agent {
         agent: outside_writer.clone(),
     };
     let write = |client: &mut Option<Client>, edit| -> Result<(), Fail> {

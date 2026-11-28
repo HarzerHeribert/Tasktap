@@ -5,11 +5,11 @@ mod observe;
 use super::*;
 use crate::calls::{self, Cx};
 
-pub(crate) fn actor(who: &ProposalAuthor) -> &str {
+pub(crate) fn actor(who: &PlanAuthor) -> &str {
     match who {
-        ProposalAuthor::Person => "you",
-        ProposalAuthor::Helper => "helper",
-        ProposalAuthor::Agent { agent } => agent,
+        PlanAuthor::Person => "you",
+        PlanAuthor::Helper => "helper",
+        PlanAuthor::Agent { agent } => agent,
     }
 }
 

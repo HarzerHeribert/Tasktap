@@ -1,5 +1,5 @@
 //! “The project's folder” and “Plan and page”. The disk snapshot is shared
-//! by the command and service. Only the authenticated device handlers seal it.
+//! by the command and service. Each writer signs its own plan changes.
 mod agreement;
 mod assets;
 mod board;
@@ -681,7 +681,7 @@ impl Plan {
         self.proposals
             .iter()
             .filter(|p| {
-                p.author != ProposalAuthor::Person
+                p.author != PlanAuthor::Person
                     && matches!(&p.edit, PlanEdit::Write {element, ..} if
                 matches!(element.body, ElementBody::Purpose | ElementBody::Vision | ElementBody::Part)
                 && self.element(&element.key).is_err())
@@ -809,7 +809,7 @@ impl Plan {
                 },
                 says: picture.sentence.clone(),
                 agent: match &proposal.author {
-                    ProposalAuthor::Agent { agent } => Some(agent.clone()),
+                    PlanAuthor::Agent { agent } => Some(agent.clone()),
                     _ => None,
                 },
             });
@@ -849,7 +849,7 @@ impl Plan {
         self.record_changes(writes, vec![self.proposal_line(proposal, "you", "took")?])
     }
     #[cfg(test)]
-    pub fn propose(&self, edit: PlanEdit, author: ProposalAuthor) -> Result<ProposalId, Error> {
+    pub fn propose(&self, edit: PlanEdit, author: PlanAuthor) -> Result<ProposalId, Error> {
         let id = ProposalId::mint();
         let proposal = PlanProposal { id, edit, author };
         let write = self.proposal_write(&proposal, None)?;
@@ -1602,7 +1602,7 @@ mod review_tests {
                     },
                     after: None,
                 },
-                ProposalAuthor::Helper,
+                PlanAuthor::Helper,
             )
             .unwrap();
         let receipt = record::line("worker", "Package", "completed", "A build", "part/a");
@@ -1700,7 +1700,7 @@ mod review_tests {
                     },
                     after: None,
                 },
-                ProposalAuthor::Helper,
+                PlanAuthor::Helper,
             )
             .unwrap();
         assert!(!root.0.join(DIR).exists());
@@ -1879,7 +1879,7 @@ mod review_tests {
                         words: String::new(),
                         if_rev: plan.rev,
                     },
-                    ProposalAuthor::Agent {
+                    PlanAuthor::Agent {
                         agent: "external".into(),
                     },
                 )
@@ -2067,7 +2067,7 @@ mod review_tests {
                 element: plan.element("purpose").unwrap().clone(),
                 after: None,
             };
-            let id = plan.propose(edit, ProposalAuthor::Helper).unwrap();
+            let id = plan.propose(edit, PlanAuthor::Helper).unwrap();
             let seen = legacy(&root.0, None).unwrap();
             let path = seen.proposal_path(id).unwrap();
             let other = fs::read_to_string(&path)
@@ -2161,7 +2161,7 @@ mod review_tests {
             let key = format!("part/dial-{n}");
             let proposal = PlanProposal {
                 id: ProposalId::mint(),
-                author: ProposalAuthor::Agent {
+                author: PlanAuthor::Agent {
                     agent: "codex".into(),
                 },
                 edit: PlanEdit::Write {

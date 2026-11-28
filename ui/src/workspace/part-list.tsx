@@ -39,8 +39,9 @@ export function AgreedMark({ state, set, busy = false, compact = false }: { stat
   if (!set) return on ? <span class="agreed-mark" data-on role={compact ? 'img' : undefined} aria-label={compact ? 'Agreed' : undefined} title="Agreed">{check}{!compact && 'Agreed'}</span> : null;
   const title = on ? 'Clear the agreed mark' : state === 'changed' ? 'Agreed before the last change. Mark agreed again' : 'Mark agreed';
   return (
-    <button type="button" class="agreed-mark" aria-pressed={on} data-on={on || undefined} disabled={busy} title={title} onClick={() => set(!on)}>
-      {check}{state === 'changed' ? 'Agreement changed' : 'Agreed'}
+    <button type="button" class="agreed-mark" aria-pressed={on} data-on={on || undefined} disabled={busy} title={title}
+      aria-label={state === 'changed' ? 'Agreement changed' : 'Agreed'} onClick={() => set(!on)}>
+      {check}<span class="agreed-word">{state === 'changed' ? 'Agreement changed' : 'Agreed'}</span>
     </button>
   );
 }

@@ -453,3 +453,5 @@ button.agreed-mark:hover{background:var(--hover);color:var(--fg)}
 .part-section.ghost>.part-tool-heading{border-bottom-style:dashed}
 .part-card .agreed-mark{display:inline-flex}
 .brief-name .author-mark{margin-inline-end:var(--sp2);vertical-align:-2px}
+/* A narrow part page keeps the part's name: the Agreed toggle keeps its check, its word stays in its name and title. */
+@container(max-width:480px){.part-heading .agreed-word{display:none}.part-marks{gap:var(--sp2)}}

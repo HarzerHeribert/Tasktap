@@ -1,3 +1,4 @@
+import { motionAllowed, timing } from '../motion/timing.ts';
 import { Refused } from '../signs/index.tsx';
 // The parts of a form, wherever one is: Settings, and the sheets that ask before something leaves this Mac. One row
 // for every setting: its question at the left, the answer at the right (a value to read, a control to change it). What
@@ -167,15 +168,36 @@ export function MenuChip({ name, value, options, choose, mark, label, checked, d
   const button = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
   const [expanded, expand] = useState(false);
   const [menuId] = useState(() => 'choices-' + crypto.randomUUID());
-  const hide = () => panel.current?.hidePopover();
+  // Foundry rules 9 and 10. The menu stays in the top layer while it leaves.
+  // It releases input immediately and the same key can reopen it mid-flight.
+  const motion = useRef<Animation | undefined>(undefined);
+  const folded = {opacity:0, transform:'scale(.96)'};
+  const shown = {opacity:1, transform:'scale(1)'};
+  const hide = () => {
+    const menu = panel.current;
+    if (!menu?.matches(':popover-open') || menu.inert) return;
+    const style = getComputedStyle(menu);
+    const from = {opacity:style.opacity, transform:style.transform};
+    motion.current?.cancel();
+    menu.inert = true;
+    expand(false);
+    if (!motionAllowed()) return menu.hidePopover();
+    const exit = menu.animate([from, folded], timing('--t-menu-out', '--ease-fold'));
+    motion.current = exit;
+    exit.onfinish = () => {
+      if (menu.isConnected && menu.inert && motion.current === exit) menu.hidePopover();
+    };
+  };
   const items = () => Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
   const position = () => {
     const menu = panel.current, anchor = button.current?.getBoundingClientRect();
     if (!menu?.matches(':popover-open') || !anchor) return;
     if (!anchor.width) return hide();
-    const box = menu.getBoundingClientRect();
-    menu.style.left = Math.max(4, Math.min(anchor.left, innerWidth - box.width - 4)) + 'px';
-    menu.style.top = (anchor.bottom + box.height < innerHeight ? anchor.bottom : Math.max(4, anchor.top - box.height)) + 'px';
+    const left = Math.max(4, Math.min(anchor.left, innerWidth - menu.offsetWidth - 4));
+    const below = anchor.bottom + menu.offsetHeight < innerHeight;
+    menu.style.left = left + 'px';
+    menu.style.top = (below ? anchor.bottom : Math.max(4, anchor.top - menu.offsetHeight)) + 'px';
+    menu.style.transformOrigin = (anchor.left + anchor.width / 2 - left) + 'px ' + (below ? 'top' : 'bottom');
   };
   useLayoutEffect(() => {
     if (!expanded || !button.current) return;
@@ -183,34 +205,49 @@ export function MenuChip({ name, value, options, choose, mark, label, checked, d
     observer.observe(button.current);
     window.addEventListener('resize', position);
     const scroll = (e: Event) => { if (!panel.current?.contains(e.target as Node)) position(); };
+    const outside = (event: Event) => {
+      const path = event.composedPath();
+      if (!path.includes(panel.current!) && !path.includes(button.current!)) hide();
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside, true);
     document.addEventListener('scroll', scroll, true);
     return () => {
       observer.disconnect();
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside, true);
       window.removeEventListener('resize', position);
       document.removeEventListener('scroll', scroll, true);
     };
   }, [expanded]);
   const reveal = () => {
     const menu = panel.current!;
-    if (menu.matches(':popover-open')) return hide();
+    const leaving = menu.matches(':popover-open') && menu.inert;
+    if (menu.matches(':popover-open') && !leaving) return hide();
+    const style = getComputedStyle(menu);
+    const from = leaving ? {opacity:style.opacity, transform:style.transform} : folded;
+    motion.current?.cancel();
+    menu.inert = false;
     menu.showPopover();
     position();
+    expand(true);
+    if (motionAllowed()) motion.current = menu.animate([from, shown], timing('--t-menu-in'));
     (items().find(b => b.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus();
   };
-  const current = options.find(o=>o.value===value)?.label ?? label ?? value;
+  const current = label ?? options.find(o=>o.value===value)?.label ?? value;
   return <>
     <button type="button" ref={button} disabled={!options.length} title={current} class="surface-chip" aria-label={name} aria-haspopup="menu" aria-expanded={expanded}
       aria-controls={menuId} onClick={reveal} onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();reveal();}}}>
       {mark}<span class="choice-name">{current}</span><span aria-hidden="true">⌄</span>
     </button>
-    <div id={menuId} ref={panel} popover="auto" class="surface-menu" role="menu" aria-label={name}
-      onToggle={e=>expand(e.newState==='open')} onKeyDown={e=>{
+    <div id={menuId} ref={panel} popover="manual" class="surface-menu" role="menu" aria-label={name}
+      onKeyDown={e=>{
         const rows = items(), index = rows.indexOf(document.activeElement as HTMLButtonElement);
         const target = e.key==='ArrowDown' ? (index+1)%rows.length : e.key==='ArrowUp' ? (index+rows.length-1)%rows.length :
           e.key==='Home' ? 0 : e.key==='End' ? rows.length-1 : -1;
         if(target>=0){e.preventDefault();rows[target]?.focus();}
         if(e.key==='Escape'){e.preventDefault();e.stopPropagation();hide();button.current?.focus();}
-        if(e.key==='Tab') hide();
+        if(e.key==='Tab') {hide();button.current?.focus();}
       }}>
       {options.map(o=><button type="button" role={checked ? "menuitemcheckbox" : "menuitemradio"} disabled={disabled?.(o.value)} key={o.value} aria-checked={checked ? checked.includes(o.value) : o.value===value}
         title={o.label} onClick={()=>{if (!checked) {hide();button.current?.focus();} choose(o.value);}}>{o.label}</button>)}

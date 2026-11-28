@@ -3,12 +3,12 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { PlanPage } from '../../../core/proto/protocol.ts';
 import { agentName, records } from '../page.ts';
-import { Glyph, elapsed } from '../ui.tsx';
+import { Glyph } from '../ui.tsx';
 import { Drawing } from '../drawings/index.tsx';
-import { Done, NeedsYou, Failed, Working } from '../signs/index.tsx';
+import { Done, NeedsYou, Failed, Loading, Working } from '../signs/index.tsx';
 import { buildOrder } from './build-order.ts';
 import { buildPackage, usePackageActivity } from './package-activity.ts';
-import { changedPackage, packageLabels } from './packages.tsx';
+import { buildingLabel, changedPackage, packageLabels } from './packages.tsx';
 
 import { roleAgent } from './role-agents.ts';
 
@@ -55,8 +55,8 @@ export function BuildTable({page, open}: {page: PlanPage; open: (key:string) => 
       const used = total.get(e.key);
       const usage = used == null ? undefined : used.toLocaleString() + (used === 1 ? ' token' : ' tokens');
       const markChanged = state === 'changed' && (waiting || (ready && !!builder && !!data));
-      const stateLabel = waiting ? 'Waiting' : state === 'building' && thought
-        ? 'Building, ' + elapsed(thought.created) : packageLabels[state];
+      const stateLabel = waiting ? 'Waiting' : state === 'building'
+        ? buildingLabel(thought?.created) : packageLabels[state];
       const title = [e.name, names.get(part) ?? part, waits && 'Waits for ' + waits, who && agentName(who),
         stateLabel, usage].filter(Boolean).join('\n');
       return <tr key={e.key} onClick={() => open(e.key)} title={title}>
@@ -68,7 +68,7 @@ export function BuildTable({page, open}: {page: PlanPage; open: (key:string) => 
         <td data-column="State">{markChanged && <span class="package-changed">Changed</span>}{state === 'returned' && job?.result ? <button type="button" class="btn"><NeedsYou/> Result</button>
           : ready && builder && data ? <button type="button" class="btn" disabled={!!starting} onClick={ev => {
             ev.stopPropagation(); void dispatch(e.key);
-          }}>Build</button> : state === 'kept' ? <Done celebrate={false}>{stateLabel}</Done> : state === 'changed' && waiting ? 'Waiting' : stateLabel}</td>
+          }}>Build{starting === e.key && <Loading local label="Starting the worker"/>}</button> : state === 'kept' ? <Done celebrate={false}>{stateLabel}</Done> : state === 'changed' && waiting ? 'Waiting' : stateLabel}</td>
         <td data-column="Used" title={usage}>
           {used == null ? '' : compact.format(used).toLowerCase()}</td>
       </tr>;

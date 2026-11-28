@@ -42,8 +42,15 @@ async function check(browser, url) {
     await lines.nth(5).waitFor();
     assert.equal(await page.locator('.record-day').count(),3);
     assert.equal(calls.at(-1).before,'record-2');
+    const removedTime = await lines.last().locator('time').getAttribute('datetime');
     await lines.last().click();
     await page.getByRole('heading',{name:/A former part/}).waitFor();
+    for (const width of [360,720,1180]) {
+      await page.setViewportSize({width,height:760});
+      const time = page.locator('.record-entry time');
+      assert(await time.isVisible(), 'An opened historical entry gives its full date at '+width);
+      assert.equal(await time.getAttribute('datetime'),removedTime);
+    }
     await page.getByRole('button',{name:'Back to record'}).click();
     await page.getByRole('button',{name:'Decisions',exact:true}).click();
     await page.waitForFunction(()=>document.querySelectorAll('.record-row').length===1);

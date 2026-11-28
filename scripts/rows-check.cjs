@@ -74,7 +74,16 @@ async function check(browser, url) {
     assert.equal((await ordered()).at(-1), names[1]);
     await page.setViewportSize({ width: 360, height: 760 });
     assert.equal(await page.locator('th[data-column=Changed]').isVisible(), false);
-    await page.getByRole('button', { name: 'Sort parts' }).click();
+    const sort = page.getByRole('button', { name: /Sort parts/ });
+    const direction = async (arrow, word) => {
+      assert((await sort.innerText()).includes(arrow));
+      assert((await sort.getAttribute('aria-label')).includes(word));
+    };
+    await direction('↑','ascending');
+    await sort.click();
+    await page.getByRole('menuitemradio', { name:'Changed', exact:true }).click();
+    await direction('↓','descending');
+    await sort.click();
     await page.getByRole('menuitemradio', { name: 'Package', exact: true }).click();
     assert.equal((await ordered()).at(-1), names[0]);
     const timer = rows.filter({ hasText: names[0] });

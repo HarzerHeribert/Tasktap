@@ -1,4 +1,4 @@
-import { Failed } from '../signs/index.tsx';
+import { Failed, Loading } from '../signs/index.tsx';
 // “Packages, send-off and results”: the picture belongs to this build even
 // after the live plan changes. Read the snapshot through the core's file stream.
 import { useEffect, useState } from 'preact/hooks';
@@ -56,9 +56,26 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
     ask(null);
     if (thought) await settle(thought, keep);
   };
-  if (!result) return error ? <Failed>{error} <button class="btn" onClick={() => retry(n => n + 1)}>Read result again</button></Failed> : null;
+  if (!result) return error ? <Failed>{error} <button class="btn" onClick={() => retry(n => n + 1)}>Read result again</button></Failed> : <Loading local label="Reading package result"/>;
   const fields = (['built', 'learned', 'turned', 'waits'] as const).filter(field => result[field].length);
   const labels = { built: 'Built', learned: 'Learned', turned: 'Changed from the plan', waits: 'Waits' };
+  // “Packages, send-off and results”. The same available actions decide
+  // whether Result can open and what appears when the person opens it.
+  const turns = result.turned.map(turn => {
+    const edit = turn.undo;
+    if (!edit) return;
+    if (run.state === 'returned') return () => call('package.undo', { result: result.id, turn });
+    if (run.state !== 'kept' || !page) return;
+    const key = editKey(edit);
+    const current = page.items.find(i => i.element.key === key)?.element;
+    const change = result.plan_changes.find(e => editKey(e) === key);
+    if (change?.kind === 'write' && JSON.stringify(current) === JSON.stringify(change.element))
+      return () => changePlan('plan.change', { project_id: project, if_rev: page.rev, edit });
+  });
+  const canSettle = pending(thought);
+  const canOpen = !!thought?.workdir && ['building', 'returned'].includes(run.state);
+  const canReview = !result.agreed && !!thought?.workdir;
+  const hasDetails = canSettle || canOpen || canReview || turns.some(Boolean);
   return (
     <section aria-label="Package result">
       {line && <p>{line}</p>}
@@ -71,35 +88,8 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
                 ? result.turned.map((t, i) => (
                     <dd key={i}>
                       {t.text}{' '}
-                      {details && t.undo && run.state === 'returned' && (
-                        <button
-                          class="btn"
-                          disabled={busy}
-                          onClick={() => void call('package.undo', { result: result.id, turn: t }).catch(fail)}
-                        >
-                          Undo this change
-                        </button>
-                      )}{' '}
-                      {details && t.undo &&
-                        run.state === 'kept' &&
-                        page &&
-                        (() => {
-                          const key = editKey(t.undo),
-                            current = page.items.find((i) => i.element.key === key)?.element;
-                          const change = result.plan_changes.find((e) => editKey(e) === key);
-                          return change?.kind === 'write' && JSON.stringify(current) === JSON.stringify(change.element);
-                        })() && (
-                          <button
-                            class="btn"
-                            onClick={() =>
-                              void changePlan('plan.change', { project_id: project, if_rev: page.rev, edit: t.undo! }).catch(
-                                fail,
-                              )
-                            }
-                          >
-                            Undo this change
-                          </button>
-                        )}
+                      {details && turns[i] && <button class="btn" disabled={busy}
+                        onClick={() => void turns[i]!().catch(fail)}>Undo this change</button>}
                     </dd>
                   ))
                 : result[field].map((s, i) => <dd key={i}>{s}</dd>)}
@@ -116,8 +106,8 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
             : 'The build differs from its agreed picture.'}
         </p>
       )}
-      <button class="btn" aria-expanded={details} onClick={()=>expand(!details)}>Result</button>
-      {details && !result.agreed && thought?.workdir && <button class="btn" onClick={()=>open({kind:'review',thought:run.thought})}>Review changes</button>}
+      {hasDetails && <button class="btn" aria-expanded={details} onClick={()=>expand(!details)}>Result</button>}
+      {details && canReview && <button class="btn" onClick={()=>open({kind:'review',thought:run.thought})}>Review changes</button>}
       {state?.step === 'said' && <Failed>{state.why}</Failed>}
       {confirm ? (
         <div class="plan-actions">
@@ -135,7 +125,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
         </div>
       ) : (
         <div class="plan-actions">
-          {thought && pending(thought) && (
+          {canSettle && (
             <>
               <button class="key" disabled={busy} onClick={() => (running(thought) ? ask('keep') : void apply(true))}>
                 Keep
@@ -145,7 +135,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
               </button>}
             </>
           )}
-          {details && thought?.workdir && ['building', 'returned'].includes(run.state) && (
+          {details && canOpen && (
             <button
               class="btn"
               onClick={() => void call('host.open', { target: thought.workdir!.path, reveal: true }).catch(fail)}

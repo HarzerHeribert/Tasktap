@@ -1,11 +1,12 @@
-import { Failed } from '../signs/index.tsx';
+import { Failed, Loading, Working } from '../signs/index.tsx';
 // “Packages, send-off and results”, boards 11 and 12. The selected package
 // remains on its part while the worker and its result come and go.
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { PackageCheck, PackageFields, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
 import { PackageMessages } from './package-messages.tsx';
-import { call, records } from '../page.ts';
+import { agentName, call, records } from '../page.ts';
+import { Glyph, elapsed } from '../ui.tsx';
 import { roleAgent } from './role-agents.ts';
 import { buildPackage, usePackageActivity } from './package-activity.ts';
 import { AgreedPicture, ResultDetail } from './package-result.tsx';
@@ -20,6 +21,9 @@ export const packageLabels = {
   kept: 'Kept',
   discarded: 'Discarded',
 };
+export function buildingLabel(created?: number) {
+  return created == null ? packageLabels.building : packageLabels.building + ', ' + elapsed(created);
+}
 export function changedPackage(page: PlanPage, e: PlanElement) {
   if (e.body.kind !== 'package') return undefined;
   const part = e.body.part;
@@ -71,8 +75,11 @@ export function PackageLines({name, outcome, value, start, change, focus = 'Name
 function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
   const [answer, setAnswer] = useState('');
   const [index, select] = useState(-1);
+  const [saving, wait] = useState(false);
   const [error, say] = useState('');
   const save = async (at: string, question: string) => {
+    if (saving || !answer.trim()) return;
+    wait(true); say('');
     const element = {
       key: newKey(
         page.items.map((i) => i.element),
@@ -89,8 +96,8 @@ function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
       select(-1);
       setAnswer('');
     } catch (e) {
-      say(String(e));
-    }
+      say(e instanceof Error ? e.message : String(e));
+    } finally { wait(false); }
   };
   return (
     <section aria-label="Fresh-eyes check">
@@ -117,8 +124,8 @@ function Marks({ check, page }: { check: PackageCheck; page: PlanPage }) {
                 <div>
                   <input aria-label="Decision" placeholder="Decision" value={answer} onInput={(e) => setAnswer(e.currentTarget.value)} />
                 </div>
-                <button class="key" disabled={!answer.trim()}>
-                  Decide
+                <button class="btn" disabled={saving || !answer.trim()}>
+                  Decide{saving && <Loading local label="Saving the decision"/>}
                 </button>
               </form>
             ) : (
@@ -159,7 +166,8 @@ export function Packages({
 }) {
   const [expanded, expand] = useState('');
   const [key, select] = useState(initial ?? '');
-  const [busy, wait] = useState(false);
+  const [pending, wait] = useState('');
+  const busy = !!pending;
   const [error, say] = useState('');
   const { data, error: readError, reload } = usePackageActivity(page.project_id);
   const current = elements.find((e) => e.key === key) ?? elements[0];
@@ -167,18 +175,21 @@ export function Packages({
   const run = current && job(current.key);
   const build = roleAgent('build');
   const choice = build.available ? build : undefined;
-  const act = async (action: () => Promise<unknown>) => {
-    wait(true);
+  const act = async (key: string, action: () => Promise<unknown>) => {
+    if (pending) return;
+    wait(key);
     say('');
     try {
       await action();
     } catch (e) {
-      say(String(e));
+      say(e instanceof Error ? e.message : String(e));
     } finally {
-      wait(false);
+      wait('');
     }
   };
-  const worker = (run && records.thoughts.get(run.thought)?.agent) || choice?.agent || '';
+  const thought = run && records.thoughts.get(run.thought);
+  const worker = run?.agent ?? thought?.agent ?? choice?.agent ?? '';
+  const loading = (key: string, label: string) => pending === key && <Loading local label={label}/>;
   const reader = roleAgent('check');
   const field = current?.body.kind === 'package' ? current.body.package : undefined;
   const dependency = field?.depends_on.find(
@@ -206,7 +217,7 @@ export function Packages({
     );
   const pic = agreed?.element.pictures.at(-1);
   const markReady = () =>
-    act(async () => {
+    act('ready', async () => {
       if (!current || current.body.kind !== 'package') return;
       const element = {
         ...current,
@@ -222,7 +233,7 @@ export function Packages({
   if (!elements.length) return null;
   return (
     <div class={'package-browser' + (elements.length === 1 ? ' single-package' : '')}>
-      {(elements.length > 1 || run?.result) && <nav aria-label="Packages">
+      {elements.length > 1 && <nav aria-label="Packages">
         {elements.map((e) => (
           <button
             class="plan-line"
@@ -255,6 +266,9 @@ export function Packages({
       </nav>}
       {current && field && (
         <div class={'package-detail' + (busy ? ' changing' : '')}>
+          {elements.length === 1 && run?.result && <div class="package-result-title">
+            <strong title={current.name}>{current.name}</strong><span class="plan-status">{packageLabels[run.state]}</span>
+          </div>}
           {run?.result ? (
             <ResultDetail project={page.project_id} run={run} line={check?.line} />
           ) : (
@@ -265,13 +279,17 @@ export function Packages({
               )}
             </div>
           )}
+          {run?.state === 'building' && <div class="package-working" role="status">
+            {(run.agent || thought?.agent) && <Working><span class="build-mark" title={agentName(worker)}><Glyph agent={worker} size={14}/></span></Working>}
+            {buildingLabel(thought?.created)}
+          </div>}
           {!editing && (elements.length === 1 || expanded === current.key) && (data?.choose_reviewer || run?.result) && !check?.readers && reader.available && (ready || run?.result) && (
             <div class="plan-actions">
               <button
                 class="btn"
                 disabled={busy}
                 onClick={() =>
-                  void act(() =>
+                  void act('review', () =>
                     call('package.review', {
                       check: { project_id: page.project_id, at: current.key, result: run?.result ?? null },
                       reviewer: reader.value,
@@ -280,7 +298,7 @@ export function Packages({
                   )
                 }
               >
-                Check with fresh eyes
+                Check with fresh eyes{loading('review','Checking with fresh eyes')}
               </button>
             </div>
           )}
@@ -290,34 +308,35 @@ export function Packages({
               {changed && <span class="plan-status">Changed</span>}
               {changed && (
                 <button
-                  class="key"
+                  class="key package-agree" title={'Agree to ' + changed.element.name}
                   disabled={busy}
                   onClick={() =>
-                    void act(() =>
+                    void act('agree', () =>
                       changePlan('plan.agree', { project_id: page.project_id, at: changed.element.key, if_rev: page.rev }),
                     )
                   }
                 >
-                  Agree to {changed.element.name}
+                  <span>Agree to {changed.element.name}</span>{loading('agree','Agreeing to the brief')}
                 </button>
               )}
               {!ready ? (
-                <button class="key" disabled={busy} onClick={() => void markReady()}>
-                  Mark ready
+                <button class={changed ? "btn" : "key"} disabled={busy} onClick={() => void markReady()}>
+                  Mark ready{loading('ready','Marking the package ready')}
                 </button>
               ) : (
                 <>
                   <button
-                    class="key"
+                    class={changed ? "btn" : "key"}
                     disabled={busy || !data || !choice || !!dependency}
                     onClick={() =>
                       choice &&
-                      void act(() =>
-                        buildPackage(page.project_id,current.key),
-                      )
+                      void act('build', async () => {
+                        await buildPackage(page.project_id,current.key);
+                        reload();
+                      })
                     }
                   >
-                    Build
+                    Build{loading('build','Starting the worker')}
                   </button>
                   {dependency && (
                     <span>

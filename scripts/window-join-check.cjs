@@ -30,6 +30,7 @@ async function run(browser, url) {
       console.log('passed',name,state);
     } finally {await page.context().close();}
   }
+  await require('./plan-control-check.cjs')(browser,url);
   const records = fixture('many','home').records;
   const ground = async page => assert(await page.evaluate(() => {
     const style = getComputedStyle(document.documentElement);

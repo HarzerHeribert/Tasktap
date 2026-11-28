@@ -402,11 +402,12 @@ export function Settings({ at: requested }: { at: Section }) {
       if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
         const sheet = nav.current?.closest('.sheet');
         if (!sheet) return;
-        const menu = sheet.querySelector<HTMLElement>('.surface-menu:popover-open');
-        const from = menu ? sheet.querySelector('[aria-controls="' + menu.id + '"]') : document.activeElement;
-        menu?.hidePopover();
+        const menu = sheet.querySelector<HTMLElement>('.surface-menu:popover-open:not([inert])');
+        const trigger = menu && sheet.querySelector<HTMLButtonElement>('[aria-controls="' + menu.id + '"]');
+        const from = trigger ?? document.activeElement;
+        trigger?.click();
         const stops = [...sheet.querySelectorAll<HTMLElement>('button,input,textarea,select,[tabindex="0"]')]
-          .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length);
+          .filter(el => el.tabIndex >= 0 && !el.closest('[inert]') && !el.matches(':disabled') && el.getClientRects().length);
         if (!stops.length) return;
         const index = stops.findIndex(el => el === from);
         e.preventDefault(); e.stopPropagation();

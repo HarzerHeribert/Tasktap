@@ -38,6 +38,9 @@ function resolution(point: ChallengePoint) {
     case 'tried': return (value.holds ? 'Holds' : 'Does not hold') + ' — ' + value.finding;
   }
 }
+function resolutionWords(value?: ChallengePoint['resolution']) {
+  return value?.state === 'answered' ? value.words : value?.state === 'aside' ? value.reason : '';
+}
 export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElement;requested:boolean}) {
   const [view, show] = useState<ChallengeView>();
   const [error, say] = useState('');
@@ -48,6 +51,7 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
   const [words, type] = useState('');
   type Readback = {id:string; point:ChallengePoint; words:string};
   const [readback,retryReadback] = useState<Readback>();
+  const [compared, compare] = useState(false);
   const [observed, observe] = useState<ChallengePoint['resolution']>();
   const points = (page.challenges ?? []).filter(p => p.part === part.key);
   const open = points.filter(p => p.resolution.state === 'open').length;
@@ -127,10 +131,17 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
     {points.length > 0 && <div class="challenge-points">{points.map(point => {
       const settled=resolution(point), expanded=editing===point.id;
       const stale = expanded && !!observed && JSON.stringify(observed)!==JSON.stringify(point.resolution);
+      const dirty = words !== resolutionWords(observed) || aside !== (observed?.state === 'aside');
+      const readCurrent = () => {
+        observe(point.resolution); compare(dirty); say('');
+        if (!dirty) {
+          setAside(point.resolution.state === 'aside'); type(resolutionWords(point.resolution));
+        }
+      };
       const title=page.items.find(i=>i.element.key===point.at)?.element.name ?? point.at;
       const toggle=()=>{
-        edit(expanded?'':point.id); observe(point.resolution); setAside(point.resolution.state==='aside');
-        type(point.resolution.state==='answered' ? point.resolution.words : point.resolution.state==='aside' ? point.resolution.reason : '');
+        edit(expanded?'':point.id); compare(false); observe(point.resolution); setAside(point.resolution.state==='aside');
+        type(resolutionWords(point.resolution));
       };
       return <div class="challenge-point" key={point.id}>
         <div class="challenge-row" data-challenge-at={point.at}>
@@ -142,16 +153,19 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
         </div>
         {expanded && <div class="challenge-detail">
           <strong>{kinds[point.kind]} on {title}</strong><p>{agentName(point.agent)} raised this point.</p><p>{point.words}</p>
-          {settled && <><p>{settled}</p><button class="btn" disabled={busy || stale} onClick={()=>void revise(point,{state:'open'})}>Reopen point</button></>}
-          {stale && <Failed>The saved resolution changed. <button class="btn" onClick={()=>{
-            observe(point.resolution); say('');
-          }}>Read current resolution</button></Failed>}
-          {(!settled || observed?.state==='answered' || observed?.state==='aside') && <form onSubmit={e=>{e.preventDefault();
+          {compared && !stale ? <section class="edit-comparison" aria-label="Current wording">
+            <h3>Current wording</h3><p>{settled || 'Open'}</p>
+          </section> : settled && <p>{settled}</p>}
+          {settled && <button class="btn" disabled={busy || stale} onClick={()=>void revise(point,{state:'open'})}>Reopen point</button>}
+          {stale && <Failed>The saved resolution changed. <button class="btn" onClick={readCurrent}>{dirty ? 'Compare edits' : 'Read current resolution'}</button></Failed>}
+          {(!settled || compared || observed?.state==='answered' || observed?.state==='aside') && <form onSubmit={e=>{e.preventDefault();
+            if (stale || busy || !words.trim()) return;
             if (observed && observed.state!=='open') {
               void revise(point,aside ? {state:'aside',reason:words.trim()} : {state:'answered',words:words.trim()}); return;
             }
             void action(aside
             ? {do:'aside',point:point.id,reason:words.trim()}:{do:'answer',point:point.id,words:words.trim()});}}>
+            {compared && <h3>{aside ? 'Reason' : 'Answer'}</h3>}
             <textarea rows={2} aria-label={aside?'Reason':'Answer'} placeholder={aside?'Reason for setting aside':'Your answer'} value={words}
               onInput={e=>type(e.currentTarget.value)}/>
             <div class="plan-actions"><button class="btn" disabled={busy||stale||!words.trim()}>{aside?'Save reason':'Save answer'}</button>

@@ -17,13 +17,14 @@ import { call, fail, redraw, sentence, ui } from './model.ts';
 /** What the foot of the Settings window says: the hint of the row the pointer is on, else of the row that has the
  *  keyboard, else nothing (`footing`; Frame `hint`). Nothing else says what a row's choice means. Each is kept with the
  *  row it is of, so that a hint that changes with the row's state (a sentence) is said as it changes. */
-type Said = { by: object; hint: ComponentChildren } | null;
+type Said = { by: object; hint: ComponentChildren; refused?: boolean } | null;
 /** `all`: the hint of every row of the section shown, for which the foot keeps room (`room`, Frame): it is as tall as
  *  the longest of them at the window's width, so a hint is read in full and the foot does not change height as the
  *  pointer goes from row to row (docs/ui-rules.md, rule 1: the full text one interaction away). */
 export const foot: { focus: Said; point: Said; all: Map<object, ComponentChildren> } = { focus: null, point: null, all: new Map() };
 const wordsOf = (h: ComponentChildren): string => (h == null || typeof h === 'boolean' ? '' : Array.isArray(h) ? h.map(wordsOf).join('') : typeof h === 'object' ? wordsOf((h as { props?: { children?: ComponentChildren } }).props?.children) : String(h));
-export const footing = () => (foot.point ?? foot.focus)?.hint ?? null;
+// A refusal just made at the keyboard is said even while the pointer rests on another row.
+export const footing = () => (foot.focus?.refused ? foot.focus : foot.point ?? foot.focus)?.hint ?? null;
 export const room = () => [...foot.all.values()];
 export const unfoot = () => ((foot.focus = foot.point = null), undefined);
 /** What a control in a row refuses (a recorder's key taken), said where the row's hint is said, in its place, until the
@@ -44,7 +45,7 @@ export function Row({ name, hint: usual, children, class: extra }: { class?:stri
   };
   const say = (at: 'focus' | 'point') => {
     const text = fullHint();
-    if (text && foot[at]?.by !== me) { foot[at] = { by: me, hint:text }; redraw(); }
+    if (text && foot[at]?.by !== me) { foot[at] = { by: me, hint:text, refused: !!refusal }; redraw(); }
   };
   const lose = (at: 'focus' | 'point') => foot[at]?.by === me && ((foot[at] = null), redraw());
   // A hint that changes with its row (a sentence or a few words of markup) is said as it changes, the pointer or the
@@ -55,7 +56,7 @@ export function Row({ name, hint: usual, children, class: extra }: { class?:stri
       const now = foot[at];
       if (now?.by === me) {
         const text = fullHint();
-        if (wordsOf(now.hint) !== wordsOf(text)) { foot[at] = text ? {by:me,hint:text} : null; changed = true; }
+        if (wordsOf(now.hint) !== wordsOf(text)) { foot[at] = text ? {by:me,hint:text,refused:!!refusal} : null; changed = true; }
       }
     }
     if (settings) {

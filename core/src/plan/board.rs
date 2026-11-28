@@ -207,17 +207,8 @@ impl Board {
                 let file = pin_file(&p.key)?;
                 let raw = files::document(root, &file)?
                     .ok_or_else(|| files::damaged(&file, "missing board pin"))?;
-                let mut body: BoardPin =
+                let body: BoardPin =
                     serde_json::from_str(&raw).map_err(|e| files::damaged(&file, e))?;
-                // “Hands on the board”. An older pin may identify only the
-                // speaker. A person who placed a quotation owns that edit.
-                if body.author.is_none() {
-                    body.author = if body.placed_by_person == Some(true) {
-                        Some(PlanAuthor::Person)
-                    } else {
-                        body.agent.clone().map(|agent| PlanAuthor::Agent { agent })
-                    };
-                }
                 if let PinBody::Drawing { width, .. } = &body.body
                     && !(1..=10_000_000).contains(width)
                 {

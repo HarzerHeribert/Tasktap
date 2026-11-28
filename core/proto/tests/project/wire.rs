@@ -1147,6 +1147,16 @@ pub fn calls(seen: &mut Vec<Name>) {
         Some(project),
         seen,
     );
+    example::<call::SettingsSentences>(
+        SettingsValues {
+            set: Some(SetSentences {
+                sentences: vec![],
+                expected_sentences: Some(vec![]),
+            }),
+        },
+        vec![],
+        seen,
+    );
 }
 
 #[test]

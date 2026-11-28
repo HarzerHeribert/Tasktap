@@ -445,6 +445,34 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
     })
 }
 
+/// “The project's folder”. Only markers for an active tool identify the writer.
+/// A key, a configured model or a tool installed on PATH identifies no caller.
+fn outside_agent(
+    named: Option<String>,
+    marker: impl Fn(&str) -> Option<String>,
+) -> Result<String, Fail> {
+    if let Some(agent) = named {
+        return Ok(agent);
+    }
+    let mut agents = [
+        ("CODEX_THREAD_ID", "codex"),
+        ("CLAUDECODE", "claude"),
+        ("CURSOR_AGENT", "cursor"),
+        ("GEMINI_CLI", "gemini"),
+        ("OPENCODE", "opencode"),
+    ]
+    .into_iter()
+    .filter(|(key, _)| marker(key).is_some_and(|v| !v.is_empty() && v != "0"))
+    .map(|(_, agent)| agent);
+    match (agents.next(), agents.next()) {
+        (Some(agent), None) => Ok(agent.into()),
+        _ => Err(Fail(
+            USAGE,
+            "Name the outside agent with tasktap project --as <agent> <command>.".into(),
+        )),
+    }
+}
+
 pub fn run(mut args: Vec<OsString>) -> ExitCode {
     if args.as_slice() == ["--help"] {
         println!("{HELP}");
@@ -459,11 +487,12 @@ pub fn run(mut args: Vec<OsString>) -> ExitCode {
         }
         let name = args.remove(1);
         args.remove(0);
-        match name
-            .into_string()
-            .ok()
-            .filter(|s| !s.trim().is_empty() && !s.contains(['\r', '\n']))
-        {
+        match name.into_string().ok().filter(|s| {
+            !s.is_empty()
+                && s.trim() == s
+                && !s.contains(['\r', '\n'])
+                && !matches!(s.as_str(), "person" | "helper" | "external")
+        }) {
             Some(name) => Some(name),
             None => return exit(Err(Fail(USAGE, "Use an agent name with --as.".into()))),
         }
@@ -641,12 +670,28 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
     .map_err(failure)?;
     let elements = plan.elements();
     let resolve = |name: &str| plan::resolve(&elements, name).map_err(failure);
-    let author = ProposalAuthor::Agent {
-        agent: outside_name.unwrap_or_else(|| "external".into()),
-    };
     let (command, direct) = match command {
         Command::Write(c) => (*c, true),
         other => (other, false),
+    };
+    let attributed = direct
+        || matches!(
+            &command,
+            Command::Remove(_)
+                | Command::Mark { .. }
+                | Command::TakeBack(_)
+                | Command::Ready(_)
+                | Command::BoardFile(_)
+                | Command::Reopen(_)
+                | Command::PointAction(_)
+        );
+    let outside_writer = if !in_terminal && attributed {
+        outside_agent(outside_name, |key| std::env::var(key).ok())?
+    } else {
+        outside_name.unwrap_or_else(|| "external".into())
+    };
+    let author = ProposalAuthor::Agent {
+        agent: outside_writer.clone(),
     };
     let write = |client: &mut Option<Client>, edit| -> Result<(), Fail> {
         let words = match &edit {
@@ -796,7 +841,8 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                     },
                 )?;
             } else {
-                crate::registry::assign(&root, &root, code, &at, "external").map_err(failure)?;
+                crate::registry::assign(&root, &root, code, &at, &outside_writer)
+                    .map_err(failure)?;
             }
             println!("Mapped code to {at}.");
         }
@@ -1004,9 +1050,10 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                     }
                 }
                 None => {
-                    let key =
-                        plan::locked(&root, |p| plan::pin(&p, at, question, answers, "external"))
-                            .map_err(failure)?;
+                    let key = plan::locked(&root, |p| {
+                        plan::pin(&p, at, question, answers, &outside_writer)
+                    })
+                    .map_err(failure)?;
                     plan::wait_for_pin(&root, &key).map_err(|e| {
                         if e.code == proto::Code::Gone {
                             Fail(WITHDRAWN, e.message)
@@ -1176,6 +1223,24 @@ mod tests {
     fn parsed(args: &[&str]) -> Command {
         parse(args.iter().map(OsString::from).collect())
             .unwrap_or_else(|Fail(_, why)| panic!("{why}"))
+    }
+
+    #[test]
+    fn one_active_tool_supplies_the_outside_name_and_an_explicit_name_resolves_ambiguity() {
+        let marker =
+            |key: &str| matches!(key, "CODEX_THREAD_ID" | "CLAUDECODE").then(|| "1".into());
+        assert_eq!(outside_agent(None, marker).err().unwrap().0, USAGE);
+        assert_eq!(
+            outside_agent(Some("droid".into()), marker).ok().as_deref(),
+            Some("droid")
+        );
+        assert_eq!(
+            outside_agent(None, |key| (key == "CODEX_THREAD_ID")
+                .then(|| "thread".into()))
+            .ok()
+            .as_deref(),
+            Some("codex")
+        );
     }
 
     #[test]

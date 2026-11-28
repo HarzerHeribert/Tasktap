@@ -433,10 +433,18 @@ impl Plan {
                         .challenges
                         .drawers
                         .get(part)
-                        .zip(review.reviewer.as_ref())
-                        .is_some_and(|(drawer, reader)| {
-                            drawer != reader && (written || drawer != "external")
+                        .map(String::as_str)
+                        .or_else(|| {
+                            if !written {
+                                return None;
+                            }
+                            match self.element(part).ok()?.author.as_ref()? {
+                                PlanAuthor::Agent { agent } => Some(agent.as_str()),
+                                _ => None,
+                            }
                         })
+                        .zip(review.reviewer.as_ref())
+                        .is_some_and(|(drawer, reader)| drawer != reader && drawer != "external")
                     && all
                         .get_or_init(|| {
                             self.materials(|p| self.challenges.parts.contains_key(p), false)
@@ -975,7 +983,7 @@ mod tests {
         let root = Folder::new();
         fs::write(
             root.0.join(DIR).join("parts.md"),
-            "## Dial\nKey: part/dial\n\nRead the hour.\n",
+            "## Dial\nKey: part/dial\nBy: claude\n\nRead the hour.\n",
         )
         .unwrap();
         let plan = Plan::load(&root.0).unwrap();
@@ -1025,6 +1033,18 @@ mod tests {
             .unwrap()
             .is_none()
         );
+        // “How far each part is”. A known outside drawer needs no agreement mark.
+        history.drawers.clear();
+        fs::write(
+            root.0.join(DIR).join(FILE),
+            serde_json::to_vec(&history).unwrap(),
+        )
+        .unwrap();
+        let loaded = Plan::load(&root.0).unwrap();
+        let facts = loaded.read_stage_facts(&[], stages::StageReading::Written);
+        assert!(facts.parts[key].tested);
+        assert!(!facts.parts[key].agreed);
+        assert!(!loaded.stage_facts(&[]).parts[key].tested);
     }
 
     #[test]

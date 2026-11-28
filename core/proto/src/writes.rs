@@ -137,3 +137,13 @@ words! {
 pub struct StartupProject {
     pub last: Option<ProjectId>,
 }
+
+/// “Settings › Behaviour”. The window replaces the ordered start sentences.
+/// The optional expected list protects an edit made in another window.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
+pub struct SetSentences {
+    pub sentences: Vec<BriefSentence>,
+    pub expected_sentences: Option<Vec<BriefSentence>>,
+}

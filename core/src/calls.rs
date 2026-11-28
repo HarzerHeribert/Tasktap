@@ -161,6 +161,9 @@ fn handler(name: Name) -> Option<Handler> {
             |cx, args| now::<call::PackageReadResult>(cx, args, crate::packages::read_result)
         }
         Name::ProjectStartup => |cx, args| now::<call::ProjectStartup>(cx, args, startup_project),
+        Name::SettingsSentences => {
+            |cx, args| now::<call::SettingsSentences>(cx, args, crate::behaviour::sentences)
+        }
         Name::PlanFolder => |cx, args| now::<call::PlanFolder>(cx, args, crate::plan::folder),
         Name::BoardHistory => {
             |cx, args| later::<call::BoardHistory>(cx, args, crate::plan::board_history)

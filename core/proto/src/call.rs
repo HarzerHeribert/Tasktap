@@ -189,6 +189,7 @@ table! {
     SessionUsage "session.usage" Session (crate::PlanUsage) -> ();
     /// Deprecated. Package A retires this path after C migrates its shell readers.
     HomeNumbers "home.numbers" Device (Empty) -> crate::HomeNumbers;
+    /// Deprecated. Packages A and C move the sentence editor to settings.sentences.
     SettingsBehaviour "settings.behaviour" Device (SettingsValues<BehaviourPatch>) -> BehaviourSettings;
     SettingsModels "settings.models" Device (SettingsValues<ModelChoices>) -> ModelSettings;
     LocalAgents "models.agents" Device (Empty) -> Vec<String>;
@@ -209,6 +210,7 @@ table! {
     BoardWrite "plan.board_write" Either (EditBoard) -> WriteReceipt;
     PackageReadResult "package.read_result" Either (Ref<crate::ResultId>) -> crate::PackageResult;
     ProjectStartup "project.startup" Device (StartupProject) -> Option<ProjectId>;
+    SettingsSentences "settings.sentences" Device (SettingsValues<SetSentences>) -> Vec<BriefSentence>;
     // What Tasktap knows of the person's projects (docs/projects-design.md)
     LookAdd "look.add" Device (crate::args::AddLook) -> crate::ids::LookId;
     ProjectsOffer "projects.offer" Device (Empty) -> crate::args::Offer;

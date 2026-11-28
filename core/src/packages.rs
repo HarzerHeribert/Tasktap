@@ -653,6 +653,8 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         .into_iter()
         .enumerate()
         .filter_map(|(i, mut turn)| {
+            // “Packages, send-off and results”. Only the stored order assigns an index.
+            turn.index = None;
             if job.undone.contains(&turn) {
                 return None;
             }

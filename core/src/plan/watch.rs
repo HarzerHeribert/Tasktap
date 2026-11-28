@@ -476,12 +476,27 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
     };
     let mut bytes = 256;
     for i in index..total {
+        // “Hands on the board”. Credit the writer of a legacy pin on the page.
+        // The stored board and the inverse of a paste retain the original JSON.
+        let board_item = (end_proposals..end_board).contains(&i).then(|| {
+            let mut item = board[i - end_proposals].clone();
+            if let Some(pin) = &mut item.pin
+                && pin.author.is_none()
+            {
+                pin.author = if pin.placed_by_person == Some(true) {
+                    Some(PlanAuthor::Person)
+                } else {
+                    pin.agent.clone().map(|agent| PlanAuthor::Agent { agent })
+                };
+            }
+            item
+        });
         let size = if i < items.len() {
             json_len(&items[i])
         } else if i >= end_board {
             json_len(challenges[i - end_board])
-        } else if i >= end_proposals {
-            json_len(board[i - end_proposals])
+        } else if let Some(item) = &board_item {
+            json_len(item)
         } else {
             json_len(&plan.proposals[i - items.len()])
         };
@@ -495,12 +510,10 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
         bytes += size + 1;
         if i < items.len() {
             page.items.push(items[i].clone());
-        } else if i >= end_proposals {
-            if i >= end_board {
-                page.challenges.push(challenges[i - end_board].clone());
-                continue;
-            }
-            page.board.push(board[i - end_proposals].clone());
+        } else if i >= end_board {
+            page.challenges.push(challenges[i - end_board].clone());
+        } else if let Some(item) = board_item {
+            page.board.push(item);
         } else {
             page.proposals.push(plan.proposals[i - items.len()].clone());
         }

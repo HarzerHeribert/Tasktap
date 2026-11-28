@@ -943,7 +943,7 @@ pub struct HomeNumbers {
     pub discarded_results: u32,
 }
 
-/// “Settings › Behaviour”: the sentences retain the person's order.
+/// Deprecated. A and C use settings.sentences for the ordered start sentences.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BehaviourSettings {
@@ -956,7 +956,7 @@ pub struct BehaviourSettings {
     pub sentences: Vec<BriefSentence>,
 }
 
-/// Settings windows send only the fields the person edited.
+/// Deprecated. A and C replace the legacy patch with SetSentences.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BehaviourPatch {

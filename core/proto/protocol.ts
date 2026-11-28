@@ -337,7 +337,7 @@ register?: Register | null, } | { token: Secret, };
 export type BeforeEnding = "countdown" | "ask" | "immediate";
 
 /**
- * Settings windows send only the fields the person edited.
+ * Deprecated. A and C replace the legacy patch with SetSentences.
  */
 export type BehaviourPatch = {
 /**
@@ -354,7 +354,7 @@ send_off?: SendOff,
 departure?: Departure, sentences?: Array<BriefSentence>, expected_sentences?: Array<BriefSentence>, };
 
 /**
- * “Settings › Behaviour”: the sentences retain the person's order.
+ * Deprecated. A and C use settings.sentences for the ordered start sentences.
  */
 export type BehaviourSettings = {
 /**
@@ -2455,6 +2455,12 @@ export type SetKey = { server: string, key: string, };
 export type SetOwnModel = { address: string, model: string, key?: string | null, };
 
 /**
+ * “Settings › Behaviour”. The window replaces the ordered start sentences.
+ * The optional expected list protects an edit made in another window.
+ */
+export type SetSentences = { sentences: Array<BriefSentence>, expected_sentences?: Array<BriefSentence> | null, };
+
+/**
  * No `set` reads the values. A write returns the values the core kept.
  */
 export type SettingsValues<T> = { set?: T | null, };
@@ -2893,6 +2899,7 @@ export type Calls = {
   "session.usage": { args: PlanUsage; result: null; access: "session" };
   /** @deprecated Package A retires this path after C migrates its shell readers. */
   "home.numbers": { args: Empty; result: HomeNumbers; access: "device" };
+  /** @deprecated Packages A and C move the sentence editor to settings.sentences. */
   "settings.behaviour": { args: SettingsValues<BehaviourPatch>; result: BehaviourSettings; access: "device" };
   "settings.models": { args: SettingsValues<ModelChoices>; result: ModelSettings; access: "device" };
   "models.agents": { args: Empty; result: Array<string>; access: "device" };
@@ -2913,6 +2920,7 @@ export type Calls = {
   "plan.board_write": { args: EditBoard; result: WriteReceipt; access: "either" };
   "package.read_result": { args: Ref<ResultId>; result: PackageResult; access: "either" };
   "project.startup": { args: StartupProject; result: ProjectId | null; access: "device" };
+  "settings.sentences": { args: SettingsValues<SetSentences>; result: Array<BriefSentence>; access: "device" };
   "look.add": { args: AddLook; result: LookId; access: "device" };
   "projects.offer": { args: Empty; result: Offer; access: "device" };
   "projects.look": { args: Empty; result: Looked; access: "device" };

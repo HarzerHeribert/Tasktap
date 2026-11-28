@@ -115,3 +115,16 @@ pub fn instructions(settings: &BehaviourSettings) -> String {
     }
     text
 }
+
+/// “Settings › Behaviour”. Both generations of the window edit the same ordered list.
+pub(crate) fn sentences(
+    cx: &mut Cx,
+    args: SettingsValues<tasktap_proto::SetSentences>,
+) -> Result<Vec<BriefSentence>, Error> {
+    let set = args.set.map(|s| BehaviourPatch {
+        sentences: Some(s.sentences),
+        expected_sentences: s.expected_sentences,
+        ..BehaviourPatch::default()
+    });
+    Ok(settings(cx, SettingsValues { set })?.sentences)
+}

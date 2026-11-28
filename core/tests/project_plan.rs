@@ -2056,6 +2056,25 @@ fn written_facts_credit_the_file_and_keep_agreement_independent() {
         Some(b.id)
     );
     assert!(ok::<call::AgentsUsage>(&mut b.device, &Empty {}).is_empty());
+    let read = SettingsValues { set: None };
+    let sentences = ok::<call::SettingsSentences>(&mut b.device, &read);
+    assert!(!sentences.is_empty());
+    let update = SettingsValues {
+        set: Some(SetSentences {
+            sentences: vec![],
+            expected_sentences: Some(sentences),
+        }),
+    };
+    assert!(ok::<call::SettingsSentences>(&mut b.device, &update).is_empty());
+    assert_eq!(
+        b.device
+            .call::<call::SettingsSentences>(&update)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    assert!(ok::<call::SettingsSentences>(&mut b.device, &read).is_empty());
 }
 
 #[test]
@@ -2087,8 +2106,13 @@ fn the_new_cli_validates_its_arguments_and_refuses_an_unbuilt_write_without_a_pr
         (vec!["agree", "purpose", "--clear"], "plan.mark"),
         (vec!["take-back", "sample"], "plan.take_back"),
     ] {
-        let out = cli(&b.root, &args);
-        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        let words = if args[0] == "--as" {
+            args
+        } else {
+            [&["--as", "codex"][..], &args].concat()
+        };
+        let out = cli(&b.root, &words);
+        assert_eq!(out.status.code(), Some(1), "{words:?}");
         assert!(out.stdout.is_empty());
         assert_eq!(
             String::from_utf8(out.stderr).unwrap(),

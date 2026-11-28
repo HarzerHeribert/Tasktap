@@ -199,3 +199,10 @@ test('the rule books say amber means a terminal waits and name the rules of the 
   for (const rule of ['**The surface shows; it never asks.**', '**An agent\'s write holds at once and is marked.**', '**A worker is always visible.**', '**One system in one place.**'])
     assert.ok(handbook.includes(rule), rule);
 });
+
+test('the guide describes a live mark and the current selection command', () => {
+  assert.match(words(guide), /Press a terminal agent’s mark to open its pane/);
+  assert.match(words(guide), /three seconds after the work ends/);
+  assert.match(manual,/tasktap project where/);
+  assert.match(words(guide),/tasktap project where/);
+});

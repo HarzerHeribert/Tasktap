@@ -18,6 +18,7 @@ mod handshake;
 mod http;
 mod isolate;
 mod launch;
+mod live;
 mod usage;
 
 pub mod helper;

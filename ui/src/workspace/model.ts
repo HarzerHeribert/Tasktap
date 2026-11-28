@@ -428,7 +428,7 @@ export async function sendDrawing(project: string, part: string | undefined, tex
   });
   redraw();
   try {
-    await call('thought.capture', { id: request, text, source: 'generated', strokes: [], project_id: project,
+    await call('thought.capture', { id: request, work_at:part, text, source: 'generated', strokes: [], project_id: project,
       ...(session ? {session_id: session.id} : {agent: choice.agent, ...choice.local, weight: choice.weight}) });
   } catch (error) {
     if (drawRoute(project).request === request) rememberRoute(project, route);

@@ -112,6 +112,10 @@ table! {
     ProjectClose "project.close" Device (CloseProject) -> ();
     // Rebuild plan 2, “The contract”. The device alone takes a proposal or seals an element.
     PlanStart "plan.start" Device (Ref<ProjectId>) -> FolderStart;
+    ProjectLive "project.live" Device (WatchCode) -> LivePage;
+    ProjectSignal "project.signal" Anyone (SignalWork) -> ();
+    ProjectViewSet "project.view" Device (ShowProjectView) -> ();
+    ProjectWhere "project.where" Anyone (LiveFolder) -> Option<ProjectView>;
     PlanFolder "plan.folder" Session (Empty) -> String;
     SessionPlanHook "session.plan_hook" Session (PlanHook) -> PlanHookAnswer;
     ChallengeRead "challenge.read" Device (ChallengePart) -> ChallengeView;

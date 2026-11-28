@@ -925,6 +925,7 @@ fn tell_conflict(core: &mut Core, id: ThoughtId, error: &Error) {
                 current: None,
                 view: None,
                 auto: false,
+                work_at: None,
                 board_context: None,
                 taken: None,
             },

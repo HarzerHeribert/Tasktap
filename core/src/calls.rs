@@ -189,6 +189,10 @@ fn handler(name: Name) -> Option<Handler> {
         Name::SettingsSentences => {
             |cx, args| now::<call::SettingsSentences>(cx, args, crate::behaviour::sentences)
         }
+        Name::ProjectLive => |cx, args| later::<call::ProjectLive>(cx, args, crate::live::watch),
+        Name::ProjectSignal => |cx, args| now::<call::ProjectSignal>(cx, args, crate::live::signal),
+        Name::ProjectViewSet => |cx, args| now::<call::ProjectViewSet>(cx, args, crate::live::view),
+        Name::ProjectWhere => |cx, args| now::<call::ProjectWhere>(cx, args, crate::live::location),
         Name::PlanFolder => |cx, args| now::<call::PlanFolder>(cx, args, crate::plan::folder),
         Name::BoardHistory => {
             |cx, args| later::<call::BoardHistory>(cx, args, crate::plan::board_history)
@@ -524,7 +528,10 @@ pub(crate) fn capture_with(
         look(core, &agent);
     }
     let id = capture.id;
-    effects::call_with(
+    if let Some(at) = &capture.work_at {
+        core.live.assignments.insert(id, at.clone());
+    }
+    let result = effects::call_with(
         core,
         "thought.capture",
         Event::Capture { capture, agent },
@@ -537,7 +544,11 @@ pub(crate) fn capture_with(
             }
             Ok(())
         },
-    )
+    );
+    if result.is_err() {
+        core.live.assignments.remove(&id);
+    }
+    result
 }
 
 /// Whether a capture names an agent this core has, which is neither

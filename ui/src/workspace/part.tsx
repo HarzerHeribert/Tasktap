@@ -4,6 +4,7 @@
 // opens its entry where the entry will stand. The part's sentence is edited in place; Delete removes the selected
 // entry. Resolve questions by element key so renaming a step keeps its discussion.
 import type { ComponentChildren } from 'preact';
+import {LiveMarks} from './live-work.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Challenges } from './challenges.tsx';
 import { AgreedMark, PartMark } from './part-list.tsx';
@@ -226,6 +227,7 @@ export function Part({
                     {!!pictures.length && <Pictures project={page.project_id} at={part.key} rev={page.rev} pictures={pictures} />}
                     {entries.map((e) => (
                       <div key={e.key} class="part-entry">
+                        {t === 'package' && <LiveMarks at={e.key}/>}
                         {t === 'package' ? <PackageRow e={e} open={() => openPackage(e.key)} fresh={newWrite(e.key)} project={page.project_id}/>
                           : row(e, e.pictures.filter((p) => !faces.has(p.file)))}
                       </div>
@@ -246,6 +248,7 @@ export function Part({
                     {kept.map((i) => {
                       const write = newWrite(i.key);
                       return <div key={i.key} class="part-pin" data-board-key={i.key}>
+                        <LiveMarks at={i.key}/>
                         <span class="pin-by"><AuthorMark author={i.pin!.author ?? (i.pin!.agent ? { kind: 'agent', agent: i.pin!.agent } : undefined)}/>
                           {write && <><NewSign project={page.project_id} at={i.key}/><TakeBackKey project={page.project_id} write={write}/></>}</span>
                         <BoardPinView item={i} page={page} showAuthor={false} />

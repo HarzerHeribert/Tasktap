@@ -363,6 +363,20 @@ impl Plan {
         )
     }
 
+    pub(crate) fn record_places(&self, id: &str) -> Result<Vec<String>, Error> {
+        if !id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') {
+            return Err(invalid("Invalid record."));
+        }
+        let text = files::document(&self.root, &format!("record/{id}.jsonl"))?
+            .ok_or_else(|| invalid("The record is missing."))?;
+        let row: ProjectRecord = serde_json::from_str(&text).map_err(files::read_err)?;
+        Ok(row
+            .blocks
+            .unwrap_or_default()
+            .into_iter()
+            .map(|b| b.at)
+            .collect())
+    }
     pub(crate) fn take_back(&self, id: &str, who: &PlanAuthor) -> Result<WriteReceipt, Error> {
         let (writes, row) = self.inverse(id, who, None, &BTreeSet::new())?;
         self.commit_written(writes, row)

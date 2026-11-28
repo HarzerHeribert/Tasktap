@@ -74,6 +74,7 @@ fn project(folder: &str) -> Project {
 
 fn capture(id: ThoughtId, text: &str) -> Capture {
     Capture {
+        work_at: None,
         board_context: None,
         local_server: None,
         card_id: None,
@@ -3000,6 +3001,7 @@ mod dictations {
 
     fn thought() -> DictationTarget {
         DictationTarget::Thought(Box::new(Capture {
+            work_at: None,
             board_context: None,
             local_server: None,
             card_id: None,

@@ -3,6 +3,7 @@
 // it, with that writer's mark. Open points belong to the agent that drew the part; nothing is owed by the person and
 // nothing is amber. The person may start a challenge with the tool, step in on any point, or add a point of their own.
 // The watched plan carries points back to the open part even when another window or an agent started the run.
+import {LiveMarks} from './live-work.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import type { ChallengePoint, ChallengeView, PlanAuthor, PlanElement, PlanPage, PointAction } from '../../../core/proto/protocol.ts';
 import { agentName, call, records, serves } from '../page.ts';
@@ -118,7 +119,7 @@ export function Challenges({page,part,requested,hinted,addPoint}: {page:PlanPage
         type(resolutionWords(point.resolution));
       };
       const answerer = point.resolved_by ?? (settled ? undefined : drawer);
-      return <li class="challenge-point" key={point.id} data-state={point.resolution.state}>
+      return <li class="challenge-point" key={point.id} data-state={point.resolution.state}><LiveMarks at={point.id}/>
         <div class="challenge-says" data-challenge-at={point.at}>
           <Who author={{kind:'agent',agent:point.agent}}/>
           <span class="challenge-kind"><Drawing name="challenge"/>{kinds[point.kind]}{point.at !== part.key && <span class="challenge-at" title={title}>{title}</span>}</span>

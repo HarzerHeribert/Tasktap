@@ -1097,3 +1097,66 @@ pub enum ChallengeReport {
         words: String,
     },
 }
+
+/// “Terminals first”. These messages belong to an open window or command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum LiveWord {
+    Reading,
+    Writing,
+    Building,
+    Testing,
+    Drawing,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct LiveMark {
+    pub agent: String,
+    pub terminal: Option<TerminalId>,
+    pub at: String,
+    pub word: LiveWord,
+    pub since: Time,
+    pub refusal: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct LivePage {
+    pub version: String,
+    pub marks: Vec<LiveMark>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct LiveFolder {
+    /// Outside commands name the open checkout. A terminal uses its token.
+    pub folder: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SignalWork {
+    pub folder: Option<String>,
+    pub agent: Option<String>,
+    pub places: Vec<String>,
+    pub word: LiveWord,
+    pub refusal: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProjectView {
+    pub stage: String,
+    pub part: Option<String>,
+    pub entries: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ShowProjectView {
+    pub project_id: ProjectId,
+    pub window: String,
+    pub view: Option<ProjectView>,
+}

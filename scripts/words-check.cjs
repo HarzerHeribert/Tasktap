@@ -124,6 +124,19 @@ async function main() {
   const failures = new Set();
   let seen = 0, helped = 0, sheets = 0;
   try {
+    const { visit } = require('./state-pictures.cjs');
+    for (const screen of ['challenge','part','package']) {
+      const page = await visit(browser,server.url,screen,'many');
+      try {
+        if (screen==='challenge') {
+          await page.getByRole('button',{name:'Test assumption',exact:true}).first().waitFor();
+        } else if (screen==='part') {
+          await page.getByRole('region',{name:'Screen drawings',exact:true}).waitFor();
+        } else for (const heading of ['Left out','Already settled','Reuse']) {
+          await page.getByRole('button',{name:'Edit '+heading,exact:true}).waitFor();
+        }
+      } finally {await page.context().close();}
+    }
     for (const [state, records, sections, system] of states()) {
       const page = await open(browser, { label: 'workspace', records: records(), url: server.url, dpr: 1, system });
       for (const at of sections) {

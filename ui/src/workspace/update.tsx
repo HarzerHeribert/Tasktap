@@ -49,6 +49,11 @@ const allow = (on: boolean) => {
 export function UpdateRow() {
   const on = checks();
   const [notesVersion, showNotes] = useState('');
+  const [restartError, reportRestart] = useState('');
+  const restart = () => {
+    reportRestart('');
+    void call('host.restart', {}).catch(() => reportRestart('Quit Tasktap and open Tasktap again to finish the update.'));
+  };
   useEffect(() => void askUpdate(checks()), []);
   const u = update.now;
   const restarts = mac ? 'Tasktap restarts to finish; your agents keep working.' : 'Tasktap closes while it installs and opens again; your agents keep working.';
@@ -57,8 +62,7 @@ export function UpdateRow() {
   const now = <button type="button" class="btn" onClick={() => void askUpdate(true, true)}>Check now</button>;
   switch (u.state) {
     case 'unknown':
-      return on ? <Row name={NAME} hint={`Tasktap asks GitHub ${ASKS}, and installs one only when you say.`}>{toggle}<span class="v">Checking…</span></Row>
-        : <Row name={NAME} hint="Tasktap never asks GitHub by itself; Check now asks once, and nothing is installed unless you say.">{toggle}<span class="v">Not checked</span>{now}</Row>;
+      return <Row name={NAME}>{toggle}<span class="v">Not checked</span>{now}</Row>;
     case 'looking':
       return <Row name={NAME} hint={on ? `Tasktap asks GitHub ${ASKS}, and installs one only when you say.` : 'Tasktap asks GitHub this once, and installs a new version only when you say.'}>{toggle}<span class="v">Checking…</span></Row>;
     case 'current':
@@ -77,11 +81,14 @@ export function UpdateRow() {
       return <Row name={NAME} hint={restarts}>{toggle}<span class="v">Downloading version {u.version}{u.percent == null ? '…' : `, ${u.percent}%`}</span></Row>;
     case 'installing':
       return <Row name={NAME} hint="Tasktap opens again by itself.">{toggle}<span class="v">Installing version {u.version}…</span></Row>;
+    case 'restart_failed':
     case 'failed': {
-      const restartFailed = !u.version && u.why.startsWith('The new version could not be started');
+      const restartFailed = u.state === 'restart_failed' || (!u.version && u.why.startsWith('The new version could not be started'));
       return (
         <Row name={NAME} hint={u.why}>
-          {toggle}<Failed as="span" class="v">{u.version ? `Version ${u.version} was not installed` : restartFailed ? 'The update was installed, but Tasktap could not restart.' : 'Tasktap could not check for updates.'}</Failed>
+          {toggle}<Failed as="span" class="v">{u.state === 'failed' && u.version ? `Version ${u.version} was not installed` : restartFailed ? 'The update was installed, but Tasktap could not restart.' : 'Tasktap could not check for updates.'}</Failed>
+          {restartFailed && <button type="button" class="btn" onClick={restart}>Restart Tasktap</button>}
+          {restartFailed && restartError && <Failed>{restartError}</Failed>}
           {!restartFailed && <button type="button" class="btn" onClick={() => void askUpdate(true, true)}>Check again</button>}
         </Row>
       );

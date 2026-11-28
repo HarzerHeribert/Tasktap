@@ -19,6 +19,7 @@ export function BehaviourPane() {
   const focusAfterEdit = useRef<number | 'add' | null>(null);
   const group = useRef<HTMLDivElement>(null);
   const newSentence = useRef<HTMLInputElement>(null);
+  const [editing, typeSentence] = useState<{index:number; text:string} | null>(null);
   useLayoutEffect(() => { if (adding) newSentence.current?.focus(); }, [adding]);
   useLayoutEffect(() => {
     const next = focusAfterEdit.current;
@@ -89,8 +90,13 @@ export function BehaviourPane() {
       <div ref={group} class="sentence-list">{settings.sentences.map((s, i) => <div class="behaviour-sentence" key={i}>
         <Switch name={s.text} on={s.enabled} set={enabled => sentence(i, { enabled })} />
         <div class="sentence-text"><span aria-hidden="true">{s.text}</span>
-        <textarea class="text" rows={1} title={s.text} aria-label={`Start sentence ${i + 1}`} value={s.text}
-          onChange={e => { const text = e.currentTarget.value.trim(); if (text) sentence(i, { text }); else e.currentTarget.value = s.text; }} /></div>
+        <textarea class="text" rows={1} title={s.text} aria-label={`Start sentence ${i + 1}`} value={editing?.index === i ? editing.text : s.text}
+          onInput={e => typeSentence({index:i, text:e.currentTarget.value})}
+          onBlur={e => {
+            const text = e.currentTarget.value.trim();
+            if (text && text !== s.text) sentence(i, { text });
+            typeSentence(null);
+          }} /></div>
         <button type="button" class="ib remove-sentence" aria-label={`Remove start sentence ${i + 1}`} onClick={() => {
           focusAfterEdit.current = settings.sentences.length > 1 ? Math.min(i, settings.sentences.length - 2) : 'add';
           sentence(i);

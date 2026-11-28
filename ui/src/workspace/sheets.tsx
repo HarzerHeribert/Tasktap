@@ -142,7 +142,13 @@ function ChangeReview({ t }: {t:Thought}) {
   const id=t.id;
   const [r, setR] = useState<Review | null>(null);
   const [error, setError] = useState('');
-  useEffect(() => void review(id, setR).catch((e) => setError(e instanceof Error ? e.message : String(e))), [id]);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let here = true;
+    setError(''); setR(null);
+    void review(id, value => { if (here) setR(value); }).catch(e => { if (here) setError(e instanceof Error ? e.message : String(e)); });
+    return () => { here = false; };
+  }, [id, attempt]);
   const changes = pending(t) ? t : null;
   const go = (path: string) => document.getElementById(`diff-${path}`)?.scrollIntoView({ block: 'start' });
   const main = changes && next(changes);
@@ -155,7 +161,7 @@ function ChangeReview({ t }: {t:Thought}) {
     <>
       <div class="review">
         {changes && <Told t={changes} />}
-        {error && <Failed class="said">{error}</Failed>}
+        {error && <Failed class="said">Tasktap could not read changes for {title(t)}. {error} <button class="btn" onClick={() => retry(n => n + 1)}>Read changes again</button></Failed>}
         {!r && !error && <Loading label="Reading the changes" />}
         {r && (
           <>
@@ -196,6 +202,33 @@ function ChangeReview({ t }: {t:Thought}) {
       </footer>
     </>
   );
+}
+
+function SendTo({thought}: {thought: string}) {
+  const task = records.thoughts.get(thought);
+  const [failure, report] = useState('');
+  const busy = useRef(false);
+  const send = async (project?: string) => {
+    if (busy.current) return;
+    busy.current = true;
+    report('');
+    try {
+      if (!project) {
+        const folder = await call('host.pick', {folder:true});
+        if (!folder) return;
+        project = await call('project.add', {id:uuid7(), folder});
+      }
+      await call('thought.update', {id:thought, project_id:project});
+      if (ui.sheet?.kind === 'send' && ui.sheet.thought === thought) dismiss();
+    } catch (e) {
+      report(e instanceof Error ? e.message : String(e));
+    } finally { busy.current = false; }
+  };
+  return <Frame title={task ? `Send ${quote(title(task))} to` : 'Send to'}
+    choices={projects().filter(p => p.kind === 'folder').map((p, i) => ({k:i < 9 ? String(i + 1) : '', label:p.name, do:() => void send(p.id)}))}
+    acts={[{k:'⌘O', label:'Open a folder…', do:() => void send()}, cancel]}>
+    {failure && <Failed>Tasktap could not send the task. {failure}</Failed>}
+  </Frame>;
 }
 
 function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
@@ -266,25 +299,7 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
         </Frame>
       );
     }
-    case 'send': {
-      const t = records.thoughts.get(d.thought);
-      const folders = projects().filter((p) => p.kind === 'folder');
-      const to = (project: string) => {
-        dismiss();
-        void call('thought.update', { id: d.thought, project_id: project }).catch(fail);
-      };
-      return (
-        <Frame title={t ? `Send ${quote(title(t))} to` : 'Send to'} choices={folders.map((p, i) => ({ k: i < 9 ? String(i + 1) : '', label: p.name, do: () => to(p.id) }))} acts={[
-          { k: '⌘O', label: 'Open a folder…', do: async () => {
-            const folder = await call('host.pick', { folder: true }).catch(fail);
-            if (!folder) return;
-            const id = await call('project.add', { id: uuid7(), folder }).catch(fail);
-            if (id) to(id);
-          } },
-          cancel,
-        ]} />
-      );
-    }
+    case 'send': return <SendTo key={d.thought} thought={d.thought} />;
   }
 }
 

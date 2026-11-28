@@ -1,0 +1,177 @@
+// Final window join. Exercise the controls that a static state picture cannot prove.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const engine = require('./check-browser.cjs');
+const { open, serve } = require('./motion-pages.cjs');
+const { fixture } = require('./craft-scenes.cjs');
+const { visit } = require('./state-pictures.cjs');
+const viewport = {width:360,height:760};
+const button = (page, name) => page.getByRole('button',{name,exact:true});
+async function picture(page, name) {
+  const dir = process.env.TASKTAP_JOIN_PICTURES;
+  if (!dir) return;
+  fs.mkdirSync(dir,{recursive:true});
+  await page.screenshot({path:path.join(dir,engine.name()+'-'+name+'.jpg'),animations:'disabled'});
+}
+async function insideWindow(locator) {
+  const box = await locator.boundingBox();
+  assert(box && box.width >= 24 && box.x >= 0 && box.x + box.width <= viewport.width + 1, 'Control fits in the window');
+  return box;
+}
+async function run(browser, url) {
+  async function screen(name, state, exercise, prepare) {
+    const page = await visit(browser,url,name,state,prepare);
+    try {
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await exercise(page);
+      assert.deepEqual(page.errors,[]);
+      console.log('passed',name,state);
+    } finally {await page.context().close();}
+  }
+  const records = fixture('many','home').records;
+  const boot = options => open(browser,{url, label:'workspace',dpr:1, viewport, ...options});
+  let p = await boot({records:{...records,protocolVersion:0,coreStatus:{v:[0,0],build:'earlier build',terminals:2}}});
+  try {
+    await p.getByText('Core earlier build, 2 live sessions').waitFor();
+    assert.deepEqual(await p.evaluate(()=>__fake.retirements ?? []),[]);
+    assert(!await p.evaluate(()=>__fake.calls.includes('sub')));
+    await button(p,'Wait for sessions to end').click();
+    await p.getByText('Waiting for sessions to end').waitFor();
+    await p.evaluate(()=>__fake.records.coreStatus.terminals=1);
+    await button(p,'Restart now (ends 2 sessions)').click();
+    assert.deepEqual(await p.evaluate(()=>__fake.retirements),['idle']);
+    await button(p,'Restart now (ends 1 session)').click();
+    await p.getByText('Restarting the core…').waitFor();
+    assert.deepEqual(await p.evaluate(()=>__fake.retirements),['idle','now']);
+    console.log('passed incompatible welcome, wait, changed count and explicit restart');
+  } finally {await p.context().close();}
+  p=await boot({records,init:() => {
+    const add=window.setInterval, clear=window.clearInterval;
+    window.homeTimers=new Set();
+    window.setInterval=function(fn,ms,...rest){const id=add(fn,ms,...rest); if(ms===30000) homeTimers.add(id); return id;};
+    window.clearInterval=function(id){homeTimers.delete(id); clear(id);};
+    window.hideHome=value=>{Object.defineProperty(document,'hidden',{configurable:true,value});document.dispatchEvent(new Event('visibilitychange'));};
+  }});
+  try {
+    await p.evaluate(()=>__ws.show('home'));
+    await p.waitForFunction(()=>homeTimers.size===1);
+    await p.evaluate(()=>hideHome(true));
+    assert.equal(await p.evaluate(()=>homeTimers.size),0);
+    await p.evaluate(()=>hideHome(false));
+    await p.waitForFunction(()=>homeTimers.size===1);
+    await p.evaluate(()=>__ws.command('settings'));
+    await p.waitForFunction(()=>homeTimers.size===0);
+    console.log('passed hidden, visible and covered Home clock');
+  } finally {await p.context().close();}
+  await screen('settings-about','one',async p=>{
+    await p.getByText('Tasktap could not check for updates.').waitFor();
+    await p.evaluate(()=>{delete __fake.records.faults['host.update'];__fake.records.checked={state:'current',version:'4.1'};});
+    await button(p,'Check again').click();
+    await p.getByText('Up to date').waitFor();
+  },({records})=>{records.faults={'host.update':'Update service unavailable'};});
+  await screen('capture','empty',async p=>{
+    const field=p.locator('#capture-input');
+    assert.equal(await field.getAttribute('placeholder'),'Describe a task');
+    assert.equal(await p.locator('.cap>.cap-agent').count(),0);
+    const a=await field.boundingBox(), b=await p.locator('.task-actions').boundingBox();
+    assert(b.y>=a.y+a.height-1);
+    await picture(p,'composer');
+  });
+  await screen('preview','longest',async p=>{
+    await p.evaluate(()=>__ws.menu.dry=true);
+    await p.locator('.tab[data-id="cue-preview"]').click();
+    const more=button(p,'Preview actions');
+    await insideWindow(more);
+    await more.click();
+    if (!await p.evaluate(()=>__ws.choose('Reload preview'))) {
+      await p.keyboard.press('Escape');
+      await p.getByRole('button',{name:/Reload preview/}).first().click();
+    }
+    await picture(p,'preview');
+  });
+  await screen('speech','longest',async p=>{
+    await p.getByRole('radio',{name:'Another server'}).click();
+    const field = p.getByRole('textbox',{name:'Address',exact:true});
+    await field.fill('https://speech.example.test');
+    const address=await insideWindow(field);
+    assert(address.width>=160);
+    await p.getByRole('textbox',{name:'Model',exact:true}).fill('rehearsal');
+    await picture(p,'speech');
+  });
+  await screen('agent-menu','many',async p=>{
+    const option=p.locator('.agent-options [data-agent="codex"]').first();
+    await insideWindow(option);
+    await option.focus();
+    assert((await option.getAttribute('title')).includes('Codex'));
+    assert.equal(await option.locator('.agent-name').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    await picture(p,'agents');
+    await option.press('Enter');
+    await p.locator('.cap>.cap-agent').filter({hasText:'Codex'}).waitFor();
+  });
+  await screen('settle','empty',async p=>{
+    await p.getByText('No changes to settle').waitFor();
+    await picture(p,'settle');
+    await p.getByRole('button',{name:/Close/}).last().click();
+    await p.getByRole('dialog').waitFor({state:'detached'});
+  });
+  p=await boot({records:{...records,holdWelcome:true}});
+  try {
+    const key=p.locator('.bar .newt');
+    await key.waitFor();
+    await picture(p,'startup');
+    await key.click();
+    const field=p.locator('#capture-input');
+    await field.fill('Keep this draft while connecting');
+    await p.evaluate(()=>__fake.welcome());
+    await p.waitForFunction(()=>__ws.ui.ready);
+    assert.equal(await field.inputValue(),'Keep this draft while connecting');
+    console.log('passed delayed startup and retained draft');
+  } finally {await p.context().close();}
+  await screen('welcome-projects','empty',async p=>{
+    await button(p,'Open a folder…').click();
+    await p.getByRole('heading',{name:'Open a project'}).waitFor();
+    assert.equal(await p.evaluate(()=>__fake.picked.length),1);
+  });
+  await screen('welcome-agents','many',async p=>{
+    const name=p.locator('.wc-r .t').first();
+    await name.click();
+    assert.equal(await p.locator('.wc-agent-detail').innerText(),await name.getAttribute('title'));
+  });
+  // A refused Stop must retain both the terminal and its original place.
+  for (const background of [false,true]) await screen('terminal','many',async p=>{
+    await p.setViewportSize({width:1100,height:760});
+    const id=await p.evaluate(()=>{
+      __ws.menu.dry=true;
+      return [...__ws.records.sessions.values()].find(s=>s.project_id===__ws.ui.view && s.state==='working' && s.terminal_id).terminal_id;
+    });
+    await p.evaluate(id=>__ws.focusSession(id),id);
+    const tab=p.locator('.tab[data-id="'+id+'"]');
+    const side=p.locator('.srow[data-id="'+id+'"] .row');
+    await tab.click();
+    if (background) {
+      await tab.click({button:'right'}); assert(await p.evaluate(()=>__ws.choose('Move to sidebar')));
+      await tab.waitFor({state:'detached'});
+      await side.click({button:'right'}); assert(await p.evaluate(()=>__ws.choose('Stop session')));
+    } else await tab.locator('..').locator('.x').click();
+    const row=p.locator('[data-ending="'+id+'"]');
+    const readOrder=()=>p.locator(background?'.srow':'.tab').evaluateAll(all=>all.map(el=>el.dataset.id));
+    const order=await readOrder();
+    await p.evaluate(()=>__fake.records.faults={'terminal.stop':'Stop refused','thought.stop':'Stop refused'});
+    await row.getByRole('button',{name:background?'Stop now':'Close now'}).click();
+    await row.getByText(/Stop refused/).waitFor();
+    assert.deepEqual(await readOrder(),order);
+    assert.equal(await p.getByRole('dialog').count(),0);
+    const retry=row.getByRole('button',{name:background?'Stop again':'Close again'});
+    assert(await retry.evaluate(el=>el===document.activeElement));
+    await p.evaluate(()=>__fake.records.faults={});
+    await retry.click(); await row.waitFor({state:'detached'});
+    if (!background) await tab.waitFor({state:'detached'});
+  },({records})=>records.prefs.push({id:'before_ending',value:'countdown',rev:50}));
+}
+(async()=>{
+  const site=await serve(path.resolve('ui/dist'));
+  const browser=await engine.launch();
+  try {await run(browser,site.url);} finally {await browser.close();await site.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

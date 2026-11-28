@@ -270,8 +270,10 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
       <button type="button" role="tab" class="tab" aria-label={plan ? name : undefined} data-id={id} aria-selected={active} tabIndex={active ? 0 : -1}
         title={[name, c.words].filter(Boolean).join('\n')} aria-description="Drag onto a terminal to share its space, onto tabs to join them. Right-click for its commands"
         onPointerDown={(e) => grab(e, project, pane.id, id)}
-        onClick={() => {
+        onClick={e => {
           if (dragged) return;
+          // “The workspace”. The tab owns the next key until its terminal takes focus.
+          e.currentTarget.focus({preventScroll:true});
           setLayout(project, L.select(layout(project), pane.id, id));
           if (shows) focusPreview(id);
           else focusTerminal(id);

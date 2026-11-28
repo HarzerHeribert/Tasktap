@@ -7,6 +7,11 @@ node scripts/motion-check.cjs
 node scripts/row-check.cjs
 node scripts/frames-check.cjs
 node scripts/record-check.cjs
+# Final joins leave picture regeneration to the joined window. Still run the live
+# route and layout checks above and validate every saved picture below.
+if [ "${1:-}" = "--existing-pictures" ]; then
+  exec node scripts/states-check.cjs
+fi
 # A picture alone cannot prove the current route still opens. Keep regeneration
 # disposable unless the caller explicitly asks to refresh a picture directory.
 if [ -n "${TASKTAP_STATE_OUT:-}" ]; then

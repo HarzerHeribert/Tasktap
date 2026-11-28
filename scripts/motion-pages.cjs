@@ -88,6 +88,11 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     calls.push(name);
     if (records.pendingReads?.includes(name)) return;
     if (records.faults?.[name]) return toCore({ t:'reply',id,err:{code:'failed',message:records.faults[name]} });
+    if (name === 'core.status') return reply(id, records.coreStatus);
+    if (name === 'core.retire') {
+      (window.__fake.retirements ??= []).push(args.when);
+      return reply(id, null);
+    }
     if (name === 'put') puts.push(args);
     // A core of 2.0.0 (`earlier`), as an update leaves it running: what it does not know it refuses, as it refuses it.
     const old = welcome.earlier;
@@ -608,7 +613,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
         channel = args.frames.id;
         // `holdWelcome`: the core has not answered yet (a first start held up, a slow machine) until the check calls
         // window.__fake.welcome(); `welcomeMs`: it answers that many milliseconds after the page connected.
-        const hello = () => toCore({ t: 'welcome', v: welcome.v, core: 'fake-core', build: 'harness', as: 'device', calls: welcome.calls });
+        const hello = () => toCore({ t: 'welcome', v: records.protocolVersion ?? welcome.v, core: 'fake-core', build: 'harness', as: 'device', calls: welcome.calls });
         if (records.holdWelcome) window.__fake.welcome = hello;
         else setTimeout(hello, records.welcomeMs || 0);
         return null;
@@ -809,7 +814,7 @@ function fixtures({ question = true } = {}) {
     thoughts, sessions, questions, results,
     projects: [
       { id: P1, rev: 1, name: 'tasktap', folder: '/Users/example/projects/tasktap', kind: 'folder', color: '#7aa2f7', aliases: [], git: true, isolate: 'busy', open: true, available: true },
-      { id: P2, rev: 1, name: 'Scratchpad', folder: '/Users/example/Scratch', kind: 'scratch', color: '#9aa5b1', aliases: [], git: false, isolate: 'never', open: false, available: true },
+      { id: P2, rev: 1, name: 'Scratch', folder: '/Users/example/Scratch', kind: 'scratch', color: '#9aa5b1', aliases: [], git: false, isolate: 'never', open: false, available: true },
     ],
     terminals: [], layouts: [], prefs: [], devices: [],
     agents: [agent('claude', '2.1.0'), agent('codex', '0.80.0')],

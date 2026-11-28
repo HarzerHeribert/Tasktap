@@ -221,7 +221,7 @@ async function main() {
     }
     for (const name of ['Flow', 'States', 'Screen drawings', 'Decisions', 'Packages']) {
       if (currentBuild) {
-        const section = {Flow:'Flow', States:'States', Looks:'Look', Decisions:'Decision', Packages:'Package'}[name];
+        const section = {Flow:'Flow', States:'States', 'Screen drawings':'Screen drawings', Decisions:'Decision', Packages:'Package'}[name];
         await scroller.getByRole('region', {name:section,exact:true}).scrollIntoViewIfNeeded();
       } else await btn(name).click();
       if (name === 'Flow') {

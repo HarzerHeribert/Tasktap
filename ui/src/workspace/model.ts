@@ -554,6 +554,8 @@ export async function runsIn(id: string): Promise<Runs> {
 type EndRequest = Extract<Sheet, { kind: 'close-tab' | 'stop' | 'close-workspace' }>;
 export interface Countdown {
   request: EndRequest;
+  phase: 'countdown' | 'sending' | 'failed';
+  reason?: string;
   deadline: number;
   timer: number;
   returnTo: HTMLElement | null;
@@ -573,16 +575,37 @@ export function cancelEnding(key: string, restoreFocus = false) {
   }
 }
 
-export function finishEnding(request: EndRequest) {
+/** Package 31. The deadline and every retry belong to the original session or project. */
+export async function finishEnding(request: EndRequest) {
+  const project = request.project;
+  const id = request.kind === 'close-workspace' ? project : request.id;
+  const previous = countdowns.get(id);
+  if (previous?.phase === 'sending') return;
   if (ui.sheet === request) dismiss();
-  if (request.kind === 'close-workspace') {
-    for (const [id, other] of countdowns) {
-      if (other.request.project === request.project) cancelEnding(id);
+  const returnTo = previous?.returnTo ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  clearTimeout(previous?.timer);
+  countdowns.set(id, { request, phase: 'sending', timer: 0, deadline: 0, returnTo });
+  redraw();
+  try {
+    if (request.kind === 'close-workspace') {
+      for (const [key, other] of countdowns) {
+        if (key !== id && other.request.project === project) cancelEnding(key);
+      }
+      await finishClose(project, request.busy.length > 0);
+    } else {
+      await stop(project, id, request.kind === 'close-tab');
     }
-    return void finishClose(request.project, true);
+    const actedHere = document.activeElement?.closest<HTMLElement>('[data-ending]')?.dataset.ending === id;
+    cancelEnding(id);
+    if (actedHere && request.kind === 'stop') {
+      const active = current()?.id;
+      if (active) focusTerminal(active);
+      else if (returnTo?.isConnected) focus(returnTo);
+    }
+  } catch (error) {
+    countdowns.set(id, { request, phase: 'failed', reason: error instanceof Error ? error.message : String(error), timer: 0, deadline: 0, returnTo });
+    redraw();
   }
-  cancelEnding(request.id);
-  stop(request.project, request.id, request.kind === 'close-tab');
 }
 
 function beforeEnding(key: string, request: EndRequest) {
@@ -592,19 +615,20 @@ function beforeEnding(key: string, request: EndRequest) {
   const deadline = Date.now() + 10_000;
   const timer = window.setTimeout(() => finishEnding(request), 10_000);
   const returnTo = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-  countdowns.set(key, { request, deadline, timer, returnTo });
+  countdowns.set(key, { request, phase: 'countdown', deadline, timer, returnTo });
   redraw();
 }
 
 /** All close keys consult the same process facts, including the cross on a sidebar row. */
 export async function closeTerminal(project: string, id: string, kind: 'stop' | 'close-tab' = 'close-tab') {
   const pending = countdowns.get(id);
+  if (pending?.phase === 'sending') return;
   if (pending?.request.kind === kind) return finishEnding(pending.request);
   if (pending) cancelEnding(id);
   if (checking.has(id)) return;
   checking.add(id);
   const runs = await runsIn(id).finally(() => checking.delete(id));
-  if (runs.state === 'idle') return stop(project, id, kind === 'close-tab');
+  if (runs.state === 'idle') return finishEnding({ kind, project, id, runs });
   if (runs.state === 'ended') return kind === 'close-tab' && closed(project, id);
   beforeEnding(id, { kind, project, id, runs });
 }
@@ -612,6 +636,7 @@ export async function closeTerminal(project: string, id: string, kind: 'stop' | 
 /** A terminal out of its workspace: its tab, or its row in the background, and its surface. The keyboard goes to the
  *  tab now in front. */
 function closed(project: string, id: string) {
+  const wasActive = project === ui.view && L.selectedPane(layout(project))?.active === id;
   ui.starting.delete(id);
   ui.typing.delete(id);
   ui.openErrors.delete(id);
@@ -620,33 +645,31 @@ function closed(project: string, id: string) {
   engines.get(id)?.dispose();
   engines.delete(id);
   const next = L.selectedPane(layout(project))?.active;
-  if (next && project === ui.view) focusTerminal(next);
+  if (next && wasActive) focusTerminal(next);
 }
 
 export function keepInBackground(project: string, id: string) {
+  if (countdowns.get(id)?.phase === 'sending') return;
   cancelEnding(id);
   setLayout(project, L.background(layout(project), id));
   engines.get(id)?.detach();
 }
 
 /** Ends a terminal's process; its record and history stay. A run's own stop names its thought. */
-function stop(project: string, id: string, close: boolean) {
-  if (ui.stopping.has(id)) return;
-  ui.stopping.add(id);
-  redraw();
+async function stop(project: string, id: string, close: boolean) {
   const s = sessionOf(id);
   const th = thoughtOf(s);
-  const done = () => {
-    ui.stopping.delete(id);
-    redraw();
-  };
-  const ended = th && (s?.state === 'working' || s?.state === 'starting') && !s.adopted
-    ? call('thought.stop', { id: th.id })
-    : call('terminal.stop', { id });
-  void ended.then(() => {
-    if (close) closed(project, id);
-    setTimeout(done, 3000);
-  }, (e) => (done(), fail(e)));
+  if (th && (s?.state === 'working' || s?.state === 'starting') && !s.adopted) {
+    await call('thought.stop', { id: th.id });
+  } else {
+    await call('terminal.stop', { id });
+  }
+  // Keep the core's last running record from putting a successfully closed tab back.
+  if (close) {
+    ui.stopping.add(id);
+    closed(project, id);
+    setTimeout(() => { ui.stopping.delete(id); redraw(); }, 3000);
+  }
 }
 
 /** A background session back in a tab, with its history; nothing is started. */
@@ -688,15 +711,11 @@ export async function closeWorkspace(project: string) {
     .finally(() => checking.delete(project));
   const busy = all.filter((t) => t.runs.state === 'running' || t.runs.state === 'unknown');
   if (busy.length) return beforeEnding(project, { kind: 'close-workspace', project, busy });
-  void finishClose(project, all.some((t) => t.runs.state === 'idle'));
+  await finishEnding({ kind: 'close-workspace', project, busy: all.filter(t => t.runs.state === 'idle') });
 }
 
 async function finishClose(project: string, stopAll: boolean) {
-  try {
-    await call('project.close', { id: project, stop: stopAll });
-  } catch (e) {
-    return fail(e);
-  }
+  await call('project.close', { id: project, stop: stopAll });
   for (const id of [...L.tabs(layout(project)), ...layout(project).background]) {
     ui.starting.delete(id);
     ui.openErrors.delete(id);
@@ -717,15 +736,17 @@ export async function openWorkspace(folder: string, create = false, drawing?: Dr
     showTerminals(id);
     if (drawing) openPad(id,drawing);
     if (!serves('plan.read') && !running(id).length) await newTerminal(id);
+    return true;
   } catch (e) {
     fail(e);
+    return false;
   }
 }
 
 export async function pickFolder(drawing?: DrawIntent) {
   if (ui.sheet) dismiss();
   const folder = await call('host.pick', { folder: true }).catch(fail);
-  if (folder) await openWorkspace(folder,false,drawing);
+  return folder ? openWorkspace(folder,false,drawing) : false;
 }
 
 export function textSizeBy(id: string, change: 1 | -1 | 0) {

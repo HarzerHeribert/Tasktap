@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'preact/hooks';
 import { cancelEnding, countdowns, finishEnding, label, layout, projectName, ui } from './model.ts';
+import { Failed } from '../signs/index.tsx';
 import { paneOf } from './layout.ts';
 
 /** A pending close follows its pane through tab moves and splits. A project
  * or session with no visible pane has its row directly under the window bar. */
 export function EndingRows({ pane }: { pane?: string }) {
-  const rows = [...countdowns].filter(([id, {request}]) => {
+  const rows = [...countdowns].filter(([id, {request, phase}]) => {
+    // Package 31 closes an idle terminal without a countdown. Its refusal still belongs here.
+    const idle = request.kind === 'close-workspace' ? request.busy.every(t => t.runs.state === 'idle') : request.runs?.state === 'idle';
+    if (idle && phase === 'sending') return false;
     const tree = layout(request.project);
     const place = request.kind !== 'close-workspace' && request.project === ui.view ? paneOf(tree, id)?.id : undefined;
     const visible = tree.focus && place !== tree.selected ? undefined : place;
@@ -37,12 +41,16 @@ function EndingRow({ id, deadline }: { id: string; deadline: number }) {
   const what = (request.kind === 'stop' ? 'Stop ' : 'Close ') + name;
   const details = project ? request.busy.map(t => [label(t.id), ...t.runs.what].join(' — ')).join(', ') : request.runs?.what.join(', ');
   const description = details ? what + ' — ' + details : what;
+  const failed = pending.phase === 'failed', sending = pending.phase === 'sending';
+  const verb = request.kind === 'stop' ? 'Stop' : 'Close';
   return <div class="ending-row" data-ending={id} role="group" data-description={description} aria-label={description}>
-    <span class="ending-what" tabIndex={0} aria-label={description}>{what}</span>
-    <span class="ending-time" role="timer">in {seconds} s</span>
-    {details && <span class="ending-program">{details}</span>}
-    <button type="button" class="btn" onClick={() => cancelEnding(id, true)}>Undo</button>
-    <button type="button" class="btn danger" onClick={() => finishEnding(request)}>{request.kind === 'stop' ? 'Stop now' : 'Close now'}</button>
+    {failed ? <Failed as="span">{what} failed. {pending.reason}</Failed> :
+      <span class="ending-what" tabIndex={0} aria-label={description}>{what}{sending ? '…' : ''}</span>}
+    {pending.phase === 'countdown' && <><span class="ending-time" role="timer">in {seconds} s</span>
+      {details && <span class="ending-program">{details}</span>}</>}
+    {!sending && <button key="undo" type="button" class="btn" onClick={() => cancelEnding(id, true)}>{failed ? 'Dismiss' : 'Undo'}</button>}
+    <button key="end" type="button" class={failed ? 'btn' : 'btn danger'} aria-disabled={sending}
+      onClick={e => { e.currentTarget.focus(); if (!sending) void finishEnding(request); }}>{verb}{failed ? ' again' : sending ? '…' : ' now'}</button>
   </div>;
 }
 

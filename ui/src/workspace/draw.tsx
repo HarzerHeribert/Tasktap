@@ -197,7 +197,7 @@ export function Draw({ project }: { project: string }) {
         ) : (
           <span class="scratch-title">
             <I n="pad" />
-            {intent.face?.brief ? 'Part drawing' : 'Your scratch'}
+            {intent.face?.brief ? 'Part drawing' : 'Drawing canvas'}
           </span>
         )}
         {sent || intent.challengePoint ? (

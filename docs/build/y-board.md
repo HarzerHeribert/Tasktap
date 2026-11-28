@@ -148,6 +148,10 @@ The rule went into `docs/ui-rules.md` (Situations) and `docs/ui-handbook.md` (1.
   a home of its own where no agent is installed, so it shows no agent key at all. Without the owner's screenshot the
   state could not be named; the agent key keeps its drawn chevron, and the "/" key cap and the chip keep their own
   room in the field.
+- **`project-start-check` (a driver of the flat check) fails on a clock reading.** Its sidebar row "Draft from
+  folder" must show its whole name beside the time; at 12:59 PM the time is one figure wider than at 9:59 AM and the
+  name loses one pixel to an ellipsis. Main's own build fails the same way at the same time (run against a build of
+  14666fea). The row and the check belong to the sidebar's package; nothing of this branch touches them.
 - **The core's sentence for an OS failure** (`Cannot write the plan: Permission denied (os error 13)`) is y-core's
   repair; the window now shows that sentence without "Error:" and at the card or over the board.
 
@@ -213,7 +217,7 @@ builds it, the fixture and normal cores from `host/scripts/build-core.sh` and th
 | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --no-fail-fast` in `core` | pass (640 tests) |
 | the same three in `host` | pass (79 tests) |
 | `align-check`, `type-check`, `row-check` (2220 rows), `value-check`, `motion-check` | pass |
-| `flat-check` (its own suite, both engines) | FLAT-RESULT |
+| `flat-check` (its own suite, both engines) | 448 surfaces audited in both engines, none with a box in a box (including the new board, zoom, selection, drawing-bar and colour-field checkpoints). The suite as one command stops at `project-start-check`, which fails on main's build too (see Waits); every driver was run on its own to get the verdict. |
 | `words-check` | pass (581 rows and the eleven tool hints) |
 | `window-join-check` and `--webkit` | pass |
 | `look-project-check` (both engines, every case, with the new `zoombar`) | pass |

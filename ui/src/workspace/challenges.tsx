@@ -104,11 +104,11 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
         <Working active={!!active}><span><Glyph agent={agent} size={14}/></span></Working>
         {agentName(agent)}{date && ', '+date.toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span>}
     </h2>
-    {points.map(point => {
+    {points.length > 0 && <div class="challenge-points">{points.map(point => {
       const settled=resolution(point), expanded=editing===point.id;
       const title=page.items.find(i=>i.element.key===point.at)?.element.name ?? point.at;
       const toggle=()=>{edit(expanded?'':point.id);setAside(false);type('');};
-      return <div key={point.id}>
+      return <div class="challenge-point" key={point.id}>
         <div class="challenge-row" data-challenge-at={point.at}>
           <span class="challenge-kind"><Drawing name="challenge"/>{kinds[point.kind]}</span>
           <button type="button" class="challenge-words" disabled={busy} title={point.words} aria-expanded={expanded} onClick={toggle}>{point.words}</button>
@@ -129,7 +129,7 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
           </form>}
         </div>}
       </div>;
-    })}
+    })}</div>}
     {active && <RunProgress started={run.created} typical={previous && Math.ceil((previous.updated-previous.created)/1000)} label={view?.trial?'Trying the assumption':'Reading the part'}
       stop={()=>void call('thought.stop',{id:run.id}).catch(e=>say(e.message))}/>}
     {failed && <Failed>{agentName(run.agent)} finished without reporting {view?.trial?'a trial finding':'a completed reading'}.</Failed>}

@@ -23,7 +23,7 @@ const examples: Record<ToolName, string> = {
   states: 'Steep timer: idle, steeping, done',
   look: 'The screen Sencha',
   decision: 'Sound at the end? Chime, not silent.',
-  package: 'Steep timer, 3 pieces for Codex',
+  package: 'Build the steep timer',
   challenge: 'Steep timer: What if the phone sleeps mid-steep?',
 };
 // “Tools”. Keep the label beside its card, readable even when the board
@@ -99,7 +99,7 @@ export function ToolTray({
         ms: duration('--t-row'),
       }),
     );
-    svg.querySelectorAll('.dr').forEach((el, i) => scene.draw(el, duration('--t-row') + i * 160, 620, curve().glide));
+    svg.querySelectorAll('.dr').forEach((el, i) => scene.draw(el, duration('--t-row') + i * duration('--t-step'), duration('--t-card'), curve().glide));
     return () => scene.stop();
   }, [tip?.play]);
   useLayoutEffect(() => {

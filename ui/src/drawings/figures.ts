@@ -51,7 +51,7 @@ export const figures: Record<ToolName, string> = {
     lit('<rect class="lf" x="100" y="6" width="13" height="13" rx="3"/><rect class="lf" x="143" y="0" width="13" height="13" rx="3"/><rect class="lf" x="186" y="8" width="13" height="13" rx="3"/>') +
     '<rect class="S t" x="80" y="34" width="140" height="88" rx="6"/><path class="S" d="M80 58h140"/>' +
     lit('<path class="dr" d="M150 34v40"/>') +
-    '<text x="150" y="96" text-anchor="middle">Steep timer</text><text class="m" x="150" y="112" text-anchor="middle">3 pieces for Codex</text>',
+    '<text x="150" y="100" text-anchor="middle">Build the steep timer</text>',
   challenge:
     '<path class="S t" d="M188 70v22a6 6 0 0 1-6 6H46a6 6 0 0 1-6-6V40a6 6 0 0 1 6-6h108"/><text x="52" y="60">Steep timer</text><text class="m" x="52" y="78">Tested</text>' +
     lit('<path class="dr" d="M246 2l-58 40"/><circle class="lf" cx="181" cy="47" r="5.5"/>') +

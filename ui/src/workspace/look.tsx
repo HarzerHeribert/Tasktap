@@ -4,11 +4,8 @@ import { Failed } from '../signs/index.tsx';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
-import { CallError } from '../client.ts';
 import { assetPath, entries, readAsset } from './picture-data.ts';
 import { Picture } from './picture.tsx';
-
-const noTheme = 'This project has no theme file yet.';
 
 const radiusToken = (key: string) => /^--r(\d|-)/.test(key);
 type Token = [string, string];
@@ -40,9 +37,10 @@ const measures: Record<string, string> = {
   '--side-w': 'Sidebar', '--bar-h': 'Bar', '--tab-h': 'Tab', '--row-h': 'Row', '--rail-h': 'Rail',
 };
 
-function Theme({ project, file, rev, expanded }: { project: string; file: string; rev: number; expanded: boolean }) {
+function Theme({ project, file, rev, expanded, strip }: { project: string; file: string; rev: number; expanded: boolean; strip?: (swatches: ComponentChildren) => ComponentChildren }) {
   const [tokens, set] = useState<[string, string][]>([]),
     [error, say] = useState('');
+  const [attempt, retry] = useState(0);
   const stamp = useRef<{ path: string; value: string } | undefined>(undefined);
   useEffect(() => {
     let live = true;
@@ -58,17 +56,17 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
         set(orderRadiusSamples([...seen]));
         say('');
       }
-    })().catch((e) => {
+    })().catch(() => {
       if (live) {
         stamp.current = undefined;
         set([]);
-        say(e instanceof CallError && e.code === 'gone' ? noTheme : 'Tasktap could not read the theme file.');
+        say('Tasktap could not read the theme file ' + file + '.');
       }
     });
     return () => {
       live = false;
     };
-  }, [project, file, rev]);
+  }, [project, file, rev, attempt]);
   const isColor = (v: string) => !v.includes('var(') && CSS.supports('color', v);
   const colors = tokens.filter(([, v]) => isColor(v));
   const groups: [string, [string, string][]][] = [
@@ -94,11 +92,13 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
       <i style={{ backgroundColor: value }} />
     </span>
   );
+  const failure = error && <Failed as="div">{error} <button type="button" class="btn" onClick={() => retry(n => n+1)}>Read theme again</button></Failed>;
+  if (strip) return <>{strip(<div class="look-theme"><div class="token-colors">{colors.slice(0, 12).map(swatch)}</div></div>)}{failure}</>;
   return (
     <div class="look-theme">
       {expanded && <header class="theme-heading"><h3>Theme</h3><code>{file}</code></header>}
-      {error && <Failed as="span">{error}</Failed>}
-      {expanded ? (
+      {failure}
+      {
         <div class="theme-groups">
           {groups
             .filter(([, list]) => list.length)
@@ -132,9 +132,7 @@ function Theme({ project, file, rev, expanded }: { project: string; file: string
               </section>
             ))}
         </div>
-      ) : (
-        <div class="token-colors">{colors.slice(0, 12).map(swatch)}</div>
-      )}
+      }
     </div>
   );
 }
@@ -162,13 +160,12 @@ export function Look({
   const rules = looks.filter((e) => e.body.kind === 'look' && !e.body.tokens && !mood.some((pic) => pic.at === e.key));
 
   const theme = looks.find(e => e.body.kind === 'look' && e.body.tokens);
-  if (!expanded) return (
-    <div class="project-look">
+  if (!expanded) {
+    const strip = (swatches: ComponentChildren) => (
       <button type="button" class="plan-look" onClick={open} aria-label="Open Look">
         <strong>{theme?.name ?? 'Look'}</strong>
 
-        {theme?.body.kind === 'look' && theme.body.tokens &&
-          <Theme project={project} file={theme.body.tokens} rev={page.rev} expanded={false} />}
+        {swatches}
         <span class="look-counts">
           {mood.length > 0 && <span>{mood.length} mood {mood.length === 1 ? 'picture' : 'pictures'}</span>}
           {rules.length > 0 && <span>{rules.length} {rules.length === 1 ? 'rule' : 'rules'}</span>}
@@ -176,8 +173,11 @@ export function Look({
         </span>
         <span aria-hidden="true">›</span>
       </button>
-    </div>
-  );
+    );
+    return <div class="project-look">{theme?.body.kind === 'look' && theme.body.tokens
+      ? <Theme project={project} file={theme.body.tokens} rev={page.rev} expanded={false} strip={strip}/>
+      : strip(null)}</div>;
+  }
   function gallery(name: 'Mood' | 'Previews', pics: typeof all) {
     return <section aria-label={name}>
       <h3>{name}</h3>
@@ -193,11 +193,11 @@ export function Look({
   return (
     <div class="project-look expanded">
 
-      <div class="look-theme-column">{looks.map(
+      {theme && <div class="look-theme-column">{looks.map(
         (e) =>
           e.body.kind === 'look' &&
           e.body.tokens && <div key={e.key}><Theme project={project} file={e.body.tokens} rev={page.rev} expanded={expanded} />{row(e, [], 'Theme')}</div>,
-      )}</div>
+      )}</div>}
       {mood.length > 0 && gallery('Mood', mood)}
       {rules.length > 0 && (
         <section aria-label="Rules">

@@ -5,13 +5,15 @@
   height: 100%;
   --rail-space: calc(var(--sp7) + var(--sp5));
   --example-width: min(324px, calc((100cqw - var(--rail-space)) * 0.68));
-  padding-left: var(--rail-space);
+  grid-template-columns: var(--rail-space) minmax(0, 1fr);
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
 }
 .board-worktable:has(> .tool-rail .tool-example) {
-  padding-inline-start: calc(var(--rail-space) + var(--example-width));
+  grid-template-columns: calc(var(--rail-space) + var(--example-width)) minmax(0, 1fr);
 }
+.board-worktable > .project-board { grid-column: 2; }
+.board-worktable > .board-command-row { grid-column: 1 / -1; }
 .board-worktable .tool-example {
   width: var(--example-width);
 }
@@ -202,7 +204,7 @@
   margin-bottom: var(--sp2);
   color: var(--fg2);
 }
-.part-tool-heading svg {
+.part-tool-heading > .tool-drawing {
   width: 18px;
   height: 18px;
   flex: none;

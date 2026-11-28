@@ -150,8 +150,8 @@ async function main() {
     await page.locator('.connection-keys').waitFor();
     await shot('board-selected-connection');
     assert.match(await selected.innerText(), /1 connection/);
-    await page.getByLabel('Line words', { exact: true }).fill('Brew time');
-    await page.getByLabel('Line words', { exact: true }).press('Enter');
+    await page.getByLabel('Connection label', { exact: true }).fill('Brew time');
+    await page.getByLabel('Connection label', { exact: true }).press('Enter');
     await press('Escape');
     await page.locator('.board-wires text').filter({ hasText: 'Brew time' }).waitFor();
     await shot('board-pins-after');

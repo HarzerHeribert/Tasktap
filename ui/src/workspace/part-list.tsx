@@ -119,7 +119,7 @@ export function PartList({
           </button>
         </Failed>
       )}
-      {jobError && <Failed>{jobError} <button class="btn" onClick={reload}>Read again</button></Failed>}
+      {jobError && <Failed>{jobError} <button class="btn" onClick={reload}>Read package activity again</button></Failed>}
       {serves('plan.stages') && !facts && !error && <Loading label="Reading part stages" />}
       {!!rows.length && (
         <>
@@ -168,7 +168,7 @@ export function PartList({
                     <PartMark facts={r.stage} />
                   </td>
                   <td data-column="Open">
-                    {r.Open > 0 && <span title={r.Open + ' open questions and challenges'}>{r.Open}</span>}
+                    {r.Open > 0 && <span title={r.Open + (r.Open === 1 ? ' open point' : ' open points')}>{r.Open}</span>}
                   </td>
                   <td data-column="Package" title={r.description}>
                     {r.Package}

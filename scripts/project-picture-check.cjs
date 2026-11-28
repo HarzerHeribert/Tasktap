@@ -448,7 +448,8 @@ async function main() {
     const themePath = path.join(dir, '.tasktap/project/look/theme.md');
     const source = fs.readFileSync(themePath, 'utf8');
     fs.writeFileSync(themePath, source.replace('Tokens: ui/src/tokens.css', 'Tokens: absent.css'));
-    await strip.getByText(/This project has no theme file yet/).waitFor();
+    await page.getByText('Tasktap could not read the theme file absent.css.', {exact:false}).waitFor();
+    await page.getByRole('button', {name:'Read theme again'}).click();
     assert.ok(!(await strip.innerText()).includes(dir));
     const stripButton = strip.getByRole('button', {name:'Open Look'});
     await stripButton.evaluate(el => el.style.width = '270px');

@@ -31,7 +31,7 @@ import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
 import './project.css';
 
 type Power = 'Change' | 'Point' | 'Decide' | 'Try';
-type Editor = { field?: string; then?: PlanTool; proposal?: string; power: Power; original: PlanElement; fresh: boolean; rev: number; name: string; text: string };
+type Editor = { compared?: boolean; field?: string; then?: PlanTool; proposal?: string; power: Power; original: PlanElement; fresh: boolean; rev: number; name: string; text: string };
 type Undo = { inverse: PlanEdit; rev: number };
 const undoByProject = new Map<string, Undo>();
 const names: Record<ElementBody['kind'], string> = { purpose: 'purpose', vision: 'vision line', part: 'part', question: 'question', decision: 'decision', step: 'step', state: 'state', look: 'look', package: 'package' };
@@ -75,8 +75,24 @@ export function ProjectPage({ project }: { project: string }) {
     if (destination) { showList(false); edit(null); }
   }, [destination]);
   const editorForm = useRef<HTMLFormElement>(null);
+  const opener = useRef<{element: HTMLElement | null; key:string; field?:string} | undefined>(undefined);
+  const startEditor = (form: Editor) => {
+    opener.current = {element:document.activeElement as HTMLElement | null, key:form.original.key, field:form.field};
+    edit(form);
+  };
   useLayoutEffect(() => {
     if (editor) (editorForm.current?.querySelector<HTMLElement>('[data-first]') ?? editorForm.current?.querySelector<HTMLElement>('input, textarea'))?.focus();
+    else if (opener.current) {
+      const {element, key, field} = opener.current;
+      opener.current = undefined;
+      if (document.activeElement !== document.body) return;
+      const row = scroller.current?.querySelector('[data-element="' + CSS.escape(key) + '"]');
+      const target = element?.isConnected && element !== document.body ? element :
+        (field && row?.querySelector<HTMLElement>('[aria-label="Edit ' + CSS.escape(field) + '"]')) ||
+        row?.querySelector<HTMLElement>('.plan-line,.board-card,button') ||
+        scroller.current?.querySelector<HTMLElement>('.path-up,.board-fit,.stage-line button');
+      target?.focus({preventScroll:true});
+    }
   }, [editor?.original.key, editor?.power, editor?.field]);
   const [error, say] = useState('');
   useEffect(() => reader.listen(), [reader]);
@@ -133,7 +149,7 @@ export function ProjectPage({ project }: { project: string }) {
   const begin = (power: Power, original: PlanElement, fresh = false, field?: string, then?: PlanTool, rev = page.rev) => {
     say('');
     select(original.key);
-    edit({ power, original, fresh, field, then, rev, name: original.name, text: power === 'Point' || power === 'Decide' ? '' : original.text });
+    startEditor({ power, original, fresh, field, then, rev, name: original.name, text: power === 'Point' || power === 'Decide' ? '' : original.text });
   };
   const add = (body: ElementBody, then?: PlanTool, rev = page.rev) =>
     begin('Change', {key:'', name:'', text:'', body, pictures:[]}, true, undefined, then, rev);
@@ -195,10 +211,10 @@ export function ProjectPage({ project }: { project: string }) {
       <PackageLines name={form.name} outcome={form.text} value={body.package} short={!!form.proposal}
         focus={form.field} change={(name,text,fields) => edit({...form,name,text,original:{...form.original,body:{...body,package:fields}}})}/>
       {error && <Failed>{error}</Failed>}
-      {stale && <p role="status">The package changed. Cancel to read the current brief.</p>}
+      {stale && <p role="status">The package brief changed.</p>}
       <div class="plan-actions">
         <button class="key" disabled={!!busy || stale || !form.name.trim() || !form.text.trim()}>{form.power === 'Try' ? 'Propose draft' : 'Save'}</button>
-        <button type="button" class="btn" onClick={() => {say(''); edit(null);}}>Cancel</button>
+        <button type="button" class="btn" onClick={() => {say(''); edit(null);}}>{stale ? 'Read current brief' : 'Cancel'}</button>
         {!form.fresh && !form.proposal && form.power === 'Change' && <button type="button" class="btn" disabled={!!busy || stale}
           onClick={() => run(form.original.key, async () => {
             const at = form.original.key;
@@ -273,7 +289,7 @@ export function ProjectPage({ project }: { project: string }) {
       {wanted.kind === 'write' && <span class="proposal-sentence">{wanted.element.text}</span>}</button>
 
       <div class="plan-actions">{!grouped && <button tabIndex={0} class="key" disabled={!!busy} onClick={() => review(true)}>Take</button>}{selected === p.id && <button tabIndex={0} class="btn" disabled={!!busy} onClick={() => review(false)}>Leave</button>}
-        {selected === p.id && wanted.kind === 'write' && <button tabIndex={0} class="btn" onClick={() => edit({ power: 'Change', original: wanted.element, name: wanted.element.name, text: wanted.element.text,
+        {selected === p.id && wanted.kind === 'write' && <button tabIndex={0} class="btn" onClick={() => startEditor({ power: 'Change', original: wanted.element, name: wanted.element.name, text: wanted.element.text,
           rev: page.rev, fresh: false, proposal: p.id })}>Change proposal</button>}</div>
       {wanted.kind === 'write' && <><Pictures project={project} at={key} rev={page.rev} pictures={wanted.element.pictures} /></>}
     </div>;
@@ -286,6 +302,8 @@ export function ProjectPage({ project }: { project: string }) {
   const purpose = of('purpose')[0];
   const parts = of('part');
   const has = (kind: ElementBody['kind']) => !!(of(kind).length || proposals(kind).length);
+  const proposedEdit = editor?.proposal && page.proposals.find(p => p.id === editor.proposal)?.edit;
+  const currentEdit = proposedEdit && proposedEdit.kind === 'write' ? proposedEdit.element : editor && get(editor.original.key);
   const fieldName = editor?.power === 'Point' ? 'Question or mark' : editor?.power === 'Decide' ? 'Decision' : editor?.original.body.kind === 'package' ? 'Outcome' : 'Sentence';
   const undo = undoByProject.get(project);
   const onBoard = !part && !showLook && !reader.review && !draft.length && (!!purpose || parts.length > 0 || !!page.board?.length);
@@ -387,7 +405,7 @@ export function ProjectPage({ project }: { project: string }) {
       <RegistryRows page={page} registry={registry} changes /></>}
     </>}</div>
     {editor && packageForm && !inline && editPackage(editor)}
-    {editor && !packageForm && <form ref={editorForm} class="plan-editor" onSubmit={(e) => { e.preventDefault(); void save(editor); }}>
+    {editor && !packageForm && <form ref={editorForm} class="plan-editor" onSubmit={(e) => { e.preventDefault(); if (editor.rev === page.rev) void save(editor); }}>
       {path(editor.original.name || names[editor.original.body.kind], 'Project', ()=>edit(null))}
       <h2>{editor.fresh ? 'Add ' + names[editor.original.body.kind] : editor.power === 'Change' ? 'Edit ' + names[editor.original.body.kind] : editor.power + ' on ' + editor.original.name}</h2>
       {editor.power !== 'Point' && editor.power !== 'Decide' && editor.original.body.kind !== 'purpose' &&
@@ -398,8 +416,15 @@ export function ProjectPage({ project }: { project: string }) {
           const body = editor.original.body;
           if (body.kind === 'look') edit({ ...editor, original: { ...editor.original, body: { ...body, tokens: e.currentTarget.value || null } } });
         }} /></div>}
-      {editor.rev !== page.rev && <p role="status">The plan changed. Review the current element before saving.
-        <button type="button" class="btn" onClick={() => edit({ ...editor, rev: page.rev, original: get(editor.original.key) ?? editor.original })}>Use this revision</button></p>}
+      {editor.rev !== page.rev ? <p role="status">{editor.original.name || 'The plan'} changed while you were editing. <button type="button" class="btn" onClick={() => {
+        let original = currentEdit ?? editor.original;
+        if (original.body.kind === 'look' && editor.original.body.kind === 'look') original = {...original, body:{...original.body, tokens:editor.original.body.tokens}};
+        edit({ ...editor, rev:page.rev, original, compared:true });
+        editorForm.current?.querySelector('textarea')?.focus();
+      }}>Compare edits</button></p> : editor.compared && <section class="edit-comparison" aria-label="Current wording">
+        <h3>Current wording</h3><p>{currentEdit?.name}</p><p>{currentEdit?.text || '—'}</p>
+        {currentEdit?.body.kind === 'look' && currentEdit.body.tokens && <code>{currentEdit.body.tokens}</code>}
+      </section>}
       <div class="plan-actions"><button class="key" disabled={!!busy || !editor.text.trim() || !editor.name.trim() || editor.rev !== page.rev}>{editor.power === 'Try' ? 'Propose draft' : editor.power === 'Point' ? 'Pin' : 'Save'}</button>
         <button class="btn" type="button" onClick={() => edit(null)}>Cancel</button>
         {editor.power === 'Change' && !editor.fresh && !editor.proposal && <button class="btn" type="button" disabled={!!busy || editor.rev !== page.rev}

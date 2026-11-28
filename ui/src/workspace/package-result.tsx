@@ -119,7 +119,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
         </p>
       )}
       {!fields.length && <button class="btn" aria-expanded={details} onClick={()=>expand(!details)}>Result details</button>}
-      {details && !result.agreed && thought?.workdir && <button class="btn" onClick={()=>open({kind:'review',thought:run.thought})}>Review the build changes</button>}
+      {details && !result.agreed && thought?.workdir && <button class="btn" onClick={()=>open({kind:'review',thought:run.thought})}>Review changes</button>}
       {state?.step === 'said' && <Failed>{state.why}</Failed>}
       {confirm ? (
         <div class="plan-actions">

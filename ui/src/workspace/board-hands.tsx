@@ -168,8 +168,23 @@ export function useBoardHands(
     if (!el || !port || !at) return;
     const place = () => {
       const point = projectPoint(at);
-      el.style.left = Math.max(8, Math.min(point.x + 8, port.clientWidth - el.offsetWidth - 8)) + 'px';
-      el.style.top = Math.max(8, Math.min(point.y + 8, port.clientHeight - el.offsetHeight - 8)) + 'px';
+      const pane = port.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+      const gap = 8;
+      const clampX = (x: number) => Math.max(gap, Math.min(x, pane.width - w - gap));
+      const clampY = (y: number) => Math.max(gap, Math.min(y, pane.height - h - gap));
+      const x = clampX(point.x + gap), y = clampY(point.y + gap);
+      const cards = [...port.querySelectorAll('[data-board-key]')].map(card => card.getBoundingClientRect())
+        .filter(r => r.right > pane.left && r.left < pane.right && r.bottom > pane.top && r.top < pane.bottom);
+      const candidates = [{x, y}];
+      for (const r of cards) {
+        candidates.push({x, y:clampY(r.bottom - pane.top + gap)}, {x, y:clampY(r.top - pane.top - h - gap)},
+          {x:clampX(r.left - pane.left - w - gap), y}, {x:clampX(r.right - pane.left + gap), y});
+      }
+      const chosen = candidates.sort((a,b) => Math.hypot(a.x-x,a.y-y) - Math.hypot(b.x-x,b.y-y))
+        .find(p => !cards.some(r => p.x+pane.left < r.right && p.x+w+pane.left > r.left &&
+          p.y+pane.top < r.bottom && p.y+h+pane.top > r.top)) ?? {x,y};
+      el.style.left = chosen.x + 'px';
+      el.style.top = chosen.y + 'px';
     };
     place();
     const size = new ResizeObserver(place);

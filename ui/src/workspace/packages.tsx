@@ -189,7 +189,7 @@ export function Packages({
   );
   const changed = current && changedPackage(page,current);
   const ready = field?.state === 'ready';
-  
+
   const canStart = !editing && run?.state !== 'building' && run?.state !== 'returned' && field?.state !== 'kept';
   const check = data?.checks.find((c) => c.at === current?.key && c.result === (run?.result ?? null));
   const agreed =

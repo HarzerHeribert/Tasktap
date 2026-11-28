@@ -25,7 +25,7 @@ async function screen(browser, url, scene, view, handler, tab='project', init) {
       if (name==='package.activity') throw Error('Project conversations exceed one reply.');
       const result=await handler(name,args,record);
       if (result!==undefined) return result;
-      if (name==='package.summary') return {runs:[],checks:[],message_counts:{},choose_reviewer:false};
+      if (name==='package.summary') return {runs:[],checks:[],message_counts:{},choose_reviewer:false,next:null};
       return scene.fixtureCall(name,args);
     }});
   page.setDefaultTimeout(4000);
@@ -179,21 +179,28 @@ async function packages(browser,url,conversationOnly=false) {
   const scene=fixture('many','build'), key='package/bell';
   scene.plan.items.find(i=>i.element.key==='part/timer').agreement='changed';
   const cursors=[], builds=[];
+  // The review's seventeen legal handoffs exceed a whole control frame.
+  const messages=Array.from({length:17},(_,i)=>({
+    session:'s', agent:'worker', message:{package:key,kind:'handoff',text:('Handoff '+(i+1)+'. ').padEnd(63000,'a')},
+  }));
+  const bytes=value=>Buffer.byteLength(JSON.stringify(value));
+  assert(bytes(messages)>1024*1024 && messages.every(m=>bytes(m.message.text)<65536));
   let fail=true;
   const {page}=await screen(browser,url,scene,conversationOnly?key:'build',(name,args)=>{
     if(name==='package.summary') {
       assert.equal(args.project_id,scene.id);
       if(args.cursor===null)return {runs:[],checks:[],choose_reviewer:false,message_counts:{},next:'more'};
       assert.equal(args.cursor,'more');
-      return {...scene.fixtureCall('package.activity'),messages:undefined,message_counts:{[key]:2},next:null};
+      return {...scene.fixtureCall('package.activity'),messages:undefined,message_counts:{[key]:messages.length},next:null};
     }
     if(name==='package.build'){builds.push(args);return args.attempt;}
     if(name==='package.messages'){
       assert.equal(args.project_id,scene.id);assert.equal(args.package,key);
       cursors.push(args.after);
       if(args.after && fail){fail=false;throw Error('Conversation temporarily unavailable.');}
-      return {messages:[{session:'s',agent:'worker',message:{package:key,kind:'handoff',text:args.after?'Second message':'First message'}}],
-        next:args.after?null:150};
+      const page={messages:args.after?messages.slice(8):messages.slice(0,8), next:args.after?null:150};
+      assert(bytes(page)<1024*1024);
+      return page;
     }
   });
   try {
@@ -218,14 +225,14 @@ async function packages(browser,url,conversationOnly=false) {
       for(const args of builds)assert.deepEqual(Object.keys(args).sort(),['attempt','package','project_id']);
     }
     assert.deepEqual(cursors,[]);
-    await btn(detail,'2 messages').click();
-    await detail.getByText('First message').waitFor();
+    await btn(detail,'17 messages').click();
+    await detail.getByText(/^Handoff 1\. /).waitFor();
     await btn(detail,'More messages').click();
     await detail.getByRole('alert').filter({hasText:'Conversation temporarily unavailable.'}).waitFor();
     await btn(detail,'Read messages again').click();
-    await detail.getByText('Second message').waitFor();
+    await detail.getByText(/^Handoff 17\. /).waitFor();
     assert.deepEqual(cursors,[null,150,150]);
-    assert.equal(await detail.getByText('First message').count(),1);
+    assert.deepEqual(await detail.getByRole('region',{name:'Package messages'}).locator('.plan-row p').allTextContents(),messages.map(m=>m.message.text));
   } finally { await page.context().close(); }
 }
 

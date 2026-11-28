@@ -108,6 +108,7 @@ pub fn admit(serve: Command, data: &Path, hello: Hello) -> io::Result<Result<Cli
 /// keeps the lock until it listens, so it alone starts one; the clients
 /// waiting behind it connect to that core.
 fn enter(mut serve: Command, data: &Path) -> io::Result<(Stream, File)> {
+    let moving = crate::move_gate::enter(data)?;
     let gate = open(&data.join("start.lock"))?;
     gate.lock_shared()?;
     if let Ok(stream) = connect(data) {
@@ -115,6 +116,7 @@ fn enter(mut serve: Command, data: &Path) -> io::Result<(Stream, File)> {
     }
     gate.unlock()?;
     gate.lock()?;
+    drop(moving);
     let stream = match connect(data) {
         Ok(stream) => stream,
         Err(e) if running(data)? => return Err(e),

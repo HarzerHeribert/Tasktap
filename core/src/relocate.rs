@@ -49,27 +49,99 @@ pub struct Moved {
 
 const BACKUP: &str = "core.before-move.db";
 
+fn exclusive() -> std::io::Result<File> {
+    let file = crate::move_gate::lock_file()?;
+    // A queued exclusive lock on Windows holds later readers behind it.
+    // One of those readers may be the child of a host already holding start.lock.
+    loop {
+        match file.try_lock() {
+            Ok(()) => break,
+            Err(std::fs::TryLockError::WouldBlock) => {
+                std::thread::sleep(std::time::Duration::from_millis(10))
+            }
+            Err(std::fs::TryLockError::Error(e)) => return Err(e),
+        }
+    }
+    Ok(file)
+}
+
 /// Moves the folder `from` to `to`, which must not exist yet.
 pub fn run(from: &Path, to: &Path) -> Result<Moved, Refused> {
     let failed = |what: &str, e: &dyn std::fmt::Display| Refused::Failed(format!("{what}: {e}"));
-    if to.symlink_metadata().is_ok() {
-        return Err(Refused::Failed(format!("{} exists already", to.display())));
+    let _moving = exclusive().map_err(|e| failed("the move cannot be locked", &e))?;
+    let mark = |path: &Path| {
+        crate::move_gate::journal(path).map_err(|e| failed("invalid data folder", &e))
+    };
+    let journals = [mark(to)?, mark(from)?];
+    let from_abs = std::path::absolute(from).map_err(|e| failed("invalid source", &e))?;
+    let to_abs = std::path::absolute(to).map_err(|e| failed("invalid destination", &e))?;
+    let endpoints = (from_abs, to_abs);
+    let mut saved = None;
+    for path in &journals {
+        match fs::read(path) {
+            Ok(bytes) => {
+                let pairs: Vec<(PathBuf, PathBuf)> = serde_json::from_slice(&bytes)
+                    .map_err(|e| failed("the move journal cannot be read", &e))?;
+                if pairs.first() != Some(&endpoints) || saved.as_ref().is_some_and(|p| p != &pairs)
+                {
+                    return Err(Refused::Failed(format!(
+                        "Finish the move recorded in {} first.",
+                        path.display()
+                    )));
+                }
+                saved = Some(pairs);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(failed("the move journal cannot be read", &e)),
+        }
     }
-    if !from.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+    let resumed = saved.is_some()
+        && !from
+            .try_exists()
+            .map_err(|e| failed("cannot read the source", &e))?;
+    if !resumed
+        && let (Ok(source), Some(parent)) = (from.canonicalize(), to.parent())
+        && let Ok(target_parent) = parent.canonicalize()
+        && target_parent.starts_with(&source)
+    {
+        return Err(Refused::Failed(
+            "The destination is inside the folder being moved.".into(),
+        ));
+    }
+    let current = if resumed { to } else { from };
+    if (!resumed && to.symlink_metadata().is_ok())
+        || !current.symlink_metadata().is_ok_and(|m| m.is_dir())
+    {
         return Err(Refused::Failed(format!(
-            "{} is not a folder",
-            from.display()
+            "Check the source {} and destination {} before moving the folder.",
+            from.display(),
+            to.display()
         )));
+    }
+    let lock = crate::move_gate::lock_path()
+        .and_then(fs::canonicalize)
+        .map_err(|e| failed("cannot locate the move lock", &e))?;
+    if lock.starts_with(
+        current
+            .canonicalize()
+            .map_err(|e| failed("cannot locate the data folder", &e))?,
+    ) {
+        return Err(Refused::Failed(
+            "The data folder contains the user's move lock.".into(),
+        ));
     }
     // As a core takes them: `start.lock` first, so none starts meanwhile,
     // then `core.lock`, which a running core holds for life.
     let mut held = Vec::new();
-    for name in ["start.lock", "core.lock"] {
+    for name in ["start.lock", "core.lock"]
+        .into_iter()
+        .chain(cfg!(unix).then_some("terminals.lock"))
+    {
         let file = File::options()
             .create(true)
             .truncate(false)
             .write(true)
-            .open(from.join(name))
+            .open(current.join(name))
             .map_err(|e| failed("the folder cannot be locked", &e))?;
         match file.try_lock() {
             Ok(()) => held.push(file),
@@ -77,14 +149,13 @@ pub fn run(from: &Path, to: &Path) -> Result<Moved, Refused> {
             Err(TryLockError::Error(e)) => return Err(failed("the folder cannot be locked", &e)),
         }
     }
-    let db = from.join("core.db");
+    let db = current.join("core.db");
     let mut moved = Moved::default();
-    if db.exists() {
+    if db.exists() && !resumed {
         let conn =
             Connection::open(&db).map_err(|e| failed("the database cannot be opened", &e))?;
         crate::store::copy(&conn, &from.join(BACKUP))
             .map_err(|e| failed("the database cannot be copied", &e))?;
-        moved.backup = Some(to.join(BACKUP));
     }
     // The places as the records may name them: as given, and canonical (the
     // copies of projects are named canonically), each with its new name. On
@@ -100,7 +171,7 @@ pub fn run(from: &Path, to: &Path) -> Result<Moved, Refused> {
         let name = own.as_deref().and_then(Path::file_name).or(p.file_name())?;
         Some(fs::canonicalize(p.parent()?).ok()?.join(name))
     };
-    let mut pairs = vec![(from.to_path_buf(), to.to_path_buf())];
+    let mut pairs = vec![endpoints, (from.to_path_buf(), to.to_path_buf())];
     if let (Some(a), Some(b)) = (canonical(from), canonical(to)) {
         let plain = |p: &Path| crate::terminal::folder(p.to_path_buf());
         let (c, d) = (plain(&a), plain(&b));
@@ -110,29 +181,87 @@ pub fn run(from: &Path, to: &Path) -> Result<Moved, Refused> {
             }
         }
     }
-    // Windows renames no folder with a file open in it; elsewhere the locks
-    // are kept until the folder is in its new place.
-    if cfg!(windows) {
-        held.clear();
+    let pairs = saved.unwrap_or(pairs);
+    let bytes = serde_json::to_vec(&pairs).map_err(|e| failed("cannot record the move", &e))?;
+    for journal in &journals {
+        if !journal.exists() {
+            let partial = journal.with_extension("tasktap-moving.partial");
+            // A crash can leave a partial journal. Unlink it before creating
+            // the new file so a sibling symlink can never redirect this write.
+            match fs::remove_file(&partial) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(failed("cannot replace the partial move journal", &e));
+                }
+                _ => {}
+            }
+            let mut file =
+                File::create_new(&partial).map_err(|e| failed("cannot record the move", &e))?;
+            use std::io::Write;
+            file.write_all(&bytes)
+                .and_then(|_| file.sync_all())
+                .map_err(|e| failed("cannot record the move", &e))?;
+            drop(file);
+            fs::rename(partial, journal).map_err(|e| failed("cannot record the move", &e))?;
+        }
     }
-    fs::rename(from, to).map_err(|e| failed("the folder cannot be moved", &e))?;
+    let clear = || -> std::io::Result<()> {
+        for path in &journals {
+            fs::remove_file(path)?;
+        }
+        Ok(())
+    };
+    // Windows needs every handle inside the directory closed for rename.
+    // The external move lock stays held through the SQLite commit and git repair.
+    drop(held);
+    #[cfg(feature = "fixtures")]
+    pause_move("before-rename");
+    if !resumed && let Err(e) = fs::rename(from, to) {
+        clear().map_err(|e| failed("cannot clear the move journal", &e))?;
+        return Err(failed("the folder cannot be moved", &e));
+    }
+    #[cfg(feature = "fixtures")]
+    pause_move("after-rename");
+    moved.backup = to.join(BACKUP).is_file().then(|| to.join(BACKUP));
     if to.join("core.db").exists() {
         match rewrite(&to.join("core.db"), &pairs) {
             Ok(n) => moved.records = n,
             Err(e) => {
-                drop(held);
-                let back = fs::rename(to, from);
                 let why = format!("the records cannot be rewritten: {e}");
+                // A resumed transaction may already have committed in the
+                // previous process. Keep its journals and finish forward.
+                if resumed {
+                    return Err(Refused::Failed(why));
+                }
+                let back = fs::rename(to, from);
                 return Err(Refused::Failed(match back {
-                    Ok(()) => why,
+                    Ok(()) => {
+                        clear().map_err(|e| failed("cannot clear the move journal", &e))?;
+                        why
+                    }
                     Err(b) => format!("{why}; and the folder could not be put back: {b}"),
                 }));
             }
         }
     }
-    drop(held);
+    #[cfg(feature = "fixtures")]
+    pause_move("after-rewrite");
+    #[cfg(feature = "fixtures")]
+    pause_move("after-rewrite");
     repair(&to.join(crate::isolate::FOLDER), &mut moved);
+    clear().map_err(|e| failed("cannot clear the move journal", &e))?;
     Ok(moved)
+}
+
+/// The move regression can stop the fixture process at either rename boundary.
+#[cfg(feature = "fixtures")]
+fn pause_move(phase: &str) {
+    if std::env::var("TASKTAP_FIXTURE_MOVE_PHASE").as_deref() == Ok(phase)
+        && let Some(gate) = std::env::var_os("TASKTAP_FIXTURE_MOVE_GATE")
+    {
+        let gate = PathBuf::from(gate);
+        fs::write(gate.with_extension("ready"), []).unwrap();
+        File::open(gate).unwrap().lock().unwrap();
+    }
 }
 
 /// Move the locations the core uses to find things, including the ones kept

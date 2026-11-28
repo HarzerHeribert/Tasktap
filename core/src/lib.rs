@@ -22,6 +22,7 @@ mod launch;
 
 pub mod helper;
 pub mod local_model;
+mod move_gate;
 pub mod own;
 mod packages;
 mod plan;

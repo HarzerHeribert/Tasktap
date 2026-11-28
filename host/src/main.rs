@@ -26,6 +26,9 @@ mod open;
 // Where Tasktap shows itself: the notch, or the window, or a system notification (the plan’s “Home”).
 mod presence;
 mod speech;
+#[rustfmt::skip] // The core owns this shared file and formats it with its rules.
+#[path = "../../core/src/move_gate.rs"]
+mod move_gate;
 mod takeover;
 mod update;
 // Where the tab hangs on a Windows display: arithmetic, tested on every system.

@@ -183,6 +183,10 @@ impl Core {
     /// from so a later app can replace its own copy while this one runs, and loads or mints the
     /// device key.
     pub fn prepare(data: PathBuf, bundled: &Path, build: String) -> io::Result<Core> {
+        if Path::new(&build).file_name() != Some(std::ffi::OsStr::new(&build)) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "The core build name must be one folder name."));
+        }
+        let _moving = crate::move_gate::enter(&data)?;
         #[cfg(unix)]
         {
             fs::DirBuilder::new().recursive(true).mode(0o700).create(&data)?;
@@ -237,6 +241,7 @@ impl Core {
     /// Connects, with `start.lock` held until the caller lets it go (design §3, as
     /// core/src/client.rs does it): shared while connecting, alone to start a core.
     fn enter(&self) -> io::Result<(Stream, File)> {
+        let moving = crate::move_gate::enter(&self.data)?;
         let gate = File::options().create(true).truncate(false).write(true).open(self.data.join("start.lock"))?;
         gate.lock_shared()?;
         if let Ok(stream) = dial(&self.data) {
@@ -244,6 +249,7 @@ impl Core {
         }
         gate.unlock()?;
         gate.lock()?;
+        drop(moving);
         if let Ok(stream) = dial(&self.data) {
             return Ok((stream, gate));
         }
@@ -312,18 +318,25 @@ impl Core {
         let mut bytes = Vec::new();
         encode_control(&Control::Hello(hello), &mut bytes).map_err(io::Error::other)?;
         stream.write_all(&bytes)?;
-        let mut got = Vec::new();
-        let mut buf = [0u8; 16 << 10];
-        while got.len() < 4 || got.len() < 4 + u32::from_le_bytes(got[..4].try_into().unwrap()) as usize {
-            let n = stream.read(&mut buf)?;
-            if n == 0 {
-                return Err(io::ErrorKind::UnexpectedEof.into());
-            }
-            got.extend_from_slice(&buf[..n]);
-        }
+        let got = first_frame(&mut stream)?;
         drop(gate);
         Ok((stream, got))
     }
+}
+
+/// Read the bootstrap frame without trusting an unchecked length or losing
+/// the next frame. A normal connection reads the rest from the same stream.
+fn first_frame(stream: &mut impl Read) -> io::Result<Vec<u8>> {
+    let mut header = [0; 4];
+    stream.read_exact(&mut header)?;
+    let size = u32::from_le_bytes(header) as usize;
+    if !(1..=tasktap_proto::MAX_FRAME).contains(&size) {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "The core sent an invalid welcome length."));
+    }
+    let mut frame = vec![0; 4 + size];
+    frame[..4].copy_from_slice(&header);
+    stream.read_exact(&mut frame[4..])?;
+    Ok(frame)
 }
 
 /// Design §3 orders the three release numbers. Two fingerprints of the
@@ -420,19 +433,20 @@ impl Link {
             *link.prefs.lock().unwrap() = Prefs::default();
             link.questions.lock().unwrap().clear();
             link.folders.lock().unwrap().clear();
-            if !is_newer(&core.build, &welcome.build) || retired {
-                link.call("sub", json!({"collections": WATCHED}), |_| {});
-                return Ok(stream);
+            // Design §3: only a strictly newer host may ask for retirement.
+            // An incompatible peer still answers bootstrap calls while its sessions finish.
+            if !retired
+                && is_newer(&core.build, &welcome.build)
+                && !link.use_until_idle(&mut stream.try_clone()?, decoder)?
+            {
+                retired = true;
+                *decoder = Decoder::new();
+                continue;
             }
-            // Design §3: an older core with no terminals retires; one with terminals stays in use until its last
-            // terminal has ended, and then retires, so this app's core starts when the connection is made again.
-            let mut reader = stream.try_clone()?;
-            if link.use_until_idle(&mut reader, decoder)? {
+            if welcome.v == VERSION {
                 link.call("sub", json!({"collections": WATCHED}), |_| {});
-                return Ok(stream);
             }
-            retired = true;
-            *decoder = Decoder::new();
+            return Ok(stream);
         }
     }
 
@@ -616,6 +630,25 @@ mod tests {
     use std::time::{Duration, Instant};
 
     #[test]
+    fn host_preparation_and_reconnect_both_refuse_an_interrupted_move() {
+        let root = std::env::temp_dir().join(format!("tt-unfinished-{}", DeviceId::mint().uuid()));
+        fs::create_dir(&root).unwrap();
+        let from = root.join("from");
+        let to = root.join("to");
+        let bundle = root.join("bundle");
+        fs::write(&bundle, "unused").unwrap();
+        let host = Core::prepare(from.clone(), &bundle, "fixture".into()).unwrap();
+        let journal = serde_json::to_vec(&[(&from, &to)]).unwrap();
+        for path in [&from, &to] {
+            fs::write(crate::move_gate::journal(path).unwrap(), &journal).unwrap();
+        }
+        assert!(host.enter().err().unwrap().to_string().contains("Finish the interrupted data move"));
+        assert!(Core::prepare(to.clone(), &bundle, "fixture".into()).err().unwrap().to_string().contains("move-data"));
+        assert!(!to.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn two_hosts_preparing_the_same_folder_share_one_complete_identity_and_core() {
         let root = std::env::temp_dir().join(format!("tt-prepare-{}", DeviceId::mint().uuid()));
         fs::create_dir(&root).unwrap();
@@ -639,6 +672,27 @@ mod tests {
         assert!(cores.iter().all(|c| c.device == cores[0].device && c.key == cores[0].key));
         assert_eq!(fs::read(&cores[0].exe).unwrap(), bytes);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn bootstrap_rejects_impossible_lengths_and_leaves_following_bytes_in_the_stream() {
+        for size in [0, tasktap_proto::MAX_FRAME as u32 + 1, u32::MAX] {
+            assert_eq!(first_frame(&mut size.to_le_bytes().as_slice()).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        }
+        let bytes = [1, 0, 0, 0, 42, 1, 0, 0, 0, 43];
+        let mut stream = &bytes[..];
+        assert_eq!(first_frame(&mut stream).unwrap(), bytes[..5]);
+        assert_eq!(first_frame(&mut stream).unwrap(), bytes[5..]);
+    }
+
+    #[test]
+    fn a_build_name_cannot_copy_a_core_outside_its_folder() {
+        let root = std::env::temp_dir().join(format!("tt-bad-build-{}", DeviceId::mint().uuid()));
+        for name in ["", "..", "../other", "/absolute", "./nested"] {
+            let e = Core::prepare(root.join("data"), &root, name.into()).err().unwrap();
+            assert_eq!(e.kind(), io::ErrorKind::InvalidInput, "{name}");
+            assert!(!root.exists());
+        }
     }
 
     #[test]
@@ -666,43 +720,47 @@ mod tests {
         let core = Core::prepare(root.join("data"), &bundled, "2.9.0+aaa".into()).unwrap();
         let listener = std::os::unix::net::UnixListener::bind(core.data.join("core.sock")).unwrap();
         let peer = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let frame = |s: &mut Stream| {
-                let mut size = [0; 4];
-                s.read_exact(&mut size).unwrap();
-                let mut payload = vec![0; u32::from_le_bytes(size) as usize];
-                s.read_exact(&mut payload).unwrap();
-                let mut d = Decoder::new();
-                d.push(&size);
-                d.push(&payload);
-                d.next_frame().unwrap().unwrap()
-            };
-            assert!(matches!(frame(&mut stream), Frame::Control(Control::Hello(_))));
-            let welcome = Welcome {
-                v: VERSION,
-                core: tasktap_proto::CoreId::mint(),
-                build: "2.10.0+bbb".into(),
-                identity: tasktap_proto::Identity::Device,
-                calls: vec![],
-            };
-            let mut out = Vec::new();
-            encode_control(&Control::Welcome(welcome), &mut out).unwrap();
-            stream.write_all(&out).unwrap();
-            let Frame::Control(Control::Call(call)) = frame(&mut stream) else { panic!("missing call") };
-            call.name
+            for version in [VERSION, 0] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let frame = |s: &mut Stream| -> io::Result<Option<Frame>> {
+                    let mut d = Decoder::new();
+                    d.push(&first_frame(s)?);
+                    d.next_frame().map_err(io::Error::other)
+                };
+                assert!(matches!(frame(&mut stream).unwrap(), Some(Frame::Control(Control::Hello(_)))));
+                let welcome = Welcome {
+                    v: version,
+                    core: tasktap_proto::CoreId::mint(),
+                    build: "2.10.0+bbb".into(),
+                    identity: tasktap_proto::Identity::Device,
+                    calls: vec![],
+                };
+                let mut out = Vec::new();
+                encode_control(&Control::Welcome(welcome), &mut out).unwrap();
+                stream.write_all(&out).unwrap();
+                if version == VERSION {
+                    let Some(Frame::Control(Control::Call(call))) = frame(&mut stream).unwrap() else {
+                        panic!("missing call")
+                    };
+                    assert_eq!(call.name, "sub");
+                } else {
+                    assert_eq!(frame(&mut stream).unwrap_err().kind(), io::ErrorKind::UnexpectedEof);
+                }
+            }
         });
-        let link = Arc::new(Link {
-            folders: Mutex::default(),
-            prefs: Mutex::default(),
-            questions: Mutex::default(),
-            writer: Mutex::default(),
-            waiting: Mutex::default(),
-            next: Mutex::new(1),
-        });
-        let _ = Link::open(&core, &link, &mut Decoder::new());
-        let first = peer.join().unwrap();
+        for _ in 0..2 {
+            let link = Arc::new(Link {
+                folders: Mutex::default(),
+                prefs: Mutex::default(),
+                questions: Mutex::default(),
+                writer: Mutex::default(),
+                waiting: Mutex::default(),
+                next: Mutex::new(1),
+            });
+            Link::open(&core, &link, &mut Decoder::new()).unwrap();
+        }
+        peer.join().unwrap();
         fs::remove_dir_all(root).unwrap();
-        assert_eq!(first, "sub");
     }
 
     #[cfg(unix)]

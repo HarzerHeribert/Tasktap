@@ -319,3 +319,120 @@ fn the_move_reports_a_worktrees_directory_it_cannot_read() {
     assert_eq!(moved.unrepaired.len(), 1);
     assert!(moved.unrepaired[0].contains(to.join("worktrees").to_str().unwrap()));
 }
+
+#[test]
+fn neither_endpoint_opens_during_a_move_and_a_killed_move_can_be_finished() {
+    use std::process::{Child, Stdio};
+    use std::time::{Duration, Instant};
+    struct Running(Child);
+    impl Drop for Running {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    for phase in ["before-rename", "after-rename", "after-rewrite"] {
+        let dir = Dir::new(phase);
+        let from = dir.0.join("Old");
+        let to = dir.0.join("New");
+        fixture(&from);
+        let gate = dir.0.join("gate");
+        let hold = File::create(&gate).unwrap();
+        hold.lock().unwrap();
+        let tasktap = || Command::new(env!("CARGO_BIN_EXE_tasktap"));
+        let mut cmd = tasktap();
+        cmd.arg("move-data")
+            .arg("--from")
+            .arg(&from)
+            .arg("--data")
+            .arg(&to)
+            .env("TASKTAP_FIXTURE_MOVE_PHASE", phase)
+            .env("TASKTAP_FIXTURE_MOVE_GATE", &gate);
+        let mut mover = Running(cmd.spawn().unwrap());
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !gate.with_extension("ready").exists() {
+            assert!(
+                mover.0.try_wait().unwrap().is_none() && Instant::now() < deadline,
+                "{phase}"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let serve = |path: &Path| {
+            let mut c = tasktap();
+            c.arg("serve")
+                .arg("--data")
+                .arg(path)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            c
+        };
+        let starters = [&from, &to].map(|p| Running(serve(p).spawn().unwrap()));
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(from.exists(), phase == "before-rename");
+        assert_eq!(to.exists(), phase != "before-rename");
+        drop(mover);
+        // Kernel unlock wakes both starts. The journals still keep them out.
+        for mut starter in starters {
+            while starter.0.try_wait().unwrap().is_none() {
+                assert!(Instant::now() < deadline, "startup used an unfinished move");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            use std::io::Read;
+            let mut why = String::new();
+            starter
+                .0
+                .stderr
+                .take()
+                .unwrap()
+                .read_to_string(&mut why)
+                .unwrap();
+            assert!(
+                why.contains("Finish the interrupted data move"),
+                "{phase}: {why}"
+            );
+        }
+        #[cfg(unix)]
+        {
+            let alias = dir.0.join("alias");
+            std::os::unix::fs::symlink(if from.exists() { &from } else { &to }, &alias).unwrap();
+            assert!(
+                String::from_utf8_lossy(&serve(&alias).output().unwrap().stderr)
+                    .contains("Finish the interrupted data move")
+            );
+        }
+        let moved = relocate::run(&from, &to).unwrap();
+        assert!(moved.backup.unwrap().exists());
+        assert_eq!(
+            Path::new(read(&to)["workdir"]["path"].as_str().unwrap()),
+            to.join("worktrees/0123456789abcdef")
+        );
+        assert!(!from.exists());
+    }
+}
+
+#[test]
+fn a_move_into_its_own_folder_leaves_the_database_and_backup_alone() {
+    let dir = Dir::new("nested");
+    let from = dir.0.join("Old");
+    fixture(&from);
+    assert!(matches!(
+        relocate::run(&from, &from.join("New")),
+        Err(Refused::Failed(_))
+    ));
+    assert!(!from.join("core.before-move.db").exists());
+    assert!(!from.join(".New.tasktap-moving").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn replacing_a_partial_move_journal_preserves_the_file_a_link_points_to() {
+    let dir = Dir::new("partial");
+    let from = dir.0.join("old");
+    let to = dir.0.join("new");
+    fixture(&from);
+    let personal = dir.0.join("notes");
+    fs::write(&personal, "keep").unwrap();
+    std::os::unix::fs::symlink(&personal, dir.0.join(".new.tasktap-moving.partial")).unwrap();
+    relocate::run(&from, &to).unwrap();
+    assert_eq!(fs::read_to_string(personal).unwrap(), "keep");
+}

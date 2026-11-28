@@ -8,6 +8,7 @@ import { spell } from '../keys.ts';
 import { Arrived } from '../signs/index.tsx';
 import { Glyph } from '../ui.tsx';
 import { planFor, takeBack } from './plan-reader.ts';
+import { blockSentence } from './written.ts';
 
 /** The writer's name in words, for titles and accessible names. */
 export function authorName(author?: PlanAuthor | null) {
@@ -69,15 +70,6 @@ export function TakeBackKey({ project, write, name }: { project: string; write: 
   );
 }
 
-// “Record”: a write line keeps the previous block. The sentence of a block is what follows its heading and its
-// metadata lines (Key:, By:, Part: and the like) up to the end of the block.
-export function blockSentence(block: string) {
-  const lines = block.replace(/\r\n/g, '\n').split('\n');
-  let i = 0;
-  if (lines[0]?.startsWith('#')) i++;
-  while (i < lines.length && /^[A-Z][A-Za-z -]*: /.test(lines[i]!)) i++;
-  return lines.slice(i).join('\n').trim();
-}
 const previous = new Map<string, Promise<string | null>>();
 /** The entry's sentence before one recorded write, read from the record on request. Null: the write added the entry. */
 export function previousSentence(project: string, record: string, at: string): Promise<string | null> {

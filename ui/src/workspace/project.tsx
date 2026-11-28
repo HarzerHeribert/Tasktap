@@ -206,6 +206,23 @@ export function ProjectPage({ project }: { project: string }) {
       });
     }
   };
+  // The selected entry answers its keys even where a press does not focus the row (WebKit leaves the focus on the
+  // page): Return edits it in place, Delete removes it, ⌥⌘Z takes back an agent's new write.
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      if (!selected || editing || event.defaultPrevented || event.isComposing || ui.sheet) return;
+      const at = event.target as Element;
+      if (at !== document.body && (!scroller.current?.contains(at) || at.closest('input,textarea,[contenteditable=true],.xterm,[role=menu],.project-board,.tool-tray'))) return;
+      const entry = page?.items.find((i) => i.element.key === selected)?.element;
+      if (!entry || !scroller.current?.getClientRects().length) return;
+      const fresh = newWrite(entry.key);
+      if (event.key === 'Enter' && !event.shiftKey && !event.metaKey) { event.preventDefault(); editExisting(entry, entry.key === part?.key ? 'text' : undefined); }
+      else if ((event.key === 'Delete' || event.key === 'Backspace') && !event.metaKey && entry.body.kind !== 'purpose') { event.preventDefault(); void remove(entry); }
+      else if (isTakeBackKey(event) && fresh) { event.preventDefault(); void takeBackWrite(project, fresh); }
+    };
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  });
   if (!page) return <div class="project-page"><article>{issue
     ? <><Failed>{issue} <button class="btn" onClick={() => void reader.read()}>Read plan again</button></Failed>
       {reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}</>

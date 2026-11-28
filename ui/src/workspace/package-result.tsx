@@ -118,8 +118,6 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
         {' '}<WorkerTerminal thought={thought} agent={run.agent}/>
       </Failed>}
       {run.state === 'kept' && <Done celebrate={false}>Kept</Done>}
-      {hasDetails && <button class="btn" aria-expanded={details} onClick={()=>expand(!details)}>Result</button>}
-      {details && canReview && <button class="btn" onClick={()=>open({kind:'review',thought:run.thought})}>Review changes</button>}
       {state?.step === 'said' && <Failed>{state.why}</Failed>}
       {confirm && thought ? (
         <div class="plan-actions">
@@ -133,9 +131,10 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
             Cancel
           </button>
         </div>
-      ) : (
+      ) : (hasDetails || canDiscard) && (
         <div class="plan-actions">
-          {canDiscard && <button class="btn" disabled={busy} onClick={() => ask(true)}>Discard</button>}
+          {hasDetails && <button class="btn" aria-expanded={details} onClick={()=>expand(!details)}>Result</button>}
+          {details && canReview && <button class="btn" onClick={()=>open({kind:'review',thought:run.thought})}>Review changes</button>}
           {details && canOpen && (
             <button
               class="btn"
@@ -144,6 +143,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
               {given ? 'Open' : 'Inspect the build'}
             </button>
           )}
+          {canDiscard && <button class="btn" disabled={busy} onClick={() => ask(true)}>Discard</button>}
         </div>
       )}
     </section>

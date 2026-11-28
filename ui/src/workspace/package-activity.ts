@@ -2,7 +2,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { PackageActivity, Thought } from '../../../core/proto/protocol.ts';
 import type { PackageSummaryPage } from '../../../core/proto/protocol.ts';
-import { uuid7 } from '../client.ts';
 import { call, records, serves } from '../page.ts';
 
 type Summary = Omit<PackageSummaryPage,'next'> & { legacyMessages?:PackageActivity['messages'] };
@@ -25,10 +24,6 @@ async function summary(project:string):Promise<Summary> {
   const counts:Record<string,number> = {};
   for (const {message} of messages) counts[message.package] = (counts[message.package] ?? 0) + 1;
   return {...data,message_counts:counts,legacyMessages:messages};
-}
-
-export function buildPackage(project:string, key:string, attempt = uuid7()) {
-  return call('package.build',{project_id:project,package:key,attempt});
 }
 
 function readActivity(project: string, stamp: string) {

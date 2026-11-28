@@ -231,10 +231,47 @@ async function sheets() {
       }
       await page.evaluate(() => __ws.dismiss());
     }
+    await boardSituations(browser, server.url);
   } finally {
     await browser.close();
     server.close();
   }
+}
+
+/** Section 1 and 3 of the owner's first try (y-board): no standing row under the board, the keys of a selection
+ *  and the zoom control on one floating ground each, and the drawing bar one flat ground, also with its colour field
+ *  open. Measured here as well as audited for boxes inside boxes. */
+async function boardSituations(browser, url) {
+  const { visit } = require('./state-pictures.cjs');
+  const page = await visit(browser, url, 'board', 'many');
+  const row = await page.evaluate(() => {
+    const port = document.querySelector('.project-board').getBoundingClientRect();
+    const table = document.querySelector('.board-worktable').getBoundingClientRect();
+    return { row: !!document.querySelector('.board-command-row,.board-actions'), gap: table.bottom - port.bottom };
+  });
+  if (row.row || Math.abs(row.gap) > 0.5) throw Error('A standing row stands under the board: ' + JSON.stringify(row));
+  await checkpoint(page, 'board-at-rest');
+  await page.locator('[data-board-key=purpose] .board-card').press('Space');
+  await checkpoint(page, 'board-selection-keys');
+  const port = await page.locator('.project-board').boundingBox();
+  await page.mouse.move(port.x + port.width / 2, port.y + port.height / 2);
+  await page.keyboard.down('Meta'); await page.mouse.wheel(0, 20); await page.keyboard.up('Meta');
+  await page.locator('.board-zoom[data-shown]').waitFor();
+  await checkpoint(page, 'board-zoom-control');
+  await page.locator('.project-board').focus();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('p');
+  await page.locator('.board-ink-tools .drawing-bar').waitFor();
+  await checkpoint(page, 'board-drawing-bar');
+  await page.locator('.board-ink-tools [aria-label="Add colour"]').click();
+  await page.locator('.colour-field').waitFor();
+  await checkpoint(page, 'board-colour-field');
+  await page.context().close();
+  const pad = await visit(browser, url, 'pad', 'many');
+  await pad.locator('.scratch-bar [aria-label="Add colour"]').click();
+  await pad.locator('.colour-field').waitFor();
+  await checkpoint(pad, 'pad-drawing-bar');
+  await pad.context().close();
 }
 
 function suite() {

@@ -300,7 +300,7 @@ function Failed({ d }: { d: Dictation }) {
 }
 
 /** `line`: the one line the empty field shows where the Composer is a project's (it does not roll there). */
-export function Capture({ raised = false, asks = false, weights = false, line, part, project, session, visibleProject = project, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean; line?: string; session?: string; part?: string; project?: string; visibleProject?: string }) {
+export function Capture({ raised = false, asks = false, weights = false, line, part, project, session, visibleProject = project, shortcut, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean; line?: string; session?: string; part?: string; project?: string; visibleProject?: string; shortcut?: string }) {
   // The Composer that owns the microphone opens its voice settings.
   useEffect(() => {
     if (talk.said === 'service' && hooks.speech) {
@@ -374,7 +374,14 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
         }
       }}>
 
-      <div class="cap" onPointerDown={(e) => e.target === e.currentTarget && (e.preventDefault(), focus('#capture-input'))}>
+      {/* Section 4 of the owner's first try: the Composer is one field. A press anywhere in it that is not on one of
+          its keys puts the caret in the field. */}
+      <div class="cap" onPointerDown={(e) => {
+        const at = e.target as Element;
+        if (at.closest('button,a,input,textarea,[role=listbox],[popover],.cap-list,label')) return;
+        e.preventDefault();
+        (e.currentTarget.querySelector<HTMLTextAreaElement>('textarea') ?? undefined)?.focus();
+      }}>
         {!hearing && <AgentControl session={session} />}
         {!raised && hearing && d?.phase === 'recording' && <Level size={28} l={d.level / 100} />}
         <textarea id="capture-input" data-refused={!!cap.refused} aria-invalid={!!cap.refused} aria-describedby={cap.refused ? "capture-refused" : undefined} ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" data-board-context={context?.details} placeholder={said ? hears(d) : line ?? 'Describe a task'}
@@ -415,6 +422,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
               <I n="chev" />
             </button>}
             {!line && (!core.in || serves('picture.pad')) && <button type="button" class="cap-draw" data-starting={!core.in || undefined} disabled={!core.in} title="Draw" onClick={() => draw(folder(w), hooks)}>Draw</button>}
+            {shortcut && !has && <kbd class="cap-shortcut" title={'Type a task (' + shortcut + ')'}>{shortcut}</kbd>}
             <button type="button" class="mic" disabled={!core.in} data-off={(core.in && !service) || undefined} aria-label="Talk"
               title={!core.in ? undefined : service ? 'Hold to record, or click to start and stop recording' : 'Voice needs setting up first'}
               onPointerDown={(e) => control.down(e, area.current)} onClick={(e) => control.key(e, area.current)}>

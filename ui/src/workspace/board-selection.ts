@@ -47,7 +47,9 @@ export function selectionBrief(page?: PlanPage, selected?: string[]) {
             ? body.file
             : body.kind === 'drawing'
               ? [...body.pad.names, ...body.pad.labels.map((l) => l.text)].join(', ')
-              : body.from + ' → ' + body.to,
+              : body.kind === 'shape'
+                ? body.shape
+                : body.from + ' → ' + body.to,
       ]
         .filter(Boolean)
         .join(' — '),

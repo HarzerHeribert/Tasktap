@@ -13,6 +13,8 @@ import type { XY } from './board-view.ts';
 import type { Side } from './connection-route.ts';
 import { call } from './model.ts';
 import { planFor } from './plan-reader.ts';
+import { offer } from './board-keys.tsx';
+import { spell } from '../keys.ts';
 
 export type LineBody = Extract<PinBody, { kind: 'line' }>;
 export const kinds: Record<ConnectionKind, string> = {
@@ -21,7 +23,7 @@ export const kinds: Record<ConnectionKind, string> = {
   'refers-to': 'refers to',
   'kind-of': 'is a kind of',
 };
-export function drawing(strokes: ScratchStroke[], part: string | null): BoardItem {
+export function drawing(strokes: ScratchStroke[], part: string | null, colors: string[] = []): BoardItem {
   const points = strokes.flatMap((s) => s.points);
   const x = Math.min(...points.map((p) => p[0])) - 6,
     y = Math.min(...points.map((p) => p[1])) - 6;
@@ -34,6 +36,7 @@ export function drawing(strokes: ScratchStroke[], part: string | null): BoardIte
     ...blankPad('Hand drawing'),
     part: part ?? '',
     names: [...inkColors],
+    colors,
     strokes: strokes.map((s) => ({
       ...s,
       points: s.points.map(([px, py]): [number, number] => [
@@ -93,23 +96,32 @@ export function inkKind({ points }: ScratchStroke): ConnectionKind {
 type BoardStep = { id: string; before: string[]; after: string[] };
 type Histories = { undo: BoardStep[]; redo: BoardStep[] };
 const boardHistories = new Map<string, Histories>();
-export function useBoardHistory(project: string, select: (keys: string[]) => void) {
+export function useBoardHistory(project: string, select: (keys: string[]) => void, failed: (e: unknown) => void = () => {}) {
   const history = boardHistories.get(project) ?? { undo: [], redo: [] } as Histories;
   boardHistories.set(project, history);
+  // Section 1 of the owner's first try: Undo stands at the board's lower left for a moment after each edit, and Redo
+  // after each undo, each with its shortcut (board-keys.tsx). ⌘Z and ⇧⌘Z work at any time.
+  const offerNext = (direction: 'undo' | 'redo') => {
+    if (history[direction].length)
+      offer(project, direction === 'undo' ? 'Undo' : 'Redo', () => reverse(direction).catch(failed), direction === 'undo' ? spell('⌘Z') : spell('⇧⌘Z'));
+  };
+  async function reverse(direction: 'undo' | 'redo') {
+    const step = history[direction].at(-1);
+    if (!step) return;
+    const result = await call('plan.board_history', { project_id: project, action_id: step.id, direction });
+    history[direction].pop();
+    if (result.action_id) history[direction === 'undo' ? 'redo' : 'undo'].push({...step, id:result.action_id});
+    select(direction === 'undo' ? step.before : step.after);
+    offerNext(direction === 'undo' ? 'redo' : 'undo');
+  }
   return {
     remember(id: string | null, before: string[], after: string[]) {
       if (!id) return;
       history.undo.push({id, before, after});
       history.redo.length = 0;
+      offerNext('undo');
     },
-    async reverse(direction: 'undo' | 'redo') {
-      const step = history[direction].at(-1);
-      if (!step) return;
-      const result = await call('plan.board_history', { project_id: project, action_id: step.id, direction });
-      history[direction].pop();
-      if (result.action_id) history[direction === 'undo' ? 'redo' : 'undo'].push({...step, id:result.action_id});
-      select(direction === 'undo' ? step.before : step.after);
-    },
+    reverse,
   };
 }
 export type LooseEnd = {

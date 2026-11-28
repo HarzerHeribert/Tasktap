@@ -23,18 +23,6 @@
 .prism-large .prism-light{transform:perspective(420px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateZ(var(--lift,0px))}
 
 /* The example a tool shows. */
-.tool-figure{display:block;width:100%;height:auto;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.tool-figure>*{transform-box:fill-box}
-.tool-figure text{font:var(--f-small);font-weight:500;fill:var(--fg);stroke:none}
-.tool-figure .m{font:var(--f-cap);fill:var(--fg2)}
-.tool-figure .k{font:var(--f-num);fill:var(--fg3)}
-.tool-figure .w{fill:var(--lit-white)}
-.tool-figure .cd{fill:var(--fill);stroke:var(--line2);stroke-width:1}
-.tool-figure .S{stroke:var(--tool-line);stroke-width:1.5}
-.tool-figure .S.t{fill:color-mix(in srgb,var(--h) 10%,transparent)}
-.tool-figure .dash{stroke-dasharray:4 5}
-.tool-figure .L{stroke:var(--hl);stroke-width:1.75}
-.tool-figure .lf{fill:var(--hl);stroke:none}
 
 /* The stage mark and the stage line: more of the ramp the further along. */
 .stage-mark{display:block;flex:none;overflow:visible}

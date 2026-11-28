@@ -170,13 +170,26 @@
 @container(max-width:380px){.package-compare:has(.package-picture){grid-template-columns:1fr}}
 
 /* “The workspace”. Give the draft a whole line when its controls take the space it needs. */
-.project-composer{container:workspace-composer/inline-size;min-width:0;border-top:1px solid var(--line);padding:0 var(--sp2)}
+/* Section 4 of the owner's first try (2026-11-28: "not clear to a user that he can type in this bar"). The Composer
+   is one field and reads as one: a ground one step above the pane's, a hairline edge, the field radius and a height
+   no status line has; the text cursor over all of it, and on focus the marking line of the New task popup. The keys
+   inside it are flat and have no edge of their own at rest. */
+.project-composer{container:workspace-composer/inline-size;min-width:0;padding:var(--sp2) var(--sp3) var(--sp3)}
 .project-composer .capture.raised{width:100%;margin:0}
-.project-composer .capture.raised::before,.project-composer .cap::after{display:none}
-.project-composer .capture.raised .cap{background:none;box-shadow:none;border-radius:0;padding:var(--sp1) 0}
+.project-composer .capture.raised::before{display:none}
+.project-composer .capture.raised .cap{background:var(--surface);box-shadow:inset 0 1px 0 var(--line2),inset 0 0 0 1px var(--line);border-radius:var(--r3);padding:var(--sp1);min-height:calc(var(--ctl-l) + 2 * var(--sp1));box-sizing:border-box;cursor:text}
+.project-composer .capture.raised:is(:focus-within,.has) .cap{background:var(--surface-lit)}
+.project-composer .capture.raised .cap::after{inset:auto var(--sp3) 0}
+.project-composer .cap :is(button,kbd,.cap-list){cursor:default}
+.project-composer .capture.raised .cap textarea{cursor:text}
+.project-composer .capture.raised :is(.cap-agent,.mic,.board-task-chip){border-radius:var(--r2)}
+.project-composer .capture.raised .board-task-chip{background:transparent;border:0;box-shadow:none;padding-inline:var(--sp2)}
+.project-composer .capture.raised .board-task-chip:hover{background:var(--hover)}
+.project-composer .task-actions kbd.cap-shortcut{flex:none;display:inline-grid;place-items:center;min-width:var(--key-h);height:var(--key-h);padding:0 var(--sp1);box-sizing:border-box;border-radius:var(--r1);background:var(--fill-hover);color:var(--fg-field)}
+.project-composer .capture.raised:focus-within .cap-shortcut{visibility:hidden}
 /* UI rule 1: the field keeps its one line; the agent's name and the board selection's words give way first. */
 .project-composer .capture.raised .cap:has(.task-actions){grid-template-columns:auto minmax(min(8.5em,40cqw),1fr) auto;column-gap:var(--sp2)}
-.project-composer .capture.raised .cap textarea{font:var(--f-label);letter-spacing:normal;align-self:center;padding:var(--sp1);max-height:4.8em}
+.project-composer .capture.raised .cap textarea{font:var(--f-text);letter-spacing:normal;align-self:center;padding:var(--sp1) var(--sp2);max-height:4.8em}
 .project-composer .capture.raised .cap .task-actions{grid-row:1;grid-column:3}
 .project-composer .cap>.cap-agent{max-width:min(49cqw,250px)}
 .project-composer .key:disabled{display:none}
@@ -198,7 +211,7 @@
   .project-composer .capture.raised .cap:has(.task-actions)>textarea,
   .project-composer .capture.raised .cap:has(.task-actions):not(:has(>.cap-agent)) textarea{grid-row:2;grid-column:1/-1;width:100%}
   .project-composer .capture.raised .cap .task-actions{grid-column:2;grid-row:1;justify-self:end}
-  .project-composer .board-task-chip{max-width:22cqw}
+  .project-composer .board-task-chip{max-width:30cqw}
   .project-composer .task-actions .cap-to{max-width:16cqw;min-width:0}
 }
 .part-card{padding:0;gap:0;overflow:hidden}

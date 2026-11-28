@@ -904,7 +904,10 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 
 .project-label{min-width:clamp(24px,12vw,12ch);min-height:var(--ctl-h);align-self:center}
 .project-label>b{flex:none;max-width:100%}
-.project-label .full-path{display:none;position:absolute;inset:100% var(--sp2) auto;z-index:var(--layer-menu);width:fit-content;pointer-events:none;max-width:calc(100% - 2 * var(--sp2));padding:var(--sp2) var(--sp3);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);font:var(--f-code);white-space:normal;overflow-wrap:anywhere}
+/* The full path stands in the title bar's own band, over the shortened path it completes, so it never covers the
+   stage line (Vision, Plan, Build) under the bar (the owner's first try, 2026-11-28). */
+.project-label{position:relative}
+.project-label .full-path{display:none;position:absolute;left:calc(-1 * var(--sp2));top:50%;transform:translateY(-50%);z-index:var(--layer-menu);width:max-content;pointer-events:none;max-width:min(72vw,720px);max-height:calc(var(--bar-h) - 2px);box-sizing:border-box;overflow:hidden;padding:var(--sp1) var(--sp2);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);font:var(--f-code);white-space:normal;overflow-wrap:anywhere}
 .project-label:is(:focus,:hover) .full-path{display:block}
 @media(max-width:540px){
   .project-label .path,.bar:has(.project-label) .new-task-label,.bar:has(.project-label) .newt kbd{display:none}

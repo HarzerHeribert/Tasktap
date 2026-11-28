@@ -202,6 +202,37 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     for (let i = 0; i < 60 && (await placed(start.key)).x !== start.x; i++) await wait(80);
     assert.deepEqual([(await placed(start.key)).x, (await placed(start.key)).y], [start.x, start.y], 'Undo takes ' + start.key + ' back');
   }
+  // y-board, sections 1 and 5: a move the core refuses takes the card back and shows the reason at the card, in
+  // plain words without "Error:"; another failed action is one line over the board's lower edge; both leave when
+  // the next action works. The board's folder is made read-only for the refusal, so the core truly fails.
+  const boardDir = path.join(folder, '.tasktap/project/board');
+  const mode = fs.statSync(boardDir).mode & 0o777;
+  const held = await placed('part/tea-picker');
+  fs.chmodSync(boardDir, 0o555);
+  try {
+    await ask('hand.watch("part/tea-picker", false)');
+    await check('window.__drop.done', 'refused drop frames');
+    await check("document.querySelector('[data-board-key=\"part/tea-picker\"] .board-refusal')", 'the reason stands at the refused card');
+    const refused = await ask("[document.querySelector('.board-refusal').textContent, document.querySelector('[data-board-key=\"part/tea-picker\"] .board-card').dataset.refused]");
+    assert.ok(refused[0] && !/^Error\b/.test(refused[0]) && refused[1] === 'true', 'A refused move says why at the card, without "Error:": ' + refused);
+    const run = await ask('window.__drop');
+    assert.ok(Math.abs(run.frames.at(-1)[0] - run.start[0]) < 3 && Math.abs(run.frames.at(-1)[1] - run.start[1]) < 3, 'The refused card went back to its place');
+    assert.deepEqual([(await placed('part/tea-picker')).x, (await placed('part/tea-picker')).y], [held.x, held.y], 'Nothing was saved');
+    assert.equal(await ask("document.querySelectorAll('.board-command-row,.board-actions').length"), 0, 'No standing row under the board');
+    // Another action fails: its reason is one line over the board's lower edge.
+    await ask("(document.querySelector('[data-board-key=\"part/tea-picker\"] .board-card').focus(), document.querySelector('[data-board-key=\"part/tea-picker\"] .board-card').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true})), true)");
+    await check("document.querySelector('.board-foot .board-failure')", 'a failed nudge says why over the board');
+    const line = await ask("(()=>{const f=document.querySelector('.board-failure'),b=document.querySelector('.project-board').getBoundingClientRect(),r=f.getBoundingClientRect();return [f.textContent,r.bottom<=b.bottom+0.5&&r.bottom>=b.bottom-48,getComputedStyle(f).whiteSpace]})()");
+    assert.ok(line[0] && !/^Error\b/.test(line[0]) && line[1] && line[2] === 'nowrap', 'One line over the lower edge, without "Error:": ' + line);
+  } finally {
+    fs.chmodSync(boardDir, mode);
+  }
+  await ask('hand.watch("part/tea-picker", false)');
+  await check('window.__drop.done', 'drop after the refusal');
+  await check("!document.querySelector('.board-refusal') && !document.querySelector('.board-failure')", 'the reasons leave once the next action works');
+  await ask("hand.key('z')");
+  for (let i = 0; i < 60 && (await placed('part/tea-picker')).x !== held.x; i++) await wait(80);
+  assert.deepEqual([(await placed('part/tea-picker')).x, (await placed('part/tea-picker')).y], [held.x, held.y], 'Undo takes the card back after the refusal');
   await ask("hand.pointer('pointermove',hand.board(),hand.empty())");
   await ask("hand.clip('paste',hand.words('Steep for three minutes.'))");
   await check("hand.q('.board-note-words')?.textContent === 'Steep for three minutes.'");

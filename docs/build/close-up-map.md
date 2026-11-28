@@ -83,7 +83,9 @@ Paths in this table are relative to `ui/src/`. A directory ending in a slash con
 | Text, speech, search and inline editing fields | `capture.tsx`, `question.tsx`, `workspace/terminal-find.tsx`, `workspace/vision.tsx`, `workspace/packages.tsx`, `workspace/draw.tsx` | Capture, Composer, Reply, Find, Vision, package edit, drawing pad |
 | Switches, segmented choices, Hue slider, model menus and shortcut editing | `workspace/form.tsx`, `workspace/settings.tsx`, `workspace/behaviour.tsx`, `workspace/agents.tsx`, `workspace/models.tsx` | Settings panes, Behaviour sentence list and agent details |
 | Window, project, preview and drawing toolbars | `workspace/main.tsx`, `workspace/project.tsx`, `workspace/preview.tsx`, `workspace/draw.tsx` | Workspace, board/list, preview, pad |
-| Eleven board tools, active tool and example | `workspace/tool-tray.tsx`, `drawings/`, `prism/` | Board tool rail and tool example |
+| Eleven board tools, active tool and hint | `workspace/tool-tray.tsx`, `drawings/`, `prism/` | Board tool rail: rest on a key for its drawing's play and the hint beside it |
+| Controls that come with their situation: zoom control, keys at a selection, Undo after an edit, a failed action's line | `workspace/board-keys.tsx`, `workspace/board.css` | Board: Command-scroll or pan for the zoom control, select the purpose or several pins, move a card |
+| Drawing bar, shapes and the colour field | `workspace/drawing-bar.tsx`, `workspace/shapes.tsx`, `workspace/scratch-canvas.tsx`, `workspace/board.tsx` | Board with Pen (P), and the pad; Add colour opens the colour field |
 | Board cards, selection, pins, attachments and drop target | `workspace/board.tsx`, `workspace/board-hands.tsx`, `workspace/board-pin.tsx`, `workspace/part-face.tsx` | Board, part, picture |
 | Connections, anchors, label, arrow and stroke | `workspace/connections.tsx`, `workspace/connection-route.ts`, `workspace/connection-edit.ts` | Board with Connection or Pen selected |
 | Countdown row and cancel/retry controls | `workspace/countdown.tsx`, `workspace/deck.tsx`, `workspace/sidebar.tsx` | Running terminal tab or background session after Close or Stop |
@@ -103,7 +105,7 @@ The single-screen commands use the film option above. The automated commands ope
 | Countdown starts, cancels, expires or fails and retries | `node scripts/countdown-check.cjs --record` records the real countdown in `output/rebuild/motion/close-countdown.webm`. The check sets Before ending, starts the terminal action, cancels, lets it expire and exercises failure and retry. |
 | Card lift, drag, drop, multiple selection, file paste, pin and undo | `node scripts/board-hands-check.cjs --record --shots` operates the board with a disposable project and records the successive frames. Add `--webkit` for the other engine. |
 | Connection preview, snap, reroute, edit, delete, Undo and Redo | `node scripts/connection-check.cjs` drives two actual endpoints, the pen-to-connection gesture, label editing and history. `--frames-only` captures its comparison frames. For a filmed gesture start `shot board many --film /tmp/connection.webm`, select Connection, drag from one card to another and release. |
-| Board/tool drawing, hover example, agent uses tool, split light and spark | `node scripts/motion-record.cjs /tmp/tasktap-motion` films one play per drawing. `node scripts/prism-native-check.cjs` captures the native tool, example, agent arrival, popup and still twin. |
+| Board/tool drawing, hover hint, agent uses tool, split light and spark | `node scripts/motion-record.cjs /tmp/tasktap-motion` films one play per drawing. `node scripts/prism-native-check.cjs` captures the native tool, example, agent arrival, popup and still twin. |
 | Task leaves capture, working band advances on Home | `shot home many --film /tmp/capture.webm`. Open New task, type and send, then close the sheet. `node scripts/flow-check.cjs` measures typing and the uncovered band separately. |
 | Selection, focus moves, keyboard dismissal and return | `shot agent-menu many --film /tmp/focus.webm`. Use arrows, Return, Tab and Escape. On `shot capture many`, Tab cycles the live dialog. `node scripts/window-join-check.cjs` checks focus after retry. |
 | Loading, loaded, empty, refusal, retry | `SLOW_CORE=800 shot home many --film /tmp/loading.webm` delays fixture replies. Open a folder or Settings. `shot record failing --film /tmp/record-retry.webm` records a refused read and its retry. `window-join-check.cjs` clears individual injected faults and confirms successful retries. |
@@ -130,3 +132,8 @@ node -e 'const {launch,DEBUG}=require("./scripts/app-driver.cjs"); (async()=>{co
 ```
 
 Use an awake, unlocked physical display for compositor cadence, energy, and a real permission prompt. The debug host can still check DOM geometry and save WKWebView content on a locked display.
+
+## The board after the owner's first try (y-board)
+
+`node scripts/y-board-films.cjs` films, in WebKit against a disposable core and in the native debug window with real pointer events, the hover along the tool rail, the zoom control appearing and leaving, each shape drawn with the drawing bar and read back with `tasktap project read`, picking and adding a colour, and the Composer at rest, after its "/" key and with words. The films are `output/rebuild/motion/y-board-*.webm`. `node scripts/native-board-check.cjs --debug` hovers the eleven tools with the system's own pointer events (`scripts/native-pointer.swift`) and requires every card to keep its place to the pixel, then shows and hides the zoom control with a real Command-scroll and a real two-finger pan.
+

@@ -27,6 +27,109 @@ const tools = [
 const keys = 'vnpic123456';
 const size = { width: 1280, height: 720 };
 
+// y-board, section 3: each shape drawn with the drawing bar is a pin of its own, keeps its kind in the plan's files,
+// and `tasktap project read` tells it in words; it can be selected, recoloured, resized, deleted, undone and redone.
+async function shapesRoundTrip(visit, read, cli, folder) {
+  const page = await visit();
+  page.setDefaultTimeout(6000);
+  const board = page.locator('.project-board');
+  await board.focus();
+  // Room of its own: the camera moves away from the cards, so every shape lands on empty board.
+  const r = await board.boundingBox();
+  await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+  await page.mouse.wheel(0, 2400);
+  await board.focus();
+  await page.keyboard.press('p');
+  await page.locator('.board-ink-tools .drawing-bar').waitFor();
+  const at = (fx, fy) => ({ x: r.x + r.width * fx, y: r.y + r.height * fy });
+  const pins = async () => (await read()).board.filter((i) => i.pin?.body.kind === 'shape');
+  const draw = async (name, a, z, words) => {
+    const count = (await read()).board.length;
+    await page.locator('.board-ink-tools [aria-label="' + name + '"]').click();
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(z.x, z.y, { steps: 8 });
+    await page.mouse.up();
+    if (name === 'Text') {
+      await page.locator('.shape-writing').waitFor();
+      await page.keyboard.type(words);
+      await page.keyboard.press('Enter');
+    } else if (words) {
+      await page.locator('.shape-writing').waitFor();
+      await page.keyboard.type(words);
+      await page.keyboard.press('Enter');
+    }
+    for (let i = 0; i < 40 && (await read()).board.length === count; i++) await page.waitForTimeout(100);
+    await page.waitForTimeout(150);
+  };
+  await draw('Diamond', at(0.1, 0.15), at(0.3, 0.45), 'Signed in?');
+  await draw('Box', at(0.55, 0.2), at(0.75, 0.4), 'Home');
+  await draw('Ellipse', at(0.55, 0.6), at(0.75, 0.8), 'Guest');
+  // A free arrow from the diamond that ends just short of the box: a shape, read as joining the two.
+  const box = await page.locator('.board-thing.shape-box').boundingBox();
+  await draw('Arrow', at(0.28, 0.3), { x: box.x - 6, y: box.y + box.height / 2 });
+  // An arrow released on the ellipse becomes a connection, as a pen stroke between two cards does.
+  const ellipse = await page.locator('.board-thing.shape-ellipse').boundingBox();
+  const lines = (await read()).board.filter((i) => i.pin?.body.kind === 'line').length;
+  await draw('Arrow', at(0.22, 0.42), { x: ellipse.x + ellipse.width / 2, y: ellipse.y + ellipse.height / 2 });
+  for (let i = 0; i < 30 && (await read()).board.filter((i) => i.pin?.body.kind === 'line').length === lines; i++) await page.waitForTimeout(100);
+  await draw('Straight line', at(0.82, 0.15), at(0.95, 0.15));
+  await draw('Text', at(0.82, 0.3), at(0.95, 0.36), 'Leaves after sign out');
+  const shapes = await pins();
+  const kinds = shapes.map((i) => i.pin.body.shape).sort();
+  assert.deepEqual(kinds, ['arrow', 'box', 'diamond', 'ellipse', 'line', 'text'], 'Each shape is a pin of its own: ' + kinds);
+  const plan = await read();
+  const diamond = shapes.find((i) => i.pin.body.shape === 'diamond'), ellipsePin = shapes.find((i) => i.pin.body.shape === 'ellipse');
+  assert.ok(plan.board.some((i) => i.pin?.body.kind === 'line' && i.pin.body.from === diamond.key && i.pin.body.to === ellipsePin.key && i.pin.body.relation === 'leads-to'),
+    'An arrow from the diamond to the ellipse is a connection');
+  for (const item of shapes) {
+    const file = JSON.parse(fs.readFileSync(path.join(folder, '.tasktap/project/board/pins', item.key.slice(4) + '.json'), 'utf8'));
+    assert.equal(file.body.kind, 'shape');
+    assert.equal(file.body.shape, item.pin.body.shape, 'The plan file keeps the kind of ' + item.pin.body.shape);
+  }
+  const words = cli('read');
+  for (const sentence of ['a diamond "Signed in?" with an arrow to the box "Home"', 'an arrow "', 'an ellipse "Guest"', 'the words "Leaves after sign out"', ' — a line']) {
+    if (sentence === 'an arrow "') continue;
+    assert.ok(words.includes(sentence), 'tasktap project read tells ' + sentence + ':\n' + words);
+  }
+  assert.ok(/an arrow from the diamond "Signed in\?" to the box "Home"/.test(words), 'The free arrow reads as joining the diamond and the box');
+  assert.ok(/a diamond "Signed in\?" with [^\n]*an arrow to the ellipse "Guest"/.test(words), 'The connection reads from the diamond to the ellipse');
+  assert.ok(!/\[\s*\d+\s*,\s*\d+\s*\]/.test(words.split('\n').filter((l) => /diamond|box|ellipse|arrow/.test(l)).join('\n')), 'No list of points');
+  assert.ok(cli('read', '--at', diamond.key).includes('a diamond "Signed in?"'));
+  // Done drawing with esc, then the shape is a thing of its own: recolour, resize, delete, undo, redo.
+  await board.focus();
+  await page.keyboard.press('Escape');
+  await page.locator('.board-ink-tools').waitFor({ state: 'detached' });
+  const boxPin = shapes.find((i) => i.pin.body.shape === 'box');
+  await page.locator('[data-board-key="' + boxPin.key + '"] .board-card').click();
+  await page.locator('.selection-keys button.ink[aria-label="Colour Pink"]').click();
+  for (let i = 0; i < 30 && (await pins()).find((p) => p.key === boxPin.key).pin.body.color !== 'pink'; i++) await page.waitForTimeout(100);
+  assert.equal((await pins()).find((p) => p.key === boxPin.key).pin.body.color, 'pink', 'A selected shape is recoloured');
+  const grip = await page.locator('[data-board-key="' + boxPin.key + '"] .shape-grip[data-grip=se]').boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 60, grip.y + 30, { steps: 6 });
+  await page.mouse.up();
+  for (let i = 0; i < 30 && (await pins()).find((p) => p.key === boxPin.key).pin.body.w === boxPin.pin.body.w; i++) await page.waitForTimeout(100);
+  const grown = (await pins()).find((p) => p.key === boxPin.key);
+  assert.ok(grown.pin.body.w > boxPin.pin.body.w && grown.pin.body.h > boxPin.pin.body.h && grown.x === boxPin.x, 'A corner grip resizes the shape');
+  await page.locator('[data-board-key="' + boxPin.key + '"] .board-card').press('Backspace');
+  for (let i = 0; i < 30 && (await pins()).some((p) => p.key === boxPin.key); i++) await page.waitForTimeout(100);
+  assert.ok(!(await pins()).some((p) => p.key === boxPin.key), 'Backspace deletes the selected shape');
+  await board.focus();
+  await page.keyboard.press('Meta+z');
+  for (let i = 0; i < 30 && !(await pins()).some((p) => p.key === boxPin.key); i++) await page.waitForTimeout(100);
+  assert.ok((await pins()).some((p) => p.key === boxPin.key), 'Undo brings the shape back');
+  await page.locator('.board-offer').waitFor();
+  assert.match(await page.locator('.board-offer').textContent(), /^Redo/, 'Redo stands at the lower left after an undo');
+  await page.keyboard.press('Meta+Shift+z');
+  for (let i = 0; i < 30 && (await pins()).some((p) => p.key === boxPin.key); i++) await page.waitForTimeout(100);
+  assert.ok(!(await pins()).some((p) => p.key === boxPin.key), 'Redo deletes the shape again');
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+  console.log('Six shape kinds and a connection drawn with the drawing bar kept their kinds in .tasktap/project/board and read back in words; recolour, resize, delete, undo and redo passed.');
+}
+
 async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-tools-'));
   const folder = path.join(tmp, 'Tea card');
@@ -126,7 +229,7 @@ async function main() {
     const button = (tool) => tray.locator('[data-tool=' + tool + ']');
     const card = (key) => page.locator('[data-board-key="' + key + '"] .board-card');
     const back = () => page.locator('.path-heading h1 button').first().click();
-    const fit = () => page.getByRole('button', { name: 'Fit board' }).click();
+    const fit = () => page.locator('.board-fit').dispatchEvent('click');
     assert.deepEqual(await tray.locator('button').evaluateAll((bs) => bs.map((b) => b.dataset.tool)), tools);
     assert.equal(await page.getByRole('button', { name: 'Add', exact: true }).count(), 0);
     await page.evaluate(() => {
@@ -135,6 +238,16 @@ async function main() {
         if (e.animationName === 'tool-stroke') plays.push(e.target.closest('[data-tool]')?.dataset.tool);
       });
     });
+    // Section 2 of the owner's first try: resting on a tool never moves, scrolls, pans or resizes the board. Every
+    // card's place on screen, the board's frame and its camera stay the same to the pixel.
+    const places = () => page.evaluate(() => ({
+      board: document.querySelector('.project-board').getBoundingClientRect().toJSON(),
+      camera: document.querySelector('.board-plane').style.transform,
+      cards: [...document.querySelectorAll('[data-board-key]')].map((e) => [e.dataset.boardKey, e.getBoundingClientRect().toJSON()]),
+    }));
+    await page.mouse.move(size.width - 4, size.height / 2);
+    await page.waitForTimeout(300);
+    const still = await places();
     for (const [i, tool] of tools.entries()) {
       await button(tool).hover();
       await page.getByRole('tooltip').locator('kbd').filter({ hasText: keys[i].toUpperCase() }).waitFor();
@@ -150,8 +263,9 @@ async function main() {
       const middle = key.y + key.height / 2;
       assert.ok(result.y <= middle && result.y + result.height >= middle, tool + ' example beside its key');
       assert.equal(await page.getByRole('tooltip').locator('p').count(), 0);
-      const paper = await board.boundingBox();
-      assert.ok(result.x + result.width <= paper.x, tool + ' example clears the board');
+      assert.deepEqual(await places(), still, 'Resting on ' + tool + ' moved the board');
+      assert.equal(await page.getByRole('tooltip').evaluate((el) => getComputedStyle(el).pointerEvents), 'none', tool + ' hint takes no pointer');
+      assert.equal(await page.locator('.tool-rail .prism-large, .tool-rail .tool-figure').count(), 0, tool + ' shows no large example');
       assert.deepEqual(await page.evaluate((t) => plays.filter((p) => p === t), tool), [tool]);
       await button(tool).click();
       assert.equal(await board.getAttribute('data-active-tool'), tool);
@@ -319,7 +433,7 @@ async function main() {
       'note',
     ]);
     assert.deepEqual(agentPage.errors, []);
-    await agentPage.getByRole('button', { name: 'Fit board' }).click();
+    await agentPage.locator('.board-fit').dispatchEvent('click');
     assert.equal(await agentPage.locator('.tool-place').count(), 0);
     await finishVideo(agentPage, 'tray-agent');
     const fresh = await visit();
@@ -344,9 +458,11 @@ async function main() {
       .locator('.part-section[aria-label="States"]')
       .getByText('Empty shelf', { exact: true })
       .waitFor();
+    // A press that follows the pointer's arrival at once still reaches the key while its drawing starts to play.
     await partTray.locator('[data-tool=challenge]').click();
     await fresh.getByRole('button',{name:'Challenge part',exact:true}).waitFor();
     await fresh.context().close();
+    await shapesRoundTrip(visit, read, cli, folder);
     console.log(
       'Eleven click and shortcut pairs, eleven single plays, still motion, board writes, part sections, new part and step, challenge targeting and six CLI arrivals passed.',
     );

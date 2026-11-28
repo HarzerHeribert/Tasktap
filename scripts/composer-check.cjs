@@ -44,7 +44,79 @@ async function check(engine, url) {
     await retry.press('Enter');
     await refused.waitForFunction(() => document.querySelector('#capture-input').value === 'Keep my words' && window.__fake.sent);
     assert.deepEqual(refused.errors, []);
+    await projectComposer(browser, url, engine.name());
   } finally { await browser.close(); }
+}
+// Section 4 of the owner's first try (2026-11-28): in the project pane the Composer reads as one field, a place to
+// type. Measured at three widths: a ground above the pane's, a hairline edge, the field radius, a height a status
+// line does not have, readable placeholder words, the text cursor over the whole field, a press on its empty part and
+// the "/" key both put the caret in, the key cap at rest, the marking line on focus, and the white Start key once
+// the field holds words.
+async function projectComposer(browser, url, name) {
+  const { visit } = require('./state-pictures.cjs');
+  const page = await visit(browser, url, 'board', 'many');
+  for (const width of [1180, 720, 360]) {
+    await page.setViewportSize({ width, height: 760 });
+    const corner = async () => {
+      const port = await page.locator('.project-board').boundingBox();
+      await page.mouse.click(port.x + port.width - 12, port.y + 12);
+    };
+    await corner();
+    await page.evaluate(() => document.activeElement?.blur());
+    const rest = await page.evaluate(() => {
+      const pane = document.querySelector('.project-composer'), cap = pane.querySelector('.cap'), field = cap.querySelector('textarea');
+      const s = getComputedStyle(cap), r = cap.getBoundingClientRect(), status = document.querySelector('.rail')?.getBoundingClientRect();
+      const lum = (c) => { const [r2, g, b] = c.match(/[\d.]+/g).map(Number); return 0.2126 * r2 + 0.7152 * g + 0.0722 * b; };
+      const key = cap.querySelector('.cap-shortcut');
+      return {
+        ground: lum(s.backgroundColor) > lum(getComputedStyle(pane).backgroundColor) || lum(s.backgroundColor) > lum(getComputedStyle(document.body).backgroundColor),
+        edge: s.boxShadow.includes('inset') || parseFloat(s.borderTopWidth) > 0,
+        radius: parseFloat(s.borderTopLeftRadius),
+        height: r.height, status: status?.height ?? 0,
+        placeholder: lum(getComputedStyle(field, '::placeholder').color),
+        cursor: [cap, field].map((el) => getComputedStyle(el).cursor),
+        key: key && key.getClientRects().length && key.textContent,
+        start: !!cap.querySelector('button[type=submit]:not(:disabled)'),
+        mark: getComputedStyle(cap, '::after').opacity,
+        inside: [...cap.querySelectorAll('.cap-agent, .board-task-chip, .mic')].every((el) => { const b = el.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5 && b.top >= r.top - 0.5 && b.bottom <= r.bottom + 0.5; }),
+        flat: [...cap.querySelectorAll('.cap-agent, .board-task-chip, .mic')].every((el) => { const t = getComputedStyle(el); return parseFloat(t.borderTopWidth) === 0 && !t.boxShadow.includes('px 0px 0px 1px'); }),
+      };
+    });
+    const where = name + ' at ' + width + ': ';
+    assert.ok(rest.ground && rest.edge, where + 'the Composer has a ground above the pane and a hairline edge ' + JSON.stringify(rest));
+    assert.ok(rest.radius >= 6, where + 'the Composer has the field radius');
+    assert.ok(rest.height >= 40 && rest.height > rest.status + 8, where + 'the Composer is taller than a status line ' + JSON.stringify(rest));
+    assert.ok(rest.placeholder > 150, where + 'the placeholder is in the tone of readable text');
+    assert.deepEqual(rest.cursor, ['text', 'text'], where + 'the text cursor stands over the whole field');
+    assert.equal(rest.key, '/', where + 'the key cap of the Composer\'s shortcut stands in the field at rest');
+    assert.ok(!rest.start && Number(rest.mark) === 0, where + 'at rest no Start and no marking line');
+    assert.ok(rest.inside && rest.flat, where + 'agent, selection and microphone stand flat inside the one field');
+    // A press on the field's empty part puts the caret in.
+    const cap = await page.locator('.project-composer .cap').boundingBox();
+    const keys = await page.locator('.project-composer .task-actions').boundingBox();
+    await page.mouse.click(Math.max(cap.x + 8, keys.x - 6), keys.y + keys.height / 2);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'capture-input', where + 'a press inside the field puts the caret in');
+    await page.evaluate(() => document.activeElement?.blur());
+    await corner();
+    await page.keyboard.press('/');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'capture-input', where + '"/" puts the caret into the Composer');
+    await page.waitForTimeout(300);
+    const focused = await page.evaluate(() => {
+      const cap = document.querySelector('.project-composer .cap');
+      return { mark: Number(getComputedStyle(cap, '::after').opacity), key: !!cap.querySelector('.cap-shortcut') && getComputedStyle(cap.querySelector('.cap-shortcut')).visibility !== 'hidden' };
+    });
+    assert.ok(focused.mark > 0.5 && !focused.key, where + 'on focus the marking line shows and the key cap leaves ' + JSON.stringify(focused));
+    await page.keyboard.type('Show the cue sheet');
+    const start = page.locator('.project-composer button[type=submit]');
+    assert.ok(await start.isVisible(), where + 'Start stands once the field holds words');
+    const box = await start.boundingBox();
+    assert.ok(box.x + box.width >= cap.x + cap.width - 16, where + 'Start stands at the field\'s right end');
+    await page.keyboard.press('Meta+A');
+    await page.keyboard.press('Backspace');
+  }
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+  console.log(name + ' passed the project Composer\'s field look and its "/" key at 1180, 720 and 360 px.');
 }
 (async () => {
   const server = await serve(path.resolve(__dirname, '../ui/dist'));

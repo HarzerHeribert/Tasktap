@@ -66,13 +66,14 @@ async function check() {
       console.log('Native Board, List, Vision and Build share a 28 px toolbar at the same position.');
       return;
     }
-    // Resting on a tool plays its drawing once and shows its example with the large drawing.
+    // Resting on a tool plays its drawing once inside its own key and shows the compact hint beside the key
+    // (y-board, section 2: no large example).
     const effects = await ask("document.documentElement.dataset.effects ?? 'full'");
     await ask("(document.documentElement.dataset.effects = 'full', true)");
     await enter('flow');
-    await wait("!!document.querySelector('.tool-example .tool-figure') && !!document.querySelector('.tool-example .prism-large')");
-    const playing = await ask("document.querySelector('.tool-rail').getAnimations({subtree:true}).length");
-    assert.ok(playing > 3, 'the drawing and its example play: ' + playing);
+    await wait("!!document.querySelector('.tool-rail [role=tooltip].tool-hint') && !document.querySelector('.tool-rail .prism-large')");
+    const playing = await ask("document.querySelector('.tool-tray [data-tool=flow]').getAnimations({subtree:true}).length");
+    assert.ok(playing > 0, 'the drawing plays in its key: ' + playing);
     await sleep(450);
     await shot('example-playing');
     const display = screens(app.pid);
@@ -88,11 +89,11 @@ async function check() {
       throw Error('Tool animations still running: '+JSON.stringify(await ask(live+".map(a=>[a.animationName,a.currentTime,a.effect.getComputedTiming().endTime])")));
     await shot('example');
     await leave('flow');
-    await wait("!document.querySelector('.tool-example')");
+    await wait("!document.querySelector('.tool-hint')");
     // The still twin: nothing starts.
     await ask("(document.documentElement.dataset.effects = 'still', true)");
     await enter('decision');
-    await wait("!!document.querySelector('.tool-example .tool-figure')");
+    await wait("!!document.querySelector('.tool-hint')");
     assert.equal(await ask("document.querySelector('.tool-rail').getAnimations({subtree:true}).length"), 0);
     await shot('example-still');
     await leave('decision');

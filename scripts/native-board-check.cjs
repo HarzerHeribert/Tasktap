@@ -5,6 +5,9 @@ const path = require('node:path');
 const { captureSource, contentOnly } = require('./native-recording.cjs');
 const { launch, root, DEBUG } = require('./app-driver.cjs');
 const { boardStory } = require('./board-story.cjs');
+const { hand } = require('./native-pointer.cjs');
+const { railHover } = require('./native-rail-hover.cjs');
+const { sleep } = require('./app-driver.cjs');
 
 async function main() {
   const exe = process.argv.includes('--debug') ? DEBUG : path.join(root, 'host/target/debug/bundle/macos/Tasktap Review.app/Contents/MacOS/tasktap-app');
@@ -47,9 +50,36 @@ async function main() {
     await boardStory(ask, until, 'part/tea-picker', true);
     await ask('document.querySelector(".board-task-chip").click()');
     await ask('document.querySelector(".board-fit").click()');
-    const file = path.resolve(process.argv[2] || 'output/rebuild/surface/native-board.png');
+    await sleep(300);
+    const file = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || 'output/rebuild/surface/native-board.png');
     fs.mkdirSync(path.dirname(file), { recursive: true });
     await captureSource(app)(file);
+    if (!contentOnly) {
+      // The owner's first try (y-board, sections 1 and 2), with the system's own pointer events: resting on each of
+      // the eleven tools moves no card by a pixel, and a real Command-scroll and a real two-finger pan bring the zoom
+      // control, which leaves a moment after the gesture.
+      app.send('front');
+      await sleep(400);
+      const pointer = hand(app);
+      try {
+        const rested = await railHover(app, pointer);
+        console.log('Native rail: ' + rested.tools + ' tools rested on with the real pointer, ' + rested.cards + ' cards kept their place, ' + rested.hinted + ' hints shown.');
+        await pointer.move('.project-board');
+        await ask("(document.querySelector('.project-board').focus({preventScroll:true}), true)");
+        const hidden = await ask("(()=>{const z=document.querySelector('.board-zoom');return !z.hasAttribute('data-shown') && getComputedStyle(z).pointerEvents==='none'})()");
+        assert.ok(hidden, 'At rest the zoom control is hidden and takes no pointer');
+        for (const dy of [-6, -6, 6]) (await pointer.scroll(dy, 0, ['cmd']), await sleep(100));
+        await until('!!document.querySelector(".board-zoom[data-shown]")', 3, 'A real Command-scroll shows the zoom control');
+        await sleep(2300);
+        await until('!document.querySelector(".board-zoom[data-shown]")', 3, 'The zoom control leaves after the gesture');
+        for (let i = 0; i < 4; i++) (await pointer.scroll(-10, -16), await sleep(40));
+        await until('!!document.querySelector(".board-zoom[data-shown]")', 3, 'A real two-finger pan shows the zoom control');
+        await ask("(document.querySelector('.board-fit').click(), true)");
+        console.log('Native zoom control: shown by a real Command-scroll and a real pan, gone a moment after each.');
+      } finally {
+        pointer.close();
+      }
+    }
     // “Tools”. The rail scrolls in a short native window while the board and its stages stay put.
     await rpc('put',{c:'prefs',id:'text_size',patch:'large'});
     app.send('resize workspace 640 400');

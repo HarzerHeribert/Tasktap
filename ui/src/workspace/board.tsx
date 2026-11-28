@@ -1,4 +1,4 @@
-import { Arrived, ChallengeCount, Failed } from '../signs/index.tsx';
+import { Arrived, ChallengeCount, Failed, Refused } from '../signs/index.tsx';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import type {
@@ -33,8 +33,35 @@ import { useBoardHands } from './board-hands.tsx';
 import { groupOf, origin } from './board-clipboard.ts';
 import { references, startReference } from './board-drag.ts';
 import { inkColors as colors, line } from './scratch-canvas.tsx';
+import { OfferKey, SelectionKeys, ZoomControl, standingOffer } from './board-keys.tsx';
+import { DrawingBar, type Swatch } from './drawing-bar.tsx';
+import { ShapeOutline, bounds, clickShape, dragShape, dragged, holdsWords, isLine as lineShape, penShortcut, shapeName, strokeWidth, weights, type Geometry, type PenTool } from './shapes.tsx';
+import { WeightGlyph } from './shapes.tsx';
 import './board.css';
 
+/** A shape resized by one of its grips: a box kind keeps the opposite corner where it is, a line keeps its other end.
+ *  Shift keeps the box square and the line straight. */
+function regrip(was: Geometry, grip: string, p: XY, shift: boolean, line: boolean): Geometry {
+  if (line) {
+    if (grip === 'end') return dragShape('line', { x: was.x, y: was.y }, p, shift);
+    const g = dragShape('line', { x: was.x + was.w, y: was.y + was.h }, p, shift);
+    return { x: g.x + g.w, y: g.y + g.h, w: -g.w, h: -g.h };
+  }
+  const b = bounds(was);
+  const fixed = { x: grip.includes('w') ? b.x + b.w : b.x, y: grip.includes('n') ? b.y + b.h : b.y };
+  const g = dragShape('box', fixed, p, shift);
+  return { ...g, w: Math.max(8, g.w), h: Math.max(8, g.h) };
+}
+/** A failure's sentence as the person reads it: the message, never the "Error:" a thrown value prints with. */
+export const reason = (e: unknown) => {
+  const said = (e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String(e.message) : String(e)).replace(/^Error:\s*/, '');
+  // A bridge that carries the core's failure as its JSON still gives the person only the sentence.
+  try {
+    const parsed = JSON.parse(said);
+    if (typeof parsed?.message === 'string') return parsed.message;
+  } catch { /* A sentence already. */ }
+  return said;
+};
 const newPin = (body: PinBody, says: string, p: XY, part: string | null): BoardItem => ({
   key: 'pin/' + uuid7(),
   ...p,
@@ -42,7 +69,10 @@ const newPin = (body: PinBody, says: string, p: XY, part: string | null): BoardI
   pin: { says, body, agent: null },
 });
 type Drag = {
-  mode: 'pan' | 'move' | 'box' | 'ink';
+  mode: 'pan' | 'move' | 'box' | 'ink' | 'shape' | 'resize';
+  /** A resize: the grip pressed (a corner of a box kind, an end of a line) and the shape as it was. */
+  grip?: string;
+  was?: Geometry;
   start: XY;
   here: XY;
   key: string;
@@ -54,6 +84,11 @@ type Drag = {
   moved: boolean;
 };
 type Editor = { item: BoardItem; value: string; fresh: boolean; rev: number };
+type ShapeBody = Extract<PinBody, { kind: 'shape' }>;
+const shapeOf = (i?: BoardItem): ShapeBody | undefined => (i?.pin?.body.kind === 'shape' ? i.pin.body : undefined);
+/** A board shape's colour as CSS: a sketch colour by its name, an added colour by its hex. */
+const paint = (color: string) => (color.startsWith('#') ? color : 'var(--sketch-' + color + ')');
+const title = (n: string) => n[0]!.toUpperCase() + n.slice(1);
 type Props = {
   stages?: StageFacts['parts'];
   page: PlanPage;
@@ -65,10 +100,11 @@ type Props = {
   status: (key: string) => string | undefined;
   children?: ComponentChildren;
 };
-export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, actions, details, status, children }: Props) {
+export function ProjectBoard(props: Props) {
+  const { stages, page, openPart, addPart, usePlanTool, actions, status, children } = props;
   const project = page.project_id,
     reader = planFor(project);
-  const { port, plane, camera, draw, local, world, fit, resized, stopFollowing } = useBoardView(project);
+  const { port, plane, camera, draw, local, world, fit, resized, stopFollowing, zoomTo, gestured } = useBoardView(project);
   const ordered = page.items
     .map((i) => i.element)
     .filter((e) => e.body.kind === 'purpose' || e.body.kind === 'part');
@@ -115,9 +151,26 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     : selectedPins.length === 1 ? 'Delete pin' : 'Delete ' + selectedPins.length + ' pins';
   const select = (keys: string[]) => selectBoard(project, keys);
   const [edit, setEdit] = useState<Editor>();
+  // Section 1 of the owner's first try: a failed board action is one line over the board's lower edge, and it leaves
+  // when the next action works. A refused move shows its reason at the card that went back.
   const [error, say] = useState('');
+  const [refusal, refuse] = useState<{ keys: string[]; reason: string; n: number }>();
   const [ink, setInk] = useState<ScratchStroke[] | null>(null),
     [color, chooseColor] = useState(0);
+  // “The drawing bar”: the Pen's shape, weight and colours. The palette is the sketch colours, then every colour this
+  // board's drawings and shapes already use, then those added here.
+  const [penTool, setPenTool] = useState<PenTool>('free'),
+    [penWeight, setPenWeight] = useState(2),
+    [added, addColour] = useState<string[]>([]);
+  const custom = [...new Set([
+    ...pins.flatMap((i) => (i.pin?.body.kind === 'shape' && i.pin.body.color.startsWith('#') ? [i.pin.body.color] : i.pin?.body.kind === 'drawing' ? i.pin.body.pad.colors : [])),
+    ...added,
+  ])];
+  const palette: Swatch[] = [...colors.map((c) => ({ value: 'var(--sketch-' + c + ')', name: title(c) })), ...custom.map((c) => ({ value: c, name: c }))];
+  const colourAt = (i: number) => (i < colors.length ? colors[i]! : custom[i - colors.length] ?? colors[0]!);
+  // A shape being drawn (world coordinates) and a shape being resized, shown until the board has saved them.
+  const [sketch, setSketch] = useState<{ kind: Exclude<PenTool, 'free'>; g: Geometry }>();
+  const [resizing, setResizing] = useState<{ key: string; g: Geometry; until?: number }>();
   const drag = useRef<Drag | null>(null),
     space = useRef(false),
     lastPointer = useRef<XY | null>(null);
@@ -132,8 +185,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
   }, [landed]);
   const file = useRef<HTMLInputElement>(null),
     editing = useRef<HTMLTextAreaElement>(null);
-  const history = useBoardHistory(project, select);
-  const connections = useConnectionEdit(page, select, history, say);
+  const history = useBoardHistory(project, select, (e) => say(reason(e)));
+  const connections = useConnectionEdit(page, select, history, (e) => say(reason(e)));
   const selectedLine = selected.length === 1 ? lines.find((i) => i.key === selected[0]) : undefined;
   const busy = useRef(false);
   const nudges = useRef(Promise.resolve());
@@ -145,6 +198,12 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       .map((el) => el.closest<HTMLElement>('[data-board-key]')?.dataset.boardKey)
       .find((k) => k && k !== except && (!partOnly || k.startsWith('part/')));
   const size = (key: string) => sizes[key] ?? { x: 256, y: 100 };
+  /** A shape's place and size, as saved or as it is being resized. */
+  const geometry = (i: BoardItem, at: XY = i): Geometry | undefined => {
+    const b = shapeOf(i);
+    if (!b) return;
+    return resizing?.key === i.key && !(resizing.until !== undefined && page.rev >= resizing.until) ? resizing.g : { x: at.x, y: at.y, w: b.w, h: b.h };
+  };
   const pos = (i: BoardItem): XY =>
     preview?.drag.mode === 'move' && !landed && preview.drag.items.some((x) => x.key === i.key)
       ? { x: i.x + preview.dx, y: i.y + preview.dy }
@@ -152,10 +211,11 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
   const write = async (put: BoardItem[], remove: string[] = [], rev = page.rev, plan: PlanEdit[] = [], action?: import('../../../core/proto/protocol.ts').BoardAction) => {
     if (busy.current) throw Error('A board edit is saving.');
     busy.current = true;
-    say('');
     try {
       const result = await reader.editBoard(put, remove, rev, plan, undefined, action);
       history.remember(result.action_id, selected, put.map(item => item.key));
+      say('');
+      refuse(undefined);
       return result;
     } finally {
       busy.current = false;
@@ -165,7 +225,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     const c = camera.current;
     return {x:c.x+point.x*c.z,y:c.y+point.y*c.z};
   });
-  const attempt = (work: () => Promise<unknown>) => void work().catch((e) => say(String(e)));
+  const attempt = (work: () => Promise<unknown>) => void work().catch((e) => say(reason(e)));
   const attachedPlace = (part: string | null, p: XY) => {
     const card = part && byKey.get(part);
     if (!card) return p;
@@ -190,7 +250,12 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     if (!edit) return;
     const value = edit.value.trim(),
       i = edit.item;
-    if (!value) {
+    // A shape's words may be emptied; a fresh note or text without words is not kept.
+    if (!value && (edit.fresh || !shapeOf(i) || value === i.pin?.says)) {
+      setEdit(undefined);
+      return;
+    }
+    if (shapeOf(i) && !edit.fresh && value === i.pin?.says) {
       setEdit(undefined);
       return;
     }
@@ -220,9 +285,33 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       setInk(null);
       return;
     }
-    create(drawing(ink, inkPart.current));
+    create(drawing(ink, inkPart.current, custom));
     setTool('select');
     setInk(null);
+  };
+  /** A shape the Pen drew: a line or an arrow from one thing to another becomes a connection, as a pen stroke between
+   *  two cards does; text opens its field; a box, an ellipse or a diamond is saved and takes the words typed next. */
+  const placeShape = (kind: Exclude<PenTool, 'free'>, g: Geometry, from: string, to: string | undefined, rev: number) => {
+    setSketch(undefined);
+    const ends = (k?: string) => !!k && byKey.has(k) && !lineShape(shapeOf(byKey.get(k))?.shape ?? 'box') && !isLine(byKey.get(k)!);
+    if (lineShape(kind) && from !== to && ends(from) && ends(to)) {
+      connections.make(from, to!, kind === 'arrow' ? 'leads-to' : 'joins', rev);
+      return;
+    }
+    const part = from.startsWith('part/') ? from : byKey.get(from)?.part ?? null;
+    const item: BoardItem = { key: 'pin/' + uuid7(), x: g.x, y: g.y, part: null,
+      pin: { says: '', agent: null, body: { kind: 'shape', shape: kind, w: g.w || 1, h: kind === 'line' || kind === 'arrow' ? g.h : g.h || 1, color: colourAt(color), weight: penWeight } } };
+    void part;
+    if (kind === 'text') return setEdit({ item, value: '', fresh: true, rev: page.rev });
+    attempt(async () => {
+      const result = await write([item]);
+      select([item.key]);
+      if (holdsWords(kind)) setEdit({ item, value: '', fresh: false, rev: result.rev });
+    });
+  };
+  const reshape = (i: BoardItem, change: Partial<ShapeBody>) => {
+    const b = shapeOf(i)!;
+    attempt(() => write([{ ...i, pin: { ...i.pin!, body: { ...b, ...change } } }]));
   };
   const moving = (keys: string[]) =>
     items.filter((i) => keys.includes(i.key) || (!!i.part && keys.includes(i.part)));
@@ -256,7 +345,9 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
   };
   const box = (i: BoardItem) => {
     const p = pos(i),
-      s = size(i.key);
+      g = geometry(i, p);
+    if (g) return bounds(g);
+    const s = size(i.key);
     return { x: p.x, y: p.y, w: s.x, h: s.y };
   };
   const boxes = useMemo(() => new Map(items.map((i) => [i.key, box(i)])), [page.board, sizes, preview]);
@@ -275,7 +366,12 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     connectFrom('');
     askTarget(undefined);
     setInk(next === 'pen' ? ink ?? [] : null);
+    setSketch(undefined);
     setTool(next);
+  };
+  const pickPen = (next: PenTool) => {
+    if (tool !== 'pen') pickTool('pen');
+    setPenTool(next);
   };
   // “Tools”. Resolve the target at the press, before a file picker or editor
   // can change focus. A detached part and a pin on it share the same owner.
@@ -318,11 +414,18 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       return;
     if (target.closest('.connection-keys') && e.key !== 'Escape' && !e.metaKey && !e.ctrlKey) return;
     const next = shortcut(e);
-    if (next) { e.preventDefault(); pickTool(next); return; }
+    if (next) { e.preventDefault(); if (next === 'pen') pickPen('free'); else pickTool(next); return; }
+    const pen = penShortcut(e);
+    if (pen && !edit) { e.preventDefault(); pickPen(pen); return; }
     if (target.closest('.tool-rail,.tool-targets') && e.key !== 'Escape') return;
     if (e.code === 'Space') {
       space.current = true;
       e.preventDefault();
+      return;
+    }
+    if (e.key === 'Escape' && ink !== null) {
+      // “The drawing bar”: esc is Done drawing; what was drawn stays.
+      finishInk();
       return;
     }
     if (e.key === 'Escape') {
@@ -346,6 +449,9 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
+      // A plan entry's Go back, while it stands at the lower left, is the latest edit: ⌘Z takes it first.
+      const standing = standingOffer(project);
+      if (!e.shiftKey && standing?.label === 'Go back') return void standing.run();
       connections.undo(e.shiftKey);
       return;
     }
@@ -375,7 +481,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
               .map((i) => ({ ...i, x: i.x + delta.x * step, y: i.y + delta.y * step })) ?? [];
           if (batch.length) await write(batch, [], current.rev);
         })
-        .catch((e) => say(String(e)));
+        .catch((e) => say(reason(e)));
     }
   };
   useLayoutEffect(() => {
@@ -420,19 +526,27 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     if (edit) editing.current?.focus();
   }, [edit?.item.key]);
   useLayoutEffect(() => {
+    // The sizes are taken in the next frame: a shape resized under the pointer changes its size every frame, and
+    // a render inside the observer's own callback would resize it again before the observer is done (WebKit reports
+    // that loop as an error).
+    let frame = 0;
+    const sized = new Set<HTMLElement>();
     const obs = new ResizeObserver((entries) => {
       resized(entries);
-      measure((prev) => {
-        const next = { ...prev };
-        for (const e of entries) {
-          const n = e.target as HTMLElement;
-          next[n.dataset.boardKey!] = { x: n.offsetWidth, y: n.offsetHeight };
-        }
-        return next;
+      for (const e of entries) sized.add(e.target as HTMLElement);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const all = [...sized];
+        sized.clear();
+        measure((prev) => {
+          const next = { ...prev };
+          for (const n of all) next[n.dataset.boardKey!] = { x: n.offsetWidth, y: n.offsetHeight };
+          return next;
+        });
       });
     });
     plane.current?.querySelectorAll('[data-board-key]').forEach((n) => obs.observe(n));
-    return () => obs.disconnect();
+    return () => (cancelAnimationFrame(frame), obs.disconnect());
   }, [items.map((i) => i.key).join('|')]);
   const pointed = reader.boardPoint;
   useLayoutEffect(() => {
@@ -446,11 +560,12 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     if (
       e.button !== 0 ||
       (e.target as Element).closest(
-        'textarea,input,a,.board-transfer,.media-keys,.board-actions button,.tool-targets,.connection-keys,.board-fit,.board-ink-tools,.board-feedback',
+        'textarea,input,a,.board-transfer,.media-keys,.selection-keys,.tool-targets,.connection-keys,.board-zoom,.board-offer,.board-ink-tools,.board-feedback',
       )
     )
       return;
     dismiss();
+    refuse(undefined);
     const key = (e.target as Element).closest<HTMLElement>('[data-board-key],[data-edge]')?.dataset;
     const id = key?.boardKey ?? key?.edge ?? '';
     if (!space.current && useAt(id, world(local(e.clientX, e.clientY)))) {
@@ -458,7 +573,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       return;
     }
     hands.clear();
-    const mode = space.current ? 'pan' : ink !== null ? 'ink' : id ? 'move' : 'box';
+    const grip = (e.target as Element).closest<HTMLElement>('[data-grip]')?.dataset.grip;
+    const mode = space.current ? 'pan' : grip ? 'resize' : ink !== null ? (penTool === 'free' ? 'ink' : 'shape') : id ? 'move' : 'box';
     stopFollowing();
     const start = local(e.clientX, e.clientY);
     let keys = selected;
@@ -470,10 +586,13 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     if (mode === 'ink') {
       if (!ink?.length) inkPart.current = id.startsWith('part/') ? id : byKey.get(id)?.part ?? null;
       const p = world(start);
-      setInk([...(ink ?? []), { color, points: [[p.x, p.y]] }]);
+      setInk([...(ink ?? []), { color, points: [[p.x, p.y]], ...(penWeight !== 2 ? { weight: penWeight } : {}) }]);
     }
+    if (mode === 'shape') setSketch({ kind: penTool as Exclude<PenTool, 'free'>, g: clickShape(penTool as Exclude<PenTool, 'free'>, world(start)) });
     drag.current = {
       mode,
+      grip,
+      was: grip ? geometry(byKey.get(id)!) : undefined,
       start,
       here: start,
       key: id,
@@ -484,7 +603,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       duplicate: e.altKey && mode === 'move',
       moved: false,
     };
-    if (mode === 'move') (e.target as Element).closest<HTMLElement>('.board-card')?.focus({preventScroll:true});
+    if (mode === 'move' || mode === 'resize') (e.target as Element).closest('[data-board-key]')?.querySelector<HTMLElement>('.board-card')?.focus({preventScroll:true});
     else port.current!.focus({ preventScroll: true });
     if (mode !== 'move') e.preventDefault();
   };
@@ -506,6 +625,11 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       camera.current.x += here.x - d.here.x;
       camera.current.y += here.y - d.here.y;
       draw();
+      gestured();
+    } else if (d.mode === 'shape') {
+      setSketch({ kind: penTool as Exclude<PenTool, 'free'>, g: dragShape(penTool as Exclude<PenTool, 'free'>, world(d.start), world(here), e.shiftKey) });
+    } else if (d.mode === 'resize' && d.was) {
+      setResizing({ key: d.key, g: regrip(d.was, d.grip!, world(here), e.shiftKey, lineShape(shapeOf(byKey.get(d.key))!.shape)) });
     } else if (d.mode === 'ink') {
       const p = world(here);
       setInk((all) => {
@@ -566,18 +690,33 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         (result) => land(result.rev),
         (e) => {
           land();
-          say(String(e));
+          refuse({ keys: d.items.map((i) => i.key), reason: reason(e), n: Date.now() });
         },
       );
     } else if (d.mode === 'move' && !d.shifted) {
       select([d.key]);
+    } else if (d.mode === 'shape') {
+      const kind = penTool as Exclude<PenTool, 'free'>, end = world(local(e.clientX, e.clientY));
+      const g = d.moved ? dragShape(kind, world(d.start), end, e.shiftKey) : clickShape(kind, world(d.start));
+      placeShape(kind, d.moved && dragged(g) ? g : clickShape(kind, world(d.start)), d.key, d.moved ? hit(e.clientX, e.clientY) : undefined, d.rev);
+    } else if (d.mode === 'resize' && d.was) {
+      const item = byKey.get(d.key)!,
+        g = regrip(d.was, d.grip!, world(local(e.clientX, e.clientY)), e.shiftKey, lineShape(shapeOf(item)!.shape));
+      setResizing({ key: d.key, g });
+      write([{ ...item, x: g.x, y: g.y, pin: { ...item.pin!, body: { ...shapeOf(item)!, w: g.w, h: g.h } } }], [], d.rev).then(
+        (result) => setResizing((now) => (now?.key === d.key ? { ...now, until: result.rev } : now)),
+        (err) => {
+          setResizing(undefined);
+          refuse({ keys: [d.key], reason: reason(err), n: Date.now() });
+        },
+      );
     } else if (d.mode === 'ink' && ink?.length) {
       const to = hit(e.clientX, e.clientY);
       if (d.key && to && d.key !== to && byKey.has(d.key)) {
         const p = world(local(e.clientX, e.clientY)),
           last = ink.at(-1)!;
         const stroke = { ...last, points: [...last.points, [p.x, p.y] as [number, number]] };
-        connections.make(d.key, to, inkKind(stroke), d.rev, drawing([stroke], inkPart.current), () => {
+        connections.make(d.key, to, inkKind(stroke), d.rev, drawing([stroke], inkPart.current, custom), () => {
           setInk((current) => {
             const rest = current?.filter((s) => s !== last);
             return rest?.length ? rest : [];
@@ -588,12 +727,12 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       const a = world(d.start),
         b = world(d.here);
       const touched = items.filter((i) => {
-        const s = size(i.key);
+        const r = box(i);
         return (
-          i.x <= Math.max(a.x, b.x) &&
-          i.x + s.x >= Math.min(a.x, b.x) &&
-          i.y <= Math.max(a.y, b.y) &&
-          i.y + s.y >= Math.min(a.y, b.y)
+          r.x <= Math.max(a.x, b.x) &&
+          r.x + r.w >= Math.min(a.x, b.x) &&
+          r.y <= Math.max(a.y, b.y) &&
+          r.y + r.h >= Math.min(a.y, b.y)
         );
       });
       select([...(d.shifted ? d.initial : []), ...touched.map((i) => i.key), ...edgesInBox(paths, a, b)]);
@@ -739,7 +878,9 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
           const e = ordered.find((e) => e.key === i.key),
             p = pos(i),
             chosen = selected.includes(i.key),
-            body = i.pin?.body;
+            body = i.pin?.body,
+            g = geometry(i, p),
+            r = g && bounds(g);
           return (
             <div
               key={i.key}
@@ -748,8 +889,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
               data-attach-target={hands.target === i.key || undefined}
               data-owned-by={i.part ?? undefined}
               data-connect-target={(connections.drag?.target === i.key && !connections.drag.saving) || undefined}
-              class={'board-thing ' + (body?.kind ?? e?.body.kind) + (chosen ? ' selected' : '')}
-              style={{
+              class={'board-thing ' + (body?.kind ?? e?.body.kind) + (body?.kind === 'shape' ? ' shape-' + body.shape + (lineShape(body.shape) ? ' shape-line' : '') : '') + (chosen ? ' selected' : '')}
+              style={r ? { left: r.x + 'px', top: r.y + 'px', width: Math.max(1, r.w) + 'px', height: Math.max(1, r.h) + 'px' } : {
                 left: p.x + 'px',
                 top: p.y + 'px',
                 ...(body?.kind === 'drawing' ? { width: body.width + 'px' } : {}),
@@ -758,13 +899,15 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
               {arrival?.at === i.key && agent && <ToolPlace key={arrival.id} agent={agent} action={arrival.action} tool={arrival.tool}/>}
               <div
                 data-sign={hands.target === i.key ? 'drop-target' : undefined}
-                class={'board-card' + (e?.body.kind === 'part' ? ' part-card' : '')}
+                data-refused={refusal?.keys[0] === i.key || undefined}
+                key={refusal?.keys[0] === i.key ? 'refused' + refusal.n : 'card'}
+                class={'board-card' + (e?.body.kind === 'part' ? ' part-card' : '') + (body?.kind === 'shape' ? ' board-shape' : '')}
                 role={e?.body.kind === 'purpose' && chosen ? 'group' : 'button'}
                 draggable={tool === 'select' && !edit && i.key !== 'purpose'}
                 tabIndex={0}
                 aria-description={e?.text}
                 aria-pressed={e?.body.kind === 'purpose' && chosen ? undefined : chosen}
-                aria-label={e?.name ?? i.pin?.says ?? 'Drawing'}
+                aria-label={e?.name ?? (body?.kind === 'shape' ? shapeName(body.shape) + (i.pin!.says ? ': ' + i.pin!.says : '') : i.pin?.says) ?? 'Drawing'}
                 onFocus={(event) => {
                   if (!event.currentTarget.matches(':focus-visible')) return;
                   const r = event.currentTarget.getBoundingClientRect(),
@@ -800,17 +943,33 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
                       {status(i.key) && <small class="board-status" data-review={status(i.key)==='Changed outside Tasktap' || undefined}>{status(i.key)}</small>}
                     </div>
                   </>
+                ) : body?.kind === 'shape' && r ? (
+                  <>
+                    <svg class="shape-art" width={Math.max(1, r.w)} height={Math.max(1, r.h)} overflow="visible" aria-hidden="true">
+                      <ShapeOutline kind={body.shape} w={g!.w} h={g!.h} color={paint(body.color)} weight={body.weight} hit />
+                    </svg>
+                    {edit?.item.key !== i.key && i.pin!.says && <span class="shape-words" style={{ color: body.shape === 'text' ? paint(body.color) : undefined }}>{i.pin!.says}</span>}
+                    <ChallengeCount count={challenges.get(i.key) ?? 0}/>
+                  </>
                 ) : (
                   edit?.item.key !== i.key && <><BoardPinView item={i} page={page} />
                     <ChallengeCount count={challenges.get(i.key) ?? 0}/></>
                 )}
               </div>
+              {body?.kind === 'shape' && chosen && selected.length === 1 && tool === 'select' && !edit && (
+                (lineShape(body.shape) ? ['start', 'end'] : ['nw', 'ne', 'sw', 'se']).map((grip) => {
+                  const at = lineShape(body.shape)
+                    ? { x: (grip === 'start' ? g!.x : g!.x + g!.w) - r!.x, y: (grip === 'start' ? g!.y : g!.y + g!.h) - r!.y }
+                    : { x: grip.includes('w') ? 0 : r!.w, y: grip.includes('n') ? 0 : r!.h };
+                  return <span key={grip} class="shape-grip" data-grip={grip} style={{ left: at.x + 'px', top: at.y + 'px' }} aria-hidden="true" />;
+                })
+              )}
               {edit?.item.key === i.key && (
                 <textarea
                   ref={editing}
-                  class="board-writing"
-                  aria-label={edit.item.pin?.body.kind === 'note' ? 'Note' : 'Picture caption'}
-                  placeholder="Write a note"
+                  class={body?.kind === 'shape' ? 'shape-writing' : 'board-writing'}
+                  aria-label={body?.kind === 'shape' ? 'Words in the ' + shapeName(body.shape).toLowerCase() : edit.item.pin?.body.kind === 'note' ? 'Note' : 'Picture caption'}
+                  placeholder={body?.kind === 'shape' ? '' : 'Write a note'}
                   value={edit.value}
                   onInput={(e) => setEdit({ ...edit, value: e.currentTarget.value })}
                   onBlur={finishEdit}
@@ -825,7 +984,8 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
                   }}
                 />
               )}
-              {tool === 'select' && chosen && selected.length === 1 && !edit && ink === null && (
+              {refusal?.keys[0] === i.key && <Refused class="board-refusal">{refusal.reason}</Refused>}
+              {tool === 'select' && chosen && selected.length === 1 && !edit && ink === null && !(body?.kind === 'shape' && lineShape(body.shape)) && (
                 <Handles id={i.key} box={box(i)} edit={connections} />
               )}
             </div>
@@ -849,14 +1009,22 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
                 key={i}
                 d={line(s)}
                 fill="none"
-                stroke={'var(--sketch-' + colors[s.color] + ')'}
-                stroke-width="3"
+                stroke={palette[s.color]?.value ?? 'var(--sketch-violet)'}
+                stroke-width={strokeWidth(s.weight ?? 2)}
                 stroke-linecap="round"
                 stroke-linejoin="round"
               />
             ))}
           </svg>
         )}
+        {sketch && (() => {
+          const r = bounds(sketch.g);
+          return (
+            <svg class="board-wires board-ink shape-sketch" aria-hidden="true" style={{ left: r.x + 'px', top: r.y + 'px', width: Math.max(1, r.w) + 'px', height: Math.max(1, r.h) + 'px' }} overflow="visible">
+              <ShapeOutline kind={sketch.kind} w={sketch.g.w} h={sketch.g.h} color={palette[color]?.value ?? 'var(--sketch-violet)'} weight={penWeight} />
+            </svg>
+          );
+        })()}
         {selectedLine && ink === null && (
           <Ends item={selectedLine} r={paths.get(selectedLine.key)} edit={connections} />
         )}
@@ -876,49 +1044,52 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       {selectedLine && paths.has(selectedLine.key) && ink === null && <ConnectionKeys item={selectedLine} edit={connections} paths={paths} />}
       {ink !== null && (
         <div class="board-ink-tools">
-          <MenuChip
-            name="Ink colour"
-            value={colors[color]!}
-            options={colors.map((v) => ({ value: v, label: v[0]!.toUpperCase() + v.slice(1) }))}
-            choose={(v) => chooseColor(colors.indexOf(v))}
-          />
-          <button class="btn" onClick={finishInk}>
-            Done drawing
-          </button>
+          <DrawingBar tool={penTool} pick={pickPen} weight={penWeight} weigh={setPenWeight} palette={palette} color={color}
+            choose={chooseColor} add={(hex) => { const at = palette.findIndex((c) => c.value === hex); if (at < 0) addColour([...added, hex]); chooseColor(at < 0 ? palette.length : at); }}
+            done={finishInk} />
         </div>
       )}
-      {(error || children) && (
-        <div class="board-feedback">
-          {error && <Failed>{error}</Failed>}
-          {children}
-        </div>
-      )}
-    </div>
-    <div class="board-command-row">
-      <div class="board-actions" aria-label="Selection actions" onFocusIn={e => {
-        const row = e.currentTarget;
-        const key = (e.target as HTMLElement).closest('button');
-        if (!key) return;
-        const bounds = row.getBoundingClientRect(), rect = key.getBoundingClientRect();
-        if (rect.right > bounds.right || rect.left < bounds.left)
-          key.scrollIntoView({block:'nearest', inline:'nearest', behavior:'instant'});
-      }}>
-        {selected.length > 1 && selectedPins.length > 0 && !edit && ink === null && (
-          <button class="btn" onClick={erase}>{deleteLabel}</button>
-        )}
-        {tool === 'select' && onlyItem && !edit && ink === null && <>
-          {onlyElement?.body.kind === 'part' && <button class="btn" onClick={() => open(onlyItem.key)}>Open part</button>}
-          {onlyElement?.body.kind === 'part' && facesFor(onlyElement, page, true).length > 1 &&
-            <button class="btn" onClick={() => showFace({...faceIndex, [onlyItem.key]: ((faceIndex[onlyItem.key] ?? 0) + 1) % facesFor(onlyElement, page, true).length})}>Next picture</button>}
-          {onlyItem.pin && <button class="btn" onClick={() => open(onlyItem.key)}>{onlyItem.pin.body.kind === 'drawing' ? 'Open in Draw' : 'Edit'}</button>}
-          {onlyElement?.body.kind === 'purpose' && <><button class="btn" onClick={() => addPart()}>New part</button>{actions(onlyElement)}</>}
-          {details && (onlyElement?.body.kind === 'purpose' || (onlyElement?.body.kind === 'part' && !byKey.has('purpose'))) &&
-            <button class="btn" onClick={details}>Project details</button>}
-        </>}
+      {(() => {
+        // The keys of a selection stand at the selection. Opening a part or a pin is a double-click or Return on it,
+        // so no key repeats that; what is left is what only the selection can do.
+        if (edit || ink !== null || preview?.drag.mode === 'move') return null;
+        const faces = onlyElement?.body.kind === 'part' ? facesFor(onlyElement, page, true) : [];
+        const manyPins = selected.length > 1 && selectedPins.length > 0;
+        const purposeKeys = tool === 'select' && onlyItem && onlyElement?.body.kind === 'purpose';
+        const partKeys = tool === 'select' && onlyItem && faces.length > 1;
+        const details = props.details && tool === 'select' && onlyItem &&
+          (onlyElement?.body.kind === 'purpose' || (onlyElement?.body.kind === 'part' && !byKey.has('purpose')));
+        // A selected shape is recoloured and reweighted at the selection, with the drawing bar's own keys.
+        const shape = tool === 'select' && onlyItem ? shapeOf(onlyItem) : undefined;
+        if (!manyPins && !purposeKeys && !partKeys && !details && !shape) return null;
+        return (
+          <SelectionKeys keys={selected} label="Selection actions">
+            {manyPins && <button class="btn" onClick={erase}><span>{deleteLabel}</span><kbd>⌫</kbd></button>}
+            {partKeys && <button class="btn" onClick={() => showFace({...faceIndex, [onlyItem!.key]: ((faceIndex[onlyItem!.key] ?? 0) + 1) % faces.length})}>Next picture</button>}
+            {purposeKeys && <><button class="btn" onClick={() => addPart()}>New part</button>{actions(onlyElement!)}</>}
+            {details && <button class="btn" onClick={props.details}>Project details</button>}
+            {shape && <>
+              {palette.map((c, i) => (
+                <button key={c.value + i} type="button" class="ink" style={{ '--ink': c.value }} aria-label={'Colour ' + c.name}
+                  title={c.name} aria-pressed={colourAt(i) === shape.color} onClick={() => reshape(onlyItem!, { color: colourAt(i) })} />
+              ))}
+              {weights.map((w) => (
+                <button key={'w' + w} type="button" class="bar-key" aria-label={['Thin', 'Medium', 'Bold'][w - 1] + ' line'}
+                  title={['Thin', 'Medium', 'Bold'][w - 1] + ' line'} aria-pressed={shape.weight === w} onClick={() => reshape(onlyItem!, { weight: w })}>
+                  <WeightGlyph weight={w} />
+                </button>
+              ))}
+            </>}
+          </SelectionKeys>
+        );
+      })()}
+      <ZoomControl port={port} camera={camera} zoomTo={zoomTo} fit={() => { dismiss(); fit(); }} />
+      <div class="board-foot">
+        {children && <div class="board-feedback">{children}</div>}
+        <OfferKey project={project} />
+        {error && <Failed class="board-failure"><span title={error}>{error}</span></Failed>}
       </div>
-      <button class="btn board-fit" title="Fit board (F)" aria-label="Fit board" onClick={() => { dismiss(); fit(); }}>
-        <span>Fit</span><kbd>F</kbd>
-      </button>
-    </div></div>
+    </div>
+    </div>
   );
 }

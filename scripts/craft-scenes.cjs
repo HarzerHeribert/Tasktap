@@ -364,6 +364,9 @@ function fixture(state, screen) {
     }
     if (name === 'picture.pad') {
       if (failing) throw Error('The saved drawing could not be read.');
+      // A saved pad comes back as the core gives it: with the next version.
+      if (args.set) return (globalThis.__savedPad = { ...args.set, version: args.set.version + 1 });
+      if (globalThis.__savedPad) return globalThis.__savedPad;
       if (empty) return null;
       const stroke = (n) => ({
         color: 0,
@@ -384,6 +387,12 @@ function fixture(state, screen) {
         colors: ['#b79cf2'],
         strokes: (one ? [0] : [0, 220]).map(stroke),
         labels: [],
+        // “The drawing bar”: many holds a small decision drawn with shapes beside the strokes.
+        shapes: one ? [] : [
+          { kind: 'diamond', color: 1, weight: 2, x: 460, y: 40, w: 140, h: 110, text: 'Signed in?' },
+          { kind: 'box', color: 2, weight: 2, x: 470, y: 270, w: 120, h: 60, text: 'Home' },
+          { kind: 'arrow', color: 2, weight: 2, x: 530, y: 156, w: 0, h: 108, text: '' },
+        ],
       };
     }
     if (name === 'registry.watch') return args.since == null ? '1' : new Promise(() => {});

@@ -2,7 +2,8 @@ import type { BoardItem, PlanPage } from '../../../core/proto/protocol.ts';
 import { agentName, call, fail } from '../page.ts';
 import { Glyph } from '../ui.tsx';
 import { FacePicture } from './picture.tsx';
-import { inkColors, line } from './scratch-canvas.tsx';
+import { PadShapes, inkColors, line } from './scratch-canvas.tsx';
+import { strokeWidth } from './shapes.tsx';
 
 export function BoardPinView({ item, page }: { item: BoardItem; page: PlanPage }) {
   const pin = item.pin;
@@ -36,8 +37,9 @@ export function BoardPinView({ item, page }: { item: BoardItem; page: PlanPage }
           stroke-linejoin="round"
         >
           {body.pad.strokes.map((s, i) => (
-            <path key={i} d={line(s)} stroke={palette[s.color]} />
+            <path key={i} d={line(s)} stroke={palette[s.color]} stroke-width={s.weight ? (strokeWidth(s.weight) * 640) / body.width : undefined} />
           ))}
+          <PadShapes shapes={body.pad.shapes ?? []} palette={palette} />
           {body.pad.labels.map((l, i) => (
             <text key={i} x={l.x} y={l.y} fill={palette[l.color]}>
               {l.text}

@@ -75,13 +75,15 @@ export function toolArrivals(before: PlanPage, page: PlanPage): ToolArrival[] {
   for (const i of board.values()) {
     if (exists.has(i.key) || !i.pin?.agent || i.pin.placed_by_person) continue;
     const b = i.pin.body;
-    const tool = b.kind === 'line' ? 'connection' : b.kind === 'drawing' ? 'pen' : b.kind;
+    const tool = b.kind === 'line' ? 'connection' : b.kind === 'drawing' || b.kind === 'shape' ? 'pen' : b.kind;
     const action =
       b.kind === 'line'
         ? 'connected to ' + (elements.get(b.to)?.name || board.get(b.to)?.pin?.says || b.to)
         : b.kind === 'drawing'
           ? 'pinned a drawing'
-          : 'pinned a ' + b.kind;
+          : b.kind === 'shape'
+            ? b.shape === 'text' ? 'wrote on the board' : 'drew ' + (/^[ae]/.test(b.shape) ? 'an ' : 'a ') + b.shape
+            : 'pinned a ' + b.kind;
     result.push({ id: i.key, tool, action, at: b.kind === 'line' ? b.from : i.key, agent: i.pin.agent });
   }
   return result;

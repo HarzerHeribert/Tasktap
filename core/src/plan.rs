@@ -207,10 +207,18 @@ impl Plan {
                 continue;
             };
             contents.push((file.clone(), agreement::digest(raw.as_bytes())));
-            let doc = Doc::parse(file.clone(), &raw)
+            let mut doc = Doc::parse(file.clone(), &raw)
                 .map_err(|e| files::damaged(&file, e.details.as_deref().unwrap_or(&e.message)))?;
-            for block in &doc.blocks {
-                let e = &block.element;
+            for (index, block) in doc.blocks.iter_mut().enumerate() {
+                let e = &mut block.element;
+                // “An unknown kind still shows”. A newer file may reuse an existing key.
+                // Give its card a local address without rewriting its original bytes.
+                if e.body == ElementBody::Other && keys.contains(&e.key) {
+                    e.key = format!("other/{file}/{index}");
+                    while keys.contains(&e.key) {
+                        e.key.push('_');
+                    }
+                }
                 if !keys.insert(e.key.clone()) {
                     return Err(files::read_err(format!("duplicate key {}", e.key)));
                 }

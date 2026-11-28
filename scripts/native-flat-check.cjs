@@ -57,7 +57,7 @@ async function main() {
     );
     await shot('project-start-typed');
     const rev = (await rpc('plan.read', { project_id: id })).rev;
-    await rpc('plan.draft', {
+    await rpc('plan.write_draft', {
       project_id: id,
       if_rev: rev,
       draft: {
@@ -69,10 +69,8 @@ async function main() {
       },
     });
     await ask('__ws.show(' + JSON.stringify(id) + ')');
-    await until('!!document.querySelector(".project-draft > .key")');
     await shot('project-draft');
     await ask('__ws.show(' + JSON.stringify(id) + ')');
-    await click('.project-draft > .key');
     await until('!!document.querySelector("[data-part]")');
     await shot('board');
     await boardStory(ask, until, part, true, undefined, shot);

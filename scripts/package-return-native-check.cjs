@@ -63,8 +63,8 @@ async function check() {
     await wait("document.querySelector('.stage-packages td[data-column=Used]')?.textContent.trim()==='180k'");
     await wait("document.querySelector('.stage-packages td[data-column=Agent]')?.textContent.includes('Fixture')");
     await ask("document.querySelector('.stage-packages tr .package-name').click()");
-    const keep = "[...document.querySelectorAll('[aria-label=\"Package result\"] button')].find(b=>b.textContent.trim()==='Keep')";
-    await wait('!!(' + keep + ') && !(' + keep + ').disabled');
+    const result = '[aria-label="Package result"]';
+    assert.equal(await ask(`[...document.querySelectorAll('${result} button')].some(b=>b.textContent.trim()==='Keep')`),false);
     if (process.argv.includes('--record')) {
       const { recordWindow } = require('./native-recording.cjs');
       const frames = path.join(app.tmp, 'keep-frames');
@@ -73,23 +73,9 @@ async function check() {
       finishFilm = recordWindow(file => app.snapshot('workspace', file), frames, app.tmp, 'keep-result');
       await sleep(600);
     }
-    await ask(`(() => {
-      document.documentElement.dataset.effects = 'full';
-      window.keepSparks = false;
-      const watch = new MutationObserver(changes => {
-        if (changes.some(change => [...change.addedNodes].some(el => el.className === 'prism-sparks'))) {
-          window.keepSparks = true;
-          watch.disconnect();
-        }
-      });
-      watch.observe(document.body, {childList:true});
-      (${keep}).click();
-      return true;
-    })()`);
-    await wait("document.querySelector('.package-result-title .plan-status')?.textContent === 'Kept'");
-    await wait(`!!document.querySelector('[aria-label="Package result"] dl')`);
-    assert.equal(await ask(`[...document.querySelectorAll('[aria-label="Package result"] button')].some(b=>b.textContent==='Result')`),false);
-    await wait('window.keepSparks && !document.querySelector(".prism-sparks")');
+    await wait(worker+".workdir?.changes==='kept'");
+    await wait(`!!document.querySelector('${result} dl')`);
+    assert.equal(await ask(`[...document.querySelectorAll('${result} button')].some(b=>b.textContent==='Result')`),false);
     if (finishFilm) {
       await sleep(700);
       const finish = finishFilm;

@@ -354,30 +354,6 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     // then (`asks.ms` later, 300 by default) "Which project is this task for?" with the folders `asks.choices` names
     // ("Where should the agent work?" with none, where no project is known). Answered by a choice it starts there; by
     // Keep for later it is kept.
-    if (name === 'thought.capture' && records.asks && !args.project_id && !args.card_id && args.mode !== 'note') {
-      const now = Date.now(), thought = { id: args.id, rev: ++rev, text: args.text, strokes: [], source: args.source || 'typed', mode: 'ask', phase: 'captured', status: 'needs_you',
-        reason: null, live: false, project_id: null, session_id: null, brief: args.text, route: { by: 'local', model: null, pending: false, fallback: null, quote: null, title: null, ms: 1 },
-        placed: null, agent: args.agent || 'claude', model: null, workdir: null, hold_until: null, read: false, created: now, updated: now };
-      push({ t: 'change', rev, sets: [{ c: 'thoughts', put: [thought] }] });
-      reply(id, null);
-      const projects = (records.projects || []).filter((p) => p.open && p.kind === 'folder');
-      const choices = (records.asks.choices || projects.slice(0, 3).map((p) => p.name)).slice(0, 3);
-      const known = projects.length || (records.cards || []).length;
-      const q = { id: `019a8b6c-7d10-7000-a000-${String(++rev).padStart(12, '0')}`, rev, thought_id: args.id, session_id: null, turn: null, source: 'router',
-        prompt: known ? 'Which project is this task for?' : 'Where should the agent work?', detail: null,
-        reply_via: 'core', state: 'open', answer: null, kind: 'choice', choices, places: choices.map((n) => ({ project: (projects.find((p) => p.name === n) || {}).id })), notes: records.asks.notes || choices.map(() => '') };
-      setTimeout(() => push({ t: 'change', rev: ++rev, sets: [{ c: 'questions', put: [{ ...q, rev }] }] }), records.asks.ms ?? 300);
-      window.__fake.asked = q;
-      return;
-    }
-    if (name === 'question.answer' && window.__fake.asked && args.id === window.__fake.asked.id) {
-      const q = window.__fake.asked, t = (records.thoughts || []).find((x) => x.id === q.thought_id), now = Date.now();
-      window.__fake.answered = args;
-      const to = args.kind === 'choice' ? q.places[args.choice] : null;
-      push({ t: 'change', rev: ++rev, sets: [{ c: 'questions', put: [{ ...q, rev, state: 'answered' }] },
-        { c: 'thoughts', put: [{ ...t, rev, ...(to ? { phase: 'routed', status: 'routed', project_id: to.project, placed: 'answer', hold_until: now + 3000 } : { mode: 'note', status: 'captured', placed: 'kept_answer' }) }] }] });
-      return reply(id, null);
-    }
     // Keep or Discard: what `settles` holds for the thought is the core's refusal in its own words; else it settles,
     // as `kept` where `settles` says a discard found everything already in its branch.
     if (name === 'thought.settle') {

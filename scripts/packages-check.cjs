@@ -119,6 +119,13 @@ async function main() {
         assert.equal(await report.getByRole('button', {name:'Keep',exact:true}).count(),0);
         assert.equal(await report.getByRole('button', {name:'Stop and keep',exact:true}).count(),0);
         await report.getByRole('button', {name:'Discard',exact:true}).click();
+        const sheet=page.getByRole('dialog');
+        if (format==='svg') {
+          await sheet.getByRole('button',{name:/Cancel/}).click();
+          assert(!(await page.evaluate(()=>__fake.calls.includes('thought.settle'))));
+          await report.getByRole('button',{name:'Discard',exact:true}).click();
+        }
+        await sheet.getByRole('button',{name:/Discard/}).click();
         await page.waitForFunction(id=>__ws.records.thoughts.get(id)?.workdir?.changes==='discarded',thought.id);
 
       }

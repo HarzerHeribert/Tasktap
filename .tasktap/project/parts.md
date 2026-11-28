@@ -5,11 +5,6 @@ Key: part/core
 
 The Rust service keeps the plan, runs agents and terminals, and serves the windows over a local connection.
 
-## Home
-Key: part/home
-
-Home shows what needs the person across their projects, their results and thoughts saved for later.
-
 ## Notch
 Key: part/notch
 

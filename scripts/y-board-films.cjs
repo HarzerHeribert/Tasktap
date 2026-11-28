@@ -301,12 +301,10 @@ async function nativeFilms() {
     const rpc = (n, a) => ask('__ws.call(' + JSON.stringify(n) + ',' + JSON.stringify(a) + ')');
     await rpc('project.add', { id: pid, folder: app.project });
     const page = await rpc('plan.read', { project_id: pid });
-    await rpc('plan.draft', { project_id: pid, if_rev: page.rev, draft: { purpose: 'Sign in once and land on the home screen.', parts: [
+    await rpc('plan.write_draft', { project_id: pid, if_rev: page.rev, draft: { purpose: 'Sign in once and land on the home screen.', parts: [
       { name: joined ? 'Core' : 'Sign in', text: 'Ask for the account and remember it.', folders: [] }, { name: 'Home screen', text: 'Show what changed.', folders: [] } ] } });
     await until('!!document.querySelector(\'[data-workspace="' + pid + '"] .name\')', 8, 'Open project');
     await ask('document.querySelector(\'[data-workspace="' + pid + '"] .name\').click()');
-    await until('!!document.querySelector(".project-draft > .key")', 8, 'Draft');
-    await ask('document.querySelector(".project-draft > .key").click()');
     await until('document.querySelectorAll("[data-part]").length===2', 8, 'Board');
     await sleep(800);
     const context = {app, ask, until, h, frames, record, project: pid};

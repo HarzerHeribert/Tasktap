@@ -527,7 +527,11 @@ fn shell_after(core: &mut Core, id: TerminalId) -> bool {
         (false, _) => t.cwd.clone(),
     };
     let shell = process::shell();
-    (t.kind, t.title, t.argv, t.cwd) = (TerminalKind::Shell, name(&shell), vec![shell], cwd);
+    // “Visible workers”. Keep the job title when its CLI gives the pane back to the shell.
+    if t.worker.is_none() {
+        t.title = name(&shell);
+    }
+    (t.kind, t.argv, t.cwd) = (TerminalKind::Shell, vec![shell], cwd);
     let live = core.terminals.live.get_mut(&id).expect("looked up above");
     let size = live.term.borrow().size();
     let plan = core.terminals.plan(&t, &token, Vec::new(), size);

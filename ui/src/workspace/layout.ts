@@ -249,14 +249,27 @@ export function reconcile(l: Layout, running: string[], known: Set<string>, id =
 
 /** “The workspace”. A newly announced worker shares the view with the active pane.
  * Saved tabs and background sessions keep the place the person gave them. */
-export function placeWorkers(l: Layout, workers: string[], narrow: boolean, id = freshId): Layout {
+export function placeWorkers(l: Layout, workers: string[], narrow: boolean, id = freshId, availableWidth?: number): Layout {
   let out = l;
   for (const worker of workers) {
     if (paneOf(out, worker) || out.background.includes(worker)) continue;
     const active = selectedPane(out);
-    out = active && !narrow
-      ? { ...split(out, active.id, 'x', worker, false, id), selected: active.id }
-      : open(out, worker, active?.id, id);
+    if (!active || narrow) {
+      out = open(out, worker, active?.id, id);
+      continue;
+    }
+    // “Visible workers”. Repeated arrivals must leave room to read the active pane.
+    // Prefer the neighboring worker pane when a fresh split would squeeze either pane.
+    const bounds = availableWidth === undefined ? undefined : geometry(out, availableWidth, 1).panes;
+    const here = bounds?.get(active.id);
+    if (here && here.w < 2 * 320) {
+      const neighbor = panes(out).find(pane => pane.id !== active.id && workers.includes(pane.active ?? '') &&
+        Math.abs((bounds?.get(pane.id)?.x ?? -1) - (here.x + here.w)) <= 1);
+      const opened = open(out, worker, neighbor?.id ?? active.id, id);
+      out = neighbor ? {...opened, selected: active.id} : opened;
+    } else {
+      out = {...split(out, active.id, 'x', worker, false, id), selected: active.id};
+    }
   }
   return out;
 }

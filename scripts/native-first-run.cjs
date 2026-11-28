@@ -112,9 +112,8 @@ async function main() {
       await type('.purpose-entry textarea','Make a small web page with a Tea picker for choosing a tea and a steep timer for brewing it.');
       await sleep(1000);
       await click('.purpose-entry .key');
-      await until(`document.querySelectorAll('.project-draft [data-proposal]').length>0 && [...__ws.records.thoughts.values()].some(t=>t.status==='done')`,120,'Parts draft');
+      await until(`document.querySelectorAll('[data-part]').length>0 && [...__ws.records.thoughts.values()].some(t=>t.status==='done')`,120,'Parts draft');
       await sleep(1800);
-      await click('.project-draft > .key');
     }
     await until('!!document.querySelector("[data-part]")',10,'Taken draft');
     await sleep(1200);

@@ -426,11 +426,6 @@ impl Drop for Staged {
 // flow and states. Assets, receipts and private bookkeeping are never plan cards.
 pub(super) fn other_documents(root: &Path) -> Result<Vec<String>, Error> {
     let base = path(root, DIR)?;
-    let entries = match fs::read_dir(&base) {
-        Ok(it) => it,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
-        Err(e) => return Err(read_err(e)),
-    };
     let reserved = [
         "flow",
         "states",
@@ -446,25 +441,42 @@ pub(super) fn other_documents(root: &Path) -> Result<Vec<String>, Error> {
         "vision",
     ];
     let mut names = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(read_err)?;
-        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
-            continue;
+    let mut folders = vec![base.clone()];
+    while let Some(folder) = folders.pop() {
+        let entries = match fs::read_dir(&folder) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(read_err(e)),
         };
-        if name.starts_with('.') || reserved.contains(&name.as_str()) {
-            continue;
-        }
-        let kind = entry.file_type().map_err(read_err)?;
-        if kind.is_dir() {
-            names.extend(listed(root, &name, "md")?);
-        } else if kind.is_file()
-            && name.ends_with(".md")
-            && !matches!(
-                name.as_str(),
-                "purpose.md" | "vision.md" | "parts.md" | "open.md" | "decided.md"
-            )
-        {
-            names.push(name);
+        for entry in entries {
+            let entry = entry.map_err(read_err)?;
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if name.starts_with('.') || (folder == base && reserved.contains(&name.as_str())) {
+                continue;
+            }
+            let kind = entry.file_type().map_err(read_err)?;
+            let path = entry.path();
+            if kind.is_dir() {
+                folders.push(path);
+            } else if kind.is_file()
+                && name.ends_with(".md")
+                && !(folder == base
+                    && matches!(
+                        name.as_str(),
+                        "purpose.md" | "vision.md" | "parts.md" | "open.md" | "decided.md"
+                    ))
+            {
+                names.push(
+                    path.strip_prefix(&base)
+                        .expect("beneath the plan folder")
+                        .components()
+                        .map(|c| c.as_os_str().to_string_lossy())
+                        .collect::<Vec<_>>()
+                        .join("/"),
+                );
+            }
         }
     }
     names.sort();

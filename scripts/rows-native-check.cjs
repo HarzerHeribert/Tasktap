@@ -17,17 +17,9 @@ async function check() {
     const plan = path.join(app.project, '.tasktap/project');
     fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), plan, { recursive: true });
     await app.prepare();
-    await wait("!!document.querySelector('.home-project .project-stage')?.textContent");
-    assert.match(
-      await ask("document.querySelector('.home-project').textContent"),
-      /Tea card.*(Vision|Plan|Build)/,
-    );
-    assert.doesNotMatch(
-      await ask("document.querySelector('.dashboard').innerText"),
-      /Numbers|Matched their picture/,
-    );
-    await wait("!![...document.querySelectorAll('.home-need')].find(b => b.textContent.includes('Answer'))");
-    await wait("!!document.querySelector('.needs .earlier-link')");
+    await wait("!!document.querySelector('[data-workspace] .name')");
+    assert.doesNotMatch(await ask("document.querySelector('.tree').innerText"),/Needs you|Numbers|Matched their picture/i);
+    await wait("!![...document.querySelectorAll('.tree button')].find(b=>b.textContent.includes('For later'))");
     await ask("(__ws.command('new-task'),true)");
     await wait("!!document.querySelector('.sheet[role=dialog]')");
     await wait(`(() => {
@@ -36,7 +28,7 @@ async function check() {
     })()`);
     await ask("(__ws.dismiss(),true)");
     await wait("!document.querySelector('.sheet')");
-    await ask("(document.querySelector('.home-project').click(), true)");
+    await ask("(document.querySelector('[data-workspace] .name').click(), true)");
     await wait("!!document.querySelector('.part-card .part-stage')");
     const marks = await ask("document.querySelectorAll('.part-card .part-stage').length");
     assert.equal(marks, 7);

@@ -2095,7 +2095,11 @@ fn an_unknown_document_pin_and_record_stay_readable_and_byte_identical() {
     let pin = r#"{ "agent":null,"author":{"kind":"agent","agent":"nova"},"says":"Moon phase","body":{"kind":"dial","period":29.5} }"#;
     let line = r#"{"kind":"observation","id":"future","author":"nova","words":"The moon is full","extra":{"phase":1}}"#;
     let entries = [
-        ("orbits/moon.md", doc),
+        ("orbits/outer/moon.md", doc),
+        (
+            "orbits/tide.md",
+            "# Future tide\nKey: part/core\nBy: nova\n\nSigned twice.\n",
+        ),
         ("board/pins/moon.json", pin),
         ("record/future.jsonl", line),
     ];
@@ -2117,6 +2121,11 @@ fn an_unknown_document_pin_and_record_stay_readable_and_byte_identical() {
         .find(|i| i.element.key == "orbit/moon")
         .unwrap()
         .element;
+    assert!(
+        page.items
+            .iter()
+            .any(|item| item.element.text == "Signed twice." && item.element.key != "part/core")
+    );
     assert_eq!(orbit.body, ElementBody::Other);
     assert_eq!(orbit.text, "Show the lunar period.");
     assert_eq!(

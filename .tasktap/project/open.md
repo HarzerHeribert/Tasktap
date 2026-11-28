@@ -20,10 +20,10 @@ Package 4 tries each supported adapter against a local model.
 
 ## Which agents report usage and plan limits?
 Key: open/usage
-At: part/home
+By: codex
+At: part/workspace-window
 
-Package 8 checks which usage figures Home can show.
-
+Settings shows the figures each agent reports in its own row.
 ## Which agents read AGENTS.md on their own?
 Key: open/agents-md
 At: part/core

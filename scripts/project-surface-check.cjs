@@ -265,7 +265,8 @@ async function main() {
     await recorded.waitFor();
     assert.match(await recorded.innerText(), /codex|Codex/);
     if (process.env.TASKTAP_FLAT_LOG) await require('./flat-check.cjs').checkpoint(page,'record-decisions');
-    await recorded.getByRole('button', { name: /^Take back/ }).click();
+    await recorded.focus();
+    await recorded.locator('..').getByRole('button', {name:/^Take back/}).click();
     await until(async () => !(await core.rpc('plan.read', { project_id: id })).items.some((i) => i.element.key === decided), 'the decision to be taken back');
     assert.doesNotMatch(fs.readFileSync(path.join(folder, 'decided.md'), 'utf8'), /Decide from an agent\./);
     await page.keyboard.press('Escape');
@@ -280,7 +281,7 @@ async function main() {
     const focused = () => page.evaluate(() => document.activeElement === window.__projectKeyboard);
     await page.evaluate(() => { window.__projectKeyboard = document.activeElement; });
     await page.evaluate(() => window.__fake.emit({ do: 'where', front: false, window: 'workspace' }));
-    fs.appendFileSync(path.join(folder, 'parts.md'), '\n## Delivery\nKey: part/delivery\n\nDelivery publishes the result.\n');
+    execFileSync(core.exe,['project','--as','codex','part','Delivery','--says','Delivery publishes the result.'],{cwd:projectRoot,env:outside});
     await page.locator('[data-part="part/delivery"]').waitFor();
     const arrived = page.locator('[data-part="part/delivery"] [data-sign="arrived"]');
     await arrived.waitFor();

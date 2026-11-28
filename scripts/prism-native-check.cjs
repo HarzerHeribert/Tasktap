@@ -23,8 +23,8 @@ async function check() {
   try {
     fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), path.join(app.project, '.tasktap/project'), { recursive: true });
     await app.prepare();
-    await wait("!!document.querySelector('.home-project')");
-    await ask("(document.querySelector('.home-project').click(), true)");
+    await wait("!!document.querySelector('[data-workspace] .name')");
+    await ask("(document.querySelector('[data-workspace] .name').click(), true)");
     await wait("!!document.querySelector('.part-card .part-stage')");
     // The tray: eleven drawings, each a line and a light, in the tokens' colours.
     const tray = await ask(

@@ -85,7 +85,6 @@ fn paths(root: &Path, plan: Option<&Plan>) -> BTreeSet<PathBuf> {
         "states",
         "look",
         "packages",
-        "proposals",
         "board",
         "board/pins",
         "record",
@@ -108,11 +107,7 @@ fn paths(root: &Path, plan: Option<&Plan>) -> BTreeSet<PathBuf> {
         for doc in &plan.docs {
             watches::file(&mut wanted, &dir.join(&doc.file));
         }
-        for p in &plan.proposals {
-            if !plan.staged.contains(&p.id) {
-                watches::file(&mut wanted, &dir.join(proposal_file(p.id)));
-            }
-        }
+
         for key in plan.board.pins.keys() {
             if let Ok(file) = board::pin_file(key) {
                 watches::file(&mut wanted, &dir.join(file));

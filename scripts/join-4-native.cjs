@@ -16,7 +16,7 @@ function decisionWorker() {
   const records=(...args)=>cli('record',...args).trim().split('\n').filter(Boolean).map(JSON.parse);
   const words='Keep the last tide.';
   cli('note','--at','Tide clock',words);
-  assert(records().some(r=>r.thing===words && r.who==='fixture' && r.action==='proposed'));
+  assert(records().some(r=>r.thing===words && r.who==='fixture' && r.action==='decided'));
   for(const end=Date.now()+45000;Date.now()<end;Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,150)) {
     if(records('decisions').some(r=>r.thing===words && r.action==='decided')) {
       require('node:fs').writeFileSync('decision-observed',words);
@@ -58,15 +58,9 @@ async function run() {
       if(!code) await wait("!!document.querySelector('.purpose-entry textarea')");
       if(code) await click('Draft with Fixture agent');
       else {await fill('.purpose-entry textarea','Show the next tide.');await click('Draft vision and parts');}
-      await wait("document.querySelectorAll('.project-draft .plan-proposal').length>=2");
+      await wait("document.querySelectorAll('[data-part]').length>=2");
       const before=await rpc('plan.read',args);
-      assert(before.proposals.some(p=>p.author.agent==='fixture'));
-      if(code){
-        assert(!fs.existsSync(path.join(folder,'.tasktap/project/purpose.md')));
-        await ask("document.querySelector('.project-draft [aria-label=\"Edit Purpose\"]').click()");
-        await fill('.vision-edit textarea','Read the harbour tide.');await click('Save');
-      }
-      await click('Take draft');
+      assert(before.items.some(i=>i.element.author?.agent==='fixture'));
       await wait("(()=>{if(document.querySelector('[data-element=purpose] .board-card')) return true;document.querySelector('[role=tab][data-id=project]')?.click();return false})()");
       await ask("document.querySelector('[data-element=purpose] .board-card').click()");
       for(const [label,text] of [['Purpose','Read the harbour tide.'],['For whom','Harbour pilots.'],['Done when','The tide is visible.'],['Left out','Weather forecasts.']]){
@@ -76,22 +70,14 @@ async function run() {
         await wait("!document.querySelector('.vision-edit')");
       }
       const cli=execFileSync(path.join(__dirname,'../host/binaries/fixtures/tasktap'),['project','read'],{cwd:folder,encoding:'utf8',env:{PATH:process.env.PATH,HOME:app.tmp}});
-      assert(cli.includes('4 of 4 lines taken') && cli.includes('Harbour pilots.'));
+      assert(cli.includes('4 of 4 lines written') && cli.includes('Harbour pilots.'));
       const history=(await rpc('plan.record',args)).lines;
       assert(history.some(l=>l.tool==='Vision' && l.place==='vision/for-whom'));
-      console.log((code?'Code folder':'Empty folder')+' used the drawing role, took the draft, edited four lines, and exposed them through the CLI and Record.');
+      console.log((code?'Code folder':'Empty folder')+' used the drawing role, read the written parts, edited four lines, and exposed them through the CLI and Record.');
       if(code) {
         fs.writeFileSync(agent,'#!'+process.execPath+'\n('+decisionWorker.toString()+')();');
         await rpc('put',{c:'projects',id:project,patch:{isolate:'never'}});
-        await rpc('thought.capture',{...args,id:await ask('__ws.uuid7()'),agent:'fixture',source:'generated',strokes:[],text:'Propose a decision for the tide clock.'});
-        let proposal;
-        for(let n=0;n<100 && !proposal;n++) {
-          proposal=(await rpc('plan.read',args)).proposals.find(p=>p.author.agent==='fixture');
-          if(!proposal) await new Promise(resolve=>setTimeout(resolve,100));
-        }
-        assert(proposal);
-        await ask(args=>__ws.call('host.show',args),{surface:'workspace',at:'review:'+project+'/'+proposal.id});
-        await click('Take');
+        await rpc('thought.capture',{...args,id:await ask('__ws.uuid7()'),agent:'fixture',source:'generated',strokes:[],text:'Write a decision for the tide clock.'});
         await ask(args=>__ws.call('host.show',args),{surface:'workspace',at:'review:'+project+'/record'});
         await click('Decisions');
         const row="[...document.querySelectorAll('.record-row')].find(b=>b.textContent.includes('Keep the last tide.'))";

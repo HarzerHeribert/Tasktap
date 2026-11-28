@@ -243,9 +243,9 @@ async function main() {
     await taskName('Draft the parts');
     await shot('start-empty-draft-after');
     // “Starting a project”. Both written parts are available from the keyboard.
-    const firstCard = cards.first().locator('.board-card');
+    const firstCard = cards.first();
     await firstCard.focus();
-    assert.ok(await firstCard.evaluate(el => el === document.activeElement));
+    assert.ok(await firstCard.evaluate(el => el === document.activeElement || el.contains(document.activeElement)));
     await page.locator('[data-part="part/tide-clock"]').waitFor();
     const code = codeFolder('Harbour stations'),
       before = snapshot(code);
@@ -364,6 +364,7 @@ async function main() {
     await click('Draft vision and parts');
     await page.getByRole('alert').filter({ hasText: 'without writing parts' }).waitFor();
     await page.locator('[data-element=purpose] .board-card').click();
+    await page.locator('.tools [data-tool=flow], [data-tool=flow][role=button], button[data-tool=flow]').first().click();
     await page.getByRole('button',{name:'New part'}).waitFor();
     await page.keyboard.press('Escape');
     // The first drawing is itself a user entry. Opening the pad is read-only.

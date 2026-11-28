@@ -43,9 +43,11 @@ async function retry(browser,url) {
     const key = p.getByRole('button',{name:'Read usage again'}).first();
     await p.evaluate(()=>{
       __fake.records.lateMs=2800;
+      delete __fake.records.faults['agents.usage'];
+      __fake.records.usage=[{agent:'codex',plan:'Fixture',used:8,limit:10,unit:'tokens',resets:null}];
     });
     await key.click();
-    assert(await key.isDisabled());
+    await p.waitForFunction(()=>Array.from(document.querySelectorAll(".agent-usage button")).some(b=>b.disabled));
     await shot(p,'usage-retry');
     await p.locator('.agent-usage[title]').first().waitFor();
     assert.equal(await p.getByRole('status',{name:'Reading usage'}).count(),0);

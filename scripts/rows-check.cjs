@@ -163,7 +163,7 @@ async function check(browser, url) {
 }
 
 async function attention(browser, url, output) {
-  const { records, id, fixtureCall } = fixture('one', 'home');
+  const { records, id, fixtureCall } = fixture('one', 'board');
   const question = records.questions.shift();
   records.prefs = records.prefs.filter((p) => p.id !== 'motion_ambient');
   const viewport = { width: 768, height: 480 };
@@ -179,6 +179,7 @@ async function attention(browser, url, output) {
       video: output ? { dir: tmp, size: viewport } : undefined,
     });
     const row = page.locator('[data-workspace="'+id+'"]');
+    if (!await row.isVisible()) await page.getByRole('button',{name:'Show sidebar',exact:true}).click();
     await row.locator('.name').waitFor();
     assert.doesNotMatch(await row.innerText(),/needs you/i);
     await page.evaluate(q=>__fake.push({t:'change',rev:550,sets:[{c:'questions',put:[{...q,rev:550}]}]}),question);

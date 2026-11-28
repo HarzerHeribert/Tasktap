@@ -531,8 +531,9 @@ cases.result = async (browser,url) => {
     await capture(page,'settle','single-counts');
     await page.getByRole('button',{name:/Cancel/}).press('Enter');
   } else {
-    await page.waitForFunction(()=>[...__ws.records.thoughts.values()].some(t=>t.workdir?.changes==='discarded'));
+    await page.getByRole('dialog').getByRole('button',{name:/Discard/}).waitFor();
     await capture(page,'settle','single-counts');
+    await page.getByRole('dialog').getByRole('button',{name:/Cancel/}).click();
   }
   await page.context().close();
 };

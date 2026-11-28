@@ -75,10 +75,8 @@ async function challenge(browser,url) {
     await row.locator('.challenge-words').click();
     await page.getByLabel('Answer',{exact:true}).fill('Use metres.');
     await btn(page,'Save answer').click();
-    await page.waitForFunction(()=>window.__fake.sent);
-    const text=await page.evaluate(()=>__fake.sent.text);
-    assert(text.includes('tasktap project read --at pin/tide'));
-    assert(text.includes('Use metres.'));
+    await page.locator('.challenge-result').filter({hasText:'Use metres.'}).waitFor();
+    assert.equal(point.resolution.words,'Use metres.');
   } finally { await page.context().close(); }
 }
 

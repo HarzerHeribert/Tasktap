@@ -20,6 +20,8 @@ async function check(engine, url) {
     await page.waitForFunction(() => document.activeElement?.matches('.bar .newt'));
     await newTask.press('Enter');
     const input = page.locator('#capture-input');
+    await input.focus();
+    assert.equal(await input.getAttribute('writingsuggestions'), 'false');
     const send = async text => { await input.fill(text); await input.press('Enter'); };
     await send('Consider the next tide');
     await page.waitForFunction(() => window.__fake.sent?.mode === 'note');
@@ -71,11 +73,11 @@ async function projectComposer(browser, url, name) {
       return {
         ground: lum(s.backgroundColor) > lum(getComputedStyle(pane).backgroundColor) || lum(s.backgroundColor) > lum(getComputedStyle(document.body).backgroundColor),
         edge: s.boxShadow.includes('inset') || parseFloat(s.borderTopWidth) > 0,
-        writingRoom: (() => {
+        fieldGap: (() => {
           const agent=cap.querySelector(':scope > .cap-agent');
-          if (!agent || document.documentElement.classList.contains('windows')) return true;
+          if (!agent) return true;
           const a=agent.getBoundingClientRect(), f=field.getBoundingClientRect();
-          return f.top>=a.bottom || f.left-a.right>=24;
+          return f.top>=a.bottom || Math.abs(f.left-a.right-parseFloat(s.columnGap))<=1;
         })(),
         radius: parseFloat(s.borderTopLeftRadius),
         height: r.height, status: status?.height ?? 0,
@@ -96,7 +98,7 @@ async function projectComposer(browser, url, name) {
     assert.deepEqual(rest.cursor, ['text', 'text'], where + 'the text cursor stands over the whole field');
     assert.equal(rest.key, '/', where + 'the key cap of the Composer\'s shortcut stands in the field at rest');
     assert.ok(!rest.start && Number(rest.mark) === 0, where + 'at rest no Start and no marking line');
-    assert.ok(rest.writingRoom, where + 'the Mac writing button has room beside the field');
+    assert.ok(rest.fieldGap, where + 'the agent and the inline field share the ordinary grid gap');
     assert.ok(rest.inside && rest.flat, where + 'agent, selection and microphone stand flat inside the one field');
     // A press on the field's empty part puts the caret in.
     const cap = await page.locator('.project-composer .cap').boundingBox();

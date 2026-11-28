@@ -36,6 +36,14 @@ export const askGlobalKeys = (told: () => void) => void call('host.answer_key', 
  *  copy that takes no keys from other apps. */
 export const answerKey = (which: Answering) => (globalKeys.takes ? (pref(ANSWER_PREFS[which]) ?? answerUsual(which)) : null);
 
+// “The workspace”. Set the field's own hint on focus, including editors
+// created by xterm. The document supplies the inherited hint before focus.
+document.addEventListener('focus', event => {
+  const field = event.target;
+  if (field instanceof HTMLElement && field.matches('input,textarea,[contenteditable]'))
+    field.setAttribute('writingsuggestions', 'false');
+}, true);
+
 let redrawn = () => {};
 export const redraw = () => redrawn();
 export const onRedraw = (f: () => void) => (redrawn = f);

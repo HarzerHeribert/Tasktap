@@ -397,6 +397,72 @@ pub fn snapshot(webview: *mut std::ffi::c_void, path: PathBuf, done: impl Fn(boo
     };
 }
 
+/// “The workspace”. WebKit copies the configuration at creation. Give the notch
+/// and each workspace window their own configuration before wry makes the view.
+pub fn writing_configuration() -> Retained<objc2_web_kit::WKWebViewConfiguration> {
+    use objc2::{runtime::NSObjectProtocol, sel};
+    use objc2_app_kit::NSWritingToolsBehavior;
+    // SAFETY: Both window builders run on the AppKit thread. macOS 15 added
+    // this setter, which takes an NSWritingToolsBehavior (an NSInteger).
+    unsafe {
+        let config = objc2_web_kit::WKWebViewConfiguration::new(mtm());
+        if config.respondsToSelector(sel!(setWritingToolsBehavior:)) {
+            let _: () = msg_send![&*config, setWritingToolsBehavior: NSWritingToolsBehavior::None];
+        }
+        config
+    }
+}
+
+/// macOS 27 also asks the text client whether to show the Siri button. Override
+/// only that question on wry's WKWebView subclass. AppKit still handles marked
+/// text, spelling and the character picker through their ordinary selectors.
+pub fn suppress_writing_button(view: *mut std::ffi::c_void) {
+    use objc2::{
+        ffi,
+        runtime::{AnyClass, AnyObject, Bool, Imp, Sel},
+        sel,
+    };
+    extern "C-unwind" fn disabled(_: &AnyObject, _: Sel) -> Bool {
+        Bool::NO
+    }
+
+    let gate = sel!(allowsWritingToolsAffordance);
+    // SAFETY: with_webview supplies the live WKWebView. Asking -class gives
+    // wry's class even if KVO has temporarily changed the object's isa.
+    unsafe {
+        let class: &AnyClass = msg_send![view.cast::<AnyObject>(), class];
+        let base = AnyClass::get(c"WKWebView").expect("WebKit is loaded");
+        if class.superclass() != Some(base) {
+            return;
+        }
+        if let Some(method) = base.instance_method(gate) {
+            let imp = std::mem::transmute::<extern "C-unwind" fn(&AnyObject, Sel) -> Bool, Imp>(disabled);
+            ffi::class_replaceMethod(
+                std::ptr::from_ref(class).cast_mut(),
+                gate,
+                imp,
+                ffi::method_getTypeEncoding(method),
+            );
+        }
+    }
+}
+
+/// Read both switches from a built window for the native fixture. Older WebKit
+/// versions omit the selectors, so the debug reply leaves those values empty.
+pub fn writing_tools_state(view: *mut std::ffi::c_void) -> serde_json::Value {
+    use objc2::{runtime::AnyObject, sel};
+    // SAFETY: the debugger calls this on the main thread with wry's live WKWebView.
+    unsafe {
+        let view = view.cast::<AnyObject>();
+        let config: *mut AnyObject = msg_send![view, configuration];
+        let has_behavior: bool = msg_send![config, respondsToSelector: sel!(writingToolsBehavior)];
+        let has_gate: bool = msg_send![view, respondsToSelector: sel!(allowsWritingToolsAffordance)];
+        let behavior = has_behavior.then(|| -> isize { msg_send![config, writingToolsBehavior] });
+        let allows = has_gate.then(|| -> bool { msg_send![view, allowsWritingToolsAffordance] });
+        serde_json::json!({"behavior": behavior, "allows": allows})
+    }
+}
+
 /// Tab reaches every control of the app's own pages, its buttons too, and not only its fields: a WKWebView leaves
 /// buttons and links out of Tab's reach unless the person turned on the system's keyboard navigation, and every
 /// control of the pages is a button (the review found the Composer's chip, agent control and microphone out of reach).

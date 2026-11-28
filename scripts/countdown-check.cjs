@@ -73,8 +73,17 @@ async function check() {
     }
     await page.bringToFront();
     const launch = (title, axis) => page.evaluate(({title,axis}) => __ws.newTerminal(__ws.ui.view, {title,axis}), {title,axis});
-    const idle = await launch('Shell');
-    await page.waitForFunction(id => __ws.engines.get(id)?.attached, idle);
+    // “Ending running work”. An attached PTY can still be running shell startup.
+    // Wait for a command to finish before testing the idle-shell close path.
+    const idleShell = async title => {
+      const id = await launch(title);
+      await page.waitForFunction(id => __ws.engines.get(id)?.attached, id);
+      await page.evaluate(id => __ws.engines.get(id).type("printf '%s%s\\n' shell ready\r"), id);
+      await page.waitForFunction(async id => __ws.text().includes('shellready')
+        && (await __ws.call('terminal.runs',{id})).state === 'idle',id);
+      return id;
+    };
+    const idle = await idleShell('Shell');
     await tab(idle).click();
     await page.keyboard.press('Meta+w');
     await tab(idle).waitFor({state:'detached'});
@@ -203,8 +212,7 @@ async function check() {
     await choice('Count down 10 s');
     await page.getByRole('button', {name:'Open a folder…',exact:true}).click();
     await projectRow.waitFor();
-    const quiet = await launch('Idle shell');
-    await page.waitForFunction(async id => (await __ws.call('terminal.runs', {id})).state === 'idle', quiet);
+    const quiet = await idleShell('Idle shell');
     await menu(projectRow, 'Close project');
     await projectRow.waitFor({state:'detached',timeout:3000});
     assert.equal((await state(quiet)).state, 'ended');

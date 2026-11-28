@@ -35,7 +35,7 @@ export const debug = {
 
 /** The level of the effects, in both pages: the person's choice (the core's `motion_ambient`: off, still, breathing),
  *  with Full held at Still while the system asks for less: Reduce Motion, or Low Power Mode (which the host tells both
- *  pages). The window's light follows it (light.tsx), and so do the notch's glow and marks of work (notch/main.tsx). */
+ *  pages). The notch's glow and the session marks follow this setting. */
 export type Effects = 'off' | 'still' | 'full';
 export const power = { low: false };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');

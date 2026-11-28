@@ -99,7 +99,7 @@ async function checkpoint(page, name) {
     // into a new window arrangement. The active terminal and its pad stay paired.
     const constraint = await page.addStyleTag({
       content:
-        '.pane,.welcome,.main>.project-page,.main>.project-composer,.home,.sheet,.result-pane {max-width:480px!important}',
+        '.pane,.welcome,.main>.project-page,.main>.project-composer,.saved-tasks,.sheet,.result-pane {max-width:480px!important}',
     });
     try {
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -123,9 +123,6 @@ function sheetStates(ids) {
       'settle',
       'send',
       'speech',
-      'close-tab',
-      'stop',
-      'close-workspace',
     ].map((kind) => ({
       kind,
       ...ids,
@@ -162,9 +159,9 @@ async function sheets() {
       dpr: 1,
     });
     await page.waitForFunction(() => window.__ws?.ui.ready);
-    await page.evaluate(() => __ws.show('earlier'));
-    await page.getByRole('searchbox', { name: 'Find in Earlier' }).waitFor();
-    await checkpoint(page, 'home-earlier');
+    await page.evaluate(() => __ws.show('later'));
+    await page.getByRole('searchbox', { name: 'Find finished tasks' }).waitFor();
+    await checkpoint(page, 'for-later');
     await page.evaluate((id) => __ws.focusSession(id), terminal.id);
     await page.locator('.xterm-helper-textarea:visible').first().focus();
     await page.mouse.move(0, 0);

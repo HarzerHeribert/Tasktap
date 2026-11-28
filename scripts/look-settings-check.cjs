@@ -107,9 +107,9 @@ async function check(browser,url) {
   const home=await usage(browser,url,'usage','longest');
   try {
     await home.setViewportSize({width:360,height:760});
-    const value=home.locator('.usage-full').first();await value.waitFor();
-    assert.match(await value.innerText(),/9.007.199.254.740.991 tokens/);
-    assert.ok(await value.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Full usage fits');
+    const value=home.locator('.agent-usage[title*="京都"]').first();await value.waitFor();
+    assert.match(await value.getAttribute('title'),/9.007.199.254.740.991 tokens/);
+    assert.ok(await value.evaluate(el=>el.getBoundingClientRect().right <= innerWidth),'Usage stays in its row');
   } finally {await home.context().close();}
   console.log(browser.browserType().name()+': failed reads and retry, release notes, restart failure, full agent version, menu positioning, hit areas, focus and long usage passed');
   await closeUp(browser,url);

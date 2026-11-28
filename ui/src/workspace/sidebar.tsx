@@ -1,6 +1,7 @@
 import { Pointer } from './pointer.tsx';
-import { needsCount } from '../home-data.ts';
-// The sidebar: Home, then each open workspace with its sessions under it, most urgent first. A row shows what runs;
+import { NeedsYou } from '../signs/index.tsx';
+import { waitingTerminals } from '../terminal-notices.ts';
+// The sidebar lists open projects and the sessions in each one. A row shows what runs;
 // it never starts or resumes anything. Its menus are the system's.
 import { agentStarts } from './deck.tsx';
 import * as L from './layout.ts';
@@ -55,7 +56,7 @@ function Session({ project, id, bg }: { project: string; id: string; bg: boolean
   );
 }
 
-function Workspace({ id, name, folder, loose = false }: { id: string; name: string; folder?: string; loose?: boolean }) {
+function Workspace({ id, name, folder, waits, loose = false }: { id: string; name: string; folder?: string; waits: boolean; loose?: boolean }) {
   const stage = useStages(records.projects.get(id)?.kind === 'folder' ? id : '').facts?.current;
   const folded = ui.folded.has(id);
   const rows = (loose ? [id, LOOSE] : [id]).flatMap((project) => {
@@ -82,7 +83,7 @@ function Workspace({ id, name, folder, loose = false }: { id: string; name: stri
           <I n="chev" />
         </button>
         <button type="button" class="name" title={folder} aria-current={ui.view === id ? 'page' : undefined} onClick={() => showTerminals(id)}>
-          <span class="lbl">{name}</span><span class={folded ? "cnt needs" : "cnt"}>{(folded ? rows.filter(({ t }) => cue(t).s === 'asks').length : rows.length) || ''}</span>{stage && <span class="side-stage">{stage}</span>}{out && <span class="mark"><I n="window" /></span>}
+          <span class="lbl">{name}</span>{waits && <span title="A terminal waits" role="img" aria-label="A terminal waits"><NeedsYou/></span>}{stage && <span class="side-stage">{stage}</span>}{out && <span class="mark"><I n="window" /></span>}
         </button>
         {!out && id !== LOOSE && <button type="button" class="pop" title="Open project in new window" aria-label="Open project in new window" onClick={() => popOut(id)}><I n="window" /></button>}
       </div>
@@ -94,7 +95,7 @@ function Workspace({ id, name, folder, loose = false }: { id: string; name: stri
 export function Sidebar() {
   const open_ = workspaces().filter((p) => p.kind === 'folder' || L.tabs(layout(p.id)).length + layout(p.id).background.length > 0);
   const scratch = [...records.projects.values()].find((p) => p.kind === 'scratch');
-  const need = needsCount();
+  const waiting = new Set([...waitingTerminals().keys()].map(id => records.terminals.get(id)?.project_id ?? LOOSE));
   const sidebarAction = ui.slide === 'out' ? 'Show sidebar' : 'Hide sidebar';
   return (
     <aside class="side" id="sidebar" aria-label="Sidebar">
@@ -102,16 +103,13 @@ export function Sidebar() {
         {!mac && <MenuButton run={command} />}
         <button type="button" class="ib" title={tip(sidebarAction, '⌃⌘S')} aria-label={sidebarAction} onClick={() => command('sidebar')}><I n="sidebar" /></button>
       </div>
-      <nav class="tree" aria-label="Home and projects">
-        <button type="button" class={`row home${ui.view === 'home' || ui.view === 'earlier' ? ' sel' : ''}`} aria-current={ui.view === 'home' ? 'page' : undefined}
-          onClick={() => show('home')}>
-          <I n="home" /><span class="lbl">Home</span>
-          {need > 0 && <span class="cnt" title={need === 1 ? '1 needs you' : `${need} need you`}>{need}</span>}
-        </button>
+      <nav class="tree" aria-label="Projects">
         <div class="sec"><span>Projects</span></div>
-        {open_.filter((p) => p.kind === 'folder').map((p) => <Workspace key={p.id} id={p.id} name={p.name} folder={p.folder} />)}
+        {open_.filter((p) => p.kind === 'folder').map((p) => <Workspace key={p.id} id={p.id} name={p.name} folder={p.folder} waits={waiting.has(p.id)} />)}
         <button type="button" class="row new-project" title={tip('New project', '⌘O')} onClick={() => open({ kind: 'open-workspace' })}><I n="plus" /><span class="lbl">New project</span></button>
-        <Workspace id={scratch?.id ?? LOOSE} name={scratch?.name ?? 'Scratch'} loose={!!scratch} />
+        <Workspace id={scratch?.id ?? LOOSE} name={scratch?.name ?? 'Scratch'} loose={!!scratch} waits={waiting.has(scratch?.id ?? LOOSE) || waiting.has(LOOSE)} />
+        <button type="button" class={`row saved${ui.view === 'later' ? ' sel' : ''}`} aria-current={ui.view === 'later' ? 'page' : undefined} onClick={() => show('later')}>
+          <I n="search"/><span class="lbl">For later</span></button>
       </nav>
     </aside>
   );

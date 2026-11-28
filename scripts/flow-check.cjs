@@ -1,4 +1,4 @@
-// The capture flow, timed: a person types into Home's Composer at a steady pace while the app's state changes
+// The capture flow, timed: a person types into New task at a steady pace while the app's state changes
 // under them: a thought starts a session in the selected project, an agent at work prints into its terminal,
 // and a result arrives. For every display frame: the interval since the last and what the page did in it; for
 // every key: the delay from the key to the end of the frame that shows it, and whether any was lost or moved the
@@ -27,8 +27,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { launch, sleep, table, root, THOUGHT, DEBUG, RELEASE } = require('./app-driver.cjs');
-const { FLOW, CADENCE } = require('./motion-probe.cjs');
-const cadence = require('./cadence-check.cjs');
+const { FLOW } = require('./motion-probe.cjs');
 const has = (name) => process.argv.includes(name);
 const arg = (name, or) => (has(name) ? process.argv[process.argv.indexOf(name) + 1] : or);
 const LEVELS = { full: 'breathing', still: 'still', off: 'off' };
@@ -51,7 +50,7 @@ function stats(rec) {
 const row = (name, s) => [name, s.frames, r1(s.median), r1(s.p95), r1(s.worst), s.late, s.missed, s.keys, r1(s.kmedian), r1(s.kp95), r1(s.kworst), s.refused, s.lost];
 const HEAD = ['', 'frames', 'median', 'p95', 'worst', 'late', 'missed', 'keys', 'key median', 'key p95', 'key worst', 'refused', 'lost'];
 
-/** The frames within a second and a half of each change of what Home shows, and the frames that came late. */
+/** The frames within a second and a half of each change of what the workspace shows, and the frames that came late. */
 function detail(rec) {
   const frame = pct(rec.frames.slice(1).map((f) => f[1]), 0.5), out = [];
   for (const [at, what] of rec.marks.slice(1)) {
@@ -69,8 +68,8 @@ function print(name, level, quiet, flow) {
   const away = [...stats(quiet).away, ...stats(flow).away];
   if (away.length) console.log(`(not the page's: ${away.length} frames came late while its thread was free, the longest after ${r1(Math.max(...away))} ms: the machine was busy)`);
   const d = detail(flow);
-  if (d.marks.length) console.log('\nwithin 1.5 s of each change of what Home shows:\n' + table(['at', 'light | receipt | rows', 'frames', 'median', 'p95', 'worst', 'late', 'missed'], d.marks));
-  if (d.long.length) console.log('\nlate frames:\n' + table(['at', 'interval', 'frame work', 'core changes', 'changes', 'band drawn', 'Home then shows'], d.long.slice(0, 40)));
+  if (d.marks.length) console.log('\nwithin 1.5 s of each change of what the workspace shows:\n' + table(['at', 'light | receipt | rows', 'frames', 'median', 'p95', 'worst', 'late', 'missed'], d.marks));
+  if (d.long.length) console.log('\nlate frames:\n' + table(['at', 'interval', 'frame work', 'core changes', 'changes', 'band drawn', 'Workspace'], d.long.slice(0, 40)));
 }
 
 /** The limits follow the rate the page is given frames at: at 60 a second they are 20 and 50 ms for a frame, 30 and
@@ -81,7 +80,7 @@ function judge(level, quiet, flow, failures, timed = true) {
   const s = stats(flow), frame = stats(quiet).median, hitch = Math.max(frame, 1000 / 60), most = has('--app') ? 2 : 3, key = has('--app') ? 4 : 6;
   if (flow.hidden) failures.push(`${level}: the window was covered, so nothing was measured`);
   if (s.keys < 40) failures.push(`${level}: only ${s.keys} keys reached the Composer`);
-  if (!flow.marks.slice(1).some((m) => /working|done|Started in/.test(m[1]))) failures.push(`${level}: the thought never came to work, so the flow was not measured (Home showed: ${[...new Set(flow.marks.map((m) => m[1]))].slice(0, 6).join(' // ')})`);
+  if (!flow.marks.slice(1).some((m) => /working|done|Started in/.test(m[1]))) failures.push(`${level}: the thought never came to work, so the flow was not measured (Workspace showed: ${[...new Set(flow.marks.map((m) => m[1]))].slice(0, 6).join(' // ')})`);
   if (timed && s.p95 > frame * 1.2) failures.push(`${level}: the 95th percentile of the frame intervals during the flow is ${r1(s.p95)} ms (${r1(frame * 1.2)} at most, at a frame of ${r1(frame)} ms)`);
   if (timed && s.worst > hitch * most) failures.push(`${level}: a frame took ${r1(s.worst)} ms during the flow (${r1(hitch * most)} at most)`);
   if (timed && s.kp95 > frame * 1.8) failures.push(`${level}: the 95th percentile of the delay from a key to its frame is ${r1(s.kp95)} ms (${r1(frame * 1.8)} at most)`);
@@ -106,7 +105,7 @@ async function app(levels) {
         return false;
       }
     })();
-    if (out.reduced) console.log('This Mac asks for reduced motion: the light is held still at every level, and so is the band on uncovered Home.');
+    if (out.reduced) console.log('This Mac asks for reduced motion: the window respects reduced motion.');
     if (out.virtual) console.log('This Mac is a virtual machine: its times are printed and not held, since they are its host\'s, shared with others.');
     for (const level of levels) {
       a.send(`call put {"c":"prefs","id":"motion_ambient","patch":"${LEVELS[level]}"}`);
@@ -125,15 +124,7 @@ async function app(levels) {
       // The next round begins at rest.
       await ws("(__ws.dismiss(),1)");
       await a.rest();
-      // “Slats”. The band belongs to uncovered Home. Exercise its working state after typing.
-      if (level === 'full') {
-        await ws("(__ws.show('home'), Object.assign(__motion.debug,{state:'working',active:true,breathe:true}), __motion.redraw(), 1)");
-        if (!await a.until('workspace', "!!document.querySelector('.band .motion') && !document.querySelector('.sheet')", 'true'))
-          throw Error('Home did not uncover the band after closing capture.');
-        await sleep(1500);
-        out[level].band = await ws(CADENCE, {seconds: RUN});
-        await ws("(__motion.debug.state=null, __motion.redraw(), 1)");
-      }
+
     }
   } finally {
     await a.quit();
@@ -188,13 +179,6 @@ async function headless(levels) {
       if (tracing) out.trace = attribute(JSON.parse(String(await browser.stopTracing())));
       out[level] = { quiet, flow };
       print('Headless', level, quiet, flow);
-      if (level === 'full') {
-        await page.evaluate(() => { __ws.dismiss(); __ws.show('home'); Object.assign(__motion.debug,{state:'working',active:true,breathe:true}); __motion.redraw(); });
-        await page.locator('.sheet').waitFor({state:'detached'});
-        await page.locator('.band .motion').waitFor();
-        await page.waitForTimeout(1500);
-        out[level].band = await page.evaluate(CADENCE, {seconds:RUN});
-      }
       for (const e of page.errors) console.log('page error: ' + e);
       await page.context().close();
     }
@@ -242,19 +226,12 @@ async function main() {
   }
   const failures = [];
   for (const level of levels) judge(level, out[level].quiet, out[level].flow, failures, !out.virtual);
-  if (out.full?.band) {
-    console.log('\n== The band on uncovered Home, effects full');
-    const band = cadence.print(out.full.band);
-    if (!out.reduced) cadence.judge('the band on uncovered Home', band, failures);
-    else if (band.moves.some((m) => m.drawn >= 4)) failures.push('the band on uncovered Home: it moved, where this Mac asks for reduced motion');
-  }
   console.log('');
   for (const f of failures) console.log('FAIL  ' + f);
   const pace = out.virtual
     ? 'in a virtual machine, whose times are its host\'s and not held: no key is lost or refused, and the thought comes to work'
     : 'frames keep their pace (95th percentile within 1.2 of the frames given, 20 ms at 60 a second, none over 50 ms), keys show within a frame or two (95th percentile within 1.8 frames, 30 ms, none over 100 ms), and none is lost or refused';
-  const band = out.full?.band ? (out.reduced ? '; the band held still, as this Mac asks for reduced motion' : '') : '';
-  console.log(failures.length ? 'FAIL  the capture flow hitches' : `PASS  typing through a capture, a session starting, an agent's output and a result: ${pace}${band}`);
+  console.log(failures.length ? 'FAIL  the capture flow hitches' : `PASS  typing through a capture, a session starting, an agent's output and a result: ${pace}`);
   process.exitCode = failures.length ? 1 : 0;
 }
 if (require.main === module) main().catch((e) => (console.error(e), process.exit(1)));

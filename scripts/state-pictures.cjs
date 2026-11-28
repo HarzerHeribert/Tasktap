@@ -74,7 +74,8 @@ async function visit(browser, url, screen, state, prepare, video) {
       await page.waitForTimeout(100);
     } else if (!query) {
       await page.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
-      if (screen === 'home' || screen === 'earlier') await page.evaluate((s) => __ws.show(s), screen);
+      if (screen === 'later') await page.evaluate(() => __ws.show('later'));
+      else if (screen === 'startup') await page.locator('.deck,.empty-window,.welcome').first().waitFor();
       else if (screen === 'terminal' || screen === 'preview' || screen === 'find') {
         await page.evaluate((id) => __ws.show(id), id);
         if (screen === 'find') {
@@ -214,7 +215,6 @@ async function visit(browser, url, screen, state, prepare, video) {
       });
       await board.locator('[data-sign=refused]').waitFor();
     }
-    if (screen === 'home') await page.locator('.dashboard').waitFor();
     if (screen === 'registry') await page.getByRole('heading', { name: 'Code registry' }).waitFor();
     if (screen === 'preview') {
       await page.locator('.tab[data-id="cue-preview"]').click();

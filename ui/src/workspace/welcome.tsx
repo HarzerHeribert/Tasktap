@@ -11,9 +11,8 @@ import { voiced } from '../speech/record.ts';
 import { Glyph, I, Key, Level } from '../ui.tsx';
 import { canSignIn, signInTo } from './agents.tsx';
 import { serviceName } from './consent.tsx';
-import { Choice, Row, setPref } from './form.tsx';
-import { useLight } from './light.tsx';
-import { agent, call, dismiss, fail, page, pref, records, redraw, runs, ui } from './model.ts';
+import { Row } from './form.tsx';
+import { call, dismiss, fail, page, pref, records, redraw, runs, show, ui } from './model.ts';
 import { pickFolder } from './model.ts';
 const seen=()=>records.thoughts.size>0||records.prefs.has('setup_hidden')||[...records.projects.values()].some(p=>p.kind==='folder'&&p.open);
 import './welcome.css';
@@ -24,29 +23,27 @@ const STEPS: Step[] = ['projects', 'agents', 'voice'];
 /** Whether the welcome is up, and at which step. */
 export const welcome = { on: false, step: 'projects' as Step, decided: false };
 
-/** The steps still open, as the records say: no look is on, no agent can run now, nobody was asked to find the project
- *  (an answer of No counts), speech is neither on this Mac nor at a service. */
+/** Reopening Welcome starts with the first available setup action. */
 export function openSteps(): Step[] {
-
   return STEPS.filter((s) => s === 'projects' ? ![...records.projects.values()].some(p=>p.kind==='folder'&&p.open)
     : s === 'agents' ? ![...records.agents.values()].some((a) => runs(a) && a.signed_in !== false)
         : !voiced());
 }
 
 /** Shows the welcome, at the first step still open (or the one asked for). */
+let previousView = 'empty';
 export function showWelcome(step?: Step) {
+  previousView = ui.view;
   dismiss();
   welcome.on = true;
   welcome.step = step ?? openSteps()[0] ?? 'projects';
-  ui.view = 'home';
+  ui.view = 'empty';
   redraw();
 }
 function leave() {
   stopTrial();
   welcome.on = false;
-  // “Home”. An empty Home has the folder key in the place of New task.
-  page.focus = '.bar .newt,.empty-home .key';
-  redraw();
+  show(previousView !== 'empty' && records.projects.get(previousView)?.open ? previousView : 'empty');
 }
 function next() {
   const at = STEPS.indexOf(welcome.step);
@@ -56,17 +53,14 @@ function next() {
   redraw();
 }
 
-/** A click anywhere in the page before Home's first picture with the records: the person is already at work. */
+// Opening a sheet or typing before the first records arrive takes precedence over setup.
 let clicked = false;
 addEventListener('pointerdown', () => (clicked = true), true);
-/** The first start, decided once, from what is stored, as the records first arrive and before Home is drawn with them:
- *  nothing says a step was seen (projects.tsx `seen`), Home is shown, nothing else is open, and the person has neither
- *  clicked nor typed (a key anywhere, or words in the Composer). Then the welcome is the first picture, and it does
- *  not come by itself again. Otherwise it never comes by itself in this page's life. */
+// “Starting a project”. The welcome opens once in an empty, unused window.
 export function firstStart() {
   if (welcome.decided) return;
   welcome.decided = true;
-  if (seen() || ui.view !== 'home' || ui.sheet || clicked || keyTimes.last > -Infinity || cap.draft.trim()) return;
+  if (seen() || ui.view !== 'empty' || ui.sheet || clicked || keyTimes.last > -Infinity || cap.draft.trim()) return;
   welcome.on = true;
   welcome.step = 'projects';
   void call('put', { c: 'prefs', id: 'setup_hidden', patch: false }).catch(fail);
@@ -111,14 +105,13 @@ function Page({ title, aside, says, primary, other, children }: { title: string;
 // ——— 1. Projects ———
 
 function Projects(){
-  return <Page title="Open a project" primary={{label:"Open a folder…",do:()=>void pickFolder().then(opened => { if (opened) next(); })}}/>;
+  return <Page title="Open a project" primary={{label:"Open a folder…",do:()=>void pickFolder().then(opened => { if (opened) welcome.on = false; })}}/>;
 }
 // ——— 2. Agents ———
 
 function Agents() {
   const [expanded, expand] = useState('');
   const here = [...records.agents.values()].filter((a) => runs(a));
-  const usual = agent()?.id, can = here.filter((a) => a.signed_in !== false);
   return (
     <Page title="Your agents" primary={{ label: 'Continue', do: next }}>
       {here.length > 0 && <div class="wc-l">
@@ -131,11 +124,6 @@ function Agents() {
           </div>
         ))}
       </div>}
-      {can.length > 0 && (
-        <div class="wc-c"><span>New tasks start with</span>
-          <Choice name="New tasks start with" value={usual ?? ''} all={can.map((a): [string, string] => [a.id, a.name])} set={(id) => setPref({ id: 'agent', patch: id })} />
-        </div>
-      )}
     </Page>
   );
 }
@@ -207,11 +195,10 @@ const share = (have: number, of: number) => `${Math.floor((100 * have) / Math.ma
 // ——— The window ———
 
 export function Welcome() {
-  const light = useLight();
   useEffect(() => void (page.focus = '.wc'), []);
   const Step = { projects: Projects, agents: Agents, voice: Voice4 }[welcome.step];
   return (
-    <div class="room" style={light.vars}>
+    <div class="room">
       <div class="welcome" id="main"><Step /></div>
     </div>
   );

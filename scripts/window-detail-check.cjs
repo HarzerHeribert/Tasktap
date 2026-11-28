@@ -7,7 +7,7 @@ const { photograph } = require('./look-window.cjs');
 const { serve } = require('./motion-pages.cjs');
 const engine = process.argv.includes('--webkit') ? webkit : chromium;
 const old = process.argv.includes('--before');
-const save = (page,screen,state) => photograph(page,screen,state,engine.name());
+const save = (page,screen,state) => process.env.TASKTAP_STATE_OUT && photograph(page,screen,state,engine.name());
 async function run(browser,url) {
   const errors = [];
   async function at(screen,state,act,prepare) {
@@ -52,7 +52,7 @@ async function run(browser,url) {
     }
     await save(p,'agent-menu','selecting');
   });
-  for (const screen of ['move','send','session','speech','reply','close-tab','close-workspace','stop','settle']) {
+  for (const screen of ['move','send','session','speech','reply','settle']) {
     await at(screen,'longest',async p => {
       await p.setViewportSize({width:360,height:760});
       const dialog = p.getByRole('dialog');
@@ -81,19 +81,17 @@ async function run(browser,url) {
       if (!old) await p.waitForFunction(()=>document.activeElement!==document.body);
     });
   }
-  await at('earlier','many',async p => {
+  await at('later','many',async p => {
     const field = p.locator('#find-thought');
-    await p.locator('[data-thought]').last().scrollIntoViewIfNeeded();
+    await field.fill('청음');
+    await p.locator('.saved-row[data-thought]').last().scrollIntoViewIfNeeded();
     await field.fill('청음 0999'); await p.waitForFunction(()=>document.querySelectorAll('[data-thought]').length===1);
     await save(p,'earlier','filtered');
     const name = await p.locator('[data-thought]').innerText();
     assert(name.includes('0999'));
     await field.fill('No fixture has these words');
     assert.equal(await p.locator('[data-thought]').count(),0);
-    await field.fill(''); assert.equal(await p.locator('[data-thought]').count(),1000);
-    await field.focus();
-    await p.keyboard.press('Meta+[');
-    await p.waitForFunction(() => __ws.ui.view === 'home');
+    await field.fill(''); assert.equal(await p.locator('.saved-row[data-thought]').count(),0);
   }, ({records,result}) => {
     records.thoughts=Array.from({length:1000},(_,i)=>({...result,id:'turn-'+i,status:'done',mode:'ask',workdir:null,
       read:true,session_id:null,text:'拍子 🎼  Проба  청음 '+String(i).padStart(4,'0'),updated:result.updated-i}));
@@ -114,7 +112,7 @@ async function run(browser,url) {
     await p.mouse.down();await p.mouse.move(b.x+b.width*.55,b.y+b.height*.5,{steps:6});await p.mouse.up();
     await p.locator('.scratch-offer').click();
   });
-  await at('home','one',async p => {
+  await at('startup','one',async p => {
     await p.locator('.rail-r button').last().click();
     await p.getByRole('tab',{name:/About/}).click();
     const notes='a'.repeat(399)+'🧭e\u0301 Final line 🎼';

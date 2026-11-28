@@ -83,16 +83,16 @@ async function special(browser, url, screen, state) {
   } catch(e) { await page.context().close(); throw e; }
 }
 async function usage(browser,url,screen,state) {
-  const {records,fixtureCall}=fixture(state,'home');
-  if (state==='longest') Object.assign(records.homeNumbers.usage[0],{
-    used:9007199254740990,limit:9007199254740991,unit:'tokens',plan:'京都 🎼 '+records.homeNumbers.usage[0].plan});
-  if (state==='one') Object.assign(records.homeNumbers.usage[0],{used:1,limit:null,unit:'tokens'});
+  const {records,fixtureCall}=fixture(state,'settings-agents');
+  if (state==='longest') Object.assign(records.usage[0],{
+    used:9007199254740990,limit:9007199254740991,unit:'tokens',plan:'京都 🎼 '+records.usage[0].plan});
+  if (state==='one') Object.assign(records.usage[0],{used:1,limit:null,unit:'tokens'});
   const page=await open(browser,{label:'workspace',url,records,projectFixture:fixtureCall,dpr:1});
   try {
     await page.waitForFunction(()=>window.__ws?.ui.ready);
-    await page.evaluate(()=>__ws.show('home'));
+    await page.evaluate(()=>__ws.open({kind:'settings',at:'agents'}));
     if (state!=='empty') {
-      const target=state==='failing' ? page.getByRole('button',{name:'Read usage again'}) : page.locator('.home-usage>div').first();
+      const target=state==='failing' ? page.getByRole('button',{name:'Read usage again'}).first() : page.locator('.agent-usage').first();
       await target.scrollIntoViewIfNeeded();
       if (state==='longest') {await target.focus();await target.hover();}
     }

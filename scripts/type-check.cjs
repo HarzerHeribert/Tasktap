@@ -65,14 +65,14 @@ function fonts() {
 const sheet = (s) => `(w) => (w.__ws.ui.sheet = ${JSON.stringify(s)})`;
 const mine = `(w) => Object.assign(w.__speech.talk, { id: w.__fake.records.dictations[0].id, kind: 'thought', latched: true })`;
 const VIEWS = [
-  ['busy'], ['normal'], ['quiet'], ['first'], ['busy', `(w) => (w.__ws.ui.fold = 'results')`], ['busy', `(w) => (w.__ws.ui.fold = 'later')`], ['busy', `(w) => w.__ws.show('earlier')`],
+  ['busy'], ['normal'], ['quiet'], ['first'], ['busy', `(w) => w.__ws.show('later')`],
   ['workspace', `(w) => w.__ws.show(Object.values(w.__fake.records.ids.projects)[0])`], ['busy', `(w) => w.__ws.show(Object.values(w.__fake.records.ids.projects)[2])`], ['busy', `(w) => w.__ws.command('sidebar')`],
-  ...['thoughts', 'agents', 'behaviour', 'models', 'projects', 'voice', 'appearance', 'terminal', 'about'].map((at) => ['busy', sheet({ kind: 'settings', at })]), ['normal', sheet({ kind: 'settings', at: 'about' }), 'plain'], ['busy', sheet({ kind: 'close-tab', project: '', id: '', runs: { state: 'running', what: ['npm run dev'], session: null } })], ['busy', sheet({ kind: 'capture' })],
+  ...['thoughts', 'agents', 'behaviour', 'models', 'projects', 'voice', 'appearance', 'terminal', 'about'].map((at) => ['busy', sheet({ kind: 'settings', at })]), ['normal', sheet({ kind: 'settings', at: 'about' }), 'plain'], ['busy', sheet({ kind: 'capture' })],
   ['workspace', `(w) => (w.__ws.open({ kind: 'review', thought: [...w.__ws.records.thoughts.values()].find((t) => t.workdir?.changes === 'pending').id }))`],
   ['busy', `(w) => (w.__ws.ui.sheet = { kind: 'send', thought: [...w.__ws.records.thoughts.values()].find((t) => t.mode === 'note').id })`], ['busy', `(w) => (w.__ws.open({kind:'capture'}), w.requestAnimationFrame(() => w.document.querySelector('#dest-chip').click()))`],
   // “Settings › Models”: the agent picker, the first-start welcome and the helper choices.
   ['busy', `(w) => (w.__ws.open({kind:'capture'}), w.requestAnimationFrame(() => w.document.querySelector('.cap-agent').click()))`], ['normal', `(w) => (w.__ws.open({kind:'settings',at:'about'}), w.requestAnimationFrame(()=>[...w.document.querySelectorAll('.settings button')].find(b=>b.textContent.trim()==='Show again')?.click()))`], ['normal', sheet({ kind: 'settings', at: 'models' })],
-  ['normal', '', 'held'], ['normal', '', 'two'], ['normal', '', 'placing'], ['normal', '', 'gone'], ['busy', '', 'asked'], ['normal', `(w) => (w.__ws.ui.fold = 'later')`, 'later-gone'],
+  ['normal', '', 'held'], ['normal', '', 'two'], ['normal', '', 'placing'], ['normal', '', 'gone'], ['busy', '', 'asked'], ['normal', `(w) => w.__ws.show('later')`, 'later-gone'],
   ['normal', mine, 'recording'], ['normal', mine, 'writing'], ['normal', mine, 'failed-heard'], ['normal', `(w) => (w.__speech.talk.said = 'service')`, 'no-service', { voice: false }],
   ['busy', `(w) => (w.__ws.ui.sheet = { kind: 'session', id: [...w.__ws.records.sessions.values()].find((s) => s.turn > 1).id })`, 'session'],
   ...['previews', 'preview-notes', 'preview-text', 'preview-gone', 'preview-other', 'preview-web'].map((kind) => ['workspace', `(w) => w.__ws.show(w.__fake.records.ids.projects.cuegrid)`, kind]),

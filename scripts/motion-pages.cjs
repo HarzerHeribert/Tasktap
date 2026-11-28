@@ -116,6 +116,19 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     if (old?.calls.includes(name)) return toCore({ t: 'reply', id, err: { code: 'unknown', message: `no call ${name}` } });
     if (old && name === 'put' && args.c === 'prefs' && old.prefs.includes(args.id)) return toCore({ t: 'reply', id, err: { code: 'invalid', message: `unknown variant \`${args.id}\`` } });
     // “Home”: the windows share the core's per-project needs and machine-local figures.
+    if (name === 'project.startup') {
+      const folders = (records.projects || []).filter(p => p.open && p.kind === 'folder');
+      return reply(id, folders.find(p => p.id === args.last)?.id ?? folders.map(p => p.id).sort().at(-1) ?? null);
+    }
+    if (name === 'agents.usage') return reply(id, records.usage ?? records.homeNumbers?.usage ?? []);
+    if (name === 'settings.sentences') {
+      const sentences = (records.behaviour ?? terms.behaviour).sentences;
+      if (args.set) {
+        if (JSON.stringify(sentences) !== JSON.stringify(args.set.expected_sentences)) return toCore({t:'reply',id,err:{code:'conflict',message:'The start sentences changed.'}});
+        records.behaviour = {sentences:args.set.sentences};
+      }
+      return reply(id, (records.behaviour ?? terms.behaviour).sentences);
+    }
     if (name === 'home.needs') return reply(id, { needs: records.homeNeeds?.[args.project_id] || [], next: null });
     if (name === 'home.numbers') return reply(id, records.homeNumbers || {
       usage: [], waiting_agents: new Set((records.questions || []).filter(q => q.state === 'open' && q.session_id).map(q => q.session_id)).size,
@@ -200,8 +213,10 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       if (records.pictureFiles) return void window.__projectFixture('fixture.file', args).then(sendFile, () => sendFile(null));
       return sendFile((records.reads || {})[args.path]);
     }
-    // The history the scene has (`history`), as one page; then, or with none, the empty page that is its end.
-    if (name === 'history') return reply(id, (!args.before && records.history) || { thoughts: [], questions: [], results: [] });
+    if (name === 'history') {
+      const match = records.historyPages?.find(p => p.before === (args.before ?? null) && p.after === (args.after ?? null));
+      return reply(id, match?.page ?? ((!args.before && records.history) || { thoughts: [], questions: [], results: [] }));
+    }
     // What a model that places thoughts and a speech service are sent, as the core says it.
     if (name === 'settings.behaviour') {
       if (args.set) {
@@ -341,7 +356,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     }
     if (name === 'thought.capture' && (args.mode === 'note' || (records.keep && !args.project_id))) {
       rev++;
-      push({ t: 'change', rev, sets: [{ c: 'thoughts', put: [{ id: args.id, rev, text: args.text, strokes: [], source: 'typed', mode: 'note', phase: 'captured', status: 'captured',
+      push({ t: 'change', rev, sets: [{ c: 'thoughts', put: [{ id: args.id, rev, text: args.text, strokes: [], source: args.source || 'typed', mode: 'note', phase: 'captured', status: 'captured',
         reason: null, live: false, project_id: null, session_id: null, brief: args.text, route: null, placed: args.mode === 'note' ? 'kept' : 'kept_name', agent: null, model: null, workdir: null, hold_until: null, read: false, created: Date.now(), updated: Date.now() }] }] });
       return reply(id, null);
     }
@@ -687,11 +702,11 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
 }
 
-const CALLS = ['challenge.read','challenge.act','package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.stages','plan.record','plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
+const CALLS = ['agents.usage','project.startup','settings.sentences','challenge.read','challenge.act','package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.stages','plan.record','plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
 /** What a core of 2.0.0 does not answer, and the preferences it refuses: the core an update keeps using while its
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {
-  calls: ['package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.stages','plan.record','plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
+  calls: ['agents.usage','project.startup','settings.sentences','package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.stages','plan.record','plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
   prefs: ['agent_weights', 'agent_commands', 'chatgpt', 'own_model'],
 };
 /** Records as a core of 2.0.0 sends them: an agent names no program, no ladder and no failing command. */
@@ -890,7 +905,7 @@ function settingsRowsReady(page, timeout = 15000) {
     const end = performance.now() + limit;
     let previous = '', since = performance.now();
     function check() {
-      const text = [...document.querySelectorAll('.set-pane .set, .set-pane .line')].map(row => row.textContent).join('|');
+      const text = [...document.querySelectorAll('.set-pane .set, .set-pane .line, .set-pane .behaviour-sentence, .set-pane .sentence-add')].map(row => row.textContent).join('|');
       const now = performance.now();
       if (text !== previous) { previous = text; since = now; }
       if (text && now - since >= 300) resolve();

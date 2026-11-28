@@ -21,7 +21,7 @@ use tasktap_proto::{
 
 /// What the host's own connection watches: `glance`, the folders, the preferences the host acts on (`Prefs`), and the
 /// open questions, which the answer keys and the rule of where Tasktap shows itself need to know (presence.rs).
-const WATCHED: [&str; 4] = ["glance", "projects", "prefs", "questions"];
+const WATCHED: [&str; 6] = ["glance", "projects", "prefs", "questions", "sessions", "terminals"];
 
 /// The preferences the host acts on, as the core's records have them: the global keys it registers (keys.rs) and
 /// whether it asks for new versions by itself (update.rs). A preference with no row is its default.
@@ -512,6 +512,11 @@ impl Link {
         prefs: &impl Fn(Prefs),
         heard: &impl Fn(Heard),
     ) {
+        // “The workspace”. Count a terminal once, even if two prompts share it.
+        let mut sessions = HashMap::new();
+        let mut running = std::collections::HashSet::new();
+        let mut latest: Option<Glance> = None;
+        let mut sent = None;
         let mut buf = vec![0u8; 64 << 10];
         loop {
             loop {
@@ -556,14 +561,37 @@ impl Link {
                                         changed |= stored.take(pref.value);
                                     }
                                 }
-                                Set::Glance { put } => put.into_iter().for_each(glance),
+                                Set::Glance { put } => latest = put.into_iter().last(),
+                                Set::Sessions(rows) => {
+                                    for id in rows.del {
+                                        sessions.remove(&id.uuid().to_string());
+                                    }
+                                    for row in rows.put {
+                                        sessions.insert(row.id.uuid().to_string(), row.terminal_id);
+                                    }
+                                }
+                                Set::Terminals(rows) => {
+                                    for id in rows.del {
+                                        running.remove(&id);
+                                    }
+                                    for row in rows.put {
+                                        if row.state == tasktap_proto::TerminalState::Running {
+                                            running.insert(row.id);
+                                        } else {
+                                            running.remove(&row.id);
+                                        }
+                                    }
+                                }
                                 Set::Questions(rows) => {
                                     let mut open = self.questions.lock().unwrap();
                                     for id in rows.del {
                                         open.remove(&id);
                                     }
                                     for q in rows.put {
-                                        if q.state != QuestionState::Open {
+                                        if q.state != QuestionState::Open
+                                            || q.source == tasktap_proto::QuestionSource::Router
+                                            || q.session_id.is_none()
+                                        {
                                             open.remove(&q.id);
                                             continue;
                                         }
@@ -585,6 +613,27 @@ impl Link {
                                     folders.extend(rows.put.into_iter().map(|p| (p.id, p.folder.into())));
                                 }
                                 _ => {}
+                            }
+                        }
+                        if let Some(mut facts) = latest.clone() {
+                            let open = self.questions.lock().unwrap();
+                            let terminals = open
+                                .iter()
+                                .filter_map(|(id, q)| {
+                                    let terminal = sessions.get(q.session.as_ref()?)?.as_ref()?;
+                                    running.contains(terminal).then_some((*id, *terminal))
+                                })
+                                .collect::<Vec<_>>();
+                            if !terminals.iter().any(|(id, _)| Some(*id) == facts.question) {
+                                facts.question = terminals.iter().map(|(q, _)| *q).min_by_key(|q| q.uuid());
+                            }
+                            facts.needs_you =
+                                terminals.into_iter().map(|(_, t)| t).collect::<std::collections::HashSet<_>>().len()
+                                    as u32;
+                            drop(open);
+                            if sent.as_ref() != Some(&facts) {
+                                sent = Some(facts.clone());
+                                glance(facts);
                             }
                         }
                         if changed {

@@ -1,3 +1,4 @@
+import { past } from './past.ts';
 import { cycleTab, departingFace, topPicker } from '../picker.ts';
 import { dragWords } from './board-drag.ts';
 import { motionAllowed, timing as motionTiming } from '../motion/timing.ts';
@@ -13,14 +14,14 @@ import type { Thought } from '../../../core/proto/protocol.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Capture, cap } from '../capture.tsx';
 import { uuid7 } from '../client.ts';
-import { type Review, Told, lost, next, pending, review, running, settle } from '../changes.tsx';
+import { type Review, Status, Told, hasResultChanges, review } from '../changes.tsx';
 import { Ask } from '../question.tsx';
 import { Answer, Diffstat, I, Key } from '../ui.tsx';
 import { hit, spell } from '../keys.ts';
 import { mac, plain } from '../system.ts';
 import * as L from './layout.ts';
 import {
-  agentName, call, closeSettings, core, dismiss, fail, finishEnding, focus, focusSession, focusTerminal, label, layout, open, openDraftSettings,
+  discardResult, show, agentName, call, closeSettings, core, dismiss, fail, finishEnding, focus, focusSession, focusTerminal, label, layout, open, openDraftSettings,
   projectName, projects, QUIET, byPerson, records, redraw, setLayout, title, ui,
 } from './model.ts';
 import { SpeechSheet } from './consent.tsx';
@@ -119,7 +120,7 @@ const quote = (s: string) => `“${s}”`;
 const and = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 /** The changes of a thought: its files, then the diff, each line marked by its sign as well as its shade. */
 export function ResultPane({ id }: { id: string }) {
-  const thought = records.thoughts.get(id);
+  const thought = records.thoughts.get(id) ?? past.thoughts.find(t => t.id === id);
   return thought ? <ResultContents thought={thought}/> : null;
 }
 
@@ -157,18 +158,14 @@ function ChangeReview({ t }: {t:Thought}) {
     void review(id, value => { if (here) setR(value); }).catch(e => { if (here) setError(e instanceof Error ? e.message : String(e)); });
     return () => { here = false; };
   }, [id, attempt]);
-  const changes = pending(t) ? t : null;
+  const changes = hasResultChanges(t) ? t : null;
   const go = (path: string) => document.getElementById(`diff-${path}`)?.scrollIntoView({ block: 'start' });
-  const main = changes && next(changes);
-  const discard = () => open({ kind: 'settle', thought: id, keep: false });
-  const acts: Act[] = [
-    ...(main ? [{ k: '↩', label: main.label, kind: 'primary' as const, do: () => (!main.keep ? discard() : running(changes) ? open({ kind: 'settle', thought: id, keep: true }) : (dismiss(), void settle(changes, true))) }] : []),
-    ...(main?.keep ? [{ k: 'D', label: 'Discard', do: discard }] : []),
-  ];
+  const discard = () => open({ kind: 'settle', thought: id });
+  const acts: Act[] = changes && changes.workdir.changes !== 'discarded' ? [{ k:'D', label:'Discard', kind:'danger', do:discard }] : [];
   return (
     <>
       <div class="review">
-        {changes && <Told t={changes} />}
+        {changes && <><Status t={changes}/><Told t={changes}/></>}
         {error && <Failed class="said">Tasktap could not read changes for {title(t)}. {error} <button class="btn" onClick={() => retry(n => n + 1)}>Read changes again</button></Failed>}
         {!r && !error && <Loading label="Reading the changes" />}
         {r && (
@@ -206,7 +203,7 @@ function ChangeReview({ t }: {t:Thought}) {
         )}
       </div>
       <footer class="plan-actions">
-        {acts.map((action) => <button type="button" class={action.kind === 'primary' ? 'key' : 'btn'} onClick={action.do}>{action.label}</button>)}
+        {acts.map((action) => <button type="button" class={action.kind === 'danger' ? 'btn danger' : 'btn'} onClick={action.do}>{action.label}</button>)}
       </footer>
     </>
   );
@@ -227,7 +224,7 @@ function SendTo({thought}: {thought: string}) {
         project = await call('project.add', {id:uuid7(), folder});
       }
       await call('thought.update', {id:thought, project_id:project});
-      if (ui.sheet?.kind === 'send' && ui.sheet.thought === thought) dismiss();
+      if (ui.sheet?.kind === 'send' && ui.sheet.thought === thought) { dismiss(); show(project); }
     } catch (e) {
       report(e instanceof Error ? e.message : String(e));
     } finally { busy.current = false; }
@@ -242,19 +239,6 @@ function SendTo({thought}: {thought: string}) {
 function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
   if (!d) return null;
   switch (d.kind) {
-    case 'close-tab': {
-      return <Frame title={`Close ${quote(label(d.id))}?`} acts={[
-        { k: '⌘⌫', label: 'Stop and close', kind: 'danger', do: () => finishEnding(d) }, cancel,
-      ]}><p>{d.runs.state === 'unknown' ? `Tasktap could not identify the process in ${label(d.id)}.` : `${label(d.id)} is running in ${projectName(d.project)}.`}{d.runs.what.length > 0 && ' ' + and(d.runs.what) + '.'}</p></Frame>;
-    }
-    case 'stop':
-      return <Frame title={`Stop ${quote(label(d.id))}?`} acts={[
-        { k: '⌘⌫', label: 'Stop session', kind: 'danger', do: () => finishEnding(d) }, cancel,
-      ]}><p>{d.runs?.what.length ? `Stopping ${label(d.id)} ends ${and(d.runs.what)}.` : `Tasktap could not identify the process in ${label(d.id)}.`} The terminal keeps its history.</p></Frame>;
-    case 'close-workspace':
-      return <Frame title={`Close ${projectName(d.project)}?`} acts={[
-        { k: '⌘⌫', label: 'Stop and close', kind: 'danger', do: () => finishEnding(d) }, cancel,
-      ]}><p>Closing {projectName(d.project)} stops {d.busy.length} running {d.busy.length === 1 ? 'session' : 'sessions'}.</p>{d.busy.map(t => <p key={t.id}>{label(t.id)}{t.runs.what.length > 0 && ' — ' + and(t.runs.what)}</p>)}</Frame>;
     case 'move': {
       const l = layout(d.project);
       const from = L.paneOf(l, d.id);
@@ -290,22 +274,13 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
     case 'session':
       return <SessionSheet id={d.id} />;
     case 'settle': {
-      const t = records.thoughts.get(d.thought);
-      const changes = t?.workdir?.changes;
-      if (changes === 'kept' || changes === 'discarded') return <Frame title="Settled" acts={[{ k: 'esc', label: 'Close', do: dismiss }]}><p>{changes === 'kept' ? `Changes were kept in ${t?.workdir?.destination ?? 'the project'}.` : 'The working copy was discarded.'}</p></Frame>;
-      if (!pending(t)) return <Frame title="No changes to settle" acts={[{ k: 'esc', label: 'Close', do: dismiss }]} />;
-      const live = running(t);
-      const go = () => (dismiss(), void settle(t, d.keep));
-      const s = t.session_id ? records.sessions.get(t.session_id) : undefined;
-      return d.keep ? (
-        <Frame title="Stop the session and keep?" acts={[{ k: '↩', label: 'Stop and keep', kind: 'danger', do: go }, cancel]}>
-          <p>{agentName(s?.agent ?? t.agent)} is still running. Stopping the session keeps the changes and the terminal history.</p>
-        </Frame>
-      ) : (
-        <Frame title={next(t).keep ? `Discard the changes of ${quote(title(t))}?` : `Remove the working copy left by ${quote(title(t))}?`} acts={[{ k: '⌘⌫', label: live ? 'Stop and discard' : next(t).keep ? 'Discard' : 'Remove the copy', kind: 'danger', do: go }, cancel]}>
-          <p>{live ? agentName(s?.agent ?? t.agent) + ' stops first. ' : ''}{lost(t)}</p>
-        </Frame>
-      );
+      const t = records.thoughts.get(d.thought) ?? past.thoughts.find(t => t.id === d.thought);
+      if (!hasResultChanges(t) || t.workdir.changes === 'discarded') return <Frame title="No changes to discard" acts={[cancel]}/>;
+      const go = () => { dismiss(); void discardResult(t).catch(fail); };
+      return <Frame title={`Discard the changes of ${quote(title(t))}?`} acts={[{k:'⌘⌫',label:'Discard',kind:'danger',do:go},cancel]}>
+        <p>{t.workdir.changes === 'kept' ? 'Discard reverses the kept changes in '+(t.workdir.destination ?? 'the project')+'.' :
+          'Discard removes the working copy on '+t.workdir.branch+'.'}</p>
+      </Frame>;
     }
     case 'send': return <SendTo key={d.thought} thought={d.thought} />;
   }

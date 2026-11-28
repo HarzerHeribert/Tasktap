@@ -13,9 +13,9 @@ const sheets = sheetStates({})
   .map((s) => s.kind);
 const projectViews = ['record', 'board', 'list', 'part', 'challenge', 'project-details', 'package', 'package-edit', 'package-return', 'look', 'registry', 'picture', 'pad', 'draft', 'editor', 'vision', 'build'];
 const screens = [
-  'home',
+  'startup',
   'agent-menu',
-  'earlier',
+  'later',
   'terminal',
   'result',
   'preview',
@@ -27,8 +27,8 @@ const screens = [
   'notch',
 ];
 const comparison = [
-  'home',
-  'earlier',
+  'startup',
+  'later',
   'terminal',
   'part',
   'look',
@@ -86,9 +86,9 @@ function fixture(state, screen) {
       failed: 0,
       question: records.questions[0]?.id ?? null,
     };
-    if (screen === 'home' && empty) project.open = false;
+    if (screen === 'startup' && empty) project.open = false;
   }
-  if ((screen === 'result' || screen === 'earlier' || screen === 'settle') && (one || (empty && screen === 'result'))) {
+  if ((screen === 'result' || screen === 'later' || screen === 'settle') && (one || (empty && screen === 'result'))) {
     records.thoughts = [result];
     const diffs = records.diffs?.[result.id];
     if (diffs) {
@@ -98,11 +98,11 @@ function fixture(state, screen) {
   }
   if (screen === 'preview' && empty) records.terminals = [terminal];
   if (failing) {
-    records.faults = { 'home.numbers': 'The agent usage could not be read.' };
+    records.faults = { 'agents.usage': 'The agent usage could not be read.' };
     if (screen === 'result') records.faults['thought.changes'] = 'The package changes could not be read.';
     if (screen === 'settings-models') records.faults['settings.models'] = 'The local model settings could not be read.';
     if (screen === 'settings-behaviour')
-      records.faults['settings.behaviour'] = 'The behaviour settings could not be read.';
+      records.faults['settings.sentences'] = 'The behaviour settings could not be read.';
     records.refuse = 'The project closed before the task was saved.';
     records.glance = { ...records.glance, failed: 1 };
     project.available = false;
@@ -158,7 +158,7 @@ function fixture(state, screen) {
     records.screens[terminal.id] = (empty ? '' : Array.from({ length: many ? 8 : 1 }, (_, i) =>
       'Cue ' + (i+1) + '  Check rehearsal timer').join('\r\n'));
   }
-  if (many && screen === 'home') {
+  if (many && screen === 'startup') {
     for (let i = 1; i < 200; i++)
       records.projects.push({
         ...project,
@@ -167,11 +167,10 @@ function fixture(state, screen) {
         folder: '/fixture/rehearsals/' + i,
       });
   }
-  if (screen === 'home' && !empty) {
-    if (!one) records.homeNeeds = {[id]:[{key:'timer-face',title:'The returned timer drawing',kind:'picture',agent:'codex',question:null}]};
-    records.homeNumbers = sample('home.numbers');
-    if (!one) records.homeNumbers.usage.push({agent:'claude',plan:'5-hour window',resets:null,used:41,limit:null,unit:'percent'});
-    if (longest) records.homeNumbers.usage[0].plan = long;
+  if (screen === 'settings-agents' && !empty) {
+    records.usage = sample('agents.usage');
+    if (!one) records.usage.push({agent:'claude',plan:'Five hours',resets:null,used:41,limit:null,unit:'percent'});
+    if (longest) records.usage[0].plan = long;
   }
   if (screen === 'agent-menu')
     records.prefs.push({id:'agent_weights',value:[{agent:'claude',weight:'light',model:'haiku',effort:'low'}],rev:1});
@@ -337,7 +336,7 @@ function fixture(state, screen) {
     }
     if (name === 'plan.stages') {
       if (failing && screen === 'list') throw Error('The part stages could not be read.');
-      if (screen === 'home' && args.project_id !== id) {
+      if (screen === 'startup' && args.project_id !== id) {
         const build = args.project_id === records.projects[1]?.id;
         return {parts:{},current:build ? 'build' : 'vision',vision_lines_taken:2,
           total_parts:build ? 6 : 0,tested_parts:0,built_parts:build ? 4 : 0,building_packages:build ? 1 : 0,returned_packages:0,next:null};

@@ -52,7 +52,6 @@ pub const APP_KEYS: &[AppKey] = &[
     app("smaller", "⌘-", "Decrease terminal text size", true),
     app("reset", "⌘0", "Reset terminal text size", true),
     app("settings", "⌘,", "Settings", true),
-    app("back", "⌘[", "Back to Home", true),
     app("session", "⌘I", "Session details", true),
     app("section-thoughts", "⌘1", "Tasks in Settings", false),
     app("section-agents", "⌘2", "Agents in Settings", false),

@@ -157,14 +157,14 @@ async function main() {
     const button = (name, scope = page) => scope.getByRole('button', { name, exact: true });
     const pressed = async (key) => page.keyboard.press((await page.evaluate(() => /Mac/.test(navigator.userAgent)) ? 'Meta+' : 'Control+Shift+') + key);
     const group = page.locator(`[data-workspace="${id}"]`);
-    const needs = await group.locator('.srow .row[data-s="asks"]').count();
-    assert.ok(needs > 0);
+    assert.ok(await group.locator('.srow .row[data-s="asks"]').count() > 0);
     await group.locator('.fold').click();
-    assert.equal(await group.locator('.cnt').innerText(), String(needs));
+    assert.equal(await group.getByRole('img', {name:'A terminal waits'}).count(), 1);
     assert.equal(await group.locator('.srow').count(), 0);
     await group.locator('.fold').click();
-    assert.equal(await page.locator('.tree > :last-child .name .lbl').textContent(), 'Loose sessions');
-    assert.equal(await page.locator('.tree > :nth-last-child(2)').textContent(), 'New project');
+    assert.equal(await page.locator('.tree > :last-child').textContent(), 'For later');
+    assert.equal(await page.locator('.tree > :nth-last-child(2) .name .lbl').textContent(), 'Loose sessions');
+    assert.equal(await page.locator('.tree > :nth-last-child(3)').textContent(), 'New project');
     await page.locator(`[data-workspace="${id}"] .name`).click();
     const projectTab = page.getByRole('tab', { name: 'Project', exact: true });
     assert.equal(await page.locator('.tab').first().getAttribute('data-id'), 'project');
@@ -245,6 +245,7 @@ async function main() {
     assert.ok(fs.readFileSync(purposeFile, 'utf8').includes('A newer sentence from another editor.'));
     await page.locator('.plan-proposal .proposal-entry').press('Enter');
     await button('Leave').click();
+    await page.locator('.plan-proposal').getByText('A draft for discussion.').waitFor({state:'detached'});
     await page.keyboard.press('Escape');
     for (const [power, label, action] of [['Point','Question or mark','Pin'], ['Decide','Decision','Save']]) {
       await page.locator('[data-element="purpose"] .board-card').click();

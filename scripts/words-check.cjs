@@ -42,7 +42,7 @@ function states() {
     const r = scene('busy'), now = Date.now(), base = r.agents[0];
     const add = (o) => r.agents.push({ ...base, rev: 6, identity: null, version: '1.0.0', ...o });
     add({ id: 'pi', name: 'Pi', program: 'pi', options: [option('core/src/agents/pi.rs', 'PROJECT')] });
-    add({ id: 'droid', name: 'Droid', program: 'droid', options: [option('core/src/agents/dialect.rs', 'commands')], note: 'It runs one task and ends; a follow-up goes on in a new run.' });
+    add({ id: 'droid', name: 'Droid', program: 'droid', options: [], note: 'It runs one task and ends; a follow-up goes on in a new run.' });
     add({ id: 'opencode', name: 'OpenCode', program: 'opencode', signed_in: false, checked: now - 3 * 864e5 });
     add({ id: 'goose', name: 'Goose', program: 'goose', installed: false, signed_in: null, version: null });
     add({ id: 'own-abc', name: 'My agent', program: 'my-agent', own: true, checks: false, signed_in: null });
@@ -226,12 +226,7 @@ async function main() {
         const wording = found.map(r => r.label).join('\n'), bad = WORDS.exec(wording);
         if (at === 'appearance' && !await page.getByRole('radiogroup', {name:'Text size',exact:true}).count())
           failures.add(where_ + ': missing Text size choice');
-        if (at === 'behaviour' && found.length) {
-          const choices = await page.locator('[role=radiogroup]').first().getByRole('radio', {includeHidden:true}).allTextContents();
-          if (choices.join('|') !== 'Do the task|Do the task and leave a note|Show the plan first') failures.add(where_ + ': unclear-task choices');
-        }
-        if (at === 'behaviour' && found.length && !found.some(r => r.label === 'Before ending a running session'))
-          failures.add(where_ + ': missing ending preference');
+        if (at === 'behaviour' && await page.locator('.set-pane [role=radio]').count()) failures.add(where_ + ': a mode choice remains in Behaviour');
         if (/·/.test(text)) failures.add(`${where_}: a "·" in Settings (…${text.slice(Math.max(0, text.indexOf('·') - 40), text.indexOf('·') + 40)}…)`);
         if (await page.evaluate(() => document.querySelectorAll('.set-pane .ring-o').length)) failures.add(`${where_}: a ring in a row of Settings`);
         if (bad) failures.add(`${where_}: "${bad[0]}" in Settings (…${wording.slice(Math.max(0, bad.index - 60), bad.index + 40)}…)`);

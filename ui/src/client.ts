@@ -22,7 +22,7 @@ export type Where = {
   front: boolean;
   full: boolean;
   notch: boolean;
-  place: 'needs-you' | 'strip' | 'line' | 'notch' | 'notification' | 'icon' | null;
+  place: 'strip' | 'line' | 'notch' | 'notification' | 'icon' | null;
   question: string | null;
   /** The workspace window in front (its label): the one that has or last had the keyboard. */
   window?: string;
@@ -53,9 +53,9 @@ export type HostCalls = HostUpdateCalls & {
   };
   /** Where Tasktap shows itself (host presence rules), as the host decides it for both
    *  pages at once; the host says it again whenever it changes (the `ui` event `where`). With `shows`, the workspace
-   *  says what its window shows: Home with no sheet, the New Task sheet, a workspace's terminals (the sessions shown),
+   *  says what its window shows: the New task sheet, a workspace's visible terminals,
    *  or anything else. */
-  'host.where': { args: { shows?: 'home' | 'new-task' | 'terminals' | 'elsewhere'; terminals?: string[] }; result: Where };
+  'host.where': { args: { shows?: 'new-task' | 'terminals' | 'elsewhere'; terminals?: string[] }; result: Where };
   /** Windows: the display the tab at the top of the screen hangs on: `main`, `pointer` (where it was last
    *  opened), a display's own name, or `off` for no tab. With `display` the host keeps the choice, in its own
    *  file since a display belongs to this machine, and carries it out. The reply is the choice and the displays

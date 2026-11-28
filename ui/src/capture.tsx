@@ -108,14 +108,14 @@ async function send(e:Event,hooks:Hooks,board?:{project:string;details:string},s
     const match=session ? undefined : await call('route.hint',{text});
     const named=namedProject(match);
     const to=dest === 'later' ? 'later' : folder(dest) ?? named ?? folder(usual);
-    if(!(named && match?.confidence==='clear' && !match.brief)){
+    if(dest || !(named && match?.confidence==='clear' && !match.brief)){
       const target = session ? records.sessions.get(session)?.project_id : to;
       const context = board?.project === target ? board : undefined;
       await call('thought.capture',{id,text,...(context?{board_context:context.details}:{}),strokes:[],source:'typed',...(session?{session_id:session}:to && to!=='later'?{project_id:to}:{mode:'note'}),agent,weight,...local});
       if(context)selectBoard(context.project,[]);
       cap.sent={id,to:to??'later'};
     }
-    if(named && (!dest || match?.confidence==='clear' && !match.brief)) switchProject(named);
+    if (to && to !== 'later' && !session) switchProject(to);
     if(to && to!=='later') hooks.started?.();
   }catch(e){
     if(!cap.draft){Object.assign(cap,{draft:text,dest,agent,weight,local});}else cap.draft=text+'\n'+cap.draft;
@@ -157,7 +157,7 @@ export function choose(open: boolean, source?:HTMLElement) {
 
 function pick(dest: string) {
   const moving = cap.moving;
-  // The list was opened from a kept thought's line: it starts there, as from Home's For later.
+  // The list was opened from a kept thought's line: it starts there, as from For later.
   if (moving) void call('thought.update', { id: moving, ...placeArgs(dest) }).catch(fail);
   else Object.assign(cap, { dest, back: undefined });
   Object.assign(cap, { choosing: false, moving: null });
@@ -415,7 +415,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
           <div key="foot" class="cap-row task-actions">
             {board && <button type="button" class="btn board-task-chip" title={board.label + " — Remove board selection from task"}
               onClick={() => part ? remove(true) : selectBoard(w, [])}><span class="selection-name">{board.label}</span> <span aria-hidden="true">×</span></button>}
-            {!session && w !== visibleProject && <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={cap.choosing} data-starting={!core.in || undefined}
+            {!session && (later || w !== visibleProject) && <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={cap.choosing} data-starting={!core.in || undefined}
               aria-label={`Choose destination, ${chip.name}`} title="Choose destination" onClick={e => choose(!cap.choosing,e.currentTarget)}
               onKeyDown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), choose(true,e.currentTarget))}>
               {icon(chip.mark)}<b>{chip.name}</b>

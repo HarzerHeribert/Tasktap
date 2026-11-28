@@ -264,7 +264,7 @@ function AppearancePane() {
       <Row name="Lumen" hint="Coloured light behind the form and a beam across it.">
         <Switch on={look.lumen} name="Lumen" set={(on) => setPref({ id: 'motion_lumen', patch: on })} />
       </Row>
-      <Row name="Effects" hint={`The light, the chrome and everything that moves by itself. Still keeps the picture and stops the motion; Off draws none of it, which takes the least power and memory. ${CALM}, Full behaves as Still.`}>
+      <Row name="Effects" hint={`Full animates the agent marks and the motion preview. Still holds the preview in place. Off hides the preview. ${CALM}, Full behaves as Still.`}>
         <Choice name="Effects" value={pref('motion_ambient')} all={effects} set={(v) => setPref({ id: 'motion_ambient', patch: v })} />
       </Row>
       <Row name="Microphone" hint="The form listens while this is on and this sheet is open. Nothing is recorded or sent anywhere.">
@@ -375,7 +375,7 @@ const PANES: Record<Section, () => ComponentChildren> = {
 
 // A core kept running through an update may predate “Settings › Behaviour”.
 export function Settings({ at: requested }: { at: Section }) {
-  const behaviour = serves('settings.behaviour');
+  const behaviour = serves('settings.sentences');
   const sections = behaviour ? SECTIONS : SECTIONS.filter(([id]) => id !== 'behaviour');
   const at = requested === 'behaviour' && !behaviour ? 'thoughts' : requested;
   shown.at = at;

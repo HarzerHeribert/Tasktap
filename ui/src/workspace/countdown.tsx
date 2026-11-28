@@ -53,11 +53,11 @@ function EndingRow({ id, deadline }: { id: string; deadline: number }) {
   const request = pending.request;
   const project = request.kind === 'close-workspace';
   const name = project ? projectName(request.project) : label(id);
-  const what = (request.kind === 'stop' ? 'Stop ' : 'Close ') + name;
+  const verb = request.kind === 'discard' ? 'Discard' : request.kind === 'stop' ? 'Stop' : 'Close';
+  const what = verb + ' ' + name;
   const details = project ? request.busy.map(t => [label(t.id), ...t.runs.what].join(' — ')).join(', ') : request.runs?.what.join(', ');
   const description = details ? what + ' — ' + details : what;
   const failed = pending.phase === 'failed', sending = pending.phase === 'sending';
-  const verb = request.kind === 'stop' ? 'Stop' : 'Close';
   return <div class="ending-row" data-ending={id} role="group" data-description={description} aria-label={description}>
     {failed ? <Failed as="span"><span>{what} failed. {pending.reason}</span></Failed> :
       <span class="ending-what" tabIndex={0} aria-label={description}>{what}{sending ? '…' : ''}</span>}

@@ -5,7 +5,7 @@ const { serve, open, scene } = require('./motion-pages.cjs');
 
 const failures = [];
 const expect = (ok, what) => (console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`), ok || failures.push(what));
-const NEWER = ['plan.read', 'settings.project', 'settings.behaviour', 'settings.models','models.agents','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
+const NEWER = ['plan.read', 'settings.project', 'settings.sentences', 'settings.models','models.agents','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'];
 
 /** Opens the workspace on the normal scene, on a core of 2.0.0 (`earlier`) or of this build. */
 async function at(browser, url, earlier) {
@@ -24,15 +24,16 @@ async function run(browser, url, earlier) {
   if (earlier) {
     // The delayed loading sign belongs only to a read the connected core can make.
     await page.waitForTimeout(1200);
-    expect(!(await page.getByLabel('Reading usage').count()), 'Home leaves usage out on a core without usage figures');
+    expect(!(await page.getByLabel('Reading usage').count()), 'Startup leaves agent usage in Settings');
   }
+  await page.getByRole('button',{name:'For later'}).click();
   await page.locator('.bar .newt').click();
   await page.locator('#capture-input').fill('fix the flaky export');
   await page.waitForTimeout(350);
-  expect(!(await asked(page)).length, `${of}: typing never requests model placing`);
+  expect(!(await asked(page)).includes('route.preview'), `${of}: typing never requests model placing`);
   await settings(page, 'behaviour');
   const behaviour = await page.getByRole('tab', { name: /Behaviour/ }).count();
-  const loaded = (await asked(page)).includes('settings.behaviour');
+  const loaded = (await asked(page)).includes('settings.sentences');
   expect(earlier ? !behaviour && !loaded : behaviour && loaded, `${of}: Behaviour follows the calls the core offers`);
   await settings(page, 'projects');
   expect((await asked(page)).includes('settings.project') === !earlier, `${of}: per-project options follow the core's capabilities`);
@@ -67,8 +68,8 @@ async function main(dist) {
     const enabled = await toggle.getAttribute('aria-checked') === 'true';
     await toggle.click();
     await page.waitForFunction(before => window.__fake.records.behaviour?.sentences[0].enabled === !before, enabled);
-    expect(await page.evaluate(() => Object.keys(window.__fake.records.behaviour).length >= 4),
-      'A retained core requiring whole Behaviour still saves a sentence toggle and its other fields');
+    expect(await page.evaluate(() => !window.__fake.calls.includes('settings.behaviour')),
+      'A sentence toggle uses the sentence-only call');
     await page.context().close();
   } finally {
     await browser.close();

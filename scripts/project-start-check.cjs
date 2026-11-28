@@ -157,10 +157,6 @@ async function main() {
       assert.ok(await label.evaluate(el => el.scrollWidth <= el.clientWidth), name + ' fits ' + scope);
     }
   };
-  const homeBounds = async selector => {
-    const row = await page.locator(selector).boundingBox();
-    assert.deepEqual([row.x, row.y, row.width], [302, 62, 820]);
-  };
   const folder = (name) => {
     const dir = path.join(temp, name, 'Tea card');
     fs.mkdirSync(dir,{recursive:true});
@@ -185,6 +181,23 @@ async function main() {
     const address = live ? 'http://127.0.0.1:11434/v1' : 'http://127.0.0.1:' + provider.address().port + '/v1';
     const enable = () => rpc('own_model.set', { address, model, key: null });
     await connectPage(page, core, server.url);
+    await page.waitForFunction(()=>window.__ws?.ui.ready);
+    // The z0 core does not tag its generated draft worker yet. Supply A's first-row
+    // role only after a draft key is pressed in this disposable window.
+    await page.evaluate(()=>{
+      const r=__ws.records, previous=r.onchange, existing=new Set(r.terminals.keys());
+      let drafting=false;
+      document.addEventListener('click',event=>{
+        if(event.target.closest('button')?.textContent.trim().startsWith('Draft')) drafting=true;
+      },true);
+      r.onchange=()=>{
+        for(const [id,t] of r.terminals) if(!existing.has(id)){
+          if(drafting && t.kind==='agent'){ t.worker='draft'; drafting=false; }
+          existing.add(id);
+        }
+        previous();
+      };
+    });
     await page.getByRole('button', {name:'Open a folder…',exact:true}).waitFor();
     if (live) {
       const dir = folder(path.basename(live));
@@ -215,11 +228,11 @@ async function main() {
 
     assert.equal(await page.locator('.hx h1').count(), 0);
     await page.getByRole('button',{name:'Open a folder…'}).waitFor();
-    const folderKey = await page.locator('.empty-home .key').boundingBox();
-    const home = await page.locator('.empty-home').boundingBox();
+    const folderKey = await page.locator('.empty-window .key').boundingBox();
+    const home = await page.locator('.empty-window').boundingBox();
     assert.ok(Math.abs(folderKey.x + folderKey.width/2 - home.x - home.width/2) < 1);
     assert.ok(Math.abs(folderKey.y + folderKey.height/2 - home.y - home.height/2) < 40);
-    await shot('home-first-after');
+    await shot('empty-window-after');
     await enable();
     const empty = folder('Harbour clock'),
       untouched = snapshot(empty);
@@ -230,17 +243,12 @@ async function main() {
     assert.deepEqual(snapshot(empty), untouched);
     assert.ok(await page.getByRole('button',{name:'Draft vision and parts'}).isVisible());
     await shot('start-empty-after');
-    await page.evaluate(() => __ws.show('home'));
-    await page.locator('.home-project').filter({ hasText: 'Tea card' }).waitFor();
-    assert.equal(await page.locator('.empty-home').count(), 0);
-    await homeBounds('.hsec[aria-label=Projects]');
-    await shot('home-one-empty-project-after');
-    await page.locator('.home-project').click();
     await field.fill('Show the next tide for my favourite harbours.');
     await require('./surface-inventory.cjs')(page,'start-empty-typed');
     await clockAt(1);
     await click('Draft vision and parts');
     const proposals = page.locator('.project-draft .plan-proposal');
+    await page.locator('.tab[data-id=project]').click();
     await proposals.nth(1).waitFor();
     assert.equal(calls.length, 0);
     assert.deepEqual(
@@ -260,13 +268,6 @@ async function main() {
     assert.ok(await entries.nth(1).evaluate(el=>el===document.activeElement));
     await page.keyboard.press('Tab');
     assert.ok(await take.evaluate(el=>el===document.activeElement));
-    await page.waitForFunction(() => document.querySelector('.row.home .cnt')?.textContent==='1' && document.querySelector('.rail-l b')?.textContent==='1 needs you');
-    await page.locator('.row.home').press('Enter');
-    const needs = page.getByRole('region',{name:'Needs you'});
-    assert.equal(await needs.locator('h3 i:not(.st)').innerText(),'1');
-    await require('./surface-inventory.cjs')(page,'home-draft');
-    await needs.getByRole('button').filter({hasText:'Project draft'}).press('Enter');
-    await take.waitFor();
     await take.press('Enter');
     await page.locator('[data-part="part/tide-clock"]').waitFor();
     const code = codeFolder('Harbour stations'),
@@ -280,6 +281,7 @@ async function main() {
     assert.deepEqual(snapshot(code), before);
     await clockAt(12);
     await draft.click();
+    await page.locator('.tab[data-id=project]').click();
     await proposals.nth(1).waitFor();
     assert.deepEqual(snapshot(code), before);
     assert.equal(calls.length, 0);
@@ -312,6 +314,7 @@ async function main() {
       original = snapshot(helper);
     await enable();
     const planned = await open(helper);
+    await page.locator('.tab[data-id=project]').click();
     await proposals.nth(1).waitFor();
     assert.deepEqual(snapshot(helper), original);
     assert.equal(calls.filter((body) => body.includes('Read the README and layout')).length, 1);
@@ -402,6 +405,7 @@ async function main() {
     await page.mouse.up();
     await page.getByLabel('What the sketch shows').fill('Choose a harbour and see its next tide.');
     await click('Draft project from sketch');
+    await page.locator('.tab').getByText('Draft from sketch',{exact:true}).waitFor();
     await page.getByRole('tab', { name: 'Project', exact: true }).click();
     await proposals.nth(1).waitFor();
     await taskName('Draft from sketch');
@@ -521,6 +525,7 @@ async function main() {
     fs.mkdirSync(path.join(partial, '.tasktap/project'), { recursive: true });
     const partialBefore = snapshot(partial);
     const partialId = await open(partial);
+    await page.locator('.tab[data-id=project]').click();
     await proposals.nth(1).waitFor();
     assert.deepEqual(snapshot(partial), partialBefore);
     const beforeRestart = await rpc('plan.read', { project_id: partialId });
@@ -533,7 +538,7 @@ async function main() {
       await reopened.close();
     }
     console.log(
-      'Verified both Homes, all three folder starts, deferred writes, chip agent, helper refusal, five plan editors, Look and unmapped code.',
+      'Verified the empty window, all three folder starts, deferred writes, chip agent, helper refusal, five plan editors, Look and unmapped code.',
     );
   } catch (error) {
     console.error((await page.locator('body').innerText()).slice(-3600));

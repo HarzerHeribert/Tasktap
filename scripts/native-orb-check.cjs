@@ -125,7 +125,22 @@ async function main() {
       const caret = await ask(`({ page:document.hasFocus(), field:document.activeElement===${field}, target:document.activeElement?.outerHTML.slice(0,180) })`);
       assert.ok(caret.field && (caret.page || ax.matches.length), name + ' lost the caret ' + JSON.stringify({caret, ax}));
       assert.ok(ax.active && ax.elements > 1 && ['AXTextArea', 'AXTextField'].includes(ax.role), name + ' needs the active fixture and an AX tree: ' + JSON.stringify(ax));
-      const state = screens(app.pid);
+      let state = screens(app.pid);
+      // AppKit can transfer focus between the AX walk and the window snapshot.
+      // Bring the fixture back and observe a full rest again before taking its picture.
+      if (!state.active || !state.windows.length) {
+        app.send('front');
+        await focus();
+        const until = Date.now() + 5000;
+        do {
+          await sleep(450);
+          const sample = inspect();
+          assert.ok(sample.active, name + ' lost focus while retaking the window sample');
+          for (const match of sample.matches) matches.add(match);
+        } while (Date.now() < until);
+        ax.matches = [...matches];
+        state = screens(app.pid);
+      }
       const win = state.windows[0];
       assert.ok(state.active && !state.locked && !state.asleep && win, name + ' needs a visible window');
       execFileSync('screencapture', ['-x', '-o', '-l', String(win.number), path.join(output, name + '.png')]);
@@ -192,11 +207,11 @@ async function main() {
     await sample('find', '#find-text');
     await keys.key(53);
     await until("!document.querySelector('#find-text')");
-    await ask("__ws.show('home')");
+    await ask("__ws.show('later')");
     await ask("__ws.command('find')");
     await focusByClick('#find-thought');
     await sample('earlier', '#find-thought');
-    await ask("__ws.show('home')");
+    await ask("__ws.show('later')");
     await ask("__ws.command('new-task')");
     await click('.sheet #dest-chip');
     await sample('projects', '#cap-find');

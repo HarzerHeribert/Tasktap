@@ -1,3 +1,4 @@
+import { Usage, useUsage } from './usage.tsx';
 import { Failed, Loading, Refused } from '../signs/index.tsx';
 // Settings › Agents: the agents this Mac has, however many. First, which of those that can run now starts new tasks. Then
 // the agents that are installed, each one line: its mark, its name and its version, and at the right only what wants the
@@ -165,6 +166,7 @@ function Own({ at, done }: { at: OwnAgent | null; done: () => void }) {
 }
 
 export function AgentsPane() {
+  const usage = useUsage();
   useEffect(() => look(), []);
   // The form: closed, open for a new agent (''), or for one of the person's own by its id. The rows opened by their
   // chevron: none to begin with, and none remembered.
@@ -220,6 +222,7 @@ export function AgentsPane() {
           <span class="ag-v">
             {command ? <span class="x mono" title={command}>{command}</span> : <span class="x" title={a.version ?? undefined}>{a.version}</span>}
             <span class="acts">
+              <Usage agent={a.id} usage={usage}/>
               {off && <span class="x warn">Signed out</span>}
               {off && canSignIn(a) && <button type="button" class="btn" onClick={() => signInTo(a)}>Sign in</button>}
               {wants && (fails ? <Failed as="span" class="x">{wants}</Failed> : <span class="x warn" title={wants}>{wants}</span>)}
@@ -234,9 +237,10 @@ export function AgentsPane() {
             {a.version && <Row name="Version" class="ver"><span class="v">{a.name} {a.version}</span></Row>}
             {wants && <Row name="Agent status">{fails ? <><Failed as="span" class="v">{wants}</Failed>
               {a.program && <button type="button" class="btn" onClick={() => document.getElementById('command-' + a.id)?.focus()}>Edit start command</button>}</> : <span class="v">{wants}</span>}</Row>}
+            {!usage.error && usage.rows.some(v => v.agent === a.id) && <Row name="Usage"><Usage agent={a.id} usage={usage} expanded/></Row>}
             {a.identity && <Row name="Account"><span class="v">{a.identity}</span></Row>}
             {about(a).map(([k, v]) => <Row name={k}><span class="v">{v}</span></Row>)}
-            {on && a.options.map((o) => {
+            {on && a.options.filter(o => a.id !== 'droid' || o.id !== 'commands').map((o) => {
               const id = `${a.id}.${o.id}`;
               return (
                 <Row name={o.name} hint={o.allows}>

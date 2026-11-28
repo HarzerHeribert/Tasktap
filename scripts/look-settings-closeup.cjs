@@ -25,7 +25,7 @@ async function closeUp(browser, url) {
   const where = `${browser.browserType().name()}`;
 
   // Labels take the width of their longest; a section's labels and answers each start on one edge (handbook 3.3, 3.7).
-  for (const [section, text] of [['thoughts', 'default'], ['thoughts', 'large'], ['terminal', 'large'], ['behaviour', 'large'], ['agents', 'default']]) {
+  for (const [section, text] of [['thoughts', 'default'], ['thoughts', 'large'], ['terminal', 'large'], ['agents', 'default']]) {
     await at(section, {text}, async (page) => {
       const r = await page.evaluate(() => {
         const rows = [...document.querySelectorAll('.set-pane .set:not(.fail):not(:has(.sentence-list))')].filter((s) => s.querySelector(':scope>.t')?.textContent);

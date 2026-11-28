@@ -206,7 +206,7 @@ async function settled(browser,url,state,reversible) {
     const report=page.getByRole('region',{name:'Package result'});
     assert(await report.locator('dl').isVisible());
     const key=report.getByRole('button',{name:'Result',exact:true});
-    assert.equal(await key.count(),Number(reversible));
+    assert.equal(await key.count(),Number(reversible || state === 'kept'));
     if(reversible){await key.click();assert(await button(page,'Undo this change').isVisible());}
   } finally {await page.context().close();}
 }

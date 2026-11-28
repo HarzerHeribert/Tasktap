@@ -68,8 +68,7 @@ export function Mark({ s, bg = false, label }: { s: State; bg?: boolean; label?:
   );
 }
 
-/** A session's seat: its agent's plain mark carrying the state it is in, wherever a session is shown (a row on Home, in
- *  the sidebar, a tab), so that a session looks like itself everywhere. The mark moves gently while it works, is the
+/** A session's seat: its agent's plain mark carrying the state it is in, in the sidebar and in tabs, so that a session looks like itself everywhere. The mark moves gently while it works, is the
  *  attention colour while it asks, white while its result is new, the failure colour when it failed, and quiet once seen
  *  (parts.css .st.of). A terminal with no agent, and a thought no agent has run, keep the mark. */
 export function Seat({ agent, s, bg = false, label, size = 16 }: { agent?: string | null; s: State; bg?: boolean; label?: string; size?: number }) {

@@ -530,12 +530,12 @@ async function behaviour(browser, url, system) {
   await section(page, 'behaviour');
   const first = page.getByRole('textbox', { name: 'Start sentence 1', exact: true });
   const enabled = page.getByRole('switch').first();
-  const words = () => page.locator('.set-pane .v').textContent();
+  const words = () => page.locator('.start-sentences header span').textContent();
   const before = parseInt(await words());
   const original = await first.inputValue();
   await enabled.click();
   expect(parseInt(await words()) === before - original.split(/\s+/).length, 'Behaviour counts only the enabled sentences');
-  await page.getByRole('radio', { name: 'Agents decide', exact: true }).click();
+  expect(await page.getByRole('radio').count() === 0, 'Behaviour has no waiting modes');
   await page.getByRole('button', { name: 'Add a sentence' }).click();
   const entry = page.getByRole('textbox', { name: 'New start sentence' });
   await entry.fill('Record the frame time.');
@@ -545,9 +545,8 @@ async function behaviour(browser, url, system) {
   await last.press('Tab');
   await section(page, 'agents');
   await section(page, 'behaviour');
-  expect(await last.inputValue() === 'Record frame time.' && await enabled.getAttribute('aria-checked') === 'false'
-    && await page.getByRole('radio', { name: 'Agents decide' }).getAttribute('aria-checked') === 'true',
-    'Behaviour reopens with the edited sentences, switches and sending choice');
+  expect(await last.inputValue() === 'Record frame time.' && await enabled.getAttribute('aria-checked') === 'false',
+    'Behaviour reopens with the edited sentences and their switches');
   await page.getByRole('button', { name: 'Remove start sentence 6' }).click();
   expect(await page.getByRole('switch').count() === 5, 'Behaviour removes a start sentence');
   await picture(page, 'behaviour', system);

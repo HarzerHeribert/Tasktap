@@ -123,6 +123,107 @@ struct Live {
     shell_after: Option<Secret>,
 }
 
+/// “A run and its pane”. A bounded fresh-eyes reader uses the same PTY and
+/// terminal history as a package. Only model calls without an agent are headless.
+#[derive(Clone)]
+pub(crate) struct Reviewer(mpsc::UnboundedSender<ReviewStart>);
+
+struct ReviewStart {
+    title: String,
+    argv: Vec<String>,
+    cwd: PathBuf,
+    env: Vec<(String, std::ffi::OsString)>,
+    done: std::sync::mpsc::Sender<Result<(), String>>,
+}
+
+impl Reviewer {
+    pub(crate) fn run(
+        &self,
+        title: String,
+        argv: Vec<String>,
+        cwd: &Path,
+        env: Vec<(&str, String)>,
+    ) -> Result<(), String> {
+        let (done, end) = std::sync::mpsc::channel();
+        self.0
+            .send(ReviewStart {
+                title,
+                argv,
+                cwd: cwd.to_owned(),
+                env: env
+                    .into_iter()
+                    .map(|(k, v)| (k.to_owned(), v.into()))
+                    .collect(),
+                done,
+            })
+            .map_err(|_| "The review terminal closed.".to_owned())?;
+        end.recv()
+            .map_err(|_| "The review terminal closed.".to_owned())?
+    }
+}
+
+pub(crate) fn reviewer(core: &Core, project: ProjectId) -> Reviewer {
+    let (send, mut requests) = mpsc::unbounded_channel::<ReviewStart>();
+    let weak = core.me.clone();
+    tokio::task::spawn_local(async move {
+        while let Some(request) = requests.recv().await {
+            let Some(core) = weak.upgrade() else { break };
+            let row = Terminal {
+                worker: Some(tasktap_proto::WorkerKind::Reviewer),
+                id: TerminalId::mint(),
+                rev: Rev::ZERO,
+                project_id: Some(project),
+                kind: TerminalKind::Task,
+                title: request.title,
+                argv: request.argv,
+                cwd: request.cwd.to_string_lossy().into_owned(),
+                cols: 96,
+                rows: 30,
+                state: TerminalState::Running,
+                exit: None,
+                offset: Offset::ZERO,
+            };
+            let token = Secret::mint();
+            let id = row.id;
+            let start = {
+                let mut core = core.borrow_mut();
+                effects::write(&mut core, |tx| {
+                    tx.insert_terminal(&row, None).map_err(stored)
+                })
+                .map_err(|e| e.message)
+                .and_then(|()| {
+                    spawn_with(&mut core, &row, &token, request.env).map_err(|e| e.to_string())
+                })
+            };
+            if let Err(why) = start {
+                effects::ended(&mut core.borrow_mut(), id, None, Some(Offset::ZERO));
+                let _ = request.done.send(Err(why));
+                continue;
+            }
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
+            let result = loop {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                let mut core = core.borrow_mut();
+                match effects::read(&mut core, |tx| tx.terminal(id)) {
+                    Ok(Some(row)) if row.state != TerminalState::Running => {
+                        break match row.exit {
+                            Some(0) => Ok(()),
+                            code => Err(format!("The reviewer ended with {code:?}.")),
+                        };
+                    }
+                    Ok(Some(_)) if tokio::time::Instant::now() < deadline => (),
+                    _ => {
+                        stop(&mut core, id);
+                        break Err("The reviewer timed out.".to_owned());
+                    }
+                }
+            };
+            let _ = request.done.send(result);
+        }
+    });
+    Reviewer(send)
+}
+
 impl Terminals {
     /// The core's data folder.
     pub fn data(&self) -> &Path {

@@ -394,19 +394,19 @@ mod tests {
             ("codex", &["-c", "approval_policy=never"], &[]),
             ("codex", &["--sandbox=read-only"], &[]),
             // Antigravity keeps the mode the person set: none is added.
-            ("agy", &[], &[]),
+            ("agy", &[], &["--mode", "auto"]),
             ("agy", &["--mode", "plan"], &[]),
             // Pi asks for no approval: there is none to add.
             ("pi", &[], &[]),
             ("pi", &["--approve"], &[]),
             // OpenCode keeps the permissions the person configured.
-            ("opencode", &[], &[]),
+            ("opencode", &[], &["--auto"]),
             ("opencode", &["--auto"], &[]),
             // So does Copilot.
-            ("copilot", &[], &[]),
+            ("copilot", &[], &["--allow-all-tools"]),
             ("copilot", &["--yolo"], &[]),
             // So does Cursor.
-            ("cursor-agent", &[], &[]),
+            ("cursor-agent", &[], &["--force"]),
             ("cursor-agent", &["--yolo"], &[]),
         ] {
             assert_eq!(

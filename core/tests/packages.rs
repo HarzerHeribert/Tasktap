@@ -183,17 +183,22 @@ fn return_worker(
         m.status(id) == Status::Done
     });
     screen.line("exit:0");
-    scene.w.until("the returned worktree can be settled", |m| {
-        let t = m.thought(id);
-        t.phase == Phase::Done
-            && t.workdir
-                .as_ref()
-                .is_some_and(|w| w.changes == Changes::Pending)
-            && m.session(t.session_id.unwrap()).state == SessionState::Ended
-    });
+    let paused = scene.data.0.join("pause/package-plan.wait").is_file();
+    scene
+        .w
+        .until("the worker exits and its result is kept", |m| {
+            let t = m.thought(id);
+            t.phase == Phase::Done
+                && t.workdir
+                    .as_ref()
+                    .is_some_and(|w| paused || w.changes == Changes::Kept)
+                && m.session(t.session_id.unwrap()).state == SessionState::Ended
+        });
     let activity = scene.w.ok::<call::PackageActivity>(&Some(scene.project));
     let run = activity.runs.iter().find(|r| r.thought == id).unwrap();
-    assert_eq!(run.state, PackageState::Returned);
+    if !paused {
+        assert_eq!(run.state, PackageState::Kept);
+    }
     let result = scene.w.ok::<call::PackageResult>(&Ref {
         id: run.result.unwrap(),
     });
@@ -234,14 +239,8 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
         Code::Conflict
     );
     let (copy, r) = return_worker(&mut s, id, "Build Clock face", Some("hours.rs"));
-    assert!(!root.join("hours.rs").exists());
-    assert!(!root.join(".tasktap/project/code.json").exists());
+    assert!(root.join("hours.rs").exists());
     assert_ne!(copy, root);
-    assert_eq!(
-        fs::read_to_string(root.join("clock.rs")).unwrap(),
-        "Original"
-    );
-    assert!(!root.join(".tasktap/project/decided.md").exists());
     assert_eq!(r.agreed.unwrap().sentence, "The clock shows hours.");
     fs::write(root.join("agreed.svg"), "<svg>later</svg>").unwrap();
     let run =
@@ -255,24 +254,6 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
         "<svg/>"
     );
     fs::write(root.join("agreed.svg"), "<svg/>").unwrap();
-    fs::write(root.join("clock.rs"), "Person's edit").unwrap();
-    let keep = |id| Settle {
-        id,
-        attempt: AttemptId::mint(),
-        keep: true,
-    };
-    assert!(
-        !s.w.refused::<call::ThoughtSettle>(&keep(id))
-            .message
-            .is_empty()
-    );
-    assert_eq!(
-        fs::read_to_string(root.join("clock.rs")).unwrap(),
-        "Person's edit"
-    );
-    assert!(!root.join(".tasktap/project/decided.md").exists());
-    fs::write(root.join("clock.rs"), "Original").unwrap();
-    s.w.ok::<call::ThoughtSettle>(&keep(id));
     assert_eq!(fs::read_to_string(root.join("clock.rs")).unwrap(), "Built");
     assert!(
         fs::read_to_string(root.join(".tasktap/project/decided.md"))
@@ -323,7 +304,7 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
             counts.kept_results,
             counts.discarded_results
         ),
-        (1, 1, 1)
+        (0, 0, 0)
     );
     s.w.ok::<call::ProjectClose>(&CloseProject {
         id: s.project,
@@ -372,7 +353,11 @@ fn voice_uses_the_same_worker_and_discard_drops_the_turn() {
         fs::read_to_string(root.join("clock.rs")).unwrap(),
         "Original"
     );
-    assert!(!root.join(".tasktap/project/decided.md").exists());
+    assert!(
+        !fs::read_to_string(root.join(".tasktap/project/decided.md"))
+            .unwrap_or_default()
+            .contains("The dial uses 24 hours.")
+    );
 }
 
 #[test]
@@ -465,7 +450,7 @@ fn a_board_read_still_works_when_package_messages_fill_a_protocol_frame() {
 }
 
 #[test]
-fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package() {
+fn agents_send_work_immediately_and_messages_stay_on_the_package() {
     let (mut s, root) = setup();
     s.agent = None;
     s.log();
@@ -494,56 +479,10 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
             .iter()
             .all(|m| m.message.package == "package/face")
     );
-    let mut settings =
-        s.w.ok::<call::SettingsBehaviour>(&SettingsValues { set: None });
     let send = DispatchPackage {
         package: "package/face".into(),
         attempt: AttemptId::mint(),
     };
-    for policy in [SendOff::AgentsNever, SendOff::AgentsAskYou] {
-        settings.send_off = policy;
-        s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-            set: Some(settings.clone().into()),
-        });
-        let refused = agent
-            .c
-            .call::<call::PackageDispatch>(&send)
-            .unwrap()
-            .unwrap_err();
-        assert_eq!(refused.code, Code::Denied);
-    }
-    let named = DispatchPackage {
-        package: send.package.clone(),
-        attempt: AttemptId::mint(),
-    };
-    let request = format!("package-build-{}", named.attempt.uuid());
-    agent.ask(&request, "Build package/face with fixture?");
-    let id = s.shown();
-    s.w.ok::<call::QuestionAnswer>(&AnswerQuestion {
-        id,
-        response: Response::Affirm,
-    });
-    assert_eq!(agent.reply(&request).unwrap().response, Response::Affirm);
-    assert_eq!(
-        agent
-            .c
-            .call::<call::PackageDispatch>(&named)
-            .unwrap()
-            .unwrap_err()
-            .code,
-        Code::Denied
-    );
-    let request = format!("package-build-{}", send.attempt.uuid());
-    agent.ask(
-        &request,
-        "Build package/face with the builder chosen in Settings?",
-    );
-    let id = s.shown();
-    s.w.ok::<call::QuestionAnswer>(&AnswerQuestion {
-        id,
-        response: Response::Affirm,
-    });
-    assert_eq!(agent.reply(&request).unwrap().response, Response::Affirm);
     let build = agent
         .c
         .call::<call::PackageDispatch>(&send)
@@ -565,7 +504,7 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
         .call::<call::PackageReport>(&blank)
         .unwrap()
         .unwrap_err();
-    assert!(error.message.contains("Built or Waits"));
+    assert!(error.message.contains("Built or Open"));
     let report = BuildReport {
         built: vec!["The dial shows Roman numerals.".into()],
         plan_changes: vec![PlanEdit::Write {
@@ -608,26 +547,11 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
     });
     assert_eq!(result.built, report.built);
     assert!(result.plan_changes.contains(&report.plan_changes[0]));
-    settings.send_off = SendOff::AgentsDecide;
-    s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-        set: Some(settings.into()),
-    });
-    let blocked = DispatchPackage {
-        package: "package/alarm".into(),
-        attempt: AttemptId::mint(),
-    };
-    assert_eq!(
-        agent
-            .c
-            .call::<call::PackageDispatch>(&blocked)
-            .unwrap()
-            .unwrap_err()
-            .code,
-        Code::Conflict
-    );
     let note = Command::new(EXE)
         .args([
             "project",
+            "--as",
+            "codex",
             "note",
             "--at",
             "Clock",
@@ -651,13 +575,10 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
         cursor: None,
     });
     assert!(
-        page.proposals
-            .iter()
-            .any(|p| matches!(&p.edit, PlanEdit::Write {element, ..}
-        if matches!(&element.body, ElementBody::Decision { at: Some(at) } if at=="part/clock")
-        && element.text.contains("Roman numerals")))
+        page.items.iter().map(|i| &i.element).any(|element|
+          matches!(&element.body, ElementBody::Decision {at: Some(at)} if at == "part/clock") && element.text.contains("Roman numerals"))
     );
-    assert!(!root.join(".tasktap/project/decided.md").exists());
+    assert!(root.join(".tasktap/project/decided.md").exists());
 }
 
 #[test]
@@ -701,17 +622,12 @@ fn returned_build_has_two_local_reviewers_and_one_result_line() {
 }
 
 #[test]
-fn restarting_after_git_advanced_finishes_the_accepted_plan() {
+fn restarting_after_git_advanced_finishes_keeping_the_plan_automatically() {
     let (mut s, root) = setup();
     let id = s.w.ok::<call::PackageBuild>(&request(s.project, "face"));
-    let (copy, _) = returned(&mut s, id);
     let pause = s.data.0.join("pause");
     fs::write(pause.join("package-plan.wait"), "").unwrap();
-    s.w.send::<call::ThoughtSettle>(&Settle {
-        id,
-        attempt: AttemptId::mint(),
-        keep: true,
-    });
+    let (copy, _) = returned(&mut s, id);
     let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while !pause.join("package-plan.ready").exists() {
         assert!(std::time::Instant::now() < end);
@@ -737,12 +653,16 @@ fn restarting_after_git_advanced_finishes_the_accepted_plan() {
             .unwrap()
             .contains("24 hours")
     );
-    s.w.ok::<call::ThoughtSettle>(&Settle {
-        id,
-        attempt: AttemptId::mint(),
-        keep: true,
+    s.w.until("the recovered package is kept", |m| {
+        m.thought(id)
+            .workdir
+            .as_ref()
+            .is_some_and(|w| w.changes == Changes::Kept)
     });
-    assert!(!copy.exists());
+    while copy.exists() {
+        assert!(std::time::Instant::now() < end, "the kept copy is released");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
 }
 
 #[cfg(unix)]
@@ -865,6 +785,7 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
     assert_eq!(
         before.parts["part/clock"],
         PartStage {
+            drawn: Some(true),
             sketched: true,
             agreed: true,
             changed: before.parts["part/clock"].changed,
@@ -904,17 +825,17 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
         .iter()
         .filter(|l| l.who == "fixture" && l.place == "package/face")
         .collect();
-    assert_eq!(runs.len(), 1);
-    assert_eq!(runs[0].action, "returned");
+    assert!(runs.iter().any(|line| line.action == "kept"));
     let returned = s.w.ok::<call::PlanStages>(&req);
-    assert_eq!(returned.returned_packages, 1);
+    assert_eq!(returned.returned_packages, 0);
     assert_eq!(returned.current, ProjectStage::Plan);
     let pkg = root.join(".tasktap/project/packages");
     for p in fs::read_dir(pkg).unwrap() {
         let path = p.unwrap().path();
         let words = fs::read_to_string(&path)
             .unwrap()
-            .replace("State: ready", "State: kept\nKept with picture: true");
+            .replace("State: ready", "State: kept\nKept with picture: true")
+            .replace("Kept with picture: false", "Kept with picture: true");
         fs::write(path, words).unwrap();
     }
     let output = Command::new(EXE)
@@ -1108,4 +1029,268 @@ fn a_package_summary_cursor_keeps_its_snapshot_when_a_message_arrives() {
     }
     assert_eq!(counts.len(), 65);
     assert_eq!(counts["package/set-064"], 1);
+}
+
+/// “The surface shows”. Exercise the same terminal command and socket calls
+/// as both writers. The fixture worker stays alive across the automatic keep.
+#[test]
+fn unattended_outside_plan_challenge_build_dependency_and_discard() {
+    let (mut scene, root) = setup();
+    let outside = |args: &[&str]| {
+        let output = Command::new(EXE)
+            .args(["project", "--as", "codex"])
+            .args(args)
+            .current_dir(&root)
+            .env_remove("TASKTAP_SOCKET")
+            .env_remove("TASKTAP_TOKEN")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    };
+    outside(&["part", "Bell", "--says", "The bell rings at noon."]);
+    outside(&[
+        "state",
+        "Silent",
+        "--at",
+        "part/bell",
+        "--says",
+        "The bell is silent before noon.",
+    ]);
+    outside(&[
+        "question",
+        "--at",
+        "part/bell",
+        "Which bell?",
+        "--answer",
+        "Brass",
+    ]);
+    scene.w.ok::<call::Put>(&Put {
+        target: PutTarget::Prefs(PrefPatch::AgentRoles(AgentRoles {
+            challenge: "fixture".into(),
+            build: "fixture".into(),
+            ..Default::default()
+        })),
+        if_rev: None,
+    });
+    scene.w.ok::<call::ChallengeChange>(&ChangeChallenge {
+        project_id: Some(scene.project),
+        action: PointAction::Start {
+            part: "part/bell".into(),
+        },
+    });
+    let reading = scene
+        .w
+        .ok::<call::ChallengeRead>(&ChallengePart {
+            project_id: scene.project,
+            part: "part/bell".into(),
+        })
+        .running
+        .unwrap();
+    scene.w.until("the challenge terminal arrives", |m| {
+        m.terminals
+            .values()
+            .any(|t| t.worker == Some(WorkerKind::Challenge))
+    });
+    let sid = scene.w.model.thought(reading).session_id.unwrap();
+    let tid = scene.w.model.session(sid).terminal_id.unwrap();
+    let mut challenge = Screen::open(&scene.core, tid);
+    challenge.until("fixture-agent");
+    for args in [
+        vec![
+            "challenge",
+            "gap",
+            "--at",
+            "part/bell",
+            "--says",
+            "How many rings?",
+        ],
+        vec!["challenge", "finish"],
+    ] {
+        challenge.line(&format!(
+            "project-cli:{}",
+            serde_json::to_string(&args).unwrap()
+        ));
+    }
+    challenge.until("project exit 0");
+    challenge.line("exit:0");
+    scene.w.until("the challenge has finished", |m| {
+        m.session(sid).state == SessionState::Ended
+    });
+    let page = scene.w.ok::<call::PlanRead>(&ReadPlan {
+        project_id: Some(scene.project),
+        since: None,
+        since_record: None,
+        cursor: None,
+    });
+    let point = page
+        .challenges
+        .iter()
+        .find(|p| p.words == "How many rings?")
+        .unwrap();
+    outside(&[
+        "challenge",
+        "answer",
+        &point.id.uuid().to_string(),
+        "--says",
+        "One ring.",
+    ]);
+    assert!(outside(&["read", "--at", "part/bell"]).contains("Tested true"));
+    for (name, dep) in [("Hammer", None), ("Chime", Some("package/hammer"))] {
+        let mut args = vec![
+            "package",
+            name,
+            "--at",
+            "part/bell",
+            "--says",
+            "Ring the bell.",
+        ];
+        if let Some(dep) = dep {
+            args.extend(["--depends", dep]);
+        }
+        outside(&args);
+        outside(&["ready", &format!("package/{}", name.to_lowercase())]);
+    }
+    let launch = |scene: &mut Scene, key: &str| {
+        scene.w.ok::<call::PackageLaunch>(&LaunchPackage {
+            project_id: Some(scene.project),
+            package: key.into(),
+            attempt: AttemptId::mint(),
+        })
+    };
+    let id = launch(&mut scene, "package/hammer");
+    scene.w.until("the hammer worker arrives", |m| {
+        m.thought(id)
+            .session_id
+            .and_then(|s| m.session(s).terminal_id)
+            .is_some()
+    });
+    let session = scene.w.model.thought(id).session_id.unwrap();
+    let terminal = scene.w.model.session(session).terminal_id.unwrap();
+    assert_eq!(
+        scene.w.model.terminals[&terminal].worker,
+        Some(WorkerKind::Package)
+    );
+    let mut screen = Screen::open(&scene.core, terminal);
+    screen.until("fixture-agent");
+    screen.line("event:ready");
+    screen.line("event:turn_started");
+    screen.line("write:hammer.txt:One ring");
+    screen.line("event:turn_finished:Built: The hammer rings.");
+    scene
+        .w
+        .until("a clean return keeps while the worker is idle", |m| {
+            m.thought(id)
+                .workdir
+                .as_ref()
+                .is_some_and(|w| w.changes == Changes::Kept)
+        });
+    assert_eq!(scene.w.model.session(session).state, SessionState::Idle);
+    assert_eq!(
+        fs::read_to_string(root.join("hammer.txt")).unwrap(),
+        "One ring"
+    );
+    let second = launch(&mut scene, "package/chime");
+    scene.w.until("the dependency's worker arrives", |m| {
+        m.thought(second)
+            .session_id
+            .and_then(|s| m.session(s).terminal_id)
+            .is_some()
+    });
+    assert!(
+        scene
+            .w
+            .model
+            .questions
+            .values()
+            .all(|q| q.state != QuestionState::Open)
+    );
+    fs::write(root.join("later.txt"), "Unrelated work").unwrap();
+    git(&root, &["add", "later.txt"]);
+    git(&root, &["commit", "-qm", "Unrelated work"]);
+    scene.w.ok::<call::ThoughtSettle>(&Settle {
+        id,
+        keep: false,
+        attempt: AttemptId::mint(),
+    });
+    assert!(!root.join("hammer.txt").exists());
+    assert_eq!(
+        fs::read_to_string(root.join("later.txt")).unwrap(),
+        "Unrelated work"
+    );
+    assert!(
+        fs::read_to_string(root.join(".tasktap/project/packages/hammer.md"))
+            .unwrap()
+            .contains("State: ready")
+    );
+}
+
+#[test]
+fn automatic_keep_names_conflicts_in_the_worker_terminal_and_resumes_after_repair() {
+    let (mut scene, root) = setup();
+    let id = scene.w.ok::<call::PackageLaunch>(&LaunchPackage {
+        project_id: Some(scene.project),
+        package: "package/face".into(),
+        attempt: AttemptId::mint(),
+    });
+    scene.w.until("the worker opens", |m| {
+        m.thought(id)
+            .session_id
+            .and_then(|s| m.session(s).terminal_id)
+            .is_some()
+    });
+    let session = scene.w.model.thought(id).session_id.unwrap();
+    let terminal = scene.w.model.session(session).terminal_id.unwrap();
+    let copy = PathBuf::from(&scene.w.model.thought(id).workdir.as_ref().unwrap().path);
+    let mut screen = Screen::open(&scene.core, terminal);
+    screen.until("fixture-agent");
+    screen.line("event:ready");
+    screen.line("event:turn_started");
+    screen.line("write:clock.rs:Worker");
+    screen.until("wrote:clock.rs");
+    fs::write(root.join("clock.rs"), "Personal edit").unwrap();
+    screen.line("event:turn_finished:Built: Clock.");
+    scene.w.until("the session names its conflict", |m| {
+        m.thought(id)
+            .workdir
+            .as_ref()
+            .and_then(|w| w.conflict_files.as_deref())
+            .is_some_and(|f| f == ["clock.rs"])
+    });
+    screen.until("Resolve the conflict in your working copy");
+    assert_eq!(
+        fs::read_to_string(root.join("clock.rs")).unwrap(),
+        "Personal edit"
+    );
+    assert_eq!(fs::read_to_string(copy.join("clock.rs")).unwrap(), "Worker");
+    assert!(
+        scene
+            .w
+            .model
+            .questions
+            .values()
+            .all(|q| q.state != QuestionState::Open)
+    );
+    // The destination edit becomes a commit. The fixture agent merges it into
+    // its own branch and finishes the repair in its original visible terminal.
+    git(&root, &["add", "clock.rs"]);
+    git(&root, &["commit", "-qm", "Keep personal edit"]);
+    git(&copy, &["merge", "-s", "ours", "--no-edit", "main"]);
+    screen.line("write:clock.rs:Personal edit and worker change");
+    screen.until("wrote:clock.rs");
+    screen.line("event:turn_finished:Built: Clock reconciled.");
+    scene.w.until("the repair is kept", |m| {
+        m.thought(id)
+            .workdir
+            .as_ref()
+            .is_some_and(|w| w.changes == Changes::Kept && w.conflict_files.is_none())
+    });
+    assert_eq!(
+        fs::read_to_string(root.join("clock.rs")).unwrap(),
+        "Personal edit and worker change"
+    );
 }

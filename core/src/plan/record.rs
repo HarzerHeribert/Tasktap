@@ -5,11 +5,11 @@ mod observe;
 use super::*;
 use crate::calls::{self, Cx};
 
-pub(crate) fn actor(who: &ProposalAuthor) -> &str {
+pub(crate) fn actor(who: &PlanAuthor) -> &str {
     match who {
-        ProposalAuthor::Person => "you",
-        ProposalAuthor::Helper => "helper",
-        ProposalAuthor::Agent { agent } => agent,
+        PlanAuthor::Person => "you",
+        PlanAuthor::Helper => "helper",
+        PlanAuthor::Agent { agent } => agent,
     }
 }
 
@@ -104,7 +104,7 @@ impl Plan {
         let mut row = line(who, tool(&e.body), action, thing, &e.key);
         row.decision = is_decision
             && !matches!(edit, PlanEdit::Remove { .. })
-            && verb.is_none_or(|v| v == "took" || v == "kept" || v == "agreed to");
+            && verb.is_none_or(|v| v == "wrote" || v == "took" || v == "kept" || v == "agreed to");
         if row.decision {
             row.replaces = old
                 .filter(|old| old.text != e.text)
@@ -113,6 +113,7 @@ impl Plan {
         Ok(row)
     }
 
+    #[cfg(test)]
     pub(super) fn proposal_line(
         &self,
         p: &PlanProposal,
@@ -133,13 +134,23 @@ impl Plan {
     pub(crate) fn record_changes(
         &self,
         mut writes: Vec<files::Replacement>,
-        rows: Vec<ProjectRecord>,
+        mut rows: Vec<ProjectRecord>,
     ) -> Result<(), Error> {
         if rows.is_empty() || writes.iter().all(|w| w.before == w.after) {
             return Ok(());
         }
+        rows[0].blocks = Some(writes::blocks(self, &writes)?);
         self.add_record(&mut writes, rows)?;
         transaction::commit(self, &writes)
+    }
+
+    pub(super) fn append_receipt(
+        &self,
+        writes: &mut Vec<files::Replacement>,
+        row: ProjectRecord,
+    ) -> Result<(), Error> {
+        writes.push(observe::receipt(self, writes, row, &self.root)?);
+        Ok(())
     }
 
     pub(super) fn add_record(
@@ -359,4 +370,19 @@ pub(super) fn version(root: &Path, draft: Option<&Path>) -> Result<Option<String
         }
     }
     Ok((!parts.is_empty()).then(|| parts.join("/")))
+}
+
+/// The portable receipts include outside writers whose process never used this
+/// device's socket. The device remembers acknowledgements separately.
+pub(super) fn latest(root: &Path) -> Result<BTreeMap<String, Option<String>>, Error> {
+    let mut latest = BTreeMap::new();
+    for name in files::listed(root, "record", "jsonl")? {
+        let row: ProjectRecord =
+            serde_json::from_str(&files::document(root, &name)?.ok_or_else(conflict)?)
+                .map_err(|e| files::damaged(&name, e))?;
+        for b in row.blocks.iter().flatten() {
+            latest.insert(b.at.clone(), (row.who != "you").then(|| row.id.clone()));
+        }
+    }
+    Ok(latest)
 }

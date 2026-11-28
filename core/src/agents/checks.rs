@@ -452,6 +452,7 @@ fn end(child: &mut Child, tree: &crate::sys::Tree, theirs: bool) {
 /// “Fresh-eyes check”: one prompt, no continuation, in an empty working
 /// folder. Only the explicitly chosen reviewer's service receives the input.
 pub(crate) fn fresh_review(
+    pane: &crate::terminal::Reviewer,
     agent: &str,
     local: Option<&(crate::own::Connection, crate::own::Own)>,
     input: &str,
@@ -505,37 +506,18 @@ pub(crate) fn fresh_review(
         // the end of the prompt. A bounded child owns only its temporary folder.
         let input_file = folder.join("prompt");
         std::fs::write(&input_file, input).map_err(|e| e.to_string())?;
-        let stdin = std::fs::File::open(&input_file).map_err(|e| e.to_string())?;
-        let stdout = std::fs::File::create(folder.join("stdout")).map_err(|e| e.to_string())?;
         let mut env = Vec::new();
         if let Some((connection, service)) = local {
             crate::local_model::configure(agent, connection, service, &mut args, &mut env)?;
         }
-        let (mut child, tree) = crate::sys::Tree::spawn(
-            command(&start.program, &args, true)
-                .envs(env)
-                .current_dir(&folder)
-                .stdin(stdin)
-                .stdout(stdout)
-                .stderr(Stdio::null()),
-        )
-        .map_err(|e| e.to_string())?;
-        let deadline = Instant::now() + Duration::from_secs(120);
-        loop {
-            match child.try_wait() {
-                Ok(Some(status)) if status.success() => break,
-                Ok(Some(status)) => {
-                    return Err(format!("{} review ended with {status}.", adapter.name()));
-                }
-                Ok(None) if Instant::now() < deadline => {
-                    std::thread::sleep(Duration::from_millis(50))
-                }
-                _ => {
-                    end(&mut child, &tree, true);
-                    return Err(format!("{} review timed out.", adapter.name()));
-                }
-            }
-        }
+        let driver = crate::roles::program().map_err(|e| e.to_string())?;
+        let mut argv = vec![
+            driver.to_string_lossy().into_owned(),
+            "review-driver".into(),
+            start.program.to_string_lossy().into_owned(),
+        ];
+        argv.extend(args);
+        pane.run(format!("{} review", adapter.name()), argv, &folder, env)?;
         let file = if agent == "codex" { "answer" } else { "stdout" };
         let mut answer = String::new();
         std::fs::File::open(folder.join(file))

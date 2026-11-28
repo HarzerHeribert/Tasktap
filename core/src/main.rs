@@ -65,6 +65,7 @@ fn main() -> ExitCode {
         #[cfg(unix)]
         Some("terminal-owner") => return tasktap_core::terminal_owner::run(args),
         Some("serve") => serve(args),
+        Some("review-driver") => return roles::review_driver(args),
         #[cfg(feature = "fixtures")]
         Some("fixture-terminal") => tasktap_core::fixture_terminal(args),
         Some("event") => return roles::event(args.collect()),

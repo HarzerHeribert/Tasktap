@@ -12,12 +12,12 @@ pub fn defaults() -> BehaviourSettings {
         "When you leave the plan, say so in your result, not in a comment or a new document.",
         "Apply each correction only to the subject the person named.",
         "Bring a screenshot or recording of what you built.",
-        "Do not invent a rule or a fallback. Ask.",
+        "Do not invent a rule or a fallback. Name missing information in your terminal.",
         "Write no comment that explains or justifies a change. The reason goes in your result.",
     ];
     BehaviourSettings {
         unclear: TaskLevel::DoItAndNoteIt,
-        send_off: SendOff::AgentsAskYou,
+        send_off: SendOff::AgentsDecide,
         departure: Departure::FinishAndSaySo,
         sentences: sentences
             .into_iter()
@@ -32,7 +32,21 @@ pub fn defaults() -> BehaviourSettings {
 
 pub fn read(data: &Path) -> io::Result<BehaviourSettings> {
     match fs::read(data.join("behaviour.json")) {
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Ok(bytes) => {
+            #[derive(serde::Deserialize)]
+            struct Saved {
+                sentences: Vec<BriefSentence>,
+            }
+            let mut settings = defaults();
+            let replacement = settings.sentences[3].text.clone();
+            settings.sentences = serde_json::from_slice::<Saved>(&bytes)?.sentences;
+            for s in &mut settings.sentences {
+                if s.text == "Do not invent a rule or a fallback. Ask." {
+                    s.text.clone_from(&replacement);
+                }
+            }
+            Ok(settings)
+        }
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(defaults()),
         Err(e) => Err(e),
     }
@@ -63,15 +77,6 @@ pub fn settings(
             "The start sentences changed in another window. Read them again before saving.",
         ));
     }
-    if let Some(value) = patch.unclear {
-        settings.unclear = value;
-    }
-    if let Some(value) = patch.send_off {
-        settings.send_off = value;
-    }
-    if let Some(value) = patch.departure {
-        settings.departure = value;
-    }
     if let Some(value) = patch.sentences {
         settings.sentences = value;
     }
@@ -82,7 +87,7 @@ pub fn settings(
     {
         return Err(Error::new(Code::Invalid, "Each start sentence needs text."));
     }
-    let bytes = serde_json::to_vec(&settings)
+    let bytes = serde_json::to_vec(&serde_json::json!({"sentences":settings.sentences}))
         .map_err(io::Error::from)
         .map_err(failed)?;
     crate::agents::checks::whole(&data.join("behaviour.json"), &bytes).map_err(failed)?;
@@ -91,24 +96,7 @@ pub fn settings(
 
 /// Put the controls into words the agent can act on. Disabled sentences cost no words.
 pub fn instructions(settings: &BehaviourSettings) -> String {
-    let unclear = match settings.unclear {
-        TaskLevel::JustDoIt => "Do the task",
-        TaskLevel::DoItAndNoteIt => "Do the task and leave a note",
-        TaskLevel::ShowFirst => "Show the plan first",
-    };
-    let send = match settings.send_off {
-        SendOff::AgentsNever => "Never send off work.",
-        SendOff::AgentsAskYou => "Ask the person before sending off work.",
-        SendOff::AgentsDecide => "Decide when to send off work.",
-    };
-    let leave = match settings.departure {
-        Departure::FinishAndSaySo => {
-            "If the build leaves its plan, finish and say so in the result."
-        }
-        Departure::StopAndWait => "If the build leaves its plan, stop and wait for the person.",
-    };
-    let mut text =
-        format!("When the size of the task is unclear, choose “{unclear}”.\n{send}\n{leave}");
+    let mut text = String::from("Finish the task and name any departure in the result.");
     for sentence in settings.sentences.iter().filter(|s| s.enabled) {
         text.push('\n');
         text.push_str(sentence.text.trim());

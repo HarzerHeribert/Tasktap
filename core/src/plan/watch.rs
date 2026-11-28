@@ -11,10 +11,8 @@ use tokio::sync::Notify;
 pub(crate) struct Plans {
     entries: HashMap<ProjectId, Entry>,
     waits: Vec<Wait>,
-    pins: HashMap<QuestionId, (ProjectId, PathBuf, String)>,
 }
 struct Entry {
-    home: Vec<HomePlanNeed>,
     watcher: Paths,
     settings: tokio::sync::watch::Sender<ProjectSettings>,
     wake: Arc<Notify>,
@@ -28,12 +26,10 @@ struct Wait {
     call: CallId,
     link: Rc<Link>,
     args: ReadPlan,
+    device: Option<DeviceId>,
 }
 
 impl Plans {
-    pub(super) fn bind(&mut self, q: QuestionId, p: ProjectId, root: &Path, key: &str) {
-        self.pins.insert(q, (p, root.into(), key.into()));
-    }
     pub fn left(&mut self, link: &Rc<Link>) {
         self.waits.retain(|w| !Rc::ptr_eq(&w.link, link));
     }
@@ -170,7 +166,6 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
     let (settings, options) =
         tokio::sync::watch::channel(crate::effects::read(core, |tx| tx.plan_settings(id))?);
     let mut entry = Entry {
-        home: vec![],
         settings,
         watcher,
         wake: wake.clone(),
@@ -255,7 +250,32 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
     Ok(())
 }
 fn answer(core: &mut Core, id: ProjectId, plan: Result<&Plan, Error>) {
+    let devices: BTreeSet<_> = core
+        .plans
+        .waits
+        .iter()
+        .filter(|w| w.project == id)
+        .filter_map(|w| w.device)
+        .collect();
+    let mut seen = BTreeMap::new();
+    for d in devices {
+        seen.insert(d, crate::effects::read(core, |tx| tx.seen_writes(d, id)));
+    }
     core.plans.waits.retain(|w| {
+        let seen = w.device.and_then(|d| seen.get(&d));
+        let acknowledged = seen.and_then(|r| r.as_ref().ok());
+        let version = plan
+            .as_ref()
+            .ok()
+            .and_then(|p| p.record_version.clone())
+            .unwrap_or_default();
+        let version = match acknowledged {
+            Some(map) if !map.is_empty() => format!(
+                "{version}/{}",
+                agreement::digest(&serde_json::to_vec(map).unwrap())
+            ),
+            _ => version,
+        };
         // “Plan and page”: a read requested after an editor save must not be
         // answered by a snapshot which was already in progress at the time.
         if w.project != id
@@ -263,17 +283,19 @@ fn answer(core: &mut Core, id: ProjectId, plan: Result<&Plan, Error>) {
             || plan.as_ref().is_ok_and(|p| {
                 w.args.since == Some(p.rev)
                     && w.args.cursor.is_none()
-                    && w.args
-                        .since_record
-                        .as_deref()
-                        .is_none_or(|v| v == p.record_version.as_deref().unwrap_or(""))
+                    && w.args.since_record.as_deref().is_none_or(|v| v == version)
             })
         {
             return true;
         }
-        let reply = plan
-            .clone()
-            .and_then(|p| page(id, p, w.args.cursor.as_deref()));
+        let reply = plan.clone().and_then(|p| {
+            if let Some(Err(e)) = seen {
+                return Err(e.clone());
+            }
+            let mut page = page(id, p, w.args.cursor.as_deref(), acknowledged)?;
+            page.record_version = Some(version);
+            Ok(page)
+        });
         w.link.send(&call::PlanRead::reply(w.call, reply));
         false
     });
@@ -417,8 +439,6 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
             format!("ready-{at}"),
         );
     }
-    pins(core, id, plan);
-    publish_needs(core, id, plan);
     answer(core, id, Ok(plan));
 }
 pub(super) fn read(cx: &mut Cx, p: Project, args: ReadPlan) -> Result<(), Error> {
@@ -441,11 +461,20 @@ pub(super) fn read(cx: &mut Cx, p: Project, args: ReadPlan) -> Result<(), Error>
         link: cx.link.clone(),
         call: cx.id,
         args,
+        device: match cx.who {
+            crate::calls::Caller::Device(d) => Some(d),
+            _ => None,
+        },
     });
     cx.core.plans.signal(id);
     Ok(())
 }
-fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Error> {
+fn page(
+    id: ProjectId,
+    plan: &Plan,
+    cursor: Option<&str>,
+    seen: Option<&BTreeMap<String, String>>,
+) -> Result<PlanPage, Error> {
     let mut index = 0;
     if let Some(cursor) = cursor {
         let (rev, pos) = cursor.split_once('/').ok_or_else(conflict)?;
@@ -455,16 +484,16 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
         index = pos.parse().map_err(|_| conflict())?;
     }
     let items = plan.items();
-    let end_proposals = items.len() + plan.proposals.len();
+    let end_items = items.len();
     let board: Vec<_> = plan.board.items.values().collect();
-    let end_board = end_proposals + board.len();
+    let end_board = end_items + board.len();
     let challenges: Vec<_> = plan.challenges.points().collect();
     let total = end_board + challenges.len();
     if index > total {
         return Err(conflict());
     }
     let mut page = PlanPage {
-        unseen: None,
+        unseen: Some(Vec::new()),
         record_version: plan.record_version.clone(),
         project_id: id,
         rev: plan.rev,
@@ -478,8 +507,8 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
     for i in index..total {
         // “Hands on the board”. Credit the writer of a legacy pin on the page.
         // The stored board and the inverse of a paste retain the original JSON.
-        let board_item = (end_proposals..end_board).contains(&i).then(|| {
-            let mut item = board[i - end_proposals].clone();
+        let board_item = (end_items..end_board).contains(&i).then(|| {
+            let mut item = board[i - end_items].clone();
             if let Some(pin) = &mut item.pin
                 && pin.author.is_none()
             {
@@ -491,15 +520,29 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
             }
             item
         });
-        let size = if i < items.len() {
-            json_len(&items[i])
-        } else if i >= end_board {
-            json_len(challenges[i - end_board])
-        } else if let Some(item) = &board_item {
-            json_len(item)
-        } else {
-            json_len(&plan.proposals[i - items.len()])
-        };
+        let point_key = i
+            .checked_sub(end_board)
+            .map(|index| format!("challenge/{}", challenges[index].id.uuid()));
+        let key = items
+            .get(i)
+            .map(|i| i.element.key.as_str())
+            .or_else(|| board_item.as_ref().map(|item| item.key.as_str()))
+            .or(point_key.as_deref());
+        let mark = key.and_then(|at| {
+            let record = plan.latest.get(at)?.as_ref()?;
+            (seen?.get(at) != Some(record)).then(|| SeenWrite {
+                at: at.into(),
+                record: record.clone(),
+            })
+        });
+        let size = mark.as_ref().map_or(0, |m| json_len(m) + 1)
+            + if i < items.len() {
+                json_len(&items[i])
+            } else if i >= end_board {
+                json_len(challenges[i - end_board])
+            } else {
+                json_len(&board_item)
+            };
         if bytes + size + 1 > MAX_FRAME {
             if i == index {
                 return Err(invalid("A plan element is too large for a page."));
@@ -508,256 +551,45 @@ fn page(id: ProjectId, plan: &Plan, cursor: Option<&str>) -> Result<PlanPage, Er
             break;
         }
         bytes += size + 1;
+        if let Some(mark) = mark
+            && !page.unseen.as_ref().unwrap().contains(&mark)
+        {
+            page.unseen.as_mut().unwrap().push(mark);
+        }
         if i < items.len() {
             page.items.push(items[i].clone());
         } else if i >= end_board {
             page.challenges.push(challenges[i - end_board].clone());
         } else if let Some(item) = board_item {
             page.board.push(item);
-        } else {
-            page.proposals.push(plan.proposals[i - items.len()].clone());
         }
     }
     Ok(page)
 }
 
-// The window answers opens from the local questions collection. An outside
-// asker has no session or socket: its UUID pin joins the same collection as
-// soon as the project is open. The answer travels back in that pin's text.
-fn pins(core: &mut Core, id: ProjectId, plan: &Plan) {
-    use crate::{effects, state::Event};
-    let previous: Vec<_> = core
-        .plans
-        .pins
-        .iter()
-        .filter(|(_, (project, _, _))| *project == id)
-        .map(|(q, (_, _, key))| (*q, key.clone()))
+pub(crate) fn seen(cx: &mut Cx, args: SeeWrites) -> Result<Empty, Error> {
+    let p = project(cx, Some(args.project_id))?;
+    let crate::calls::Caller::Device(device) = cx.who else {
+        return Err(invalid("A device marks the plan seen."));
+    };
+    let plan = Plan::load(Path::new(&p.folder))?;
+    let writes: Vec<_> = args
+        .writes
+        .into_iter()
+        .filter(|w| plan.latest.get(&w.at).and_then(Option::as_ref) == Some(&w.record))
         .collect();
-    for (q, key) in previous {
-        let event = match plan.element(&key) {
-            Ok(e) if e.text.is_empty() => continue,
-            Ok(e) => Event::Answer {
-                question: q,
-                response: Response::Text {
-                    text: e.text.clone(),
-                },
-                by: None,
-            },
-            Err(_) => Event::Withdraw { question: q },
-        };
-        core.plans.pins.remove(&q);
-        let _ = effects::run(core, event);
-    }
-    for e in plan.blocks().map(|b| &b.element) {
-        let ElementBody::Question { at, answers } = &e.body else {
-            continue;
-        };
-        if !e.text.is_empty() {
-            continue;
-        }
-        let Ok(mut q) = question_row(&e.key, &e.name, at, answers, None) else {
-            continue;
-        };
-        if core
-            .plans
-            .pins
-            .values()
-            .any(|(p, _, key)| *p == id && *key == e.key)
-        {
-            continue;
-        }
-        let request = format!("plan {} {}", id.uuid(), e.key);
-        match effects::read(core, |tx| tx.question_by_request(&request)) {
-            Ok(Some(existing)) => q = existing,
-            Ok(None) => {
-                if effects::read(core, |tx| tx.question(q.id))
-                    .ok()
-                    .flatten()
-                    .is_some()
-                {
-                    q.id = QuestionId::mint();
-                }
-                if effects::write(core, |tx| {
-                    tx.insert_question(&q, &request).map_err(effects::stored)
-                })
-                .is_err()
-                {
-                    continue;
-                }
-            }
-            Err(_) => continue,
-        }
-        core.plans.bind(q.id, id, &plan.root, &e.key);
-        if q.state != QuestionState::Open {
-            settled(core, &q);
-        }
-    }
+    crate::effects::write(cx.core, |tx| {
+        tx.see_writes(device, p.id, &writes)
+            .map_err(crate::effects::stored)
+    })?;
+    cx.core.plans.signal(p.id);
+    Ok(Empty {})
 }
 
-pub(crate) fn settled(core: &mut Core, q: &Question) {
-    let Some((id, root, key)) = core.plans.pins.remove(&q.id) else {
-        return;
-    };
-    let choices = match &q.kind {
-        QuestionKind::Choice { choices } => choices.as_slice(),
-        _ => &[],
-    };
-    let answer = q.answer.as_ref().map(|a| crate::roles::said(a, choices));
-    // A branch switch or a person's later edit wins. Updating the one pin
-    // cannot restore an older copy of a neighbouring question.
-    crate::calls::aside(
-        core,
-        move || {
-            locked(&root, |plan| {
-                let Ok(e) = plan.element(&key) else {
-                    return Ok(());
-                };
-                if !e.text.is_empty() {
-                    return Ok(());
-                }
-                let edit = if let Some(text) = answer {
-                    let mut element = e.clone();
-                    element.text = text;
-                    PlanEdit::Write {
-                        element,
-                        after: None,
-                    }
-                } else {
-                    PlanEdit::Remove { at: key }
-                };
-                plan.apply(&edit).map(drop)
-            })
-        },
-        move |core, _| core.plans.signal(id),
-    );
-}
-
-/// “Home” shares the Project page's watcher. Only changes to the review list
-/// wake the project row, so neither Home nor the notch polls the filesystem.
-fn publish_needs(core: &mut Core, id: ProjectId, plan: &Plan) {
-    let pins: HashMap<_, _> = core
-        .plans
-        .pins
-        .iter()
-        .filter(|(_, (project, _, _))| *project == id)
-        .map(|(q, (_, _, key))| (key.as_str(), *q))
-        .collect();
-    let mut needs = vec![];
-    for e in plan.blocks().map(|b| &b.element) {
-        if !matches!(e.body, ElementBody::Question { .. }) {
-            continue;
-        }
-        let question = pins.get(e.key.as_str()).copied();
-        // A CLI pin keeps the person's answer in its text. Other open questions
-        // use their text for the description until Decide moves them to Decided.
-        if question.is_none()
-            && !e.text.is_empty()
-            && e.key
-                .strip_prefix("open/")
-                .is_some_and(|key| serde_json::from_value::<QuestionId>(key.into()).is_ok())
-        {
-            continue;
-        }
-        needs.push(HomePlanNeed {
-            key: e.key.clone(),
-            title: e.name.clone(),
-            kind: HomeNeedKind::Question,
-            agent: None,
-            question,
-        });
-    }
-    let draft = plan.initial_draft();
-    if let Some(first) = draft.first() {
-        needs.push(HomePlanNeed {
-            key: "draft".into(),
-            title: "Project draft".into(),
-            kind: HomeNeedKind::Proposal,
-            agent: match &first.author {
-                ProposalAuthor::Agent { agent } => Some(agent.clone()),
-                _ => Some("Helper".into()),
-            },
-            question: None,
-        });
-    }
-    for p in &plan.proposals {
-        if draft.iter().any(|entry| entry.id == p.id) {
-            continue;
-        }
-        let agent = match &p.author {
-            ProposalAuthor::Agent { agent } => Some(agent.clone()),
-            ProposalAuthor::Helper => Some("Helper".into()),
-            ProposalAuthor::Person => continue,
-        };
-        let (kind, title) = match &p.edit {
-            PlanEdit::Picture { picture, .. } => (HomeNeedKind::Picture, picture.sentence.clone()),
-            PlanEdit::Write { element, .. } => (HomeNeedKind::Proposal, element.name.clone()),
-            PlanEdit::Remove { at } => (
-                HomeNeedKind::Proposal,
-                format!("Remove {}", plan.element(at).map_or(at, |e| &e.name)),
-            ),
-        };
-        needs.push(HomePlanNeed {
-            key: p.id.uuid().to_string(),
-            title,
-            kind,
-            agent,
-            question: None,
-        });
-    }
-    if core.plans.entries[&id].home != needs {
-        let updated = crate::effects::write(core, |tx| {
-            if let Some(p) = tx.project(id).map_err(crate::effects::stored)? {
-                tx.update_project(&p).map_err(crate::effects::stored)?;
-            }
-            Ok(())
-        });
-        if updated.is_ok() {
-            core.plans.entries.get_mut(&id).unwrap().home = needs;
-        } else {
-            core.plans.signal(id);
-        }
-    }
-}
-
-pub(crate) fn needs(cx: &mut Cx, args: ReadHomeNeeds) -> Result<HomeNeedsPage, Error> {
-    let Some(entry) = cx.core.plans.entries.get(&args.project_id) else {
-        return Ok(HomeNeedsPage {
-            needs: vec![],
-            next: None,
-        });
-    };
-    let Some((rev, _, _)) = &entry.last else {
-        return Ok(HomeNeedsPage {
-            needs: vec![],
-            next: None,
-        });
-    };
-    let start = match args.cursor {
-        None => 0,
-        Some(cursor) => {
-            let (r, i) = cursor.split_once('/').ok_or_else(conflict)?;
-            if r != rev.get().to_string() {
-                return Err(conflict());
-            }
-            i.parse::<usize>().map_err(|_| conflict())?
-        }
-    };
-    let mut needs = vec![];
-    let mut bytes = 256;
-    for row in entry.home.get(start..).ok_or_else(conflict)? {
-        bytes += json_len(row) + 1;
-        if bytes > MAX_FRAME {
-            if needs.is_empty() {
-                return Err(invalid("The plan entry is too large for Home."));
-            }
-            break;
-        }
-        needs.push(row.clone());
-    }
-    let end = start + needs.len();
+pub(crate) fn needs(_: &mut Cx, _: ReadHomeNeeds) -> Result<HomeNeedsPage, Error> {
     Ok(HomeNeedsPage {
-        needs,
-        next: (end < entry.home.len()).then(|| format!("{}/{end}", rev.get())),
+        needs: vec![],
+        next: None,
     })
 }
 

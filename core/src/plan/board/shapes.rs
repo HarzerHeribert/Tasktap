@@ -271,8 +271,9 @@ mod tests {
             })
             .collect();
         let plan = put(&root.0, items.clone());
-        for item in &items {
-            assert_eq!(plan.board.items[&item.key], *item);
+        for mut item in items {
+            item.pin.as_mut().unwrap().author = Some(PlanAuthor::Person);
+            assert_eq!(plan.board.items[&item.key], item);
         }
         let raw =
             std::fs::read_to_string(root.0.join(".tasktap/project/board/pins/s0.json")).unwrap();

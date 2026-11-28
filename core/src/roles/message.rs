@@ -1,12 +1,11 @@
 //! “Packages, send-off and results”: the session token identifies the speaker.
 //! A confirmation is read back by the core before the worker can start.
-use super::{FAILED, Fail, USAGE, ended, exit, session, waited, words};
+use super::{FAILED, Fail, USAGE, ended, exit, session, words};
 use std::{ffi::OsString, io::Read, process::ExitCode};
 use tasktap_proto::*;
 
 const MESSAGE: &str = "tasktap message <handoff|heads-up|claim> <package-key> <text>\ntasktap message read <package-key>";
-/// Deprecated. Package A removes the confirmation branch of build and the waits spelling.
-const PACKAGE: &str = "tasktap package build <package-key>\ntasktap package result <result-id>\ntasktap package undo <result-id> <turn-index>\nThe worker comes from Builds packages in Settings.\ntasktap package report\nSupply one JSON object on standard input. Include at least one sentence in built or waits. learned also takes a list of sentences. Each entry in turned describes a change from the plan with text and an optional undo edit. plan_changes takes a list of edits. matches_picture takes true, false or null. Omitted lists are empty. The open list names unresolved points and takes precedence over waits.\nExample: {\"built\":[\"The timer plays a chime.\"]}";
+const PACKAGE: &str = "tasktap package build <package-key>\ntasktap package result <result-id>\ntasktap package undo <result-id> <turn-index>\nThe worker comes from Builds packages in Settings.\ntasktap package report\nSupply one JSON object on standard input. Include at least one sentence in built or open. learned also takes a list of sentences. Each entry in turned describes a change from the plan with text and an optional undo edit. plan_changes takes a list of edits. matches_picture takes true, false or null. Omitted lists are empty. The open list names unresolved points.\nExample: {\"built\":[\"The timer plays a chime.\"]}";
 pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
     let help = if role == "message" { MESSAGE } else { PACKAGE };
     if args.as_slice() == ["--help"]
@@ -137,33 +136,14 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
                 super::returns::send(super::returns::Return::Package(report))?;
             }
             ("package", ["build", key]) => {
-                let a = DispatchPackage {
-                    package: (*key).into(),
-                    attempt: AttemptId::mint(),
-                };
-                let mut c = connect()?;
-                let reply = c.call::<call::PackageDispatch>(&a).map_err(ended)?;
-                let id = match reply {
-                    Err(e)
-                        if e.code == Code::Denied
-                            && e.message == "Ask the person before sending off this package." =>
-                    {
-                        let ask = Ask {
-                            request: crate::packages::send_request(&a),
-                            kind: QuestionKind::Confirm,
-                            prompt: crate::packages::send_prompt(&a),
-                            detail: None,
-                            source: None,
-                        };
-                        if waited(&mut c, &ask)?.response != Response::Affirm {
-                            return Err(Fail(FAILED, "The person declined the build.".into()));
-                        }
-                        c.call::<call::PackageDispatch>(&a)
-                            .map_err(ended)?
-                            .map_err(refused)?
-                    }
-                    other => other.map_err(refused)?,
-                };
+                let id = connect()?
+                    .call::<call::PackageLaunch>(&LaunchPackage {
+                        project_id: None,
+                        package: (*key).into(),
+                        attempt: AttemptId::mint(),
+                    })
+                    .map_err(ended)?
+                    .map_err(refused)?;
                 println!("{}", id.uuid());
             }
             _ => return Err(Fail(USAGE, help.into())),

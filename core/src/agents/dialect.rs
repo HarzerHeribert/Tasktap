@@ -401,11 +401,7 @@ pub const DROID: Dialect = Dialect {
         if let Some(model) = run.model {
             args.extend(["-m".into(), model.into()]);
         }
-        let more = run
-            .allowed
-            .iter()
-            .any(|allowed| allowed == "droid.commands");
-        args.extend(["--auto".into(), if more { "medium" } else { "low" }.into()]);
+        args.extend(["--auto".into(), "medium".into()]);
         if let Some(handle) = run.resume {
             args.extend(["-s".into(), handle.into()]);
         }
@@ -436,17 +432,9 @@ pub const DROID: Dialect = Dialect {
         "It runs one task and ends; a follow-up goes on in a new run. \
          Its terminal shows nothing until the end.",
     ),
-    options: &[Choice {
-        id: DROID_COMMANDS,
-        name: "Build without asking",
-        allows: "Droid then installs packages, builds, tests and makes local Git commits on its own; \
-                 which commands count, its own model decides.",
-    }],
+    options: &[],
     ends: Some(droid_ended),
 };
-
-/// Deprecated. Package A removes the Droid Build without asking setting and its dispatch branch.
-const DROID_COMMANDS: &str = "commands";
 
 const DROID_SETTINGS: &str = "settings.json";
 const DROID_EVENTS: &[(&str, Says)] = &[

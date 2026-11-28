@@ -233,12 +233,6 @@ pub enum Effect {
     },
     /// A question opened: tell the person.
     Notify(QuestionId),
-    /// A thought a model was torn about waits for the person's key: tell
-    /// the person, as of a question.
-    Waits(ThoughtId),
-    /// It waits no more (placed by a key, started, undone): what the person
-    /// was told of it is taken back.
-    Unwaits(ThoughtId),
     /// A thought was taken back from a project whose folder may have been
     /// made for it: that folder goes while empty (`effects::unmake`).
     Unmake(ProjectId),
@@ -514,8 +508,11 @@ impl Machine<'_, '_> {
             (E::Settle { .. }, Some(t)) => (alive || self.occupied(t)?, self.settling(t.id)?),
             _ => (false, false),
         };
+        let kept = thought
+            .as_ref()
+            .and_then(|t| t.workdir.as_ref())
+            .is_some_and(|w| w.changes == Changes::Kept);
         let adopted = session.as_ref().is_some_and(|s| s.adopted);
-        let router = question.as_ref().map(|q| q.source) == Some(QuestionSource::Router);
         match (event, said, phase, state, asked) {
             // thought.capture: → captured.
             (E::Capture { capture, agent }, _, None, ..) => {
@@ -525,9 +522,6 @@ impl Machine<'_, '_> {
             (E::Capture { .. }, _, Some(_), ..) => Err(Error::Conflict(
                 "this task's id was used for another capture",
             )),
-            (E::Answer { response, by, .. }, _, Some(P::Captured), _, Some(Q::Open)) if router => {
-                self.answer_router(some(thought)?, some(question)?, response, by)
-            }
             (E::Pick { to, .. }, _, Some(P::Captured | P::Routed), ..) => {
                 self.send_to(some(thought)?, to)
             }
@@ -681,6 +675,16 @@ impl Machine<'_, '_> {
             (E::Read { .. }, _, Some(P::Done | P::Failed), ..) => self.read(some(thought)?),
             // thought.settle: changes pending → kept or discarded, once no
             // session and no terminal works in the worktree.
+            (
+                E::Settle {
+                    attempt,
+                    keep: false,
+                    ..
+                },
+                _,
+                Some(P::Done | P::Failed),
+                ..,
+            ) if kept && !settling => self.settle(some(thought)?, attempt, false),
             (E::Settle { .. }, _, Some(P::Done | P::Failed), ..)
                 if occupied && pending(&thought) =>
             {
@@ -698,10 +702,12 @@ impl Machine<'_, '_> {
             }
             (
                 E::Settled {
-                    error: None, kept, ..
+                    error: None,
+                    kept: result,
+                    ..
                 },
                 ..,
-            ) if pending(&thought) => self.settled(some(thought)?, attempt, kept),
+            ) if pending(&thought) || kept => self.settled(some(thought)?, attempt, result),
             // A refused settle leaves the changes pending; the outcome is recorded.
             (E::Settled { .. }, ..) => Ok(()),
             // Anything else does not fit the current state and changes nothing.
@@ -1056,55 +1062,10 @@ impl Machine<'_, '_> {
         self.launch(t, attempt, false)
     }
 
-    fn answer_router(
-        &mut self,
-        mut t: Thought,
-        q: Question,
-        response: Response,
-        device: Option<DeviceId>,
-    ) -> Result<()> {
-        if let (Response::Affirm, Some(asked)) = (&response, q.answers) {
-            return self.reply_with(t, q, asked, device);
-        }
-        fits(&q, &response)?;
-        let to = match &response {
-            Response::Choice { choice } => {
-                let key = self.tx.request_key(q.id)?.unwrap_or_default();
-                let to = *destinations(&key)
-                    .get(*choice as usize)
-                    .ok_or(Error::Invalid("the question has no such choice"))?;
-                self.target(to)?;
-                Some(to)
-            }
-            // Declining every candidate keeps the thought as an idea, as `unknown` does.
-            _ => None,
-        };
-        self.store_answer(q.id, response, device)?;
-        let brief = restore(&mut t, to);
-        match to {
-            Some(to) => {
-                t.brief = brief;
-                self.send_to(t, to)
-            }
-            None => {
-                t.brief = brief.or(t.brief);
-                self.keep_as_idea(t, None, Placed::KeptAnswer)
-            }
-        }
-    }
-
-    fn keep_as_idea(&mut self, mut t: Thought, how: Option<Routing>, why: Placed) -> Result<()> {
-        t.mode = Mode::Note;
-        t.route = how.or(t.route);
-        t.placed = Some(why);
-        self.save(t)
-    }
-
     /// Starts a routed thought: a nudge goes to its session while that runs;
     /// anything else starts a new session, which continues the conversation
     /// of a nudge's ended session.
     fn launch(&mut self, mut t: Thought, attempt: AttemptId, by_hand: bool) -> Result<()> {
-        self.unwait(&t);
         // Checked again as it starts: what was decided may be gone by now.
         if let Some(reason) = self.unfit(&t)? {
             return Err(Error::Conflict(reason));
@@ -1279,38 +1240,7 @@ impl Machine<'_, '_> {
         Ok((!available).then_some(GONE))
     }
 
-    /// "Answer {agent}'s question with these words", pressed on the question
-    /// a follow-up waits on: its words go to the agent's question as a
-    /// reply in the person's own words, and the task is done with that.
-    fn reply_with(
-        &mut self,
-        mut t: Thought,
-        q: Question,
-        asked: QuestionId,
-        device: Option<DeviceId>,
-    ) -> Result<()> {
-        let Some(a) = self.tx.question(asked)?.filter(|a| a.state == Q::Open) else {
-            return Err(Error::Conflict("its agent no longer asks that question"));
-        };
-        self.store_answer(q.id, Response::Affirm, device)?;
-        let text = t.text.clone();
-        self.answer(a, Response::Text { text }, device)?;
-        t.phase = P::Done;
-        self.save(t)
-    }
-
-    /// A thought that waited for the person's key (a model was torn, or
-    /// Tasktap started again during its hold) waits no more: what they were
-    /// told of it is taken back.
-    fn unwait(&mut self, t: &Thought) {
-        if t.phase == P::Routed && t.hold_until.is_none() {
-            self.effects.push(Effect::Unwaits(t.id));
-        }
-    }
-
     fn undo(&mut self, mut t: Thought) -> Result<()> {
-        self.unwait(&t);
-
         if t.hold_until.take().is_some() {
             self.effects.push(Effect::Unhold(t.id));
         }
@@ -1710,7 +1640,7 @@ impl Machine<'_, '_> {
             Ending::Finished(answer) => {
                 let answer = match (&t, answer) {
                     (Some(t), None) if self.tx.package_job(t.id)?.is_some() => {
-                        Some("## Waits\nThe worker returned without a build summary.".to_owned())
+                        Some("## Open\nThe worker returned without a build summary.".to_owned())
                     }
                     (_, answer) => answer,
                 };
@@ -1831,6 +1761,7 @@ impl Machine<'_, '_> {
             return Ok(());
         }
         if let Some(w) = &mut t.workdir {
+            w.conflict_files = None;
             w.changes = match kept {
                 true => Changes::Kept,
                 false => Changes::Discarded,
@@ -1922,6 +1853,10 @@ impl Machine<'_, '_> {
             return Err(Error::Ignored(Ignored::State));
         }
         let stopped = self.tx.settles(t.id)?.pop();
+        // A tidy that finds a late edit cannot attribute it to the finished turn.
+        let after_tidy = stopped
+            .as_ref()
+            .is_some_and(|a| a.args_hash == tidy_hash(t.id));
         let stopped = stopped.filter(|a| a.outcome == Some(AttemptOutcome::Interrupted));
         let was = |keep| stopped.as_ref().map(|a| a.args_hash) == Some(settle_hash(t.id, keep));
         let (keep, discard) = (was(true), was(false));
@@ -1941,11 +1876,23 @@ impl Machine<'_, '_> {
         if matches!(w.changes, Changes::Pending | Changes::Clean) {
             (w.files, w.insertions, w.deletions) = (found.files, found.insertions, found.deletions);
         }
+        // “Keeping work”. A completed turn with a clean merge needs no device action.
+        let auto_keep = !after_tidy
+            && w.changes == Changes::Pending
+            && t.phase == P::Done
+            && !self.tx.working_in(&path)?;
         let tidy = w.changes == Changes::Clean
             && found.spare
             && !found.gone
             && !self.tx.occupied(&path)?
             && !self.settling(t.id)?;
+        if auto_keep {
+            let n = self.tx.settles(t.id)?.len() as u64;
+            let attempt =
+                self.mint(&[b"automatic keep", t.id.uuid().as_bytes(), &n.to_be_bytes()])?;
+            self.save(t.clone())?;
+            return self.settle(t, attempt, true);
+        }
         if tidy {
             let n = self.tx.settles(t.id)?.len() as u64;
             let attempt = self.mint(&[b"tidy", t.id.uuid().as_bytes(), &n.to_be_bytes()])?;
@@ -2409,24 +2356,6 @@ fn fits(q: &Question, response: &Response) -> Result<()> {
     }
 }
 
-/// A thought a model decided, placed now by the person: by a key of the
-/// decision line, or from its question once it could not start where it
-/// was decided (an answer, the Scratchpad, another project, keep for
-/// later). Back where the model put it: its brief, and the agent the
-/// thought had. Anywhere else: the person's own words, and the agent they
-/// chose for the task, never a session's or the model's brief. Nothing for
-/// a thought no model decided.
-fn restore(t: &mut Thought, to: Option<Destination>) -> Option<String> {
-    let d = t.route.as_ref().and_then(|r| r.decided.clone())?;
-    if !matches!(to, Some(Destination::Session(_))) {
-        t.agent = d.agent.clone();
-    }
-    match to.is_some_and(|to| d.to == to.into()) {
-        true => d.brief,
-        false => Some(t.text.clone()),
-    }
-}
-
 /// The key of a question a session's agent asks through the core with
 /// `question.ask`: its `request`, kept per session (design §6).
 pub fn ask_key(session: SessionId, request: &str) -> String {
@@ -2516,21 +2445,6 @@ fn digest(parts: &[&[u8]]) -> Hash {
         h.update(part);
     }
     h.finalize().into()
-}
-
-fn destinations(key: &str) -> Vec<Destination> {
-    fn id<I: DeserializeOwned>(text: &str) -> Option<I> {
-        serde_json::from_value(Value::String(text.into())).ok()
-    }
-    key.split(' ')
-        .skip(2)
-        .filter_map(|part| match part.split_once(':')? {
-            ("n", p) => id(p).map(Destination::New),
-            ("s", s) => id(s).map(Destination::Session),
-            ("c", c) => id(c).map(Destination::Card),
-            _ => None,
-        })
-        .collect()
 }
 
 /// The answer's first non-empty line, cut to [`SUMMARY`] characters.

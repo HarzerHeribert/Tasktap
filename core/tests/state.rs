@@ -2720,7 +2720,26 @@ fn rows_a_worktree_is_recorded_looked_at_and_tidied_once_it_holds_nothing() {
         path: path.into(),
         found: found(files),
     };
-    assert_eq!(w.ok(surveyed(2, &tree.path)), NONE);
+    let effects = w.ok(surveyed(2, &tree.path));
+    let [
+        Effect::Settle {
+            attempt,
+            thought,
+            keep: true,
+        },
+    ] = effects[..]
+    else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(thought, t);
+    w.ok(Event::Settled {
+        attempt,
+        kept: false,
+        error: Some(tasktap_proto::Error::new(
+            Code::Conflict,
+            "The fixture destination changed.",
+        )),
+    });
     let wd = w.thought(t).workdir.unwrap();
     assert_eq!(
         (wd.changes, wd.files, wd.insertions, wd.deletions),
@@ -2731,16 +2750,11 @@ fn rows_a_worktree_is_recorded_looked_at_and_tidied_once_it_holds_nothing() {
         w.ignored(surveyed(0, "/data/worktrees/zzz")),
         Ignored::State
     );
-    // Its session idle there: neither settled nor tidied.
     let settle = |attempt, keep| Event::Settle {
         thought: t,
         attempt,
         keep,
     };
-    assert!(matches!(
-        w.apply(settle(AttemptId::mint(), true)),
-        Err(Error::Conflict(_))
-    ));
     assert_eq!(w.ok(surveyed(0, &tree.path)), NONE);
     assert_eq!(w.thought(t).workdir.unwrap().changes, Changes::Clean);
 

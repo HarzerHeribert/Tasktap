@@ -144,7 +144,15 @@ fn a_stop_lists_only_changed_loose_code_and_releases_after_the_cli_places_it() {
     }
     let output = Command::new(EXE)
         .current_dir(&root)
-        .args(["project", "map", "./new file.rs", "--at", "Core"])
+        .args([
+            "project",
+            "--as",
+            "codex",
+            "map",
+            "./new file.rs",
+            "--at",
+            "Core",
+        ])
         .output()
         .unwrap();
     assert!(output.status.success(), "{output:?}");

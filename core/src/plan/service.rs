@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     calls::{self, Caller, Cx},
-    effects, questions,
+    effects,
 };
 
 pub(crate) fn project(cx: &mut Cx, named: Option<ProjectId>) -> Result<Project, Error> {
@@ -25,14 +25,14 @@ pub(crate) fn project(cx: &mut Cx, named: Option<ProjectId>) -> Result<Project, 
         .filter(|p| p.open && p.kind == ProjectKind::Folder)
         .ok_or_else(|| invalid(NO_PROJECT))
 }
-pub(crate) fn author(cx: &mut Cx) -> Result<ProposalAuthor, Error> {
+pub(crate) fn author(cx: &mut Cx) -> Result<PlanAuthor, Error> {
     match cx.who {
-        Caller::Session(t) => Ok(ProposalAuthor::Agent {
+        Caller::Session(t) => Ok(PlanAuthor::Agent {
             agent: effects::read(cx.core, |tx| tx.terminal_session(t))?
                 .map(|s| s.agent)
                 .unwrap_or_else(|| "terminal".into()),
         }),
-        _ => Ok(ProposalAuthor::Person),
+        _ => Ok(PlanAuthor::Person),
     }
 }
 fn pointer_place(plan: &Plan, place: &str) -> Result<String, Error> {
@@ -60,39 +60,13 @@ fn pointer_place(plan: &Plan, place: &str) -> Result<String, Error> {
     ) {
         return Ok(place.into());
     }
-    if let Some(p) = plan
-        .proposals
-        .iter()
-        .find(|p| p.id.uuid().to_string() == place)
-    {
-        return Ok(p.id.uuid().to_string());
-    }
-    for p in &plan.proposals {
-        if let PlanEdit::Picture { picture, .. } = &p.edit
-            && picture.file == place
-        {
-            return Ok(p.id.uuid().to_string());
-        }
-    }
     for b in plan.blocks() {
         if b.element.pictures.iter().any(|p| p.file == place) {
             return Ok(format!("picture/{place}"));
         }
     }
     let elements = plan.elements();
-    match resolve(&elements, place) {
-        Ok(element) => Ok(element.key.clone()),
-        Err(error) => {
-            let mut pending = plan.proposals.iter().filter(|p| {
-                matches!(&p.edit, PlanEdit::Write {element,..}
-                if element.key == place || element.name.eq_ignore_ascii_case(place))
-            });
-            match (pending.next(), pending.next()) {
-                (Some(p), None) => Ok(p.id.uuid().to_string()),
-                _ => Err(error),
-            }
-        }
-    }
+    resolve(&elements, place).map(|e| e.key.clone())
 }
 
 pub(crate) fn point(cx: &mut Cx, mut pointer: ProjectPointer) -> Result<Empty, Error> {
@@ -210,6 +184,61 @@ pub(crate) fn restore(cx: &mut Cx, args: RestoreLine) -> Option<Control> {
     )
 }
 
+fn receipt(mut value: WriteReceipt, rev: Rev) -> WriteReceipt {
+    value.rev = rev;
+    value
+}
+pub(crate) fn write_element(cx: &mut Cx, args: EditPlan) -> Option<Control> {
+    let who = author(cx);
+    let data = cx.core.terminals.data().to_owned();
+    write::<call::PlanWrite, _>(
+        cx,
+        args.project_id,
+        args.if_rev,
+        move |p| {
+            let who = who?;
+            let value = p.authored(&args.edit, &who)?;
+            if who == PlanAuthor::Person
+                && matches!(&args.edit,PlanEdit::Write {element,..} if matches!(element.body,ElementBody::Vision|ElementBody::Purpose))
+            {
+                Plan::load_under_lock(&p.root, Some(&data))?.bind_vision_revision(&value.at)?;
+            }
+            Ok(value)
+        },
+        receipt,
+    )
+}
+pub(crate) fn write_board(cx: &mut Cx, args: EditBoard) -> Option<Control> {
+    let who = author(cx);
+    write::<call::BoardWrite, _>(
+        cx,
+        Some(args.project_id),
+        Some(args.if_rev),
+        move |p| p.write_board(args, &who?),
+        receipt,
+    )
+}
+pub(crate) fn take_back(cx: &mut Cx, args: TakeBackWrite) -> Option<Control> {
+    let who = author(cx);
+    write::<call::PlanTakeBack, _>(
+        cx,
+        args.project_id,
+        None,
+        move |p| p.take_back(&args.record, &who?),
+        receipt,
+    )
+}
+pub(crate) fn mark(cx: &mut Cx, args: MarkAgreement) -> Option<Control> {
+    let who = author(cx);
+    write::<call::PlanMarkAgreement, _>(
+        cx,
+        args.project_id,
+        Some(args.if_rev),
+        move |p| p.mark(&args.at, args.agreed, &who?),
+        revision,
+    )
+}
+
 pub(crate) fn change(cx: &mut Cx, args: EditPlan) -> Option<Control> {
     let data = cx.core.terminals.data().to_owned();
     write::<call::PlanChange, _>(
@@ -217,7 +246,7 @@ pub(crate) fn change(cx: &mut Cx, args: EditPlan) -> Option<Control> {
         args.project_id,
         args.if_rev,
         move |p| {
-            let key = p.apply_by(&args.edit, "you", true)?;
+            let key = p.authored(&args.edit, &PlanAuthor::Person)?.at;
             if matches!(&args.edit, PlanEdit::Write {element,..} if matches!(element.body, ElementBody::Vision | ElementBody::Purpose))
             {
                 // Bind the receipt to the revision about to be returned while the same
@@ -236,18 +265,85 @@ pub(crate) fn propose(cx: &mut Cx, args: EditPlan) -> Option<Control> {
         cx,
         args.project_id,
         args.if_rev,
-        move |p| p.propose(args.edit, who?),
+        move |p| {
+            p.authored(&args.edit, &who?)?;
+            Ok(ProposalId::mint())
+        },
         |id, _| id,
     )
 }
-pub(crate) fn amend(cx: &mut Cx, args: AmendProposal) -> Option<Control> {
-    write::<call::PlanAmend, _>(
+pub(crate) fn amend(cx: &mut Cx, _args: AmendProposal) -> Option<Control> {
+    Some(call::PlanAmend::reply(
+        cx.id,
+        Err(Error::new(Code::Gone, "The plan entry is already written.")),
+    ))
+}
+
+pub(crate) fn write_draft(cx: &mut Cx, args: WriteDraft) -> Option<Control> {
+    write::<call::PlanWriteDraft, _>(
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |p| p.amend_proposal(args.proposal, args.name, args.text),
+        move |p| apply_first_draft(p, args.draft),
         revision,
     )
+}
+
+fn apply_first_draft(p: &Plan, draft: DraftProject) -> Result<(), Error> {
+    if p.blocks().next().is_some() {
+        return Err(conflict());
+    }
+    let mut elements = vec![PlanElement {
+        author: Some(PlanAuthor::Helper),
+        key: "purpose".into(),
+        name: "Purpose".into(),
+        text: nonblank("purpose", &draft.purpose)?.into(),
+        body: ElementBody::Purpose,
+        pictures: vec![],
+    }];
+    if let Some(vision) = draft.vision {
+        for (slug, name, text) in [
+            ("for-whom", "For whom", vision.for_whom),
+            ("done-when", "Done when", vision.done_when),
+            ("left-out", "Left out", vision.left_out),
+        ] {
+            elements.push(PlanElement {
+                author: Some(PlanAuthor::Helper),
+                key: format!("vision/{slug}"),
+                name: name.into(),
+                text: nonblank(name, &text)?.into(),
+                body: ElementBody::Vision,
+                pictures: vec![],
+            });
+        }
+    }
+    for part in draft.parts {
+        let key = new_key("part", &part.name, &elements, &[]);
+        elements.push(PlanElement {
+            author: Some(PlanAuthor::Helper),
+            key,
+            name: part.name,
+            text: part.text,
+            body: ElementBody::Part,
+            pictures: vec![],
+        });
+    }
+    let mut transfer = transfer::Transfer::new(p.docs.clone(), &[]);
+    for element in elements {
+        let edit = PlanEdit::Write {
+            element: element.clone(),
+            after: None,
+        };
+        transfer.write(p, &edit, &element, None)?;
+    }
+    let (docs, _) = transfer.finish();
+    let mut writes = p.replacements(&docs)?;
+    p.promote_record(&mut writes)?;
+    p.commit_written(
+        writes,
+        record::line("helper", "Vision", "wrote", "Project draft", "purpose"),
+    )?;
+    Ok(())
 }
 
 pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
@@ -255,63 +351,7 @@ pub(crate) fn draft(cx: &mut Cx, args: ProposeDraft) -> Option<Control> {
         cx,
         Some(args.project_id),
         Some(args.if_rev),
-        move |p| {
-            if p.blocks().next().is_some() || !p.proposals.is_empty() {
-                return Err(conflict());
-            }
-            let mut elements = vec![PlanElement {
-                author: None,
-                key: "purpose".into(),
-                name: "Purpose".into(),
-                text: nonblank("purpose", &args.draft.purpose)?.into(),
-                body: ElementBody::Purpose,
-                pictures: vec![],
-            }];
-            if let Some(vision) = args.draft.vision {
-                for (slug, name, text) in [
-                    ("for-whom", "For whom", vision.for_whom),
-                    ("done-when", "Done when", vision.done_when),
-                    ("left-out", "Left out", vision.left_out),
-                ] {
-                    elements.push(PlanElement {
-                        author: None,
-                        key: format!("vision/{slug}"),
-                        name: name.into(),
-                        text: nonblank(name, &text)?.into(),
-                        body: ElementBody::Vision,
-                        pictures: vec![],
-                    });
-                }
-            }
-            for part in args.draft.parts {
-                let key = new_key("part", &part.name, &elements, &[]);
-                elements.push(PlanElement {
-                    author: None,
-                    key,
-                    name: part.name,
-                    text: part.text,
-                    body: ElementBody::Part,
-                    pictures: vec![],
-                });
-            }
-            let mut rows = Vec::new();
-            let writes = elements
-                .into_iter()
-                .map(|element| {
-                    let proposal = PlanProposal {
-                        id: ProposalId::mint(),
-                        author: ProposalAuthor::Helper,
-                        edit: PlanEdit::Write {
-                            element,
-                            after: None,
-                        },
-                    };
-                    rows.push(p.proposal_line(&proposal, "helper", "proposed")?);
-                    p.proposal_write(&proposal, None)
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            p.record_changes(writes, rows)
-        },
+        move |p| apply_first_draft(p, args.draft),
         revision,
     )
 }
@@ -325,36 +365,27 @@ pub(crate) fn agree(cx: &mut Cx, args: AgreeElement) -> Option<Control> {
         revision,
     )
 }
-pub(crate) fn take_draft(cx: &mut Cx, args: TakeDraft) -> Option<Control> {
-    write::<call::PlanTakeDraft, _>(
-        cx,
-        Some(args.project_id),
-        Some(args.if_rev),
-        move |p| p.accept_draft(args.vision_only == Some(true)),
-        revision,
-    )
+pub(crate) fn take_draft(cx: &mut Cx, _args: TakeDraft) -> Option<Control> {
+    Some(call::PlanTakeDraft::reply(
+        cx.id,
+        Err(Error::new(Code::Gone, "The plan entry is already written.")),
+    ))
 }
-pub(crate) fn take(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
-    write::<call::PlanTake, _>(
-        cx,
-        Some(args.project_id),
-        Some(args.if_rev),
-        move |p| {
-            let proposal = p.proposal(args.proposal)?;
-            p.take(proposal, args.view, args.board_pin.as_deref())
-        },
-        revision,
-    )
+
+pub(crate) fn take(cx: &mut Cx, _args: ReviewProposal) -> Option<Control> {
+    Some(call::PlanTake::reply(
+        cx.id,
+        Err(Error::new(Code::Gone, "The plan entry is already written.")),
+    ))
 }
-pub(crate) fn leave(cx: &mut Cx, args: ReviewProposal) -> Option<Control> {
-    write::<call::PlanLeave, _>(
-        cx,
-        Some(args.project_id),
-        Some(args.if_rev),
-        move |p| p.leave_proposal(args.proposal),
-        revision,
-    )
+
+pub(crate) fn leave(cx: &mut Cx, _args: ReviewProposal) -> Option<Control> {
+    Some(call::PlanLeave::reply(
+        cx.id,
+        Err(Error::new(Code::Gone, "The plan entry is already written.")),
+    ))
 }
+
 pub(crate) fn settings(cx: &mut Cx, args: ProjectOptions) -> Result<ProjectSettings, Error> {
     let p = project(cx, Some(args.project_id))?;
     let old = effects::read(cx.core, |tx| tx.plan_settings(p.id))?;
@@ -450,7 +481,7 @@ pub(crate) fn draw(cx: &mut Cx, args: DrawPicture) -> Option<Control> {
                 at: args.at,
                 picture: picture.clone(),
             };
-            if let Err(e) = p.apply(&edit) {
+            if let Err(e) = p.authored(&edit, &PlanAuthor::Person) {
                 if new {
                     let _ = fs::remove_file(&path);
                 }
@@ -462,7 +493,25 @@ pub(crate) fn draw(cx: &mut Cx, args: DrawPicture) -> Option<Control> {
     )
 }
 
-pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
+pub(crate) fn picture(cx: &mut Cx, args: PlacePicture) -> Option<Control> {
+    picture_call::<call::PicturePlace>(cx, args, |written| PlacedPicture {
+        at: written.write.at,
+        terminal: written.terminal,
+        picture: written.picture,
+        proposal: None,
+    })
+}
+pub(crate) fn write_picture_call(cx: &mut Cx, args: PlacePicture) -> Option<Control> {
+    picture_call::<call::PictureWrite>(cx, args, |w| w)
+}
+fn picture_call<C: Call>(
+    cx: &mut Cx,
+    mut args: PlacePicture,
+    reply: fn(WrittenPicture) -> C::Result,
+) -> Option<Control>
+where
+    C::Result: 'static,
+{
     let prepared = (|| {
         picture_fields(&args.at, &args.sentence)?;
         let p = project(cx, args.project_id)?;
@@ -501,10 +550,10 @@ pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
     })();
     let (id, root, roots, who, by, session) = match prepared {
         Ok(p) => p,
-        Err(e) => return Some(call::PicturePlace::reply(cx.id, Err(e))),
+        Err(e) => return Some(C::reply(cx.id, Err(e))),
     };
     let dest = root.clone();
-    calls::off_thread::<call::PicturePlace, _>(
+    calls::off_thread::<C, _>(
         cx,
         move || {
             locked(&root, |p| {
@@ -526,13 +575,21 @@ pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
                         "The picture is outside this project and its worker's copy.",
                     ));
                 }
-                let placed = place(&p, &source, &args, who)?;
+                let written =
+                    write_picture(&p, &source, &args, &who.unwrap_or(PlanAuthor::Person))?;
                 let after = Plan::load_under_lock(&root, None)?;
-                Ok((placed, p, after, source))
+                Ok((written, p, after, source))
             })
         },
         move |core, result| {
-            let (placed, before, after, source) = result?;
+            let (mut written, before, after, source) = result?;
+            written.write.rev = after.rev;
+            let placed = PlacedPicture {
+                at: written.write.at.clone(),
+                picture: written.picture.clone(),
+                terminal: written.terminal,
+                proposal: None,
+            };
             watch::written(core, id, &before, &after);
             if let Some(t) = placed.terminal {
                 if let Some((id, turn)) = session
@@ -544,53 +601,52 @@ pub(crate) fn picture(cx: &mut Cx, mut args: PlacePicture) -> Option<Control> {
                 }
                 show_panel(core, &dest, t, by, &placed)?;
             }
-            Ok(placed)
+            Ok(reply(written))
         },
     )
 }
 
-/// “The picture panel”: a completed tool may have posted from a shell without
-/// Tasktap's session environment. The hook carries only the public proposal ID.
-/// Look up the picture inside this terminal's project, even if tool output was forged.
-pub(crate) fn posted(cx: &mut Cx, args: Ref<ProposalId>) -> Option<Control> {
-    let Caller::Session(terminal) = cx.who else {
-        return Some(call::PicturePosted::reply(cx.id, Err(invalid(NO_PROJECT))));
-    };
-    let project = match project(cx, None) {
-        Ok(project) => project,
-        Err(e) => return Some(call::PicturePosted::reply(cx.id, Err(e))),
-    };
-    let root = PathBuf::from(project.folder);
-    let dest = root.clone();
-    calls::off_thread::<call::PicturePosted, _>(
-        cx,
-        move || {
-            let plan = Plan::load(&root)?;
-            let proposal = plan
-                .proposals
-                .iter()
-                .find(|p| p.id == args.id)
-                .ok_or_else(|| invalid("The picture proposal is no longer here."))?;
-            let PlanEdit::Picture { at, picture } = &proposal.edit else {
-                return Err(invalid("The proposal has no picture."));
-            };
-            if !matches!(&proposal.author, ProposalAuthor::Agent {agent} if agent == "external")
-                || !Path::new(&picture.file).starts_with(Path::new(DIR).join("scratch"))
-                || !files::path(&root, &picture.file)?.is_file()
-            {
-                return Err(invalid("The proposed picture is unavailable."));
-            }
-            Ok(PlacedPicture {
-                at: at.clone(),
-                picture: picture.clone(),
-                terminal: Some(terminal),
-                proposal: Some(args.id),
-            })
-        },
-        move |core, placed| show_panel(core, &dest, terminal, PreviewBy::Agent, &placed?),
-    )
+/// “The picture panel”. A legacy receipt identifies a proposal that has already
+/// migrated. Current tools present a written picture by its place and file.
+pub(crate) fn posted(cx: &mut Cx, _: Ref<ProposalId>) -> Option<Control> {
+    Some(call::PicturePosted::reply(
+        cx.id,
+        Err(Error::new(
+            Code::Gone,
+            "The picture proposal is no longer here.",
+        )),
+    ))
 }
 
+pub(crate) fn present(cx: &mut Cx, args: PictureReference) -> Result<(), Error> {
+    let Caller::Session(t) = cx.who else {
+        return Err(invalid(NO_PROJECT));
+    };
+    let p = project(cx, None)?;
+    let root = Path::new(&p.folder);
+    let plan = Plan::load(root)?;
+    let picture = plan
+        .element(&args.at)?
+        .pictures
+        .iter()
+        .find(|pic| pic.file == args.file)
+        .ok_or_else(|| Error::new(Code::Gone, "The picture is no longer at this place."))?;
+    if !files::path(root, &args.file)?.is_file() {
+        return Err(missing(&args.file));
+    }
+    show_panel(
+        cx.core,
+        root,
+        t,
+        PreviewBy::Agent,
+        &PlacedPicture {
+            at: args.at,
+            picture: picture.clone(),
+            terminal: Some(t),
+            proposal: None,
+        },
+    )
+}
 fn show_panel(
     core: &mut crate::serve::Core,
     root: &Path,
@@ -634,83 +690,11 @@ fn show_panel(
     })
 }
 
-pub(crate) fn ask(cx: &mut Cx, args: AskAt) -> Option<Control> {
-    let result = (|| {
-        let p = project(cx, args.project_id)?;
-        let root = Path::new(&p.folder);
-        watch::open(cx.core, p.id, root)?;
-        let who = author(cx)?;
-        let (key, before, after) = locked(root, |before| {
-            let key = pin(
-                &before,
-                args.at.clone(),
-                args.prompt.clone(),
-                args.answers.clone(),
-                record::actor(&who),
-            )?;
-            Ok((key, before, Plan::load_under_lock(root, None)?))
-        })?;
-        let session = match cx.who {
-            Caller::Session(t) => effects::read(cx.core, |tx| tx.terminal_session(t))?,
-            _ => None,
-        };
-        let q = question_row(&key, &args.prompt, &args.at, &args.answers, session)?;
-        let id = q.id;
-        let opened = questions::plan_wait(cx, p.id, q);
-        if let Err(e) = opened {
-            locked(root, |p| p.apply(&PlanEdit::Remove { at: key }))?;
-            return Err(e);
-        }
-        cx.core.plans.bind(id, p.id, root, &key);
-        // A watcher may already hold a snapshot taken before this pin existed.
-        watch::written(cx.core, p.id, &before, &after);
-        Ok(())
-    })();
-    result.err().map(|e| call::PlanAsk::reply(cx.id, Err(e)))
-}
-
-pub(super) fn question_row(
-    key: &str,
-    prompt: &str,
-    at: &str,
-    answers: &[String],
-    session: Option<Session>,
-) -> Result<Question, Error> {
-    let kind = if answers.is_empty() {
-        QuestionKind::Text
-    } else {
-        QuestionKind::Choice {
-            choices: answers.into(),
-        }
-    };
-    let id =
-        serde_json::from_value(key.trim_start_matches("open/").into()).map_err(files::read_err)?;
-    let ask = Ask {
-        request: key.into(),
-        kind,
-        prompt: prompt.into(),
-        detail: Some(at.into()),
-        source: None,
-    };
-    let ask = call::QuestionAsk::args(serde_json::to_value(ask).unwrap())?;
-    Ok(Question {
-        id,
-        rev: Rev::ZERO,
-        thought_id: session.as_ref().and_then(|s| s.thought_id),
-        session_id: session.as_ref().map(|s| s.id),
-        turn: session.map(|s| s.turn),
-        source: QuestionSource::Agent,
-        kind: ask.kind,
-        places: None,
-        notes: None,
-        prompt: ask.prompt,
-        detail: ask.detail,
-        reply_via: ReplyVia::Core,
-        state: QuestionState::Open,
-        answer: None,
-        create: None,
-        answers: None,
-    })
+pub(crate) fn ask(cx: &mut Cx, _: AskAt) -> Option<Control> {
+    Some(call::PlanAsk::reply(
+        cx.id,
+        Err(invalid("Write a question with tasktap project question.")),
+    ))
 }
 
 pub(crate) fn board_history(cx: &mut Cx, args: BoardHistory) -> Option<Control> {

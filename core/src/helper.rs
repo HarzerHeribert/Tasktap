@@ -164,7 +164,7 @@ fn answer_schema(job: Name, input: &Value) -> Value {
         }
         Name::HelperPicture => json!({"anyOf":[mark,{"type":"null"}]}),
         Name::HelperReview => array(mark),
-        Name::HelperResult | Name::RegistryReconcile => string,
+        Name::HelperResult | Name::RegistryWrite | Name::RegistryReconcile => string,
         _ => unreachable!("only the five helper calls generate answers"),
     };
     object(json!({"answer":answer}))
@@ -202,7 +202,9 @@ where
     C: Call<Result = Option<T>>,
     T: serde::de::DeserializeOwned + serde::Serialize + Send + 'static,
 {
-    generate::<C, T, T>(cx, enabled, instruction, input, None, Ok)
+    generate::<C, T, T>(cx, enabled, instruction, input, None, |value| {
+        Ok(Some(value))
+    })
 }
 
 // Registry reconciliation turns a helper answer into a pending proposal under the plan lock.
@@ -212,7 +214,7 @@ fn generate<C, T, R>(
     instruction: &'static str,
     input: impl FnOnce(&Tx) -> store::Result<ReadInput>,
     hints: Option<crate::registry::HintCache>,
-    finish: impl FnOnce(T) -> Result<R, String> + Send + 'static,
+    finish: impl FnOnce(T) -> Result<Option<R>, String> + Send + 'static,
 ) -> Option<Control>
 where
     C: Call<Result = Option<R>>,
@@ -222,7 +224,7 @@ where
     match prepare::<C, T>(cx.core, enabled, instruction, input, hints) {
         Ok(Some(work)) => calls::off_thread::<C, _>(
             cx,
-            move || work()?.map(finish).transpose(),
+            move || work()?.map(finish).transpose().map(Option::flatten),
             |_, r| r.map_err(|e| Error::new(Code::Failed, e)),
         ),
         Ok(None) => Some(C::reply(cx.id, Ok(None))),
@@ -511,7 +513,7 @@ pub(crate) fn parts_for<C: Call<Result = Option<Vec<LikelyPart>>>>(
             }))
         },
         Some(cache),
-        Ok,
+        |value| Ok(Some(value)),
     )
 }
 pub fn picture(cx: &mut Cx, a: CheckPicture) -> Option<Control> {
@@ -700,9 +702,9 @@ pub fn result(cx: &mut Cx, a: Ref<ResultId>) -> Option<Control> {
 pub(crate) fn reconcile(
     cx: &mut Cx,
     input: impl FnOnce() -> Result<Value, String> + Send + 'static,
-    finish: impl FnOnce(String) -> Result<ProposalId, String> + Send + 'static,
+    finish: impl FnOnce(String) -> Result<Option<Revision>, String> + Send + 'static,
 ) -> Option<Control> {
-    generate::<call::RegistryReconcile, String, ProposalId>(
+    generate::<call::RegistryWrite, String, Revision>(
         cx,
         |jobs| jobs.loose_code,
         "A person is reconciling an existing plan element with code changed outside Tasktap. Use the current source as evidence. Identify the concrete behaviour that changed, including meaningful values and names. Rewrite the old text to describe what the code does now. Keep other facts that still hold. Return the revised plan sentence as the answer string.",
@@ -738,13 +740,14 @@ fn result_reader(
 }
 
 fn role_marks(
+    pane: &crate::terminal::Reviewer,
     who: &str,
     local: Option<&ReaderConnection>,
     instruction: &str,
     text: &str,
 ) -> Result<Vec<PlanMark>, String> {
     let response =
-        crate::agents::checks::fresh_review(who, local, &format!("{instruction}\n\n{text}"))?;
+        crate::agents::checks::fresh_review(pane, who, local, &format!("{instruction}\n\n{text}"))?;
     let json = response
         .trim()
         .trim_start_matches("```json")
@@ -791,6 +794,7 @@ pub(crate) fn check_package(core: &mut crate::serve::Core, a: FreshEyes, event: 
                     continue;
                 };
                 let shared = material.clone();
+                let pane = crate::terminal::reviewer(core, a.project_id);
                 let at = a.at.clone();
                 let job: HelperWork<Vec<PlanMark>> = Box::new(move || {
                     let Some(input) = shared.get_or_init(|| read(None)).clone()? else {
@@ -799,7 +803,7 @@ pub(crate) fn check_package(core: &mut crate::serve::Core, a: FreshEyes, event: 
                     let data: Value =
                         serde_json::from_str(&input.text).map_err(|e| e.to_string())?;
                     let keys = part_keys(&data);
-                    let marks = role_marks(&who, local.as_ref(), instruction, &input.text)?
+                    let marks = role_marks(&pane, &who, local.as_ref(), instruction, &input.text)?
                         .into_iter()
                         .filter(|m| m.at == at || keys.contains(&m.at.as_str()))
                         .collect();
@@ -948,6 +952,7 @@ pub(crate) fn manual_review(cx: &mut Cx, mut a: ReviewPackage) -> Option<Control
         .result
         .map(|r| r.uuid().to_string())
         .unwrap_or_else(|| format!("ready-{}", a.check.at));
+    let pane = crate::terminal::reviewer(cx.core, project);
     calls::off_thread::<call::PackageReview, _>(
         cx,
         move || -> Result<PackageCheck, String> {
@@ -956,7 +961,7 @@ pub(crate) fn manual_review(cx: &mut Cx, mut a: ReviewPackage) -> Option<Control
             let keys = part_keys(&data);
             let mut marks = Vec::new();
             for (index, instruction) in READERS.iter().enumerate() {
-                let findings = role_marks(&a.reviewer, local.as_ref(), instruction, &text)?;
+                let findings = role_marks(&pane, &a.reviewer, local.as_ref(), instruction, &text)?;
                 for m in findings
                     .into_iter()
                     .filter(|m| {

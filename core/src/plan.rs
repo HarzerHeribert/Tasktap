@@ -1,5 +1,5 @@
 //! “The project's folder” and “Plan and page”. The disk snapshot is shared
-//! by the command and service. Only the authenticated device handlers seal it.
+//! by the command and service. Each writer signs its own plan changes.
 mod agreement;
 mod assets;
 mod board;
@@ -13,6 +13,7 @@ mod transaction;
 mod transfer;
 mod vision;
 pub(crate) mod watch;
+mod writes;
 pub(crate) use agreement::file_digest;
 use files::{Block, DIR, Doc};
 pub(crate) use service::*;
@@ -24,12 +25,6 @@ use tasktap_proto::*;
 fn invalid(s: impl Into<String>) -> Error {
     Error::new(Code::Invalid, s)
 }
-pub(crate) fn not_built(name: Name) -> Error {
-    Error::new(
-        Code::NotBuilt,
-        format!("{} is not built yet.", name.as_str()),
-    )
-}
 fn conflict() -> Error {
     Error::new(
         Code::Conflict,
@@ -37,7 +32,6 @@ fn conflict() -> Error {
     )
 }
 pub(crate) const NO_PROJECT: &str = "This command needs a project folder. Run it from a folder with a Tasktap plan or from its Tasktap terminal.";
-pub(crate) const NO_ANSWER: &str = "The project question ended without an answer.";
 
 pub(crate) fn nonblank<'a>(field: &str, s: &'a str) -> Result<&'a str, Error> {
     let s = s.trim();
@@ -73,6 +67,7 @@ pub(crate) struct Plan {
     challenges: challenge::History,
     pub rev: Rev,
     record_version: Option<String>,
+    latest: BTreeMap<String, Option<String>>,
     observed: std::time::Instant,
 }
 
@@ -146,6 +141,10 @@ fn adopt_drafts(draft: &Path) -> Result<(), Error> {
 use assets::{load_asset, pending_asset};
 
 impl Plan {
+    // The caller already holds the project write lock.
+    pub(crate) fn snapshot_revision(root: &Path) -> Result<Rev, Error> {
+        Ok(Self::load_under_lock(root, None)?.rev)
+    }
     pub fn load(root: &Path) -> Result<Self, Error> {
         Self::load_drafts(root, None)
     }
@@ -155,6 +154,24 @@ impl Plan {
     }
 
     fn load_under_lock(root: &Path, data: Option<&Path>) -> Result<Self, Error> {
+        loop {
+            let plan = Self::snapshot_under_lock(root, data)?;
+            let Some(proposal) = plan.proposals.iter().min_by_key(|p| p.id) else {
+                return Ok(plan);
+            };
+            // “The project's folder”. Removing the legacy entry shares the
+            // receipt with the write. Reopening resumes at the first remaining ID.
+            plan.apply_write(&proposal.edit, &proposal.author, Some(proposal), None)?;
+            let dir = plan
+                .proposal_path(proposal.id)?
+                .parent()
+                .unwrap()
+                .to_owned();
+            let _ = fs::remove_dir(dir);
+        }
+    }
+
+    fn snapshot_under_lock(root: &Path, data: Option<&Path>) -> Result<Self, Error> {
         let observed = std::time::Instant::now();
         let draft_root = data.map(|data| first_drafts(root, data)).transpose()?;
         if let Some(dir) = &draft_root {
@@ -264,6 +281,7 @@ impl Plan {
         let rev = Rev::new(u64::from_str_radix(&hash[..13], 16).unwrap()).unwrap();
         let record_version = record::version(root, draft_root.as_deref())?;
         Ok(Self {
+            latest: record::latest(root)?,
             record_version,
             root: root.into(),
             draft_root,
@@ -321,18 +339,11 @@ impl Plan {
         Ok(path.to_string_lossy().into_owned())
     }
     pub fn markdown(&self) -> String {
-        let mut sections: Vec<_> = self
+        let sections: Vec<_> = self
             .docs
             .iter()
             .map(|d| d.raw().trim_end_matches(['\r', '\n']).to_owned())
             .collect();
-        for p in &self.proposals {
-            sections.push(format!(
-                "## Proposal {}\n\n{}",
-                p.id.uuid(),
-                serde_json::to_string(p).unwrap()
-            ));
-        }
         format!("{}\n", sections.join("\n\n"))
     }
     pub(crate) fn check(&self, expected: Option<Rev>) -> Result<(), Error> {
@@ -602,10 +613,12 @@ impl Plan {
         writes.extend(documents?);
         Ok(writes)
     }
+    #[cfg(test)]
     pub(crate) fn apply(&self, edit: &PlanEdit) -> Result<String, Error> {
         self.apply_by(edit, "you", false)
     }
 
+    #[cfg(test)]
     fn apply_by(&self, edit: &PlanEdit, who: &str, person: bool) -> Result<String, Error> {
         let (docs, key) = self.prepare(edit)?;
         let mut writes = self.replacements(&docs)?;
@@ -660,6 +673,7 @@ impl Plan {
         Ok(key)
     }
 
+    #[cfg(test)]
     fn initial_draft(&self) -> Vec<&PlanProposal> {
         if self.blocks().any(|b| b.element.body == ElementBody::Part) {
             return vec![];
@@ -667,7 +681,7 @@ impl Plan {
         self.proposals
             .iter()
             .filter(|p| {
-                p.author != ProposalAuthor::Person
+                p.author != PlanAuthor::Person
                     && matches!(&p.edit, PlanEdit::Write {element, ..} if
                 matches!(element.body, ElementBody::Purpose | ElementBody::Vision | ElementBody::Part)
                 && self.element(&element.key).is_err())
@@ -698,6 +712,7 @@ impl Plan {
         })
     }
 
+    #[cfg(test)]
     fn accept_draft(&self, vision_only: bool) -> Result<(), Error> {
         let draft = if vision_only {
             self.proposals
@@ -754,6 +769,7 @@ impl Plan {
         self.record_changes(writes, rows)
     }
 
+    #[cfg(test)]
     fn take(
         &self,
         proposal: &PlanProposal,
@@ -793,7 +809,7 @@ impl Plan {
                 },
                 says: picture.sentence.clone(),
                 agent: match &proposal.author {
-                    ProposalAuthor::Agent { agent } => Some(agent.clone()),
+                    PlanAuthor::Agent { agent } => Some(agent.clone()),
                     _ => None,
                 },
             });
@@ -832,7 +848,8 @@ impl Plan {
         });
         self.record_changes(writes, vec![self.proposal_line(proposal, "you", "took")?])
     }
-    pub fn propose(&self, edit: PlanEdit, author: ProposalAuthor) -> Result<ProposalId, Error> {
+    #[cfg(test)]
+    pub fn propose(&self, edit: PlanEdit, author: PlanAuthor) -> Result<ProposalId, Error> {
         let id = ProposalId::mint();
         let proposal = PlanProposal { id, edit, author };
         let write = self.proposal_write(&proposal, None)?;
@@ -842,6 +859,7 @@ impl Plan {
         )?;
         Ok(id)
     }
+    #[cfg(test)]
     fn proposal(&self, id: ProposalId) -> Result<&PlanProposal, Error> {
         self.proposals
             .iter()
@@ -861,6 +879,7 @@ impl Plan {
         Ok((path, raw))
     }
 
+    #[cfg(test)]
     fn amend_proposal(&self, id: ProposalId, name: String, text: String) -> Result<(), Error> {
         let mut proposal = self.proposal(id)?.clone();
         let (_, raw) = self.current_proposal(&proposal)?;
@@ -875,6 +894,7 @@ impl Plan {
             vec![self.proposal_line(&proposal, "you", "reworded")?],
         )
     }
+    #[cfg(test)]
     fn leave_proposal(&self, id: ProposalId) -> Result<(), Error> {
         let proposal = self.proposal(id)?;
         let (path, raw) = self.current_proposal(proposal)?;
@@ -888,6 +908,7 @@ impl Plan {
             vec![row],
         )
     }
+    #[cfg(test)]
     fn proposal_write(
         &self,
         proposal: &PlanProposal,
@@ -1124,43 +1145,12 @@ fn with_lock<T>(root: &Path, f: impl FnOnce(&Path) -> Result<T, Error>) -> Resul
     f(&root)
 }
 
-pub(crate) fn pin(
-    plan: &Plan,
-    at: String,
-    prompt: String,
-    answers: Vec<String>,
-    who: &str,
-) -> Result<String, Error> {
-    nonblank("question", &prompt)?;
-    for answer in &answers {
-        nonblank("answer", answer)?;
-    }
-    let key = format!("open/{}", ProposalId::mint().uuid());
-    question_row(&key, &prompt, &at, &answers, None)?;
-    plan.apply_by(
-        &PlanEdit::Write {
-            element: PlanElement {
-                author: None,
-                key: key.clone(),
-                name: prompt,
-                text: String::new(),
-                body: ElementBody::Question { at, answers },
-                pictures: vec![],
-            },
-            after: None,
-        },
-        who,
-        false,
-    )?;
-    Ok(key)
-}
-
-pub(crate) fn place(
+pub(crate) fn write_picture(
     plan: &Plan,
     source: &Path,
     args: &PlacePicture,
-    author: Option<ProposalAuthor>,
-) -> Result<PlacedPicture, Error> {
+    author: &PlanAuthor,
+) -> Result<WrittenPicture, Error> {
     picture_fields(&args.at, &args.sentence)?;
     let e = plan.element(&args.at)?;
     let failed = |e: io::Error| {
@@ -1208,29 +1198,42 @@ pub(crate) fn place(
     if !dest.exists() {
         staged.keep(&dest)?;
     }
+    if name.to_ascii_lowercase().ends_with(".svg") {
+        use std::io::Read;
+        let mut header = Vec::new();
+        fs::File::open(&dest)
+            .map_err(failed)?
+            .take(16384)
+            .read_to_end(&mut header)
+            .map_err(failed)?;
+        let header = String::from_utf8_lossy(&header).to_ascii_lowercase();
+        if let Some(tag) = header
+            .split_once("<svg")
+            .and_then(|(_, rest)| rest.split_once('>'))
+            .map(|(tag, _)| tag)
+            && let Some(value) = tag
+                .split_once("data-view")
+                .and_then(|(_, r)| r.trim_start().strip_prefix('='))
+                .map(str::trim_start)
+            && let Some(q) = value.chars().next().filter(|c| matches!(c, '\'' | '"'))
+        {
+            picture.view = match value[1..].split(q).next() {
+                Some("flow") => Some(DrawingView::Flow),
+                Some("looks") => Some(DrawingView::Looks),
+                Some("states") => Some(DrawingView::States),
+                _ => None,
+            };
+        }
+    }
     let edit = PlanEdit::Picture {
         at: args.at.clone(),
         picture: picture.clone(),
     };
-    let proposal = match author {
-        Some(author) => match plan
-            .proposals
-            .iter()
-            .find(|p| p.author == author && p.edit == edit)
-        {
-            Some(p) => Some(p.id),
-            None => Some(plan.propose(edit, author)?),
-        },
-        None => {
-            plan.apply(&edit)?;
-            None
-        }
-    };
-    Ok(PlacedPicture {
-        at: args.at.clone(),
+    let write = plan.authored(&edit, author)?;
+    Ok(WrittenPicture {
+        write,
         picture,
         terminal: args.terminal,
-        proposal,
     })
 }
 
@@ -1240,54 +1243,6 @@ pub(crate) fn read_error(e: io::Error) -> Error {
 
 // A question without a live session remains a portable pin. Its body takes
 // the person's answer and removing the pin withdraws it.
-pub(crate) fn wait_for_pin(root: &Path, key: &str) -> Result<String, Error> {
-    wait_for_plan(root, |plan| {
-        let e = plan
-            .element(key)
-            .map_err(|_| Error::new(Code::Gone, NO_ANSWER))?;
-        Ok((!e.text.is_empty()).then(|| e.text.clone()))
-    })
-}
-
-/// A separate wait lets a credential-free shell's completion hook publish the
-/// picture before the agent sleeps. No idle model turn is needed for agreement.
-pub(crate) fn wait_for_picture(root: &Path, key: &str, file: &str) -> Result<(), Error> {
-    wait_for_plan(root, |plan| {
-        if plan.proposals.iter().any(
-            |p| matches!(&p.edit, PlanEdit::Picture {at,picture} if at==key && picture.file==file),
-        ) {
-            return Ok(None);
-        }
-        if plan.items().iter().any(|i| {
-            i.element.key == key
-                && i.agreement == Agreement::Agreed
-                && i.element.pictures.iter().any(|p| p.file == file)
-        }) {
-            return Ok(Some(()));
-        }
-        Err(Error::new(
-            Code::Gone,
-            "That picture has no pending proposal or agreement.",
-        ))
-    })
-}
-fn wait_for_plan<T>(
-    root: &Path,
-    check: impl Fn(&Plan) -> Result<Option<T>, Error>,
-) -> Result<T, Error> {
-    // A standalone shell waits for one answer. Recheck the actual condition
-    // without mounting the project tree or reserving a watcher per CLI.
-    loop {
-        if let Some(answer) = locked(root, |plan| check(&plan))? {
-            return Ok(answer);
-        }
-        std::thread::sleep(std::time::Duration::from_millis(500));
-    }
-}
-
-/// “Packages, send-off and results”: record the plan edits before advancing
-/// Git. After a restart the destination commit determines whether to finish
-/// them. Checking each original file protects later edits by an outside editor.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct PendingKeep {
     destination: String,
@@ -1335,12 +1290,15 @@ pub(crate) fn keep_package(
     journal: &Path,
     destination: &str,
     target: &str,
-    advance: impl FnOnce() -> Result<(), Error>,
+    advance: impl FnOnce(Option<&str>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     locked(root, |mut plan| {
         let original = plan.docs.clone();
-        let mut rows = vec![];
+        let author = PlanAuthor::Agent {
+            agent: changes.agent.clone(),
+        };
         let current = plan.elements();
+        let mut history = plan.challenges.clone();
         let mut touched = HashSet::new();
         for edit in &changes.edits {
             let key = match edit {
@@ -1351,7 +1309,11 @@ pub(crate) fn keep_package(
             let was = changes.baseline.iter().find(|e| e.key == *key);
             if touched.insert(key) && existing != was {
                 let applied = match edit {
-                    PlanEdit::Write { element, .. } => existing == Some(element),
+                    PlanEdit::Write { element, .. } => {
+                        let mut written = element.clone();
+                        written.author = Some(author.clone());
+                        existing == Some(&written)
+                    }
                     PlanEdit::Remove { .. } => existing.is_none(),
                     PlanEdit::Picture { picture, .. } => {
                         existing.is_some_and(|e| e.pictures.contains(picture))
@@ -1360,15 +1322,31 @@ pub(crate) fn keep_package(
                 if applied {
                     continue;
                 }
-                return Err(Error::new(
+                let mut err = Error::new(
                     Code::Conflict,
-                    format!(
-                        "{key} changed after the build started. Review the result before keeping it."
-                    ),
-                ));
+                    format!("{key} changed after the build started."),
+                );
+                if let Some(element) = existing.or(was) {
+                    let (file, _) = files::location(element)?;
+                    err.details = Some(
+                        serde_json::to_string(&[format!("{DIR}/{file}")])
+                            .map_err(files::write_err)?,
+                    );
+                }
+                return Err(err);
             }
-            rows.push(plan.edit_line("you", edit, Some("kept"))?);
-            let (docs, _) = plan.prepare(edit)?;
+            let (mut docs, _) = plan.prepare(edit)?;
+            for doc in &mut docs {
+                if let Some(block) = doc.blocks.iter_mut().find(|b| b.element.key == *key) {
+                    block.element.author = Some(author.clone());
+                    history.accept(&block.element, &author);
+                    block.raw = plan
+                        .validated_raw(&doc.file, &block.element, edit, |k| plan.element(k).ok())?;
+                }
+            }
+            if matches!(edit, PlanEdit::Remove { .. }) {
+                history.forget(key);
+            }
             for doc in docs {
                 if let Some(previous) = plan.docs.iter_mut().find(|d| d.file == doc.file) {
                     *previous = doc;
@@ -1380,6 +1358,7 @@ pub(crate) fn keep_package(
         let part_exists = plan.blocks().any(|b| b.element.key == changes.part);
         let final_docs = std::mem::replace(&mut plan.docs, original);
         let mut writes = plan.replacements(&final_docs)?;
+        plan.challenges.replacement(&plan, &history, &mut writes)?;
         // Keeping the result changes the package's state, even when its agreed
         // brief and picture are identical. Carry that agreement over the state change.
         let mut seals = plan.seals.clone();
@@ -1402,6 +1381,7 @@ pub(crate) fn keep_package(
                 old.state = package.state;
                 old.kept_with_picture = package.kept_with_picture;
             }
+            expected.author.clone_from(&block.element.author);
             if expected == block.element {
                 seals.insert(
                     key.clone(),
@@ -1412,39 +1392,123 @@ pub(crate) fn keep_package(
         if seals != plan.seals {
             writes.push(plan.seal_file(&seals)?);
         }
-        if part_exists {
-            writes.extend(crate::registry::keep_inherited(root, worker, changes)?);
-        }
+        let inherit = part_exists.then_some((changes.part.as_str(), &changes.inherited));
+        writes.extend(crate::registry::written_entries(
+            root,
+            worker,
+            &changes.edits,
+            inherit,
+        )?);
         writes.retain(|w| w.before != w.after);
-        plan.add_record(&mut writes, rows)?;
-        let dir = plan.root.join(files::DIR);
-        for w in &mut writes {
-            if files::optional(&w.path)? != w.before {
-                return Err(conflict());
-            }
-            w.path = w
-                .path
-                .strip_prefix(&dir)
-                .map_err(files::write_err)?
-                .to_owned();
-        }
-        let pending = PendingKeep {
-            destination: destination.into(),
-            target: target.into(),
-            writes,
-        };
-        files::atomic(
-            journal,
-            &serde_json::to_vec(&pending).map_err(files::write_err)?,
-        )?;
-        advance()?;
-        let mut writes = pending.writes;
-        for w in &mut writes {
-            w.path = dir.join(&w.path);
-        }
-        files::commit(&writes)?;
-        fs::remove_file(journal).map_err(files::write_err)
+        let mut row = record::line(
+            &changes.agent,
+            "Package",
+            "kept",
+            &changes.package,
+            &changes.package,
+        );
+        row.blocks = Some(writes::blocks(&plan, &writes)?);
+        let record = row
+            .blocks
+            .as_ref()
+            .filter(|b| !b.is_empty())
+            .map(|_| row.id.clone());
+        plan.append_receipt(&mut writes, row)?;
+        joint_commit(&plan, writes, journal, destination, target, || {
+            advance(record.as_deref())
+        })
     })
+}
+
+/// “Packages and workers”. Verify the exact entry from the keep before applying
+/// the worker's stored inverse. The receipt and retry marker commit together.
+pub(crate) fn undo_kept_turn(
+    root: &Path,
+    kept: &str,
+    index: u32,
+    inverse: &PlanEdit,
+    who: &PlanAuthor,
+) -> Result<(), Error> {
+    locked(root, |plan| {
+        let marker = plan.document(&format!("package-turns/{kept}-{index}.json"))?;
+        if files::optional(&marker)?.is_some() {
+            return Ok(());
+        }
+        let key = match inverse {
+            PlanEdit::Remove { at } | PlanEdit::Picture { at, .. } => at,
+            PlanEdit::Write { element, .. } => &element.key,
+        };
+        plan.inverse(kept, who, Some(key), &Default::default())?;
+        plan.apply_write(inverse, who, None, Some(&marker))?;
+        Ok(())
+    })
+}
+
+pub(crate) fn discard_package(
+    root: &Path,
+    record: &str,
+    journal: &Path,
+    destination: &str,
+    target: &str,
+    advance: impl FnOnce() -> Result<(), Error>,
+) -> Result<(), Error> {
+    locked(root, |plan| {
+        // A turn already taken back has its own receipt. Discard leaves that
+        // entry alone while restoring the rest of the package and its code.
+        let mut undone = std::collections::BTreeSet::new();
+        let prefix = format!("package-turns/{record}-");
+        for file in files::listed(root, "package-turns", "json")?
+            .iter()
+            .filter(|f| f.starts_with(&prefix))
+        {
+            let id = files::document(root, file)?.ok_or_else(conflict)?;
+            let raw = files::document(root, &format!("record/{id}.jsonl"))?.ok_or_else(conflict)?;
+            let turn: ProjectRecord = serde_json::from_str(&raw).map_err(files::read_err)?;
+            undone.extend(turn.blocks.into_iter().flatten().map(|b| b.at));
+        }
+        let (mut writes, mut row) = plan.inverse(record, &PlanAuthor::Person, None, &undone)?;
+        row.blocks = Some(writes::blocks(&plan, &writes)?);
+        plan.append_receipt(&mut writes, row)?;
+        joint_commit(&plan, writes, journal, destination, target, advance)
+    })
+}
+
+// The destination commit is the recovery witness for both keeping and discarding.
+fn joint_commit(
+    plan: &Plan,
+    mut writes: Vec<files::Replacement>,
+    journal: &Path,
+    destination: &str,
+    target: &str,
+    advance: impl FnOnce() -> Result<(), Error>,
+) -> Result<(), Error> {
+    let dir = plan.root.join(files::DIR);
+    for w in &mut writes {
+        if files::optional(&w.path)? != w.before {
+            return Err(conflict());
+        }
+        w.path = w
+            .path
+            .strip_prefix(&dir)
+            .map_err(files::write_err)?
+            .to_owned();
+    }
+    let pending = PendingKeep {
+        destination: destination.into(),
+        target: target.into(),
+        writes,
+    };
+    files::atomic(
+        journal,
+        &serde_json::to_vec(&pending).map_err(files::write_err)?,
+    )?;
+    advance()?;
+    let mut writes = pending.writes;
+    for w in &mut writes {
+        w.path = dir.join(&w.path);
+    }
+    files::commit(&writes)?;
+    fs::remove_file(journal).map_err(files::write_err)
 }
 
 #[cfg(test)]
@@ -1514,12 +1578,17 @@ mod review_tests {
         assert!(root.0.join("child-entered").is_file());
     }
 
+    // The migration tests can also inspect the older layout before the first open.
+    fn legacy(root: &Path, data: Option<&Path>) -> Result<Plan, Error> {
+        with_lock(root, |root| Plan::snapshot_under_lock(root, data))
+    }
+
     #[test]
     fn private_drafts_and_completed_records_follow_the_originating_branch() {
         let root = Folder::new();
         let data = Folder::new();
         fs::remove_dir_all(root.0.join(DIR)).unwrap();
-        let load = || Plan::load_drafts(&root.0, Some(&data.0)).unwrap();
+        let load = || legacy(&root.0, Some(&data.0)).unwrap();
         let id = load()
             .propose(
                 PlanEdit::Write {
@@ -1533,7 +1602,7 @@ mod review_tests {
                     },
                     after: None,
                 },
-                ProposalAuthor::Helper,
+                PlanAuthor::Helper,
             )
             .unwrap();
         let receipt = record::line("worker", "Package", "completed", "A build", "part/a");
@@ -1617,7 +1686,7 @@ mod review_tests {
         let root = Folder::new();
         fs::remove_dir_all(root.0.join(DIR)).unwrap();
         let data = Folder::new();
-        let plan = Plan::load_drafts(&root.0, Some(&data.0)).unwrap();
+        let plan = legacy(&root.0, Some(&data.0)).unwrap();
         let id = plan
             .propose(
                 PlanEdit::Write {
@@ -1631,16 +1700,16 @@ mod review_tests {
                     },
                     after: None,
                 },
-                ProposalAuthor::Helper,
+                PlanAuthor::Helper,
             )
             .unwrap();
         assert!(!root.0.join(DIR).exists());
-        let plan = Plan::load_drafts(&root.0, Some(&data.0)).unwrap();
+        let plan = legacy(&root.0, Some(&data.0)).unwrap();
         files::STOP_AFTER.set(Some(3));
         assert!(
             std::panic::catch_unwind(|| plan.take(plan.proposal(id).unwrap(), None, None)).is_err()
         );
-        let recovered = Plan::load_drafts(&root.0, Some(&data.0)).unwrap();
+        let recovered = legacy(&root.0, Some(&data.0)).unwrap();
         assert_eq!(recovered.rev, plan.rev);
         assert_eq!(recovered.staged, HashSet::from([id]));
         let args = ReadRecord {
@@ -1652,7 +1721,7 @@ mod review_tests {
         recovered
             .take(recovered.proposal(id).unwrap(), None, None)
             .unwrap();
-        let taken = Plan::load(&root.0).unwrap();
+        let taken = legacy(&root.0, None).unwrap();
         assert_eq!(taken.items()[0].agreement, Agreement::Agreed);
         assert_eq!(taken.record_page(&args).unwrap().lines.len(), 2);
         assert!(
@@ -1810,7 +1879,7 @@ mod review_tests {
                         words: String::new(),
                         if_rev: plan.rev,
                     },
-                    ProposalAuthor::Agent {
+                    PlanAuthor::Agent {
                         agent: "external".into(),
                     },
                 )
@@ -1929,7 +1998,7 @@ mod review_tests {
                 x: 0,
                 y: 0,
                 pin: Some(BoardPin {
-                    author: None,
+                    author: Some(PlanAuthor::Person),
                     placed_by_person: Some(true),
                     says: s.into(),
                     agent: Some("claude".into()),
@@ -1993,13 +2062,13 @@ mod review_tests {
     fn a_reworded_proposal_survives_a_stale_amend_or_leave() {
         for leave in [false, true] {
             let root = Folder::new();
-            let plan = Plan::load(&root.0).unwrap();
+            let plan = legacy(&root.0, None).unwrap();
             let edit = PlanEdit::Write {
                 element: plan.element("purpose").unwrap().clone(),
                 after: None,
             };
-            let id = plan.propose(edit, ProposalAuthor::Helper).unwrap();
-            let seen = Plan::load(&root.0).unwrap();
+            let id = plan.propose(edit, PlanAuthor::Helper).unwrap();
+            let seen = legacy(&root.0, None).unwrap();
             let path = seen.proposal_path(id).unwrap();
             let other = fs::read_to_string(&path)
                 .unwrap()
@@ -2092,7 +2161,7 @@ mod review_tests {
             let key = format!("part/dial-{n}");
             let proposal = PlanProposal {
                 id: ProposalId::mint(),
-                author: ProposalAuthor::Agent {
+                author: PlanAuthor::Agent {
                     agent: "codex".into(),
                 },
                 edit: PlanEdit::Write {
@@ -2113,7 +2182,7 @@ mod review_tests {
             )
             .unwrap();
         }
-        let plan = Plan::load(&root.0).unwrap();
+        let plan = legacy(&root.0, None).unwrap();
         files::BLOCK_COPIES.set(0);
         plan.accept_draft(false).unwrap();
         assert!(
@@ -2121,7 +2190,7 @@ mod review_tests {
             "{} block copies",
             files::BLOCK_COPIES.get()
         );
-        let plan = Plan::load(&root.0).unwrap();
+        let plan = legacy(&root.0, None).unwrap();
         assert!(plan.proposals.is_empty());
         assert_eq!(
             plan.items()

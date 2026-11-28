@@ -330,11 +330,8 @@ fn launch(
             | ElementBody::Look { at: Some(p), .. } if p == part
         )
     });
-    let scope = std::iter::once(item).chain(parent).chain(related);
-    let agreed = scope
-        .filter(|i| i.agreement == Agreement::Agreed)
-        .find_map(|i| i.element.pictures.last())
-        .cloned();
+    let mut scope = std::iter::once(item).chain(parent).chain(related);
+    let agreed = scope.find_map(|i| i.element.pictures.last()).cloned();
     let task = words.map_or_else(|| format!("Build {}", element.name), str::to_owned);
     let mut brief = format!(
         "{task}\n\nPart: {}\nOutcome: {}",
@@ -356,11 +353,11 @@ fn launch(
         .transpose()?;
     if let Some((pic, path)) = agreed.as_ref().zip(snapshot.as_ref()) {
         brief.push_str(&format!(
-            "\nAgreed picture: {} — {}\nSaved copy: {path}",
+            "\nDispatch picture: {} — {}\nSaved copy: {path}",
             pic.file, pic.sentence
         ));
     }
-    brief.push_str("\nBuild in this copy. Return Built, Learned, Changed from the plan and Waits. Submit plan edits and any undo with tasktap package report (JSON on stdin; see tasktap package --help). Keep applies the edits with the code. Report a disagreement under Waits. Use tasktap message --help for package messages.");
+    brief.push_str("\nBuild in this copy. Return Built, Learned, Changed from the plan and Open. Submit plan edits and any undo with tasktap package report (JSON on stdin; see tasktap package --help). Tasktap keeps a clean return with its plan edits. Report unresolved points under Open. Use tasktap message --help for package messages.");
     let capture = Capture {
         board_context: None,
         id,
@@ -440,42 +437,35 @@ pub(crate) fn spoken(core: &mut Core, c: &Capture) -> Option<Result<(), Error>> 
 
 pub(crate) fn dispatch(cx: &mut Cx, a: DispatchPackage) -> Result<ThoughtId, Error> {
     let session = session(cx)?;
-    let policy = crate::behaviour::read(cx.core.terminals.data())
-        .map_err(|e| invalid(e.to_string()))?
-        .send_off;
-    match policy {
-        SendOff::AgentsNever => {
-            return Err(Error::new(
-                Code::Denied,
-                "Agents never send off work in Behaviour.",
-            ));
-        }
-        SendOff::AgentsAskYou => {
-            let request = send_request(&a);
-            let q = effects::read(cx.core, |tx| {
-                tx.question_by_request(&crate::state::ask_key(session.id, &request))
-            })?;
-            if !q.is_some_and(|q| {
-                q.prompt == send_prompt(&a)
-                    && q.kind == QuestionKind::Confirm
-                    && q.answer
-                        .is_some_and(|a| a.device_id.is_some() && a.response == Response::Affirm)
-            }) {
-                return Err(Error::new(
-                    Code::Denied,
-                    "Ask the person before sending off this package.",
-                ));
-            }
-        }
-        SendOff::AgentsDecide => (),
-    }
     launch(cx.core, session.project_id, a, Source::Typed, None)
 }
-pub(crate) fn send_request(a: &DispatchPackage) -> String {
-    format!("package-build-{}", a.attempt.uuid())
+pub(crate) fn launch_package(cx: &mut Cx, a: LaunchPackage) -> Result<ThoughtId, Error> {
+    let p = plan::project(cx, a.project_id)?;
+    launch(
+        cx.core,
+        p.id,
+        DispatchPackage {
+            package: a.package,
+            attempt: a.attempt,
+        },
+        Source::Typed,
+        None,
+    )
 }
-pub(crate) fn send_prompt(a: &DispatchPackage) -> String {
-    format!("Build {} with the builder chosen in Settings?", a.package)
+pub(crate) fn revert_turn(cx: &mut Cx, a: RevertTurn) -> Result<(), Error> {
+    let result = read_result(cx, Ref { id: a.result })?;
+    let turn = result
+        .turned
+        .into_iter()
+        .find(|t| t.index == Some(a.index))
+        .ok_or_else(|| invalid("Choose a turn in this result."))?;
+    undo(
+        cx,
+        UndoPackageTurn {
+            result: a.result,
+            turn,
+        },
+    )
 }
 
 pub(crate) fn post(cx: &mut Cx, m: PostMessage) -> Result<(), Error> {
@@ -532,7 +522,7 @@ pub(crate) fn report(cx: &mut Cx, mut report: BuildReport) -> Result<(), Error> 
             .any(|line| !line.trim().is_empty())
         {
             return Err(invalid(
-                "Write at least one sentence under Built or Waits. See tasktap package report --help.",
+                "Write at least one sentence under Built or Open. See tasktap package report --help.",
             ));
         }
         job.report = Some(report);
@@ -708,6 +698,10 @@ pub(crate) fn read_result(cx: &mut Cx, args: Ref<ResultId>) -> Result<PackageRes
     Ok(result)
 }
 pub(crate) fn undo(cx: &mut Cx, mut a: UndoPackageTurn) -> Result<(), Error> {
+    let who = plan::author(cx)?;
+    let result = read_result(cx, Ref { id: a.result })?;
+    let project = plan::project(cx, Some(result.project_id))?;
+    let data = cx.core.terminals.data().to_owned();
     a.turn.index = None;
     effects::write(cx.core, |tx| {
         let r = returned(tx, a.result)
@@ -718,10 +712,9 @@ pub(crate) fn undo(cx: &mut Cx, mut a: UndoPackageTurn) -> Result<(), Error> {
             .map_err(effects::stored)?
             .ok_or_else(|| invalid("The worker is missing."))?;
         if !matches!(t.phase, Phase::Done | Phase::Failed)
-            || !t
-                .workdir
-                .as_ref()
-                .is_some_and(|w| matches!(w.changes, Changes::Clean | Changes::Pending))
+            || !t.workdir.as_ref().is_some_and(|w| {
+                matches!(w.changes, Changes::Clean | Changes::Pending | Changes::Kept)
+            })
             || tx
                 .settles(t.id)
                 .map_err(effects::stored)?
@@ -745,12 +738,32 @@ pub(crate) fn undo(cx: &mut Cx, mut a: UndoPackageTurn) -> Result<(), Error> {
         {
             return Err(invalid("Choose a turn in this result."));
         }
+        if let Some(workdir) = &t.workdir
+            && workdir.changes == Changes::Kept
+        {
+            let git = crate::isolate::Git::new(&data, vec![])?;
+            let keep = git.plan_receipt(workdir)?;
+            let index = r
+                .turned
+                .iter()
+                .find(|turn| turn.undo == a.turn.undo && turn.text == a.turn.text)
+                .and_then(|turn| turn.index)
+                .ok_or_else(|| invalid("Choose a turn in this result."))?;
+            let edit = a
+                .turn
+                .undo
+                .as_ref()
+                .ok_or_else(|| invalid("The turn has no inverse."))?;
+            plan::undo_kept_turn(Path::new(&project.folder), &keep, index, edit, &who)?;
+        }
         job.undone.push(a.turn);
         tx.update_package_job(t.id, &job).map_err(effects::stored)?;
         tx.update_thought(&t).map_err(effects::stored)
     })
 }
 pub(crate) struct PlanChangeset {
+    pub agent: String,
+    pub package: String,
     pub baseline: Vec<PlanElement>,
     pub edits: Vec<PlanEdit>,
     pub part: String,
@@ -765,6 +778,8 @@ pub(crate) fn settlement(tx: &Tx, id: ThoughtId) -> store::Result<Option<PlanCha
         .and_then(|r| returned(tx, r).transpose())
         .transpose()?;
     Ok(Some(PlanChangeset {
+        agent: job.build.agent.clone(),
+        package: job.build.package.clone(),
         part: job.part().to_owned(),
         inherited: job.inherited,
         baseline: job.baseline,

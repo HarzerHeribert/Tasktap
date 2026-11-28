@@ -491,12 +491,13 @@ fn a_migration_backs_up_first_and_applies() {
 #[test]
 fn existing_folders_drop_the_retired_placer_settings_and_keep_other_preferences() {
     let dir = Dir::new("retired-prefs");
-    drop(Store::open_with(&dir.db(), &MIGRATIONS[..MIGRATIONS.len() - 1], at(OPENED)).unwrap());
+    drop(Store::open_with(&dir.db(), &MIGRATIONS[..MIGRATIONS.len() - 2], at(OPENED)).unwrap());
     let db = rusqlite::Connection::open(dir.db()).unwrap();
     for (id, value) in [
         ("route_by", json!({"agents": [], "terms": 3})),
         ("show_target", json!(false)),
         ("return_sends", json!(false)),
+        ("before_ending", json!("ask")),
     ] {
         db.execute(
             "INSERT INTO prefs (id, rev, data) VALUES (?1, 3, ?2)",

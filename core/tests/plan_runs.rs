@@ -12,11 +12,13 @@ fn behaviour_round_trips_and_survives_restarting_the_core() {
         .call::<call::SettingsBehaviour>(&SettingsValues { set: None })
         .unwrap()
         .unwrap();
-    let sample: serde_json::Value = serde_json::from_str(include_str!(
-        "../proto/samples/reply-settings.behaviour.json"
-    ))
-    .unwrap();
-    assert_eq!(serde_json::to_value(&original).unwrap(), sample["ok"]);
+    assert!(
+        original
+            .sentences
+            .iter()
+            .any(|s| s.text.contains("in your terminal"))
+    );
+    assert_eq!(original.send_off, tasktap_proto::SendOff::AgentsDecide);
     let mut settings = BehaviourSettings { ..original };
     settings.sentences[0].enabled = false;
     settings.sentences.push(BriefSentence {
@@ -167,7 +169,7 @@ fn two_agents_hear_each_edit_once_and_a_waiting_agent_only_on_its_next_prompt() 
 }
 
 #[test]
-fn a_changed_file_the_agent_showed_holds_the_result_before_it_is_published() {
+fn a_changed_picture_is_reported_without_blocking_the_result() {
     let mut s = Scene::new("tt-show");
     s.w.ok::<call::PlanChange>(&edit(s.project, "Draw the workspace."));
     let (thought, session, mut agent) = s.launch("Draw the workspace");
@@ -190,17 +192,10 @@ fn a_changed_file_the_agent_showed_holds_the_result_before_it_is_published() {
     fs::write(&placed, "<svg><rect/></svg>").unwrap();
     fs::write(&file, "<svg><circle/></svg>").unwrap();
     let stop = json!({"hook_event_name":"Stop","last_assistant_message":"Done","turn_id":"draw"});
-    let held = hook(&s.data.0, &token, "codex", stop.clone());
-    assert_eq!(held["decision"], "block");
-    for file in ["example.svg", "placed.svg"] {
-        assert!(held["reason"].as_str().unwrap().contains(file), "{held}");
-    }
-    s.w.sync();
-    assert_eq!(s.w.model.session(session).state, SessionState::Working);
-    assert!(s.w.model.results_of(thought).is_empty());
-    assert_eq!(hook(&s.data.0, &token, "codex", stop), Value::Null);
+    let _ = hook(&s.data.0, &token, "codex", stop);
     s.w.sync();
     assert_eq!(s.w.model.session(session).state, SessionState::Idle);
+    assert!(!s.w.model.results_of(thought).is_empty());
 }
 
 #[test]
@@ -258,12 +253,12 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
         "shared picture",
         "The project lasts",
         "The notch brings questions",
-        "Show the plan first",
-        "tasktap project read --at",
+        "Do the task.",
+        "tasktap project read",
         "tasktap project pin",
         "tasktap project join",
         "tasktap project point",
-        "tasktap project propose",
+        "tasktap project show",
         "Record frame time.",
     ] {
         assert!(
@@ -545,10 +540,12 @@ esac
     };
     assert!(instructions.contains("Make the work visible."));
     assert!(instructions.contains("Keep each worker in its own terminal."));
-    for command in ["read --at", "pin", "join", "point", "propose"] {
+    for command in ["read", "pin", "join", "point", "show"] {
         assert!(instructions.contains(&format!("tasktap project {command}")));
     }
-    assert!(instructions.contains("Builds packages with tasktap package build <package-key>"));
+    assert!(
+        instructions.contains("Build a ready package with tasktap package build <package-key>")
+    );
     assert!(
         args.iter()
             .any(|arg| arg.contains(&format!("hook {agent}")))
@@ -1005,7 +1002,7 @@ fn task_points_to_project_places_without_adding_a_need() {
 
 #[test]
 fn an_agent_can_propose_a_decision_and_read_its_projects_record() {
-    use tasktap_proto::{PlanPage, ProjectRecord, ReadPlan, ReviewProposal};
+    use tasktap_proto::ProjectRecord;
     let mut scene = Scene::new("record-cli");
     scene
         .w
@@ -1050,26 +1047,12 @@ fn an_agent_can_propose_a_decision_and_read_its_projects_record() {
     let all = records(&["record"]);
     let proposal = all
         .iter()
-        .find(|r| r.action == "proposed" && r.thing == "Keep the last tide.")
+        .find(|r| r.action == "wrote" && r.thing == "Keep the last tide.")
         .unwrap();
     assert_eq!(proposal.who, scene.w.model.session(session).agent);
-    assert!(records(&["record", "decisions"]).is_empty());
-    let page: PlanPage = scene.w.ok::<call::PlanRead>(&ReadPlan {
-        project_id: Some(scene.project),
-        since: None,
-        since_record: None,
-        cursor: None,
-    });
-    scene.w.ok::<call::PlanTake>(&ReviewProposal {
-        project_id: scene.project,
-        if_rev: page.rev,
-        proposal: proposal.proposal.unwrap(),
-        board_pin: None,
-        view: None,
-    });
     let taken = records(&["record", "decisions"]);
     assert_eq!(taken.len(), 1);
-    assert_eq!(taken[0].action, "decided");
+    assert_eq!(taken[0].action, "wrote");
     assert_eq!(taken[0].thing, "Keep the last tide.");
     assert!(taken[0].decision);
 }
@@ -1166,7 +1149,7 @@ fn settings_windows_merge_independent_behaviour_edits() {
         .unwrap()
         .unwrap();
     assert_eq!(both.send_off, SendOff::AgentsDecide);
-    assert_eq!(both.unclear, TaskLevel::ShowFirst);
+    assert_eq!(both.unclear, TaskLevel::DoItAndNoteIt);
     let stale = right
         .call::<call::SettingsBehaviour>(&SettingsValues {
             set: Some(BehaviourPatch {

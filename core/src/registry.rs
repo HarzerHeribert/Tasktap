@@ -415,39 +415,57 @@ impl Book {
     }
 }
 
-/// Prepare new package ownership under the same plan lock and Keep receipt as its other edits.
-pub(crate) fn keep_inherited(
+/// “Agreement and stages”. Grouped writes update the same code fingerprints
+/// as a single sentence, once per owner, inside the edit's transaction.
+pub(crate) fn written_entries(
     root: &Path,
     source: &Path,
-    changes: &crate::packages::PlanChangeset,
+    edits: &[PlanEdit],
+    inherited: Option<(&str, &BTreeSet<String>)>,
 ) -> Result<Option<plan::files::Replacement>, Error> {
-    if changes.inherited.is_empty() {
-        return Ok(None);
-    }
     let path = plan::files::path(root, FILE)?;
     let before = plan::files::optional(&path)?;
     let mut book = Book::parse(before.as_deref())?;
-    let original = book.bindings.len();
-    for name in &changes.inherited {
-        let code = file(name);
-        if book.owner(&code).is_none()
-            && source.join(name).is_file()
-            && !inventory::ignored(source, name)
-        {
-            book.assign(source, source, code, changes.part.clone())?;
+    let mut owners = BTreeMap::new();
+    for edit in edits {
+        let (key, remove) = match edit {
+            PlanEdit::Write { element, .. } => (&element.key, false),
+            PlanEdit::Picture { at, .. } => (at, false),
+            PlanEdit::Remove { at } => (at, true),
+        };
+        owners.insert(key, remove);
+    }
+    let mapped = book.bindings.iter().any(|b| owners.contains_key(&b.at));
+    let original = serde_json::to_vec(&book).map_err(failed)?;
+    if mapped {
+        book.bindings.retain(|b| owners.get(&b.at) != Some(&true));
+        for (key, _) in owners.iter().filter(|(_, remove)| !**remove) {
+            if book.bindings.iter().any(|b| &b.at == *key) {
+                book.capture(source, key, true)?;
+            }
         }
     }
-    if book.bindings.len() == original {
+    if let Some((part, paths)) = inherited {
+        for name in paths {
+            let code = file(name);
+            if book.owner(&code).is_none()
+                && source.join(name).is_file()
+                && !inventory::ignored(source, name)
+            {
+                book.assign(source, source, code, part.to_owned())?;
+            }
+        }
+    }
+    if serde_json::to_vec(&book).map_err(failed)? == original {
         return Ok(None);
     }
-    let after = Some(format!(
-        "{}\n",
-        serde_json::to_string_pretty(&book).map_err(failed)?
-    ));
     Ok(Some(plan::files::Replacement {
         path,
         before,
-        after,
+        after: Some(format!(
+            "{}\n",
+            serde_json::to_string_pretty(&book).map_err(failed)?
+        )),
     }))
 }
 
@@ -786,7 +804,7 @@ pub(crate) fn reconcile(cx: &mut Cx, a: ReconcileCode) -> Option<Control> {
         .and_then(|p| Ok((PathBuf::from(p.folder), credits(cx.core, p.id)?)));
     let (root, changes) = match setup {
         Ok(v) => v,
-        Err(e) => return Some(call::RegistryReconcile::reply(cx.id, Err(e))),
+        Err(e) => return Some(call::RegistryWrite::reply(cx.id, Err(e))),
     };
     let read_root = root.clone();
     let at = a.at.clone();
@@ -854,19 +872,19 @@ pub(crate) fn reconcile(cx: &mut Cx, a: ReconcileCode) -> Option<Control> {
                 let mut element = plan::resolve(&p.elements(), &a.at)?.clone();
                 let revised = plan::nonblank("sentence", &sentence)?;
                 if revised == element.text.trim() {
-                    return Err(invalid(format!(
-                        "The helper found no change to {}.",
-                        element.name
-                    )));
+                    return Ok(None);
                 }
                 element.text = revised.into();
-                p.propose(
-                    PlanEdit::Write {
+                p.authored(
+                    &PlanEdit::Write {
                         element,
                         after: None,
                     },
-                    ProposalAuthor::Helper,
-                )
+                    &PlanAuthor::Helper,
+                )?;
+                Ok(Some(Revision {
+                    rev: plan::Plan::snapshot_revision(&root)?,
+                }))
             })
             .map_err(|e| e.message)
         },

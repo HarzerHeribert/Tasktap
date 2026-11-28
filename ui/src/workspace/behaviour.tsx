@@ -1,11 +1,11 @@
 // “Settings › Behaviour” keeps the instructions for the next run in the core.
 import './behaviour.css';
-import { Failed, Loading } from '../signs/index.tsx';
+import { Loading } from '../signs/index.tsx';
 import type { BehaviourSettings, BriefSentence } from '../../../core/proto/protocol.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { I } from '../ui.tsx';
 import { CallError } from '../client.ts';
-import { Choice, Row, Switch, setPref } from './form.tsx';
+import { Choice, FailedRow, Row, Switch, setPref } from './form.tsx';
 import { call, pref, serves } from './model.ts';
 
 // A read after reopening Settings waits for writes from the previous visit.
@@ -39,7 +39,7 @@ export function BehaviourPane() {
     void pending.then(() => call('settings.behaviour', {})).then(s => { if (mounted.current) show(s);  }, e => { if (mounted.current) say(e instanceof Error ? e.message : String(e)); });
     return () => { mounted.current = false; };
   }, [attempt]);
-  if (!settings) return readError ? <Failed>{readError} <button class="btn" onClick={() => retry(n=>n+1)}>Read settings again</button></Failed> : <Loading label="Reading behaviour settings" />;
+  if (!settings) return readError ? <FailedRow keys={<button type="button" class="btn" onClick={() => retry(n=>n+1)}>Read settings again</button>}>{readError}</FailedRow> : <Loading label="Reading behaviour settings" />;
   type Edit = (current: BehaviourSettings) => Partial<BehaviourSettings>;
   const save = (edit: Edit) => {
     const version = ++latest.current;
@@ -112,14 +112,16 @@ export function BehaviourPane() {
           sentence(i);
         }}><I n="x"/></button>
       </div>)}
-      {adding && <input class="text" ref={newSentence} aria-label="New start sentence" value={draft} onInput={e => write(e.currentTarget.value)}
-        onKeyDown={e => { if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); focusAfterEdit.current = 'add'; write(''); add(false); } else if (e.key === 'Enter') { e.preventDefault(); append(); } }} />}
-      {/* A focused sentence expands. Keep it open until the click lands, or blur moves the button between pointer-down and release. */}
-      {(!adding || draft.trim()) && <button type="button" class="btn sentence-add" onMouseDown={e => { if (e.button === 0) e.preventDefault(); }} onClick={() => adding ? append() : add(true)}>{adding ? 'Save sentence' : 'Add a sentence'}</button>}</div>
+      {/* A new sentence is written in a row of the list, its words where the sentences' words start. */}
+      {adding && <div class="behaviour-sentence new"><span class="sentence-room" /><input class="text" ref={newSentence} aria-label="New start sentence" value={draft} onInput={e => write(e.currentTarget.value)}
+        onKeyDown={e => { if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); focusAfterEdit.current = 'add'; write(''); add(false); } else if (e.key === 'Enter') { e.preventDefault(); append(); } }} /><span class="sentence-room x" /></div>}
+      {/* A focused sentence expands. Keep it open until the click lands, or blur moves the button between pointer-down and release.
+          While a sentence is written the key that keeps it stands from the first moment, quiet until there are words. */}
+      <button type="button" class={adding && !draft.trim() ? 'btn sentence-add is-off' : 'btn sentence-add'} aria-disabled={adding && !draft.trim()} onMouseDown={e => { if (e.button === 0) e.preventDefault(); }} onClick={() => adding ? append() : add(true)}>{adding ? 'Save sentence' : 'Add a sentence'}</button></div>
     </Row>
-    {saveError && <Failed>Tasktap could not save Behaviour. {saveError}
-      <button class="btn" onClick={() => retrySave.current?.()}>Save again</button>
-      <button class="btn" onClick={() => { report(''); show(null); retry(n => n + 1); }}>Read settings again</button>
-    </Failed>}
+    {saveError && <FailedRow keys={<>
+      <button type="button" class="btn" onClick={() => retrySave.current?.()}>Save again</button>
+      <button type="button" class="btn" onClick={() => { report(''); show(null); retry(n => n + 1); }}>Read settings again</button>
+    </>}>Tasktap could not save Behaviour. {saveError}</FailedRow>}
   </>;
 }

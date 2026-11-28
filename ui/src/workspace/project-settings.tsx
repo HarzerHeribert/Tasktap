@@ -1,10 +1,9 @@
-import { Failed } from '../signs/index.tsx';
 // “The project's folder” and “AGENTS.md”: use the service's actual settings
 // for the selected folder. Each write carries both values from that same read.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProjectSettings as Options } from '../../../core/proto/protocol.ts';
 import { call } from '../page.ts';
-import { Row, Switch } from './form.tsx';
+import { FailedRow, Row, Switch } from './form.tsx';
 
 export function ProjectSettings({ project }: { project: string }) {
   const [options, set] = useState<Options | null>(null);
@@ -32,6 +31,6 @@ export function ProjectSettings({ project }: { project: string }) {
       <Row name="Keep the plan in Git" hint="Git can track this project’s plan files."><Switch name="Keep the plan in Git" on={options.plan_in_git} set={(on) => change('plan_in_git', on)} /></Row>
       <Row name="Write AGENTS.md" hint="Tasktap updates its project block when the purpose or parts change."><Switch name="Write AGENTS.md" on={options.agents_md} set={(on) => change('agents_md', on)} /></Row>
     </div>}
-    {error && <Failed>{error} <button class="btn" onClick={() => { say(''); retry(attempt + 1); }}>Read settings again</button></Failed>}
+    {error && <FailedRow keys={<button type="button" class="btn" onClick={() => { say(''); retry(attempt + 1); }}>Read settings again</button>}>{error}</FailedRow>}
   </>;
 }

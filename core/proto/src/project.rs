@@ -166,7 +166,21 @@ pub enum BoardAction {
     Drop,
     Cut,
     Duplicate,
-    Undo,
+}
+words! { pub enum BoardDirection { Undo, Redo } }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BoardHistory {
+    pub project_id: ProjectId,
+    pub action_id: ProposalId,
+    pub direction: BoardDirection,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BoardRevision {
+    pub rev: Rev,
+    pub action_id: Option<ProposalId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -840,6 +854,38 @@ pub struct BehaviourSettings {
     pub sentences: Vec<BriefSentence>,
 }
 
+/// Settings windows send only the fields the person edited.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BehaviourPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub unclear: Option<TaskLevel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub send_off: Option<SendOff>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub departure: Option<Departure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub sentences: Option<Vec<BriefSentence>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub expected_sentences: Option<Vec<BriefSentence>>,
+}
+impl From<BehaviourSettings> for BehaviourPatch {
+    fn from(s: BehaviourSettings) -> Self {
+        Self {
+            unclear: Some(s.unclear),
+            send_off: Some(s.send_off),
+            departure: Some(s.departure),
+            sentences: Some(s.sentences),
+            expected_sentences: None,
+        }
+    }
+}
+
 words! { pub enum TaskLevel { JustDoIt, DoItAndNoteIt, ShowFirst } }
 words! { pub enum SendOff { AgentsNever, AgentsAskYou, AgentsDecide } }
 words! { pub enum Departure { FinishAndSaySo, StopAndWait } }
@@ -968,7 +1014,43 @@ pub struct PackageMessage {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReadPackageSummary {
+    pub project_id: ProjectId,
+    pub cursor: Option<String>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PackageSummaryPage {
+    pub choose_reviewer: bool,
+    pub runs: Vec<PackageRun>,
+    pub checks: Vec<PackageCheck>,
+    #[cfg_attr(test, ts(type = "Record<string, number>"))]
+    pub message_counts: std::collections::BTreeMap<String, u32>,
+    pub next: Option<String>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RestoreLine {
+    pub project_id: ProjectId,
+    pub at: String,
+    pub change_rev: Rev,
+    pub if_rev: Rev,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReviseChallenge {
+    pub project_id: ProjectId,
+    pub part: String,
+    pub point: ProposalId,
+    pub expected: ChallengeState,
+    pub resolution: ChallengeState,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ReadPackageMessages {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub project_id: Option<ProjectId>,
     pub package: String,
     #[cfg_attr(test, ts(type = "number | null"))]
     pub after: Option<i64>,

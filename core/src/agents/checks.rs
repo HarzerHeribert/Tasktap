@@ -84,10 +84,13 @@ pub fn detect(agent: &dyn Agent) -> AgentHealth {
             Err(why) => Some(why.as_str()),
         };
         let name = agent.name();
-        let said = super::line(said.unwrap_or("it printed nothing"), 200);
-        health.command_fails = Some(format!(
-            "The command of {name} did not start {name}: {said}"
-        ));
+        health.command_fails = Some(match said {
+            Some(reason) => format!(
+                "The command of {name} did not start {name}: {}",
+                super::line(reason, 200)
+            ),
+            None => format!("The start command for {name} produced no output."),
+        });
         return health;
     }
     if let Ok((code, streams)) = asked(checks.account)
@@ -274,7 +277,9 @@ pub fn keep(home: &Path, files: &[(&'static str, String)]) -> Result<(), String>
             .components()
             .all(|part| matches!(part, Component::Normal(_)));
         if name.is_empty() || !inside {
-            return Err(format!("{name:?} is no file of the agent's own folder"));
+            return Err(format!(
+                "The configuration file “{name}” is outside the agent’s folder."
+            ));
         }
         let file = home.join(name);
         if std::fs::read_to_string(&file).ok().as_deref() == Some(content.as_str()) {
@@ -299,8 +304,7 @@ pub fn probe(mut probe: Probe, cwd: &Path, theirs: bool) -> Result<Vec<String>, 
         true => Some(Path::new(name).to_owned()),
         false => crate::terminal::find(name),
     };
-    let program =
-        program.ok_or_else(|| format!("{name} is not installed: no folder of the PATH has it"))?;
+    let program = program.ok_or_else(|| format!("Tasktap could not find {name} on PATH."))?;
     let spawned = crate::sys::Tree::spawn(
         command(&program, args, theirs)
             .current_dir(cwd)
@@ -546,6 +550,26 @@ pub(crate) fn fresh_review(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_config_and_a_missing_start_command_name_the_failed_target() {
+        let folder =
+            std::env::temp_dir().join(tasktap_proto::ProposalId::mint().uuid().to_string());
+        assert_eq!(
+            keep(&folder, &[("../settings.json", String::new())]).unwrap_err(),
+            "The configuration file “../settings.json” is outside the agent’s folder."
+        );
+        let program = format!("no-agent-{}", tasktap_proto::ProposalId::mint().uuid());
+        let check = Probe {
+            argv: vec![program.clone()],
+            input: String::new(),
+            read: Box::new(|_| None),
+        };
+        assert_eq!(
+            probe(check, &folder, false).unwrap_err(),
+            format!("Tasktap could not find {program} on PATH.")
+        );
+    }
 
     #[cfg(unix)]
     #[test]

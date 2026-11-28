@@ -4,7 +4,6 @@ import type {
   ConnectionKind,
   PinBody,
   PlanPage,
-  PlanElement,
   ScratchStroke,
 } from '../../../core/proto/protocol.ts';
 import { uuid7 } from '../client.ts';
@@ -12,7 +11,8 @@ import { blankPad } from './pad-store.ts';
 import { inkColors } from './scratch-canvas.tsx';
 import type { XY } from './board-view.ts';
 import type { Side } from './connection-route.ts';
-import { planFor, write } from './plan-reader.ts';
+import { call } from './model.ts';
+import { planFor } from './plan-reader.ts';
 
 export type LineBody = Extract<PinBody, { kind: 'line' }>;
 export const kinds: Record<ConnectionKind, string> = {
@@ -88,63 +88,27 @@ export function inkKind({ points }: ScratchStroke): ConnectionKind {
   return 'joins';
 }
 
-// JSON objects can reach the watcher in a different field order than the
-// device sent. Compare their values before undoing someone else's work.
-function sameRecord(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
-  const fields = Object.entries(a);
-  return fields.length === Object.keys(b).length && fields.every(([k,v]) => Object.hasOwn(b,k) && sameRecord(v,Reflect.get(b,k)));
-}
-type BoardSide = { items: BoardItem[]; elements: PlanElement[]; order?: string[] };
-type BoardChange = { before: BoardSide; after: BoardSide; action?: import('../../../core/proto/protocol.ts').BoardAction };
-type BoardHistory = { undo: BoardChange[]; redo: BoardChange[] };
-// “Hands on the board”. History belongs to this window and project. Compare
-// the touched records in either direction before applying one atomic edit.
-const boardHistories = new Map<string, BoardHistory>();
+// “Hands on the board”: the core owns the inverse. Each successful reversal
+// returns the identity for the opposite direction, including after reopening a tab.
+type Histories = { undo: string[]; redo: string[] };
+const boardHistories = new Map<string, Histories>();
 export function useBoardHistory(project: string, select: (keys: string[]) => void) {
-  const history = boardHistories.get(project) ?? {undo:[], redo:[]};
+  const history = boardHistories.get(project) ?? { undo: [], redo: [] } as Histories;
   boardHistories.set(project, history);
-  async function replay(direction: 'undo' | 'redo') {
-    const change = history[direction].at(-1);
-    const reader = planFor(project), page = reader.page;
-    if (!change || !page) return;
-    const undo = direction === 'undo';
-    const from = undo ? change.after : change.before, to = undo ? change.before : change.after;
-    const current = new Map(page.board?.map(item => [item.key,item]));
-    const elements = new Map(page.items.map(i => [i.element.key,i.element]));
-    const keysOf = (side: BoardSide) => new Set(side.items.map(i => i.key));
-    const fromKeys = keysOf(from), toKeys = keysOf(to);
-    if (from.items.some(i => !sameRecord(current.get(i.key),i)) ||
-        to.items.some(i => !fromKeys.has(i.key) && current.has(i.key)) ||
-        from.elements.some(e => !sameRecord(elements.get(e.key),e)) ||
-        to.elements.some(e => elements.has(e.key)))
-      throw Error('The board selection changed since this edit.');
-    const remove = from.items.filter(i => i.pin && !toKeys.has(i.key)).map(i => i.key);
-    const deleted = new Set([...remove, ...from.elements.map(e => e.key)]);
-    // Removing a pin also removes its lines in the core. A line added by
-    // another window after this edit must survive a stale Undo or Redo.
-    if (page.board?.some(i => !fromKeys.has(i.key) && i.pin?.body.kind === 'line' &&
-        (deleted.has(i.pin.body.from) || deleted.has(i.pin.body.to))))
-      throw Error('A new connection uses this board selection.');
-    await reader.editBoard(to.items, remove, page.rev, [
-      ...from.elements.slice().reverse().map(e => ({kind:'remove' as const, at:e.key})),
-      ...to.elements.map(write),
-    ], to.order, undo ? 'undo' : change.action);
-    history[direction].pop();
-    history[undo ? 'redo' : 'undo'].push(change);
-    select(to.items.map(i => i.key));
-  }
   return {
-    remember(before: BoardItem[], after: BoardItem[], lost: PlanElement[] = [], added: PlanElement[] = [],
-      order?: string[], action?: BoardChange['action']) {
-      if (!lost.length && !added.length && sameRecord(before,after)) return;
-      const afterOrder = added.length ? planFor(project).page?.items.map(i=>i.element.key) : undefined;
-      history.undo.push({before:{items:before,elements:lost,order},after:{items:after,elements:added,order:afterOrder},action});
+    remember(id: string | null) {
+      if (!id) return;
+      history.undo.push(id);
       history.redo.length = 0;
     },
-    undo: () => replay('undo'),
-    redo: () => replay('redo'),
+    async reverse(direction: 'undo' | 'redo') {
+      const id = history[direction].at(-1);
+      if (!id) return;
+      const result = await call('plan.board_history', { project_id: project, action_id: id, direction });
+      history[direction].pop();
+      if (result.action_id) history[direction === 'undo' ? 'redo' : 'undo'].push(result.action_id);
+      select([]);
+    },
   };
 }
 export type LooseEnd = {
@@ -198,8 +162,7 @@ export function useConnectionEdit(
       pin: { says: '', agent: null, body: { kind: 'line', from, to, relation } },
     };
     save(async () => {
-      await reader.editBoard([edge], [], rev);
-      history.remember(stroke ? [stroke] : [], [edge]);
+      history.remember((await reader.editBoard([edge], [], rev)).action_id);
       saved?.();
       select([edge.key]);
     });
@@ -215,9 +178,7 @@ export function useConnectionEdit(
         pin = item?.pin;
       if (!now || !item || !pin || pin.body.kind !== 'line') return;
       const next = { ...item, pin: { ...pin, ...fn(pin.body, pin) } };
-      if (sameRecord(item,next)) return;
-      await reader.editBoard([next], [], rev ?? now.rev);
-      history.remember([item], [next]);
+      history.remember((await reader.editBoard([next], [], rev ?? now.rev)).action_id);
       if (next.pin.body.kind === 'line' && next.pin.body.relation !== pin.body.relation)
         localStorage.setItem(preference, next.pin.body.relation);
     });
@@ -227,8 +188,7 @@ export function useConnectionEdit(
       const now = reader.page,
         item = now?.board?.find((i) => i.key === key);
       if (!now || item?.pin?.body.kind !== 'line') return;
-      await reader.editBoard([], [key], now.rev);
-      history.remember([item], []);
+      history.remember((await reader.editBoard([], [key], now.rev)).action_id);
       select([]);
     });
   }
@@ -266,8 +226,7 @@ export function useConnectionEdit(
     make,
     change,
     erase,
-    undo: () => save(history.undo),
-    redo: () => save(history.redo),
+    undo: (redo: boolean) => save(() => history.reverse(redo ? 'redo' : 'undo')),
     kindFor,
   };
 }

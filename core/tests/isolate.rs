@@ -1969,6 +1969,7 @@ fn review_9_a_folder_that_switches_branch_during_a_keep_is_reported_as_it_is_and
     work.git(&repo, &["checkout", "-q", "other"]);
     work.release("keep");
     let e = s.w.reply::<call::ThoughtSettle>(call).unwrap_err();
+    assert_eq!(e.code, Code::KeptOtherBranch);
     for part in ["merged into other", "ORIG_HEAD", w.branch.as_str()] {
         assert!(e.message.contains(part), "{e}");
     }
@@ -2005,6 +2006,7 @@ fn review_9_a_folder_that_switches_branch_during_a_keep_is_reported_as_it_is_and
     work.git(&repo, &["checkout", "-q", "main"]);
     work.release("keep");
     let e = s.w.reply::<call::ThoughtSettle>(call).unwrap_err();
+    assert_eq!(e.code, Code::KeptCheckoutChanged);
     assert!(e.message.contains("The changes are in main"), "{e}");
     let now = work.git(&repo, &["rev-parse", "main"]);
     assert_eq!(work.git(&repo, &["rev-parse", "main^"]), tip);
@@ -2153,7 +2155,7 @@ fn a_worktree_git_will_not_remove_stays_after_a_keep_and_a_discard_then_only_tid
     // Kept, and said so; the worktree is not removed against git's word.
     for _ in 0..2 {
         let e = settle(&mut s, t, true).unwrap_err();
-        assert!(e.message.contains("The changes are in main"), "{e}");
+        assert_eq!(e.code, Code::KeptCopyRemains, "{e}");
         assert_eq!(read(repo.join("n.txt")), "n");
         assert_eq!(changes(&s, t), Changes::Pending);
         assert!(Path::new(&w.path).join("n.txt").exists());
@@ -2208,7 +2210,7 @@ fn review2_8_a_process_the_core_cannot_see_holds_a_worktree() {
     // A Keep keeps, and leaves the worktree where it is.
     let e = settle(&mut s, t, true).unwrap_err();
     assert!(
-        e.message.contains("The changes are in main") && e.message.contains("in use"),
+        e.code == Code::KeptCopyRemains && e.message.contains("in use"),
         "{e}"
     );
     assert_eq!(read(repo.join("a.txt")), "x");
@@ -2353,7 +2355,7 @@ fn review3_2_a_git_link_changed_after_keep_checked_it_sends_nothing_into_the_per
     work.release("commit");
     // Git no longer takes the folder for its worktree, so it stays.
     let e = s.w.reply::<call::ThoughtSettle>(call).unwrap_err();
-    assert!(e.message.contains("The changes are in main"), "{e}");
+    assert_eq!(e.code, Code::KeptCopyRemains, "{e}");
     // The commit was made in the worktree's own record, and kept; what the
     // person had staged is staged as it was.
     assert_eq!(

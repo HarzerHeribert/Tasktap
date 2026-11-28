@@ -117,11 +117,14 @@ table! {
     PlanRecord "plan.record" Either (ReadRecord) -> RecordPage;
     PlanStages "plan.stages" Either (ReadStages) -> StageFacts;
     PlanRead "plan.read" Either (ReadPlan) -> PlanPage;
-    BoardEdit "plan.board_edit" Device (EditBoard) -> Revision;
+    BoardEdit "plan.board_edit" Device (EditBoard) -> BoardRevision;
+    BoardHistory "plan.board_history" Device (crate::BoardHistory) -> BoardRevision;
     BoardJoin "plan.join" Session (JoinBoard) -> String;
     BoardPinAt "plan.pin" Session (PinAt) -> String;
     BoardReadFile "plan.board_file" Device (ReadBoardFile) -> BoardFileBytes;
     BoardUploadFile "plan.board_upload" Device (BoardUpload) -> String;
+    PlanRestore "plan.restore" Device (RestoreLine) -> Revision;
+    ChallengeRevise "challenge.revise" Device (ReviseChallenge) -> Revision;
     PlanChange "plan.change" Device (EditPlan) -> Revision;
     PlanPropose "plan.propose" Either (EditPlan) -> crate::ProposalId;
     PlanDraft "plan.draft" Device (ProposeDraft) -> Revision;
@@ -141,7 +144,8 @@ table! {
     SessionPlanChanges "session.plan_changes" Session (Empty) -> PlanChanges;
     PackageBuild "package.build" Device (BuildPackage) -> ThoughtId;
     PackageActivity "package.activity" Either (Option<ProjectId>) -> crate::PackageActivity;
-    PackageMessages "package.messages" Session (ReadPackageMessages) -> PackageMessagePage;
+    PackageSummary "package.summary" Device (ReadPackageSummary) -> PackageSummaryPage;
+    PackageMessages "package.messages" Either (ReadPackageMessages) -> PackageMessagePage;
     PackageReport "package.report" Session (BuildReport) -> ();
     PackagePost "package.post" Session (PostMessage) -> ();
     PackageDispatch "package.dispatch" Session (DispatchPackage) -> ThoughtId;
@@ -162,7 +166,7 @@ table! {
     HomeNeeds "home.needs" Device (crate::ReadHomeNeeds) -> crate::HomeNeedsPage;
     SessionUsage "session.usage" Session (crate::PlanUsage) -> ();
     HomeNumbers "home.numbers" Device (Empty) -> crate::HomeNumbers;
-    SettingsBehaviour "settings.behaviour" Device (SettingsValues<BehaviourSettings>) -> BehaviourSettings;
+    SettingsBehaviour "settings.behaviour" Device (SettingsValues<BehaviourPatch>) -> BehaviourSettings;
     SettingsModels "settings.models" Device (SettingsValues<ModelChoices>) -> ModelSettings;
     LocalAgents "models.agents" Device (Empty) -> Vec<String>;
     SettingsProject "settings.project" Device (ProjectOptions) -> ProjectSettings;
@@ -293,6 +297,10 @@ pub(crate) trait Visit {
 pub struct Error {
     pub code: Code,
     pub message: String,
+    /// Operating-system diagnostics for Details when the action has a shorter message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub details: Option<String>,
 }
 
 impl Error {
@@ -300,6 +308,7 @@ impl Error {
         Self {
             code,
             message: message.into(),
+            details: None,
         }
     }
 }
@@ -311,6 +320,12 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl From<String> for Error {
+    fn from(message: String) -> Self {
+        Self::new(Code::Failed, message)
+    }
+}
 
 words! {
     pub enum Code {
@@ -324,6 +339,14 @@ words! {
         Conflict,
         /// The thing named no longer exists or is settled.
         Gone,
+        /// Git has kept the code and plan, and the copy still needs removal.
+        KeptCopyRemains,
+        /// The destination advanced while a checkout kept its old files.
+        KeptCheckoutChanged,
+        /// Git merged on a different branch after the checkout switched.
+        KeptOtherBranch,
+        /// A process still has the working copy open.
+        CopyInUse,
         Failed,
     }
 }

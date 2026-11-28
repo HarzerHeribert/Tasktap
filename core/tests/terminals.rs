@@ -1829,6 +1829,64 @@ fn a_terminal_other_than_a_shell_finds_tasktap_in_the_cores_folder() {
 }
 
 #[test]
+fn an_immediate_restart_compares_which_terminal_is_running_even_at_the_same_count() {
+    let data = Folder::new("tt-retire-identity");
+    let core = Core::start(&data);
+    let mut client = core.device();
+    let first = TerminalId::mint();
+    let _old = open(
+        &mut client,
+        &args(first, Some(fixture(&["sleep 60000"])), None, 1),
+        false,
+    );
+    let before = client.call::<call::CoreStatus>(&Empty {}).unwrap().unwrap();
+    assert_eq!(before.terminals, 1);
+    let _new = open(
+        &mut client,
+        &args(TerminalId::mint(), Some(fixture(&["sleep 60000"])), None, 1),
+        false,
+    );
+    client
+        .call::<call::TerminalStop>(&Ref { id: first })
+        .unwrap()
+        .unwrap();
+    let started = Instant::now();
+    let after = loop {
+        let status = client.call::<call::CoreStatus>(&Empty {}).unwrap().unwrap();
+        if status.terminals == 1 {
+            break status;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "the original terminal did not end"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_ne!(after.terminal_set, before.terminal_set);
+    let stale = Retire {
+        when: When::Now,
+        expected_terminal_set: before.terminal_set,
+    };
+    assert_eq!(
+        client
+            .call::<call::CoreRetire>(&stale)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    assert_eq!(
+        client
+            .call::<call::CoreStatus>(&Empty {})
+            .unwrap()
+            .unwrap()
+            .terminal_set,
+        after.terminal_set
+    );
+    core.stop();
+}
+
+#[test]
 fn the_core_stays_while_a_terminal_lives_and_retires_after_it() {
     let data = Folder::new("tt-life");
     let mut core = Core::start_with(&data, &["--idle-ms", "200"]);
@@ -1858,7 +1916,10 @@ fn the_core_stays_while_a_terminal_lives_and_retires_after_it() {
         &args(TerminalId::mint(), Some(fixture(&["sleep 1500"])), None, 1),
         false,
     );
-    let idle = Retire { when: When::Idle };
+    let idle = Retire {
+        expected_terminal_set: None,
+        when: When::Idle,
+    };
     c.call::<call::CoreRetire>(&idle).unwrap().unwrap();
     std::thread::sleep(Duration::from_millis(500));
     assert!(core.running(), "retiring when idle waits for the terminal");

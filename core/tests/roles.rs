@@ -1050,6 +1050,7 @@ struct Started<'a>(&'a Path);
 impl Drop for Started<'_> {
     fn drop(&mut self) {
         let retire = tasktap_proto::Retire {
+            expected_terminal_set: None,
             when: tasktap_proto::When::Now,
         };
         // No panic here: it would abort the test that is already failing.

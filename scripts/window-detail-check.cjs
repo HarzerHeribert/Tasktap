@@ -121,7 +121,7 @@ async function run(browser,url) {
       assert.equal(await p.locator('pre.instr').innerText(), notes);
     }
     await save(p,'update','release-notes');
-    await p.evaluate(()=>__fake.emit({do:'update',state:'failed',version:null,why:'The new version could not be started: fixture restart failed'}));
+    await p.evaluate(()=>__fake.emit({do:'update',state:'restart_failed',operation:'restart',version:'2.2.0',details:'fixture restart failed',why:'The update was installed, but Tasktap could not restart.'}));
     if (!old) assert.equal(await p.getByRole('button',{name:'Check again'}).count(),0);
     await save(p,'update','restart-failed');
   });

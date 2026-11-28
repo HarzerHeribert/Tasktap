@@ -39,6 +39,7 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
             ("message", ["read", key]) => {
                 let mut client = connect()?;
                 let mut request = ReadPackageMessages {
+                    project_id: None,
                     package: (*key).into(),
                     after: None,
                 };
@@ -108,10 +109,7 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
                         format!("Invalid report: {e}. See tasktap package report --help."),
                     )
                 })?;
-                connect()?
-                    .call::<call::PackageReport>(&report)
-                    .map_err(ended)?
-                    .map_err(refused)?;
+                super::returns::send(super::returns::Return::Package(report))?;
             }
             ("package", ["build", key]) => {
                 let a = DispatchPackage {

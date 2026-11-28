@@ -121,7 +121,7 @@ async function run(browser, url) {
     await p.getByText('Up to date').waitFor();
     await p.evaluate(()=>{
       __fake.records.faults['host.restart']='This host has no restart operation';
-      __fake.emit({do:'update',state:'restart_failed',why:'Could not start the installed app.'});
+      __fake.emit({do:'update',state:'restart_failed',operation:'restart',version:'4.2',details:'Could not start the installed app.',why:'The update was installed, but Tasktap could not restart.'});
     });
     await button(p,'Restart Tasktap').click();
     await p.getByText('Quit Tasktap and open Tasktap again to finish the update.').waitFor();

@@ -1350,7 +1350,7 @@ fn row_settle_keeps_or_discards_pending_changes_once_the_session_ended() {
     let refused = Event::Settled {
         attempt: first,
         kept: false,
-        error: Some("main moved".into()),
+        error: Some(tasktap_proto::Error::new(Code::Failed, "main moved")),
     };
     assert_eq!(w.ok(refused), NONE);
     assert_eq!(w.thought(t).workdir.unwrap().changes, Changes::Pending);
@@ -2422,7 +2422,7 @@ impl Sweep {
                 let settled = Event::Settled {
                     attempt,
                     kept,
-                    error,
+                    error: error.map(|why: String| tasktap_proto::Error::new(Code::Failed, why)),
                 };
                 moves.push(settled);
             }
@@ -2761,7 +2761,7 @@ fn rows_a_worktree_is_recorded_looked_at_and_tidied_once_it_holds_nothing() {
     let refused = Event::Settled {
         attempt,
         kept: false,
-        error: Some("it has changes".into()),
+        error: Some(tasktap_proto::Error::new(Code::Failed, "it has changes")),
     };
     assert_eq!(w.ok(refused), NONE);
     assert_eq!(w.ok(surveyed(1, &tree.path)), NONE);

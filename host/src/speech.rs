@@ -63,15 +63,14 @@ struct Now {
 
 fn told(code: Option<i32>) -> String {
     match code {
-        Some(6 | 7) => {
-            "No network: the model could not be fetched. What arrived is kept; try again when you are online.".into()
-        }
-        Some(28) => "The download stalled. What arrived is kept; try again.".into(),
-        Some(22) => "The model's source refused the download. Try again later.".into(),
-        Some(23) => "The model could not be written: the disk may be full.".into(),
-        Some(n) => format!("The download failed (curl {n}). What arrived is kept; try again."),
-        None => "The download was interrupted. What arrived is kept; try again.".into(),
+        Some(6 | 7) => "Tasktap could not connect to the speech model server.",
+        Some(28) => "The speech model download stalled.",
+        Some(22) => "The server refused the speech model download.",
+        Some(23) => "Tasktap could not save the speech model.",
+        Some(_) => "The speech model download failed.",
+        None => "The speech model download was interrupted.",
     }
+    .into()
 }
 
 impl Speech {
@@ -484,7 +483,7 @@ mod tests {
         let last = first.last().unwrap();
         assert_eq!(last["model"], "failed", "{last}");
         assert_eq!(last["have"], 1_000_000, "what arrived is kept: {last}");
-        assert!(last["error"].as_str().unwrap().contains("try again"), "{last}");
+        assert!(last["error"] == "The speech model download failed.", "{last}");
         assert!(
             first.iter().any(|s| s["model"] == "fetching" && s["have"].as_u64() > Some(0)),
             "progress on the way: {first:?}"
@@ -528,7 +527,7 @@ mod tests {
             Source { url: "http://127.0.0.1:9/model.bin".into(), sha256: String::new(), bytes: 10 },
         );
         let last = fetched(&speech).pop().unwrap();
-        assert!(last["error"].as_str().unwrap().starts_with("No network"), "{last}");
+        assert!(last["error"].as_str().unwrap().eq("Tasktap could not connect to the speech model server."), "{last}");
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -617,4 +616,20 @@ mod tests {
         assert_eq!(speech.listen("six", "window", &[], |_| {}).unwrap_err(), "engine");
         let _ = fs::remove_dir_all(dir);
     }
+}
+
+#[test]
+fn speech_download_failures_name_the_failed_operation() {
+    for (code, why) in [
+        (Some(7), "Tasktap could not connect to the speech model server."),
+        (Some(28), "The speech model download stalled."),
+        (Some(22), "The server refused the speech model download."),
+        (Some(23), "Tasktap could not save the speech model."),
+        (Some(1), "The speech model download failed."),
+        (None, "The speech model download was interrupted."),
+    ] {
+        assert_eq!(told(code), why);
+    }
+    assert!(include_str!("../Info.plist")
+        .contains("microphone for dictation, the microphone test and voice effects in Appearance"));
 }

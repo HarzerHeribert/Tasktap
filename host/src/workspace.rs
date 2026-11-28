@@ -644,7 +644,12 @@ pub fn window(app: &AppHandle, page: &str, args: &serde_json::Value) -> Result<s
 /// (ui/src/workspace/chrome.tsx).
 #[cfg(target_os = "macos")]
 pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let item = |id: &str, text: &str, keys: Option<&str>| MenuItem::with_id(app, id, text, true, keys);
+    // “Words”: the shortcut description and the native menu use the same command name.
+    let item = |id: &str, keys: Option<&str>| {
+        let command =
+            tasktap_proto::keys::APP_KEYS.iter().find(|command| command.id == id).expect("native shortcut in APP_KEYS");
+        MenuItem::with_id(app, id, command.name, true, keys)
+    };
     let sep = || PredefinedMenuItem::separator(app);
     Menu::with_items(
         app,
@@ -672,13 +677,13 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 "File",
                 true,
                 &[
-                    &item("new-task", "New Task", Some("CmdOrCtrl+N"))?,
-                    &item("new-terminal", "New Terminal", Some("CmdOrCtrl+T"))?,
-                    &item("open-workspace", "New Project…", Some("CmdOrCtrl+O"))?,
-                    &item("pop-out", "Open Project in New Window", Some("CmdOrCtrl+Shift+N"))?,
+                    &item("new-task", Some("CmdOrCtrl+N"))?,
+                    &item("new-terminal", Some("CmdOrCtrl+T"))?,
+                    &item("open-workspace", Some("CmdOrCtrl+O"))?,
+                    &item("pop-out", Some("CmdOrCtrl+Shift+N"))?,
                     &sep()?,
-                    &item("close-tab", "Close Tab", Some("CmdOrCtrl+W"))?,
-                    &PredefinedMenuItem::close_window(app, Some("Close Window"))?,
+                    &item("close-tab", Some("CmdOrCtrl+W"))?,
+                    &PredefinedMenuItem::close_window(app, Some("Close window"))?,
                 ],
             )?,
             &Submenu::with_items(
@@ -692,9 +697,9 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                     &PredefinedMenuItem::cut(app, None)?,
                     &PredefinedMenuItem::copy(app, None)?,
                     &PredefinedMenuItem::paste(app, None)?,
-                    &PredefinedMenuItem::select_all(app, None)?,
+                    &PredefinedMenuItem::select_all(app, Some("Select all"))?,
                     &sep()?,
-                    &item("find", "Find in Terminal…", Some("CmdOrCtrl+F"))?,
+                    &item("find", Some("CmdOrCtrl+F"))?,
                 ],
             )?,
             &Submenu::with_items(
@@ -702,20 +707,20 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 "View",
                 true,
                 &[
-                    &item("sidebar", "Toggle Sidebar", Some("CmdOrCtrl+Ctrl+S"))?,
-                    &item("focus", "Focus Surface", None)?,
-                    &item("split-right", "Split Right", Some("CmdOrCtrl+D"))?,
-                    &item("split-down", "Split Down", Some("CmdOrCtrl+Shift+D"))?,
+                    &item("sidebar", Some("CmdOrCtrl+Ctrl+S"))?,
+                    &MenuItem::with_id(app, "focus", "Focus pane", true, None::<&str>)?,
+                    &item("split-right", Some("CmdOrCtrl+D"))?,
+                    &item("split-down", Some("CmdOrCtrl+Shift+D"))?,
                     &sep()?,
-                    &item("project-tab", "Switch Project and Terminal", Some("CmdOrCtrl+U"))?,
-                    &item("preview", "Switch Terminal and Preview", Some("CmdOrCtrl+P"))?,
-                    &item("reload-preview", "Reload Preview", Some("CmdOrCtrl+R"))?,
+                    &item("project-tab", Some("CmdOrCtrl+U"))?,
+                    &item("preview", Some("CmdOrCtrl+P"))?,
+                    &item("reload-preview", Some("CmdOrCtrl+R"))?,
                     &sep()?,
-                    &item("bigger", "Increase Text Size", Some("CmdOrCtrl+="))?,
-                    &item("smaller", "Decrease Text Size", Some("CmdOrCtrl+-"))?,
-                    &item("reset", "Reset Text Size", Some("CmdOrCtrl+0"))?,
+                    &item("bigger", Some("CmdOrCtrl+="))?,
+                    &item("smaller", Some("CmdOrCtrl+-"))?,
+                    &item("reset", Some("CmdOrCtrl+0"))?,
                     &sep()?,
-                    &item("settings", "Settings…", Some("CmdOrCtrl+,"))?,
+                    &item("settings", Some("CmdOrCtrl+,"))?,
                 ],
             )?,
             &Submenu::with_items(
@@ -726,7 +731,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                     &PredefinedMenuItem::minimize(app, None)?,
                     &PredefinedMenuItem::maximize(app, Some("Zoom"))?,
                     &sep()?,
-                    &item("show", "Workspace", None)?,
+                    &MenuItem::with_id(app, "show", "Workspace", true, None::<&str>)?,
                 ],
             )?,
         ],

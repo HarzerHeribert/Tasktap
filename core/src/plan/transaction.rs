@@ -53,7 +53,51 @@ pub(super) fn recover(project: &Path, root: &Path) -> Result<(), Error> {
     // Release staged bytes before restoring old files, including on a full disk.
     cleanup(&receipt)?;
     for saved in &pending.files {
-        cleanup(&file(root, &saved.name)?)?;
+        let path = file(root, &saved.name)?;
+        let staged = files::staged_name(&path, &pending.receipt);
+        for displaced in [staged.clone(), staged.with_extension("previous")] {
+            {
+                let bytes = match fs::read(&displaced) {
+                    Ok(bytes) => bytes,
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                    Err(e) => return Err(files::read_err(e)),
+                };
+                let digest = agreement::digest(&bytes);
+                if Some(&digest) != saved.after_hash.as_ref()
+                    && Some(&digest) != hash(saved.before.as_deref()).as_ref()
+                {
+                    // A crash after exchange may have left an outside edit at the
+                    // staging name. Preserve those actual bytes before recovery.
+                    let actual = match fs::read(&path) {
+                        Ok(bytes) => Some(bytes),
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+                        Err(e) => return Err(files::read_err(e)),
+                    };
+                    let candidate = actual.as_ref().map(|b| agreement::digest(b));
+                    if candidate.is_none() || candidate == saved.after_hash {
+                        let edit = files::Replacement {
+                            path: path.clone(),
+                            before: None,
+                            after: actual.and_then(|b| String::from_utf8(b).ok()),
+                        };
+                        files::restore_displaced(&displaced, &edit)?;
+                        files::remove_synced(&displaced)?;
+                    } else {
+                        fs::rename(
+                            &displaced,
+                            path.with_file_name(format!(
+                                ".tasktap-recovered-{}",
+                                ProposalId::mint().uuid()
+                            )),
+                        )
+                        .map_err(files::write_err)?;
+                    }
+                    files::sync_parent(&path)?;
+                } else {
+                    files::remove_synced(&displaced)?;
+                }
+            }
+        }
     }
     if !receipt.try_exists().map_err(files::read_err)? {
         for saved in pending.files.into_iter().rev() {
@@ -77,7 +121,7 @@ pub(super) fn recover(project: &Path, root: &Path) -> Result<(), Error> {
             }
         }
     }
-    fs::remove_file(journal).map_err(files::write_err)
+    files::remove_synced(&journal)
 }
 
 pub(super) fn commit(plan: &Plan, edits: &[files::Replacement]) -> Result<(), Error> {
@@ -140,7 +184,7 @@ pub(super) fn commit(plan: &Plan, edits: &[files::Replacement]) -> Result<(), Er
     let result = files::commit_for(edits, files::Publication::PlanEdit(&receipt));
     for (root, path, _) in journals {
         if result.is_ok() {
-            fs::remove_file(path).map_err(files::write_err)?;
+            files::remove_synced(&path)?;
         } else {
             recover(&plan.root, root)?;
         }

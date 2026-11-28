@@ -1,6 +1,7 @@
 //! “Packages, send-off and results” through a real fixture terminal, a real
 //! worktree and the same device calls as the Project tab.
 mod common;
+use common::returns::queued_return;
 use common::*;
 use std::{
     fs,
@@ -55,7 +56,7 @@ fn setup_with_patience(seconds: u64) -> (Scene, PathBuf) {
         ("Clock face", "face", ""),
         ("Clock alarm", "alarm", "Depends: package/face\n"),
     ] {
-        fs::write(plan.join(format!("packages/{key}.md")),format!("# {name}\nKey: package/{key}\nAt: part/clock\nState: ready\n{dep}\n## Outcome\n\nShow the hours.\n\n## Not handling\n\nMinutes\n\n## Cleared first\n\nClock agreed\n\n## Pieces to reuse\n\n`clock.rs`\n")).unwrap();
+        fs::write(plan.join(format!("packages/{key}.md")),format!("# {name}\nKey: package/{key}\nAt: part/clock\nState: ready\n{dep}\n## Outcome\n\nShow the hours.\n\n## Left out\n\nMinutes\n\n## Already settled\n\nClock agreed\n\n## Reuse\n\n`clock.rs`\n")).unwrap();
     }
     git(&root, &["init", "-q", "-b", "main"]);
     git(&root, &["add", "."]);
@@ -422,6 +423,39 @@ fn a_board_read_still_works_when_package_messages_fill_a_protocol_frame() {
     let messages = String::from_utf8(messages.stdout).unwrap();
     assert_eq!(messages.lines().count(), count);
     assert!(messages.lines().all(|line| line.ends_with(&message.text)));
+    let mut device = s.core.device();
+    let summary = device
+        .call::<call::PackageSummary>(&ReadPackageSummary {
+            project_id: s.project,
+            cursor: None,
+        })
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        summary.message_counts.get("package/face"),
+        Some(&(count as u32))
+    );
+    let mut request = ReadPackageMessages {
+        project_id: Some(s.project),
+        package: "package/face".into(),
+        after: None,
+    };
+    let mut returned = 0;
+    loop {
+        let page = device
+            .call::<call::PackageMessages>(&request)
+            .unwrap()
+            .unwrap();
+        returned += page.messages.len();
+        match page.next {
+            Some(next) => {
+                assert_ne!(request.after, Some(next));
+                request.after = Some(next);
+            }
+            None => break,
+        }
+    }
+    assert_eq!(returned, count);
     let empty = read(&["message", "read", "package/alarm"]);
     assert!(empty.status.success() && empty.stdout.is_empty());
     let missing = read(&["message", "read", "package/wrong"]);
@@ -468,7 +502,7 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
     for policy in [SendOff::AgentsNever, SendOff::AgentsAskYou] {
         settings.send_off = policy;
         s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-            set: Some(settings.clone()),
+            set: Some(settings.clone().into()),
         });
         let refused = agent
             .c
@@ -547,11 +581,19 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
         }],
         ..Default::default()
     };
-    worker
-        .c
-        .call::<call::PackageReport>(&report)
+    let token = s
+        .log()
+        .launched
+        .into_iter()
+        .find(|l| l.session == session)
         .unwrap()
-        .unwrap();
+        .token;
+    queued_return(
+        &s.data.0,
+        &token,
+        &["package", "report"],
+        &serde_json::to_vec(&report).unwrap(),
+    );
     worker.finish("Clock done.");
     let run =
         s.w.ok::<call::PackageActivity>(&Some(s.project))
@@ -566,7 +608,7 @@ fn send_off_requires_the_configured_permission_and_messages_stay_on_the_package(
     assert!(result.plan_changes.contains(&report.plan_changes[0]));
     settings.send_off = SendOff::AgentsDecide;
     s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-        set: Some(settings),
+        set: Some(settings.into()),
     });
     let blocked = DispatchPackage {
         package: "package/alarm".into(),
@@ -988,7 +1030,7 @@ fn an_agent_can_send_a_ready_package_by_key_to_the_assigned_worker() {
         .ok::<call::SettingsBehaviour>(&SettingsValues { set: None });
     settings.send_off = SendOff::AgentsDecide;
     scene.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-        set: Some(settings),
+        set: Some(settings.into()),
     });
     let run = |args: &[&str]| {
         Command::new(EXE)
@@ -1020,4 +1062,48 @@ fn an_agent_can_send_a_ready_package_by_key_to_the_assigned_worker() {
         serde_json::from_value(String::from_utf8(started.stdout).unwrap().trim().into()).unwrap();
     scene.w.sync();
     assert_eq!(scene.w.model.thought(id).agent.as_deref(), Some("fixture"));
+}
+
+#[test]
+fn a_package_summary_cursor_keeps_its_snapshot_when_a_message_arrives() {
+    let (mut s, _) = setup();
+    let db = rusqlite::Connection::open(s.data.0.join("core.db")).unwrap();
+    let append = |n| {
+        let row = PackageMessage {
+            session: SessionId::mint(),
+            agent: "codex".into(),
+            message: PostMessage {
+                package: format!("package/set-{n:03}"),
+                kind: MessageKind::Claim,
+                text: "Started".into(),
+            },
+        };
+        db.execute(
+            "INSERT INTO package_messages(project,data) VALUES(?1,?2)",
+            rusqlite::params![
+                s.project.uuid().to_string(),
+                serde_json::to_string(&row).unwrap()
+            ],
+        )
+        .unwrap();
+    };
+    for n in 0..65 {
+        append(n);
+    }
+    let mut req = ReadPackageSummary {
+        project_id: s.project,
+        cursor: None,
+    };
+    let first = s.w.ok::<call::PackageSummary>(&req);
+    let mut counts = first.message_counts;
+    req.cursor = first.next;
+    assert!(req.cursor.is_some());
+    append(64);
+    while req.cursor.is_some() {
+        let page = s.w.ok::<call::PackageSummary>(&req);
+        counts.extend(page.message_counts);
+        req.cursor = page.next;
+    }
+    assert_eq!(counts.len(), 65);
+    assert_eq!(counts["package/set-064"], 1);
 }

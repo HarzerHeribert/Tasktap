@@ -17,7 +17,8 @@ const LISTS = [
   { list: '.ws', row: ':scope > .row.s', parts: { mark: '.st', label: '.lbl' } },
   { list: '.tree', row: ':scope > .row.home, :scope > .ws > .row.w', parts: { label: '.lbl' } },
   { list: '.choices', row: ':scope > .act', parts: { key: 'kbd', label: 'span' } },
-  { list: '.set-pane, .terms', row: ':scope > .set', parts: { label: '.t', fact: '.c' } },
+  { list: '.set-pane, .terms', row: ':scope > .set', parts: { label: '.t' } },
+  { list: '.set-pane, .terms', row: ':scope > .set:not(:has(.sentence-list))', parts: { fact: '.c' } },
   { list: '.set-nav', row: ':scope > button', parts: { label: 'span', fact: 'kbd' } },
   { list: '.files', row: ':scope > .file', parts: { mark: '.ch', label: '.path' } },
   { list: '.cap-list', row: ':scope > button', parts: { mark: '.i, .st, .ring-o', label: 'span' } },
@@ -60,6 +61,12 @@ function audit([LISTS, KEY]) {
     }
   // An icon and its label, a key cap and its word, a wave and what it says: each pair on one centred line.
   // (A sheet's foot may wrap where it has no room for one line: its answer then stands a whole line under the rest.)
+  // Behaviour gives the sentence editor its own full-width row beneath its label.
+  for (const row of document.querySelectorAll('.set:has(.sentence-list)')) {
+    const label = row.querySelector(':scope > .t'), control = row.querySelector(':scope > .c');
+    if (on(control) && (Math.abs(box(control).left - box(label).left) > .5 || box(control).top < box(label).bottom - .5))
+      bad.push('The Behaviour sentence editor must start below its label at the same left edge');
+  }
   for (const [within, a, b, wraps] of [
     ['.mic', '.i', 'kbd'], ['.cap-agent[data-agent]', '.amark', '.nm'], ['.cap-ask', '.q-asks > .st', '.q-asks'], ['.way-h', ':scope > .i, :scope > .st', ':scope > b'], ['.way-h', '.act kbd', '.act span'],
     ['.way-h', ':scope > b', ':scope > .btn span'], ['.cap-row.hear', '.lvl, .st', 'b'], ['.cap-row.hear', 'b', '.act span'], ['.ans', '.i', 'span'], ['.disc', '.i', 'span'],
@@ -196,12 +203,12 @@ function audit([LISTS, KEY]) {
   return { bad, seen: [...seen] };
 }
 
-/** Every sheet is the window's: centred on it, one third down the remaining space, inside it with room at its sides;
+/** Every sheet is the window's: centred on both axes, inside it with room at its sides;
  *  and it stays where it is while the sidebar goes and comes. Measured over the frames of both slides. */
 const hung = () => new Promise((done) => {
   const bad = [], sheet = () => document.querySelector('.sheet').getBoundingClientRect();
   const off = () => (sheet().left + sheet().right) / 2 - innerWidth / 2;
-  const s = sheet(), top = 16 + (innerHeight - 32 - s.height) / 3;
+  const s = sheet(), top = 16 + (innerHeight - 32 - s.height) / 2;
   if (Math.abs(off()) > 0.5) bad.push(`it is ${off().toFixed(1)} px off the window's centre`);
   if (Math.abs(s.top - top) > 1) bad.push(`its top is ${s.top}px, expected ${top}px`);
   if (s.left < 15.5 || s.right > innerWidth - 15.5 || s.bottom > innerHeight - 15.5) bad.push('it does not keep 16 px to the window\'s edges');
@@ -461,7 +468,7 @@ async function main() {
     }
     await moving.context().close();
     // Every size of sheet, at four widths of window, with the sidebar open, closed and sliding: on the window's centre,
-    // one third down. And behind one the ambient layer rests, though agents work in the window in use.
+    // vertically centred. And behind one the ambient layer rests, though agents work in the window in use.
     const P = '__fake.records.ids.projects.cuegrid';
     for (const [name, sc, kind, sheet] of [
       ['a decision', 'workspace', 'off', `(__ws.show(${P}), __ws.ui.sheet = { kind: 'close-tab', project: ${P}, id: __fake.records.ids.export.terminal, runs: { state: 'running', what: ['Claude Code'], session: __fake.records.ids.export.session } })`],

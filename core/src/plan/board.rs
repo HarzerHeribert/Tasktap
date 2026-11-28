@@ -53,7 +53,7 @@ fn extension(s: &str) -> Result<&str, Error> {
 pub(super) fn keep_image(root: &Path, source: &Path, ext: &str) -> Result<String, Error> {
     let ext = extension(ext)?;
     let dir = files::path(root, &format!("{DIR}/board/files"))?;
-    fs::create_dir_all(&dir).map_err(files::write_err)?;
+    files::directories(&dir)?;
     let staged = files::Staged::copy(source, &dir).map_err(files::read_err)?;
     let file = format!("{DIR}/board/files/{}.{ext}", staged.digest);
     let dest = files::path(root, &file)?;
@@ -70,7 +70,7 @@ pub(super) fn keep_plan_asset(root: &Path, source: &Path, name: &str) -> Result<
         return Err(invalid("The asset needs a filename."));
     }
     let dir = files::path(root, &format!("{DIR}/scratch"))?;
-    fs::create_dir_all(&dir).map_err(files::write_err)?;
+    files::directories(&dir)?;
     let staged = files::Staged::copy(source, &dir).map_err(files::read_err)?;
     let file = format!("{DIR}/scratch/{}/{name}", staged.digest);
     let dest = files::path(root, &file)?;
@@ -549,8 +549,12 @@ impl Plan {
                 .and_then(|s| s.to_str())
                 .unwrap_or("")
                 .to_lowercase();
+            let private = match &self.draft_root {
+                Some(draft) => draft.join("uploads"),
+                None => assets::standalone(&self.root, true)?.ok_or_else(conflict)?,
+            };
             PinBody::Picture {
-                file: keep_image(&self.root, src, &ext)?,
+                file: keep_image(&private, src, &ext)?,
             }
         } else {
             PinBody::Note {
@@ -562,7 +566,15 @@ impl Plan {
         } else {
             at.part.clone()
         };
-        self.add_pin(body, args.says, who, (x, y), part)
+        let picture = match &body {
+            PinBody::Picture { file } => Some(file.clone()),
+            _ => None,
+        };
+        let key = self.add_pin(body, args.says, who, (x, y), part)?;
+        if let Some(file) = picture {
+            load_asset(&self.root, self.draft_root.as_deref(), &file)?;
+        }
+        Ok(key)
     }
     fn add_pin(
         &self,
@@ -604,7 +616,7 @@ impl Plan {
         remove: Vec<String>,
         edits: Vec<PlanEdit>,
         order: &[String],
-    ) -> Result<(), Error> {
+    ) -> Result<Option<ProposalId>, Error> {
         if edits.is_empty() {
             return self.edit_board_by(put, remove, "you", action);
         }
@@ -669,6 +681,19 @@ impl Plan {
                 after: (!doc.blocks.is_empty() || !doc.head.is_empty()).then(|| doc.raw()),
             });
         }
+        let mut history = self.challenges.clone();
+        let mut seals = self.seals.clone();
+        for key in &removed {
+            history.forget(key);
+            seals.remove(key);
+        }
+        self.challenges.replacement(self, &history, &mut writes)?;
+        if seals != self.seals {
+            writes.push(self.seal_file(&seals)?);
+        }
+        if !removed.is_empty() {
+            writes.extend(crate::registry::forget(&self.root, &removed)?);
+        }
         plan.board.sync_cards(&plan.docs)?;
         let (next, mut rows) = plan.board_with(put, remove, "you")?;
         rows.extend(plan_rows);
@@ -683,7 +708,7 @@ impl Plan {
         remove: Vec<String>,
         who: &str,
         action: Option<BoardAction>,
-    ) -> Result<(), Error> {
+    ) -> Result<Option<ProposalId>, Error> {
         let (next, rows) = self.board_with(put, remove, who)?;
         let mut writes = Vec::new();
         self.board.replacements(&self.root, &next, &mut writes)?;
@@ -695,10 +720,10 @@ impl Plan {
 
     fn record_board(
         &self,
-        writes: Vec<files::Replacement>,
+        mut writes: Vec<files::Replacement>,
         mut rows: Vec<ProjectRecord>,
         action: Option<BoardAction>,
-    ) -> Result<(), Error> {
+    ) -> Result<Option<ProposalId>, Error> {
         if let Some(action) = action {
             let count = rows.iter().map(|r| &r.place).collect::<BTreeSet<_>>().len();
             if let Some(first) = rows.first_mut() {
@@ -707,7 +732,6 @@ impl Plan {
                     BoardAction::Drop => "dropped",
                     BoardAction::Cut => "cut",
                     BoardAction::Duplicate => "duplicated",
-                    BoardAction::Undo => "restored the board after editing",
                 }
                 .into();
                 if count > 1 {
@@ -717,7 +741,13 @@ impl Plan {
                 rows.truncate(1);
             }
         }
-        self.record_changes(writes, rows)
+        let id = if let Some(row) = rows.first().filter(|row| row.who == "you") {
+            self.issue_ticket(&mut writes, row, BoardDirection::Undo)?
+        } else {
+            None
+        };
+        self.record_changes(writes, rows)?;
+        Ok(id)
     }
 
     fn board_with(
@@ -804,7 +834,9 @@ impl Plan {
                 pin_file(&i.key)?;
                 if let PinBody::Picture { file } = &p.body {
                     let path = files::path(&self.root, file)?;
-                    if !path.is_file() {
+                    if !path.is_file()
+                        && pending_asset(&self.root, self.draft_root.as_deref(), file)?.is_none()
+                    {
                         return Err(missing(file));
                     }
                 }
@@ -881,7 +913,7 @@ mod tests {
             },
             after: None,
         };
-        for action in [BoardAction::Paste, BoardAction::Cut, BoardAction::Undo] {
+        for action in [BoardAction::Paste, BoardAction::Cut, BoardAction::Drop] {
             let plan = Plan::load(&root.0).unwrap();
             let edits = if action == BoardAction::Cut {
                 keys.iter()
@@ -892,7 +924,7 @@ mod tests {
                 keys.iter().map(write).collect()
             };
             files::BLOCK_COPIES.set(0);
-            let order = if action == BoardAction::Undo {
+            let order = if action == BoardAction::Drop {
                 keys.as_slice()
             } else {
                 &[]
@@ -945,7 +977,7 @@ mod tests {
             add("part/b", None),
             add("part/e", Some("part/b")),
         ];
-        plan.edit_board_plan(Some(BoardAction::Undo), vec![], vec![], edits, &order)
+        plan.edit_board_plan(Some(BoardAction::Drop), vec![], vec![], edits, &order)
             .unwrap();
         let saved = Plan::load(&root.0).unwrap();
         assert_eq!(

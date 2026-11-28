@@ -58,6 +58,8 @@ fn typescript() -> String {
     calls.types.visit::<Control>();
     calls.types.visit::<Opened>();
     calls.types.visit::<Access>();
+    calls.types.visit::<crate::HostUpdate>();
+    calls.types.visit::<crate::HostUpdateArgs>();
     let mut out = String::from(
         "// Generated from core/proto. Do not edit: run `BLESS=1 cargo test -p tasktap-proto`.\n\n",
     );
@@ -108,6 +110,7 @@ fn typescript() -> String {
         Value::Object(defaults)
     )
     .unwrap();
+    writeln!(out, "export type HostUpdateCalls = {{ '{}': {{ args: HostUpdateArgs; result: HostUpdate }}; '{}': {{ args: Record<string, never>; result: null }} }};", crate::HOST_UPDATE, crate::HOST_RESTART).unwrap();
     // Tasktap's own window's keys (keys.rs), the one table the core and the pages read.
     let both = |key: &str, mac_key: &str, windows_key: &str| {
         serde_json::json!({

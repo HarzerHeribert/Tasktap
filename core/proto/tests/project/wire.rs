@@ -305,7 +305,22 @@ pub fn calls(seen: &mut Vec<Name>) {
             put: vec![],
             remove: vec![],
         },
-        Revision { rev: rev(9) },
+        BoardRevision {
+            rev: rev(9),
+            action_id: Some(id(18)),
+        },
+        seen,
+    );
+    example::<call::BoardHistory>(
+        BoardHistory {
+            project_id: project,
+            action_id: id(18),
+            direction: BoardDirection::Undo,
+        },
+        BoardRevision {
+            rev: rev(10),
+            action_id: Some(id(19)),
+        },
         seen,
     );
     example::<call::BoardJoin>(
@@ -362,6 +377,29 @@ pub fn calls(seen: &mut Vec<Name>) {
         edit: edit.clone(),
         if_rev: Some(rev(9)),
     };
+    example::<call::PlanRestore>(
+        RestoreLine {
+            project_id: project,
+            at: "purpose".into(),
+            change_rev: rev(2),
+            if_rev: rev(3),
+        },
+        Revision { rev: rev(4) },
+        seen,
+    );
+    example::<call::ChallengeRevise>(
+        ReviseChallenge {
+            project_id: project,
+            part: part.into(),
+            point: id(15),
+            expected: ChallengeState::Answered {
+                words: "Earlier".into(),
+            },
+            resolution: ChallengeState::Open,
+        },
+        Revision { rev: rev(3) },
+        seen,
+    );
     example::<call::PlanChange>(change.clone(), Revision { rev: rev(10) }, seen);
     example::<call::PlanPropose>(change, id(15), seen);
     example::<call::PlanDraft>(
@@ -522,8 +560,23 @@ pub fn calls(seen: &mut Vec<Name>) {
         },
         seen,
     );
+    example::<call::PackageSummary>(
+        ReadPackageSummary {
+            project_id: project,
+            cursor: None,
+        },
+        PackageSummaryPage {
+            choose_reviewer: true,
+            checks: vec![],
+            runs: vec![],
+            message_counts: Default::default(),
+            next: None,
+        },
+        seen,
+    );
     example::<call::PackageMessages>(
         ReadPackageMessages {
+            project_id: Some(project),
             package: "package/the-contract".into(),
             after: None,
         },
@@ -789,12 +842,21 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     let behaviour = BehaviourSettings { unclear: TaskLevel::DoItAndNoteIt, send_off: SendOff::AgentsAskYou, departure: Departure::FinishAndSaySo, sentences: [
         ("When you leave the plan, say so in your result, not in a comment or a new document.", true),
-        ("A correction applies to the thing it was given on. Do not make a general rule of it.", true),
+        ("Apply each correction only to the subject the person named.", true),
         ("Bring a screenshot or recording of what you built.", true),
         ("Do not invent a rule or a fallback. Ask.", true),
         ("Write no comment that explains or justifies a change. The reason goes in your result.", false),
     ].into_iter().map(|(text, enabled)| BriefSentence {text: text.into(), enabled}).collect() };
-    example::<call::SettingsBehaviour>(SettingsValues { set: None }, behaviour, seen);
+    example::<call::SettingsBehaviour>(
+        SettingsValues {
+            set: Some(BehaviourPatch {
+                unclear: Some(TaskLevel::DoItAndNoteIt),
+                ..Default::default()
+            }),
+        },
+        behaviour,
+        seen,
+    );
     let models = ModelChoices {
         helper: Some(HelperModel::Local {
             model: "qwen3-coder".into(),

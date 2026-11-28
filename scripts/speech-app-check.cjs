@@ -227,7 +227,7 @@ async function withFixture(shots) {
     await p.home();
     await p.type('');
     await p.down(), await p.up();
-    const told = await app.until('workspace', `__speech.talk.said`, 'The local speech model is missing or damaged. Download model in Settings › Voice.', 6);
+    const told = await app.until('workspace', `__speech.talk.said`, 'The local speech model is missing or damaged.', 6);
     await p.settings();
     check(told && (await p.quiet()) && !fs.existsSync(file) && /Needs a model first/.test(await p.row()),
       'a model the helper cannot read is said in words, with what to do; it is removed, Settings offers it again and nothing is left listening', await p.ask(`__speech.talk.said`));

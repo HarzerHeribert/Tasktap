@@ -1,11 +1,11 @@
 // The part, Home and the notch read the same package return and helper line.
 import { useEffect, useState } from 'preact/hooks';
 import type { PackageActivity, Thought } from '../../../core/proto/protocol.ts';
-import type { ActivitySummary } from './surface-protocol.ts';
+import type { PackageSummaryPage } from '../../../core/proto/protocol.ts';
 import { uuid7 } from '../client.ts';
 import { call, records, serves } from '../page.ts';
 
-type Summary = ActivitySummary & { legacyMessages?:PackageActivity['messages'] };
+type Summary = Omit<PackageSummaryPage,'next'> & { legacyMessages?:PackageActivity['messages'] };
 const pending = new Map<string, Promise<Summary>>();
 
 // Older running cores advertise only the combined reply. Keep their wire

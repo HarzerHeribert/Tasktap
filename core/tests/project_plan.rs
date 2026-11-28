@@ -1698,3 +1698,249 @@ fn a_broken_agents_block_reports_the_saved_edit_and_the_plan_is_still_readable()
             .contains("Personal words.")
     );
 }
+
+#[test]
+fn pins_disambiguate_files_from_words_and_refuse_a_missing_file() {
+    let folder = Folder::new("tt-pin-form");
+    example(&folder.0);
+    let run = |form: &str| {
+        cli(
+            &folder.0,
+            &[
+                "pin",
+                form,
+                "picture.svg",
+                "--at",
+                "part/core",
+                "--says",
+                "Clock picture.",
+            ],
+        )
+    };
+    assert!(!run("--file").status.success());
+    fs::write(folder.0.join("picture.svg"), "<svg/>").unwrap();
+    for (form, kind) in [("--text", "note"), ("--file", "picture")] {
+        let key = stdout(run(form));
+        let path = folder
+            .0
+            .join(".tasktap/project/board/pins")
+            .join(format!("{}.json", key.trim().strip_prefix("pin/").unwrap()));
+        let pin: BoardPin = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(pin.body).unwrap()["kind"], kind);
+    }
+}
+
+#[test]
+fn an_upload_is_private_until_used_and_history_tickets_are_consumed_once() {
+    let mut b = Bench::new();
+    let project = b.id;
+    let file = ok::<call::BoardUploadFile>(
+        &mut b.device,
+        &BoardUpload {
+            asset_name: None,
+            project_id: project,
+            id: ProposalId::mint(),
+            extension: "svg".into(),
+            offset: 0,
+            bytes: b"<svg/>".to_vec(),
+            last: true,
+        },
+    );
+    assert!(!b.root.join(&file).exists());
+    let mut item = BoardItem {
+        key: "pin/one".into(),
+        x: 0,
+        y: 0,
+        part: None,
+        pin: Some(BoardPin {
+            placed_by_person: Some(true),
+            agent: None,
+            says: "Dial".into(),
+            body: PinBody::Picture { file: file.clone() },
+        }),
+    };
+    let mut edit = EditBoard {
+        action: Some(BoardAction::Drop),
+        plan: None,
+        restore_order: None,
+        project_id: project,
+        if_rev: b.read().rev,
+        put: vec![item.clone()],
+        remove: vec![],
+    };
+    edit.put[0].part = Some("part/missing".into());
+    assert!(b.device.call::<call::BoardEdit>(&edit).unwrap().is_err());
+    assert!(!b.root.join(&file).exists());
+    edit.put[0] = item.clone();
+    let first = ok::<call::BoardEdit>(&mut b.device, &edit);
+    assert_eq!(fs::read(b.root.join(&file)).unwrap(), b"<svg/>");
+    item.key = "pin/another".into();
+    edit.put = vec![item];
+    edit.if_rev = first.rev;
+    ok::<call::BoardEdit>(&mut b.device, &edit);
+    let undo = BoardHistory {
+        project_id: project,
+        action_id: first.action_id.unwrap(),
+        direction: BoardDirection::Undo,
+    };
+    let reverse = ok::<call::BoardHistory>(&mut b.device, &undo);
+    assert!(b.root.join(&file).is_file());
+    assert!(b.read().board.iter().any(|i| i.key == "pin/another"));
+    assert!(!b.read().board.iter().any(|i| i.key == "pin/one"));
+    assert_eq!(
+        b.device
+            .call::<call::BoardHistory>(&undo)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    ok::<call::BoardHistory>(
+        &mut b.device,
+        &BoardHistory {
+            direction: BoardDirection::Redo,
+            action_id: reverse.action_id.unwrap(),
+            ..undo
+        },
+    );
+    assert!(b.read().board.iter().any(|i| i.key == "pin/one"));
+    let record = ok::<call::PlanRecord>(
+        &mut b.device,
+        &ReadRecord {
+            project_id: Some(project),
+            before: None,
+            decisions: false,
+        },
+    );
+    for verb in ["undid", "redid"] {
+        assert!(record.lines.iter().any(|r| r.action == verb));
+    }
+}
+
+#[test]
+fn go_back_restores_just_the_saved_vision_line_and_its_prior_agreement() {
+    let mut b = Bench::new();
+    let id = b.id;
+    let old = b.read();
+    let prior = item(&old, "purpose").clone();
+    let mut next = prior.element.clone();
+    next.text = "Edit the purpose".into();
+    let saved = ok::<call::PlanChange>(
+        &mut b.device,
+        &EditPlan {
+            project_id: Some(id),
+            if_rev: Some(old.rev),
+            edit: PlanEdit::Write {
+                element: next,
+                after: None,
+            },
+        },
+    );
+    let new = PlanElement {
+        key: "vision/done-when".into(),
+        name: "A separate line".into(),
+        text: "New line".into(),
+        pictures: vec![],
+        body: ElementBody::Vision,
+    };
+    let second = ok::<call::PlanChange>(
+        &mut b.device,
+        &EditPlan {
+            project_id: Some(id),
+            if_rev: Some(saved.rev),
+            edit: PlanEdit::Write {
+                element: new.clone(),
+                after: None,
+            },
+        },
+    );
+    let restore = RestoreLine {
+        project_id: id,
+        at: "purpose".into(),
+        change_rev: saved.rev,
+        if_rev: second.rev,
+    };
+    let wrong = RestoreLine {
+        change_rev: old.rev,
+        ..restore.clone()
+    };
+    assert_eq!(
+        b.device
+            .call::<call::PlanRestore>(&wrong)
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    ok::<call::PlanRestore>(&mut b.device, &restore);
+    let current = b.read();
+    assert_eq!(item(&current, "purpose").element, prior.element);
+    assert_eq!(item(&current, "purpose").agreement, prior.agreement);
+    assert_eq!(item(&current, &new.key).element, new);
+    ok::<call::PlanRestore>(
+        &mut b.device,
+        &RestoreLine {
+            at: new.key.clone(),
+            change_rev: second.rev,
+            if_rev: current.rev,
+            ..restore
+        },
+    );
+    assert!(
+        !b.read()
+            .items
+            .iter()
+            .any(|item| item.element.key == new.key)
+    );
+}
+
+#[test]
+fn replacing_a_pin_by_an_identical_new_action_invalidates_the_old_undo() {
+    let mut b = Bench::new();
+    let id = b.id;
+    let pin = BoardItem {
+        key: "pin/clock".into(),
+        x: 10,
+        y: 20,
+        part: None,
+        pin: Some(BoardPin {
+            says: "Clock".into(),
+            agent: None,
+            placed_by_person: Some(true),
+            body: PinBody::Note {
+                words: "Read the time".into(),
+            },
+        }),
+    };
+    let mut edit = EditBoard {
+        project_id: id,
+        if_rev: b.read().rev,
+        put: vec![pin.clone()],
+        remove: vec![],
+        plan: None,
+        restore_order: None,
+        action: None,
+    };
+    let first = ok::<call::BoardEdit>(&mut b.device, &edit);
+    edit.if_rev = first.rev;
+    edit.put.clear();
+    edit.remove.push(pin.key.clone());
+    let cut = ok::<call::BoardEdit>(&mut b.device, &edit);
+    edit.if_rev = cut.rev;
+    edit.remove.clear();
+    edit.put.push(pin);
+    ok::<call::BoardEdit>(&mut b.device, &edit);
+    assert_eq!(
+        b.device
+            .call::<call::BoardHistory>(&BoardHistory {
+                project_id: id,
+                action_id: first.action_id.unwrap(),
+                direction: BoardDirection::Undo
+            })
+            .unwrap()
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    assert!(b.read().board.iter().any(|i| i.key == "pin/clock"));
+}

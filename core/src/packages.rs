@@ -100,6 +100,112 @@ pub(crate) fn runs(tx: &Tx, project: ProjectId) -> store::Result<Vec<PackageRun>
     Ok(runs)
 }
 
+pub(crate) type SummaryCache =
+    std::collections::VecDeque<(ProposalId, ProjectId, Vec<PackageSummaryPage>)>;
+
+/// “Packages”. Freeze the small run and check rows and SQL message counts together.
+/// A cursor from one project cannot be used to read another project's snapshot.
+pub(crate) fn summary(
+    cx: &mut Cx,
+    request: ReadPackageSummary,
+) -> Result<PackageSummaryPage, Error> {
+    let project = plan::project(cx, Some(request.project_id))?.id;
+    if let Some(cursor) = request.cursor {
+        let expired = || {
+            Error::new(
+                Code::Conflict,
+                "The package list changed. Read the first page again.",
+            )
+        };
+        let (id, index) = cursor.split_once('/').ok_or_else(expired)?;
+        let i: usize = index.parse().map_err(|_| expired())?;
+        return cx
+            .core
+            .seams
+            .package_summaries
+            .iter()
+            .find(|(key, p, _)| *p == project && key.uuid().to_string() == id)
+            .and_then(|(_, _, pages)| pages.get(i))
+            .cloned()
+            .ok_or_else(expired);
+    }
+    let (runs, checks, counts, choose_reviewer) = effects::read(cx.core, |tx| {
+        Ok((
+            runs(tx, project)?,
+            tx.package_checks(project)?,
+            tx.package_message_counts(project)?,
+            crate::helper::choose_reviewer(tx)?,
+        ))
+    })?;
+    let id = ProposalId::mint();
+    let empty = || PackageSummaryPage {
+        choose_reviewer,
+        runs: vec![],
+        checks: vec![],
+        message_counts: Default::default(),
+        next: None,
+    };
+    let mut pages = vec![];
+    let mut current = empty();
+    let mut bytes = 256;
+    let mut count = 0;
+    // Keep a single large text field within the wire frame, independently of row count.
+    let mut add = |size: usize, current: &mut PackageSummaryPage| -> Result<(), Error> {
+        if size + 256 >= MAX_FRAME {
+            return Err(invalid("The package entry is too large to display."));
+        }
+        if bytes + size >= MAX_FRAME || count == 64 {
+            current.next = Some(format!("{}/{}", id.uuid(), pages.len() + 1));
+            pages.push(std::mem::replace(current, empty()));
+            bytes = 256;
+            count = 0;
+        }
+        bytes += size;
+        count += 1;
+        Ok(())
+    };
+    for run in runs {
+        add(
+            serde_json::to_vec(&run)
+                .map_err(|e| invalid(e.to_string()))?
+                .len()
+                + 1,
+            &mut current,
+        )?;
+        current.runs.push(run);
+    }
+    for check in checks {
+        add(
+            serde_json::to_vec(&check)
+                .map_err(|e| invalid(e.to_string()))?
+                .len()
+                + 1,
+            &mut current,
+        )?;
+        current.checks.push(check);
+    }
+    for (package, n) in counts {
+        add(
+            serde_json::to_string(&package)
+                .map_err(|e| invalid(e.to_string()))?
+                .len()
+                + 16,
+            &mut current,
+        )?;
+        current.message_counts.insert(package, n);
+    }
+    pages.push(current);
+    let first = pages[0].clone();
+    if pages.len() > 1 {
+        let cache = &mut cx.core.seams.package_summaries;
+        if cache.len() >= 32 {
+            cache.pop_front();
+        }
+        cache.push_back((id, project, pages));
+    }
+    Ok(first)
+}
+
 pub(crate) fn activity(cx: &mut Cx, project: Option<ProjectId>) -> Result<PackageActivity, Error> {
     let project = plan::project(cx, project)?.id;
     effects::read(cx.core, |tx| {
@@ -116,7 +222,7 @@ pub(crate) fn messages(
     cx: &mut Cx,
     request: ReadPackageMessages,
 ) -> Result<PackageMessagePage, Error> {
-    let project = plan::project(cx, None)?;
+    let project = plan::project(cx, request.project_id)?;
     let page = effects::read(cx.core, |tx| tx.package_message_page(project.id, &request))?;
     if request.after.is_none()
         && page.messages.is_empty()

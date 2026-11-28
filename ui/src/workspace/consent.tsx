@@ -170,14 +170,15 @@ function OnThisMac({ l, used }: { l: Local | null; used: boolean }) {
       {l.model === 'none' && (
         <>
           <span class="v">{part ? `Stopped at ${Math.floor((100 * l.have) / l.of)}% of ${mb(l.of)}` : `Needs a model first: ${MODEL}, ${mb(l.of)}`}</span>
-          <button type="button" class="btn" onClick={() => act('install')}>{part ? 'Continue' : 'Download model'}</button>
+          <button type="button" class="btn" onClick={() => act('install')}>{part ? 'Resume download' : 'Download model'}</button>
           {part && <button type="button" class="btn" onClick={() => act('remove')}>Remove</button>}
         </>
       )}
       {l.model === 'failed' && (
         <>
           <Failed as="span" class="v warn">{l.error}</Failed>
-          <button type="button" class="btn" onClick={() => act('install')}>Try again</button>
+          {part && <span class="v">{mb(l.have)} saved</span>}
+          <button type="button" class="btn" onClick={() => act('install')}>{part ? 'Resume download' : 'Try again'}</button>
           {l.have > 0 && <button type="button" class="btn" onClick={() => act('remove')}>Remove</button>}
         </>
       )}

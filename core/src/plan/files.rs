@@ -67,7 +67,7 @@ pub(crate) fn optional(path: &Path) -> Result<Option<String>, Error> {
 
 // Prepare every new file before publishing the first one. A full disk while
 // writing the last pin or receipt then leaves all the old files in place.
-struct Prepared(PathBuf);
+struct Prepared(PathBuf, std::cell::Cell<bool>);
 
 #[derive(Clone, Copy)]
 pub(super) enum Publication<'a> {
@@ -88,15 +88,16 @@ impl Prepared {
             {
                 return Err(write_err(e));
             }
+            sync_parent(parent)?;
         } else {
-            fs::create_dir_all(parent).map_err(write_err)?;
+            directories(parent)?;
         }
         let tmp = match publication {
             Publication::PlanEdit(receipt) => staged_name(path, receipt),
             _ => parent.join(format!(".tasktap-{}.tmp", ProposalId::mint().uuid())),
         };
         let mut file = fs::File::create_new(&tmp).map_err(write_err)?;
-        let prepared = Self(tmp);
+        let prepared = Self(tmp, std::cell::Cell::new(true));
         #[cfg(test)]
         if FULL_RECORD.get() && parent.ends_with("record") {
             return Err(write_err(io::Error::from(io::ErrorKind::StorageFull)));
@@ -106,18 +107,177 @@ impl Prepared {
             file.set_permissions(meta.permissions())
                 .map_err(write_err)?;
         }
-        file.sync_data().map_err(write_err)?;
+        file.sync_all().map_err(write_err)?;
         Ok(prepared)
     }
 
     fn publish(&self, path: &Path) -> Result<(), Error> {
-        fs::rename(&self.0, path).map_err(write_err)
+        fs::rename(&self.0, path).map_err(write_err)?;
+        sync_parent(path)
     }
+}
+
+// Sync the directory entry as well as the file it names. Windows does not
+// expose a flushable directory handle through std.
+pub(super) fn sync_parent(path: &Path) -> Result<(), Error> {
+    #[cfg(unix)]
+    fs::File::open(
+        path.parent()
+            .ok_or_else(|| write_err("missing parent directory"))?,
+    )
+    .and_then(|dir| dir.sync_all())
+    .map_err(write_err)?;
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
+}
+
+pub(super) fn remove_synced(path: &Path) -> Result<(), Error> {
+    fs::remove_file(path).map_err(write_err)?;
+    sync_parent(path)
+}
+
+// Publish a new name only if it is still absent. An editor creating the file
+// during preparation wins even when it ignores Tasktap's project lock.
+pub(super) fn directories(path: &Path) -> Result<(), Error> {
+    if path.is_dir() {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        directories(parent)?;
+    }
+    match fs::create_dir(path) {
+        Ok(()) => sync_parent(path),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
+        Err(e) => Err(write_err(e)),
+    }
+}
+
+fn link_new(from: &Path, to: &Path) -> Result<(), Error> {
+    fs::hard_link(from, to).map_err(|e| {
+        if e.kind() == io::ErrorKind::AlreadyExists {
+            conflict()
+        } else {
+            write_err(e)
+        }
+    })?;
+    sync_parent(to)
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn exchanged(saved: &Path, path: &Path) -> Result<bool, Error> {
+    match crate::sys::exchange(saved, path) {
+        Ok(()) => Ok(true),
+        Err(e)
+            if e.kind() == io::ErrorKind::Unsupported
+                || e.raw_os_error().is_some_and(|c| {
+                    c == libc::ENOSYS || c == libc::EINVAL || c == libc::EOPNOTSUPP
+                }) =>
+        {
+            Ok(false)
+        }
+        Err(e) => Err(write_err(e)),
+    }
+}
+
+pub(super) fn restore_displaced(saved: &Path, edit: &Replacement) -> Result<(), Error> {
+    if !saved.exists() {
+        return Ok(());
+    }
+    let recovery = edit
+        .path
+        .with_file_name(format!(".tasktap-recovered-{}", ProposalId::mint().uuid()));
+    // Keep a second outside save too, should an editor replace the name again
+    // while its first save is being restored.
+    fs::hard_link(saved, &recovery).map_err(write_err)?;
+    sync_parent(&recovery)?;
+    if !edit.path.exists() {
+        link_new(saved, &edit.path)?;
+    } else if optional(&edit.path).ok().flatten() == edit.after {
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        {
+            if !exchanged(saved, &edit.path)? {
+                return Err(write_err(format!(
+                    "Recover the outside edit from {}.",
+                    recovery.display()
+                )));
+            }
+            if fs::read(saved).ok().as_deref() != edit.after.as_deref().map(str::as_bytes) {
+                fs::rename(saved, recovery.with_extension("later")).map_err(write_err)?;
+            }
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        {
+            return Err(write_err(format!(
+                "The file changed again. Recover the outside edit from {}.",
+                recovery.display()
+            )));
+        }
+    } else {
+        return Err(write_err(format!(
+            "The file changed again. Recover the outside edit from {}.",
+            recovery.display()
+        )));
+    }
+    remove_synced(&recovery)
+}
+
+fn publish_checked(
+    edit: &Replacement,
+    staged: Option<&Prepared>,
+    publication: Publication,
+) -> Result<(), Error> {
+    if edit.before.is_none() {
+        return link_new(&staged.ok_or_else(conflict)?.0, &edit.path);
+    }
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    if let Some(file) = staged
+        && exchanged(&file.0, &edit.path)?
+    {
+        // The staged name now holds the actual displaced inode. Retain it on
+        // an I/O error until journal recovery can identify its contents.
+        file.1.set(false);
+        if fs::read(&file.0).map_err(read_err)?.as_slice()
+            != edit.before.as_deref().unwrap().as_bytes()
+        {
+            restore_displaced(&file.0, edit)?;
+            file.1.set(true);
+            return Err(conflict());
+        }
+        sync_parent(&edit.path)?;
+        file.1.set(true);
+        return Ok(());
+    }
+    // Removing a file (and replacing one without exchange support) first
+    // captures the actual name. No unchecked unlink can erase an editor's save.
+    let saved = match publication {
+        Publication::PlanEdit(id) => staged_name(&edit.path, id).with_extension("previous"),
+        _ => edit
+            .path
+            .with_file_name(format!(".tasktap-{}.previous", ProposalId::mint().uuid())),
+    };
+    fs::rename(&edit.path, &saved).map_err(write_err)?;
+    if fs::read(&saved).map_err(read_err)?.as_slice() != edit.before.as_deref().unwrap().as_bytes()
+    {
+        restore_displaced(&saved, edit)?;
+        remove_synced(&saved)?;
+        return Err(conflict());
+    }
+    if let Some(file) = staged
+        && let Err(e) = link_new(&file.0, &edit.path)
+    {
+        restore_displaced(&saved, edit)?;
+        remove_synced(&saved)?;
+        return Err(e);
+    }
+    remove_synced(&saved)
 }
 
 impl Drop for Prepared {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
+        if self.1.get() {
+            let _ = fs::remove_file(&self.0);
+        }
     }
 }
 
@@ -171,10 +331,7 @@ pub(super) fn commit_for(edits: &[Replacement], publication: Publication) -> Res
             if optional(&edit.path)? != edit.before {
                 return Err(conflict());
             }
-            match file {
-                Some(file) => file.publish(&edit.path),
-                None => fs::remove_file(&edit.path).map_err(write_err),
-            }
+            publish_checked(edit, file.as_ref(), publication)
         })();
         #[cfg(test)]
         if result.is_ok() && STOP_AFTER.get() == Some(i + 1) {
@@ -187,13 +344,17 @@ pub(super) fn commit_for(edits: &[Replacement], publication: Publication) -> Res
         if let Err(error) = result {
             for (prev, _) in prepared[..i].iter().rev() {
                 if optional(&prev.path)? == prev.after {
-                    match &prev.before {
-                        Some(original) => {
-                            Prepared::new(&prev.path, original.as_bytes(), publication)?
-                                .publish(&prev.path)?
-                        }
-                        None => fs::remove_file(&prev.path).map_err(write_err)?,
-                    }
+                    let undo = Replacement {
+                        path: prev.path.clone(),
+                        before: prev.after.clone(),
+                        after: prev.before.clone(),
+                    };
+                    let file = undo
+                        .after
+                        .as_ref()
+                        .map(|s| Prepared::new(&undo.path, s.as_bytes(), Publication::Files))
+                        .transpose()?;
+                    publish_checked(&undo, file.as_ref(), Publication::Files)?;
                 }
             }
             return Err(error);
@@ -228,12 +389,21 @@ impl Staged {
             file.write_all(&buf[..n])?;
             hash.update(&buf[..n]);
         }
+        file.sync_all()?;
         staged.digest = agreement::hex(&hash.finalize());
         Ok(staged)
     }
     pub fn keep(&self, to: &Path) -> Result<(), Error> {
-        fs::create_dir_all(to.parent().expect("picture has a parent")).map_err(write_err)?;
-        fs::rename(&self.path, to).map_err(write_err)
+        directories(to.parent().expect("picture has a parent"))?;
+        match link_new(&self.path, to) {
+            Err(e)
+                if e.code == Code::Conflict
+                    && agreement::file_digest(to).ok().as_ref() == Some(&self.digest) =>
+            {
+                Ok(())
+            }
+            other => other,
+        }
     }
 }
 impl Drop for Staged {
@@ -425,9 +595,9 @@ fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
                     .map(|s| s.parse())
                     .transpose()
                     .map_err(read_err)?,
-                not_handling: items("Not handling"),
-                cleared_first: items("Cleared first"),
-                pieces_to_reuse: items("Pieces to reuse"),
+                not_handling: items("Left out"),
+                cleared_first: items("Already settled"),
+                pieces_to_reuse: items("Reuse"),
                 depends_on: many("Depends"),
                 state: serde_json::from_value(
                     field("State").unwrap_or_else(|| "draft".into()).into(),
@@ -569,9 +739,9 @@ pub(super) fn render(e: &PlanElement) -> String {
     if let Package { package, .. } = &e.body {
         writeln!(out, "\n## Outcome\n\n{}", e.text).unwrap();
         for (name, items) in [
-            ("Not handling", &package.not_handling),
-            ("Cleared first", &package.cleared_first),
-            ("Pieces to reuse", &package.pieces_to_reuse),
+            ("Left out", &package.not_handling),
+            ("Already settled", &package.cleared_first),
+            ("Reuse", &package.pieces_to_reuse),
         ] {
             writeln!(out, "\n## {name}\n\n{}", items.join("\n\n")).unwrap();
         }
@@ -634,4 +804,31 @@ pub(super) fn managed(
         }])?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod publication_tests {
+    use super::*;
+
+    #[test]
+    fn an_editor_saving_after_the_final_comparison_keeps_its_bytes() {
+        let dir = super::super::review_tests::Folder::new();
+        let path = dir.0.join("race.md");
+        for (before, after) in [
+            (None, Some("new")),
+            (Some("old"), Some("new")),
+            (Some("old"), None),
+        ] {
+            let edit = Replacement {
+                path: path.clone(),
+                before: before.map(str::to_owned),
+                after: after.map(str::to_owned),
+            };
+            let staged = after
+                .map(|text| Prepared::new(&path, text.as_bytes(), Publication::Files).unwrap());
+            fs::write(&path, b"outside").unwrap();
+            assert!(publish_checked(&edit, staged.as_ref(), Publication::Files).is_err());
+            assert_eq!(fs::read(&path).unwrap(), b"outside");
+        }
+    }
 }

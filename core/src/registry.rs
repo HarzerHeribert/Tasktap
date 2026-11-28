@@ -158,14 +158,25 @@ struct Book {
     bindings: Vec<Binding>,
 }
 
+#[cfg(test)]
+thread_local! { static AFTER_PARSE: std::cell::Cell<Option<PathBuf>> = const { std::cell::Cell::new(None) }; }
+
 impl Book {
     fn load(root: &Path) -> Result<Self, Error> {
         let path = plan::files::path(root, FILE)?;
-        let book: Self = match fs::read(path) {
-            Ok(raw) => serde_json::from_slice(&raw).map_err(failed)?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(e) => return Err(failed(e)),
+        Self::parse(plan::files::optional(&path)?.as_deref())
+    }
+
+    // “The code registry”: a writer's precondition is the document it parsed.
+    fn parse(raw: Option<&str>) -> Result<Self, Error> {
+        let Some(raw) = raw else {
+            return Ok(Self::default());
         };
+        let book: Self = serde_json::from_str(raw).map_err(failed)?;
+        #[cfg(test)]
+        if let Some(path) = AFTER_PARSE.take() {
+            fs::write(path, r#"{"bindings":[]}"#).unwrap();
+        }
         let mut unique = BTreeSet::new();
         for b in &book.bindings {
             valid_code(&b.code)?;
@@ -210,13 +221,19 @@ impl Book {
         matches!(code, CodePiece::File { path } if self.symbols(path).next().is_some())
             && hash == digest(b"")
     }
-    fn write(&self, root: &Path, p: &plan::Plan, row: ProjectRecord) -> Result<(), Error> {
+    fn write(
+        &self,
+        before: Option<String>,
+        root: &Path,
+        p: &plan::Plan,
+        row: ProjectRecord,
+    ) -> Result<(), Error> {
         let mut bytes = serde_json::to_vec_pretty(self).map_err(failed)?;
         bytes.push(b'\n');
         let path = plan::files::path(root, FILE)?;
         p.record_changes(
             vec![plan::files::Replacement {
-                before: plan::files::optional(&path)?,
+                before,
                 path,
                 after: Some(String::from_utf8(bytes).map_err(failed)?),
             }],
@@ -405,7 +422,7 @@ pub(crate) fn keep_inherited(
     }
     let path = plan::files::path(root, FILE)?;
     let before = plan::files::optional(&path)?;
-    let mut book = Book::load(root)?;
+    let mut book = Book::parse(before.as_deref())?;
     let original = book.bindings.len();
     for name in &changes.inherited {
         let code = file(name);
@@ -430,18 +447,40 @@ pub(crate) fn keep_inherited(
     }))
 }
 
+pub(crate) fn forget(
+    root: &Path,
+    keys: &BTreeSet<String>,
+) -> Result<Option<plan::files::Replacement>, Error> {
+    let path = plan::files::path(root, FILE)?;
+    let before = plan::files::optional(&path)?;
+    let mut book = Book::parse(before.as_deref())?;
+    let count = book.bindings.len();
+    book.bindings.retain(|b| !keys.contains(&b.at));
+    if count == book.bindings.len() {
+        return Ok(None);
+    }
+    Ok(Some(plan::files::Replacement {
+        path,
+        before,
+        after: Some(format!(
+            "{}\n",
+            serde_json::to_string_pretty(&book).map_err(failed)?
+        )),
+    }))
+}
+
 // Take and Agree include this replacement in the plan writer's rollback group.
 pub(crate) fn seal(
     root: &Path,
     at: &str,
     remove: bool,
 ) -> Result<Option<plan::files::Replacement>, Error> {
-    let mut book = Book::load(root)?;
+    let path = plan::files::path(root, FILE)?;
+    let before = plan::files::optional(&path)?;
+    let mut book = Book::parse(before.as_deref())?;
     if !book.bindings.iter().any(|b| b.at == at) {
         return Ok(None);
     }
-    let path = plan::files::path(root, FILE)?;
-    let before = fs::read_to_string(&path).map_err(failed)?;
     if remove {
         book.bindings.retain(|b| b.at != at)
     } else {
@@ -449,7 +488,7 @@ pub(crate) fn seal(
     }
     Ok(Some(plan::files::Replacement {
         path,
-        before: Some(before),
+        before,
         after: Some(format!(
             "{}\n",
             serde_json::to_string_pretty(&book).map_err(failed)?
@@ -660,10 +699,11 @@ pub(crate) fn assign(
     plan::locked(root, |p| {
         let elements = p.elements();
         let e = plan::resolve(&elements, at)?;
-        let mut book = Book::load(root)?;
+        let before = plan::files::optional(&plan::files::path(root, FILE)?)?;
+        let mut book = Book::parse(before.as_deref())?;
         let row = plan::record::line(who, "Registry", "mapped", path_of(&code), &e.key);
         book.assign(root, source, code, e.key.clone())?;
-        book.write(root, &p, row)
+        book.write(before, root, &p, row)
     })
 }
 pub(crate) fn map(cx: &mut Cx, a: MapCode) -> Option<Control> {
@@ -782,9 +822,10 @@ pub(crate) fn reconcile(cx: &mut Cx, a: ReconcileCode) -> Option<Control> {
                     return Err(invalid("This element has no code changed outside Tasktap."));
                 }
                 if serde_json::to_vec(&files).map_err(failed)?.len() > 64000 {
-                    return Err(invalid(
-                        "This change is too large for the helper. Choose an agent to reconcile it.",
-                    ));
+                    return Err(invalid(format!(
+                        "The change to {} is too large for the helper. Review with agent.",
+                        element.name
+                    )));
                 }
                 let _ = tracked.set(hashes);
                 Ok(serde_json::json!({"element":element,"changed":files}))
@@ -802,7 +843,10 @@ pub(crate) fn reconcile(cx: &mut Cx, a: ReconcileCode) -> Option<Control> {
                     if &book.stamp(&root, code)? != hash {
                         return Err(Error::new(
                             Code::Conflict,
-                            "The code changed during reconciliation.",
+                            format!(
+                                "The code changed while the helper reviewed {}. Review again.",
+                                plan::resolve(&p.elements(), &a.at)?.name
+                            ),
                         ));
                     }
                 }
@@ -834,4 +878,27 @@ pub(crate) fn unmapped(root: &Path) -> Result<Vec<String>, Error> {
         .filter(|e| e.ownership == CodeOwnership::NoPartYet)
         .map(|e| path_of(&e.code).to_string())
         .collect())
+}
+
+#[test]
+fn agree_cannot_overwrite_a_mapping_saved_after_the_parse() {
+    let root = std::env::temp_dir().join(ProjectId::mint().uuid().to_string());
+    let path = root.join(FILE);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mut original = Book::default();
+    original.bindings.push(Binding {
+        at: "part/a".into(),
+        code: file("a.rs"),
+        samples: BTreeMap::new(),
+    });
+    fs::write(&path, serde_json::to_vec(&original).unwrap()).unwrap();
+    fs::write(root.join("a.rs"), "fn main(){}").unwrap();
+    AFTER_PARSE.set(Some(path.clone()));
+    let edit = seal(&root, "part/a", false).unwrap().unwrap();
+    assert_eq!(
+        plan::files::commit(&[edit]).unwrap_err().code,
+        Code::Conflict
+    );
+    assert!(Book::load(&root).unwrap().bindings.is_empty());
+    fs::remove_dir_all(root).unwrap();
 }

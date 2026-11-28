@@ -170,7 +170,7 @@ impl Plan {
     }
 
     pub(super) fn promote_record(&self, writes: &mut Vec<files::Replacement>) -> Result<(), Error> {
-        if let Some(root) = self.draft_root.as_deref().filter(|_| self.docs.is_empty()) {
+        if let Some(root) = self.draft_root.as_deref() {
             for name in files::listed(root, "record", "jsonl")? {
                 let path = files::path(root, &format!("{DIR}/{name}"))?;
                 let content = files::optional(&path)?.ok_or_else(conflict)?;
@@ -191,9 +191,7 @@ impl Plan {
 
     pub(crate) fn record_page(&self, args: &ReadRecord) -> Result<RecordPage, Error> {
         let mut names = BTreeMap::new();
-        for root in std::iter::once(self.root.as_path())
-            .chain(self.draft_root.as_deref().filter(|_| self.docs.is_empty()))
-        {
+        for root in std::iter::once(self.root.as_path()).chain(self.draft_root.as_deref()) {
             for name in files::listed(root, "record", "jsonl")? {
                 names.insert(name, root);
             }
@@ -306,6 +304,7 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
             // A terminal can run before anyone writes or takes the first entry.
             // Its receipt waits beside the first drafts until a plan exists.
             let draft = first_drafts(root, &data);
+            adopt_drafts(&draft)?;
             transaction::recover(root, &draft)?;
             let destination = receipt_root(root, &draft)?;
             let mut new = replacement(destination, row)?;

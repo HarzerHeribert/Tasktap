@@ -25,11 +25,11 @@ export function heard(said: HostUpdate | null) {
 }
 
 /** Where things stand; with `look`, the host asks GitHub now if the person lets it ask by itself; `now`: they asked. */
-export const askUpdate = (look = false, now = false) => call('host.update', look ? { look, ...(now ? { now } : {}) } : {}).then(heard, reason => heard({state:'failed', version:null, why:reason instanceof Error ? reason.message : String(reason)}));
+export const askUpdate = (look = false, now = false) => call('host.update', look ? { look, ...(now ? { now } : {}) } : {}).then(heard, reason => heard({state:'failed', operation:'check', details:reason instanceof Error ? reason.message : String(reason), version:null, why:'Tasktap could not check for updates.'}));
 
 const install = () => {
   const version = update.now.state === 'available' ? update.now.version : null;
-  void call('host.update', { install: true }).then(heard, reason => heard({state:'failed', version, why:reason instanceof Error ? reason.message : String(reason)}));
+  void call('host.update', { install: true }).then(heard, reason => heard({state:'failed', operation:'install', details:reason instanceof Error ? reason.message : String(reason), version, why:'Tasktap could not install the update.'}));
 };
 /** Whether the person lets Tasktap ask by itself: on until they turn it off. */
 export const checks = () => pref('update_checks');
@@ -62,7 +62,7 @@ export function UpdateRow() {
     // missed completion event without asking GitHub to check a second time.
     const poll = window.setInterval(() => { if (!document.hidden) void askUpdate(); }, 3000);
     const limit = window.setTimeout(() => {
-      if (update.now.state === 'looking') heard({state:'failed', version:null, why:'The update check did not return a result.'});
+      if (update.now.state === 'looking') heard({state:'failed',operation:'check',details:'', version:null, why:'The update check did not return a result.'});
     }, 65000);
     return () => { clearInterval(poll); clearTimeout(limit); };
   }, [u.state]);
@@ -91,17 +91,14 @@ export function UpdateRow() {
       return <Row name={NAME} hint={restarts}>{toggle}<span class="v">Downloading version {u.version}{u.percent == null ? '…' : `, ${u.percent}%`}</span></Row>;
     case 'installing':
       return <Row name={NAME} hint="Tasktap opens again by itself.">{toggle}<span class="v">Installing version {u.version}…</span></Row>;
+    case 'restarting':
+      return <Row name={NAME}>{toggle}<span class="v">Restarting Tasktap…</span></Row>;
     case 'restart_failed':
-    case 'failed': {
-      const restartFailed = u.state === 'restart_failed' || (!u.version && u.why.startsWith('The new version could not be started'));
-      return (
-        <Row name={NAME} hint={u.why}>
-          {toggle}<Failed as="span" class="v">{u.state === 'failed' && u.version ? `Version ${u.version} was not installed` : restartFailed ? 'The update was installed, but Tasktap could not restart.' : 'Tasktap could not check for updates.'}</Failed>
-          {restartFailed && <button type="button" class="btn" onClick={restart}>Restart Tasktap</button>}
-          {restartFailed && restartError && <Failed>{restartError}</Failed>}
-          {!restartFailed && <button type="button" class="btn" onClick={() => void askUpdate(true, true)}>Check again</button>}
-        </Row>
-      );
-    }
+      return <Row name={NAME} hint={u.details}>{toggle}<Failed as="span" class="v">{u.why}</Failed>
+        <button type="button" class="btn" onClick={restart}>Restart Tasktap</button>
+        {restartError && <Failed>{restartError}</Failed>}</Row>;
+    case 'failed':
+      return <Row name={NAME} hint={u.details}>{toggle}<Failed as="span" class="v">{u.why}</Failed>
+        <button type="button" class="btn" onClick={() => void askUpdate(true, true)}>Check again</button></Row>;
   }
 }

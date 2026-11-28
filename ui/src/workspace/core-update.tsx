@@ -43,8 +43,8 @@ export function CoreUpdate({ waiting = false }: { waiting?: boolean }) {
       const current = await call('core.status', {});
       setStatus(current);
       if (current.v[0] > VERSION) return;
-      if (when === 'now' && current.terminals !== status?.terminals) return;
-      await call('core.retire', { when });
+      if (when === 'now' && (current.terminals !== status?.terminals || current.terminal_set !== status?.terminal_set)) return;
+      await call('core.retire', { when, ...(when === 'now' && status?.terminal_set ? {expected_terminal_set:status.terminal_set} : {}) });
       acceptedRetirement(when);
     } catch (e) {
       reportAction(e instanceof Error ? e.message : String(e));

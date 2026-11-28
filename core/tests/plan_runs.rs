@@ -26,7 +26,7 @@ fn behaviour_round_trips_and_survives_restarting_the_core() {
     assert_eq!(
         device
             .call::<call::SettingsBehaviour>(&SettingsValues {
-                set: Some(settings.clone())
+                set: Some(settings.clone().into())
             })
             .unwrap()
             .unwrap(),
@@ -44,51 +44,13 @@ fn behaviour_round_trips_and_survives_restarting_the_core() {
     );
 }
 
+use common::returns::{hook, queued_return};
 use common::{EXE, HOLD_MS, Scene};
 use serde_json::{Value, json};
-use std::{
-    fs,
-    io::Write,
-    path::Path,
-    process::{Command, Stdio},
-};
-use tasktap_proto::{
-    EditPlan, ElementBody, FOLLOW_PLAN, PlanEdit, PlanElement, Secret, SessionState,
-};
-
-fn hook(data: &Path, token: &Secret, agent: &str, payload: Value) -> Value {
-    let mut child = Command::new(EXE)
-        .args(["hook", agent])
-        .env_clear()
-        .env("HOME", data.join("home"))
-        .env("TASKTAP_SOCKET", data.join("core.sock"))
-        .env(
-            "TASKTAP_TOKEN",
-            serde_json::to_value(token).unwrap().as_str().unwrap(),
-        )
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(payload.to_string().as_bytes())
-        .unwrap();
-    let out = child.wait_with_output().unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    if out.stdout.is_empty() {
-        Value::Null
-    } else {
-        serde_json::from_slice(&out.stdout).unwrap()
-    }
-}
+#[cfg(unix)]
+use std::process::Stdio;
+use std::{fs, path::Path, process::Command};
+use tasktap_proto::{EditPlan, ElementBody, FOLLOW_PLAN, PlanEdit, PlanElement, SessionState};
 
 fn edit(project: tasktap_proto::ProjectId, sentence: &str) -> EditPlan {
     EditPlan {
@@ -267,7 +229,7 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
         text: "Record frame time.".into(),
     });
     s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-        set: Some(settings),
+        set: Some(settings.into()),
     });
     let decisions = plan.join("decided.md");
     let notes = fs::read_to_string(&decisions).unwrap();
@@ -295,7 +257,7 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
         "shared picture",
         "The project lasts",
         "The notch brings questions",
-        "Show first",
+        "Show the plan first",
         "tasktap project read --at",
         "tasktap project pin",
         "tasktap project join",
@@ -356,7 +318,7 @@ fn a_challenger_gets_its_rules_and_a_readable_snapshot_of_the_drawing() {
         text: "Write findings in French.".into(),
     });
     s.w.ok::<call::SettingsBehaviour>(&SettingsValues {
-        set: Some(settings),
+        set: Some(settings.into()),
     });
     let part = "part/clock";
     s.w.ok::<call::ChallengeAct>(&ActOnChallenge {
@@ -413,6 +375,78 @@ fn a_challenger_gets_its_rules_and_a_readable_snapshot_of_the_drawing() {
     );
     let copy: Value = serde_json::from_slice(&fs::read(cwd.join(file)).unwrap()).unwrap();
     assert_eq!(copy, pin);
+}
+
+#[test]
+fn a_sandboxed_challenger_returns_its_point_to_the_assigned_reading() {
+    use tasktap_proto::{
+        ActOnChallenge, AgentRoles, ChallengeAction, ChallengePart, PrefPatch, Put, PutTarget,
+    };
+    let mut s = Scene::new("challenge-return");
+    let part = "part/clock";
+    let folder = s.data.0.join("app/.tasktap/project");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("parts.md"),
+        "# Parts\n\n## Clock\nKey: part/clock\n\nShow the hours.\n",
+    )
+    .unwrap();
+    s.w.ok::<call::Put>(&Put {
+        target: PutTarget::Prefs(PrefPatch::AgentRoles(AgentRoles {
+            challenge: "fixture".into(),
+            ..Default::default()
+        })),
+        if_rev: None,
+    });
+    s.w.ok::<call::ChallengeAct>(&ActOnChallenge {
+        project_id: s.project,
+        part: part.into(),
+        action: ChallengeAction::Start,
+    });
+    let thought =
+        s.w.ok::<call::ChallengeRead>(&ChallengePart {
+            project_id: s.project,
+            part: part.into(),
+        })
+        .running
+        .unwrap();
+    s.tick(HOLD_MS);
+    s.w.until("the challenger starts", |m| {
+        m.thought(thought).session_id.is_some()
+    });
+    let sid = s.w.model.thought(thought).session_id.unwrap();
+    let token = s
+        .log()
+        .launched
+        .into_iter()
+        .find(|l| l.session == sid)
+        .unwrap()
+        .token;
+    queued_return(
+        &s.data.0,
+        &token,
+        &[
+            "project",
+            "challenge",
+            "gap",
+            "--at",
+            part,
+            "--says",
+            "Which hour is noon?",
+        ],
+        &[],
+    );
+    let page = s.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
+        project_id: Some(s.project),
+        since: None,
+        since_record: None,
+        cursor: None,
+    });
+    assert!(
+        page.challenges
+            .iter()
+            .any(|p| p.words == "Which hour is noon?" && p.run == thought)
+    );
 }
 
 #[cfg(unix)]
@@ -925,10 +959,13 @@ fn task_points_to_project_places_without_adding_a_need() {
         .call::<call::ProjectPoint>(&p("look"))
         .unwrap()
         .unwrap();
-    let receipt = Command::new(EXE)
-        .env_clear()
-        .env("CODEX_THREAD_ID", "test-session")
-        .args([
+    let point = |route: Option<&Path>| {
+        let mut cmd = Command::new(EXE);
+        cmd.env_clear().env("CODEX_THREAD_ID", "test-session");
+        if let Some(route) = route {
+            cmd.env("TASKTAP_RETURN_ROUTE", route);
+        }
+        cmd.args([
             "project",
             "point",
             "registry",
@@ -936,13 +973,24 @@ fn task_points_to_project_places_without_adding_a_need() {
             "Read the registry.",
         ])
         .output()
-        .unwrap();
-    assert!(receipt.status.success());
-    let output = String::from_utf8(receipt.stdout).unwrap();
-    let event = json!({"hook_event_name":"PostToolUse","tool_name":"Bash",
-        "tool_input":{"command":"tasktap project point registry --says 'Read the registry.'"},
-        "tool_response":json!([{"type":"text","text":output}]).to_string()});
+        .unwrap()
+    };
+    assert!(!point(None).status.success());
     let token = s.log().launched[0].token.clone();
+    hook(
+        &s.data.0,
+        &token,
+        "codex",
+        json!({"hook_event_name":"SessionStart","session_id":"test-session"}),
+    );
+    let receipt = point(Some(&s.data.0.join("return-route")));
+    assert!(receipt.status.success());
+    assert!(
+        String::from_utf8(receipt.stdout)
+            .unwrap()
+            .contains("queued")
+    );
+    let event = json!({"hook_event_name":"PostToolUse","tool_name":"Bash"});
     hook(&s.data.0, &token, "codex", event);
     s.w.sync();
     assert_eq!(
@@ -1090,5 +1138,49 @@ fn a_plan_created_outside_during_a_run_replaces_its_private_started_line() {
             .join(".tasktap/project/record")
             .join(format!("{started}.jsonl"))
             .exists()
+    );
+}
+
+#[test]
+fn settings_windows_merge_independent_behaviour_edits() {
+    use tasktap_proto::{BehaviourPatch, SendOff, TaskLevel};
+    let folder = Folder::new("tt-behaviour-windows");
+    let core = Core::start(&folder);
+    let (mut left, mut right) = (core.device(), core.device());
+    left.call::<call::SettingsBehaviour>(&SettingsValues {
+        set: Some(BehaviourPatch {
+            send_off: Some(SendOff::AgentsDecide),
+            ..Default::default()
+        }),
+    })
+    .unwrap()
+    .unwrap();
+    let both = right
+        .call::<call::SettingsBehaviour>(&SettingsValues {
+            set: Some(BehaviourPatch {
+                unclear: Some(TaskLevel::ShowFirst),
+                ..Default::default()
+            }),
+        })
+        .unwrap()
+        .unwrap();
+    assert_eq!(both.send_off, SendOff::AgentsDecide);
+    assert_eq!(both.unclear, TaskLevel::ShowFirst);
+    let stale = right
+        .call::<call::SettingsBehaviour>(&SettingsValues {
+            set: Some(BehaviourPatch {
+                sentences: Some(vec![]),
+                expected_sentences: Some(vec![]),
+                ..Default::default()
+            }),
+        })
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(stale.code, tasktap_proto::Code::Conflict);
+    assert_eq!(
+        left.call::<call::SettingsBehaviour>(&SettingsValues { set: None })
+            .unwrap()
+            .unwrap(),
+        both
     );
 }

@@ -13,7 +13,6 @@
 //!
 //! What it says goes to every page as the `ui` event `update`, and is the reply to `host.update`; the pages put it
 //! in words (About, and one quiet line in the workspace's rail while a new version waits).
-use serde::Serialize;
 use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{self, Read, Seek, Write};
@@ -21,6 +20,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
+use tasktap_proto::{HostUpdate as State, HostUpdateArgs, RestartOperation, UpdateFailureOperation as Operation};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
@@ -35,36 +35,6 @@ static ALLOWED: AtomicBool = AtomicBool::new(false);
 /// The longest a look or a download may stall before it is given up.
 const STALL: Duration = Duration::from_secs(60);
 
-#[derive(Clone, Serialize)]
-#[serde(tag = "state", rename_all = "lowercase")]
-pub enum State {
-    /// This build does not update itself.
-    Off,
-    /// Not looked yet.
-    Unknown,
-    Looking,
-    /// Nothing newer than this version.
-    Current {
-        version: String,
-    },
-    Available {
-        version: String,
-        notes: String,
-    },
-    Downloading {
-        version: String,
-        percent: Option<u8>,
-    },
-    /// Downloaded and checked; being put in place (on Windows the installer takes over).
-    Installing {
-        version: String,
-    },
-    Failed {
-        why: String,
-        version: Option<String>,
-    },
-}
-
 struct Updates<T = Update> {
     state: State,
     found: Option<T>,
@@ -72,7 +42,14 @@ struct Updates<T = Update> {
 
 impl<T> Updates<T> {
     fn begin_look(&mut self) -> bool {
-        if matches!(self.state, State::Looking | State::Downloading { .. } | State::Installing { .. }) {
+        if matches!(
+            self.state,
+            State::RestartFailed { .. }
+                | State::Restarting { .. }
+                | State::Looking
+                | State::Downloading { .. }
+                | State::Installing { .. }
+        ) {
             return false;
         }
         self.found = None;
@@ -80,6 +57,14 @@ impl<T> Updates<T> {
         true
     }
 
+    fn retry_restart(&mut self) -> Result<String, String> {
+        let State::RestartFailed { version, .. } = &self.state else {
+            return Err("Tasktap has no installed update waiting for a restart.".into());
+        };
+        let version = version.clone();
+        self.state = State::Restarting { version: version.clone() };
+        Ok(version)
+    }
     fn begin_install(&mut self) -> Result<Option<T>, String> {
         if matches!(self.state, State::Downloading { .. } | State::Installing { .. }) {
             return Ok(None);
@@ -159,10 +144,12 @@ pub fn call(app: &AppHandle, args: &Value) -> Result<Value, String> {
     if !on {
         return Ok(serde_json::to_value(State::Off).unwrap_or_default());
     }
-    let asked = if args["now"].as_bool() == Some(true) { Asked::Now } else { Asked::About };
-    if args["install"].as_bool() == Some(true) {
+    let args: HostUpdateArgs =
+        serde_json::from_value(args.clone()).map_err(|e| format!("Tasktap could not read the update request. {e}"))?;
+    let asked = if args.now == Some(true) { Asked::Now } else { Asked::About };
+    if args.install == Some(true) {
         install(app)?;
-    } else if args["look"].as_bool() == Some(true) && asks(on, ALLOWED.load(Ordering::Relaxed), asked) {
+    } else if args.look == Some(true) && asks(on, ALLOWED.load(Ordering::Relaxed), asked) {
         look(app);
     }
     Ok(serde_json::to_value(&UPDATES.lock().unwrap().state).unwrap_or_default())
@@ -231,7 +218,9 @@ fn look(app: &AppHandle) {
             }
             // No release names a version yet (the newest has no feed): nothing newer.
             Ok(None) | Err(Error::ReleaseNotFound) => State::Current { version: current },
-            Err(e) => State::Failed { why: plain(&e), version: None },
+            Err(e) => {
+                State::Failed { operation: Operation::Check, details: e.to_string(), why: plain(&e), version: None }
+            }
         };
         announce(&app, &u.state);
     });
@@ -248,9 +237,9 @@ fn install(app: &AppHandle) -> Result<(), String> {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let (mut got, mut said) = (0u64, None);
-        let (progress, done) = (app.clone(), app.clone());
-        let installed = update
-            .download_and_install(
+        let progress = app.clone();
+        let downloaded = update
+            .download(
                 |chunk, total| {
                     got += chunk as u64;
                     let percent = total.filter(|t| *t > 0).map(|t| (got * 100 / t).min(100) as u8);
@@ -259,14 +248,24 @@ fn install(app: &AppHandle) -> Result<(), String> {
                         set(&progress, State::Downloading { version: update.version.clone(), percent });
                     }
                 },
-                || set(&done, State::Installing { version: update.version.clone() }),
+                || (),
             )
             .await;
-        match installed {
-            // The new version starts in this one's place; the core and its sessions run on.
-            Ok(()) => restart(&app),
-            Err(e) => set(&app, State::Failed { why: plain(&e), version: Some(version) }),
+        let failure = |operation, e: Error| State::Failed {
+            operation,
+            details: e.to_string(),
+            why: plain(&e),
+            version: Some(version.clone()),
+        };
+        let bytes = match downloaded {
+            Ok(bytes) => bytes,
+            Err(e) => return set(&app, failure(Operation::Download, e)),
+        };
+        set(&app, State::Installing { version: version.clone() });
+        if let Err(e) = update.install(bytes) {
+            return set(&app, failure(Operation::Install, e));
         }
+        restart(&app, version);
     });
     Ok(())
 }
@@ -274,15 +273,46 @@ fn install(app: &AppHandle) -> Result<(), String> {
 /// Starts the version just installed in this one's place. Tauri starts it through LaunchServices on a Mac, which gives
 /// it none of this run's environment: right for a person, wrong for a check (`TASKTAP_PASSIVE`), whose run would then
 /// start on the person's own data folder, in front. A check's run is started again as it was started.
-fn restart(app: &AppHandle) {
+pub(crate) fn restart_installed(app: &AppHandle) -> Result<Value, String> {
+    let version = UPDATES.lock().unwrap().retry_restart()?;
+    restart(app, version);
+    Ok(Value::Null)
+}
+
+fn restart(app: &AppHandle, version: String) {
+    set(app, State::Restarting { version: version.clone() });
+    let result = start_installed();
+    match result {
+        Ok(()) => {
+            crate::log(json!({"event":"updated"}));
+            app.exit(0);
+        }
+        Err(e) => set(
+            app,
+            State::RestartFailed {
+                operation: RestartOperation::Restart,
+                version,
+                details: e.to_string(),
+                why: "The update was installed, but Tasktap could not restart.".into(),
+            },
+        ),
+    }
+}
+
+fn start_installed() -> io::Result<()> {
+    let exe = std::env::current_exe()?;
+    #[cfg(target_os = "macos")]
     if std::env::var_os("TASKTAP_PASSIVE").is_none() {
-        app.restart();
+        if let Some(bundle) = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")) {
+            let output = std::process::Command::new("/usr/bin/open").args(["-n", "-g"]).arg(bundle).output()?;
+            return if output.status.success() {
+                Ok(())
+            } else {
+                Err(io::Error::other(String::from_utf8_lossy(&output.stderr).trim().to_owned()))
+            };
+        }
     }
-    crate::log(json!({"event": "updated"}));
-    match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).spawn()) {
-        Ok(_) => std::process::exit(0),
-        Err(e) => set(app, State::Failed { why: format!("The new version could not be started: {e}"), version: None }),
-    }
+    std::process::Command::new(exe).args(std::env::args_os().skip(1)).spawn().map(drop)
 }
 
 /// What went wrong, as a person would say it.
@@ -294,7 +324,9 @@ fn plain(e: &Error) -> String {
         Error::Minisign(_) | Error::Base64(_) | Error::SignatureUtf8(_) => {
             "The new version's signature does not match Tasktap's, so it was not installed".into()
         }
-        Error::TargetNotFound(_) | Error::TargetsNotFound(_) => "The new version has no copy for this computer".into(),
+        Error::TargetNotFound(_) | Error::TargetsNotFound(_) => {
+            format!("This release has no installer for {}.", std::env::consts::OS)
+        }
         other => other.to_string(),
     }
 }
@@ -302,6 +334,26 @@ fn plain(e: &Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_restart_can_only_retry_the_installed_version() {
+        let mut updates = Updates::<u8> {
+            found: None,
+            state: State::RestartFailed {
+                operation: RestartOperation::Restart,
+                version: "2.2".into(),
+                why: "Restart failed.".into(),
+                details: "OS reason".into(),
+            },
+        };
+        let wire = serde_json::to_value(&updates.state).unwrap();
+        assert_eq!(wire["state"], "restart_failed");
+        assert_eq!(wire["operation"], "restart");
+        assert!(!updates.begin_look());
+        assert!(updates.begin_install().is_err());
+        assert_eq!(updates.retry_restart().unwrap(), "2.2");
+        assert!(updates.retry_restart().is_err());
+    }
 
     #[test]
     fn two_windows_cannot_install_twice_or_install_an_offer_under_review() {

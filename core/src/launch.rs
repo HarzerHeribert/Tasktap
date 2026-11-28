@@ -106,6 +106,11 @@ pub fn prepare(
     let mut argv = agent.launch(&run);
     let probe = agent.probe(&hook, Path::new(&l.cwd));
     let (mut files, mut env) = (agent.files(&hook), agent.environment(&hook, &home));
+    if agent.id() == "codex" {
+        let (route, setting) = crate::roles::returns::route();
+        argv.splice(1..1, ["-c".into(), setting]);
+        env.push((crate::roles::returns::ROUTE, route));
+    }
     channel.configure(&instructions, &home, &mut argv, &mut files, &mut env);
     let hook_instructions = (channel == Channel::Hook).then_some(instructions);
     Ok(Prepared {

@@ -688,12 +688,20 @@ fn every_call_round_trips() {
     round_trip::<call::KeyRemove>(Server { server: server() }, (), seen);
     round_trip::<call::DeviceRevoke>(Ref { id: id(9) }, (), seen);
     let status = CoreStatus {
+        terminal_set: None,
         build: "2.0.0".into(),
         v: Versions(1, 1),
         terminals: 0,
     };
     round_trip::<call::CoreStatus>(Empty {}, status, seen);
-    round_trip::<call::CoreRetire>(Retire { when: When::Now }, (), seen);
+    round_trip::<call::CoreRetire>(
+        Retire {
+            expected_terminal_set: None,
+            when: When::Now,
+        },
+        (),
+        seen,
+    );
     for (hold, stop) in [(true, false), (false, false), (false, true)] {
         round_trip::<call::ShimHold>(ShimHold { hold, stop }, (), seen);
     }
@@ -783,7 +791,7 @@ fn every_call_round_trips() {
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 119);
+    assert_eq!(Name::ALL.len(), 123);
 }
 
 #[test]
@@ -824,7 +832,6 @@ fn access_follows_the_authorization_table() {
             "project.point",
             "picture.posted",
             "session.plan_changes",
-            "package.messages",
             "package.report",
             "package.post",
             "package.dispatch",
@@ -835,7 +842,7 @@ fn access_follows_the_authorization_table() {
     assert!(by(Access::Device).contains(&"plan.draft"));
     assert!(by(Access::Device).contains(&"home.needs"));
     assert!(by(Access::Device).contains(&"plan.board_file"));
-    assert_eq!(by(Access::Device).len(), 88);
+    assert_eq!(by(Access::Device).len(), 92);
     // An agent shows a preview beside its own terminal, as a device does beside any.
     assert_eq!(
         by(Access::Either),
@@ -847,6 +854,7 @@ fn access_follows_the_authorization_table() {
             "plan.ask",
             "picture.place",
             "package.activity",
+            "package.messages",
             "registry.map",
             "preview.open"
         ]
@@ -1785,7 +1793,7 @@ fn no_recorded_key_is_a_key_of_tasktaps_own_window_nor_one_every_app_has() {
     assert_eq!(agents, k(false, false, false, true, "KeyJ"));
     assert_eq!(
         own_key(PrefKey::CaptureKey, &agents, true).as_deref(),
-        Some("Tasktap uses ⌘J for the list of agents")
+        Some("Tasktap uses ⌘J for Choose agent")
     );
     assert_eq!(
         keys::shortcut("⌘J", false).unwrap(),

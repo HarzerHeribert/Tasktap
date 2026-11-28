@@ -298,7 +298,7 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
             Some((core, link)) => {
                 let mut roots: Vec<_> = link.folders.lock().unwrap().iter().map(|(_, folder)| folder.clone()).collect();
                 roots.push(core.data.join("worktrees"));
-                open::open(args, &roots, notch::NOTCH.lock().unwrap().passive)
+                return reply_frame(&id, open::open(args, &roots, notch::NOTCH.lock().unwrap().passive));
             }
             None => Err(STARTING.into()),
         },
@@ -312,13 +312,14 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
         // Where Tasktap shows itself; with `shows`, what the workspace window shows now (presence.rs).
         "host.where" => Ok(presence::call(app, page, args)),
         // New versions: what is known, a look (About is shown), or the install the person asked for (update.rs).
-        "host.update" => update::call(app, args),
+        tasktap_proto::HOST_UPDATE => update::call(app, args),
+        tasktap_proto::HOST_RESTART => update::restart_installed(app),
         // Windows: which display the tab hangs on, or none.
         #[cfg(windows)]
         "host.tab" => edge::setting(app, args),
         // Where a preview's frame loads a file from (frames.rs): given only once the web view is held to this
         // machine's own addresses.
-        "host.frame" if !workspace::confined(page) => Err("Showing a page here is not ready yet".into()),
+        "host.frame" if !workspace::confined(page) => Err("The preview frame is unavailable.".into()),
         "host.picture_power" => Ok(json!(picture::watts())),
         "host.frame" => {
             let Some((core, link)) = started(app) else { return reply_to(&id, Err(STARTING.into())) };
@@ -341,9 +342,13 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
 
 /// What a page's `host.*` call is answered with, as a frame.
 fn reply_to(id: &Value, outcome: Result<Value, String>) -> String {
+    reply_frame(id, outcome.map_err(|message| tasktap_proto::Error::new(tasktap_proto::Code::Unknown, message)))
+}
+
+fn reply_frame(id: &Value, outcome: Result<Value, tasktap_proto::Error>) -> String {
     match outcome {
         Ok(ok) => json!({"t": "reply", "id": id, "ok": ok}),
-        Err(message) => json!({"t": "reply", "id": id, "err": {"code": "unknown", "message": message}}),
+        Err(error) => json!({"t": "reply", "id": id, "err": error}),
     }
     .to_string()
 }
@@ -771,9 +776,8 @@ fn main() {
             speech::speech_audio,
             speech::speech_end
         ])
-        // The pages may hear the microphone (hold to talk, which the page records itself so it is the same on every
-        // system, and the appearance panel's trial; the person starts both, and macOS then asks them once, with
-        // Info.plist's reason), and nothing else a web view can ask for.
+        // The person can start dictation, the microphone test or a voice effect in
+        // Appearance. macOS shows the reason from Info.plist before granting access.
         .on_permission_request(|_, kind| match granted(std::env::var_os("TASKTAP_PASSIVE").is_some(), kind) {
             true => PermissionResponse::Allow,
             false => PermissionResponse::Deny,
@@ -977,7 +981,7 @@ mod tests {
 
     #[test]
     fn a_passive_run_is_never_given_the_microphone_and_no_run_anything_else() {
-        assert!(granted(false, PermissionKind::Microphone), "the person's own run may hear, once they hold to talk");
+        assert!(granted(false, PermissionKind::Microphone), "the person's own run may request the microphone");
         for kind in [PermissionKind::Microphone, PermissionKind::Camera, PermissionKind::Geolocation] {
             assert!(!granted(true, kind), "{kind:?} in a passive run");
         }

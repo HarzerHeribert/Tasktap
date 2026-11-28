@@ -37,11 +37,11 @@ pub fn target(
 ) -> Result<Target, String> {
     match web(target) {
         Web::Local | Web::Remote => return Ok(Target::Web(target.to_owned())),
-        Web::Broken => return Err("That is not a web address Tasktap can open".into()),
+        Web::Broken => return Err(format!("Tasktap could not open the address {target}.")),
         Web::No => {}
     }
     if target.is_empty() || target.contains("://") || target.chars().any(char::is_control) {
-        return Err("Tasktap opens web addresses and what is in a folder you opened: this is neither".into());
+        return Err(format!("Tasktap could not open {target} as a project file or web address."));
     }
     let asked = whole(target, cwd, home)
         .ok_or_else(|| format!("{target} is not a whole path, and its terminal's folder is not known"))?;
@@ -59,7 +59,7 @@ fn text(file: &Path) -> bool {
 /// The call. With `probe` nothing is opened: the reply is what would be, or nothing. Otherwise the
 /// reply is what was opened, and a refusal is the error. `quiet`: a check runs the app, so
 /// without an opener of the check's own (`TASKTAP_OPEN`) nothing leaves it.
-pub fn open(args: &Value, roots: &[PathBuf], quiet: bool) -> Result<Value, String> {
+pub fn open(args: &Value, roots: &[PathBuf], quiet: bool) -> Result<Value, tasktap_proto::Error> {
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
     let (probe, reveal) = (args["probe"].as_bool() == Some(true), args["reveal"].as_bool() == Some(true));
     let found =
@@ -83,10 +83,19 @@ pub fn open(args: &Value, roots: &[PathBuf], quiet: bool) -> Result<Value, Strin
             }
             None => system(&found),
         };
-        let mut child = command.spawn().map_err(|e| format!("The system could not open it: {e}"))?;
-        std::thread::spawn(move || drop(child.wait()));
+        launch(&mut command, &what)?;
     }
     Ok(json!(what))
+}
+
+fn launch(command: &mut std::process::Command, what: &str) -> Result<(), tasktap_proto::Error> {
+    let mut child = command.spawn().map_err(|e| tasktap_proto::Error {
+        code: tasktap_proto::Code::Failed,
+        message: format!("The system could not open {what}."),
+        details: Some(e.to_string()),
+    })?;
+    std::thread::spawn(move || drop(child.wait()));
+    Ok(())
 }
 
 /// The system's own way to open each: `open` on a Mac.
@@ -145,6 +154,15 @@ mod tests {
         (base, project.canonicalize().unwrap(), outside)
     }
 
+    #[test]
+    fn a_missing_opener_names_the_target_and_keeps_the_os_error_in_details() {
+        let (base, _, _) = folders();
+        let mut opener = std::process::Command::new(base.join("missing-opener"));
+        let err = launch(&mut opener, "timer.css").unwrap_err();
+        assert_eq!(err.message, "The system could not open timer.css.");
+        assert!(err.details.is_some_and(|d| !d.is_empty()));
+        fs::remove_dir_all(base).unwrap();
+    }
     #[test]
     fn a_web_address_is_http_or_https_and_whole() {
         let web = |t: &str| target(t, None, false, &[], None);

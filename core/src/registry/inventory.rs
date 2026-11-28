@@ -163,7 +163,7 @@ pub(super) fn ignored_set(
         send.join()
             .map_err(|_| failed("Git input ended."))?
             .map_err(failed)?;
-        Ok(output)
+        Ok::<_, Error>(output)
     })?;
     if !matches!(output.status.code(), Some(0 | 1)) {
         return Err(failed(String::from_utf8_lossy(&output.stderr)));

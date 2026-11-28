@@ -109,6 +109,7 @@ fn codex_windows(limits: &Value) -> Vec<PlanUsage> {
         let period = match w["window_minutes"].as_u64() {
             Some(300) => "5 hours".to_string(),
             Some(10080) => "Weekly".to_string(),
+            Some(1) => "1 minute".into(),
             Some(n) => format!("{n} minutes"),
             None => format!("{name} window"),
         };
@@ -320,6 +321,16 @@ fn readings(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn provider_windows_count_minutes() {
+        for (n, expected) in [(0, "0 minutes"), (1, "1 minute"), (2, "2 minutes")] {
+            let rows = codex_windows(
+                &serde_json::json!({"primary":{"used_percent":25,"window_minutes":n}}),
+            );
+            assert_eq!(rows[0].plan, expected);
+        }
+    }
+
     #[test]
     fn claude_counts_each_request_once_including_its_cache() {
         let transcript = br#"{"type":"assistant","message":{"id":"a","usage":{"input_tokens":4,"output_tokens":1}}}

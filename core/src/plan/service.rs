@@ -187,12 +187,43 @@ where
 fn revision(_: (), rev: Rev) -> Revision {
     Revision { rev }
 }
+pub(crate) fn revise(cx: &mut Cx, args: ReviseChallenge) -> Option<Control> {
+    write::<call::ChallengeRevise, _>(
+        cx,
+        Some(args.project_id),
+        None,
+        move |p| challenge::revise_point(p, args),
+        revision,
+    )
+}
+
+pub(crate) fn restore(cx: &mut Cx, args: RestoreLine) -> Option<Control> {
+    write::<call::PlanRestore, _>(
+        cx,
+        Some(args.project_id),
+        Some(args.if_rev),
+        move |p| p.restore_vision(&args),
+        revision,
+    )
+}
+
 pub(crate) fn change(cx: &mut Cx, args: EditPlan) -> Option<Control> {
+    let data = cx.core.terminals.data().to_owned();
     write::<call::PlanChange, _>(
         cx,
         args.project_id,
         args.if_rev,
-        move |p| p.apply_by(&args.edit, "you", true).map(drop),
+        move |p| {
+            let key = p.apply_by(&args.edit, "you", true)?;
+            if matches!(&args.edit, PlanEdit::Write {element,..} if matches!(element.body, ElementBody::Vision | ElementBody::Purpose))
+            {
+                // Bind the receipt to the revision about to be returned while the same
+                // write lock is held. A crash here cannot return an unbound revision.
+                let after = Plan::load_under_lock(&p.root, Some(&data))?;
+                after.bind_vision_revision(&key)?;
+            }
+            Ok(())
+        },
         revision,
     )
 }
@@ -676,6 +707,15 @@ pub(super) fn question_row(
     })
 }
 
+pub(crate) fn board_history(cx: &mut Cx, args: BoardHistory) -> Option<Control> {
+    write::<call::BoardHistory, _>(
+        cx,
+        Some(args.project_id),
+        None,
+        move |p| p.reverse_board(args),
+        |action_id, rev| BoardRevision { rev, action_id },
+    )
+}
 pub(crate) fn edit_board(cx: &mut Cx, args: EditBoard) -> Option<Control> {
     write::<call::BoardEdit, _>(
         cx,
@@ -690,7 +730,7 @@ pub(crate) fn edit_board(cx: &mut Cx, args: EditBoard) -> Option<Control> {
                 args.restore_order.as_deref().unwrap_or_default(),
             )
         },
-        revision,
+        |action_id, rev| BoardRevision { rev, action_id },
     )
 }
 pub(crate) fn join(cx: &mut Cx, args: JoinBoard) -> Option<Control> {
@@ -768,7 +808,13 @@ pub(crate) fn upload_board_file(cx: &mut Cx, args: BoardUpload) -> Result<String
         return Ok(String::new());
     }
     drop(file);
-    let root = Path::new(&project.folder);
+    let project_root = fs::canonicalize(&project.folder).map_err(files::read_err)?;
+    let private = first_drafts(
+        &crate::terminal::folder(project_root),
+        cx.core.terminals.data(),
+    )
+    .join("uploads");
+    let root = private.as_path();
     let result = match args.asset_name {
         Some(name) => board::keep_plan_asset(root, &path, &name),
         None => board::keep_image(root, &path, &args.extension),

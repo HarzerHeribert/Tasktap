@@ -74,6 +74,17 @@ function measure() {
     problems.add('.task-actions');
   const crumb = document.querySelector('.project-label');
   if (crumb && (crumb.clientWidth < 24 || crumb.tabIndex < 0 || !crumb.getAttribute('aria-label'))) problems.add('.project-label');
+  // Rule 1. A hidden terminal path must be readable by focusing the project label.
+  if (crumb?.querySelector('.path')) {
+    const full = crumb.querySelector('.full-path');
+    const label = crumb.getAttribute('aria-label') || '';
+    const focused = document.activeElement;
+    crumb.focus();
+    if (!full?.textContent.trim() || !label.includes(full.textContent.trim()) ||
+        !full.getClientRects().length || full.clientWidth < 24) problems.add('.project-label .full-path');
+    crumb.blur();
+    focused?.focus?.();
+  }
   return { count, problems: [...problems] };
 }
 async function main() {
@@ -86,6 +97,25 @@ async function main() {
     sizes: widths,
     inspect: async (page, { screen, width }) => {
       const result = await page.evaluate(measure);
+      // A clipped version in the agent row must have a keyboard-operated
+      // detail that actually displays the full value (“Twelve rules of craft”).
+      for (const row of await page.locator('.line.ag').all()) {
+        const version = row.locator(':scope > .x[title]:not(.mono)');
+        if (!await version.count()) continue;
+        const hidden = await version.evaluate(e => e.textContent.trim() && (e.clientWidth === 0 || e.scrollWidth > e.clientWidth + 1));
+        if (!hidden) continue;
+        const name = await row.locator(':scope > .t').innerText();
+        const full = name + ' ' + (await version.textContent()).trim();
+        const trigger = row.locator('button[aria-expanded]');
+        if (!await trigger.count() || !await trigger.isVisible() || await trigger.evaluate(e=>e.tabIndex < 0)) {
+          result.problems.push('.line.ag version'); continue;
+        }
+        const open = await trigger.getAttribute('aria-expanded') === 'true';
+        if (!open) await trigger.press('Enter');
+        const detail = row.locator('xpath=following-sibling::*[1]').getByText(full,{exact:true});
+        if (!await detail.isVisible()) result.problems.push('.line.ag version');
+        if (!open) await trigger.press('Enter');
+      }
       count += result.count;
       for (const selector of result.problems) found.push({ screen, width, selector });
     },

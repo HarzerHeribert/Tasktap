@@ -299,7 +299,7 @@ impl Plan {
         candidate: &mut Option<String>,
     ) -> Result<bool, Error> {
         let draft_root = first_drafts(&self.root, data);
-        let draft = self.docs.is_empty().then_some(draft_root.as_path());
+        let draft = Some(draft_root.as_path());
         let mut names = BTreeMap::new();
         for root in std::iter::once(self.root.as_path()).chain(draft) {
             for name in files::listed(root, "record", "jsonl")? {

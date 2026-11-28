@@ -546,7 +546,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   const history=[];
   // The Mac debug channel matches one reply at a time by command name.
   for(const project_id of [first,second]) history.push(...(await rpc('plan.record',{project_id})).lines);
-  for (const verb of ['pasted','dropped','cut','duplicated','restored the board after editing'])
+  for (const verb of ['pasted','dropped','cut','duplicated','undid','redid'])
     assert(history.some(line=>line.action===verb),'Record includes '+verb);
   assert(history.some(line=>line.thing.includes('(from fixture)')),'The note records the fixture speaker');
   return { first, second };

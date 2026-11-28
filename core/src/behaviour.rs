@@ -1,7 +1,8 @@
 //! The four choices in “Settings › Behaviour” belong to this Tasktap installation.
 use std::{fs, io, path::Path};
 use tasktap_proto::{
-    BehaviourSettings, BriefSentence, Code, Departure, Error, SendOff, SettingsValues, TaskLevel,
+    BehaviourPatch, BehaviourSettings, BriefSentence, Code, Departure, Error, SendOff,
+    SettingsValues, TaskLevel,
 };
 
 use crate::calls::Cx;
@@ -9,7 +10,7 @@ use crate::calls::Cx;
 pub fn defaults() -> BehaviourSettings {
     let sentences = [
         "When you leave the plan, say so in your result, not in a comment or a new document.",
-        "A correction applies to the thing it was given on. Do not make a general rule of it.",
+        "Apply each correction only to the subject the person named.",
         "Bring a screenshot or recording of what you built.",
         "Do not invent a rule or a fallback. Ask.",
         "Write no comment that explains or justifies a change. The reason goes in your result.",
@@ -39,7 +40,7 @@ pub fn read(data: &Path) -> io::Result<BehaviourSettings> {
 
 pub fn settings(
     cx: &mut Cx,
-    values: SettingsValues<BehaviourSettings>,
+    values: SettingsValues<BehaviourPatch>,
 ) -> Result<BehaviourSettings, Error> {
     let data = cx.core.terminals.data();
     let failed = |e: io::Error| {
@@ -48,9 +49,32 @@ pub fn settings(
             format!("Cannot read or save Behaviour settings: {e}"),
         )
     };
-    let Some(settings) = values.set else {
-        return read(data).map_err(failed);
+    let mut settings = read(data).map_err(failed)?;
+    let Some(patch) = values.set else {
+        return Ok(settings);
     };
+    if patch
+        .expected_sentences
+        .as_ref()
+        .is_some_and(|expected| expected != &settings.sentences)
+    {
+        return Err(Error::new(
+            Code::Conflict,
+            "The start sentences changed in another window. Read them again before saving.",
+        ));
+    }
+    if let Some(value) = patch.unclear {
+        settings.unclear = value;
+    }
+    if let Some(value) = patch.send_off {
+        settings.send_off = value;
+    }
+    if let Some(value) = patch.departure {
+        settings.departure = value;
+    }
+    if let Some(value) = patch.sentences {
+        settings.sentences = value;
+    }
     if settings
         .sentences
         .iter()
@@ -68,9 +92,9 @@ pub fn settings(
 /// Put the controls into words the agent can act on. Disabled sentences cost no words.
 pub fn instructions(settings: &BehaviourSettings) -> String {
     let unclear = match settings.unclear {
-        TaskLevel::JustDoIt => "Just do it",
-        TaskLevel::DoItAndNoteIt => "Do it and note it",
-        TaskLevel::ShowFirst => "Show first",
+        TaskLevel::JustDoIt => "Do the task",
+        TaskLevel::DoItAndNoteIt => "Do the task and leave a note",
+        TaskLevel::ShowFirst => "Show the plan first",
     };
     let send = match settings.send_off {
         SendOff::AgentsNever => "Never send off work.",

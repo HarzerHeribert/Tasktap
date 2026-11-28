@@ -646,7 +646,7 @@ fn ready_clock(p: &mut Placing) -> tasktap_proto::PackageCheck {
         "# Parts\n\n## Harbour\nKey: part/harbour\n\nShow the harbour clock.\n",
     )
     .unwrap();
-    std::fs::write(folder.join("packages/clock.md"),"# Clock\nKey: package/clock\nAt: part/harbour\nState: draft\n\n## Outcome\n\nShow tide times. Which harbour to use is undecided.\n\n## Pieces to reuse\n\n`clock.rs`\n").unwrap();
+    std::fs::write(folder.join("packages/clock.md"),"# Clock\nKey: package/clock\nAt: part/harbour\nState: draft\n\n## Outcome\n\nShow tide times. Which harbour to use is undecided.\n\n## Reuse\n\n`clock.rs`\n").unwrap();
     std::fs::write(root.join("clock.rs"), "fn tide_time() {}").unwrap();
     let page = p.w.ok::<call::PlanRead>(&ReadPlan {
         since_record: None,

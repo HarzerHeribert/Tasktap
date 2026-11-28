@@ -142,6 +142,9 @@ fn handler(name: Name) -> Option<Handler> {
             |cx, args| now::<call::ProjectClose>(cx, args, terminal::close_project)
         }
         Name::PlanFolder => |cx, args| now::<call::PlanFolder>(cx, args, crate::plan::folder),
+        Name::BoardHistory => {
+            |cx, args| later::<call::BoardHistory>(cx, args, crate::plan::board_history)
+        }
         Name::BoardEdit => |cx, args| later::<call::BoardEdit>(cx, args, crate::plan::edit_board),
         Name::BoardJoin => |cx, args| later::<call::BoardJoin>(cx, args, crate::plan::join),
         Name::BoardPinAt => |cx, args| later::<call::BoardPinAt>(cx, args, crate::plan::pin_at),
@@ -165,6 +168,10 @@ fn handler(name: Name) -> Option<Handler> {
         }
         Name::PlanStages => |cx, args| now::<call::PlanStages>(cx, args, crate::plan::stages::read),
         Name::PlanRead => |cx, args| later::<call::PlanRead>(cx, args, crate::plan::read),
+        Name::PlanRestore => |cx, args| later::<call::PlanRestore>(cx, args, crate::plan::restore),
+        Name::ChallengeRevise => {
+            |cx, args| later::<call::ChallengeRevise>(cx, args, crate::plan::revise)
+        }
         Name::PlanChange => |cx, args| later::<call::PlanChange>(cx, args, crate::plan::change),
         Name::PlanPropose => |cx, args| later::<call::PlanPropose>(cx, args, crate::plan::propose),
         Name::PlanTakeDraft => {
@@ -212,6 +219,9 @@ fn handler(name: Name) -> Option<Handler> {
         }
         Name::PackageActivity => {
             |cx, args| now::<call::PackageActivity>(cx, args, crate::packages::activity)
+        }
+        Name::PackageSummary => {
+            |cx, args| now::<call::PackageSummary>(cx, args, crate::packages::summary)
         }
         Name::PackageMessages => {
             |cx, args| now::<call::PackageMessages>(cx, args, crate::packages::messages)
@@ -574,12 +584,24 @@ fn status(cx: &mut Cx, _: Empty) -> Result<CoreStatus, Error> {
         build: BUILD.to_owned(),
         v: SUPPORTED,
         terminals: cx.core.terminals(),
+        terminal_set: Some(cx.core.terminals.identity()),
     })
 }
 
 /// `now` stops the terminals and exits once the reply is written; `idle`
 /// once no terminal is alive, whoever is connected (design §3).
 fn retire(cx: &mut Cx, args: Retire) -> Result<(), Error> {
+    if args.when == When::Now
+        && args
+            .expected_terminal_set
+            .as_ref()
+            .is_some_and(|seen| seen != &cx.core.terminals.identity())
+    {
+        return Err(Error::new(
+            Code::Conflict,
+            "The running sessions changed. Review the sessions before restarting Tasktap.",
+        ));
+    }
     if cx.core.retire != Some(When::Now) {
         cx.core.retire = Some(args.when);
     }

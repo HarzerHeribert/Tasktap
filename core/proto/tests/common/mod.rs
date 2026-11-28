@@ -214,6 +214,68 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
     let secret = Secret(std::array::from_fn(|i| i as u8));
     vec![
         (
+            "reply-host.open.json",
+            control(Control::Reply(Reply {
+                id: CallId(7),
+                outcome: Outcome::Err(Error {
+                    code: Code::Failed,
+                    message: "The system could not open dial.svg.".into(),
+                    details: Some("The launcher is unavailable.".into()),
+                }),
+            })),
+        ),
+        (
+            "call-host.restart.json",
+            control(Control::Call(Request {
+                id: CallId(8),
+                name: HOST_RESTART.into(),
+                args: json!(Empty {}),
+            })),
+        ),
+        (
+            "reply-host.restart.json",
+            control(Control::Reply(Reply {
+                id: CallId(8),
+                outcome: Outcome::Ok(serde_json::Value::Null),
+            })),
+        ),
+        (
+            "call-host.update.json",
+            control(Control::Call(Request {
+                id: CallId(9),
+                name: HOST_UPDATE.into(),
+                args: json!(HostUpdateArgs {
+                    look: Some(true),
+                    now: Some(true),
+                    ..Default::default()
+                }),
+            })),
+        ),
+        (
+            "reply-host.update-restart-failed.json",
+            control(Control::Reply(Reply {
+                id: CallId(9),
+                outcome: Outcome::Ok(json!(HostUpdate::RestartFailed {
+                    operation: RestartOperation::Restart,
+                    version: "2.2".into(),
+                    why: "Tasktap could not restart.".into(),
+                    details: "The launcher refused the request.".into()
+                })),
+            })),
+        ),
+        (
+            "reply-host.update-download-failed.json",
+            control(Control::Reply(Reply {
+                id: CallId(9),
+                outcome: Outcome::Ok(json!(HostUpdate::Failed {
+                    operation: UpdateFailureOperation::Download,
+                    version: Some("2.2".into()),
+                    why: "Tasktap could not download the update.".into(),
+                    details: "The connection closed.".into()
+                })),
+            })),
+        ),
+        (
             "hello.json",
             control(Control::Hello(Hello {
                 v: Versions(1, 1),
@@ -257,6 +319,7 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
             control(call::CoreStatus::reply(
                 CallId(1),
                 Ok(CoreStatus {
+                    terminal_set: None,
                     build: "2.0.0 (1a2b3c4)".into(),
                     v: Versions(1, 1),
                     terminals: 2,
@@ -267,7 +330,32 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
             "call-core.retire.json",
             control(call::CoreRetire::request(
                 CallId(2),
-                &Retire { when: When::Idle },
+                &Retire {
+                    expected_terminal_set: None,
+                    when: When::Idle,
+                },
+            )),
+        ),
+        (
+            "reply-core.status-terminal-set.json",
+            control(call::CoreStatus::reply(
+                CallId(1),
+                Ok(CoreStatus {
+                    terminal_set: Some("a".repeat(64)),
+                    build: "2.0.0 (1a2b3c4)".into(),
+                    v: Versions(1, 1),
+                    terminals: 2,
+                }),
+            )),
+        ),
+        (
+            "call-core.retire-confirmed.json",
+            control(call::CoreRetire::request(
+                CallId(2),
+                &Retire {
+                    expected_terminal_set: Some("a".repeat(64)),
+                    when: When::Now,
+                },
             )),
         ),
         (

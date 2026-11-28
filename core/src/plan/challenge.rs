@@ -69,7 +69,11 @@ impl History {
                     at: key.clone(),
                     name: part.element.name.clone(),
                     change: "challenge changed".into(),
-                    sentence: format!("{open} open challenges on {}.", part.element.name),
+                    sentence: format!(
+                        "{open} open challenge{} on {}.",
+                        if open == 1 { "" } else { "s" },
+                        part.element.name
+                    ),
                 })
             })
             .collect()
@@ -168,7 +172,7 @@ pub(crate) fn model(core: &mut Core, role: &str) -> Result<Option<(String, Strin
         server.address,
     )))
 }
-fn parent(body: &ElementBody) -> Option<&str> {
+pub(super) fn parent(body: &ElementBody) -> Option<&str> {
     match body {
         ElementBody::Step { part }
         | ElementBody::State { part }
@@ -454,6 +458,7 @@ impl Plan {
                 continue;
             }
             let (action, detail) = match &point.resolution {
+                ChallengeState::Open if old.is_some() => ("reopened", None),
                 ChallengeState::Open => ("raised", None),
                 ChallengeState::Answered { words } => ("answered", Some(words)),
                 ChallengeState::Aside { reason } => ("set aside", Some(reason)),
@@ -535,6 +540,37 @@ fn resolve_point(
     point.resolution = state;
     Ok(())
 }
+fn correct_point(
+    reading: &mut Reading,
+    point: ProposalId,
+    previous: ChallengeState,
+    resolution: ChallengeState,
+) -> Result<(), Error> {
+    let current = point_mut(reading, point)?;
+    if current.resolution != previous {
+        return Err(conflict());
+    }
+    current.resolution = match resolution {
+        ChallengeState::Open => ChallengeState::Open,
+        ChallengeState::Answered { words: text } => ChallengeState::Answered {
+            words: words("answer", &text)?,
+        },
+        ChallengeState::Aside { reason } => ChallengeState::Aside {
+            reason: words("reason", &reason)?,
+        },
+        ChallengeState::Tried { .. } => {
+            return Err(invalid("Start a trial to record a finding."));
+        }
+    };
+    Ok(())
+}
+pub(super) fn revise_point(plan: &Plan, args: ReviseChallenge) -> Result<(), Error> {
+    plan.element(&args.part)?;
+    plan.update_review(&args.part, "you", |reading| {
+        correct_point(reading, args.point, args.expected, args.resolution)
+    })
+}
+
 fn words(field: &str, s: &str) -> Result<String, Error> {
     let s = nonblank(field, s)?;
     if s.len() > MAX_LINE {
@@ -1084,4 +1120,74 @@ mod tests {
         assert_eq!(facts.tested_parts, 298);
         assert!(!facts.parts["part/dial-98"].tested && !facts.parts["part/dial-99"].tested);
     }
+}
+
+#[test]
+fn a_challenge_change_counts_the_open_points_on_its_part() {
+    let part = PlanItem {
+        agreement: Agreement::Unagreed,
+        element: PlanElement {
+            key: "part/clock".into(),
+            name: "Clock".into(),
+            text: String::new(),
+            pictures: vec![],
+            body: ElementBody::Part,
+        },
+    };
+    let mut history = History::default();
+    for (n, expected) in [
+        (0, "0 open challenges"),
+        (1, "1 open challenge"),
+        (2, "2 open challenges"),
+    ] {
+        let reading = history.parts.entry(part.element.key.clone()).or_default();
+        if n > 0 {
+            reading.points.push(ChallengePoint {
+                id: ProposalId::mint(),
+                run: ThoughtId::mint(),
+                part: part.element.key.clone(),
+                at: part.element.key.clone(),
+                kind: ChallengeKind::Gap,
+                words: "Which hour?".into(),
+                agent: "fixture".into(),
+                resolution: ChallengeState::Open,
+            });
+        }
+        let changes = history.changes(&History::default(), std::slice::from_ref(&part));
+        assert_eq!(changes[0].sentence, format!("{expected} on Clock."));
+    }
+}
+
+#[test]
+fn a_corrected_challenge_refuses_the_stale_answer_and_can_reopen() {
+    let id = ProposalId::mint();
+    let old = ChallengeState::Answered {
+        words: "Earlier".into(),
+    };
+    let mut reading = Reading {
+        points: vec![ChallengePoint {
+            id,
+            run: ThoughtId::mint(),
+            part: "part/a".into(),
+            at: "part/a".into(),
+            kind: ChallengeKind::Unclear,
+            words: "How?".into(),
+            agent: "codex".into(),
+            resolution: old.clone(),
+        }],
+        ..Default::default()
+    };
+    let changed = ChallengeState::Aside {
+        reason: "Next release".into(),
+    };
+    correct_point(&mut reading, id, old.clone(), changed.clone()).unwrap();
+    assert_eq!(
+        correct_point(&mut reading, id, old, ChallengeState::Open)
+            .unwrap_err()
+            .code,
+        Code::Conflict
+    );
+    assert_eq!(reading.points[0].resolution, changed);
+    correct_point(&mut reading, id, changed, ChallengeState::Open).unwrap();
+    assert_eq!(reading.points[0].resolution, ChallengeState::Open);
 }

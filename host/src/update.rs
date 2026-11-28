@@ -13,7 +13,6 @@
 //!
 //! What it says goes to every page as the `ui` event `update`, and is the reply to `host.update`; the pages put it
 //! in words (About, and one quiet line in the workspace's rail while a new version waits).
-use serde::Serialize;
 use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{self, Read, Seek, Write};
@@ -21,6 +20,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
+use tasktap_proto::{HostUpdate as State, HostUpdateArgs, RestartOperation, UpdateFailureOperation as Operation};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
@@ -34,56 +34,6 @@ static ON: AtomicBool = AtomicBool::new(false);
 static ALLOWED: AtomicBool = AtomicBool::new(false);
 /// The longest a look or a download may stall before it is given up.
 const STALL: Duration = Duration::from_secs(60);
-
-#[derive(Clone, Copy, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Operation {
-    Check,
-    Download,
-    Install,
-    Restart,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(tag = "state", rename_all = "snake_case")]
-pub enum State {
-    /// This build does not update itself.
-    Off,
-    /// Not looked yet.
-    Unknown,
-    Looking,
-    /// Nothing newer than this version.
-    Current {
-        version: String,
-    },
-    Available {
-        version: String,
-        notes: String,
-    },
-    Downloading {
-        version: String,
-        percent: Option<u8>,
-    },
-    /// Downloaded and checked; being put in place (on Windows the installer takes over).
-    Installing {
-        version: String,
-    },
-    Restarting {
-        version: String,
-    },
-    RestartFailed {
-        operation: Operation,
-        version: String,
-        why: String,
-        details: String,
-    },
-    Failed {
-        operation: Operation,
-        details: String,
-        why: String,
-        version: Option<String>,
-    },
-}
 
 struct Updates<T = Update> {
     state: State,
@@ -194,10 +144,12 @@ pub fn call(app: &AppHandle, args: &Value) -> Result<Value, String> {
     if !on {
         return Ok(serde_json::to_value(State::Off).unwrap_or_default());
     }
-    let asked = if args["now"].as_bool() == Some(true) { Asked::Now } else { Asked::About };
-    if args["install"].as_bool() == Some(true) {
+    let args: HostUpdateArgs =
+        serde_json::from_value(args.clone()).map_err(|e| format!("Tasktap could not read the update request. {e}"))?;
+    let asked = if args.now == Some(true) { Asked::Now } else { Asked::About };
+    if args.install == Some(true) {
         install(app)?;
-    } else if args["look"].as_bool() == Some(true) && asks(on, ALLOWED.load(Ordering::Relaxed), asked) {
+    } else if args.look == Some(true) && asks(on, ALLOWED.load(Ordering::Relaxed), asked) {
         look(app);
     }
     Ok(serde_json::to_value(&UPDATES.lock().unwrap().state).unwrap_or_default())
@@ -338,7 +290,7 @@ fn restart(app: &AppHandle, version: String) {
         Err(e) => set(
             app,
             State::RestartFailed {
-                operation: Operation::Restart,
+                operation: RestartOperation::Restart,
                 version,
                 details: e.to_string(),
                 why: "The update was installed, but Tasktap could not restart.".into(),
@@ -388,7 +340,7 @@ mod tests {
         let mut updates = Updates::<u8> {
             found: None,
             state: State::RestartFailed {
-                operation: Operation::Restart,
+                operation: RestartOperation::Restart,
                 version: "2.2".into(),
                 why: "Restart failed.".into(),
                 details: "OS reason".into(),

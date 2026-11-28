@@ -411,7 +411,7 @@ send 'call delete {"c":"prefs","id":"motion_style"}' 'call delete {"c":"prefs","
 send "call delete {\"c\":\"thoughts\",\"id\":\"$light_note\"}"
 js workspace "(__ws.command('new-task'),1)" >/dev/null
 agentc="document.querySelector('.sheet .cap-agent')"
-until_has workspace "eval String($agentc?.dataset.agent === 'fixture' && !!$agentc.querySelector('.amark') && /Fixture agent.*runs the next task/.test($agentc.title) && !document.querySelector('.hx .list, .rail .off, .home .rings, .sheet .cap-row select'))" 5 "true" \
+until_has workspace "eval String($agentc?.dataset.agent === 'fixture' && !!$agentc.querySelector('.amark') && $agentc.title === 'Agent for the next task: Fixture agent' && $agentc.getAttribute('aria-label') === 'Choose agent, Fixture agent' && !document.querySelector('.hx .list, .rail .off, .home .rings, .sheet .cap-row select'))" 5 "true" \
   && pass "who runs a thought is one control: the agent's mark and name with a chevron, named in its tooltip and for VoiceOver; no row of rings, no list of agents on Home, no names in the rail" || fail "the agent control" "$(js workspace "$agentc?.outerHTML.slice(0, 200)")"
 js workspace "($agentc.click(), 1)" >/dev/null
 until_has workspace "eval String(!!document.querySelector('.sheet .agent-list'))" 3 "true" || fail "the agent control opens its list"
@@ -750,7 +750,7 @@ until_has workspace "eval String(__ws.layout('$project').sizes['$shell'] === __w
 js workspace "(__ws.engines.get('$shell').term.input('sleep 600\\r', true), 1)" >/dev/null
 until_has workspace "eval (await __ws.call('terminal.runs', {id: '$shell'})).what.join(',')" 5 "sleep 600" || fail "the core says what runs in the shell"
 js workspace "(__ws.command('close-tab'), 1)" >/dev/null
-until_has workspace "text .ending-row" 3 "Stops sleep 600" && pass "the countdown names the running command" || fail "the countdown"
+until_has workspace "eval document.querySelector('.ending-row')?.getAttribute('aria-label')" 3 "sleep 600" && pass "the countdown names the running command" || fail "the countdown"
 shot close-countdown workspace
 ask workspace "click .ending-row .btn" >/dev/null
 until_has workspace "eval (await __ws.call('terminal.runs', {id: '$shell'})).what.join(',')" 3 "sleep 600" || fail "Undo kept the process alive"
@@ -937,7 +937,7 @@ esac
 shot settings-key-default workspace
 # Opening at login: a check's run never asks the system, and its row says so.
 until_has workspace "eval (r => r ? r.querySelector('.v')?.textContent + ' | ' + r.querySelectorAll('[role=switch]').length : 'none')($(setting "Open Tasktap when the computer starts"))" 5 \
-  "Not for this copy | 0" && foot_of "Open Tasktap when the computer starts" | grep -q "This copy runs for a check, so it never opens by itself." && [ "$(js workspace "__ws.call('host.login', { on: true }).then(() => 'took it', (e) => e.message)")" = "A check's run never opens by itself" ] \
+  "Unavailable in a test build | 0" && foot_of "Open Tasktap when the computer starts" | grep -q "This copy runs for a check, so it never opens by itself." && [ "$(js workspace "__ws.call('host.login', { on: true }).then(() => 'took it', (e) => e.message)")" = "A check's run never opens by itself" ] \
   && ! grep -q '"event":"login"' "$log" \
   && pass "opening at login: the host never asks the system in a check's run, refuses to be set, and the row says why with no switch" || fail "opening at login in a check's run" "$(js workspace "__ws.call('host.login', {}).then(JSON.stringify)")"
 # The keys that answer a question from any app: recorded through the host as the capture key is, refused when one
@@ -1053,7 +1053,7 @@ until_has workspace "text .result-pane .files" 5 "dropped.txt" && until_has work
   && pass "Review changes opens the changed files and the diff in a result tab" || fail "review"
 shot review workspace
 js workspace "([...document.querySelectorAll('.result-pane button')].find(b=>b.textContent.includes('Discard')).click(),1)" >/dev/null
-until_has workspace "text .sheet" 3 "Discard the changes" && ask workspace "text .sheet" | grep -q "Its session is stopped first" \
+until_has workspace "text .sheet" 3 "Discard the changes" && ask workspace "text .sheet" | grep -q "Fixture agent stops first" \
   && ask workspace "text .sheet" | grep -q "tasktap/" && pass "Discard asks first, says the session is stopped first and what is lost" || fail "the discard sheet"
 press workspace ".sheet" Backspace true >/dev/null
 until_has workspace "$(thought 'Write a scratch file' 'workdir?.changes')" 30 "discarded" && [ ! -f "$tmp/project/dropped.txt" ] \
@@ -1111,7 +1111,7 @@ until_has workspace "text $left" 5 "Copy left over" && ask workspace "text $left
   && [ "$(js workspace "[...document.querySelectorAll(\"$left .hr-a button\")].map(b => b.textContent).filter(label => ['Keep','Discard','Review changes','Remove working copy'].includes(label)).join('|')")" = "Remove working copy" ] && ! ask workspace "text $left" | grep -q "0 files" \
   && pass "a copy left over with nothing in it to keep says so, with Remove the copy as its one action" || fail "a leftover copy" "$(ask workspace "text $left")"
 action "$left" "Remove working copy"
-until_has workspace "text .sheet" 3 "Remove the copy left by" || fail "the sheet for a leftover copy"
+until_has workspace "text .sheet" 3 "Remove the working copy left by" || fail "the sheet for a leftover copy"
 press workspace ".sheet" Backspace true >/dev/null
 until_has workspace "$(thought 'write:out.log:built' 'workdir?.changes')" 30 "discarded" && pass "⌘⌫ removes the leftover copy" || fail "removing a leftover copy"
 send "call put {\"c\":\"projects\",\"id\":\"$project\",\"patch\":{\"isolate\":\"busy\"}}"
@@ -1151,12 +1151,12 @@ new_task && until_has workspace "eval String(!!document.querySelector('.sheet .m
 until_has workspace "eval __ws.ui.sheet?.kind + ' ' + __ws.ui.sheet?.at" 5 "settings voice" && ask workspace "text .settings" | grep -q "Needs a model first" \
   && pass "with speech unconfigured the microphone opens Voice settings and shows the required model" || fail "voice with nothing set up"
 js workspace "([...document.querySelectorAll('.settings .seg button')].find(b => b.textContent === 'At a speech service').click(), 1)" >/dev/null
-until_has workspace "text .sheet" 3 "What it is sent" || fail "the speech sheet opens"
+until_has workspace "text .sheet" 3 "Data sent to" || fail "the speech sheet opens"
 js workspace "(document.querySelectorAll('.terms .seg button')[2].click(), 1)" >/dev/null
 sleep 0.3
 js workspace "((a, m) => (a.focus(), document.execCommand('insertText', false, 'http://127.0.0.1:$port'), m.focus(), document.execCommand('insertText', false, 'fixture-speech'), 1))(...document.querySelectorAll('.terms input.wide'))" >/dev/null
-until_has workspace "text .sheet" 3 "is not https" && sheet="$(ask workspace "text .sheet")" \
-  && echo "$sheet" | grep -q "The recording: what the microphone heard" && echo "$sheet" | grep -q "http://127.0.0.1:$port/v1/audio/transcriptions" && echo "$sheet" | grep -q "at most 5 minutes" \
+until_has workspace "text .sheet" 3 "without encryption" && sheet="$(ask workspace "text .sheet")" \
+  && echo "$sheet" | grep -q "The recording: what the microphone heard" && echo "$sheet" | grep -q "http://127.0.0.1:$port/v1/audio/transcriptions" && echo "$sheet" | grep -q "at most 5 min" \
   && [ "$(js workspace "String(__ws.records.prefs.has('speech_by'))")" = false ] \
   && pass "choosing a service shows its address and model, exactly what is sent and where, the five-minute limit, and a warning for an address that is not https, before anything is stored" || fail "the speech sheet" "$(echo "${sheet:-}" | tr '\n' '|' | cut -c1-300)"
 shot speech-terms workspace
@@ -1213,7 +1213,7 @@ clear_field
 js workspace "($field.focus(), document.execCommand('insertText', false, 'First this, then'), 1)" >/dev/null
 echo "the header on one line" > "$tmp/says"
 js workspace "($field.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', altKey: true, bubbles: true, cancelable: true })), 1)" >/dev/null
-until_has workspace "text .sheet .hear" 5 "Let go to add it" || fail "holding ⌥Space in a field that holds text records for the field"
+until_has workspace "text .sheet .hear" 5 "Release to insert words" || fail "holding ⌥Space in a field that holds text records for the field"
 sleep 1
 js workspace "(document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true })), 1)" >/dev/null
 until_has workspace "eval $field.value + ' ' + __speech.live() + ' ' + __ws.records.dictations.size + ' ' + __ws.records.thoughts.size" 10 "First this, then the header on one line false 0 $before" \
@@ -1258,7 +1258,7 @@ fi
 # An agent the core will not run a thought with: its sentence is under the field, and the words are back in it.
 js workspace "(__speech.cap.agent = 'nobody', __speech.cap.dest = 'later', 1)" >/dev/null
 home_says "Nobody can run this"
-until_has workspace "text .sheet .capture [role=alert]" 5 "Tasktap has no agent nobody." && [ "$(js workspace "$field.value + ' ' + __speech.cap.agent")" = "Nobody can run this nobody" ] \
+until_has workspace "text .sheet .capture [role=alert]" 5 "Tasktap has no agent nobody" && [ "$(js workspace "$field.value + ' ' + __speech.cap.agent")" = "Nobody can run this nobody" ] \
   && pass "a thought the core refuses for its agent says why under the field, in the core's sentence, and its words and its agent are back" || fail "a refused agent" "$(ask workspace "text .sheet .capture [role=alert]" | cut -c1-200)"
 js workspace "(__speech.cap.agent = undefined, __speech.cap.dest = undefined, 1)" >/dev/null
 clear_field
@@ -1335,7 +1335,7 @@ for _ in $(seq 1 50); do
   sleep 0.1
 done
 js workspace "(__ws.focusSession('$shell'), 1)" >/dev/null
-until_has workspace "text .pane .strip[data-full]" 5 "This terminal is open in 8 places already." \
+until_has workspace "text .pane .strip[data-full]" 5 "is already open in the maximum number of panes." \
   && pass "a terminal that is open in 8 places says so, in the core's words, in the pane where a ninth view would open" || fail "a terminal open in 8 places" "$(js workspace "JSON.stringify([...__ws.ui.full])")"
 shot terminal-full workspace
 js workspace "(__ws.call('terminal.stop', { id: '$shell' }), 1)" >/dev/null
@@ -1399,7 +1399,7 @@ sleep 0.8
 click plain.txt altKey
 until_has workspace "eval $front" 5 "text DIV plain words" && pass "⌥⌘-click on a file of text shows it beside the terminal instead, as text" || fail "a text preview" "$(js workspace "$front")"
 click big.log altKey
-until_has workspace "eval $front.slice(0, 40) + ' ' + document.querySelector('.pv .pv-cut')?.innerText" 8 "It goes on" && [ "$(js workspace "String(document.querySelector('.pv pre').textContent.length <= 262144)")" = true ] \
+until_has workspace "eval $front.slice(0, 40) + ' ' + document.querySelector('.pv .pv-cut')?.innerText" 8 "The preview shows the beginning of" && [ "$(js workspace "String(document.querySelector('.pv pre').textContent.length <= 262144)")" = true ] \
   && pass "text longer than the page draws says that only its beginning is shown, and offers the editor" || fail "cut text" "$(js workspace "$front.slice(0, 80)")"
 shot preview-cut workspace
 click shot.png
@@ -1409,7 +1409,7 @@ until_has workspace "eval $front + ' ' + (i => i && i.naturalWidth + 'x' + i.nat
   && pass "a picture is shown fitted, with its size said, and at its real size on a click" || fail "a picture preview" "$(js workspace "$front")"
 shot preview-picture workspace
 click data.bin altKey
-until_has workspace "eval $front" 5 "other DIV No preview" && pass "a file of a kind nothing shows says so, and offers Finder" || fail "a file of another kind" "$(js workspace "$front")"
+until_has workspace "eval $front" 5 "other DIV Tasktap cannot preview data.bin" && pass "a file of a kind nothing shows says so, and offers Finder" || fail "a file of another kind" "$(js workspace "$front")"
 
 # Frames: a page and a PDF from the host's own server, a local address as it is; each held to this machine.
 frame="(f => f ? [f.getAttribute('sandbox'), new URL(f.src).host, f.src.split('/').pop()].join(' ') : 'no frame')(document.querySelector('.pane:not([hidden]) .pv iframe'))"
@@ -1502,14 +1502,14 @@ sleep 1.5
 [ "$(js workspace "String(document.querySelector('.pv .md').innerText.includes('And one more.'))")" = false ] && js workspace "(__ws.command('reload-preview'), 1)" >/dev/null \
   && until_has workspace "eval $front" 5 "And one more." && pass "nothing watches the file while nothing happens; Reload (⌘R) reads it anew" || fail "Reload"
 mv "$tmp/project/notes.md" "$tmp/notes.away" && js workspace "(__ws.command('reload-preview'), 1)" >/dev/null
-until_has workspace "eval $front" 5 "said DIV It is gone" && ask workspace "text .pv .pv-s" | grep -q "notes.md does not exist" \
+until_has workspace "eval $front" 5 "said DIV notes.md is no longer available" && ask workspace "text .pv .pv-s" | grep -q "notes.md does not exist" \
   && mv "$tmp/notes.away" "$tmp/project/notes.md" && js workspace "(__ws.command('reload-preview'), 1)" >/dev/null && until_has workspace "eval $front" 5 "markdown DIV Smoke notes" \
   && pass "a file that went away is said so in the core's sentence, and is shown again once it is back" || fail "a file that went away" "$(js workspace "$front")"
 # A local address nothing listens at yet: said, and shown once its server answers and the terminal has gone quiet.
 for _ in 1 2 3 4; do js workspace "(p => p && __ws.call('delete', { c: 'previews', id: p.id }))([...__ws.records.previews.values()].find((p) => p.target.includes('probe.html')))" >/dev/null; done
 quietport="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
 follow web "http://127.0.0.1:$quietport/"
-until_has workspace "eval $front" 8 "web DIV Nothing answers yet" || fail "nothing listening is said" "$(js workspace "$front")"
+until_has workspace "eval $front" 8 "web DIV No server is responding at" || fail "nothing listening is said" "$(js workspace "$front")"
 shot preview-nothing workspace
 python3 -m http.server "$quietport" --bind 127.0.0.1 --directory "$tmp/project" >/dev/null 2>&1 &
 late=$!
@@ -1536,7 +1536,7 @@ done
 for n in 1 2 3 4 5 6 7 8; do js workspace "__ws.call('preview.open', { terminal: '$pshell', target: '$tmp/project/n$n.md' })" >/dev/null; done
 js workspace "(__ws.focusSession('$pshell'), 1)" >/dev/null
 follow path n9.md
-until_has workspace "text .pane .strip[data-refused]" 5 "No preview" && [ "$(js workspace "[...__ws.records.previews.values()].filter((p) => p.terminal_id === '$pshell').length")" = 8 ] \
+until_has workspace "text .pane .strip[data-refused]" 5 "Tasktap could not preview n9.md" && [ "$(js workspace "[...__ws.records.previews.values()].filter((p) => p.terminal_id === '$pshell').length")" = 8 ] \
   && pass "a ninth preview beside one terminal is refused in the core's words, under that terminal: $(ask workspace "text .pane .strip[data-refused] .said")" || fail "the ninth preview" "$(ask workspace "text .pane .strip")"
 shot preview-ninth workspace
 js workspace "(document.querySelector('.strip[data-refused] .btn:last-child').click(), 1)" >/dev/null
@@ -1625,8 +1625,8 @@ term_line "sleep 600"
 until_has workspace "eval __ws.call('terminal.runs', {id:'$pshell'}).then(r => r.what.join(' '))" 5 "sleep 600" || fail "the job in the project to close"
 # The workspace's own menu is the system's; the check runs its item as choosing it would.
 js workspace "(document.querySelector('[data-workspace=\"$project\"] .row.w').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true})), 1)" >/dev/null
-js workspace "__ws.choose('Close Project…')" >/dev/null
-until_has workspace "text .sheet" 3 "Still running:" && ask workspace "text .sheet" | grep -q "Close project?" \
+js workspace "__ws.choose('Close project')" >/dev/null
+until_has workspace "text .sheet" 5 "sleep 600" && until_has workspace "eval document.querySelector('.sheet h2')?.textContent === 'Close ' + __ws.records.projects.get('$project').name + '?'" 3 "true" \
   && pass "closing a workspace where something runs asks once, naming what runs where" || fail "close workspace asks" "$(ask workspace "text .sheet")"
 press workspace ".sheet" Backspace true >/dev/null
 until_has workspace "eval String(__ws.records.projects.get('$project').open) + ' ' + [...__ws.records.terminals.values()].filter(t=>t.project_id==='$project'&&t.state==='running').length" 10 "false 0" \

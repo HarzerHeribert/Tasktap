@@ -312,8 +312,8 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
         // Where Tasktap shows itself; with `shows`, what the workspace window shows now (presence.rs).
         "host.where" => Ok(presence::call(app, page, args)),
         // New versions: what is known, a look (About is shown), or the install the person asked for (update.rs).
-        "host.update" => update::call(app, args),
-        "host.restart" => update::restart_installed(app),
+        tasktap_proto::HOST_UPDATE => update::call(app, args),
+        tasktap_proto::HOST_RESTART => update::restart_installed(app),
         // Windows: which display the tab hangs on, or none.
         #[cfg(windows)]
         "host.tab" => edge::setting(app, args),
@@ -772,9 +772,8 @@ fn main() {
             speech::speech_audio,
             speech::speech_end
         ])
-        // The pages may hear the microphone (hold to talk, which the page records itself so it is the same on every
-        // system, and the appearance panel's trial; the person starts both, and macOS then asks them once, with
-        // Info.plist's reason), and nothing else a web view can ask for.
+        // The person can start dictation, the microphone test or a voice effect in
+        // Appearance. macOS shows the reason from Info.plist before granting access.
         .on_permission_request(|_, kind| match granted(std::env::var_os("TASKTAP_PASSIVE").is_some(), kind) {
             true => PermissionResponse::Allow,
             false => PermissionResponse::Deny,
@@ -978,7 +977,7 @@ mod tests {
 
     #[test]
     fn a_passive_run_is_never_given_the_microphone_and_no_run_anything_else() {
-        assert!(granted(false, PermissionKind::Microphone), "the person's own run may hear, once they hold to talk");
+        assert!(granted(false, PermissionKind::Microphone), "the person's own run may request the microphone");
         for kind in [PermissionKind::Microphone, PermissionKind::Camera, PermissionKind::Geolocation] {
             assert!(!granted(true, kind), "{kind:?} in a passive run");
         }

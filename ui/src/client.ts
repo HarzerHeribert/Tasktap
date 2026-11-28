@@ -2,7 +2,7 @@
 // calls, records kept from a snapshot and the ordered changes after it, and streams with
 // credit. It knows only the Bridge, so it runs the same in a page and in a test.
 import type {
-  AgentHealth, Calls, Card, Change, Close, CloseWhy, Code, Collection, Control, Credit, Device, Dictation, Diff, FileRead, Glance, Layout, Listening, Mark, Opened,
+  AgentHealth, Calls, Card, Change, Close, CloseWhy, Code, Collection, Control, Credit, Device, Dictation, Diff, FileRead, Glance, HostUpdateCalls, Layout, Listening, Mark, Opened,
   Look, Pref, Preview,
   Project, Question, Session, SessionId, Set as RowSet, Shortcut, Terminal, Thought, TurnResult, Welcome,
 } from '../../core/proto/protocol.ts';
@@ -29,7 +29,7 @@ export type Where = {
 };
 
 /** The host's abilities this slice has. */
-export type HostCalls = {
+export type HostCalls = HostUpdateCalls & {
   'host.notch': { args: { open?: boolean; key?: boolean; height?: number; wing?: number; line?: number; hit?: number[] }; result: null };
   /** The workspace window, in front, showing a session's or terminal's tab when `at` names one. */
   'host.show': { args: { surface: 'workspace'; at?: SessionId }; result: null };
@@ -84,25 +84,11 @@ export type HostCalls = {
    *  now. Refused, in a sentence, by a host that cannot hold a frame to this machine. */
   'host.picture_power': { args: {}; result: number | null };
   'host.frame': { args: { listens?: string }; result: { base: string; listens?: boolean } };
-  /** New versions (host/src/update.rs): where things stand; with `look`, a look begins (About is shown); with
-   *  `install`, the version found is downloaded and installed, which the person asked for. The host says every change
-   *  as the `ui` event `update`. */
-  'host.update': { args: { look?: boolean; now?: boolean; install?: boolean }; result: HostUpdate };
-  'host.restart': { args: Record<string, never>; result: null };
   'host.login': { args: { on?: boolean; open?: boolean }; result: HostLogin };
 };
-/** What the host knows of new versions: `off` in a build that does not update itself. */
 /** Whether Tasktap opens when the computer starts, as the system says (host/src/login.rs); or why this copy cannot. */
 export type HostLogin = { state: 'off' | 'on' | 'approve' } | { state: 'unavailable'; why: 'review' | 'check' | 'unsigned' | 'uninstalled' };
-export type HostUpdate =
-  | { state: 'off' | 'unknown' | 'looking' }
-  | { state: 'current'; version: string }
-  | { state: 'available'; version: string; notes: string }
-  | { state: 'downloading'; version: string; percent: number | null }
-  | { state: 'installing'; version: string }
-  | { state: 'restarting'; version: string }
-  | { state: 'restart_failed'; operation: 'restart'; why: string; details: string; version: string }
-  | { state: 'failed'; operation: 'check' | 'install' | 'download'; why: string; details: string; version: string | null };
+export type { HostUpdate } from '../../core/proto/protocol.ts';
 type AllCalls = { [K in keyof Calls]: { args: Calls[K]['args']; result: Calls[K]['result'] } } & HostCalls;
 export type Name = keyof AllCalls;
 export type Args<N extends Name> = AllCalls[N]['args'];

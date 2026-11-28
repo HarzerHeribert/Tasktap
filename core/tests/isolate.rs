@@ -789,7 +789,10 @@ fn an_idle_turn_is_kept_and_discard_restores_the_destination() {
         settle(&mut s, t, false).unwrap();
     }
     assert_eq!(changes(&s, t), Changes::Discarded);
-    assert!(!Path::new(&w.path).exists());
+    assert!(!repo.join("w.txt").exists());
+    eventually("the ended terminal releases its discarded copy", || {
+        !Path::new(&w.path).exists()
+    });
 }
 
 #[test]

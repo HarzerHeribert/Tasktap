@@ -381,7 +381,6 @@ async function record() {
     if (await page.locator('[data-part="part/project-surface"]').isVisible())
       await page.locator('[data-part="part/project-surface"]').dblclick();
     if (await page.locator('.part-package').count()) await page.locator('.part-package').filter({hasText:'Project key'}).click();
-    await page.locator('.package-browser nav button').filter({hasText:'Project key'}).click();
     await report.waitFor();
     await report.locator('.package-picture img').waitFor();
     assert.equal(fs.existsSync(path.join(folder, 'project-key.svg')), false);
@@ -399,7 +398,7 @@ async function record() {
     const confirm = report.getByRole('button', {name:'Stop and keep', exact:true});
     await Promise.race([confirm.waitFor(), page.getByText('Kept', {exact:true}).first().waitFor()]);
     if (await confirm.isVisible()) await confirm.click();
-    await page.waitForFunction(() => document.querySelector('.package-browser nav')?.textContent.includes('Kept'), null, {timeout:30000});
+    await page.waitForFunction(() => [...document.querySelectorAll('.package-browser [aria-pressed=true] .plan-status, .package-result-title .plan-status')].some(el=>el.textContent==='Kept'), null, {timeout:30000});
     const keptFile = path.join(folder,'project-key.svg');
     assert.equal(fs.readFileSync(keptFile,'utf8'), returnedDrawing);
     fs.copyFileSync(keptFile,path.join(out,agent+'-kept.svg'));

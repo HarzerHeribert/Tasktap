@@ -59,12 +59,14 @@ async function toolbar(page) {
       animation.pause();
       const opacity = value => {animation.currentTime=value;return +getComputedStyle(menu).opacity;};
       const start = opacity(time*.15), end = opacity(time*.85);
-      return {time,start,end,focused: enter ? menu.contains(document.activeElement) : document.activeElement===key, inert:menu.inert};
+      return {time,start,end,focused: enter ? menu.contains(document.activeElement) : document.activeElement===key,
+        inert:menu.inert, hidden:menu.getAttribute('aria-hidden') === 'true'};
     }, enter);
     assert(reading,'Menu moves on '+(enter?'open':'dismiss'));
     assert.equal(reading.time,enter?220:140);
     assert.equal(reading.focused,true);
     assert.equal(reading.inert,!enter);
+    assert.equal(reading.hidden,!enter);
     assert(enter?reading.end>reading.start:reading.end<reading.start);
   }
   await motion(true); await motion(false);

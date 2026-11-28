@@ -179,7 +179,9 @@ export function MenuChip({ name, value, options, choose, mark, label, checked, d
     const style = getComputedStyle(menu);
     const from = {opacity:style.opacity, transform:style.transform};
     motion.current?.cancel();
+    if (menu.contains(document.activeElement)) button.current?.focus();
     menu.inert = true;
+    menu.setAttribute('aria-hidden', 'true');
     expand(false);
     if (!motionAllowed()) return menu.hidePopover();
     const exit = menu.animate([from, folded], timing('--t-menu-out', '--ease-fold'));
@@ -228,6 +230,7 @@ export function MenuChip({ name, value, options, choose, mark, label, checked, d
     const from = leaving ? {opacity:style.opacity, transform:style.transform} : folded;
     motion.current?.cancel();
     menu.inert = false;
+    menu.removeAttribute('aria-hidden');
     menu.showPopover();
     position();
     expand(true);

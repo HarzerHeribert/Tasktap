@@ -73,9 +73,10 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
       return () => changePlan('plan.change', { project_id: project, if_rev: page.rev, edit });
   });
   const canSettle = pending(thought);
-  const canOpen = !!thought?.workdir && ['building', 'returned'].includes(run.state);
-  const canReview = !result.agreed && !!thought?.workdir;
-  const hasDetails = canSettle || canOpen || canReview || turns.some(Boolean);
+  const workdir = thought?.workdir;
+  const canOpen = !!workdir && ['clean','pending'].includes(workdir.changes) && ['building','returned'].includes(run.state);
+  const canReview = !result.agreed && canOpen;
+  const hasDetails = canSettle || canOpen || turns.some(Boolean);
   return (
     <section aria-label="Package result">
       {line && <p>{line}</p>}
@@ -138,7 +139,7 @@ export function ResultDetail({ run, project, line }: { run: PackageRun; project:
           {details && canOpen && (
             <button
               class="btn"
-              onClick={() => void call('host.open', { target: thought.workdir!.path, reveal: true }).catch(fail)}
+              onClick={() => void call('host.open', { target: workdir.path, reveal: true }).catch(fail)}
             >
               {result.agreed ? 'Open' : 'Inspect the build'}
             </button>

@@ -11,16 +11,18 @@ async function main() {
   const server = await serve(path.join(__dirname, '../ui/dist'));
   const browser = await engine.launch();
   try {
-    for (const [state, format] of [['ready', 'svg'], ['returned', 'svg'], ['returned', 'html'], ['returned','none']]) {
+    for (const [state, format] of [['ready', 'svg'], ['returned', 'svg'], ['returned', 'html'], ['returned','none'], ['kept','none'], ['discarded','none']]) {
       const records = scene('busy', { changes: true });
       const project = records.ids.projects.cuegrid;
       const folder=records.projects.find(p=>p.id===project);
       folder.name='Tea card';folder.folder='/fixture/Tea card';
       const thought = records.thoughts.find(t => t.workdir);
+      const settled = state === 'kept' || state === 'discarded';
+      if (settled) thought.workdir.changes = state;
       records.files = { ...records.files, [thought.workdir.path]: thought.workdir.path };
       const pagePlan = structuredClone(plan);
       pagePlan.project_id = project;
-      pagePlan.items.find(i => i.element.key === returned.package).element.body.package.state = 'ready';
+      pagePlan.items.find(i => i.element.key === returned.package).element.body.package.state = settled ? state : 'ready';
       pagePlan.items.find(i => i.element.key === 'part/core').element.pictures.push({
         file:'old-scratch.svg', sentence:'The earlier scratch on the part.',
       });
@@ -64,6 +66,13 @@ async function main() {
         assert.deepEqual(Object.keys(build).sort(), ['attempt', 'package', 'project_id']);
       } else {
         const report = detail.getByRole('region', { name: 'Package result' });
+        if (settled) {
+          await report.locator('dl').waitFor();
+          assert.equal(await report.getByRole('button',{name:'Result',exact:true}).count(),0);
+          assert.equal(await report.getByRole('button',{name:'Review changes'}).count(),0);
+          await page.context().close();
+          continue;
+        }
         if (format === 'none') {
           await report.getByRole('button',{name:'Result',exact:true}).click();
           assert.equal(await report.locator('.package-picture').count(),0);

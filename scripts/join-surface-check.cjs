@@ -158,7 +158,10 @@ async function joined(browser,url) {
     const reason=c.getByLabel('Reason',{exact:true});
     await reason.fill('Use metres.');
     await core.rpc('challenge.revise',{project_id:id,part,point:point.id,expected:point.resolution,resolution:aside('Other reading')});
-    await btn(c,'Read current resolution').click();
+    await btn(c,'Compare edits').waitFor();
+    assert(await btn(c,'Save reason').isDisabled());
+    await btn(c,'Compare edits').click();
+    assert.match(await c.getByLabel('Current wording').innerText(),/Other reading/);
     assert.equal(await reason.inputValue(),'Use metres.');
     await btn(c,'Save reason').click();
     await c.getByRole('button',{name:/Set aside.*Use metres/}).click();

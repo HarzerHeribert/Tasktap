@@ -251,7 +251,7 @@ async function run(browser, url) {
     assert.deepEqual(await readOrder(),order);
     assert.equal(await p.getByRole('dialog').count(),0);
     const retry=row.getByRole('button',{name:background?'Stop again':'Close again'});
-    assert(await retry.evaluate(el=>el===document.activeElement));
+    assert(await retry.evaluate(el=>el===document.activeElement),'Retry should keep focus; active element: '+await p.evaluate(()=>document.activeElement?.outerHTML.slice(0,160)));
     await p.evaluate(()=>__fake.records.faults={});
     await retry.click(); await row.waitFor({state:'detached'});
     if (!background) await tab.waitFor({state:'detached'});

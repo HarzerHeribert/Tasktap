@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cancelEnding, countdowns, finishEnding, label, layout, projectName, ui } from './model.ts';
 import { Failed } from '../signs/index.tsx';
 import { paneOf } from './layout.ts';
@@ -34,6 +34,16 @@ function EndingRow({ id, deadline }: { id: string; deadline: number }) {
     return () => clearTimeout(timer);
   }, [deadline]);
   const pending = countdowns.get(id);
+  const endButton = useRef<HTMLButtonElement>(null);
+  const sentFromButton = useRef(false);
+  useLayoutEffect(() => {
+    // “Before ending a running session”. Replacing the sending row with its
+    // refusal can blur the button in WebKit. Keep the retry under the keyboard
+    // unless the person moved focus elsewhere while the call was outstanding.
+    if (pending?.phase !== 'failed' || !sentFromButton.current) return;
+    sentFromButton.current = false;
+    if (document.activeElement === document.body) endButton.current?.focus({preventScroll:true});
+  }, [pending?.phase]);
   if (!pending) return null;
   const request = pending.request;
   const project = request.kind === 'close-workspace';
@@ -49,8 +59,8 @@ function EndingRow({ id, deadline }: { id: string; deadline: number }) {
     {pending.phase === 'countdown' && <><span class="ending-time" role="timer">in {seconds} s</span>
       {details && <span class="ending-program">{details}</span>}</>}
     {!sending && <button key="undo" type="button" class="btn" onClick={() => cancelEnding(id, true)}>{failed ? 'Dismiss' : 'Undo'}</button>}
-    <button key="end" type="button" class={failed ? 'btn' : 'btn danger'} aria-disabled={sending}
-      onClick={e => { e.currentTarget.focus(); if (!sending) void finishEnding(request); }}>{verb}{failed ? ' again' : sending ? '…' : ' now'}</button>
+    <button key="end" ref={endButton} type="button" class={failed ? 'btn' : 'btn danger'} aria-disabled={sending}
+      onClick={e => { e.currentTarget.focus(); if (!sending) { sentFromButton.current = true; void finishEnding(request); } }}>{verb}{failed ? ' again' : sending ? '…' : ' now'}</button>
   </div>;
 }
 

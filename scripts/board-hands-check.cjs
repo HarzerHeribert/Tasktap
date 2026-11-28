@@ -317,6 +317,11 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   assert.equal(page.board.filter((i) => i.pin?.body.words === 'Steep for three minutes.').length, 2);
   await ask("hand.key('z')");
   await check("!hand.node('part/tea-picker-2')");
+  await ask("hand.key('z',hand.board(),true)");
+  await check("hand.node('part/tea-picker-2')");
+  verifyCopy(await read(first),'part/tea-picker-2');
+  await ask("hand.key('z')");
+  await check("!hand.node('part/tea-picker-2')");
   await ask("hand.pick('part/tea-picker')");
   await ask('hand.pick(' + JSON.stringify(note) + ',true)');
   await ask("hand.clip('copy',window.plainClip=new DataTransfer())");
@@ -367,6 +372,11 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   await check("hand.node('part/tea-picker')", 'Undo the cut in the original project');
   verifyCopy(await read(first), 'part/tea-picker');
   assert.deepEqual(originalPartOrder(), originalOrder);
+  await ask("hand.key('z',hand.board(),true)");
+  await check("!hand.node('part/tea-picker')", 'Redo cuts the same group');
+  await ask("hand.key('z')");
+  await check("hand.node('part/tea-picker')");
+  assert.deepEqual(originalPartOrder(),originalOrder);
   await ask("hand.q('.board-fit').click()");
   await ask(`(() => { const el=hand.node('part/tea-picker'), a=hand.xy(el), b={clientX:a.clientX+55,clientY:a.clientY+28};
     hand.pointer('pointerdown',el,a,{altKey:true}); hand.pointer('pointermove',el,b,{altKey:true}); hand.pointer('pointerup',el,b,{altKey:true}); return true })()`);

@@ -425,15 +425,12 @@ async function main() {
     await page.locator('.side .srow button.row').filter({hasText:'Write a tide reader'}).click();
     await term.evaluate(el=>el.focus());
     await page.waitForFunction(() => [...__ws.engines.keys()].some(id => __ws.text(id)?.includes('Write a tide reader')));
-    // An ordinary Composer run writes its one record line before its first edit.
+    // Before the first plan entry the core keeps the run receipt privately.
     const running = (await rpc('plan.record', {project_id:workId})).lines;
     assert.equal(running.length, 1);
     assert.equal(running[0].action, 'started');
     assert.equal(running[0].thing, 'Write a tide reader');
-    assert.deepEqual(snapshot(work).map(([name]) => name), [
-      '.tasktap', '.tasktap/project', '.tasktap/project/record',
-      '.tasktap/project/record/' + running[0].id + '.jsonl',
-    ]);
+    assert.deepEqual(snapshot(work), []);
     assert.equal(await page.locator('.project-composer').count(),0);
     await shot('terminal-opens-with-task-after');
     fs.writeFileSync(path.join(work,'start-work'),'');

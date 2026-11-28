@@ -17,6 +17,7 @@ export function PackageMessages({project, at, count, legacy}: {
   const read = async (after:number|null) => {
     if (lock.current) return;
     lock.current = true; wait(true); fail('');
+    if (after === null) {show([]);cursor(null);}
     try {
       const page = legacy ? {messages:legacy.filter(m=>m.message.package===at),next:null}
         : await call('package.messages',{project_id:project,package:at,after});

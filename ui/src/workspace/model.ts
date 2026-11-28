@@ -410,12 +410,11 @@ export function drawingTarget(project: string) {
   return { terminal, session, choice };
 }
 
-export async function sendDrawing(project: string, part: string | undefined, text: string) {
+export async function sendDrawing(project: string, part: string | undefined, text: string, request = uuid7()) {
   const route = drawRoute(project);
   const { terminal, session, choice } = drawingTarget(project);
   if (!choice.available) throw Error('The drawing agent needs its local model in Settings.');
-  const request = uuid7();
-  rememberRoute(project, { ...route, terminal, part, request,
+  rememberRoute(project, { ...route, savedAnswer:undefined, terminal, part, request,
     intent: { ...route.intent, agent: choice.agent, local: choice.local, weight: choice.weight, current: session?.id ?? null },
     before: Object.fromEntries([...records.previews.values()].map(p => [p.id, p.rev])),
   });

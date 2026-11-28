@@ -138,7 +138,9 @@ export function useBoardHistory(project: string, select: (keys: string[]) => voi
   return {
     remember(before: BoardItem[], after: BoardItem[], lost: PlanElement[] = [], added: PlanElement[] = [],
       order?: string[], action?: BoardChange['action']) {
-      history.undo.push({before:{items:before,elements:lost,order},after:{items:after,elements:added},action});
+      if (!lost.length && !added.length && sameRecord(before,after)) return;
+      const afterOrder = added.length ? planFor(project).page?.items.map(i=>i.element.key) : undefined;
+      history.undo.push({before:{items:before,elements:lost,order},after:{items:after,elements:added,order:afterOrder},action});
       history.redo.length = 0;
     },
     undo: () => replay('undo'),
@@ -213,6 +215,7 @@ export function useConnectionEdit(
         pin = item?.pin;
       if (!now || !item || !pin || pin.body.kind !== 'line') return;
       const next = { ...item, pin: { ...pin, ...fn(pin.body, pin) } };
+      if (sameRecord(item,next)) return;
       await reader.editBoard([next], [], rev ?? now.rev);
       history.remember([item], [next]);
       if (next.pin.body.kind === 'line' && next.pin.body.relation !== pin.body.relation)

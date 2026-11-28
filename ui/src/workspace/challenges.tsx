@@ -126,6 +126,7 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
     </h2>
     {points.length > 0 && <div class="challenge-points">{points.map(point => {
       const settled=resolution(point), expanded=editing===point.id;
+      const stale = expanded && !!observed && JSON.stringify(observed)!==JSON.stringify(point.resolution);
       const title=page.items.find(i=>i.element.key===point.at)?.element.name ?? point.at;
       const toggle=()=>{
         edit(expanded?'':point.id); observe(point.resolution); setAside(point.resolution.state==='aside');
@@ -141,7 +142,10 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
         </div>
         {expanded && <div class="challenge-detail">
           <strong>{kinds[point.kind]} on {title}</strong><p>{agentName(point.agent)} raised this point.</p><p>{point.words}</p>
-          {settled && <><p>{settled}</p><button class="btn" disabled={busy} onClick={()=>void revise(point,{state:'open'})}>Reopen point</button></>}
+          {settled && <><p>{settled}</p><button class="btn" disabled={busy || stale} onClick={()=>void revise(point,{state:'open'})}>Reopen point</button></>}
+          {stale && <Failed>The saved resolution changed. <button class="btn" onClick={()=>{
+            observe(point.resolution); say('');
+          }}>Read current resolution</button></Failed>}
           {(!settled || observed?.state==='answered' || observed?.state==='aside') && <form onSubmit={e=>{e.preventDefault();
             if (observed && observed.state!=='open') {
               void revise(point,aside ? {state:'aside',reason:words.trim()} : {state:'answered',words:words.trim()}); return;
@@ -150,7 +154,7 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
             ? {do:'aside',point:point.id,reason:words.trim()}:{do:'answer',point:point.id,words:words.trim()});}}>
             <textarea rows={2} aria-label={aside?'Reason':'Answer'} placeholder={aside?'Reason for setting aside':'Your answer'} value={words}
               onInput={e=>type(e.currentTarget.value)}/>
-            <div class="plan-actions"><button class="btn" disabled={busy||!words.trim()}>{aside?'Save reason':'Save answer'}</button>
+            <div class="plan-actions"><button class="btn" disabled={busy||stale||!words.trim()}>{aside?'Save reason':'Save answer'}</button>
               {!settled && !aside && <button type="button" class="btn" onClick={()=>openPad(page.project_id,{...cap,
                 face:{part:part.key},question:point.words,challengePoint:point.id})}>Draw answer</button>}
               <button type="button" class="btn" onClick={()=>setAside(!aside)}>{aside?'Answer instead':'Set aside'}</button></div>
@@ -161,8 +165,12 @@ export function Challenges({page,part,requested}: {page:PlanPage;part:PlanElemen
     {active && <RunProgress started={run.created} typical={previous && Math.ceil((previous.updated-previous.created)/1000)} label={view?.trial?'Trying the assumption':'Reading the part'}
       stop={()=>void call('thought.stop',{id:run.id}).catch(e=>say(e.message))}/>}
     {failed && <Failed>{agentName(run.agent)} finished without reporting {view?.trial?'a trial finding':'a completed reading'}.</Failed>}
-    {error && <Failed>{error} {!view && <button class="btn" onClick={()=>{say('');again(n=>n+1);}}>Read challenges again</button>} {readback && <button class="btn" onClick={()=>void readAnswer(readback)
-      .then(()=>say(''),e=>say(e.message))}>Read answer back</button>}</Failed>}
+    {error && <Failed>{error} {!view && <button class="btn" onClick={()=>{say('');again(n=>n+1);}}>Read challenges again</button>} {readback && <button class="btn" disabled={busy} onClick={async ()=>{
+        wait(true);
+        try { await readAnswer(readback); say(''); }
+        catch(e) { planFor(page.project_id).planTerminalPending=false; say(e instanceof Error ? e.message : String(e)); }
+        finally { wait(false); }
+      }}>Read answer back</button>}</Failed>}
     {requested && !active && (view?.changed !== false || failed) &&
       <button class="btn" disabled={busy} onClick={()=>void action({do:'start'})}>{view?.reviewed?'Challenge changes':'Challenge part'}</button>}
     {requested && !open && view?.reviewed && !view.changed && !active && <p role="status">{part.name} has no open challenges.</p>}

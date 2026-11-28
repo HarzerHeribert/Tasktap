@@ -7,6 +7,7 @@ import { ScratchCanvas, inkColors as colors, line } from './scratch-canvas.tsx';
 import { drawingInstructions } from './drawing-request.ts';
 import { requestParts } from './project-start.tsx';
 import { askForDrawing } from './part-face.tsx';
+import { uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
 import { call, records, redraw } from '../page.ts';
 import { Glyph, I } from '../ui.tsx';
@@ -80,10 +81,15 @@ export function Draw({ project }: { project: string }) {
   const { session, choice } = drawingTarget(project);
   const agent = session?.agent ?? choice.agent;
   const submit = async () => {
-    if (busy || !used.length || !caption.trim()) return;
+    if (busy || (!route.savedAnswer && (!used.length || !caption.trim()))) return;
     wait(true);
     say('');
     try {
+      if (route.savedAnswer) {
+        const {part,text,request} = route.savedAnswer;
+        await sendDrawing(project,part,text,request);
+        return;
+      }
       await store.flush();
       const groups = used.map(
         (i) =>
@@ -131,10 +137,11 @@ export function Draw({ project }: { project: string }) {
         question: unnamed.length ? 'What does the ' + unnamed[0] + ' colour stand for?' : 'Which label belongs here?',
         answers: [],
       };
+      const point = page.challenges?.find(p=>p.id === intent.challengePoint);
       const text = [
         'Draw back the sketch',
-        intent.challengePoint && page.challenges?.find(p=>p.id===intent.challengePoint)?.at.startsWith('pin/')
-          ? 'Correct only the challenged pin. Read it with tasktap project read --at '+page.challenges.find(p=>p.id===intent.challengePoint)!.at : '',
+        point ? 'Correct only '+point.at+'. Read its context with tasktap project read --at '+
+          (point.at.startsWith('pin/') ? point.at : point.part)+'.' : '',
         intent.question ? 'Your question to the person: ' + intent.question : '',
         'Draw back the scratch at ' + picture.file + ' on ' + (at ?? 'the part you propose') + '. ' + picture.sentence,
         !at
@@ -147,12 +154,16 @@ export function Draw({ project }: { project: string }) {
       ]
         .filter(Boolean)
         .join('\n');
+      const request = uuid7();
       if (intent.challengePoint && intent.face) {
         await call('challenge.act', {project_id:project,part:intent.face.part,action:{
           do:'answer',point:intent.challengePoint,words:picture.sentence+' ('+picture.file+')',
         }});
+        // “Challenge and roles”. Once the point has its answer, a retry sends
+        // only the saved drawing request, with the same thought identity.
+        rememberRoute(project,{...route,savedAnswer:{part:intent.face.part,text,request}});
       }
-      await sendDrawing(project, at, text);
+      await sendDrawing(project, at, text, request);
       if (cap.draft === intent.draft) cap.draft = '';
     } catch (e) {
       say(e instanceof Error ? e.message : String(e));
@@ -305,9 +316,9 @@ export function Draw({ project }: { project: string }) {
                 value={caption}
                 onInput={(e) => update({ caption: e.currentTarget.value })}
               />
-              {used.length > 0 && caption.trim() && !busy && (
+              {(route.savedAnswer || (used.length > 0 && caption.trim())) && !busy && (
                 <button class="key" onClick={() => void submit()}>
-                  {agent && <Glyph agent={agent} size={13} />}{firstPurpose && !intent.question ? 'Draft project from sketch' : 'Ask for a draw-back'}
+                  {agent && <Glyph agent={agent} size={13} />}{route.savedAnswer ? 'Read answer back' : firstPurpose && !intent.question ? 'Draft project from sketch' : 'Ask for a draw-back'}
                 </button>
               )}
             </div>

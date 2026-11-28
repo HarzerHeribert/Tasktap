@@ -18,8 +18,18 @@ type LineEdit = { compared?: boolean; element: PlanElement; proposal?: string; t
 
 // “Powers over the plan”. Remember one edit per line across board and Vision
 // tabs. Only the element that was saved can invalidate its own undo.
-type SavedLine = { before?:PlanItem; after:PlanElement; rev:number };
+type SavedLine = { before?:PlanItem; after?:PlanElement; rev:number };
 const undoLines = new Map<string,SavedLine>();
+export function rememberVisionLine(page:PlanPage, key:string, after:PlanElement|undefined, rev:number) {
+  if (!fields.some(([at]) => at === key)) return false;
+  undoLines.set(page.project_id+'/'+key,{before:page.items.find(i=>i.element.key===key),after,rev});
+  return true;
+}
+function matchesLine(item: PlanItem | undefined, saved: SavedLine) {
+  if (!saved.after) return !item;
+  return item?.agreement === 'agreed' && item.element.text === saved.after.text &&
+    item.element.name === saved.after.name && JSON.stringify(item.element.pictures) === JSON.stringify(saved.after.pictures);
+}
 
 export function VisionLines({page, proposals = [], interactive = true, card = false, onEditing}: {
   page: PlanPage; proposals?: PlanProposal[]; interactive?: boolean; card?: boolean; onEditing?: (active:boolean) => void;
@@ -49,8 +59,7 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
       else if (proposal) await changePlan('plan.amend', {...args, proposal, name:element.name, text});
       else {
         const result = await changePlan('plan.change', {...args, edit:write({...element,text})});
-        undoLines.set(page.project_id + '/' + element.key, {before:page.items.find(i=>i.element.key===element.key),
-          after:{...element,text},rev:result.rev});
+        rememberVisionLine(page,element.key,{...element,text},result.rev);
       }
       close();
     } catch (e) {
@@ -62,9 +71,7 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
       const id = page.project_id + '/' + key, undo = undoLines.get(id);
       if (!undo || page.rev === undo.rev) continue;
       const current = page.items.find(i=>i.element.key===key);
-      if (current?.agreement !== 'agreed' || current.element.text !== undo.after.text ||
-          current.element.name !== undo.after.name || JSON.stringify(current.element.pictures) !== JSON.stringify(undo.after.pictures))
-        undoLines.delete(id);
+      if (!matchesLine(current,undo)) undoLines.delete(id);
     }
   }, [page]);
   const reader = planFor(page.project_id);
@@ -82,8 +89,7 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
       const saved = item?.element;
       const historyKey = page.project_id + '/' + key;
       const undo = undoLines.get(historyKey);
-      const matches = undo && item?.agreement === 'agreed' && saved?.text === undo.after.text &&
-        saved.name === undo.after.name && JSON.stringify(saved.pictures) === JSON.stringify(undo.after.pictures);
+      const matches = undo && matchesLine(item,undo);
       const restore = async () => {
         if (!undo || busy || !matches) return;
         setBusy(true); say('');
@@ -133,7 +139,7 @@ export function VisionLines({page, proposals = [], interactive = true, card = fa
             proposal:proposed?.id, text, rev:page.rev,
           }); }}>{text || '—'}</button>
           : <span class="vision-value" title={text || label}>{text || '—'}</span>}
-        {!editing && !proposed && matches && <button class="btn" disabled={busy} title={'Restore '+label} onClick={e=>{e.stopPropagation();void restore();}}>Go back</button>}
+        {interactive && !editing && !proposed && matches && <button class="btn" disabled={busy} title={'Restore '+label} onClick={e=>{e.stopPropagation();void restore();}}>Go back</button>}
       </div>;
     })}
     {!edit && error && <Refused>{error}</Refused>}

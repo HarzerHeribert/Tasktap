@@ -54,6 +54,7 @@ export function BuildTable({page, open}: {page: PlanPage; open: (key:string) => 
       const who = job?.agent ?? thought?.agent ?? (ready ? builder?.agent : undefined);
       const used = total.get(e.key);
       const usage = used == null ? undefined : used.toLocaleString() + (used === 1 ? ' token' : ' tokens');
+      const markChanged = state === 'changed' && (waiting || (ready && !!builder && !!data));
       const stateLabel = waiting ? 'Waiting' : state === 'building' && thought
         ? 'Building, ' + elapsed(thought.created) : packageLabels[state];
       const title = [e.name, names.get(part) ?? part, waits && 'Waits for ' + waits, who && agentName(who),
@@ -64,7 +65,7 @@ export function BuildTable({page, open}: {page: PlanPage; open: (key:string) => 
         <td data-column="Waits for" title={waits}>{waits}</td>
         <td data-column="Agent">{who && <span class="build-agent" title={agentName(who)}>
           <Working active={state === 'building'}><span class="build-mark"><Glyph agent={who} size={14}/></span></Working>{agentName(who)}</span>}</td>
-        <td data-column="State">{state === 'changed' && (ready || waiting) && <span class="package-changed">Changed</span>}{state === 'returned' && job?.result ? <button type="button" class="btn"><NeedsYou/> Result</button>
+        <td data-column="State">{markChanged && <span class="package-changed">Changed</span>}{state === 'returned' && job?.result ? <button type="button" class="btn"><NeedsYou/> Result</button>
           : ready && builder && data ? <button type="button" class="btn" disabled={!!starting} onClick={ev => {
             ev.stopPropagation(); void dispatch(e.key);
           }}>Build</button> : state === 'kept' ? <Done celebrate={false}>{stateLabel}</Done> : state === 'changed' && waiting ? 'Waiting' : stateLabel}</td>

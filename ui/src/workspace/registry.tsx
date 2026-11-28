@@ -52,7 +52,11 @@ export function useRegistry(project: string, ready: boolean) {
     return () => { current = false; generation.current++; };
   }, [project, ready, retry]);
   async function suggest(piece?: CodePiece) {
-    if (!helperOn() || (!piece && asked.current === project)) return;
+    if (!helperOn()) {
+      if (piece) throw Error('The code suggestion helper is unavailable in Settings › Models.');
+      return;
+    }
+    if (!piece && asked.current === project) return;
     const request = generation.current;
     const pieces = piece ? [piece] : entries.filter(r => r.ownership.kind === 'no_part_yet').map(r => r.code);
     if (!pieces.length) return;

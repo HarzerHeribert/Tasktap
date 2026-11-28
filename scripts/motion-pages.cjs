@@ -727,7 +727,7 @@ const scaled = (px) => Math.round(px * SCALE);
 // caller names no size. `system: 'windows'`: the page is told it runs on Windows (ui/src/system.ts reads the browser's
 // own account of itself), so its keys and paths are Windows'.
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0';
-async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, projectFixture, query = '', earlier = false, inContext }) {
+async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, projectFixture, query = '', earlier = false, inContext, extraCalls = [] }) {
   if (earlier) records = asEarlier(records);
   const size = viewport || (label === 'notch' ? { width: 560, height: 520 } : { width: Number(process.env.WIDTH) || 1180, height: 760 });
   if (TEXT !== 'default' && !(records.prefs || []).some((p) => p.id === 'text_size')) records = { ...records, prefs: [...(records.prefs || []), { id: 'text_size', value: TEXT, rev: 1 }] };
@@ -748,7 +748,7 @@ async function open(browser, { label, records = {}, viewport, dpr = 2, url, vide
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') page.errors.push(m.text()); });
-  const welcome = earlier ? { v: VERSION, calls: CALLS.filter((c) => !EARLIER.calls.includes(c)), earlier: EARLIER } : { v: VERSION, calls: CALLS };
+  const welcome = earlier ? { v: VERSION, calls: CALLS.filter((c) => !EARLIER.calls.includes(c)), earlier: EARLIER } : { v: VERSION, calls: [...CALLS,...extraCalls] };
   // 2.0.0's terms say nothing of what is cut, and list no ChatGPT.
   const terms = earlier ? { ...TERMS, route: (({ cuts, ...route }) => ({ ...route, tools: route.tools.filter((t) => t.agent !== 'chatgpt') }))(TERMS.route) } : TERMS;
   await page.addInitScript(fakeRuntime, { label, records, welcome, terms, keys: OWN_KEYS });

@@ -12,7 +12,16 @@ const pending = new Map<string, Promise<Summary>>();
 // Older running cores advertise only the combined reply. Keep their wire
 // format at this seam while a project still has sessions on that core.
 async function summary(project:string):Promise<Summary> {
-  if (serves('package.summary')) return call('package.summary',{project_id:project});
+  if (serves('package.summary')) {
+    let page = await call('package.summary',{project_id:project,cursor:null});
+    const {runs,checks,message_counts,choose_reviewer} = page;
+    while (page.next) {
+      page = await call('package.summary',{project_id:project,cursor:page.next});
+      runs.push(...page.runs); checks.push(...page.checks);
+      Object.assign(message_counts,page.message_counts);
+    }
+    return {runs,checks,message_counts,choose_reviewer};
+  }
   const {messages,...data} = await call('package.activity',project);
   const counts:Record<string,number> = {};
   for (const {message} of messages) counts[message.package] = (counts[message.package] ?? 0) + 1;

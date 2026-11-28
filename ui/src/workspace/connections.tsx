@@ -281,6 +281,17 @@ export function Connections({
     const positions = () => {
       const scale = Number(layer.style.getPropertyValue('--connection-scale')) || 1,
         occupied = [...boxes.values()];
+      // “A connection says what it means”. Move captions around the selected line's keys
+      // just as they move around cards. The keys themselves stay by the wire.
+      const board = layer.closest('.project-board');
+      const keys = board?.querySelector('.connection-keys');
+      if (keys) {
+        const plane = layer.closest<HTMLElement>('.board-plane')!;
+        const origin = plane.getBoundingClientRect(), zoom = Number(plane.dataset.zoom);
+        const rect = keys.getBoundingClientRect();
+        occupied.push({x:(rect.x-origin.x-4)/zoom, y:(rect.y-origin.y-4)/zoom,
+          w:(rect.width+8)/zoom, h:(rect.height+8)/zoom});
+      }
       for (const { el, width, height, spots, others, extent } of captions) {
         const w = width * scale,
           h = height * scale;
@@ -326,7 +337,11 @@ export function Connections({
     positions();
     const plane = layer.closest('.board-plane')!;
     plane.addEventListener('boardzoom', positions);
-    return () => plane.removeEventListener('boardzoom', positions);
+    plane.addEventListener('connectionkeys', positions);
+    return () => {
+      plane.removeEventListener('boardzoom', positions);
+      plane.removeEventListener('connectionkeys', positions);
+    };
   }, [paths, boxes, challenges]);
   const preview = paths.get('preview');
   const drawLine = (i: BoardItem) => {
@@ -445,7 +460,7 @@ function placeKeys(keys: HTMLElement, selected: string, route: Route, paths: Map
   const xs = new Set([clamp(target.x, maxX)]),
     ys = new Set([clamp(target.y, maxY)]);
   const obstacles = [
-    ...board.querySelectorAll('[data-board-key], [data-caption]:not([visibility=hidden]), .board-fit'),
+    ...board.querySelectorAll('[data-board-key], .board-fit'),
   ].map((el) => {
     const r = el.getBoundingClientRect();
     const box = {
@@ -542,7 +557,11 @@ export function ConnectionKeys({
   useLayoutEffect(() => {
     const keys = ref.current!,
       board = keys.parentElement!;
-    const update = () => placeKeys(keys, item.key, paths.get(item.key)!, paths);
+    const plane = board.querySelector('.board-plane')!;
+    const update = () => {
+      placeKeys(keys, item.key, paths.get(item.key)!, paths);
+      plane.dispatchEvent(new Event('connectionkeys'));
+    };
     update();
     const resize = new ResizeObserver(update);
     resize.observe(board);
@@ -551,6 +570,7 @@ export function ConnectionKeys({
     return () => {
       resize.disconnect();
       board.removeEventListener('boardview', update);
+      requestAnimationFrame(() => plane.dispatchEvent(new Event('connectionkeys')));
     };
   }, [paths, item]);
   const pin = item.pin!,

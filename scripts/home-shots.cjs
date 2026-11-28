@@ -120,7 +120,7 @@ async function main() {
       window.__fake.emit({do:'geometry', width:185, height:32, cutout:true, compact:false, surfaceWidth:432,
         surfaceOffset:0, span:560, pixel:1, corner:10, offset:0, available:700, collapsed:false});
     });
-    const count = notch.getByRole('button', {name:'Open next item, ' + expected + ' waiting'});
+    const count = notch.getByRole('button', {name:'Open next item. ' + expected + ' items need attention', exact:true});
     await count.waitFor();
     await shot(notch, 'notch-needs');
     await count.click();

@@ -18,7 +18,8 @@
   };
   // `lateMs` (or SLOW_CORE in the environment): everything the core says comes that much later, in its order, as a
   // core that is far away or busy says it.
-  const toCore = (obj) => (records.lateMs ? setTimeout(() => deliver(obj), records.lateMs) : deliver(obj));
+  const afterTransit = (send) => records.lateMs ? setTimeout(send, records.lateMs) : send();
+  const toCore = (obj) => afterTransit(() => deliver(obj));
   const push = (change) => {
     for (const set of change.sets || []) {
       if (set.c === 'glance') { records.glance = set.put[set.put.length - 1]; continue; }
@@ -38,7 +39,8 @@
     out[4] = 1;
     new DataView(out.buffer).setUint32(5, s, true);
     out.set(p, 9);
-    callbacks.get(channel)({ index: index++, message: out.buffer });
+    // The open reply, bytes and close travel in order even when the fixture delays the wire.
+    afterTransit(() => callbacks.get(channel)({ index: index++, message: out.buffer }));
   };
   const calls = [];
   // What every `put` asked for, in order (settings-rows-check.cjs).

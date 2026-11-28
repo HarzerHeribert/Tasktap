@@ -106,6 +106,21 @@ async function run(browser, url) {
   });
   await screen('earlier','many',async p=>{
     assert.equal(await p.locator('.light,.band').count(),0);
+    await p.setViewportSize({width:720,height:760});
+    for (const [size,scale] of [['small',.92],['default',1],['large',1.15]]) {
+      await p.evaluate(value=>__ws.call('put',{c:'prefs',id:'text_size',patch:value}),size);
+      await p.waitForFunction(scale=>Number(getComputedStyle(document.documentElement).getPropertyValue('--ts'))===scale,scale);
+      const columns = await p.locator('.hr.task:has(time)').evaluateAll(rows=>rows.map((row,i)=>{
+        const time=row.querySelector('time'), original=time.textContent;
+        time.textContent=i%2 ? '23:59' : '12:14 AM';
+        const range=document.createRange(); range.selectNodeContents(time);
+        const track=time.getBoundingClientRect(), text=range.getBoundingClientRect();
+        const project=row.querySelector('.hr-p').getBoundingClientRect();
+        time.textContent=original;
+        return {fits:text.left>=track.left-1 && text.right<=track.right+1,width:track.width, projectEnd:row.getBoundingClientRect().right-project.right};
+      }));
+      assert(columns.length>=2 && columns.every(c=>c.fits && Math.abs(c.width-columns[0].width)<1 && Math.abs(c.projectEnd-columns[0].projectEnd)<1),size+' Earlier clock and project columns');
+    }
     await p.locator('#find-thought').focus();
     await p.keyboard.press('Meta+[');
     await p.getByRole('status').filter({hasText:'working'}).first().waitFor();

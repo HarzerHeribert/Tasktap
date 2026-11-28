@@ -65,7 +65,7 @@ async function fixture(args) {
     // answer and a corrected step, the contradiction is set aside, the assumption goes to a trial, and the unclear point
     // stays open for the person to step in on.
     const read = cli('read','--at',part).split('\n');
-    const kindOf = (i) => Object.keys(words).find((kind) => read.slice(Math.max(0, i - 2), i + 1).join(' ').includes(words[kind]));
+    const kindOf = (i) => Object.keys(words).find((kind) => read[i].includes(words[kind]));
     const done = new Set();
     read.forEach((line, i) => {
       for (const id of line.match(point) ?? []) {

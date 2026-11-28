@@ -15,13 +15,13 @@ async function shot(page,name) {
   await page.screenshot({path:path.join(output,engine.name()+'-'+name+'.png'),caret:'hide'});
 }
 async function startup(browser,url) {
-  const {records} = fixture('one','home');
+  const {records} = fixture('one','board');
   records.lateMs = Number(process.env.SLOW_CORE) || 1200;
   // Watch from document creation, including reloads before the test driver resumes.
   const init = () => {
     window.invitation = false;
     new MutationObserver(() => {
-      if (document.querySelector('.empty-home')) window.invitation=true;
+      if (document.querySelector('.empty-window')) window.invitation=true;
     }).observe(document,{subtree:true,childList:true});
   };
   const p = await open(browser,{label:'workspace',url,records,init,viewport:{width:720,height:760}});
@@ -30,25 +30,24 @@ async function startup(browser,url) {
       if (state==='reload') await p.reload({waitUntil:'commit'});
       await p.locator('.bar .newt:disabled').waitFor();
       await shot(p,'home-'+state+'-waiting');
-      await p.locator('.home-project').first().waitFor();
+      await p.locator('.bar .newt:enabled').waitFor();
       assert.equal(await p.evaluate(()=>window.invitation),false,'Invitation during '+state);
       await shot(p,'home-'+state+'-ready');
     }
   } finally {await p.context().close();}
 }
 async function retry(browser,url) {
-  const p = await visit(browser,url,'home','failing');
+  const p = await visit(browser,url,'settings-agents','failing');
   try {
     await p.setViewportSize({width:720,height:760});
-    const key = p.getByRole('button',{name:'Read usage again'});
+    const key = p.getByRole('button',{name:'Read usage again'}).first();
     await p.evaluate(()=>{
       __fake.records.lateMs=2800;
     });
     await key.click();
-    assert.equal(await key.getAttribute('aria-busy'),'true');
-    await p.getByRole('status',{name:'Reading usage'}).waitFor();
+    assert(await key.isDisabled());
     await shot(p,'usage-retry');
-    await p.locator('.home-usage').waitFor();
+    await p.locator('.agent-usage[title]').first().waitFor();
     assert.equal(await p.getByRole('status',{name:'Reading usage'}).count(),0);
     await shot(p,'usage-read');
   } finally {await p.context().close();}

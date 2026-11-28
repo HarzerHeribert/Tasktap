@@ -196,7 +196,7 @@ async function settled(browser,url,state,reversible) {
     s.fixtureCall=(name,args)=>{
       const result=read(name,args);
       if(name==='package.activity')return {...result,runs:result.runs.map(run=>({...run,state}))};
-      if(name==='package.result' && reversible){
+      if(name==='package.read_result' && reversible){
         result.plan_changes=[{kind:'write',element:item.element,after:null}];
         result.turned[0].undo={kind:'remove',at:item.element.key};
       }
@@ -207,7 +207,8 @@ async function settled(browser,url,state,reversible) {
     const report=page.getByRole('region',{name:'Package result'});
     assert(await report.locator('dl').isVisible());
     const key=report.getByRole('button',{name:'Result',exact:true});
-    assert.equal(await key.count(),Number(reversible || state === 'kept'));
+    assert.equal(await key.count(), Number(reversible));
+    assert.equal(await report.getByRole('button',{name:'Discard',exact:true}).count(), Number(state === 'kept'));
     if(reversible){await key.click();assert(await button(page,'Undo this change').isVisible());}
   } finally {await page.context().close();}
 }

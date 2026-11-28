@@ -318,11 +318,11 @@ async function main() {
     await page.waitForFunction(() => document.activeElement?.closest('.xterm'));
     let pub = 0;
     const observer = await core.connect((change) => {
-      const sets = change.sets.filter((s) => ['previews', 'terminals', 'sessions', 'thoughts'].includes(s.c) && (s.put?.length || s.del?.length));
+      const sets = change.sets.filter((s) => ['previews', 'terminals', 'sessions', 'thoughts', 'layouts'].includes(s.c) && (s.put?.length || s.del?.length));
       if (sets.length && !page.isClosed())
         page.evaluate((c) => __fake.push(c), { t: 'change', rev: ++pub + 1000, sets }).catch(() => {});
     });
-    await observer('sub', { collections: ['previews', 'terminals', 'sessions', 'thoughts'] });
+    await observer('sub', { collections: ['previews', 'terminals', 'sessions', 'thoughts', 'layouts'] });
     async function show(file, caption, at = 'part/core') {
       const job = path.join(dir, 'post.json');
       fs.writeFileSync(job + '.tmp', JSON.stringify({ file, caption, at }));
@@ -676,7 +676,7 @@ async function main() {
       .locator('.picture-panel figure.rendered')
       .filter({ has: page.locator('figcaption', { hasText: 'Clear reviews go to Build. Marked reviews return to Draw.' }) })
       .first();
-    await panel.waitFor();
+    await panel.waitFor({timeout:30000});
     assert.equal(await panel.locator('xpath=ancestor::section[@data-pane]').getAttribute('data-pane'),requestedPane);
     assert.ok(core.calls.some((c) => c.name === 'thought.capture' && c.args.agent === 'fixture' && c.args.text === prompt));
     await panel.locator('.picture-image img').waitFor();

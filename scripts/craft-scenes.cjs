@@ -379,9 +379,9 @@ function fixture(state, screen) {
       return {parts,current:screen === 'build' && buildRuns.length ? 'build' : Object.keys(parts).length ? 'plan' : 'vision', vision_lines_written:written,
         total_parts:Object.keys(parts).length,tested_parts:0,built_parts:0,building_packages:buildRuns.filter(r=>r.state==='building').length,returned_packages:buildRuns.filter(r=>r.state==='returned').length,next:null};
     }
-    if (name === 'package.result' || name === 'package.read_result') {
+    if (name === 'package.read_result') {
       if (failing) throw Error('The returned brief could not be read.');
-      const report = sample('package.result');
+      const report = sample('package.read_result');
       return {...report,picture,open:[],built:[longest ? long : 'The timer shows the remaining time.'],
         learned:one ? [] : ['The stage clock supplies the time.'],turned:one ? [] : [{text:'The digits stay fixed in width.',undo:null}],
         package:pkg.element.key,project_id:id,thought_id:result.id};
@@ -452,7 +452,7 @@ function fixture(state, screen) {
     if (name === 'package.activity') {
       if (failing && ['package','build'].includes(screen)) throw Error('The package activity could not be read.');
       if (screen === 'build') return {runs:buildRuns,checks:[],messages:[],choose_reviewer:false};
-      const runs = ['package-return','result'].includes(screen) && !empty ? [{package:pkg.element.key,thought:result.id,result:sample('package.result').id,
+      const runs = ['package-return','result'].includes(screen) && !empty ? [{package:pkg.element.key,thought:result.id,result:sample('package.read_result').id,
         picture_path:project.folder+'/timer.svg',state:'returned'}] : [];
       return { runs, checks: [], messages: [], choose_reviewer: false };
     }

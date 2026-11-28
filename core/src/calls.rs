@@ -82,7 +82,10 @@ fn handler(name: Name) -> Option<Handler> {
         Name::ThoughtRetry => {
             |cx, args| event::<call::ThoughtRetry>(cx, args, |r| Event::Retry { thought: r.id })
         }
-        Name::ThoughtSettle => effects::settle_call,
+        Name::ThoughtSettle => |cx, args| effects::settle_call(cx, args, false),
+        // Git race tests deliver a completed copy at a controlled instant.
+        #[cfg(feature = "fixtures")]
+        Name::FixtureCopyCompleted => |cx, args| effects::settle_call(cx, args, true),
         Name::ThoughtChanges => |cx, args| later::<call::ThoughtChanges>(cx, args, changes),
         Name::ThoughtRead => {
             |cx, args| event::<call::ThoughtRead>(cx, args, |r| Event::Read { thought: r.id })
@@ -230,9 +233,6 @@ fn handler(name: Name) -> Option<Handler> {
         }
         Name::PackageReview => {
             |cx, args| later::<call::PackageReview>(cx, args, crate::helper::manual_review)
-        }
-        Name::PackageResult => {
-            |cx, args| now::<call::PackageResult>(cx, args, crate::packages::result)
         }
         Name::PackageActivity => {
             |cx, args| now::<call::PackageActivity>(cx, args, crate::packages::activity)

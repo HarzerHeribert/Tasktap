@@ -727,6 +727,11 @@ impl<'s> Tx<'s> {
              (SELECT 1 FROM sessions s WHERE s.id = thoughts.session_id AND s.state <> 'ended')",
             [],
         )?;
+        // “No inbox”. The task retains its own words after an old routing prompt is removed.
+        self.db.execute(
+            "DELETE FROM questions WHERE data ->> 'source' = 'router'",
+            [],
+        )?;
         for q in self.open_questions()? {
             let ended = match q.session_id {
                 Some(s) => self
@@ -734,7 +739,7 @@ impl<'s> Tx<'s> {
                     .is_some_and(|s| s.state == SessionState::Ended),
                 None => false,
             };
-            if q.source == tasktap_proto::QuestionSource::Router
+            if q.session_id.is_none()
                 || ended
                 || interrupted.iter().any(|t| Some(t.id) == q.thought_id)
             {

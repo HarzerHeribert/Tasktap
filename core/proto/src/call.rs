@@ -137,7 +137,6 @@ table! {
     PackageReport "package.report" Session (BuildReport) -> ();
     PackagePost "package.post" Session (PostMessage) -> ();
     PackageReview "package.review" Device (ReviewPackage) -> PackageCheck;
-    PackageResult "package.result" Device (Ref<crate::ResultId>) -> crate::PackageResult;
     RegistryRead "registry.read" Device (ReadRegistry) -> RegistryPage;
     RegistryMap "registry.map" Either (MapCode) -> ();
     RegistryShow "registry.show" Device (ShowCode) -> CodeExcerpt;
@@ -199,6 +198,7 @@ table! {
     // Fixtures (design §13): only a core built with its test fixtures answers these.
     FixtureStream "fixture.stream" Device (crate::args::FixtureStream) -> crate::frame::Opened;
     FixtureScript "fixture.script" Device (crate::args::FixtureScript) -> FixtureLog;
+    FixtureCopyCompleted "fixture.copy_completed" Device (Settle) -> ();
     FixtureClock "fixture.clock" Device (crate::args::FixtureClock) -> ();
     FixtureRecords "fixture.records" Device (crate::args::FixtureRecords) -> Revision;
 }

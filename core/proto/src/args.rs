@@ -512,15 +512,14 @@ pub struct Start {
     pub attempt: AttemptId,
 }
 
-/// `thought.settle`: keeps or discards the changes of a thought's worktree,
+/// “Keeping work”. A person can discard a pending copy or reverse a kept result
 /// once its session has ended. The attempt makes a repeat answer from its record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
 pub struct Settle {
     pub id: ThoughtId,
     pub attempt: AttemptId,
-    /// Deprecated for true. A removes manual Keep and C removes its controls. False discards.
-    pub keep: bool,
 }
 
 /// `question.ask`: the reply is the answer, once there is one.

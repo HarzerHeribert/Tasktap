@@ -18,8 +18,8 @@ async function main() {
       project.name = 'Tea card';
       project.folder = '/fixture/Tea card';
       const part = structuredClone(sample.items.find(item=>item.element.body.kind==='part').element);
-      const draft = {...sample.proposals[0],edit:{kind:'write',after:null,element:part}};
-      const plan = {...sample,project_id:id,items:state==='full' ? sample.items : [],proposals:state==='draft' ? [draft] : []};
+      const written = {...part,author:{kind:'agent',agent:'codex'}};
+      const plan = {...sample,project_id:id,items:state==='full' ? sample.items : state==='draft'?[{element:written,source:'parts.md',digest:''}]:[]};
       for (const place of ['pad','look','registry']) {
         // Look and the registry had no dedicated routes in package 14.
         if (legacy && place !== 'pad') continue;

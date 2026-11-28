@@ -48,7 +48,7 @@ export function BoardPinView({ item, page }: { item: BoardItem; page: PlanPage }
           ))}
         </svg>
       )}
-      {!pin.agent && pin.author && <span class="board-author"><AuthorMark author={pin.author}/></span>}
+      {!pin.agent && pin.author && pin.author.kind !== 'person' && <span class="board-author"><AuthorMark author={pin.author}/></span>}
       {pin.agent && (
         <span class="board-author">
           <Glyph agent={pin.agent} size={14} />

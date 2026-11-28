@@ -343,7 +343,9 @@ impl Plan {
             seals.remove(key);
         }
         let mut writes = vec![self.seal_file(&seals)?];
-        if agreed { writes.extend(crate::registry::seal(&self.root, key, false)?); }
+        if agreed {
+            writes.extend(crate::registry::seal(&self.root, key, false)?);
+        }
         self.record_changes(
             writes,
             vec![record::line(

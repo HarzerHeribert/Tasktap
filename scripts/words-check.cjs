@@ -15,7 +15,7 @@
 // "Ask.", a part has one rail of eleven tools and no word keys, a challenge has no "Read answer back" and a package no
 // "Agree to". The assertions that need packages A, B or C of the realignment are named in WAITS; before the join,
 // `--before-join` reports each of them as WAIT with its package instead of failing, and fails on everything else.
-// usage: node scripts/words-check.cjs [--before-join]   (exit status 1 on a failure; ui/dist must be built)
+// usage: node scripts/words-check.cjs   (exit status 1 on a failure; ui/dist must be built)
 const fs = require('node:fs');
 const path = require('node:path');
 const { serve, open } = require('./motion-pages.cjs');

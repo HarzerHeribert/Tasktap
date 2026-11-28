@@ -281,29 +281,28 @@ fn settling_keeps_or_discards_pending_changes_through_the_launcher() {
         updated: time(s.now),
     };
     // Isolation arrives in Phase 3; until then such a thought comes from the records fixture.
-    let (kept, refused) = (pending(&s, "keep me"), pending(&s, "not yet"));
-    let sets = json!([{ "c": "thoughts", "put": [kept, refused] }]);
+    let (dropped, refused) = (pending(&s, "discard this"), pending(&s, "not yet"));
+    let sets = json!([{ "c": "thoughts", "put": [dropped, refused] }]);
     assert!(matches!(
         s.w.raw("fixture.records", json!({ "sets": sets })),
         Outcome::Ok(_)
     ));
 
     let attempt = AttemptId::mint();
-    let keep = Settle {
-        id: kept.id,
+    let drop_copy = Settle {
+        id: dropped.id,
         attempt,
-        keep: true,
     };
-    s.w.ok::<call::ThoughtSettle>(&keep);
+    s.w.ok::<call::ThoughtSettle>(&drop_copy);
     let changes = |s: &Scene, id| s.w.model.thought(id).workdir.as_ref().unwrap().changes;
-    assert_eq!(changes(&s, kept.id), Changes::Kept);
+    assert_eq!(changes(&s, dropped.id), Changes::Discarded);
     // The same attempt answers from its record; nothing settles twice.
-    s.w.ok::<call::ThoughtSettle>(&keep);
-    assert_eq!(s.log().settled, [kept.id]);
+    s.w.ok::<call::ThoughtSettle>(&drop_copy);
+    assert_eq!(s.log().settled, [dropped.id]);
     // Settled already: nothing pending to settle.
     let again = Settle {
         attempt: AttemptId::mint(),
-        ..keep
+        ..drop_copy
     };
     assert_eq!(
         code(s.w.call::<call::ThoughtSettle>(&again)),
@@ -315,7 +314,6 @@ fn settling_keeps_or_discards_pending_changes_through_the_launcher() {
     let discard = Settle {
         id: refused.id,
         attempt: AttemptId::mint(),
-        keep: false,
     };
     let e = s.w.call::<call::ThoughtSettle>(&discard).unwrap_err();
     assert_eq!((e.code, e.message.as_str()), (Code::Failed, "main moved"));
@@ -562,11 +560,6 @@ fn a_question_says_whether_it_is_the_agents_own_or_a_permission_and_never_the_ro
     };
     assert_eq!(source("Which branch?"), QuestionSource::Agent);
     assert_eq!(source("Allow rm -rf build?"), QuestionSource::Permission);
-    let router = Ask {
-        source: Some(QuestionSource::Router),
-        ..confirm("route", "Where to?")
-    };
-    assert_eq!(agent.ask_now(router).unwrap_err().code, Code::Invalid);
     s.w.sync();
     assert_eq!(s.w.model.questions.len(), 2, "nothing opened");
 }

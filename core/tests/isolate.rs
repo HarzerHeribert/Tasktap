@@ -319,9 +319,12 @@ fn settle(s: &mut Scene, t: ThoughtId, keep: bool) -> Result<(), Error> {
     let settle = Settle {
         id: t,
         attempt: AttemptId::mint(),
-        keep,
     };
-    s.w.call::<call::ThoughtSettle>(&settle)
+    if keep {
+        s.w.call::<call::FixtureCopyCompleted>(&settle)
+    } else {
+        s.w.call::<call::ThoughtSettle>(&settle)
+    }
 }
 
 /// Waits for something the core does on its own off its thread.
@@ -903,9 +906,12 @@ fn crashed_before(prefix: &str, keep: bool, step: &str) -> Crashed {
     let settle = Settle {
         id: t,
         attempt: AttemptId::mint(),
-        keep,
     };
-    s.w.send::<call::ThoughtSettle>(&settle);
+    if keep {
+        s.w.send::<call::FixtureCopyCompleted>(&settle);
+    } else {
+        s.w.send::<call::ThoughtSettle>(&settle);
+    }
     work.held(step);
     // The core that starts again stops nowhere.
     std::fs::remove_file(work.pause().join(format!("{step}.wait"))).unwrap();
@@ -1713,9 +1719,8 @@ fn review_2_keep_never_writes_over_an_ignored_file_that_appears_after_its_check(
     let settle_args = Settle {
         id: t,
         attempt: AttemptId::mint(),
-        keep: true,
     };
-    let call = s.w.send::<call::ThoughtSettle>(&settle_args);
+    let call = s.w.send::<call::FixtureCopyCompleted>(&settle_args);
     work.held("keep");
     // The person's build writes an ignored file where the keep adds one.
     write(&repo.join("out.log"), "my log\n");
@@ -1815,9 +1820,8 @@ fn review_4_a_git_command_that_outlives_a_crashed_core_finishes_and_keep_goes_on
     let settle_args = Settle {
         id: t,
         attempt: AttemptId::mint(),
-        keep: true,
     };
-    s.w.send::<call::ThoughtSettle>(&settle_args);
+    s.w.send::<call::FixtureCopyCompleted>(&settle_args);
     eventually("the merge waits on the lock", || {
         repo.join("k.txt").exists()
     });
@@ -1967,9 +1971,8 @@ fn review_9_a_folder_that_switches_branch_during_a_keep_is_reported_as_it_is_and
         let settle = Settle {
             id: t,
             attempt: AttemptId::mint(),
-            keep: true,
         };
-        let call = s.w.send::<call::ThoughtSettle>(&settle);
+        let call = s.w.send::<call::FixtureCopyCompleted>(&settle);
         work.held("keep");
         call
     };
@@ -2341,9 +2344,8 @@ fn review3_2_a_git_link_changed_after_keep_checked_it_sends_nothing_into_the_per
     let settle_args = Settle {
         id: t,
         attempt: AttemptId::mint(),
-        keep: true,
     };
-    let call = s.w.send::<call::ThoughtSettle>(&settle_args);
+    let call = s.w.send::<call::FixtureCopyCompleted>(&settle_args);
     work.held("commit");
     let link = format!("gitdir: {}\n", plain(repo.join(".git")).display());
     write(&Path::new(&w.path).join(".git"), &link);

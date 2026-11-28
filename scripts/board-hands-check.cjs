@@ -634,7 +634,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
       ") && i.querySelector('.board-author'))",
   );
   await ask("hand.key('z')");
-  await check("document.querySelectorAll('.board-author').length===1");
+  await check("[...document.querySelectorAll('.board-thing.note')].filter(i=>i.querySelector('.board-author') && (i.textContent.includes('Sencha needs cool water.') || i.textContent.includes("+JSON.stringify(displayed)+"))).length===1");
   await record('reference');
   await ask(
     "(()=>{const f=hand.q('.capture textarea');f.focus();document.execCommand('insertText',false,'Review');return true})()",

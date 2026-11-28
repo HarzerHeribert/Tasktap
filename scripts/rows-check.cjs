@@ -88,7 +88,7 @@ async function check(browser, url) {
     await page.getByRole('menuitemradio', { name: 'Package', exact: true }).click();
     assert.equal((await ordered()).at(-1), names[0]);
     const timer = rows.filter({ hasText: names[0] });
-    assert.match(await timer.locator('svg').getAttribute('aria-label'), /tested no, building yes, built no/);
+    assert.match(await timer.locator('svg[aria-label]').getAttribute('aria-label'), /tested no, building yes, built no/);
     await timer.locator('[data-column=Open]').click();
     await page.locator('.part-heading .part-stage').waitFor();
     const chip = page.locator('.board-task-chip');
@@ -178,19 +178,14 @@ async function attention(browser, url, output) {
       viewport,
       video: output ? { dir: tmp, size: viewport } : undefined,
     });
-    const row = page.locator('.home-project');
-    await row.locator('.project-stage').getByText(/Plan/).waitFor();
-    assert.doesNotMatch(await row.innerText(), /needs you/);
-    await page.waitForTimeout(400);
-    await page.evaluate(
-      (q) => __fake.push({ t: 'change', rev: 550, sets: [{ c: 'questions', put: [{ ...q, rev: 550 }] }] }),
-      question,
-    );
-    await row.locator('[data-sign="arrived"]').waitFor();
-    await row.getByText('1 needs you').waitFor();
-    await page.waitForTimeout(output ? 1750 : 30);
-    await row.press('Enter');
-    await page.waitForFunction((id) => __ws.ui.view === id, id);
+    const row = page.locator('[data-workspace="'+id+'"]');
+    await row.locator('.name').waitFor();
+    assert.doesNotMatch(await row.innerText(),/needs you/i);
+    await page.evaluate(q=>__fake.push({t:'change',rev:550,sets:[{c:'questions',put:[{...q,rev:550}]}]}),question);
+    // “No inbox”. A question never turns the project into a request for action.
+    assert.doesNotMatch(await row.innerText(),/needs you/i);
+    await row.locator('.name').click();
+    await page.waitForFunction(id=>__ws.ui.view===id,id);
     await page.context().close();
     if (output) {
       await page.video().saveAs(output);

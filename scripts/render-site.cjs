@@ -54,9 +54,9 @@ function embed() {
 
   const storyRecords = {};
   for (const step of ['rest','say','place','work','ask','result']) {
-    const {projects, thoughts, questions, sessions, results, dictations, glance} = story(step);
+    const {projects, thoughts, questions, sessions, terminals, results, dictations, glance} = story(step);
     if (step === 'say') dictations.push({id:projects[0].id,rev:1,phase:'recording',level:62,text:'',target:{kind:'thought'}});
-    storyRecords[step] = {projects, thoughts, questions, sessions, results, dictations, glance, prefs:[], agents:[]};
+    storyRecords[step] = {projects, thoughts, questions, sessions, terminals, results, dictations, glance, prefs:[], agents:[]};
   }
   const stage = read('site/src/stage.js').replace('/*STORY_RECORDS*/{}', JSON.stringify(storyRecords)).replace('/*FAKE_RUNTIME*/', `(${runtime})({ label: 'notch', records, welcome: { v: ${version}, calls: ${calls} }, terms: {} });`);
   if (!stage.includes('__TAURI_INTERNALS__')) throw new Error('fakeRuntime was not found in scripts/motion-pages.cjs');

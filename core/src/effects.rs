@@ -584,13 +584,21 @@ fn launched(
                             .filter(|t| t.source == tasktap_proto::Source::Generated)
                             .map(|t| {
                                 let words = t.text.to_ascii_lowercase();
-                                if words.starts_with("read back") || words.starts_with("draw back") {
+                                if words.starts_with("read back") || words.starts_with("draw back")
+                                {
                                     WorkerKind::ReadBack
                                 } else {
                                     WorkerKind::Draft
                                 }
                             })
                     };
+                    if terminal.worker.is_some()
+                        && let Some(task) = tx.thought(id)?
+                        && let Some(title) =
+                            task.text.lines().next().filter(|s| !s.trim().is_empty())
+                    {
+                        terminal.title = title.trim().into();
+                    }
                 }
                 tx.insert_terminal(&terminal, Some(&hash))
             });
@@ -781,7 +789,11 @@ pub(crate) fn exited(core: &mut Core, terminal: TerminalId, code: Option<u32>) {
 /// as the repository needs. A repeat while it runs is `conflict`, as for
 /// any attempt without an outcome; the same attempt afterwards answers as
 /// the first did.
-pub fn settle_call(cx: &mut Cx, args: Value) -> Option<tasktap_proto::Control> {
+pub fn settle_call(
+    cx: &mut Cx,
+    args: Value,
+    completed_copy: bool,
+) -> Option<tasktap_proto::Control> {
     let reply = |result| Some(call::ThoughtSettle::reply(cx.id, result));
     let s: Settle = match call::ThoughtSettle::args(args) {
         Ok(s) => s,
@@ -790,7 +802,7 @@ pub fn settle_call(cx: &mut Cx, args: Value) -> Option<tasktap_proto::Control> {
     let event = Event::Settle {
         thought: s.id,
         attempt: s.attempt,
-        keep: s.keep,
+        keep: completed_copy,
     };
     match run(cx.core, event) {
         Ok(Some(Outcome::Err(e))) => reply(Err(e)),
@@ -1172,12 +1184,12 @@ fn notify(core: &mut Core, question: QuestionId) {
 /// What a system notification says of a question; `None` when the store
 /// lacks the question or what its words come from.
 fn words(core: &mut Core, question: QuestionId) -> Option<tasktap_proto::HostNotify> {
-    use tasktap_proto::{QuestionSource, ReplyVia};
+    use tasktap_proto::ReplyVia;
     let (q, session) = read(core, |tx| {
         let Some(q) = tx.question(question)? else {
             return Ok(None);
         };
-        let Some(id) = q.session_id.filter(|_| q.source != QuestionSource::Router) else {
+        let Some(id) = q.session_id else {
             return Ok(None);
         };
         Ok(tx.session(id)?.map(|s| (q, s)))

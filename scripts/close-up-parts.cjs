@@ -123,7 +123,7 @@ async function main() {
     };
     let page;
     if (o.screen === 'startup') {
-      const scene = fixture('many', 'home');
+      const scene = fixture('many', 'board');
       prepare(scene);
       Object.assign(scene.records, o.state === 'waiting' ? {holdWelcome: true} : {protocolVersion: 0, coreStatus: {v: [0, 0], build: 'earlier build', terminals: 2}});
       page = await open(dprBrowser, {label: 'workspace', records: scene.records, url: server.url, viewport: {width: o.width, height: 760}, dpr: o.dpr});

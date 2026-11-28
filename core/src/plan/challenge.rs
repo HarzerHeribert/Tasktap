@@ -1042,10 +1042,9 @@ pub(crate) fn report(cx: &mut Cx, report: ChallengeReport) -> Result<Empty, Erro
         && crate::agents::find(&drawer).is_some()
     {
         let mut bytes = *job.id.uuid().as_bytes();
-        let digest = agreement::digest(format!("read-back/{}", job.id.uuid()).as_bytes());
-        for (byte, pair) in bytes[8..].iter_mut().zip(digest.as_bytes().chunks_exact(2)) {
-            *byte = u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap();
-        }
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::digest(format!("read-back/{}", job.id.uuid()));
+        bytes[8..].copy_from_slice(&digest[..8]);
         bytes[8] = (bytes[8] & 0x3f) | 0x80;
         let id = ThoughtId::try_from(Uuid::from_bytes(bytes)).map_err(files::read_err)?;
         if effects::read(cx.core, |tx| tx.thought(id))?.is_none() {

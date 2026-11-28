@@ -222,7 +222,7 @@ async function main() {
     assert.ok(await written.evaluate((el) => /Codex/.test(el.innerText + ' ' + [...el.querySelectorAll('[aria-label],[title]')].map((n) => n.getAttribute('aria-label') ?? n.title).join(' '))), 'the entry names its agent');
     assert.equal(await page.locator('.plan-proposal, [data-proposal]').count(), 0, 'nothing on the page is a proposal');
     for (const word of ['Take', 'Leave', 'Change proposal', 'Agree', 'Point', 'Decide', 'Try']) assert.equal(await button(word).count(), 0, word + ' stands on the part');
-    await page.getByRole('heading', {name:'Flow', exact:true}).waitFor();
+    await page.getByRole('region', {name:'Flow', exact:true}).waitFor();
     await picture('flow');
     await require('./surface-inventory.cjs')(page, 'full-written');
     await until(async () => !(await core.rpc('plan.read', { project_id: id })).unseen.some((u) => u.at === legacy.edit.element.key), 'the opened part to be seen');

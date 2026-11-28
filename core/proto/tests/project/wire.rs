@@ -475,28 +475,6 @@ pub fn calls(seen: &mut Vec<Name>) {
         },
         seen,
     );
-    example::<call::PackageResult>(
-        Ref { id: id(6) },
-        PackageResult {
-            open: vec![],
-            picture: None,
-            id: id(6),
-            thought_id: id(1),
-            project_id: project,
-            package: "package/the-contract".into(),
-            built: vec!["The command lists its arguments.".into()],
-            learned: vec!["The window reads types generated from Rust.".into()],
-            turned: vec![ResultTurn {
-                index: None,
-                text: "Each element has a stable key.".into(),
-                undo: None,
-            }],
-
-            matches_picture: Some(true),
-            plan_changes: vec![edit],
-        },
-        seen,
-    );
     let code = CodePiece::File {
         path: "ui/src/workspace/sidebar.tsx".into(),
     };
@@ -598,7 +576,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         CheckPicture {
             project_id: project,
             at: step.key,
-            picture,
+            picture: picture.clone(),
         },
         Some(mark.clone()),
         seen,
@@ -891,20 +869,24 @@ pub fn calls(seen: &mut Vec<Name>) {
         seen,
     );
     example::<call::PackageReadResult>(
-        Ref { id: id(5) },
+        Ref { id: id(6) },
         PackageResult {
-            id: id(5),
-            thought_id: id(4),
-            project_id: project,
-            package: "package/alarm".into(),
-            built: vec!["The timer rings once.".into()],
-            learned: vec![],
-            turned: vec![],
             open: vec![],
-            picture: Some(shown),
+            picture: Some(picture.clone()),
+            id: id(6),
+            thought_id: id(1),
+            project_id: project,
+            package: "package/the-contract".into(),
+            built: vec!["The command lists its arguments.".into()],
+            learned: vec!["The window reads types generated from Rust.".into()],
+            turned: vec![ResultTurn {
+                index: None,
+                text: "Each element has a stable key.".into(),
+                undo: None,
+            }],
 
             matches_picture: Some(true),
-            plan_changes: vec![],
+            plan_changes: vec![edit],
         },
         seen,
     );

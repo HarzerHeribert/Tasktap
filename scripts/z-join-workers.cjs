@@ -85,7 +85,7 @@ async function native() {
         return thought;
       };
       const returned=await build('dial');await build('chime');
-      await app.rpc('thought.settle',{id:returned,attempt:await ask('__ws.uuid7()'),keep:false});
+      await app.rpc('thought.settle',{id:returned,attempt:await ask('__ws.uuid7()')});
       assert.ok(!fs.existsSync(path.join(app.project,'dial.txt')));
       assert.ok(fs.existsSync(path.join(app.project,'chime.txt')));
     });

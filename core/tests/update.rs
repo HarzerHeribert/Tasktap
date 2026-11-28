@@ -251,6 +251,10 @@ fn a_person_who_updates_from_2_0_0_keeps_every_record_and_what_they_chose() {
         .get_mut("prefs")
         .unwrap()
         .retain(|_, row| !matches!(row["id"].as_str(), Some("route_by" | "show_target")));
+    before
+        .get_mut("questions")
+        .unwrap()
+        .retain(|_, row| row["data"]["source"] != "router");
     let first = rows(&db);
     for (table, was) in &before {
         let now = &first[table];

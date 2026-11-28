@@ -565,9 +565,7 @@ pub struct Question {
 }
 
 words! {
-    pub enum QuestionSource { Agent, Permission,
-        /// Deprecated. A removes router questions and C removes their Home destination.
-        Router }
+    pub enum QuestionSource { Agent, Permission }
 }
 
 /// A new project a model proposed: a folder `name` in `place`, the folder

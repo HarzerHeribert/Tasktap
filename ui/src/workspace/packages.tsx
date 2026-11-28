@@ -215,7 +215,7 @@ export function Packages({
   const partElement = partKey ? page.items.find((i) => i.element.key === partKey)?.element : undefined;
   const own = current?.pictures.at(-1);
   const face = partElement && facesFor(partElement, page)[0];
-  const pic = own ?? face?.picture;
+  const pic = run ? undefined : own ?? face?.picture;
   const picAt = own ? current!.key : partElement?.key;
   // Row 2.14: Ready is a fact anyone sets. It couples with nothing.
   const markReady = () =>

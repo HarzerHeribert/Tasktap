@@ -612,9 +612,6 @@ impl Machine<'_, '_> {
             // same key must bring the same question, and beyond the bound of
             // open questions a new one is refused (design §6). Only the
             // router asks as the router, and never through this row.
-            (E::Ask { question: q, .. }, ..) if q.source == QuestionSource::Router => {
-                Err(Error::Invalid("only Tasktap asks where a task goes"))
-            }
             (E::Ask { question: q, .. }, .., Some(_)) if !same_ask(&q, question.as_ref()) => Err(
                 Error::Conflict("the request key was used for another question"),
             ),
@@ -1050,10 +1047,6 @@ impl Machine<'_, '_> {
         t.placed = Some(Placed::Picked);
         t.route = None;
         t.hold_until = None;
-        self.close(
-            |q| q.thought_id == Some(t.id) && q.source == QuestionSource::Router,
-            Q::Withdrawn,
-        )?;
         let attempt = self.mint(&[
             b"direct",
             t.id.uuid().as_bytes(),
@@ -2386,10 +2379,9 @@ fn same_ask(q: &Question, stored: Option<&Question>) -> bool {
 }
 
 fn this_turn(q: &Question, session: &Option<Session>) -> bool {
-    q.source != QuestionSource::Router
-        && session
-            .as_ref()
-            .is_some_and(|s| q.session_id == Some(s.id) && q.turn == Some(s.turn))
+    session
+        .as_ref()
+        .is_some_and(|s| q.session_id == Some(s.id) && q.turn == Some(s.turn))
 }
 
 fn own_session(attempt: AttemptId) -> Result<SessionId> {

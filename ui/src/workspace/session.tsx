@@ -28,7 +28,7 @@ function answered(q: Question): string {
   if (a.kind === 'choice') return (q.kind === 'choice' && q.choices[a.choice]) || `Choice ${a.choice + 1}`;
   if (a.kind === 'text') return a.text;
   if (a.kind === 'terminal') return 'Answered in its terminal';
-  return q.source === 'router' ? 'Kept for later' : a.kind === 'affirm' ? 'Yes' : 'No';
+  return a.kind === 'affirm' ? 'Yes' : 'No';
 }
 
 /** One turn: the thought, then what was asked and what came back, in their order. One set of columns for every line:

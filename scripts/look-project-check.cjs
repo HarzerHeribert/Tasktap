@@ -495,7 +495,7 @@ cases.result = async (browser,url) => {
     const diff = f.records.diffs[f.result.id];
     diff.text = ['diff --git a/cues b/cues','--- a/cues','+++ b/cues','@@ -1 +1,3002 @@',' cue','---first','+++after',
       ...Array.from({length:3000},(_,i)=>'+cue '+i)].join('\n');
-    return (name,args) => name === 'package.result' ? {...f.fixtureCall(name,args),agreed:null} : undefined;
+    return (name,args) => name === 'package.read_result' ? {...f.fixtureCall(name,args),picture:null} : undefined;
   };
   const detached = await prepared(browser,url,'package-return','package/timer',setup);
   await detached.getByRole('button',{name:'Result',exact:true}).click();
@@ -527,9 +527,13 @@ cases.result = async (browser,url) => {
     assert(visible,'The diff ending is visible within the review');
   });
   await page.locator('.result-pane > footer').getByRole('button',{name:'Discard',exact:true}).click();
-  if (!before) await page.getByText(/1 changed file, 1 added line, 1 removed line/).waitFor();
-  await capture(page,'settle','single-counts');
-  await page.getByRole('button',{name:/Cancel/}).press('Enter');
+  if (before) {
+    await capture(page,'settle','single-counts');
+    await page.getByRole('button',{name:/Cancel/}).press('Enter');
+  } else {
+    await page.waitForFunction(()=>[...__ws.records.thoughts.values()].some(t=>t.workdir?.changes==='discarded'));
+    await capture(page,'settle','single-counts');
+  }
   await page.context().close();
 };
 async function main() {

@@ -610,11 +610,13 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         .enumerate()
         .filter_map(|(i, mut turn)| {
             // “Packages, send-off and results”. Only the stored order assigns an index.
-            turn.index = None;
-            if job.undone.contains(&turn) {
+            turn.index = Some(i as u32);
+            if job.undone.iter().any(|done| {
+                done == &turn
+                    || (done.index.is_none() && done.text == turn.text && done.undo == turn.undo)
+            }) {
                 return None;
             }
-            turn.index = Some(i as u32);
             Some(turn)
         })
         .collect();
@@ -655,7 +657,7 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         plan_changes: changes,
     }))
 }
-pub(crate) fn result(cx: &mut Cx, a: Ref<ResultId>) -> Result<PackageResult, Error> {
+fn result(cx: &mut Cx, a: Ref<ResultId>) -> Result<PackageResult, Error> {
     effects::read(cx.core, |tx| returned(tx, a.id))?
         .ok_or_else(|| Error::new(Code::Gone, "This result has no package."))
 }
@@ -665,12 +667,11 @@ pub(crate) fn read_result(cx: &mut Cx, args: Ref<ResultId>) -> Result<PackageRes
     plan::project(cx, Some(result.project_id))?;
     Ok(result)
 }
-fn undo(cx: &mut Cx, id: ResultId, mut turn: ResultTurn) -> Result<(), Error> {
+fn undo(cx: &mut Cx, id: ResultId, turn: ResultTurn) -> Result<(), Error> {
     let who = plan::author(cx)?;
     let result = read_result(cx, Ref { id })?;
     let project = plan::project(cx, Some(result.project_id))?;
     let data = cx.core.terminals.data().to_owned();
-    turn.index = None;
     effects::write(cx.core, |tx| {
         let r = returned(tx, id)
             .map_err(effects::stored)?
@@ -698,12 +699,7 @@ fn undo(cx: &mut Cx, id: ResultId, mut turn: ResultTurn) -> Result<(), Error> {
         if job.undone.contains(&turn) {
             return Ok(());
         }
-        if turn.undo.is_none()
-            || !r
-                .turned
-                .iter()
-                .any(|t| t.undo == turn.undo && t.text == turn.text)
-        {
+        if turn.undo.is_none() || !r.turned.contains(&turn) {
             return Err(invalid("Choose a turn in this result."));
         }
         if let Some(workdir) = &t.workdir
@@ -711,11 +707,8 @@ fn undo(cx: &mut Cx, id: ResultId, mut turn: ResultTurn) -> Result<(), Error> {
         {
             let git = crate::isolate::Git::new(&data, vec![])?;
             let keep = git.plan_receipt(workdir)?;
-            let index = r
-                .turned
-                .iter()
-                .find(|turn| turn.undo == turn.undo && turn.text == turn.text)
-                .and_then(|turn| turn.index)
+            let index = turn
+                .index
                 .ok_or_else(|| invalid("Choose a turn in this result."))?;
             let edit = turn
                 .undo

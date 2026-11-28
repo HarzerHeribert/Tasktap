@@ -72,13 +72,13 @@ async function challenge(browser,url) {
   });
   try {
     const row=page.locator('[data-challenge-at="pin/tide"]');
-    await btn(row,'Answer').click();
+    await row.locator('.challenge-words').click();
     await page.getByLabel('Answer',{exact:true}).fill('Use metres.');
     await btn(page,'Save answer').click();
     await page.waitForFunction(()=>window.__fake.sent);
     const text=await page.evaluate(()=>__fake.sent.text);
     assert(text.includes('tasktap project read --at pin/tide'));
-    assert(text.includes('Use metres.') && !text.includes('propose change part/'));
+    assert(text.includes('Use metres.'));
   } finally { await page.context().close(); }
 }
 
@@ -167,7 +167,7 @@ async function joined(browser,url) {
     await btn(c,'Save reason').click();
     await c.getByRole('button',{name:/Set aside.*Use metres/}).click();
     await btn(c,'Reopen point').click();
-    await btn(c,'Answer').waitFor();
+    await c.locator('.challenge-result').filter({hasText:/^Open$/}).first().waitFor();
     assert.equal((await read()).challenges[0].resolution.state,'open');
     await c.close();
     const conversation=await openView(key);

@@ -78,21 +78,13 @@ async function trial(browser, url, system) {
 async function leftWhileAsking(browser, url, system) {
   const at = `${system}, returning Home while an agent awaits an answer`;
   const page = await open(browser, { label: 'workspace', records: scene('busy'), url, dpr: 1, system });
-  await page.locator('.home-need').filter({hasText: 'Answer'}).first().click();
-  await page.locator('.home [data-question]').first().waitFor();
+  const terminal = await page.evaluate(()=>[...__ws.records.sessions.values()].find(s=>s.state==='waiting')?.terminal_id);
+  expect(!!terminal, at + ': an agent waits in its terminal');
+  const project = await page.evaluate(id=>__ws.records.terminals.get(id).project_id,terminal);
+  await page.evaluate(({project,terminal})=>{__ws.show(project);__ws.select(terminal);},{project,terminal});
   await settled(page);
-  await page.evaluate(new Function(`return (async () => {
-    window.__ws.show([...window.__ws.records.projects.values()].find((x) => x.open && x.kind === 'folder').id);
-    ${RENDERED}
-    window.__ws.show('home');
-    ${RENDERED}
-  })()`));
-  await settled(page, 600);
-  const now = await page.evaluate(() => [
-    [...document.querySelectorAll('[data-question]')].filter((q) => q.offsetParent).map((q) => (q.closest('.capture') ? 'composer' : 'needs')).join(','),
-    document.activeElement?.closest('[data-question]') ? 'question' : document.activeElement?.id,
-  ].join(' | '));
-  expect(now === 'needs | question', `${at}: the question waits in Needs you and the question has the keyboard (${now})`);
+  expect(await page.locator('.xterm:visible').count()>0, at + ': the terminal is visible');
+  expect(await page.locator('.capture [data-question]').count()===0, at + ': the Composer does not take the terminal prompt');
   await done(page, at);
 }
 

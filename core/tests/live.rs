@@ -1613,7 +1613,7 @@ fn codex_builds_a_ready_package_on_ollama_in_a_temporary_home() {
     let activity = s.w.ok::<call::PackageActivity>(&Some(s.project));
     let run = activity.runs.iter().find(|r| r.thought == id).unwrap();
     assert_eq!(run.state, PackageState::Returned);
-    let result = s.w.ok::<call::PackageResult>(&Ref {
+    let result = s.w.ok::<call::PackageReadResult>(&Ref {
         id: run.result.unwrap(),
     });
     let label = result.built.join(" ").to_uppercase();

@@ -200,7 +200,7 @@ fn return_worker(
     if !paused {
         assert_eq!(run.state, PackageState::Kept);
     }
-    let result = scene.w.ok::<call::PackageResult>(&Ref {
+    let result = scene.w.ok::<call::PackageReadResult>(&Ref {
         id: run.result.unwrap(),
     });
     assert_eq!(result.built, ["Hours appear."]);
@@ -290,7 +290,6 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
     s.w.ok::<call::ThoughtSettle>(&Settle {
         id: second,
         attempt: AttemptId::mint(),
-        keep: false,
     });
     assert!(!copy.exists());
     assert!(!root.join("alarm.rs").exists());
@@ -328,14 +327,13 @@ fn voice_uses_the_same_worker_and_discard_drops_the_turn() {
             .contains("Choose a turn")
     );
     assert!(
-        s.w.ok::<call::PackageResult>(&Ref { id: r.id })
+        s.w.ok::<call::PackageReadResult>(&Ref { id: r.id })
             .turned
             .is_empty()
     );
     s.w.ok::<call::ThoughtSettle>(&Settle {
         id,
         attempt: AttemptId::mint(),
-        keep: false,
     });
     assert!(!copy.exists());
     assert_eq!(
@@ -528,7 +526,7 @@ fn agents_send_work_immediately_and_messages_stay_on_the_package() {
             .into_iter()
             .find(|r| r.thought == build)
             .unwrap();
-    let result = s.w.ok::<call::PackageResult>(&Ref {
+    let result = s.w.ok::<call::PackageReadResult>(&Ref {
         id: run.result.unwrap(),
     });
     assert_eq!(result.built, report.built);
@@ -1192,7 +1190,6 @@ fn unattended_outside_plan_challenge_build_dependency_and_discard() {
     git(&root, &["commit", "-qm", "Unrelated work"]);
     scene.w.ok::<call::ThoughtSettle>(&Settle {
         id,
-        keep: false,
         attempt: AttemptId::mint(),
     });
     assert!(!root.join("hammer.txt").exists());

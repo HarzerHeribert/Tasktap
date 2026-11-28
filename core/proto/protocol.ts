@@ -317,7 +317,7 @@ export type BoardHistory = { project_id: ProjectId, action_id: BoardId, directio
 
 /**
  * A UUID v7 in text, minted by whoever creates the record.
- * Deprecated for proposals. Package A migrates them and uses PointId for challenge points.
+ * Identifies a board action or its portable assets.
  */
 export type BoardId = string;
 
@@ -1852,7 +1852,7 @@ answers?: QuestionId, prompt: string, detail: string | null, reply_via: ReplyVia
  */
 export type QuestionId = string;
 
-export type QuestionSource = "agent" | "permission" | "router";
+export type QuestionSource = "agent" | "permission";
 
 export type QuestionState = "open" | "answered" | "withdrawn";
 
@@ -2277,14 +2277,10 @@ export type SetSentences = { sentences: Array<BriefSentence>, expected_sentences
 export type SettingsValues<T> = { set?: T | null, };
 
 /**
- * `thought.settle`: keeps or discards the changes of a thought's worktree,
+ * “Keeping work”. A person can discard a pending copy or reverse a kept result
  * once its session has ended. The attempt makes a repeat answer from its record.
  */
-export type Settle = { id: ThoughtId, attempt: AttemptId,
-/**
- * Deprecated for true. A removes manual Keep and C removes its controls. False discards.
- */
-keep: boolean, };
+export type Settle = { id: ThoughtId, attempt: AttemptId, };
 
 /**
  * The kinds of shape the drawing bar draws. A free line stays a stroke of a drawing.
@@ -2636,7 +2632,6 @@ export type Calls = {
   "package.report": { args: BuildReport; result: null; access: "session" };
   "package.post": { args: PostMessage; result: null; access: "session" };
   "package.review": { args: ReviewPackage; result: PackageCheck; access: "device" };
-  "package.result": { args: Ref<ResultId>; result: PackageResult; access: "device" };
   "registry.read": { args: ReadRegistry; result: RegistryPage; access: "device" };
   "registry.map": { args: MapCode; result: null; access: "either" };
   "registry.show": { args: ShowCode; result: CodeExcerpt; access: "device" };
@@ -2689,6 +2684,7 @@ export type Calls = {
   "host.notify": { args: HostNotify; result: null; access: "ability" };
   "fixture.stream": { args: FixtureStream; result: Opened; access: "device" };
   "fixture.script": { args: FixtureScript; result: FixtureLog; access: "device" };
+  "fixture.copy_completed": { args: Settle; result: null; access: "device" };
   "fixture.clock": { args: FixtureClock; result: null; access: "device" };
   "fixture.records": { args: FixtureRecords; result: Revision; access: "device" };
 };

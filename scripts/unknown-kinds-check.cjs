@@ -17,9 +17,11 @@ const engine = require('./check-browser.cjs');
     const documents = path.join(project,'.tasktap/project');
     const files = new Map([
       ['purpose.md','# Purpose\n\nDescribe the moon.\n'],
+      ['parts.md','# Parts\n\n## Orbit clock\nKey: part/orbit-clock\n\nShow the next orbit.\n'],
       ['orbits/outer/moon.md','# Orbit\nKey: orbit/moon\nBy: nova\n\nShow the lunar period.\n'],
       ['board/pins/moon.json',JSON.stringify({author:{kind:'agent',agent:'nova'},says:'Moon phase',body:{kind:'dial',period:29.5}})],
-      ['board/places.jsonl','{"key":"pin/moon","x":0,"y":0}\n'],
+      ['board/pins/dial.json',JSON.stringify({author:{kind:'agent',agent:'nova'},says:'Next orbit',body:{kind:'dial',period:78}})],
+      ['board/places.jsonl','{"key":"pin/moon","x":0,"y":0}\n{"key":"pin/dial","part":"part/orbit-clock","x":80,"y":0}\n'],
       ['record/future.jsonl','{"kind":"observation","id":"future","author":"nova","words":"The moon is full","extra":{"phase":1}}']
     ]);
     for(const [name,bytes] of files) {
@@ -40,6 +42,11 @@ const engine = require('./check-browser.cjs');
     assert.match(await card.locator('[title],[aria-label]').evaluateAll(els=>els.map(e=>(e.title||'')+' '+e.getAttribute('aria-label')).join(' ')),/nova/i);
     const pin=page.locator('[data-board-key="pin/moon"]');
     await pin.getByText('Moon phase',{exact:true}).first().waitFor();
+    await page.locator('[data-part="part/orbit-clock"]').press('Enter');
+    const scoped = page.getByRole('region',{name:'Pins',exact:true}).locator('[data-board-key="pin/dial"]');
+    await scoped.getByText('Next orbit',{exact:true}).waitFor();
+    assert.equal(await scoped.getByRole('img',{name:/Written by nova/i}).count(),1);
+    await page.locator('.part-heading h1 button').first().click();
     await page.getByRole('button',{name:'Record',exact:true}).click();
     const line=page.locator('.record-row').filter({hasText:'The moon is full'});
     await line.waitFor();

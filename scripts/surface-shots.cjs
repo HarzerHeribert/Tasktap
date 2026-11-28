@@ -107,7 +107,7 @@ async function main() {
     const part = 'part/project-surface';
     for (const [key, name, text, body] of [
       ['states/project-surface/waiting', 'Waiting', 'The session has a drawing to review.', { kind: 'state', part }],
-      ['states/project-surface/agreed', 'Agreed', 'The worker can build to the drawing.', { kind: 'state', part }],
+      ['states/project-surface/agreed', 'Agreed', 'The agent marked the agreement reached in its terminal.', { kind: 'state', part }],
       [
         'look/drawing',
         'Drawing colours',

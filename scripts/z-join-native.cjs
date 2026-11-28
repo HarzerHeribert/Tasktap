@@ -21,7 +21,13 @@ async function filmed(app, name, number, action) {
     while (!stop) {
       const file = String(frames.length).padStart(5,'0')+'.png';
       const time = Date.now();
-      await app.snapshot('workspace',path.join(dir,file));
+      if (name === 'waiting-terminal') {
+        // Both native views are needed to see a terminal prompt reach the notch.
+        const workspace = path.join(dir,'workspace.png'), notch = path.join(dir,'notch.png');
+        await app.snapshot('workspace',workspace);
+        await app.snapshot('notch',notch);
+        execFileSync('magick',[notch,workspace,'-gravity','center','-background','#101014','-append',path.join(dir,file)]);
+      } else await app.snapshot('workspace',path.join(dir,file));
       frames.push({file,time});
       await sleep(90);
     }
@@ -84,10 +90,16 @@ async function run() {
       await check(app,`!!document.querySelector('${part} [aria-label="New"]')`);
       await ask(app,`document.querySelector('${part} [data-part]').click()`);
       await check(app,`!document.querySelector('${part} [aria-label="New"]')`);
+      await ask(app,`document.querySelector('${part} [data-part]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
+      await check(app,`document.querySelector('.part-body [data-board-key="pin/moon"] .board-sketch')?.getAttribute("aria-label") === "Moonrise"`);
+      await check(app,`!!document.querySelector('.part-body [data-board-key="pin/moon"] [aria-label="Written by nova" i]')`);
+      await check(app,'document.querySelector(".part-body")?.textContent.includes("Use local time.") === true');
       const receipt=page.unseen.find(w=>w.at===shape.key);
       assert.ok(receipt);
       cli('take-back',receipt.record);
       await check(app,'!document.querySelector(\'[data-board-key="pin/moon"]\')');
+      await ask(app,'document.querySelector(".part-heading h1 button").click()');
+      await check(app,'!!document.querySelector(".board-plane")');
       // A selected part can have other entries attached. Use its own new receipt for the window check.
       cli('part','Horizon','--says','Show the local horizon.');
       await check(app,'!!document.querySelector(\'[data-part="part/horizon"]\')');

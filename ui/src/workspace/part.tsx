@@ -234,21 +234,21 @@ export function Part({
                   </Section>
                 );
               })}
-              {(['note', 'picture', 'drawing'] as const).map((kind) => {
-                const kept = pins.filter((i) => i.pin!.body.kind === kind);
+              {(['note', 'picture', 'drawing', 'other'] as const).map((kind) => {
+                // “Inside a part”. Pen shapes belong beside freehand drawings. A newer pin keeps its words here too.
+                const kept = pins.filter(i => i.pin!.body.kind === kind || (kind === 'drawing' && i.pin!.body.kind === 'shape'));
                 const writing = kind === 'note' ? adding('note', part.key) : null;
-                const tool = kind === 'drawing' ? 'pen' : kind;
-                if (!kept.length && !writing) return hinted === tool ? <Section key={kind} tool={tool} ghost name={{ note: 'Notes', picture: 'Pictures', drawing: 'Drawings' }[kind]} /> : null;
+                const tool = {note:'note', picture:'picture', drawing:'pen', other:'select'}[kind] as ToolName;
+                const name = {note:'Notes', picture:'Pictures', drawing:'Drawings', other:'Pins'}[kind];
+                if (!kept.length && !writing) return kind !== 'other' && hinted === tool ? <Section key={kind} tool={tool} ghost name={name} /> : null;
                 return (
-                  <Section key={kind} tool={kind === 'drawing' ? 'pen' : kind} count={kept.length}
-                    hinted={hinted === (kind === 'drawing' ? 'pen' : kind)}
-                    name={{ note: 'Notes', picture: 'Pictures', drawing: 'Drawings' }[kind]}>
+                  <Section key={kind} tool={tool} count={kept.length} hinted={hinted === tool} name={name}>
                     {kept.map((i) => {
                       const write = newWrite(i.key);
                       return <div key={i.key} class="part-pin" data-board-key={i.key}>
                         <span class="pin-by"><AuthorMark author={i.pin!.author ?? (i.pin!.agent ? { kind: 'agent', agent: i.pin!.agent } : undefined)}/>
                           {write && <><NewSign project={page.project_id} at={i.key}/><TakeBackKey project={page.project_id} write={write}/></>}</span>
-                        <BoardPinView item={i} page={page} />
+                        <BoardPinView item={i} page={page} showAuthor={false} />
                       </div>;
                     })}
                     {writing}

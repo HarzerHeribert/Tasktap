@@ -5,11 +5,6 @@ Key: decided/project
 
 A project's plan lives in plain files that every agent can read, including when every session has ended.
 
-## Agree before building
-Key: decided/planning
-
-The person corrects the agent's picture before the agent builds. Every decision can change.
-
 ## The plan stays true
 Key: decided/agreement
 
@@ -59,3 +54,10 @@ Local tools come first. The helper and fresh readers work on a separate model or
 Key: decided/behaviour
 
 Settings holds the guidance given to every agent and the person's choice about sending off work.
+
+## The agent builds from its current drawing. The person can change the drawing at any time.
+Key: decided/the-agent-builds-from-its-current-drawing-the-person-can-change-the-drawing-at-any-time
+By: codex
+At: part/project-surface
+
+The agent builds from its current drawing. The person can change the drawing at any time.

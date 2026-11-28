@@ -2,10 +2,10 @@
 
 ## Instrument
 Key: look/theme
+By: codex
 Tokens: ui/src/tokens.css
 
-Tasktap uses a dark surface, an amber mark for what needs the person, and Slats for audio.
-
+Tasktap uses a dark surface. Amber marks a terminal waiting at its agent’s prompt.
 ## Mood
 Key: look/mood
 Picture: site/app/shots/story-place.webp | The lit edge catches the top of the dark Composer.

@@ -37,7 +37,7 @@ import { references, startReference } from './board-drag.ts';
 import { inkColors as colors, line } from './scratch-canvas.tsx';
 import { OfferKey, SelectionKeys, ZoomControl, standingOffer } from './board-keys.tsx';
 import { DrawingBar, type Swatch } from './drawing-bar.tsx';
-import { ShapeOutline, WeightGlyph, bounds, clickShape, dragShape, dragged, holdsWords, isLine as lineShape, penShortcut, shapeName, strokeWidth, weights, type Geometry, type PenTool } from './shapes.tsx';
+import { ShapeOutline, shapeColor, WeightGlyph, bounds, clickShape, dragShape, dragged, holdsWords, isLine as lineShape, penShortcut, shapeName, strokeWidth, weights, type Geometry, type PenTool } from './shapes.tsx';
 import './board.css';
 
 /** A shape resized by one of its grips: a box kind keeps the opposite corner where it is, a line keeps its other end.
@@ -78,7 +78,7 @@ type Editor = { item: BoardItem; value: string; fresh: boolean; rev: number };
 type ShapeBody = Extract<PinBody, { kind: 'shape' }>;
 const shapeOf = (i?: BoardItem): ShapeBody | undefined => (i?.pin?.body.kind === 'shape' ? i.pin.body : undefined);
 /** A board shape's colour as CSS: a sketch colour by its name, an added colour by its hex. */
-const paint = (color: string) => (color.startsWith('#') ? color : 'var(--sketch-' + color + ')');
+
 const title = (n: string) => n[0]!.toUpperCase() + n.slice(1);
 type Props = {
   stages?: StageFacts['parts'];
@@ -949,10 +949,11 @@ export function ProjectBoard(props: Props) {
                   </>
                 ) : body?.kind === 'shape' && r ? (
                   <>
+                    <span class="shape-author"><AuthorMark author={i.pin!.author ?? (i.pin!.agent ? {kind:'agent',agent:i.pin!.agent} : undefined)}/></span>
                     <svg class="shape-art" width={Math.max(1, r.w)} height={Math.max(1, r.h)} overflow="visible" aria-hidden="true">
-                      <ShapeOutline kind={body.shape} w={g!.w} h={g!.h} color={paint(body.color)} weight={body.weight} hit />
+                      <ShapeOutline kind={body.shape} w={g!.w} h={g!.h} color={shapeColor(body.color)} weight={body.weight} hit />
                     </svg>
-                    {edit?.item.key !== i.key && i.pin!.says && <span class="shape-words" style={{ color: body.shape === 'text' ? paint(body.color) : undefined }}>{i.pin!.says}</span>}
+                    {edit?.item.key !== i.key && i.pin!.says && <span class="shape-words" style={{ color: body.shape === 'text' ? shapeColor(body.color) : undefined }}>{i.pin!.says}</span>}
                     <ChallengeCount count={challenges.get(i.key) ?? 0}/>
                   </>
                 ) : (
@@ -960,6 +961,7 @@ export function ProjectBoard(props: Props) {
                     <ChallengeCount count={challenges.get(i.key) ?? 0}/></>
                 )}
               </div>
+              {i.pin && reader.newWrites(i.key).length > 0 && <span class="pin-new"><NewSign project={project} at={i.key}/></span>}
               {body?.kind === 'shape' && chosen && selected.length === 1 && tool === 'select' && !edit && (
                 (lineShape(body.shape) ? ['start', 'end'] : ['nw', 'ne', 'sw', 'se']).map((grip) => {
                   const at = lineShape(body.shape)

@@ -345,7 +345,14 @@ impl Error {
                     )
                 }
             };
-            let retry = if detail.contains("(os error 24)") || detail.contains("(os error 23)") {
+            // ERROR_TOO_MANY_OPEN_FILES is 4 on Windows. Unix uses EMFILE
+            // (24) and ENFILE (23). The same numbers have other meanings across OSes.
+            let exhausted = if cfg!(windows) {
+                detail.contains("(os error 4)")
+            } else {
+                detail.contains("(os error 24)") || detail.contains("(os error 23)")
+            };
+            let retry = if exhausted {
                 "Close an unused terminal and try again."
             } else {
                 "Try again."
@@ -395,5 +402,33 @@ words! {
         /// A process still has the working copy open.
         CopyInUse,
         Failed,
+    }
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::*;
+
+    #[test]
+    fn a_board_refusal_names_the_action_and_keeps_the_platform_cause() {
+        let number = if cfg!(windows) { 4 } else { 24 };
+        let cause = std::io::Error::from_raw_os_error(number).to_string();
+        let error =
+            Error::diagnostic("Could not open the plan.", &cause).for_action(Name::BoardEdit);
+        assert_eq!(
+            error.message,
+            "Tasktap could not save the board change. Close an unused terminal and try again."
+        );
+        assert_eq!(error.details.as_deref(), Some(cause.as_str()));
+        let unrelated = if cfg!(windows) { 24 } else { 4 };
+        let error = Error::new(
+            Code::Failed,
+            std::io::Error::from_raw_os_error(unrelated).to_string(),
+        )
+        .for_action(Name::BoardEdit);
+        assert_eq!(
+            error.message,
+            "Tasktap could not save the board change. Try again."
+        );
     }
 }

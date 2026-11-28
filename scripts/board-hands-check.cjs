@@ -208,17 +208,27 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     await browserPage.evaluate(() => {
       const send = window.windowWire;
       window.windowWire = bytes => {
-        const frame = new Uint8Array(bytes);
-        if (frame[4] !== 0) return send(bytes);
-        const call = JSON.parse(new TextDecoder().decode(frame.subarray(5)));
-        if (call.name !== 'plan.board_edit') return send(bytes);
-        window.windowWire = send;
-        const data = new TextEncoder().encode(JSON.stringify({ t: 'reply', id: call.id,
-          err: {code: 'failed', message: 'Cannot read the plan: Too many open files (os error 24)'} }));
-        const reply = new Uint8Array(5 + data.length);
-        new DataView(reply.buffer).setUint32(0, data.length + 1, true);
-        reply.set(data, 5);
-        window.deliver(Array.from(reply));
+        const view = new DataView(Uint8Array.from(bytes).buffer);
+        for (let at = 0; at < bytes.length;) {
+          const end = at + 4 + view.getUint32(at, true);
+          if (bytes[at + 4] === 0) {
+            const call = JSON.parse(new TextDecoder().decode(new Uint8Array(view.buffer, at + 5, end - at - 5)));
+            if (call.name === 'plan.board_edit') {
+              window.windowWire = send;
+              const rest = bytes.slice(0, at).concat(bytes.slice(end));
+              const data = new TextEncoder().encode(JSON.stringify({ t: 'reply', id: call.id,
+                err: {code: 'failed', message: 'Cannot read the plan: Too many open files (os error 24)'} }));
+              const reply = new Uint8Array(5 + data.length);
+              new DataView(reply.buffer).setUint32(0, data.length + 1, true);
+              reply.set(data, 5);
+              window.deliver(Array.from(reply));
+              if (rest.length) return send(rest);
+              return;
+            }
+          }
+          at = end;
+        }
+        return send(bytes);
       };
     });
     await ask("hand.watch('purpose',false)");

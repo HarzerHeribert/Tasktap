@@ -186,7 +186,16 @@ impl Core {
         patience: std::time::Duration,
     ) -> Core {
         let data = data.as_ref();
-        let mut serve = client::serve_command(exe, data);
+        Self::start_command(client::serve_command(exe, data), data, extra, env, patience)
+    }
+
+    pub fn start_command(
+        mut serve: std::process::Command,
+        data: &Path,
+        extra: &[&str],
+        env: &[(&str, &str)],
+        patience: std::time::Duration,
+    ) -> Core {
         serve.args(["--idle-ms", "600000"]).args(extra);
         // Every shell a test's core starts, also the one that follows an
         // agent's end, is `sh` in a home of the test's own: never the

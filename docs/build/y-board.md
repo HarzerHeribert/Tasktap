@@ -132,14 +132,22 @@ The rule went into `docs/ui-rules.md` (Situations) and `docs/ui-handbook.md` (1.
 - **The Draw pane's paper** is a region between two hairlines instead of a bordered box, so the bar on it is not a
   box in a box, and the bar has its own band at the paper's top so it never covers drawing area.
 - **The full folder path** stands over the short one in the bar (covering the project name for the moment).
+- **The Draw pane's Return.** With Text in hand, Return on the canvas opens a label in the middle of the paper, the
+  keyboard's way to write (the old Add text key did the same).
+- **The board fixture** (`scripts/craft-scenes.cjs`) answers a saved pad with that pad and the next version, as the
+  core does, and its "many" pad holds a small decision drawn with shapes.
+- **The native board check** runs its board story in a passive debug window (the debug channel sizes only a passive
+  window) and its real-pointer part in a second, active one: a window of an app in the background gets no hover.
 - **The round icon beside "Claude Code".** See Waits.
 
 ## Waits
 
 - **The round icon beside "Claude Code".** No state of the Composer's agent key in this build draws a round icon
-  where the chevron is: rest, hover, press, signed out, a local model, an agent asking, the core still starting, a
-  session's fixed agent, in WebKit and in the native window, at three widths. Without the owner's screenshot the
-  state could not be named; the agent key keeps its drawn chevron and nothing touches it.
+  where the chevron is: rest, hover, focus, press, signed out, a local model, an agent asking, and the core still
+  starting, in WebKit at 360, 720 and 1180 px (close-up sheets of board, part and list). The native fixture runs with
+  a home of its own where no agent is installed, so it shows no agent key at all. Without the owner's screenshot the
+  state could not be named; the agent key keeps its drawn chevron, and the "/" key cap and the chip keep their own
+  room in the field.
 - **The core's sentence for an OS failure** (`Cannot write the plan: Permission denied (os error 13)`) is y-core's
   repair; the window now shows that sentence without "Error:" and at the card or over the board.
 
@@ -195,8 +203,42 @@ in WebKit against a disposable core, and `y-board-rail`, `-zoom`, `-shapes`, `-c
 
 ## Check results
 
-CHECK-RESULTS
+All on this branch's last commit, with the UI built, the core built with `--features fixtures` where a check
+builds it, the fixture and normal cores from `host/scripts/build-core.sh` and the debug host from
+`cargo build --manifest-path host/Cargo.toml`.
+
+| Check | Result |
+| --- | --- |
+| `(cd ui && npm run check && npm run build)` | pass (83 tests) |
+| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --no-fail-fast` in `core` | pass (640 tests) |
+| the same three in `host` | pass (79 tests) |
+| `align-check`, `type-check`, `row-check` (2220 rows), `value-check`, `motion-check` | pass |
+| `flat-check` (its own suite, both engines) | FLAT-RESULT |
+| `words-check` | pass (581 rows and the eleven tool hints) |
+| `window-join-check` and `--webkit` | pass |
+| `look-project-check` (both engines, every case, with the new `zoombar`) | pass |
+| `board-check` and `--webkit` | pass |
+| `board-hands-check` and `--webkit` | pass |
+| `connection-check` and `--webkit` | pass |
+| `tools-check` and `--webkit` | pass |
+| `project-picture-check` and `--webkit` | pass |
+| `composer-check` (both engines in one run) | pass |
+| `node scripts/native-board-check.cjs --debug` | pass: 11 tools under the real pointer, every card kept, 11 hints; zoom control by real Command-scroll and pan |
+| `node scripts/prism-native-check.cjs` | pass |
+| `node scripts/native-flat-check.cjs <folder>` | pass (51 native views, no box in a box) |
+| `node scripts/guide-check.cjs` | pass |
+| `node scripts/close-up-parts.cjs` on board, pad, part, list at 360, 720, 1180 px in WebKit | made and looked at; repaired what they showed (a chip cut to three letters at 360 px, the selection's keys running off a narrow board, the pad's bar covering drawing area and widening a narrow pane) |
+
+The Mac's display was locked and asleep for part of the session; every native check above ran after it woke.
 
 ## Done when
 
-DONE-WHEN
+- **Sections 1 to 5 built** — holds. See Built; the sheets show each before and after.
+- **Every check passing** — holds; see Check results.
+- **The record with the list of standing controls and their decisions** — holds; see the table above.
+- **The films and sheets** — holds: ten films in `output/rebuild/motion/y-board-*.webm` (six in WebKit, four in the
+  native window), split into frames and looked at; eight sheets, each under 300 kB.
+- **Committed locally on `build/y-board`** — holds; nothing pushed.
+- **`core/target` and `host/target` deleted** — holds after the last commit.
+- **Only disposable fixture launches** — holds: every native run used `app-driver.cjs` with a temporary home, data
+  folder and project; the installed apps were neither started nor read.

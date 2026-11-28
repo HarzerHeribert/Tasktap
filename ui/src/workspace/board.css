@@ -298,7 +298,9 @@
 }
 .board-transfer:not(:has([role=status],progress,[role=alert])) { visibility: hidden }
 .board-transfer p { margin: 0; padding: var(--sp2); }
-.board-note-words a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: underline; }
+/* UI rule 6: a link in a note is a 24 px target as wide as its words, and its focus ring keeps the
+   room of the other keys' rings. The padding is given back so the words stay on the note's edge. */
+.board-note-words a { display: block; width: fit-content; max-width: calc(100% + 2 * var(--sp1)); box-sizing: border-box; min-height: var(--ctl-h); line-height: var(--ctl-h); padding-inline: var(--sp1); margin-inline: calc(-1 * var(--sp1)); border-radius: var(--r1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: underline; }
 
 /* “Hands on the board”. Keep the native drag alive while the sheet gives way. */
 .popup-layer[data-dragging-answer] { opacity: 0; pointer-events: none; }
@@ -308,3 +310,6 @@
 @container(max-width:460px){.board-thing.purpose{width:min(398px,calc(100cqw - 24px))}}
 
 @container(max-width:460px){.card-lines .vision-line{grid-template-columns:72px minmax(0,1fr)}.card-lines .vision-label{white-space:nowrap}}
+/* Handbook 3.7: on the purpose card each label shares the baseline of its value. */
+.card-lines .vision-line { align-items: baseline; }
+.card-lines .vision-label { padding-block-start: 0; }

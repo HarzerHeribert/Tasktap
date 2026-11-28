@@ -142,6 +142,95 @@ cases.connection = async (browser,url) => {
   });
   await page.context().close();
 };
+// Close-up findings 7–10 of the board area: the Draw pane's colours, canvas focus and colour field.
+cases.pad = async (browser,url) => {
+  const page = await visit(browser,url,'pad','many');
+  await capture(page,'pad','controls',async width => {
+    const inks = page.locator('button.ink');
+    for (const box of await inks.evaluateAll(keys => keys.map(k => k.getBoundingClientRect().toJSON())))
+      assert(box.width >= 24 && box.height >= 24, 'A colour is a 24 px target at '+width+': '+JSON.stringify(box));
+    const chosen = page.locator('button.ink[aria-pressed=true]');
+    await page.keyboard.press('Shift');
+    await chosen.focus();
+    assert.notEqual(await chosen.evaluate(el => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle),'none',
+      'The chosen colour shows the focus ring beside its own mark');
+    await page.locator('.scratch-text-tools button').first().focus();
+    await page.keyboard.press('Tab');
+    assert(await page.evaluate(() => document.activeElement?.matches('svg.scratch-ink') &&
+      getComputedStyle(document.querySelector('.scratch-paper')).outlineStyle !== 'none'), 'Tab reaches the canvas and the paper shows it');
+    const first = async () => (await inks.first().boundingBox()).x;
+    const before = await first();
+    await page.getByRole('button',{name:'Add colour'}).click();
+    const field = page.getByRole('textbox',{name:'Custom colour'});
+    assert.equal(await first(), before, 'Opening Add colour leaves the colours where they were at '+width);
+    assert.notEqual(await field.evaluate(el => getComputedStyle(el).borderBottomStyle),'none','The colour field is a row with a hairline');
+    await page.getByRole('button',{name:'Add colour'}).click();
+  });
+  await page.context().close();
+};
+// Close-up findings 12–15: the picture review and Look share the sub-pages' column, and Look's theme lines up.
+cases.column = async (browser,url) => {
+  const tokens = fs.readFileSync(path.join(root,'ui/src/tokens.css'),'utf8');
+  for (const screen of ['picture','look']) {
+    const page = await prepared(browser,url,screen,screen === 'picture' ? 'picture/timer.svg' : 'look',f => {
+      if (screen !== 'look') return;
+      const folder = Object.keys(f.records.reads)[0].replace(/\/timer\.svg$/,'');
+      f.records.reads[folder+'/ui/src/tokens.css'] = {kind:'text',text:tokens};
+      f.plan.items.unshift({agreement:'agreed',element:{key:'look/theme',name:'Theme',text:'The project tokens.',body:{kind:'look',at:null,tokens:'ui/src/tokens.css'},pictures:[]}});
+    });
+    await page.locator('header.path-heading').waitFor();
+    await capture(page,screen,'column',async width => {
+      const facts = await page.evaluate(() => {
+        const heading = document.querySelector('header.path-heading').getBoundingClientRect();
+        const art = document.querySelector('.project-page article');
+        const figure = document.querySelector('.path-heading + figure.rendered');
+        const picture = figure && figure.getBoundingClientRect().left + parseFloat(getComputedStyle(figure).paddingLeft);
+        const groups = [...document.querySelectorAll('.expanded .theme-groups>section:has(>.token-colors)')].map(s => {
+          const c = e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
+          return Math.abs(c(s.querySelector('h4')) - c(s.querySelector('.token-colors i')));
+        });
+        const radii = [...document.querySelectorAll('.radius-specimens span')].map(s => {
+          const r = s.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(s);
+          const t = range.getBoundingClientRect(), radius = Math.min(r.width / 2, parseFloat(getComputedStyle(s).borderTopLeftRadius) || 0);
+          // The words' corners stay inside the rounded frame: the corner circle's centre is radius in from both edges.
+          const cx = r.left + radius, cy = r.top + radius;
+          return t.left >= r.left && t.right <= r.right && (t.left >= cx || t.top >= cy || Math.hypot(t.left - cx, t.top - cy) <= radius);
+        });
+        return {pad: getComputedStyle(art).paddingLeft, heading: heading.left, picture: picture ?? undefined, groups, radii,
+          rows: new Set([...document.querySelectorAll('.radius-specimens span')].map(s => Math.round(s.getBoundingClientRect().left))).size};
+      });
+      if (facts.picture !== undefined) assert(Math.abs(facts.picture - facts.heading) < 0.5, 'The picture shares the heading edge '+JSON.stringify(facts));
+      assert(facts.groups.every(d => d < 1), 'Each theme group name stands on its swatches\' centre line '+JSON.stringify(facts.groups));
+      assert(facts.radii.every(Boolean), 'Each radius sample keeps its label inside its frame');
+      if (screen === 'look') assert(facts.groups.length && facts.radii.length, 'Look shows the theme file');
+      (cases.column.pads ??= {})[width+screen] = facts.pad;
+    });
+    const up = page.locator('.path-up');
+    const rest = await up.evaluate(el => getComputedStyle(el).backgroundColor);
+    await up.hover();
+    assert.notEqual(await up.evaluate(el => getComputedStyle(el).backgroundColor), rest, 'The way back lights under the pointer');
+    await page.context().close();
+  }
+  for (const width of [1280,720,360]) assert.equal(cases.column.pads[width+'picture'], cases.column.pads[width+'look'], 'Picture and Look share one column');
+};
+// Native finding 6: in a short window the eleven tools scroll inside the rail; the last one never moves the page.
+cases.tray = async (browser,url) => {
+  const page = await visit(browser,url,'board','many');
+  await chooseText(page,'large');
+  await page.setViewportSize({width:640,height:400});
+  const frames = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await frames();
+  await page.locator('.board-worktable .tool-tray button').last().focus();
+  await frames();
+  const facts = await page.evaluate(() => {
+    const tray = document.querySelector('.board-worktable .tool-tray'), rail = tray.parentElement;
+    return {page: document.querySelector('.project-page').scrollTop, tray: tray.scrollTop,
+      inside: tray.getBoundingClientRect().bottom <= document.querySelector('.project-board').getBoundingClientRect().bottom + 0.5};
+  });
+  assert.equal(facts.page, 0, 'Focusing the last tool leaves the board page where it was');
+  assert(facts.tray > 0 && facts.inside, 'The tools scroll inside a rail that ends with the board '+JSON.stringify(facts));
+  await page.context().close();
+};
 cases.zoom = async (browser,url) => {
   const page = await visit(browser,url,'board','many');
   const plane=page.locator('.board-plane');

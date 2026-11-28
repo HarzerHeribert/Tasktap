@@ -26,7 +26,8 @@ figure.plan-picture.rendered {
   min-width: 0;
   text-align: left;
 }
-.picture-panel figure.rendered {
+.picture-panel figure.rendered,
+.project-page .path-heading + figure.rendered {
   border: 0;
   padding: 0;
 }
@@ -227,15 +228,28 @@ figure[data-format="svg"] .picture-image img { width:100%; height:auto; max-heig
 .scratch-owner,.picture-by,.sketch-caption{font:var(--f-small);color:var(--fg2)}
 .scratch-paper{display:flex;flex-direction:column;position:relative;min-height:150px;flex:1;border:1px solid var(--line);border-radius:var(--r2);overflow:hidden}
 .scratch-ink{display:block;width:100%;height:100%;min-height:110px;flex:1;touch-action:none;cursor:crosshair}
-.draw-palette{flex:none;align-self:flex-start;gap:var(--sp2);padding:var(--sp2);margin:0}
-button.ink,.draw-legend i{width:12px;height:12px;flex:none;border-radius:var(--r-round);padding:0}
-.ink[aria-pressed=true]{outline:1px solid var(--fg);outline-offset:3px}
+.draw-palette{flex:none;align-self:flex-start;gap:var(--sp1);padding:var(--sp2);margin:0}
+.draw-legend i{width:12px;height:12px;flex:none;border-radius:var(--r-round);padding:0}
+/* UI rule 6: a colour is a 24 px key that draws a 12 px dot, and answers the pointer as its neighbours do.
+   The chosen colour rings its dot; keyboard focus rings the key, so the two marks never coincide. */
+button.ink{display:grid;place-items:center;width:var(--ctl-h);height:var(--ctl-h);flex:none;padding:0;border-radius:var(--r-round)}
+button.ink::before{content:"";width:12px;height:12px;border-radius:var(--r-round);background:var(--ink)}
+button.ink:hover{background:var(--hover)}
+button.ink[aria-pressed=true]::before{outline:1px solid var(--fg);outline-offset:3px}
+/* The canvas lies flush in its paper, which clips: the paper's edge carries the canvas's focus ring. */
+.scratch-ink:focus-visible{outline:0}
+.scratch-paper:has(> .scratch-ink:focus-visible){outline:1.5px solid var(--accent);outline-offset:1px}
 .draw-palette .ib{width:var(--ctl-h);height:var(--ctl-h)}
 .draw-palette .btn{box-shadow:none;color:var(--fg2)}
 .draw-legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:var(--sp1) var(--sp3)}
 .draw-legend>div{display:flex;gap:var(--sp2);align-items:center}
 .draw-legend i{width:8px;height:8px}
 .draw-legend input,.scratch-field,.sketch-composer input{border:none;min-width:0;color:var(--fg);font:var(--f-text);background:none}
+.scratch-field{min-height:var(--ctl-h);padding:0 var(--sp1);border-bottom:1px solid var(--line2);border-radius:0}
+.scratch-field:focus-visible{border-bottom-color:var(--fg2)}
+/* The palette holds one line, anchored at the right: an opening colour field narrows before anything moves. */
+.scratch-head .draw-palette{flex-wrap:nowrap;max-width:100%;min-width:0}
+.draw-palette .scratch-field{flex:0 1 10ch;width:10ch;min-width:6ch;font:var(--f-num)}
 .draw-legend input{width:100%;font:var(--f-small);height:var(--ctl-h)}
 .draw-legend input::placeholder{text-transform:capitalize}
 .sketch-composer{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp2);padding:var(--sp2) var(--sp3);background:var(--surface);box-shadow:var(--surface-edge);border-radius:var(--r2)}
@@ -255,7 +269,7 @@ figure.proposed-picture,.picture-panel figure.proposed-picture{border:0;border-b
 .picture-point>span{grid-column:3;font:var(--f-label)}
 .picture-point :is(.btn,output,input){grid-column:3;justify-self:start}
 .picture-point output{color:var(--asks);font:var(--f-small)}
-.picture-point input{min-height:var(--ctl-h);background:var(--fill);border:0;border-radius:var(--r1);padding:var(--sp1) var(--sp2);max-width:100%}
+.picture-point input{max-width:100%}
 .picture-recording .btn,.picture-audio .btn{margin-top:var(--sp2)}
 .picture-audio{display:flex;align-items:center;gap:var(--sp3);flex-direction:row-reverse}
 .picture-audio .motion{flex:1}
@@ -266,7 +280,7 @@ figure.proposed-picture,.picture-panel figure.proposed-picture{border:0;border-b
 .rendered .picture-tools{justify-content:flex-end}
 .rendered .picture-tools .key{order:2}
 .project-look.expanded{display:grid;grid-template-columns:min(280px,42%) minmax(0,1fr);gap:var(--sp3) var(--sp6)}
-.project-page article:has(.project-look.expanded){padding-inline:clamp(var(--sp4),3cqw,var(--sp6))}
+/* Handbook 3.7: Look keeps the column of the other sub-pages, so the breadcrumb stays put between them. */
 .expanded .look-theme{padding:0}
 .expanded .theme-groups>section:last-child{margin-bottom:0}
 .expanded>.look-theme-column{grid-column:1;grid-row:1/5}
@@ -296,14 +310,17 @@ figure.proposed-picture,.picture-panel figure.proposed-picture{border:0;border-b
 .picture-recording:fullscreen video{height:100%;object-fit:contain}
 .expanded .theme-groups>section{display:grid;grid-template-columns:minmax(54px,auto) minmax(0,1fr);align-items:baseline;gap:var(--sp2);margin:var(--sp2) 0}
 .expanded .theme-groups h4,.expanded .token-colors{margin:0}
+.expanded .theme-groups>section:has(>.token-colors){align-items:start}
+.expanded .theme-groups>section:has(>.token-colors)>h4{line-height:var(--sp4)}
 .expanded .token-colors i{width:var(--sp4);height:var(--sp4)}
 .type-specimens,.measure-specimens{display:grid;gap:var(--sp1)}
 .token-material.key-sample{display:grid;place-items:center;width:max-content;padding-inline:var(--sp3);color:var(--ink);font:var(--f-title)}
 .token-material.edge-sample{height:2px;align-self:center}
 .measure-specimens{display:flex;flex-wrap:wrap;gap:var(--sp1) var(--sp3)}
 .measure-specimens,.radius-specimens{font:var(--f-num);color:var(--fg2)}
-.radius-specimens{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp1)}
-.radius-specimens span{display:grid;place-items:center;min-width:26px;min-height:26px;border:1px solid var(--line2)}
+/* A label fits inside a circle of this size, so no radius up to 50 % cuts it. */
+.radius-specimens{display:grid;grid-template-columns:repeat(auto-fill,max(40px,3.6em));gap:var(--sp1)}
+.radius-specimens span{display:grid;place-items:center;width:max(40px,3.6em);aspect-ratio:1;box-sizing:border-box;border:1px solid var(--line2)}
 figure[data-format="thumbnail"] .picture-image{background:var(--fg);border-radius:var(--r1)}
 .picture-grid section[data-frame="menu bar"]{border-radius:0;background:var(--raised)}
 .picture-grid iframe{min-height:84px;height:clamp(84px,15vh,154px)}

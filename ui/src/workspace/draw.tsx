@@ -225,19 +225,13 @@ export function Draw({ project }: { project: string }) {
         {sent && <button type="button" class="btn new-sketch" onClick={startAgain}>New sketch</button>}
         {!sent && (
           <div class="draw-palette">
-            {palette.map((c, i) => (
-              <button
-                type="button"
-                class="ink"
-                style={{ background: c }}
-                aria-label={'Draw in ' + colourName(i)}
-                aria-pressed={color === i}
-                onClick={() => ink(i)}
-              />
-            ))}
-            <button class="ib" aria-label="Add colour" onClick={() => chooseColor(!choosingColor)}>
-              <I n="plus" />
-            </button>
+            {/* The palette stands at the header's right end. What appears in it opens on its left,
+                so the colours and Add colour stay under the pointer. */}
+            {strokes.length > 0 && (
+              <button class="btn" onClick={() => update({ strokes: strokes.slice(0, -1) })}>
+                Undo stroke
+              </button>
+            )}
             {choosingColor && (
               <input
                 class="scratch-field"
@@ -258,11 +252,19 @@ export function Draw({ project }: { project: string }) {
                 }}
               />
             )}
-            {strokes.length > 0 && (
-              <button class="btn" onClick={() => update({ strokes: strokes.slice(0, -1) })}>
-                Undo stroke
-              </button>
-            )}
+            {palette.map((c, i) => (
+              <button
+                type="button"
+                class="ink"
+                style={{ '--ink': c }}
+                aria-label={'Draw in ' + colourName(i)}
+                aria-pressed={color === i}
+                onClick={() => ink(i)}
+              />
+            ))}
+            <button class="ib" aria-label="Add colour" onClick={() => chooseColor(!choosingColor)}>
+              <I n="plus" />
+            </button>
           </div>
         )}
       </header>

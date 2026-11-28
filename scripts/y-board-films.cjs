@@ -4,7 +4,8 @@
 // shape drawn with the drawing bar and read back with `tasktap project read`, picking and adding a colour, and the
 // Composer at rest, after its "/" key and with words. Films go to output/rebuild/motion/y-board-*.webm and frames
 // taken out of each film to output/rebuild/y-board-frames/ (to look at, not committed).
-// usage: node scripts/y-board-films.cjs [--webkit-only | --native-only]
+// usage: node scripts/y-board-films.cjs [--webkit-only | --native-only | --join]
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -16,13 +17,15 @@ const { serve, open } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const root = path.resolve(__dirname, '..');
 const motion = path.join(root, 'output/rebuild/motion');
-const frames = path.join(root, 'output/rebuild/y-board-frames');
+const joined = process.argv.includes('--join');
+const series = joined ? 'y-join' : 'y-board';
+const frames = path.join(root, 'output/rebuild', series + '-frames');
 const size = { width: 1280, height: 760 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(motion, { recursive: true });
 fs.mkdirSync(frames, { recursive: true });
 
-/** Splits a film into stills a second apart, so each film can be looked at frame by frame. */
+/** Take a still every half second for the film's contact sheet. */
 function split(film) {
   const name = path.basename(film, '.webm');
   const dir = path.join(frames, name);
@@ -46,7 +49,7 @@ async function project(core, id, folder) {
 }
 
 async function webkitFilms() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-y-board-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-y-board-'));
   const folder = path.join(tmp, 'Sign in');
   fs.mkdirSync(folder);
   const core = await planService(tmp);
@@ -248,28 +251,47 @@ async function nativeFilms() {
   const { launch, DEBUG, screens } = require('./app-driver.cjs');
   const { hand } = require('./native-pointer.cjs');
   const { railHover } = require('./native-rail-hover.cjs');
-  const app = await launch({ exe: DEBUG, isolated: true, fixture: true, width: 1280, height: 800, active: true, front: true, prefs: { setup_hidden: true } });
+  const joinScenes = joined && require('./y-join-scenes.cjs');
+  const app = await launch({ exe: DEBUG, isolated: true, fixture: true, ...(joined ? joinScenes.fixture : {}), width: 1280, height: 800, display: Number(process.env.DISPLAY_HZ || 0), active: true, front: true, prefs: { setup_hidden: true, ...(joined ? joinScenes.prefs : {}) } });
   const ask = (e) => app.ask('workspace', e, undefined, 8000);
   const until = async (e, s, label) => assert.ok(await app.until('workspace', e, 'true', s), label);
   const h = hand(app);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-y-board-native-'));
-  /** Films the window by its own number in the window list, about ten frames a second, into a webm. */
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-y-board-native-'));
+  // Keep the elapsed time of each capture. A slow screenshot must not make a
+  // real drag or the time a hint stays on screen play back faster.
+  const run = require('node:util').promisify(require('node:child_process').execFile);
+  let discard;
   const record = (name) => {
-    const win = screens(app.pid).windows.filter((w) => w.width > 600).sort((a, b) => b.width - a.width)[0];
-    const dir = fs.mkdtempSync(path.join(tmp, name + '-'));
-    let n = 0, on = true;
-    const done = (async () => {
-      while (on) {
-        execFileSync('screencapture', ['-x', '-o', '-t', 'jpg', '-l', String(win.number), path.join(dir, String(n++).padStart(5, '0') + '.jpg')]);
-        await sleep(60);
+    const win = screens(app.pid).windows.filter(w => w.width > 600).sort((a,b) => b.width-a.width)[0];
+    const dir = temporaryFolder(path.join(tmp,name+'-'));
+    const takes = [];
+    let recording = true;
+    const capture = (async () => {
+      while (recording) {
+        const file = String(takes.length).padStart(5,'0')+'.jpg';
+        takes.push({file,time:Date.now()});
+        // The motion film follows the workspace bounds. Separate native photos
+        // include attached system windows when examining the agent chevron.
+        await run('screencapture',['-x','-o',...(joined ? ['-a'] : []),'-t','jpg','-l',String(win.number),path.join(dir,file)]);
+        await sleep(40);
       }
     })();
+    capture.catch(() => {});
+    discard = async () => { recording = false; await capture; };
     return async () => {
-      on = false;
-      await done;
-      const file = path.join(motion, 'y-board-' + name + '-native.webm');
-      execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', '10', '-i', path.join(dir, '%05d.jpg'), '-vf', "scale='min(1280,iw)':-2", '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '40', '-deadline', 'realtime', file]);
-      console.log('filmed', path.relative(root, file), '->', path.relative(root, split(file)));
+      await discard();
+      discard = undefined;
+      const after = Date.now();
+      const list = takes.map(({file,time},i) =>
+        `file '${file}'\nduration ${((takes[i+1]?.time ?? after)-time)/1000}`);
+      list.push("file '"+takes.at(-1).file+"'");
+      fs.writeFileSync(path.join(dir,'frames.txt'),list.join('\n')+'\n');
+      const film = series+'-'+name+'-native.webm';
+      await run('ffmpeg',['-v','error','-y','-f','concat','-safe','0','-i',path.join(dir,'frames.txt'),
+        '-vf',"scale='min(1280,iw)':-2",'-fps_mode','vfr','-c:v','libvpx-vp9','-b:v','0','-crf','38','-deadline','realtime',path.join(dir,film)]);
+      const file = path.join(motion,film);
+      fs.copyFileSync(path.join(dir,film),file);
+      console.log('filmed',path.relative(root,file),'->',path.relative(root,split(file)));
     };
   };
   try {
@@ -280,32 +302,44 @@ async function nativeFilms() {
     await rpc('project.add', { id: pid, folder: app.project });
     const page = await rpc('plan.read', { project_id: pid });
     await rpc('plan.draft', { project_id: pid, if_rev: page.rev, draft: { purpose: 'Sign in once and land on the home screen.', parts: [
-      { name: 'Sign in', text: 'Ask for the account and remember it.', folders: [] }, { name: 'Home screen', text: 'Show what changed.', folders: [] } ] } });
+      { name: joined ? 'Core' : 'Sign in', text: 'Ask for the account and remember it.', folders: [] }, { name: 'Home screen', text: 'Show what changed.', folders: [] } ] } });
     await until('!!document.querySelector(\'[data-workspace="' + pid + '"] .name\')', 8, 'Open project');
     await ask('document.querySelector(\'[data-workspace="' + pid + '"] .name\').click()');
     await until('!!document.querySelector(".project-draft > .key")', 8, 'Draft');
     await ask('document.querySelector(".project-draft > .key").click()');
     await until('document.querySelectorAll("[data-part]").length===2', 8, 'Board');
     await sleep(800);
-    let stop = record('rail');
-    const hovered = await railHover(app, h);
-    await stop();
-    console.log('native rail', JSON.stringify(hovered));
-    stop = record('zoom');
-    await h.move('.project-board');
-    for (const dy of [-6, -6, -6, 6, 6]) (await h.scroll(dy, 0, ['cmd']), await sleep(120));
-    await until('!!document.querySelector(".board-zoom[data-shown]")', 3, 'A real Command-scroll shows the zoom control');
-    await sleep(2400);
-    await until('!document.querySelector(".board-zoom[data-shown]")', 3, 'The zoom control leaves after the gesture');
-    for (let i = 0; i < 6; i++) (await h.scroll(-12, -20), await sleep(40));
-    await until('!!document.querySelector(".board-zoom[data-shown]")', 3, 'A real two-finger pan shows the zoom control');
-    await h.move('.board-zoom .board-fit');
-    await sleep(2200);
-    await until('!!document.querySelector(".board-zoom[data-shown]")', 2, 'The pointer on the control keeps it');
-    await h.down(); await h.up();
-    await h.move('.project-board');
-    await sleep(2400);
-    await stop();
+    const context = {app, ask, until, h, frames, record, project: pid};
+    if (joined && process.argv.includes('--composer-only')) { await joinScenes.composer(context); return; }
+    const only = process.argv.find(arg => arg.startsWith('--only='))?.slice(7);
+    if (joined && (!only || only === 'moves')) await joinScenes.moves(context);
+    if (only === 'moves') return;
+    let stop;
+    if (!only || only === 'rail') {
+      stop = record('rail');
+      const hovered = await railHover(app, h);
+      await stop();
+      console.log('native rail', JSON.stringify(hovered));
+    }
+    if (only === 'rail') return;
+    if (!only || only === 'zoom') {
+      stop = record('zoom');
+      await h.move('.project-board');
+      for (const dy of [-6, -6, -6, 6, 6]) (await h.scroll(dy, 0, ['cmd']), await sleep(120));
+      await until('!!document.querySelector(".board-zoom[data-shown]")', 3, 'A real Command-scroll shows the zoom control');
+      await sleep(2400);
+      await until('!document.querySelector(".board-zoom[data-shown]")', 3, 'The zoom control leaves after the gesture');
+      for (let i = 0; i < 6; i++) (await h.scroll(-12, -20), await sleep(40));
+      await until('!!document.querySelector(".board-zoom[data-shown]")', 3, 'A real two-finger pan shows the zoom control');
+      await h.move('.board-zoom .board-fit');
+      await sleep(2200);
+      await until('!!document.querySelector(".board-zoom[data-shown]")', 2, 'The pointer on the control keeps it');
+      await h.down(); await h.up();
+      await h.move('.project-board');
+      await sleep(2400);
+      await stop();
+    }
+    if (only === 'zoom') return;
     stop = record('shapes');
     // A real two-finger scroll moves the cards up, so the decision is drawn on empty board.
     await h.move('.project-board');
@@ -324,7 +358,11 @@ async function nativeFilms() {
       await h.move(z, 14);
       await h.up();
       await sleep(500);
-      if (words) {
+      if (joined && words) {
+        await h.type(words);
+        await h.key(36);
+        await sleep(500);
+      } else if (words) {
         // The words go in as typed text would (the field's input), then Return keeps them.
         await ask(`(()=>{const f=document.querySelector('.shape-writing');f.value=${JSON.stringify(words)};f.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
         await sleep(300);
@@ -343,8 +381,27 @@ async function nativeFilms() {
     await sleep(1000);
     await stop();
     const read = execFileSync(path.join(root, 'host/binaries/fixtures/tasktap'), ['project', 'read'], { cwd: app.project, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: path.join(path.dirname(app.project), 'home') } });
-    fs.writeFileSync(path.join(frames, 'y-board-shapes-read-native.txt'), read);
+    fs.writeFileSync(path.join(frames, series + '-shapes-read-native.txt'), read);
     assert.match(read, /a diamond "Signed in\?" with an arrow to the box "Home"/, 'the native board\'s shapes read back in words');
+    if (joined) {
+      // Read the words in the same project through its shell, on camera.
+      fs.symlinkSync(path.join(root,'host/binaries/fixtures/tasktap'),path.join(app.tmp,'agents/tasktap'));
+      const end = record('read');
+      await ask("(__ws.command('new-terminal'),true)");
+      await until("!!__ws.engines.get(__ws.current()?.id)?.attached",5,'Project terminal');
+      await ask("__ws.type('tasktap project read | grep -i diamond')");
+      assert.ok(await app.until('workspace',"__ws.text().includes('Signed in?')",'true',10),'Shell read: '+await ask('__ws.text()'));
+      await app.snapshot('workspace',path.join(frames,'cli-read.png'));
+      await sleep(1000); await end();
+      if (only === 'drawing') return;
+      await ask("document.querySelector('.tab[data-id=project]')?.click()");
+      if (!await ask("!!document.querySelector('.project-board')")) {
+        await ask('document.querySelector(\'[data-workspace="' + pid + '"] .name\').click()');
+      }
+      await until("!!document.querySelector('.project-board')",5,'Return to the board');
+      await joinScenes.composer(context);
+      return;
+    }
     stop = record('composer');
     await h.move('.project-composer .cap');
     await sleep(800);
@@ -356,13 +413,14 @@ async function nativeFilms() {
     await sleep(1200);
     await stop();
   } finally {
+    await discard?.();
     h.close();
     await app.quit();
   }
 }
 
 (async () => {
-  if (!process.argv.includes('--native-only')) await webkitFilms();
+  if (!joined && !process.argv.includes('--native-only')) await webkitFilms();
   if (!process.argv.includes('--webkit-only')) await nativeFilms();
 })().catch((e) => {
   console.error(e);

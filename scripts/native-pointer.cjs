@@ -6,9 +6,9 @@ const path = require('node:path');
 const { screens, sleep } = require('./app-driver.cjs');
 
 function hand(app, label = 'workspace') {
-  const binary = path.join(require('node:os').tmpdir(), 'tasktap-native-pointer');
+  const binary = path.join(require('./test-folder.cjs').temporaryFolder(), 'native-pointer');
   execFileSync('swiftc', ['-O', '-o', binary, path.join(__dirname, 'native-pointer.swift')], { stdio: 'ignore' });
-  const child = spawn(binary, [], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const child = spawn(binary, [String(app.pid)], { stdio: ['pipe', 'pipe', 'inherit'] });
   const waiting = [];
   let buffer = '';
   child.stdout.on('data', (d) => {
@@ -23,9 +23,10 @@ function hand(app, label = 'workspace') {
     const [w, h] = await app.ask(label, '[innerWidth, innerHeight]');
     return { x: win.x + (win.width - w) / 2, y: win.y + (win.height - h) };
   };
+  let frame, pressed = false;
   const screen = async (x, y) => {
-    const o = await origin();
-    return [Math.round(o.x + x), Math.round(o.y + y)];
+    if (!pressed || !frame) frame = await origin();
+    return [Math.round(frame.x + x), Math.round(frame.y + y)];
   };
   const centre = async (selector) => {
     const r = await app.ask(label, `(()=>{const r=document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect();return r&&[r.x+r.width/2,r.y+r.height/2]})()`);
@@ -45,13 +46,14 @@ function hand(app, label = 'workspace') {
       }
       here = [sx, sy];
     },
-    async down() { await send(`down ${here[0]} ${here[1]}`); },
-    async up() { await send(`up ${here[0]} ${here[1]}`); },
+    async down() { pressed = true; await send(`down ${here[0]} ${here[1]}`); },
+    async up() { pressed = false; await send(`up ${here[0]} ${here[1]}`); },
     async scroll(dy, dx = 0, flags = []) {
       await send('flags ' + flags.join(' '));
       await send(`scroll ${Math.round(dy)} ${Math.round(dx)}`);
       await send('flags');
     },
+    async type(words) { await send('text ' + Buffer.from(words).toString('base64')); },
     async key(code, flags = []) {
       await send('flags ' + flags.join(' '));
       await send(`key ${code}`);

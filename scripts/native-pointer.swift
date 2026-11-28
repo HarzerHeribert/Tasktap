@@ -11,13 +11,18 @@ import CoreGraphics
 import Foundation
 
 setvbuf(stdout, nil, _IOLBF, 0)
+let target = CommandLine.arguments.dropFirst().first.flatMap { Int32($0) }
 var pressed = false
 var held: CGEventFlags = []
 var at = CGEvent(source: nil)?.location ?? .zero
 func post(_ event: CGEvent?) {
   guard let event else { return }
   event.flags = held
-  event.post(tap: .cghidEventTap)
+  if let target, event.type == .keyDown || event.type == .keyUp {
+    event.postToPid(target)
+  } else {
+    event.post(tap: .cghidEventTap)
+  }
 }
 while let line = readLine() {
   let words = line.split(separator: " ").map(String.init)
@@ -48,6 +53,16 @@ while let line = readLine() {
       case "alt": held.insert(.maskAlternate)
       case "ctrl": held.insert(.maskControl)
       default: break
+      }
+    }
+  case "text" where words.count == 2:
+    guard let data = Data(base64Encoded: words[1]), let string = String(data: data, encoding: .utf8) else { break }
+    for character in string {
+      let units = Array(String(character).utf16)
+      for down in [true, false] {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
+        event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+        post(event)
       }
     }
   case "key" where n.count == 1:

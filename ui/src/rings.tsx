@@ -98,7 +98,7 @@ export function arrows(e: KeyboardEvent) {
  *  the thought selected. With more than six a field narrows them by what is typed, a name that begins with it first.
  *  Picking one is for this thought alone; one signed out leads to where it is signed in, and so does the list's last
  *  row while one is. */
-export function AgentList({ signIn, weights }: { signIn?: () => void; weights?: boolean }) {
+export function AgentList({ signIn, weights }: { signIn?: (row:HTMLButtonElement) => void; weights?: boolean }) {
   const agents = [...records.agents.values()], name = (a: AgentHealth) => agentName(a.id);
   const all = listed(agents, name), shown = listed(agents, name, cap.findAgent), on = chosen().a?.id, said = says(), words = cap.findAgent.trim();
   const panel = usePicker(menu => menu.closest('.cap')?.querySelector('.cap-agent') ?? null, cancel => {
@@ -125,7 +125,7 @@ export function AgentList({ signIn, weights }: { signIn?: () => void; weights?: 
         return [shown.includes(a) && (
           <button type="button" role="option" aria-selected={a.id === on && !cap.local} data-agent={a.id} data-s={s.s || undefined}
             title={`${agentName(a.id)}${a.version ? ` ${a.version}` : ''}${more ? `: ${more}` : ''}`}
-            onClick={() => (off ? (open(false), signIn?.()) : pick(a.id))}>
+            onClick={e => (off ? (open(false), signIn?.(e.currentTarget)) : pick(a.id))}>
             <Glyph agent={a.id} size={16} />
             <span class="agent-name">{agentName(a.id)}</span>{a.id === on && !cap.local && <Key k={AGENT_KEY}/>}
             {more && <em>{more}</em>}
@@ -137,7 +137,7 @@ export function AgentList({ signIn, weights }: { signIn?: () => void; weights?: 
       {weights && <WeightControl />}
       {cap.weights && <WeightList />}
       {out.length > 0 && signIn && (
-        <button type="button" class="sign" onClick={() => (open(false), signIn())}><I n="arrow" /><span>{out.some((a) => a.id === on) ? `Sign in to ${agentName(on)}…` : out.length === 1 ? `Sign in to ${agentName(out[0]!.id)}…` : 'Sign in to an agent…'}</span></button>
+        <button type="button" class="sign" onClick={e => (open(false), signIn(e.currentTarget))}><I n="arrow" /><span>{out.some((a) => a.id === on) ? `Sign in to ${agentName(on)}…` : out.length === 1 ? `Sign in to ${agentName(out[0]!.id)}…` : 'Sign in to an agent…'}</span></button>
       )}
     </div>
   );

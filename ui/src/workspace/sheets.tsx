@@ -20,7 +20,7 @@ import { hit, spell } from '../keys.ts';
 import { mac, plain } from '../system.ts';
 import * as L from './layout.ts';
 import {
-  agentName, call, core, dismiss, fail, finishEnding, focus, focusSession, focusTerminal, label, layout, open,
+  agentName, call, closeSettings, core, dismiss, fail, finishEnding, focus, focusSession, focusTerminal, label, layout, open, openDraftSettings,
   projectName, projects, QUIET, byPerson, records, redraw, setLayout, title, ui,
 } from './model.ts';
 import { SpeechSheet } from './consent.tsx';
@@ -263,11 +263,11 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
     case 'capture':
       return (
         <Frame bare title={d.session ? 'Follow up' : 'New task'} aside={!core.in && <span class="cap-starting" role="status">Starting…</span>}>
-          <Capture session={d.session} visibleProject={ui.view} draw={openPad} asks weights started={dismiss} agents={() => open({ kind: 'settings', at: 'agents' })} speech={() => open({ kind: 'settings', at: 'voice' })} />
+          <Capture session={d.session} visibleProject={ui.view} draw={openPad} asks weights started={dismiss} agents={row => openDraftSettings(d,row)} speech={() => openDraftSettings(d)} />
         </Frame>
       );
     case 'settings':
-      return <Frame size="lg" title="Settings" hint={footing()}><Settings at={d.at ?? 'thoughts'} /></Frame>;
+      return <Frame size="lg" title="Settings" hint={footing()} acts={[{k:'esc',label:'Close',do:closeSettings}]}><Settings at={d.at ?? 'thoughts'} /></Frame>;
     case 'speech':
       return <SpeechSheet />;
     case 'reply': {
@@ -377,7 +377,7 @@ export function Sheets() {
   if (!d && !exit.current) return null;
   return (
     <div class="popup-layer" ref={layer} inert={!d}>
-      <div class="scrim" onPointerDown={() => (cap.choosing = false, dismiss())} />
+      <div class="scrim" onPointerDown={() => (cap.choosing = false, d?.kind === 'settings' ? closeSettings() : dismiss())} />
       {d && <Body d={d} />}
     </div>
   );

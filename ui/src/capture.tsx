@@ -73,7 +73,7 @@ type Hooks = {
   /** The sent thought started; the page may put the capture away. */
   started?: () => void;
   /** An agent that cannot run was chosen: the page shows where it is signed in. */
-  agents?: () => void;
+  agents?: (row:HTMLButtonElement) => void;
   /** Voice is not set up yet: the page leads to where it is (Setup's step in the window, Settings from the notch). */
   speech?: () => void;
 };

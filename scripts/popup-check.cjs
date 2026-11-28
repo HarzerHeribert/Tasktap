@@ -19,6 +19,7 @@ async function cycle(page, root) {
 async function popupChecks(browser,url) {
   const page = await visit(browser,url,'home','many',({records:r})=>{
     r.prefs = r.prefs.filter(p=>p.id!=='motion_ambient').concat({id:'motion_ambient',value:'breathing',rev:20});
+    r.agents.find(a=>a.id==='codex').signed_in=false;
   });
   const dialog = page.getByRole('dialog'), opener = page.locator('.bar .newt');
   const menu = page.locator(live), agent = dialog.locator('.cap>.cap-agent');
@@ -101,6 +102,28 @@ async function popupChecks(browser,url) {
       assert(await opener.evaluate(el=>el===document.activeElement));
       await page.setViewportSize({width:720,height:760});
     }
+    await opener.click();
+    const talk=dialog.locator('.mic[data-off]');
+    await talk.hover();
+    await page.mouse.down();
+    await page.waitForTimeout(400);
+    assert(await talk.evaluate(el=>el.matches(':active')),'A hold keeps the microphone pressed in New task before voice setup');
+    await page.mouse.up();
+    assert(await talk.isVisible());
+    await talk.click();
+    await page.locator('.settings [role=tab][aria-selected=true]').filter({hasText:'Voice'}).waitFor();
+    await page.keyboard.press('Escape');
+    assert(await talk.evaluate(el=>el===document.activeElement),'Leaving Voice setup returns to Talk in the draft');
+    await agent.click();
+    const sign=menu.locator('.sign');
+    await sign.click();
+    await page.locator('.settings [role=tab][aria-selected=true]').filter({hasText:'Agents'}).waitFor();
+    await page.keyboard.press('Escape');
+    assert(await sign.evaluate(el=>el===document.activeElement),'Leaving agent setup returns to the sign-in row');
+    await page.keyboard.press('Escape');
+    assert(await agent.evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Escape');
+    assert(await opener.evaluate(el=>el===document.activeElement));
   } finally {await page.context().close();}
 
   const settings = await visit(browser,url,'settings-agents','many');
@@ -135,6 +158,10 @@ async function popupChecks(browser,url) {
       if(screen==='session'){
         const stat=dialog.locator('.sx-d .diff');
         assert(await stat.evaluate(el=>el.getBoundingClientRect().right<=el.parentElement.getBoundingClientRect().right+1),'The entire diffstat fits at 360 px');
+      }
+      if(screen==='move'){
+        await page.evaluate(()=>document.activeElement.blur());
+        assert(await page.evaluate(()=>document.activeElement===document.body));
       }
       await page.keyboard.press('Escape');
       if(screen==='speech')await page.getByRole('tab',{name:/Voice/}).waitFor();

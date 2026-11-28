@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type {
   BoardItem,
   ConnectionKind,
@@ -121,6 +121,9 @@ export type LooseEnd = {
   target?: string;
   rev: number;
   pointer: number;
+  /** Set from release until the page shows the saved wire: the accepted end stays drawn while it saves.
+   *  `key` names the connection being written, `landed` the revision its write produced. */
+  saving?: { key?: string; landed?: number };
 };
 
 export function useConnectionEdit(
@@ -133,8 +136,15 @@ export function useConnectionEdit(
   const active = useRef<LooseEnd | undefined>(undefined);
   const queue = useRef(Promise.resolve());
   const reader = planFor(page.project_id);
-  function save(work: () => Promise<void>) {
-    queue.current = queue.current.then(work).catch((e) => say(String(e)));
+  // `after` hears the revision a write produced, or nothing when it failed or wrote nothing.
+  function save(work: () => Promise<number | void>, after?: (rev?: number) => void) {
+    queue.current = queue.current.then(work).then(
+      (rev) => after?.(rev ?? undefined),
+      (e) => {
+        say(String(e));
+        after?.();
+      },
+    );
   }
   const preference = 'tasktap.connection-kind.' + page.project_id;
   const kindFor = (key: string): ConnectionKind => {
@@ -154,6 +164,7 @@ export function useConnectionEdit(
     rev: number,
     stroke?: BoardItem,
     saved?: () => void,
+    after?: (rev?: number) => void,
   ) {
     const edge: BoardItem = {
       key: 'pin/' + uuid7(),
@@ -175,12 +186,15 @@ export function useConnectionEdit(
       const line = await reader.editBoard([edge], [], rev);
       history.remember(line.action_id, stroke ? [stroke.key] : [], [edge.key]);
       select([edge.key]);
-    });
+      return line.rev;
+    }, after);
+    return edge.key;
   }
   function change(
     key: string,
     fn: (body: LineBody, pin: NonNullable<BoardItem['pin']>) => Partial<NonNullable<BoardItem['pin']>>,
     rev?: number,
+    after?: (rev?: number) => void,
   ) {
     save(async () => {
       const now = reader.page,
@@ -188,10 +202,12 @@ export function useConnectionEdit(
         pin = item?.pin;
       if (!now || !item || !pin || pin.body.kind !== 'line') return;
       const next = { ...item, pin: { ...pin, ...fn(pin.body, pin) } };
-      history.remember((await reader.editBoard([next], [], rev ?? now.rev)).action_id, [key], [key]);
+      const written = await reader.editBoard([next], [], rev ?? now.rev);
+      history.remember(written.action_id, [key], [key]);
       if (next.pin.body.kind === 'line' && next.pin.body.relation !== pin.body.relation)
         localStorage.setItem(preference, next.pin.body.relation);
-    });
+      return written.rev;
+    }, after);
   }
   function erase(key: string) {
     save(async () => {
@@ -206,6 +222,14 @@ export function useConnectionEdit(
     active.current = value;
     show(value);
   };
+  // UI rule 10 and handbook §6: what the person just placed stays where they put it. The accepted
+  // wire is drawn from release through the save, and gives way only once the page carries it.
+  const held = drag?.saving;
+  useLayoutEffect(() => {
+    if (!drag || !held || held.landed === undefined) return;
+    // A moved end is on the page with the revision its write produced; a new wire as soon as the page has it.
+    if (page.rev >= held.landed || (!drag.key && page.board?.some((i) => i.key === held.key))) show(undefined);
+  }, [drag, page]);
   function begin(e: PointerEvent, value: Omit<LooseEnd, 'rev' | 'pointer'>) {
     if (e.button !== 0) return;
     e.stopPropagation();
@@ -220,10 +244,17 @@ export function useConnectionEdit(
     if (!d || d.pointer !== e.pointerId) return false;
     const target = hit === d.source ? undefined : hit;
     if (!release) update({ ...d, here, target });
+    else if (!target) update();
     else {
-      update();
-      if (target && d.key && d.end) change(d.key, (b) => ({ body: { ...b, [d.end!]: target } }), d.rev);
-      else if (target) make(d.source, target, kindFor(d.source), d.rev);
+      // The gesture ends here, so the next press starts a new one, while the wire stays on screen.
+      active.current = undefined;
+      const saving: NonNullable<LooseEnd['saving']> = { key: d.key },
+        kept: LooseEnd = { ...d, here, target, saving };
+      show(kept);
+      const after = (rev?: number) =>
+        rev === undefined ? show((now) => (now === kept ? undefined : now)) : show((now) => (now === kept ? { ...kept, saving: { ...saving, landed: rev } } : now));
+      if (d.key && d.end) change(d.key, (b) => ({ body: { ...b, [d.end!]: target } }), d.rev, after);
+      else saving.key = make(d.source, target, kindFor(d.source), d.rev, undefined, undefined, after);
     }
     return true;
   }
@@ -232,7 +263,11 @@ export function useConnectionEdit(
     active,
     begin,
     track,
-    cancel: () => update(),
+    // A wire that is saving is no longer a gesture: Escape or another tool leaves it to land.
+    cancel: () => {
+      active.current = undefined;
+      show((now) => (now?.saving ? now : undefined));
+    },
     make,
     change,
     erase,

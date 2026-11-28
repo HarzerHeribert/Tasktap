@@ -101,7 +101,38 @@ function controls(tin) {
     return data;
   }
   const end = (id, dt) => drag('dragend', node(id), dt, xy(node(id)));
+  // UI rules 9 and 10: drop a card 48 by 32 pixels away, by pointer or by a native drag, and note its
+  // place in every frame from the release on. The check reads the frames once the save has landed.
+  const watch = (id, native) => {
+    const el = node(id),
+      from = el.closest('[data-board-key]').getBoundingClientRect(),
+      p = xy(el),
+      to = { clientX: p.clientX + 48, clientY: p.clientY + 32 };
+    const run = { frames: [], start: [from.x, from.y], done: false };
+    window.__drop = run;
+    const t0 = performance.now();
+    const tick = () => {
+      const r = node(id).closest('[data-board-key]').getBoundingClientRect();
+      run.frames.push([r.x, r.y]);
+      if (performance.now() - t0 < 1400) requestAnimationFrame(tick);
+      else run.done = true;
+    };
+    requestAnimationFrame(tick);
+    if (native) {
+      const data = start(id);
+      drag('dragover', board(), data, to);
+      drag('drop', board(), data, to);
+      drag('dragend', el, data, to);
+    } else {
+      pointer('pointerdown', el, p);
+      for (let i = 1; i <= 6; i++)
+        pointer('pointermove', board(), { clientX: p.clientX + 8 * i, clientY: p.clientY + (32 * i) / 6 });
+      pointer('pointerup', board(), to);
+    }
+    return true;
+  };
   window.hand = {
+    watch,
     q,
     node,
     board,
@@ -148,6 +179,29 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
       JSON.stringify(fs.readFileSync(path.join(root, 'scripts/fixtures/tea-tin.svg'), 'utf8')) +
       ')',
   );
+  // UI rules 9 and 10: a dropped card stays at the drop point while the board saves. No frame from
+  // the release on shows it back at its start; the last one shows it where it was put, and saved there.
+  const placed = async (key) => (await rpc('plan.read', { project_id: first })).board.find((i) => i.key === key);
+  const starts = [];
+  for (const [key, native] of [['purpose', false], ['part/tea-picker', true]]) {
+    const before = await placed(key);
+    starts.push(before);
+    await ask('hand.watch(' + JSON.stringify(key) + ',' + native + ')');
+    await check('window.__drop.done', key + ' drop frames');
+    const run = await ask('window.__drop');
+    const near = ([x, y], dx, dy) => Math.abs(x - run.start[0] - dx) < 3 && Math.abs(y - run.start[1] - dy) < 3;
+    const back = run.frames.findIndex((f) => near(f, 0, 0));
+    assert.ok(run.frames.length > 20, key + ' was sampled in ' + run.frames.length + ' frames');
+    assert.equal(back, -1, key + ' was back at its start in frame ' + back + ' of ' + run.frames.length);
+    assert.ok(near(run.frames.at(-1), 48, 32), key + ' rests at the drop point: ' + run.frames.at(-1));
+    const after = await placed(key);
+    assert.ok(after.x > before.x && after.y > before.y, key + ' was saved at its new place');
+  }
+  for (const start of starts.reverse()) {
+    await ask("hand.key('z')");
+    for (let i = 0; i < 60 && (await placed(start.key)).x !== start.x; i++) await wait(80);
+    assert.deepEqual([(await placed(start.key)).x, (await placed(start.key)).y], [start.x, start.y], 'Undo takes ' + start.key + ' back');
+  }
   await ask("hand.pointer('pointermove',hand.board(),hand.empty())");
   await ask("hand.clip('paste',hand.words('Steep for three minutes.'))");
   await check("hand.q('.board-note-words')?.textContent === 'Steep for three minutes.'");

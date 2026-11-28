@@ -456,16 +456,54 @@ async function main() {
     await until('document.querySelector("[data-edge]").textContent==="fetches"');
     await press('Meta+z');
     await until('document.querySelector("[data-edge]").textContent==="reads"');
+    // UI rule 10: the accepted wire stays on screen from release through the save. Sample every
+    // frame from just before the release: each one has a wire whose two ends sit on the two cards.
+    const wireFrames = async (a, b, release) => {
+      const sampling = page.evaluate(
+        ([a, b]) =>
+          new Promise((resolve) => {
+            const frames = [],
+              t0 = performance.now();
+            // An arrowhead is drawn past the end of its wire, so an end counts within 16 px of its card.
+            const near = (p, r) => p.x > r.left - 16 && p.x < r.right + 16 && p.y > r.top - 16 && p.y < r.bottom + 16;
+            const tick = () => {
+              const ra = document.querySelector(a).getBoundingClientRect(),
+                rb = document.querySelector(b).getBoundingClientRect();
+              frames.push(
+                [...document.querySelectorAll('.board-wires path.wire')].some((p) => {
+                  const m = p.getScreenCTM(),
+                    n = p.getTotalLength();
+                  if (!m || !n) return false;
+                  const s = p.getPointAtLength(0).matrixTransform(m),
+                    e = p.getPointAtLength(n).matrixTransform(m);
+                  return (near(s, ra) && near(e, rb)) || (near(s, rb) && near(e, ra));
+                }),
+              );
+              if (performance.now() - t0 < 1000) requestAnimationFrame(tick);
+              else resolve(frames);
+            };
+            requestAnimationFrame(tick);
+          }),
+        [a, b],
+      );
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await release();
+      const frames = await sampling;
+      assert.ok(frames.length > 20, 'sampled ' + frames.length + ' frames');
+      assert.equal(frames.indexOf(false), -1, 'a frame without the wire: ' + frames.map(Number).join(''));
+    };
     for (const [end, k] of [
       ['start', base[2]],
       ['end', note],
     ]) {
       const h = await page.getByLabel('Move ' + end + ' of connection').boundingBox(),
         b = await page.locator(selector(k)).boundingBox();
+      const body = (await edges()).find((e) => e.key === first.key).pin.body;
+      const kept = selector(end === 'start' ? body.to : body.from) + ' .board-card';
       await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
       await page.mouse.down();
       await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 7 });
-      await page.mouse.up();
+      await wireFrames(selector(k) + ' .board-card', kept, () => page.mouse.up());
       await page.waitForFunction(
         ([key, text]) =>
           document
@@ -495,7 +533,14 @@ async function main() {
     await page.mouse.move(v.x + 15, v.y + 72, { steps: 6 });
     await page.mouse.up();
     assert.equal((await edges()).length, 1);
-    await dragFrom(handle, page.locator(selector(base[4]) + ' .board-card'));
+    {
+      const a = await handle.boundingBox(),
+        b = await page.locator(selector(base[4]) + ' .board-card').boundingBox();
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 7 });
+      await wireFrames(selector(base[2]) + ' .board-card', selector(base[4]) + ' .board-card', () => page.mouse.up());
+    }
     await until('document.querySelectorAll("[data-edge]").length===2');
     const remembered = (await edges()).find((e) => e.key !== first.key);
     assert.equal(remembered.pin.body.relation, 'joins');
@@ -523,10 +568,15 @@ async function main() {
     await page.mouse.move(x + 28, y + 17, { steps: 6 });
     assert.notEqual(await signature(), startPath);
     await page.mouse.up();
+    // The dropped card and its note stay at the drop point while the board saves, so wait for
+    // the saved place rather than for the place on screen.
     await page.waitForFunction(
       ({ k, x }) => document.querySelector('[data-board-key="' + k + '"]').offsetLeft !== x,
       { k: note, x: beforeAttach.x },
     );
+    for (let i = 0; i < 60 && (await read()).board.find((b) => b.key === note).x === beforeAttach.x; i++)
+      await page.waitForTimeout(80);
+    assert.notEqual((await read()).board.find((b) => b.key === note).x, beforeAttach.x, 'the note moved with its part');
     await press('Escape');
     // Draw a single arrow with a folded head between two different parts.
     await click('[data-tool=pen]');

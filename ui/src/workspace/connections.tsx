@@ -74,7 +74,7 @@ export function connectionLayout(
     i.pin?.body.kind === 'line' ? [{ ...i.pin.body, key: i.key }] : [],
   );
   const d = edit.drag;
-  if (d) {
+  if (d && !(d.saving && !d.key && links.some((l) => l.key === d.saving!.key))) {
     const loose = d.target ?? 'loose';
     if (!d.target) boxes.set(loose, { ...d.here, w: 0, h: 0 });
     const link = links.find((l) => l.key === d.key);

@@ -98,7 +98,7 @@ export function useBoardHands(
     const from = origin(group);
     const first = group.items.find((i) => i.pin?.body.kind !== 'line');
     const at = place ?? { point: { x: from.x + 32, y: from.y + 32 }, part: first?.part ?? null };
-    void run(at.point, () => batch(group, at, 'duplicate', !place));
+    return run(at.point, () => batch(group, at, 'duplicate', !place));
   }
   function receive(action: 'paste' | 'drop', data: DataTransfer, place: Place) {
     const { point, part } = place,

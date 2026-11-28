@@ -122,7 +122,14 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     space = useRef(false),
     lastPointer = useRef<XY | null>(null);
   const nativeDrag = useRef(false);
-  const [preview, move] = useState<{ drag: Drag; dx: number; dy: number }>();
+  // `until`: the dropped cards stay at the drop point until the page reaches this revision (UI rule 10).
+  const [preview, move] = useState<{ drag: Drag; dx: number; dy: number; kept?: true; until?: number }>();
+  // A drag that ends without a drop clears its preview, and leaves a drop that is saving where it is.
+  const unmove = () => move((now) => (now?.kept ? now : undefined));
+  const landed = preview?.until !== undefined && page.rev >= preview.until;
+  useLayoutEffect(() => {
+    if (landed) move(undefined);
+  }, [landed]);
   const file = useRef<HTMLInputElement>(null),
     editing = useRef<HTMLTextAreaElement>(null);
   const history = useBoardHistory(project, select);
@@ -139,7 +146,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
       .find((k) => k && k !== except && (!partOnly || k.startsWith('part/')));
   const size = (key: string) => sizes[key] ?? { x: 256, y: 100 };
   const pos = (i: BoardItem): XY =>
-    preview?.drag.mode === 'move' && preview.drag.items.some((x) => x.key === i.key)
+    preview?.drag.mode === 'move' && !landed && preview.drag.items.some((x) => x.key === i.key)
       ? { x: i.x + preview.dx, y: i.y + preview.dy }
       : i;
   const write = async (put: BoardItem[], remove: string[] = [], rev = page.rev, plan: PlanEdit[] = [], action?: import('../../../core/proto/protocol.ts').BoardAction) => {
@@ -522,33 +529,45 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
     const d = drag.current;
     drag.current = null;
     hands.setTarget(null);
-    move(undefined);
+    if (!d || !(d.mode === 'move' && d.moved)) unmove();
     if (!d) return;
     if (d.mode === 'move' && d.moved) {
-      settle(port.current, d.items.map((i) => i.key));
       const delta = {
         x: Math.round((d.here.x - d.start.x) / camera.current.z),
         y: Math.round((d.here.y - d.start.y) / camera.current.z),
       };
+      // UI rules 9 and 10: the dropped cards stay at the drop point while the board saves, and the
+      // drop spring plays there. A refused move takes them back, with its reason in the feedback line.
+      const held = { drag: d, dx: delta.x, dy: delta.y, kept: true as const };
+      move(held);
+      const land = (rev?: number) =>
+        move((now) => (now?.drag !== d ? now : rev === undefined ? undefined : { ...held, until: rev }));
+      settle(port.current, d.items.map((i) => i.key));
       const target = hit(e.clientX, e.clientY, true);
       const owner = d.items.some(i => i.key === target) ? null : target ?? null;
       if (d.duplicate) {
+        // The copies arrive at the drop point as the originals go back to theirs.
         const group = groupOf(page, d.items.map(i => i.key).concat(d.key));
         const start = origin(group);
-        hands.duplicate(group,{point:attachedPlace(owner,{x:start.x+delta.x,y:start.y+delta.y}),part:owner});
+        void hands.duplicate(group,{point:attachedPlace(owner,{x:start.x+delta.x,y:start.y+delta.y}),part:owner})
+          ?.finally(() => land());
         return;
       }
-      attempt(() =>
-        write(
-          d.items.map((i) => {
-            const linked = i.part && d.items.some((card) => card.key === i.part);
-            const part = i.pin && !linked ? (owner ?? null) : i.part;
-            const p = { x: i.x + delta.x, y: i.y + delta.y };
-            return { ...i, ...(i.pin && part && !linked ? attachedPlace(part, p) : p), part };
-          }),
-          [],
-          d.rev,
-        ),
+      write(
+        d.items.map((i) => {
+          const linked = i.part && d.items.some((card) => card.key === i.part);
+          const part = i.pin && !linked ? (owner ?? null) : i.part;
+          const p = { x: i.x + delta.x, y: i.y + delta.y };
+          return { ...i, ...(i.pin && part && !linked ? attachedPlace(part, p) : p), part };
+        }),
+        [],
+        d.rev,
+      ).then(
+        (result) => land(result.rev),
+        (e) => {
+          land();
+          say(String(e));
+        },
       );
     } else if (d.mode === 'move' && !d.shifted) {
       select([d.key]);
@@ -620,7 +639,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         hands.setTarget(null);
         drag.current = null;
         connections.cancel();
-        move(undefined);
+        unmove();
       }}
       onPointerLeave={e => {
         // A quick drag may cross the board edge before the browser dispatches
@@ -657,7 +676,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
         nativeDrag.current = false;
         drag.current = null;
         hands.setTarget(null);
-        move(undefined);
+        unmove();
       }}
       onDragOver={e => {
         if ((e.target as Element).closest('textarea,input') || e.dataTransfer?.types.includes('application/x-tasktap-tab')) return;
@@ -728,7 +747,7 @@ export function ProjectBoard({ stages, page, openPart, addPart, usePlanTool, act
               data-element={e?.key}
               data-attach-target={hands.target === i.key || undefined}
               data-owned-by={i.part ?? undefined}
-              data-connect-target={connections.drag?.target === i.key || undefined}
+              data-connect-target={(connections.drag?.target === i.key && !connections.drag.saving) || undefined}
               class={'board-thing ' + (body?.kind ?? e?.body.kind) + (chosen ? ' selected' : '')}
               style={{
                 left: p.x + 'px',

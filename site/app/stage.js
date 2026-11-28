@@ -1,7 +1,7 @@
 // “Frames”, change 15. The real notch reads the same fixture task used to
 // photograph the workspace. A count press goes through the app's host.show.
 (() => {
-  const scenes = {"rest":{"projects":[{"id":"01a0520b-2fe0-7000-8000-000000000001","rev":1,"name":"cuegrid","folder":"/Users/example/projects/cuegrid","kind":"folder","color":"#7aa2f7","aliases":[],"git":true,"isolate":"busy","open":true,"available":true}],"thoughts":[],"questions":[],"sessions":[],"results":[],"dictations":[],"glance":{"rev":44,"working":0,"needs_you":0,"done":0,"failed":0,"question":null,"retiring":false},"prefs":[],"agents":[]},"say":{"projects":[{"id":"01a0520b-2fe0-7000-8000-000000000001","rev":1,"name":"cuegrid","folder":"/Users/example/projects/cuegrid","kind":"folder","color":"#7aa2f7","aliases":[],"git":true,"isolate":"busy","open":true,"available":true}],"thoughts":[],"questions":[],"sessions":[],"results":[],"dictations":[{"id":"01a0520b-2fe0-7000-8000-000000000001","rev":1,"phase":"recording","level":62,"text":"","target":{"kind":"thought"}}],"glance":{"rev":44,"working":0,"needs_you":0,"done":0,"failed":0,"question":null,"retiring":false},"prefs":[],"agents":[]},"place":{"projects":[{"id":"01a0520b-2fe0-7000-8000-000000000001","rev":1,"name":"cuegrid","folder":"/Users/example/projects/cuegrid","kind":"folder","color":"#7aa2f7","aliases":[],"git":true,"isolate":"busy","open":true,"available":true}],"thoughts":[{"id":"01a22182-09a0-7000-8000-00000000000d","rev":10,"text":"Fit the timer digits on phones.","strokes":[],"source":"typed","mode":"ask","phase":"working","status":"working","reason":null,"live":true,"project_id":"01a0520b-2fe0-7000-8000-000000000001","session_id":"01a22182-0d88-7000-8000-00000000000e","brief":"Fit the timer digits on phones.","route":null,"placed":"picked","agent":"claude","model":null,"workdir":null,"hold_until":null,"read":false,"created":1795858500000,"updated":1795858530000}],"questions":[],"sessions":[{"id":"01a22182-0d88-7000-8000-00000000000e","rev":10,"project_id":"01a0520b-2fe0-7000-8000-000000000001","agent":"claude","terminal_id":"01a22182-1170-7000-8000-00000000000f","adopted":false,"state":"working","thought_id":"01a22182-09a0-7000-8000-00000000000d","turn":1,"resume":null,"name":null,"named_at":null,"model":null,"cwd":"","exit":null,"error":null,"activity":["Read src/rehearsal/Timer.tsx","Checking the layout at 390 px"]}],"results":[],"dictations":[],"glance":{"rev":44,"working":1,"needs_you":0,"done":0,"failed":0,"question":null,"retiring":false},"prefs":[],"agents":[]},"work":{"projects":[{"id":"01a0520b-2fe0-7000-8000-000000000001","rev":1,"name":"cuegrid","folder":"/Users/example/projects/cuegrid","kind":"folder","color":"#7aa2f7","aliases":[],"git":true,"isolate":"busy","open":true,"available":true}],"thoughts":[{"id":"01a22182-09a0-7000-8000-00000000000d","rev":10,"text":"Fit the timer digits on phones.","strokes":[],"source":"typed","mode":"ask","phase":"working","status":"working","reason":null,"live":true,"project_id":"01a0520b-2fe0-7000-8000-000000000001","session_id":"01a22182-0d88-7000-8000-00000000000e","brief":"Fit the timer digits on phones.","route":null,"placed":"picked","agent":"claude","model":null,"workdir":null,"hold_until":null,"read":false,"created":1795858500000,"updated":1795858530000}],"questions":[],"sessions":[{"id":"01a22182-0d88-7000-8000-00000000000e","rev":10,"project_id":"01a0520b-2fe0-7000-8000-000000000001","agent":"claude","terminal_id":"01a22182-1170-7000-8000-00000000000f","adopted":false,"state":"working","thought_id":"01a22182-09a0-7000-8000-00000000000d","turn":1,"resume":null,"name":null,"named_at":null,"model":null,"cwd":"","exit":null,"error":null,"activity":["Read src/rehearsal/Timer.tsx","Checking the layout at 390 px"]}],"results":[],"dictations":[],"glance":{"rev":44,"working":1,"needs_you":0,"done":0,"failed":0,"question":null,"retiring":false},"prefs":[],"agents":[]},"ask":{"projects":[{"id":"01a0520b-2fe0-7000-8000-000000000001","rev":1,"name":"cuegrid","folder":"/Users/example/projects/cuegrid","kind":"folder","color":"#7aa2f7","aliases":[],"git":true,"isolate":"busy","open":true,"available":true}],"thoughts":[{"id":"01a22182-09a0-7000-8000-00000000000d","rev":10,"text":"Fit the timer digits on phones.","strokes":[],"source":"typed","mode":"ask","phase":"working","status":"needs_you","reason":null,"live":true,"project_id":"01a0520b-2fe0-7000-8000-000000000001","session_id":"01a22182-0d88-7000-8000-00000000000e","brief":"Fit the timer digits on phones.","route":null,"placed":"picked","agent":"claude","model":null,"workdir":null,"hold_until":null,"read":false,"created":1795858500000,"updated":1795858530000}],"questions":[{"id":"01a22185-b320-7000-8000-000000000008","rev":12,"thought_id":"01a22182-09a0-7000-8000-00000000000d","session_id":"01a22182-0d88-7000-8000-00000000000e","turn":1,"source":"agent","prompt":"Move the lap list below the timer on phones?","detail":null,"reply_via":"core","state":"open","answer":null,"kind":"choice","choices":["Move the list below","Keep the list beside the timer"]}],"sessions":[{"id":"01a22182-0d88-7000-8000-00000000000e","rev":10,"project_id":"01a0520b-2fe0-7000-8000-000000000001","agent":"claude","terminal_id":"01a22182-1170-7000-8000-00000000000f","adopted":false,"state":"working","thought_id":"01a22182-09a0-7000-8000-00000000000d","turn":1,"resume":null,"name":null,"named_at":null,"model":null,"cwd":"","exit":null,"error":null,"activity":["Read src/rehearsal/Timer.tsx","Checking the layout at 390 px"]}],"results":[],"dictations":[],"glance":{"rev":44,"working":1,"needs_you":1,"done":0,"failed":0,"question":"01a22185-b320-7000-8000-000000000008","retiring":false},"prefs":[],"agents":[]},"result":{"projects":[{"id":"01a0520b-2fe0-7000-8000-000000000001","rev":1,"name":"cuegrid","folder":"/Users/example/projects/cuegrid","kind":"folder","color":"#7aa2f7","aliases":[],"git":true,"isolate":"busy","open":true,"available":true}],"thoughts":[{"id":"01a22182-09a0-7000-8000-00000000000d","rev":10,"text":"Fit the timer digits on phones.","strokes":[],"source":"typed","mode":"ask","phase":"done","status":"done","reason":null,"live":false,"project_id":"01a0520b-2fe0-7000-8000-000000000001","session_id":"01a22182-0d88-7000-8000-00000000000e","brief":"Fit the timer digits on phones.","route":null,"placed":"picked","agent":"claude","model":null,"workdir":{"path":"/Users/example/projects/cuegrid-timer","branch":"tasktap/timer","destination":"main","base":"4f2a91c","left_out":false,"changes":"pending","files":3,"insertions":21,"deletions":6},"hold_until":null,"read":false,"created":1795858500000,"updated":1795858530000}],"questions":[],"sessions":[{"id":"01a22182-0d88-7000-8000-00000000000e","rev":10,"project_id":"01a0520b-2fe0-7000-8000-000000000001","agent":"claude","terminal_id":"01a22182-1170-7000-8000-00000000000f","adopted":false,"state":"idle","thought_id":"01a22182-09a0-7000-8000-00000000000d","turn":1,"resume":null,"name":null,"named_at":null,"model":null,"cwd":"","exit":null,"error":null,"activity":["Read src/rehearsal/Timer.tsx","Checking the layout at 390 px"]}],"results":[{"id":"01a22175-ad90-7000-8000-000000000020","rev":11,"thought_id":"01a22182-09a0-7000-8000-00000000000d","session_id":"01a22182-0d88-7000-8000-00000000000e","turn":1,"kind":"changes","summary":"The timer digits stay on one line. The lap list sits below the timer on phones."}],"dictations":[],"glance":{"rev":44,"working":0,"needs_you":0,"done":1,"failed":0,"question":null,"retiring":false},"prefs":[],"agents":[]}};
+  const scenes = {"rest":{"projects":[{"id":"01a0520b-2fe0-7000-8000-000000000001","rev":1,"name":"cuegrid","folder":"/Users/example/projects/cuegrid","kind":"folder","color":"#7aa2f7","aliases":[],"git":true,"isolate":"busy","open":true,"available":true}],"thoughts":[],"questions":[],"sessions":[],"terminals":[],"results":[],"dictations":[],"glance":{"rev":44,"working":0,"needs_you":0,"done":0,"failed":0,"question":null,"retiring":false},"prefs":[],"agents":[]},"say":{"projects":[{"id":"01a0520b-2fe0-7000-8000-000000000001","rev":1,"name":"cuegrid","folder":"/Users/example/projects/cuegrid","kind":"folder","color":"#7aa2f7","aliases":[],"git":true,"isolate":"busy","open":true,"available":true}],"thoughts":[],"questions":[],"sessions":[],"terminals":[],"results":[],"dictations":[{"id":"01a0520b-2fe0-7000-8000-000000000001","rev":1,"phase":"recording","level":62,"text":"","target":{"kind":"thought"}}],"glance":{"rev":44,"working":0,"needs_you":0,"done":0,"failed":0,"question":null,"retiring":false},"prefs":[],"agents":[]},"place":{"projects":[{"id":"01a0520b-2fe0-7000-8000-000000000001","rev":1,"name":"cuegrid","folder":"/Users/example/projects/cuegrid","kind":"folder","color":"#7aa2f7","aliases":[],"git":true,"isolate":"busy","open":true,"available":true}],"thoughts":[{"id":"01a22182-09a0-7000-8000-00000000000d","rev":10,"text":"Fit the timer digits on phones.","strokes":[],"source":"typed","mode":"ask","phase":"working","status":"working","reason":null,"live":true,"project_id":"01a0520b-2fe0-7000-8000-000000000001","session_id":"01a22182-0d88-7000-8000-00000000000e","brief":"Fit the timer digits on phones.","route":null,"placed":"picked","agent":"claude","model":null,"workdir":null,"hold_until":null,"read":false,"created":1795858500000,"updated":1795858530000}],"questions":[],"sessions":[{"id":"01a22182-0d88-7000-8000-00000000000e","rev":10,"project_id":"01a0520b-2fe0-7000-8000-000000000001","agent":"claude","terminal_id":"01a22182-1170-7000-8000-00000000000f","adopted":false,"state":"working","thought_id":"01a22182-09a0-7000-8000-00000000000d","turn":1,"resume":null,"name":null,"named_at":null,"model":null,"cwd":"","exit":null,"error":null,"activity":["Read src/rehearsal/Timer.tsx","Checking the layout at 390 px"]}],"terminals":[{"id":"01a22182-1170-7000-8000-00000000000f","rev":10,"project_id":"01a0520b-2fe0-7000-8000-000000000001","kind":"agent","title":"Rehearsal timer","cwd":"","argv":["claude"],"cols":100,"rows":30,"state":"running","exit":null}],"results":[],"dictations":[],"glance":{"rev":44,"working":1,"needs_you":0,"done":0,"failed":0,"question":null,"retiring":false},"prefs":[],"agents":[]},"work":{"projects":[{"id":"01a0520b-2fe0-7000-8000-000000000001","rev":1,"name":"cuegrid","folder":"/Users/example/projects/cuegrid","kind":"folder","color":"#7aa2f7","aliases":[],"git":true,"isolate":"busy","open":true,"available":true}],"thoughts":[{"id":"01a22182-09a0-7000-8000-00000000000d","rev":10,"text":"Fit the timer digits on phones.","strokes":[],"source":"typed","mode":"ask","phase":"working","status":"working","reason":null,"live":true,"project_id":"01a0520b-2fe0-7000-8000-000000000001","session_id":"01a22182-0d88-7000-8000-00000000000e","brief":"Fit the timer digits on phones.","route":null,"placed":"picked","agent":"claude","model":null,"workdir":null,"hold_until":null,"read":false,"created":1795858500000,"updated":1795858530000}],"questions":[],"sessions":[{"id":"01a22182-0d88-7000-8000-00000000000e","rev":10,"project_id":"01a0520b-2fe0-7000-8000-000000000001","agent":"claude","terminal_id":"01a22182-1170-7000-8000-00000000000f","adopted":false,"state":"working","thought_id":"01a22182-09a0-7000-8000-00000000000d","turn":1,"resume":null,"name":null,"named_at":null,"model":null,"cwd":"","exit":null,"error":null,"activity":["Read src/rehearsal/Timer.tsx","Checking the layout at 390 px"]}],"terminals":[{"id":"01a22182-1170-7000-8000-00000000000f","rev":10,"project_id":"01a0520b-2fe0-7000-8000-000000000001","kind":"agent","title":"Rehearsal timer","cwd":"","argv":["claude"],"cols":100,"rows":30,"state":"running","exit":null}],"results":[],"dictations":[],"glance":{"rev":44,"working":1,"needs_you":0,"done":0,"failed":0,"question":null,"retiring":false},"prefs":[],"agents":[]},"ask":{"projects":[{"id":"01a0520b-2fe0-7000-8000-000000000001","rev":1,"name":"cuegrid","folder":"/Users/example/projects/cuegrid","kind":"folder","color":"#7aa2f7","aliases":[],"git":true,"isolate":"busy","open":true,"available":true}],"thoughts":[{"id":"01a22182-09a0-7000-8000-00000000000d","rev":10,"text":"Fit the timer digits on phones.","strokes":[],"source":"typed","mode":"ask","phase":"working","status":"needs_you","reason":null,"live":true,"project_id":"01a0520b-2fe0-7000-8000-000000000001","session_id":"01a22182-0d88-7000-8000-00000000000e","brief":"Fit the timer digits on phones.","route":null,"placed":"picked","agent":"claude","model":null,"workdir":null,"hold_until":null,"read":false,"created":1795858500000,"updated":1795858530000}],"questions":[{"id":"01a22185-b320-7000-8000-000000000008","rev":12,"thought_id":"01a22182-09a0-7000-8000-00000000000d","session_id":"01a22182-0d88-7000-8000-00000000000e","turn":1,"source":"agent","prompt":"Move the lap list below the timer on phones?","detail":null,"reply_via":"core","state":"open","answer":null,"kind":"choice","choices":["Move the list below","Keep the list beside the timer"]}],"sessions":[{"id":"01a22182-0d88-7000-8000-00000000000e","rev":10,"project_id":"01a0520b-2fe0-7000-8000-000000000001","agent":"claude","terminal_id":"01a22182-1170-7000-8000-00000000000f","adopted":false,"state":"working","thought_id":"01a22182-09a0-7000-8000-00000000000d","turn":1,"resume":null,"name":null,"named_at":null,"model":null,"cwd":"","exit":null,"error":null,"activity":["Read src/rehearsal/Timer.tsx","Checking the layout at 390 px"]}],"terminals":[{"id":"01a22182-1170-7000-8000-00000000000f","rev":10,"project_id":"01a0520b-2fe0-7000-8000-000000000001","kind":"agent","title":"Rehearsal timer","cwd":"","argv":["claude"],"cols":100,"rows":30,"state":"running","exit":null}],"results":[],"dictations":[],"glance":{"rev":44,"working":1,"needs_you":1,"done":0,"failed":0,"question":"01a22185-b320-7000-8000-000000000008","retiring":false},"prefs":[],"agents":[]},"result":{"projects":[{"id":"01a0520b-2fe0-7000-8000-000000000001","rev":1,"name":"cuegrid","folder":"/Users/example/projects/cuegrid","kind":"folder","color":"#7aa2f7","aliases":[],"git":true,"isolate":"busy","open":true,"available":true}],"thoughts":[{"id":"01a22182-09a0-7000-8000-00000000000d","rev":10,"text":"Fit the timer digits on phones.","strokes":[],"source":"typed","mode":"ask","phase":"done","status":"done","reason":null,"live":false,"project_id":"01a0520b-2fe0-7000-8000-000000000001","session_id":"01a22182-0d88-7000-8000-00000000000e","brief":"Fit the timer digits on phones.","route":null,"placed":"picked","agent":"claude","model":null,"workdir":{"path":"/Users/example/projects/cuegrid-timer","branch":"tasktap/timer","destination":"main","base":"4f2a91c","left_out":false,"changes":"pending","files":3,"insertions":21,"deletions":6},"hold_until":null,"read":false,"created":1795858500000,"updated":1795858530000}],"questions":[],"sessions":[{"id":"01a22182-0d88-7000-8000-00000000000e","rev":10,"project_id":"01a0520b-2fe0-7000-8000-000000000001","agent":"claude","terminal_id":"01a22182-1170-7000-8000-00000000000f","adopted":false,"state":"idle","thought_id":"01a22182-09a0-7000-8000-00000000000d","turn":1,"resume":null,"name":null,"named_at":null,"model":null,"cwd":"","exit":null,"error":null,"activity":["Read src/rehearsal/Timer.tsx","Checking the layout at 390 px"]}],"terminals":[{"id":"01a22182-1170-7000-8000-00000000000f","rev":10,"project_id":"01a0520b-2fe0-7000-8000-000000000001","kind":"agent","title":"Rehearsal timer","cwd":"","argv":["claude"],"cols":100,"rows":30,"state":"running","exit":null}],"results":[{"id":"01a22175-ad90-7000-8000-000000000020","rev":11,"thought_id":"01a22182-09a0-7000-8000-00000000000d","session_id":"01a22182-0d88-7000-8000-00000000000e","turn":1,"kind":"changes","summary":"The timer digits stay on one line. The lap list sits below the timer on phones."}],"dictations":[],"glance":{"rev":44,"working":0,"needs_you":0,"done":1,"failed":0,"question":null,"retiring":false},"prefs":[],"agents":[]}};
   const records = {...scenes.rest};
   (function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }) {
   const callbacks = new Map();
@@ -79,12 +79,26 @@
     const old = welcome.earlier;
     if (old?.calls.includes(name)) return toCore({ t: 'reply', id, err: { code: 'unknown', message: `no call ${name}` } });
     if (old && name === 'put' && args.c === 'prefs' && old.prefs.includes(args.id)) return toCore({ t: 'reply', id, err: { code: 'invalid', message: `unknown variant \`${args.id}\`` } });
-    // “Home”: the windows share the core's per-project needs and machine-local figures.
-    if (name === 'home.needs') return reply(id, { needs: records.homeNeeds?.[args.project_id] || [], next: null });
-    if (name === 'home.numbers') return reply(id, records.homeNumbers || {
-      usage: [], waiting_agents: new Set((records.questions || []).filter(q => q.state === 'open' && q.session_id).map(q => q.session_id)).size,
-      matched_results: 0, kept_results: 0, discarded_results: 0,
-    });
+    // “Terminals first” (docs/build/z0.md): usage per agent for Settings › Agents (`usage`), the project the window opens
+    // into (`startup`, else the remembered project while it is open, else the newest open folder), and Behaviour's
+    // sentences on their own.
+    if (name === 'agents.usage') return reply(id, records.usage ?? []);
+    if (name === 'project.startup') {
+      if (records.startup !== undefined) return reply(id, records.startup);
+      const folders = (records.projects || []).filter((p) => p.open !== false && p.kind === 'folder');
+      return reply(id, folders.some((p) => p.id === args.last) ? args.last : (folders.map((p) => p.id).sort().at(-1) ?? null));
+    }
+    if (name === 'settings.sentences') {
+      const current = records.behaviour ?? terms.behaviour;
+      if (args.set) {
+        const { sentences, expected_sentences } = args.set;
+        if (expected_sentences && JSON.stringify(expected_sentences) !== JSON.stringify(current.sentences))
+          return toCore({t:'reply',id,err:{code:'conflict',message:'The start sentences changed in another window.'}});
+        if (sentences.some((s) => !s.text.trim())) return toCore({t:'reply',id,err:{code:'invalid',message:'A start sentence is empty.'}});
+        records.behaviour = { ...current, sentences };
+      }
+      return reply(id, (records.behaviour ?? terms.behaviour).sentences);
+    }
     if (name === 'thought.read') {
       const row = records.thoughts?.find(t => t.id === args.id);
       if (row && !row.read) {
@@ -93,8 +107,8 @@
       }
       return reply(id, null);
     }
-    if (name === 'plan.stages') {
-      const fallback = {current:'vision',vision_lines_taken:0,total_parts:0,tested_parts:0,built_parts:0,
+    if (name === 'plan.facts') {
+      const fallback = {current:'vision',vision_lines_written:0,total_parts:0,tested_parts:0,built_parts:0,
         building_packages:0,returned_packages:0,parts:{},next:null};
       return window.__projectFixture
         ? void window.__projectFixture(name,args).then(v => reply(id,v ?? records.stages?.[args.project_id] ?? fallback), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}))
@@ -106,7 +120,8 @@
         (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: e instanceof Error ? e.message : String(e) } }));
       if (name === 'plan.start') return reply(id, {readme:null,sources:0,folders:[]});
       if (name === 'plan.read' && args.since != null) return;
-      if (name === 'plan.read') return reply(id, { project_id: args.project_id, rev: 1, items: [], proposals: [], next: null });
+      if (name === 'plan.read') return reply(id, { project_id: args.project_id, rev: 1, items: [], next: null, unseen: [] });
+      if (name === 'plan.seen' || name === 'challenge.change') return reply(id, {});
       if (name === 'settings.project') return reply(id, args.set || { plan_in_git: true, agents_md: true });
       if (name === 'package.activity') return reply(id, { runs: [], checks: [], messages: [], choose_reviewer: false });
       if (name === 'helper.draft' || name === 'helper.picture') return reply(id, null);
@@ -164,21 +179,11 @@
       if (records.pictureFiles) return void window.__projectFixture('fixture.file', args).then(sendFile, () => sendFile(null));
       return sendFile((records.reads || {})[args.path]);
     }
-    // The history the scene has (`history`), as one page; then, or with none, the empty page that is its end.
-    if (name === 'history') return reply(id, (!args.before && records.history) || { thoughts: [], questions: [], results: [] });
-    // What a model that places thoughts and a speech service are sent, as the core says it.
-    if (name === 'settings.behaviour') {
-      if (args.set) {
-        const current = records.behaviour ?? terms.behaviour;
-        const {expected_sentences, ...edit} = args.set;
-        if (records.wholeBehaviour && Object.keys(current).some(key => !(key in edit)))
-          return toCore({t:'reply',id,err:{code:'invalid',message:'This core needs every Behaviour field.'}});
-        if (expected_sentences && JSON.stringify(expected_sentences) !== JSON.stringify(current.sentences))
-          return toCore({t:'reply',id,err:{code:'conflict',message:'The start sentences changed in another window.'}});
-        records.behaviour = {...current, ...edit};
-      }
-      return reply(id, records.behaviour ?? terms.behaviour);
+    if (name === 'history') {
+      const match = records.historyPages?.find(p => p.before === (args.before ?? null) && p.after === (args.after ?? null));
+      return reply(id, match?.page ?? ((!args.before && records.history) || { thoughts: [], questions: [], results: [] }));
     }
+    // What a model that places thoughts and a speech service are sent, as the core says it.
     if (name === 'route.terms') {
       const mine = (records.prefs || []).find((p) => p.id === 'own_model')?.value;
       return reply(id, { ...terms.route, tools: records.tools || [...terms.route.tools, ...(mine ? [{ agent: 'own', model: mine.model, pays: 'plan', ms: null }] : [])] });
@@ -305,7 +310,7 @@
     }
     if (name === 'thought.capture' && (args.mode === 'note' || (records.keep && !args.project_id))) {
       rev++;
-      push({ t: 'change', rev, sets: [{ c: 'thoughts', put: [{ id: args.id, rev, text: args.text, strokes: [], source: 'typed', mode: 'note', phase: 'captured', status: 'captured',
+      push({ t: 'change', rev, sets: [{ c: 'thoughts', put: [{ id: args.id, rev, text: args.text, strokes: [], source: args.source || 'typed', mode: 'note', phase: 'captured', status: 'captured',
         reason: null, live: false, project_id: null, session_id: null, brief: args.text, route: null, placed: args.mode === 'note' ? 'kept' : 'kept_name', agent: null, model: null, workdir: null, hold_until: null, read: false, created: Date.now(), updated: Date.now() }] }] });
       return reply(id, null);
     }
@@ -313,36 +318,12 @@
     // then (`asks.ms` later, 300 by default) "Which project is this task for?" with the folders `asks.choices` names
     // ("Where should the agent work?" with none, where no project is known). Answered by a choice it starts there; by
     // Keep for later it is kept.
-    if (name === 'thought.capture' && records.asks && !args.project_id && !args.card_id && args.mode !== 'note') {
-      const now = Date.now(), thought = { id: args.id, rev: ++rev, text: args.text, strokes: [], source: args.source || 'typed', mode: 'ask', phase: 'captured', status: 'needs_you',
-        reason: null, live: false, project_id: null, session_id: null, brief: args.text, route: { by: 'local', model: null, pending: false, fallback: null, quote: null, title: null, ms: 1 },
-        placed: null, agent: args.agent || 'claude', model: null, workdir: null, hold_until: null, read: false, created: now, updated: now };
-      push({ t: 'change', rev, sets: [{ c: 'thoughts', put: [thought] }] });
-      reply(id, null);
-      const projects = (records.projects || []).filter((p) => p.open && p.kind === 'folder');
-      const choices = (records.asks.choices || projects.slice(0, 3).map((p) => p.name)).slice(0, 3);
-      const known = projects.length || (records.cards || []).length;
-      const q = { id: `019a8b6c-7d10-7000-a000-${String(++rev).padStart(12, '0')}`, rev, thought_id: args.id, session_id: null, turn: null, source: 'router',
-        prompt: known ? 'Which project is this task for?' : 'Where should the agent work?', detail: null,
-        reply_via: 'core', state: 'open', answer: null, kind: 'choice', choices, places: choices.map((n) => ({ project: (projects.find((p) => p.name === n) || {}).id })), notes: records.asks.notes || choices.map(() => '') };
-      setTimeout(() => push({ t: 'change', rev: ++rev, sets: [{ c: 'questions', put: [{ ...q, rev }] }] }), records.asks.ms ?? 300);
-      window.__fake.asked = q;
-      return;
-    }
-    if (name === 'question.answer' && window.__fake.asked && args.id === window.__fake.asked.id) {
-      const q = window.__fake.asked, t = (records.thoughts || []).find((x) => x.id === q.thought_id), now = Date.now();
-      window.__fake.answered = args;
-      const to = args.kind === 'choice' ? q.places[args.choice] : null;
-      push({ t: 'change', rev: ++rev, sets: [{ c: 'questions', put: [{ ...q, rev, state: 'answered' }] },
-        { c: 'thoughts', put: [{ ...t, rev, ...(to ? { phase: 'routed', status: 'routed', project_id: to.project, placed: 'answer', hold_until: now + 3000 } : { mode: 'note', status: 'captured', placed: 'kept_answer' }) }] }] });
-      return reply(id, null);
-    }
     // Keep or Discard: what `settles` holds for the thought is the core's refusal in its own words; else it settles,
     // as `kept` where `settles` says a discard found everything already in its branch.
     if (name === 'thought.settle') {
       const said = (records.settles || {})[args.id], t = (records.thoughts || []).find((x) => x.id === args.id);
       if (said && said !== 'kept') return toCore({ t: 'reply', id, err: { code: 'failed', message: said } });
-      if (t) push({ t: 'change', rev: ++rev, sets: [{ c: 'thoughts', put: [{ ...t, rev, workdir: { ...t.workdir, changes: args.keep || said ? 'kept' : 'discarded' } }] }] });
+      if (t) push({ t: 'change', rev: ++rev, sets: [{ c: 'thoughts', put: [{ ...t, rev, workdir: { ...t.workdir, changes: said ? 'kept' : 'discarded' } }] }] });
       return reply(id, null);
     }
     // What Tasktap knows of the person's projects (docs/projects-design.md): `offer` is what `projects.offer` finds;
@@ -649,7 +630,10 @@
       return null;
     },
   };
-})({ label: 'notch', records, welcome: { v: 1, calls: ['challenge.read','challenge.act','package.activity', 'package.build', 'package.result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'home.needs', 'home.numbers', 'plan.stages','plan.record','plan.read','plan.start', 'settings.project', 'settings.behaviour', 'registry.read','registry.map','registry.watch','registry.show','registry.reconcile','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'] }, terms: {} });
+})({ label: 'notch', records, welcome: { v: 1, calls: ['challenge.read','package.activity', 'package.read_result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'plan.record','plan.read','plan.start', 'settings.project', 'registry.read','registry.map','registry.watch','registry.show','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub', 'put', 'capture', 'thought.stop', 'question.answer', 'terminal.open', 'thought.changes', 'thought.settle', 'history', 'route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list',
+  // The written-plan contract (docs/build/z0.md): the seventeen calls of the realignment.
+  'plan.write', 'plan.board_write', 'plan.seen', 'plan.take_back', 'plan.mark', 'plan.write_draft', 'plan.facts', 'picture.write', 'picture.present',
+  'registry.write_review', 'challenge.change', 'package.launch', 'package.read_result', 'package.revert_turn', 'agents.usage', 'project.startup', 'settings.sentences'] }, terms: {} });
   const fake = window.__fake;
   let revision = 1000;
   localStorage.setItem('tasktap.lastProject', records.projects[0].id);
@@ -658,7 +642,7 @@
     if (!next) return;
     // The voice badge uses a fixture level and destination without opening a microphone.
     window.__speech.talk.asking = step === 'say';
-    const sets = ['thoughts','questions','results','sessions','dictations'].map(c => ({
+    const sets = ['thoughts','questions','results','sessions','terminals','dictations'].map(c => ({
       c, del:fake.records[c].filter(old => !next[c].some(row => row.id === old.id)).map(row => row.id),
       put:next[c].map(row => ({...row,rev:revision+1})),
     }));

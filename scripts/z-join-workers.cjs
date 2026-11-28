@@ -59,8 +59,14 @@ async function native() {
     const cli=(...args)=>execFileSync(path.resolve(__dirname,'../host/binaries/fixtures/tasktap'),['project','--as','fixture-probed',...args],{cwd:app.project,env:{HOME:path.join(app.tmp,'home'),PATH:'/usr/bin:/bin'},encoding:'utf8'});
     const git=(...args)=>execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@invalid','-c','commit.gpgsign=false',...args],{cwd:app.project,env:{HOME:path.join(app.tmp,'home'),PATH:'/usr/bin:/bin',GIT_CONFIG_NOSYSTEM:'1'},encoding:'utf8'});
     const activity=()=>app.rpc('package.activity',project);
-    const expectPane=async kind=>{
-      await check(`[...__ws.records.terminals.values()].some(t=>t.worker==='${kind}' && !!__ws.engines.get(t.id)?.attached)`);
+    const expectPane=async (kind,thought=null)=>{
+      await check(`[...__ws.records.terminals.values()].some(t=>{
+        const engine=__ws.engines.get(t.id);
+        const area=engine?.term.element?.getBoundingClientRect();
+        return t.worker===${JSON.stringify(kind)} && t.state==='running' && engine?.attached &&
+          area?.width>0 && area?.height>0 && (!${JSON.stringify(thought)} ||
+            [...__ws.records.sessions.values()].some(s=>s.terminal_id===t.id && s.thought_id===${JSON.stringify(thought)}));
+      })`);
     };
     await filmed(app,'challenge',3,async()=>{
       await app.rpc('thought.capture',{id:await ask('__ws.uuid7()'),...args,agent:roles.draw,source:'generated',text:'Draw the tide clock.',strokes:[]});
@@ -86,7 +92,7 @@ async function native() {
       git('add','.tasktap');git('commit','-qm','Draw the tide clock packages.');
       const build=async name=>{
         const thought=await app.rpc('package.launch',{...args,package:'package/'+name,attempt:await ask('__ws.uuid7()')});
-        await expectPane('package');
+        await expectPane('package',thought);
         await wait(name+' keeps when the turn ends',async()=>(await activity()).runs.some(r=>r.thought===thought && r.state==='kept'));
         assert.ok(fs.existsSync(path.join(app.project,name+'.txt')));
         return thought;

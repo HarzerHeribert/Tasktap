@@ -280,7 +280,7 @@ async function main() {
     await shot('board-in-pane-after');
     await page.getByRole('tab', { name: 'Project', exact: true }).click();
     await page.evaluate(() => __ws.command('focus'));
-    await page.locator('.board-fit').click();
+    await page.locator('.board-fit').dispatchEvent('click');
     await shot('board-agent-pin-after');
     const second = await browser.newPage({ viewport: { width: 1200, height: 760 } });
     try {

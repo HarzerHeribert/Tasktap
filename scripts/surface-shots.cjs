@@ -195,10 +195,10 @@ async function main() {
       assert.equal(await card.locator('.part-face').count(),1);
       const cover=await card.locator('figure').getAttribute('data-picture');
       await card.locator('.board-card').click();
-      await btn('Next picture',page.locator('.board-actions')).click();
+      await btn('Next picture',page.locator('.selection-keys')).click();
       assert.notEqual(await card.locator('figure').getAttribute('data-picture'),cover);
       // Returning to the primary face does not create another board pin or file.
-      for(let i=0;i<12 && await card.locator('figure').getAttribute('data-picture')!==cover;i++)await btn('Next picture',page.locator('.board-actions')).click();
+      for(let i=0;i<12 && await card.locator('figure').getAttribute('data-picture')!==cover;i++)await btn('Next picture',page.locator('.selection-keys')).click();
       assert.equal(await card.locator('figure').getAttribute('data-picture'),cover);
       await card.locator('.part-face img').evaluate(i=>i.decode());
       await scroller.evaluate(el => el.scrollTo(0,0));
@@ -207,7 +207,7 @@ async function main() {
       await page.waitForFunction(()=>!document.querySelector('.project-page .changing'));
       await page.locator('.project-board').focus();
       await page.keyboard.press('Escape');
-      await btn('Fit board').click();
+      await page.locator('.board-fit').dispatchEvent('click');
       await shot('project-faces-after');
       await shot('board-full-after');
     }

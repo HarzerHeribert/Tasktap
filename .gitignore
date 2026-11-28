@@ -21,3 +21,4 @@ node_modules/
 !/output/rebuild/p31/
 !/output/rebuild/p31-sheet-*.jpg
 !/output/rebuild/look-window-sheet-*.jpg
+!/output/rebuild/y-board-sheet-*.jpg

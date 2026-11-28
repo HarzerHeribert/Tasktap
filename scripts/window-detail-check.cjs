@@ -101,15 +101,18 @@ async function run(browser,url) {
   });
   await at('pad','one',async p => {
     assert.equal(await p.getByRole('dialog').count(),0);
-    await p.getByRole('button',{name:'Add text'}).click();
+    await p.locator('.scratch-bar [data-pen=text]').click();
+    await p.locator('.scratch-ink').focus();
+    await p.keyboard.press('Enter');
     const input=p.getByRole('textbox',{name:'Drawing label'});
     await input.fill('拍子 🎼'); await save(p,'pad','editing');
     await input.press('Enter'); await p.locator('.scratch-ink text').filter({hasText:'拍子 🎼'}).waitFor();
     const canvas=p.locator('.scratch-ink');
     const b=await canvas.boundingBox();
+    await p.locator('.scratch-bar [data-pen=free]').click();
     await p.mouse.move(b.x+b.width*.4,b.y+b.height*.4);
     await p.mouse.down();await p.mouse.move(b.x+b.width*.55,b.y+b.height*.5,{steps:6});await p.mouse.up();
-    await p.getByRole('button',{name:'Undo stroke'}).click();
+    await p.locator('.scratch-offer').click();
   });
   await at('home','one',async p => {
     await p.locator('.rail-r button').last().click();

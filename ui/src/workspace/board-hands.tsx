@@ -2,7 +2,8 @@
 // releases its files and strings as soon as the event returns.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { BoardAction, BoardItem, PlanEdit, PlanPage } from '../../../core/proto/protocol.ts';
-import { Loading, Refused } from '../signs/index.tsx';
+import { Loading } from '../signs/index.tsx';
+import { BoardFailure, boardError } from './board-failure.tsx';
 import { uuid7 } from '../client.ts';
 import {
   boundaries,
@@ -29,7 +30,7 @@ export function useBoardHands(
   projectPoint: (point: XY) => XY,
 ) {
   const [target, setTarget] = useState<string | null>(null);
-  const [refusal, refuse] = useState<{ point: XY; reason: string }>();
+  const [refusal, refuse] = useState<{ point: XY; error: Error }>();
   const [progress, report] = useState<{ point: XY; have: number; total: number }>();
   const active = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => active.current?.abort(), [page.project_id]);
@@ -44,7 +45,7 @@ export function useBoardHands(
     operation: (signal: AbortSignal, count: (have: number, total: number) => void) => Promise<void>,
   ) {
     if (active.current) {
-      refuse({ point, reason: 'Another board transfer is saving.' });
+      refuse({ point, error: new Error('Another board transfer is saving.') });
       return;
     }
     const controller = new AbortController();
@@ -53,7 +54,7 @@ export function useBoardHands(
     try {
       await operation(controller.signal, (have, total) => report({ point, have, total }));
     } catch (e) {
-      if (!controller.signal.aborted) refuse({ point, reason: e instanceof Error ? e.message : String(e) });
+      if (!controller.signal.aborted) refuse({ point, error: boardError(e) });
     } finally {
       active.current = null;
       report(undefined);
@@ -74,7 +75,7 @@ export function useBoardHands(
         : null;
     const copied = copyGroup(e.clipboardData, group, e.isTrusted ? image : null);
     if (!cut) {
-      void copied.catch((e) => refuse({ point, reason: String(e) }));
+      void copied.catch((e) => refuse({ point, error: boardError(e) }));
       return;
     }
     void run(point, async () => {
@@ -200,7 +201,7 @@ export function useBoardHands(
     refusal || progress ? (
       <div ref={label} class="board-transfer">
         {refusal ? (
-          <Refused>{refusal.reason}</Refused>
+          <BoardFailure error={refusal.error} place="transfer" />
         ) : (
           progress && (
             <Loading

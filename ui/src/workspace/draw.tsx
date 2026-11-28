@@ -4,6 +4,7 @@ import { Failed, Loading } from '../signs/index.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import { uploadBoardFile } from './board-file.ts';
 import { ScratchCanvas, inkColors as colors, line } from './scratch-canvas.tsx';
+import { bounds, strokeWidth } from './shapes.tsx';
 import { drawingInstructions } from './drawing-request.ts';
 import { requestParts } from './project-start.tsx';
 import { askForDrawing } from './part-face.tsx';
@@ -23,9 +24,7 @@ const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
 export function Draw({ project }: { project: string }) {
   const route = drawRoute(project);
   const reader=planFor(project), store=padFor(project,route.intent.boardPin);
-  const [color, ink] = useState(0),
-    [custom, customize] = useState('');
-  const [choosingColor, chooseColor] = useState(false);
+  const [color, ink] = useState(0);
   const [busy, wait] = useState(false),
     [error, say] = useState(''),
     [seeScratch, showScratch] = useState(false);
@@ -76,7 +75,14 @@ export function Draw({ project }: { project: string }) {
     ),
     ...pad.colors,
   ];
-  const used = palette.map((_, i) => i).filter((i) => strokes.some((s) => s.color === i) || pad.labels?.some(l => l.color === i));
+  const used = palette.map((_, i) => i).filter((i) => strokes.some((s) => s.color === i) || pad.labels?.some(l => l.color === i) || pad.shapes?.some(s => s.color === i));
+  const swatches = palette.map((value, i) => ({ value, name: i < colors.length ? colors[i]![0]!.toUpperCase() + colors[i]!.slice(1) : value }));
+  /** Add colour: a new colour joins the pad's palette, or the one it equals is chosen. */
+  const addColour = (hex: string) => {
+    const existing = palette.indexOf(hex);
+    if (existing < 0) update({ colors: [...pad.colors, hex] });
+    ink(existing < 0 ? palette.length : existing);
+  };
   const colourName = (i: number) => colors[i] ?? palette[i]!;
   const { session, choice } = drawingTarget(project);
   const agent = session?.agent ?? choice.agent;
@@ -100,8 +106,19 @@ export function Draw({ project }: { project: string }) {
           '</title>' +
           strokes
             .filter((s) => s.color === i)
-            .map((s) => '<path d="' + line(s) + '"/>')
+            .map((s) => '<path d="' + line(s) + '"' + (s.weight ? ' stroke-width="' + (strokeWidth(s.weight) + 0.5) + '"' : '') + '/>')
             .join('') +
+          // “The drawing bar”: each shape keeps its kind and its words in the file the agent reads.
+          (pad.shapes ?? []).filter((s) => s.color === i).map((s) => {
+            const r = bounds(s), sw = strokeWidth(s.weight) + 0.5, words = s.text ? escape(s.text) : '';
+            const shape = s.kind === 'box' ? '<rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '" rx="6"/>'
+              : s.kind === 'ellipse' ? '<ellipse cx="' + (r.x + r.w / 2) + '" cy="' + (r.y + r.h / 2) + '" rx="' + r.w / 2 + '" ry="' + r.h / 2 + '"/>'
+              : s.kind === 'diamond' ? '<polygon points="' + [[r.x + r.w / 2, r.y], [r.x + r.w, r.y + r.h / 2], [r.x + r.w / 2, r.y + r.h], [r.x, r.y + r.h / 2]].map(p => p.join(',')).join(' ') + '"/>'
+              : s.kind === 'line' || s.kind === 'arrow' ? '<line x1="' + s.x + '" y1="' + s.y + '" x2="' + (s.x + s.w) + '" y2="' + (s.y + s.h) + '"' + (s.kind === 'arrow' ? ' marker-end="url(#arrow)"' : '') + '/>'
+              : '';
+            const label = words ? '<text x="' + (s.kind === 'text' ? r.x : r.x + r.w / 2) + '" y="' + (r.y + r.h / 2) + '" stroke="none" fill="' + palette[i] + '" text-anchor="' + (s.kind === 'text' ? 'start' : 'middle') + '" dominant-baseline="middle" font-family="system-ui,sans-serif" font-size="16">' + words + '</text>' : '';
+            return '<g data-shape="' + s.kind + '" stroke-width="' + sw + '"><title>' + (s.kind === 'text' ? 'text' : s.kind) + (words ? ' ' + words : '') + '</title>' + shape + label + '</g>';
+          }).join('') +
           (pad.labels ?? []).filter(l => l.color === i).map(l =>
             '<text x="' + l.x + '" y="' + l.y + '" stroke="none" fill="' + palette[i] +
             '" font-family="system-ui,sans-serif" font-size="20">' + escape(l.text) + '</text>').join('') +
@@ -111,6 +128,7 @@ export function Draw({ project }: { project: string }) {
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><title>' +
         escape(caption) +
         '</title>' +
+        ((pad.shapes ?? []).some((s) => s.kind === 'arrow') ? '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>' : '') +
         groups.join('') +
         '</svg>';
       // “The picture panel”. A worker can read the saved SVG from its own copy
@@ -223,50 +241,6 @@ export function Draw({ project }: { project: string }) {
         )}
         {!sent && at && !used.length && !intent.question && <button class="btn" onClick={()=>void askForDrawing(parts.find(i=>i.element.key===at)!.element,page).catch(e=>say(e instanceof Error ? e.message : String(e)))}>Ask for a drawing</button>}
         {sent && <button type="button" class="btn new-sketch" onClick={startAgain}>New sketch</button>}
-        {!sent && (
-          <div class="draw-palette">
-            {/* The palette stands at the header's right end. What appears in it opens on its left,
-                so the colours and Add colour stay under the pointer. */}
-            {strokes.length > 0 && (
-              <button class="btn" onClick={() => update({ strokes: strokes.slice(0, -1) })}>
-                Undo stroke
-              </button>
-            )}
-            {choosingColor && (
-              <input
-                class="scratch-field"
-                aria-label="Custom colour"
-                placeholder="#rrggbb"
-                value={custom}
-                maxLength={7}
-                onInput={(e) => customize(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && /^#[0-9a-f]{6}$/i.test(custom)) {
-                    const c = custom.toLowerCase(),
-                      existing = palette.indexOf(c);
-                    if (existing < 0) update({ colors: [...pad.colors, c] });
-                    ink(existing < 0 ? palette.length : existing);
-                    chooseColor(false);
-                    customize('');
-                  }
-                }}
-              />
-            )}
-            {palette.map((c, i) => (
-              <button
-                type="button"
-                class="ink"
-                style={{ '--ink': c }}
-                aria-label={'Draw in ' + colourName(i)}
-                aria-pressed={color === i}
-                onClick={() => ink(i)}
-              />
-            ))}
-            <button class="ib" aria-label="Add colour" onClick={() => chooseColor(!choosingColor)}>
-              <I n="plus" />
-            </button>
-          </div>
-        )}
       </header>
       {answer && (!seeScratch || intent.face?.brief) ? (
         <div class="picture-panel scratch-answer">
@@ -286,7 +260,7 @@ export function Draw({ project }: { project: string }) {
         <p class="sketch-caption">{parts.find(i => i.element.key === route.part)?.element.text}</p>
       ) : (
         <>
-          <ScratchCanvas key={pad.drawing} pad={pad} palette={palette} color={color} locked={sent || busy} update={update}/>
+          <ScratchCanvas key={pad.drawing} pad={pad} palette={palette} swatches={swatches} color={color} setColor={ink} addColour={addColour} locked={sent || busy} update={update}/>
           {used.length > 0 && (
             <div class="draw-legend">
               {used.map((i) => (

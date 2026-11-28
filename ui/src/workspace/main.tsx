@@ -1,6 +1,7 @@
 // The workspace window: the sidebar, the title bar, Home or Earlier or a workspace's panes, the rail at its foot, and
 // the sheet that hangs from the title bar. Instrument (design/ui-directions/NOTES.md §6).
 import { timing } from '../motion/timing.ts';
+import { zoomFocusedBoard } from './board-view.ts';
 import { Failed, Loading } from '../signs/index.tsx';
 import { followPointer } from './pointer.tsx';
 import '../tokens.css';
@@ -119,6 +120,8 @@ export function command(id: string) {
     case 'bigger':
     case 'smaller':
     case 'reset':
+      // In a project pane with its board in front, the same keys zoom the board (board-view.ts).
+      if (zoomFocusedBoard(id === 'bigger' ? 1 : id === 'smaller' ? -1 : 0)) return;
       return c?.id && textSizeBy(c.id, id === 'bigger' ? 1 : id === 'smaller' ? -1 : 0);
     case 'sidebar':
       return !ui.only && toggleSidebar();

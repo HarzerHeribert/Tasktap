@@ -17,6 +17,8 @@ Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs.
 
 **Colour.** The six tool colours are `--tool-flow`, `--tool-states`, `--tool-look`, `--tool-decision`, `--tool-package` and `--tool-challenge`. Together they form `--ramp`. A part’s five-bar stage mark fills as the part advances. A tool colour is never amber or red. `--arrived` marks what arrived. Red marks a failure and the key that ends running work or discards work. White keys, selection, focus and the Composer may carry the chromatic lit edge. Ordinary dividers use the neutral line.
 
+**Situations.** A control appears where and when its situation arises, with its shortcut shown: the zoom control in the board's lower right while the person zooms or pans, the keys of a selection at the selection, Undo at the lower left for a few seconds after an edit, a failure at the thing it concerns. The control leaves a moment after the situation ends and stays while the pointer or the keyboard is on the control. A hidden control takes no pointer and no keyboard, and its shortcut still works. A standing row needs a reason that holds at every moment.
+
 **Project toolbar.** Stages and their inline facts share one row with Board, List and Record. At narrow widths the full facts stay in the stage names for assistive technology and in tooltips. A shortcut inside a key is plain text.
 
 **Slats.** Keep the large chromatic band on Home. Close the band behind popups. Use stripes on small surfaces only to read a level or usage.

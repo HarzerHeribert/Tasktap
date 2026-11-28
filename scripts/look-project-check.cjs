@@ -60,29 +60,52 @@ cases.board = async (browser,url) => {
     }));
     assert(facts.every(f => f.label === f.hint && Boolean(f.fact) === (width>720)));
     if (width>720) for (let n=1;n<facts.length;n++) assert(facts[n].left-facts[n-1].right >= 24 + facts[n].inside);
-    const row = await page.locator('.board-command-row').boundingBox();
-    assert(row.x < 1 && row.width === width, 'Selection keys have the pane width');
-    const controls = await page.locator('.board-actions button').all();
-    for (const key of controls) {
-      await key.focus();
-      assert(await key.evaluate(el => {
-        const rect = el.getBoundingClientRect(), row = el.closest('.board-actions').getBoundingClientRect();
-        return rect.left >= row.left && rect.right <= row.right+1 && rect.height >= 24;
-      }), JSON.stringify({key:await key.innerText(),width,box:await key.boundingBox(),row:await page.locator('.board-actions').boundingBox()}));
-    }
+    // Section 1 of the owner's first try: no standing row under the board; the selection's keys stand at the
+    // selection on the floating ground, inside the board, and never over the selected card.
+    const at = await page.evaluate(() => {
+      const box = s => document.querySelector(s)?.getBoundingClientRect();
+      const keys = box('.selection-keys'), card = box('[data-board-key=purpose] .board-card'), port = box('.project-board');
+      const table = box('.board-worktable'), ground = getComputedStyle(document.querySelector('.selection-keys'));
+      return {row: !!document.querySelector('.board-command-row,.board-actions'), keys: keys?.toJSON(), card: card.toJSON(), port: port.toJSON(),
+        fills: Math.abs(port.bottom - table.bottom) < 0.5, ground: ground.boxShadow !== 'none' && ground.backgroundColor !== getComputedStyle(document.querySelector('.project-board')).backgroundColor,
+        targets: [...document.querySelectorAll('.selection-keys button')].map(b => b.getBoundingClientRect().height)};
+    });
+    assert(!at.row && at.fills, 'No standing row under the board: the board takes its room '+JSON.stringify({width,...at}));
+    assert(at.keys && at.ground, 'The purpose\'s keys stand at the selection on the floating ground at '+width);
+    const {keys,card,port} = at;
+    assert(keys.left >= port.left - 0.5 && keys.right <= port.right + 0.5 && keys.top >= port.top - 0.5 && keys.bottom <= port.bottom + 0.5, 'The keys stay inside the board '+JSON.stringify(at));
+    assert(keys.bottom <= card.top + 0.5 || keys.top >= card.bottom - 0.5, 'The keys never cover the selected card '+JSON.stringify(at));
+    assert(at.targets.every(h => h >= 24), 'Each key at the selection is a 24 px target');
   });
   await board.press('Escape');
+  // Section 2: resting on a tool shows a compact hint (name, key cap, one line) laid over the board, and the
+  // board's cards keep their place on screen to the pixel.
+  const places = () => page.evaluate(() => [...document.querySelectorAll('[data-board-key]')].map(e => { const r = e.getBoundingClientRect(); return [e.dataset.boardKey, r.x, r.y, r.width]; }).concat([[document.querySelector('.project-board').getBoundingClientRect().toJSON()]]));
+  // The board settles before each rest: the text sizes the pictures go through re-measure its cards and fit it again.
+  const settled = async () => {
+    let still = await places();
+    for (let i = 0; i < 20; i++) {
+      await page.waitForTimeout(250);
+      const now = await places();
+      if (JSON.stringify(now) === JSON.stringify(still)) break;
+      still = now;
+    }
+    return still;
+  };
   for (const key of await page.locator('.tool-tray button').all()) {
     const tool = await key.getAttribute('data-tool');
+    const still = await settled();
     await key.focus();
     await key.hover();
-    const figure = page.locator('.tool-figure[data-drawing="'+tool+'"]');
-    await figure.waitFor();
+    const hint = page.getByRole('tooltip');
+    await hint.waitFor();
+    await page.waitForTimeout(300);
+    assert.deepEqual(await places(), still, 'Resting on '+tool+' moved the board');
     await capture(page,'board','tool-'+tool,async () => {
-      if (tool==='package') {
-        assert.equal(await figure.getAttribute('aria-label'),'Build the steep timer');
-        assert.equal(await figure.locator('text').last().textContent(),'Build the steep timer');
-      }
+      const shown = await hint.evaluate(el => ({name: el.querySelector('strong')?.textContent, key: el.querySelector('kbd')?.textContent,
+        line: el.querySelector('span')?.textContent, large: !!el.querySelector('.prism-large,.tool-figure'), events: getComputedStyle(el).pointerEvents}));
+      assert.equal(shown.name.toLowerCase(), tool, 'The hint names its tool');
+      assert(shown.key && shown.line && /\.$/.test(shown.line) && !shown.large && shown.events === 'none', 'A compact hint: key cap and one line, no large example '+JSON.stringify(shown));
     });
     await key.press('ArrowDown');
   }
@@ -96,7 +119,7 @@ cases.connection = async (browser,url) => {
       items.push({key:'pin/edge-'+i,x:0,y:0,part:null,pin:{says:'',agent:null,body:{kind:'line',relation,from:keys[i],to:keys[(i+1)%4]}}});
     }
   });
-  await page.getByRole('button',{name:'Fit board'}).click();
+  await page.locator('.board-fit').dispatchEvent('click');
   await page.locator('[data-edge="pin/edge-3"]').press('Enter');
   await capture(page,'board','connection',async width => {
     const group = page.getByRole('group',{name:'Selected connection'});
@@ -131,7 +154,7 @@ cases.connection = async (browser,url) => {
       return {
         keysGround: style.backgroundColor !== getComputedStyle(document.querySelector('.project-board')).backgroundColor && style.boxShadow !== 'none',
         turnDrawn: !!keys.querySelector('[title="Turn around"] svg path.wire'),
-        rowBelowBoard: box('.board-command-row').top >= box('.project-board').bottom - 0.5,
+        noRow: !document.querySelector('.board-command-row') && Math.abs(box('.project-board').bottom - box('.board-worktable').bottom) < 0.5,
         fieldFits: field.clientWidth - pad >= need - 0.5,
         oneLine: Math.max(...row.map(r => r.top + r.height / 2)) - Math.min(...row.map(r => r.top + r.height / 2)) < 4,
         inside: [...row,fieldBox].every(r => r.right <= box('.project-composer').right + 0.5),
@@ -140,7 +163,7 @@ cases.connection = async (browser,url) => {
     });
     assert(facts.keysGround, 'The selected connection keys float on their own ground');
     assert(facts.turnDrawn, 'Turn around is drawn as the kind keys are');
-    assert(facts.rowBelowBoard, 'The selection row stands under the board, so selecting never resizes the board');
+    assert(facts.noRow, 'No standing row under the board: selecting never resizes the board');
     assert(facts.fieldFits && facts.oneLine && facts.inside, 'The Composer keeps its field on one line beside the selection chip ' + JSON.stringify({width, ...facts}));
     if (width > 720) assert(facts.chipWhole, 'The selection chip shows its whole name where there is room');
   });
@@ -158,17 +181,25 @@ cases.pad = async (browser,url) => {
     await chosen.focus();
     assert.notEqual(await chosen.evaluate(el => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle),'none',
       'The chosen colour shows the focus ring beside its own mark');
-    await page.locator('.scratch-text-tools button').first().focus();
+    await page.locator('.scratch-bar .drawing-bar button').last().focus();
     await page.keyboard.press('Tab');
     assert(await page.evaluate(() => document.activeElement?.matches('svg.scratch-ink') &&
       getComputedStyle(document.querySelector('.scratch-paper')).outlineStyle !== 'none'), 'Tab reaches the canvas and the paper shows it');
     const first = async () => (await inks.first().boundingBox()).x;
     const before = await first();
-    await page.getByRole('button',{name:'Add colour'}).click();
-    const field = page.getByRole('textbox',{name:'Custom colour'});
+    await page.getByRole('button',{name:'Add colour',exact:true}).first().click();
+    const field = page.getByRole('textbox',{name:'Colour as hex'});
     assert.equal(await first(), before, 'Opening Add colour leaves the colours where they were at '+width);
     assert.notEqual(await field.evaluate(el => getComputedStyle(el).borderBottomStyle),'none','The colour field is a row with a hairline');
-    await page.getByRole('button',{name:'Add colour'}).click();
+    assert(await page.getByRole('slider',{name:'Hue'}).isVisible(), 'Add colour opens the app\'s own hue bar, no system dialog');
+    // “The drawing bar”: one flat ground, the shape keys drawn, three weights.
+    const bar = await page.locator('.scratch-bar .drawing-bar').evaluate(el => ({
+      nested: [...el.querySelectorAll('*')].some(c => c !== el && getComputedStyle(c).borderStyle !== 'none' && parseFloat(getComputedStyle(c).borderTopWidth) > 0 && !c.closest('.colour-field') && !c.matches('input')),
+      shapes: el.querySelectorAll('[data-pen] svg').length, weights: el.querySelectorAll('[data-weight] svg').length,
+      top: el.getBoundingClientRect().top - document.querySelector('.scratch-paper').getBoundingClientRect().top,
+      left: el.getBoundingClientRect().left - document.querySelector('.scratch-paper').getBoundingClientRect().left}));
+    assert(!bar.nested && bar.shapes === 7 && bar.weights === 3 && bar.top <= 12 && bar.left <= 12, 'The pad\'s drawing bar: one ground at the canvas\'s top left, seven drawn shapes, three weights '+JSON.stringify(bar));
+    await page.keyboard.press('Escape');
   });
   await page.context().close();
 };
@@ -235,12 +266,80 @@ cases.tray = async (browser,url) => {
   assert(facts.tray > 0 && facts.inside, 'The tools scroll inside a rail that ends with the board '+JSON.stringify(facts));
   await page.context().close();
 };
+// Section 1: the zoom control appears while the board zooms or pans, lingers about 1.5 s and leaves; hidden it takes
+// no pointer events; the pointer on it keeps it; F fits at any time; with motion reduced it comes and goes at once.
+cases.zoombar = async (browser,url) => {
+  const page = await visit(browser,url,'board','many');
+  const zoomBar = page.locator('.board-zoom');
+  const state = () => zoomBar.evaluate(el => ({shown: el.hasAttribute('data-shown'), events: getComputedStyle(el).pointerEvents,
+    inert: el.inert, opacity: Number(getComputedStyle(el).opacity), value: el.querySelector('.zoom-value').textContent,
+    transition: getComputedStyle(el).transitionDuration}));
+  await page.waitForTimeout(300);
+  const at = await state();
+  assert(!at.shown && at.events === 'none' && at.inert && at.opacity === 0, 'At rest the zoom control is hidden, inert and takes no pointer '+JSON.stringify(at));
+  const port = await page.locator('.project-board').boundingBox();
+  await page.mouse.move(port.x + port.width/2, port.y + port.height/2);
+  await page.keyboard.down('Meta'); await page.mouse.wheel(0, 40); await page.keyboard.up('Meta');
+  await page.waitForTimeout(250);
+  const during = await state();
+  assert(during.shown && during.events !== 'none' && /^\d+%$/.test(during.value), 'Zooming shows the control with its percentage '+JSON.stringify(during));
+  const box = await zoomBar.boundingBox();
+  assert(box.x + box.width <= port.x + port.width + 0.5 && box.y + box.height <= port.y + port.height + 0.5 && box.x > port.x + port.width / 2,
+    'The zoom control lies over the board\'s lower right corner');
+  await capture(page,'board','zoom-control');
+  await page.mouse.move(port.x + port.width/2, port.y + port.height/2);
+  await page.keyboard.down('Meta'); await page.mouse.wheel(0, -10); await page.keyboard.up('Meta');
+  await page.waitForTimeout(900);
+  assert((await state()).shown, 'The control stays a moment after the gesture');
+  await page.waitForTimeout(1100);
+  assert(!(await state()).shown, 'The control leaves about 1.5 s after the gesture');
+  // Panning shows it too; the pointer on it keeps it.
+  await page.mouse.wheel(30, 0);
+  await page.waitForTimeout(150);
+  assert((await state()).shown, 'A pan shows the zoom control');
+  await zoomBar.locator('.board-fit').hover();
+  await page.waitForTimeout(2200);
+  assert((await state()).shown, 'The pointer on the control keeps it');
+  // The bar can be dragged: its value changes the zoom.
+  const before = Number(await page.locator('.board-plane').getAttribute('data-zoom'));
+  const slider = await zoomBar.locator('.zoom-bar').boundingBox();
+  await page.mouse.click(slider.x + slider.width * 0.9, slider.y + slider.height / 2);
+  assert.notEqual(Number(await page.locator('.board-plane').getAttribute('data-zoom')), before, 'Dragging the bar zooms the board');
+  // The keyboard on the bar keeps the control: it stays until the pointer and the keyboard both leave.
+  await zoomBar.locator('.zoom-bar').focus();
+  await page.mouse.move(port.x + 40, port.y + 40);
+  await page.waitForTimeout(1800);
+  assert((await state()).shown, 'The keyboard on the bar keeps the control');
+  await page.locator('.project-board').focus();
+  await page.waitForTimeout(1800);
+  assert(!(await state()).shown, 'The control leaves after the pointer and the keyboard do');
+  // F fits while the control is hidden.
+  const scaled = await page.locator('.board-plane').getAttribute('data-zoom');
+  await page.locator('.project-board').focus();
+  await page.keyboard.press('f');
+  assert.notEqual(await page.locator('.board-plane').getAttribute('data-zoom'), scaled, 'F fits while the control is hidden');
+  assert(!(await state()).shown, 'Fitting is no gesture: the control stays hidden');
+  // The zoom shortcuts (the window's ⌘= ⌘- ⌘0) zoom the board in the focused project pane and bring the control.
+  await page.waitForTimeout(1800);
+  await page.locator('.project-board').focus();
+  const fitted = Number(await page.locator('.board-plane').getAttribute('data-zoom'));
+  await page.keyboard.press('Meta+Equal');
+  assert(Math.abs(Number(await page.locator('.board-plane').getAttribute('data-zoom')) - fitted * Math.SQRT2) < 1e-6 && (await state()).shown, 'Command-plus zooms the board in and shows the control');
+  await page.keyboard.press('Meta+Digit0');
+  assert.equal(Number(await page.locator('.board-plane').getAttribute('data-zoom')), 1, 'Command-0 returns to 100%');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.mouse.move(port.x + port.width/2, port.y + port.height/2);
+  await page.keyboard.down('Meta'); await page.mouse.wheel(0, 20); await page.keyboard.up('Meta');
+  const still = await state();
+  assert(still.shown && still.opacity === 1 && parseFloat(still.transition) === 0, 'With motion reduced the control appears without a fade '+JSON.stringify(still));
+  await page.context().close();
+};
 cases.zoom = async (browser,url) => {
   const page = await visit(browser,url,'board','many');
   const plane=page.locator('.board-plane');
   const card=page.locator('[data-board-key="part/timer"] .board-card');
   for (const zoom of [0.0000001,.25,.5,.9,1,2,5]) {
-    await page.getByRole('button',{name:'Fit board'}).click();
+    await page.locator('.board-fit').dispatchEvent('click');
     await card.press('Space');
     await card.evaluate((el,z) => {
       const box=el.getBoundingClientRect(), plane=el.closest('[data-zoom]');

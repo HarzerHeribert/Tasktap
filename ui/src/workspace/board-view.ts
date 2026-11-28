@@ -4,6 +4,21 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 
 export type XY = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
+/** The zoom a board can take: the zoom control's bar runs over this range on a logarithmic scale. */
+export const ZOOM = { min: 0.1, max: 5 };
+/** The boards on screen, so the zoom shortcuts (⌘=, ⌘- and ⌘0, the window's own commands) reach the board in the
+ *  focused project pane before they fall back to the terminal's text size. */
+const boards = new Set<{ port: HTMLElement; zoomBy: (factor: number | 0) => void }>();
+export function zoomFocusedBoard(step: 1 | -1 | 0) {
+  const active = document.activeElement;
+  for (const b of boards) {
+    const pane = b.port.closest('.project-page, .pane') ?? b.port;
+    if (!b.port.getClientRects().length || !(active === document.body ? pane.closest('.pane:not([hidden])') && !document.querySelector('.xterm-helper-textarea:focus') : pane.contains(active))) continue;
+    b.zoomBy(step === 0 ? 0 : step > 0 ? Math.SQRT2 : Math.SQRT1_2);
+    return true;
+  }
+  return false;
+}
 export function useBoardView(project: string) {
   const port = useRef<HTMLDivElement>(null),
     plane = useRef<HTMLDivElement>(null);
@@ -49,13 +64,22 @@ export function useBoardView(project: string) {
     return { x: Math.round((p.x - c.x) / c.z), y: Math.round((p.y - c.y) / c.z) };
   };
   const stopFollowing = () => { focusedPlace.current = undefined; framing.current = 'manual'; };
+  /** The person zooms or pans: the zoom control appears for the gesture and a moment after it (section 1 of the
+   *  owner's first try, 2026-11-28). A fit or a pointer's arrival is no gesture. */
+  const gestured = () => port.current?.dispatchEvent(new Event('boardgesture'));
   const zoom = (point: XY, scale: number) => {
     stopFollowing();
     const c = camera.current,
-      z = Math.max(1e-7, Math.min(5, scale)),
+      z = Math.max(1e-7, Math.min(ZOOM.max, scale)),
       ratio = z / c.z;
     camera.current = { x: point.x - (point.x - c.x) * ratio, y: point.y - (point.y - c.y) * ratio, z };
     draw();
+    gestured();
+  };
+  /** Zooms about the board's middle: the bar, the zoom shortcuts; `0` goes back to 100 %. */
+  const zoomTo = (scale: number) => {
+    const el = port.current;
+    if (el) zoom({ x: el.clientWidth / 2, y: el.clientHeight / 2 }, scale);
   };
   const fit = (key?: string, opening = false) => {
     framing.current = key ? 'place' : opening ? 'opening' : 'all';
@@ -107,6 +131,7 @@ export function useBoardView(project: string) {
         camera.current.x -= e.deltaX * unit;
         camera.current.y -= e.deltaY * unit;
         draw();
+        gestured();
       }
     };
     type Gesture = MouseEvent & { scale: number };
@@ -136,11 +161,14 @@ export function useBoardView(project: string) {
       }
     });
     resize.observe(el);
+    const shortcut = { port: el, zoomBy: (factor: number) => zoomTo(factor ? camera.current.z * factor : 1) };
+    boards.add(shortcut);
     el.addEventListener('wheel', wheel, { passive: false });
     const names = ['gesturestart', 'gesturechange', 'gestureend'];
     names.forEach((n) => el.addEventListener(n, gesture, { passive: false }));
     fit(undefined, true);
     return () => {
+      boards.delete(shortcut);
       resize.disconnect();
       el.removeEventListener('wheel', wheel);
       names.forEach((n) => el.removeEventListener(n, gesture));
@@ -151,5 +179,5 @@ export function useBoardView(project: string) {
     if (framing.current === 'opening') fit(undefined, true);
     else if (key && entries.some(e => (e.target as HTMLElement).dataset.boardKey === key)) fit(key);
   };
-  return { port, plane, camera, draw, local, world, fit, resized, stopFollowing };
+  return { port, plane, camera, draw, local, world, fit, resized, stopFollowing, zoomTo, gestured };
 }

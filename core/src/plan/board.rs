@@ -1,9 +1,20 @@
 //! Board positions use sorted JSON lines. A pin's words and strokes have their
 //! own file; moving a pin never rewrites its drawing or its image.
 use super::*;
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
+mod shapes;
+use shapes::{Link, Piece, Thing};
+
 const PLACES: &str = "board/places.jsonl";
+
+fn sketch_color(color: &str) -> bool {
+    matches!(color, "violet" | "green" | "pink" | "blue")
+        || color.strip_prefix('#').is_some_and(|hex| {
+            hex.len() == 6 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+}
 
 fn position(x: i64, y: i64) -> Option<(i32, i32)> {
     Some((x.try_into().ok()?, y.try_into().ok()?))
@@ -22,6 +33,52 @@ pub(super) struct Board {
     card_sizes: BTreeMap<String, (i32, i32)>,
     pub(super) places: Option<String>,
     pub(super) pins: BTreeMap<String, String>,
+}
+
+#[derive(Default)]
+struct Scene {
+    pieces: Vec<Piece>,
+    things: Vec<Thing>,
+    links: Vec<Link>,
+}
+
+/// The sentences of a drawing's shapes, in the pad's own coordinates.
+fn pad_shapes(pad: &ScratchPad) -> Vec<String> {
+    let pieces: Vec<Piece> = pad
+        .shapes
+        .iter()
+        .enumerate()
+        .map(|(n, s)| Piece {
+            key: format!("shape/{n}"),
+            kind: s.kind,
+            words: s.text.clone(),
+            x: s.x.into(),
+            y: s.y.into(),
+            w: s.w.into(),
+            h: s.h.into(),
+        })
+        .collect();
+    let mut things: Vec<Thing> = pieces
+        .iter()
+        .map(|p| Thing {
+            key: p.key.clone(),
+            bbox: shapes::bounds(p),
+            phrase: shapes::the_phrase(p),
+        })
+        .collect();
+    for (n, label) in pad.labels.iter().enumerate() {
+        let (x, y) = (i64::from(label.x), i64::from(label.y));
+        things.push(Thing {
+            key: format!("label/{n}"),
+            bbox: [x, y - 16, x + 8 * label.text.chars().count() as i64, y + 4],
+            phrase: format!("the label \"{}\"", label.text),
+        });
+    }
+    pieces
+        .iter()
+        .filter(|p| !shapes::told_by_its_start(p, &pieces, &things))
+        .map(|p| shapes::sentence(p, &pieces, &things, &[]))
+        .collect()
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -215,6 +272,10 @@ impl Board {
                     (w, w.saturating_mul(5) / 8)
                 }
                 PinBody::Line { .. } => (0, 0),
+                PinBody::Shape { w, h, .. } => (
+                    w.unsigned_abs().max(1) as i32,
+                    h.unsigned_abs().max(1) as i32,
+                ),
             };
         }
         self.card_sizes
@@ -434,34 +495,127 @@ impl Plan {
         self.board.items.get(&part.key).ok_or_else(|| missing(at))
     }
     pub(crate) fn board_notes(&self) -> impl Iterator<Item = String> + '_ {
+        let scene = OnceCell::new();
         self.board
             .items
             .values()
-            .filter_map(|i| Self::pin_text(i).ok())
+            .filter_map(move |i| self.pin_text_in(i, &scene).ok())
     }
-    pub(super) fn pin_text(item: &BoardItem) -> Result<String, Error> {
+    pub(super) fn pin_text(&self, item: &BoardItem) -> Result<String, Error> {
+        self.pin_text_in(item, &OnceCell::new())
+    }
+    /// What the board holds, in words: shapes, the things an arrow can touch and
+    /// the connection pins. Built once, and only when a shape or connection asks.
+    fn scene(&self) -> Scene {
+        let names: BTreeMap<_, _> = self
+            .blocks()
+            .map(|b| (b.element.key.as_str(), b.element.name.as_str()))
+            .collect();
+        let mut scene = Scene::default();
+        for item in self.board.items.values() {
+            let size = self.board.size(item);
+            let mut bbox = [
+                i64::from(item.x),
+                i64::from(item.y),
+                i64::from(item.x) + i64::from(size.0),
+                i64::from(item.y) + i64::from(size.1),
+            ];
+            let phrase = match item.pin.as_ref().map(|p| (&p.body, p)) {
+                Some((PinBody::Line { from, to, relation }, pin)) => {
+                    scene.links.push(Link {
+                        from: from.clone(),
+                        to: to.clone(),
+                        noun: match relation {
+                            ConnectionKind::LeadsTo => "an arrow",
+                            ConnectionKind::Joins => "a line",
+                            ConnectionKind::RefersTo => "a dashed arrow",
+                            ConnectionKind::KindOf => "a hollow arrow",
+                        },
+                        words: pin.says.clone(),
+                    });
+                    continue;
+                }
+                Some((PinBody::Shape { shape, w, h, .. }, pin)) => {
+                    let piece = Piece {
+                        key: item.key.clone(),
+                        kind: *shape,
+                        words: pin.says.clone(),
+                        x: item.x.into(),
+                        y: item.y.into(),
+                        w: (*w).into(),
+                        h: (*h).into(),
+                    };
+                    bbox = shapes::bounds(&piece);
+                    let phrase = shapes::the_phrase(&piece);
+                    scene.pieces.push(piece);
+                    phrase
+                }
+                Some((PinBody::Note { words }, pin)) => [&pin.says, words, &item.key]
+                    .into_iter()
+                    .find(|s| !s.is_empty())
+                    .cloned()
+                    .unwrap_or_default(),
+                Some((_, pin)) if !pin.says.is_empty() => pin.says.clone(),
+                _ => names
+                    .get(item.key.as_str())
+                    .map_or(item.key.as_str(), |n| *n)
+                    .into(),
+            };
+            scene.things.push(Thing {
+                key: item.key.clone(),
+                bbox,
+                phrase,
+            });
+        }
+        scene
+    }
+    fn pin_text_in(&self, item: &BoardItem, scene: &OnceCell<Scene>) -> Result<String, Error> {
         let pin = item.pin.as_ref().ok_or_else(|| missing(&item.key))?;
+        let mut says = pin.says.clone();
         let detail = match &pin.body {
             PinBody::Picture { file } => file.clone(),
             PinBody::Note { words } if words != &pin.says => words.clone(),
             PinBody::Drawing { pad, .. } => {
-                let words = std::iter::once(&pad.caption)
+                let mut words = std::iter::once(&pad.caption)
                     .filter(|caption| **caption != pin.says)
                     .chain(&pad.names)
                     .chain(pad.labels.iter().map(|label| &label.text))
-                    .map(String::as_str)
                     .filter(|s| !s.is_empty())
+                    .cloned()
                     .collect::<Vec<_>>();
+                words.extend(pad_shapes(pad));
                 if words.is_empty() {
                     "Drawing".into()
                 } else {
                     format!("Drawing: {}", words.join(", "))
                 }
             }
-            PinBody::Line { from, to, relation } => format!("{from} {} {to}", relation.words()),
+            PinBody::Line { from, to, relation } => {
+                let scene = scene.get_or_init(|| self.scene());
+                let end = |key: &String| {
+                    scene
+                        .pieces
+                        .iter()
+                        .any(|p| p.key == *key)
+                        .then(|| scene.things.iter().find(|t| t.key == *key))
+                        .flatten()
+                        .map_or(key.clone(), |t| t.phrase.clone())
+                };
+                format!("{} {} {}", end(from), relation.words(), end(to))
+            }
+            PinBody::Shape { .. } => {
+                let scene = scene.get_or_init(|| self.scene());
+                says = scene
+                    .pieces
+                    .iter()
+                    .find(|p| p.key == item.key)
+                    .map(|p| shapes::sentence(p, &scene.pieces, &scene.things, &scene.links))
+                    .unwrap_or_default();
+                String::new()
+            }
             _ => String::new(),
         };
-        let mut words = vec![item.key.clone(), pin.says.clone(), detail];
+        let mut words = vec![item.key.clone(), says, detail];
         if let Some(agent) = &pin.agent {
             words.push(format!("From {agent}"));
         }
@@ -475,8 +629,9 @@ impl Plan {
     pub(crate) fn pins_text(&self, at: &str) -> Result<String, Error> {
         let place = self.board_place(at)?;
         if place.pin.is_some() {
-            return Self::pin_text(place);
+            return self.pin_text(place);
         }
+        let scene = OnceCell::new();
         let mut lines = vec![format!(
             "{} — {}",
             place.key,
@@ -489,7 +644,7 @@ impl Plan {
             .filter(|i| i.part.as_deref() == Some(&place.key))
         {
             if item.pin.is_some() {
-                lines.push(Self::pin_text(item)?);
+                lines.push(self.pin_text_in(item, &scene)?);
             }
         }
         for block in self
@@ -506,11 +661,20 @@ impl Plan {
                 || self.board.items.get(key).and_then(|i| i.part.as_deref()) == Some(&place.key)
         };
         let name = |key: &str| {
-            self.board
-                .items
-                .get(key)
-                .and_then(|i| i.pin.as_ref())
-                .map(|p| p.says.clone())
+            let shape = scene
+                .get_or_init(|| self.scene())
+                .pieces
+                .iter()
+                .find(|p| p.key == key)
+                .map(shapes::the_phrase);
+            shape
+                .or_else(|| {
+                    self.board
+                        .items
+                        .get(key)
+                        .and_then(|i| i.pin.as_ref())
+                        .map(|p| p.says.clone())
+                })
                 .or_else(|| self.element(key).ok().map(|e| e.name.clone()))
                 .unwrap_or_else(|| key.into())
         };
@@ -763,15 +927,27 @@ impl Plan {
         let element = |key: &str| elements.get(key).copied().ok_or_else(|| missing(key));
         let mut rows = vec![];
         let describe = |i: &BoardItem, verb| {
+            let kind_noun = match i.pin.as_ref() {
+                Some(BoardPin {
+                    says,
+                    body: PinBody::Shape { shape, .. },
+                    ..
+                }) if says.is_empty() => shapes::noun_title(*shape),
+                _ => String::new(),
+            };
             let (tool, thing) = if let Some(pin) = &i.pin {
                 (
                     match pin.body {
                         PinBody::Line { .. } => "Connection",
                         PinBody::Note { .. } => "Note",
                         PinBody::Picture { .. } => "Picture",
-                        PinBody::Drawing { .. } => "Pen",
+                        PinBody::Drawing { .. } | PinBody::Shape { .. } => "Pen",
                     },
-                    pin.says.as_str(),
+                    if kind_noun.is_empty() {
+                        pin.says.as_str()
+                    } else {
+                        kind_noun.as_str()
+                    },
                 )
             } else {
                 (
@@ -847,6 +1023,32 @@ impl Plan {
                 }
                 if let PinBody::Note { words } = &p.body {
                     nonblank("note", words)?;
+                }
+                if let PinBody::Shape {
+                    shape,
+                    w,
+                    h,
+                    color,
+                    weight,
+                } = &p.body
+                {
+                    let stroke = shapes::is_stroke(*shape);
+                    if (stroke && *w == 0 && *h == 0)
+                        || (!stroke && (*w < 1 || *h < 1))
+                        || w.unsigned_abs() > 100_000
+                        || h.unsigned_abs() > 100_000
+                    {
+                        return Err(invalid("A shape needs a size on the board."));
+                    }
+                    if !sketch_color(color) {
+                        return Err(invalid("A shape's colour is a sketch colour or #rrggbb."));
+                    }
+                    if !(1..=3).contains(weight) {
+                        return Err(invalid("A shape's weight is 1, 2 or 3."));
+                    }
+                    if p.says.chars().count() > 2000 {
+                        return Err(invalid("A shape's words are at most 2000 characters."));
+                    }
                 }
             } else if !matches!(
                 element(&i.key)?.body,

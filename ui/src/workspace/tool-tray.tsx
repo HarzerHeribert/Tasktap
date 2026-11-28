@@ -1,30 +1,30 @@
-// “Tools”. The example belongs to the tool under the pointer or keyboard.
-// Re-entering a tool starts one new play of the shared drawing.
+// “Tools”. Resting on a tool plays its drawing inside its own key and shows a compact hint beside the key: the
+// tool's name, its shortcut and one line of what the tool makes. Nothing of it takes room in the layout, so hovering
+// the rail never moves, scrolls, pans or resizes the board (the owner, 2026-11-28).
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Drawing, type ToolName } from '../drawings/index.tsx';
-import { figures } from '../drawings/figures.ts';
-import { Lamp, lean, travel } from '../prism/effects.tsx';
-import { curve, Scene } from '../prism/scene.ts';
+import { Lamp, travel } from '../prism/effects.tsx';
 import { Arrived } from '../signs/index.tsx';
 import { Glyph } from '../ui.tsx';
 import { agentName } from '../page.ts';
-import { duration, motionAllowed } from '../motion/timing.ts';
+import { duration } from '../motion/timing.ts';
 import { boardTools, planTools, shortcuts, toolName } from './plan-tools.ts';
 import type { ToolArrival } from './tool-arrivals.ts';
 import './tool-tray.css';
 
-const examples: Record<ToolName, string> = {
-  select: 'A frame drawn around the card Tea card',
-  note: 'A note: Oolong steeps at 90 °C, never at a full boil.',
-  pen: 'A stroke around Tea card, marked bigger photo',
-  picture: 'The picture shop-front.jpg',
-  connection: 'Tea list opens Tea card',
-  flow: 'Pick a tea, set the strength, start the steep',
-  states: 'Steep timer: idle, steeping, done',
-  look: 'The screen Sencha',
-  decision: 'Sound at the end? Chime, not silent.',
-  package: 'Build the steep timer',
-  challenge: 'Steep timer: What if the phone sleeps mid-steep?',
+/** One line per tool: what the tool makes for the person, in the guide's words. Each line names its thing. */
+export const toolLines: Record<ToolName, string> = {
+  select: 'Select picks parts and pins to move, copy or connect.',
+  note: 'A note keeps a thought in words beside a part.',
+  pen: 'Pen sketches how something works with shapes, arrows and lines.',
+  picture: 'A picture pins a screenshot, mock or recording to the board.',
+  connection: 'A connection says how two things relate, with a line or an arrow.',
+  flow: 'A flow lays out the steps of a part in order.',
+  states: 'States list what a part can be in, from idle to done.',
+  look: 'Look keeps the theme, pictures and rules a screen follows.',
+  decision: 'A decision records what was agreed, so no agent guesses again.',
+  package: 'A package is one piece of work an agent can build.',
+  challenge: 'A challenge has a second agent find gaps before anything is built.',
 };
 // “Tools”. Keep the label beside its card, readable even when the board
 // is fitted to a phone. Following the camera never moves keyboard focus.
@@ -81,75 +81,55 @@ export function ToolTray({
   arrival?: ToolArrival;
 }) {
   const id = useId();
-  const [tip, show] = useState<{ tool: ToolName; play: number }>();
-  const [closing, close] = useState(false);
-  const hideTimer = useRef<number | undefined>(undefined);
+  // `play` counts the plays of the drawing in the key under the pointer or keyboard; `hint` is the tool whose hint
+  // shows. The first hint waits for a short rest; the next tool's hint follows at once while one is up.
+  const [play, setPlay] = useState<{ tool: ToolName; n: number }>();
+  const [hint, setHint] = useState<ToolName>();
   const timer = useRef<number | undefined>(undefined);
   const serial = useRef(0);
-  const pointing = useRef<ToolName | undefined>(undefined);
-  // The example plays with its tool: its pieces arrive one after another and its lit lines draw themselves.
-  const figure = useRef<SVGSVGElement>(null);
+  const shown = useRef(false);
+  const hintRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const svg = figure.current;
-    if (!svg) return;
-    const scene = new Scene();
-    [...svg.children].forEach((el, i) =>
-      scene.a(el, [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'translateY(0)' }], {
-        at: duration('--t-step') * (i + 1),
-        ms: duration('--t-row'),
-      }),
-    );
-    svg.querySelectorAll('.dr').forEach((el, i) => scene.draw(el, duration('--t-row') + i * duration('--t-step'), duration('--t-card'), curve().glide));
-    return () => scene.stop();
-  }, [tip?.play]);
-  useLayoutEffect(() => {
-    const example = figure.current?.closest<HTMLElement>('.tool-example');
-    const rail = example?.parentElement;
+    const tip = hintRef.current;
+    const rail = tip?.parentElement;
+    const key = rail?.querySelector<HTMLElement>('[data-tool="' + hint + '"]');
     const pane = rail?.closest<HTMLElement>('.board-worktable, .project-page');
-    const key = rail?.querySelector<HTMLElement>('[data-tool="' + tip?.tool + '"]');
-    if (!example || !rail || !pane || !key) return;
-    const place = () => {
-      const view = pane.getBoundingClientRect();
-      const button = key.getBoundingClientRect();
-      const middle = button.top + (button.height - example.offsetHeight) / 2;
-      const top = Math.max(view.top, Math.min(middle, view.bottom - example.offsetHeight));
-      example.style.top = top - rail.getBoundingClientRect().top + 'px';
-    };
-    place();
-    const resize = new ResizeObserver(place);
-    resize.observe(pane);
-    resize.observe(example);
-    pane.addEventListener('scroll', place);
-    return () => {
-      resize.disconnect();
-      pane.removeEventListener('scroll', place);
-    };
-  }, [tip?.play]);
-  const clear = () => {
-    pointing.current = undefined;
+    if (!tip || !rail || !key || !pane) return;
+    // The hint stands beside its key, inside the pane, laid over the board: placed, never laid out.
+    const view = pane.getBoundingClientRect(),
+      button = key.getBoundingClientRect();
+    const middle = button.top + (button.height - tip.offsetHeight) / 2;
+    const top = Math.max(view.top, Math.min(middle, view.bottom - tip.offsetHeight));
+    tip.style.top = top - rail.getBoundingClientRect().top + 'px';
+  }, [hint]);
+  useLayoutEffect(() => () => (clearTimeout(timer.current), clearTimeout(gap.current)), []);
+  const rest = () => {
     clearTimeout(timer.current);
-    clearTimeout(hideTimer.current);
-    close(true);
-    hideTimer.current = window.setTimeout(
-      () => show(undefined),
-      motionAllowed() ? duration('--t-menu-out') : 0,
-    );
+    shown.current = false;
+    setHint(undefined);
   };
-  useLayoutEffect(
-    () => () => {
-      clearTimeout(timer.current);
-      clearTimeout(hideTimer.current);
-    },
-    [],
-  );
-  const describe = (tool: ToolName) => {
-    if (pointing.current === tool) return;
-    clear();
-    pointing.current = tool;
-    timer.current = window.setTimeout(() => {
-      close(false);
-      show({ tool, play: ++serial.current });
-    }, duration('--t-feedback'));
+  // Moving from one key to the next passes through a short gap between them: the hint waits a step before it
+  // leaves, so the next key's hint follows at once.
+  const gap = useRef<number | undefined>(undefined);
+  const point = (tool: ToolName) => {
+    clearTimeout(gap.current);
+    if (play?.tool !== tool) setPlay({ tool, n: ++serial.current });
+    clearTimeout(timer.current);
+    if (shown.current) setHint(tool);
+    else
+      timer.current = window.setTimeout(() => {
+        shown.current = true;
+        setHint(tool);
+      }, duration('--t-feedback'));
+  };
+  const leave = () => {
+    clearTimeout(gap.current);
+    setPlay(undefined);
+    rest();
+  };
+  const step = () => {
+    clearTimeout(gap.current);
+    gap.current = window.setTimeout(leave, duration('--t-step'));
   };
   return (
     <div class="tool-rail">
@@ -158,14 +138,15 @@ export function ToolTray({
         role="toolbar"
         aria-label={part ? 'Part tools' : 'Board tools'}
         aria-orientation="vertical"
+        onPointerLeave={leave}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') clear();
+          if (e.key === 'Escape') rest();
           if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
           const keys = [...e.currentTarget.querySelectorAll('button')];
           const index = keys.indexOf(e.target as HTMLButtonElement);
           e.preventDefault();
           e.stopPropagation();
-          keys[(index + (e.key === 'ArrowUp' ? -1 : 1) + keys.length) % keys.length]?.focus();
+          keys[(index + (e.key === 'ArrowUp' ? -1 : 1) + keys.length) % keys.length]?.focus({ preventScroll: true });
         }}
       >
         <Lamp />
@@ -177,52 +158,32 @@ export function ToolTray({
             aria-label={toolName(tool)}
             aria-keyshortcuts={shortcuts[tool]}
             aria-pressed={value === undefined ? undefined : value === tool}
-            aria-describedby={tip?.tool === tool ? id : undefined}
+            aria-describedby={hint === tool ? id : undefined}
             onPointerEnter={(e) => {
-              if (e.pointerType !== 'touch') describe(tool);
+              if (e.pointerType !== 'touch') point(tool);
             }}
-            onPointerMove={(e) =>
-              lean(e.currentTarget.closest('.tool-rail')?.querySelector<HTMLElement>('.prism-large'), e.currentTarget, e)
-            }
-            onPointerLeave={clear}
+            onPointerLeave={step}
             onFocus={(e) => {
-              if (e.currentTarget.matches(':focus-visible')) describe(tool);
+              if (e.currentTarget.matches(':focus-visible')) point(tool);
             }}
-            onBlur={clear}
+            onBlur={(e) => {
+              if (!e.currentTarget.parentElement?.contains(e.relatedTarget as Node | null)) leave();
+            }}
             onClick={() => {
-              clear();
+              rest();
               choose(tool);
             }}
           >
-            <Drawing name={tool} play={tip?.tool === tool ? tip.play : 0} />
+            <Drawing name={tool} play={play?.tool === tool ? play.n : 0} />
             {arrival?.tool === tool && <Arrived key={arrival.id} />}
           </button>
         ))}
       </div>
-      {tip && (
-        <div
-          key={tip.play}
-          id={id}
-          aria-hidden={closing}
-          role="tooltip"
-          class="tool-example"
-        >
-          <header>
-            <strong>{toolName(tip.tool)}</strong>
-            <kbd>{shortcuts[tip.tool]}</kbd>
-          </header>
-          <div class="tool-sample">
-            <Drawing name={tip.tool} play={tip.play} large />
-            <svg
-              ref={figure}
-              class="tool-figure"
-              data-drawing={tip.tool}
-              viewBox="0 0 300 128"
-              role="img"
-              aria-label={examples[tip.tool]}
-              dangerouslySetInnerHTML={{ __html: figures[tip.tool] }}
-            />
-          </div>
+      {hint && (
+        <div ref={hintRef} id={id} role="tooltip" class="tool-hint">
+          <strong>{toolName(hint)}</strong>
+          <kbd class="keycap">{shortcuts[hint]}</kbd>
+          <span>{toolLines[hint]}</span>
         </div>
       )}
     </div>

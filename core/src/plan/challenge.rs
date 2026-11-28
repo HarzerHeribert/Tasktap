@@ -285,7 +285,7 @@ impl Plan {
                 let text = if !with_text {
                     None
                 } else if matches!(pin.body, PinBody::Drawing { .. }) {
-                    Some(Self::pin_text(item)?)
+                    Some(self.pin_text(item)?)
                 } else {
                     Some(words)
                 };

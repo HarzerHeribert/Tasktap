@@ -173,8 +173,10 @@ async function main() {
       .locator('.project-board')
       .evaluate(
         (n) =>
+          // The board's own controls at rest. Undo after an edit and the zoom control come and go with their
+          // situation (y-board, section 1), so they are not counted as standing controls.
           [...n.querySelectorAll('button,[role=button]')].filter(
-            (b) => b.getClientRects().length && !b.closest('[data-edge]'),
+            (b) => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden' && !b.closest('[data-edge],.board-offer,.board-zoom'),
           ).length,
       );
   const press = async (key) => {

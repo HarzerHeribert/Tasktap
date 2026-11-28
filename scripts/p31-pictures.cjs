@@ -33,6 +33,11 @@ async function capture() {
   const server = await serve(dist), sample = await specimen(), browser = await chromium.launch();
   try {
     const board = await visit(browser, server.url, 'board', 'many');
+    // The zoom control appears while the board zooms (y-board, section 1); a Command-scroll brings it.
+    const port = await board.locator('.project-board').boundingBox();
+    await board.mouse.move(port.x + port.width / 2, port.y + port.height / 2);
+    await board.keyboard.down('Meta'); await board.mouse.wheel(0, -20); await board.keyboard.up('Meta');
+    await board.locator('.board-zoom[data-shown]').waitFor();
     const fit = board.getByRole('button',{name:'Fit board',exact:true});
     const box = await fit.boundingBox();
     await board.screenshot({path:path.join(out,'fit.png'),clip:{x:box.x-70,y:box.y-42,width:box.width+80,height:box.height+50}});

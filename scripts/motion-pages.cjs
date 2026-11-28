@@ -213,8 +213,10 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       if (records.pictureFiles) return void window.__projectFixture('fixture.file', args).then(sendFile, () => sendFile(null));
       return sendFile((records.reads || {})[args.path]);
     }
-    // The history the scene has (`history`), as one page; then, or with none, the empty page that is its end.
-    if (name === 'history') return reply(id, (!args.before && records.history) || { thoughts: [], questions: [], results: [] });
+    if (name === 'history') {
+      const match = records.historyPages?.find(p => p.before === (args.before ?? null) && p.after === (args.after ?? null));
+      return reply(id, match?.page ?? ((!args.before && records.history) || { thoughts: [], questions: [], results: [] }));
+    }
     // What a model that places thoughts and a speech service are sent, as the core says it.
     if (name === 'settings.behaviour') {
       if (args.set) {

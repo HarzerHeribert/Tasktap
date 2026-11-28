@@ -23,6 +23,15 @@ async function pictures(browser, url, width, folder) {
   records.layouts = [];
   records.terminals = [active];
   records.questions = [];
+  const archive = {...records.thoughts[0],id:'archived-task',mode:'ask',status:'done',phase:'done',text:'Earlier rehearsal'};
+  const result = {...records.results[0],id:'archived-result',thought_id:archive.id,summary:'Bell alignment'};
+  const oldest = {...archive,id:'oldest-task',text:'Repair the foot pedal'};
+  // The core can split one thought's results across pages before returning the next task.
+  records.historyPages = [
+    {before:null,after:null,page:{thoughts:[archive],questions:[],results:[],after:'first-turn'}},
+    {before:archive.id,after:'first-turn',page:{thoughts:[],questions:[],results:[result],after:result.id}},
+    {before:archive.id,after:result.id,page:{thoughts:[oldest],questions:[],results:[]}},
+  ];
   const page = await open(browser, {label:'workspace',url,records,projectFixture:fixtureCall,dpr:1,
     viewport:{width,height:720},init:`localStorage.setItem('tasktap.lastProject',${JSON.stringify(id)})`});
   const shot = async name => {
@@ -74,6 +83,10 @@ async function pictures(browser, url, width, folder) {
     await find.fill('rehearsal cues');
     await page.locator('[data-thought="review-thought"]').waitFor();
     await shot('later');
+    await find.fill('bell alignment');
+    await page.locator('[data-thought="archived-task"]').waitFor();
+    await find.fill('foot pedal');
+    await page.locator('[data-thought="oldest-task"]').waitFor();
     await page.evaluate(()=>__ws.open({kind:'settings',at:'agents'}));
     await page.locator('.agent-usage[title]').first().waitFor();
     await shot('usage');

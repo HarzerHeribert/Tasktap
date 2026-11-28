@@ -24,7 +24,7 @@ export function ForLater() {
     .sort((a,b) => b.updated - a.updated);
   useEffect(() => {
     if (words.length && past.more && !past.loading && !past.error) void older();
-  }, [query,past.loading,past.more,past.error,past.thoughts.length]);
+  }, [query,past.loading,past.more,past.error,past.before,past.after]);
   return <section class="saved-tasks" aria-label="For later">
     <label class="find"><I n="search"/><input id="find-thought" type="search" placeholder="Find finished tasks" aria-label="Find finished tasks"
       value={query} onInput={e => search(e.currentTarget.value)} /></label>

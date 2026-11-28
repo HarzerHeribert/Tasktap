@@ -245,6 +245,7 @@ async function main() {
     assert.ok(fs.readFileSync(purposeFile, 'utf8').includes('A newer sentence from another editor.'));
     await page.locator('.plan-proposal .proposal-entry').press('Enter');
     await button('Leave').click();
+    await page.locator('.plan-proposal').getByText('A draft for discussion.').waitFor({state:'detached'});
     await page.keyboard.press('Escape');
     for (const [power, label, action] of [['Point','Question or mark','Pin'], ['Decide','Decision','Save']]) {
       await page.locator('[data-element="purpose"] .board-card').click();

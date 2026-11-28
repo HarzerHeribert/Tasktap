@@ -2,6 +2,7 @@
 // element to focus next, and the words the records are shown in. Each page's bundle has its own.
 import { type AgentHealth, PREF_DEFAULTS, type Question, type SpeechTerms, type Thought, type TurnResult } from '../../core/proto/protocol.ts';
 import { tauriBridge } from './bridge.ts';
+import { mac } from './system.ts';
 import { CallError, Client, Records, type Name, type Where } from './client.ts';
 import { type Answering, TALK, answerUsual } from './keys.ts';
 
@@ -36,13 +37,16 @@ export const askGlobalKeys = (told: () => void) => void call('host.answer_key', 
  *  copy that takes no keys from other apps. */
 export const answerKey = (which: Answering) => (globalKeys.takes ? (pref(ANSWER_PREFS[which]) ?? answerUsual(which)) : null);
 
-// “The workspace”. Set the field's own hint on focus, including editors
-// created by xterm. The document supplies the inherited hint before focus.
-document.addEventListener('focus', event => {
-  const field = event.target;
-  if (field instanceof HTMLElement && field.matches('input,textarea,[contenteditable]'))
-    field.setAttribute('writingsuggestions', 'false');
-}, true);
+// “The workspace”. Set the Mac's hint before rendering either page and on
+// each focused editor, including the hidden textarea that xterm creates.
+if (mac) {
+  document.documentElement.setAttribute('writingsuggestions', 'false');
+  document.addEventListener('focus', event => {
+    const field = event.target;
+    if (field instanceof HTMLElement && field.matches('input,textarea,[contenteditable]'))
+      field.setAttribute('writingsuggestions', 'false');
+  }, true);
+}
 
 let redrawn = () => {};
 export const redraw = () => redrawn();

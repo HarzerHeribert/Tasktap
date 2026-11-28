@@ -450,7 +450,10 @@ pub fn suppress_writing_button(view: *mut std::ffi::c_void) {
 /// Read both switches from a built window for the native fixture. Older WebKit
 /// versions omit the selectors, so the debug reply leaves those values empty.
 pub fn writing_tools_state(view: *mut std::ffi::c_void) -> serde_json::Value {
-    use objc2::{runtime::AnyObject, sel};
+    use objc2::{
+        runtime::{AnyClass, AnyObject},
+        sel,
+    };
     // SAFETY: the debugger calls this on the main thread with wry's live WKWebView.
     unsafe {
         let view = view.cast::<AnyObject>();
@@ -459,7 +462,9 @@ pub fn writing_tools_state(view: *mut std::ffi::c_void) -> serde_json::Value {
         let has_gate: bool = msg_send![view, respondsToSelector: sel!(allowsWritingToolsAffordance)];
         let behavior = has_behavior.then(|| -> isize { msg_send![config, writingToolsBehavior] });
         let allows = has_gate.then(|| -> bool { msg_send![view, allowsWritingToolsAffordance] });
-        serde_json::json!({"behavior": behavior, "allows": allows})
+        let class: &AnyClass = msg_send![view, class];
+        let own_gate = class.instance_methods().iter().any(|m| m.name() == sel!(allowsWritingToolsAffordance));
+        serde_json::json!({"behavior": behavior, "allows": allows, "ownGate": own_gate})
     }
 }
 

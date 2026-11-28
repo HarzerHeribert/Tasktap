@@ -21,7 +21,8 @@ async function check(engine, url) {
     await newTask.press('Enter');
     const input = page.locator('#capture-input');
     await input.focus();
-    assert.equal(await input.getAttribute('writingsuggestions'), 'false');
+    const mac = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.userAgent));
+    assert.equal(await input.getAttribute('writingsuggestions'), mac ? 'false' : null);
     const send = async text => { await input.fill(text); await input.press('Enter'); };
     await send('Consider the next tide');
     await page.waitForFunction(() => window.__fake.sent?.mode === 'note');

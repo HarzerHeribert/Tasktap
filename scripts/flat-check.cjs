@@ -1,6 +1,7 @@
 // The surface drivers visit real entries, editors and panes. Audit those same
 // checkpoints, including scrolled content. A floating popover paints in the
 // top layer and starts a new ancestry there.
+const { temporaryFolder } = require('./test-folder.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -275,7 +276,7 @@ async function boardSituations(browser, url) {
 }
 
 function suite() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flat-check-'));
+  const dir = temporaryFolder(path.join(os.tmpdir(), 'flat-check-'));
   const log = process.env.TASKTAP_FLAT_LOG || path.join(dir, 'boxes.jsonl');
   // Only records produced by this invocation belong to its verdict.
   const offset = fs.existsSync(log) ? fs.statSync(log).size : 0;

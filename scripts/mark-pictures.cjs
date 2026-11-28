@@ -12,6 +12,7 @@
 // Its palette is the app's default (chromatic). Run on a Mac: node scripts/mark-pictures.cjs [--out folder] [--all]
 // (--out writes everything under that folder instead, keeping the paths; --all also draws it in every palette, for
 // looking at, into <out>/palettes).
+const { temporaryFolder } = require('./test-folder.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -39,7 +40,7 @@ function pictures() {
 
 async function bundle() {
   const { build } = require(path.join(root, 'ui/node_modules/rolldown'));
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-mark-'));
+  const dir = temporaryFolder(path.join(os.tmpdir(), 'tasktap-mark-'));
   const entry = path.join(dir, 'entry.ts');
   fs.writeFileSync(entry, `import { still } from ${JSON.stringify(path.join(root, 'ui/src/motion/engine.ts'))};\n(window as any).still = still;\n`);
   await build({ input: entry, logLevel: 'warn', output: { file: path.join(dir, 'mark.js'), format: 'iife' } });

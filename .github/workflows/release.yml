@@ -211,7 +211,7 @@ jobs:
         env:
           APPLE_TEAM_ID: ${{ env.SIGN == 'true' && secrets.APPLE_TEAM_ID || '' }}
         run: |
-          app="$(ls -d host/target/release/bundle/macos/*.app)"
+          app="$(ls -d host/target/bundles.noindex/release/bundle/macos/*.app)"
           dmg="$(ls host/target/release/dist/*.dmg)"
           echo "== codesign --verify --deep --strict --verbose=2"; codesign --verify --deep --strict --verbose=2 "$app" 2>&1
           echo "== spctl -a -vv -t exec"; spctl -a -vv -t exec "$app" 2>&1 || true
@@ -259,7 +259,7 @@ jobs:
           fi
       - name: What is in the bundle, and its size
         run: |
-          app="$(ls -d host/target/release/bundle/macos/*.app)"
+          app="$(ls -d host/target/bundles.noindex/release/bundle/macos/*.app)"
           { echo '### Mac'; echo '```'; ls -l host/target/release/dist; du -sh "$app"; ls -l "$app/Contents/MacOS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Forget the keychain and the key
         if: always()

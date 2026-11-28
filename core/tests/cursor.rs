@@ -325,7 +325,8 @@ fn its_plugin_is_kept_in_tasktaps_folder_and_names_the_hook() {
     }
     // Written below its folder in the data folder, where `--plugin-dir`
     // points, and written again only when it differs.
-    let home = std::env::temp_dir().join(format!("tasktap-cursor-test-{}", std::process::id()));
+    let home =
+        tasktap_test_folder::root().join(format!("tasktap-cursor-test-{}", std::process::id()));
     agents::checks::keep(&home, &files).unwrap();
     let plugin = PathBuf::from(&cursor().attach(Path::new("/x"), &home)[1]);
     for (name, content) in &files {

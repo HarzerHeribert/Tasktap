@@ -454,7 +454,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_server_gives_a_frame_what_is_inside_an_opened_folder_and_nothing_else() {
-        let dir = std::env::temp_dir().join(format!("tasktap-frames-{}", std::process::id()));
+        let dir = tasktap_test_folder::root().join(format!("tasktap-frames-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let (project, outside) = (dir.join("my project"), dir.join("outside"));
         fs::create_dir_all(project.join("assets")).unwrap();

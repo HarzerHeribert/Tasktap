@@ -1,5 +1,6 @@
 // Two browser engines, the built workspace and a real core. The fixture below
 // runs through the same command, task brief and pointer as an installed agent.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'),
   path = require('node:path'),
@@ -33,7 +34,7 @@ function worker() {
   process.stdin.resume();
 }
 async function main() {
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'board-check-')));
+  const tmp = fs.realpathSync(temporaryFolder(path.join(os.tmpdir(), 'board-check-')));
   const folder = path.join(tmp, 'Tea card'),
     programs = path.join(tmp, 'bin');
   fs.mkdirSync(folder);

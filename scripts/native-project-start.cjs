@@ -10,7 +10,7 @@ async function main() {
   const dest = path.resolve(process.argv[2] || 'output/rebuild/surface');
   fs.mkdirSync(dest, { recursive: true });
   const contentOnly = process.argv.includes('--window-content');
-  const debugBundle = path.join(path.dirname(DEBUG), 'bundle/macos/Tasktap Review.app/Contents/MacOS/tasktap-app');
+  const debugBundle = path.join(path.dirname(DEBUG), '../review.noindex/release/tasktap-app');
   const fixture = process.argv.includes('--debug');
   const exe = fixture ? DEBUG : fs.existsSync(debugBundle) ? debugBundle : RELEASE;
   const app = await launch({ exe, fixture, isolated: true, firstWindow: true, active: !contentOnly });

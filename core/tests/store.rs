@@ -23,8 +23,8 @@ struct Dir(PathBuf);
 
 impl Dir {
     fn new(name: &str) -> Dir {
-        let path =
-            std::env::temp_dir().join(format!("tasktap-store-{name}-{}", std::process::id()));
+        let path = tasktap_test_folder::root()
+            .join(format!("tasktap-store-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         Dir(path)

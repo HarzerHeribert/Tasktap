@@ -32,9 +32,11 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 script="${1:-$root/site/install.sh}"
-work="$(mktemp -d "${TMPDIR:-/tmp}/tasktap-install-check.XXXXXX")"
+. "$root/scripts/test-folder.sh"
+fixture_folder tasktap-install-check
+work="$fixture_tmp"
 procs=""
-trap 'for p in $procs; do kill "$p" 2>/dev/null || true; done; chflags -R nouchg "$work" 2>/dev/null; chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
+fixture_stop() { for p in $procs; do kill "$p" 2>/dev/null || true; done; chflags -R nouchg "$work" 2>/dev/null; chmod -R u+w "$work" 2>/dev/null; }
 failed=0
 pass() { echo "PASS: $*"; }
 fail() { echo "FAIL: $*"; failed=1; }

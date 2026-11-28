@@ -1,5 +1,6 @@
 // Capture the Record filter with the same page driver as the state inventory.
 // Each contact-sheet cell preserves the original screenshot's aspect ratio.
+const { temporaryFolder } = require('./test-folder.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -60,7 +61,7 @@ const sheets = [
 async function run() {
   const server = await serve(path.join(root,'ui/dist'));
   const browser = await chromium.launch();
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(),'tasktap-sheets-'));
+  const temp = temporaryFolder(path.join(os.tmpdir(),'tasktap-sheets-'));
   try {
     const dir = path.join(out,'join-4');
     fs.mkdirSync(dir,{recursive:true});

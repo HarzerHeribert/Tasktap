@@ -24,6 +24,7 @@
 // GPU_ROUND_PASSIVE=1 is for working on the round itself: the app passive and behind the person's windows, told it is
 // in front; it checks the round's steps and measures nothing that means anything.
 'use strict';
+const { temporaryFolder } = require('./test-folder.cjs');
 const { spawn, execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -114,7 +115,7 @@ const catalogue = {
 
 // ——— Options and the plan.
 function options(argv) {
-  const o = { seconds: 60, effects: ['full'], size: 'window', states: null, app: path.join(host, 'target/release/bundle/macos/Tasktap.app'),
+  const o = { seconds: 60, effects: ['full'], size: 'window', states: null, app: path.join(host, 'target/bundles.noindex/release/tasktap-app'),
     core: '', out: path.join(os.homedir(), 'Library/Logs/tasktap-gpu-rounds'), force: false, mode: 'round' };
   for (let i = 0; i < argv.length; i++) {
     const next = () => (i + 1 < argv.length ? argv[++i] : fail(usage));
@@ -293,7 +294,7 @@ async function strangers(check) {
     console.log("NOTE  Playwright is not installed (npm ci in the repository's root): the app's processes were not tried beside another program's WebKit");
     return;
   }
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gpu-round-test-'));
+  const dir = temporaryFolder(path.join(os.tmpdir(), 'gpu-round-test-'));
   const app = own(spawn('/bin/sleep', ['120'], { stdio: 'ignore' }));
   let sampler = null, browser = null, counted = [], seconds = 0, theirs = 0;
   try {
@@ -319,7 +320,7 @@ async function strangers(check) {
 /** The round run with a made-up sampler in a folder of its own, its app and core empty scripts it never reaches; for
  *  `sigint`, Control-C once its floor has begun. What it said, how it ended and what it left running. */
 async function wayOut(scenario) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gpu-round-test-'));
+  const dir = temporaryFolder(path.join(os.tmpdir(), 'gpu-round-test-'));
   fs.mkdirSync(path.join(dir, 'core'));
   for (const f of ['app', 'core/tasktap']) fs.writeFileSync(path.join(dir, f), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   fs.writeFileSync(path.join(dir, 'core/build.txt'), 'test\n');
@@ -721,21 +722,29 @@ async function main() {
     if (refused.length && !o.rehearse && !o.force) return nothing();
 
     // The app as a person runs it, on folders of the round's own (`tmp`), with the core that has the fixture agent.
-    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-gpu-'));
+    tmp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-gpu-'));
     for (const d of ['data', 'Tea card', 'home', 'agents', 'no-history/claude', 'no-history/codex']) fs.mkdirSync(path.join(tmp, d), { recursive: true });
     fs.writeFileSync(path.join(tmp, 'home/.zshrc'), '');
     fs.writeFileSync(path.join(tmp, 'data/host.json'), JSON.stringify({ frame }));
     fs.writeFileSync(path.join(tmp, 'gitconfig'), '[user]\n\tname = Round\n\temail = round@example.com\n');
     fs.writeFileSync(path.join(tmp, 'opener'), `#!/bin/sh\necho "$@" >> '${tmp}/opened'\n`, { mode: 0o755 });
     for (const name of ['fixture-agent', 'fixture']) { try { fs.linkSync(core, path.join(tmp, 'agents', name)); } catch { fs.copyFileSync(core, path.join(tmp, 'agents', name)); fs.chmodSync(path.join(tmp, 'agents', name), 0o755); } }
-    const env = { ...process.env, HOME: path.join(tmp, 'home'), PATH: `${path.join(tmp, 'agents')}:${process.env.PATH}`,
+    const env = { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp, HOME: path.join(tmp, 'home'), PATH: `${path.join(tmp, 'agents')}:${process.env.PATH}`,
       TASKTAP_DEBUG: '1', TASKTAP_DATA: path.join(tmp, 'data'), TASKTAP_PICK: path.join(tmp, 'Tea card'), TASKTAP_OPEN: path.join(tmp, 'opener'),
       CLAUDE_CONFIG_DIR: path.join(tmp, 'no-history/claude'), CODEX_HOME: path.join(tmp, 'no-history/codex'),
       GIT_CONFIG_GLOBAL: path.join(tmp, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
       TASKTAP_CORE_EXE: core, TASKTAP_CORE_BUILD: fs.readFileSync(path.join(path.dirname(core), 'build.txt'), 'utf8').trim() };
     delete env.TASKTAP_PASSIVE;
     if (PASSIVE) env.TASKTAP_PASSIVE = '1';
-    child = own(spawn(exe, [], { env, stdio: ['pipe', 'pipe', 'pipe'] }));
+    // Measuring a supplied bundle needs its executable and sidecars. Launch them
+    // outside the bundle so Launch Services has no test app to register.
+    let launchExe = exe;
+    if (o.app.endsWith('.app')) {
+      const bin = path.join(tmp, 'bin');
+      fs.cpSync(path.dirname(exe), bin, {recursive:true});
+      launchExe = path.join(bin, path.basename(exe));
+    }
+    child = own(spawn(launchExe, [], { env, stdio: ['pipe', 'pipe', 'pipe'] }));
     sampler.watch(child.pid, tmp);
     let buffer = '';
     child.stdout.on('data', (d) => {

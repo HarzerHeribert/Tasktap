@@ -21,7 +21,7 @@ async function main() {
   fs.mkdirSync(evidence, { recursive: true });
   fs.mkdirSync(path.join(dest, 'surface'), { recursive: true });
   const fixture = !signed && process.argv.includes('--debug');
-  const exe = fixture ? DEBUG : path.join(root, 'host/target/debug/bundle/macos/Tasktap Review.app/Contents/MacOS/tasktap-app');
+  const exe = fixture ? DEBUG : path.join(root, 'host/target/review.noindex/release/tasktap-app');
   if (signed) checksums('before');
   const app = await launch({
     exe, fixture,

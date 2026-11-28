@@ -18,7 +18,7 @@ host="$(cd "$(dirname "$0")/.." && pwd)"
 root="$(cd "$host/.." && pwd)"
 if [ "${1:-}" = --build ]; then "$host/scripts/build.sh"; fi
 name="$(node -p "require('$host/tauri.conf.json').productName")"
-app="$host/target/release/bundle/macos/$name.app"
+app="$host/target/bundles.noindex/release/bundle/macos/$name.app"
 [ -d "$app" ] || { echo "No $app: build it first (host/scripts/build.sh)" >&2; exit 1; }
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
 case "$(uname -m)" in arm64) arch=aarch64 ;; *) arch="$(uname -m)" ;; esac
@@ -63,7 +63,9 @@ else
 fi
 
 echo "== The disk image"
-stage="$dist/stage"
+. "$root/scripts/test-folder.sh"
+fixture_folder tasktap-image
+stage="$fixture_tmp/stage"
 mkdir -p "$stage"
 ditto "$app" "$stage/$name.app"
 ln -s /Applications "$stage/Applications"
@@ -79,7 +81,9 @@ if [ "$notarise" = 1 ]; then
   spctl --assess --type open --context context:primary-signature --verbose=2 "$base.dmg"
 fi
 # The image holds the app as sealed: mounted read-only where nothing else looks, checked, and let go.
-mount="$(mktemp -d)"
+mount="$fixture_tmp/mounted"
+mkdir "$mount"
+fixture_stop() { if mount | grep -Fq " on $mount ("; then hdiutil detach -quiet "$mount"; fi; }
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mount" "$base.dmg"
 check=0
 "$host/scripts/check-signed.sh" "$mount/$name.app" >/dev/null || check=$?

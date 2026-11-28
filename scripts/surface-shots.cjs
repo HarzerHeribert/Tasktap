@@ -1,5 +1,6 @@
 // “The surface in the app's own hand”: the pictures use a disposable Git project,
 // an isolated fixture worker and the built pages on a real device connection.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -47,7 +48,7 @@ function worker() {
   event('turn_finished', { answer: 'The contract names the plan files and their calls.' });
 }
 async function main() {
-  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-surface-')));
+  const temp = fs.realpathSync(temporaryFolder(path.join(os.tmpdir(), 'tasktap-surface-')));
   const folder = path.join(temp, 'Tea card'),
     programs = path.join(temp, 'bin');
   const plan = path.join(folder, '.tasktap/project');

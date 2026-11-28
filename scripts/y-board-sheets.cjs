@@ -5,6 +5,7 @@
 // and named with BEFORE_DIST=<dir>/ui/dist. Film frames come from scripts/y-board-films.cjs
 // (output/rebuild/y-board-frames/), and the read-back text from the same run.
 // usage: BEFORE_DIST=<dir>/ui/dist node scripts/y-board-sheets.cjs
+const { temporaryFolder } = require('./test-folder.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -13,7 +14,7 @@ const { visit } = require('./state-pictures.cjs');
 const { serve } = require('./motion-pages.cjs');
 const root = path.resolve(__dirname, '..');
 const frames = path.join(root, 'output/rebuild/y-board-frames');
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'y-board-sheets-'));
+const work = temporaryFolder(path.join(os.tmpdir(), 'y-board-sheets-'));
 const before = process.env.BEFORE_DIST;
 if (!before || !fs.existsSync(before)) throw Error('Name the before build with BEFORE_DIST (see the head of this file).');
 

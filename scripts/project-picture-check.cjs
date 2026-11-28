@@ -1,6 +1,7 @@
 // Package 5, “The picture panel”. The browser uses a real plan service and a
 // posting terminal and a second agent launched from the Composer. The browser
 // supplies its window, file transport and local model response.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -166,7 +167,7 @@ function drawAgent(nested) {
 }
 
 async function main() {
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-picture-'))),
+  const tmp = fs.realpathSync(temporaryFolder(path.join(os.tmpdir(), 'tasktap-picture-'))),
     dir = path.join(tmp, 'Tea card');
   fs.mkdirSync(dir);
   fs.cpSync(path.join(root, '.tasktap/project'), path.join(dir, '.tasktap/project'), { recursive: true });

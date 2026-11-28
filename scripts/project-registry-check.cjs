@@ -1,4 +1,5 @@
 // “The code registry”: a built window and real core, with a loopback model in a disposable project.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -12,7 +13,7 @@ const { planService } = require('./project-surface-check.cjs');
 
 async function main() {
   const root = path.join(__dirname,'..');
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(),'tasktap-registry-'));
+  const temp = temporaryFolder(path.join(os.tmpdir(),'tasktap-registry-'));
   const folder = path.join(temp,'clock-fixture','Tea card');
   fs.cpSync(path.join(root,'.tasktap/project'),path.join(folder,'.tasktap/project'),{recursive:true});
   const parts = path.join(folder,'.tasktap/project/parts.md');

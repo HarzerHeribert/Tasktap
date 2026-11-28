@@ -1,5 +1,6 @@
 // “Challenge and roles”. The built window uses an isolated service and two
 // fixture adapter identities. Every plan report goes through the session CLI.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -71,7 +72,7 @@ async function check() {
   const {connectPage}=require('./rebuild-loop.cjs');
   const {serve}=require('./motion-pages.cjs');
   const engine=require('./check-browser.cjs');
-  const temp=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'tasktap-challenge-')));
+  const temp=fs.realpathSync(temporaryFolder(path.join(os.tmpdir(),'tasktap-challenge-')));
   const home=path.join(temp,'home'), bin=path.join(temp,'bin'), folder=path.join(temp,'Tea card');
   for (const dir of [home,bin,folder]) fs.mkdirSync(dir);
   fs.writeFileSync(path.join(folder,'bell.txt'),'ring');

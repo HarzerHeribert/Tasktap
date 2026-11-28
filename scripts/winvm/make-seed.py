@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import secrets
+import signal
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,12 @@ else:
     sys.exit(f"Keychain lookup failed ({result.returncode})")
 
 from xml.sax.saxutils import escape
+# Unwind the temporary seed (including its private files) on termination too.
+def interrupted(signum, _frame):
+    raise SystemExit(128 + signum)
+
+for signum in (signal.SIGHUP, signal.SIGTERM):
+    signal.signal(signum, interrupted)
 with tempfile.TemporaryDirectory(dir=stage) as tmp:
     seed = Path(tmp)
     (seed / "autounattend.xml").write_text((source / "autounattend.xml").read_text().replace("__PASSWORD__", escape(password)))

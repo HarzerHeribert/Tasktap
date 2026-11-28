@@ -159,7 +159,7 @@ fn quiet(data: &Path) -> io::Result<()> {
 /// Starts `n` cores one after another, each on a folder that does not exist
 /// yet, and times each from the spawn to the line `ready`.
 fn cold(exe: &Path, n: u64) -> io::Result<()> {
-    let root = std::env::temp_dir().join(format!("tm-{}", std::process::id()));
+    let root = tasktap_test_folder::root().join("measure");
     for i in 0..n {
         let data: PathBuf = root.join(i.to_string());
         std::fs::create_dir_all(&data)?;

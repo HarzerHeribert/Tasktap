@@ -1,5 +1,6 @@
 // “Tools”. Exercise the actual window against a disposable core. Outside
 // commands run in that project with a temporary home and no session token.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -131,7 +132,7 @@ async function shapesRoundTrip(visit, read, cli, folder) {
 }
 
 async function main() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-tools-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-tools-'));
   const folder = path.join(tmp, 'Tea card');
   fs.mkdirSync(folder);
   const core = await planService(tmp);

@@ -15,7 +15,7 @@ async function check(browser, url, record) {
   records.prefs.push({id:'motion_ambient',value:'full',rev:2});
   records.screens[ids.id] = 'cue one\r\ncue two\r\ncue three';
   const context = await browser.newContext({ viewport:{width:960,height:700},
-    ...(record ? {recordVideo:{dir:os.tmpdir(),size:{width:960,height:700}}} : {}) });
+    ...(record ? {recordVideo:{dir:require('./test-folder.cjs').temporaryFolder(),size:{width:960,height:700}}} : {}) });
   const page = await open(browser,{label:'workspace',records,url,projectFixture:fixtureCall,inContext:context,dpr:1});
   page.setDefaultTimeout(5000);
   try {

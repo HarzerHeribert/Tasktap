@@ -142,8 +142,11 @@ mod tests {
     use std::fs;
 
     fn folders() -> (PathBuf, PathBuf, PathBuf) {
-        let base =
-            std::env::temp_dir().join(format!("tasktap-open-{}-{:?}", std::process::id(), std::thread::current().id()));
+        let base = tasktap_test_folder::root().join(format!(
+            "tasktap-open-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
         let _ = fs::remove_dir_all(&base);
         let (project, outside) = (base.join("project"), base.join("outside"));
         fs::create_dir_all(project.join("src")).unwrap();

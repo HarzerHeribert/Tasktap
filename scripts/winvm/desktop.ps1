@@ -26,7 +26,8 @@ $triple = "$Target-pc-windows-msvc"
 $app = "$checkout\host\target\$triple\release\Tasktap"
 $exe = "$app\tasktap-app.exe"
 $data = "$env:LOCALAPPDATA\Tasktap"
-$tmp = Join-Path ([IO.Path]::GetTempPath()) "tasktap-desk-$PID"
+. (Join-Path $PSScriptRoot '../test-folder.ps1')
+$tmp = Get-FixtureFolder 'tasktap-desk'
 . "$checkout\host\scripts\app.ps1"
 
 Add-Type -AssemblyName System.Drawing.Common
@@ -1331,6 +1332,7 @@ $desktop = [Tasktap.Desk]::OpenInputDesktop(0, $false, 0x0001)
 if ($desktop -eq [IntPtr]::Zero) { throw 'The desktop is locked. Unlock it first.' }
 $null = [Tasktap.Desk]::CloseDesktop($desktop)
 $null = [Tasktap.Desk]::SetProcessDPIAware()
+try {
 New-Item -ItemType Directory -Force $Out, "$tmp\data", "$tmp\project" | Out-Null
 # No test run may change the checkout meanwhile: it is held here, unless the job that built the app holds it for
 # this round. Another job's end is waited for, five minutes at most.
@@ -1387,10 +1389,13 @@ try {
     Under $tmp | Stop-Process -Force -ErrorAction SilentlyContinue
     if ($seen) { $seen | Set-Content "$Out\row13-app.txt" }
     Start-Sleep -Milliseconds 500
-    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
     Say 'INFO' '' "the account's sounds are as they were: $(Sounds-On) put back"
     if ($lock) { $lock.Dispose() }
 }
 $said = @(Get-Content "$Out\results.txt")
 Write-Host "$(@($said -match '^PASS').Count) passed, $(@($said -match '^FAIL').Count) failed, $(@($said -match '^LOOK').Count) pictures to look at; all of it is in $Out"
+} finally {
+    Remove-FixtureFolder $tmp
+}
+
 exit [int](@($said -match '^FAIL').Count -gt 0)

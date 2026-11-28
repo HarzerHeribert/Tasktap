@@ -30,7 +30,9 @@ param(
     [int]$Seconds = 420
 )
 $ErrorActionPreference = 'Stop'
-$tmp = Join-Path ([IO.Path]::GetTempPath()) "tasktap-smoke-$PID"
+. (Join-Path $PSScriptRoot '../../scripts/test-folder.ps1')
+$tmp = Get-FixtureFolder 'tasktap-smoke'
+try {
 New-Item -ItemType Directory -Force "$tmp\data", "$tmp\project", "$tmp\agents" | Out-Null
 $failed = 0
 function Pass($what) { Write-Host "PASS $what" }
@@ -484,8 +486,11 @@ try {
     $left = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($tmp, [StringComparison]::OrdinalIgnoreCase) })
     if ($left.Count) { Fail "left running: $(($left | ForEach-Object Name) -join ', ')"; $left | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 } else { Pass 'nothing is left running' }
     if ($failed) { Write-Host '--- what the app said'; $seen | Where-Object { $_ -notmatch '"event":"report"' } | Select-Object -Last 40 | ForEach-Object { Write-Host "  $($_.Substring(0, [Math]::Min(300, $_.Length)))" } }
-    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
     $env:GIT_CONFIG_GLOBAL, $env:GIT_CONFIG_NOSYSTEM = $gitWas
 }
 Write-Host $(if ($failed) { "$failed FAILED" } else { 'all passed' })
+} finally {
+    Remove-FixtureFolder $tmp
+}
+
 exit $failed

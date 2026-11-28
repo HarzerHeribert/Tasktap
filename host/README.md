@@ -6,7 +6,7 @@ The rebuilt Tasktap that can be tried: the Mac host (Tauri v2) with the notch an
 
     host/scripts/build.sh --open
 
-It builds the pages, the core and the host, and opens `host/target/release/bundle/macos/Tasktap.app`. Needs Rust, Node 22 and macOS 13 or later. Quit an installed Tasktap first: its notch sits in the same place and uses the same shortcuts.
+It builds the pages, the core and the host, and opens `host/target/bundles.noindex/release/bundle/macos/Tasktap.app`. Needs Rust, Node 22 and macOS 13 or later. Quit an installed Tasktap first: its notch sits in the same place and uses the same shortcuts.
 
 The app's identity is `io.github.harzerheribert.tasktap`, and it keeps everything in `~/Library/Application Support/Tasktap` (`%LOCALAPPDATA%\Tasktap` on Windows): the core's database, the core's copy of itself in `bin/<build>/`, the host's device key, and `host.json` (the workspace window's frame). A build run from here is the same app with the same folder; the checks give theirs a temporary one (`TASKTAP_DATA`).
 
@@ -16,7 +16,7 @@ Tasktap is in the Dock and has a menu. Closing the workspace window leaves the n
 
     host/scripts/build-review.sh [--open]
 
-builds `host/target/review/release/bundle/macos/Tasktap Review.app`: the same app, with the host's `review` feature and `tauri.review.conf.json` over `tauri.conf.json`, to try a change while Tasktap runs. Its identity is `io.github.harzerheribert.tasktap.review`, and everything of it is in `~/Library/Application Support/Tasktap Review` (Windows: `%LOCALAPPDATA%\Tasktap Review`): its own core and database, socket or pipe, copy of the core and device key. It has no notch (on Windows no tab until a display is chosen in its Settings); it takes no global key, the capture key and the keys that answer a question alike, recorded or not (they are the person's own Tasktap's), and its Settings and title bar name none; closing its window leaves it in the Dock. It never updates itself and never takes over another folder. Its core keeps a speech service's key in the Keychain under a service of its own, `Tasktap Review` (`TASKTAP_KEY_SERVICE`, `core/src/secrets.rs`), so the two apps' keys never meet.
+builds `host/target/review.noindex/release/bundle/macos/Tasktap Review.app`: the same app, with the host's `review` feature and `tauri.review.conf.json` over `tauri.conf.json`, to try a change while Tasktap runs. Its identity is `io.github.harzerheribert.tasktap.review`, and everything of it is in `~/Library/Application Support/Tasktap Review` (Windows: `%LOCALAPPDATA%\Tasktap Review`): its own core and database, socket or pipe, copy of the core and device key. It has no notch (on Windows no tab until a display is chosen in its Settings); it takes no global key, the capture key and the keys that answer a question alike, recorded or not (they are the person's own Tasktap's), and its Settings and title bar name none; closing its window leaves it in the Dock. It never updates itself and never takes over another folder. Its core keeps a speech service's key in the Keychain under a service of its own, `Tasktap Review` (`TASKTAP_KEY_SERVICE`, `core/src/secrets.rs`), so the two apps' keys never meet.
 
 ## What works
 

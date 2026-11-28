@@ -10,7 +10,7 @@ const { railHover } = require('./native-rail-hover.cjs');
 const { sleep } = require('./app-driver.cjs');
 
 async function main() {
-  const exe = process.argv.includes('--debug') ? DEBUG : path.join(root, 'host/target/debug/bundle/macos/Tasktap Review.app/Contents/MacOS/tasktap-app');
+  const exe = process.argv.includes('--debug') ? DEBUG : path.join(root, 'host/target/review.noindex/release/tasktap-app');
   const app = await launch({
     exe,
     isolated: true,
@@ -96,7 +96,7 @@ async function main() {
 async function realHand() {
   const debug = process.argv.includes('--debug');
   const app = await launch({
-    exe: debug ? DEBUG : path.join(root, 'host/target/debug/bundle/macos/Tasktap Review.app/Contents/MacOS/tasktap-app'),
+    exe: debug ? DEBUG : path.join(root, 'host/target/review.noindex/release/tasktap-app'),
     isolated: true, fixture: debug, width: 1280, height: 800, active: true, front: true, prefs: { setup_hidden: true },
   });
   const ask = (expr) => app.ask('workspace', expr, undefined, 6000);

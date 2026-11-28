@@ -113,7 +113,23 @@ if [ -n "${SPEECH_MODEL:-}" ]; then
 fi
 fi
 
-tmp="$(mktemp -d)"
+. "$host/../scripts/test-folder.sh"
+fixture_folder tt
+tmp="$fixture_tmp"
+export TMPDIR="$tmp"
+app=
+fixture_stop() {
+  # Writing to the app's input once it has quit would end this script with SIGPIPE.
+  trap '' PIPE
+  [ -z "${app:-}" ] || { kill -0 "$app" 2>/dev/null && echo quit >&3 && sleep 1; }
+  [ -z "${app:-}" ] || kill "$app" 2>/dev/null
+  # The core idles out a minute after its last client; this one is ours, so it goes now.
+  pkill -f "$tmp/" 2>/dev/null
+  sleep 1
+  pkill -9 -f "$tmp/" 2>/dev/null
+}
+
+
 log="$tmp/log"
 mkdir -p "$tmp/agents" "$tmp/project" "$tmp/home"
 # The shells the app starts, typed into here, are the person's shell in a home of the check's own (an empty
@@ -134,20 +150,6 @@ git -C "$tmp/project" init -q && echo "smoke" > "$tmp/project/README" && echo "*
   || { echo "FAIL  the project's repository"; exit 1; }
 # What the host would have the system open goes to a file instead: nothing is opened on this Mac.
 printf '#!/bin/sh\necho "$@" >> "%s"\n' "$tmp/opened" > "$tmp/opener" && chmod +x "$tmp/opener" && : > "$tmp/opened"
-app=0
-cleanup() {
-  # Writing to the app's input once it has quit would end this script with SIGPIPE.
-  trap '' PIPE
-  kill -0 "$app" 2>/dev/null && echo quit >&3 && sleep 1
-  kill "$app" 2>/dev/null
-  # The core idles out a minute after its last client; this one is ours, so it goes now.
-  pkill -f "$tmp/" 2>/dev/null
-  sleep 1
-  pkill -9 -f "$tmp/" 2>/dev/null
-  if [ "$fails" = 0 ]; then rm -rf "$tmp"; else echo "The app's log is in $log"; fi
-}
-trap cleanup EXIT
-
 # A core slow to start, as a first start's can be (its new copy looked at by the system or a virus scanner, a slow
 # disk): a stand-in that waits SMOKE_CORE_DELAY seconds (none unless a launch sets it) and then becomes the fixture
 # core. The app copies it into its data folder and starts it from there, as it does the core it bundles. What it becomes

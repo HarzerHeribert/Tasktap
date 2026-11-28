@@ -4,6 +4,7 @@
 // the brightest pixel behind it; and clips of the light breathing, of a change of state, and of the wake of glyphs
 // (the sidebar, a sheet) at normal and quarter speed. Writes PNGs, WebM clips and manifest.json into <outdir>.
 // usage: node scripts/light-sheet.cjs <outdir> [--quick]
+const { temporaryFolder } = require('./test-folder.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { serve, open } = require('./motion-pages.cjs');
@@ -123,7 +124,7 @@ async function main(out, quick) {
       }
     // Clips: breathing (10 s), a change of state, and the wake of glyphs at normal and quarter speed.
     const clip = async (name, state, act, secs, opts = {}) => {
-      const dir = fs.mkdtempSync(path.join(out, '.rec-'));
+      const dir = temporaryFolder(path.join(out, '.rec-'));
       const r = scene(state);
       r.prefs = prefs('chromatic');
       const page = await open(browser, { label: 'workspace', records: r, url: server.url, dpr: 1, video: { dir, size: { width: 1180, height: 760 } } });

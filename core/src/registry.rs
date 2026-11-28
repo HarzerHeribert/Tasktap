@@ -65,7 +65,8 @@ pub(crate) fn folder_start(root: &Path) -> Result<(FolderStart, Vec<String>), Er
 #[cfg(test)]
 #[test]
 fn starting_a_project_counts_extensionless_scripts() {
-    let root = std::env::temp_dir().join(format!("tasktap-script-{}", ProjectId::mint().uuid()));
+    let root =
+        tasktap_test_folder::root().join(format!("tasktap-script-{}", ProjectId::mint().uuid()));
     fs::create_dir(&root).unwrap();
     fs::write(root.join("build"), "#!/bin/sh\necho ready").unwrap();
     fs::write(root.join("notes"), "plain text").unwrap();
@@ -882,7 +883,7 @@ pub(crate) fn unmapped(root: &Path) -> Result<Vec<String>, Error> {
 
 #[test]
 fn agree_cannot_overwrite_a_mapping_saved_after_the_parse() {
-    let root = std::env::temp_dir().join(ProjectId::mint().uuid().to_string());
+    let root = tasktap_test_folder::root().join(ProjectId::mint().uuid().to_string());
     let path = root.join(FILE);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     let mut original = Book::default();

@@ -1,5 +1,6 @@
 // Foundry 29. Drive the same board, terminal and Composer in both browser
 // engines and the isolated Mac host. DataTransfer keeps the test's clip local.
+const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -680,7 +681,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
 async function main() {
   const native = process.argv.includes('--native');
   const name = native ? 'mac' : process.argv.includes('--webkit') ? 'webkit' : 'chromium';
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hands-' + name + '-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'hands-' + name + '-'));
   const exe = process.env.TASKTAP_TEST_CORE || path.resolve(process.env.CARGO_TARGET_DIR || path.join(root, 'core/target'), 'debug/tasktap');
   const dest = path.join(root, 'output/rebuild/motion');
   let core,

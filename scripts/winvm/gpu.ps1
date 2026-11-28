@@ -48,7 +48,8 @@ $triple = "$Target-pc-windows-msvc"
 $app = "$checkout\host\target\$triple\release\Tasktap"
 $exe = "$app\tasktap-app.exe"
 $core = "$checkout\host\binaries\fixtures\tasktap.exe"
-$tmp = Join-Path ([IO.Path]::GetTempPath()) "tasktap-gpu-$PID"
+. (Join-Path $PSScriptRoot '../test-folder.ps1')
+$tmp = Get-FixtureFolder 'tasktap-gpu'
 if ($Rehearse) { $Seconds = [Math]::Min($Seconds, 5) }
 . "$checkout\host\scripts\app.ps1"
 . "$PSScriptRoot\sounds.ps1"
@@ -755,6 +756,7 @@ if (-not $source -and -not $Rehearse) { throw "The card does not answer ($cardWh
 # The watch over the card starts now and runs to the end, on a thread of its own (Tasktap.Meter.Watch).
 if ($source) { [Tasktap.Meter]::Watch() }
 $null = [Tasktap.Meter]::SetProcessDPIAware()
+try {
 New-Item -ItemType Directory -Force $Out, "$tmp\data", "$tmp\project", "$tmp\agents" | Out-Null
 # What an earlier round that was cut short left running.
 $left = @(Get-Process | Where-Object { $_.Path -and $_.Path -like "$([IO.Path]::GetTempPath())tasktap-gpu-*" -and -not $_.Path.StartsWith($tmp, [StringComparison]::OrdinalIgnoreCase) })
@@ -880,9 +882,12 @@ try {
         Say 'INFO' "the app has quit$(if ($left) { "; left running and ended: $(($left | ForEach-Object Name) -join ', ')" } else { ' and left nothing running' }); the account's sounds are as they were: $(Sounds-On) put back"
     }
     Start-Sleep -Milliseconds 500
-    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
     if ($lock) { $lock.Dispose() }
 }
 $said = @(Get-Content "$Out\results.txt")
 Write-Host "$(@($said -match '^PASS').Count) passed, $(@($said -match '^FAIL').Count) failed$(if ($stopped) { ", stopped: $stopped" }); all of it is in $Out"
+} finally {
+    Remove-FixtureFolder $tmp
+}
+
 exit [int](@($said -match '^(FAIL|STOP)').Count -gt 0)

@@ -1,4 +1,5 @@
 // Run once per engine, against a disposable folder and a real plan service.
+const { temporaryFolder } = require('./test-folder.cjs');
 const fs = require('node:fs'),
   os = require('node:os'),
   path = require('node:path'),
@@ -147,7 +148,7 @@ async function benchmark(page, original, previous, edit, click) {
 async function main() {
   fs.mkdirSync(dest, { recursive: true });
   fs.mkdirSync(evidence, { recursive: true });
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p19-connections-')),
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'p19-connections-')),
     folder = path.join(tmp, 'Tea card'),
     programs = path.join(tmp, 'bin');
   fs.mkdirSync(folder);

@@ -115,7 +115,7 @@ The single-screen commands use the film option above. The automated commands ope
 
 For a slow first visit, reload, usage retry and a 360 px Composer with a long board selection, run `SLOW_CORE=1200 TASKTAP_JOIN_PICTURES=/tmp/tasktap-join node scripts/join-controls-check.cjs`. Repeat with `--webkit`. The fixture holds the retry for 2.8 seconds. It saves the working and finished states and the Composer at each text size.
 
-In Settings, open Appearance and arrow down on Colour to photograph the selected swatch and ring. A short choice shows its options side by side while they fit. Resize or narrow the pane to see its menu. On List the sort headers give way to the same menu in a narrow pane. In a wide workspace, split the project pane to reach it. `node scripts/look-settings-check.cjs` covers the Settings close-ups in both engines. For the speech Key, open the speech-service sheet and choose **Another server**.
+In Settings, open Appearance and arrow down on Colour to photograph the selected swatch and ring. A short choice shows its options side by side while they fit. Resize or narrow the pane to see its menu. On List the sort headers give way to the same menu in a narrow pane. In a wide workspace, split the project pane to reach it. At 360 px, a half-width pane puts Board, List and Record below the stage names. `node scripts/look-settings-check.cjs` covers the Settings close-ups in both engines. For the speech Key, open the speech-service sheet and choose **Another server**.
 
 ## Native window with disposable data
 

@@ -14,9 +14,8 @@
 // Writes <out>/<before|after>/..., <out>/diff/... and <out>/report.json; says what differs. Exit status 1 when a
 // still or a motion frame differs that --expect does not name.
 // usage: node scripts/same-look.cjs <out> --before <dist> --after <dist> [--only stills,motion,slide]
-//        [--quick] [--jobs 4] [--gpu] [--hz 240] [--hz-before n] [--hz-after n] [--forms slats,glyphs,resonator] [--expect name,name-prefix*] [--reuse]
+//        [--quick] [--jobs 4] [--gpu] [--hz 240] [--hz-before n] [--hz-after n] [--expect name,name-prefix*] [--reuse]
 //   --reuse: the pictures already in <out> are taken as they are (delete one to have it drawn again).
-//   --forms: the forms whose loops the motion compares (in software the rings' program can take minutes to build).
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');

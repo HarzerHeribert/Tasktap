@@ -5,11 +5,13 @@
 mod chrome;
 mod core;
 // Windows shows no frame yet: what holds one to this machine there is not built, so its server is not called.
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod frames;
 mod keys;
 mod picture;
 // Opening Tasktap when the computer starts: the system's own login item, or Run entry on Windows.
+// Linux has no packaged login integration. Its reply is shared with the tested login model.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 mod login;
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
@@ -35,7 +37,9 @@ use std::time::Instant;
 use tasktap_proto::{QuestionId, Role};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody};
 use tauri::webview::{PermissionKind, PermissionResponse};
-use tauri::{AppHandle, Emitter, Manager, RunEvent};
+#[cfg(target_os = "macos")]
+use tauri::Emitter;
+use tauri::{AppHandle, Manager, RunEvent};
 use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
 
 /// The app's own state. The core and the host's connection to it are there once the core has started, which the
@@ -405,22 +409,34 @@ fn pressed(app: &AppHandle, key: presence::Key) {
 }
 
 // “Terminals first”: the workspace records a held shortcut without taking focus.
-static BACKGROUND_CAPTURE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static BACKGROUND_KEY: Mutex<Option<(Shortcut, bool)>> = Mutex::new(None);
+
+pub fn background_held() -> bool {
+    BACKGROUND_KEY.lock().unwrap().is_some()
+}
 
 fn shortcut_event(app: &AppHandle, key: &Shortcut, state: ShortcutState) {
-    use std::sync::atomic::Ordering;
-    if keys::CAPTURE.lock().unwrap().as_ref().and_then(keys::system).as_ref() == Some(key) {
-        if state == ShortcutState::Released && BACKGROUND_CAPTURE.swap(false, Ordering::SeqCst) {
-            workspace::background_key(app, false);
+    if state == ShortcutState::Released {
+        let held = {
+            let mut held = BACKGROUND_KEY.lock().unwrap();
+            held.take_if(|(pressed, _)| pressed == key)
+        };
+        if let Some((_, talk)) = held {
+            workspace::background_key(app, false, talk);
+            keys::sync_talk(app, presence::status_front());
+        }
+        return;
+    }
+    let talk = keys::background_talk(key);
+    let capture = keys::CAPTURE.lock().unwrap().as_ref().and_then(keys::system).as_ref() == Some(key);
+    if (talk || capture) && !presence::status_front() {
+        if background_held() {
             return;
         }
-        if state == ShortcutState::Pressed && !presence::front() {
-            if !BACKGROUND_CAPTURE.swap(true, Ordering::SeqCst) {
-                update::daily(app);
-                workspace::background_key(app, true);
-            }
-            return;
-        }
+        *BACKGROUND_KEY.lock().unwrap() = Some((*key, talk));
+        update::daily(app);
+        workspace::background_key(app, true, talk);
+        return;
     }
     if state == ShortcutState::Pressed {
         shortcut(app, key);
@@ -455,8 +471,18 @@ fn command(app: &AppHandle, line: &str) {
     };
     match verb {
         "capture" => pressed(app, presence::Key::Capture),
-        "capture-down" => workspace::background_key(app, true),
-        "capture-up" => workspace::background_key(app, false),
+        "capture-down" => workspace::background_key(app, true, false),
+        "capture-up" => workspace::background_key(app, false, false),
+        "talk-down" | "talk-up" => {
+            let key = keys::TALK.lock().unwrap().as_ref().and_then(keys::system);
+            if let Some(key) = key {
+                shortcut_event(
+                    app,
+                    &key,
+                    if verb == "talk-down" { ShortcutState::Pressed } else { ShortcutState::Released },
+                );
+            }
+        }
         "answer" => pressed(app, presence::Key::Answer),
         "affirm" => input(app, "answer.affirm"),
         "deny" => input(app, "answer.deny"),
@@ -605,6 +631,7 @@ fn command(app: &AppHandle, line: &str) {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn tell_power(app: &AppHandle) {
     let _ = app.emit("ui", json!({"do": "power", "low": native::low_power()}));
 }
@@ -685,6 +712,7 @@ fn main() {
                 update::allow(prefs.checks);
                 keys::talk(prefs.talk);
                 let _ = app.run_on_main_thread(move || {
+                    keys::sync_talk(app, presence::status_front());
                     keys::prefer(app, prefs.capture);
                     keys::answers(app, prefs.answers);
                 });
@@ -815,7 +843,7 @@ fn main() {
         .build(context)
         .expect("Tasktap failed to start");
     // The status menu stays available after the last workspace closes.
-    #[cfg_attr(windows, allow(unused_variables))]
+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
     app.run(|app, event| match event {
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => drop(workspace::show(app, None)),

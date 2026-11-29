@@ -30,9 +30,10 @@ function serve(distDir) {
   collect(distDir);
   const server = http.createServer((req,res) => {
     const name = decodeURIComponent(new URL(req.url,'http://fixture').pathname);
-    const body = files.get(name);
+    const file = name.endsWith('/') ? name + 'index.html' : name;
+    const body = files.get(file);
     if (!body) return res.writeHead(404).end();
-    res.writeHead(200,{'content-type':TYPES[path.extname(name)] || 'application/octet-stream'}).end(body);
+    res.writeHead(200,{'content-type':TYPES[path.extname(file)] || 'application/octet-stream'}).end(body);
   });
   return new Promise((ok) => server.listen(0, '127.0.0.1', () =>
     ok({ url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((d) => server.close(d)) })));

@@ -18,7 +18,7 @@ Tasktap opens on the project you used last, with its board and terminals. For la
 | `ui/` | The workspace uses a Preact client written in TypeScript and built with Vite. The core owns project records. The window remembers local choices and recovers unsaved sketches from browser storage. The protocol types come from `core/proto/protocol.ts`, which the core generates. |
 | [`host/`](host/README.md) | The Tauri v2 host provides the workspace window, activity count, voice capture, menus and global shortcuts on Mac and Windows. The host bundles the core and the built pages, starts the core on demand and connects both pages to the core. |
 
-The core is tested on Linux, macOS and Windows. The host runs on the Mac and on Windows 11, with the same waiting-terminal menu in the menu bar or system tray.
+The core is tested on Linux, macOS and Windows. The packaged host runs on the Mac and Windows 11. Linux source builds use a StatusNotifierItem. All three show waiting terminals in the menu bar or system tray.
 
 ## Build, test and run
 

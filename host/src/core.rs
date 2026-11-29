@@ -34,7 +34,7 @@ pub struct Prefs {
     pub checks: bool,
     /// `question_key`, `yes_key`, `no_key`, in the order of `AnswerKey::ALL`: none for this system's own.
     pub answers: [Option<Shortcut>; 3],
-    /// `talk_key`: none for the pages' own. The host never registers it; it keeps the others apart from it.
+    /// The talk key belongs to the focused field inside Tasktap and to global capture outside it.
     pub talk: Option<Shortcut>,
 }
 

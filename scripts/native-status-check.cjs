@@ -11,7 +11,7 @@ async function check() {
   execFileSync('swiftc',[path.join(__dirname,'fixtures/status-item.swift'),'-o',ax]);
   const transcript = path.join(tmp,'says');
   fs.writeFileSync(transcript,'Record a cue');
-  const app = await launch({exe:DEBUG,fixture:true,active:true,fixtureWindowOnly:true,prefs:{setup_hidden:true},
+  const app = await launch({exe:DEBUG,fixture:true,active:true,fixtureWindowOnly:true,prefs:{setup_hidden:true,talk_key:{control:true,alt:true,shift:true,meta:false,code:'KeyV'}},
     env:{TASKTAP_SPEECH_MODEL:transcript,TASKTAP_SPEECH_EXE:path.join(root,'host/scripts/speech-engine-fixture.py'),SPEECH_FIXTURE_SAYS:transcript,SPEECH_FIXTURE_LOG:path.join(tmp,'tone.log')}});
   const read = (...args) => spawnSync(ax,[String(app.pid),DEBUG,...args],{encoding:'utf8',timeout:8000});
   const status = async (matches) => {
@@ -76,10 +76,10 @@ async function check() {
     await app.ask('workspace',"(__speech.talk.source='tone',__ws.open({kind:'settings',at:'voice'}),true)");
     await app.until('workspace',"document.querySelector('.set-pane')?.innerText",'Ready',5);
     app.send('where behind');
-    app.send('capture-down');
+    app.send('talk-down');
     await status(s=>s.description==='Tasktap recording' && s.level>0);
     const recording=await record('recording');
-    app.send('capture-up');
+    app.send('talk-up');
     await status(s=>s.description==='Tasktap');
     assert(await app.until('workspace',"[...__ws.records.thoughts.values()].some(t=>t.source==='voice')",'true'));
     await record('sent');

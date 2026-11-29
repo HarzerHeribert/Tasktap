@@ -44,6 +44,7 @@ async function check() {
           plan.items=plan.items.filter(i=>!i.element.key.startsWith('flow/timer/')).concat(names.map((agent,index)=>{
             const item=structuredClone(first);
             item.element.key='flow/timer/'+(index+1);
+            item.element.text='Check the cue with '+(agent || 'the original writer')+'.';
             item.element.author=agent?{kind:'agent',agent}:null;
             return item;
           }));
@@ -59,7 +60,17 @@ async function check() {
         }
         assert(await part.locator('[title="Written by Unknown agent"] svg circle').count()>=2);
         assert.equal(await part.locator('[title="Written by Unknown agent"] svg text').count(),0);
+        await part.locator('[title="Written by Unknown agent"]').last().scrollIntoViewIfNeeded();
         await shot(part,'authors');
+        const board=await visit(browser, server.url, 'board','many',({plan})=>{
+          plan.board.push({key:'pin/unknown-writer',part:null,x:10,y:10,
+            pin:{body:{kind:'note',words:'Keep the rehearsal cue.'},says:'',agent:'external'}});
+        });
+        const pin=board.locator('[data-board-key="pin/unknown-writer"] .board-author').first();
+        assert.equal(await pin.getAttribute('title'),'Written by Unknown agent');
+        assert.equal(await pin.innerText(),'');
+        assert.equal(await pin.locator('circle').count(),1);
+        await board.context().close();
         await part.context().close();
         const settings=await visit(browser,server.url,'settings-appearance','one');
         assert.deepEqual(await settings.locator('.set-pane .set > .t').allTextContents(),['Text size','Effects']);

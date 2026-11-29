@@ -25,6 +25,36 @@ public class FixtureTray {
   [DllImport("user32")] public static extern bool SetCursorPos(int x,int y);
   [DllImport("user32")] public static extern IntPtr WindowFromPoint(System.Drawing.Point point);
   [DllImport("user32")] public static extern void mouse_event(uint flags,uint dx,uint dy,uint data,UIntPtr extra);
+  // One local transcription request. The fixture drains the audio before returning the words.
+  [DllImport("user32")] public static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
+  public static void Talk(bool down) {
+    byte[] sequence=down?new byte[]{0x11,0x12,0x10,0x56}:new byte[]{0x56,0x10,0x12,0x11};
+    foreach(byte key in sequence)keybd_event(key,0,down?0u:2u,UIntPtr.Zero);
+  }
+  public static int SpeechOnce() {
+    var listener=new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);
+    listener.Start();
+    int port=((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+    System.Threading.Tasks.Task.Run(async () => {
+      try {
+        using (var client=await listener.AcceptTcpClientAsync())
+        using (var stream=client.GetStream()) {
+          var header=new StringBuilder();
+          while (header.Length<16384 && !header.ToString().EndsWith("\r\n\r\n")) {
+            int c=stream.ReadByte(); if(c<0)return; header.Append((char)c);
+          }
+          var length=System.Text.RegularExpressions.Regex.Match(header.ToString(),@"(?im)^Content-Length:\s*(\d+)");
+          if(!length.Success)return;
+          var buffer=new byte[8192]; int remaining=int.Parse(length.Groups[1].Value);
+          while (remaining>0) {int count=await stream.ReadAsync(buffer,0,Math.Min(buffer.Length,remaining));if(count==0)return;remaining-=count;}
+          string body="{\"text\":\"Record a cue\"}";
+          byte[] reply=Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "+body.Length+"\r\nConnection: close\r\n\r\n"+body);
+          await stream.WriteAsync(reply,0,reply.Length);
+        }
+      } finally {listener.Stop();}
+    });
+    return port;
+  }
   public static string First(IntPtr win) {
     var menu=SendMessage(win,0x1e1,IntPtr.Zero,IntPtr.Zero);
     var label=new StringBuilder(512); GetMenuString(menu,0,label,512,0x400); return label.ToString();
@@ -120,12 +150,27 @@ try {
     Send 'affirm'
     $null=Await-Status {param($row) $row.description -eq 'Tasktap'}
     Show-Peer
-    # A refused fixture transcription still exercises the real meter and its failure item.
-    Send 'call put {"c":"prefs","id":"speech_by","patch":{"model":"fixture","server":"http://127.0.0.1:1"}}'
+    $null=Js "__ws.call('put',{c:'prefs',id:'talk_key',patch:{control:true,alt:true,shift:true,meta:false,code:'KeyV'}})"
+    $port=[FixtureTray]::SpeechOnce()
+    $null=Js "__ws.call('put',{c:'prefs',id:'speech_by',patch:{model:'fixture',server:'http://127.0.0.1:$port'}})"
     $null=Js "(__speech.talk.source='tone',true)"
+    if ([FixtureTray]::GetForegroundWindow() -ne $peer.Handle){throw 'The talk key requires the foreground fixture'}
+    try {
+        [FixtureTray]::Talk($true)
+        $s=Await-Status {param($row) $row.level -gt 0 -and $row.description -eq 'Tasktap recording'}
+        Write-Host "Recording from the system talk key: $($s.level); windows: workspace"
+    } finally {[FixtureTray]::Talk($false)}
+    $s=Await-Status {param($row) $row.description -eq 'Tasktap' -and $null -eq $row.level}
+    $sent=$false
+    for ($i=0;$i -lt 50 -and -not $sent;$i++) {
+        $sent=Js "[...__ws.records.thoughts.values()].some(t=>t.source==='voice' && t.text==='Record a cue')"
+        if (-not $sent){Start-Sleep -Milliseconds 150}
+    }
+    if(-not $sent){throw 'The synthetic recording did not send the spoken task'}
+    Write-Host 'Sent: Record a cue; resting tray icon'
+    $null=Js "__ws.call('put',{c:'prefs',id:'speech_by',patch:{model:'fixture',server:'http://127.0.0.1:1'}})"
     Send 'capture-down'
-    $s=Await-Status {param($row) $row.level -gt 0 -and $row.description -eq 'Tasktap recording'}
-    Write-Host "Recording: $($s.level); windows: workspace"
+    $null=Await-Status {param($row) $row.level -gt 0}
     Send 'capture-up'
     $s=Await-Status {param($row) $row.description -eq 'Tasktap' -and $row.error}
     $menu=Only-Menu $s.error

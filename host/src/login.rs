@@ -227,11 +227,15 @@ pub fn started_at_login() -> bool {
     false
 }
 #[cfg(target_os = "linux")]
+pub fn state() -> Login {
+    Login::Unavailable { why: Why::Unsupported }
+}
+#[cfg(target_os = "linux")]
 pub fn call(args: &Value) -> Result<Value, String> {
     if args.get("on").is_some() {
         return Err(refused(Why::Unsupported).into());
     }
-    Ok(json!(Login::Unavailable { why: Why::Unsupported }))
+    Ok(json!(state()))
 }
 
 /// What the person is told when this copy cannot be opened at login.

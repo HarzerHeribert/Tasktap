@@ -1,7 +1,6 @@
 import type { BoardItem, PlanPage } from '../../../core/proto/protocol.ts';
-import { agentName, call, fail } from '../page.ts';
-import { AuthorMark } from './authored.tsx';
-import { Glyph } from '../ui.tsx';
+import { call, fail } from '../page.ts';
+import { AuthorMark, authorName } from './authored.tsx';
 import { FacePicture } from './picture.tsx';
 import { PadShapes, inkColors, line } from './scratch-canvas.tsx';
 import { ShapeOutline, strokeWidth, shapeColor } from './shapes.tsx';
@@ -10,6 +9,8 @@ export function BoardPinView({ item, page, showAuthor = true }: { item: BoardIte
   const pin = item.pin;
   if (!pin) return null;
   const body = pin.body;
+  const author = pin.author ?? (pin.agent ? {kind:'agent' as const, agent:pin.agent} : undefined);
+  const name = authorName(author);
   let link: URL | undefined;
   if (body.kind === 'note' && /^https?:\/\/[^\s]+$/i.test(body.words.trim())) {
     try { link = new URL(body.words.trim()); } catch { /* Keep malformed addresses as words. */ }
@@ -53,11 +54,9 @@ export function BoardPinView({ item, page, showAuthor = true }: { item: BoardIte
           ))}
         </svg>
       )}
-      {showAuthor && !pin.agent && pin.author?.kind !== 'person' && <span class="board-author"><AuthorMark author={pin.author}/></span>}
-      {showAuthor && pin.agent && (
-        <span class="board-author" title={agentName(pin.agent)}>
-          <Glyph agent={pin.agent} size={14} />
-          {agentName(pin.agent)}
+      {showAuthor && author?.kind !== 'person' && (
+        <span class="board-author" title={'Written by ' + name}>
+          <AuthorMark author={author}/>{author?.kind === 'agent' && name !== 'Unknown agent' && name}
         </span>
       )}
       {body.kind === 'note' && <span class="board-note-words">{link ? <a href={link.href} title={link.href} draggable={false} onClick={e => {

@@ -186,7 +186,7 @@ pub fn capture(app: &AppHandle, to: &str) {
 
 // The existing workspace owns background dictation, including after login or closing its window.
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
-static HELD: AtomicBool = AtomicBool::new(false);
+static HELD: Mutex<Option<bool>> = Mutex::new(None);
 pub fn prepare_background(app: &AppHandle) -> tauri::Result<()> {
     if app.get_webview_window(LABEL).is_none() {
         BACKGROUND.store(true, Ordering::Relaxed);
@@ -198,14 +198,14 @@ pub fn prepare_background(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-pub fn background_key(app: &AppHandle, down: bool) {
-    HELD.store(down, Ordering::Relaxed);
+pub fn background_key(app: &AppHandle, down: bool, talk: bool) {
+    *HELD.lock().unwrap() = down.then_some(talk);
     if down && prepare_background(app).is_err() {
         return;
     }
-    let _ = app.emit_to(LABEL, "ui", json!({"do": if down { "capture-down" } else { "capture-up" }}));
+    let _ = app.emit_to(LABEL, "ui", json!({"do": if down { "capture-down" } else { "capture-up" }, "talk":talk}));
     // A tap can finish before a newly created page installed its listeners.
-    if !down && !with(|st| st.pages.contains(LABEL)) {
+    if !down && !talk && !with(|st| st.pages.contains(LABEL)) {
         capture(app, "new-task");
     }
 }
@@ -345,8 +345,10 @@ fn make_or_raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Resul
     let window = builder.build()?;
     #[cfg(windows)]
     crate::chrome::dress(app, &window);
-    #[cfg(any(windows, target_os = "macos"))]
     let confined = with(|st| st.rules.begin(&label));
+    // Linux keeps the preview closed until the host can confine its frame.
+    #[cfg(target_os = "linux")]
+    drop(confined);
     #[cfg(target_os = "macos")]
     {
         let rules = with(|st| st.path.with_file_name("frames"));
@@ -544,8 +546,10 @@ pub fn ready(app: &AppHandle, label: &str, by: &str) {
         if let Some(at) = at {
             let _ = app.emit_to(label, "ui", json!({"do":"focus","at":at}));
         }
-        if label == LABEL && HELD.load(Ordering::Relaxed) {
-            let _ = app.emit_to(LABEL, "ui", json!({"do":"capture-down"}));
+        if label == LABEL {
+            if let Some(talk) = *HELD.lock().unwrap() {
+                let _ = app.emit_to(LABEL, "ui", json!({"do":"capture-down","talk":talk}));
+            }
         }
     }
     if with(|st| {

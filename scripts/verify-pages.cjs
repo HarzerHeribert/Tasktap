@@ -76,10 +76,8 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
         const name = suffix ? 'guide' : 'home';
         await page.goto(url + suffix);
         assert.equal(await page.locator('h1').count(), 1, `${name} has one headline`);
-        await page.keyboard.press('Tab');
-        // macOS WebKit uses Option+Tab for links when full keyboard navigation is off.
-        if (engine.name() === 'webkit' && await page.evaluate(() => document.activeElement === document.body))
-          await page.keyboard.press('Alt+Tab');
+        // WebKit's link traversal uses Option+Tab when macOS keyboard navigation is off.
+        await page.keyboard.press(engine.name() === 'webkit' ? 'Alt+Tab' : 'Tab');
         assert.equal(await page.locator(':focus').textContent(), 'Skip to content', `${name}: the skip link is first`);
         assert.ok(await fits(page), `${name} fits ${width}px`);
         // Every picture is there, and is shown at its own size (the browser gives a picture's width in CSS pixels,

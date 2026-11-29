@@ -50,7 +50,7 @@ window.rig = { View, stats };
 </script>`);
   fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000">
 <iframe src="rig.html" width="${W}" height="${H}" style="border:0;display:block"></iframe><iframe src="rig.html" width="${W}" height="${H}" style="border:0;display:block"></iframe>`);
-  const server = await createServer({ root: dir, configFile: false, logLevel: 'error', server: { port: 0, host: '127.0.0.1', fs: { allow: [root, dir] } } });
+  const server = await createServer({ root: dir, configFile: false, logLevel: 'error', optimizeDeps: { noDiscovery: true, include: [] }, server: { hmr: false, watch: null, port: 0, host: '127.0.0.1', fs: { allow: [root, dir] } } });
   await server.listen();
   return { url: server.resolvedUrls.local[0], close: () => server.close().then(() => fs.rmSync(dir, { recursive: true, force: true })) };
 }

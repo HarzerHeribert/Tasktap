@@ -215,6 +215,7 @@ fn changed(app: &AppHandle) {
     crate::log(json!({"event": "where", "front": s.front, 
         "place": now["place"], "shows": format!("{:?}", s.shows)}));
     let _ = app.emit("ui", now);
+    crate::keys::sync_talk(app, s.front);
     crate::tray::redraw(app);
 }
 
